@@ -1,4 +1,4 @@
-# Snap311 · Cal Hacks 13.0
+# Snap311
 
 **Photograph a street problem in San Francisco. Snap311 finds where it is, names the problem and the city agency that usually handles it, checks whether it is already reported nearby and how long it typically takes to fix, and writes the report in your language with an English copy for the city. You file it. We never file for you.**
 
@@ -84,5 +84,7 @@ reports/     every number we cite, and the test-set ledger
 docs/        why this approach, evidence, role briefs
 ```
 Team process: [PLAN.md](PLAN.md), [CLAUDE.md](CLAUDE.md), [CONTRIBUTING.md](CONTRIBUTING.md). Demo script: [DEMO.md](DEMO.md).
+
+Built at Cal Hacks 13.0 (October 2026) by Nirvaan Somany (model training and the inference API), Krishang Khandelwal (evaluation, calibration, city data and the Claude report writer) and Dhruv Sood (mobile app and live map). Development continues in this repository.
 
 Data: [DataSF 311 Cases](https://data.sf.gov/City-Infrastructure/311-Cases/vw6y-z8j6). Not affiliated with the City and County of San Francisco.

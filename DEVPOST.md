@@ -2,7 +2,7 @@
 
 Paste-ready text for the Devpost form. Every number cites the committed file it comes from.
 
-**Not submitted yet.** Deadline Sun Oct 25, 9:00 AM PDT; team target 7:45.
+**Historical.** This is the team's draft for the Cal Hacks 13.0 submission (deadline Sun Oct 25 2026, 9:00 AM PDT), kept for the record. It is not maintained; the README describes the project as it is now.
 
 **Still missing before submitting** (everything else below is final):
 | Field | Missing | Who |
