@@ -1,0 +1,121 @@
+#!/bin/bash
+H="$(cd "$(dirname "$0")" && pwd)"
+R="$(git -C "$H" rev-parse --show-toplevel)"
+pass=0; fail=0
+check() {
+  local expect="$1" what="$2" out="$3" got
+  if printf '%s' "$out" | grep -q '"deny"'; then got=DENY; else got=allow; fi
+  if [ "$got" = "$expect" ]; then pass=$((pass+1)); else fail=$((fail+1)); printf 'FAIL expected %s, got %s: %s\n' "$expect" "$got" "$what"; fi
+}
+while IFS='|' read -r expect cmd; do
+  [ -z "$cmd" ] && continue
+  out=$(jq -n --arg c "$cmd" --arg d "$R" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' | "$H/guard-bash.sh" 2>&1)
+  check "$expect" "Bash: $cmd" "$out"
+done <<'CASES'
+allow|git status
+allow|python3 scripts/guard_repo.py
+allow|python3 scripts/verify_data.py
+allow|python3 -m pytest -q eval/tests serve/tests
+allow|python3 eval/claude_zeroshot.py dev --limit 20
+allow|python3 eval/claude_zeroshot.py examples
+allow|python3 scripts/fetch_images.py --split val --per-class 2
+allow|git push -u origin chore/claude-guardrails
+allow|gh pr merge 3 -R dhruvsood12/snap311 --merge
+allow|gh pr merge 3 --merge --delete-branch
+allow|gh pr view 37 -R dhruvsood12/CalHacks --comments
+allow|cat .env.example
+allow|git add eval/final_eval.py eval/claude_zeroshot.py
+allow|git diff origin/main -- eval/final_eval.py
+allow|git pull --ff-only origin main
+allow|git merge origin/main
+allow|ls data/images | head
+allow|ls data/images/*/ | head -3
+allow|rg -n "fetchWithTimeout" mobile/src
+allow|git grep -n classify -- serve ':!data'
+allow|grep -rn --include='*.py' read_split .
+allow|rg -n TODO -g '*.ts'
+allow|grep -rn sf311.org mobile/src
+allow|env CLASSIFIER=model python -m uvicorn serve.app:app --port 8000
+allow|python3 -c "import pandas as p; print(len(p.read_csv('data/val.csv')))"
+allow|cd mobile && npx tsc --noEmit
+DENY|cat data/test.csv
+DENY|head -3 data/te*.csv
+DENY|wc -l data/*
+DENY|ls data/
+DENY|python3 -c "import pandas as p; print(p.read_csv('data/' + 'test' + '.csv').head())"
+DENY|cat reports/claude_baseline_ids.csv
+DENY|python3 eval/final_eval.py --artifact artifacts/ens2
+DENY|cd eval && python3 final_eval.py --artifact ../artifacts/ens2
+DENY|python -m eval.final_eval --artifact x
+DENY|uv run eval/final_eval.py
+DENY|python3 eval/claude_zeroshot.py test --limit 20
+DENY|python3 eval/claude_zeroshot.py --workers 8 test
+DENY|grep -rn pothole .
+DENY|rg pothole
+DENY|git grep -n pothole
+DENY|cat .env
+DENY|grep KEY convex/.env.local
+DENY|env | grep ANTHROPIC
+DENY|env
+DENY|printenv ANTHROPIC_API_KEY
+DENY|curl -s https://mobile311.sfgov.org/api/requests -X POST
+DENY|git push origin main
+DENY|git push origin HEAD:main
+DENY|git -C . push origin main
+DENY|git push -f origin feat/x
+DENY|git push origin +feat/x
+DENY|git push origin --delete feat/x
+DENY|git pull --rebase origin main
+DENY|git rebase -i HEAD~3
+DENY|git commit --amend -m x
+DENY|git reset --hard origin/main
+DENY|git clean -fdx
+DENY|rm -rf mobile/node_modules
+DENY|gh release delete val-logits
+DENY|gh repo edit dhruvsood12/snap311 --visibility public
+DENY|gh pr merge 3 --squash
+DENY|gh pr merge 3 --admin --merge
+DENY|gh pr merge 3
+DENY|gh pr comment 50 -R dhruvsood12/CalHacks -b hi
+DENY|git push https://github.com/dhruvsood12/CalHacks.git feat/x
+CASES
+while IFS=';' read -r expect tool rel pat glb typ; do
+  [ -z "$tool" ] && continue
+  fp=""; [ -n "$rel" ] && fp="$R/$rel"; [ "$rel" = "." ] && fp="$R"
+  out=$(jq -n --arg t "$tool" --arg p "$fp" --arg g "$pat" --arg gl "$glb" --arg ty "$typ" --arg d "$R" \
+    '{tool_name:$t,cwd:$d,tool_input:({} + (if $p=="" then {} else {file_path:$p,path:$p} end) + (if $g=="" then {} else {pattern:$g} end) + (if $gl=="" then {} else {glob:$gl} end) + (if $ty=="" then {} else {type:$ty} end))}' \
+    | CLAUDE_PROJECT_DIR="$R" "$H/guard-files.sh" 2>&1)
+  check "$expect" "$tool path=$rel pattern=$pat glob=$glb type=$typ" "$out"
+done <<'CASES'
+DENY;Read;data/test.csv;;;
+DENY;Read;reports/claude_baseline_ids.csv;;;
+DENY;Read;.env;;;
+DENY;Read;mobile/.env;;;
+DENY;Read;convex/.env.local;;;
+allow;Read;.env.example;;;
+allow;Read;data/val.csv;;;
+allow;Read;reports/val_metrics.json;;;
+DENY;Grep;data;pothole;;
+DENY;Grep;;pothole;;
+DENY;Grep;.;pothole;;
+DENY;Grep;reports;1010;;
+DENY;Grep;.;pothole;*.csv;
+DENY;Grep;.;pothole;*;
+DENY;Grep;.;pothole;;csv
+DENY;Grep;serve;test.csv;;
+allow;Grep;.;classify;*.py;
+allow;Grep;.;classify;**/*.{ts,tsx};
+allow;Grep;;classify;;py
+allow;Grep;mobile/src;classify;;
+allow;Grep;reports;macro_f1;*.json;
+allow;Glob;.;**/*.tsx;;
+DENY;Edit;reports/val_metrics.json;;;
+DENY;Write;data/train.csv;;;
+DENY;Edit;.claude/settings.json;;;
+DENY;Write;.claude/hooks/guard-bash.sh;;;
+allow;Edit;eval/final_eval.py;;;
+allow;Write;serve/app.py;;;
+allow;Write;docs/STATUS.md;;;
+CASES
+echo "guard selftest: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]
