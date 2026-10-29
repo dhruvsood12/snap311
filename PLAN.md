@@ -1,10 +1,10 @@
 # Snap311: master plan
 
-*Working name. Cal Hacks 13.0, submissions due **Sun Oct 25, 9:00 AM PT** (hard). All three of us must be checked in at the venue by 8:00 AM.*
+*Built at Cal Hacks 13.0 (submissions closed Sun Oct 25 2026, 9:00 AM PT). Development now continues with one owner. §6 (team split), §7 (timeline and gates) and §10 (open decisions) describe the hackathon and are kept for the record; the goal, architecture, evaluation protocol, leakage controls and guardrails still hold.*
 
 This is the source of truth. If something here is wrong, fix it with a PR. Don't work around it.
 
-**Tasks live in GitHub Issues** (labels `role:A` / `role:B` / `role:C`, milestones G0–G5). Start with the 📌 START HERE issue.
+**Tasks** live in this repository's issues and PRs.
 
 ---
 
