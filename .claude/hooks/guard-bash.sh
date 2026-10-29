@@ -1,0 +1,94 @@
+#!/bin/bash
+if ! command -v jq >/dev/null 2>&1; then
+  echo "Hook guard needs jq. Ask Dhruv to run: brew install jq" >&2
+  exit 2
+fi
+INPUT=$(cat)
+CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // ""')
+CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // "."')
+LC=$(printf '%s' "$CMD" | tr '[:upper:]' '[:lower:]')
+deny() {
+  jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+  exit 0
+}
+has() { printf '%s' "$CMD" | grep -Eq -- "$1"; }
+has_lc() { printf '%s' "$LC" | grep -Eq -- "$1"; }
+START='(^|[;&|(][[:space:]]*)'
+PY='(python[0-9.]*|uv[[:space:]]+run|conda[[:space:]]+run[^|;&]*)'
+SEALED="Sealed test set: only eval/final_eval.py and eval/claude_zeroshot.py read data/test.csv or reports/claude_baseline_ids.csv, and Dhruv runs them."
+
+if has 'test\.csv|claude_baseline_ids|data/[^/[:space:]]*[*?[]' || has "(^|[[:space:]])(\./)?data/?[[:space:]]*(\$|[|;&)])"; then
+  deny "$SEALED"
+fi
+if has_lc "$PY" && has_lc 'test' && has_lc 'csv'; then
+  deny "$SEALED Python that names both test and csv is blocked; use val.csv or the eval scripts."
+fi
+SEARCH="${START}(git[[:space:]]+grep|rg|ag|ack|grep[[:space:]]+(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive))([[:space:]]|\$)"
+if has "$SEARCH"; then
+  SCOPED="[[:space:]](\./)?(serve|ml|eval|mobile|convex|contracts|scripts|docs|\.github|\.claude)(/[^[:space:]]*)?([[:space:]]|\$|[|;&)])"
+  EXCLUDED="(:!|:\(exclude\)|--exclude-dir[= ]|(-g|--glob)[= ]*['\"]?!)[^[:space:]]*data"
+  TYPED="--include[= ]|(-g|--glob)[= ]*['\"]?[^!'\"[:space:]]*\.(py|ts|tsx|js|jsx|mjs|json|md|sh|yml|yaml|toml|txt)['\"]?([[:space:]]|\$)|(-t|--type)[= ]*(py|ts|js|md|json|sh)([[:space:]]|\$)"
+  if ! has "$SCOPED" && ! has "$EXCLUDED" && ! has "$TYPED"; then
+    deny "A recursive search of the repo root reads data/test.csv. Search a code directory (serve ml eval mobile convex contracts scripts docs), exclude data (rg -g '!data/**', git grep ... -- ':!data'), or filter by file type."
+  fi
+fi
+if has "${PY}([[:space:]]+-[^[:space:]]+)*[[:space:]]+([^[:space:]]*/)?final_eval\.py|-m[[:space:]]+eval\.final_eval|${START}(\./)?([^[:space:]]*/)?final_eval\.py"; then
+  deny "The sealed test eval is run once, by Dhruv, after its TEST_LEDGER.md line is committed. Prepare the exact command and ask him."
+fi
+if has "claude_zeroshot(\.py)?[^|;&]*[[:space:]]test([[:space:]]|\$|[|;&])" && has "${PY}|-m[[:space:]]+eval\.claude_zeroshot|${START}(\./)?([^[:space:]]*/)?claude_zeroshot\.py"; then
+  deny "claude_zeroshot.py test is part of the sealed eval. Dhruv runs it. Use examples or dev (val) only."
+fi
+
+STRIPPED=$(printf '%s' "$CMD" | sed 's/\.env\.example//g')
+if printf '%s' "$STRIPPED" | grep -Eq '\.env([^a-zA-Z0-9_]|$)'; then
+  deny "Secrets: never read, print, copy, or source .env files. Dhruv manages them."
+fi
+if has 'printenv|\$\{?ANTHROPIC_API_KEY' || has "${START}(env|set|export[[:space:]]+-p|declare[[:space:]]+-x)[[:space:]]*(\$|[|;&>)])"; then
+  deny "Secrets: never print environment variables or API keys."
+fi
+if has_lc '(curl|wget|httpie|(^|[[:space:]])http[[:space:]]|(^|[[:space:]])nc[[:space:]]|requests|urllib|httpx|fetch\()' && has_lc 'open311|mobile311|311\.sfgov|sfgov\.org/311|sf311\.org/(api|service|request)'; then
+  deny "Never call SF 311 endpoints. Use the DataSF read-only datasets."
+fi
+
+if has 'git[[:space:]].*(filter-branch|filter-repo|rebase|commit[[:space:]].*--amend|reset[[:space:]]+--hard|replace[[:space:]])'; then
+  deny "No history rewrite: no rebase (including pull --rebase), amend, filter-branch, filter-repo, reset --hard. Use git pull --ff-only on main and git merge origin/main on branches."
+fi
+if has "git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+clean([[:space:]]|\$)"; then
+  deny "git clean deletes untracked files such as .env and artifacts/. Delete specific files instead."
+fi
+if has 'rm[[:space:]]+-[a-zA-Z]*r[a-zA-Z]*f|rm[[:space:]]+-[a-zA-Z]*f[a-zA-Z]*r'; then
+  deny "Recursive force delete is blocked. Delete specific files, or ask Dhruv."
+fi
+if has 'gh[[:space:]]+(repo|release)[[:space:]]+delete|gh[[:space:]]+api.*(-X|--method)[[:space:]]*DELETE|gh[[:space:]]+repo[[:space:]]+(rename|archive)|gh[[:space:]]+repo[[:space:]]+edit.*--visibility'; then
+  deny "Destructive or public repository changes are Dhruv's to make."
+fi
+if has_lc 'dhruvsood12/calhacks' && has_lc "(git[^|;&]*push|gh[[:space:]]+(pr|issue|release|repo|label)[[:space:]]+(create|merge|comment|review|close|reopen|edit|delete|ready)|(-x|--method)[[:space:]]*(post|patch|put|delete))"; then
+  deny "The old dhruvsood12/CalHacks repo is read-only. Work in dhruvsood12/snap311."
+fi
+if has "${START}gh[[:space:]]+pr[[:space:]]+merge"; then
+  if has '--admin|--auto|--squash|--rebase|(^|[[:space:]])-[sr]([[:space:]]|$)' || ! has '--merge|(^|[[:space:]])-m([[:space:]]|$)'; then
+    deny "Merge with gh pr merge <number> --merge (never squash, rebase, admin or auto). Dhruv approves the prompt."
+  fi
+fi
+
+if has 'git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+push'; then
+  if has '--force|--force-with-lease|--mirror|--delete|(^|[[:space:]])-[a-zA-Z]*[fd]([[:space:]]|$)|[[:space:]]\+[^[:space:]]+'; then
+    deny "Force, mirror, delete and + refspec pushes are blocked."
+  fi
+  if has '(^|[[:space:]:/])(main|master)([[:space:]]|$)'; then
+    deny "Never push to main. Push a feature branch and open a PR."
+  fi
+  BR=$(git -C "$CWD" rev-parse --abbrev-ref HEAD 2>/dev/null)
+  if [ "$BR" = "main" ] || [ "$BR" = "master" ]; then
+    deny "Current branch is main. Switch to a feature branch before pushing."
+  fi
+fi
+if has 'git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+commit'; then
+  ROOT=$(git -C "$CWD" rev-parse --show-toplevel 2>/dev/null)
+  if [ -n "$ROOT" ] && [ -f "$ROOT/scripts/guard_repo.py" ]; then
+    if ! OUT=$(cd "$ROOT" && python3 scripts/guard_repo.py 2>&1); then
+      deny "guard_repo.py failed. Fix before committing: $(printf '%s' "$OUT" | tail -n 20)"
+    fi
+  fi
+fi
+exit 0

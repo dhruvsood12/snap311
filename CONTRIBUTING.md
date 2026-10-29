@@ -2,14 +2,14 @@
 
 ## The loop
 ```bash
-git checkout main && git pull --rebase origin main
-git checkout -b b/geoprior-beta            # <area>/<topic>: a, b, c or shared (see CLAUDE.md rule 1)
+git checkout main && git pull --ff-only origin main
+git checkout -b feat/geoprior-beta         # feat/, fix/, chore/ or docs/ (CLAUDE.md rule 1)
 python3 scripts/guard_repo.py              # secrets, test-set access, sizes, contracts
 python3 scripts/verify_data.py             # leakage audit (must print 0 failure(s))
 git add <specific files>                   # never `git add -A` blindly; check `git status` first
 git diff --cached | grep -inE 'sk-ant-|api[_-]?key *=|secret *=|Bearer [A-Za-z0-9]' || echo "no secrets"
 git commit -m "b: tune the geo-prior weight on val"
-git push -u origin b/geoprior-beta
+git push -u origin feat/geoprior-beta
 gh pr create --fill                          # then fill in the template
 ```
 
@@ -23,19 +23,22 @@ gh pr create --fill                          # then fill in the template
 ## Merge guardrails
 | Rule | Why |
 |---|---|
-| **No direct pushes to `main`.** Everything goes through a PR, and Dhruv merges. | A PR is the record of what changed and how it was checked. |
+| **No direct pushes to `main`.** Everything goes through a PR, and every merge prompts Dhruv (`gh pr merge` is an ask rule in `.claude/settings.json`). | A PR is the record of what changed and how it was checked. |
 | **CI must be green** (`guards`: data audit, guardrails, contract tests, syntax, `eval/` and `serve/` tests; `convex` and `mobile` type-checks). The app isn't run in CI, so app PRs attach a simulator or device recording. | Machines catch secrets, leakage and broken schemas. |
-| **Squash merge by default.** Use a merge commit when a PR lands someone else's commits (for example the hackathon branches), so their authorship survives. Delete the branch after merging. | `main` stays one commit per change, and credit isn't erased. |
+| **Merge commits only:** `gh pr merge <n> --merge --delete-branch`. Never squash or rebase, and update a branch with `git merge origin/main`. | Every commit keeps its author, including the hackathon team's, and nothing is rewritten. |
 | **If `main` breaks:** revert the offending PR first, then debug. | A working `main` comes before the fix. |
 | **Never:** force-push, rewrite `main` history, enable auto-merge, or merge with failing CI "just this once". | |
 
+## Guardrails
+`.claude/settings.json` deny rules and the `.claude/hooks/` guards enforce the sealed test set, secrets, no pushes to `main`, no history rewrites and the guard before each commit for every Claude session in this checkout. They are a speed bump, not a seal: a script can still open any file, so `guard_repo.py` in CI and the committed ledger line remain the real checks. Dhruv edits these files himself.
+
 ## Branch protection
-GitHub enforces branch protection on private repositories only on paid plans. Until then the rules above hold by convention. When available (GitHub → Settings → Rules → Rulesets for `main`): require a pull request, require the `guards`, `convex` and `mobile` checks, block force pushes and deletions.
+GitHub enforces branch protection on private repositories only on paid plans (GitHub Pro is free with the Student Developer Pack). Until then the rules above hold by convention, the Claude hooks, and a local `.git/hooks/pre-push` that refuses pushes to `main`. When available (GitHub → Settings → Rules → Rulesets for `main`): require a pull request, require the `guards`, `convex` and `mobile` checks, block force pushes and deletions.
 
 ## Things that don't belong in git
 | Thing | How |
 |---|---|
 | Images | `python3 scripts/fetch_images.py --split val --per-class 20` (sha1-verified). Test images only for the one ledgered test run. |
-| Model weights | The `val-logits` release on this repo. For the served model, put `ens2-siglip2-dinov2-s13.member_0.pt` and `.member_1.pt` in `artifacts/ens2-siglip2-dinov2-s13/` as `member_0.pt` and `member_1.pt`, with `ens2-siglip2-dinov2-s13.model_meta.calibrated.json` as `model_meta.json`. Then set `CLASSIFIER=model` and `MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13` in `.env`. |
-| API keys | Your own key in the local `.env`. Never in chat, a PR or a commit. |
+| Model weights | The `val-logits` release on this repo. For the served model, put `ens2-siglip2-dinov2-s13.member_0.pt` and `.member_1.pt` in `artifacts/ens2-siglip2-dinov2-s13/` as `member_0.pt` and `member_1.pt`, with `ens2-siglip2-dinov2-s13.model_meta.calibrated.json` as `model_meta.json`. Then set `CLASSIFIER=model` and `MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13` in the repo-root `.env`. |
+| API keys | Your own key in the repo-root `.env` (the API reads it from there, `serve/app.py:29`). Never in chat, a PR or a commit. Use a key from a capped, non-default Console workspace. |
 | Public URLs (API tunnel) | Never committed. Put the current one in `mobile/.env` only. |
