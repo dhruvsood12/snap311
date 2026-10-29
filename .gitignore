@@ -32,3 +32,8 @@ DerivedData/
 *.xcuserstate
 ios/**/Config.local.xcconfig
 serve/cache/
+
+# Claude Code local state
+.claude/worktrees/
+.claude/state/
+.claude/settings.local.json

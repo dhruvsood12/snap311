@@ -1,7 +1,8 @@
 """Repository guardrails run by CI on every PR. Exit code 1 on any violation.
 
-  1. Test-set access: outside scripts/ (shared data tooling, 2-approval changes),
-     only allowlisted code may reference test.csv or the Claude baseline test ids.
+  1. Test-set access: outside scripts/ (shared data tooling) and .claude/hooks/ (the Claude
+     Code guards, which name the test set only to block it), only allowlisted code may
+     reference test.csv or the Claude baseline test ids.
   2. Secrets: no API keys, tokens, private keys or connection URLs in tracked files.
   3. Forbidden files: no images under data/images, no model weights, no .env.
   4. Size: no tracked file over MAX_MB.
@@ -23,6 +24,7 @@ TEST_ACCESS_ALLOWLIST = {
     "eval/final_eval.py",
     "eval/claude_zeroshot.py",
 }
+TEST_GUARD_DIRS = ("scripts/", ".claude/hooks/")
 TEST_PATTERNS = re.compile(r"test\.csv|claude_baseline_ids")
 SECRET_PATTERNS = [
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{16,}"),
@@ -106,7 +108,7 @@ def main():
         for pat in SECRET_PATTERNS:
             if pat.search(text):
                 fail(f"{rel}: looks like a secret ({pat.pattern[:24]}...)")
-        if (Path(rel).suffix in CODE_EXT and not rel.startswith("scripts/")
+        if (Path(rel).suffix in CODE_EXT and not rel.startswith(TEST_GUARD_DIRS)
                 and rel not in TEST_ACCESS_ALLOWLIST and TEST_PATTERNS.search(text)):
             fail(f"{rel}: references the test set; only {sorted(TEST_ACCESS_ALLOWLIST)} may")
     check_contracts()
