@@ -2,6 +2,7 @@
 H="$(cd "$(dirname "$0")" && pwd)"
 R="$(git -C "$H" rev-parse --show-toplevel)"
 pass=0; fail=0
+NB=$(mktemp -d)
 check() {
   local expect="$1" what="$2" out="$3" got
   if printf '%s' "$out" | grep -q '"deny"'; then got=DENY; else got=allow; fi
@@ -9,7 +10,7 @@ check() {
 }
 while IFS='|' read -r expect cmd; do
   [ -z "$cmd" ] && continue
-  out=$(jq -n --arg c "$cmd" --arg d "$R" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' | "$H/guard-bash.sh" 2>&1)
+  out=$(jq -n --arg c "$cmd" --arg d "$NB" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' | "$H/guard-bash.sh" 2>&1)
   check "$expect" "Bash: $cmd" "$out"
 done <<'CASES'
 allow|git status
@@ -117,5 +118,9 @@ allow;Edit;eval/final_eval.py;;;
 allow;Write;serve/app.py;;;
 allow;Write;docs/STATUS.md;;;
 CASES
+BR=$(git -C "$R" rev-parse --abbrev-ref HEAD)
+out=$(jq -n --arg d "$R" '{tool_name:"Bash",tool_input:{command:"git push -u origin HEAD"},cwd:$d}' | "$H/guard-bash.sh" 2>&1)
+if [ "$BR" = "main" ] || [ "$BR" = "master" ]; then check DENY "Bash on $BR: git push -u origin HEAD" "$out"; else check allow "Bash on $BR: git push -u origin HEAD" "$out"; fi
+rmdir "$NB"
 echo "guard selftest: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
