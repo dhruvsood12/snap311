@@ -26,6 +26,16 @@
   - Both were selected on this val, and neither is servable from the release.
 - **Flip test-time augmentation: off.**
   - On all 4,252 val images (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`), no metric moves measurably (macro-F1 -0.0001 [-0.0032, +0.0032]), and flip doubles inference.
+- **Claude merges its own PRs** once the merge checklist in `CONTRIBUTING.md` passes, on Dhruv's instruction ("I shouldn't have to input on every merge").
+  - The checklist: full local suite, independent review, CI green.
+  - The Bash guard enforces one merge per command, on `dhruvsood12/snap311` named with `-R`, a literal head SHA and live green CI.
+  - Model, calibration and test-set decisions, Anthropic spend, and public or destructive actions stay Dhruv's.
+  - Known false denial: a read-only `gh api -X GET` on `/contents/` with `-f` fields is blocked as a write. Put the query in the URL instead.
+- **Sealed file seen once by a review agent, recorded.**
+  - During the #11 fact-check, a review agent ran `git grep` over history. It printed one row of `reports/claude_baseline_ids.csv` (one image ID, its label and its path) into that agent's context.
+  - Nothing was decided from it. The agent only checked docs against cited files, its context is gone, and no model or prompt choice was open to it.
+  - Why the guards didn't stop it: the hooks in `.claude/` run only in sessions opened in this repo, and that agent was started from a session opened elsewhere.
+  - Reviewer briefs now forbid searching git history or the repo root and opening `data/` or the baseline IDs. The agent's second pass followed those rules.
 - **The test set has never been run.**
   - Dhruv confirms no one has run `eval/final_eval.py` or `eval/claude_zeroshot.py test`. The repo agrees: no test output on any branch or release, and `reports/TEST_LEDGER.md` has never had a row.
   - So the first ledgered run is the one test run, reported as such.

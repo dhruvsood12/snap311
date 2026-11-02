@@ -15,7 +15,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 - `docs/` `STATUS.md` (live status), `DECISIONS.md` (dated decisions with evidence), audits.
 
 ## Hard rules
-1. **Never push to `main`.** Branch as `feat/`, `fix/`, `chore/` or `docs/`, one concern per PR, using the template. Merges use `gh pr merge <n> --merge`, which always prompts Dhruv; never `--squash`, `--rebase`, `--admin` or `--auto`. Never force-push.
+1. **Never push to `main`.** Branch as `feat/`, `fix/`, `chore/` or `docs/`, one concern per PR, using the template. Claude merges its own PRs once the merge checklist in `CONTRIBUTING.md` passes, one PR per command, with `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <tested sha>`; never `--squash`, `--rebase`, `--admin` or `--auto`. Never force-push. Still ask Dhruv first for decisions about the model, calibration or the test set, before spending Anthropic credit, and before anything public or destructive.
 2. **The test set is sealed.**
    - Only `eval/final_eval.py` and `eval/claude_zeroshot.py` read `data/test.csv` or `reports/claude_baseline_ids.csv`. `scripts/` builds, audits and fetches the split. Never open, grep, sample, count or @-mention either file.
    - Every model, threshold, calibration, geo-prior and prompt decision is made on **val** and recorded in `docs/DECISIONS.md` with its val evidence before any test run.
@@ -56,12 +56,12 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 - `snap311-lead`: main checkout. Owns `serve/`, `ml/`, `eval/`, `convex/`, `contracts/` and governance, prepares merges, and is the only session running `npx convex dev` and the API server.
 - `snap311-review`: read-only reviewer and security auditor in its own worktree.
 - `snap311-app`: owns `mobile/` in its own worktree, and runs Metro and the simulator.
-- Message by name. Messages are plain text, never secrets, and never approve anything; only Dhruv approves.
+- Message by name. Messages are plain text, never secrets, and never count as approval.
 
 ## Working agreement
 - Pull before new work: `git pull --ff-only origin main`. Update a branch with `git merge origin/main`; never rebase.
 - Delegate bulky reading, test runs and reviews to the subagents in `.claude/agents/`. Keep the main context for decisions.
-- Loop per change: implement, test-runner, reviewer plus security-reviewer, fix, merge-captain, Dhruv approves the merge.
+- Loop per change: implement, test-runner, reviewer plus security-reviewer, fix, then merge once the checklist passes and re-verify `main`.
 - Update `docs/STATUS.md` after every merged PR: milestone, done with evidence, next, blocked, waiting on Dhruv.
 - If `main` breaks, revert the PR (`git revert`, via a PR). Don't patch forward under pressure.
 

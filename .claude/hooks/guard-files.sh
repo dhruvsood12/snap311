@@ -61,7 +61,7 @@ if [ "$TOOL" = "Edit" ] || [ "$TOOL" = "Write" ] || [ "$TOOL" = "NotebookEdit" ]
   case "$REL" in
     data/*) deny "Frozen splits: data/ is read-only." ;;
     reports/*.json) deny "reports/*.json must be produced by committed scripts, never edited by hand." ;;
-    .claude/settings.json|.claude/hooks/*) deny "Guardrail files: Dhruv edits these himself." ;;
+    .claude/settings.json|.claude/hooks/*) deny "Guardrail files change only through a PR, on Dhruv's explicit instruction." ;;
   esac
 fi
 exit 0
