@@ -110,6 +110,7 @@ export function SecondaryButton({
   icon,
   style,
   accessibilityLabel,
+  hitSlop,
 }: {
   label: string;
   onPress: () => void;
@@ -120,11 +121,13 @@ export function SecondaryButton({
   icon?: IconName;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  hitSlop?: number;
 }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled || loading}
+      hitSlop={hitSlop}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled, selected: !!selected, busy: !!loading }}
@@ -168,7 +171,7 @@ export function TextLink({
   accessibilityLabel?: string;
 }) {
   return (
-    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="link" accessibilityLabel={accessibilityLabel}>
+    <Pressable onPress={onPress} hitSlop={12} accessibilityRole="link" accessibilityLabel={accessibilityLabel}>
       {({ pressed }) => <Text style={[type.link, pressed && { color: palette.lane600 }, style]}>{label}</Text>}
     </Pressable>
   );
@@ -219,7 +222,9 @@ export function TitleBar({
         {onBack ? <Icon name="back" size={22} color={colors.text} /> : null}
         <Text style={styles.title}>{title}</Text>
       </Pressable>
-      {right ? <Text style={[styles.titleRight, rightColor ? { color: rightColor } : null]}>{right}</Text> : null}
+      {right ? (
+        <Text style={[styles.titleRight, rightColor ? { color: rightColor, fontSize: 13 } : null]}>{right}</Text>
+      ) : null}
     </View>
   );
 }

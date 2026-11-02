@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
 import { AddressEntry } from '../../components/AddressEntry';
@@ -51,6 +51,7 @@ export default function CaptureScreen() {
   const [note, setNote] = useState('');
   const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const picking = useRef(false);
 
   async function locate(asset: ImagePicker.ImagePickerAsset | null) {
@@ -115,13 +116,6 @@ export default function CaptureScreen() {
       { text: 'Take photo', onPress: takePhoto },
       { text: 'Choose photo', onPress: choosePhoto },
       { text: 'Cancel', style: 'cancel' },
-    ]);
-  }
-
-  function pickLanguage() {
-    Alert.alert('Report language', 'Claude writes the report in this language, plus an English copy for the city.', [
-      ...LANGUAGES.map((option) => ({ text: option.label, onPress: () => setLanguage(option.tag) })),
-      { text: 'Cancel', style: 'cancel' as const },
     ]);
   }
 
@@ -195,7 +189,7 @@ export default function CaptureScreen() {
                   </Text>
                 </View>
               ) : null}
-              <SecondaryButton label="Retake" onPress={retake} height={36} style={styles.retake} />
+              <SecondaryButton label="Retake" onPress={retake} height={36} hitSlop={4} style={styles.retake} />
             </>
           ) : (
             <View style={styles.empty}>
@@ -239,7 +233,7 @@ export default function CaptureScreen() {
 
           {noLocation ? (
             <View style={styles.warning}>
-              <View style={styles.row}>
+              <View style={styles.kicker}>
                 <Icon name="pin" size={16} color={colors.accent} />
                 <Label color={colors.accent}>No location yet</Label>
               </View>
@@ -263,19 +257,45 @@ export default function CaptureScreen() {
                 setLocation({ kind: 'address', address });
                 setEditing(false);
               }}
-              onUseLocation={() => locate(null)}
+              locationLink={
+                location.kind === 'denied'
+                  ? { label: 'Allow location in Settings', onPress: () => Linking.openSettings() }
+                  : { label: 'Use my location instead', onPress: () => locate(null) }
+              }
               onCancel={editing && located ? () => setEditing(false) : undefined}
             />
           ) : null}
 
           {photo ? (
-            <View style={styles.row}>
-              <Icon name="language" size={18} />
-              <Text style={[type.body, styles.grow]}>
-                <Text style={styles.muted}>Report in </Text>
-                <Text style={styles.strong}>{languageName(language)}</Text>
-              </Text>
-              <TextLink label="Change" onPress={pickLanguage} accessibilityLabel="Change the report language" />
+            <View style={styles.languageBox}>
+              <View style={styles.row}>
+                <Icon name="language" size={18} />
+                <Text style={[type.body, styles.grow]}>
+                  <Text style={styles.muted}>Report in </Text>
+                  <Text style={styles.strong}>{languageName(language)}</Text>
+                </Text>
+                <TextLink
+                  label={languageOpen ? 'Done' : 'Change'}
+                  onPress={() => setLanguageOpen((open) => !open)}
+                  accessibilityLabel={languageOpen ? 'Close the language list' : 'Change the report language'}
+                />
+              </View>
+              {languageOpen ? (
+                <View style={styles.languages} accessibilityRole="radiogroup">
+                  {LANGUAGES.map((option) => (
+                    <SecondaryButton
+                      key={option.tag}
+                      label={option.label}
+                      selected={option.tag === language}
+                      onPress={() => {
+                        setLanguage(option.tag);
+                        setLanguageOpen(false);
+                      }}
+                      style={styles.languageChip}
+                    />
+                  ))}
+                </View>
+              ) : null}
             </View>
           ) : null}
 
@@ -301,6 +321,7 @@ export default function CaptureScreen() {
                 maxLength={NOTE_LIMIT}
                 multiline
                 accessibilityLabel="Note, optional"
+                keyboardAppearance="dark"
               />
             </View>
           ) : null}
@@ -336,7 +357,7 @@ const styles = StyleSheet.create({
   bracket: {},
   chip: { position: 'absolute', left: 12, bottom: 40, paddingVertical: 4, paddingHorizontal: 7, backgroundColor: palette.scrim },
   chipText: { fontFamily: fonts.bodyMedium, fontSize: 11, lineHeight: 13, color: colors.text, fontVariant: ['tabular-nums'] },
-  retake: { position: 'absolute', right: 12, top: 12, paddingHorizontal: 12, backgroundColor: palette.scrim },
+  retake: { position: 'absolute', right: 12, top: 12, paddingHorizontal: 4, backgroundColor: palette.scrim },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 28 },
   center: { textAlign: 'center' },
   pickRow: { flexDirection: 'row', gap: 6, marginTop: 8, alignSelf: 'stretch' },
@@ -347,6 +368,10 @@ const styles = StyleSheet.create({
   strong: { fontFamily: fonts.bodyMedium, color: colors.text },
   muted: { color: colors.muted },
   warning: { gap: 3 },
+  kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  languageBox: { gap: 10 },
+  languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  languageChip: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8 },
   full: { color: colors.danger },
   note: {
     minHeight: 74,

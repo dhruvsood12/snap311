@@ -1,6 +1,6 @@
 import { useQuery } from 'convex/react';
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AUTHORITIES, authorityOf } from '../../categories';
@@ -16,6 +16,17 @@ const SAN_FRANCISCO = {
   latitudeDelta: 0.13,
   longitudeDelta: 0.1,
 };
+
+const ANDROID_DARK = [
+  { elementType: 'geometry', stylers: [{ color: palette.ground }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: palette.gravel }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: palette.asphalt }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#34302A' }] },
+  { featureType: 'road.local', elementType: 'geometry', stylers: [{ color: '#26241F' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0F0E0D' }] },
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+];
 
 function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean }) {
   const color = authorityOf(cluster.latest.agency).color;
@@ -102,7 +113,8 @@ function LiveMap() {
         style={StyleSheet.absoluteFill}
         initialRegion={SAN_FRANCISCO}
         userInterfaceStyle="dark"
-        mapType="mutedStandard"
+        mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}
+        customMapStyle={Platform.OS === 'android' ? ANDROID_DARK : undefined}
         showsPointsOfInterests={false}
         showsBuildings={false}
         onPress={(event) => {

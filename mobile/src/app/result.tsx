@@ -1,13 +1,14 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ApiError,
   CityContext,
   Classification,
   GeoPoint,
+  NearbyReport,
   PreparedPhoto,
   NOTE_LIMIT,
   Report,
@@ -15,7 +16,7 @@ import {
   api,
   usingMock,
 } from '../api';
-import { CLASSIFY_TIMEOUT_MS } from '../api/http';
+import { CLASSIFY_TIMEOUT_MS, TimeoutError } from '../api/http';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo } from '../categories';
 import { AddToMap } from '../components/AddToMap';
 import { Icon } from '../components/Icon';
@@ -59,9 +60,10 @@ type Duplicate = 'confirm' | 'file' | null;
 
 type ContextState = 'idle' | 'loading' | 'ready' | 'error' | 'skipped';
 
-type Timing = { started: number; prepared: number | null; failed: number | null };
+type Timing = { started: number; prepared: number | null; failed: number | null; timedOut: boolean };
 
 const NEARBY_RADIUS_M = 75;
+const NEARBY_MAX = 5;
 const TITLE = 'New report · 2 / 2';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
@@ -90,9 +92,15 @@ function describeCategory(label: string, classification: Classification) {
   };
 }
 
-function routeWhy(agency: string, name: string) {
-  const unit = agencyUnit(agency);
-  return `${unit ?? agencyTitle(agency)} usually handles ${name.toLowerCase()} in San Francisco's own 311 history.`;
+function closest(reports: NearbyReport[]) {
+  return reports.reduce<NearbyReport | null>(
+    (best, item) => (!best || item.distance_m < best.distance_m ? item : best),
+    null,
+  );
+}
+
+function routeWhy(agency: string) {
+  return `In San Francisco's own 311 history, this category usually goes to ${agencyUnit(agency) ?? agencyTitle(agency)}.`;
 }
 
 function placeText(address: string | undefined, location: GeoPoint | null) {
@@ -138,7 +146,7 @@ function reportFailure(e: unknown) {
     return "The report writer isn't available right now.";
   }
   if (e instanceof ApiError && e.status === 429) {
-    return 'Too many reports in a short time. Wait a minute, then try again.';
+    return 'Too many reports right now. Try again later, or copy the details below.';
   }
   return e instanceof Error ? e.message : String(e);
 }
@@ -200,6 +208,7 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
   async function copy() {
     await Clipboard.setStringAsync(text);
     setCopied(true);
+    AccessibilityInfo.announceForAccessibility('Copied');
   }
 
   const shown = copied ? 'Copied' : label;
@@ -256,7 +265,7 @@ export default function ResultScreen() {
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [classification, setClassification] = useState<Classification | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [timing, setTiming] = useState<Timing>({ started: Date.now(), prepared: null, failed: null });
+  const [timing, setTiming] = useState<Timing>({ started: Date.now(), prepared: null, failed: null, timedOut: false });
   const [selected, setSelected] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -278,7 +287,7 @@ export default function ResultScreen() {
   useEffect(() => {
     let cancelled = false;
     const started = Date.now();
-    setTiming({ started, prepared: null, failed: null });
+    setTiming({ started, prepared: null, failed: null, timedOut: false });
     (async () => {
       try {
         const prepared = await preparePhoto(params.uri, params.key);
@@ -302,7 +311,7 @@ export default function ResultScreen() {
         }
       } catch (e) {
         if (!cancelled) {
-          setTiming((current) => ({ ...current, failed: Date.now() }));
+          setTiming((current) => ({ ...current, failed: Date.now(), timedOut: e instanceof TimeoutError }));
           setError(e instanceof Error ? e.message : String(e));
         }
       }
@@ -332,7 +341,7 @@ export default function ResultScreen() {
         if (!cancelled) {
           setContext(result);
           if (result.nearby_checked === false) {
-            setContextError("the city's open-reports data didn't answer");
+            setContextError(null);
             setContextState('error');
           } else {
             setContextState('ready');
@@ -358,7 +367,7 @@ export default function ResultScreen() {
     if (!location && params.address) {
       extras.push(`Location: ${params.address}.`);
     }
-    const nearest = context?.nearby_open[0];
+    const nearest = closest(context?.nearby_open ?? []);
     if (duplicate === 'confirm' && nearest) {
       extras.push(`Also seen on ${today()}. Same problem as open case ${nearest.service_request_id}.`);
     }
@@ -421,7 +430,7 @@ export default function ResultScreen() {
     ? `${where}${accuracy ? ` (±${accuracy} m)` : ''} · ${SOURCE_LABEL[source]}`
     : 'No location';
   const failedAfter = timing.failed ? timing.failed - timing.started : 0;
-  const timedOut = !usingMock && failedAfter >= CLASSIFY_TIMEOUT_MS - 250;
+  const timedOut = timing.timedOut;
   const headerRight = classifying
     ? clock(elapsed)
     : error
@@ -575,7 +584,7 @@ export default function ResultScreen() {
             label="Routes to"
             right={pending === top.label ? 'Model pick' : 'Your pick'}
             agency={pendingInfo.agency}
-            why={routeWhy(pendingInfo.agency, pendingInfo.name)}
+            why={routeWhy(pendingInfo.agency)}
           />
         ) : null}
         <View style={styles.footer}>
@@ -600,11 +609,17 @@ export default function ResultScreen() {
   const chosenCandidate = classification.top_k.find((candidate) => candidate.label === selected) ?? null;
   const byModel = !classification.abstain && selected === top.label;
   const nearby = context?.nearby_open ?? [];
-  const nearest = nearby[0];
+  const nearest = closest(nearby);
+  const newest = nearby[0];
   const hasDuplicate = nearby.length > 0;
   const contextSettled = !location || contextState === 'ready' || contextState === 'skipped';
   const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
-  const reportName = report ? describeCategory(report.category, classification).name : null;
+  const notCityIssue = report?.category === 'not_a_311_issue';
+  const knownReportLabel =
+    !!report && (!!categoryInfo(report.category) || classification.top_k.some((item) => item.label === report.category));
+  const reportName = report && knownReportLabel ? describeCategory(report.category, classification).name : null;
+  const claudeSaid = notCityIssue ? 'not a city issue' : (reportName ?? report?.category ?? '').toLowerCase();
+  const englishCopy = !!report && report.language !== 'en';
 
   const evidence: Evidence[] = [
     { key: 'Category', value: chosen.name, detail: byModel ? 'image model' : 'your pick', mark: '✓' },
@@ -620,11 +635,16 @@ export default function ResultScreen() {
       ? usingMock
         ? { key: 'Cross-check', value: 'Mock', detail: 'no Claude call', mark: '–' }
         : report.category === selected
-          ? { key: 'Cross-check', value: 'Agree', detail: `Claude: ${reportName?.toLowerCase()}`, mark: '✓' }
-          : { key: 'Cross-check', value: 'Changed', detail: `Claude: ${reportName?.toLowerCase()}`, mark: '–' }
+          ? { key: 'Cross-check', value: 'Agree', detail: `Claude: ${claudeSaid}`, mark: '✓' }
+          : { key: 'Cross-check', value: 'Changed', detail: `Claude: ${claudeSaid}`, mark: '–' }
       : { key: 'Cross-check', value: 'Pending', detail: 'Claude checks it when writing', mark: '…' },
-    byModel
-      ? { key: 'Override', value: 'None', detail: 'you kept the model pick', mark: '–' }
+    selected === top.label
+      ? {
+          key: 'Override',
+          value: 'None',
+          detail: byModel ? 'you kept the model pick' : "you confirmed the model's top guess",
+          mark: '–',
+        }
       : { key: 'Override', value: 'Yes', detail: `model's top guess: ${top.display_name.toLowerCase()}`, mark: '✓' },
     location
       ? {
@@ -646,7 +666,7 @@ export default function ResultScreen() {
           : contextState === 'error'
             ? 'Tick the box above to file without the check.'
             : contextState === 'skipped'
-              ? 'Filed unchecked. The report will say so.'
+              ? 'Duplicate check skipped. This may already be open with the city.'
               : hasDuplicate && !duplicate
                 ? 'Say whether yours is the same issue first.'
                 : `Claude writes it in ${languageName(params.language)}, with an English copy for the city.`;
@@ -659,7 +679,7 @@ export default function ResultScreen() {
         confidence={chosenCandidate ? chosenCandidate.prob : null}
         threshold={classification.abstain_threshold}
       />
-      {chosen.agency ? <RoutedCard agency={chosen.agency} why={routeWhy(chosen.agency, chosen.name)} /> : null}
+      {chosen.agency ? <RoutedCard agency={chosen.agency} why={routeWhy(chosen.agency)} /> : null}
 
       {location && contextState === 'loading' ? (
         <View style={[styles.dupLoading]}>
@@ -673,11 +693,12 @@ export default function ResultScreen() {
           {contextState === 'ready' ? (
             <DuplicateRow
               count={nearby.length}
+              capped={nearby.length >= NEARBY_MAX}
               radius={NEARBY_RADIUS_M}
               detail={
-                nearest
-                  ? `Nearest ${Math.round(nearest.distance_m)} m · filed ${days(nearest.days_open)} ago · ${nearest.status.toLowerCase()}`
-                  : 'None open of this kind'
+                nearest && newest
+                  ? `Nearest ${Math.round(nearest.distance_m)} m · newest filed ${days(newest.days_open)} ago · last 30 days`
+                  : 'None open of this kind in the last 30 days'
               }
             />
           ) : null}
@@ -706,11 +727,12 @@ export default function ResultScreen() {
         </View>
       ) : null}
 
-      {location && (contextState === 'error' || contextState === 'skipped') ? (
+      {location && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? (
         <View style={styles.section}>
           <FaultCard
+            compact
             kicker="Duplicate check failed"
-            body={`Couldn't reach the open-reports index${contextError ? ` (${contextError})` : ''}. Neighbors may already have reported this.`}
+            body={`Couldn't check for open reports nearby${contextError ? ` (${contextError})` : ''}. Neighbors may already have reported this.`}
             action={{ label: 'Retry check', onPress: () => setContextAttempt((n) => n + 1) }}
           >
             <AckBox
@@ -720,6 +742,9 @@ export default function ResultScreen() {
             />
           </FaultCard>
         </View>
+      ) : null}
+      {location && contextState === 'skipped' && (report || reportState === 'loading') ? (
+        <Text style={[type.small, styles.section]}>Written without the duplicate check.</Text>
       ) : null}
 
       <View style={styles.section}>
@@ -746,11 +771,11 @@ export default function ResultScreen() {
           <>
             <CopyButton
               text={reportText(report, reportName ?? chosen.name, params.address, location)}
-              label="Copy report"
+              label={englishCopy ? 'Copy English report for the city' : 'Copy report'}
               primary
             />
             <View style={styles.grid}>
-              {convex && location && report.category !== 'not_a_311_issue' ? (
+              {convex && location && !notCityIssue ? (
                 <AddToMap
                   draft={mapDraft(report, classification, selected, location, params.address, source, context)}
                   style={styles.cell}
@@ -759,7 +784,7 @@ export default function ResultScreen() {
               <OpenSf311 />
             </View>
             <Text style={[type.small, styles.center]}>
-              {report.category === 'not_a_311_issue'
+              {notCityIssue
                 ? "This doesn't look like a city issue, so it isn't added to the map."
                 : convex && !location
                   ? 'Add a location with a map point to put this on the live map.'

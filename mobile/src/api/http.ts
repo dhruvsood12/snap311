@@ -5,6 +5,8 @@ export const CLASSIFY_TIMEOUT_MS = 10_000;
 const CONTEXT_TIMEOUT_MS = 9_000;
 const REPORT_TIMEOUT_MS = 45_000;
 
+export class TimeoutError extends Error {}
+
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -12,7 +14,7 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
     return await fetch(url, { ...init, signal: controller.signal });
   } catch (e) {
     if (controller.signal.aborted) {
-      throw new Error(`The server didn't answer within ${timeoutMs / 1000} s.`);
+      throw new TimeoutError(`The server didn't answer within ${timeoutMs / 1000} s.`);
     }
     throw e;
   } finally {

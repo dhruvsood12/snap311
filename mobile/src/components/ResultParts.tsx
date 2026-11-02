@@ -150,7 +150,7 @@ export function RoutedCard({
 }) {
   const authority = authorityOf(agency);
   return (
-    <Blueprint style={styles.routed}>
+    <Blueprint style={right ? styles.routesTo : styles.routed}>
       <View style={styles.routedHead}>
         <Label>{label}</Label>
         {right ? (
@@ -170,7 +170,7 @@ export function RoutedCard({
       ) : (
         <Text style={[type.display, styles.routedName]}>{agencyTitle(agency)}</Text>
       )}
-      <Text style={[type.bodyMuted, styles.routedWhy]}>{why}</Text>
+      <Text style={[right ? type.note : type.bodyMuted, styles.routedWhy]}>{why}</Text>
     </Blueprint>
   );
 }
@@ -190,18 +190,21 @@ export function RoutedSkeleton() {
 
 export function DuplicateRow({
   count,
+  capped,
   radius,
   detail,
   action,
 }: {
   count: number;
+  capped?: boolean;
   radius: number;
   detail: string | null;
   action?: ReactNode;
 }) {
+  const shown = `${count}${capped ? '+' : ''}`;
   return (
-    <View style={styles.dupRow} accessible accessibilityLabel={`${count} open reports within ${radius} m. ${detail ?? ''}`}>
-      <Text style={[type.count, count === 0 && styles.countZero]}>{count}</Text>
+    <View style={styles.dupRow} accessible accessibilityLabel={`${shown} open reports within ${radius} m. ${detail ?? ''}`}>
+      <Text style={[type.count, count === 0 && styles.countZero]}>{shown}</Text>
       <View style={styles.grow}>
         <Text style={styles.dupTitle}>
           open {count === 1 ? 'report' : 'reports'} within {radius} m
@@ -268,19 +271,21 @@ export function FaultCard({
   title,
   body,
   action,
+  compact,
   children,
 }: {
   kicker: string;
   title?: string;
   body: string;
   action?: { label: string; onPress: () => void };
+  compact?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <View style={styles.fault} accessibilityRole="alert">
+    <View style={[styles.fault, compact && styles.faultCompact]} accessibilityRole="alert">
       <View style={styles.faultHead}>
         <View style={styles.code}>
-          <Icon name="alert" size={18} color={colors.danger} />
+          {compact ? null : <Icon name="alert" size={18} color={colors.danger} />}
           <Label color={colors.danger}>{kicker}</Label>
         </View>
         {action ? <TextLink label={action.label} onPress={action.onPress} /> : null}
@@ -331,6 +336,7 @@ const styles = StyleSheet.create({
   fill: { height: 4, backgroundColor: colors.muted },
   tick: { position: 'absolute', top: -3, width: 1, height: 10, backgroundColor: colors.text },
   routed: { padding: 14, marginTop: 4 },
+  routesTo: { paddingVertical: 12, paddingHorizontal: 14 },
   routedHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   code: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   routedName: { marginTop: 6 },
@@ -386,6 +392,7 @@ const styles = StyleSheet.create({
   optionLabel: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 18, color: colors.text },
   optionConf: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
   fault: { borderWidth: 1, borderColor: colors.danger, padding: 14, gap: 8 },
+  faultCompact: { padding: 12, gap: 10 },
   faultHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   ack: {
     flexDirection: 'row',

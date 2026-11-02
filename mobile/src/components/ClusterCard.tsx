@@ -87,7 +87,11 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
       <View style={styles.grid}>
         <Row label="Issue">
           <Text style={styles.strong}>{report.display_name}</Text>{' '}
-          {report.chosen_by === 'model' ? confidence : 'your pick'}
+          {!report.agrees_with_classifier
+            ? "Claude's pick"
+            : report.chosen_by === 'model'
+              ? confidence
+              : "resident's pick"}
         </Row>
         {unit ? <Row label="Unit">{unit}</Row> : null}
         <Row label="Why">{why}</Row>
