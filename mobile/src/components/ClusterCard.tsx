@@ -79,7 +79,7 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
           {agencyTitle(report.agency)}
         </Text>
       </View>
-      {cluster.city_open_nearby > 0 ? (
+      {cluster.city_open_nearby ? (
         <Text style={type.small}>
           Plus {cluster.city_open_nearby} open city {cluster.city_open_nearby === 1 ? 'report' : 'reports'} nearby
         </Text>

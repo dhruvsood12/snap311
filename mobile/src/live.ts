@@ -30,7 +30,7 @@ export type ReportCluster = {
   count: number;
   first_reported_at: number;
   last_reported_at: number;
-  city_open_nearby: number;
+  city_open_nearby?: number;
   latest: SavedReport;
 };
 

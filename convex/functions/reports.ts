@@ -49,7 +49,7 @@ type Cluster = {
   count: number;
   first_reported_at: number;
   last_reported_at: number;
-  city_open_nearby: number;
+  city_open_nearby?: number;
   latest: Doc<'reports'>;
 };
 
@@ -66,7 +66,9 @@ export const clusters = query({
       if (home) {
         home.count += 1;
         home.first_reported_at = report._creationTime;
-        home.city_open_nearby = Math.max(home.city_open_nearby, report.city_open_nearby ?? 0);
+        if (report.city_open_nearby !== undefined) {
+          home.city_open_nearby = Math.max(home.city_open_nearby ?? 0, report.city_open_nearby);
+        }
         continue;
       }
       result.push({
@@ -76,7 +78,7 @@ export const clusters = query({
         count: 1,
         first_reported_at: report._creationTime,
         last_reported_at: report._creationTime,
-        city_open_nearby: report.city_open_nearby ?? 0,
+        city_open_nearby: report.city_open_nearby,
         latest: report,
       });
     }
