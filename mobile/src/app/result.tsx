@@ -3,6 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { ReactNode, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
+  ApiError,
   Candidate,
   CityContext,
   Classification,
@@ -48,21 +49,61 @@ function days(n: number) {
   return `${rounded} ${rounded === 1 ? 'day' : 'days'}`;
 }
 
-function reportText(report: Report, candidate: Candidate | undefined, address: string | undefined, location: GeoPoint | null) {
-  const where = [address, location ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}` : null]
+function describeCategory(label: string, classification: Classification) {
+  const candidate = classification.top_k.find((item) => item.label === label);
+  const info = categoryInfo(label);
+  return {
+    name: candidate?.display_name ?? info?.display_name ?? label,
+    agency: candidate?.agency ?? info?.primary_agency ?? null,
+  };
+}
+
+function placeText(address: string | undefined, location: GeoPoint | null) {
+  return [address, location ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}` : null]
     .filter(Boolean)
     .join(' · ');
+}
+
+function reportText(report: Report, categoryName: string, address: string | undefined, location: GeoPoint | null) {
+  const where = placeText(address, location);
   return [
     report.title_en,
     '',
     report.description_en,
     '',
-    `Category: ${candidate?.display_name ?? report.category}`,
+    `Category: ${categoryName}`,
     report.agency ? `Usually handled by: ${report.agency}` : null,
     where ? `Location: ${where}` : null,
   ]
     .filter((line) => line !== null)
     .join('\n');
+}
+
+function detailsText(
+  category: { name: string; agency: string | null },
+  address: string | undefined,
+  location: GeoPoint | null,
+  note: string | undefined,
+) {
+  const where = placeText(address, location);
+  return [
+    `Category: ${category.name}`,
+    category.agency ? `Usually handled by: ${category.agency}` : null,
+    where ? `Location: ${where}` : null,
+    note ? `Note: ${note}` : null,
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+}
+
+function reportFailure(e: unknown) {
+  if (e instanceof ApiError && e.status === 503) {
+    return "The report writer isn't available right now.";
+  }
+  if (e instanceof ApiError && e.status === 429) {
+    return 'Too many reports in a short time. Wait a minute, then try again.';
+  }
+  return e instanceof Error ? e.message : String(e);
 }
 
 function mapDraft(
@@ -104,6 +145,46 @@ function MapAction({ draft, blocked }: { draft: NewReport | null; blocked: strin
     return <Text style={styles.muted}>{blocked}</Text>;
   }
   return <AddToMap draft={draft} />;
+}
+
+function CopyButton({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+    const timer = setTimeout(() => setCopied(false), 2500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  async function copy() {
+    await Clipboard.setStringAsync(text);
+    setCopied(true);
+  }
+
+  return (
+    <Pressable
+      style={primary ? styles.primaryButton : styles.secondaryButton}
+      onPress={copy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Text style={primary ? styles.primaryButtonText : styles.secondaryButtonText}>{copied ? 'Copied' : label}</Text>
+    </Pressable>
+  );
+}
+
+function OpenSf311() {
+  return (
+    <Pressable
+      style={styles.secondaryButton}
+      onPress={() => Linking.openURL('https://sf311.org')}
+      accessibilityRole="link"
+    >
+      <Text style={styles.secondaryButtonText}>Open sf311.org</Text>
+    </Pressable>
+  );
 }
 
 function today() {
@@ -201,21 +282,7 @@ function ReportCard({
   mapAction: ReactNode;
 }) {
   const [showEnglish, setShowEnglish] = useState(false);
-  const [copied, setCopied] = useState(false);
   const translated = report.language !== 'en';
-
-  useEffect(() => {
-    if (!copied) {
-      return;
-    }
-    const timer = setTimeout(() => setCopied(false), 2500);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  async function copy() {
-    await Clipboard.setStringAsync(copyText);
-    setCopied(true);
-  }
 
   if (report.emergency) {
     return (
@@ -245,12 +312,8 @@ function ReportCard({
           <Text style={styles.body}>{report.description_en}</Text>
         </View>
       ) : null}
-      <Pressable style={styles.primaryButton} onPress={copy} accessibilityLabel="Copy the English report for the city">
-        <Text style={styles.primaryButtonText}>{copied ? 'Copied' : 'Copy report (English, for the city)'}</Text>
-      </Pressable>
-      <Pressable style={styles.secondaryButton} onPress={() => Linking.openURL('https://sf311.org')}>
-        <Text style={styles.secondaryButtonText}>Open sf311.org</Text>
-      </Pressable>
+      <CopyButton text={copyText} label="Copy report (English, for the city)" primary />
+      <OpenSf311 />
       {mapAction}
       <Text style={styles.muted}>We never file for you. Paste the report into sf311.org or the SF311 app.</Text>
     </View>
@@ -357,7 +420,7 @@ export default function ResultScreen() {
       setReport(await api.report(request));
       setReportState('idle');
     } catch (e) {
-      setReportError(e instanceof Error ? e.message : String(e));
+      setReportError(reportFailure(e));
       setReportState('error');
     }
   }
@@ -390,6 +453,10 @@ export default function ResultScreen() {
   }
 
   const needsChoice = classification.abstain && !selected;
+  const reportLabel =
+    report && (classification.top_k.some((candidate) => candidate.label === report.category) || categoryInfo(report.category))
+      ? report.category
+      : (selected ?? report?.category ?? '');
   const hasDuplicate = (context?.nearby_open.length ?? 0) > 0;
   const contextSettled = !location || contextState === 'ready' || contextState === 'skipped';
   const canWrite = !!selected && contextSettled && (!hasDuplicate || duplicate !== null);
@@ -465,13 +532,7 @@ export default function ResultScreen() {
       {report ? (
         <ReportCard
           report={report}
-          copyText={reportText(
-            report,
-            classification.top_k.find((candidate) => candidate.label === report.category) ??
-              classification.top_k.find((candidate) => candidate.label === selected),
-            params.address,
-            location,
-          )}
+          copyText={reportText(report, describeCategory(reportLabel, classification).name, params.address, location)}
           mapAction={
             <MapAction
               draft={
@@ -500,14 +561,19 @@ export default function ResultScreen() {
           )}
         </Pressable>
       )}
-      {reportState === 'error' ? (
+      {reportState === 'error' && selected ? (
         <View style={[styles.card, styles.unsure]}>
-          <Text style={styles.cardTitle}>The report writer didn't answer</Text>
+          <Text style={styles.cardTitle}>Couldn't write the report</Text>
           {reportError ? <Text style={styles.muted}>{reportError}</Text> : null}
           <Text style={styles.body}>
-            Your photo, category and choices are kept. Try again, or use the category and agency above to file on
-            sf311.org.
+            Your photo, category and choices are kept. Try again, or copy the details and file them on sf311.org
+            yourself.
           </Text>
+          <CopyButton
+            text={detailsText(describeCategory(selected, classification), params.address, location, params.note)}
+            label="Copy details (English, for the city)"
+          />
+          <OpenSf311 />
         </View>
       ) : null}
     </ScrollView>
