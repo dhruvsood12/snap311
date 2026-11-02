@@ -15,7 +15,7 @@ import {
   api,
   usingMock,
 } from '../api';
-import { categoryInfo } from '../categories';
+import { ALL_CATEGORIES, CATEGORY_COUNT, categoryInfo } from '../categories';
 import { AddToMap } from '../components/AddToMap';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
@@ -338,6 +338,7 @@ export default function ResultScreen() {
   const [report, setReport] = useState<Report | null>(null);
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -453,8 +454,11 @@ export default function ResultScreen() {
   }
 
   const needsChoice = classification.abstain && !selected;
+  const suggested = new Set(classification.top_k.map((candidate) => candidate.label));
+  const otherCategories = ALL_CATEGORIES.filter((category) => !suggested.has(category.label));
+  const pickedOther = !!selected && !suggested.has(selected);
   const reportLabel =
-    report && (classification.top_k.some((candidate) => candidate.label === report.category) || categoryInfo(report.category))
+    report && (suggested.has(report.category) || categoryInfo(report.category))
       ? report.category
       : (selected ?? report?.category ?? '');
   const hasDuplicate = (context?.nearby_open.length ?? 0) > 0;
@@ -500,6 +504,31 @@ export default function ResultScreen() {
           onPress={() => setSelected(candidate.label)}
         />
       ))}
+
+      {showAll || pickedOther ? (
+        <View style={styles.others}>
+          <Text style={styles.sectionLabel}>All other categories</Text>
+          {otherCategories.map((category) => {
+            const isSelected = category.label === selected;
+            return (
+              <Pressable
+                key={category.label}
+                style={[styles.other, isSelected && styles.candidateSelected]}
+                onPress={() => setSelected(category.label)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: isSelected }}
+              >
+                <Text style={styles.candidateName}>{category.display_name}</Text>
+                <Text style={styles.candidateAgency}>Usually handled by {category.primary_agency}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : (
+        <Pressable onPress={() => setShowAll(true)} hitSlop={8} accessibilityRole="button">
+          <Text style={styles.link}>None of these? See all {CATEGORY_COUNT} categories</Text>
+        </Pressable>
+      )}
 
       {context ? <ContextCard context={context} duplicate={duplicate} onDuplicate={setDuplicate} /> : null}
       {contextState === 'loading' ? (
@@ -630,6 +659,9 @@ const styles = StyleSheet.create({
   secondaryButton: { borderRadius: 10, paddingVertical: 12, alignItems: 'center', backgroundColor: colors.accentSoft },
   secondaryButtonText: { color: colors.accent, fontSize: 16, fontWeight: '600' },
   link: { color: colors.accent, fontSize: 15, fontWeight: '600' },
+  others: { gap: 8 },
+  sectionLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', marginTop: 4 },
+  other: { borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, padding: 12, gap: 2 },
   english: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8, gap: 4 },
   englishTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   emergency: { backgroundColor: colors.dangerSoft },
