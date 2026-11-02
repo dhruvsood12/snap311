@@ -1,10 +1,10 @@
 import * as Clipboard from 'expo-clipboard';
-import { useLocalSearchParams } from 'expo-router';
-import { ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ApiError,
-  Candidate,
   CityContext,
   Classification,
   GeoPoint,
@@ -15,12 +15,33 @@ import {
   api,
   usingMock,
 } from '../api';
-import { ALL_CATEGORIES, CATEGORY_COUNT, categoryInfo } from '../categories';
+import { CLASSIFY_TIMEOUT_MS } from '../api/http';
+import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo } from '../categories';
 import { AddToMap } from '../components/AddToMap';
+import { Icon } from '../components/Icon';
+import {
+  AckBox,
+  CategoryHeader,
+  CategoryOption,
+  DuplicateRow,
+  Evidence,
+  EvidenceTable,
+  FaultCard,
+  PipelineLog,
+  RoutedCard,
+  RoutedSkeleton,
+  Step,
+  Thumb,
+  clock,
+  stamp,
+  useElapsed,
+} from '../components/ResultParts';
+import { Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, TitleBar } from '../components/ui';
+import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { preparePhoto } from '../photo';
-import { colors } from '../theme';
+import { colors, fonts, type } from '../theme';
 
 type Params = {
   uri: string;
@@ -31,11 +52,22 @@ type Params = {
   lng?: string;
   address?: string;
   source?: LocationSource;
+  accuracy?: string;
 };
 
 type Duplicate = 'confirm' | 'file' | null;
 
 type ContextState = 'idle' | 'loading' | 'ready' | 'error' | 'skipped';
+
+type Timing = { started: number; prepared: number | null; failed: number | null };
+
+const NEARBY_RADIUS_M = 75;
+const TITLE = 'New report · 2 / 2';
+const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
+  photo: 'Photo GPS',
+  gps: 'Phone GPS',
+  typed: 'Typed address',
+};
 
 function clampNote(userNote: string, extras: string[]) {
   const extra = extras.join(' ');
@@ -56,6 +88,11 @@ function describeCategory(label: string, classification: Classification) {
     name: candidate?.display_name ?? info?.display_name ?? label,
     agency: candidate?.agency ?? info?.primary_agency ?? null,
   };
+}
+
+function routeWhy(agency: string, name: string) {
+  const unit = agencyUnit(agency);
+  return `${unit ?? agencyTitle(agency)} usually handles ${name.toLowerCase()} in San Francisco's own 311 history.`;
 }
 
 function placeText(address: string | undefined, location: GeoPoint | null) {
@@ -137,14 +174,16 @@ function mapDraft(
   };
 }
 
-function MapAction({ draft, blocked }: { draft: NewReport | null; blocked: string | null }) {
-  if (!convex) {
-    return null;
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function goBack() {
+  if (router.canGoBack()) {
+    router.back();
+  } else {
+    router.navigate('/');
   }
-  if (!draft) {
-    return <Text style={styles.muted}>{blocked}</Text>;
-  }
-  return <AddToMap draft={draft} />;
 }
 
 function CopyButton({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
@@ -163,159 +202,48 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
     setCopied(true);
   }
 
-  return (
-    <Pressable
-      style={primary ? styles.primaryButton : styles.secondaryButton}
-      onPress={copy}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Text style={primary ? styles.primaryButtonText : styles.secondaryButtonText}>{copied ? 'Copied' : label}</Text>
-    </Pressable>
+  const shown = copied ? 'Copied' : label;
+  return primary ? (
+    <PrimaryButton label={shown} onPress={copy} />
+  ) : (
+    <SecondaryButton label={shown} onPress={copy} selected={copied} accessibilityLabel={label} style={styles.cell} />
   );
 }
 
 function OpenSf311() {
-  return (
-    <Pressable
-      style={styles.secondaryButton}
-      onPress={() => Linking.openURL('https://sf311.org')}
-      accessibilityRole="link"
-    >
-      <Text style={styles.secondaryButtonText}>Open sf311.org</Text>
-    </Pressable>
-  );
+  return <SecondaryButton label="Open sf311.org" onPress={() => Linking.openURL('https://sf311.org')} style={styles.cell} />;
 }
 
-function today() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function CandidateRow({
-  candidate,
-  selected,
-  onPress,
-}: {
-  candidate: Candidate;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const percent = Math.round(candidate.prob * 100);
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[styles.candidate, selected && styles.candidateSelected]}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-    >
-      <View style={styles.candidateHeader}>
-        <Text style={styles.candidateName}>{candidate.display_name}</Text>
-        <Text style={styles.candidatePercent}>{percent}%</Text>
-      </View>
-      <Text style={styles.candidateAgency}>Usually handled by {candidate.agency}</Text>
-      <View style={styles.barTrack}>
-        <View style={[styles.barFill, { width: `${percent}%` }]} />
-      </View>
-    </Pressable>
-  );
-}
-
-function ContextCard({
-  context,
-  duplicate,
-  onDuplicate,
-}: {
-  context: CityContext;
-  duplicate: Duplicate;
-  onDuplicate: (choice: Duplicate) => void;
-}) {
-  const nearest = context.nearby_open[0];
-  const fix = context.fix_time;
-  return (
-    <View style={styles.card}>
-      {nearest ? (
-        <View style={styles.duplicate}>
-          <Text style={styles.cardTitle}>Already reported?</Text>
-          <Text style={styles.body}>
-            Someone reported this {days(nearest.days_open)} ago, {Math.round(nearest.distance_m)} m away. Still{' '}
-            {nearest.status.toLowerCase()}.
-          </Text>
-          <View style={styles.row}>
-            <Pressable
-              style={[styles.smallButton, duplicate === 'confirm' && styles.smallButtonSelected]}
-              onPress={() => onDuplicate('confirm')}
-            >
-              <Text style={[styles.smallButtonText, duplicate === 'confirm' && styles.smallButtonTextSelected]}>
-                Add mine as confirmation
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.smallButton, duplicate === 'file' && styles.smallButtonSelected]}
-              onPress={() => onDuplicate('file')}
-            >
-              <Text style={[styles.smallButtonText, duplicate === 'file' && styles.smallButtonTextSelected]}>
-                File anyway
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : (
-        <Text style={styles.body}>No open reports of this kind nearby.</Text>
-      )}
-      {fix ? (
-        <Text style={styles.body}>
-          Similar issues are typically fixed in about {days(fix.median_days)} (most within {days(fix.p75_days)}).{' '}
-          <Text style={styles.muted}>{fix.scope}</Text>
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-function ReportCard({
-  report,
-  copyText,
-  mapAction,
-}: {
-  report: Report;
-  copyText: string;
-  mapAction: ReactNode;
-}) {
+function ReportCard({ report }: { report: Report }) {
   const [showEnglish, setShowEnglish] = useState(false);
   const translated = report.language !== 'en';
 
   if (report.emergency) {
     return (
-      <View style={[styles.card, styles.emergency]}>
-        <Text style={styles.emergencyTitle}>This looks dangerous. Call 911.</Text>
-        <Text style={styles.body}>{report.description}</Text>
-        <Pressable style={styles.emergencyButton} onPress={() => Linking.openURL('tel:911')}>
-          <Text style={styles.emergencyButtonText}>Call 911</Text>
-        </Pressable>
-      </View>
+      <FaultCard kicker="Possible emergency" title="This looks dangerous. Call 911." body={report.description}>
+        <PrimaryButton label="Call 911" onPress={() => Linking.openURL('tel:911')} />
+      </FaultCard>
     );
   }
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>{report.title}</Text>
-      <Text style={styles.body}>{report.description}</Text>
-      <Text style={styles.body}>{report.next_steps}</Text>
+    <View style={styles.report}>
+      <SectionHead left={`Your report · ${languageName(report.language)}`} />
+      <Text style={type.category}>{report.title}</Text>
+      <Text style={type.body}>{report.description}</Text>
+      <Text style={type.bodyMuted}>{report.next_steps}</Text>
       {translated ? (
-        <Pressable onPress={() => setShowEnglish((value) => !value)}>
-          <Text style={styles.link}>{showEnglish ? 'Hide' : 'Show'} the English copy for the city</Text>
-        </Pressable>
+        <TextLink
+          label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}
+          onPress={() => setShowEnglish((value) => !value)}
+        />
       ) : null}
       {translated && showEnglish ? (
         <View style={styles.english}>
-          <Text style={styles.englishTitle}>{report.title_en}</Text>
-          <Text style={styles.body}>{report.description_en}</Text>
+          <Text style={[type.body, styles.strong]}>{report.title_en}</Text>
+          <Text style={type.body}>{report.description_en}</Text>
         </View>
       ) : null}
-      <CopyButton text={copyText} label="Copy report (English, for the city)" primary />
-      <OpenSf311 />
-      {mapAction}
-      <Text style={styles.muted}>We never file for you. Paste the report into sf311.org or the SF311 app.</Text>
     </View>
   );
 }
@@ -328,7 +256,11 @@ export default function ResultScreen() {
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [classification, setClassification] = useState<Classification | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [timing, setTiming] = useState<Timing>({ started: Date.now(), prepared: null, failed: null });
   const [selected, setSelected] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [context, setContext] = useState<CityContext | null>(null);
   const [contextState, setContextState] = useState<ContextState>('idle');
   const [contextError, setContextError] = useState<string | null>(null);
@@ -338,22 +270,39 @@ export default function ResultScreen() {
   const [report, setReport] = useState<Report | null>(null);
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const reportRequest = useRef(0);
+
+  const classifying = !classification && !error;
+  const elapsed = useElapsed(timing.started, classifying);
 
   useEffect(() => {
     let cancelled = false;
+    const started = Date.now();
+    setTiming({ started, prepared: null, failed: null });
     (async () => {
       try {
         const prepared = await preparePhoto(params.uri, params.key);
+        if (cancelled) {
+          return;
+        }
+        setTiming((current) => ({ ...current, prepared: Date.now() }));
         const result = await api.classify(prepared, location);
         if (cancelled) {
           return;
         }
         setPhoto(prepared);
         setClassification(result);
-        setSelected(result.abstain ? null : result.top_k[0].label);
+        if (result.abstain) {
+          setSelected(null);
+          setPending(null);
+          setPicking(true);
+        } else {
+          setSelected(result.top_k[0].label);
+          setPicking(false);
+        }
       } catch (e) {
         if (!cancelled) {
+          setTiming((current) => ({ ...current, failed: Date.now() }));
           setError(e instanceof Error ? e.message : String(e));
         }
       }
@@ -364,10 +313,13 @@ export default function ResultScreen() {
   }, [params.uri, classifyAttempt]);
 
   useEffect(() => {
+    reportRequest.current += 1;
     setContext(null);
     setContextError(null);
     setDuplicate(null);
     setReport(null);
+    setReportState('idle');
+    setReportError(null);
     if (!selected || !location) {
       setContextState('idle');
       return;
@@ -405,6 +357,9 @@ export default function ResultScreen() {
     if (duplicate === 'confirm' && nearest) {
       extras.push(`Also seen on ${today()}. Same problem as open case ${nearest.service_request_id}.`);
     }
+    if (contextState === 'skipped') {
+      extras.push('Not checked against open city reports.');
+    }
     const userNote = clampNote(params.note ?? '', extras);
     const request: ReportRequest = {
       image_b64: photo.base64,
@@ -415,259 +370,445 @@ export default function ResultScreen() {
       location: location ? { ...location, address: params.address || null } : null,
       user_note: userNote || null,
     };
+    const id = ++reportRequest.current;
     setReportState('loading');
     setReportError(null);
     try {
-      setReport(await api.report(request));
-      setReportState('idle');
+      const written = await api.report(request);
+      if (id === reportRequest.current) {
+        setReport(written);
+        setReportState('idle');
+      }
     } catch (e) {
-      setReportError(reportFailure(e));
-      setReportState('error');
+      if (id === reportRequest.current) {
+        setReportError(reportFailure(e));
+        setReportState('error');
+      }
     }
   }
 
-  if (error) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.cardTitle}>Couldn't identify this photo</Text>
-        <Text style={styles.body}>{error}</Text>
-        <Pressable
-          style={[styles.primaryButton, styles.retry]}
-          onPress={() => {
-            setError(null);
-            setClassifyAttempt((n) => n + 1);
-          }}
-        >
-          <Text style={styles.primaryButtonText}>Retry</Text>
-        </Pressable>
-      </View>
+  function retryClassify() {
+    setError(null);
+    setClassification(null);
+    setClassifyAttempt((n) => n + 1);
+  }
+
+  function openPicker() {
+    setPending(selected);
+    setShowAll(!!selected && !classification?.top_k.some((candidate) => candidate.label === selected));
+    setPicking(true);
+  }
+
+  function usePick() {
+    if (!pending) {
+      return;
+    }
+    if (pending !== selected) {
+      setSelected(pending);
+    }
+    setPicking(false);
+  }
+
+  const source = params.source ?? (location ? 'gps' : 'typed');
+  const accuracy = params.accuracy ? Number(params.accuracy) : null;
+  const where = params.address || (location ? placeText(undefined, location) : null);
+  const placeLine = where
+    ? `${where}${accuracy ? ` (±${accuracy} m)` : ''} · ${SOURCE_LABEL[source]}`
+    : 'No location';
+  const failedAfter = timing.failed ? timing.failed - timing.started : 0;
+  const timedOut = !usingMock && failedAfter >= CLASSIFY_TIMEOUT_MS - 250;
+  const headerRight = classifying
+    ? clock(elapsed)
+    : error
+      ? clock(failedAfter)
+      : stamp(new Date(timing.started));
+  const headerColor = classifying ? colors.accent : error ? colors.danger : undefined;
+
+  const shell = (body: ReactNode) => (
+    <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
+      <TitleBar title={TITLE} right={headerRight} rightColor={headerColor} onBack={goBack} />
+      {usingMock ? (
+        <Label color={colors.accent} style={styles.mock}>
+          Mock data · no model or Claude call
+        </Label>
+      ) : null}
+      {body}
+    </SafeAreaView>
+  );
+
+  const locationStep: Step = location
+    ? { label: `Location · ${SOURCE_LABEL[source]}${accuracy ? ` ±${accuracy} m` : ''}`, state: 'done' }
+    : { label: 'Location · typed address, no map point', state: 'done' };
+
+  if (classifying || error) {
+    const prepMs = timing.prepared ? timing.prepared - timing.started : null;
+    const modelMs = timing.prepared ? (error ? (timing.failed ?? Date.now()) : Date.now()) - timing.prepared : null;
+    const after: Step['state'] = error ? 'skipped' : 'waiting';
+    const steps: Step[] = [
+      { label: 'Photo prepared', state: timing.prepared ? 'done' : error ? 'failed' : 'running', ms: prepMs },
+      locationStep,
+      {
+        label: error ? (timedOut ? 'Image model · no response' : 'Image model · error') : 'Image model · classifying',
+        state: !timing.prepared ? (error ? 'skipped' : 'waiting') : error ? 'failed' : 'running',
+        ms: modelMs,
+      },
+      {
+        label: `Open city reports within ${NEARBY_RADIUS_M} m`,
+        state: location ? after : 'skipped',
+        note: location ? undefined : 'no map point',
+      },
+      { label: 'Claude writes the report', state: after, note: error ? undefined : 'when you ask' },
+    ];
+
+    if (error) {
+      return shell(
+        <View style={styles.body}>
+          <FaultCard
+            kicker={`${timedOut ? 'Timed out' : 'Failed'} · attempt ${classifyAttempt + 1}`}
+            title={timedOut ? 'Classification timed out' : "Couldn't identify this photo"}
+            body={
+              timedOut
+                ? `The image model didn't answer within ${CLASSIFY_TIMEOUT_MS / 1000} seconds. Your photo, location and note are still here.`
+                : `${error} Your photo, location and note are still here.`
+            }
+          />
+          <PipelineLog steps={steps} />
+          <View style={styles.footer}>
+            <PrimaryButton label="Retry" icon="retry" onPress={retryClassify} />
+            <SecondaryButton label="Back to the photo" onPress={goBack} />
+          </View>
+        </View>,
+      );
+    }
+
+    return shell(
+      <View style={styles.body}>
+        <View style={styles.identRow}>
+          <Thumb uri={params.uri} />
+          <View style={styles.grow}>
+            <Text style={type.category}>Identifying…</Text>
+            <Text style={type.small}>{placeLine}</Text>
+          </View>
+        </View>
+        <RoutedSkeleton />
+        <PipelineLog steps={steps} right={usingMock ? undefined : `Times out at ${CLASSIFY_TIMEOUT_MS / 1000} s`} />
+        <View style={styles.footer}>
+          <SecondaryButton label="Cancel" onPress={goBack} />
+        </View>
+      </View>,
     );
   }
 
   if (!classification) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.muted}>Looking at your photo…</Text>
-      </View>
+    return null;
+  }
+
+  const top = classification.top_k[0];
+  const floor = classification.abstain_threshold.toFixed(2);
+
+  if (picking) {
+    const suggested = new Set(classification.top_k.map((candidate) => candidate.label));
+    const others = ALL_CATEGORIES.filter((category) => !suggested.has(category.label));
+    const pendingInfo = pending ? describeCategory(pending, classification) : null;
+    return shell(
+      <ScrollView style={styles.grow} contentContainerStyle={styles.scroll}>
+        <View style={styles.pickHead}>
+          {classification.abstain ? (
+            <View style={styles.inline}>
+              <Icon name="info" size={16} color={colors.accent} />
+              <Label color={colors.accent}>Below {floor} · the model isn't sure</Label>
+            </View>
+          ) : (
+            <Label>Change category</Label>
+          )}
+          <Text style={type.heading}>What is this?</Text>
+          <Text style={type.note}>The category decides who gets the report. Choose the closest one.</Text>
+        </View>
+        <View style={styles.options}>
+          {classification.top_k.map((candidate) => (
+            <CategoryOption
+              key={candidate.label}
+              option={{
+                id: candidate.label,
+                label: candidate.display_name,
+                source: 'Image model',
+                confidence: candidate.prob.toFixed(2),
+              }}
+              selected={pending === candidate.label}
+              onPress={() => setPending(candidate.label)}
+            />
+          ))}
+          {showAll ? (
+            others.map((category) => (
+              <CategoryOption
+                key={category.label}
+                option={{
+                  id: category.label,
+                  label: category.display_name,
+                  source: `Usually ${agencyTitle(category.primary_agency)}`,
+                  confidence: '',
+                }}
+                selected={pending === category.label}
+                onPress={() => setPending(category.label)}
+              />
+            ))
+          ) : (
+            <CategoryOption
+              option={{
+                id: 'more',
+                label: 'Something else',
+                source: `See all ${CATEGORY_COUNT} categories`,
+                confidence: '',
+              }}
+              selected={false}
+              onPress={() => setShowAll(true)}
+            />
+          )}
+        </View>
+        {pendingInfo?.agency ? (
+          <RoutedCard
+            label="Routes to"
+            right={pending === top.label ? 'Model pick' : 'Your pick'}
+            agency={pendingInfo.agency}
+            why={routeWhy(pendingInfo.agency, pendingInfo.name)}
+          />
+        ) : null}
+        <View style={styles.footer}>
+          <PrimaryButton
+            label="Use this category"
+            onPress={usePick}
+            disabled={!pending}
+            accessibilityHint={pending ? undefined : 'Pick a category above first'}
+          />
+          {selected ? <SecondaryButton label="Cancel" onPress={() => setPicking(false)} /> : null}
+          {!pending ? <Text style={[type.small, styles.center]}>Pick the closest category above.</Text> : null}
+        </View>
+      </ScrollView>,
     );
   }
 
-  const needsChoice = classification.abstain && !selected;
-  const suggested = new Set(classification.top_k.map((candidate) => candidate.label));
-  const otherCategories = ALL_CATEGORIES.filter((category) => !suggested.has(category.label));
-  const pickedOther = !!selected && !suggested.has(selected);
-  const reportLabel =
-    report && (suggested.has(report.category) || categoryInfo(report.category))
-      ? report.category
-      : (selected ?? report?.category ?? '');
-  const hasDuplicate = (context?.nearby_open.length ?? 0) > 0;
-  const contextSettled = !location || contextState === 'ready' || contextState === 'skipped';
-  const canWrite = !!selected && contextSettled && (!hasDuplicate || duplicate !== null);
-  const writeLabel = needsChoice
-    ? 'Pick a category first'
-    : contextState === 'loading'
-      ? 'Checking for existing reports…'
-      : contextState === 'error' || (hasDuplicate && !duplicate)
-        ? 'Choose an option above'
-        : reportState === 'error'
-          ? 'Try writing the report again'
-          : 'Write my report';
+  if (!selected) {
+    return null;
+  }
 
-  return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
-      {usingMock ? <Text style={styles.mockBadge}>Mock data</Text> : null}
-      <View style={styles.row}>
-        <Image source={{ uri: params.uri }} style={styles.thumb} />
-        <View style={styles.summary}>
-          <Text style={styles.muted}>
-            {params.address
-              ? `${params.address}${params.source ? ` · ${SOURCE_LABEL[params.source]}` : ''}`
-              : 'No location'}
-          </Text>
-          {classification.used_location ? <Text style={styles.muted}>Location used as a second signal</Text> : null}
+  const chosen = describeCategory(selected, classification);
+  const chosenCandidate = classification.top_k.find((candidate) => candidate.label === selected) ?? null;
+  const byModel = !classification.abstain && selected === top.label;
+  const nearby = context?.nearby_open ?? [];
+  const nearest = nearby[0];
+  const hasDuplicate = nearby.length > 0;
+  const contextSettled = !location || contextState === 'ready' || contextState === 'skipped';
+  const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
+  const reportName = report ? describeCategory(report.category, classification).name : null;
+
+  const evidence: Evidence[] = [
+    { key: 'Category', value: chosen.name, detail: byModel ? 'image model' : 'your pick', mark: '✓' },
+    chosenCandidate
+      ? {
+          key: 'Confidence',
+          value: chosenCandidate.prob.toFixed(2),
+          detail: chosenCandidate.prob >= classification.abstain_threshold ? `≥ ${floor} floor` : `below ${floor} floor`,
+          mark: chosenCandidate.prob >= classification.abstain_threshold ? '✓' : '–',
+        }
+      : { key: 'Confidence', value: 'n/a', detail: "not in the model's top 3", mark: '–' },
+    report
+      ? usingMock
+        ? { key: 'Cross-check', value: 'Mock', detail: 'no Claude call', mark: '–' }
+        : report.category === selected
+          ? { key: 'Cross-check', value: 'Agree', detail: `Claude: ${reportName?.toLowerCase()}`, mark: '✓' }
+          : { key: 'Cross-check', value: 'Changed', detail: `Claude: ${reportName?.toLowerCase()}`, mark: '–' }
+      : { key: 'Cross-check', value: 'Pending', detail: 'Claude checks it when writing', mark: '…' },
+    byModel
+      ? { key: 'Override', value: 'None', detail: 'you kept the model pick', mark: '–' }
+      : { key: 'Override', value: 'Yes', detail: `model's top guess: ${top.display_name.toLowerCase()}`, mark: '✓' },
+    location
+      ? {
+          key: 'Location',
+          value: LOCATION_SOURCE_NAME[source],
+          detail: accuracy ? `±${accuracy} m` : (params.address ?? ''),
+          mark: '✓',
+        }
+      : { key: 'Location', value: 'Text only', detail: 'no map point', mark: '–' },
+  ];
+
+  const hint =
+    reportState === 'loading'
+      ? `Claude is writing it in ${languageName(params.language)}…`
+      : !location
+        ? 'No map point, so open city reports were not checked.'
+        : contextState === 'loading'
+          ? 'Checking open city reports nearby…'
+          : contextState === 'error'
+            ? 'Tick the box above to file without the check.'
+            : contextState === 'skipped'
+              ? 'Filed unchecked. The report will say so.'
+              : hasDuplicate && !duplicate
+                ? 'Say whether yours is the same issue first.'
+                : `Claude writes it in ${languageName(params.language)}, with an English copy for the city.`;
+
+  return shell(
+    <ScrollView style={styles.grow} contentContainerStyle={styles.scroll}>
+      <CategoryHeader
+        uri={params.uri}
+        name={chosen.name}
+        confidence={chosenCandidate ? chosenCandidate.prob : null}
+        threshold={classification.abstain_threshold}
+      />
+      {chosen.agency ? <RoutedCard agency={chosen.agency} why={routeWhy(chosen.agency, chosen.name)} /> : null}
+
+      {location && contextState === 'loading' ? (
+        <View style={[styles.dupLoading]}>
+          <ActivityIndicator color={colors.muted} />
+          <Text style={type.bodyMuted}>Checking open city reports within {NEARBY_RADIUS_M} m…</Text>
         </View>
+      ) : null}
+
+      {location && context ? (
+        <View>
+          <DuplicateRow
+            count={nearby.length}
+            radius={NEARBY_RADIUS_M}
+            detail={
+              nearest
+                ? `Nearest ${Math.round(nearest.distance_m)} m · filed ${days(nearest.days_open)} ago · ${nearest.status.toLowerCase()}`
+                : 'None open of this kind'
+            }
+          />
+          {hasDuplicate ? (
+            <View style={styles.dupChoice}>
+              <SecondaryButton
+                label="Same issue · add mine"
+                selected={duplicate === 'confirm'}
+                onPress={() => setDuplicate('confirm')}
+                style={styles.cell}
+              />
+              <SecondaryButton
+                label="Different · file anyway"
+                selected={duplicate === 'file'}
+                onPress={() => setDuplicate('file')}
+                style={styles.cell}
+              />
+            </View>
+          ) : null}
+          {context.fix_time ? (
+            <Text style={[type.small, styles.fixTime]}>
+              Similar issues are typically fixed in about {days(context.fix_time.median_days)}, most within{' '}
+              {days(context.fix_time.p75_days)}. {context.fix_time.scope}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {location && (contextState === 'error' || contextState === 'skipped') ? (
+        <View style={styles.section}>
+          <FaultCard
+            kicker="Duplicate check failed"
+            body={`Couldn't reach the open-reports index${contextError ? ` (${contextError})` : ''}. Neighbors may already have reported this.`}
+            action={{ label: 'Retry check', onPress: () => setContextAttempt((n) => n + 1) }}
+          >
+            <AckBox
+              checked={contextState === 'skipped'}
+              onToggle={() => setContextState((state) => (state === 'skipped' ? 'error' : 'skipped'))}
+              text="File without the check. I accept this may duplicate an open report."
+            />
+          </FaultCard>
+        </View>
+      ) : null}
+
+      <View style={styles.section}>
+        <EvidenceTable rows={evidence} right={<TextLink label="Change" onPress={openPicker} accessibilityLabel="Change category" />} />
       </View>
 
-      {classification.abstain ? (
-        <View style={[styles.card, styles.unsure]}>
-          <Text style={styles.cardTitle}>Not sure. Here are my best guesses.</Text>
-          <Text style={styles.body}>Pick the one that fits your photo.</Text>
-        </View>
-      ) : null}
-
-      {classification.top_k.map((candidate) => (
-        <CandidateRow
-          key={candidate.label}
-          candidate={candidate}
-          selected={candidate.label === selected}
-          onPress={() => setSelected(candidate.label)}
-        />
-      ))}
-
-      {showAll || pickedOther ? (
-        <View style={styles.others}>
-          <Text style={styles.sectionLabel}>All other categories</Text>
-          {otherCategories.map((category) => {
-            const isSelected = category.label === selected;
-            return (
-              <Pressable
-                key={category.label}
-                style={[styles.other, isSelected && styles.candidateSelected]}
-                onPress={() => setSelected(category.label)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: isSelected }}
-              >
-                <Text style={styles.candidateName}>{category.display_name}</Text>
-                <Text style={styles.candidateAgency}>Usually handled by {category.primary_agency}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : (
-        <Pressable onPress={() => setShowAll(true)} hitSlop={8} accessibilityRole="button">
-          <Text style={styles.link}>None of these? See all {CATEGORY_COUNT} categories</Text>
-        </Pressable>
-      )}
-
-      {context ? <ContextCard context={context} duplicate={duplicate} onDuplicate={setDuplicate} /> : null}
-      {contextState === 'loading' ? (
-        <View style={[styles.card, styles.row]}>
-          <ActivityIndicator color={colors.accent} />
-          <Text style={styles.body}>Checking for existing reports nearby…</Text>
-        </View>
-      ) : null}
-      {contextState === 'error' ? (
-        <View style={[styles.card, styles.unsure]}>
-          <Text style={styles.cardTitle}>Couldn't check whether this was already reported</Text>
-          <Text style={styles.muted}>{contextError}</Text>
-          <View style={styles.row}>
-            <Pressable style={styles.smallButton} onPress={() => setContextAttempt((n) => n + 1)}>
-              <Text style={styles.smallButtonText}>Retry</Text>
-            </Pressable>
-            <Pressable style={styles.smallButton} onPress={() => setContextState('skipped')}>
-              <Text style={styles.smallButtonText}>Continue without the check</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
-      {contextState === 'skipped' ? (
-        <Text style={styles.muted}>Duplicate check skipped. This report may already be open with the city.</Text>
-      ) : null}
-      {selected && !location ? (
-        <Text style={styles.muted}>No map location, so we couldn't check for existing reports.</Text>
-      ) : null}
-
       {report ? (
-        <ReportCard
-          report={report}
-          copyText={reportText(report, describeCategory(reportLabel, classification).name, params.address, location)}
-          mapAction={
-            <MapAction
-              draft={
-                location && selected && report.category !== 'not_a_311_issue'
-                  ? mapDraft(report, classification, selected, location, params.address, params.source ?? 'gps', context)
-                  : null
-              }
-              blocked={
-                report.category === 'not_a_311_issue'
-                  ? "This doesn't look like a city issue, so it isn't added to the map."
-                  : 'Add a location with a map point to put this on the live map.'
-              }
-            />
-          }
-        />
-      ) : (
-        <Pressable
-          style={[styles.primaryButton, (!canWrite || reportState === 'loading') && styles.disabled]}
-          onPress={writeReport}
-          disabled={!canWrite || reportState === 'loading'}
-        >
-          {reportState === 'loading' ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.primaryButtonText}>{writeLabel}</Text>
-          )}
-        </Pressable>
-      )}
-      {reportState === 'error' && selected ? (
-        <View style={[styles.card, styles.unsure]}>
-          <Text style={styles.cardTitle}>Couldn't write the report</Text>
-          {reportError ? <Text style={styles.muted}>{reportError}</Text> : null}
-          <Text style={styles.body}>
-            Your photo, category and choices are kept. Try again, or copy the details and file them on sf311.org
-            yourself.
-          </Text>
-          <CopyButton
-            text={detailsText(describeCategory(selected, classification), params.address, location, params.note)}
-            label="Copy details (English, for the city)"
-          />
-          <OpenSf311 />
+        <View style={styles.section}>
+          <ReportCard report={report} />
         </View>
       ) : null}
-    </ScrollView>
+
+      {reportState === 'error' ? (
+        <View style={styles.section}>
+          <FaultCard
+            kicker="Couldn't write the report"
+            body={`${reportError ?? ''} Your photo, category and choices are kept. Try again, or copy the details and file them on sf311.org yourself.`.trim()}
+          />
+        </View>
+      ) : null}
+
+      <View style={styles.footer}>
+        {report && !report.emergency ? (
+          <>
+            <CopyButton
+              text={reportText(report, reportName ?? chosen.name, params.address, location)}
+              label="Copy report"
+              primary
+            />
+            <View style={styles.grid}>
+              {convex && location && report.category !== 'not_a_311_issue' ? (
+                <AddToMap
+                  draft={mapDraft(report, classification, selected, location, params.address, source, context)}
+                  style={styles.cell}
+                />
+              ) : null}
+              <OpenSf311 />
+            </View>
+            <Text style={[type.small, styles.center]}>
+              {report.category === 'not_a_311_issue'
+                ? "This doesn't look like a city issue, so it isn't added to the map."
+                : convex && !location
+                  ? 'Add a location with a map point to put this on the live map.'
+                  : 'We never file for you. Paste the report into sf311.org or the SF311 app.'}
+            </Text>
+          </>
+        ) : !report ? (
+          <>
+            <PrimaryButton
+              label={reportState === 'error' ? 'Try again' : 'Write my report'}
+              onPress={writeReport}
+              disabled={!canWrite}
+              loading={reportState === 'loading'}
+              accessibilityHint={canWrite ? undefined : hint}
+            />
+            <Text style={[type.small, styles.center]}>{hint}</Text>
+            <View style={styles.grid}>
+              <CopyButton
+                text={detailsText(chosen, params.address, location, params.note)}
+                label="Copy details for the city"
+              />
+              <OpenSf311 />
+            </View>
+          </>
+        ) : null}
+      </View>
+    </ScrollView>,
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, gap: 12 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  row: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  thumb: { width: 72, height: 96, borderRadius: 8, backgroundColor: colors.surface },
-  summary: { flex: 1, gap: 4 },
-  mockBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.warningSoft,
-    color: colors.warning,
-    fontSize: 12,
-    fontWeight: '700',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  card: { borderRadius: 12, backgroundColor: colors.surface, padding: 14, gap: 8 },
-  cardTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  body: { fontSize: 15, color: colors.text, lineHeight: 21 },
-  muted: { fontSize: 13, color: colors.muted },
-  unsure: { backgroundColor: colors.warningSoft },
-  candidate: { borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, padding: 14, gap: 6 },
-  candidateSelected: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
-  candidateHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  candidateName: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text },
-  candidatePercent: { fontSize: 16, fontWeight: '600', color: colors.accent },
-  candidateAgency: { fontSize: 13, color: colors.muted },
-  barTrack: { height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
-  barFill: { height: 6, borderRadius: 3, backgroundColor: colors.accent },
-  duplicate: { gap: 8 },
-  smallButton: {
-    flex: 1,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.accent,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
+  grow: { flex: 1 },
+  mock: { paddingHorizontal: 16, paddingBottom: 4 },
+  body: { flex: 1, paddingTop: 6, paddingHorizontal: 16, gap: 16 },
+  scroll: { flexGrow: 1, paddingTop: 6, paddingHorizontal: 16 },
+  identRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pickHead: { gap: 6, paddingBottom: 12 },
+  options: { borderTopWidth: 1, borderTopColor: colors.border, marginBottom: 16 },
+  footer: { marginTop: 'auto', paddingTop: 10, paddingBottom: 14, gap: 8 },
+  center: { textAlign: 'center' },
+  section: { paddingTop: 12 },
+  dupLoading: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  smallButtonSelected: { backgroundColor: colors.accent },
-  smallButtonText: { color: colors.accent, fontSize: 14, fontWeight: '600', textAlign: 'center' },
-  smallButtonTextSelected: { color: '#fff' },
-  primaryButton: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', backgroundColor: colors.accent },
-  primaryButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  disabled: { opacity: 0.4 },
-  secondaryButton: { borderRadius: 10, paddingVertical: 12, alignItems: 'center', backgroundColor: colors.accentSoft },
-  secondaryButtonText: { color: colors.accent, fontSize: 16, fontWeight: '600' },
-  link: { color: colors.accent, fontSize: 15, fontWeight: '600' },
-  others: { gap: 8 },
-  sectionLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', marginTop: 4 },
-  other: { borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, padding: 12, gap: 2 },
-  english: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8, gap: 4 },
-  englishTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
-  emergency: { backgroundColor: colors.dangerSoft },
-  emergencyTitle: { fontSize: 18, fontWeight: '800', color: colors.danger },
-  emergencyButton: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', backgroundColor: colors.danger },
-  emergencyButtonText: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  errorText: { fontSize: 14, color: colors.danger },
-  retry: { alignSelf: 'stretch', marginTop: 8 },
+  dupChoice: { flexDirection: 'row', gap: 6, paddingTop: 10 },
+  fixTime: { paddingTop: 8 },
+  grid: { flexDirection: 'row', gap: 6 },
+  cell: { flex: 1 },
+  report: { gap: 8 },
+  english: { borderTopWidth: 1, borderTopColor: colors.rule, paddingTop: 8, gap: 4 },
+  strong: { fontFamily: fonts.bodyMedium },
 });

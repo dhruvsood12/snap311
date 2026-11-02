@@ -1,7 +1,7 @@
 import { File } from 'expo-file-system';
 import { Api, ApiError, Classification, CityContext, Report } from './types';
 
-const CLASSIFY_TIMEOUT_MS = 10_000;
+export const CLASSIFY_TIMEOUT_MS = 10_000;
 const CONTEXT_TIMEOUT_MS = 9_000;
 const REPORT_TIMEOUT_MS = 45_000;
 

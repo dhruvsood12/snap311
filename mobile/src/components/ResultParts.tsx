@@ -137,18 +137,39 @@ export function CategoryHeader({
   );
 }
 
-export function RoutedCard({ agency, why, label = 'Routed to' }: { agency: string; why: string; label?: string }) {
+export function RoutedCard({
+  agency,
+  why,
+  label = 'Routed to',
+  right,
+}: {
+  agency: string;
+  why: string;
+  label?: string;
+  right?: string;
+}) {
   const authority = authorityOf(agency);
   return (
     <Blueprint style={styles.routed}>
       <View style={styles.routedHead}>
         <Label>{label}</Label>
-        <View style={styles.code}>
-          <Dot color={authority.color} />
-          <Label color={colors.muted}>{authority.code}</Label>
-        </View>
+        {right ? (
+          <Label>{right}</Label>
+        ) : (
+          <View style={styles.code}>
+            <Dot color={authority.color} />
+            <Label color={colors.muted}>{authority.code}</Label>
+          </View>
+        )}
       </View>
-      <Text style={[type.display, styles.routedName]}>{agencyTitle(agency)}</Text>
+      {right ? (
+        <View style={[styles.code, styles.routedName]}>
+          <Dot color={authority.color} size={12} />
+          <Text style={[type.title, styles.grow]}>{agencyTitle(agency)}</Text>
+        </View>
+      ) : (
+        <Text style={[type.display, styles.routedName]}>{agencyTitle(agency)}</Text>
+      )}
       <Text style={[type.bodyMuted, styles.routedWhy]}>{why}</Text>
     </Blueprint>
   );
