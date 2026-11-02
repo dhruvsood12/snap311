@@ -16,7 +16,9 @@
 
 ## Open (decide on val, before any test run)
 - Final model: `ens2-siglip2-dinov2-s13` (served, macro-F1 0.7853 in `reports/val_metrics.json`) or the greedy 3-member ensemble (0.7876, `reports/val_greedy-dinov2-square-lpft-default-s13+siglip2-square-lpft-default-s13+probe-siglip2-portrait34.json`). The gap is inside the CI.
-- Geo-prior beta: untuned (`reports/val_metrics.json` has beta 0 and an empty sweep).
+- Geo-prior beta: swept on val over 0, 0.25, 0.5, 0.75, 1.0 and 1.5 (`reports/geoprior_sweep_ens2-siglip2-dinov2-s13.json`).
+  - `eval/calibrate.py` picks 0.5, but against beta 0 its macro-F1 gain is +0.0005 [-0.0047, +0.0064] and top-3 drops by 0.0054 [-0.0097, -0.0014] (`reports/geoprior_delta_ens2-siglip2-dinov2-s13.json`, paired cluster bootstrap, 603 groups). beta is chosen on that same val, so even this is optimistic.
+  - Recommendation: keep beta 0 (what is served now). Keep or change; the served artifact is unchanged until decided.
 - Test-time flip augmentation: never tried on val.
 - Claude zero-shot prompt: no dev run committed.
 - Credit wording for Nirvaan Somany and Krishang Khandelwal: pending their reply.
