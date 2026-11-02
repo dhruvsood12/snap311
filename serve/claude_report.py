@@ -12,9 +12,11 @@
 - Output: contracts/report.response.schema.json. `agency` is copied from categories.json for the
   chosen category (never trusted from the model), `claude_model` is response.model.
 - Model: claude-opus-5-5, official SDK, output_config effort=low, structured output via
-  client.messages.parse(output_format=Report). No temperature/top_p/top_k, thinking left on.
-  Refusals: stop_reason == "refusal" -> ReportRefused. Server-side fallbacks are enabled when the SDK
-  accepts them (betas=["server-side-fallback-2026-07-01"], fallbacks="default"), else plain parse.
+  client.beta.messages.with_raw_response.parse(output_format=Report). No temperature/top_p/top_k,
+  thinking left on. Refusals: stop_reason == "refusal" -> ReportRefused, read from the raw response
+  before the output is validated (parse raises on a refusal that carries text). Server-side fallbacks
+  are enabled when the SDK accepts them (betas=["server-side-fallback-2026-07-01"], fallbacks="default"),
+  else the same call without them.
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
 - Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, Pydantic
   validation inside parse, contract validation. The app never sees a 500 from this module.
@@ -182,19 +184,21 @@ def _client(timeout: float):
 
 
 def _call(client, messages: list[dict[str, Any]]):
-    """messages.parse with server-side fallbacks when the SDK supports them, else plain parse."""
+    """messages.parse through the raw-response wrapper, so stop_reason can be read before the
+    structured output is validated. Server-side fallbacks when the SDK supports them."""
     import anthropic
     common = dict(model=MODEL, max_tokens=MAX_TOKENS, messages=messages, output_format=Report,
                   output_config={"effort": "low"})
+    raw_parse = client.beta.messages.with_raw_response.parse
     try:
-        return client.beta.messages.parse(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **common)
+        return raw_parse(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **common)
     except TypeError as e:  # older SDK: no `fallbacks` kwarg. Any other TypeError is a real bug -> ReportError
         if "fallbacks" in str(e) or "unexpected keyword" in str(e):
-            return client.messages.parse(**common)
+            return raw_parse(**common)
         raise
     except anthropic.BadRequestError as e:  # API rejected the beta: retry without it
         if "fallback" in str(e).lower() or "beta" in str(e).lower():
-            return client.messages.parse(**common)
+            return raw_parse(**common)
         raise
 
 
@@ -220,7 +224,7 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
     client = client or _client(timeout)
     messages = build_messages(request, context)
     try:
-        resp = _call(client, messages)
+        raw = _call(client, messages)
     except anthropic.APITimeoutError as e:
         raise ReportError(f"claude timeout after {timeout}s") from e
     except anthropic.APIStatusError as e:
@@ -228,9 +232,10 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
     except anthropic.APIConnectionError as e:
         raise ReportError(f"claude connection error: {e}") from e
 
-    if getattr(resp, "stop_reason", None) == "refusal":
-        det = getattr(resp, "stop_details", None)
-        raise ReportRefused(f"claude refused ({getattr(det, 'category', None)})")
+    payload = raw.http_response.json()
+    if payload.get("stop_reason") == "refusal":
+        raise ReportRefused(f"claude refused ({(payload.get('stop_details') or {}).get('category')})")
+    resp = raw.parse()
     parsed = getattr(resp, "parsed_output", None)
     if parsed is None:
         raise ReportError(f"no structured output (stop_reason={getattr(resp, 'stop_reason', None)})")
