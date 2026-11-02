@@ -2,12 +2,37 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { PreparedPhoto } from './api';
 
 const MAX_SIDE = 1280;
+const PREPARE_TIMEOUT_MS = 15_000;
 
-export async function preparePhoto(uri: string, key: string): Promise<PreparedPhoto> {
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string) {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function resize(uri: string, key: string): Promise<PreparedPhoto> {
   const image = await ImageManipulator.manipulate(uri, {
     maxWidth: MAX_SIDE,
     maxHeight: MAX_SIDE,
   }).renderAsync();
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
   return { uri: saved.uri, base64: saved.base64 ?? '', key };
+}
+
+export function preparePhoto(uri: string, key: string): Promise<PreparedPhoto> {
+  return withTimeout(
+    resize(uri, key),
+    PREPARE_TIMEOUT_MS,
+    "Preparing the photo took too long. Try again, or choose the photo again.",
+  );
 }
