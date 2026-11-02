@@ -16,18 +16,30 @@ Milestone: M2 Pipeline (M1 Stabilize done Oct 29 2026, once the self-test fix PR
 - Guard self-test: `.claude/hooks/selftest.sh` gives "96 passed, 0 failed" with the self-test fix, on `main` and on a feature branch.
 - Real model on MPS: `/health` reports `ens2-siglip2-dinov2-s13`, `/classify` returns 200, `/context` returns live DataSF data. See `docs/AUDIT_2026-10-29.md` item 4.
 - Weights in `artifacts/ens2-siglip2-dinov2-s13/` (gitignored). The member sha256 match the release.
+- Parity of the served artifact (`eval/parity.py`, 340 pre-registered val images; tolerances fixed in the script before the first run, unchanged since). Served config, MPS float32 (`reports/parity_ens2-siglip2-dinov2-s13.json`): **FAIL on 1 of 4 checks**. The max ensemble probability difference is 0.02003 against a tolerance of 0.02. The other three pass:
+  - member logits: max 0.19 and 0.13
+  - ensemble top-1 agreement: 1.0
+  - abstain agreement: 1.0
+
+  The worst image already abstains in both. Latency 145.5 ms per image (median of 10), load 2.85 s, 1.83 GB MPS memory.
+- Parity investigation (`eval/run_parity_diagnostics.sh`, `eval/pixel_probe.py`). Ruled out:
+  - MPS: MPS against CPU float32 passes every check, with max difference 1e-5 (`reports/parity_..._vs-cpu-fp32.json`). CPU float32 against the release fails the same way (0.02004, `reports/parity_..._cpu.json`).
+  - Pillow and JPEG decoding: Pillow 9.3 to 13.0 give identical model input pixels on all 340 images (`reports/pixel_probe.json`).
+  - Ensemble combination: served path, calibration and spec all average member probabilities (code read).
+  - Checkpoint: logits and weights come from the same `best.pt`.
+
+  bf16 accounts for part of the gap: under bf16 on CPU, mean logit differences fall about 27-44% and images over 0.01 fall from 22 to 5 (`reports/parity_..._cpu_bf16.json`). No local bf16 reproduces training's CUDA kernels, though: the max rises to 0.0226 and one abstain decision flips. The rest is training hardware, which wasn't recorded (`ml/train.py` records versions from now on). Float32 stays the served precision: it is the only configuration with zero decision changes. **Accepted by Dhruv on Nov 1 2026, with the deviation documented** (`docs/DECISIONS.md`).
 
 ## Next
-1. Parity check: the local model against the released val logits (`artifacts/val-logits-release/`) on a fixed val subset.
-2. API fixes from the audit (item 5), each with a test.
-3. Geo-prior beta sweep on val, then the val decisions in `docs/DECISIONS.md` (Open list).
+1. API fixes from the audit (item 5), each with a test.
+2. Geo-prior beta sweep on val, then the val decisions in `docs/DECISIONS.md` (Open list).
 
 ## Blocked
 - `/report` end to end: needs the Anthropic key in the repo-root `.env`.
 - Any test-set run: needs Krishang's answer (Waiting on Dhruv).
 
 ## Waiting on Dhruv
-- Merge the self-test fix PR (`gh pr merge <n> --merge`).
+- Merge the parity PR (`gh pr merge <n> --merge`).
 - Ask Krishang whether he ran `eval/claude_zeroshot.py` or `eval/final_eval.py` locally, and for `claude_zeroshot_dev_v1.json` if it exists.
 - Ask Nirvaan for training records (GPU, wall-clock, configs) for `reports/MODEL_CARD.md`.
 - Confirm credit wording with both, and record it in `docs/DECISIONS.md`.

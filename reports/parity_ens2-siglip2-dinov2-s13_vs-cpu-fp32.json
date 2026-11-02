@@ -1,0 +1,77 @@
+{
+  "members": [
+    {
+      "run": "siglip2-square-lpft-default-s13",
+      "max_abs_logit_diff": 5.1081180572509766e-05,
+      "mean_abs_logit_diff": 4.748826053728282e-06,
+      "top1_agreement": 1.0,
+      "top1_flips": 0,
+      "released_top2_margin_at_flips": [],
+      "released_top2_margin_median": 3.1854516863822937
+    },
+    {
+      "run": "dinov2-square-lpft-default-s13",
+      "max_abs_logit_diff": 6.318092346191406e-05,
+      "mean_abs_logit_diff": 5.185461657888749e-06,
+      "top1_agreement": 1.0,
+      "top1_flips": 0,
+      "released_top2_margin_at_flips": [],
+      "released_top2_margin_median": 3.334226042032242
+    }
+  ],
+  "ensemble": {
+    "max_abs_prob_diff": 9.461839333424482e-06,
+    "member_diff_correlation": 0.3281044194208565,
+    "n_images_prob_diff_over_0.01": 0,
+    "worst": {
+      "service_request_id": "101002498010",
+      "class_index": 8,
+      "prob_ours": 0.38558488716599976,
+      "prob_released": 0.38557542532666633,
+      "top_prob_ours": 0.38558488716599976,
+      "top_prob_released": 0.38557542532666633,
+      "abstains_in_both": true
+    },
+    "top1_agreement": 1.0,
+    "abstain_agreement": 1.0,
+    "abstain_rate_ours": 0.3235294117647059,
+    "abstain_rate_released": 0.3235294117647059,
+    "subset_top1_ours": 0.7588235294117647,
+    "subset_top1_released": 0.7588235294117647,
+    "predictor_logits_vs_member_ensemble_max_abs_diff": 5.310828674609525e-07
+  },
+  "tolerance": {
+    "member_max_abs_logit_diff": 0.5,
+    "ensemble_max_abs_prob_diff": 0.02,
+    "ensemble_top1_agreement": 0.99,
+    "abstain_agreement": 0.98
+  },
+  "checks": {
+    "member_max_abs_logit_diff": true,
+    "ensemble_max_abs_prob_diff": true,
+    "ensemble_top1_agreement": true,
+    "abstain_agreement": true
+  },
+  "pass": true,
+  "model_version": "ens2-siglip2-dinov2-s13",
+  "precision": "float32 (as served)",
+  "subset": "reports/claude_prompt_dev_ids.csv",
+  "n_val_images": 340,
+  "temperature": 0.865682,
+  "abstain_threshold": 0.776587,
+  "released_dir": "artifacts/parity-logits/cpu_fp32",
+  "environment": {
+    "device": "mps",
+    "torch": "2.15.0",
+    "timm": "1.0.30",
+    "python": "3.12.13",
+    "machine": "arm64",
+    "git_sha": "817ef17"
+  },
+  "timing": {
+    "load_s": 2.73,
+    "batched_ms_per_image_all_members": 230.1,
+    "single_image_probs_ms_median_of_10": 233.5,
+    "mps_driver_allocated_gb": 1.83
+  }
+}
