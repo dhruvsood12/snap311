@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { agencyTitle, authorityOf } from '../categories';
 import { colors, fonts, palette, type } from '../theme';
 import { Icon } from './Icon';
@@ -34,16 +34,17 @@ export function useElapsed(since: number, running: boolean) {
   return now - since;
 }
 
+const STRIPE_PERIOD = 17;
+const HATCH_SPAN = 480;
+
 export function Hatch({ width, height }: { width: number | `${number}%`; height: number }) {
+  const offsets = Array.from({ length: Math.ceil((HATCH_SPAN + height) / STRIPE_PERIOD) }, (_, i) => i * STRIPE_PERIOD - height);
   return (
     <Svg width={width} height={height}>
-      <Defs>
-        <Pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <Rect width="6" height="12" fill={palette.slab} />
-          <Rect x="6" width="6" height="12" fill={palette.tar} />
-        </Pattern>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#hatch)" />
+      <Rect width="100%" height="100%" fill={palette.tar} />
+      {offsets.map((x) => (
+        <Path key={x} d={`M${x} ${height}L${x + height} 0`} stroke={palette.slab} strokeWidth={6} />
+      ))}
     </Svg>
   );
 }
