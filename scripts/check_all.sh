@@ -1,4 +1,17 @@
 #!/bin/bash
+GITDIR="$(git rev-parse --git-common-dir)" || exit 2
+if [ -z "$CHECK_ALL_LOCKED" ]; then
+  export CHECK_ALL_LOCKED=1
+  exec /usr/bin/perl -MFcntl=:flock -e '
+    $^F = 255;
+    open(my $fh, ">>", shift) or die "check_all: cannot open the lock file: $!\n";
+    unless (flock($fh, LOCK_EX | LOCK_NB)) {
+      print "waiting for another local suite run on this machine to finish\n";
+      flock($fh, LOCK_EX) or die "check_all: lock failed: $!\n";
+    }
+    exec @ARGV or die "check_all: exec failed: $!\n";
+  ' "$(cd "$GITDIR" && pwd)/check_all.flock" /bin/bash "$0" "$@"
+fi
 ROOT="$(git rev-parse --show-toplevel)" || exit 2
 cd "$ROOT" || exit 2
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
@@ -22,13 +35,8 @@ if [ -z "$MODEL_ARTIFACT_DIR" ] && [ ! -d "artifacts/$ART" ] && [ -d "$MAIN/arti
   export MODEL_ARTIFACT_DIR="$MAIN/artifacts/$ART"
 fi
 ARTDIR="${MODEL_ARTIFACT_DIR:-$ROOT/artifacts/$ART}"
-LOCK="$(cd "$(git rev-parse --git-common-dir)" && pwd)/check_all.running"
 PIDS=""
 NAMES=()
-
-release() {
-  [ "$(readlink "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"
-}
 
 killtree() {
   local child
@@ -47,25 +55,7 @@ stop_all() {
   done
 }
 
-trap release EXIT
-trap 'stop_all; exit 130' INT TERM
-
-until ln -s "$$" "$LOCK" 2>/dev/null; do
-  holder="$(readlink "$LOCK" 2>/dev/null)"
-  if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-    if mv "$LOCK" "$LOCK.stale.$$" 2>/dev/null; then
-      moved="$(readlink "$LOCK.stale.$$")"
-      [ "$moved" != "$holder" ] && ln -s "$moved" "$LOCK" 2>/dev/null
-      rm -f "$LOCK.stale.$$"
-    fi
-    continue
-  fi
-  if [ -z "$announced" ]; then
-    echo "waiting for another local suite run on this machine (pid ${holder:-?}) to finish"
-    announced=1
-  fi
-  sleep 3
-done
+trap 'stop_all; exit 130' INT TERM HUP QUIT
 
 SHA="$(git rev-parse HEAD)"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
@@ -158,5 +148,9 @@ echo "logs: $OUT"
 if [ "$failed" = 1 ]; then
   echo "RESULT: FAIL"
   exit 1
+fi
+if [ "$DIRTY" != 0 ]; then
+  echo "RESULT: PASS ON A DIRTY TREE, not merge evidence for $SHA"
+  exit 0
 fi
 echo "RESULT: PASS"
