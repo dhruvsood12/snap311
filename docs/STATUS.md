@@ -54,7 +54,6 @@ Every model choice is now fixed on val (`docs/DECISIONS.md`, 2026-11-02).
 - The sealed test run: after the Claude zero-shot dev run freezes the prompt, or recorded as run without Claude.
 
 ## Waiting on Dhruv
-- Merge the ownership PR (`gh pr merge <n> --merge`).
 - Put the Anthropic key in the repo-root `.env` (capped, non-default Console workspace).
 - `claude update` (2.1.183 installed; cross-session messaging needs 2.1.224+), then the user settings from the setup guide (B1) and its Python env (A3).
 - Physical iPhone run, when M3 is ready.
