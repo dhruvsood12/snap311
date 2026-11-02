@@ -36,21 +36,20 @@ Milestone: M2 Pipeline (M1 Stabilize done Oct 29 2026, once the self-test fix PR
   - So location gives no measurable gain on val. **Dhruv kept beta 0 on Nov 1 2026** (`docs/DECISIONS.md`); the served artifact is unchanged. `PLAN.md` lines 15, 26 and 50 still say location improves the prediction; fix them in the docs pass.
 - Final model, paired against ens2 on val (`reports/ensemble_delta_ens2-siglip2-dinov2-s13.json`).
   - The greedy three-member and four-member ensembles don't improve macro-F1 measurably. The greedy three-member improves top-3 (+0.0087 [+0.0041, +0.0132]) but answers confidently less often (66.1% against 67.2% at the 0.90 rule).
-  - Neither is servable from the release. Recommendation: keep ens2.
-- Flip test-time augmentation on all 4,252 val images (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`): no metric moves measurably, and flip doubles inference. Recommendation: off.
+  - Neither is servable from the release. **Dhruv kept ens2 on Nov 2 2026.**
+- Flip test-time augmentation on all 4,252 val images (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`): no metric moves measurably, and flip doubles inference. **Dhruv left it off on Nov 2 2026.**
   - The same run extends parity to all of val: local logits differ from the released ones by at most 0.39 and 0.22 per member (means 0.016 and 0.011), with top-1 agreement of 99.65% and 99.74%.
 
 ## Next
-1. Dhruv's calls on the final model (recommendation: ens2) and flip augmentation (recommendation: off). With both, every model choice is settled on val.
-2. Claude zero-shot dev run on val (needs the Anthropic key), then freeze the prompt.
-3. M4 prep: the ledger line and the exact sealed commands for Dhruv (after Krishang's answer).
+Every model choice is now fixed on val (`docs/DECISIONS.md`, 2026-11-02).
+1. Claude zero-shot dev run on val (needs the Anthropic key), then freeze the prompt.
+2. M4 prep: the ledger line and the exact sealed commands for Dhruv (after Krishang's answer).
 
 ## Blocked
 - `/report` end to end: needs the Anthropic key in the repo-root `.env`.
 - Any test-set run: needs Krishang's answer (Waiting on Dhruv).
 
 ## Waiting on Dhruv
-- Decide the final model (keep ens2, recommended) and flip augmentation (off, recommended).
 - Merge the final-decisions PR (`gh pr merge <n> --merge`).
 - Ask Krishang whether he ran `eval/claude_zeroshot.py` or `eval/final_eval.py` locally, and for `claude_zeroshot_dev_v1.json` if it exists.
 - Ask Nirvaan for training records (GPU, wall-clock, configs) for `reports/MODEL_CARD.md`.

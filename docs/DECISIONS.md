@@ -19,15 +19,15 @@
   - PLAN 3.7 keeps the prior only if it improves val macro-F1, and there is no measurable improvement. The served artifact and its calibration are unchanged.
   - The test run still reports the image model, which is the served model with beta 0. `PLAN.md` lines 15, 26 and 50 overstate location's role; fix them in the docs pass.
 
+## 2026-11-02
+- **Final model: keep `ens2-siglip2-dinov2-s13`.**
+  - Against it, paired on val (`reports/ensemble_delta_ens2-siglip2-dinov2-s13.json`), the greedy three-member ensemble gains macro-F1 +0.0022 [-0.0031, +0.0075] and the four-member +0.0018 [-0.0030, +0.0067]: neither measurable.
+  - The greedy three-member gains top-3 (+0.0087 [+0.0041, +0.0132]) but covers less at the 0.90 abstain rule (66.1% against 67.2%).
+  - Both were selected on this val, and neither is servable from the release.
+- **Flip test-time augmentation: off.**
+  - On all 4,252 val images (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`), no metric moves measurably (macro-F1 -0.0001 [-0.0032, +0.0032]), and flip doubles inference.
+- With beta 0 (2026-11-01), every model choice is now fixed on val: ens2, float32, T 0.865682, tau 0.776587, no geo-prior, no flip. This is what the one sealed test run evaluates.
+
 ## Open (decide on val, before any test run)
-- Final model: compared on val with the served ens2, paired (`reports/ensemble_delta_ens2-siglip2-dinov2-s13.json`, 603 groups).
-  - Greedy three-member (ens2 plus a frozen SigLIP 2 3:4 probe): macro-F1 +0.0022 [-0.0031, +0.0075], top-3 +0.0087 [+0.0041, +0.0132], AURC -0.0051 [-0.0094, -0.0015], coverage at the 0.90 abstain rule 66.1% against 67.2%.
-  - Four-member (s13 and s21 of both backbones): macro-F1 +0.0018 [-0.0030, +0.0067], top-3 +0.0049 [+0.0006, +0.0088], AURC -0.0030 [-0.0058, +0.0003], coverage 69.0%.
-  - Neither improves macro-F1 measurably, and both were selected on this val. Neither is servable from the release: there are no s21 weights, and no head for the SigLIP 2 3:4 probe.
-  - Recommendation: keep ens2. Ask Nirvaan for the missing pieces only if top-3 matters enough to serve a third or fourth model.
-- Test-time flip augmentation: run on all 4,252 val images on MPS, plain and mirrored, paired (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`).
-  - Flip against plain: macro-F1 -0.0001 [-0.0032, +0.0032], top-1 +0.0000 [-0.0032, +0.0033], top-3 +0.0012 [-0.0015, +0.0036], AURC -0.0009 [-0.0022, +0.0003]; coverage at the 0.90 abstain rule 67.5% against 67.1%.
-  - Every CI includes zero, and flip doubles inference per image. PLAN 3.4 keeps it only if val improves.
-  - Recommendation: leave it off (`tta_hflip` unset, as served).
 - Claude zero-shot prompt: no dev run committed.
 - Credit wording for Nirvaan Somany and Krishang Khandelwal: pending their reply.
