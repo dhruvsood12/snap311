@@ -1,5 +1,14 @@
 export const NOTE_LIMIT = 500;
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export type Candidate = {
   label: string;
   display_name: string;
@@ -36,6 +45,7 @@ export type CityContext = {
   label: string;
   address: string | null;
   nearby_open: NearbyReport[];
+  nearby_checked: boolean;
   fix_time: FixTime | null;
   data_as_of: string;
 };

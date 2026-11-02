@@ -71,6 +71,7 @@ def test_get_context_happy_path(monkeypatch, tmp_path):
     _validate(body)
     assert body["label"] == "pavement_defect"
     assert body["address"].startswith("3601 LYON")
+    assert body["nearby_checked"] is True
     ids = [n["service_request_id"] for n in body["nearby_open"]]
     assert ids == ["1", "2"]  # newest first; 'far' and 'bad' dropped
     assert 30 < body["nearby_open"][0]["distance_m"] < 45
@@ -97,9 +98,54 @@ def test_network_failure_degrades_gracefully(monkeypatch, tmp_path):
     body = C.get_context("graffiti", LAT, LNG)
     _validate(body)
     assert body["nearby_open"] == [] and body["address"] is None
+    assert body["nearby_checked"] is False
     # evidence fallback from docs/evidence/city_context_stats.json
     assert body["fix_time"] is not None and "cached evidence" in body["fix_time"]["scope"]
     assert body["fix_time"]["median_days"] == pytest.approx(6.79)
+
+
+def test_checked_and_none_found_is_not_the_same_as_unchecked(monkeypatch, tmp_path):
+    monkeypatch.setattr(C, "CACHE_PATH", tmp_path / "none.json")
+    monkeypatch.setattr(C, "_soql", lambda params, timeout: [])
+    body = C.get_context("graffiti", LAT, LNG)
+    _validate(body)
+    assert body["nearby_open"] == [] and body["nearby_checked"] is True
+
+
+def test_a_datasf_error_object_is_not_an_empty_result(monkeypatch, tmp_path):
+    import io
+    monkeypatch.setattr(C, "CACHE_PATH", tmp_path / "none.json")
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(C.urllib.request, "urlopen",
+                        lambda req, timeout, context: Resp(b'{"error": true, "message": "query timed out"}'))
+    body = C.get_context("graffiti", LAT, LNG)
+    _validate(body)
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
+
+
+def test_nearby_query_slower_than_the_request_is_unchecked(monkeypatch, tmp_path):
+    import time as _t
+    monkeypatch.setattr(C, "CACHE_PATH", tmp_path / "none.json")
+    monkeypatch.setattr(C, "TIMEOUT_LIVE_S", 0)
+    now = C._now()
+
+    def slow_nearby(params, timeout):
+        if params["$select"].startswith("service_request_id"):
+            _t.sleep(1.5)
+            return _rows(now)
+        return []
+
+    monkeypatch.setattr(C, "_soql", slow_nearby)
+    body = C.get_context("pavement_defect", LAT, LNG)
+    _validate(body)
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
 
 
 def test_cold_cache_never_blocks_the_request(monkeypatch, tmp_path):
