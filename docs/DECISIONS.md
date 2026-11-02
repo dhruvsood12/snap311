@@ -3,7 +3,7 @@
 ## 2026-10-28
 - **Continue in a new private repo, `dhruvsood12/snap311`.** Mirrored from `dhruvsood12/CalHacks` with every branch, the tag and the `val-logits` release. The old repo stays as it was at the end of the hackathon.
 - **Land the hackathon work as one PR (#1) with merge commits.** All nine branches merge cleanly in dependency order, and merge commits keep Nirvaan's and Krishang's authorship.
-- **Merge policy:** merge commits only (`gh pr merge <n> --merge --delete-branch --match-head-commit <sha>`); branches `feat/`, `fix/`, `chore/`, `docs/`; update branches with `git merge origin/main`, never rebase.
+- **Merge policy:** merge commits only (`gh pr merge <n> --merge`); branches `feat/`, `fix/`, `chore/`, `docs/`; update branches with `git merge origin/main`, never rebase.
 - **Guardrails in code:** project deny rules and hooks (`.claude/`), plus `guard_repo.py` in CI. The sealed test commands are Dhruv's to run.
 
 ## 2026-11-01

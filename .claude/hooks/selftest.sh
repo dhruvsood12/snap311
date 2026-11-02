@@ -25,6 +25,14 @@ allow|git push -u origin chore/claude-guardrails
 allow|gh pr merge 3 -R dhruvsood12/snap311 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
 allow|gh pr merge 3 --merge --delete-branch --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
 allow|gh pr merge https://github.com/dhruvsood12/snap311/pull/3 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+allow|gh pr merge 3 -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit "6bb1d96c467280eb2808407e2b33da3a31bdeb89"
+allow|gh pr -R dhruvsood12/snap311 merge 3 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+allow|gh pr merge 3 --repo=dhruvsood12/snap311 --merge --match-head-commit=6bb1d96c467280eb2808407e2b33da3a31bdeb89
+allow|gh pr create --title "chore: Claude merges its own PRs after a merge checklist" --body-file /tmp/b.md
+allow|gh pr comment 11 --body "ready to merge once CI is green"
+allow|gh pr edit 11 --title "fix merge order"
+allow|gh pr view 11 --json mergeable,mergeStateStatus
+allow|gh pr checkout 11 && git merge origin/main
 allow|gh pr view 37 -R dhruvsood12/CalHacks --comments
 allow|cat .env.example
 allow|git add eval/final_eval.py eval/claude_zeroshot.py
@@ -93,6 +101,17 @@ DENY|bash -c 'gh pr merge 5 --squash'
 DENY|gh pr -R dhruvsood12/snap311 merge 5 --squash
 DENY|gh api -X PUT repos/dhruvsood12/snap311/pulls/5/merge
 DENY|gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'
+DENY|gh pr merge 10 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89 && gh pr merge 999 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr merge 10 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89; gh pr merge 11 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr merge https://github.com/someone/other/pull/10 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|GH_REPO=someone/other gh pr merge 10 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr merge 10 -Rsomeone/other --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr merge 10 --repo someone/other --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr -R someone/other merge 10 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr merge --subject "merge 10" 999 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr merge 10-fix --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh api -X POST repos/dhruvsood12/snap311/merges -f base=main -f head=feat/x
+DENY|gh api -X PATCH repos/dhruvsood12/snap311/git/refs/heads/main -f sha=6bb1d96c467280eb2808407e2b33da3a31bdeb89
 DENY|gh pr comment 50 -R dhruvsood12/CalHacks -b hi
 DENY|git push https://github.com/dhruvsood12/CalHacks.git feat/x
 CASES
