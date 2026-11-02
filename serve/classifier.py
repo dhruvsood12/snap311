@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -53,11 +54,13 @@ class ModelClassifier:
             raise ValueError("artifact class order != contracts/categories.json")
         self.model_version = meta["model_version"]
         self.geo = bool(meta.get("geo_prior_beta"))
+        self._lock = threading.Lock()
 
     def classify(self, image_bytes, latlng=None):
         t0 = time.perf_counter()
         img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        probs = self.predictor.probs([img], latlng=[latlng] if latlng else None)[0]
+        with self._lock:
+            probs = self.predictor.probs([img], latlng=[latlng] if latlng else None)[0]
         _, threshold = self.predictor.calibration(with_location=latlng is not None)
         return _response(probs, threshold or UNCALIBRATED_THRESHOLD, self.model_version,
                          self.geo and latlng is not None, t0)

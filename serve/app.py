@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -118,7 +119,7 @@ async def classify(image: UploadFile = File(...), lat: float | None = Form(None)
         raise HTTPException(413 if data else 400, "image missing or larger than 10 MB")
     latlng = (lat, lng) if lat is not None and lng is not None else None
     try:
-        return classifier.classify(data, latlng)
+        return await run_in_threadpool(classifier.classify, data, latlng)
     except Exception as e:  # PIL cannot decode -> client error, not a server crash
         log.warning("classify failed: %s", e)
         raise HTTPException(400, "could not read the image (send JPEG or PNG)")
