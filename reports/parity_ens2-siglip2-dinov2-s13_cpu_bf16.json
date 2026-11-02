@@ -1,0 +1,79 @@
+{
+  "members": [
+    {
+      "run": "siglip2-square-lpft-default-s13",
+      "max_abs_logit_diff": 0.189453125,
+      "mean_abs_logit_diff": 0.011822373644290911,
+      "top1_agreement": 1.0,
+      "top1_flips": 0,
+      "released_top2_margin_at_flips": [],
+      "released_top2_margin_median": 3.1875
+    },
+    {
+      "run": "dinov2-square-lpft-default-s13",
+      "max_abs_logit_diff": 0.109375,
+      "mean_abs_logit_diff": 0.006725023362050832,
+      "top1_agreement": 0.9970588235294118,
+      "top1_flips": 1,
+      "released_top2_margin_at_flips": [
+        0.0156
+      ],
+      "released_top2_margin_median": 3.337890625
+    }
+  ],
+  "ensemble": {
+    "max_abs_prob_diff": 0.022576824088395453,
+    "member_diff_correlation": 0.7555510866359174,
+    "n_images_prob_diff_over_0.01": 5,
+    "worst": {
+      "service_request_id": "101001446682",
+      "class_index": 0,
+      "prob_ours": 0.7828976405862628,
+      "prob_released": 0.7603208164978673,
+      "top_prob_ours": 0.7828976405862628,
+      "top_prob_released": 0.7603208164978673,
+      "abstains_in_both": false
+    },
+    "top1_agreement": 1.0,
+    "abstain_agreement": 0.9970588235294118,
+    "abstain_rate_ours": 0.3205882352941177,
+    "abstain_rate_released": 0.3235294117647059,
+    "subset_top1_ours": 0.7588235294117647,
+    "subset_top1_released": 0.7588235294117647,
+    "predictor_logits_vs_member_ensemble_max_abs_diff": null
+  },
+  "tolerance": {
+    "member_max_abs_logit_diff": 0.5,
+    "ensemble_max_abs_prob_diff": 0.02,
+    "ensemble_top1_agreement": 0.99,
+    "abstain_agreement": 0.98
+  },
+  "checks": {
+    "member_max_abs_logit_diff": true,
+    "ensemble_max_abs_prob_diff": false,
+    "ensemble_top1_agreement": true,
+    "abstain_agreement": true
+  },
+  "pass": false,
+  "model_version": "ens2-siglip2-dinov2-s13",
+  "precision": "bf16 autocast (diagnostic)",
+  "subset": "reports/claude_prompt_dev_ids.csv",
+  "n_val_images": 340,
+  "temperature": 0.865682,
+  "abstain_threshold": 0.776587,
+  "released_dir": "artifacts/val-logits-release",
+  "environment": {
+    "device": "cpu",
+    "torch": "2.15.0",
+    "timm": "1.0.30",
+    "python": "3.12.13",
+    "machine": "arm64",
+    "git_sha": "faa743f"
+  },
+  "timing": {
+    "load_s": 3.54,
+    "batched_ms_per_image_all_members": 7081.7,
+    "single_image_probs_ms_median_of_10": 402.5,
+    "mps_driver_allocated_gb": null
+  }
+}

@@ -25,6 +25,7 @@
   ],
   "ensemble": {
     "max_abs_prob_diff": 0.021573780591001013,
+    "member_diff_correlation": 0.7872103445658706,
     "n_images_prob_diff_over_0.01": 12,
     "worst": {
       "service_request_id": "101001446682",
@@ -69,12 +70,12 @@
     "timm": "1.0.30",
     "python": "3.12.13",
     "machine": "arm64",
-    "git_sha": "5d760b6"
+    "git_sha": "4a937c6"
   },
   "timing": {
-    "load_s": 3.19,
-    "batched_ms_per_image_all_members": 207.0,
-    "single_image_probs_ms_median_of_10": 187.9,
+    "load_s": 2.28,
+    "batched_ms_per_image_all_members": 200.6,
+    "single_image_probs_ms_median_of_10": 151.0,
     "mps_driver_allocated_gb": 1.83
   }
 }
