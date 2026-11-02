@@ -17,7 +17,7 @@ export const reportFields = {
   chosen_by: v.union(v.literal('model'), v.literal('resident')),
   agrees_with_classifier: v.boolean(),
   model_version: v.string(),
-  city_open_nearby: v.number(),
+  city_open_nearby: v.optional(v.number()),
 };
 
 export default defineSchema({

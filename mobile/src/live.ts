@@ -18,7 +18,7 @@ export type NewReport = {
   chosen_by: 'model' | 'resident';
   agrees_with_classifier: boolean;
   model_version: string;
-  city_open_nearby: number;
+  city_open_nearby?: number;
 };
 
 export type SavedReport = NewReport & { _id: string; _creationTime: number };

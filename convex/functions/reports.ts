@@ -27,7 +27,7 @@ export const save = mutation({
     if (args.title_en.length > 200 || (args.address?.length ?? 0) > 200) {
       throw new ConvexError('text field is too long');
     }
-    if (args.city_open_nearby < 0) {
+    if (args.city_open_nearby !== undefined && args.city_open_nearby < 0) {
       throw new ConvexError('city_open_nearby must not be negative');
     }
     return await ctx.db.insert('reports', args);
@@ -66,7 +66,7 @@ export const clusters = query({
       if (home) {
         home.count += 1;
         home.first_reported_at = report._creationTime;
-        home.city_open_nearby = Math.max(home.city_open_nearby, report.city_open_nearby);
+        home.city_open_nearby = Math.max(home.city_open_nearby, report.city_open_nearby ?? 0);
         continue;
       }
       result.push({
@@ -76,7 +76,7 @@ export const clusters = query({
         count: 1,
         first_reported_at: report._creationTime,
         last_reported_at: report._creationTime,
-        city_open_nearby: report.city_open_nearby,
+        city_open_nearby: report.city_open_nearby ?? 0,
         latest: report,
       });
     }
