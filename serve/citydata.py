@@ -5,7 +5,8 @@
 
 - **Already reported?** one live SoQL query to DataSF (vw6y-z8j6): the class's `sf311_filter`,
   within_circle(point, lat, lng, 75 m), status Open, filed in the last 30 days. distance_m is
-  computed here; the 5 newest are returned. 5 s timeout; on any failure nearby_open = [].
+  computed here; the 5 newest are returned. 5 s timeout; on any failure or timeout nearby_open = []
+  and nearby_checked = false, so an empty list is never read as "none nearby".
 - **Fix time:** median and p75 days-to-close per class over the last 12 months citywide, plus a
   per-supervisor-district version where n >= 30, cached in serve/cache/fix_times.json (gitignored,
   24 h TTL). **Requests never query for it:** `get_context` reads the cache (stale is fine), falls
@@ -82,7 +83,10 @@ def _soql(params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
         headers["X-App-Token"] = token
     req = urllib.request.Request(f"{API}?{urllib.parse.urlencode(params)}", headers=headers)
     with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as r:
-        return json.load(r)
+        rows = json.load(r)
+    if not isinstance(rows, list):
+        raise ValueError(f"DataSF returned {type(rows).__name__}, not rows")
+    return rows
 
 
 def _iso(dt: datetime) -> str:
@@ -326,11 +330,13 @@ def warm_cache(labels: list[str] | None = None, workers: int = 4) -> dict[str, A
 # the endpoint body
 # ----------------------------------------------------------------------------
 def get_context(label: str, lat: float, lng: float) -> dict[str, Any]:
-    """Body of GET /context. Never raises for network trouble: nearby_open=[] / fix_time from cache or evidence."""
+    """Body of GET /context. Never raises for network trouble: nearby_open=[] with nearby_checked=False,
+    fix_time from cache or evidence."""
     _check_label(label)
     lat, lng = float(lat), float(lng)
     rows_seen: list[dict[str, Any]] = []
     nearby: list[dict[str, Any]] = []
+    checked = threading.Event()
     address, district = None, None
 
     def _nearby():
@@ -338,6 +344,7 @@ def get_context(label: str, lat: float, lng: float) -> dict[str, Any]:
         try:
             nearby, raw = nearby_open(label, lat, lng)
             rows_seen.extend(raw)
+            checked.set()
         except Exception:
             nearby = []
 
@@ -351,12 +358,14 @@ def get_context(label: str, lat: float, lng: float) -> dict[str, Any]:
 
     t1, t2 = threading.Thread(target=_nearby, daemon=True), threading.Thread(target=_addr, daemon=True)
     t1.start(); t2.start(); t1.join(TIMEOUT_LIVE_S + 1); t2.join(TIMEOUT_LIVE_S + 1)
+    nearby_checked = checked.is_set()
     ft = fix_time(label, district, allow_network=False)  # cache / evidence only; never a 50k-row query in a request
-    data_as_of = max((r.get("data_as_of") or "" for r in rows_seen), default="") or _iso(_now())
+    data_as_of = max((r.get("data_as_of") or "" for r in list(rows_seen)), default="") or _iso(_now())
     return {
         "label": label,
         "address": address,
-        "nearby_open": nearby,
+        "nearby_open": nearby if nearby_checked else [],
+        "nearby_checked": nearby_checked,
         "fix_time": ft,
         "data_as_of": data_as_of[:19],
     }

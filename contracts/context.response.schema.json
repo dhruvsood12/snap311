@@ -7,6 +7,7 @@
     "label",
     "address",
     "nearby_open",
+    "nearby_checked",
     "fix_time",
     "data_as_of"
   ],
@@ -59,6 +60,10 @@
           }
         }
       }
+    },
+    "nearby_checked": {
+      "type": "boolean",
+      "description": "True when the open-reports query finished in time. False when it failed or timed out: nearby_open is then empty and says nothing about reports nearby"
     },
     "fix_time": {
       "type": [
