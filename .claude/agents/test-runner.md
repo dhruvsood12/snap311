@@ -7,6 +7,7 @@ maxTurns: 30
 color: green
 ---
 Run exactly the checks you are asked to run, from the repo root unless told otherwise. Never run eval/final_eval.py and never touch data/test.csv.
+For the full local suite, run scripts/check_all.sh once (pass PYTHON if you were given one) and report its table, not each check separately.
 Report:
 RESULT: PASS or FAIL
 For each check: the command, exit code, and the last relevant 15 lines of output.

@@ -30,7 +30,7 @@ gh pr create --fill                          # then fill in the template
 | **Never:** force-push, rewrite `main` history, enable auto-merge, or merge with failing CI "just this once". | |
 
 ## Merge checklist (every PR, before merging)
-1. **Full local suite** on the head commit:
+1. **Full local suite** on the head commit. `scripts/check_all.sh` runs every check below in parallel and prints one PASS/FAIL table with the head SHA. It waits for any other run on the same machine, because concurrent runs slow each other several times over. The tsc checks run when `mobile/` or `convex/` changed against `origin/main`, always on `main`, and with `--all`. For the real-model tests, the script uses `.venv/` in the repo root or the main checkout when one exists; otherwise set `PYTHON` to an env with torch and timm.
    - `python3 scripts/verify_data.py`
    - `python3 scripts/guard_repo.py`
    - `.claude/hooks/selftest.sh`
