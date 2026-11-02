@@ -112,6 +112,24 @@ def test_checked_and_none_found_is_not_the_same_as_unchecked(monkeypatch, tmp_pa
     assert body["nearby_open"] == [] and body["nearby_checked"] is True
 
 
+def test_a_datasf_error_object_is_not_an_empty_result(monkeypatch, tmp_path):
+    import io
+    monkeypatch.setattr(C, "CACHE_PATH", tmp_path / "none.json")
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(C.urllib.request, "urlopen",
+                        lambda req, timeout, context: Resp(b'{"error": true, "message": "query timed out"}'))
+    body = C.get_context("graffiti", LAT, LNG)
+    _validate(body)
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
+
+
 def test_nearby_query_slower_than_the_request_is_unchecked(monkeypatch, tmp_path):
     import time as _t
     monkeypatch.setattr(C, "CACHE_PATH", tmp_path / "none.json")

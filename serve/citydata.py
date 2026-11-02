@@ -83,7 +83,10 @@ def _soql(params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
         headers["X-App-Token"] = token
     req = urllib.request.Request(f"{API}?{urllib.parse.urlencode(params)}", headers=headers)
     with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as r:
-        return json.load(r)
+        rows = json.load(r)
+    if not isinstance(rows, list):
+        raise ValueError(f"DataSF returned {type(rows).__name__}, not rows")
+    return rows
 
 
 def _iso(dt: datetime) -> str:
@@ -357,7 +360,7 @@ def get_context(label: str, lat: float, lng: float) -> dict[str, Any]:
     t1.start(); t2.start(); t1.join(TIMEOUT_LIVE_S + 1); t2.join(TIMEOUT_LIVE_S + 1)
     nearby_checked = checked.is_set()
     ft = fix_time(label, district, allow_network=False)  # cache / evidence only; never a 50k-row query in a request
-    data_as_of = max((r.get("data_as_of") or "" for r in rows_seen), default="") or _iso(_now())
+    data_as_of = max((r.get("data_as_of") or "" for r in list(rows_seen)), default="") or _iso(_now())
     return {
         "label": label,
         "address": address,
