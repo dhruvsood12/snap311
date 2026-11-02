@@ -43,17 +43,18 @@ Milestone: M2 Pipeline (M1 Stabilize done Oct 29 2026, once the self-test fix PR
 ## Next
 Every model choice is now fixed on val (`docs/DECISIONS.md`, 2026-11-02).
 1. Claude zero-shot dev run on val (needs the Anthropic key), then freeze the prompt.
-2. M4 prep: the ledger line and the exact sealed commands for Dhruv (after Krishang's answer).
+2. M4 prep: the ledger line and the exact sealed commands for Dhruv. The test set has never been run (`docs/DECISIONS.md`).
+3. Docs pass:
+   - `reports/MODEL_CARD.md`: training details not recorded; remove unmeasured claims.
+   - `PLAN.md`: the location claims.
+   - README and DEMO: setup for the current repo.
 
 ## Blocked
 - `/report` end to end: needs the Anthropic key in the repo-root `.env`.
-- Any test-set run: needs Krishang's answer (Waiting on Dhruv).
+- The sealed test run: after the Claude zero-shot dev run freezes the prompt, or recorded as run without Claude.
 
 ## Waiting on Dhruv
-- Merge the final-decisions PR (`gh pr merge <n> --merge`).
-- Ask Krishang whether he ran `eval/claude_zeroshot.py` or `eval/final_eval.py` locally, and for `claude_zeroshot_dev_v1.json` if it exists.
-- Ask Nirvaan for training records (GPU, wall-clock, configs) for `reports/MODEL_CARD.md`.
-- Confirm credit wording with both, and record it in `docs/DECISIONS.md`.
+- Merge the ownership PR (`gh pr merge <n> --merge`).
 - Put the Anthropic key in the repo-root `.env` (capped, non-default Console workspace).
 - `claude update` (2.1.183 installed; cross-session messaging needs 2.1.224+), then the user settings from the setup guide (B1) and its Python env (A3).
 - Physical iPhone run, when M3 is ready.

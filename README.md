@@ -85,6 +85,6 @@ docs/        why this approach, evidence, role briefs
 ```
 Team process: [PLAN.md](PLAN.md), [CLAUDE.md](CLAUDE.md), [CONTRIBUTING.md](CONTRIBUTING.md). Demo script: [DEMO.md](DEMO.md).
 
-Built at Cal Hacks 13.0 (October 2026) by Nirvaan Somany (model training and the inference API), Krishang Khandelwal (evaluation, calibration, city data and the Claude report writer) and Dhruv Sood (mobile app and live map). Development continues in this repository.
+Snap311 is developed by Dhruv Sood. It grew out of a Cal Hacks 13.0 project (October 2026). Nirvaan Somany and Krishang Khandelwal contributed to that original version: model training and the inference API, and evaluation, calibration, city data and the Claude report writer. Their commits remain in this repository's history.
 
 Data: [DataSF 311 Cases](https://data.sf.gov/City-Infrastructure/311-Cases/vw6y-z8j6). Not affiliated with the City and County of San Francisco.

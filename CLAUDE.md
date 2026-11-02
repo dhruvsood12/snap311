@@ -2,7 +2,7 @@
 
 Snap311 turns a resident's photo of an SF street problem into a ready-to-file 311-style report. A fine-tuned SigLIP 2 + DINOv2 ensemble (`ens2-siglip2-dinov2-s13`) names the category and usual agency or abstains. Live DataSF data adds nearby open reports and typical fix time. Claude writes the report in the resident's language plus English. Reports appear on a live Convex map. Snap311 never files to SF 311.
 
-Snap311 started as a three-person Cal Hacks 13.0 project. Since the hackathon (Oct 25 2026) one owner, Dhruv Sood, develops it with Claude. These rules keep the work honest and keep `main` working. They override convenience. Hooks in `.claude/hooks/` and deny rules in `.claude/settings.json` enforce most of them; if one blocks you, treat its reason as an instruction, change approach or ask Dhruv, and never work around it.
+Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (October 2026), and Dhruv develops it with Claude. These rules keep the work honest and keep `main` working. They override convenience. Hooks in `.claude/hooks/` and deny rules in `.claude/settings.json` enforce most of them; if one blocks you, treat its reason as an instruction, change approach or ask Dhruv, and never work around it.
 
 **Read first:** `docs/STATUS.md` (where things stand), `PLAN.md` (goal, architecture, evaluation protocol), `CONTRIBUTING.md`. `docs/roles/` describes the hackathon split and is kept for the record.
 
@@ -31,7 +31,7 @@ Snap311 started as a three-person Cal Hacks 13.0 project. Since the hackathon (O
 6. **"Done" needs evidence:** the command and its output, a test result, or a screenshot path. Green tests are necessary, not sufficient, for anything user-facing. Say plainly what was not tested (a physical phone, Android, the camera, a real street photo).
 7. **Never file to the real SF 311** and never call an SF write endpoint. DataSF reads only.
 8. **Contracts change together.** A schema change in `contracts/` updates `contracts/examples/`, `mobile/src/api/types.ts` and `serve/tests/` in the same PR.
-9. **Credit the team.** Nirvaan Somany (model and API) and Krishang Khandelwal (evaluation, calibration, city data, Claude report writer) wrote much of this code. Never squash or rewrite their commits. Credit wording lives in `docs/DECISIONS.md` once Dhruv confirms it.
+9. **Keep the original contributors' history.** Nirvaan Somany (model training and API) and Krishang Khandelwal (evaluation, calibration, city data, Claude report writer) contributed code to the original version. Never squash or rewrite their commits, and keep the README's credit line accurate about what they contributed. Dhruv owns the wording.
 10. **Style.** No inline code comments. No em-dashes in prose or UI copy. The product is named Snap311.
 
 ## Claude API conventions (`serve/claude_report.py`, `eval/claude_zeroshot.py`)
