@@ -30,12 +30,18 @@ gh pr create --fill                          # then fill in the template
 | **Never:** force-push, rewrite `main` history, enable auto-merge, or merge with failing CI "just this once". | |
 
 ## Merge checklist (every PR, before merging)
-1. **Full local suite** on the head commit. `scripts/check_all.sh` runs every check below in parallel and prints one PASS/FAIL table with the head SHA. It waits for any other run on the same machine, because concurrent runs slow each other several times over. The tsc checks run when `mobile/` or `convex/` changed against `origin/main`, always on `main`, and with `--all`. For the real-model tests, the script uses `.venv/` in the repo root or the main checkout when one exists; otherwise set `PYTHON` to an env with torch and timm.
+1. **Full local suite** on the head commit:
    - `python3 scripts/verify_data.py`
    - `python3 scripts/guard_repo.py`
    - `.claude/hooks/selftest.sh`
    - `python3 -m pytest -q eval/tests serve/tests`, including the real-model tests when the artifact is present
-   - `npx tsc --noEmit` in `mobile/` and `convex/` when they changed
+   - `npx tsc --noEmit` in `mobile/` and `convex/` when they or `contracts/` changed
+
+   `scripts/check_all.sh` runs all of these in parallel and prints one PASS/FAIL table. How it behaves:
+   - It waits for any other run on the same machine, because concurrent runs slow each other several times over.
+   - It records the head SHA when it starts and reports whether the tree is clean. Only a clean-tree PASS counts for this step.
+   - It runs the tsc checks in three cases: `mobile/`, `convex/` or `contracts/` differ from `origin/main` (committed or not; `CHECK_BASE` changes the base), you're on `main`, or you pass `--all`.
+   - From a worktree it falls back to the main checkout's `artifacts/` and `.venv/`. Otherwise, set `PYTHON` to an env with torch and timm. The table says when the real-model tests will skip.
 2. **Independent review** of the diff by a fresh agent: the `reviewer` subagent, plus `security-reviewer` for `serve/` or anything touching keys, network or uploads. Fix blockers and re-review.
 3. **CI green** on that head commit.
 4. **Merge** with `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <sha>`, one PR per command. Never delete a branch that another open PR is based on.
