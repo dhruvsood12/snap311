@@ -8,7 +8,7 @@ type Props = {
   initial: string;
   onResolved: (fix: GeoFix) => void;
   onUseText: (address: string) => void;
-  locationLink: { label: string; onPress: () => void };
+  locationLinks: { label: string; onPress: () => void }[];
   onCancel?: () => void;
 };
 
@@ -21,7 +21,7 @@ type Search =
 const SEARCH_DELAY_MS = 700;
 const MIN_CHARS = 4;
 
-export function AddressEntry({ initial, onResolved, onUseText, locationLink, onCancel }: Props) {
+export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel }: Props) {
   const [text, setText] = useState(initial);
   const [focused, setFocused] = useState(false);
   const [search, setSearch] = useState<Search>({ kind: 'idle' });
@@ -107,7 +107,11 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLink, onC
         ) : null}
       </View>
       <View style={styles.links}>
-        <TextLink label={locationLink.label} onPress={locationLink.onPress} />
+        <View style={styles.linkStack}>
+          {locationLinks.map((link) => (
+            <TextLink key={link.label} label={link.label} onPress={link.onPress} />
+          ))}
+        </View>
         {onCancel ? <TextLink label="Cancel" onPress={onCancel} style={styles.cancel} /> : null}
       </View>
     </View>
@@ -134,6 +138,7 @@ const styles = StyleSheet.create({
   resultPressed: { backgroundColor: colors.border },
   strong: { fontFamily: fonts.bodyMedium, color: colors.text },
   muted: { color: colors.muted },
-  links: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 4 },
+  links: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 4 },
+  linkStack: { gap: 10 },
   cancel: { color: colors.muted },
 });

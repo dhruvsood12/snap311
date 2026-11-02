@@ -697,7 +697,7 @@ export default function ResultScreen() {
               radius={NEARBY_RADIUS_M}
               detail={
                 nearest && newest
-                  ? `Nearest ${Math.round(nearest.distance_m)} m · newest filed ${days(newest.days_open)} ago · last 30 days`
+                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${Math.round(nearest.distance_m)} m · newest filed ${days(newest.days_open)} ago · last 30 days`
                   : 'None open of this kind in the last 30 days'
               }
             />
@@ -770,7 +770,7 @@ export default function ResultScreen() {
         {report && !report.emergency ? (
           <>
             <CopyButton
-              text={reportText(report, reportName ?? chosen.name, params.address, location)}
+              text={reportText(report, reportName ?? (notCityIssue ? 'Not a city issue' : chosen.name), params.address, location)}
               label={englishCopy ? 'Copy English report for the city' : 'Copy report'}
               primary
             />

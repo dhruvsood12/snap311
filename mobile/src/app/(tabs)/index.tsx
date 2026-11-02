@@ -257,11 +257,12 @@ export default function CaptureScreen() {
                 setLocation({ kind: 'address', address });
                 setEditing(false);
               }}
-              locationLink={
-                location.kind === 'denied'
-                  ? { label: 'Allow location in Settings', onPress: () => Linking.openSettings() }
-                  : { label: 'Use my location instead', onPress: () => locate(null) }
-              }
+              locationLinks={[
+                { label: 'Use my location instead', onPress: () => locate(null) },
+                ...(location.kind === 'denied'
+                  ? [{ label: 'Allow location in Settings', onPress: () => Linking.openSettings() }]
+                  : []),
+              ]}
               onCancel={editing && located ? () => setEditing(false) : undefined}
             />
           ) : null}

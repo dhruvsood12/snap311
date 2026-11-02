@@ -43,7 +43,7 @@ export function Hatch({ width, height }: { width: number | `${number}%`; height:
     <Svg width={width} height={height}>
       <Rect width="100%" height="100%" fill={palette.tar} />
       {offsets.map((x) => (
-        <Path key={x} d={`M${x} ${height}L${x + height} 0`} stroke={palette.slab} strokeWidth={6} />
+        <Path key={x} d={`M${x - 6} ${height + 6}L${x + height + 6} -6`} stroke={palette.slab} strokeWidth={6} />
       ))}
     </Svg>
   );
