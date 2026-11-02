@@ -7,7 +7,7 @@ import { NOTE_LIMIT } from '../../api/types';
 import { AddressEntry } from '../../components/AddressEntry';
 import { Icon } from '../../components/Icon';
 import { BrandBar, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink } from '../../components/ui';
-import { LANGUAGES, deviceLanguage } from '../../languages';
+import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { colors, fonts, palette, type } from '../../theme';
 
@@ -31,10 +31,6 @@ function photoTime(exif: Record<string, unknown> | null | undefined) {
   const stamp = exif?.DateTimeOriginal ?? exif?.DateTime;
   const match = typeof stamp === 'string' ? stamp.match(/\s(\d{2}):(\d{2})/) : null;
   return match ? `${match[1]}:${match[2]}` : null;
-}
-
-function languageLabel(tag: string) {
-  return LANGUAGES.find((option) => option.tag === tag)?.label ?? tag;
 }
 
 function Brackets() {
@@ -277,7 +273,7 @@ export default function CaptureScreen() {
               <Icon name="language" size={18} />
               <Text style={[type.body, styles.grow]}>
                 <Text style={styles.muted}>Report in </Text>
-                <Text style={styles.strong}>{languageLabel(language)}</Text>
+                <Text style={styles.strong}>{languageName(language)}</Text>
               </Text>
               <TextLink label="Change" onPress={pickLanguage} accessibilityLabel="Change the report language" />
             </View>

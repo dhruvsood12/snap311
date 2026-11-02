@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
+import { languageName } from '../languages';
 import { ReportCluster } from '../live';
 import { colors, fonts, type } from '../theme';
 import { Dot, Label, SecondaryButton } from './ui';
@@ -93,7 +94,7 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
         <Row label="Location">
           {`${SOURCE_WHY[report.location_source]}${report.address ? ` · ${report.address}` : ''}`}
         </Row>
-        <Row label="Model">{`${source} · report in ${report.language}`}</Row>
+        <Row label="Model">{`${source} · report in ${languageName(report.language)}`}</Row>
       </View>
       <View style={styles.actions}>
         <SecondaryButton label="Report it too" onPress={() => router.navigate('/')} style={styles.action} />

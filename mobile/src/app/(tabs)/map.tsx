@@ -103,6 +103,8 @@ function LiveMap() {
         initialRegion={SAN_FRANCISCO}
         userInterfaceStyle="dark"
         mapType="mutedStandard"
+        showsPointsOfInterests={false}
+        showsBuildings={false}
         onPress={(event) => {
           if (event.nativeEvent.action !== 'marker-press') {
             setSelectedId(null);
