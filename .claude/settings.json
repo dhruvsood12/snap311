@@ -17,9 +17,6 @@
       "Bash(python3 -m pytest *)",
       "Bash(npx tsc *)"
     ],
-    "ask": [
-      "Bash(gh pr merge *)"
-    ],
     "deny": [
       "Read(**/.env)",
       "Read(**/.env.local)",

@@ -66,8 +66,8 @@ if has_lc 'dhruvsood12/calhacks' && has_lc "(git[^|;&]*push|gh[[:space:]]+(pr|is
   deny "The old dhruvsood12/CalHacks repo is read-only. Work in dhruvsood12/snap311."
 fi
 if has "${START}gh[[:space:]]+pr[[:space:]]+merge"; then
-  if has '--admin|--auto|--squash|--rebase|(^|[[:space:]])-[sr]([[:space:]]|$)' || ! has '--merge|(^|[[:space:]])-m([[:space:]]|$)'; then
-    deny "Merge with gh pr merge <number> --merge (never squash, rebase, admin or auto). Dhruv approves the prompt."
+  if has '--admin|--auto|--squash|--rebase|(^|[[:space:]])-[sr]([[:space:]]|$)' || ! has '--merge|(^|[[:space:]])-m([[:space:]]|$)' || ! has '--match-head-commit'; then
+    deny "Merge with gh pr merge <number> --merge --delete-branch --match-head-commit <tested sha> (never squash, rebase, admin or auto), after the merge checklist in CONTRIBUTING.md."
   fi
 fi
 

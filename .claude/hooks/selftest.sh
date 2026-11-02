@@ -21,8 +21,8 @@ allow|python3 eval/claude_zeroshot.py dev --limit 20
 allow|python3 eval/claude_zeroshot.py examples
 allow|python3 scripts/fetch_images.py --split val --per-class 2
 allow|git push -u origin chore/claude-guardrails
-allow|gh pr merge 3 -R dhruvsood12/snap311 --merge
-allow|gh pr merge 3 --merge --delete-branch
+allow|gh pr merge 3 -R dhruvsood12/snap311 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+allow|gh pr merge 3 --merge --delete-branch --match-head-commit "$H"
 allow|gh pr view 37 -R dhruvsood12/CalHacks --comments
 allow|cat .env.example
 allow|git add eval/final_eval.py eval/claude_zeroshot.py
@@ -77,6 +77,7 @@ DENY|gh repo edit dhruvsood12/snap311 --visibility public
 DENY|gh pr merge 3 --squash
 DENY|gh pr merge 3 --admin --merge
 DENY|gh pr merge 3
+DENY|gh pr merge 3 --merge --delete-branch
 DENY|gh pr comment 50 -R dhruvsood12/CalHacks -b hi
 DENY|git push https://github.com/dhruvsood12/CalHacks.git feat/x
 CASES

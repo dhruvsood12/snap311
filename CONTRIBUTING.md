@@ -23,14 +23,28 @@ gh pr create --fill                          # then fill in the template
 ## Merge guardrails
 | Rule | Why |
 |---|---|
-| **No direct pushes to `main`.** Everything goes through a PR, and every merge prompts Dhruv (`gh pr merge` is an ask rule in `.claude/settings.json`). | A PR is the record of what changed and how it was checked. |
+| **No direct pushes to `main`.** Everything goes through a PR. Claude merges its own PR once the merge checklist below passes; Dhruv is not asked per merge. | A PR is the record of what changed and how it was checked. |
 | **CI must be green** (`guards`: data audit, guardrails, contract tests, syntax, `eval/` and `serve/` tests; `convex` and `mobile` type-checks). The app isn't run in CI, so app PRs attach a simulator or device recording. | Machines catch secrets, leakage and broken schemas. |
-| **Merge commits only:** `gh pr merge <n> --merge --delete-branch`. Never squash or rebase, and update a branch with `git merge origin/main`. | Every commit keeps its author, including the hackathon team's, and nothing is rewritten. |
+| **Merge commits only:** `gh pr merge <n> --merge --delete-branch --match-head-commit <tested sha>`. Never squash or rebase, and update a branch with `git merge origin/main`. | Every commit keeps its author, including the hackathon team's, and nothing is rewritten. |
 | **If `main` breaks:** revert the offending PR first, then debug. | A working `main` comes before the fix. |
 | **Never:** force-push, rewrite `main` history, enable auto-merge, or merge with failing CI "just this once". | |
 
+## Merge checklist (every PR, before merging)
+1. **Full local suite** on the head commit:
+   - `python3 scripts/verify_data.py`
+   - `python3 scripts/guard_repo.py`
+   - `.claude/hooks/selftest.sh`
+   - `python3 -m pytest -q eval/tests serve/tests`, including the real-model tests when the artifact is present
+   - `npx tsc --noEmit` in `mobile/` and `convex/` when they changed
+2. **Independent review** of the diff by a fresh agent: the `reviewer` subagent, plus `security-reviewer` for `serve/` or anything touching keys, network or uploads. Fix blockers and re-review.
+3. **CI green** on that head commit.
+4. **Merge** with `gh pr merge <n> --merge --delete-branch --match-head-commit <sha>`. Never delete a branch that another open PR is based on.
+5. **Re-run the suite on `main`.** If it breaks, revert via a PR.
+
+Dhruv still decides model, calibration and test-set questions, Anthropic spend, and anything public or destructive. Those are asked, not merged around.
+
 ## Guardrails
-`.claude/settings.json` deny rules and the `.claude/hooks/` guards enforce the sealed test set, secrets, no pushes to `main`, no history rewrites and the guard before each commit for every Claude session in this checkout. They are a speed bump, not a seal: a script can still open any file, so `guard_repo.py` in CI and the committed ledger line remain the real checks. Dhruv edits these files himself.
+`.claude/settings.json` deny rules and the `.claude/hooks/` guards enforce the sealed test set, secrets, no pushes to `main`, no history rewrites and the guard before each commit for every Claude session in this checkout. They are a speed bump, not a seal: a script can still open any file, so `guard_repo.py` in CI and the committed ledger line remain the real checks. Changes to these files go through a PR and need Dhruv's explicit instruction.
 
 ## Branch protection
 GitHub enforces branch protection on private repositories only on paid plans (GitHub Pro is free with the Student Developer Pack). Until then the rules above hold by convention, the Claude hooks, and a local `.git/hooks/pre-push` that refuses pushes to `main`. When available (GitHub → Settings → Rules → Rulesets for `main`): require a pull request, require the `guards`, `convex` and `mobile` checks, block force pushes and deletions.
