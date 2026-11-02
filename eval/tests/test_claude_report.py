@@ -25,26 +25,42 @@ def request(lang="es", abstain=False, chosen=None):
             "user_note": "Cars swerve around it"}
 
 
+class FakeRaw:
+    """Mimics the SDK's raw response: JSON readable first, then .parse() for the parsed message."""
+
+    def __init__(self, resp):
+        self._resp = resp
+        details = {"category": resp.stop_details.category} if resp.stop_details else None
+        self.http_response = SimpleNamespace(json=lambda: {"stop_reason": resp.stop_reason, "stop_details": details})
+
+    def parse(self):
+        return self._resp
+
+
 class FakeClient:
-    """Mimics anthropic.Anthropic().beta.messages.parse / .messages.parse."""
+    """Mimics anthropic.Anthropic().beta.messages.with_raw_response.parse, with and without fallbacks."""
 
     def __init__(self, parsed, stop_reason="end_turn", model="claude-opus-5-5", reject_beta=False):
         self.calls = []
         self._resp = SimpleNamespace(parsed_output=parsed, stop_reason=stop_reason, model=model,
                                      stop_details=SimpleNamespace(category="cyber") if stop_reason == "refusal" else None)
         self.reject_beta = reject_beta
-        self.beta = SimpleNamespace(messages=SimpleNamespace(parse=self._beta_parse))
-        self.messages = SimpleNamespace(parse=self._parse)
+        self.beta = SimpleNamespace(messages=SimpleNamespace(with_raw_response=SimpleNamespace(parse=self._raw_parse)))
+
+    def _raw_parse(self, **kw):
+        if "fallbacks" in kw:
+            return self._beta_parse(**kw)
+        return self._parse(**kw)
 
     def _beta_parse(self, **kw):
         self.calls.append(("beta", kw))
         if self.reject_beta:
             raise TypeError("unexpected keyword argument 'fallbacks'")
-        return self._resp
+        return FakeRaw(self._resp)
 
     def _parse(self, **kw):
         self.calls.append(("plain", kw))
-        return self._resp
+        return FakeRaw(self._resp)
 
 
 def good_report(category="pavement_defect"):
@@ -151,3 +167,49 @@ def test_every_unexpected_failure_is_a_report_error():
     import anthropic
     c = R._client(30.0)
     assert isinstance(c, anthropic.Anthropic) and c.max_retries == 0
+
+
+def sdk_client(payload, seen=None):
+    """A real anthropic client whose HTTP calls are answered by a mock transport (no network, no key)."""
+    import anthropic
+    try:
+        import httpx2 as transport
+    except ImportError:
+        import httpx as transport
+
+    def answer(req):
+        if seen is not None:
+            seen.append(req)
+        return transport.Response(200, json=payload)
+
+    return anthropic.Anthropic(api_key="mock-transport", max_retries=0,
+                               http_client=transport.Client(transport=transport.MockTransport(answer)))
+
+
+def api_message(stop_reason, text):
+    return {"id": "msg_test", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+            "content": [{"type": "text", "text": text}], "stop_reason": stop_reason, "stop_sequence": None,
+            "stop_details": {"type": "refusal", "category": "cyber", "explanation": None} if stop_reason == "refusal" else None,
+            "usage": {"input_tokens": 1, "output_tokens": 1}}
+
+
+def test_refusal_with_text_is_report_refused_through_the_real_sdk():
+    """messages.parse validates every text block, so a refusal that carries prose raises inside
+    parse; it must still surface as ReportRefused, not a generic ReportError."""
+    with pytest.raises(R.ReportRefused):
+        R.write_report(request(), client=sdk_client(api_message("refusal", "I can't help with that.")))
+
+
+def test_report_through_the_real_sdk():
+    seen = []
+    client = sdk_client(api_message("end_turn", good_report().model_dump_json()), seen)
+    body = R.write_report(request(), client=client)
+    assert not [e.message for e in Draft202012Validator(SCHEMA).iter_errors(body)]
+    assert body["agency"] == "PW - Street and Sewer Repair"
+    sent = json.loads(seen[-1].content)
+    assert sent["model"] == "claude-opus-5-5" and sent["output_config"]["effort"] == "low"
+    assert not {"temperature", "top_p", "top_k", "thinking"} & set(sent)
+    import inspect
+    if "fallbacks" in inspect.signature(client.beta.messages.parse).parameters:
+        assert sent["fallbacks"] == "default"
+        assert "server-side-fallback-2026-07-01" in seen[-1].headers["anthropic-beta"]

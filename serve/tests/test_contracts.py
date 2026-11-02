@@ -124,6 +124,7 @@ def test_report_unexpected_error_is_503(client, monkeypatch):
 
 def test_report_rate_limit(client, monkeypatch):
     import serve.app as appmod
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
     monkeypatch.setattr(appmod, "REPORT_LIMIT", (2, 600))
     appmod._report_hits.clear()
     cls = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
@@ -144,3 +145,56 @@ def test_env_loader_never_overrides(tmp_path, monkeypatch):
     appmod.load_env()
     import os
     assert os.environ["SNAP311_TEST_A"] == "from file" and os.environ["SNAP311_TEST_B"] == "from env"
+
+
+def test_classify_does_not_block_other_requests(client, monkeypatch):
+    import threading
+    import time
+    import serve.app as appmod
+
+    stub = appmod.classifier
+
+    class Slow:
+        model_version = stub.model_version
+
+        def classify(self, image_bytes, latlng=None):
+            time.sleep(1.0)
+            return stub.classify(image_bytes, latlng)
+
+    monkeypatch.setattr(appmod, "classifier", Slow())
+    with TestClient(appmod.app) as c:
+        slow = threading.Thread(target=lambda: c.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}))
+        slow.start()
+        time.sleep(0.2)
+        t0 = time.perf_counter()
+        r = c.get("/health")
+        waited = time.perf_counter() - t0
+        slow.join()
+    assert r.status_code == 200 and waited < 0.5, f"/health waited {waited:.2f}s behind /classify"
+
+
+def test_classify_server_failure_is_500_not_400(client, monkeypatch):
+    import serve.app as appmod
+
+    class Broken:
+        model_version = "broken"
+
+        def classify(self, image_bytes, latlng=None):
+            raise RuntimeError("MPS backend out of memory")
+
+    monkeypatch.setattr(appmod, "classifier", Broken())
+    r = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")})
+    assert r.status_code == 500 and r.json()["detail"] == "classifier failed"
+
+
+def test_report_rate_limit_ignores_a_spoofed_header_by_default(client, monkeypatch):
+    import serve.app as appmod
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    monkeypatch.setattr(appmod, "REPORT_LIMIT", (2, 600))
+    appmod._report_hits.clear()
+    cls = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
+    body = {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": cls, "language": "en"}
+    codes = [client.post("/report", json=body, headers={"cf-connecting-ip": f"10.0.0.{i}"}).status_code
+             for i in range(3)]
+    assert codes == [200, 200, 429]
+    appmod._report_hits.clear()

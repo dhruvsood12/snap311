@@ -20,10 +20,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from serve.classifier import LABELS, make_classifier
+from serve.classifier import LABELS, BadImage, make_classifier
 
 log = logging.getLogger("snap311")
 ENV_PATH = Path(os.environ.get("SNAP311_ENV", Path(__file__).resolve().parent.parent / ".env"))
@@ -46,10 +47,18 @@ def load_env():
             os.environ[key] = value
 
 
+def _client_ip(request):
+    """cf-connecting-ip only when TRUST_CF_CONNECTING_IP=1 (behind Cloudflare, which sets it); any client
+    can send the header, so otherwise the socket peer."""
+    if os.environ.get("TRUST_CF_CONNECTING_IP") == "1" and request.headers.get("cf-connecting-ip"):
+        return request.headers["cf-connecting-ip"]
+    return request.client.host if request.client else "?"
+
+
 def _rate_limited(request):
     """The public tunnel URL spends the host's Anthropic credit, so /report is capped per IP and overall."""
     now = time.time()
-    ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    ip = _client_ip(request)
     for key, (limit, window) in ((ip, REPORT_LIMIT), ("*", (REPORT_GLOBAL_PER_HOUR, 3600))):
         hits = _report_hits[key]
         while hits and now - hits[0] > window:
@@ -118,10 +127,13 @@ async def classify(image: UploadFile = File(...), lat: float | None = Form(None)
         raise HTTPException(413 if data else 400, "image missing or larger than 10 MB")
     latlng = (lat, lng) if lat is not None and lng is not None else None
     try:
-        return classifier.classify(data, latlng)
-    except Exception as e:  # PIL cannot decode -> client error, not a server crash
-        log.warning("classify failed: %s", e)
+        return await run_in_threadpool(classifier.classify, data, latlng)
+    except BadImage as e:
+        log.warning("classify: unreadable image: %s", e)
         raise HTTPException(400, "could not read the image (send JPEG or PNG)")
+    except Exception:
+        log.exception("classify failed")
+        raise HTTPException(500, "classifier failed")
 
 
 @app.get("/context")
