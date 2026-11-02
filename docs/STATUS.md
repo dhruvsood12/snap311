@@ -29,17 +29,22 @@ Milestone: M2 Pipeline (M1 Stabilize done Oct 29 2026, once the self-test fix PR
   - Checkpoint: logits and weights come from the same `best.pt`.
 
   bf16 accounts for part of the gap: under bf16 on CPU, mean logit differences fall about 27-44% and images over 0.01 fall from 22 to 5 (`reports/parity_..._cpu_bf16.json`). No local bf16 reproduces training's CUDA kernels, though: the max rises to 0.0226 and one abstain decision flips. The rest is training hardware, which wasn't recorded (`ml/train.py` records versions from now on). Float32 stays the served precision: it is the only configuration with zero decision changes. **Accepted by Dhruv on Nov 1 2026, with the deviation documented** (`docs/DECISIONS.md`).
+- API fixes (#6, `f685ff5`): a refusal that carries text is now `ReportRefused`; `/classify` runs off the event loop with a model lock; only an unreadable image is a 400 (classifier failures are 500); the `/report` rate limit trusts `cf-connecting-ip` only with `TRUST_CF_CONNECTING_IP=1`. Each fix has a test that failed first, and `serve/tests/test_model_classifier.py` runs the real model locally.
+- Geo-prior beta sweep on val (`reports/geoprior_sweep_ens2-siglip2-dinov2-s13.json`, `eval/calibrate.py` on a copy of the artifact; the served `model_meta.json` is unchanged).
+  - `calibrate.py` picks beta 0.5 by val macro-F1, but the paired cluster-bootstrap difference from beta 0 (`reports/geoprior_delta_ens2-siglip2-dinov2-s13.json`) is macro-F1 +0.0005 [-0.0047, +0.0064], top-3 -0.0054 [-0.0097, -0.0014], AURC +0.0009 [-0.0035, +0.0045].
+  - beta 0.25 is flat on every metric, and beta 0.75 and above are worse on every metric.
+  - So location gives no measurable gain on val. **Dhruv kept beta 0 on Nov 1 2026** (`docs/DECISIONS.md`); the served artifact is unchanged. `PLAN.md` lines 15, 26 and 50 still say location improves the prediction; fix them in the docs pass.
 
 ## Next
-1. API fixes from the audit (item 5), each with a test.
-2. Geo-prior beta sweep on val, then the val decisions in `docs/DECISIONS.md` (Open list).
+1. The remaining val decisions in `docs/DECISIONS.md` (Open list): final model (ens2 vs the greedy 3-member ensemble), and test-time flip augmentation.
+2. Claude zero-shot dev run on val (needs the Anthropic key).
 
 ## Blocked
 - `/report` end to end: needs the Anthropic key in the repo-root `.env`.
 - Any test-set run: needs Krishang's answer (Waiting on Dhruv).
 
 ## Waiting on Dhruv
-- Merge the parity PR (`gh pr merge <n> --merge`).
+- Merge the beta-sweep PR (`gh pr merge <n> --merge`).
 - Ask Krishang whether he ran `eval/claude_zeroshot.py` or `eval/final_eval.py` locally, and for `claude_zeroshot_dev_v1.json` if it exists.
 - Ask Nirvaan for training records (GPU, wall-clock, configs) for `reports/MODEL_CARD.md`.
 - Confirm credit wording with both, and record it in `docs/DECISIONS.md`.
