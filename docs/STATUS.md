@@ -1,6 +1,6 @@
 # Snap311 status
 
-Milestone: M2 Pipeline (M1 Stabilize done Oct 29 2026). Every model choice is fixed on val; the Claude prompt and the one test run remain.
+Milestone: M4 Test run prepared (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). Every model choice is fixed on val. The one test run waits on Dhruv's choice of path (`docs/TEST_RUN.md` §1).
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.
@@ -43,19 +43,25 @@ Milestone: M2 Pipeline (M1 Stabilize done Oct 29 2026). Every model choice is fi
 - Merged on Nov 2 2026, each after the full local suite, an independent review and green CI, then re-verified on `main`:
   - #10 Claude merges its own PRs (`5a91d9d`). Three review rounds found and closed guard holes. The Bash guard now allows one `dhruvsood12/snap311` merge per command, with a literal head SHA and live green CI.
   - #11 docs pass (`2f41e29`): the model card, `PLAN.md`, README, DEMO and `serve/README.md` match what was decided and measured. An independent agent fact-checked every changed line against the file it cites.
-- On `main` (`5a91d9d`), locally: `verify_data.py` 0 failures; `guard_repo.py` 234 tracked files, 0 failures; `pytest eval/tests serve/tests` 64 passed with the real-model tests (61 passed, 1 skipped in an env without `timm`).
+  - #13 STATUS and the sealed-row record (`abc0ad8`).
+  - #12 app end to end (`82145a4`, the app session's): the app runs in the iOS Simulator against the real model, live DataSF context and the Convex map. It fixes two result-screen dead ends: when the report writer is down, it offers copy-details and the sf311.org link, and when none of the top 3 fits, it lists all 17 categories. Evidence is in the PR.
+  - #14 `nearby_checked` on `/context` (`df5e934`): an unchecked open-reports lookup (failure, timeout or a DataSF error object) is no longer an empty "none nearby". The app's wording for it ships with the design PR.
+- On `main` (`df5e934`), locally: `verify_data.py` 0 failures; `guard_repo.py` 234 tracked files, 0 failures; guard self-test 149 passed; `.venv` `pytest eval/tests serve/tests` 67 passed with the real-model tests; mobile `tsc` exit 0. The API on 127.0.0.1:8000 serves `df5e934`.
+- M4 prep: `docs/TEST_RUN.md` has the exact commands for both paths. `.venv` (Python 3.12, torch 2.15.0, timm 1.0.30) is built in the main checkout. The val-only pre-flight passes (`reports/test_preflight.json`): `final_eval.py`'s parity check gives a max of 2.0e-7 against a limit of 1e-4, and the frozen probe agrees with its released val logits on top-1 for 99.4%.
 
 ## Next
 Every model choice is now fixed on val (`docs/DECISIONS.md`, 2026-11-02).
-1. Claude zero-shot dev run on val (needs the Anthropic key), then freeze the prompt.
-2. M4 prep: the ledger line and the exact sealed commands for Dhruv. The test set has never been run (`docs/DECISIONS.md`).
-3. M3 app: end to end against the real model on the simulator, and the new design. Both are in progress in their own sessions and branches.
+1. Dhruv chooses path A (no Claude baseline, no spend) or B (the Claude baseline; spends credit) in `docs/TEST_RUN.md` §1.
+2. Path B only: the Claude zero-shot dev run on val, then the test baseline (`docs/TEST_RUN.md` §3).
+3. The one test run (`docs/TEST_RUN.md` §4 and §5), then the model card `TBD`s from `reports/final_eval.json`.
+4. M3 app: the Fixline design PR (with the unchecked-lookup wording), and the Convex `city_open_nearby` follow-up, which Claude deploys after merge.
 
 ## Blocked
 - `/report` end to end: needs the Anthropic key in the repo-root `.env`.
-- The sealed test run: after the Claude zero-shot dev run freezes the prompt, or recorded as run without Claude.
+- The sealed test run: on Dhruv's choice of path A or B.
 
 ## Waiting on Dhruv
-- Put the Anthropic key in the repo-root `.env` (capped, non-default Console workspace).
-- `claude update` (2.1.183 installed; cross-session messaging needs 2.1.224+), then the user settings from the setup guide (B1) and its Python env (A3).
+- Choose test path A or B (`docs/TEST_RUN.md` §1), then run its commands.
+- Put the Anthropic key in the repo-root `.env` (capped, non-default Console workspace), for `/report` and path B.
+- `claude update` (the CLI on PATH is 2.1.183), then the user settings from the setup guide (B1).
 - Physical iPhone run, when M3 is ready.
