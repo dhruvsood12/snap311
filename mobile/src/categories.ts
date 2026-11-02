@@ -9,6 +9,8 @@ const byLabel = new Map<string, Category>(
 
 export const CATEGORY_COUNT = byLabel.size;
 
+export const ALL_CATEGORIES = [...byLabel.values()].sort((a, b) => a.display_name.localeCompare(b.display_name));
+
 export function categoryInfo(label: string) {
   return byLabel.get(label) ?? null;
 }

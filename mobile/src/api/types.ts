@@ -1,5 +1,14 @@
 export const NOTE_LIMIT = 500;
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export type Candidate = {
   label: string;
   display_name: string;

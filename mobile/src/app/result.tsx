@@ -1,8 +1,19 @@
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
-import { ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Image,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  ApiError,
   Candidate,
   CityContext,
   Classification,
@@ -14,7 +25,7 @@ import {
   api,
   usingMock,
 } from '../api';
-import { categoryInfo } from '../categories';
+import { ALL_CATEGORIES, CATEGORY_COUNT, categoryInfo } from '../categories';
 import { AddToMap } from '../components/AddToMap';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
@@ -48,21 +59,61 @@ function days(n: number) {
   return `${rounded} ${rounded === 1 ? 'day' : 'days'}`;
 }
 
-function reportText(report: Report, candidate: Candidate | undefined, address: string | undefined, location: GeoPoint | null) {
-  const where = [address, location ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}` : null]
+function describeCategory(label: string, classification: Classification) {
+  const candidate = classification.top_k.find((item) => item.label === label);
+  const info = categoryInfo(label);
+  return {
+    name: candidate?.display_name ?? info?.display_name ?? label,
+    agency: candidate?.agency ?? info?.primary_agency ?? null,
+  };
+}
+
+function placeText(address: string | undefined, location: GeoPoint | null) {
+  return [address, location ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}` : null]
     .filter(Boolean)
     .join(' · ');
+}
+
+function reportText(report: Report, categoryName: string, address: string | undefined, location: GeoPoint | null) {
+  const where = placeText(address, location);
   return [
     report.title_en,
     '',
     report.description_en,
     '',
-    `Category: ${candidate?.display_name ?? report.category}`,
+    `Category: ${categoryName}`,
     report.agency ? `Usually handled by: ${report.agency}` : null,
     where ? `Location: ${where}` : null,
   ]
     .filter((line) => line !== null)
     .join('\n');
+}
+
+function detailsText(
+  category: { name: string; agency: string | null },
+  address: string | undefined,
+  location: GeoPoint | null,
+  note: string | undefined,
+) {
+  const where = placeText(address, location);
+  return [
+    `Category: ${category.name}`,
+    category.agency ? `Usually handled by: ${category.agency}` : null,
+    where ? `Location: ${where}` : null,
+    note ? `Note: ${note}` : null,
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+}
+
+function reportFailure(e: unknown) {
+  if (e instanceof ApiError && e.status === 503) {
+    return "The report writer isn't available right now.";
+  }
+  if (e instanceof ApiError && e.status === 429) {
+    return 'Too many reports right now. Try again later, or copy the details below.';
+  }
+  return e instanceof Error ? e.message : String(e);
 }
 
 function mapDraft(
@@ -104,6 +155,47 @@ function MapAction({ draft, blocked }: { draft: NewReport | null; blocked: strin
     return <Text style={styles.muted}>{blocked}</Text>;
   }
   return <AddToMap draft={draft} />;
+}
+
+function CopyButton({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+    const timer = setTimeout(() => setCopied(false), 2500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  async function copy() {
+    await Clipboard.setStringAsync(text);
+    setCopied(true);
+    AccessibilityInfo.announceForAccessibility('Copied');
+  }
+
+  return (
+    <Pressable
+      style={primary ? styles.primaryButton : styles.secondaryButton}
+      onPress={copy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Text style={primary ? styles.primaryButtonText : styles.secondaryButtonText}>{copied ? 'Copied' : label}</Text>
+    </Pressable>
+  );
+}
+
+function OpenSf311() {
+  return (
+    <Pressable
+      style={styles.secondaryButton}
+      onPress={() => Linking.openURL('https://sf311.org')}
+      accessibilityRole="link"
+    >
+      <Text style={styles.secondaryButtonText}>Open sf311.org</Text>
+    </Pressable>
+  );
 }
 
 function today() {
@@ -201,21 +293,7 @@ function ReportCard({
   mapAction: ReactNode;
 }) {
   const [showEnglish, setShowEnglish] = useState(false);
-  const [copied, setCopied] = useState(false);
   const translated = report.language !== 'en';
-
-  useEffect(() => {
-    if (!copied) {
-      return;
-    }
-    const timer = setTimeout(() => setCopied(false), 2500);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  async function copy() {
-    await Clipboard.setStringAsync(copyText);
-    setCopied(true);
-  }
 
   if (report.emergency) {
     return (
@@ -245,12 +323,8 @@ function ReportCard({
           <Text style={styles.body}>{report.description_en}</Text>
         </View>
       ) : null}
-      <Pressable style={styles.primaryButton} onPress={copy} accessibilityLabel="Copy the English report for the city">
-        <Text style={styles.primaryButtonText}>{copied ? 'Copied' : 'Copy report (English, for the city)'}</Text>
-      </Pressable>
-      <Pressable style={styles.secondaryButton} onPress={() => Linking.openURL('https://sf311.org')}>
-        <Text style={styles.secondaryButtonText}>Open sf311.org</Text>
-      </Pressable>
+      <CopyButton text={copyText} label="Copy report (English, for the city)" primary />
+      <OpenSf311 />
       {mapAction}
       <Text style={styles.muted}>We never file for you. Paste the report into sf311.org or the SF311 app.</Text>
     </View>
@@ -275,6 +349,8 @@ export default function ResultScreen() {
   const [report, setReport] = useState<Report | null>(null);
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const reportRequest = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -300,10 +376,13 @@ export default function ResultScreen() {
   }, [params.uri, classifyAttempt]);
 
   useEffect(() => {
+    reportRequest.current += 1;
     setContext(null);
     setContextError(null);
     setDuplicate(null);
     setReport(null);
+    setReportState('idle');
+    setReportError(null);
     if (!selected || !location) {
       setContextState('idle');
       return;
@@ -351,14 +430,20 @@ export default function ResultScreen() {
       location: location ? { ...location, address: params.address || null } : null,
       user_note: userNote || null,
     };
+    const requestId = ++reportRequest.current;
     setReportState('loading');
     setReportError(null);
     try {
-      setReport(await api.report(request));
-      setReportState('idle');
+      const written = await api.report(request);
+      if (requestId === reportRequest.current) {
+        setReport(written);
+        setReportState('idle');
+      }
     } catch (e) {
-      setReportError(e instanceof Error ? e.message : String(e));
-      setReportState('error');
+      if (requestId === reportRequest.current) {
+        setReportError(reportFailure(e));
+        setReportState('error');
+      }
     }
   }
 
@@ -390,6 +475,13 @@ export default function ResultScreen() {
   }
 
   const needsChoice = classification.abstain && !selected;
+  const suggested = new Set(classification.top_k.map((candidate) => candidate.label));
+  const otherCategories = ALL_CATEGORIES.filter((category) => !suggested.has(category.label));
+  const pickedOther = !!selected && !suggested.has(selected);
+  const reportLabel =
+    report && categoryInfo(report.category)
+      ? report.category
+      : (selected ?? report?.category ?? '');
   const hasDuplicate = (context?.nearby_open.length ?? 0) > 0;
   const contextSettled = !location || contextState === 'ready' || contextState === 'skipped';
   const canWrite = !!selected && contextSettled && (!hasDuplicate || duplicate !== null);
@@ -434,6 +526,41 @@ export default function ResultScreen() {
         />
       ))}
 
+      {showAll || pickedOther ? (
+        <View style={styles.others}>
+          <Text style={styles.sectionLabel} accessibilityRole="header">
+            {showAll ? 'All other categories' : 'Your pick'}
+          </Text>
+          {(showAll ? otherCategories : otherCategories.filter((category) => category.label === selected)).map(
+            (category) => {
+              const isSelected = category.label === selected;
+              return (
+                <Pressable
+                  key={category.label}
+                  style={[styles.other, isSelected && styles.candidateSelected]}
+                  onPress={() => {
+                    setSelected(category.label);
+                    setShowAll(false);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  <Text style={styles.candidateName}>{category.display_name}</Text>
+                  <Text style={styles.candidateAgency}>Usually handled by {category.primary_agency}</Text>
+                </Pressable>
+              );
+            },
+          )}
+        </View>
+      ) : null}
+      {!showAll ? (
+        <Pressable onPress={() => setShowAll(true)} style={styles.linkButton} accessibilityRole="button">
+          <Text style={styles.link}>
+            {pickedOther ? 'Pick a different category' : `None of these? See all ${CATEGORY_COUNT} categories`}
+          </Text>
+        </Pressable>
+      ) : null}
+
       {context ? <ContextCard context={context} duplicate={duplicate} onDuplicate={setDuplicate} /> : null}
       {contextState === 'loading' ? (
         <View style={[styles.card, styles.row]}>
@@ -465,13 +592,7 @@ export default function ResultScreen() {
       {report ? (
         <ReportCard
           report={report}
-          copyText={reportText(
-            report,
-            classification.top_k.find((candidate) => candidate.label === report.category) ??
-              classification.top_k.find((candidate) => candidate.label === selected),
-            params.address,
-            location,
-          )}
+          copyText={reportText(report, describeCategory(reportLabel, classification).name, params.address, location)}
           mapAction={
             <MapAction
               draft={
@@ -500,14 +621,19 @@ export default function ResultScreen() {
           )}
         </Pressable>
       )}
-      {reportState === 'error' ? (
+      {reportState === 'error' && selected ? (
         <View style={[styles.card, styles.unsure]}>
-          <Text style={styles.cardTitle}>The report writer didn't answer</Text>
+          <Text style={styles.cardTitle}>Couldn't write the report</Text>
           {reportError ? <Text style={styles.muted}>{reportError}</Text> : null}
           <Text style={styles.body}>
-            Your photo, category and choices are kept. Try again, or use the category and agency above to file on
-            sf311.org.
+            Your photo, category and choices are kept. Try again, or copy the details and file them on sf311.org
+            yourself.
           </Text>
+          <CopyButton
+            text={detailsText(describeCategory(selected, classification), params.address, location, params.note)}
+            label="Copy details for the city"
+          />
+          <OpenSf311 />
         </View>
       ) : null}
     </ScrollView>
@@ -564,6 +690,10 @@ const styles = StyleSheet.create({
   secondaryButton: { borderRadius: 10, paddingVertical: 12, alignItems: 'center', backgroundColor: colors.accentSoft },
   secondaryButtonText: { color: colors.accent, fontSize: 16, fontWeight: '600' },
   link: { color: colors.accent, fontSize: 15, fontWeight: '600' },
+  others: { gap: 8 },
+  sectionLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', marginTop: 4 },
+  other: { borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, padding: 12, gap: 2 },
+  linkButton: { minHeight: 44, justifyContent: 'center' },
   english: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8, gap: 4 },
   englishTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   emergency: { backgroundColor: colors.dangerSoft },
