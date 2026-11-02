@@ -25,34 +25,19 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from eval import metrics as M
 from eval.geo import GeoPrior, fuse
+from eval.paired import METRICS, calibrated, compare, scores
 from eval.val_report import load_run, load_val
 
-METRICS = {
-    "macro_f1": lambda p, y: M.macro_f1(p.argmax(1), y),
-    "top1": lambda p, y: M.top_k_accuracy(p, y, 1),
-    "top3": lambda p, y: M.top_k_accuracy(p, y, 3),
-    "aurc": lambda p, y: M.aurc(p, y),
-}
-
-
 def arm(logits: np.ndarray, lift: np.ndarray, labels: np.ndarray, beta: float) -> np.ndarray:
-    fused = fuse(logits, lift, beta)
-    return M.softmax(fused, M.fit_temperature(fused, labels))
+    return calibrated(fuse(logits, lift, beta), labels)
 
 
 def paired_deltas(logits: np.ndarray, lift: np.ndarray, labels: np.ndarray, groups, betas: list[float],
                   n_boot: int = 1000, seed: int = 13) -> tuple[dict, list[dict]]:
     base = arm(logits, lift, labels, 0.0)
-    baseline = {"beta": 0.0, **{name: f(base, labels) for name, f in METRICS.items()}}
-    rows = []
-    for beta in betas:
-        p = arm(logits, lift, labels, beta)
-        row = {"beta": beta}
-        for name, f in METRICS.items():
-            lo, hi = M.cluster_bootstrap_ci(lambda idx: f(p[idx], labels[idx]) - f(base[idx], labels[idx]),
-                                            groups, n_boot=n_boot, seed=seed)
-            row[name] = {"delta": f(p, labels) - f(base, labels), "ci95": [lo, hi]}
-        rows.append(row)
+    baseline = {"beta": 0.0, **scores(base, labels)}
+    rows = [{"beta": beta, **compare(base, arm(logits, lift, labels, beta), labels, groups, n_boot=n_boot, seed=seed)}
+            for beta in betas]
     return baseline, rows
 
 
