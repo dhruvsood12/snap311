@@ -65,9 +65,23 @@ fi
 if has_lc 'dhruvsood12/calhacks' && has_lc "(git[^|;&]*push|gh[[:space:]]+(pr|issue|release|repo|label)[[:space:]]+(create|merge|comment|review|close|reopen|edit|delete|ready)|(-x|--method)[[:space:]]*(post|patch|put|delete))"; then
   deny "The old dhruvsood12/CalHacks repo is read-only. Work in dhruvsood12/snap311."
 fi
-if has "${START}gh[[:space:]]+pr[[:space:]]+merge"; then
-  if has '--admin|--auto|--squash|--rebase|(^|[[:space:]])-[sr]([[:space:]]|$)' || ! has '--merge|(^|[[:space:]])-m([[:space:]]|$)' || ! has '--match-head-commit'; then
-    deny "Merge with gh pr merge <number> --merge --delete-branch --match-head-commit <tested sha> (never squash, rebase, admin or auto), after the merge checklist in CONTRIBUTING.md."
+if has 'gh[[:space:]]+api' && has_lc 'pulls/[0-9]+/merge|mergepullrequest'; then
+  deny "Merging through gh api is blocked. Use gh pr merge after the merge checklist in CONTRIBUTING.md."
+fi
+if has '(^|[^[:alnum:]_-])gh[[:space:]]+([^|;&]*[[:space:]])?pr[[:space:]]+([^|;&]*[[:space:]])?merge([[:space:]]|$)'; then
+  MERGE_RULE="Merge with gh pr merge <number> --merge --delete-branch --match-head-commit <the 40-character head sha the checks ran on>, never squash, rebase, admin or auto, after the merge checklist in CONTRIBUTING.md. If this is text in a commit message or PR body, pass it from a file with -F or --body-file."
+  if has '--admin|--auto|--squash|--rebase|(^|[[:space:]])-[sr]([[:space:]]|$)' || ! has '--merge([[:space:]]|$)|(^|[[:space:]])-m([[:space:]]|$)' || ! has '--match-head-commit[= ]+[0-9a-f]{40}([[:space:]]|$)'; then
+    deny "$MERGE_RULE"
+  fi
+  PR_NUM=$(printf '%s' "$CMD" | grep -oE 'merge[[:space:]]+([^[:space:]]*/pull/)?[0-9]+' | grep -oE '[0-9]+$' | head -n 1)
+  if [ -z "$PR_NUM" ]; then
+    deny "Name the PR number right after merge. $MERGE_RULE"
+  fi
+  if [ "${SNAP311_GUARD_OFFLINE:-}" != "1" ]; then
+    REPO=$(printf '%s' "$CMD" | grep -oE '(-R|--repo)[= ]+[^[:space:]]+' | head -n 1 | sed -E 's/^(-R|--repo)[= ]+//')
+    if ! (cd "$CWD" 2>/dev/null && gh pr checks "$PR_NUM" ${REPO:+-R "$REPO"} >/dev/null 2>&1); then
+      deny "CI is not green on PR #$PR_NUM (checks failing, pending, or unreadable). Wait for green checks before merging."
+    fi
   fi
 fi
 

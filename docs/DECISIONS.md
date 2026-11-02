@@ -3,7 +3,7 @@
 ## 2026-10-28
 - **Continue in a new private repo, `dhruvsood12/snap311`.** Mirrored from `dhruvsood12/CalHacks` with every branch, the tag and the `val-logits` release. The old repo stays as it was at the end of the hackathon.
 - **Land the hackathon work as one PR (#1) with merge commits.** All nine branches merge cleanly in dependency order, and merge commits keep Nirvaan's and Krishang's authorship.
-- **Merge policy:** merge commits only (`gh pr merge <n> --merge`); branches `feat/`, `fix/`, `chore/`, `docs/`; update branches with `git merge origin/main`, never rebase.
+- **Merge policy:** merge commits only (`gh pr merge <n> --merge --delete-branch --match-head-commit <sha>`); branches `feat/`, `fix/`, `chore/`, `docs/`; update branches with `git merge origin/main`, never rebase.
 - **Guardrails in code:** project deny rules and hooks (`.claude/`), plus `guard_repo.py` in CI. The sealed test commands are Dhruv's to run.
 
 ## 2026-11-01
@@ -26,6 +26,10 @@
   - Both were selected on this val, and neither is servable from the release.
 - **Flip test-time augmentation: off.**
   - On all 4,252 val images (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`), no metric moves measurably (macro-F1 -0.0001 [-0.0032, +0.0032]), and flip doubles inference.
+- **Claude merges its own PRs** once the merge checklist in `CONTRIBUTING.md` passes, on Dhruv's instruction ("I shouldn't have to input on every merge").
+  - The checklist: full local suite, independent review, CI green.
+  - The Bash guard enforces a literal head SHA and live green CI.
+  - Model, calibration and test-set decisions, Anthropic spend, and public or destructive actions stay Dhruv's.
 - **The test set has never been run.**
   - Dhruv confirms no one has run `eval/final_eval.py` or `eval/claude_zeroshot.py test`. The repo agrees: no test output on any branch or release, and `reports/TEST_LEDGER.md` has never had a row.
   - So the first ledgered run is the one test run, reported as such.

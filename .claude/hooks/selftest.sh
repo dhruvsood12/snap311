@@ -1,6 +1,7 @@
 #!/bin/bash
 H="$(cd "$(dirname "$0")" && pwd)"
 R="$(git -C "$H" rev-parse --show-toplevel)"
+export SNAP311_GUARD_OFFLINE=1
 pass=0; fail=0
 NB=$(mktemp -d)
 check() {
@@ -22,7 +23,8 @@ allow|python3 eval/claude_zeroshot.py examples
 allow|python3 scripts/fetch_images.py --split val --per-class 2
 allow|git push -u origin chore/claude-guardrails
 allow|gh pr merge 3 -R dhruvsood12/snap311 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
-allow|gh pr merge 3 --merge --delete-branch --match-head-commit "$H"
+allow|gh pr merge 3 --merge --delete-branch --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+allow|gh pr merge https://github.com/dhruvsood12/snap311/pull/3 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
 allow|gh pr view 37 -R dhruvsood12/CalHacks --comments
 allow|cat .env.example
 allow|git add eval/final_eval.py eval/claude_zeroshot.py
@@ -78,6 +80,19 @@ DENY|gh pr merge 3 --squash
 DENY|gh pr merge 3 --admin --merge
 DENY|gh pr merge 3
 DENY|gh pr merge 3 --merge --delete-branch
+DENY|gh pr merge 3 --merge --delete-branch --match-head-commit=
+DENY|gh pr merge 3 --merge --match-head-commit ''
+DENY|gh pr merge 3 --merge --match-head-commit "$H"
+DENY|gh pr merge 3 --merge --match-head-commit $(gh pr view 3 --json headRefOid --jq .headRefOid)
+DENY|gh pr merge 3 --merge --subject "x --match-head-commit"
+DENY|gh pr merge --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|timeout 120 gh pr merge 5 --squash
+DENY|nohup gh pr merge 5 --admin --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|GH_REPO=dhruvsood12/snap311 gh pr merge 5 --squash
+DENY|bash -c 'gh pr merge 5 --squash'
+DENY|gh pr -R dhruvsood12/snap311 merge 5 --squash
+DENY|gh api -X PUT repos/dhruvsood12/snap311/pulls/5/merge
+DENY|gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'
 DENY|gh pr comment 50 -R dhruvsood12/CalHacks -b hi
 DENY|git push https://github.com/dhruvsood12/CalHacks.git feat/x
 CASES
