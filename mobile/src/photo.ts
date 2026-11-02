@@ -33,6 +33,6 @@ export function preparePhoto(uri: string, key: string): Promise<PreparedPhoto> {
   return withTimeout(
     resize(uri, key),
     PREPARE_TIMEOUT_MS,
-    "Preparing the photo took too long. Try again, or choose the photo again.",
+    'Preparing the photo took too long. Tap Retry, or go back and pick it again.',
   );
 }
