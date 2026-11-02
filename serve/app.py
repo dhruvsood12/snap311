@@ -47,10 +47,18 @@ def load_env():
             os.environ[key] = value
 
 
+def _client_ip(request):
+    """cf-connecting-ip only when TRUST_CF_CONNECTING_IP=1 (behind Cloudflare, which sets it); any client
+    can send the header, so otherwise the socket peer."""
+    if os.environ.get("TRUST_CF_CONNECTING_IP") == "1" and request.headers.get("cf-connecting-ip"):
+        return request.headers["cf-connecting-ip"]
+    return request.client.host if request.client else "?"
+
+
 def _rate_limited(request):
     """The public tunnel URL spends the host's Anthropic credit, so /report is capped per IP and overall."""
     now = time.time()
-    ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    ip = _client_ip(request)
     for key, (limit, window) in ((ip, REPORT_LIMIT), ("*", (REPORT_GLOBAL_PER_HOUR, 3600))):
         hits = _report_hits[key]
         while hits and now - hits[0] > window:

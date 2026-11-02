@@ -124,6 +124,7 @@ def test_report_unexpected_error_is_503(client, monkeypatch):
 
 def test_report_rate_limit(client, monkeypatch):
     import serve.app as appmod
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
     monkeypatch.setattr(appmod, "REPORT_LIMIT", (2, 600))
     appmod._report_hits.clear()
     cls = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
@@ -184,3 +185,16 @@ def test_classify_server_failure_is_500_not_400(client, monkeypatch):
     monkeypatch.setattr(appmod, "classifier", Broken())
     r = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")})
     assert r.status_code == 500 and r.json()["detail"] == "classifier failed"
+
+
+def test_report_rate_limit_ignores_a_spoofed_header_by_default(client, monkeypatch):
+    import serve.app as appmod
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    monkeypatch.setattr(appmod, "REPORT_LIMIT", (2, 600))
+    appmod._report_hits.clear()
+    cls = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
+    body = {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": cls, "language": "en"}
+    codes = [client.post("/report", json=body, headers={"cf-connecting-ip": f"10.0.0.{i}"}).status_code
+             for i in range(3)]
+    assert codes == [200, 200, 429]
+    appmod._report_hits.clear()
