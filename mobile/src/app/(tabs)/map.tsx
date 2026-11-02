@@ -2,11 +2,13 @@ import { useQuery } from 'convex/react';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AUTHORITIES, authorityOf } from '../../categories';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
+import { Dot } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
-import { colors } from '../../theme';
+import { colors, figures, fonts, palette, type } from '../../theme';
 
 const SAN_FRANCISCO = {
   latitude: 37.7599,
@@ -17,48 +19,80 @@ const SAN_FRANCISCO = {
 
 function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean }) {
   const color = authorityOf(cluster.latest.agency).color;
-  const size = cluster.count > 1 ? 26 : 18;
-  return (
-    <View style={styles.pinBox}>
-      <View
-        style={[
-          styles.pin,
-          { width: size, height: size, borderRadius: size / 2, backgroundColor: color },
-          selected && styles.pinSelected,
-        ]}
-      />
-      {cluster.count > 1 ? (
+  const multiple = cluster.count > 1;
+  const size = multiple ? 20 : 12;
+  const dot = (
+    <View
+      style={[
+        styles.dot,
+        { width: size + 4, height: size + 4, borderRadius: (size + 4) / 2, backgroundColor: color },
+      ]}
+    >
+      {multiple ? (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{cluster.count}</Text>
         </View>
       ) : null}
     </View>
   );
+  return (
+    <View style={styles.pinBox}>
+      {selected ? (
+        <View style={[styles.selected, { width: size + 8, height: size + 8, borderRadius: (size + 8) / 2 }]}>
+          {dot}
+        </View>
+      ) : (
+        dot
+      )}
+    </View>
+  );
 }
 
-function Legend({ clusters }: { clusters: ReportCluster[] }) {
+function plural(n: number, one: string, many: string) {
+  return n === 1 ? one : many;
+}
+
+function Summary({ clusters, top }: { clusters: ReportCluster[]; top: number }) {
   const reports = clusters.reduce((total, cluster) => total + cluster.count, 0);
+  const counts = new Map<string, number>();
+  for (const cluster of clusters) {
+    const key = authorityOf(cluster.latest.agency).key;
+    counts.set(key, (counts.get(key) ?? 0) + cluster.count);
+  }
   return (
-    <View style={styles.legend}>
-      <Text style={styles.legendTitle}>
-        {reports} {reports === 1 ? 'report' : 'reports'} · {clusters.length}{' '}
-        {clusters.length === 1 ? 'place' : 'places'}
-      </Text>
-      <View style={styles.legendItems}>
+    <View style={[styles.summary, { top: top + 4 }]}>
+      <View style={styles.summaryHead}>
+        <Text style={type.category}>San Francisco</Text>
+        <Text style={styles.totals}>
+          {reports}
+          <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} · </Text>
+          {clusters.length}
+          <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
+        </Text>
+      </View>
+      <View style={styles.legend}>
         {AUTHORITIES.map((authority) => (
-          <View key={authority.key} style={styles.legendRow}>
-            <View style={[styles.legendDot, { backgroundColor: authority.color }]} />
-            <Text style={styles.legendText}>{authority.short}</Text>
+          <View
+            key={authority.key}
+            style={styles.legendItem}
+            accessible
+            accessibilityLabel={`${authority.short}, ${counts.get(authority.key) ?? 0} reports`}
+          >
+            <Dot color={authority.color} size={8} />
+            <Text style={styles.legendText}>
+              {authority.code} {counts.get(authority.key) ?? 0}
+            </Text>
           </View>
         ))}
       </View>
-      <Text style={styles.legendHint}>Number on a pin = reports within 75 m</Text>
+      <Text style={type.small}>Number on a pin = reports within 75 m</Text>
     </View>
   );
 }
 
 function LiveMap() {
   const clusters = useQuery(listClusters, {});
+  const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = clusters?.find((cluster) => cluster.id === selectedId) ?? null;
 
@@ -67,6 +101,8 @@ function LiveMap() {
       <MapView
         style={StyleSheet.absoluteFill}
         initialRegion={SAN_FRANCISCO}
+        userInterfaceStyle="dark"
+        mapType="mutedStandard"
         onPress={(event) => {
           if (event.nativeEvent.action !== 'marker-press') {
             setSelectedId(null);
@@ -84,11 +120,11 @@ function LiveMap() {
           </Marker>
         ))}
       </MapView>
-      {clusters ? <Legend clusters={clusters} /> : null}
+      {clusters ? <Summary clusters={clusters} top={insets.top} /> : null}
       {clusters === undefined ? (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.legendText}>Connecting to the live map…</Text>
+          <Text style={type.data}>Connecting to the live map…</Text>
         </View>
       ) : null}
       {selected ? <ClusterCard cluster={selected} onClose={() => setSelectedId(null)} /> : null}
@@ -100,7 +136,7 @@ export default function MapScreen() {
   if (!convex) {
     return (
       <EmptyState
-        icon="map-outline"
+        icon="map"
         title="Live map isn't connected"
         message="Set EXPO_PUBLIC_CONVEX_URL in mobile/.env to the Convex deployment URL, then restart Expo."
       />
@@ -110,42 +146,53 @@ export default function MapScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  pinBox: { padding: 6 },
-  pin: { borderWidth: 2, borderColor: '#ffffff' },
-  pinSelected: { borderWidth: 3, borderColor: colors.text },
-  badge: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 4,
-    borderRadius: 9,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
+  screen: { flex: 1, backgroundColor: palette.ground },
+  pinBox: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  selected: {
+    borderWidth: 2,
+    borderColor: colors.text,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { fontSize: 11, fontWeight: '700', color: colors.text },
-  legend: {
+  dot: { borderWidth: 2, borderColor: palette.ground },
+  badge: {
     position: 'absolute',
-    top: 8,
-    left: 8,
-    right: 8,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.94)',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 4,
+    top: -9.5,
+    left: 10.5,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 4,
+    backgroundColor: colors.accent,
+    borderWidth: 1.5,
+    borderColor: palette.ground,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  legendItems: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4 },
-  legendTitle: { fontSize: 13, fontWeight: '700', color: colors.text },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendText: { fontSize: 12, color: colors.text },
-  legendHint: { fontSize: 11, color: colors.muted, marginTop: 2 },
+  badgeText: {
+    fontFamily: fonts.heading,
+    fontSize: 12,
+    lineHeight: 15,
+    color: colors.onAccent,
+    textAlign: 'center',
+    fontVariant: figures,
+  },
+  summary: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  summaryHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+  totals: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text, fontVariant: figures },
+  totalsWord: { color: colors.faint },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 6 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted, fontVariant: figures },
   loading: {
     position: 'absolute',
     top: '45%',
@@ -153,8 +200,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.94)',
-    borderRadius: 10,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
