@@ -26,8 +26,13 @@
   - Both were selected on this val, and neither is servable from the release.
 - **Flip test-time augmentation: off.**
   - On all 4,252 val images (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`), no metric moves measurably (macro-F1 -0.0001 [-0.0032, +0.0032]), and flip doubles inference.
+- **The test set has never been run.**
+  - Dhruv confirms no one has run `eval/final_eval.py` or `eval/claude_zeroshot.py test`. The repo agrees: no test output on any branch or release, and `reports/TEST_LEDGER.md` has never had a row.
+  - So the first ledgered run is the one test run, reported as such.
+- **Ownership and credit.**
+  - Snap311 is Dhruv's project. Nirvaan Somany and Krishang Khandelwal contributed to the original Cal Hacks version; the README credits them for that, and their commits stay in history.
+  - No one else is waited on. Training records that existed only on the hackathon GPU pod are unavailable, and the model card will say they were not recorded.
 - With beta 0 (2026-11-01), every model choice is now fixed on val: ens2, float32, T 0.865682, tau 0.776587, no geo-prior, no flip. This is what the one sealed test run evaluates.
 
 ## Open (decide on val, before any test run)
 - Claude zero-shot prompt: no dev run committed.
-- Credit wording for Nirvaan Somany and Krishang Khandelwal: pending their reply.
