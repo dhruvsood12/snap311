@@ -158,7 +158,7 @@ Considered and rejected:
 - **Table:** counts per (geohash-6 cell, class), smoothed toward the citywide class distribution: p(c|cell) = (n_cell,c + α·p(c)) / (n_cell + α).
 - **Feature:** the **lift** L(c|cell) = p(c|cell) / p(c), meaning "how much more common this class is *here* than citywide". Using the lift instead of raw frequency stops the prior pushing everything toward garbage, the most common class citywide.
 - **Fusion at inference:** log p(c|img, loc) ∝ log p(c|img) + β · log L(c|cell). **β is tuned on val by B**, and β = 0 means off. Temperature and the abstain threshold are fitted after fusion.
-- The network still sees **pixels only**. Location enters only through this transparent, inspectable table, and only when the phone sends `lat`/`lng`.
+- The network still sees **pixels only**. Location could enter only through this transparent, inspectable table, and only when the phone sends `lat`/`lng`. It gave no measurable gain on val, so β = 0 and it is off (`docs/DECISIONS.md`, 2026-11-01).
 - **Reported on test both with and without the prior,** so the image model's own accuracy is never hidden.
 
 ---
@@ -172,7 +172,7 @@ Considered and rejected:
 | Same object straddling neighbouring blocks | **50 m same-class buffer** (dropped 892 train/val photos) | `verify_data.py` (0 pairs) |
 | Near-identical re-uploads | **dHash ≤ 6 bits** across splits (137 dropped) | `verify_data.py` (0 pairs) |
 | One reporter dominating a class | At most 3 photos per address per class at scrape time | `scrape_sf311.py` |
-| Metadata shortcut | The network sees pixels only. Location enters only through the geo-prior (§3.7). | Code review of `ml/data.py` |
+| Metadata shortcut | The network sees pixels only. Location could enter only through the geo-prior (§3.7), which is off (β = 0). | Code review of `ml/data.py` |
 | Geo-prior leaking held-out cases | The prior is built only from cases filed **before** 2024-10-01 (the dataset starts then); β is tuned on val | `ml/geoprior.py` asserts the date bound |
 | Aspect-ratio shortcut | Fixed-shape crop, no pad, no squash | Code review of `ml/data.py` |
 | Tuning on test (hyperparameters, crop, ensemble, threshold, prompt) | Val for every decision; test once; trainer ≠ evaluator | `guard_repo.py` in CI + TEST_LEDGER |
@@ -190,7 +190,7 @@ Precedent for why this matters: random hold-outs on spatially autocorrelated ima
    │ photo → JPEG ≤1280px, GPS, language                      ▲ reports table (no photos)
    ▼                                                           │ live subscription → react-native-maps pins
  Inference API (serve/, FastAPI on the GPU box, HTTPS via cloudflared)
-   ├── POST /classify ── ml/infer.py Predictor (A) + geo-prior (A, β from B) + calibration (B) → top-3, abstain
+   ├── POST /classify ── ml/infer.py Predictor (A) + geo-prior (off, β = 0) + calibration (B) → top-3, abstain
    ├── GET  /context ─── serve/citydata.py (B) → live DataSF: open same-type reports ≤75 m, typical fix time
    ├── POST /report ──── serve/claude_report.py (B) → claude-opus-5-5 vision + structured output
    └── GET  /health
