@@ -1,7 +1,17 @@
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
-import { ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Image,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {
   ApiError,
   Candidate,
@@ -101,7 +111,7 @@ function reportFailure(e: unknown) {
     return "The report writer isn't available right now.";
   }
   if (e instanceof ApiError && e.status === 429) {
-    return 'Too many reports in a short time. Wait a minute, then try again.';
+    return 'Too many reports right now. Try again later, or copy the details below.';
   }
   return e instanceof Error ? e.message : String(e);
 }
@@ -161,6 +171,7 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
   async function copy() {
     await Clipboard.setStringAsync(text);
     setCopied(true);
+    AccessibilityInfo.announceForAccessibility('Copied');
   }
 
   return (
@@ -339,6 +350,7 @@ export default function ResultScreen() {
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const reportRequest = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -364,10 +376,13 @@ export default function ResultScreen() {
   }, [params.uri, classifyAttempt]);
 
   useEffect(() => {
+    reportRequest.current += 1;
     setContext(null);
     setContextError(null);
     setDuplicate(null);
     setReport(null);
+    setReportState('idle');
+    setReportError(null);
     if (!selected || !location) {
       setContextState('idle');
       return;
@@ -415,14 +430,20 @@ export default function ResultScreen() {
       location: location ? { ...location, address: params.address || null } : null,
       user_note: userNote || null,
     };
+    const requestId = ++reportRequest.current;
     setReportState('loading');
     setReportError(null);
     try {
-      setReport(await api.report(request));
-      setReportState('idle');
+      const written = await api.report(request);
+      if (requestId === reportRequest.current) {
+        setReport(written);
+        setReportState('idle');
+      }
     } catch (e) {
-      setReportError(reportFailure(e));
-      setReportState('error');
+      if (requestId === reportRequest.current) {
+        setReportError(reportFailure(e));
+        setReportState('error');
+      }
     }
   }
 
@@ -458,7 +479,7 @@ export default function ResultScreen() {
   const otherCategories = ALL_CATEGORIES.filter((category) => !suggested.has(category.label));
   const pickedOther = !!selected && !suggested.has(selected);
   const reportLabel =
-    report && (suggested.has(report.category) || categoryInfo(report.category))
+    report && categoryInfo(report.category)
       ? report.category
       : (selected ?? report?.category ?? '');
   const hasDuplicate = (context?.nearby_open.length ?? 0) > 0;
@@ -507,28 +528,38 @@ export default function ResultScreen() {
 
       {showAll || pickedOther ? (
         <View style={styles.others}>
-          <Text style={styles.sectionLabel}>All other categories</Text>
-          {otherCategories.map((category) => {
-            const isSelected = category.label === selected;
-            return (
-              <Pressable
-                key={category.label}
-                style={[styles.other, isSelected && styles.candidateSelected]}
-                onPress={() => setSelected(category.label)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: isSelected }}
-              >
-                <Text style={styles.candidateName}>{category.display_name}</Text>
-                <Text style={styles.candidateAgency}>Usually handled by {category.primary_agency}</Text>
-              </Pressable>
-            );
-          })}
+          <Text style={styles.sectionLabel} accessibilityRole="header">
+            {showAll ? 'All other categories' : 'Your pick'}
+          </Text>
+          {(showAll ? otherCategories : otherCategories.filter((category) => category.label === selected)).map(
+            (category) => {
+              const isSelected = category.label === selected;
+              return (
+                <Pressable
+                  key={category.label}
+                  style={[styles.other, isSelected && styles.candidateSelected]}
+                  onPress={() => {
+                    setSelected(category.label);
+                    setShowAll(false);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  <Text style={styles.candidateName}>{category.display_name}</Text>
+                  <Text style={styles.candidateAgency}>Usually handled by {category.primary_agency}</Text>
+                </Pressable>
+              );
+            },
+          )}
         </View>
-      ) : (
-        <Pressable onPress={() => setShowAll(true)} hitSlop={8} accessibilityRole="button">
-          <Text style={styles.link}>None of these? See all {CATEGORY_COUNT} categories</Text>
+      ) : null}
+      {!showAll ? (
+        <Pressable onPress={() => setShowAll(true)} style={styles.linkButton} accessibilityRole="button">
+          <Text style={styles.link}>
+            {pickedOther ? 'Pick a different category' : `None of these? See all ${CATEGORY_COUNT} categories`}
+          </Text>
         </Pressable>
-      )}
+      ) : null}
 
       {context ? <ContextCard context={context} duplicate={duplicate} onDuplicate={setDuplicate} /> : null}
       {contextState === 'loading' ? (
@@ -600,7 +631,7 @@ export default function ResultScreen() {
           </Text>
           <CopyButton
             text={detailsText(describeCategory(selected, classification), params.address, location, params.note)}
-            label="Copy details (English, for the city)"
+            label="Copy details for the city"
           />
           <OpenSf311 />
         </View>
@@ -662,6 +693,7 @@ const styles = StyleSheet.create({
   others: { gap: 8 },
   sectionLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', marginTop: 4 },
   other: { borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, padding: 12, gap: 2 },
+  linkButton: { minHeight: 44, justifyContent: 'center' },
   english: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8, gap: 4 },
   englishTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   emergency: { backgroundColor: colors.dangerSoft },
