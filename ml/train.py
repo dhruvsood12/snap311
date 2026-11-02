@@ -13,6 +13,7 @@ Output: runs/<backbone>-<crop>-lpft-<recipe>-s<seed>/{config.json, metrics.jsonl
 import argparse
 import json
 import math
+import platform
 import random
 import subprocess
 import time
@@ -30,6 +31,14 @@ RECIPES = {
     "default": {"top_lr": 5e-5, "head_lr": 1e-3, "layer_decay": 0.75, "label_smoothing": 0.1},
     "alt": {"top_lr": 1e-4, "head_lr": 1e-3, "layer_decay": 0.65, "label_smoothing": 0.0},
 }
+
+
+def environment_versions():
+    import PIL
+    import timm
+
+    return {"python": platform.python_version(), "torch": torch.__version__, "timm": timm.__version__,
+            "pillow": PIL.__version__, "numpy": np.__version__}
 
 
 def param_groups(model, top_lr, head_lr, layer_decay, weight_decay):
@@ -144,7 +153,7 @@ def main():
               "gpu": torch.cuda.get_device_name() if device.type == "cuda" else None,
               "git_sha": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True,
                                         text=True).stdout.strip(),
-              "n_train": len(tr_rows), "n_val": len(va_rows)}
+              "n_train": len(tr_rows), "n_val": len(va_rows), "versions": environment_versions()}
     (out / "config.json").write_text(json.dumps(config, indent=2))
     log = open(out / "metrics.jsonl", "a")
 
