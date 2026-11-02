@@ -45,6 +45,7 @@ export type CityContext = {
   label: string;
   address: string | null;
   nearby_open: NearbyReport[];
+  nearby_checked: boolean;
   fix_time: FixTime | null;
   data_as_of: string;
 };
