@@ -16,9 +16,15 @@ Milestone: M2 Pipeline (M1 Stabilize done Oct 29 2026, once the self-test fix PR
 - Guard self-test: `.claude/hooks/selftest.sh` gives "96 passed, 0 failed" with the self-test fix, on `main` and on a feature branch.
 - Real model on MPS: `/health` reports `ens2-siglip2-dinov2-s13`, `/classify` returns 200, `/context` returns live DataSF data. See `docs/AUDIT_2026-10-29.md` item 4.
 - Weights in `artifacts/ens2-siglip2-dinov2-s13/` (gitignored). The member sha256 match the release.
+- Parity on MPS (`python eval/parity.py ...`, `reports/parity_ens2-siglip2-dinov2-s13.json`, 340 pre-registered val images): **FAIL on 1 of 4 pre-set checks**. The max ensemble probability difference is 0.02003 against a tolerance of 0.02. The other three pass:
+  - member logits: max 0.19 and 0.13
+  - ensemble top-1 agreement: 1.0
+  - abstain agreement: 1.0
+
+  The worst image already abstains in both. The 3 DINOv2 member flips sit at released top-2 margins of 0.16, 0.016 and 0.06, against a median of 3.34. bf16 on MPS (`reports/parity_ens2-siglip2-dinov2-s13_bf16.json`) does not close the gap and changes one abstain decision, so float32 stays the served precision. Latency 146.5 ms per image (median of 10), load 2.85 s, 1.83 GB MPS memory.
 
 ## Next
-1. Parity check: the local model against the released val logits (`artifacts/val-logits-release/`) on a fixed val subset.
+1. Dhruv's call on the parity result (Waiting on Dhruv).
 2. API fixes from the audit (item 5), each with a test.
 3. Geo-prior beta sweep on val, then the val decisions in `docs/DECISIONS.md` (Open list).
 
@@ -27,7 +33,8 @@ Milestone: M2 Pipeline (M1 Stabilize done Oct 29 2026, once the self-test fix PR
 - Any test-set run: needs Krishang's answer (Waiting on Dhruv).
 
 ## Waiting on Dhruv
-- Merge the self-test fix PR (`gh pr merge <n> --merge`).
+- Parity: accept the artifact as reproducing training (decisions identical; the miss is numeric), or investigate further. If accepted, record it in `docs/DECISIONS.md`. The tolerance in `eval/parity.py` stays as set before the run either way.
+- Merge the parity PR (`gh pr merge <n> --merge`).
 - Ask Krishang whether he ran `eval/claude_zeroshot.py` or `eval/final_eval.py` locally, and for `claude_zeroshot_dev_v1.json` if it exists.
 - Ask Nirvaan for training records (GPU, wall-clock, configs) for `reports/MODEL_CARD.md`.
 - Confirm credit wording with both, and record it in `docs/DECISIONS.md`.

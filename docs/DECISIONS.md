@@ -7,6 +7,7 @@
 - **Guardrails in code:** project deny rules and hooks (`.claude/`), plus `guard_repo.py` in CI. The sealed test commands are Dhruv's to run.
 
 ## Open (decide on val, before any test run)
+- Parity of the served artifact (`reports/parity_ens2-siglip2-dinov2-s13.json`): it failed the pre-set 0.02 ensemble-probability tolerance by 0.00003, while every top-1 and abstain decision on the 340 val images matched. Accept, or investigate further.
 - Final model: `ens2-siglip2-dinov2-s13` (served, macro-F1 0.7853 in `reports/val_metrics.json`) or the greedy 3-member ensemble (0.7876, `reports/val_greedy-dinov2-square-lpft-default-s13+siglip2-square-lpft-default-s13+probe-siglip2-portrait34.json`). The gap is inside the CI.
 - Geo-prior beta: untuned (`reports/val_metrics.json` has beta 0 and an empty sweep).
 - Test-time flip augmentation: never tried on val.
