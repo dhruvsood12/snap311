@@ -22,6 +22,10 @@ BY_LABEL = {c["label"]: c for c in CATEGORIES}
 UNCALIBRATED_THRESHOLD = 0.5  # used only until B's calibration fills abstain_threshold
 
 
+class BadImage(ValueError):
+    """The upload is not a decodable image: a client error, unlike a classifier failure."""
+
+
 def _response(probs, threshold, model_version, used_location, t0):
     order = np.argsort(-probs)[:3]
     top_k = [{"label": LABELS[i], "display_name": BY_LABEL[LABELS[i]]["display_name"],
@@ -37,7 +41,10 @@ class StubClassifier:
 
     def classify(self, image_bytes, latlng=None):
         t0 = time.perf_counter()
-        Image.open(io.BytesIO(image_bytes)).verify()  # reject non-images exactly like the real model
+        try:
+            Image.open(io.BytesIO(image_bytes)).verify()  # reject non-images exactly like the real model
+        except Exception as e:
+            raise BadImage(str(e)) from e
         seed = int.from_bytes(hashlib.sha256(image_bytes).digest()[:8], "big")
         logits = np.random.default_rng(seed).normal(0, 1.5, len(LABELS))
         probs = np.exp(logits) / np.exp(logits).sum()
@@ -58,7 +65,10 @@ class ModelClassifier:
 
     def classify(self, image_bytes, latlng=None):
         t0 = time.perf_counter()
-        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        try:
+            img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        except Exception as e:
+            raise BadImage(str(e)) from e
         with self._lock:
             probs = self.predictor.probs([img], latlng=[latlng] if latlng else None)[0]
         _, threshold = self.predictor.calibration(with_location=latlng is not None)

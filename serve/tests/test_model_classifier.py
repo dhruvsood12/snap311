@@ -18,7 +18,7 @@ pytest.importorskip("timm")
 if not (ARTIFACT / "model_meta.json").exists():
     pytest.skip(f"no artifact at {ARTIFACT}", allow_module_level=True)
 
-from serve.classifier import ModelClassifier
+from serve.classifier import BadImage, ModelClassifier
 from serve.tests.test_contracts import jpeg, validate
 
 
@@ -60,3 +60,8 @@ def test_concurrent_requests_match_a_single_request(model):
         t.join()
     assert not errors and len(results) == 4
     assert all(r == alone for r in results)
+
+
+def test_real_model_reports_an_unreadable_upload_as_bad_image(model):
+    with pytest.raises(BadImage):
+        model.classify(b"not an image")

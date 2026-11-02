@@ -24,7 +24,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from serve.classifier import LABELS, make_classifier
+from serve.classifier import LABELS, BadImage, make_classifier
 
 log = logging.getLogger("snap311")
 ENV_PATH = Path(os.environ.get("SNAP311_ENV", Path(__file__).resolve().parent.parent / ".env"))
@@ -120,9 +120,12 @@ async def classify(image: UploadFile = File(...), lat: float | None = Form(None)
     latlng = (lat, lng) if lat is not None and lng is not None else None
     try:
         return await run_in_threadpool(classifier.classify, data, latlng)
-    except Exception as e:  # PIL cannot decode -> client error, not a server crash
-        log.warning("classify failed: %s", e)
+    except BadImage as e:
+        log.warning("classify: unreadable image: %s", e)
         raise HTTPException(400, "could not read the image (send JPEG or PNG)")
+    except Exception:
+        log.exception("classify failed")
+        raise HTTPException(500, "classifier failed")
 
 
 @app.get("/context")

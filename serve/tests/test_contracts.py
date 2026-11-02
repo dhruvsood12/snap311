@@ -170,3 +170,17 @@ def test_classify_does_not_block_other_requests(client, monkeypatch):
         waited = time.perf_counter() - t0
         slow.join()
     assert r.status_code == 200 and waited < 0.5, f"/health waited {waited:.2f}s behind /classify"
+
+
+def test_classify_server_failure_is_500_not_400(client, monkeypatch):
+    import serve.app as appmod
+
+    class Broken:
+        model_version = "broken"
+
+        def classify(self, image_bytes, latlng=None):
+            raise RuntimeError("MPS backend out of memory")
+
+    monkeypatch.setattr(appmod, "classifier", Broken())
+    r = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")})
+    assert r.status_code == 500 and r.json()["detail"] == "classifier failed"
