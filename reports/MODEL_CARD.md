@@ -1,40 +1,41 @@
 # Model card: Snap311 street-problem classifier
 
-*Owner: B. Every number below is copied from a committed `reports/*.json` and cites its path. Fields marked `TBD` are filled at G4 from the named file; nothing is typed from memory.*
+*Every number below is copied from a committed `reports/*.json` and cites its path. Fields marked `TBD` are filled from the named file after the one test run; nothing is typed from memory.*
 
 ## 1. What it is
 A 17-way image classifier that maps a resident's photo of a street problem to the SF 311 category (and so the agency) it is usually filed under, with a calibrated probability and an explicit **abstain** decision. Location enters only through a transparent geo-prior table (PLAN §3.7), never through the network. Claude writes the report text and gives a second opinion when the model abstains.
 
 - **Model version:** `ens2-siglip2-dinov2-s13` ← `reports/val_metrics.json: model_version` (confirmed on test by `reports/final_eval.json: model_version`)
-- **Members / backbones:** a 2-member ensemble, softmax probabilities averaged ← `reports/val_metrics.json: members[]`: `siglip2-square-lpft-default-s13` (SigLIP 2 ViT-B/16 @ 384, `vit_base_patch16_siglip_384.v2_webli`) and `dinov2-square-lpft-default-s13` (DINOv2 ViT-B/14 @ 378, `vit_base_patch14_dinov2.lvd142m`). Chosen on val by greedy forward selection over 6 fine-tuned runs (2 backbones × default/alt recipe/seed 21): `reports/val_greedy-*.json`; ConvNeXt and the alternative recipe lost (`reports/val_*alt-s7*.json`).
+- **Members / backbones:** a 2-member ensemble, softmax probabilities averaged ← `reports/val_metrics.json: members[]`: `siglip2-square-lpft-default-s13` (SigLIP 2 ViT-B/16 @ 384, `vit_base_patch16_siglip_384.v2_webli`) and `dinov2-square-lpft-default-s13` (DINOv2 ViT-B/14 @ 378, `vit_base_patch14_dinov2.lvd142m`). Kept on val (`docs/DECISIONS.md`, 2026-11-02). Single fine-tuned runs and the alternative recipe score lower (`reports/val_<run>.json`). The larger ensembles found by greedy selection are not measurably better on macro-F1, and they are not servable from the released artifacts (`reports/ensemble_delta_ens2-siglip2-dinov2-s13.json`).
 - **Inputs:** RGB pixels, resized to cover the input then centre-cropped (never padded or squashed); crop mode chosen on val per backbone (square for both members) ← `reports/probe_bakeoff.json: chosen_crop_mode`
 - **Outputs:** 17 calibrated probabilities (temperature **0.866** ← `reports/val_metrics.json: temperature`), top-3, `abstain = max_prob < 0.777` ← `reports/val_metrics.json: abstain_threshold`
 
 ## 2. Data
 - **Source:** DataSF 311 Cases (`vw6y-z8j6`), mobile-app reports with a direct photo, filed 2024-10-01 → 2026-10-01, 17 classes × 1,800 scraped → 29,571 after the leakage purge (`data/SPLIT_MANIFEST.json: input_rows, dropped`).
 - **Splits:** train / val / test = 20,947 / 4,252 / 4,372 (`data/SPLIT_MANIFEST.json: counts`). Stratified group 7-fold over geohash-7 cells (~150 m blocks), cells sharing an address merged; fold 0 = test, fold 1 = val.
-- **Leakage controls (PLAN §4):** sha1 exact dedupe; dHash ≤ 6-bit near-duplicate purge across splits (137 dropped); 50 m same-class buffer (892 dropped); ≤ 3 photos per address per class; split files frozen by sha256 and audited in CI by `scripts/verify_data.py`. Trainer (A) never reads test; evaluator (B) ran test **once**: `reports/TEST_LEDGER.md`.
-- **Labels are crowd labels.** Residents chose the category, so some are wrong or ambiguous. **Label audit** (`reports/label_audit.json`, 10 val photos per class, 170 total, one look each): the crowd label is clearly right for **68.8%** (`overall.label_correct_rate`), right or defensible for **83.5%** (`overall.label_defensible_rate`), clearly another category for **2.9%** (`overall.clearly_wrong_rate`), and **13.5%** of photos do not show the problem at all (`overall.unclear`, 23/170). So a classifier scored against these labels tops out around 80–85% top-1, and the hardest classes are the ones where residents disagree with SF's own definitions: curb ramp vs sidewalk vs vent cover (`per_class.curb_ramp_defect`: 1/10 clearly right), residential bins filed as "public trash can" (`per_class.litter_receptacle`: 3/10).
+- **Leakage controls (PLAN §4):** sha1 exact dedupe; dHash ≤ 6-bit near-duplicate purge across splits (137 dropped); 50 m same-class buffer (892 dropped); ≤ 3 photos per address per class; split files frozen by sha256 and audited in CI by `scripts/verify_data.py`. Training code cannot read test (`ml/data.py: read_split`). Test has never been run; it is run once, after its ledger line is committed (`reports/TEST_LEDGER.md`, `docs/DECISIONS.md` 2026-11-02).
+- **Labels are crowd labels.** Residents chose the category, so some are wrong or ambiguous. **Label audit** (`reports/label_audit.json`, 10 val photos per class, 170 total, one look each, with Claude viewing the contact sheets: `auditor`, `protocol`): the crowd label is clearly right for **68.8%** (`overall.label_correct_rate`), right or defensible for **83.5%** (`overall.label_defensible_rate`), clearly another category for **2.9%** (`overall.clearly_wrong_rate`), and **13.5%** were too poor to judge (`overall.unclear`, 23/170). A classifier scored against these labels can't be expected to beat roughly the defensible rate (`overall.ceiling_note`; a judgment, not a measurement). The hardest classes are the ones where residents disagree with SF's own definitions: curb ramp vs sidewalk vs vent cover (`per_class.curb_ramp_defect`: 1/10 clearly right), and public trash cans, often read as garbage instead (`per_class.litter_receptacle`: 3/10).
 - **Class balance:** balanced by construction; real volume is heavily skewed (garbage 52.5%: `contracts/categories.json: real_prior`). We therefore also report **prior-weighted top-1**.
 
 ## 3. Training recipe (from A)
-`TBD` ← A's G3 PR: LP-FT (head initialised from the frozen linear probe, then all layers unfrozen), AdamW wd 0.05, layer-wise LR decay, cosine schedule, 10 epochs, bf16, batch 64; default vs alternative recipe chosen on val (`reports/val_<run>.json`). GPU and wall-clock per run: `TBD` (A).
+LP-FT as coded in `ml/train.py`: the head is initialised from the frozen linear probe, then all layers are unfrozen. Both members use the `default` recipe (`RECIPES`: top LR 5e-5, head LR 1e-3, layer decay 0.75, label smoothing 0.1), with AdamW weight decay 0.05, 10 epochs, batch 64, gradient clip 1.0 and bf16 on CUDA (`ml/train.py` defaults). The `alt` recipe scored lower on val (`reports/val_*alt-s7.json`).
+
+Per-run configs, GPU and wall-clock were not committed, and the machine they were trained on is gone, so they are not recorded here. Training now writes library versions into each run's `config.json`.
 
 ## 4. Evaluation protocol
-All model decisions (crop mode, recipe, ensemble members, TTA, temperature, abstain threshold, geo-prior β, Claude prompt) were made on **val**. Test was evaluated once by `eval/final_eval.py` after the `ml/` freeze; 95% CIs are a **cluster bootstrap over map-block groups** (1,000 resamples), which is what makes them honest for spatially clustered photos.
+All model decisions (crop mode, recipe, ensemble members, TTA, temperature, abstain threshold, geo-prior β, Claude prompt) were made on **val**. Test is evaluated once by `eval/final_eval.py`, after every choice above is frozen (`docs/DECISIONS.md`); 95% CIs are a **cluster bootstrap over map-block groups** (1,000 resamples), which is what makes them honest for spatially clustered photos. Before that, the served artifact was checked against its training-time val logits: it matched every top-1 and abstain decision but missed one pre-set tolerance by 0.00003, a deviation accepted and documented (`reports/parity_ens2-siglip2-dinov2-s13.json`, `docs/DECISIONS.md` 2026-11-01).
 
-### 4.1 Headline (test, n = 4,372) ← `reports/final_eval.json`
+### 4.1 Headline (test, n = 4,372) ← `reports/final_eval.json` (β = 0, so `headline` is `without_geo_prior`)
 | Metric | Value [95% CI] | JSON path |
 |---|---|---|
-| Top-1 | `TBD` | `with_geo_prior.top1`, `with_geo_prior.ci95.top1` |
-| Top-3 | `TBD` | `with_geo_prior.top3` |
-| Macro-F1 | `TBD` | `with_geo_prior.macro_f1`, `.ci95.macro_f1` |
-| Prior-weighted top-1 | `TBD` | `with_geo_prior.prior_weighted_top1` |
-| ECE (15 bins, after temperature) | `TBD` | `with_geo_prior.ece` (uncalibrated: `.ece_uncalibrated`) |
-| AURC (lower is better) | `TBD` | `with_geo_prior.aurc` |
-| Coverage at the abstain threshold | `TBD` | `with_geo_prior.selective.coverage`, `.ci95.coverage` |
-| Selective accuracy when it answers | `TBD` (lower-95% bound `TBD`) | `with_geo_prior.selective.selective_accuracy`, `.selective_accuracy_lower95` |
-| **Without** the geo-prior (image only) | top-1 `TBD`, macro-F1 `TBD` | `without_geo_prior.top1`, `.macro_f1` |
+| Top-1 | `TBD` | `without_geo_prior.top1`, `without_geo_prior.ci95.top1` |
+| Top-3 | `TBD` | `without_geo_prior.top3` |
+| Macro-F1 | `TBD` | `without_geo_prior.macro_f1`, `.ci95.macro_f1` |
+| Prior-weighted top-1 | `TBD` | `without_geo_prior.prior_weighted_top1` |
+| ECE (15 bins, after temperature) | `TBD` | `without_geo_prior.ece` (uncalibrated: `.ece_uncalibrated`) |
+| AURC (lower is better) | `TBD` | `without_geo_prior.aurc` |
+| Coverage at the abstain threshold | `TBD` | `without_geo_prior.selective.coverage`, `.ci95.coverage` |
+| Selective accuracy when it answers | `TBD` (lower-95% bound `TBD`) | `without_geo_prior.selective.selective_accuracy`, `.selective_accuracy_lower95` |
 
 Confusion matrix: `reports/confusion_matrix.png`. Most confused pairs: `TBD` ← `final_eval.json: top_confusions`.
 
@@ -48,9 +49,9 @@ Confusion matrix: `reports/confusion_matrix.png`. Most confused pairs: `TBD` ←
 | Cascade (model; Claude when it abstains) | `TBD` | `TBD` | `subset_1020.cascade_model_then_claude_on_abstain` |
 
 ### 4.3 Calibration and abstention (val, n = 4,252) ← `reports/val_metrics.json`
-Val macro-F1 **78.5** [77.0, 79.9] (`macro_f1`, `ci95.macro_f1`), top-1 78.7, top-3 92.4, AURC 0.076 (`aurc`). Temperature **0.866** brings ECE from 4.9% to 2.4% (`ece_uncalibrated` → `ece`). Abstain threshold **0.777** = the smallest max-probability whose Clopper-Pearson lower-95% bound on val selective accuracy is ≥ 0.90 (`abstain_rule`): at that threshold the model answers **67.2%** of val photos (`selective.coverage`) and is right on **90.9%** of those (`selective.selective_accuracy`, lower bound 0.900). Geo-prior β: `TBD` ← `geo_prior.beta` (0 = off; tuned on val by macro-F1 with AURC as tie-break, `geo_prior.sweep`, once A's `geoprior.npz` is available); the no-location path uses its own temperature/threshold (`val_metrics.no_geo_prior` in the artifact).
+Val macro-F1 **78.5** [77.0, 79.9] (`macro_f1`, `ci95.macro_f1`), top-1 78.7, top-3 92.4, AURC 0.076 (`aurc`). Temperature **0.866** brings ECE from 4.9% to 2.4% (`ece_uncalibrated` → `ece`). Abstain threshold **0.777** = the smallest max-probability whose Clopper-Pearson lower-95% bound on val selective accuracy is ≥ 0.90 (`abstain_rule`): at that threshold the model answers **67.2%** of val photos (`selective.coverage`) and is right on **90.9%** of those (`selective.selective_accuracy`, lower bound 0.900). Geo-prior β **0** (off): swept on val with no measurable gain (`reports/geoprior_sweep_ens2-siglip2-dinov2-s13.json`; paired differences in `reports/geoprior_delta_ens2-siglip2-dinov2-s13.json`). Flip test-time augmentation is off too: no measurable gain on val (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`).
 
-Val baselines for context (`reports/val_<run>.json`): best frozen linear probe (SigLIP 2, square) macro-F1 71.6 [69.9, 73.2]; single fine-tuned DINOv2 77.7 [76.2, 79.1]; Claude zero-shot on the 340-image val dev subset `TBD` ← `reports/claude_zeroshot_dev.json: macro_f1` (v1 prompt 68.4, `claude_zeroshot_dev_v1.json`).
+Val baselines for context (`reports/val_<run>.json`): best frozen linear probe (SigLIP 2, square) macro-F1 71.6 [69.9, 73.2]; single fine-tuned DINOv2 77.7 [76.2, 79.1]; Claude zero-shot on the 340-image val dev subset `TBD` ← `reports/claude_zeroshot_dev.json: macro_f1` (not yet run).
 
 ## 5. Known failure modes and limitations
 - `TBD` from the val error analysis (`reports/val_<final>.json: top_confusions`), typically: sidewalk vs curb-ramp vs pavement damage; garbage next to a trash can vs the can itself; posters vs graffiti; the three car categories when the camera angle hides the driveway or curb.
@@ -61,7 +62,7 @@ Val baselines for context (`reports/val_<run>.json`): best frozen linear probe (
 - SF311's own photo suggestion has no published accuracy; we never claim to beat it unless `reports/sf311_app_check.csv` exists.
 
 ## 6. City-context features (not model outputs, measured on city data)
-- 44.4% of new reports had a same-type report still open within 50 m (window 2025-06-15..29): `docs/evidence/city_context_stats.json: overall`. Second window 2025-11-01..15: **36.8%** (`reports/city_context_stats_2025-11-01.json: overall.already_open_nearby_pct`), with the same ordering by class (graffiti 69.6%, garbage 42.0%, blocking driveway 6.0%: `per_class.*.already_open_nearby_pct`). The headline is "about 4 in 10", stable across seasons.
+- 44.4% of new reports had a same-type report still open within 50 m (window 2025-06-15..29): `docs/evidence/city_context_stats.json: overall`. Second window 2025-11-01..15: **36.8%** (`reports/city_context_stats_2025-11-01.json: overall.already_open_nearby_pct`), with the same ordering by class (graffiti 69.6%, garbage 42.0%, blocking driveway 6.0%: `per_class.*.already_open_nearby_pct`). Across the two windows it is roughly 4 in 10, lower in the second; two two-week windows are not enough to say anything about seasons.
 - Live "already reported?" and fix-time lookups: `serve/citydata.py` (open same-type reports within 75 m in the last 30 days; median / p75 days-to-close over the last 12 months, per supervisor district where n ≥ 30).
 
 ## 7. Licences and credits

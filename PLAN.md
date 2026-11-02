@@ -12,7 +12,7 @@ This is the source of truth. If something here is wrong, fix it with a PR. Don't
 
 **One sentence:** On a phone (iPhone or Android), a resident photographs a street problem. In one step, with no menus and no pin-dropping:
 - **where:** exact GPS location and the nearest address
-- **what:** our vision model, fine-tuned on about 30k real SF 311 photo reports (with location as a second signal), names the problem and the agency that usually handles it, or says it isn't sure
+- **what:** our vision model, fine-tuned on about 30k real SF 311 photo reports (location was tested as a second signal and left off: no measurable gain on val), names the problem and the agency that usually handles it, or says it isn't sure
 - **already reported?** a live check of the city's open reports within 75 m
 - **how long:** the typical fix time from the city's own history
 - **report:** Claude writes a ready-to-file report in the resident's own language
@@ -23,7 +23,7 @@ This is the source of truth. If something here is wrong, fix it with a PR. Don't
   - **44.4% of new reports** had an earlier same-type report, still open, within 50 m (graffiti 74%, garbage 51%). SF311 shows a "recent requests" list but no duplicate warning before filing. Our check runs automatically at the photo's GPS.
   - **Fix times** vary from hours (garbage, median 0.4 days) to weeks (sidewalks 13 days, trees 51 days). SF311 shows none.
   - **Location is filled in automatically** from GPS or the photo's EXIF. SF311 asks the resident to place a pin.
-  - **Location improves the prediction:** location *alone* predicts the category at 16.3% top-1 on held-out blocks, against 5.9% chance. That's a second signal to fuse with the image (§3.7).
+  - **Location carries some signal on its own:** location *alone* predicts the category at 16.3% top-1 on held-out blocks, against 5.9% chance (`docs/evidence/location_signal.json`). Fused with the image, it gave no measurable gain on val, so it is off (`reports/geoprior_delta_ens2-siglip2-dinov2-s13.json`, `docs/DECISIONS.md`).
   - **Accuracy is measured and calibrated, with "not sure".** SF311 publishes no accuracy.
   - **Any language** through Claude. SF311 offers 5 in the app.
   - **iPhone (iOS 16.4+) and Android, from one codebase.** SF311 v7 needs iOS 26.
@@ -47,7 +47,7 @@ This is the source of truth. If something here is wrong, fix it with a PR. Don't
 - **Top-3 accuracy** high enough that the right category is almost always on screen.
 - **Selective accuracy:** at the abstain threshold, accepted test predictions are ≈ 90% correct (the threshold is set with a statistical safety margin on val, §3.5). Coverage is reported.
 - **Against Claude zero-shot** (given the same category definitions and a few training examples, so the comparison is fair): either the model wins or the cascade (model, plus Claude when it abstains) wins. We report whichever is true.
-- **Geo-prior:** fusing location with the image improves val macro-F1. It's kept only if it does, and test is reported with and without it.
+- **Geo-prior:** fusing location with the image improves val macro-F1. It's kept only if it does, and test is reported with and without it. **Result:** it did not, so β = 0 and test reports the image-only model (`docs/DECISIONS.md`, 2026-11-01).
 - **Head-to-head with SF311's suggestion** on the same val photos (never submitted): reported whatever the result.
 - **Latency:** `/classify` under 300 ms on the server, `/context` under 2 s (live city data). The Claude report arrives in a few seconds.
 

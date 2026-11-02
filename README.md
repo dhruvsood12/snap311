@@ -46,9 +46,16 @@ This loads 7 demo reports, including a 3-report duplicate cluster on Mission St.
 cd mobile && npm install
 npx expo start
 ```
-Put the Convex URL in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`, and the API URL as `EXPO_PUBLIC_API_BASE_URL`. Without an API URL the app runs on the contract examples and shows a **Mock data** badge; it never switches to mock data on its own. Scan the QR code with Expo Go, or press `i` for the iOS simulator. On venue Wi-Fi use `npx expo start --tunnel`.
+Put the Convex URL in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`, and the API URL as `EXPO_PUBLIC_API_BASE_URL`. Without an API URL the app runs on the contract examples and shows a **Mock data** badge; it never switches to mock data on its own. Scan the QR code with Expo Go, or press `i` for the iOS simulator. If the phone can't reach your Mac over the local network, use `npx expo start --tunnel`.
 
-**API (model, city data, Claude):** FastAPI in `serve/` ([serve/README.md](serve/README.md)). `GET /health` reports `model_version` (`stub` until a trained model is loaded) and `report_ready` (whether Claude is configured).
+**API (model, city data, Claude):** FastAPI in `serve/` ([serve/README.md](serve/README.md)).
+- **Model:** download the `val-logits` release into `artifacts/` (layout in [CONTRIBUTING.md](CONTRIBUTING.md)).
+- **Claude reports:** put `ANTHROPIC_API_KEY` in the repo-root `.env`.
+- **Run:**
+```bash
+CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000
+```
+`GET /health` reports `model_version` (`stub` without `CLASSIFIER=model`) and `report_ready` (whether a key is set). A phone needs the API over HTTPS. Behind a Cloudflare tunnel, set `TRUST_CF_CONNECTING_IP=1` ([serve/README.md](serve/README.md)).
 
 ## What is real and what is mocked
 | Part | Status |

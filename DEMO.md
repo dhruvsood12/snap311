@@ -1,5 +1,7 @@
 # Snap311 demo
 
+*Written for the Cal Hacks 13.0 demo (October 2026) and kept for the record. Parts 3 and 4 assume that weekend's setup, an API on a GPU box behind a tunnel. To run Snap311 now, see the [README](README.md).*
+
 - **Part 1:** the 3-minute video (storyboard, narration, shot list).
 - **Part 2:** recording checklist.
 - **Part 3:** physical-iPhone setup and test checklist.
