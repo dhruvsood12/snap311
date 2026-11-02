@@ -1,98 +1,132 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GeoFix, geocodeAddress } from '../location';
-import { colors } from '../theme';
+import { colors, fonts, type } from '../theme';
+import { Label, TextLink } from './ui';
 
 type Props = {
   initial: string;
   onResolved: (fix: GeoFix) => void;
   onUseText: (address: string) => void;
+  onUseLocation: () => void;
   onCancel?: () => void;
 };
 
-export function AddressEntry({ initial, onResolved, onUseText, onCancel }: Props) {
+type Search = { kind: 'idle' } | { kind: 'searching' } | { kind: 'found'; fix: GeoFix } | { kind: 'not_found' };
+
+const SEARCH_DELAY_MS = 700;
+const MIN_CHARS = 4;
+
+export function AddressEntry({ initial, onResolved, onUseText, onUseLocation, onCancel }: Props) {
   const [text, setText] = useState(initial);
-  const [status, setStatus] = useState<'idle' | 'searching' | 'not_found'>('idle');
+  const [focused, setFocused] = useState(false);
+  const [search, setSearch] = useState<Search>({ kind: 'idle' });
+  const request = useRef(0);
   const address = text.trim();
 
-  async function search() {
-    if (!address) {
-      return;
-    }
-    setStatus('searching');
-    const fix = await geocodeAddress(address);
-    if (fix) {
-      setStatus('idle');
-      onResolved(fix);
-    } else {
-      setStatus('not_found');
+  async function find(query: string) {
+    const id = ++request.current;
+    setSearch({ kind: 'searching' });
+    const fix = await geocodeAddress(query);
+    if (id === request.current) {
+      setSearch(fix ? { kind: 'found', fix } : { kind: 'not_found' });
     }
   }
 
+  useEffect(() => {
+    if (address.length < MIN_CHARS || address === initial.trim()) {
+      request.current += 1;
+      setSearch({ kind: 'idle' });
+      return;
+    }
+    const timer = setTimeout(() => find(address), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [address]);
+
   return (
     <View style={styles.box}>
-      <TextInput
-        style={styles.input}
-        value={text}
-        onChangeText={(value) => {
-          setText(value);
-          setStatus('idle');
-        }}
-        placeholder="Street address, e.g. 3601 Lyon St"
-        placeholderTextColor={colors.muted}
-        autoCapitalize="words"
-        autoCorrect={false}
-        returnKeyType="search"
-        onSubmitEditing={search}
-      />
-      {status === 'not_found' ? (
-        <View style={styles.notFound}>
-          <Text style={styles.error}>We couldn't find that address on the map.</Text>
-          <Pressable onPress={() => onUseText(address)}>
-            <Text style={styles.link}>Use it anyway</Text>
-          </Pressable>
-        </View>
-      ) : null}
-      <View style={styles.row}>
-        {onCancel ? (
-          <Pressable style={[styles.button, styles.secondary]} onPress={onCancel}>
-            <Text style={styles.secondaryText}>Cancel</Text>
-          </Pressable>
+      <Label>Street address</Label>
+      <View>
+        <TextInput
+          style={[styles.input, focused && styles.inputFocused]}
+          value={text}
+          onChangeText={setText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          placeholder="e.g. 3601 Lyon St"
+          placeholderTextColor={colors.faint}
+          selectionColor={colors.accent}
+          autoCapitalize="words"
+          autoCorrect={false}
+          returnKeyType="search"
+          onSubmitEditing={() => address && find(address)}
+          accessibilityLabel="Street address"
+        />
+        {search.kind !== 'idle' ? (
+          <View style={styles.results}>
+            {search.kind === 'searching' ? (
+              <View style={[styles.result, styles.resultRow]}>
+                <ActivityIndicator size="small" color={colors.muted} />
+                <Text style={type.bodyMuted}>Looking up {address}…</Text>
+              </View>
+            ) : null}
+            {search.kind === 'found' ? (
+              <Pressable
+                style={({ pressed }) => [styles.result, styles.resultTop, pressed && styles.resultPressed]}
+                onPress={() => onResolved(search.fix)}
+                accessibilityRole="button"
+                accessibilityLabel={`Use ${search.fix.address}, San Francisco`}
+              >
+                <Text style={type.body}>
+                  <Text style={styles.strong}>{search.fix.address}</Text>
+                  <Text style={styles.muted}> · San Francisco</Text>
+                </Text>
+              </Pressable>
+            ) : null}
+            {search.kind === 'not_found' ? (
+              <Pressable
+                style={({ pressed }) => [styles.result, pressed && styles.resultPressed]}
+                onPress={() => onUseText(address)}
+                accessibilityRole="button"
+                accessibilityLabel={`Not found on the map. Send ${address} as text`}
+              >
+                <Text style={type.body}>
+                  <Text style={styles.strong}>{address}</Text>
+                  <Text style={styles.muted}> · not found in SF, send as text</Text>
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
-        <Pressable
-          style={[styles.button, styles.primary, (!address || status === 'searching') && styles.disabled]}
-          onPress={search}
-          disabled={!address || status === 'searching'}
-        >
-          {status === 'searching' ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.primaryText}>Use this address</Text>
-          )}
-        </Pressable>
+      </View>
+      <View style={styles.links}>
+        <TextLink label="Use my location instead" onPress={onUseLocation} />
+        {onCancel ? <TextLink label="Cancel" onPress={onCancel} style={styles.cancel} /> : null}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { gap: 8 },
+  box: { gap: 6 },
   input: {
-    borderRadius: 10,
+    height: 44,
+    paddingHorizontal: 11,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 12,
-    fontSize: 16,
+    backgroundColor: colors.surface,
+    fontFamily: fonts.body,
+    fontSize: 15,
     color: colors.text,
   },
-  notFound: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  error: { fontSize: 14, color: colors.danger },
-  link: { fontSize: 14, fontWeight: '600', color: colors.accent },
-  row: { flexDirection: 'row', gap: 8 },
-  button: { flex: 1, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
-  primary: { backgroundColor: colors.accent },
-  primaryText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  secondary: { backgroundColor: colors.accentSoft },
-  secondaryText: { color: colors.accent, fontSize: 15, fontWeight: '600' },
-  disabled: { opacity: 0.4 },
+  inputFocused: { borderColor: colors.accent },
+  results: { borderWidth: 1, borderTopWidth: 0, borderColor: colors.border },
+  result: { paddingVertical: 10, paddingHorizontal: 11 },
+  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  resultTop: { backgroundColor: colors.fill },
+  resultPressed: { backgroundColor: colors.border },
+  strong: { fontFamily: fonts.bodyMedium, color: colors.text },
+  muted: { color: colors.muted },
+  links: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 4 },
+  cancel: { color: colors.muted },
 });
