@@ -95,7 +95,7 @@ def _startup():
 
 
 def _empty_context(label):
-    return {"label": label, "address": None, "nearby_open": [], "fix_time": None,
+    return {"label": label, "address": None, "nearby_open": [], "nearby_checked": False, "fix_time": None,
             "data_as_of": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
 

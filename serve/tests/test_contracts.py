@@ -78,6 +78,10 @@ def test_context(client):
     r = client.get("/context", params={"label": "pavement_defect", "lat": 37.8023, "lng": -122.4486})
     assert r.status_code == 200
     validate(r.json(), "context.response.schema.json")
+    assert r.json()["nearby_checked"] is True
+    unchecked = {k: v for k, v in r.json().items() if k != "nearby_checked"}
+    with pytest.raises(AssertionError):
+        validate(unchecked, "context.response.schema.json")
     assert client.get("/context", params={"label": "nope", "lat": 1, "lng": 1}).status_code == 400
 
 
@@ -109,7 +113,7 @@ def test_context_times_out_to_valid_empty(client, monkeypatch):
     r = client.get("/context", params={"label": "graffiti", "lat": 37.8, "lng": -122.4})
     assert r.status_code == 200 and time.time() - t0 < 1.5
     validate(r.json(), "context.response.schema.json")
-    assert r.json()["nearby_open"] == []
+    assert r.json()["nearby_open"] == [] and r.json()["nearby_checked"] is False
 
 
 def test_report_unexpected_error_is_503(client, monkeypatch):
