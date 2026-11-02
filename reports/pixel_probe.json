@@ -1,0 +1,66 @@
+{
+  "reference": {
+    "pillow": "13.0.0",
+    "libjpeg_turbo": "3.2.0"
+  },
+  "subset": "reports/claude_prompt_dev_ids.csv",
+  "versions": [
+    {
+      "pillow": "9.3.0",
+      "libjpeg_turbo": "2.1.4",
+      "n_images": 340,
+      "identical_decode": 340,
+      "identical_crop384": 340,
+      "identical_crop378": 340
+    },
+    {
+      "pillow": "9.5.0",
+      "libjpeg_turbo": "2.1.5.1",
+      "n_images": 340,
+      "identical_decode": 340,
+      "identical_crop384": 340,
+      "identical_crop378": 340
+    },
+    {
+      "pillow": "10.0.0",
+      "libjpeg_turbo": "2.1.5.1",
+      "n_images": 340,
+      "identical_decode": 340,
+      "identical_crop384": 340,
+      "identical_crop378": 340
+    },
+    {
+      "pillow": "10.4.0",
+      "libjpeg_turbo": "3.0.3",
+      "n_images": 340,
+      "identical_decode": 340,
+      "identical_crop384": 340,
+      "identical_crop378": 340
+    },
+    {
+      "pillow": "11.0.0",
+      "libjpeg_turbo": "3.0.4",
+      "n_images": 340,
+      "identical_decode": 340,
+      "identical_crop384": 340,
+      "identical_crop378": 340
+    },
+    {
+      "pillow": "11.3.0",
+      "libjpeg_turbo": "3.1.1",
+      "n_images": 340,
+      "identical_decode": 340,
+      "identical_crop384": 340,
+      "identical_crop378": 340
+    },
+    {
+      "pillow": "12.0.0",
+      "libjpeg_turbo": "3.1.2",
+      "n_images": 340,
+      "identical_decode": 340,
+      "identical_crop384": 340,
+      "identical_crop378": 340
+    }
+  ],
+  "all_identical": true
+}
