@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { Api, Classification, CityContext, Report } from './types';
+import { Api, ApiError, Classification, CityContext, Report } from './types';
 
 const CLASSIFY_TIMEOUT_MS = 10_000;
 const CONTEXT_TIMEOUT_MS = 9_000;
@@ -22,7 +22,7 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
 
 async function readJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    throw new Error(`The server returned ${res.status} ${res.statusText}`.trim());
+    throw new ApiError(res.status, `The server returned ${res.status} ${res.statusText}`.trim());
   }
   return (await res.json()) as T;
 }
