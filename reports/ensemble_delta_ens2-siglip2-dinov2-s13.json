@@ -1,0 +1,137 @@
+{
+  "base": {
+    "members": [
+      "siglip2-square-lpft-default-s13",
+      "dinov2-square-lpft-default-s13"
+    ],
+    "scores": {
+      "macro_f1": 0.7853369226449596,
+      "top1": 0.7866886171213546,
+      "top3": 0.9235653809971778,
+      "aurc": 0.07644480514192509
+    },
+    "abstain_rule": {
+      "threshold": 0.7765871151462831,
+      "coverage": 0.6719190968955786,
+      "selective_accuracy": 0.9093454672733636,
+      "selective_accuracy_lower95": 0.9000209664366486,
+      "target": 0.9,
+      "alpha": 0.05,
+      "always_abstain": false
+    }
+  },
+  "candidates": [
+    {
+      "name": "greedy3",
+      "members": [
+        "dinov2-square-lpft-default-s13",
+        "siglip2-square-lpft-default-s13",
+        "probe-siglip2-portrait34"
+      ],
+      "scores": {
+        "macro_f1": 0.7875587170004916,
+        "top1": 0.7892756349952963,
+        "top3": 0.9322671683913453,
+        "aurc": 0.07137249153311238
+      },
+      "abstain_rule": {
+        "threshold": 0.7678323536075542,
+        "coverage": 0.6613358419567262,
+        "selective_accuracy": 0.9096728307254623,
+        "selective_accuracy_lower95": 0.9002842393750449,
+        "target": 0.9,
+        "alpha": 0.05,
+        "always_abstain": false
+      },
+      "deltas": {
+        "macro_f1": {
+          "delta": 0.0022217943555320474,
+          "ci95": [
+            -0.0030935219887061826,
+            0.007549740259024193
+          ]
+        },
+        "top1": {
+          "delta": 0.002587017873941666,
+          "ci95": [
+            -0.003037016605099685,
+            0.007727417460108209
+          ]
+        },
+        "top3": {
+          "delta": 0.008701787394167493,
+          "ci95": [
+            0.004093445033258439,
+            0.01323458695703292
+          ]
+        },
+        "aurc": {
+          "delta": -0.0050723136088127035,
+          "ci95": [
+            -0.009414318023209807,
+            -0.0015115188928417358
+          ]
+        }
+      }
+    },
+    {
+      "name": "four_member",
+      "members": [
+        "siglip2-square-lpft-default-s13",
+        "dinov2-square-lpft-default-s13",
+        "siglip2-square-lpft-default-s21",
+        "dinov2-square-lpft-default-s21"
+      ],
+      "scores": {
+        "macro_f1": 0.7871288287697853,
+        "top1": 0.7885700846660395,
+        "top3": 0.9285042333019755,
+        "aurc": 0.07347338622769212
+      },
+      "abstain_rule": {
+        "threshold": 0.7669511709356194,
+        "coverage": 0.6895578551269991,
+        "selective_accuracy": 0.9092769440654843,
+        "selective_accuracy_lower95": 0.9000758727054565,
+        "target": 0.9,
+        "alpha": 0.05,
+        "always_abstain": false
+      },
+      "deltas": {
+        "macro_f1": {
+          "delta": 0.001791906124825715,
+          "ci95": [
+            -0.0029846416089638283,
+            0.006660682638815831
+          ]
+        },
+        "top1": {
+          "delta": 0.0018814675446848783,
+          "ci95": [
+            -0.003034208410608233,
+            0.006757405946013443
+          ]
+        },
+        "top3": {
+          "delta": 0.004938852304797736,
+          "ci95": [
+            0.0005674503352042005,
+            0.008799352746984566
+          ]
+        },
+        "aurc": {
+          "delta": -0.0029714189142329706,
+          "ci95": [
+            -0.0057594232948880615,
+            0.00027794406540847315
+          ]
+        }
+      }
+    }
+  ],
+  "n_val": 4252,
+  "n_groups": 603,
+  "n_boot": 1000,
+  "note": "candidates were selected on this val, so gains are optimistic; aurc is lower-is-better; not a test result",
+  "source": "data/val.csv"
+}
