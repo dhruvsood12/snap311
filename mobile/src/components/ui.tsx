@@ -1,0 +1,317 @@
+import { ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleProp,
+  StyleSheet,
+  Text,
+  TextStyle,
+  View,
+  ViewStyle,
+} from 'react-native';
+import { colors, fonts, palette, type } from '../theme';
+import { Icon, IconName } from './Icon';
+
+export const BRAND = { name: 'Snap', suffix: '311' };
+
+function Corner({ at }: { at: 'tl' | 'tr' | 'bl' | 'br' }) {
+  return (
+    <View pointerEvents="none" style={[styles.corner, styles[at]]}>
+      <View style={styles.cornerUp} />
+      <View style={styles.cornerAcross} />
+    </View>
+  );
+}
+
+export function Corners() {
+  return (
+    <>
+      <Corner at="tl" />
+      <Corner at="tr" />
+      <Corner at="bl" />
+      <Corner at="br" />
+    </>
+  );
+}
+
+export function Blueprint({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  return (
+    <View style={[styles.blueprint, style]}>
+      {children}
+      <Corners />
+    </View>
+  );
+}
+
+export function Label({
+  children,
+  color,
+  style,
+}: {
+  children: ReactNode;
+  color?: string;
+  style?: StyleProp<TextStyle>;
+}) {
+  return <Text style={[type.label, color ? { color } : null, style]}>{children}</Text>;
+}
+
+export function PrimaryButton({
+  label,
+  onPress,
+  disabled,
+  loading,
+  height = 48,
+  icon,
+  accessibilityHint,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+  height?: number;
+  icon?: IconName;
+  accessibilityHint?: string;
+}) {
+  const size = height >= 52 ? 17 : 16;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled || loading}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
+      accessibilityHint={accessibilityHint}
+      style={({ pressed }) => [
+        styles.primary,
+        { height },
+        pressed && styles.primaryPressed,
+        disabled && styles.disabled,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={colors.onAccent} />
+      ) : (
+        <View style={styles.buttonRow}>
+          {icon ? <Icon name={icon} size={16} color={colors.onAccent} /> : null}
+          <Text style={[styles.primaryText, { fontSize: size, letterSpacing: size * 0.08 }]}>{label}</Text>
+        </View>
+      )}
+      <Corners />
+    </Pressable>
+  );
+}
+
+export function SecondaryButton({
+  label,
+  onPress,
+  disabled,
+  selected,
+  loading,
+  height = 44,
+  icon,
+  style,
+  accessibilityLabel,
+  hitSlop,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  selected?: boolean;
+  loading?: boolean;
+  height?: number;
+  icon?: IconName;
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+  hitSlop?: number;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled || loading}
+      hitSlop={hitSlop}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: !!disabled, selected: !!selected, busy: !!loading }}
+      style={({ pressed }) => [
+        styles.secondary,
+        { height },
+        selected && styles.secondarySelected,
+        pressed && styles.secondaryPressed,
+        disabled && styles.disabled,
+        style,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={colors.text} />
+      ) : (
+        <View style={styles.buttonRow}>
+          {icon ? <Icon name={icon} size={15} color={selected ? colors.accent : colors.text} /> : null}
+          <Text
+            style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
+            numberOfLines={2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+          >
+            {label}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+export function TextLink({
+  label,
+  onPress,
+  style,
+  accessibilityLabel,
+}: {
+  label: string;
+  onPress: () => void;
+  style?: StyleProp<TextStyle>;
+  accessibilityLabel?: string;
+}) {
+  return (
+    <Pressable onPress={onPress} hitSlop={12} accessibilityRole="link" accessibilityLabel={accessibilityLabel}>
+      {({ pressed }) => <Text style={[type.link, pressed && { color: palette.lane600 }, style]}>{label}</Text>}
+    </Pressable>
+  );
+}
+
+export function Dot({ color, size = 10 }: { color: string; size?: number }) {
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
+}
+
+export function Square({ size = 10 }: { size?: number }) {
+  return <View style={{ width: size, height: size, backgroundColor: colors.accent }} />;
+}
+
+export function BrandBar({ right }: { right?: string }) {
+  return (
+    <View style={styles.brandBar}>
+      <View style={styles.brand} accessibilityRole="header" accessibilityLabel={`${BRAND.name}${BRAND.suffix}`}>
+        <Square />
+        <Text style={styles.brandName}>{BRAND.name}</Text>
+        <Text style={styles.brandSuffix}>{BRAND.suffix}</Text>
+      </View>
+      {right ? <Text style={[type.label, styles.barRight]}>{right}</Text> : null}
+    </View>
+  );
+}
+
+export function TitleBar({
+  title,
+  right,
+  rightColor,
+  onBack,
+}: {
+  title: string;
+  right?: string;
+  rightColor?: string;
+  onBack?: () => void;
+}) {
+  return (
+    <View style={[styles.titleBar, onBack ? styles.titleBarBack : null]}>
+      <Pressable
+        onPress={onBack}
+        disabled={!onBack}
+        hitSlop={12}
+        accessibilityRole={onBack ? 'button' : 'header'}
+        accessibilityLabel={onBack ? `Back. ${title}` : title}
+        style={styles.titleLeft}
+      >
+        {onBack ? <Icon name="back" size={22} color={colors.text} /> : null}
+        <Text style={styles.title}>{title}</Text>
+      </Pressable>
+      {right ? (
+        <Text style={[styles.titleRight, rightColor ? { color: rightColor, fontSize: 13 } : null]}>{right}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+export function SectionHead({ left, right }: { left: string; right?: ReactNode }) {
+  return (
+    <View style={styles.sectionHead}>
+      <Label>{left}</Label>
+      {typeof right === 'string' ? <Label>{right}</Label> : right ?? null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  blueprint: { position: 'relative', borderWidth: 1, borderColor: colors.border },
+  corner: { position: 'absolute', width: 11, height: 11 },
+  tl: { top: -6, left: -6 },
+  tr: { top: -6, right: -6 },
+  bl: { bottom: -6, left: -6 },
+  br: { bottom: -6, right: -6 },
+  cornerUp: { position: 'absolute', left: 5, top: 0, width: 1, height: 11, backgroundColor: palette.corner },
+  cornerAcross: { position: 'absolute', top: 5, left: 0, height: 1, width: 11, backgroundColor: palette.corner },
+  buttonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 8 },
+  primary: {
+    position: 'relative',
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.accent,
+    borderWidth: 1,
+    borderColor: colors.accent,
+  },
+  primaryPressed: { backgroundColor: palette.lane700, borderColor: palette.lane700 },
+  primaryText: { fontFamily: fonts.heading, textTransform: 'uppercase', color: colors.onAccent },
+  disabled: { opacity: 0.45 },
+  secondary: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: 'transparent',
+  },
+  secondarySelected: { borderColor: colors.accent, backgroundColor: colors.surface },
+  secondaryPressed: { backgroundColor: palette.pressed },
+  secondaryText: {
+    fontFamily: fonts.heading,
+    fontSize: 13,
+    lineHeight: 15,
+    letterSpacing: 0.78,
+    textTransform: 'uppercase',
+    color: colors.text,
+    textAlign: 'center',
+  },
+  secondaryTextSelected: { color: colors.accent },
+  brandBar: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+  },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brandName: {
+    fontFamily: fonts.heading,
+    fontSize: 17,
+    letterSpacing: 1.02,
+    textTransform: 'uppercase',
+    color: colors.text,
+  },
+  brandSuffix: { fontFamily: fonts.heading, fontSize: 17, color: colors.faint, marginLeft: -4 },
+  barRight: { color: colors.muted },
+  titleBar: {
+    height: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+  },
+  titleBarBack: { paddingLeft: 8 },
+  titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 1 },
+  title: {
+    fontFamily: fonts.heading,
+    fontSize: 15,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    color: colors.text,
+  },
+  titleRight: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 6 },
+});

@@ -15,13 +15,13 @@ export function categoryInfo(label: string) {
   return byLabel.get(label) ?? null;
 }
 
-export type Authority = { key: string; name: string; short: string; color: string };
+export type Authority = { key: string; code: string; name: string; short: string; color: string };
 
 export const AUTHORITIES: Authority[] = [
-  { key: 'PW', name: 'Public Works', short: 'Public Works', color: colors.authorityPW },
-  { key: 'MTA', name: 'SFMTA', short: 'SFMTA', color: colors.authorityMTA },
-  { key: 'PUC', name: 'SF Public Utilities', short: 'SFPUC', color: colors.authorityPUC },
-  { key: 'OTHER', name: 'Other (incl. Healthy Streets)', short: 'Other', color: colors.authorityOther },
+  { key: 'PW', code: 'DPW', name: 'SF Public Works', short: 'Public Works', color: colors.authorityPW },
+  { key: 'MTA', code: 'MTA', name: 'SFMTA', short: 'SFMTA', color: colors.authorityMTA },
+  { key: 'PUC', code: 'PUC', name: 'SF Public Utilities', short: 'SFPUC', color: colors.authorityPUC },
+  { key: 'OTHER', code: 'OTH', name: 'Other (incl. Healthy Streets)', short: 'Other', color: colors.authorityOther },
 ];
 
 export const AUTHORITY_COUNT = AUTHORITIES.length;
@@ -29,4 +29,14 @@ export const AUTHORITY_COUNT = AUTHORITIES.length;
 export function authorityOf(agency: string): Authority {
   const prefix = agency.split(' - ')[0];
   return AUTHORITIES.find((authority) => authority.key === prefix) ?? AUTHORITIES[AUTHORITIES.length - 1];
+}
+
+export function agencyTitle(agency: string) {
+  const authority = authorityOf(agency);
+  return authority.key === 'OTHER' ? agency : authority.name;
+}
+
+export function agencyUnit(agency: string) {
+  const [, unit] = agency.split(' - ');
+  return unit?.trim() || null;
 }

@@ -9,6 +9,10 @@ export const LANGUAGES = [
   { tag: 'ru', label: 'Русский' },
 ];
 
+export function languageName(tag: string) {
+  return LANGUAGES.find((language) => language.tag === tag)?.label ?? tag;
+}
+
 export function deviceLanguage() {
   const code = getLocales()[0]?.languageCode ?? 'en';
   if (code === 'zh') {
