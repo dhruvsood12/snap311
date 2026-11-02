@@ -5,6 +5,7 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 INPUT=$(cat)
 CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // ""')
+CMD=${CMD//$'\\\n'/ }
 CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // "."')
 LC=$(printf '%s' "$CMD" | tr '[:upper:]' '[:lower:]')
 deny() {
@@ -65,30 +66,38 @@ fi
 if has_lc 'dhruvsood12/calhacks' && has_lc "(git[^|;&]*push|gh[[:space:]]+(pr|issue|release|repo|label)[[:space:]]+(create|merge|comment|review|close|reopen|edit|delete|ready)|(-x|--method)[[:space:]]*(post|patch|put|delete))"; then
   deny "The old dhruvsood12/CalHacks repo is read-only. Work in dhruvsood12/snap311."
 fi
-if has 'gh[[:space:]]+api' && has_lc 'pulls/[0-9]+/merge|mergepullrequest|/merges([^[:alnum:]_]|$)|git/refs/heads/(main|master)'; then
-  deny "Merging or moving main through gh api is blocked. Use gh pr merge after the merge checklist in CONTRIBUTING.md."
+GHAPI_WRITE='(-x|--method)(=|[[:space:]]*)(post|put|patch|delete)|(^|[[:space:]])(-f|--field|--raw-field|--input)([[:space:]=]|$)'
+if has 'gh[[:space:]]+api' && { has_lc 'mergepullrequest|mergebranch|createcommitonbranch|updateref' || { has_lc 'pulls/[0-9]+/merge|/merges([^[:alnum:]_]|$)|git/refs/heads/(main|master)|/contents/' && has_lc "$GHAPI_WRITE"; }; }; then
+  deny "Merging, committing or moving branches through gh api is blocked. Use gh pr merge after the merge checklist in CONTRIBUTING.md."
 fi
+NQ=$(printf '%s' "$CMD" | tr -d "\"'")
+UQ=$(printf '%s' "$CMD" | sed -E "s/\"([0-9a-f]{40})\"/\1/g; s/'([0-9a-f]{40})'/\1/g; s/\"[^\"]*\"/ Q /g; s/'[^']*'/ Q /g")
 MERGE_TRIGGER='(^|[^[:alnum:]_-])gh[[:space:]]+pr[[:space:]]+((-R|--repo)(=|[[:space:]]+)[^[:space:]]+[[:space:]]+)?merge([[:space:]]|$)'
-if has "$MERGE_TRIGGER"; then
-  MERGE_RULE="Merge one PR per command: gh pr merge <number> --merge --delete-branch --match-head-commit <the 40-character head sha the checks ran on>, never squash, rebase, admin or auto, after the merge checklist in CONTRIBUTING.md. If this is text in a commit message or PR body, pass it from a file with -F or --body-file."
-  if [ "$(printf '%s\n' "$CMD" | grep -oE "$MERGE_TRIGGER" | wc -l | tr -d ' ')" != "1" ]; then
+if printf '%s' "$NQ" | grep -Eq -- "$MERGE_TRIGGER"; then
+  MERGE_RULE="Merge one PR per command: gh pr merge <number> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <the 40-character head sha the checks ran on>, never squash, rebase, admin or auto, after the merge checklist in CONTRIBUTING.md. If this is text in a commit message or PR body, pass it from a file with -F or --body-file."
+  if [ "$(printf '%s\n' "$NQ" | grep -oE -- "$MERGE_TRIGGER" | wc -l | tr -d ' ')" != "1" ]; then
     deny "$MERGE_RULE"
   fi
-  if has '--admin|--auto|--squash|--rebase|(^|[[:space:]])-[sr]([[:space:]]|$)' || ! has '--merge([[:space:]]|$)|(^|[[:space:]])-m([[:space:]]|$)' || ! has "--match-head-commit(=|[[:space:]]+)['\"]?[0-9a-f]{40}['\"]?([[:space:]]|\$)"; then
+  if has '--admin|--auto|--squash|--rebase|(^|[[:space:]])-[sr]([[:space:]]|$)' \
+    || ! printf '%s' "$UQ" | grep -Eq -- '--merge([[:space:]]|$)|(^|[[:space:]])-m([[:space:]]|$)' \
+    || ! printf '%s' "$UQ" | grep -Eq -- '--match-head-commit(=|[[:space:]]+)[0-9a-f]{40}([[:space:]]|$)'; then
     deny "$MERGE_RULE"
   fi
   if has 'GH_REPO|GH_HOST'; then
     deny "Name the repository with -R dhruvsood12/snap311, not GH_REPO or GH_HOST. $MERGE_RULE"
   fi
-  for R in $(printf '%s' "$CMD" | grep -oE "(^|[[:space:]])(-R|--repo)(=|[[:space:]]*)['\"]?[^[:space:]'\"]+" | sed -E "s/^[[:space:]]*(-R|--repo)(=|[[:space:]]*)['\"]?//"); do
+  for R in $(printf '%s' "$NQ" | grep -oE "(^|[[:space:]])(-R|--repo)(=|[[:space:]]*)[^[:space:]]+" | sed -E "s/^[[:space:]]*(-R|--repo)(=|[[:space:]]*)//"); do
     if [ "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" != "dhruvsood12/snap311" ]; then
       deny "Only dhruvsood12/snap311 PRs are merged under this checklist. $MERGE_RULE"
     fi
   done
-  SEL=$(printf '%s\n' "$CMD" | sed -nE 's/.*gh[[:space:]]+pr[[:space:]]+((-R|--repo)(=|[[:space:]]+)[^[:space:]]+[[:space:]]+)?merge[[:space:]]+([^[:space:]]+).*/\4/p' | head -n 1)
-  PR_NUM=$(printf '%s' "$SEL" | grep -oiE '^([0-9]+|https://github\.com/dhruvsood12/snap311/pull/[0-9]+/?)$' | grep -oE '[0-9]+')
+  SEL=$(printf '%s\n' "$NQ" | sed -nE 's/^(.*[^[:alnum:]_-])?gh[[:space:]]+pr[[:space:]]+((-R|--repo)(=|[[:space:]]+)[^[:space:]]+[[:space:]]+)?merge[[:space:]]+([^[:space:]]+).*/\5/p' | head -n 1)
+  PR_NUM=$(printf '%s' "$SEL" | grep -iE '^([0-9]+|https://github\.com/dhruvsood12/snap311/pull/[0-9]+/?)$' | grep -oE '[0-9]+/?$' | tr -d /)
   if [ -z "$PR_NUM" ]; then
     deny "Put the PR number (or its dhruvsood12/snap311 URL) right after merge. $MERGE_RULE"
+  fi
+  if [ "$SEL" = "$PR_NUM" ] && [ -z "$(printf '%s' "$NQ" | grep -oE "(^|[[:space:]])(-R|--repo)(=|[[:space:]]*)[^[:space:]]+")" ]; then
+    deny "Name the repository with -R dhruvsood12/snap311 so the merge and the CI check hit the same repo. $MERGE_RULE"
   fi
   if [ "${SNAP311_GUARD_OFFLINE:-}" != "1" ]; then
     if ! perl -e 'alarm shift; exec @ARGV' 30 gh pr checks "$PR_NUM" -R dhruvsood12/snap311 >/dev/null 2>&1; then

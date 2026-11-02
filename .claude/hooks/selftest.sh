@@ -23,7 +23,7 @@ allow|python3 eval/claude_zeroshot.py examples
 allow|python3 scripts/fetch_images.py --split val --per-class 2
 allow|git push -u origin chore/claude-guardrails
 allow|gh pr merge 3 -R dhruvsood12/snap311 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
-allow|gh pr merge 3 --merge --delete-branch --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr merge 3 --merge --delete-branch --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
 allow|gh pr merge https://github.com/dhruvsood12/snap311/pull/3 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
 allow|gh pr merge 3 -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit "6bb1d96c467280eb2808407e2b33da3a31bdeb89"
 allow|gh pr -R dhruvsood12/snap311 merge 3 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
@@ -111,6 +111,17 @@ DENY|gh pr -R someone/other merge 10 --merge --match-head-commit 6bb1d96c467280e
 DENY|gh pr merge --subject "merge 10" 999 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
 DENY|gh pr merge 10-fix --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
 DENY|gh api -X POST repos/dhruvsood12/snap311/merges -f base=main -f head=feat/x
+DENY|gh pr merge 10 -R dhruvsood12/snap311 --merge --subject "x --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89"
+DENY|gh pr merge 10 -R dhruvsood12/snap311 --merge --subject "x --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89 y"
+DENY|gh pr merge 10 -R dhruvsood12/snap311 --subject "--merge" --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|"gh" pr merge 10 --squash
+DENY|gh pr "merge" 10 --squash
+DENY|cd /tmp && gh pr merge 10 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh api -X PUT repos/dhruvsood12/snap311/contents/README.md -f branch=main -f message=x -f content=eA==
+DENY|gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { clientMutationId } }'
+DENY|gh api graphql -f query='mutation { updateRef(input: {}) { clientMutationId } }'
+allow|gh api repos/dhruvsood12/snap311/git/refs/heads/main --jq .object.sha
+allow|gh api repos/dhruvsood12/snap311/pulls/10/merge
 DENY|gh api -X PATCH repos/dhruvsood12/snap311/git/refs/heads/main -f sha=6bb1d96c467280eb2808407e2b33da3a31bdeb89
 DENY|gh pr comment 50 -R dhruvsood12/CalHacks -b hi
 DENY|git push https://github.com/dhruvsood12/CalHacks.git feat/x
@@ -153,6 +164,26 @@ allow;Edit;eval/final_eval.py;;;
 allow;Write;serve/app.py;;;
 allow;Write;docs/STATUS.md;;;
 CASES
+for c in $'gh pr \\\nmerge 10 --squash' $'gh \\\npr merge 10 --squash'; do
+  out=$(jq -n --arg c "$c" --arg d "$NB" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' | "$H/guard-bash.sh" 2>&1)
+  check DENY "Bash: $c" "$out"
+done
+FAKE=$(mktemp -d)
+printf '#!/bin/bash\n[ "$*" = "pr checks 10 -R dhruvsood12/snap311" ]\n' > "$FAKE/gh"
+chmod +x "$FAKE/gh"
+while IFS='|' read -r expect cmd; do
+  [ -z "$cmd" ] && continue
+  out=$(jq -n --arg c "$cmd" --arg d "$NB" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' | env -u SNAP311_GUARD_OFFLINE PATH="$FAKE:$PATH" "$H/guard-bash.sh" 2>&1)
+  check "$expect" "Bash, CI green only on #10: $cmd" "$out"
+done <<'ONLINE'
+allow|gh pr merge 10 -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+allow|gh pr merge https://github.com/dhruvsood12/snap311/pull/10 --merge --delete-branch --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+allow|gh pr merge https://github.com/dhruvsood12/snap311/pull/10/ --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr merge 999 -R dhruvsood12/snap311 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr merge https://github.com/dhruvsood12/snap311/pull/999 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
+DENY|gh pr merge 999 -R dhruvsood12/snap311 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89 --body "xgh pr merge 10"
+ONLINE
+rm -f "$FAKE/gh"; rmdir "$FAKE"
 BR=$(git -C "$R" rev-parse --abbrev-ref HEAD)
 out=$(jq -n --arg d "$R" '{tool_name:"Bash",tool_input:{command:"git push -u origin HEAD"},cwd:$d}' | "$H/guard-bash.sh" 2>&1)
 if [ "$BR" = "main" ] || [ "$BR" = "master" ]; then check DENY "Bash on $BR: git push -u origin HEAD" "$out"; else check allow "Bash on $BR: git push -u origin HEAD" "$out"; fi

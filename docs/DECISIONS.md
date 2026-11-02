@@ -28,7 +28,7 @@
   - On all 4,252 val images (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`), no metric moves measurably (macro-F1 -0.0001 [-0.0032, +0.0032]), and flip doubles inference.
 - **Claude merges its own PRs** once the merge checklist in `CONTRIBUTING.md` passes, on Dhruv's instruction ("I shouldn't have to input on every merge").
   - The checklist: full local suite, independent review, CI green.
-  - The Bash guard enforces a literal head SHA and live green CI.
+  - The Bash guard enforces one merge per command, on `dhruvsood12/snap311` named with `-R`, a literal head SHA and live green CI.
   - Model, calibration and test-set decisions, Anthropic spend, and public or destructive actions stay Dhruv's.
 - **The test set has never been run.**
   - Dhruv confirms no one has run `eval/final_eval.py` or `eval/claude_zeroshot.py test`. The repo agrees: no test output on any branch or release, and `reports/TEST_LEDGER.md` has never had a row.

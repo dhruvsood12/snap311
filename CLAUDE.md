@@ -15,7 +15,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 - `docs/` `STATUS.md` (live status), `DECISIONS.md` (dated decisions with evidence), audits.
 
 ## Hard rules
-1. **Never push to `main`.** Branch as `feat/`, `fix/`, `chore/` or `docs/`, one concern per PR, using the template. Claude merges its own PRs once the merge checklist in `CONTRIBUTING.md` passes, with `gh pr merge <n> --merge --delete-branch --match-head-commit <tested sha>`; never `--squash`, `--rebase`, `--admin` or `--auto`. Never force-push. Still ask Dhruv first for decisions about the model, calibration or the test set, before spending Anthropic credit, and before anything public or destructive.
+1. **Never push to `main`.** Branch as `feat/`, `fix/`, `chore/` or `docs/`, one concern per PR, using the template. Claude merges its own PRs once the merge checklist in `CONTRIBUTING.md` passes, one PR per command, with `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <tested sha>`; never `--squash`, `--rebase`, `--admin` or `--auto`. Never force-push. Still ask Dhruv first for decisions about the model, calibration or the test set, before spending Anthropic credit, and before anything public or destructive.
 2. **The test set is sealed.**
    - Only `eval/final_eval.py` and `eval/claude_zeroshot.py` read `data/test.csv` or `reports/claude_baseline_ids.csv`. `scripts/` builds, audits and fetches the split. Never open, grep, sample, count or @-mention either file.
    - Every model, threshold, calibration, geo-prior and prompt decision is made on **val** and recorded in `docs/DECISIONS.md` with its val evidence before any test run.

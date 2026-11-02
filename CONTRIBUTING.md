@@ -25,7 +25,7 @@ gh pr create --fill                          # then fill in the template
 |---|---|
 | **No direct pushes to `main`.** Everything goes through a PR. Claude merges its own PR once the merge checklist below passes; Dhruv is not asked per merge. | A PR is the record of what changed and how it was checked. |
 | **CI must be green** (`guards`: data audit, guardrails, contract tests, syntax, `eval/` and `serve/` tests; `convex` and `mobile` type-checks). The app isn't run in CI, so app PRs attach a simulator or device recording. | Machines catch secrets, leakage and broken schemas. |
-| **Merge commits only:** `gh pr merge <n> --merge --delete-branch --match-head-commit <tested sha>`. Never squash or rebase, and update a branch with `git merge origin/main`. | Every commit keeps its author, including the hackathon team's, and nothing is rewritten. |
+| **Merge commits only:** `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <tested sha>`, one PR per command. Never squash or rebase, and update a branch with `git merge origin/main`. | Every commit keeps its author, including the hackathon team's, and nothing is rewritten. |
 | **If `main` breaks:** revert the offending PR first, then debug. | A working `main` comes before the fix. |
 | **Never:** force-push, rewrite `main` history, enable auto-merge, or merge with failing CI "just this once". | |
 
@@ -38,7 +38,7 @@ gh pr create --fill                          # then fill in the template
    - `npx tsc --noEmit` in `mobile/` and `convex/` when they changed
 2. **Independent review** of the diff by a fresh agent: the `reviewer` subagent, plus `security-reviewer` for `serve/` or anything touching keys, network or uploads. Fix blockers and re-review.
 3. **CI green** on that head commit.
-4. **Merge** with `gh pr merge <n> --merge --delete-branch --match-head-commit <sha>`. Never delete a branch that another open PR is based on.
+4. **Merge** with `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <sha>`, one PR per command. Never delete a branch that another open PR is based on.
 5. **Re-run the suite on `main`.** If it breaks, revert via a PR.
 
 Dhruv still decides model, calibration and test-set questions, Anthropic spend, and anything public or destructive. Those are asked, not merged around.
