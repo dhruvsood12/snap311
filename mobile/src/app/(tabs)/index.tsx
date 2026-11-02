@@ -1,13 +1,15 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
 import { AddressEntry } from '../../components/AddressEntry';
-import { LANGUAGES, deviceLanguage } from '../../languages';
-import { GeoFix, describeFix, locateHere, photoLocation } from '../../location';
-import { colors } from '../../theme';
+import { Icon } from '../../components/Icon';
+import { BrandBar, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink } from '../../components/ui';
+import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
+import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
+import { colors, fonts, palette, type } from '../../theme';
 
 type LocationState =
   | { kind: 'idle' }
@@ -19,22 +21,27 @@ type LocationState =
 
 const CAMERA_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9 };
 const LIBRARY_OPTIONS: ImagePicker.ImagePickerOptions = { ...CAMERA_OPTIONS, exif: true };
+const SOURCE_TAG = { photo: 'EXIF', gps: 'GPS', typed: 'Address' };
 
-function locationText(state: LocationState) {
-  switch (state.kind) {
-    case 'locating':
-      return 'Finding your location…';
-    case 'denied':
-      return 'Location is off. Enter the address instead.';
-    case 'failed':
-      return "Couldn't get your location. Enter the address instead.";
-    case 'ready':
-      return describeFix(state.fix);
-    case 'address':
-      return `${state.address} · address you entered`;
-    default:
-      return null;
-  }
+function coordinate(value: number) {
+  return `${value < 0 ? '−' : ''}${Math.abs(value).toFixed(4)}`;
+}
+
+function photoTime(exif: Record<string, unknown> | null | undefined) {
+  const stamp = exif?.DateTimeOriginal ?? exif?.DateTime;
+  const match = typeof stamp === 'string' ? stamp.match(/\s(\d{2}):(\d{2})/) : null;
+  return match ? `${match[1]}:${match[2]}` : null;
+}
+
+function Brackets() {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View style={[styles.bracket, styles.bracketTL]} />
+      <View style={[styles.bracket, styles.bracketTR]} />
+      <View style={[styles.bracket, styles.bracketBL]} />
+      <View style={[styles.bracket, styles.bracketBR]} />
+    </View>
+  );
 }
 
 export default function CaptureScreen() {
@@ -42,7 +49,9 @@ export default function CaptureScreen() {
   const [location, setLocation] = useState<LocationState>({ kind: 'idle' });
   const [language, setLanguage] = useState(deviceLanguage);
   const [note, setNote] = useState('');
+  const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const picking = useRef(false);
 
   async function locate(asset: ImagePicker.ImagePickerAsset | null) {
@@ -102,6 +111,14 @@ export default function CaptureScreen() {
     }
   }
 
+  function retake() {
+    Alert.alert('Replace the photo', undefined, [
+      { text: 'Take photo', onPress: takePhoto },
+      { text: 'Choose photo', onPress: choosePhoto },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
   function identify() {
     if (!photo || blockedReason) {
       return;
@@ -116,155 +133,257 @@ export default function CaptureScreen() {
         language,
         note: note.trim(),
         ...(fix
-          ? { lat: String(fix.lat), lng: String(fix.lng), address: fix.address ?? '', source: fix.source }
+          ? {
+              lat: String(fix.lat),
+              lng: String(fix.lng),
+              address: fix.address ?? '',
+              source: fix.source,
+              accuracy: fix.accuracy ? String(Math.round(fix.accuracy)) : '',
+            }
           : {}),
         ...(typedOnly ? { address: typedOnly, source: 'typed' } : {}),
       },
     });
   }
 
-  const where = locationText(location);
   const located = location.kind === 'ready' || location.kind === 'address';
   const blockedReason = !photo
     ? 'Take or choose a photo first.'
     : location.kind === 'locating'
       ? 'Finding the location…'
       : !located
-        ? 'Enter the address above to continue.'
+        ? 'Needs a location to route. Enter an address above.'
         : null;
-  const canChange = location.kind === 'ready' || location.kind === 'address';
-  const showAddressEntry = editing || location.kind === 'denied' || location.kind === 'failed';
+  const noLocation = location.kind === 'denied' || location.kind === 'failed';
+  const showAddressEntry = editing || noLocation;
   const currentAddress =
     location.kind === 'ready' ? location.fix.address ?? '' : location.kind === 'address' ? location.address : '';
+  const fix = location.kind === 'ready' ? location.fix : null;
+  const time = fix?.source === 'photo' ? photoTime(photo?.exif) : null;
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {photo ? (
-        <Image source={{ uri: photo.uri }} style={styles.preview} resizeMode="cover" />
-      ) : (
-        <View style={[styles.preview, styles.placeholder]}>
-          <Text style={styles.placeholderTitle}>Report a street problem</Text>
-          <Text style={styles.placeholderText}>Take or choose a photo. We find the location for you.</Text>
-        </View>
-      )}
-
-      <View style={styles.row}>
-        <Pressable style={[styles.button, styles.buttonPrimary]} onPress={takePhoto}>
-          <Text style={styles.buttonPrimaryText}>Take photo</Text>
-        </Pressable>
-        <Pressable style={[styles.button, styles.buttonSecondary]} onPress={choosePhoto}>
-          <Text style={styles.buttonSecondaryText}>Choose photo</Text>
-        </Pressable>
-      </View>
-
-      {where ? (
-        <View style={styles.locationRow}>
-          <Ionicons name="location" size={18} color={colors.accent} />
-          <Text style={styles.location}>{where}</Text>
-          {canChange && !editing ? (
-            <Pressable onPress={() => setEditing(true)} hitSlop={8}>
-              <Text style={styles.change}>Change</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-
-      {showAddressEntry ? (
-        <AddressEntry
-          key={currentAddress}
-          initial={currentAddress}
-          onResolved={(fix) => {
-            setLocation({ kind: 'ready', fix });
-            setEditing(false);
-          }}
-          onUseText={(address) => {
-            setLocation({ kind: 'address', address });
-            setEditing(false);
-          }}
-          onCancel={canChange ? () => setEditing(false) : undefined}
-        />
-      ) : null}
-
-      <Text style={styles.label}>Report language</Text>
-      <View style={styles.chips}>
-        {LANGUAGES.map((option) => {
-          const selected = option.tag === language;
-          return (
-            <Pressable
-              key={option.tag}
-              onPress={() => setLanguage(option.tag)}
-              style={[styles.chip, selected && styles.chipSelected]}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-            >
-              <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{option.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Text style={styles.label}>Anything to add? (optional)</Text>
-      <TextInput
-        style={styles.note}
-        value={note}
-        onChangeText={setNote}
-        placeholder="e.g. Deep pothole in the right lane"
-        placeholderTextColor={colors.muted}
-        maxLength={NOTE_LIMIT}
-        multiline
-      />
-      <Text style={[styles.counter, note.length >= NOTE_LIMIT && styles.counterFull]}>
-        {note.length}/{NOTE_LIMIT}
-      </Text>
-
-      <Pressable
-        style={[styles.button, styles.buttonPrimary, styles.identify, blockedReason && styles.buttonDisabled]}
-        onPress={identify}
-        disabled={!!blockedReason}
-        accessibilityHint={blockedReason ?? undefined}
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      <BrandBar right="New report · 1 / 2" />
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
       >
-        <Text style={styles.buttonPrimaryText}>Identify the problem</Text>
-      </Pressable>
-      {blockedReason ? <Text style={styles.blocked}>{blockedReason}</Text> : null}
-    </ScrollView>
+        <View style={[styles.photo, showAddressEntry && styles.photoShort]}>
+          {photo ? (
+            <>
+              <Image
+                source={{ uri: photo.uri }}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+                accessibilityLabel="Your photo"
+              />
+              <Brackets />
+              {fix ? (
+                <View style={styles.chip} pointerEvents="none">
+                  <Text style={styles.chipText}>
+                    {[SOURCE_TAG[fix.source], `${coordinate(fix.lat)}, ${coordinate(fix.lng)}`, time]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                </View>
+              ) : null}
+              <SecondaryButton label="Retake" onPress={retake} height={36} hitSlop={4} style={styles.retake} />
+            </>
+          ) : (
+            <View style={styles.empty}>
+              <Brackets />
+              <Label>Step 1 · Photo</Label>
+              <Text style={[type.heading, styles.center]}>Photograph a street problem</Text>
+              <Text style={[type.note, styles.center]}>
+                The location comes from the photo itself or your phone.
+              </Text>
+              <View style={styles.pickRow}>
+                <SecondaryButton label="Take photo" icon="camera" onPress={takePhoto} style={styles.pick} />
+                <SecondaryButton label="Choose photo" icon="image" onPress={choosePhoto} style={styles.pick} />
+              </View>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.body}>
+          {location.kind === 'locating' ? (
+            <View style={styles.row}>
+              <ActivityIndicator size="small" color={colors.muted} />
+              <Text style={[type.bodyMuted, styles.grow]}>Finding the location…</Text>
+            </View>
+          ) : null}
+
+          {(location.kind === 'ready' || location.kind === 'address') && !editing ? (
+            <View style={styles.row}>
+              <Icon name="pin" size={18} />
+              <Text style={[type.body, styles.grow]}>
+                <Text style={styles.strong}>
+                  {fix ? fix.address ?? `${coordinate(fix.lat)}, ${coordinate(fix.lng)}` : currentAddress}
+                </Text>
+                <Text style={styles.muted}>
+                  {fix?.accuracy ? ` (±${Math.round(fix.accuracy)} m)` : ''} ·{' '}
+                  {SOURCE_LABEL[fix ? fix.source : 'typed']}
+                </Text>
+              </Text>
+              <TextLink label="Change" onPress={() => setEditing(true)} accessibilityLabel="Change the location" />
+            </View>
+          ) : null}
+
+          {noLocation ? (
+            <View style={styles.warning}>
+              <View style={styles.kicker}>
+                <Icon name="pin" size={16} color={colors.accent} />
+                <Label color={colors.accent}>No location yet</Label>
+              </View>
+              <Text style={type.note}>
+                {location.kind === 'denied'
+                  ? "The photo has no GPS data and location access is off."
+                  : "The photo has no GPS data and the phone couldn't find its location."}
+              </Text>
+            </View>
+          ) : null}
+
+          {showAddressEntry ? (
+            <AddressEntry
+              key={currentAddress}
+              initial={currentAddress}
+              onResolved={(resolved) => {
+                setLocation({ kind: 'ready', fix: resolved });
+                setEditing(false);
+              }}
+              onUseText={(address) => {
+                setLocation({ kind: 'address', address });
+                setEditing(false);
+              }}
+              locationLinks={[
+                { label: 'Use my location instead', onPress: () => locate(null) },
+                ...(location.kind === 'denied'
+                  ? [{ label: 'Allow location in Settings', onPress: () => Linking.openSettings() }]
+                  : []),
+              ]}
+              onCancel={editing && located ? () => setEditing(false) : undefined}
+            />
+          ) : null}
+
+          {photo ? (
+            <View style={styles.languageBox}>
+              <View style={styles.row}>
+                <Icon name="language" size={18} />
+                <Text style={[type.body, styles.grow]}>
+                  <Text style={styles.muted}>Report in </Text>
+                  <Text style={styles.strong}>{languageName(language)}</Text>
+                </Text>
+                <TextLink
+                  label={languageOpen ? 'Done' : 'Change'}
+                  onPress={() => setLanguageOpen((open) => !open)}
+                  accessibilityLabel={languageOpen ? 'Close the language list' : 'Change the report language'}
+                />
+              </View>
+              {languageOpen ? (
+                <View style={styles.languages} accessibilityRole="radiogroup">
+                  {LANGUAGES.map((option) => (
+                    <SecondaryButton
+                      key={option.tag}
+                      label={option.label}
+                      selected={option.tag === language}
+                      onPress={() => {
+                        setLanguage(option.tag);
+                        setLanguageOpen(false);
+                      }}
+                      style={styles.languageChip}
+                    />
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {photo ? (
+            <View>
+              <SectionHead
+                left="Note · optional"
+                right={
+                  <Text style={[type.label, note.length >= NOTE_LIMIT && styles.full]}>
+                    {note.length} / {NOTE_LIMIT}
+                  </Text>
+                }
+              />
+              <TextInput
+                style={[styles.note, noteFocused && styles.noteFocused]}
+                value={note}
+                onChangeText={setNote}
+                onFocus={() => setNoteFocused(true)}
+                onBlur={() => setNoteFocused(false)}
+                placeholder="e.g. Deep pothole in the right lane, cars swerving into the bike lane."
+                placeholderTextColor={colors.faint}
+                selectionColor={colors.accent}
+                maxLength={NOTE_LIMIT}
+                multiline
+                accessibilityLabel="Note, optional"
+                keyboardAppearance="dark"
+              />
+            </View>
+          ) : null}
+
+          <View style={styles.footer}>
+            <PrimaryButton
+              label="Identify"
+              height={52}
+              onPress={identify}
+              disabled={!!blockedReason}
+              accessibilityHint={blockedReason ?? undefined}
+            />
+            <Text style={[type.small, styles.center]}>{blockedReason ?? 'Photo and location ready'}</Text>
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
+const BRACKET = { position: 'absolute' as const, width: 18, height: 18, borderColor: colors.text };
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, gap: 12 },
-  preview: { width: '100%', height: 300, borderRadius: 12, backgroundColor: colors.surface },
-  placeholder: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
-  placeholderTitle: { fontSize: 20, fontWeight: '700', color: colors.text, textAlign: 'center' },
-  placeholderText: { fontSize: 15, color: colors.muted, textAlign: 'center' },
-  row: { flexDirection: 'row', gap: 12 },
-  button: { flex: 1, borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
-  buttonPrimary: { backgroundColor: colors.accent },
-  buttonPrimaryText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  buttonSecondary: { backgroundColor: colors.accentSoft },
-  buttonSecondaryText: { color: colors.accent, fontSize: 16, fontWeight: '600' },
-  buttonDisabled: { opacity: 0.4 },
-  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  location: { flex: 1, fontSize: 15, color: colors.text },
-  change: { fontSize: 15, fontWeight: '600', color: colors.accent },
-  label: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', marginTop: 4 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 6 },
-  chipSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
-  chipText: { fontSize: 15, color: colors.text },
-  chipTextSelected: { color: '#fff' },
+  scroll: { flex: 1 },
+  content: { flexGrow: 1 },
+  photo: { height: 352, marginHorizontal: 8, backgroundColor: colors.surface, overflow: 'hidden' },
+  photoShort: { height: 220 },
+  bracketTL: { ...BRACKET, left: 12, top: 12, borderLeftWidth: 1.5, borderTopWidth: 1.5 },
+  bracketTR: { ...BRACKET, right: 12, top: 12, borderRightWidth: 1.5, borderTopWidth: 1.5 },
+  bracketBL: { ...BRACKET, left: 12, bottom: 12, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },
+  bracketBR: { ...BRACKET, right: 12, bottom: 12, borderRightWidth: 1.5, borderBottomWidth: 1.5 },
+  bracket: {},
+  chip: { position: 'absolute', left: 12, bottom: 40, paddingVertical: 4, paddingHorizontal: 7, backgroundColor: palette.scrim },
+  chipText: { fontFamily: fonts.bodyMedium, fontSize: 11, lineHeight: 13, color: colors.text, fontVariant: ['tabular-nums'] },
+  retake: { position: 'absolute', right: 12, top: 12, paddingHorizontal: 4, backgroundColor: palette.scrim },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 28 },
+  center: { textAlign: 'center' },
+  pickRow: { flexDirection: 'row', gap: 6, marginTop: 8, alignSelf: 'stretch' },
+  pick: { flex: 1 },
+  body: { flex: 1, paddingTop: 12, paddingHorizontal: 16, gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  grow: { flex: 1 },
+  strong: { fontFamily: fonts.bodyMedium, color: colors.text },
+  muted: { color: colors.muted },
+  warning: { gap: 3 },
+  kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  languageBox: { gap: 10 },
+  languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  languageChip: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8 },
+  full: { color: colors.danger },
   note: {
-    minHeight: 72,
-    borderRadius: 10,
+    minHeight: 74,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 12,
-    fontSize: 16,
-    color: colors.text,
+    backgroundColor: colors.surface,
+    ...type.body,
     textAlignVertical: 'top',
   },
-  counter: { alignSelf: 'flex-end', fontSize: 13, color: colors.muted, marginTop: -6 },
-  counterFull: { color: colors.danger, fontWeight: '600' },
-  identify: { flex: 0, marginTop: 8 },
-  blocked: { fontSize: 14, color: colors.muted, textAlign: 'center' },
+  noteFocused: { borderColor: colors.accent },
+  footer: { marginTop: 'auto', paddingTop: 8, paddingBottom: 12, gap: 8 },
 });

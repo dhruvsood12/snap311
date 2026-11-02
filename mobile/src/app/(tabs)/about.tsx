@@ -1,96 +1,97 @@
+import Constants from 'expo-constants';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
-import { colors } from '../../theme';
+import { BRAND, Label, SectionHead, Square } from '../../components/ui';
+import { colors, fonts, type } from '../../theme';
 
-const STEPS = [
-  {
-    title: 'You take a photo',
-    body: 'The location comes from the photo itself or your phone. No menus, no pin to drop.',
-  },
-  {
-    title: 'A vision model names the problem',
-    body: `It was trained on real San Francisco 311 photo reports and picks one of ${CATEGORY_COUNT} categories, with the agency that usually handles it. When it isn't confident, it says so and shows its best guesses instead of guessing.`,
-  },
-  {
-    title: 'We check what the city already knows',
-    body: 'Open reports of the same kind nearby, and how long similar problems usually take to fix.',
-  },
-  {
-    title: 'Claude writes the report',
-    body: 'In your language, with an English copy for the city. Claude double-checks the category and flags anything dangerous.',
-  },
-  {
-    title: 'You file it',
-    body: 'We never file for you. Copy the report into sf311.org or the SF311 app.',
-  },
+const NAME = `${BRAND.name}${BRAND.suffix}`;
+
+const DOES = [
+  `Reads your photo and names the problem, one of ${CATEGORY_COUNT} categories, with a confidence score. When it isn't sure, it says so and shows its best guesses.`,
+  "Names the agency that usually handles that kind of problem, from San Francisco's own 311 history.",
+  'Checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.',
+  'Claude writes the report in your language, with an English copy for the city, and flags anything dangerous.',
+  `Adds it to the live map if you choose. Pins are colored by agency, ${AUTHORITY_COUNT} groups.`,
 ];
+
+const DOES_NOT = [
+  'It never files for you. Copy the report into sf311.org or the SF311 app.',
+  'It is not a City service. Agencies decide what gets fixed and when.',
+  'It is not for emergencies. Call 911 if someone is in danger.',
+  'Routing can be wrong. Every result lists the signals behind it.',
+  'It never stores your photo. The map keeps the category, agency, location, an English title and how the decision was made.',
+];
+
+function Row({ marker, text, muted }: { marker: string | null; text: string; muted?: boolean }) {
+  return (
+    <View style={styles.row}>
+      {marker ? <Text style={styles.number}>{marker}</Text> : <View style={styles.dash} />}
+      <Text style={[styles.rowText, muted && styles.mutedText]}>{text}</Text>
+    </View>
+  );
+}
 
 export default function AboutScreen() {
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.heading}>How it works</Text>
-      {STEPS.map((step, index) => (
-        <View key={step.title} style={styles.step}>
-          <Text style={styles.stepNumber}>{index + 1}</Text>
-          <View style={styles.stepText}>
-            <Text style={styles.stepTitle}>{step.title}</Text>
-            <Text style={styles.body}>{step.body}</Text>
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.intro}>
+          <View style={styles.kicker}>
+            <Square />
+            <Label color={colors.muted}>About</Label>
           </View>
+          <Text style={type.heading} accessibilityRole="header">
+            Photograph a street problem. {NAME} works out who usually handles it.
+          </Text>
         </View>
-      ))}
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>How accurate is it?</Text>
-        <Text style={styles.body}>
-          Results from a sealed test set appear here once the final evaluation has run. Every number is read
-          from the team's published results file, never typed in.
+        <View>
+          <SectionHead left="What it does" />
+          {DOES.map((text, index) => (
+            <Row key={text} marker={String(index + 1).padStart(2, '0')} text={text} />
+          ))}
+        </View>
+
+        <View>
+          <SectionHead left="What it does not do" />
+          {DOES_NOT.map((text) => (
+            <Row key={text} marker={null} text={text} muted />
+          ))}
+        </View>
+
+        <View>
+          <SectionHead left="How accurate is it?" />
+          <Text style={[styles.rowText, styles.mutedText, styles.rule]}>
+            Results from a sealed test set appear here once the final evaluation has run. Every number is read from a
+            committed results file, never typed in.
+          </Text>
+        </View>
+
+        <Text style={styles.footer}>
+          Data: DataSF 311 Cases. Grew out of Cal Hacks 13.0, Oct 2026. Not affiliated with the City of San Francisco.
+          {Constants.expoConfig?.version ? ` v${Constants.expoConfig.version}` : ''}
         </Text>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>The live map</Text>
-        <Text style={styles.body}>
-          Each pin is one place, colored by the agency that usually handles it ({AUTHORITY_COUNT} groups). A
-          number on a pin counts reports of the same kind within 75 m. Tap a pin to see why it went to that
-          agency and where its location came from.
-        </Text>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>What we keep</Text>
-        <Text style={styles.body}>
-          The map stores the category, agency, location, an English title and how the decision was made. Your
-          photo is never stored.
-        </Text>
-      </View>
-
-      <Text style={styles.footer}>
-        Data: DataSF 311 Cases. Built at Cal Hacks 13.0. Not affiliated with the City of San Francisco.
-      </Text>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, gap: 14 },
-  heading: { fontSize: 22, fontWeight: '700', color: colors.text },
-  step: { flexDirection: 'row', gap: 12 },
-  stepNumber: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.accentSoft,
-    color: colors.accent,
-    fontWeight: '700',
-    textAlign: 'center',
-    lineHeight: 26,
-    overflow: 'hidden',
+  content: { paddingTop: 16, paddingHorizontal: 20, paddingBottom: 14, gap: 18 },
+  intro: { gap: 8 },
+  kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  row: {
+    flexDirection: 'row',
+    paddingVertical: 6,
+    borderTopWidth: 1,
+    borderTopColor: colors.rule,
   },
-  stepText: { flex: 1, gap: 2 },
-  stepTitle: { fontSize: 16, fontWeight: '600', color: colors.text },
-  body: { fontSize: 15, color: colors.text, lineHeight: 21 },
-  card: { borderRadius: 12, backgroundColor: colors.surface, padding: 14, gap: 6 },
-  cardTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  footer: { fontSize: 12, color: colors.muted, marginTop: 4 },
+  number: { width: 28, fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 18, color: colors.faint },
+  dash: { width: 10, height: 1, marginTop: 9, marginRight: 18, backgroundColor: colors.faint },
+  rowText: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.text },
+  mutedText: { color: colors.muted },
+  rule: { paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.rule },
+  footer: { ...type.small, color: colors.faint },
 });
