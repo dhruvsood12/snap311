@@ -1,0 +1,97 @@
+{
+  "model_version": "ens2-siglip2-dinov2-s13",
+  "members": [
+    "siglip2-square-lpft-default-s13",
+    "dinov2-square-lpft-default-s13"
+  ],
+  "n_val": 4252,
+  "n_groups": 603,
+  "n_boot": 1000,
+  "plain": {
+    "scores": {
+      "macro_f1": 0.7856007764381153,
+      "top1": 0.7869238005644402,
+      "top3": 0.9247412982126059,
+      "aurc": 0.07661399538047584
+    },
+    "abstain_rule": {
+      "threshold": 0.7778182678847098,
+      "coverage": 0.6709783631232361,
+      "selective_accuracy": 0.9095688748685594,
+      "selective_accuracy_lower95": 0.9002471178706595,
+      "target": 0.9,
+      "alpha": 0.05,
+      "always_abstain": false
+    }
+  },
+  "tta_hflip": {
+    "scores": {
+      "macro_f1": 0.7855191473111942,
+      "top1": 0.7869238005644402,
+      "top3": 0.9259172154280338,
+      "aurc": 0.07566803368956695
+    },
+    "abstain_rule": {
+      "threshold": 0.7804037803239376,
+      "coverage": 0.6749764816556915,
+      "selective_accuracy": 0.9094076655052264,
+      "selective_accuracy_lower95": 0.9001081006116557,
+      "target": 0.9,
+      "alpha": 0.05,
+      "always_abstain": false
+    }
+  },
+  "deltas": {
+    "macro_f1": {
+      "delta": -8.162912692111224e-05,
+      "ci95": [
+        -0.0031919725816183576,
+        0.003168999771408304
+      ]
+    },
+    "top1": {
+      "delta": 0.0,
+      "ci95": [
+        -0.003223915446530201,
+        0.0032832347338873883
+      ]
+    },
+    "top3": {
+      "delta": 0.0011759172154279796,
+      "ci95": [
+        -0.001460367556623554,
+        0.0036175048355898878
+      ]
+    },
+    "aurc": {
+      "delta": -0.0009459616909088808,
+      "ci95": [
+        -0.002213801911800046,
+        0.00026665686820971873
+      ]
+    }
+  },
+  "environment": {
+    "device": "mps",
+    "torch": "2.15.0",
+    "timm": "1.0.30",
+    "python": "3.12.13"
+  },
+  "seconds_this_invocation": 1820.6,
+  "note": "aurc is lower-is-better; both arms from the same local run; not a test result",
+  "source": "data/val.csv",
+  "plain_vs_released": [
+    {
+      "run": "siglip2-square-lpft-default-s13",
+      "max_abs_logit_diff": 0.38956940174102783,
+      "mean_abs_logit_diff": 0.016137026326224654,
+      "top1_agreement": 0.996472248353716
+    },
+    {
+      "run": "dinov2-square-lpft-default-s13",
+      "max_abs_logit_diff": 0.21636080741882324,
+      "mean_abs_logit_diff": 0.011253467113625647,
+      "top1_agreement": 0.9974129821260583
+    }
+  ]
+}

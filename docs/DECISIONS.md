@@ -20,7 +20,14 @@
   - The test run still reports the image model, which is the served model with beta 0. `PLAN.md` lines 15, 26 and 50 overstate location's role; fix them in the docs pass.
 
 ## Open (decide on val, before any test run)
-- Final model: `ens2-siglip2-dinov2-s13` (served, macro-F1 0.7853 in `reports/val_metrics.json`) or the greedy 3-member ensemble (0.7876, `reports/val_greedy-dinov2-square-lpft-default-s13+siglip2-square-lpft-default-s13+probe-siglip2-portrait34.json`). The gap is inside the CI.
-- Test-time flip augmentation: never tried on val.
+- Final model: compared on val with the served ens2, paired (`reports/ensemble_delta_ens2-siglip2-dinov2-s13.json`, 603 groups).
+  - Greedy three-member (ens2 plus a frozen SigLIP 2 3:4 probe): macro-F1 +0.0022 [-0.0031, +0.0075], top-3 +0.0087 [+0.0041, +0.0132], AURC -0.0051 [-0.0094, -0.0015], coverage at the 0.90 abstain rule 66.1% against 67.2%.
+  - Four-member (s13 and s21 of both backbones): macro-F1 +0.0018 [-0.0030, +0.0067], top-3 +0.0049 [+0.0006, +0.0088], AURC -0.0030 [-0.0058, +0.0003], coverage 69.0%.
+  - Neither improves macro-F1 measurably, and both were selected on this val. Neither is servable from the release: there are no s21 weights, and no head for the SigLIP 2 3:4 probe.
+  - Recommendation: keep ens2. Ask Nirvaan for the missing pieces only if top-3 matters enough to serve a third or fourth model.
+- Test-time flip augmentation: run on all 4,252 val images on MPS, plain and mirrored, paired (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`).
+  - Flip against plain: macro-F1 -0.0001 [-0.0032, +0.0032], top-1 +0.0000 [-0.0032, +0.0033], top-3 +0.0012 [-0.0015, +0.0036], AURC -0.0009 [-0.0022, +0.0003]; coverage at the 0.90 abstain rule 67.5% against 67.1%.
+  - Every CI includes zero, and flip doubles inference per image. PLAN 3.4 keeps it only if val improves.
+  - Recommendation: leave it off (`tta_hflip` unset, as served).
 - Claude zero-shot prompt: no dev run committed.
 - Credit wording for Nirvaan Somany and Krishang Khandelwal: pending their reply.
