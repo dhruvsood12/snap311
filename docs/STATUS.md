@@ -28,19 +28,17 @@ Milestone: M2 Pipeline (M1 Stabilize done Oct 29 2026, once the self-test fix PR
   - Ensemble combination: served path, calibration and spec all average member probabilities (code read).
   - Checkpoint: logits and weights come from the same `best.pt`.
 
-  bf16 accounts for part of the gap: under bf16 on CPU, mean logit differences fall about 27-44% and images over 0.01 fall from 22 to 5 (`reports/parity_..._cpu_bf16.json`). No local bf16 reproduces training's CUDA kernels, though: the max rises to 0.0226 and one abstain decision flips. The rest is training hardware, which wasn't recorded (`ml/train.py` records versions from now on). Float32 stays the served precision: it is the only configuration with zero decision changes.
+  bf16 accounts for part of the gap: under bf16 on CPU, mean logit differences fall about 27-44% and images over 0.01 fall from 22 to 5 (`reports/parity_..._cpu_bf16.json`). No local bf16 reproduces training's CUDA kernels, though: the max rises to 0.0226 and one abstain decision flips. The rest is training hardware, which wasn't recorded (`ml/train.py` records versions from now on). Float32 stays the served precision: it is the only configuration with zero decision changes. **Accepted by Dhruv on Nov 1 2026, with the deviation documented** (`docs/DECISIONS.md`).
 
 ## Next
-1. Dhruv's call on the parity result (Waiting on Dhruv).
-2. API fixes from the audit (item 5), each with a test.
-3. Geo-prior beta sweep on val, then the val decisions in `docs/DECISIONS.md` (Open list).
+1. API fixes from the audit (item 5), each with a test.
+2. Geo-prior beta sweep on val, then the val decisions in `docs/DECISIONS.md` (Open list).
 
 ## Blocked
 - `/report` end to end: needs the Anthropic key in the repo-root `.env`.
 - Any test-set run: needs Krishang's answer (Waiting on Dhruv).
 
 ## Waiting on Dhruv
-- Parity: accept the artifact as reproducing training (decisions identical; the miss is numeric), or investigate further. If accepted, record it in `docs/DECISIONS.md`. The tolerance in `eval/parity.py` stays as set before the run either way.
 - Merge the parity PR (`gh pr merge <n> --merge`).
 - Ask Krishang whether he ran `eval/claude_zeroshot.py` or `eval/final_eval.py` locally, and for `claude_zeroshot_dev_v1.json` if it exists.
 - Ask Nirvaan for training records (GPU, wall-clock, configs) for `reports/MODEL_CARD.md`.

@@ -6,8 +6,15 @@
 - **Merge policy:** merge commits only (`gh pr merge <n> --merge`); branches `feat/`, `fix/`, `chore/`, `docs/`; update branches with `git merge origin/main`, never rebase.
 - **Guardrails in code:** project deny rules and hooks (`.claude/`), plus `guard_repo.py` in CI. The sealed test commands are Dhruv's to run.
 
+## 2026-11-01
+- **Accept the served artifact `ens2-siglip2-dinov2-s13` (float32 on MPS) as reproducing training, with a documented deviation.**
+  - The parity check (`eval/parity.py`, tolerances fixed before the first run, unchanged) fails 1 of 4 checks: the max ensemble probability difference is 0.02003 against 0.02 (`reports/parity_ens2-siglip2-dinov2-s13.json`). That report stays a FAIL.
+  - Every top-1 and abstain decision on the 340 val images matches.
+  - Ruled out: MPS, which agrees with CPU float32 to 1e-5 (`reports/parity_ens2-siglip2-dinov2-s13_vs-cpu-fp32.json`); Pillow and decoding, which give identical pixels from 9.3 to 13.0 (`reports/pixel_probe.json`); ensemble combination; checkpoint mismatch.
+  - Part of the gap is training's bf16 (`reports/parity_ens2-siglip2-dinov2-s13_cpu_bf16.json`). The rest is training hardware that was never recorded.
+  - Rerun `eval/parity.py` if the artifact, `ml/infer.py` or the serving device changes.
+
 ## Open (decide on val, before any test run)
-- Parity of the served artifact (`reports/parity_ens2-siglip2-dinov2-s13.json`): it failed the pre-set 0.02 ensemble-probability tolerance by 0.00003, while every top-1 and abstain decision on the 340 val images matched. Investigated: not MPS, not Pillow or decoding, not ensemble combination, not a checkpoint mismatch. Part of the gap is training's bf16; the rest is unrecorded training hardware (`docs/STATUS.md`). Accept, or not; the tolerance stays as set.
 - Final model: `ens2-siglip2-dinov2-s13` (served, macro-F1 0.7853 in `reports/val_metrics.json`) or the greedy 3-member ensemble (0.7876, `reports/val_greedy-dinov2-square-lpft-default-s13+siglip2-square-lpft-default-s13+probe-siglip2-portrait34.json`). The gap is inside the CI.
 - Geo-prior beta: untuned (`reports/val_metrics.json` has beta 0 and an empty sweep).
 - Test-time flip augmentation: never tried on val.
