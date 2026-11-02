@@ -331,7 +331,12 @@ export default function ResultScreen() {
       .then((result) => {
         if (!cancelled) {
           setContext(result);
-          setContextState('ready');
+          if (result.nearby_checked === false) {
+            setContextError("the city's open-reports data didn't answer");
+            setContextState('error');
+          } else {
+            setContextState('ready');
+          }
         }
       })
       .catch((e) => {
@@ -665,16 +670,18 @@ export default function ResultScreen() {
 
       {location && context ? (
         <View>
-          <DuplicateRow
-            count={nearby.length}
-            radius={NEARBY_RADIUS_M}
-            detail={
-              nearest
-                ? `Nearest ${Math.round(nearest.distance_m)} m · filed ${days(nearest.days_open)} ago · ${nearest.status.toLowerCase()}`
-                : 'None open of this kind'
-            }
-          />
-          {hasDuplicate ? (
+          {contextState === 'ready' ? (
+            <DuplicateRow
+              count={nearby.length}
+              radius={NEARBY_RADIUS_M}
+              detail={
+                nearest
+                  ? `Nearest ${Math.round(nearest.distance_m)} m · filed ${days(nearest.days_open)} ago · ${nearest.status.toLowerCase()}`
+                  : 'None open of this kind'
+              }
+            />
+          ) : null}
+          {contextState === 'ready' && hasDuplicate ? (
             <View style={styles.dupChoice}>
               <SecondaryButton
                 label="Same issue · add mine"
