@@ -159,7 +159,7 @@ Considered and rejected:
 - **Feature:** the **lift** L(c|cell) = p(c|cell) / p(c), meaning "how much more common this class is *here* than citywide". Using the lift instead of raw frequency stops the prior pushing everything toward garbage, the most common class citywide.
 - **Fusion at inference:** log p(c|img, loc) ∝ log p(c|img) + β · log L(c|cell). **β is tuned on val by B**, and β = 0 means off. Temperature and the abstain threshold are fitted after fusion.
 - The network still sees **pixels only**. Location could enter only through this transparent, inspectable table, and only when the phone sends `lat`/`lng`. It gave no measurable gain on val, so β = 0 and it is off (`docs/DECISIONS.md`, 2026-11-01).
-- **Reported on test both with and without the prior,** so the image model's own accuracy is never hidden.
+- **On test:** the plan was to report with and without the prior, so the image model's own accuracy is never hidden. With β = 0, test reports the image model only (`eval/final_eval.py` writes `without_geo_prior`).
 
 ---
 
@@ -189,7 +189,7 @@ Precedent for why this matters: random hold-outs on spatially autocorrelated ima
  Mobile app (mobile/, Expo React Native, iOS + Android)       Convex (convex/)
    │ photo → JPEG ≤1280px, GPS, language                      ▲ reports table (no photos)
    ▼                                                           │ live subscription → react-native-maps pins
- Inference API (serve/, FastAPI on the GPU box, HTTPS via cloudflared)
+ Inference API (serve/, FastAPI on the Mac, tunnel for a phone)
    ├── POST /classify ── ml/infer.py Predictor (A) + geo-prior (off, β = 0) + calibration (B) → top-3, abstain
    ├── GET  /context ─── serve/citydata.py (B) → live DataSF: open same-type reports ≤75 m, typical fix time
    ├── POST /report ──── serve/claude_report.py (B) → claude-opus-5-5 vision + structured output

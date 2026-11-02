@@ -1,6 +1,6 @@
 # Model card: Snap311 street-problem classifier
 
-*Every number below is copied from a committed file (`reports/*.json`, `data/SPLIT_MANIFEST.json`, `docs/evidence/*.json`) or from code, and cites its path. Fields marked `TBD` are filled from the named file after the one test run; nothing is typed from memory.*
+*Every number below is copied from a committed file (`reports/*.json`, `data/SPLIT_MANIFEST.json`, `docs/evidence/*.json`, `contracts/categories.json`) or from code, and cites its path. Fields marked `TBD` are filled from the named file after the one test run; nothing is typed from memory.*
 
 ## 1. What it is
 A 17-way image classifier that maps a resident's photo of a street problem to the SF 311 category (and so the agency) it is usually filed under, with a calibrated probability and an explicit **abstain** decision. Location does not enter the prediction: the network sees pixels only, and the geo-prior (PLAN §3.7) was tested on val and left off (β = 0). Claude writes the report text and gives a second opinion when the model abstains.
@@ -18,7 +18,7 @@ A 17-way image classifier that maps a resident's photo of a street problem to th
 - **Class balance:** balanced by construction; real volume is heavily skewed (garbage 52.5%: `contracts/categories.json: real_prior`). We therefore also report **prior-weighted top-1**.
 
 ## 3. Training recipe (from A)
-LP-FT as coded in `ml/train.py`: the head is initialised from the frozen linear probe, then all layers are unfrozen. Both members use the `default` recipe (`RECIPES`: top LR 5e-5, head LR 1e-3, layer decay 0.75, label smoothing 0.1), with AdamW weight decay 0.05, gradient clip 1.0 and bf16 on CUDA. The `ml/train.py` defaults are 10 epochs and batch 64, but the pod launcher reads both from the environment and retries at batch 32 with 2-step accumulation on out-of-memory (`ml/pod/run_parallel.sh`), so the epochs and batch each member actually used were not recorded. The `alt` recipe scored lower on val (`reports/val_*alt-s7.json`).
+LP-FT as coded in `ml/train.py`: the head is initialised from the frozen linear probe, then all layers are unfrozen. Both members use the `default` recipe (`RECIPES`: top LR 5e-5, head LR 1e-3, layer decay 0.75, label smoothing 0.1), with AdamW weight decay 0.05, gradient clip 1.0 and bf16 on CUDA. The `ml/train.py` defaults are 10 epochs and batch 64, but the pod launcher reads both from the environment and retries at batch 32 with 2-step accumulation after any failure, which it labels "likely OOM" (`ml/pod/run_parallel.sh`), so the epochs and batch each member actually used were not recorded. The `alt` recipe scored lower on val (`reports/val_*alt-s7.json`).
 
 Per-run configs, GPU and wall-clock were not committed, and the machine they were trained on is gone, so they are not recorded here. Training now writes library versions into each run's `config.json`.
 
