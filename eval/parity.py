@@ -66,8 +66,11 @@ def compare(ours: dict[str, np.ndarray], released: dict[str, np.ndarray], labels
     abstain_a, abstain_b = pa.max(1) < threshold, pb.max(1) < threshold
     dp = np.abs(pa - pb)
     row, cls = np.unravel_index(dp.argmax(), dp.shape)
+    per_image = [np.abs(np.asarray(ours[r], np.float64) - np.asarray(released[r], np.float64)).mean(1)
+                 for r in released]
     ensemble = {
         "max_abs_prob_diff": float(dp.max()),
+        "member_diff_correlation": correlation(per_image[0], per_image[1]) if len(per_image) > 1 else None,
         "n_images_prob_diff_over_0.01": int((dp.max(1) > 0.01).sum()),
         "worst": {
             "service_request_id": ids[row] if ids else None,
@@ -93,6 +96,13 @@ def compare(ours: dict[str, np.ndarray], released: dict[str, np.ndarray], labels
     }
     return {"members": members, "ensemble": ensemble, "tolerance": TOLERANCE, "checks": checks,
             "pass": all(checks.values())}
+
+
+def correlation(a: np.ndarray, b: np.ndarray) -> float | None:
+    """Pearson r of two per-image difference vectors; None when either is constant."""
+    if np.std(a) == 0 or np.std(b) == 0:
+        return None
+    return float(np.corrcoef(a, b)[0, 1])
 
 
 def load_subset() -> pd.DataFrame:
@@ -141,6 +151,11 @@ def main() -> int:
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--autocast-bf16", action="store_true",
                     help="diagnostic: run the members under bf16 autocast, as training did on CUDA")
+    ap.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="auto",
+                    help="auto is what Predictor (and the API) picks")
+    ap.add_argument("--save-logits-dir", type=Path,
+                    help="also write this run's member logits as <run>.val_logits.npz, usable as --released")
+    ap.add_argument("--tag", help="suffix for the report name, for example vs-cpu")
     ap.add_argument("--out", type=Path, default=ROOT / "reports")
     args = ap.parse_args()
 
@@ -151,7 +166,7 @@ def main() -> int:
     sub = load_subset()
     ids, paths = sub.index.tolist(), [str(DATA / p) for p in sub["path"]]
     t0 = time.perf_counter()
-    predictor = Predictor.from_artifact(args.artifact)
+    predictor = Predictor.from_artifact(args.artifact, device=None if args.device == "auto" else args.device)
     load_s = time.perf_counter() - t0
     meta = predictor.meta
     runs = [m["run"] for m in meta["members"]]
@@ -171,6 +186,13 @@ def main() -> int:
         else:
             ours[run] = predictor._member_logits(model, transform, paths, args.batch).numpy()
         member_s += time.perf_counter() - t0
+
+    if args.save_logits_dir:
+        args.save_logits_dir.mkdir(parents=True, exist_ok=True)
+        for run, m in zip(runs, meta["members"]):
+            np.savez(args.save_logits_dir / f"{run}.val_logits.npz", ids=np.array(ids),
+                     logits=ours[run].astype(np.float32), labels=labels, run=np.array(run),
+                     timm_name=np.array(m["timm_name"]))
 
     api_path_diff = None
     if not args.autocast_bf16:
@@ -214,8 +236,14 @@ def main() -> int:
         },
     })
     args.out.mkdir(parents=True, exist_ok=True)
-    suffix = "_bf16" if args.autocast_bf16 else ""
-    out = args.out / f"parity_{meta['model_version']}{suffix}.json"
+    parts = [f"parity_{meta['model_version']}"]
+    if args.device != "auto":
+        parts.append(args.device)
+    if args.autocast_bf16:
+        parts.append("bf16")
+    if args.tag:
+        parts.append(args.tag)
+    out = args.out / ("_".join(parts) + ".json")
     out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
     for m in result["members"]:

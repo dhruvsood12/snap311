@@ -59,6 +59,18 @@ def test_flips_report_the_released_margin_and_worst_case_names_the_image():
     assert result["ensemble"]["worst"]["service_request_id"] == "id7"
 
 
+def test_member_diff_correlation_is_none_when_identical_and_high_for_shared_perturbation():
+    released, labels = runs()
+    assert P.compare(released, released, labels, 0.87, 0.78)["ensemble"]["member_diff_correlation"] is None
+    rng = np.random.default_rng(2)
+    scale = rng.random(len(labels))[:, None] * 0.05
+    shared = {r: z + scale * rng.normal(0, 1, size=z.shape) for r, z in released.items()}
+    own = {r: z + rng.random(len(labels))[:, None] * 0.05 * rng.normal(0, 1, size=z.shape)
+           for r, z in released.items()}
+    assert P.compare(shared, released, labels, 0.87, 0.78)["ensemble"]["member_diff_correlation"] > 0.7
+    assert abs(P.compare(own, released, labels, 0.87, 0.78)["ensemble"]["member_diff_correlation"]) < 0.3
+
+
 def test_shuffled_rows_fail_agreement():
     released, labels = runs()
     ours = {r: z[::-1].copy() for r, z in released.items()}
