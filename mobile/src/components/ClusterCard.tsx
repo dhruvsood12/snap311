@@ -4,7 +4,7 @@ import { ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
 import { languageName } from '../languages';
-import { ReportCluster, confirmReport } from '../live';
+import { MAP_BUSY, ReportCluster, confirmReport, isRateLimited } from '../live';
 import { colors, fonts, type } from '../theme';
 import { Dot, Label, SecondaryButton } from './ui';
 
@@ -40,23 +40,25 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function PlusOne({ cluster }: { cluster: ReportCluster }) {
   const confirm = useMutation(confirmReport);
-  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
+  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy'>('idle');
 
   async function add() {
     setState('saving');
     try {
       await confirm({ id: cluster.latest._id });
       setState('done');
-    } catch {
-      setState('error');
+    } catch (error) {
+      setState(isRateLimited(error) ? 'busy' : 'error');
     }
   }
 
   const label =
     state === 'done'
       ? '+1 added'
-      : state === 'error'
-        ? 'Retry +1'
+      : state === 'busy'
+        ? 'Map busy · retry'
+        : state === 'error'
+          ? 'Retry +1'
         : cluster.count > 1
           ? '+1 this report'
           : 'Same issue? +1';
@@ -67,7 +69,9 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
       loading={state === 'saving'}
       disabled={state === 'done'}
       selected={state === 'done'}
-      accessibilityLabel={state === 'done' ? 'Plus one added' : 'Plus one: I see the same issue here'}
+      accessibilityLabel={
+        state === 'done' ? 'Plus one added' : state === 'busy' ? `${MAP_BUSY} Retry plus one` : 'Plus one: I see the same issue here'
+      }
       style={styles.action}
     />
   );
