@@ -178,7 +178,7 @@ function mapDraft(
     chosen_by: !classification.abstain && selected === top.label ? 'model' : 'resident',
     agrees_with_classifier: report.category === selected,
     model_version: usingMock ? 'mock' : classification.model_version,
-    city_open_nearby: context?.nearby_open.length ?? 0,
+    ...(context?.nearby_checked ? { city_open_nearby: context.nearby_open.length } : {}),
   };
 }
 
