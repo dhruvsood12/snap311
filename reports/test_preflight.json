@@ -1,0 +1,36 @@
+{
+  "model_version": "ens2-siglip2-dinov2-s13",
+  "model_meta_sha256_16": "18cb883ee8b4aac8",
+  "temperature": 0.865682,
+  "abstain_threshold": 0.776587,
+  "geo_prior_beta": 0.0,
+  "final_eval_parity_check": {
+    "n_val_images": 64,
+    "max_abs_diff": 2.0386594057342222e-07,
+    "limit": 0.0001
+  },
+  "probe": {
+    "dir": "runs/probes/siglip2-square",
+    "head_sha256_16": "08ba2b09a2187336",
+    "name": "probe-siglip2-square",
+    "device": "mps",
+    "n_val": 340,
+    "vs_released_val_logits": {
+      "max_abs_logit_diff": 0.29687513638188534,
+      "mean_abs_logit_diff": 0.022320841151692132,
+      "top1_agreement": 0.9941176470588236
+    }
+  },
+  "ledger_has_final_eval_row": false,
+  "ledger_rows": 0,
+  "final_eval_json_exists": false,
+  "environment": {
+    "python": "3.12.13",
+    "torch": "2.15.0",
+    "timm": "1.0.30",
+    "device": "mps"
+  },
+  "git_sha": "abc0ad8",
+  "seconds": 82.8,
+  "source": "val only (data/val.csv, reports/claude_prompt_dev_ids.csv); reads no test data"
+}
