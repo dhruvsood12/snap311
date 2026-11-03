@@ -21,5 +21,5 @@ export const reportFields = {
 };
 
 export default defineSchema({
-  reports: defineTable(reportFields),
+  reports: defineTable({ ...reportFields, confirmations: v.optional(v.number()) }),
 });
