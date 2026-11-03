@@ -90,12 +90,29 @@ export async function photoLocation(exif: Record<string, unknown> | null | undef
   return { ...coordinates, address: await addressAt(coordinates.lat, coordinates.lng), source: 'photo' };
 }
 
+const LAST_FIX_MAX_AGE_MS = 120_000;
+
+async function currentPosition() {
+  try {
+    return await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  } catch {
+    const fromGps = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.High,
+      mayShowUserSettingsDialog: false,
+    }).catch(() => null);
+    return fromGps ?? (await Location.getLastKnownPositionAsync({ maxAge: LAST_FIX_MAX_AGE_MS }));
+  }
+}
+
 export async function locateHere(): Promise<GeoFix | 'denied'> {
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== 'granted') {
     return 'denied';
   }
-  const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  const position = await currentPosition();
+  if (!position) {
+    throw new Error("Couldn't get the phone's location.");
+  }
   const { latitude, longitude, accuracy } = position.coords;
   return {
     lat: latitude,
