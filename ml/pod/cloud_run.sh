@@ -13,12 +13,6 @@ CPUS=$(nproc)
 WORKERS=$(( CPUS > 11 ? 10 : CPUS - 1 ))
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-8} MKL_NUM_THREADS=${MKL_NUM_THREADS:-8}
 GATE_MARGIN=0.02
-[ -r /etc/rp_environment ] && . /etc/rp_environment
-if [ -z "${RUNPOD_POD_ID:-}" ] && [ -r /proc/1/environ ]; then
-  while IFS= read -r -d '' kv; do
-    case "$kv" in RUNPOD_POD_ID=*|RUNPOD_API_KEY=*) export "$kv" ;; esac
-  done < /proc/1/environ
-fi
 declare -A VIT_B_PROBE=([siglip2_l]=0.71566 [dinov2_l]=0.69503)
 
 finish() {
@@ -41,6 +35,16 @@ finish() {
 }
 trap finish EXIT
 trap 'exit 143' TERM INT
+if [ -r /etc/rp_environment ]; then
+  set +u
+  . /etc/rp_environment
+  set -u
+fi
+if { [ -z "${RUNPOD_POD_ID:-}" ] || [ -z "${RUNPOD_API_KEY:-}" ]; } && [ -r /proc/1/environ ]; then
+  while IFS= read -r -d '' kv; do
+    case "$kv" in RUNPOD_POD_ID=*|RUNPOD_API_KEY=*) export "$kv" ;; esac
+  done < /proc/1/environ
+fi
 
 echo "RUN_START $(date -u +%FT%TZ) commit $(cat POD_COMMIT 2>/dev/null) cpus $CPUS workers $WORKERS"
 [ -x /root/venv/bin/python ] || python -m venv --system-site-packages /root/venv
