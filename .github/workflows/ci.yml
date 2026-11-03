@@ -18,7 +18,7 @@ jobs:
           python-version: "3.12"
       - name: Install guard dependencies
         run: |
-          pip install uv
+          pip install uv==0.13.7
           uv pip install --system -r scripts/requirements.txt
       - name: Data integrity and leakage audit
         run: python scripts/verify_data.py
