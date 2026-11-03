@@ -23,6 +23,8 @@ CLASS_INDEX = {c: i for i, c in enumerate(CLASSES)}
 BACKBONES = {
     "siglip2": {"timm_name": "vit_base_patch16_siglip_384.v2_webli", "kwargs": {}, "size": 384, "stride": 16},
     "dinov2": {"timm_name": "vit_base_patch14_dinov2.lvd142m", "kwargs": {"img_size": 378}, "size": 378, "stride": 14},
+    "siglip2_l": {"timm_name": "vit_large_patch16_siglip_384.v2_webli", "kwargs": {}, "size": 384, "stride": 16},
+    "dinov2_l": {"timm_name": "vit_large_patch14_dinov2.lvd142m", "kwargs": {"img_size": 378}, "size": 378, "stride": 14},
     "convnext": {"timm_name": "convnext_base.fb_in22k_ft_in1k_384", "kwargs": {}, "size": 384, "stride": 32},
 }
 CROP_MODES = ("square", "portrait34")
