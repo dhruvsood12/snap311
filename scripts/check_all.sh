@@ -29,6 +29,7 @@ BASE="${CHECK_BASE:-origin/main}"
 ALL=0
 [ "$1" = "--all" ] && ALL=1
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] && ALL=1
+[ "$(git rev-parse HEAD)" = "$(git rev-parse "$BASE" 2>/dev/null)" ] && ALL=1
 OUT="$(mktemp -d)"
 ART=ens2-siglip2-dinov2-s13
 if [ -z "$MODEL_ARTIFACT_DIR" ] && [ ! -d "artifacts/$ART" ] && [ -d "$MAIN/artifacts/$ART" ]; then
@@ -81,7 +82,9 @@ skip() {
 
 tsc_in() {
   cd "$ROOT/$1" || return 1
-  [ -d node_modules ] || npm ci --no-audit --no-fund || return 1
+  if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+    npm ci --no-audit --no-fund || return 1
+  fi
   npx tsc --noEmit && echo "tsc --noEmit: exit 0"
 }
 
