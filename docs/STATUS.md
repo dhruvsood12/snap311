@@ -1,6 +1,6 @@
 # Snap311 status
 
-Milestone: M4 Test run (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). Every model choice is fixed on val. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`, `docs/DECISIONS.md`).
+Milestone: M4 Test run, on hold (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ens2 freeze is suspended while one pre-registered ViT-L experiment runs on val (`docs/DECISIONS.md`, 2026-11-03); nothing touches test until the final model is recorded. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.
@@ -52,21 +52,29 @@ Milestone: M4 Test run (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 o
   - #17 the Fixline design reskin (`2137e75`), including the app's wording for an unchecked open-reports lookup.
   - #19 `city_open_nearby` left out when the lookup was unchecked (`6aeeb04`). The Convex schema and functions are deployed to the dev deployment, and the live `clusters` query returns 5 places and 7 reports.
   - #21 the app is named Fixline in user-facing copy (`660d747`). The repo, project and API stay Snap311 (CLAUDE.md).
+  - #22 `check_all.sh` runs on a detached `main` and reruns `npm ci` on a stale install (`ea5ac64`).
+  - #24 the `/context` timeout test no longer depends on wall-clock time (`500353f`).
+  - #23 area clusters on the map (`86f58a0`) and #26 "+1 this report" (`3a7a785`). The +1 was deployed to Convex and checked once in the simulator.
+  - #25 faster CI (`5ee62fb`).
+  - #27 a write limit for the whole deployment: 20 `reports:save` and 60 `reports:confirm` per minute (`2ba168e`). Tested with `convex-test` in CI and `check_all.sh`, and deployed. #28 is the app's wording when it hits (`6cd0cf2`).
+  - #29 the pre-registered ViT-L experiment and its cost-capped RunPod runner (`0b3858d`).
 - On `main` (`df5e934`), locally: `verify_data.py` 0 failures; `guard_repo.py` 234 tracked files, 0 failures; guard self-test 149 passed; `.venv` `pytest eval/tests serve/tests` 67 passed with the real-model tests; mobile `tsc` exit 0. The API on 127.0.0.1:8000 serves `df5e934`.
 - M4 prep: `docs/TEST_RUN.md` has the exact commands for both paths. `.venv` (Python 3.12, torch 2.15.0, timm 1.0.30) is built in the main checkout. The val-only pre-flight passes (`reports/test_preflight.json`): `final_eval.py`'s parity check gives a max of 2.0e-7 against a limit of 1e-4, and the frozen probe agrees with its released val logits on top-1 for 99.4%.
 
 ## Next
-Every model choice is now fixed on val (`docs/DECISIONS.md`, 2026-11-02).
-1. Path B val steps (Claude): the 20-image cost check, then the 340-image dev run (`docs/TEST_RUN.md` §3).
-2. The three ledger rows in one PR, then Dhruv's three test commands (`docs/TEST_RUN.md` §3.4 and §4).
-3. Commit the outputs (`docs/TEST_RUN.md` §5), then fill the model card `TBD`s from `reports/final_eval.json`.
+1. The ViT-L experiment on one RunPod GPU (`ml/pod/`, #29): stage 1 probe gate, then fine-tune only if a backbone passes, then the val-only adoption check against ens2 (`docs/DECISIONS.md`, 2026-11-03).
+2. Path B val steps (Claude), which don't depend on the model: the 20-image cost check, then the 340-image dev run (`docs/TEST_RUN.md` §3).
+3. Once the final model is recorded: the three ledger rows in one PR, then Dhruv's three test commands (`docs/TEST_RUN.md` §3.4 and §4).
+4. Commit the outputs (`docs/TEST_RUN.md` §5), then fill the model card `TBD`s from `reports/final_eval.json`.
 
 ## Blocked
 - `/report` end to end: needs the Anthropic key in the repo-root `.env`.
-- Path B's paid steps: need the Anthropic key in the repo-root `.env`, which does not exist yet. The val cost check stopped before any API call, and nothing was spent.
+- Path B's paid steps: need a valid Anthropic key in the repo-root `.env`. Every val cost-check attempt so far stopped before any API call, and nothing was spent.
+- The test run: on the ViT-L experiment's outcome.
 
 ## Waiting on Dhruv
 - Put the Anthropic key in the repo-root `.env` (capped, non-default Console workspace), for path B and `/report`.
-- Run the three test commands in `docs/TEST_RUN.md` §4, once the ledger rows are merged.
+- Create the RunPod account and pod for the ViT-L experiment.
+- Run the three test commands in `docs/TEST_RUN.md` §4, once the final model is recorded and the ledger rows are merged.
 - `claude update` (the CLI on PATH is 2.1.183), then the user settings from the setup guide (B1).
 - Physical iPhone run, when M3 is ready.
