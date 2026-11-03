@@ -1,5 +1,6 @@
 import { ConvexReactClient } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
+import { ConvexError } from 'convex/values';
 import { LocationSource } from './location';
 
 export type NewReport = {
@@ -34,6 +35,12 @@ export type ReportCluster = {
   confirmations?: number;
   latest: SavedReport;
 };
+
+export const MAP_BUSY = 'The map is busy. Try again in a minute.';
+
+export function isRateLimited(error: unknown) {
+  return error instanceof ConvexError && error.data === 'rate_limited';
+}
 
 const url = process.env.EXPO_PUBLIC_CONVEX_URL?.trim();
 
