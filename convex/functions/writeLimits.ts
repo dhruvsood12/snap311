@@ -11,7 +11,7 @@ export async function takeWrite(ctx: MutationCtx, name: LimitName) {
   const row = await ctx.db
     .query('writeLimits')
     .withIndex('by_name', (q) => q.eq('name', name))
-    .unique();
+    .first();
   if (!row) {
     await ctx.db.insert('writeLimits', { name, windowStart, count: 1 });
     return;
