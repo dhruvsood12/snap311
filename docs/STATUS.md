@@ -58,7 +58,7 @@ Milestone: M4 Test run, on hold (M1 Stabilize: #1 to #3 on Oct 29, the self-test
   - #25 faster CI (`5ee62fb`).
   - #27 a write limit for the whole deployment: 20 `reports:save` and 60 `reports:confirm` per minute (`2ba168e`). Tested with `convex-test` in CI and `check_all.sh`, and deployed. #28 is the app's wording when it hits (`6cd0cf2`).
   - #29 the pre-registered ViT-L experiment and its cost-capped RunPod runner (`0b3858d`).
-- On `main` (`df5e934`), locally: `verify_data.py` 0 failures; `guard_repo.py` 234 tracked files, 0 failures; guard self-test 149 passed; `.venv` `pytest eval/tests serve/tests` 67 passed with the real-model tests; mobile `tsc` exit 0. The API on 127.0.0.1:8000 serves `df5e934`.
+- On `main` (`0b3858d`), locally, with `scripts/check_all.sh`: verify_data 0 failures, guard 0 failures, self-test 149 passed, `.venv` pytest 68 passed with the real-model tests. The API on 127.0.0.1:8000 still runs `df5e934`'s serve code; since then only `serve/tests` and two new backbone entries in `ml/data.py` changed, neither of which affects the served model.
 - M4 prep: `docs/TEST_RUN.md` has the exact commands for both paths. `.venv` (Python 3.12, torch 2.15.0, timm 1.0.30) is built in the main checkout. The val-only pre-flight passes (`reports/test_preflight.json`): `final_eval.py`'s parity check gives a max of 2.0e-7 against a limit of 1e-4, and the frozen probe agrees with its released val logits on top-1 for 99.4%.
 
 ## Next
