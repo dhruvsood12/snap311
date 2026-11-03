@@ -47,6 +47,7 @@ def main() -> int:
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--out", type=Path, default=ROOT / "reports" / "test_preflight.json")
     args = ap.parse_args()
+    args.artifact, args.probe, args.released = args.artifact.resolve(), args.probe.resolve(), args.released.resolve()
 
     import timm
     import torch

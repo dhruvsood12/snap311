@@ -44,5 +44,11 @@
   - No one else is waited on. Training records that existed only on the hackathon GPU pod are unavailable, and the model card will say they were not recorded.
 - With beta 0 (2026-11-01), every model choice is now fixed on val: ens2, float32, T 0.865682, tau 0.776587, no geo-prior, no flip. This is what the one sealed test run evaluates.
 
+## 2026-11-03
+- **The one test run includes the Claude zero-shot baseline (path B in `docs/TEST_RUN.md`).** Dhruv's choice ("Yes, path B").
+  - It adds Claude zero-shot and the cascade on the pre-registered 1,020-image subset, so the "beats Claude" comparison is not post-hoc.
+  - It spends Anthropic credit in four runs: a 20-image val cost check, the 340-image val dev run, a 20-image test cost check, and the 1,020-image test batch. Each run reports its own cost.
+  - The model's own numbers are the same with or without it.
+
 ## Open (decide on val, before any test run)
 - Claude zero-shot prompt: no dev run committed.

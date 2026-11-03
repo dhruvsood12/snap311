@@ -1,6 +1,6 @@
 # Snap311 status
 
-Milestone: M4 Test run prepared (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). Every model choice is fixed on val. The one test run waits on Dhruv's choice of path (`docs/TEST_RUN.md` §1).
+Milestone: M4 Test run (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). Every model choice is fixed on val. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`, `docs/DECISIONS.md`).
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.
@@ -46,22 +46,27 @@ Milestone: M4 Test run prepared (M1 Stabilize: #1 to #3 on Oct 29, the self-test
   - #13 STATUS and the sealed-row record (`abc0ad8`).
   - #12 app end to end (`82145a4`, the app session's): the app runs in the iOS Simulator against the real model, live DataSF context and the Convex map. It fixes two result-screen dead ends: when the report writer is down, it offers copy-details and the sf311.org link, and when none of the top 3 fits, it lists all 17 categories. Evidence is in the PR. Not tested: a physical phone, Android, the camera, and a real Claude report (no key).
   - #14 `nearby_checked` on `/context` (`df5e934`): an unchecked open-reports lookup (failure, timeout or a DataSF error object) is no longer an empty "none nearby". The app's wording for it ships with the design PR.
+- Merged on Nov 2 and 3 2026, through the same checklist:
+  - #15 `scripts/check_all.sh` (`4c468ed`) runs the local suite in parallel and is now step 1 of the merge checklist. #20 (`9859a69`) allows it without a prompt.
+  - #16 a 15 s timeout on photo preparation (`5478816`).
+  - #17 the Fixline design reskin (`2137e75`), including the app's wording for an unchecked open-reports lookup.
+  - #19 `city_open_nearby` left out when the lookup was unchecked (`6aeeb04`). The Convex schema and functions are deployed to the dev deployment, and the live `clusters` query returns 5 places and 7 reports.
+  - #21 the app is named Fixline in user-facing copy (`660d747`). The repo, project and API stay Snap311 (CLAUDE.md).
 - On `main` (`df5e934`), locally: `verify_data.py` 0 failures; `guard_repo.py` 234 tracked files, 0 failures; guard self-test 149 passed; `.venv` `pytest eval/tests serve/tests` 67 passed with the real-model tests; mobile `tsc` exit 0. The API on 127.0.0.1:8000 serves `df5e934`.
 - M4 prep: `docs/TEST_RUN.md` has the exact commands for both paths. `.venv` (Python 3.12, torch 2.15.0, timm 1.0.30) is built in the main checkout. The val-only pre-flight passes (`reports/test_preflight.json`): `final_eval.py`'s parity check gives a max of 2.0e-7 against a limit of 1e-4, and the frozen probe agrees with its released val logits on top-1 for 99.4%.
 
 ## Next
 Every model choice is now fixed on val (`docs/DECISIONS.md`, 2026-11-02).
-1. Dhruv chooses path A (no Claude baseline, no spend) or B (the Claude baseline; spends credit) in `docs/TEST_RUN.md` §1.
-2. Path B only: the Claude zero-shot dev run on val, then the test baseline (`docs/TEST_RUN.md` §3).
-3. The one test run (`docs/TEST_RUN.md` §4 and §5), then the model card `TBD`s from `reports/final_eval.json`.
-4. M3 app: the Fixline design PR (with the unchecked-lookup wording), and the Convex `city_open_nearby` follow-up, which Claude deploys after merge.
+1. Path B val steps (Claude): the 20-image cost check, then the 340-image dev run (`docs/TEST_RUN.md` §3).
+2. The three ledger rows in one PR, then Dhruv's three test commands (`docs/TEST_RUN.md` §3.3 and §4).
+3. Commit the outputs (`docs/TEST_RUN.md` §5), then fill the model card `TBD`s from `reports/final_eval.json`.
 
 ## Blocked
 - `/report` end to end: needs the Anthropic key in the repo-root `.env`.
 - The sealed test run: on Dhruv's choice of path A or B.
 
 ## Waiting on Dhruv
-- Choose test path A or B (`docs/TEST_RUN.md` §1), then run its commands.
-- Put the Anthropic key in the repo-root `.env` (capped, non-default Console workspace), for `/report` and path B.
+- Put the Anthropic key in the repo-root `.env` (capped, non-default Console workspace), for path B and `/report`.
+- Run the three test commands in `docs/TEST_RUN.md` §4, once the ledger rows are merged.
 - `claude update` (the CLI on PATH is 2.1.183), then the user settings from the setup guide (B1).
 - Physical iPhone run, when M3 is ready.
