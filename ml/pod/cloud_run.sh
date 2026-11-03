@@ -6,13 +6,19 @@
 set -uo pipefail
 WORK=${WORK:-/workspace/snap311}
 cd "$WORK"
-mkdir -p runs/logs
+mkdir -p runs/logs reports
 exec > >(tee -a runs/logs/cloud_run.log) 2>&1
 
 CPUS=$(nproc)
 WORKERS=$(( CPUS > 11 ? 10 : CPUS - 1 ))
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-8} MKL_NUM_THREADS=${MKL_NUM_THREADS:-8}
 GATE_MARGIN=0.02
+[ -r /etc/rp_environment ] && . /etc/rp_environment
+if [ -z "${RUNPOD_POD_ID:-}" ] && [ -r /proc/1/environ ]; then
+  while IFS= read -r -d '' kv; do
+    case "$kv" in RUNPOD_POD_ID=*|RUNPOD_API_KEY=*) export "$kv" ;; esac
+  done < /proc/1/environ
+fi
 declare -A VIT_B_PROBE=([siglip2_l]=0.71566 [dinov2_l]=0.69503)
 
 finish() {
@@ -39,16 +45,17 @@ trap 'exit 143' TERM INT
 echo "RUN_START $(date -u +%FT%TZ) commit $(cat POD_COMMIT 2>/dev/null) cpus $CPUS workers $WORKERS"
 [ -x /root/venv/bin/python ] || python -m venv --system-site-packages /root/venv
 export PATH=/root/venv/bin:$PATH
-python -m pip install -q "timm>=1.0.15" "scikit-learn>=1.4" "pandas>=2.0" "tqdm>=4.66" || exit 1
+timeout -k 1m 10m python -m pip install -q "timm>=1.0.15" "scikit-learn>=1.4" "pandas>=2.0" "tqdm>=4.66" || exit 1
 python -c "import torch, timm; assert torch.cuda.is_available(), 'no CUDA GPU'; print('torch', torch.__version__, torch.cuda.get_device_name(), 'timm', timm.__version__)" || exit 1
 
-timeout "${FETCH_CAP:-30m}" python scripts/fetch_images.py --split train --workers 48 || exit 1
-timeout "${FETCH_CAP:-30m}" python scripts/fetch_images.py --split val --workers 48 || exit 1
+fetch() { timeout -k 1m "${FETCH_CAP:-20m}" python scripts/fetch_images.py --split "$1" --workers 48; }
+fetch train || fetch train || exit 1
+fetch val || fetch val || exit 1
 
 for bb in siglip2_l dinov2_l; do
   [ -f "runs/probes/$bb-square/metrics.json" ] && continue
-  timeout "${PROBE_CAP:-25m}" python -m ml.extract_features --backbone "$bb" --crop-mode square --batch 64 --workers "$WORKERS" || exit 1
-  timeout 10m python -m ml.probe --only "$bb-square" || exit 1
+  timeout -k 1m "${PROBE_CAP:-25m}" python -m ml.extract_features --backbone "$bb" --crop-mode square --batch 64 --workers "$WORKERS" || exit 1
+  timeout -k 1m 10m python -m ml.probe --only "$bb-square" || exit 1
 done
 
 PASSED=""
@@ -66,7 +73,7 @@ done
 [ -n "$PASSED" ] || { echo "NO_FINETUNE: no ViT-L probe cleared the gate"; exit 0; }
 
 for bb in $PASSED; do
-  timeout "${TRAIN_CAP:-120m}" python -m ml.train --backbone "$bb" --crop-mode square --recipe default --seed 13 \
+  timeout -k 1m "${TRAIN_CAP:-120m}" python -m ml.train --backbone "$bb" --crop-mode square --recipe default --seed 13 \
     --epochs 10 --batch 16 --accum 4 --grad-checkpointing --workers "$WORKERS" || echo "TRAIN_FAILED $bb rc=$?"
 done
 echo "FINETUNE_DONE$PASSED"

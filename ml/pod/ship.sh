@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Package the committed code plus the train and val splits (nothing else from data/) and start
-# ml/pod/cloud_run.sh detached on a RunPod pod. Its per-stage caps bound the run (about 6 h at worst).
+# ml/pod/cloud_run.sh detached on a RunPod pod. Its per-stage caps bound the run: about 7 h at worst,
+# including the 30 min wait for a pull, and much less when the gate stops it after the probes.
 # Usage: bash ml/pod/ship.sh <ssh-host> <ssh-port>   (the pod's "SSH over exposed TCP" address)
 #        DRY_RUN=1 bash ml/pod/ship.sh               (build and list the package only)
 set -euo pipefail

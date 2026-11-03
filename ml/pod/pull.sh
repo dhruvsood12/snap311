@@ -14,9 +14,11 @@ if [ "${3:-}" = --status ]; then
 fi
 DEST=runs/cloud/$HOST-$PORT
 mkdir -p "$DEST"
-"${SSH[@]}" "cd $W && tar -cf - POD_COMMIT runs/logs runs/probes \$(ls -d runs/*-lpft-* 2>/dev/null)" | tar -xf - -C "$DEST"
+ENDED=0
+"${SSH[@]}" "test -f $W/runs/RUN_END" && ENDED=1
+"${SSH[@]}" "cd $W && tar -cf - \$(ls -d POD_COMMIT runs/logs runs/probes runs/*-lpft-* 2>/dev/null)" | tar -xf - -C "$DEST"
 ls -R "$DEST" | head -40
-if "${SSH[@]}" "test -f $W/runs/RUN_END"; then
+if [ "$ENDED" = 1 ]; then
   "${SSH[@]}" "touch $W/runs/PULLED"
   echo "pulled into $DEST; the run has ended, so the pod deletes itself within about 10 s"
 else
