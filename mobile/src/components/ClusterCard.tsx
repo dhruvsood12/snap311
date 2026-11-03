@@ -59,9 +59,9 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
         ? 'Map busy · retry'
         : state === 'error'
           ? 'Retry +1'
-        : cluster.count > 1
-          ? '+1 this report'
-          : 'Same issue? +1';
+          : cluster.count > 1
+            ? '+1 this report'
+            : 'Same issue? +1';
   return (
     <SecondaryButton
       label={label}
