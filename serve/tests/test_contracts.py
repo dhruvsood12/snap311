@@ -105,13 +105,21 @@ def test_report_failure_is_503(client, monkeypatch):
 
 
 def test_context_times_out_to_valid_empty(client, monkeypatch):
-    import time
+    import threading
     import serve.app as appmod
+    release, finished = threading.Event(), threading.Event()
+
+    def stuck(label, lat, lng):
+        release.wait(30)
+        finished.set()
+
     monkeypatch.setattr(appmod, "CONTEXT_TIMEOUT_S", 0.2)
-    monkeypatch.setattr(sys.modules["serve.citydata"], "get_context", lambda label, lat, lng: time.sleep(2))
-    t0 = time.time()
-    r = client.get("/context", params={"label": "graffiti", "lat": 37.8, "lng": -122.4})
-    assert r.status_code == 200 and time.time() - t0 < 1.5
+    monkeypatch.setattr(sys.modules["serve.citydata"], "get_context", stuck)
+    try:
+        r = client.get("/context", params={"label": "graffiti", "lat": 37.8, "lng": -122.4})
+        assert r.status_code == 200 and not finished.is_set()
+    finally:
+        release.set()
     validate(r.json(), "context.response.schema.json")
     assert r.json()["nearby_open"] == [] and r.json()["nearby_checked"] is False
 
