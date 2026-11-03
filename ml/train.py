@@ -184,7 +184,8 @@ def main():
         print(json.dumps(rec), flush=True)
         if m["val_macro_f1"] > best_f1:
             best_f1 = m["val_macro_f1"]
-            torch.save(model.state_dict(), out / "best.pt")
+            torch.save(model.state_dict(), out / "best.pt.tmp")
+            (out / "best.pt.tmp").replace(out / "best.pt")
             np.savez(out / "val_logits.npz", ids=np.array([r["service_request_id"] for r in va_rows]),
                      logits=logits.astype(np.float32), labels=labels, run=run, timm_name=config["timm_name"])
             (out / "best.json").write_text(json.dumps({**rec, "run": run}, indent=2))

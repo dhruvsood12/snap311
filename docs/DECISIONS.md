@@ -49,6 +49,16 @@
   - It adds Claude zero-shot and the cascade on the pre-registered 1,020-image subset, so the "beats Claude" comparison is not post-hoc.
   - It spends Anthropic credit in four runs: a 20-image val cost check, the 340-image val dev run, a 20-image test cost check, and the 1,020-image test batch. Each run reports its own cost.
   - The model's own numbers are the same with or without it.
+- **Pre-registered: one ViT-L experiment on a rented GPU, decided on val only, before the test run.** Dhruv's choice ("Plan a cloud GPU run", "keep as cheap and efficient as possible"). Until its outcome is recorded here, the ens2 freeze above is suspended and nothing touches test.
+  - Why ViT-L: on val, every seed, recipe and ensemble tried scores macro-F1 between 0.751 and 0.788, with ens2 at 0.785 (`reports/val_*-lpft-*.json`, `reports/val_ens-*.json`). Square and 3:4 crops differ by at most 0.004 (`reports/probe_bakeoff.json`). Fine-tuning gave the big step (SigLIP probe 0.716 to 0.760, DINOv2 0.695 to 0.777), so backbone capacity is the lever not yet tried.
+  - Candidates: `siglip2_l` (`vit_large_patch16_siglip_384.v2_webli`) and `dinov2_l` (`vit_large_patch14_dinov2.lvd142m`), square crop, the served members' LP-FT recipe (`default`, seed 13, 10 epochs, effective batch 64 as 16 x 4 accumulation).
+  - Gate, stage 1: a backbone is fine-tuned only if its frozen-feature probe (`ml/probe.py`) reaches val macro-F1 of at least its ViT-B probe + 0.02. The ViT-B probes are SigLIP 0.71566 and DINOv2 0.69503 (`reports/probe_bakeoff.json`). If neither passes, ens2 stays and the run ends after stage 1.
+  - Adoption, stage 2: candidate ensembles from the new and released members are chosen on val as before, then compared to ens2 with the paired cluster bootstrap in `eval/ensemble_delta.py`. ens2 is replaced only if the 95% lower bound of the val macro-F1 difference is above 0.
+  - A replacement also needs T and tau refit on val (`eval/calibrate.py`), `eval/parity.py` on the served artifact, and warm `/classify` on this Mac under 1 s.
+  - Cost caps: one 24 GB GPU (RTX 4090 class) on RunPod community cloud, with a small prepaid balance as the hard ceiling. `ml/pod/cloud_run.sh` caps every stage (dependencies 10 min, image fetch 20 min per split with one retry, probe 35 min and fine-tune 120 min per backbone) and deletes the pod after `ml/pod/pull.sh`.
+  - A fine-tune stopped by its cap counts at the epochs it finished, with its best val checkpoint, and is reported as capped. Raising the cap means a new dated entry here before the rerun.
+  - The pod never receives `data/test.csv` or a test image: `ml/pod/ship.sh` sends only the train and val splits.
 
 ## Open (decide on val, before any test run)
+- Final model: ens2 or a ViT-L ensemble, per the pre-registered 2026-11-03 experiment.
 - Claude zero-shot prompt: no dev run committed.
