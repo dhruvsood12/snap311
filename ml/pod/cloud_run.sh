@@ -28,9 +28,9 @@ finish() {
     return
   fi
   if [ -f runs/PULLED ]; then
-    runpodctl remove pod "$RUNPOD_POD_ID"
+    runpodctl pod delete "$RUNPOD_POD_ID" || runpodctl remove pod "$RUNPOD_POD_ID"
   else
-    runpodctl stop pod "$RUNPOD_POD_ID"
+    runpodctl pod stop "$RUNPOD_POD_ID" || runpodctl stop pod "$RUNPOD_POD_ID"
   fi
 }
 trap finish EXIT
