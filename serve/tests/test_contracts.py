@@ -274,3 +274,39 @@ def test_report_limits_default_low_and_follow_the_environment(client, monkeypatc
     assert appmod._report_limits() == ((5, 600), (30, 3600), (100, 86400))
     monkeypatch.setenv("REPORT_LIMIT_GLOBAL", "7")
     assert appmod._report_limits()[1] == (7, 3600)
+
+
+def test_an_oversized_body_is_refused_before_it_is_parsed(client):
+    r = client.post("/report", content=b"x" * (12 * 1024 * 1024), headers={"content-type": "application/json"})
+    assert r.status_code == 413 and len(r.text) < 1000
+
+
+def test_a_malformed_body_gets_a_short_400_that_does_not_echo_it(client):
+    r = client.post("/report", json=["x" * 100_000])
+    assert r.status_code == 400 and len(r.text) < 1000
+
+
+def test_report_errors_never_echo_upstream_text(client, monkeypatch):
+    def boom(body, context=None):
+        raise ReportError("claude api error 401: invalid x-api-key sk-ant-api03-XXXXXXXX")
+    monkeypatch.setattr(sys.modules["serve.claude_report"], "write_report", boom)
+    r = client.post("/report", json=_report_body(client))
+    assert r.status_code == 503 and r.json()["error"] == "report_unavailable"
+    assert "sk-ant" not in r.text and "x-api-key" not in r.text
+
+
+@pytest.mark.parametrize("loc", [{"lat": 999, "lng": -122.4}, {"lat": 37.8, "lng": float("nan")}], ids=["range", "nan"])
+def test_report_location_must_be_a_real_point(client, monkeypatch, loc):
+    calls = _claude_calls(monkeypatch)
+    r = client.post("/report", content=json.dumps(_report_body(client, location={**loc, "address": None})),
+                    headers={"content-type": "application/json"})
+    assert r.status_code == 400 and calls == []
+
+
+def test_idle_client_counters_are_dropped(client, monkeypatch):
+    import serve.app as appmod
+    _claude_calls(monkeypatch)
+    for i in range(300):
+        appmod._report_hits[f"ip:10.9.{i // 256}.{i % 256}"].append(0.0)
+    assert client.post("/report", json=_report_body(client)).status_code == 200
+    assert not any(k.startswith("ip:10.9.") for k in appmod._report_hits)

@@ -10,6 +10,7 @@ Never files anything to SF 311.
 """
 import json
 import logging
+import math
 import os
 import threading
 import time
@@ -22,6 +23,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -32,8 +34,11 @@ ENV_PATH = Path(os.environ.get("SNAP311_ENV", Path(__file__).resolve().parent.pa
 REPORT_LIMIT_DEFAULTS = (("REPORT_LIMIT_PER_IP", 5, 600), ("REPORT_LIMIT_GLOBAL", 30, 3600), ("REPORT_LIMIT_DAILY", 100, 86400))
 REPORT_IMAGE_B64_MAX = 7_000_000
 REPORT_FIELDS_MAX = 8_000
+MAX_BODY_BYTES = 11 * 1024 * 1024
+IDLE_CLIENTS_SWEEP_AT = 256
 CONTRACTS = Path(__file__).resolve().parent.parent / "contracts"
 _report_hits = defaultdict(deque)
+_report_lock = threading.Lock()
 
 
 def load_env():
@@ -74,14 +79,20 @@ def _rate_limited(request):
     now = time.time()
     ip = _client_ip(request)
     keys = (f"ip:{ip}", "hour", "day")
-    for key, (limit, window) in zip(keys, _report_limits()):
-        hits = _report_hits[key]
-        while hits and now - hits[0] > window:
-            hits.popleft()
-        if len(hits) >= limit:
-            return True
-    for key in keys:
-        _report_hits[key].append(now)
+    limits = _report_limits()
+    with _report_lock:
+        if len(_report_hits) > IDLE_CLIENTS_SWEEP_AT:
+            window = limits[0][1]
+            for key in [k for k, hits in _report_hits.items() if k.startswith("ip:") and (not hits or now - hits[-1] > window)]:
+                del _report_hits[key]
+        for key, (limit, window) in zip(keys, limits):
+            hits = _report_hits[key]
+            while hits and now - hits[0] > window:
+                hits.popleft()
+            if len(hits) >= limit:
+                return True
+        for key in keys:
+            _report_hits[key].append(now)
     return False
 
 
@@ -94,7 +105,11 @@ def _report_request_problem(body):
     image = body.get("image_b64")
     if isinstance(image, str) and len(image) > REPORT_IMAGE_B64_MAX:
         return 413, "image is larger than 5 MB"
-    if len(json.dumps({k: v for k, v in body.items() if k != "image_b64"})) > REPORT_FIELDS_MAX:
+    try:
+        fields = len(json.dumps({k: v for k, v in body.items() if k != "image_b64"}))
+    except (TypeError, ValueError, RecursionError):
+        return 400, "request fields are not plain JSON"
+    if fields > REPORT_FIELDS_MAX:
         return 413, "request fields are too long"
     if _report_validator is None:
         from jsonschema import Draft202012Validator
@@ -109,11 +124,30 @@ def _report_request_problem(body):
         return 400, f"{where} does not match contracts/report.request.schema.json ({error.validator})"
     if body.get("chosen_label") not in (None, *LABELS):
         return 400, "chosen_label is not a category in contracts/categories.json"
+    loc = body.get("location") or {}
+    for name, bound in (("lat", 90), ("lng", 180)):
+        value = loc.get(name)
+        if value is not None and not (math.isfinite(value) and abs(value) <= bound):
+            return 400, f"location.{name} is not a point on the map"
     return None
 
 
 load_env()
 app = FastAPI(title="Snap311 API")
+
+
+@app.middleware("http")
+async def _refuse_oversized_bodies(request: Request, call_next):
+    size = request.headers.get("content-length", "")
+    if request.method == "POST" and size.isdigit() and int(size) > MAX_BODY_BYTES:
+        return JSONResponse(status_code=413, content={"error": "too_large", "detail": "request body is larger than 11 MB"})
+    return await call_next(request)
+
+
+@app.exception_handler(RequestValidationError)
+async def _short_validation_error(request: Request, exc: RequestValidationError):
+    return JSONResponse(status_code=400, content={"error": "bad_request", "detail": "request does not match the API contract"})
+
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 CONTEXT_TIMEOUT_S = 6.0  # /context must never stall the app, whatever the city API does
@@ -211,7 +245,7 @@ def report(body: dict, request: Request):
         return write_report(body, context=ctx)
     except ReportError as e:
         log.warning("report failed: %s", e)
-        return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": str(e)})
+        return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
     except Exception as e:  # e.g. a structured-output validation error: still a clean 503, never a 500
         log.exception("report crashed")
-        return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": type(e).__name__})
+        return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
