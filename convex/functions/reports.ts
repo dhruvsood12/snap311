@@ -2,6 +2,7 @@ import { ConvexError, v } from 'convex/values';
 import { Doc } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import { reportFields } from './schema';
+import { takeWrite } from './writeLimits';
 
 const MAX_LIST = 500;
 const DUPLICATE_RADIUS_M = 75;
@@ -18,6 +19,7 @@ function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: numbe
 export const save = mutation({
   args: reportFields,
   handler: async (ctx, args) => {
+    await takeWrite(ctx, 'save');
     if (Math.abs(args.lat) > 90 || Math.abs(args.lng) > 180) {
       throw new ConvexError('lat/lng out of range');
     }
@@ -37,6 +39,7 @@ export const save = mutation({
 export const confirm = mutation({
   args: { id: v.id('reports') },
   handler: async (ctx, { id }) => {
+    await takeWrite(ctx, 'confirm');
     const doc = await ctx.db.get(id);
     if (!doc) {
       throw new ConvexError('report not found');

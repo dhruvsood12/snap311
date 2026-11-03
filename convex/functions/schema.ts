@@ -22,4 +22,5 @@ export const reportFields = {
 
 export default defineSchema({
   reports: defineTable({ ...reportFields, confirmations: v.optional(v.number()) }),
+  writeLimits: defineTable({ name: v.string(), windowStart: v.number(), count: v.number() }).index('by_name', ['name']),
 });
