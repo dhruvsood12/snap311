@@ -58,7 +58,10 @@
   - Cost caps: one 24 GB GPU (RTX 4090 class) on RunPod community cloud, with a small prepaid balance as the hard ceiling. `ml/pod/cloud_run.sh` caps every stage (dependencies 10 min, image fetch 20 min per split with one retry, probe 35 min and fine-tune 120 min per backbone). It deletes the pod once `ml/pod/pull.sh` has copied the results. If no pull arrives within 30 min, it stops the pod instead and keeps `/workspace`; RunPod bills a stopped pod for its disk until it is terminated in the console. If `runpodctl` or the pod ID is missing, it prints POD_STILL_RUNNING and leaves the pod running, so stop it in the console.
   - A fine-tune stopped by its cap counts at the epochs it finished, with its best val checkpoint, and is reported as capped. Raising the cap means a new dated entry here before the rerun.
   - The pod never receives `data/test.csv` or a test image: `ml/pod/ship.sh` sends only the train and val splits.
+- **Claude zero-shot prompt frozen: `eval/prompts/zeroshot_v1.txt` with its committed examples (prompt sha256 `9a2802fa…`).** The runbook's rule (`docs/TEST_RUN.md` §3) changes the prompt only if the val dev run shows a defect, and it showed none.
+  - On the 340 pre-registered val dev images: 340 answered, 0 no-answer, every stop reason `end_turn`, $1.73 (`reports/claude_zeroshot_dev.json`).
+  - Val dev macro-F1 was 0.686 [0.633, 0.730] and top-1 0.697 [0.649, 0.743], with cluster-bootstrap CIs.
+  - A 20-image cost check before it gave $0.011 per image and no defect. The full run superseded its output, which is kept only in the gitignored `artifacts/`.
 
 ## Open (decide on val, before any test run)
 - Final model: ens2 or a ViT-L ensemble, per the pre-registered 2026-11-03 experiment.
-- Claude zero-shot prompt: no dev run committed.

@@ -66,13 +66,11 @@ All three rows are merged before the first command runs, so every read of a test
 Path A would skip §3 and §4.1 to §4.2, and add `--without-claude` to the `final_eval.py` command.
 
 ## 5. After (Claude)
-- Outputs are committed byte for byte, in place:
-  1. Copy each output into the gitignored `artifacts/test-run-backup/` and record its sha256.
-  2. Commit the outputs on a branch in `/Users/dhruvsood/snap311` itself, then switch back to `main`.
-  3. Merge the PR through the checklist and `git pull --ff-only`.
-  4. Check every pulled file's sha256 against the backup.
-
-  Nothing is copied between checkouts. A pull never meets an untracked copy of a file the PR adds, because switching back to `main` takes the committed outputs out of the working tree.
+- Outputs are committed byte for byte. `/Users/dhruvsood/snap311` stays on `main` throughout, because the guard hooks run from its working tree.
+  1. Copy each output into a gitignored `artifacts/<run>/` folder and write its `SHA256SUMS`.
+  2. Copy the outputs into a fresh worktree on a new branch, check them there with `shasum -c`, commit, and merge the PR through the checklist.
+  3. In `/Users/dhruvsood/snap311`, move (never delete) the untracked originals into `artifacts/<run>/originals/`, so the pull doesn't meet an untracked copy of a file the PR adds.
+  4. `git pull --ff-only`, then check the pulled files with `shasum -c` against `SHA256SUMS`.
 - No output is rerun, edited or deleted. The model card's `TBD`s are filled from `reports/final_eval.json`. Since β = 0, the headline is `without_geo_prior`.
 - `artifacts/test_logits.npz` stays local and gitignored. Nothing is decided from it.
 - Any later run is post-hoc: `--post-hoc`, its own ledger row containing "post-hoc", and labelled post-hoc everywhere.
