@@ -15,7 +15,9 @@
       "Bash(python3 scripts/verify_data.py)",
       "Bash(python3 scripts/verify_data.py *)",
       "Bash(python3 -m pytest *)",
-      "Bash(npx tsc *)"
+      "Bash(npx tsc *)",
+      "Bash(scripts/check_all.sh)",
+      "Bash(scripts/check_all.sh *)"
     ],
     "deny": [
       "Read(**/.env)",
