@@ -295,7 +295,8 @@ def test_report_errors_never_echo_upstream_text(client, monkeypatch):
     assert "sk-ant" not in r.text and "x-api-key" not in r.text
 
 
-@pytest.mark.parametrize("loc", [{"lat": 999, "lng": -122.4}, {"lat": 37.8, "lng": float("nan")}], ids=["range", "nan"])
+@pytest.mark.parametrize("loc", [{"lat": 999, "lng": -122.4}, {"lat": 37.8, "lng": float("nan")},
+                                 {"lat": 10 ** 400, "lng": -122.4}], ids=["range", "nan", "huge_int"])
 def test_report_location_must_be_a_real_point(client, monkeypatch, loc):
     calls = _claude_calls(monkeypatch)
     r = client.post("/report", content=json.dumps(_report_body(client, location={**loc, "address": None})),
@@ -310,3 +311,8 @@ def test_idle_client_counters_are_dropped(client, monkeypatch):
         appmod._report_hits[f"ip:10.9.{i // 256}.{i % 256}"].append(0.0)
     assert client.post("/report", json=_report_body(client)).status_code == 200
     assert not any(k.startswith("ip:10.9.") for k in appmod._report_hits)
+
+
+def test_context_errors_do_not_echo_the_label(client):
+    r = client.get("/context", params={"label": "x" * 5000, "lat": 37.8, "lng": -122.4})
+    assert r.status_code == 400 and "xxxx" not in r.text and len(r.text) < 300

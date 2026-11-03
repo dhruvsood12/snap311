@@ -127,7 +127,13 @@ def _report_request_problem(body):
     loc = body.get("location") or {}
     for name, bound in (("lat", 90), ("lng", 180)):
         value = loc.get(name)
-        if value is not None and not (math.isfinite(value) and abs(value) <= bound):
+        if value is None:
+            continue
+        try:
+            on_map = math.isfinite(float(value)) and abs(value) <= bound
+        except (OverflowError, TypeError, ValueError):
+            on_map = False
+        if not on_map:
             return 400, f"location.{name} is not a point on the map"
     return None
 
@@ -215,11 +221,11 @@ async def classify(image: UploadFile = File(...), lat: float | None = Form(None)
 @app.get("/context")
 def context(label: str = Query(...), lat: float = Query(...), lng: float = Query(...)):
     if label not in LABELS:
-        raise HTTPException(400, f"unknown label {label!r}")
+        raise HTTPException(400, "unknown label; see contracts/categories.json")
     try:
         return _context_or_fallback(label, lat, lng)
-    except ValueError as e:
-        raise HTTPException(400, str(e))
+    except ValueError:
+        raise HTTPException(400, "bad context request")
 
 
 @app.post("/report")
