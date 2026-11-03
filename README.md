@@ -1,5 +1,7 @@
 # Snap311
 
+The app is called **Fixline** (shown as Fixline SF). Snap311 is the project and repository name.
+
 **Photograph a street problem in San Francisco. Snap311 finds where it is, names the problem and the city agency that usually handles it, checks whether it is already reported nearby and how long it typically takes to fix, and writes the report in your language with an English copy for the city. You file it. We never file for you.**
 
 ## Who it is for

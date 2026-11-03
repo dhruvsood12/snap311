@@ -32,7 +32,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 7. **Never file to the real SF 311** and never call an SF write endpoint. DataSF reads only.
 8. **Contracts change together.** A schema change in `contracts/` updates `contracts/examples/`, `mobile/src/api/types.ts` and `serve/tests/` in the same PR.
 9. **Keep the original contributors' history.** Nirvaan Somany (model training and API) and Krishang Khandelwal (evaluation, calibration, city data, Claude report writer) contributed code to the original version. Never squash or rewrite their commits, and keep the README's credit line accurate about what they contributed. Dhruv owns the wording.
-10. **Style.** No inline code comments. No em-dashes in prose or UI copy. The product is named Snap311.
+10. **Style.** No inline code comments. No em-dashes in prose or UI copy. The app is named Fixline (lockup "Fixline SF", `BRAND` in `mobile/src/components/ui.tsx`), per Dhruv on 2026-11-03; Snap311 stays the project, repository, Expo slug and deep-link scheme name.
 
 ## Claude API conventions (`serve/claude_report.py`, `eval/claude_zeroshot.py`)
 - **Model:** `claude-opus-5-5`, through the official `anthropic` Python SDK.

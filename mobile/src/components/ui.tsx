@@ -12,7 +12,7 @@ import {
 import { colors, fonts, palette, type } from '../theme';
 import { Icon, IconName } from './Icon';
 
-export const BRAND = { name: 'Snap', suffix: '311' };
+export const BRAND = { name: 'Fixline', suffix: 'SF' };
 
 function Corner({ at }: { at: 'tl' | 'tr' | 'bl' | 'br' }) {
   return (
@@ -188,7 +188,7 @@ export function Square({ size = 10 }: { size?: number }) {
 export function BrandBar({ right }: { right?: string }) {
   return (
     <View style={styles.brandBar}>
-      <View style={styles.brand} accessibilityRole="header" accessibilityLabel={`${BRAND.name}${BRAND.suffix}`}>
+      <View style={styles.brand} accessibilityRole="header" accessibilityLabel={`${BRAND.name} ${BRAND.suffix}`}>
         <Square />
         <Text style={styles.brandName}>{BRAND.name}</Text>
         <Text style={styles.brandSuffix}>{BRAND.suffix}</Text>
@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.text,
   },
-  brandSuffix: { fontFamily: fonts.heading, fontSize: 17, color: colors.faint, marginLeft: -4 },
+  brandSuffix: { fontFamily: fonts.heading, fontSize: 17, color: colors.faint },
   barRight: { color: colors.muted },
   titleBar: {
     height: 40,

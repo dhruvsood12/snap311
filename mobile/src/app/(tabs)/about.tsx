@@ -5,7 +5,7 @@ import { AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
 import { BRAND, Label, SectionHead, Square } from '../../components/ui';
 import { colors, fonts, type } from '../../theme';
 
-const NAME = `${BRAND.name}${BRAND.suffix}`;
+const NAME = BRAND.name;
 
 const DOES = [
   `Reads your photo and names the problem, one of ${CATEGORY_COUNT} categories, with a confidence score. When it isn't sure, it says so and shows its best guesses.`,
