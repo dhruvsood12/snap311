@@ -42,7 +42,7 @@ export const mockApi: Api = {
       description: text,
       title_en: `Mock report: ${name}`,
       description_en: text,
-      next_steps: 'Connect the API to get a real report. Snap311 never files for you.',
+      next_steps: 'Connect the API to get a real report. Fixline never files for you.',
       emergency: false,
       language: request.language,
       claude_model: 'mock',
