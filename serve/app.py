@@ -1,4 +1,4 @@
-"""Snap311 API (contracts/README.md). Run: uvicorn serve.app:app --host 0.0.0.0 --port 8000
+"""Snap311 API (contracts/README.md). Run: uvicorn serve.app:app --host 127.0.0.1 --port 8000
 
 POST /classify  multipart `image` (+ optional `lat`, `lng`)  -> classify.response.schema.json
 GET  /context   ?label=&lat=&lng=                            -> context.response.schema.json  (B: serve/citydata.py)
@@ -8,6 +8,7 @@ GET  /health
 B's modules are imported on first use, so the stub API runs before they exist.
 Never files anything to SF 311.
 """
+import json
 import logging
 import os
 import threading
@@ -28,8 +29,10 @@ from serve.classifier import LABELS, BadImage, make_classifier
 
 log = logging.getLogger("snap311")
 ENV_PATH = Path(os.environ.get("SNAP311_ENV", Path(__file__).resolve().parent.parent / ".env"))
-REPORT_LIMIT = (int(os.environ.get("REPORT_LIMIT_PER_IP", 12)), 600)  # requests per IP per 10 min
-REPORT_GLOBAL_PER_HOUR = int(os.environ.get("REPORT_LIMIT_GLOBAL", 200))
+REPORT_LIMIT_DEFAULTS = (("REPORT_LIMIT_PER_IP", 5, 600), ("REPORT_LIMIT_GLOBAL", 30, 3600), ("REPORT_LIMIT_DAILY", 100, 86400))
+REPORT_IMAGE_B64_MAX = 7_000_000
+REPORT_FIELDS_MAX = 8_000
+CONTRACTS = Path(__file__).resolve().parent.parent / "contracts"
 _report_hits = defaultdict(deque)
 
 
@@ -55,19 +58,58 @@ def _client_ip(request):
     return request.client.host if request.client else "?"
 
 
+def _report_limits():
+    """(limit, window seconds) per IP, overall per hour and overall per day, read at request time so .env applies."""
+    out = []
+    for name, default, window in REPORT_LIMIT_DEFAULTS:
+        try:
+            out.append((int(os.environ.get(name) or default), window))
+        except ValueError:
+            out.append((default, window))
+    return tuple(out)
+
+
 def _rate_limited(request):
-    """The public tunnel URL spends the host's Anthropic credit, so /report is capped per IP and overall."""
+    """/report spends the host's Anthropic credit, so it is capped per IP, per hour and per day."""
     now = time.time()
     ip = _client_ip(request)
-    for key, (limit, window) in ((ip, REPORT_LIMIT), ("*", (REPORT_GLOBAL_PER_HOUR, 3600))):
+    keys = (f"ip:{ip}", "hour", "day")
+    for key, (limit, window) in zip(keys, _report_limits()):
         hits = _report_hits[key]
         while hits and now - hits[0] > window:
             hits.popleft()
         if len(hits) >= limit:
             return True
-    _report_hits[ip].append(now)
-    _report_hits["*"].append(now)
+    for key in keys:
+        _report_hits[key].append(now)
     return False
+
+
+_report_validator = None
+
+
+def _report_request_problem(body):
+    """(status, detail) when a /report body is outside contracts/report.request.schema.json or the size caps, else None."""
+    global _report_validator
+    image = body.get("image_b64")
+    if isinstance(image, str) and len(image) > REPORT_IMAGE_B64_MAX:
+        return 413, "image is larger than 5 MB"
+    if len(json.dumps({k: v for k, v in body.items() if k != "image_b64"})) > REPORT_FIELDS_MAX:
+        return 413, "request fields are too long"
+    if _report_validator is None:
+        from jsonschema import Draft202012Validator
+        from referencing import Registry, Resource
+
+        schemas = {p.name: json.loads(p.read_text()) for p in CONTRACTS.glob("*.schema.json")}
+        registry = Registry().with_resources((n, Resource.from_contents(s)) for n, s in schemas.items())
+        _report_validator = Draft202012Validator(schemas["report.request.schema.json"], registry=registry)
+    error = next(_report_validator.iter_errors(body), None)
+    if error is not None:
+        where = "/".join(str(x) for x in error.absolute_path) or "body"
+        return 400, f"{where} does not match contracts/report.request.schema.json ({error.validator})"
+    if body.get("chosen_label") not in (None, *LABELS):
+        return 400, "chosen_label is not a category in contracts/categories.json"
+    return None
 
 
 load_env()
@@ -148,6 +190,9 @@ def context(label: str = Query(...), lat: float = Query(...), lng: float = Query
 
 @app.post("/report")
 def report(body: dict, request: Request):
+    problem = _report_request_problem(body)
+    if problem:
+        return JSONResponse(status_code=problem[0], content={"error": "bad_request", "detail": problem[1]})
     if _rate_limited(request):
         return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": "too many reports, try again shortly"})
     if not os.environ.get("ANTHROPIC_API_KEY"):
