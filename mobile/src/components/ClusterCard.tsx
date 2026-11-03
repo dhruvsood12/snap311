@@ -1,8 +1,11 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { authorityOf, categoryInfo } from '../categories';
+import { router } from 'expo-router';
+import { ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
+import { languageName } from '../languages';
 import { ReportCluster } from '../live';
-import { colors } from '../theme';
+import { colors, fonts, type } from '../theme';
+import { Dot, Label, SecondaryButton } from './ui';
 
 const SOURCE_WHY = {
   photo: "From the photo's own GPS",
@@ -25,11 +28,11 @@ function ago(timestamp: number) {
   return `${Math.round(hours / 24)} d ago`;
 }
 
-function Why({ label, value }: { label: string; value: string }) {
+function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <View style={styles.whyRow}>
-      <Text style={styles.whyLabel}>{label}</Text>
-      <Text style={styles.whyValue}>{value}</Text>
+    <View style={styles.row}>
+      <Label style={styles.rowLabel}>{label}</Label>
+      <Text style={styles.rowValue}>{children}</Text>
     </View>
   );
 }
@@ -37,90 +40,104 @@ function Why({ label, value }: { label: string; value: string }) {
 export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onClose: () => void }) {
   const report = cluster.latest;
   const authority = authorityOf(report.agency);
-  const percent = Math.round(report.confidence * 100);
+  const unit = agencyUnit(report.agency);
+  const confidence = report.confidence.toFixed(2);
   const modelName = categoryInfo(report.model_label)?.display_name ?? report.model_label;
   const submitted = report.submitted_label ?? report.model_label;
   const submittedName = categoryInfo(submitted)?.display_name ?? submitted;
 
   const category =
     report.chosen_by === 'model'
-      ? `Model's top pick, ${percent}%`
-      : `Picked by the resident: ${submittedName}. Model's top guess was ${modelName}, ${percent}%`;
+      ? "The model's top pick"
+      : `Picked by the resident. The model's top guess was ${modelName}, ${confidence}`;
   const claude =
     report.model_version === 'mock'
-      ? 'Mock data: no Claude call was made'
+      ? 'Mock data, so no Claude call was made'
       : report.agrees_with_classifier
-        ? 'Agreed with the category'
-        : `Changed it from ${submittedName} to ${report.display_name}`;
+        ? 'Claude agreed with the category'
+        : `Claude changed it from ${submittedName} to ${report.display_name}`;
+  const why = ["The usual agency for this category in SF's own 311 history", category, claude].join('. ');
   const source =
     report.model_version === 'mock'
       ? 'Mock data: no model or Claude call was made'
       : report.model_version === 'demo-seed'
         ? 'Seeded demo report'
-        : `Model ${report.model_version}`;
+        : report.model_version;
 
   return (
-    <View style={styles.card}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{report.display_name}</Text>
-        <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close">
-          <Ionicons name="close" size={22} color={colors.muted} />
-        </Pressable>
+    <View style={styles.sheet}>
+      <View style={styles.handle} />
+      <View style={styles.head}>
+        <Label>{cluster.count > 1 ? `${cluster.count} reports within 75 m` : '1 report'}</Label>
+        <Label>
+          {cluster.count > 1 ? `first ${ago(cluster.first_reported_at)}` : ago(cluster.last_reported_at)}
+        </Label>
       </View>
-
-      <Text style={styles.reports}>
-        {cluster.count > 1
-          ? `${cluster.count} reports within 75 m · first ${ago(cluster.first_reported_at)}, latest ${ago(cluster.last_reported_at)}`
-          : `Reported ${ago(cluster.last_reported_at)}`}
-      </Text>
-      {cluster.city_open_nearby > 0 ? (
-        <Text style={styles.reports}>
+      <View style={styles.agency}>
+        <Dot color={authority.color} size={14} />
+        <Text style={[type.title, styles.agencyName]} numberOfLines={2}>
+          {agencyTitle(report.agency)}
+        </Text>
+      </View>
+      {cluster.city_open_nearby ? (
+        <Text style={type.small}>
           Plus {cluster.city_open_nearby} open city {cluster.city_open_nearby === 1 ? 'report' : 'reports'} nearby
         </Text>
       ) : null}
-
-      <View style={styles.routed}>
-        <View style={[styles.dot, { backgroundColor: authority.color }]} />
-        <Text style={styles.routedText}>{report.agency}</Text>
+      <View style={styles.grid}>
+        <Row label="Issue">
+          <Text style={styles.strong}>{report.display_name}</Text>{' '}
+          {!report.agrees_with_classifier
+            ? "Claude's pick"
+            : report.chosen_by === 'model'
+              ? confidence
+              : "resident's pick"}
+        </Row>
+        {unit ? <Row label="Unit">{unit}</Row> : null}
+        <Row label="Why">{why}</Row>
+        <Row label="Location">
+          {`${SOURCE_WHY[report.location_source]}${report.address ? ` · ${report.address}` : ''}`}
+        </Row>
+        <Row label="Model">{`${source} · report in ${languageName(report.language)}`}</Row>
       </View>
-
-      <Text style={styles.section}>Why this agency</Text>
-      <Why label="Agency" value="The usual agency for this category in SF's own 311 history" />
-      <Why label="Category" value={category} />
-      <Why label="Claude" value={claude} />
-      <Why label="Location" value={`${SOURCE_WHY[report.location_source]}${report.address ? ` · ${report.address}` : ''}`} />
-      <Text style={styles.meta}>
-        {source} · report written in {report.language}
-      </Text>
+      <View style={styles.actions}>
+        <SecondaryButton label="Report it too" onPress={() => router.navigate('/')} style={styles.action} />
+        <SecondaryButton label="Close" onPress={onClose} style={styles.action} accessibilityLabel="Close" />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  sheet: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 12,
-    borderRadius: 14,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: colors.background,
-    padding: 16,
-    gap: 6,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    gap: 10,
   },
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  title: { flex: 1, fontSize: 18, fontWeight: '700', color: colors.text },
-  reports: { fontSize: 14, color: colors.text },
-  routed: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: colors.background },
-  routedText: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
-  section: { fontSize: 12, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', marginTop: 6 },
-  whyRow: { flexDirection: 'row', gap: 8 },
-  whyLabel: { width: 72, fontSize: 13, fontWeight: '600', color: colors.muted },
-  whyValue: { flex: 1, fontSize: 13, color: colors.text },
-  meta: { fontSize: 12, color: colors.muted, marginTop: 4 },
+  handle: { width: 36, height: 3, backgroundColor: colors.border, alignSelf: 'center' },
+  head: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  agency: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  agencyName: { flex: 1 },
+  grid: { gap: 6 },
+  row: { flexDirection: 'row', columnGap: 8 },
+  rowLabel: { width: 72, lineHeight: 18 },
+  rowValue: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
+    fontVariant: ['tabular-nums', 'lining-nums'],
+  },
+  strong: { fontFamily: fonts.bodyMedium, color: colors.text },
+  actions: { flexDirection: 'row', gap: 6 },
+  action: { flex: 1 },
 });

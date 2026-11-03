@@ -1,22 +1,37 @@
+import { Barlow_400Regular } from '@expo-google-fonts/barlow/400Regular';
+import { Barlow_500Medium } from '@expo-google-fonts/barlow/500Medium';
+import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed/600SemiBold';
 import { ConvexProvider } from 'convex/react';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { View } from 'react-native';
 import { convex } from '../live';
+import { colors } from '../theme';
 
 function Screens() {
   return (
-    <Stack>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="result" options={{ title: 'Result', headerBackTitle: 'Back' }} />
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="result" />
     </Stack>
   );
 }
 
 export default function RootLayout() {
-  return convex ? (
-    <ConvexProvider client={convex}>
-      <Screens />
-    </ConvexProvider>
-  ) : (
-    <Screens />
+  const [loaded, failed] = useFonts({ Barlow_400Regular, Barlow_500Medium, BarlowCondensed_600SemiBold });
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <StatusBar style="light" />
+      {loaded || failed ? (
+        convex ? (
+          <ConvexProvider client={convex}>
+            <Screens />
+          </ConvexProvider>
+        ) : (
+          <Screens />
+        )
+      ) : null}
+    </View>
   );
 }

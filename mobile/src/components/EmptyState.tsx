@@ -1,9 +1,9 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { ComponentProps } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { colors, type } from '../theme';
+import { Icon, IconName } from './Icon';
 
 type Props = {
-  icon: ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   title: string;
   message: string;
 };
@@ -11,9 +11,9 @@ type Props = {
 export function EmptyState({ icon, title, message }: Props) {
   return (
     <View style={styles.container}>
-      <Ionicons name={icon} size={56} color="#8e8e93" />
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.message}>{message}</Text>
+      <Icon name={icon} size={40} color={colors.faint} />
+      <Text style={[type.heading, styles.center]}>{title}</Text>
+      <Text style={[type.bodyMuted, styles.center]}>{message}</Text>
     </View>
   );
 }
@@ -24,17 +24,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
-    gap: 8,
-    backgroundColor: '#fff',
+    gap: 10,
+    backgroundColor: colors.background,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  message: {
-    fontSize: 16,
-    color: '#6e6e73',
-    textAlign: 'center',
-  },
+  center: { textAlign: 'center' },
 });

@@ -1,0 +1,416 @@
+import { ReactNode, useEffect, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { agencyTitle, authorityOf } from '../categories';
+import { colors, fonts, palette, type } from '../theme';
+import { Icon } from './Icon';
+import { Blueprint, Dot, Label, SectionHead, TextLink } from './ui';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function stamp(date: Date) {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${date.getDate()} ${MONTHS[date.getMonth()]} · ${hours}:${minutes}`;
+}
+
+export function clock(ms: number) {
+  const tenths = Math.floor(Math.max(0, ms) / 100);
+  const minutes = String(Math.floor(tenths / 600)).padStart(2, '0');
+  const seconds = String(Math.floor((tenths % 600) / 10)).padStart(2, '0');
+  return `${minutes}:${seconds}.${tenths % 10}`;
+}
+
+export function useElapsed(since: number, running: boolean) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!running) {
+      return;
+    }
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(timer);
+  }, [since, running]);
+  return now - since;
+}
+
+const STRIPE_PERIOD = 17;
+const HATCH_SPAN = 480;
+
+export function Hatch({ width, height }: { width: number | `${number}%`; height: number }) {
+  const offsets = Array.from({ length: Math.ceil((HATCH_SPAN + height) / STRIPE_PERIOD) }, (_, i) => i * STRIPE_PERIOD - height);
+  return (
+    <Svg width={width} height={height}>
+      <Rect width="100%" height="100%" fill={palette.tar} />
+      {offsets.map((x) => (
+        <Path key={x} d={`M${x - 6} ${height + 6}L${x + height + 6} -6`} stroke={palette.slab} strokeWidth={6} />
+      ))}
+    </Svg>
+  );
+}
+
+export type StepState = 'done' | 'running' | 'waiting' | 'failed' | 'skipped';
+
+export type Step = { label: string; state: StepState; ms?: number | null; note?: string };
+
+const MARK: Record<StepState, string> = { done: '✓', running: '▸', waiting: '○', failed: '✕', skipped: '○' };
+
+const MARK_COLOR: Record<StepState, string> = {
+  done: colors.muted,
+  running: colors.accent,
+  waiting: colors.faint,
+  failed: colors.danger,
+  skipped: colors.faint,
+};
+
+function seconds(ms: number) {
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
+export function PipelineLog({ steps, right }: { steps: Step[]; right?: string }) {
+  return (
+    <View>
+      <SectionHead left="Pipeline" right={right} />
+      {steps.map((step) => {
+        const quiet = step.state === 'waiting' || step.state === 'skipped';
+        const time = step.note ?? (step.ms != null ? seconds(step.ms) : step.state === 'skipped' ? 'skipped' : '');
+        return (
+          <View key={step.label} style={styles.step} accessible accessibilityLabel={`${step.label}, ${step.state}`}>
+            <Text style={[styles.mark, { color: MARK_COLOR[step.state] }]}>{MARK[step.state]}</Text>
+            <Text style={[styles.stepText, quiet && styles.quiet]}>{step.label}</Text>
+            <Text style={styles.stepTime}>{time}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Thumb({ uri }: { uri?: string | null }) {
+  return uri ? (
+    <Image source={{ uri }} style={styles.thumb} accessibilityLabel="Your photo" />
+  ) : (
+    <View style={styles.thumb}>
+      <Hatch width={48} height={48} />
+    </View>
+  );
+}
+
+export function ConfidenceBar({ value, threshold }: { value: number; threshold: number }) {
+  return (
+    <View style={styles.track} accessibilityLabel={`Confidence ${value.toFixed(2)}, floor ${threshold.toFixed(2)}`}>
+      <View style={[styles.fill, { width: `${Math.round(Math.min(1, value) * 100)}%` }]} />
+      <View style={[styles.tick, { left: `${Math.round(threshold * 100)}%` }]} />
+    </View>
+  );
+}
+
+export function CategoryHeader({
+  uri,
+  name,
+  confidence,
+  threshold,
+}: {
+  uri: string;
+  name: string;
+  confidence: number | null;
+  threshold: number;
+}) {
+  return (
+    <View style={styles.categoryRow}>
+      <Thumb uri={uri} />
+      <View style={styles.grow}>
+        <View style={styles.categoryLine}>
+          <Text style={[type.category, styles.grow]} accessibilityRole="header">
+            {name}
+          </Text>
+          {confidence != null ? (
+            <Text style={styles.conf}>
+              {confidence.toFixed(2)} <Text style={styles.confWord}>conf.</Text>
+            </Text>
+          ) : (
+            <Text style={styles.confWord}>your pick</Text>
+          )}
+        </View>
+        {confidence != null ? <ConfidenceBar value={confidence} threshold={threshold} /> : null}
+      </View>
+    </View>
+  );
+}
+
+export function RoutedCard({
+  agency,
+  why,
+  label = 'Routed to',
+  right,
+}: {
+  agency: string;
+  why: string;
+  label?: string;
+  right?: string;
+}) {
+  const authority = authorityOf(agency);
+  return (
+    <Blueprint style={right ? styles.routesTo : styles.routed}>
+      <View style={styles.routedHead}>
+        <Label>{label}</Label>
+        {right ? (
+          <Label>{right}</Label>
+        ) : (
+          <View style={styles.code}>
+            <Dot color={authority.color} />
+            <Label color={colors.muted}>{authority.code}</Label>
+          </View>
+        )}
+      </View>
+      {right ? (
+        <View style={[styles.code, styles.routedName]}>
+          <Dot color={authority.color} size={12} />
+          <Text style={[type.title, styles.grow]}>{agencyTitle(agency)}</Text>
+        </View>
+      ) : (
+        <Text style={[type.display, styles.routedName]}>{agencyTitle(agency)}</Text>
+      )}
+      <Text style={[right ? type.note : type.bodyMuted, styles.routedWhy]}>{why}</Text>
+    </Blueprint>
+  );
+}
+
+export function RoutedSkeleton() {
+  return (
+    <Blueprint style={styles.routed}>
+      <Label>Routed to</Label>
+      <View style={styles.skeletonTitle}>
+        <Hatch width="100%" height={30} />
+      </View>
+      <View style={[styles.skeletonLine, { width: '90%', marginTop: 12 }]} />
+      <View style={[styles.skeletonLine, { width: '60%', marginTop: 6 }]} />
+    </Blueprint>
+  );
+}
+
+export function DuplicateRow({
+  count,
+  capped,
+  radius,
+  detail,
+  action,
+}: {
+  count: number;
+  capped?: boolean;
+  radius: number;
+  detail: string | null;
+  action?: ReactNode;
+}) {
+  const shown = `${count}${capped ? '+' : ''}`;
+  return (
+    <View style={styles.dupRow} accessible accessibilityLabel={`${shown} open reports within ${radius} m. ${detail ?? ''}`}>
+      <Text style={[type.count, count === 0 && styles.countZero]}>{shown}</Text>
+      <View style={styles.grow}>
+        <Text style={styles.dupTitle}>
+          open {count === 1 ? 'report' : 'reports'} within {radius} m
+        </Text>
+        {detail ? <Text style={type.small}>{detail}</Text> : null}
+      </View>
+      {action ?? null}
+    </View>
+  );
+}
+
+export type Evidence = { key: string; value: string; detail: string; mark: '✓' | '–' | '✕' | '…' };
+
+export function EvidenceTable({ rows, right }: { rows: Evidence[]; right?: ReactNode }) {
+  return (
+    <View>
+      <SectionHead left={`Why this route · ${rows.length} signals`} right={right} />
+      {rows.map((row) => (
+        <View key={row.key} style={styles.evidence} accessible accessibilityLabel={`${row.key}: ${row.value}, ${row.detail}`}>
+          <Text style={[type.label, styles.evidenceKey]}>{row.key}</Text>
+          <Text style={[styles.evidenceValue, styles.grow]}>
+            {row.value} <Text style={styles.evidenceDetail}>{row.detail}</Text>
+          </Text>
+          <Text style={[styles.evidenceMark, row.mark === '✕' && { color: colors.danger }]}>{row.mark}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export type PickOption = { id: string; label: string; source: string; confidence: string };
+
+export function CategoryOption({
+  option,
+  selected,
+  onPress,
+}: {
+  option: PickOption;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${option.label}, ${option.source}, ${option.confidence}`}
+      style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && styles.optionPressed]}
+    >
+      <View style={[styles.radio, selected && styles.radioOn]}>
+        {selected ? <View style={styles.radioDot} /> : null}
+      </View>
+      <View style={styles.grow}>
+        <Text style={styles.optionLabel}>{option.label}</Text>
+        <Text style={type.small}>{option.source}</Text>
+      </View>
+      <Text style={styles.optionConf}>{option.confidence}</Text>
+    </Pressable>
+  );
+}
+
+export function FaultCard({
+  kicker,
+  title,
+  body,
+  action,
+  compact,
+  children,
+}: {
+  kicker: string;
+  title?: string;
+  body: string;
+  action?: { label: string; onPress: () => void };
+  compact?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <View style={[styles.fault, compact && styles.faultCompact]} accessibilityRole="alert">
+      <View style={styles.faultHead}>
+        <View style={styles.code}>
+          {compact ? null : <Icon name="alert" size={18} color={colors.danger} />}
+          <Label color={colors.danger}>{kicker}</Label>
+        </View>
+        {action ? <TextLink label={action.label} onPress={action.onPress} /> : null}
+      </View>
+      {title ? <Text style={type.heading}>{title}</Text> : null}
+      <Text style={title ? type.bodyMuted : type.body}>{body}</Text>
+      {children}
+    </View>
+  );
+}
+
+export function AckBox({ checked, onToggle, text }: { checked: boolean; onToggle: () => void; text: string }) {
+  return (
+    <Pressable
+      onPress={onToggle}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      style={styles.ack}
+    >
+      <View style={[styles.box, checked && styles.boxOn]}>
+        {checked ? <Icon name="check" size={14} color={colors.onAccent} strokeWidth={2} /> : null}
+      </View>
+      <Text style={[type.note, styles.ackText]}>{text}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1 },
+  step: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.rule,
+  },
+  mark: { width: 18, fontFamily: fonts.bodyMedium, fontSize: 13 },
+  stepText: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 17, color: colors.text },
+  quiet: { color: colors.faint },
+  stepTime: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
+  thumb: { width: 48, height: 48, backgroundColor: colors.fill, overflow: 'hidden' },
+  categoryRow: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingBottom: 12 },
+  categoryLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 5 },
+  conf: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.text, fontVariant: ['tabular-nums'] },
+  confWord: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.faint },
+  track: { height: 4, backgroundColor: colors.fill, position: 'relative' },
+  fill: { height: 4, backgroundColor: colors.muted },
+  tick: { position: 'absolute', top: -3, width: 1, height: 10, backgroundColor: colors.text },
+  routed: { padding: 14, marginTop: 4 },
+  routesTo: { paddingVertical: 12, paddingHorizontal: 14 },
+  routedHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  code: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  routedName: { marginTop: 6 },
+  routedWhy: { marginTop: 4 },
+  skeletonTitle: { width: '72%', height: 30, marginTop: 10, overflow: 'hidden' },
+  skeletonLine: { height: 10, backgroundColor: '#232120' },
+  dupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 2,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  countZero: { color: colors.muted },
+  dupTitle: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 19, color: colors.text },
+  evidence: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+    borderTopWidth: 1,
+    borderTopColor: colors.rule,
+  },
+  evidenceKey: { width: 92, letterSpacing: 0.88 },
+  evidenceValue: { fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 17, color: colors.text },
+  evidenceDetail: { fontFamily: fonts.body, color: colors.muted },
+  evidenceMark: { width: 16, textAlign: 'right', fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 52,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  optionSelected: { backgroundColor: colors.surface },
+  optionPressed: { backgroundColor: palette.pressed },
+  radio: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: colors.faint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioOn: { borderColor: colors.accent },
+  radioDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.accent },
+  optionLabel: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 18, color: colors.text },
+  optionConf: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
+  fault: { borderWidth: 1, borderColor: colors.danger, padding: 14, gap: 8 },
+  faultCompact: { padding: 12, gap: 10 },
+  faultHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  ack: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.rule,
+  },
+  box: {
+    width: 20,
+    height: 20,
+    borderWidth: 1.5,
+    borderColor: colors.muted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boxOn: { borderColor: colors.accent, backgroundColor: colors.accent },
+  ackText: { flex: 1, color: colors.text },
+});
