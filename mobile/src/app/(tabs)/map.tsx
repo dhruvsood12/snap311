@@ -1,7 +1,7 @@
 import { useQuery } from 'convex/react';
-import { useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import { useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import MapView, { Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AUTHORITIES, authorityOf } from '../../categories';
 import { ClusterCard } from '../../components/ClusterCard';
@@ -27,6 +27,65 @@ const ANDROID_DARK = [
   { featureType: 'poi', stylers: [{ visibility: 'off' }] },
   { featureType: 'transit', stylers: [{ visibility: 'off' }] },
 ];
+
+const AREA_CELL_PT = 56;
+const AREA_MIN_LNG_DELTA = 0.015;
+
+type Area = { id: string; lat: number; lng: number; reports: number; places: number };
+
+type Mark = { kind: 'pin'; cluster: ReportCluster } | { kind: 'area'; area: Area };
+
+function groupIntoAreas(
+  clusters: ReportCluster[],
+  region: Region,
+  size: { width: number; height: number },
+  keep: string | null,
+): Mark[] {
+  if (region.longitudeDelta < AREA_MIN_LNG_DELTA) {
+    return clusters.map((cluster) => ({ kind: 'pin', cluster }));
+  }
+  const cellLng = (region.longitudeDelta / size.width) * AREA_CELL_PT;
+  const cellLat = (region.latitudeDelta / size.height) * AREA_CELL_PT;
+  const cells = new Map<string, ReportCluster[]>();
+  const marks: Mark[] = [];
+  for (const cluster of clusters) {
+    if (cluster.id === keep) {
+      marks.push({ kind: 'pin', cluster });
+      continue;
+    }
+    const key = `${Math.floor(cluster.lat / cellLat)}:${Math.floor(cluster.lng / cellLng)}`;
+    cells.set(key, [...(cells.get(key) ?? []), cluster]);
+  }
+  for (const [key, members] of cells) {
+    if (members.length === 1) {
+      marks.push({ kind: 'pin', cluster: members[0] });
+      continue;
+    }
+    const reports = members.reduce((total, member) => total + member.count, 0);
+    marks.push({
+      kind: 'area',
+      area: {
+        id: `area-${key}`,
+        lat: members.reduce((total, member) => total + member.lat * member.count, 0) / reports,
+        lng: members.reduce((total, member) => total + member.lng * member.count, 0) / reports,
+        reports,
+        places: members.length,
+      },
+    });
+  }
+  return marks;
+}
+
+function AreaMark({ reports }: { reports: number }) {
+  const size = Math.round(26 + Math.min(18, reports * 0.45));
+  return (
+    <View style={styles.pinBox}>
+      <View style={[styles.area, { width: size, height: size, borderRadius: size / 2 }]}>
+        <Text style={styles.areaText}>{reports}</Text>
+      </View>
+    </View>
+  );
+}
 
 function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean }) {
   const color = authorityOf(cluster.latest.agency).color;
@@ -96,7 +155,7 @@ function Summary({ clusters, top }: { clusters: ReportCluster[]; top: number }) 
           </View>
         ))}
       </View>
-      <Text style={type.small}>Number on a pin = reports within 75 m</Text>
+      <Text style={type.small}>Number on a pin = reports within 75 m. A ring groups nearby places; tap it to zoom in.</Text>
     </View>
   );
 }
@@ -105,13 +164,34 @@ function LiveMap() {
   const clusters = useQuery(listClusters, {});
   const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [region, setRegion] = useState<Region>(SAN_FRANCISCO);
+  const size = useWindowDimensions();
+  const map = useRef<MapView>(null);
   const selected = clusters?.find((cluster) => cluster.id === selectedId) ?? null;
+  const marks = useMemo(
+    () => (clusters ? groupIntoAreas(clusters, region, size, selectedId) : []),
+    [clusters, region, size.width, size.height, selectedId],
+  );
+
+  function zoomInto(area: Area) {
+    map.current?.animateToRegion(
+      {
+        latitude: area.lat,
+        longitude: area.lng,
+        latitudeDelta: region.latitudeDelta / 3,
+        longitudeDelta: region.longitudeDelta / 3,
+      },
+      350,
+    );
+  }
 
   return (
     <View style={styles.screen}>
       <MapView
+        ref={map}
         style={StyleSheet.absoluteFill}
         initialRegion={SAN_FRANCISCO}
+        onRegionChangeComplete={setRegion}
         userInterfaceStyle="dark"
         mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}
         customMapStyle={Platform.OS === 'android' ? ANDROID_DARK : undefined}
@@ -123,16 +203,27 @@ function LiveMap() {
           }
         }}
       >
-        {clusters?.map((cluster) => (
-          <Marker
-            key={cluster.id}
-            coordinate={{ latitude: cluster.lat, longitude: cluster.lng }}
-            onPress={() => setSelectedId(cluster.id)}
-            accessibilityLabel={`${cluster.latest.display_name}, ${cluster.count} reports`}
-          >
-            <Pin cluster={cluster} selected={cluster.id === selectedId} />
-          </Marker>
-        ))}
+        {marks.map((mark) =>
+          mark.kind === 'pin' ? (
+            <Marker
+              key={mark.cluster.id}
+              coordinate={{ latitude: mark.cluster.lat, longitude: mark.cluster.lng }}
+              onPress={() => setSelectedId(mark.cluster.id)}
+              accessibilityLabel={`${mark.cluster.latest.display_name}, ${mark.cluster.count} reports`}
+            >
+              <Pin cluster={mark.cluster} selected={mark.cluster.id === selectedId} />
+            </Marker>
+          ) : (
+            <Marker
+              key={mark.area.id}
+              coordinate={{ latitude: mark.area.lat, longitude: mark.area.lng }}
+              onPress={() => zoomInto(mark.area)}
+              accessibilityLabel={`${mark.area.reports} reports in ${mark.area.places} places nearby. Zoom in`}
+            >
+              <AreaMark reports={mark.area.reports} />
+            </Marker>
+          ),
+        )}
       </MapView>
       {clusters ? <Summary clusters={clusters} top={insets.top} /> : null}
       {clusters === undefined ? (
@@ -169,6 +260,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dot: { borderWidth: 2, borderColor: palette.ground },
+  area: {
+    borderWidth: 1.5,
+    borderColor: colors.muted,
+    backgroundColor: 'rgba(22,21,19,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  areaText: { fontFamily: fonts.heading, fontSize: 15, lineHeight: 17, color: colors.text, fontVariant: figures },
   badge: {
     position: 'absolute',
     top: -9.5,
