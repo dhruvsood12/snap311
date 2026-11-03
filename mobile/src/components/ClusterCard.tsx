@@ -1,6 +1,6 @@
 import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
 import { languageName } from '../languages';
@@ -41,8 +41,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function PlusOne({ cluster }: { cluster: ReportCluster }) {
   const confirm = useMutation(confirmReport);
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
-
-  useEffect(() => setState('idle'), [cluster.id]);
 
   async function add() {
     setState('saving');
@@ -147,7 +145,7 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
         <Row label="Model">{`${source} · report in ${languageName(report.language)}`}</Row>
       </View>
       <View style={styles.actions}>
-        <PlusOne cluster={cluster} />
+        <PlusOne key={cluster.id} cluster={cluster} />
         <SecondaryButton label="Report it too" onPress={() => router.navigate('/')} style={styles.action} />
       </View>
       <Text style={type.small}>+1 counts on this map only. To tell the city, file on sf311.org.</Text>
