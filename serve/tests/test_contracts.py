@@ -45,8 +45,11 @@ def client(monkeypatch):
     fake_report.write_report = lambda body, context=None: json.loads((EXAMPLES / "report.response.json").read_text())
     monkeypatch.setitem(sys.modules, "serve.citydata", fake_city)
     monkeypatch.setitem(sys.modules, "serve.claude_report", fake_report)
-    from serve.app import app
-    return TestClient(app)
+    for name in ("REPORT_LIMIT_PER_IP", "REPORT_LIMIT_GLOBAL", "REPORT_LIMIT_DAILY"):
+        monkeypatch.delenv(name, raising=False)
+    import serve.app as appmod
+    appmod._report_hits.clear()
+    return TestClient(appmod.app)
 
 
 def test_health(client):
@@ -137,7 +140,7 @@ def test_report_unexpected_error_is_503(client, monkeypatch):
 def test_report_rate_limit(client, monkeypatch):
     import serve.app as appmod
     monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
-    monkeypatch.setattr(appmod, "REPORT_LIMIT", (2, 600))
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP", "2")
     appmod._report_hits.clear()
     cls = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
     body = {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": cls, "language": "en"}
@@ -202,7 +205,7 @@ def test_classify_server_failure_is_500_not_400(client, monkeypatch):
 def test_report_rate_limit_ignores_a_spoofed_header_by_default(client, monkeypatch):
     import serve.app as appmod
     monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
-    monkeypatch.setattr(appmod, "REPORT_LIMIT", (2, 600))
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP", "2")
     appmod._report_hits.clear()
     cls = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
     body = {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": cls, "language": "en"}
@@ -210,3 +213,106 @@ def test_report_rate_limit_ignores_a_spoofed_header_by_default(client, monkeypat
              for i in range(3)]
     assert codes == [200, 200, 429]
     appmod._report_hits.clear()
+
+
+def _report_body(client, **over):
+    cls = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
+    body = {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": cls, "language": "en"}
+    body.update(over)
+    return body
+
+
+def _claude_calls(monkeypatch):
+    calls = []
+
+    def fake(body, context=None):
+        calls.append(body)
+        return json.loads((EXAMPLES / "report.response.json").read_text())
+
+    monkeypatch.setattr(sys.modules["serve.claude_report"], "write_report", fake)
+    return calls
+
+
+@pytest.mark.parametrize("over", [
+    {"user_note": "x" * 501},
+    {"image_b64": "A" * 7_000_004},
+    {"language": "en" * 5000},
+    {"location": {"lat": 37.8, "lng": -122.4, "address": "x" * 9000}},
+    {"chosen_label": "not_a_category"},
+    {"extra": "field"},
+    {"media_type": "image/gif"},
+], ids=["note", "image", "language", "address", "label", "extra", "media_type"])
+def test_report_outside_the_contract_never_reaches_claude(client, monkeypatch, over):
+    calls = _claude_calls(monkeypatch)
+    r = client.post("/report", json=_report_body(client, **over))
+    assert r.status_code in (400, 413) and calls == []
+    assert len(r.text) < 1000
+
+
+def test_rejected_reports_do_not_use_the_rate_limit(client, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP", "2")
+    calls = _claude_calls(monkeypatch)
+    bad = _report_body(client, user_note="x" * 501)
+    assert [client.post("/report", json=bad).status_code for _ in range(3)] == [400, 400, 400]
+    good = _report_body(client)
+    assert [client.post("/report", json=good).status_code for _ in range(3)] == [200, 200, 429]
+    assert len(calls) == 2
+
+
+def test_report_has_a_daily_cap(client, monkeypatch):
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    monkeypatch.setenv("REPORT_LIMIT_DAILY", "2")
+    _claude_calls(monkeypatch)
+    good = _report_body(client)
+    codes = [client.post("/report", json=good, headers={"cf-connecting-ip": f"10.0.0.{i}"}).status_code
+             for i in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_report_limits_default_low_and_follow_the_environment(client, monkeypatch):
+    import serve.app as appmod
+    assert appmod._report_limits() == ((5, 600), (30, 3600), (100, 86400))
+    monkeypatch.setenv("REPORT_LIMIT_GLOBAL", "7")
+    assert appmod._report_limits()[1] == (7, 3600)
+
+
+def test_an_oversized_body_is_refused_before_it_is_parsed(client):
+    r = client.post("/report", content=b"x" * (12 * 1024 * 1024), headers={"content-type": "application/json"})
+    assert r.status_code == 413 and len(r.text) < 1000
+
+
+def test_a_malformed_body_gets_a_short_400_that_does_not_echo_it(client):
+    r = client.post("/report", json=["x" * 100_000])
+    assert r.status_code == 400 and len(r.text) < 1000
+
+
+def test_report_errors_never_echo_upstream_text(client, monkeypatch):
+    def boom(body, context=None):
+        raise ReportError("claude api error 401: invalid x-api-key sk-ant-api03-XXXXXXXX")
+    monkeypatch.setattr(sys.modules["serve.claude_report"], "write_report", boom)
+    r = client.post("/report", json=_report_body(client))
+    assert r.status_code == 503 and r.json()["error"] == "report_unavailable"
+    assert "sk-ant" not in r.text and "x-api-key" not in r.text
+
+
+@pytest.mark.parametrize("loc", [{"lat": 999, "lng": -122.4}, {"lat": 37.8, "lng": float("nan")},
+                                 {"lat": 10 ** 400, "lng": -122.4}], ids=["range", "nan", "huge_int"])
+def test_report_location_must_be_a_real_point(client, monkeypatch, loc):
+    calls = _claude_calls(monkeypatch)
+    r = client.post("/report", content=json.dumps(_report_body(client, location={**loc, "address": None})),
+                    headers={"content-type": "application/json"})
+    assert r.status_code == 400 and calls == []
+
+
+def test_idle_client_counters_are_dropped(client, monkeypatch):
+    import serve.app as appmod
+    _claude_calls(monkeypatch)
+    for i in range(300):
+        appmod._report_hits[f"ip:10.9.{i // 256}.{i % 256}"].append(0.0)
+    assert client.post("/report", json=_report_body(client)).status_code == 200
+    assert not any(k.startswith("ip:10.9.") for k in appmod._report_hits)
+
+
+def test_context_errors_do_not_echo_the_label(client):
+    r = client.get("/context", params={"label": "x" * 5000, "lat": 37.8, "lng": -122.4})
+    assert r.status_code == 400 and "xxxx" not in r.text and len(r.text) < 300

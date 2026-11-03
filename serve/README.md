@@ -3,4 +3,11 @@
 - `claude_report.py`, `prompts/`: B ([brief](../docs/roles/B-eval-claude.md))
 API shapes: [contracts/](../contracts/README.md). Runs on the Mac (MPS) at `127.0.0.1:8000`; a physical phone reaches it through a tunnel such as cloudflared.
 
+**The Anthropic key and its spend.** Only `/report` and `eval/claude_zeroshot.py` use `ANTHROPIC_API_KEY`, read from the gitignored repo-root `.env`. The key never leaves the server: it is never in a response or in the app, and error responses carry fixed text rather than upstream messages.
+- Any POST body over 11 MB is refused before it is parsed, and a malformed body gets a short 400 that doesn't echo it.
+- `/report` checks every request against `contracts/report.request.schema.json` before calling Claude. It also caps the image at 7,000,000 base64 characters (about 5 MB) and the other fields at 8,000 characters, and requires a real map point, so no single request can be made expensive.
+- It is rate limited per client IP, overall per hour and overall per day. The defaults are 5 per 10 minutes, 30 per hour and 100 per day; `REPORT_LIMIT_PER_IP`, `REPORT_LIMIT_GLOBAL` and `REPORT_LIMIT_DAILY` in `.env` change them. The counters reset when the server restarts.
+- The hard ceiling is the key's Console workspace spend limit; use a capped, non-default workspace.
+- The server binds `127.0.0.1`, so only this Mac can reach it until a tunnel is started.
+
 Behind the tunnel, set `TRUST_CF_CONNECTING_IP=1` so the `/report` rate limit counts each client by the `cf-connecting-ip` header Cloudflare sets. Without it the limit uses the socket peer, which behind a tunnel is the tunnel itself, so every client shares one per-IP budget.
