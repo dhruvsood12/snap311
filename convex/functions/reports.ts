@@ -34,6 +34,19 @@ export const save = mutation({
   },
 });
 
+export const confirm = mutation({
+  args: { id: v.id('reports') },
+  handler: async (ctx, { id }) => {
+    const doc = await ctx.db.get(id);
+    if (!doc) {
+      throw new ConvexError('report not found');
+    }
+    const confirmations = (doc.confirmations ?? 0) + 1;
+    await ctx.db.patch(id, { confirmations });
+    return confirmations;
+  },
+});
+
 export const listRecent = query({
   args: { limit: v.optional(v.number()) },
   handler: async (ctx, { limit }) => {
@@ -50,6 +63,7 @@ type Cluster = {
   first_reported_at: number;
   last_reported_at: number;
   city_open_nearby?: number;
+  confirmations: number;
   latest: Doc<'reports'>;
 };
 
@@ -65,6 +79,7 @@ export const clusters = query({
       );
       if (home) {
         home.count += 1;
+        home.confirmations += report.confirmations ?? 0;
         home.first_reported_at = report._creationTime;
         if (report.city_open_nearby !== undefined) {
           home.city_open_nearby = Math.max(home.city_open_nearby ?? 0, report.city_open_nearby);
@@ -79,6 +94,7 @@ export const clusters = query({
         first_reported_at: report._creationTime,
         last_reported_at: report._creationTime,
         city_open_nearby: report.city_open_nearby,
+        confirmations: report.confirmations ?? 0,
         latest: report,
       });
     }

@@ -21,7 +21,7 @@ export type NewReport = {
   city_open_nearby?: number;
 };
 
-export type SavedReport = NewReport & { _id: string; _creationTime: number };
+export type SavedReport = NewReport & { _id: string; _creationTime: number; confirmations?: number };
 
 export type ReportCluster = {
   id: string;
@@ -31,6 +31,7 @@ export type ReportCluster = {
   first_reported_at: number;
   last_reported_at: number;
   city_open_nearby?: number;
+  confirmations?: number;
   latest: SavedReport;
 };
 
@@ -39,6 +40,7 @@ const url = process.env.EXPO_PUBLIC_CONVEX_URL?.trim();
 export const convex = url ? new ConvexReactClient(url, { unsavedChangesWarning: false }) : null;
 
 export const saveReport = makeFunctionReference<'mutation', NewReport, string>('reports:save');
+export const confirmReport = makeFunctionReference<'mutation', { id: string }, number>('reports:confirm');
 export const listClusters = makeFunctionReference<'query', Record<string, never>, ReportCluster[]>(
   'reports:clusters',
 );

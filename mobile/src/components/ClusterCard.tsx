@@ -1,9 +1,10 @@
+import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
-import { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ReactNode, useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
 import { languageName } from '../languages';
-import { ReportCluster } from '../live';
+import { ReportCluster, confirmReport } from '../live';
 import { colors, fonts, type } from '../theme';
 import { Dot, Label, SecondaryButton } from './ui';
 
@@ -37,8 +38,46 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+function PlusOne({ cluster }: { cluster: ReportCluster }) {
+  const confirm = useMutation(confirmReport);
+  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
+
+  useEffect(() => setState('idle'), [cluster.id]);
+
+  async function add() {
+    setState('saving');
+    try {
+      await confirm({ id: cluster.latest._id });
+      setState('done');
+    } catch {
+      setState('error');
+    }
+  }
+
+  const label =
+    state === 'done'
+      ? '+1 added'
+      : state === 'error'
+        ? 'Retry +1'
+        : cluster.count > 1
+          ? '+1 this report'
+          : 'Same issue? +1';
+  return (
+    <SecondaryButton
+      label={label}
+      onPress={add}
+      loading={state === 'saving'}
+      disabled={state === 'done'}
+      selected={state === 'done'}
+      accessibilityLabel={state === 'done' ? 'Plus one added' : 'Plus one: I see the same issue here'}
+      style={styles.action}
+    />
+  );
+}
+
 export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onClose: () => void }) {
   const report = cluster.latest;
+  const confirmations = cluster.confirmations ?? 0;
   const authority = authorityOf(report.agency);
   const unit = agencyUnit(report.agency);
   const confidence = report.confidence.toFixed(2);
@@ -66,7 +105,9 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
 
   return (
     <View style={styles.sheet}>
-      <View style={styles.handle} />
+      <Pressable onPress={onClose} hitSlop={14} accessibilityRole="button" accessibilityLabel="Close" style={styles.handleBox}>
+        <View style={styles.handle} />
+      </Pressable>
       <View style={styles.head}>
         <Label>{cluster.count > 1 ? `${cluster.count} reports within 75 m` : '1 report'}</Label>
         <Label>
@@ -82,6 +123,11 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
       {cluster.city_open_nearby ? (
         <Text style={type.small}>
           Plus {cluster.city_open_nearby} open city {cluster.city_open_nearby === 1 ? 'report' : 'reports'} nearby
+        </Text>
+      ) : null}
+      {confirmations > 0 ? (
+        <Text style={type.small}>
+          {confirmations === 1 ? '+1 added once on this map' : `+1 added ${confirmations} times on this map`}
         </Text>
       ) : null}
       <View style={styles.grid}>
@@ -101,9 +147,10 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
         <Row label="Model">{`${source} · report in ${languageName(report.language)}`}</Row>
       </View>
       <View style={styles.actions}>
+        <PlusOne cluster={cluster} />
         <SecondaryButton label="Report it too" onPress={() => router.navigate('/')} style={styles.action} />
-        <SecondaryButton label="Close" onPress={onClose} style={styles.action} accessibilityLabel="Close" />
       </View>
+      <Text style={type.small}>+1 counts on this map only. To tell the city, file on sf311.org.</Text>
     </View>
   );
 }
@@ -122,7 +169,8 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     gap: 10,
   },
-  handle: { width: 36, height: 3, backgroundColor: colors.border, alignSelf: 'center' },
+  handleBox: { alignSelf: 'center', paddingVertical: 4, paddingHorizontal: 20 },
+  handle: { width: 36, height: 3, backgroundColor: colors.border },
   head: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   agency: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   agencyName: { flex: 1 },
