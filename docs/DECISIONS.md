@@ -61,7 +61,7 @@
 - **Claude zero-shot prompt frozen: `eval/prompts/zeroshot_v1.txt` with its committed examples (prompt sha256 `9a2802fa…`).** The runbook's rule (`docs/TEST_RUN.md` §3) changes the prompt only if the val dev run shows a defect, and it showed none.
   - On the 340 pre-registered val dev images: 340 answered, 0 no-answer, every stop reason `end_turn`, $1.73 (`reports/claude_zeroshot_dev.json`).
   - Val dev macro-F1 was 0.686 [0.633, 0.730] and top-1 0.697 [0.649, 0.743], with cluster-bootstrap CIs.
-  - A 20-image cost check before it gave $0.011 per image and no defect. The full run superseded its output, which is kept only in the gitignored `artifacts/`.
+  - A 20-image cost check before it gave $0.011 per image and no defect. The full run superseded its output, which is kept only in the gitignored `artifacts/dev-costcheck-20/`.
 
 ## Open (decide on val, before any test run)
 - Final model: ens2 or a ViT-L ensemble, per the pre-registered 2026-11-03 experiment.
