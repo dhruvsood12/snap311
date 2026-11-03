@@ -21,7 +21,7 @@ The model's own numbers are the same either way.
 ```bash
 .venv/bin/python eval/preflight_final.py
 ```
-It runs, on val, the loaders and checks `final_eval.py` runs before it reads test: the Predictor, `final_eval.py`'s own parity check and the frozen probe. It skips the classes check and the Claude predictions file, and it uses batch 32 where `final_eval.py` uses 64. It writes `reports/test_preflight.json`. On `main` abc0ad8:
+It runs, on val, the loaders and checks `final_eval.py` runs before it reads test: the Predictor, `final_eval.py`'s own parity check and the frozen probe. It skips the classes check and the Claude predictions file, and it uses batch 32 where `final_eval.py` uses 64. It writes `reports/test_preflight.json`, which is tracked. A rerun's changes to it are either committed through a PR or discarded with `git checkout -- reports/test_preflight.json` before the next pull. On `main` abc0ad8:
 - `final_eval.py`'s parity check passes: max difference 2.0e-7 on 64 val images against a limit of 1e-4 (`final_eval_parity_check`).
 - The frozen-probe baseline is `runs/probes/siglip2-square/head.npz` (gitignored), copied from the `val-logits` release (`probe.head_sha256_16`). On the 340 val dev images its logits agree with the released val logits on top-1 for 99.4% (`probe.vs_released_val_logits.top1_agreement`), with a max difference of 0.30. The served model shows the same kind of gap from training (`docs/DECISIONS.md`, 2026-11-01).
 - No ledger row exists, and `reports/final_eval.json` does not exist (`ledger_has_final_eval_row`, `final_eval_json_exists`).
@@ -30,10 +30,11 @@ It runs, on val, the loaders and checks `final_eval.py` runs before it reads tes
 Needs `ANTHROPIC_API_KEY` in the repo-root `.env`, from a capped, non-default Console workspace. The 34 training example images the prompt shows are fetched (`eval/prompts/zeroshot_examples.json`).
 1. Cost check: `.venv/bin/python eval/claude_zeroshot.py dev --limit 20`. Check the printed cost per image, and that `stop_reasons` in `reports/claude_zeroshot_dev.json` are all `end_turn`.
 2. Dev run: `.venv/bin/python eval/claude_zeroshot.py dev`. All 340 val dev images go to `reports/claude_zeroshot_dev.json` and `reports/claude_zeroshot_dev_predictions.csv`. The prompt (`eval/prompts/zeroshot_v1.txt`) and examples are already committed. They change only if the dev run shows a defect; that change is decided on val and recorded in `docs/DECISIONS.md`.
-3. Ledger: one PR adds all three test rows below before any test run. Claude builds each row from committed values, so no script reads a test file to print it:
+3. Commit the two dev outputs in place, the way §5 commits the test outputs (backup with sha256, branch in this checkout, back to `main`, merge, pull, compare), before the ledger PR.
+4. Ledger: one PR adds all three test rows below before any test run. Claude builds each row from committed values, so no script reads a test file to print it:
    - `eval/claude_zeroshot.py` rows name the committed prompt's sha256 prefix (`prompt_sha(committed=True)[:8]`) and `n=20` or `n=1020`. 1,020 is the pre-registered subset size (`PLAN.md`).
    - The `eval/final_eval.py` row names `ens2-siglip2-dinov2-s13`.
-   - Every row has "Dhruv" in the Who column and "yes" in Pre-registered.
+   - Every row has "Dhruv" in the Who column and "yes" in Pre-registered, and no row contains the word "post-hoc", or the scripts would not match it.
 
    Claude merges it through the merge checklist and pulls it into `/Users/dhruvsood/snap311`.
 

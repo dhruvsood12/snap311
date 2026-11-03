@@ -58,12 +58,12 @@ Milestone: M4 Test run (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 o
 ## Next
 Every model choice is now fixed on val (`docs/DECISIONS.md`, 2026-11-02).
 1. Path B val steps (Claude): the 20-image cost check, then the 340-image dev run (`docs/TEST_RUN.md` §3).
-2. The three ledger rows in one PR, then Dhruv's three test commands (`docs/TEST_RUN.md` §3.3 and §4).
+2. The three ledger rows in one PR, then Dhruv's three test commands (`docs/TEST_RUN.md` §3.4 and §4).
 3. Commit the outputs (`docs/TEST_RUN.md` §5), then fill the model card `TBD`s from `reports/final_eval.json`.
 
 ## Blocked
 - `/report` end to end: needs the Anthropic key in the repo-root `.env`.
-- The sealed test run: on Dhruv's choice of path A or B.
+- Path B's paid steps: need the Anthropic key in the repo-root `.env`, which does not exist yet. The val cost check stopped before any API call, and nothing was spent.
 
 ## Waiting on Dhruv
 - Put the Anthropic key in the repo-root `.env` (capped, non-default Console workspace), for path B and `/report`.
