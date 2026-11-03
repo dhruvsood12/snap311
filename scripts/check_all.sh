@@ -85,7 +85,13 @@ tsc_in() {
   if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
     npm ci --no-audit --no-fund || return 1
   fi
-  npx tsc --noEmit && echo "tsc --noEmit: exit 0"
+  npx tsc --noEmit || return 1
+  if grep -q '"test":' package.json; then
+    npm test --silent || return 1
+    echo "tsc --noEmit: exit 0; npm test: pass"
+  else
+    echo "tsc --noEmit: exit 0"
+  fi
 }
 
 changed() {

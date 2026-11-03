@@ -6,12 +6,16 @@
     "codegen": "convex codegen",
     "typecheck": "tsc --noEmit",
     "seed": "convex run seed:demo",
-    "seed:clear": "convex run seed:clear"
+    "seed:clear": "convex run seed:clear",
+    "test": "vitest run"
   },
   "dependencies": {
     "convex": "^1.48.0"
   },
   "devDependencies": {
-    "typescript": "~6.0.3"
+    "@edge-runtime/vm": "^5.0.0",
+    "convex-test": "^0.0.67",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
   }
 }
