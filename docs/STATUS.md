@@ -63,17 +63,16 @@ Milestone: M4 Test run, on hold (M1 Stabilize: #1 to #3 on Oct 29, the self-test
 
 ## Next
 1. The ViT-L experiment on one RunPod GPU (`ml/pod/`, #29): stage 1 probe gate, then fine-tune only if a backbone passes, then the val-only adoption check against ens2 (`docs/DECISIONS.md`, 2026-11-03).
-2. Path B val steps (Claude), which don't depend on the model: the 20-image cost check, then the 340-image dev run (`docs/TEST_RUN.md` §3).
+2. Done: path B's val steps. The 340-image dev run answered every image for $1.73, and the prompt is frozen (`docs/DECISIONS.md`, 2026-11-03; `reports/claude_zeroshot_dev.json`).
 3. Once the final model is recorded: the three ledger rows in one PR, then Dhruv's three test commands (`docs/TEST_RUN.md` §3.4 and §4).
 4. Commit the outputs (`docs/TEST_RUN.md` §5), then fill the model card `TBD`s from `reports/final_eval.json`.
 
 ## Blocked
-- `/report` end to end: needs the Anthropic key in the repo-root `.env`.
-- Path B's paid steps: need a valid Anthropic key in the repo-root `.env`. Every val cost-check attempt so far stopped before any API call, and nothing was spent.
+- `/report` end to end with the real key: not run. The local API runs without the key on purpose, and a real report spends credit.
 - The test run: on the ViT-L experiment's outcome.
 
 ## Waiting on Dhruv
-- Put the Anthropic key in the repo-root `.env` (capped, non-default Console workspace), for path B and `/report`.
+- Confirm the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 - Create the RunPod account and pod for the ViT-L experiment.
 - Run the three test commands in `docs/TEST_RUN.md` §4, once the final model is recorded and the ledger rows are merged.
 - `claude update` (the CLI on PATH is 2.1.183), then the user settings from the setup guide (B1).

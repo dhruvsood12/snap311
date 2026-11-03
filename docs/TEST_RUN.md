@@ -32,7 +32,7 @@ It runs, on val, the loaders and checks `final_eval.py` runs before it reads tes
 Needs `ANTHROPIC_API_KEY` in the repo-root `.env`, from a capped, non-default Console workspace. The 34 training example images the prompt shows are fetched (`eval/prompts/zeroshot_examples.json`).
 1. Cost check: `.venv/bin/python eval/claude_zeroshot.py dev --limit 20`. Check the printed cost per image, and that `stop_reasons` in `reports/claude_zeroshot_dev.json` are all `end_turn`.
 2. Dev run: `.venv/bin/python eval/claude_zeroshot.py dev`. All 340 val dev images go to `reports/claude_zeroshot_dev.json` and `reports/claude_zeroshot_dev_predictions.csv`. The prompt (`eval/prompts/zeroshot_v1.txt`) and examples are already committed. They change only if the dev run shows a defect; that change is decided on val and recorded in `docs/DECISIONS.md`.
-3. Commit the two dev outputs in place, the way §5 commits the test outputs (backup with sha256, branch in this checkout, back to `main`, merge, pull, compare), before the ledger PR.
+3. Before the ledger PR, commit the two dev outputs the way §5 commits the test outputs: a checksum backup, a worktree commit, then move the originals aside, pull and `shasum -c`. Done in #34.
 4. Ledger: one PR adds all three test rows below before any test run. Claude builds each row from committed values, so no script reads a test file to print it:
    - `eval/claude_zeroshot.py` rows name the committed prompt's sha256 prefix (`prompt_sha(committed=True)[:8]`) and `n=20` or `n=1020`. 1,020 is the pre-registered subset size (`PLAN.md`).
    - The `eval/final_eval.py` row names `ens2-siglip2-dinov2-s13`.
@@ -66,13 +66,11 @@ All three rows are merged before the first command runs, so every read of a test
 Path A would skip §3 and §4.1 to §4.2, and add `--without-claude` to the `final_eval.py` command.
 
 ## 5. After (Claude)
-- Outputs are committed byte for byte, in place:
-  1. Copy each output into the gitignored `artifacts/test-run-backup/` and record its sha256.
-  2. Commit the outputs on a branch in `/Users/dhruvsood/snap311` itself, then switch back to `main`.
-  3. Merge the PR through the checklist and `git pull --ff-only`.
-  4. Check every pulled file's sha256 against the backup.
-
-  Nothing is copied between checkouts. A pull never meets an untracked copy of a file the PR adds, because switching back to `main` takes the committed outputs out of the working tree.
+- Outputs are committed byte for byte. `/Users/dhruvsood/snap311` stays on `main` throughout, because the guard hooks run from its working tree.
+  1. Copy each output into a gitignored `artifacts/<run>/` folder and write its `SHA256SUMS`.
+  2. Copy the outputs into a fresh worktree on a new branch, check them there with `shasum -c`, commit, and merge the PR through the checklist.
+  3. In `/Users/dhruvsood/snap311`, move (never delete) the untracked originals into `artifacts/<run>/originals/`, so the pull doesn't meet an untracked copy of a file the PR adds.
+  4. `git pull --ff-only`, then check the pulled files with `shasum -c` against `SHA256SUMS`.
 - No output is rerun, edited or deleted. The model card's `TBD`s are filled from `reports/final_eval.json`. Since β = 0, the headline is `without_geo_prior`.
 - `artifacts/test_logits.npz` stays local and gitignored. Nothing is decided from it.
 - Any later run is post-hoc: `--post-hoc`, its own ledger row containing "post-hoc", and labelled post-hoc everywhere.
