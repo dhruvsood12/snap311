@@ -1,12 +1,14 @@
 """Stage 1 gate of the pre-registered ViT-L experiment (docs/DECISIONS.md, 2026-11-03 and 2026-11-27).
 
 Reads the ViT-L probe metrics from runs/probes/<backbone>-square/metrics.json and the ViT-B probe
-baselines from reports/probe_bakeoff.json, applies the fixed val macro-F1 margin, and writes
-reports/probe_vitl_gate.json. Val only; never reads test.
+baselines from the committed reports/probe_bakeoff.json (git HEAD, because ml.probe rewrites the
+working copy), applies the fixed val macro-F1 margin, and writes reports/probe_vitl_gate.json.
+Val only; never reads test.
 
 Usage: python -m ml.vitl_gate
 """
 import json
+import subprocess
 
 from ml.data import ROOT
 
@@ -15,10 +17,15 @@ PAIRS = {"siglip2_l": "siglip2", "dinov2_l": "dinov2"}
 
 
 def main():
-    base = json.loads((ROOT / "reports" / "probe_bakeoff.json").read_text())["runs"]
+    committed = subprocess.run(["git", "show", "HEAD:reports/probe_bakeoff.json"], cwd=ROOT, check=True,
+                               capture_output=True, text=True).stdout
+    base = json.loads(committed)["runs"]
     out = {"margin": MARGIN, "crop_mode": "square", "split": "val", "backbones": {}}
     for large, small in PAIRS.items():
-        m = json.loads((ROOT / "runs" / "probes" / f"{large}-square" / "metrics.json").read_text())
+        path = ROOT / "runs" / "probes" / f"{large}-square" / "metrics.json"
+        if not path.exists():
+            raise SystemExit(f"missing {path}: run ml.extract_features and ml.probe for {large} first")
+        m = json.loads(path.read_text())
         b = base[f"{small}-square"]["val_macro_f1"]
         f1 = m["val_macro_f1"]
         out["backbones"][large] = {
