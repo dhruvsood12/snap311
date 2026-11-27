@@ -22,6 +22,15 @@ allow|python3 eval/claude_zeroshot.py dev --limit 20
 allow|python3 eval/claude_zeroshot.py examples
 allow|python3 scripts/fetch_images.py --split val --per-class 2
 allow|git push -u origin chore/claude-guardrails
+allow|git commit -m "the API stays on main for now" && git push -u origin docs/x
+allow|git commit -F /tmp/msg.txt && git push -u origin docs/x
+allow|git branch -d old/merged && git push -u origin feat/x
+allow|chmod +x scripts/x.sh && git push -u origin feat/x
+allow|git log --oneline main..HEAD; git push -u origin feat/x
+allow|(cd /tmp && git push -u origin feat/x)
+allow|git push -u origin feat/x 2>&1 | tail -3
+allow|git push -u origin feat/x && git checkout main
+allow|git push -u origin fix/main-screen
 allow|gh pr merge 3 -R dhruvsood12/snap311 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
 DENY|gh pr merge 3 --merge --delete-branch --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
 allow|gh pr merge https://github.com/dhruvsood12/snap311/pull/3 --merge --match-head-commit 6bb1d96c467280eb2808407e2b33da3a31bdeb89
@@ -76,6 +85,29 @@ DENY|git -C . push origin main
 DENY|git push -f origin feat/x
 DENY|git push origin +feat/x
 DENY|git push origin --delete feat/x
+DENY|git push origin "main"
+DENY|git push origin 'master'
+DENY|git push origin $(echo main)
+DENY|git push origin `echo main`
+DENY|git push origin $(true; echo main)
+DENY|git push origin "feat;x" main
+DENY|git push origin feat/x && git push origin main
+DENY|git commit -m "wip" && git push origin main
+DENY|bash -c "git push origin main"
+DENY|(cd /tmp; git push origin main)
+DENY|git commit -m "fix the -f flag" && git push -f origin feat/x
+DENY|git log -d && git push --force origin feat/x
+DENY|git push 2>&1 origin main
+DENY|git push >&2 origin main
+DENY|git push &> /tmp/o origin main
+DENY|git push origin feat/x <&0 main
+DENY|git push origin feat/x 2>&1 --force
+DENY|git push 2>&1 origin +feat/x
+DENY|git push origin feat/x >| /tmp/o main
+DENY|git push origin ${x:-a&b} main
+DENY|git push origin $(case x in x) echo y;; esac) main
+DENY|{ git push origin main; }
+DENY|git push origin main>/dev/null
 DENY|git pull --rebase origin main
 DENY|git rebase -i HEAD~3
 DENY|git commit --amend -m x
