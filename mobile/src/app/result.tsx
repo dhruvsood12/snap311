@@ -38,6 +38,7 @@ import {
   useElapsed,
 } from '../components/ResultParts';
 import { Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, TitleBar } from '../components/ui';
+import { handedOffPhoto } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
@@ -46,6 +47,7 @@ import { colors, fonts, type } from '../theme';
 
 type Params = {
   uri: string;
+  handoff?: string;
   key: string;
   language: string;
   note?: string;
@@ -259,6 +261,7 @@ function ReportCard({ report }: { report: Report }) {
 
 export default function ResultScreen() {
   const params = useLocalSearchParams<Params>();
+  const photoUri = handedOffPhoto(params.handoff) ?? params.uri;
   const location: GeoPoint | null =
     params.lat && params.lng ? { lat: Number(params.lat), lng: Number(params.lng) } : null;
 
@@ -290,7 +293,7 @@ export default function ResultScreen() {
     setTiming({ started, prepared: null, failed: null, timedOut: false });
     (async () => {
       try {
-        const prepared = await preparePhoto(params.uri, params.key);
+        const prepared = await preparePhoto(photoUri, params.key);
         if (cancelled) {
           return;
         }
@@ -319,7 +322,7 @@ export default function ResultScreen() {
     return () => {
       cancelled = true;
     };
-  }, [params.uri, classifyAttempt]);
+  }, [photoUri, classifyAttempt]);
 
   useEffect(() => {
     reportRequest.current += 1;
@@ -504,7 +507,7 @@ export default function ResultScreen() {
     return shell(
       <View style={styles.body}>
         <View style={styles.identRow}>
-          <Thumb uri={params.uri} />
+          <Thumb uri={photoUri} />
           <View style={styles.grow}>
             <Text style={type.category}>Identifying…</Text>
             <Text style={type.small}>{placeLine}</Text>
@@ -680,7 +683,7 @@ export default function ResultScreen() {
   return shell(
     <ScrollView style={styles.grow} contentContainerStyle={styles.scroll}>
       <CategoryHeader
-        uri={params.uri}
+        uri={photoUri}
         name={chosen.name}
         confidence={chosenCandidate ? chosenCandidate.prob : null}
         threshold={classification.abstain_threshold}
