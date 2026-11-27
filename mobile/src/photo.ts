@@ -30,7 +30,9 @@ async function resize(uri: string, key: string): Promise<PreparedPhoto> {
     if (Platform.OS !== 'android' || !uri.startsWith('file://') || !uri.includes('%')) {
       throw error;
     }
-    return render(uri.replace(/%/g, '%25'));
+    return render(uri.replace(/%/g, '%25')).catch(() => {
+      throw error;
+    });
   });
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
   return { uri: saved.uri, base64: saved.base64 ?? '', key };
