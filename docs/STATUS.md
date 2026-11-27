@@ -84,5 +84,5 @@ Milestone: M4 Test run, on hold (M1 Stabilize: #1 to #3 on Oct 29, the self-test
 ## Waiting on Dhruv
 - Confirm the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 - Run the three test commands in `docs/TEST_RUN.md` §4, once the final model is recorded and the ledger rows are merged.
-- `claude update` (the CLI on PATH is 2.1.183), then the user settings from the setup guide (B1).
+- The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them. The CLI on PATH was updated to 2.1.332 on Nov 27 2026.
 - Physical iPhone run, when M3 is ready.
