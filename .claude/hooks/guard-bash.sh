@@ -107,10 +107,33 @@ if printf '%s' "$NQ" | grep -Eq -- "$MERGE_TRIGGER"; then
 fi
 
 if has 'git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+push'; then
-  if has '--force|--force-with-lease|--mirror|--delete|(^|[[:space:]])-[a-zA-Z]*[fd]([[:space:]]|$)|[[:space:]]\+[^[:space:]]+'; then
+  PUSH=$(printf '%s' "$CMD" | perl -0777 -ne '
+    my ($q, $d, $b, $bad, $c, @p) = ("", 0, 0, 0, "");
+    my @ch = split //;
+    for (my $i = 0; $i < @ch; $i++) {
+      my $x = $ch[$i];
+      if ($q eq "\x27") { $c .= $x; $q = "" if $x eq "\x27"; next }
+      if ($x eq "\\") { $c .= $x . ($ch[++$i] // ""); next }
+      if ($q) { $c .= $x; $q = "" if $x eq $q; next }
+      if ($x eq "\x27" || $x eq "\"" || $x eq "`") { $q = $x; $c .= $x; next }
+      if ($x eq "(") { $d++ } elsif ($x eq ")") { if ($d > 0) { $d-- } else { $bad = 1 } }
+      if ($x eq "{") { $b++ } elsif ($x eq "}" && $b > 0) { $b-- }
+      my $prev = $i > 0 ? $ch[$i - 1] : "";
+      my $next = $ch[$i + 1] // "";
+      my $redir = ($x eq "&" && ($prev eq ">" || $prev eq "<" || $next eq ">")) || ($x eq "|" && $prev eq ">");
+      if ($d == 0 && $b == 0 && !$redir && $x =~ /[;&|\n]/) { push @p, $c; $c = ""; next }
+      $c .= $x;
+    }
+    push @p, $c;
+    if ($bad || $q || $d || $b) { print; exit }
+    print "$_\n" for grep { /git(\s+-C\s+\S+)?\s+push\b/ } @p;
+  ' 2>/dev/null)
+  [ -n "$PUSH" ] || PUSH="$CMD"
+  in_push() { printf '%s\n' "$PUSH" | grep -Eq -- "$1"; }
+  if in_push '--force|--force-with-lease|--mirror|--delete|(^|[[:space:]])-[a-zA-Z]*[fd]([[:space:]]|$)|[[:space:]]\+[^[:space:]]+'; then
     deny "Force, mirror, delete and + refspec pushes are blocked."
   fi
-  if has '(^|[[:space:]:/])(main|master)([[:space:]]|$)'; then
+  if in_push '(^|[^[:alnum:]_.-])(main|master)([^[:alnum:]_./-]|$)'; then
     deny "Never push to main. Push a feature branch and open a PR."
   fi
   BR=$(git -C "$CWD" rev-parse --abbrev-ref HEAD 2>/dev/null)
