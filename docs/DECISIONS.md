@@ -63,5 +63,12 @@
   - Val dev macro-F1 was 0.686 [0.633, 0.730] and top-1 0.697 [0.649, 0.743], with cluster-bootstrap CIs.
   - A 20-image cost check before it gave $0.011 per image and no defect. The full run superseded its output, which is kept only in the gitignored `artifacts/dev-costcheck-20/`.
 
+## 2026-11-27
+- **Stage 1 of the ViT-L experiment runs on this Mac (MPS, float32), not on a rented GPU.** Dhruv's choice ("Run it on the Mac"). RunPod was never set up. Recorded before any ViT-L feature is extracted.
+  - Same code and gate as 2026-11-03. `ml.extract_features --crop-mode square` and `ml.probe` run for `siglip2_l` and `dinov2_l`. A backbone passes only if its probe val macro-F1 is at least its ViT-B probe + 0.02, which is 0.73566 for SigLIP and 0.71503 for DINOv2 (`reports/probe_bakeoff.json`).
+  - One difference: the ViT-B probe features were extracted in bf16 on CUDA (`device: cuda` in `reports/probe_bakeoff.json`), and these are extracted in float32 on MPS. The margin stays 0.02.
+  - `python -m ml.vitl_gate` writes the evidence to `reports/probe_vitl_gate.json`: both probes' val metrics, the thresholds and the verdicts. `reports/probe_bakeoff.json` is unchanged.
+  - If neither backbone passes, ens2 is the final model by the 2026-11-03 rule. If one passes, stage 2 (the fine-tune) still needs the rented GPU.
+
 ## Open (decide on val, before any test run)
 - Final model: ens2 or a ViT-L ensemble, per the pre-registered 2026-11-03 experiment.
