@@ -7,6 +7,7 @@ import { NOTE_LIMIT } from '../../api/types';
 import { AddressEntry } from '../../components/AddressEntry';
 import { Icon } from '../../components/Icon';
 import { BrandBar, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink } from '../../components/ui';
+import { handOffPhoto } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { colors, fonts, palette, type } from '../../theme';
@@ -129,6 +130,7 @@ export default function CaptureScreen() {
       pathname: '/result',
       params: {
         uri: photo.uri,
+        handoff: handOffPhoto(photo.uri),
         key: photo.assetId ?? photo.fileName ?? photo.uri,
         language,
         note: note.trim(),
