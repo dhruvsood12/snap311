@@ -462,7 +462,13 @@ export default function ResultScreen() {
       { label: 'Photo prepared', state: timing.prepared ? 'done' : error ? 'failed' : 'running', ms: prepMs },
       locationStep,
       {
-        label: error ? (timedOut ? 'Image model · no response' : 'Image model · error') : 'Image model · classifying',
+        label: !timing.prepared
+          ? 'Image model'
+          : error
+            ? timedOut
+              ? 'Image model · no response'
+              : 'Image model · error'
+            : 'Image model · classifying',
         state: !timing.prepared ? (error ? 'skipped' : 'waiting') : error ? 'failed' : 'running',
         ms: modelMs,
       },
