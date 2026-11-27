@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 
 export type LocationSource = 'gps' | 'photo' | 'typed';
 
@@ -91,15 +92,35 @@ export async function photoLocation(exif: Record<string, unknown> | null | undef
 }
 
 const LAST_FIX_MAX_AGE_MS = 120_000;
+const GPS_ONLY_WAIT_MS = 10_000;
+
+function settleWithin<T>(promise: Promise<T>, timeoutMs: number) {
+  return new Promise<T | null>((resolve) => {
+    const timer = setTimeout(() => resolve(null), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(null);
+      },
+    );
+  });
+}
 
 async function currentPosition() {
   try {
     return await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-  } catch {
-    const fromGps = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.High,
-      mayShowUserSettingsDialog: false,
-    }).catch(() => null);
+  } catch (error) {
+    if (Platform.OS !== 'android') {
+      throw error;
+    }
+    const fromGps = await settleWithin(
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false }),
+      GPS_ONLY_WAIT_MS,
+    );
     return fromGps ?? (await Location.getLastKnownPositionAsync({ maxAge: LAST_FIX_MAX_AGE_MS }));
   }
 }
