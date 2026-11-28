@@ -113,13 +113,18 @@ done
 
 TREE="$(git rev-parse 'HEAD^{tree}')"
 CACHE="$(cd "$(git rev-parse --git-common-dir)" && pwd)/check_all-pass"
-ENVPRINT="$(
+env_print() {
   echo "python $PY"
   "$PY" -c 'import importlib.metadata as m; print(sorted((d.metadata["Name"] or "") + "==" + d.version for d in m.distributions()))' 2>&1
-  echo "node $(node --version 2>&1)"
+  echo "node $(node --version 2>&1) npm $(npm --version 2>&1) jq $(jq --version 2>&1) perl $(perl -e 'print $^V' 2>&1)"
+  for d in mobile convex; do
+    echo "$d $(shasum -a 256 "$ROOT/$d/node_modules/.package-lock.json" 2>&1 | cut -c1-64)"
+  done
+  env | grep -E '^(MODEL_|PYTHON|CHECK_|CLASSIFIER|TRUST_|SNAP311_)' | sort
   echo "artifact $ARTDIR"
-  ls -lT "$ARTDIR" 2>&1
-)"
+  find "$ARTDIR" -type f -exec ls -lT {} + 2>&1 | sort
+}
+ENVPRINT="$(env_print)"
 
 cache_key() {
   printf 'tree %s\nchecks %s\n%s\n' "$TREE" "$1" "$ENVPRINT" | shasum -a 256 | cut -c1-40
@@ -159,13 +164,16 @@ else
   echo "tree: $DIRTY uncommitted paths, so this table is for the working tree, not $SHA"
 fi
 echo "python: $PY"
+WEAK=0
 if [ -d "$ARTDIR" ]; then
   echo "model artifact: $ARTDIR"
 else
   echo "model artifact: MISSING at $ARTDIR, so the real-model tests skip"
+  WEAK=1
 fi
 if ! "$PY" -c "import torch, timm" >/dev/null 2>&1; then
   echo "note: $PY has no torch/timm, so the real-model tests skip. Set PYTHON to the env that serves the model."
+  WEAK=1
 fi
 failed=0
 for name in "${NAMES[@]}"; do
@@ -201,7 +209,8 @@ if [ "$DIRTY" != 0 ]; then
   echo "RESULT: PASS ON A DIRTY TREE, not merge evidence for $SHA"
   exit 0
 fi
-if [ -z "$(git status --porcelain)" ]; then
+if [ "$WEAK" = 0 ] && [ -z "$(git status --porcelain)" ]; then
+  ENVPRINT="$(env_print)"
   mkdir -p "$CACHE"
   {
     echo "ran on: $SHA ($BRANCH) at $(date '+%Y-%m-%d %H:%M %Z')"
