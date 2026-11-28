@@ -35,14 +35,14 @@ gh pr create --fill                          # then fill in the template
    - `python3 scripts/guard_repo.py`
    - `.claude/hooks/selftest.sh`
    - `python3 -m pytest -q eval/tests serve/tests`, including the real-model tests when the artifact is present
-   - `npx tsc --noEmit` in `mobile/` and `convex/` when they or `contracts/` changed
+   - `npx tsc --noEmit` in `mobile/` and `convex/`, plus `npm test` where `package.json` has one
 
    `scripts/check_all.sh` runs all of these in parallel and prints one PASS/FAIL table. How it behaves:
    - It waits for any other run on the same machine, because concurrent runs slow each other several times over.
    - It records the head SHA when it starts and reports whether the tree is clean. Only a clean-tree PASS counts for this step.
-   - It runs the tsc checks in three cases: `mobile/`, `convex/` or `contracts/` differ from `origin/main` (committed or not; `CHECK_BASE` changes the base), you're on `main` or at the base commit itself (a detached re-verify), or you pass `--all`. Before tsc it runs `npm ci` when `node_modules/.package-lock.json` is missing or older than `package-lock.json`.
+   - It always runs both tsc checks. They run alongside the slower selftest and pytest, so they add little time, and every PASS includes both of them. Before tsc it runs `npm ci` when `node_modules/.package-lock.json` is missing or older than `package-lock.json`.
    - From a worktree it falls back to the main checkout's `artifacts/` and `.venv/`. Otherwise, set `PYTHON` to an env with torch and timm. The table says when the real-model tests will skip.
-   - On a clean tree whose exact contents already passed, it reuses that result instead of running again. The environment must match too: the Python interpreter and its package versions, the installed npm packages, Node, npm, jq and perl, the `MODEL_*`, `PYTHON*`, `CHECK_*`, `CLASSIFIER`, `TRUST_*` and `SNAP311_*` variables, the model artifact files, and the checks that ran. A run where the real-model tests skipped is never reused. The output names the commit and time of the run that happened and ends in `RESULT: PASS (cached)`, which counts like a fresh PASS. `--no-cache` forces a run. This makes step 5 instant when the PR was up to date with `main`, because the merge commit then has the head's tree.
+   - On a clean tree whose exact contents already passed, it reuses that result instead of running again. The environment must match too: the Python interpreter and its package versions, the installed npm packages, Node, npm, jq and perl, the `MODEL_*`, `PYTHON*`, `CHECK_*`, `CLASSIFIER`, `TRUST_*` and `SNAP311_*` variables, and the model artifact files. A run where the real-model tests skipped is never reused. The output names the commit and time of the run that happened and ends in `RESULT: PASS (cached)`, which counts like a fresh PASS. `--no-cache` forces a run. This makes step 5 instant when the PR was up to date with `main`, because the merge commit then has the head's tree.
 2. **Independent review** of the diff by a fresh agent: the `reviewer` subagent, plus `security-reviewer` for `serve/` or anything touching keys, network or uploads. Fix blockers and re-review.
 3. **CI green** on that head commit.
 4. **Merge** with `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <sha>`, one PR per command. Never delete a branch that another open PR is based on.
