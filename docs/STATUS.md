@@ -1,6 +1,6 @@
 # Snap311 status
 
-Milestone: M4 Test run, on hold (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ens2 freeze is suspended while one pre-registered ViT-L experiment runs on val (`docs/DECISIONS.md`, 2026-11-03); nothing touches test until the final model is recorded. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
+Milestone: M4 Test run, ready (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). The three ledger rows are in `reports/TEST_LEDGER.md`; Dhruv's three test commands are next. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.
@@ -66,25 +66,31 @@ Milestone: M4 Test run, on hold (M1 Stabilize: #1 to #3 on Oct 29, the self-test
   - #37 Android location fallback (`ec95d52`) and #36 Android photo preparation (`bb00631`), the design session's. Both bugs were found on the Android 16 emulator (Pixel 7, Expo Go 58.0.5), and each fix was checked there before and after:
     - Declining Google's "Location Accuracy" dialog left the location unresolved. On Android only, the app now waits up to 10 s for a GPS fix without the dialog, then uses a last fix under 2 minutes old.
     - Every Identify failed at "Photo prepared", because expo-router decodes route params twice and Expo Go's cache folder is literally named `%40anonymous%2F…`. The app now retries the load once with `%` escaped.
-    - Not checked on the emulator: the camera path.
+    - The camera path was checked later, on Nov 30 on `ceb8438` (see below).
   - #38 the push guard checks only the `git push` part of a command (`9c88d07`). The guard self-test now has 181 cases.
   - #40 the photo reaches the result screen in memory (`mobile/src/handoff.ts`), with only a token in the route (`6f2c965`, the design session's). Before it, the result screen's thumbnails got the same double-decoded URI on Android Expo Go. The fix was checked A/B on the Android emulator with the same photo: the category header's thumbnail went from an empty square to the photo. The Identifying row's thumbnail was not captured. Rule from now on: never route a file URI, or anything that can contain `%`, through expo-router params.
   - #41 and #42 `scripts/check_all.sh` caches a PASS for an identical tree and environment, and always runs both `tsc` checks (`ceb8438`). A run that skipped the real-model tests is never reused, and `--no-cache` forces a fresh run.
+- Merged on Nov 30 2026: #43, the ViT-L stage 1 outcome (`3ae2c07`, the run's session). Neither ViT-L probe clears its gate (`reports/probe_vitl_gate.json`):
+  - SigLIP-L val macro-F1 0.73492 against 0.73566; DINOv2-L 0.70243 against 0.71503.
+  - So ens2 is the final model, the Nov 2 freeze holds, nothing is fine-tuned and no GPU was rented (`docs/DECISIONS.md`, 2026-11-30).
+  - The test's frozen-probe baseline stays the ViT-B `siglip2-square` probe, Dhruv's choice on Nov 30. `PLAN.md`, the model card and `docs/TEST_RUN.md` now name it instead of "best frozen probe".
+- App checks on `ceb8438` (Nov 30, the design session's), after #36, #37 and #40:
+  - iOS Simulator (iPhone 17 Pro), gallery photo: the real model returned "Damaged or missing traffic sign" at 0.92, routed to SFMTA, and the category header shows the photo.
+  - Android emulator, camera path with the virtual scene: location resolved after declining the accuracy prompt, the photo was prepared and classified (abstain, then the picker), and the header thumbnail shows the camera photo.
 - `/report` end to end with the real key, twice, one call each time, with Dhruv's OK. First on Nov 27 2026. A temporary instance on port 8010 loaded the key; the shared API on 8000 never does. The request was one val `sidewalk_defect` photo, classified by the real model at 0.80. It returned 200 in 18.8 s, valid against `contracts/report.response.schema.json`, with no key material in the response and live DataSF address and fix-time context. The 18.8 s was measured while the ViT-L features were extracting on the same machine. The second call, on Nov 30 2026 after the ViT-L run ended, re-timed it: the same photo returned 200 in **8.7 s**, contract-valid, with no key material in the response. Each time, the temporary instance was stopped and its config removed.
 - On `main` (`0b3858d`), locally, with `scripts/check_all.sh`: verify_data 0 failures, guard 0 failures, self-test 149 passed, `.venv` pytest 68 passed with the real-model tests. The API on 127.0.0.1:8000 still runs `df5e934`'s serve code; since then only `serve/tests` and two new backbone entries in `ml/data.py` changed, neither of which affects the served model.
 - M4 prep: `docs/TEST_RUN.md` has the exact commands for both paths. `.venv` (Python 3.12, torch 2.15.0, timm 1.0.30) is built in the main checkout. The val-only pre-flight passes (`reports/test_preflight.json`): `final_eval.py`'s parity check gives a max of 2.0e-7 against a limit of 1e-4, and the frozen probe agrees with its released val logits on top-1 for 99.4%.
 
 ## Next
-1. The ViT-L experiment: stage 1 (the probe gate) on this Mac (`docs/DECISIONS.md`, 2026-11-27), then a fine-tune on a rented GPU only if a backbone passes, then the val-only adoption check against ens2 (2026-11-03).
-2. Done: path B's val steps. The 340-image dev run answered every image for $1.73, and the prompt is frozen (`docs/DECISIONS.md`, 2026-11-03; `reports/claude_zeroshot_dev.json`).
-3. Once the final model is recorded: the three ledger rows in one PR, then Dhruv's three test commands (`docs/TEST_RUN.md` §3.4 and §4).
-4. Commit the outputs (`docs/TEST_RUN.md` §5), then fill the model card `TBD`s from `reports/final_eval.json`.
+1. Dhruv's three test commands (`docs/TEST_RUN.md` §4). The ledger rows are merged.
+2. Commit the outputs (`docs/TEST_RUN.md` §5), then fill the model card `TBD`s from `reports/final_eval.json`.
+3. Done: path B's val steps. The 340-image dev run answered every image for $1.73, and the prompt is frozen (`docs/DECISIONS.md`, 2026-11-03; `reports/claude_zeroshot_dev.json`).
 
 ## Blocked
-- The test run: on the ViT-L experiment's outcome.
+- Nothing.
 
 ## Waiting on Dhruv
 - Confirm the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
-- Run the three test commands in `docs/TEST_RUN.md` §4, once the final model is recorded and the ledger rows are merged.
+- Run the three test commands in `docs/TEST_RUN.md` §4, on power with the lid open. The ledger rows are merged.
 - The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them. The CLI on PATH was updated to 2.1.332 on Nov 27 2026.
 - Physical iPhone run, when M3 is ready.
