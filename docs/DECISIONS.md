@@ -79,9 +79,9 @@
   - The hold on the test run lifts. Its three ledger rows in `reports/TEST_LEDGER.md` are merged before the first test command (`docs/TEST_RUN.md` §3.4 and §4), and Dhruv runs the sealed commands himself.
   - The report's `extract_sec` values are wall-clock times that include many hours the Mac spent asleep with the lid closed, so they are not throughput figures. The ViT-L features and probe heads stay local in the gitignored `runs/`.
 - **The test's frozen-probe baseline stays the ViT-B `siglip2-square` probe.** Dhruv's choice ("Keep ViT-B probe"), made on val before the ledger rows.
-  - It is the probe `docs/TEST_RUN.md` §2 and §4 already name and the val pre-flight already checked (`reports/test_preflight.json`). It is also the frozen version of a backbone inside ens2, so the comparison is like for like.
+  - It is the probe `docs/TEST_RUN.md` §2 and §4 already name and the val pre-flight already checked (`reports/test_preflight.json`). It also has the same backbone and input as one ens2 member (`siglip2-square-lpft-default-s13`, `reports/val_metrics.json`), frozen instead of fine-tuned.
   - The SigLIP-L probe scores higher on val (0.73492 against 0.71566, `reports/probe_vitl_gate.json`), but it was run as the stage 1 gate, not as a baseline candidate, and it is not used on test.
-  - `PLAN.md`, `reports/MODEL_CARD.md` and `docs/TEST_RUN.md` now name the ViT-B bake-off probe (`siglip2-square`) where they said "best frozen probe" or "best frozen linear probe". The output key `subset_1020.best_frozen_probe` in `eval/final_eval.py` is unchanged.
+  - `PLAN.md`, `reports/MODEL_CARD.md` and `docs/TEST_RUN.md` now name the ViT-B bake-off probe (`siglip2-square`) where they said "best frozen probe", "best frozen-feature probe" or "best frozen linear probe". The output key `subset_1020.best_frozen_probe` in `eval/final_eval.py` is unchanged.
 
 ## Open (decide on val, before any test run)
 - Nothing open. Every model, threshold, calibration and baseline choice is fixed on val (2026-11-02 and 2026-11-30).
