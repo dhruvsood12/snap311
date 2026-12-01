@@ -76,8 +76,12 @@
   - DINOv2-L (`dinov2_l`): val macro-F1 0.70243 against a threshold of 0.71503, a miss of 0.0126. Top-1 0.704, top-3 0.901.
   - The SigLIP-L miss is narrow, but the margin was fixed before any feature was extracted, so it stands. The float16 versus bf16 difference recorded on 2026-11-27 is not used to reread either result.
   - By the 2026-11-03 rule nothing is fine-tuned, stage 2 does not run and no GPU was rented. The freeze recorded on 2026-11-02 holds again: ens2, float32, T 0.865682, tau 0.776587, no geo-prior, no flip (`reports/val_metrics.json`).
-  - The hold on the test run lifts. Its three ledger rows in `reports/TEST_LEDGER.md` are merged before the first test command (`docs/TEST_RUN.md` §3.4), and Dhruv runs the sealed commands himself.
+  - The hold on the test run lifts. Its three ledger rows in `reports/TEST_LEDGER.md` are merged before the first test command (`docs/TEST_RUN.md` §3.4 and §4), and Dhruv runs the sealed commands himself.
   - The report's `extract_sec` values are wall-clock times that include many hours the Mac spent asleep with the lid closed, so they are not throughput figures. The ViT-L features and probe heads stay local in the gitignored `runs/`.
+- **The test's frozen-probe baseline stays the ViT-B `siglip2-square` probe.** Dhruv's choice ("Keep ViT-B probe"), made on val before the ledger rows.
+  - It is the probe `docs/TEST_RUN.md` §2 and §4 already name and the val pre-flight already checked (`reports/test_preflight.json`). It is also the frozen version of a backbone inside ens2, so the comparison is like for like.
+  - The SigLIP-L probe scores higher on val (0.73492 against 0.71566, `reports/probe_vitl_gate.json`), but it was run as the stage 1 gate, not as a baseline candidate, and it is not used on test.
+  - `PLAN.md`, `reports/MODEL_CARD.md` and `docs/TEST_RUN.md` now name the ViT-B bake-off probe (`siglip2-square`) where they said "best frozen probe" or "best frozen linear probe". The output key `subset_1020.best_frozen_probe` in `eval/final_eval.py` is unchanged.
 
 ## Open (decide on val, before any test run)
-- The test's frozen-probe baseline. `docs/TEST_RUN.md` §2 names the ViT-B `siglip2-square` probe, but `PLAN.md` and `reports/MODEL_CARD.md` call it "the best frozen probe", and the SigLIP-L probe above scores higher on val (0.73492 against 0.71566). Dhruv decides before the ledger rows.
+- Nothing open. Every model, threshold, calibration and baseline choice is fixed on val (2026-11-02 and 2026-11-30).

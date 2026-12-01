@@ -43,7 +43,7 @@ This is the source of truth. If something here is wrong, fix it with a PR. Don't
    - accuracy when the model is confident, and how often it is confident
 
 **Success criteria (measured, not assumed):**
-- **Fine-tuned vs frozen features:** the fine-tuned model beats the best frozen-feature probe on test macro-F1. **Report the gap with a CI**; published precedent says to expect a few points, not a landslide (WHY §2.6).
+- **Fine-tuned vs frozen features:** the fine-tuned model beats the best ViT-B frozen-feature probe from the bake-off (`siglip2-square`, `reports/probe_bakeoff.json`) on test macro-F1. **Report the gap with a CI**; published precedent says to expect a few points, not a landslide (WHY §2.6).
 - **Top-3 accuracy** high enough that the right category is almost always on screen.
 - **Selective accuracy:** at the abstain threshold, accepted test predictions are ≈ 90% correct (the threshold is set with a statistical safety margin on val, §3.5). Coverage is reported.
 - **Against Claude zero-shot** (given the same category definitions and a few training examples, so the comparison is fair): either the model wins or the cascade (model, plus Claude when it abstains) wins. We report whichever is true.
@@ -144,7 +144,7 @@ Considered and rejected:
   - prior-weighted top-1
 - **Baselines on the same frozen subset:**
   - chance (5.9%)
-  - the best frozen probe
+  - the best ViT-B frozen probe from the bake-off (`siglip2-square`)
   - Claude zero-shot: same category definitions plus a few **train** examples; prompt tuned on val, frozen before test
   - the cascade (model, with Claude when it abstains)
 - **Optional label audit (B):** hand-check about 170 val photos (10 per class) to estimate how often the crowd label is wrong. That's the realistic accuracy ceiling, and a good line for the pitch.
