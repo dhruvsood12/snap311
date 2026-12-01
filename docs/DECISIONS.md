@@ -75,9 +75,9 @@
   - SigLIP-L (`siglip2_l`): val macro-F1 0.73492 against a threshold of 0.73566, a miss of 0.00075. Top-1 0.737, top-3 0.919.
   - DINOv2-L (`dinov2_l`): val macro-F1 0.70243 against a threshold of 0.71503, a miss of 0.0126. Top-1 0.704, top-3 0.901.
   - The SigLIP-L miss is narrow, but the margin was fixed before any feature was extracted, so it stands. The float16 versus bf16 difference recorded on 2026-11-27 is not used to reread either result.
-  - By the 2026-11-03 rule nothing is fine-tuned, stage 2 does not run and no GPU was rented. The freeze recorded on 2026-11-02 holds again: ens2, float32, T 0.865682, tau 0.776587, no geo-prior, no flip.
-  - The hold on the test run lifts. It still needs its line in `reports/TEST_LEDGER.md` before it runs, and Dhruv runs the sealed commands himself.
-  - The report's `extract_sec` values are wall-clock times that include many hours the Mac spent asleep with the lid closed, so they are not throughput figures. The ViT-L features and probe heads stay local in the gitignored `runs/` and are not used.
+  - By the 2026-11-03 rule nothing is fine-tuned, stage 2 does not run and no GPU was rented. The freeze recorded on 2026-11-02 holds again: ens2, float32, T 0.865682, tau 0.776587, no geo-prior, no flip (`reports/val_metrics.json`).
+  - The hold on the test run lifts. Its three ledger rows in `reports/TEST_LEDGER.md` are merged before the first test command (`docs/TEST_RUN.md` §3.4), and Dhruv runs the sealed commands himself.
+  - The report's `extract_sec` values are wall-clock times that include many hours the Mac spent asleep with the lid closed, so they are not throughput figures. The ViT-L features and probe heads stay local in the gitignored `runs/`.
 
 ## Open (decide on val, before any test run)
-- Nothing open. Every model, threshold and calibration choice is fixed on val (2026-11-02, confirmed 2026-11-30).
+- The test's frozen-probe baseline. `docs/TEST_RUN.md` §2 names the ViT-B `siglip2-square` probe, but `PLAN.md` and `reports/MODEL_CARD.md` call it "the best frozen probe", and the SigLIP-L probe above scores higher on val (0.73492 against 0.71566). Dhruv decides before the ledger rows.
