@@ -1,8 +1,8 @@
 # The one test run (M4)
 
-**On hold.** The ens2 freeze is suspended while one pre-registered ViT-L experiment runs on val (`docs/DECISIONS.md`, 2026-11-03), so no step that reads test runs until the final model is recorded there.
+**Ready.** The ViT-L experiment ended on val with neither backbone past its gate, so ens2 is the final model and the 2026-11-02 freeze holds (`docs/DECISIONS.md`, 2026-11-30). The three rows in `reports/TEST_LEDGER.md` are the ones §3.4 describes. Dhruv's commands in §4 are next.
 
-**Not run yet.** Nobody has run a script on `data/test.csv`, and `reports/TEST_LEDGER.md` has no rows (`docs/DECISIONS.md`, 2026-11-02; the one baseline-id row a review agent saw is recorded there too). The current candidate is `ens2-siglip2-dinov2-s13` (float32, T 0.865682, τ 0.776587, β 0, no flip). If the experiment replaces it, the `final_eval.py` row and command below name the new artifact, and §2's pre-flight runs again on it first.
+**Not run yet.** Nobody has run a script on `data/test.csv` (`docs/DECISIONS.md`, 2026-11-02; the one baseline-id row a review agent saw is recorded there too). `reports/TEST_LEDGER.md` holds only the three pre-registered rows for this run, merged before any §4 command. The final model is `ens2-siglip2-dinov2-s13` (float32, T 0.865682, τ 0.776587, β 0, no flip), and the frozen-probe baseline is the ViT-B `siglip2-square` probe (`docs/DECISIONS.md`, 2026-11-30).
 
 **Dhruv chose path B on 2026-11-03: the run includes the Claude zero-shot baseline** (`docs/DECISIONS.md`). Path A (no Claude, no spend) stays below for the record.
 
