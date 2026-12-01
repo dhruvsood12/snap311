@@ -70,5 +70,14 @@
   - `python -m ml.vitl_gate` writes the evidence to `reports/probe_vitl_gate.json`: both probes' val metrics, the thresholds and the verdicts. It reads the ViT-B baselines from the committed `reports/probe_bakeoff.json`. `ml.probe` rewrites the working copy of that file as a side effect, and that rewrite is discarded, not committed.
   - If neither backbone passes, ens2 is the final model by the 2026-11-03 rule. If one passes, stage 2 (the fine-tune) still needs the rented GPU.
 
+## 2026-11-30
+- **Neither ViT-L probe clears its stage 1 gate, so ens2 is the final model.** Evidence: `reports/probe_vitl_gate.json`, written by `python -m ml.vitl_gate` from the two probe runs and the committed ViT-B baselines.
+  - SigLIP-L (`siglip2_l`): val macro-F1 0.73492 against a threshold of 0.73566, a miss of 0.00075. Top-1 0.737, top-3 0.919.
+  - DINOv2-L (`dinov2_l`): val macro-F1 0.70243 against a threshold of 0.71503, a miss of 0.0126. Top-1 0.704, top-3 0.901.
+  - The SigLIP-L miss is narrow, but the margin was fixed before any feature was extracted, so it stands. The float16 versus bf16 difference recorded on 2026-11-27 is not used to reread either result.
+  - By the 2026-11-03 rule nothing is fine-tuned, stage 2 does not run and no GPU was rented. The freeze recorded on 2026-11-02 holds again: ens2, float32, T 0.865682, tau 0.776587, no geo-prior, no flip.
+  - The hold on the test run lifts. It still needs its line in `reports/TEST_LEDGER.md` before it runs, and Dhruv runs the sealed commands himself.
+  - The report's `extract_sec` values are wall-clock times that include many hours the Mac spent asleep with the lid closed, so they are not throughput figures. The ViT-L features and probe heads stay local in the gitignored `runs/` and are not used.
+
 ## Open (decide on val, before any test run)
-- Final model: ens2 or a ViT-L ensemble, per the pre-registered 2026-11-03 experiment.
+- Nothing open. Every model, threshold and calibration choice is fixed on val (2026-11-02, confirmed 2026-11-30).
