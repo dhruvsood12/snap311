@@ -58,22 +58,33 @@ Milestone: M4 Test run, on hold (M1 Stabilize: #1 to #3 on Oct 29, the self-test
   - #25 faster CI (`5ee62fb`).
   - #27 a write limit for the whole deployment: 20 `reports:save` and 60 `reports:confirm` per minute (`2ba168e`). Tested with `convex-test` in CI and `check_all.sh`, and deployed. #28 is the app's wording when it hits (`6cd0cf2`).
   - #29 the pre-registered ViT-L experiment and its cost-capped RunPod runner (`0b3858d`).
+- Merged on Nov 3 to 27 2026 (PT), through the same checklist:
+  - #30 STATUS through #29 and the test hold (`6b6a3c7`). #31 DECISIONS wording: an unpulled pod is stopped, not deleted (`3bd9301`). #33 the pod's self-removal uses runpodctl v3 commands (`5ae9a48`).
+  - #32 `/report` request bounds (`057321b`). It checks the request against its contract and caps the image at 7,000,000 base64 characters, all the other fields together at 8,000 characters of JSON and the body at 11 MiB. It rejects a latitude or longitude that is not a finite number in range, and a `chosen_label` outside the 17 categories. It limits reports to 5 per IP per 10 minutes, 30 per hour and 100 per day (`REPORT_LIMIT_*`, read on each request). An error names the field at fault but never echoes its value, and never passes on the upstream reply. Each check has a test that failed first.
+  - #34 path B's val dev run (`1961d02`, `reports/claude_zeroshot_dev.json`).
+  - #35 stage 1 of the ViT-L experiment runs on this Mac, not RunPod (`954b15d`, `docs/DECISIONS.md` 2026-11-27).
+  - #37 Android location fallback (`ec95d52`) and #36 Android photo preparation (`bb00631`), the design session's. Both bugs were found on the Android 16 emulator (Pixel 7, Expo Go 58.0.5), and each fix was checked there before and after:
+    - Declining Google's "Location Accuracy" dialog left the location unresolved. On Android only, the app now waits up to 10 s for a GPS fix without the dialog, then uses a last fix under 2 minutes old.
+    - Every Identify failed at "Photo prepared", because expo-router decodes route params twice and Expo Go's cache folder is literally named `%40anonymous%2F…`. The app now retries the load once with `%` escaped.
+    - Not checked on the emulator: the camera path.
+  - #38 the push guard checks only the `git push` part of a command (`9c88d07`). The guard self-test now has 181 cases.
+  - #40 the photo reaches the result screen in memory (`mobile/src/handoff.ts`), with only a token in the route (`6f2c965`, the design session's). Before it, the result screen's thumbnails got the same double-decoded URI on Android Expo Go. The fix was checked A/B on the Android emulator with the same photo: the category header's thumbnail went from an empty square to the photo. The Identifying row's thumbnail was not captured. Rule from now on: never route a file URI, or anything that can contain `%`, through expo-router params.
+  - #41 and #42 `scripts/check_all.sh` caches a PASS for an identical tree and environment, and always runs both `tsc` checks (`ceb8438`). A run that skipped the real-model tests is never reused, and `--no-cache` forces a fresh run.
+- `/report` end to end with the real key, twice, one call each time, with Dhruv's OK. First on Nov 27 2026. A temporary instance on port 8010 loaded the key; the shared API on 8000 never does. The request was one val `sidewalk_defect` photo, classified by the real model at 0.80. It returned 200 in 18.8 s, valid against `contracts/report.response.schema.json`, with no key material in the response and live DataSF address and fix-time context. The 18.8 s was measured while the ViT-L features were extracting on the same machine. The second call, on Nov 30 2026 after the ViT-L run ended, re-timed it: the same photo returned 200 in **8.7 s**, contract-valid, with no key material in the response. Each time, the temporary instance was stopped and its config removed.
 - On `main` (`0b3858d`), locally, with `scripts/check_all.sh`: verify_data 0 failures, guard 0 failures, self-test 149 passed, `.venv` pytest 68 passed with the real-model tests. The API on 127.0.0.1:8000 still runs `df5e934`'s serve code; since then only `serve/tests` and two new backbone entries in `ml/data.py` changed, neither of which affects the served model.
 - M4 prep: `docs/TEST_RUN.md` has the exact commands for both paths. `.venv` (Python 3.12, torch 2.15.0, timm 1.0.30) is built in the main checkout. The val-only pre-flight passes (`reports/test_preflight.json`): `final_eval.py`'s parity check gives a max of 2.0e-7 against a limit of 1e-4, and the frozen probe agrees with its released val logits on top-1 for 99.4%.
 
 ## Next
-1. The ViT-L experiment on one RunPod GPU (`ml/pod/`, #29): stage 1 probe gate, then fine-tune only if a backbone passes, then the val-only adoption check against ens2 (`docs/DECISIONS.md`, 2026-11-03).
+1. The ViT-L experiment: stage 1 (the probe gate) on this Mac (`docs/DECISIONS.md`, 2026-11-27), then a fine-tune on a rented GPU only if a backbone passes, then the val-only adoption check against ens2 (2026-11-03).
 2. Done: path B's val steps. The 340-image dev run answered every image for $1.73, and the prompt is frozen (`docs/DECISIONS.md`, 2026-11-03; `reports/claude_zeroshot_dev.json`).
 3. Once the final model is recorded: the three ledger rows in one PR, then Dhruv's three test commands (`docs/TEST_RUN.md` §3.4 and §4).
 4. Commit the outputs (`docs/TEST_RUN.md` §5), then fill the model card `TBD`s from `reports/final_eval.json`.
 
 ## Blocked
-- `/report` end to end with the real key: not run. The local API runs without the key on purpose, and a real report spends credit.
 - The test run: on the ViT-L experiment's outcome.
 
 ## Waiting on Dhruv
 - Confirm the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
-- Create the RunPod account and pod for the ViT-L experiment.
 - Run the three test commands in `docs/TEST_RUN.md` §4, once the final model is recorded and the ledger rows are merged.
-- `claude update` (the CLI on PATH is 2.1.183), then the user settings from the setup guide (B1).
+- The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them. The CLI on PATH was updated to 2.1.332 on Nov 27 2026.
 - Physical iPhone run, when M3 is ready.
