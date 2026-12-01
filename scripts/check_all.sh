@@ -25,11 +25,12 @@ if [ -z "$PY" ]; then
     fi
   done
 fi
-BASE="${CHECK_BASE:-origin/main}"
-ALL=0
-[ "$1" = "--all" ] && ALL=1
-[ "$(git rev-parse --abbrev-ref HEAD)" = main ] && ALL=1
-[ "$(git rev-parse HEAD)" = "$(git rev-parse "$BASE" 2>/dev/null)" ] && ALL=1
+NOCACHE=0
+for arg in "$@"; do
+  case "$arg" in
+    --no-cache) NOCACHE=1 ;;
+  esac
+done
 OUT="$(mktemp -d)"
 ART=ens2-siglip2-dinov2-s13
 if [ -z "$MODEL_ARTIFACT_DIR" ] && [ ! -d "artifacts/$ART" ] && [ -d "$MAIN/artifacts/$ART" ]; then
@@ -74,12 +75,6 @@ run() {
   PIDS="$PIDS $!"
 }
 
-skip() {
-  NAMES+=("$1")
-  echo "skip 0" >"$OUT/$1.rc"
-  echo "$2" >"$OUT/$1.log"
-}
-
 tsc_in() {
   cd "$ROOT/$1" || return 1
   if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
@@ -94,23 +89,42 @@ tsc_in() {
   fi
 }
 
-changed() {
-  [ "$ALL" = 1 ] && return 0
-  [ -n "$(git status --porcelain -- "$@")" ] && return 0
-  ! git diff --quiet "$BASE"...HEAD -- "$@" 2>/dev/null
+TREE="$(git rev-parse 'HEAD^{tree}')"
+CACHE="$(cd "$(git rev-parse --git-common-dir)" && pwd)/check_all-pass"
+env_print() {
+  echo "python $PY"
+  "$PY" -c 'import importlib.metadata as m; print(sorted((d.metadata["Name"] or "") + "==" + d.version for d in m.distributions()))' 2>&1
+  echo "node $(node --version 2>&1) npm $(npm --version 2>&1) jq $(jq --version 2>&1) perl $(perl -e 'print $^V' 2>&1)"
+  for d in mobile convex; do
+    echo "$d $(shasum -a 256 "$ROOT/$d/node_modules/.package-lock.json" 2>&1 | cut -c1-64)"
+  done
+  env | grep -E '^(MODEL_|PYTHON|CHECK_|CLASSIFIER|TRUST_|SNAP311_)' | sort
+  echo "artifact $ARTDIR"
+  find "$ARTDIR" -type f -exec ls -lT {} + 2>&1 | sort
 }
+ENVPRINT="$(env_print)"
+
+cache_key() {
+  printf 'tree %s\nchecks all\n%s\n' "$TREE" "$ENVPRINT" | shasum -a 256 | cut -c1-40
+}
+
+hit="$CACHE/$(cache_key)"
+if [ "$DIRTY" = 0 ] && [ "$NOCACHE" = 0 ] && [ -f "$hit" ]; then
+  echo "snap311 local suite on $SHA ($BRANCH)"
+  echo "tree: clean"
+  sed -n 1p "$hit"
+  echo "cached: nothing re-ran, because this exact tree already passed in the same environment. Use --no-cache to run it again."
+  sed 1d "$hit"
+  echo "RESULT: PASS (cached)"
+  exit 0
+fi
 
 run verify_data "$PY" scripts/verify_data.py
 run guard_repo "$PY" scripts/guard_repo.py
 run selftest .claude/hooks/selftest.sh
 run pytest "$PY" -m pytest -q eval/tests serve/tests
-for dir in mobile convex; do
-  if changed "$dir" contracts; then
-    run "tsc_$dir" tsc_in "$dir"
-  else
-    skip "tsc_$dir" "$dir/ and contracts/ unchanged against $BASE"
-  fi
-done
+run tsc_mobile tsc_in mobile
+run tsc_convex tsc_in convex
 wait
 
 echo "snap311 local suite on $SHA ($BRANCH)"
@@ -120,13 +134,16 @@ else
   echo "tree: $DIRTY uncommitted paths, so this table is for the working tree, not $SHA"
 fi
 echo "python: $PY"
+WEAK=0
 if [ -d "$ARTDIR" ]; then
   echo "model artifact: $ARTDIR"
 else
   echo "model artifact: MISSING at $ARTDIR, so the real-model tests skip"
+  WEAK=1
 fi
 if ! "$PY" -c "import torch, timm" >/dev/null 2>&1; then
   echo "note: $PY has no torch/timm, so the real-model tests skip. Set PYTHON to the env that serves the model."
+  WEAK=1
 fi
 failed=0
 for name in "${NAMES[@]}"; do
@@ -135,17 +152,16 @@ for name in "${NAMES[@]}"; do
   [ -f "$OUT/$name.rc" ] && read -r rc secs <"$OUT/$name.rc"
   case "$rc" in
     0) status=PASS ;;
-    skip) status=SKIP ;;
     *) status=FAIL; failed=1 ;;
   esac
   last="$(grep -v '^[[:space:]]*$' "$OUT/$name.log" 2>/dev/null | tail -n 1)"
-  printf '%-12s %-4s %4ss  %s\n' "$name" "$status" "$secs" "$last"
+  printf '%-12s %-4s %4ss  %s\n' "$name" "$status" "$secs" "$last" | tee -a "$OUT/table"
 done
 for name in "${NAMES[@]}"; do
   rc=missing
   [ -f "$OUT/$name.rc" ] && read -r rc _ <"$OUT/$name.rc"
   case "$rc" in
-    0|skip) ;;
+    0) ;;
     *) printf '\n--- %s (exit %s, last 15 lines) ---\n' "$name" "$rc"; tail -n 15 "$OUT/$name.log" 2>/dev/null ;;
   esac
 done
@@ -161,5 +177,14 @@ fi
 if [ "$DIRTY" != 0 ]; then
   echo "RESULT: PASS ON A DIRTY TREE, not merge evidence for $SHA"
   exit 0
+fi
+if [ "$WEAK" = 0 ] && [ -z "$(git status --porcelain)" ]; then
+  ENVPRINT="$(env_print)"
+  mkdir -p "$CACHE"
+  {
+    echo "ran on: $SHA ($BRANCH) at $(date '+%Y-%m-%d %H:%M %Z')"
+    cat "$OUT/table"
+  } >"$CACHE/$(cache_key)"
+  ls -t "$CACHE" | tail -n +201 | while read -r old; do rm -f "$CACHE/$old"; done
 fi
 echo "RESULT: PASS"

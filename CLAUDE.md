@@ -42,7 +42,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 - **Refusals:** check `stop_reason == "refusal"` before reading content.
 
 ## Commands (all from the repo root; verified Oct 28 2026)
-- Full local suite, the merge checklist's step 1 (verified Nov 2 2026): `scripts/check_all.sh`. It runs the checks below in parallel, one run per machine at a time. Add `--all` to force the tsc checks, or set `PYTHON` to the env with torch and timm.
+- Full local suite, the merge checklist's step 1 (verified Nov 2 2026): `scripts/check_all.sh`. It runs the checks below in parallel, one run per machine at a time. Set `PYTHON` to the env with torch and timm if it doesn't find one. A clean tree that already passed in the same environment reports `RESULT: PASS (cached)`; `--no-cache` runs it again.
 - Data check: `python3 scripts/verify_data.py`
 - Repo guard: `python3 scripts/guard_repo.py`
 - Python tests: `python3 -m pytest -q eval/tests serve/tests` (needs `eval/requirements.txt` and `serve/requirements.txt`)
