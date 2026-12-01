@@ -13,7 +13,7 @@ Who does what:
 ## 1. The two paths
 | | A. Without Claude | B. With Claude (chosen) |
 |---|---|---|
-| What test reports | The model with cluster-bootstrap CIs, and the best frozen probe on the 1,020-image subset | A, plus Claude zero-shot and the cascade (the model, and Claude when it abstains) on the same subset |
+| What test reports | The model with cluster-bootstrap CIs, and the ViT-B frozen probe (`siglip2-square`) on the 1,020-image subset | A, plus Claude zero-shot and the cascade (the model, and Claude when it abstains) on the same subset |
 | Anthropic spend | None | Four runs: a 20-image val cost check, the 340-image val dev run, a 20-image test cost check, and the 1,020-image test batch (Batches API, half price). Each run reports its own cost from the API's usage counts. |
 | Model card §4.2 | Claude rows say "not run" | Every row filled |
 
