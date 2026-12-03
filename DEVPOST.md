@@ -2,7 +2,7 @@
 
 Paste-ready text for the Devpost form. Every number cites the committed file it comes from.
 
-**Historical.** This is the team's draft for the Cal Hacks 13.0 submission (deadline Sun Oct 25 2026, 9:00 AM PDT), kept for the record. It is not maintained; the README describes the project as it is now.
+**Historical.** This is the team's draft for the Cal Hacks 13.0 submission (deadline Sun Oct 25 2026, 9:00 AM PDT), kept for the record. It is not maintained; the README describes the project as it is now. Since then the app has been renamed **Fixline** (shown as Fixline SF); Snap311 stays the project name. PR numbers below are in the hackathon repo `dhruvsood12/CalHacks`, not this one.
 
 **Still missing before submitting** (everything else below is final):
 | Field | Missing | Who |
@@ -40,12 +40,12 @@ Reporting a pothole in San Francisco means finding the right category among doze
   - the test set is sealed; only the evaluation scripts may read it, and CI enforces that
   - every test run is logged in `reports/TEST_LEDGER.md` beforehand
 - **Model (PyTorch, timm), Person A:**
-  - frozen-feature probes on three backbones (SigLIP 2, DINOv2, ConvNeXt), each in square and 3:4 crops (`reports/probe_bakeoff.json`, PR #37)
-  - then LP-FT fine-tuning (val table in PR #47); the final model or ensemble is chosen on val
+  - frozen-feature probes on three backbones (SigLIP 2, DINOv2, ConvNeXt), each in square and 3:4 crops (`reports/probe_bakeoff.json`, CalHacks PR #37)
+  - then LP-FT fine-tuning (val table in CalHacks PR #47); the final model or ensemble is chosen on val
   - served by FastAPI (`/classify`, `/context`, `/report`, `/health`) over an HTTPS tunnel; the live API serves the ensemble `ens2-siglip2-dinov2-s13` (from `/health`)
 - **Evaluation and Claude (Python, Anthropic SDK), Person B:**
   - metrics with cluster-bootstrap confidence intervals, and calibration (temperature plus an abstain threshold with a Clopper–Pearson safety margin)
-  - a Claude zero-shot baseline on the same test subset (PR #41, in review)
+  - a Claude zero-shot baseline on the same test subset (CalHacks PR #41, in review at the time)
   - the live report writer: `claude-opus-5-5` with structured output validated against `contracts/report.response.schema.json`
   - the DataSF city-context lookups
 - **App and live map (TypeScript), Person C:**
@@ -66,7 +66,7 @@ Reporting a pothole in San Francisco means finding the right category among doze
 - **Location provenance as a first-class field:** every report says whether its location came from the photo, the phone or a typed address, and the map shows it.
 - **An auditable "why":** the map records the model's top guess, what the resident chose, and whether Claude agreed, not just a final label.
 - **Honest uncertainty:** a calibrated "not sure" instead of a confident wrong answer.
-- **Evaluation discipline:** a spatially separated, sealed test set with pre-registered runs. We also measured that location alone predicts the category at 16.3% top-1 against 5.9% chance, but does *not* improve agency routing (63.5% for the nearest past report vs 71.5% for the category's usual agency), so we route by category (`docs/evidence/location_signal.json`).
+- **Evaluation discipline:** a spatially separated, sealed test set with pre-registered runs. We also measured that location alone predicts the category at 16.3% top-1 against 5.9% chance, but does *not* improve agency routing (63.5% for the nearest past report vs 71.5% for the category's usual agency), so we route by category (val, `docs/evidence/location_signal.json`: `category_from_location_only`, `agency_given_true_category`).
 
 ## Challenges we ran into
 - **Spatial leakage:** random splits put the same block or object in train and test. We grouped by geohash cells, added a 50 m buffer and purged near-duplicates.

@@ -1,6 +1,12 @@
 # Snap311 demo
 
-*Written for the Cal Hacks 13.0 demo (October 2026) and kept for the record. Parts 3 and 4 assume that weekend's setup, an API on a GPU box behind a tunnel. To run Snap311 now, see the [README](README.md).*
+*Written for the Cal Hacks 13.0 demo (October 2026) and kept for the record. Parts 3 and 4 assume that weekend's setup, an API on a GPU box behind a tunnel. To run Snap311 now, see the [README](README.md) and, for a physical phone, [docs/PHONE_RUN.md](docs/PHONE_RUN.md).*
+
+**Read with these changes since October** (the script below is unchanged):
+- The app is now called **Fixline** (shown as Fixline SF) in everything a resident sees. Snap311 stays the project and repository name.
+- Labels in today's app: *Identify* (was "Identify the problem"), "Below … · the model isn't sure" (was "Not sure"), *Same issue · add mine* and *Different · file anyway* (was "Add mine as confirmation" and "File anyway"), *Try again* (was "Try writing the report again"), *On the map · See it* (was "On the live map · See it"), and the badge *Mock data · no model or Claude call*.
+- Corrections to the narration: the model was trained on 20,947 photos, not "about 30,000" (`reports/MODEL_CARD.md`, from `data/SPLIT_MANIFEST.json: counts`). The served model is two fine-tuned backbones, SigLIP 2 and DINOv2 (`ens2-siglip2-dinov2-s13`), not three.
+- Accuracy is still pending `reports/final_eval.json`, so the rule below about the final numbers still applies.
 
 - **Part 1:** the 3-minute video (storyboard, narration, shot list).
 - **Part 2:** recording checklist.
