@@ -382,7 +382,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 11,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.faint,
     backgroundColor: colors.surface,
     ...type.body,
     textAlignVertical: 'top',
