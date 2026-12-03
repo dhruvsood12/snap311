@@ -62,7 +62,7 @@ CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m 
 ## What is real and what is mocked
 | Part | Status |
 |---|---|
-| App flow, location provenance, timeouts and retries | Real; checked in the iOS Simulator and the Android 16 emulator against the real model (`docs/STATUS.md`) |
+| App flow, location provenance, timeouts and retries | Real; checked in the iOS Simulator against the real model. On the Android 16 emulator, location, photo handling and the camera path are checked (`docs/STATUS.md`) |
 | Live map, duplicate clustering, audit fields | Real, on a Convex cloud deployment |
 | Map data in the demo | **Seeded**: 7 reports marked `model_version: demo-seed`, shown as "Seeded demo report" on the pin card |
 | Classifier | Trained in `ml/`. The live API serves the ensemble `ens2-siglip2-dinov2-s13` (from `/health`); without a model loaded the API serves a **stub** (`model_version: stub`) |
