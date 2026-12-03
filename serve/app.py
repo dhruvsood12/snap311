@@ -237,6 +237,8 @@ def report(body: dict, request: Request):
         return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": "too many reports, try again shortly"})
     if not os.environ.get("ANTHROPIC_API_KEY"):
         load_env()  # the key can be added to .env while the server runs
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
     from serve.claude_report import ReportError, write_report  # B
 
     ctx = None
