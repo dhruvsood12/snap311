@@ -249,7 +249,11 @@ function ReportCard({ report }: { report: Report }) {
 
 export default function ResultScreen() {
   const { handoff } = useLocalSearchParams<{ handoff?: string }>();
-  const input = handedOff(handoff);
+  return <Loaded key={handoff} token={handoff} />;
+}
+
+function Loaded({ token }: { token: string | undefined }) {
+  const [input] = useState(() => handedOff(token));
   if (!input) {
     return (
       <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
@@ -258,7 +262,7 @@ export default function ResultScreen() {
       </SafeAreaView>
     );
   }
-  return <Result key={handoff} input={input} />;
+  return <Result input={input} />;
 }
 
 function Result({ input }: { input: IdentifyRequest }) {

@@ -1,4 +1,4 @@
-import { LocationSource } from './location';
+import type { LocationSource } from './location';
 
 export type IdentifyRequest = {
   uri: string;
@@ -20,11 +20,11 @@ export function handOff(request: IdentifyRequest) {
   handed += 1;
   const token = `${Date.now()}-${handed}`;
   requests.set(token, request);
-  for (const old of requests.keys()) {
-    if (requests.size <= KEEP) {
-      break;
+  if (requests.size > KEEP) {
+    const oldest = requests.keys().next().value;
+    if (oldest !== undefined) {
+      requests.delete(oldest);
     }
-    requests.delete(old);
   }
   return token;
 }
