@@ -45,16 +45,31 @@ test('an unknown or missing token gives undefined', () => {
   assert.equal(handedOff('no-such-token'), undefined);
 });
 
+function keysOf(objectLiteral) {
+  return [...objectLiteral.matchAll(/(?:^|[{,])\s*['"]?(\w+)['"]?\s*[:?,}]/g)].map((m) => m[1]).sort();
+}
+
 test('capture sends the result screen only a handoff token, never note or address in the route', () => {
-  const navigations = source('(tabs)/index.tsx').match(/router\.navigate\(\{\s*pathname:\s*'\/result'[\s\S]*?\}\s*\)/g) ?? [];
+  const capture = source('(tabs)/index.tsx');
+  const navigations = capture.match(/router\.(?:navigate|push|replace)\(\{[^]*?'\/result'[^]*?\}\s*\)/g) ?? [];
   assert.equal(navigations.length, 1, 'expected one navigation to /result');
-  assert.match(navigations[0], /params:\s*\{\s*handoff:\s*handOff\(\w+\)\s*\}/);
+  const params = navigations[0].match(/params:\s*(\{[^{}]*?(?:\([^()]*\))?[^{}]*\})/);
+  assert.ok(params, 'expected a params object');
+  assert.deepEqual(keysOf(params[1]), ['handoff']);
 });
 
-test('the result screen reads its request from the handoff, not from route params', () => {
+test('the result screen reads only the handoff token from the route', () => {
   const result = source('result.tsx');
   assert.match(result, /handedOff\(/);
-  assert.doesNotMatch(result, /params\.(note|address|lat|lng|accuracy|source|language|key|uri)\b/);
+  const reads = [...result.matchAll(/(?:const|let)\s+([^=;]+?)=\s*use(?:Local|Global)SearchParams\s*(?:<([^>]*)>)?\(/g)];
+  assert.ok(reads.length >= 1, 'expected a search-params read');
+  for (const [, binding, type] of reads) {
+    assert.match(binding.trim(), /^\{\s*handoff\s*\}$/, `route read binds ${binding.trim()}`);
+    if (type) {
+      assert.deepEqual(keysOf(type), ['handoff']);
+    }
+  }
+  assert.doesNotMatch(result, /\[\s*['"](note|address|lat|lng|accuracy|source|language|key|uri)['"]\s*\]/);
 });
 
 test('only the 8 newest hand-offs are kept', () => {
