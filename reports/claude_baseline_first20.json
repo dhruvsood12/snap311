@@ -1,0 +1,430 @@
+{
+  "n": 20,
+  "n_answered": 20,
+  "n_no_answer": 0,
+  "top1": 0.8,
+  "macro_f1": 0.05228758169934641,
+  "per_class": {
+    "abandoned_vehicle": {
+      "recall": 0.8
+    },
+    "blocked_sidewalk": {
+      "recall": 0.0
+    },
+    "blocking_driveway": {
+      "recall": 0.0
+    },
+    "curb_ramp_defect": {
+      "recall": 0.0
+    },
+    "encampment": {
+      "recall": 0.0
+    },
+    "garbage_debris": {
+      "recall": 0.0
+    },
+    "graffiti": {
+      "recall": 0.0
+    },
+    "illegal_posting": {
+      "recall": 0.0
+    },
+    "litter_receptacle": {
+      "recall": 0.0
+    },
+    "parked_on_sidewalk": {
+      "recall": 0.0
+    },
+    "pavement_defect": {
+      "recall": 0.0
+    },
+    "sewer_flooding": {
+      "recall": 0.0
+    },
+    "sewer_vent_cover": {
+      "recall": 0.0
+    },
+    "sidewalk_defect": {
+      "recall": 0.0
+    },
+    "streetlight": {
+      "recall": 0.0
+    },
+    "traffic_sign": {
+      "recall": 0.0
+    },
+    "tree_issue": {
+      "recall": 0.0
+    }
+  },
+  "confusion_matrix_with_no_answer_column": [
+    [
+      16,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  ],
+  "prior_weighted_top1": 0.015832,
+  "ci95": {
+    "top1": [
+      0.6111111111111112,
+      0.95
+    ],
+    "macro_f1": [
+      0.044624746450304266,
+      0.05731523378582202
+    ]
+  },
+  "split": "test (pre-registered 1,020-id subset), first 20",
+  "ids_file": "reports/claude_baseline_ids.csv",
+  "model": "claude-opus-5-5",
+  "batch_ids": [
+    "msgbatch_01JEJzCnx48bJB6zywy7akTz"
+  ],
+  "prompt_file": "eval/prompts/zeroshot_v1.txt",
+  "prompt_sha256": "9a2802fa34393a153cc737e982ea0ff72a0c161764a38be98b4444ffe636ccc9",
+  "examples_file": "eval/prompts/zeroshot_examples.json",
+  "git_sha": "18aaa35",
+  "ledger_row": "| 2026-11-30 16:23 | Dhruv | eval/claude_zeroshot.py | 3ae2c07 | zeroshot_v1.txt sha 9a2802fa n=20 | Claude zero-shot baseline, 20 pre-registered test ids (cost check) | yes |",
+  "when": "2026-12-02T17:54:08",
+  "cost_usd_batch": 0.0687,
+  "stop_reasons": {
+    "end_turn": 20
+  },
+  "post_hoc": false
+}
