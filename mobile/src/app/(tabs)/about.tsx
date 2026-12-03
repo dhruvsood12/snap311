@@ -1,9 +1,10 @@
 import Constants from 'expo-constants';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ACCURACY, type Accuracy, count, percent } from '../../accuracy';
 import { AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
 import { BRAND, Label, SectionHead, Square } from '../../components/ui';
-import { colors, fonts, type } from '../../theme';
+import { colors, figures, fonts, type } from '../../theme';
 
 const NAME = BRAND.name;
 
@@ -28,6 +29,42 @@ function Row({ marker, text, muted }: { marker: string | null; text: string; mut
     <View style={styles.row}>
       {marker ? <Text style={styles.number}>{marker}</Text> : <View style={styles.dash} />}
       <Text style={[styles.rowText, muted && styles.mutedText]}>{text}</Text>
+    </View>
+  );
+}
+
+function Stat({ value, text }: { value: string; text: string }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.stat}>{value}</Text>
+      <Text style={styles.rowText}>{text}</Text>
+    </View>
+  );
+}
+
+function Measured({ accuracy }: { accuracy: Accuracy }) {
+  const [low, high] = accuracy.top1_ci95;
+  return (
+    <View>
+      <View style={[styles.headline, styles.rule]}>
+        <Text style={type.display}>{percent(accuracy.top1)}</Text>
+        <View style={styles.headlineText}>
+          <Text style={styles.rowText}>Its top guess is the right category.</Text>
+          <Text style={[styles.rowText, styles.mutedText]}>
+            95% interval {percent(low)} to {percent(high)}
+          </Text>
+        </View>
+      </View>
+      <Stat value={percent(accuracy.top3)} text="The right category is among its top 3 guesses." />
+      <Stat
+        value={percent(accuracy.coverage)}
+        text="Photos it answers on its own. For the rest it shows its best guesses and you choose."
+      />
+      <Stat value={percent(accuracy.selective_accuracy)} text="Right when it answers on its own." />
+      <Text style={[styles.rowText, styles.mutedText, styles.rule]}>
+        Measured once on {count(accuracy.n_test)} San Francisco 311 photos that were kept out of training and tuning.
+        Read from {accuracy.source} ({accuracy.model_version}, {accuracy.run_on}).
+      </Text>
     </View>
   );
 }
@@ -61,11 +98,15 @@ export default function AboutScreen() {
         </View>
 
         <View>
-          <SectionHead left="How accurate is it?" />
-          <Text style={[styles.rowText, styles.mutedText, styles.rule]}>
-            Results from a sealed test set appear here once the final evaluation has run. Every number is read from a
-            committed results file, never typed in.
-          </Text>
+          <SectionHead left="How accurate is it?" right={ACCURACY ? 'Sealed test · one run' : undefined} />
+          {ACCURACY ? (
+            <Measured accuracy={ACCURACY} />
+          ) : (
+            <Text style={[styles.rowText, styles.mutedText, styles.rule]}>
+              Results from a sealed test set appear here once the final evaluation has run. Every number is read from a
+              committed results file, never typed in.
+            </Text>
+          )}
         </View>
 
         <Text style={styles.footer}>
@@ -93,5 +134,8 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.text },
   mutedText: { color: colors.muted },
   rule: { paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.rule },
+  headline: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingBottom: 8 },
+  headlineText: { flex: 1, gap: 2 },
+  stat: { width: 56, fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 18, color: colors.text, fontVariant: figures },
   footer: { ...type.small, color: colors.faint },
 });
