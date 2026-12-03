@@ -1,6 +1,6 @@
 # Snap311 status
 
-Milestone: M4 Test run, ready (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). The three ledger rows are in `reports/TEST_LEDGER.md`; Dhruv's three test commands are next. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
+Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.
@@ -81,16 +81,35 @@ Milestone: M4 Test run, ready (M1 Stabilize: #1 to #3 on Oct 29, the self-test f
 - On `main` (`0b3858d`), locally, with `scripts/check_all.sh`: verify_data 0 failures, guard 0 failures, self-test 149 passed, `.venv` pytest 68 passed with the real-model tests. The API on 127.0.0.1:8000 still runs `df5e934`'s serve code; since then only `serve/tests` and two new backbone entries in `ml/data.py` changed, neither of which affects the served model.
 - M4 prep: `docs/TEST_RUN.md` has the exact commands for both paths. `.venv` (Python 3.12, torch 2.15.0, timm 1.0.30) is built in the main checkout. The val-only pre-flight passes (`reports/test_preflight.json`): `final_eval.py`'s parity check gives a max of 2.0e-7 against a limit of 1e-4, and the frozen probe agrees with its released val logits on top-1 for 99.4%.
 
+- The one test run, Dec 2 2026 (PT). Dhruv ran the three ledgered commands, path B. The ledger rows were merged in #44 (`18aaa35`), and `git_sha` in every output is `18aaa35`.
+  - Claude zero-shot ran first on the 20-id cost check, then on all 1,020 pre-registered ids. Every request ended with `end_turn`, none went unanswered, and the batch cost $2.32 (`reports/claude_baseline.json`: `n`, `n_no_answer`, `stop_reasons`, `cost_usd_batch`).
+  - `eval/final_eval.py` ran on all 4,372 test images. Its val parity check gave a maximum difference of 1.7e-7 (`reports/final_eval.json: parity_check`).
+    - Headline `without_geo_prior` (β = 0): top-1 0.780 [0.763, 0.793], macro-F1 0.778 [0.761, 0.788].
+    - 1,020-image subset, top-1: model 0.798, Claude zero-shot 0.710, cascade 0.784, `siglip2-square` probe 0.728 (`reports/final_eval.json`: `without_geo_prior`, `subset_1020`).
+    - `post_hoc` is false in `final_eval.json`, `claude_baseline.json` and `claude_baseline_first20.json`.
+  - The outputs were committed byte for byte in #51 (`3f282ab`), per `docs/TEST_RUN.md` §5.
+    - The six files were checked with `shasum -c` against the run's `SHA256SUMS`, in the branch and again after the pull into the main checkout.
+    - The originals were moved, not deleted, to the gitignored `artifacts/final-eval-2026-12-02/originals/`.
+  - The model card's §4.1 and §4.2 are filled from `reports/final_eval.json`. At the val threshold, test selective accuracy is 0.895 with a lower-95% bound of 0.885. The threshold was set on val to keep that bound at 0.90 or above (`without_geo_prior.selective`).
+- Also merged on Dec 2 2026 (PT), through the checklist:
+  - #45 About reads the test numbers from `reports/final_eval.json` (`80d1c89`, the design session's).
+  - #46 the whole identify request reaches the result screen in memory (`01e0738`, the app session's).
+  - #47 model card §5 lists the measured val confusions (`07b6078`).
+  - #48 physical-phone runbook (`03baf45`).
+  - #49 `/report` authenticates with `ANTHROPIC_API_KEY` only (`7aebf3e`).
+    - Before it, the SDK could also pick up `ANTHROPIC_AUTH_TOKEN`, a profile or federation settings. So a server whose `/health` said `report_ready: false` could still spend.
+    - Without the key, `/report` now answers 503 before it builds a client.
+    - The API on 127.0.0.1:8000 was restarted on this code. `/health` reports `report_ready: false`, and a valid `/report` answered 503 in 0.04 s.
+
 ## Next
-1. Dhruv's three test commands (`docs/TEST_RUN.md` §4). The ledger rows are merged.
-2. Commit the outputs (`docs/TEST_RUN.md` §5), then fill the model card `TBD`s from `reports/final_eval.json`.
-3. Done: path B's val steps. The 340-image dev run answered every image for $1.73, and the prompt is frozen (`docs/DECISIONS.md`, 2026-11-03; `reports/claude_zeroshot_dev.json`).
+1. The app's About numbers (#52, the design session's) and the README's test numbers (the efficiency session's). Both come from `reports/final_eval.json` at `3f282ab`.
+2. A physical-phone run, using the runbook from #48.
+3. Done: path B's val steps, the test run and §5.
 
 ## Blocked
 - Nothing.
 
 ## Waiting on Dhruv
 - Confirm the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
-- Run the three test commands in `docs/TEST_RUN.md` §4, on power with the lid open. The ledger rows are merged.
 - The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them. The CLI on PATH was updated to 2.1.332 on Nov 27 2026.
 - Physical iPhone run, when M3 is ready.
