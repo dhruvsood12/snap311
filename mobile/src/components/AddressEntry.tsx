@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   inputFocused: { borderColor: colors.accent },
-  results: { borderWidth: 1, borderTopWidth: 0, borderColor: colors.border },
+  results: { borderWidth: 1, borderTopWidth: 0, borderColor: colors.faint },
   result: { minHeight: 44, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 11 },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   resultTop: { backgroundColor: colors.fill },
