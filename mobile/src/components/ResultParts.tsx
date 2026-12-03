@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { agencyTitle, authorityOf } from '../categories';
 import { colors, fonts, palette, type } from '../theme';

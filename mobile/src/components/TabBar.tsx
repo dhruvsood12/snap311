@@ -1,5 +1,6 @@
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { CHROME_FONT_SCALE, Text } from './Text';
 import { colors, fonts } from '../theme';
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
@@ -21,7 +22,9 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
             }}
             style={[styles.tab, focused && styles.tabActive]}
           >
-            <Text style={[styles.text, focused && styles.textActive]}>{label}</Text>
+            <Text style={[styles.text, focused && styles.textActive]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+              {label}
+            </Text>
           </Pressable>
         );
       })}
@@ -36,7 +39,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
-  tab: { flex: 1, height: 52, alignItems: 'center', justifyContent: 'center' },
+  tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
   tabActive: { borderTopWidth: 2, borderTopColor: colors.accent, marginTop: -1 },
   text: {
     fontFamily: fonts.heading,

@@ -4,11 +4,11 @@ import {
   Pressable,
   StyleProp,
   StyleSheet,
-  Text,
   TextStyle,
   View,
   ViewStyle,
 } from 'react-native';
+import { CHROME_FONT_SCALE, Text } from './Text';
 import { colors, fonts, palette, type } from '../theme';
 import { Icon, IconName } from './Icon';
 
@@ -82,7 +82,7 @@ export function PrimaryButton({
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => [
         styles.primary,
-        { height },
+        { minHeight: height, paddingVertical: 8 },
         pressed && styles.primaryPressed,
         disabled && styles.disabled,
       ]}
@@ -92,7 +92,9 @@ export function PrimaryButton({
       ) : (
         <View style={styles.buttonRow}>
           {icon ? <Icon name={icon} size={16} color={colors.onAccent} /> : null}
-          <Text style={[styles.primaryText, { fontSize: size, letterSpacing: size * 0.08 }]}>{label}</Text>
+          <Text style={[styles.primaryText, { fontSize: size, letterSpacing: size * 0.08 }]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+            {label}
+          </Text>
         </View>
       )}
       <Corners />
@@ -133,7 +135,7 @@ export function SecondaryButton({
       accessibilityState={{ disabled: !!disabled, selected: !!selected, busy: !!loading }}
       style={({ pressed }) => [
         styles.secondary,
-        { height },
+        { minHeight: height, paddingVertical: 8 },
         selected && styles.secondarySelected,
         pressed && styles.secondaryPressed,
         disabled && styles.disabled,
@@ -147,9 +149,7 @@ export function SecondaryButton({
           {icon ? <Icon name={icon} size={15} color={selected ? colors.accent : colors.text} /> : null}
           <Text
             style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
-            numberOfLines={2}
-            adjustsFontSizeToFit
-            minimumFontScale={0.85}
+            maxFontSizeMultiplier={CHROME_FONT_SCALE}
           >
             {label}
           </Text>
@@ -190,10 +190,14 @@ export function BrandBar({ right }: { right?: string }) {
     <View style={styles.brandBar}>
       <View style={styles.brand} accessibilityRole="header" accessibilityLabel={`${BRAND.name} ${BRAND.suffix}`}>
         <Square />
-        <Text style={styles.brandName}>{BRAND.name}</Text>
-        <Text style={styles.brandSuffix}>{BRAND.suffix}</Text>
+        <Text style={styles.brandName} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{BRAND.name}</Text>
+        <Text style={styles.brandSuffix} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{BRAND.suffix}</Text>
       </View>
-      {right ? <Text style={[type.label, styles.barRight]}>{right}</Text> : null}
+      {right ? (
+        <Text style={[type.label, styles.barRight]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+          {right}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -220,10 +224,14 @@ export function TitleBar({
         style={styles.titleLeft}
       >
         {onBack ? <Icon name="back" size={22} color={colors.text} /> : null}
-        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+          {title}
+        </Text>
       </Pressable>
       {right ? (
-        <Text style={[styles.titleRight, rightColor ? { color: rightColor, fontSize: 13 } : null]}>{right}</Text>
+        <Text style={[styles.titleRight, rightColor ? { color: rightColor, fontSize: 13 } : null]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+          {right}
+        </Text>
       ) : null}
     </View>
   );
@@ -280,10 +288,11 @@ const styles = StyleSheet.create({
   },
   secondaryTextSelected: { color: colors.accent },
   brandBar: {
-    height: 44,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     paddingHorizontal: 16,
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -295,9 +304,9 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   brandSuffix: { fontFamily: fonts.heading, fontSize: 17, color: colors.faint },
-  barRight: { color: colors.muted },
+  barRight: { color: colors.muted, flexShrink: 1, textAlign: 'right' },
   titleBar: {
-    height: 40,
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -313,5 +322,5 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   titleRight: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 6 },
+  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, paddingBottom: 6 },
 });

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
 import { colors, fonts, type } from '../theme';
 import { Label, TextLink } from './ui';
@@ -121,7 +122,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
 const styles = StyleSheet.create({
   box: { gap: 6 },
   input: {
-    height: 44,
+    minHeight: 44,
     paddingHorizontal: 11,
     borderWidth: 1,
     borderColor: colors.border,

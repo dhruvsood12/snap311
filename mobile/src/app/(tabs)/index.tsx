@@ -1,7 +1,8 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
 import { AddressEntry } from '../../components/AddressEntry';
@@ -351,8 +352,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1 },
   content: { flexGrow: 1 },
-  photo: { height: 352, marginHorizontal: 8, backgroundColor: colors.surface, overflow: 'hidden' },
-  photoShort: { height: 220 },
+  photo: { minHeight: 352, marginHorizontal: 8, backgroundColor: colors.surface, overflow: 'hidden' },
+  photoShort: { minHeight: 220 },
   bracketTL: { ...BRACKET, left: 12, top: 12, borderLeftWidth: 1.5, borderTopWidth: 1.5 },
   bracketTR: { ...BRACKET, right: 12, top: 12, borderRightWidth: 1.5, borderTopWidth: 1.5 },
   bracketBL: { ...BRACKET, left: 12, bottom: 12, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },

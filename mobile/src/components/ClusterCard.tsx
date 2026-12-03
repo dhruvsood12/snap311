@@ -1,7 +1,8 @@
 import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
 import { ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport, isRateLimited } from '../live';
@@ -118,7 +119,7 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
       </View>
       <View style={styles.agency}>
         <Dot color={authority.color} size={14} />
-        <Text style={[type.title, styles.agencyName]} numberOfLines={2}>
+        <Text style={[type.title, styles.agencyName]}>
           {agencyTitle(report.agency)}
         </Text>
       </View>
