@@ -37,7 +37,9 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "accuracy": "node scripts/accuracy.mjs",
+    "test": "node --test scripts/accuracy.test.mjs"
   },
   "private": true
 }
