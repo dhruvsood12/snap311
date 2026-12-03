@@ -56,6 +56,7 @@ test('capture sends the result screen only a handoff token, never note or addres
   const params = navigations[0].match(/params:\s*(\{[^{}]*?(?:\([^()]*\))?[^{}]*\})/);
   assert.ok(params, 'expected a params object');
   assert.deepEqual(keysOf(params[1]), ['handoff']);
+  assert.match(params[1], /^\{\s*handoff:\s*handOff\(\w+\)\s*,?\s*\}$/);
 });
 
 test('the result screen reads only the handoff token from the route', () => {
