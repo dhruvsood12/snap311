@@ -8,7 +8,7 @@ A 17-way image classifier that maps a resident's photo of a street problem to th
 - **Model version:** `ens2-siglip2-dinov2-s13` ← `reports/val_metrics.json: model_version` (to be confirmed by `reports/final_eval.json: model_version` after the one test run)
 - **Members / backbones:** a 2-member ensemble, softmax probabilities averaged ← `reports/val_metrics.json: members[]`: `siglip2-square-lpft-default-s13` (SigLIP 2 ViT-B/16 @ 384, `vit_base_patch16_siglip_384.v2_webli`) and `dinov2-square-lpft-default-s13` (DINOv2 ViT-B/14 @ 378, `vit_base_patch14_dinov2.lvd142m`). Kept on val (`docs/DECISIONS.md`, 2026-11-02). Single fine-tuned runs and the alternative recipe score lower (`reports/val_<run>.json`). The two larger ensembles tried on val (`greedy3`, which adds a frozen probe, and `four_member`, which adds the seed-21 runs) are not measurably better on macro-F1 (`reports/ensemble_delta_ens2-siglip2-dinov2-s13.json: candidates`), and neither is servable from the released artifacts (`docs/DECISIONS.md`, 2026-11-02).
 - **Inputs:** RGB pixels, resized to cover the input then centre-cropped (never padded or squashed); crop mode chosen on val per backbone (square for both members) ← `reports/probe_bakeoff.json: chosen_crop_mode`
-- **Outputs:** 17 calibrated probabilities (temperature **0.866** ← `reports/val_metrics.json: temperature`), top-3, `abstain = max_prob < 0.777` ← `reports/val_metrics.json: abstain_threshold`
+- **Outputs:** 17 calibrated probabilities (temperature **0.866** ← `reports/val_metrics.json: temperature`), top-3, `abstain = max_prob < 0.777` ← `reports/val_metrics.json: abstain_rule.threshold`
 
 ## 2. Data
 - **Source:** DataSF 311 Cases (`vw6y-z8j6`), mobile-app reports with a direct photo, filed 2024-10-01 → 2026-10-01, 17 classes × 1,800 scraped → 29,571 after the leakage purge (`data/SPLIT_MANIFEST.json: input_rows, dropped`).
@@ -56,9 +56,10 @@ Val baselines for context (`reports/val_<run>.json`): best ViT-B frozen linear p
 ## 5. Known failure modes and limitations
 - The most common val errors (n = 4,252) are between neighbouring categories (`reports/val_ens-siglip2-square-lpft-default-s13+dinov2-square-lpft-default-s13.json: top_confusions`, the same predictions as the served ens2 in `reports/val_metrics.json`):
   - Curb ramp defect read as sidewalk defect: 48 of 251 (19.1%). The reverse: 24 of 250 (9.6%). These two classes have the lowest F1, 0.542 and 0.625 (`val_metrics.json: per_class`).
-  - Litter receptacle read as garbage or debris: 34 of 255 (13.3%).
+  - Litter receptacle read as garbage or debris: 34 of 255 (13.3%). The reverse: 19 of 245 (7.8%, `val_metrics.json: confusion_matrix`).
   - Abandoned vehicle read as blocking a driveway: 33 of 253 (13.0%). The reverse: 26 of 253 (10.3%).
-  - Posters versus graffiti, which we expected to be hard, is small: 9 of 248 illegal-posting photos are read as graffiti (`val_metrics.json: confusion_matrix`).
+  - Sidewalk defect read as sewer vent cover: 22 of 250 (8.8%). Traffic sign read as graffiti: 19 of 252 (7.5%) (`val_metrics.json: confusion_matrix`, as are the counts below).
+  - We expected posters and graffiti to be confused, but they rarely are: 9 of 248 illegal-posting photos are read as graffiti (3.6%), and 8 of 251 graffiti photos as illegal posting (3.2%). Posters are read as traffic signs more often: 17 of 248 (6.9%).
 - Photos that are not street problems: handled by abstention + Claude's `not_a_311_issue`, not by a trained "other" class.
 - Only mobile-app photos were scraped, so web-form reporters are under-represented; photos are ≤ 768 px.
 - **Pretraining overlap** with the backbones' web-scale data cannot be ruled out. The photos sit behind SF's own Cloudinary account, so overlap is unlikely, but it is undisclosed by the backbone providers.
