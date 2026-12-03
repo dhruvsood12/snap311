@@ -47,7 +47,9 @@ def client(monkeypatch):
     monkeypatch.setitem(sys.modules, "serve.claude_report", fake_report)
     for name in ("REPORT_LIMIT_PER_IP", "REPORT_LIMIT_GLOBAL", "REPORT_LIMIT_DAILY"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
     import serve.app as appmod
+    monkeypatch.setattr(appmod, "ENV_PATH", Path("/nonexistent/snap311-tests-never-read-the-real.env"))
     appmod._report_hits.clear()
     return TestClient(appmod.app)
 
@@ -316,3 +318,38 @@ def test_idle_client_counters_are_dropped(client, monkeypatch):
 def test_context_errors_do_not_echo_the_label(client):
     r = client.get("/context", params={"label": "x" * 5000, "lat": 37.8, "lng": -122.4})
     assert r.status_code == 400 and "xxxx" not in r.text and len(r.text) < 300
+
+
+OTHER_ANTHROPIC_CREDENTIALS = {
+    "ANTHROPIC_AUTH_TOKEN": "dummy-auth-token",
+    "ANTHROPIC_PROFILE": "snap311-no-such-profile",
+    "ANTHROPIC_IDENTITY_TOKEN": "dummy-identity-token",
+    "ANTHROPIC_FEDERATION_RULE_ID": "dummy-rule",
+    "ANTHROPIC_ORGANIZATION_ID": "dummy-org",
+}
+
+
+def test_report_without_an_api_key_never_reaches_the_writer(client, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for name, value in OTHER_ANTHROPIC_CREDENTIALS.items():
+        monkeypatch.setenv(name, value)
+    calls = _claude_calls(monkeypatch)
+    assert client.get("/health").json()["report_ready"] is False
+    r = client.post("/report", json=_report_body(client))
+    assert r.status_code == 503 and r.json()["error"] == "report_unavailable"
+    assert calls == []
+
+
+def test_report_client_uses_only_the_api_key(monkeypatch):
+    monkeypatch.delitem(sys.modules, "serve.claude_report", raising=False)
+    import serve.claude_report as cr
+    for name, value in OTHER_ANTHROPIC_CREDENTIALS.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(cr.ReportError):
+        cr._client(5.0)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    made = cr._client(5.0)
+    assert made.api_key == "dummy-api-key"
+    assert made.auth_token is None and made.credentials is None
+    assert made.max_retries == 0
