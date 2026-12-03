@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ACCURACY, type Accuracy, count, percent } from '../../accuracy';
 import { AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
@@ -138,13 +139,13 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.rule,
   },
-  number: { width: 28, fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 18, color: colors.faint },
+  number: { minWidth: 28, fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 18, color: colors.faint },
   dash: { width: 10, height: 1, marginTop: 9, marginRight: 18, backgroundColor: colors.faint },
   rowText: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.text },
   mutedText: { color: colors.muted },
   rule: { paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.rule },
   headline: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingBottom: 8 },
   headlineText: { flex: 1, gap: 2 },
-  stat: { width: 56, fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 18, color: colors.text, fontVariant: figures },
+  stat: { minWidth: 56, fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 18, color: colors.text, fontVariant: figures },
   footer: { ...type.small, color: colors.faint },
 });

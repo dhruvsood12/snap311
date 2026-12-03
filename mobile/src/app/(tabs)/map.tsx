@@ -1,6 +1,7 @@
 import { useQuery } from 'convex/react';
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Text } from '../../components/Text';
 import MapView, { Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AUTHORITIES, authorityOf } from '../../categories';
