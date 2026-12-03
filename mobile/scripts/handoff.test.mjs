@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { handOff, handedOff } from '../src/handoff.ts';
+
+const APP = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app');
+const source = (path) => readFileSync(join(APP, path), 'utf8');
 
 function request(overrides = {}) {
   return {
@@ -37,6 +43,18 @@ test('an unknown or missing token gives undefined', () => {
   assert.equal(handedOff(undefined), undefined);
   assert.equal(handedOff(''), undefined);
   assert.equal(handedOff('no-such-token'), undefined);
+});
+
+test('capture sends the result screen only a handoff token, never note or address in the route', () => {
+  const navigations = source('(tabs)/index.tsx').match(/router\.navigate\(\{\s*pathname:\s*'\/result'[\s\S]*?\}\s*\)/g) ?? [];
+  assert.equal(navigations.length, 1, 'expected one navigation to /result');
+  assert.match(navigations[0], /params:\s*\{\s*handoff:\s*handOff\(\w+\)\s*\}/);
+});
+
+test('the result screen reads its request from the handoff, not from route params', () => {
+  const result = source('result.tsx');
+  assert.match(result, /handedOff\(/);
+  assert.doesNotMatch(result, /params\.(note|address|lat|lng|accuracy|source|language|key|uri)\b/);
 });
 
 test('only the 8 newest hand-offs are kept', () => {
