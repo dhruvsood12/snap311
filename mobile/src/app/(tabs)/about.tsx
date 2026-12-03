@@ -44,26 +44,35 @@ function Stat({ value, text }: { value: string; text: string }) {
 
 function Measured({ accuracy }: { accuracy: Accuracy }) {
   const [low, high] = accuracy.top1_ci95;
+  const perClass =
+    accuracy.per_class_min === accuracy.per_class_max
+      ? count(accuracy.per_class_min)
+      : `${count(accuracy.per_class_min)} to ${count(accuracy.per_class_max)}`;
   return (
     <View>
       <View style={[styles.headline, styles.rule]}>
         <Text style={type.display}>{percent(accuracy.top1)}</Text>
         <View style={styles.headlineText}>
-          <Text style={styles.rowText}>Its top guess is the right category.</Text>
+          <Text style={styles.rowText}>Its top guess matches the category the 311 report was filed under.</Text>
           <Text style={[styles.rowText, styles.mutedText]}>
             95% interval {percent(low)} to {percent(high)}
           </Text>
         </View>
       </View>
-      <Stat value={percent(accuracy.top3)} text="The right category is among its top 3 guesses." />
+      <Stat value={percent(accuracy.top3)} text="The filed category is among its top 3 guesses." />
+      <Stat
+        value={percent(accuracy.prior_weighted_top1)}
+        text="Top guess, weighted to the mix of problems San Francisco residents actually report."
+      />
       <Stat
         value={percent(accuracy.coverage)}
         text="Photos it answers on its own. For the rest it shows its best guesses and you choose."
       />
-      <Stat value={percent(accuracy.selective_accuracy)} text="Right when it answers on its own." />
+      <Stat value={percent(accuracy.selective_accuracy)} text="Matches the filed category when it answers on its own." />
       <Text style={[styles.rowText, styles.mutedText, styles.rule]}>
-        Measured once on {count(accuracy.n_test)} San Francisco 311 photos that were kept out of training and tuning.
-        Read from {accuracy.source} ({accuracy.model_version}, {accuracy.run_on}).
+        Measured once on {count(accuracy.n_test)} San Francisco 311 photos kept out of training and tuning, {perClass} of
+        each category. Filed categories are sometimes wrong, so these compare it with what was filed, not with a perfect
+        answer. Read from {accuracy.source} ({accuracy.model_version}, {accuracy.run_on}).
       </Text>
     </View>
   );
@@ -103,8 +112,8 @@ export default function AboutScreen() {
             <Measured accuracy={ACCURACY} />
           ) : (
             <Text style={[styles.rowText, styles.mutedText, styles.rule]}>
-              Results from a sealed test set appear here once the final evaluation has run. Every number is read from a
-              committed results file, never typed in.
+              Results from a sealed test set will appear here. Every number is read from a committed results file, never
+              typed in.
             </Text>
           )}
         </View>
