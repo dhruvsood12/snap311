@@ -678,3 +678,13 @@ test('source guard: in list mode the place list reaches the tab bar, which alrea
   const bar = source('components/TabBar.tsx').replace(/\s+/g, ' ');
   assert.match(bar, /paddingBottom: insets\.bottom/, 'the list relies on the tab bar padding the home indicator');
 });
+
+test('source guard: in list mode the hidden map takes no touches, in map mode it does', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const at = code.indexOf('accessibilityElementsHidden={list}');
+  assert.ok(at >= 0, 'the map wrapper no longer hides the map from screen readers in list mode');
+  const start = code.lastIndexOf('<View', at);
+  const tag = code.slice(start, code.indexOf('>', at) + 1);
+  assert.match(tag, /\bpointerEvents=\{list \? 'none' : 'auto'\}/, 'gaps around the list must not pass pans and taps to the hidden map');
+  assert.match(code.slice(start + tag.length), /^ <MapView\b/, 'the wrapper must hold the MapView');
+});

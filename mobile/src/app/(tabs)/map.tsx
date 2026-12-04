@@ -281,6 +281,7 @@ function LiveMap() {
         collapsable={false}
         accessibilityElementsHidden={list}
         importantForAccessibility={list ? 'no-hide-descendants' : 'auto'}
+        pointerEvents={list ? 'none' : 'auto'}
       >
       <MapView
         ref={map}
