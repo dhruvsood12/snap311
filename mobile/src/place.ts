@@ -16,3 +16,8 @@ export function inSanFrancisco(lat: number, lng: number) {
 export function placeFix<T extends Point>(fix: T): { kind: 'ready'; fix: T } | { kind: 'outside'; fix: T } {
   return inSanFrancisco(fix.lat, fix.lng) ? { kind: 'ready', fix } : { kind: 'outside', fix };
 }
+
+export function outsideNote(source: string) {
+  const where = source === 'photo' ? 'The photo was taken outside San Francisco.' : 'Your phone is outside San Francisco.';
+  return `${where} Fixline routes San Francisco 311 reports only, so enter a San Francisco address.`;
+}

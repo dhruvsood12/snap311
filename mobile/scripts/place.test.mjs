@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { inSanFrancisco, placeFix } from '../src/place.ts';
+import { fileURLToPath } from 'node:url';
+import { inSanFrancisco, outsideNote, placeFix } from '../src/place.ts';
+
+const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', '(tabs)', 'index.tsx');
 
 const fix = (lat, lng) => ({ lat, lng, accuracy: 5, address: null, source: 'gps' });
 
@@ -34,4 +39,20 @@ test('a GPS or photo fix outside the city is flagged, not ready', () => {
   assert.deepEqual(placeFix(mendocino), { kind: 'outside', fix: mendocino });
   const castro = fix(37.7614, -122.4313);
   assert.deepEqual(placeFix(castro), { kind: 'ready', fix: castro });
+});
+
+test('the note says where the fix came from and what to do', () => {
+  assert.match(outsideNote('gps'), /^Your phone is outside San Francisco\./);
+  assert.match(outsideNote('photo'), /^The photo was taken outside San Francisco\./);
+  for (const source of ['gps', 'photo']) {
+    assert.match(outsideNote(source), /enter a San Francisco address\.$/);
+  }
+});
+
+test('the capture screen checks every GPS and photo fix against the city', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const locate = source.slice(source.indexOf('async function locate('), source.indexOf('async function takePhoto('));
+  assert.ok(locate.length > 0);
+  assert.match(locate, /placeFix\(/);
+  assert.doesNotMatch(locate, /kind: 'ready'/);
 });
