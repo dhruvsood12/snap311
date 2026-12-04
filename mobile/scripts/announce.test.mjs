@@ -144,3 +144,11 @@ test('classification failure is announced for an empty message too', () => {
   const source = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8');
   assert.match(source, /if \(error !== null\) \{\s*announce\(classifyFailedText/);
 });
+
+test('classify failure never stores an empty error message', () => {
+  const source = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8');
+  assert.match(
+    source,
+    /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\)/,
+  );
+});

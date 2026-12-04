@@ -338,7 +338,7 @@ function Result({ input }: { input: IdentifyRequest }) {
       } catch (e) {
         if (!cancelled) {
           setTiming((current) => ({ ...current, failed: Date.now(), timedOut: e instanceof TimeoutError }));
-          setError(e instanceof Error ? e.message : String(e));
+          setError((e instanceof Error ? e.message : String(e)) || "Couldn't identify this photo.");
         }
       }
     })();
