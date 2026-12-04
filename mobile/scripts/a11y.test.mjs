@@ -558,19 +558,19 @@ test('source guard: the 911 card section is a direct child of the scroller, so i
   );
 });
 
-test('source guard: the classify loading and error states scroll, so their buttons stay reachable in landscape and at large text', () => {
+test('source guard: the classify loading and error states scroll, each in its own scroller, so their buttons stay reachable in landscape and at large text', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.ok(!code.includes('<View style={styles.body}>'), 'a classify state body is a plain View again');
+  const scroller = (key) => `<ScrollView (?=[^>]*\\bkey="${key}")(?=[^>]*\\bcontentContainerStyle=\\{styles\\.body\\})[^>]*>`;
   assert.ok(
-    /if \(error\) \{ return shell\( <ScrollView style=\{styles\.grow\} contentContainerStyle=\{styles\.body\}> <FaultCard[^]*?<PrimaryButton label="Retry"[^]*?<SecondaryButton label="Back to the photo" onPress=\{goBack\} \/> <\/View> <\/ScrollView>, \); \}/.test(code),
-    'the error state must scroll, with Retry and Back to the photo inside the scroller',
+    new RegExp(`if \\(error\\) \\{ return shell\\( ${scroller('classify-error')} <FaultCard[^]*?<PrimaryButton label="Retry"[^]*?<SecondaryButton label="Back to the photo"[^>]*/> </View> </ScrollView>, \\); \\}`).test(code),
+    'the error state must scroll in its own keyed scroller, with Retry and Back to the photo inside it',
   );
   assert.ok(
-    /return shell\( <ScrollView style=\{styles\.grow\} contentContainerStyle=\{styles\.body\}> <View style=\{styles\.identRow\}>[^]*?<SecondaryButton label="Cancel" onPress=\{goBack\} \/> <\/View> <\/ScrollView>, \); \}/.test(code),
-    'the loading state must scroll, with Cancel inside the scroller',
+    new RegExp(`return shell\\( ${scroller('classify-loading')} <View style=\\{styles\\.identRow\\}>[^]*?<SecondaryButton label="Cancel"[^>]*/> </View> </ScrollView>, \\); \\}`).test(code),
+    'the loading state must scroll in its own keyed scroller, with Cancel inside it',
   );
-  assert.ok(
-    /\bbody: \{ flexGrow: 1, paddingTop: 6, paddingHorizontal: 16, gap: 16 \}/.test(code),
-    'the state body must grow to the screen so the footer stays at the bottom when it fits',
-  );
+  const body = code.match(/\bbody: \{([^}]*)\}/);
+  assert.ok(body, 'styles.body is missing');
+  assert.ok(/\bflexGrow: 1\b/.test(body[1]) && !/\bflex: 1\b/.test(body[1]), 'the state body must grow to the screen so the footer stays at the bottom when it fits');
 });
