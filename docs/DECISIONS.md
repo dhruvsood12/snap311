@@ -102,9 +102,11 @@
   - `city_open_nearby` has no upper bound.
 
 ## 2026-12-04
-- **Pin `fastapi==0.162.0`, `starlette==1.10.0` and `opentelemetry-api==1.45.2` in `serve/requirements.txt`**, the versions in the `.venv` the API runs from. CI installs the newest releases, and opentelemetry-api 1.46.0 broke every request: fastapi's telemetry calls `_logs.get_logger("fastapi", version, provider, schema_url=...)`, which 1.46.0 rejects with "takes 1 positional argument". In CI on Dec 4, 33 serve tests failed (for example run 47397546254).
-  - In throwaway venvs, `pytest serve/tests` failed 33 with opentelemetry-api 1.46.0 on both fastapi 0.165.1 and 0.162.0, and passed 42 with 1.45.2 on both. So the cause is opentelemetry-api, and pinning fastapi alone wouldn't fix it.
-  - Lift the pins together, after checking `pytest serve/tests` on the newer set.
+- **Pin `fastapi==0.162.0` and `starlette==1.10.0`, and hold `opentelemetry-api` below 1.46, in `serve/requirements.txt`.** The two exact pins are the versions in the `.venv` the API runs from. CI installs the newest releases, and opentelemetry-api 1.46.0 broke every request. In CI on Dec 4, 33 serve tests failed (for example run 47397546254).
+  - Two changes in 1.46.0 combine. It moves `ProxyLoggerProvider`, so fastapi no longer recognises the default provider as unconfigured and turns its request logging on. That logging calls `_logs.get_logger("fastapi", version, provider, schema_url=...)`, and 1.46.0 makes every argument after the name keyword-only, so the call raises "takes 1 positional argument". Under 1.45.x the call is never made.
+  - In throwaway venvs, `pytest serve/tests` failed 33 with opentelemetry-api 1.46.0 on both fastapi 0.165.1 and 0.162.0, and passed 42 with 1.45.2 on both. So the cause is opentelemetry-api, and pinning fastapi alone wouldn't fix it. An independent review also passed 42 with 1.45.3.
+  - `>=1.45.2,<1.46` lets 1.45 patch releases through; 1.45.2 is the minimum because it fixes GHSA-mf5v-w3w3-f6cg. On Dec 4, `pip-audit` found no known vulnerabilities in the pinned set.
+  - CI doesn't audit dependencies, so the exact pins won't pick up a security fix on their own. Lift all three together once a fastapi release handles opentelemetry-api 1.46 (both the provider check and the call), after `pytest serve/tests` passes on the newer set.
 
 ## Open
 - Nothing open. Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02).
