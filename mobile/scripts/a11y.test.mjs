@@ -645,3 +645,25 @@ test('source guard: the language Change/Done control is a button that says wheth
   assert.match(tag, /accessibilityRole="button"/, 'the toggle opens and closes a list, so it is a button');
   assert.match(tag, /accessibilityState=\{\{ expanded: languageOpen \}\}/, 'the toggle must report expanded while the list is open');
 });
+
+test('source guard: every Result scroller has its own key, so no state opens at another state\'s scroll offset', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  const tags = code.match(/<ScrollView\b[^>]*>/g) ?? [];
+  assert.equal(tags.length, 4, `expected the error, loading, picker and report scrollers, found ${tags.length}`);
+  const keys = tags.map((tag) => tag.match(/\bkey="([^"]+)"/)?.[1]);
+  assert.ok(keys.every(Boolean), `a Result ScrollView has no key: ${JSON.stringify(keys)}`);
+  assert.equal(new Set(keys).size, keys.length, `Result ScrollView keys repeat: ${JSON.stringify(keys)}`);
+  const pick = code.indexOf('if (picking) {');
+  assert.ok(pick >= 0, 'the picker branch moved');
+  assert.match(code.slice(pick), /^if \(picking\) \{[^]*?return shell\( <ScrollView (?=[^>]*\bkey="pick")[^>]*>/, 'the picker scroller must be keyed pick');
+  assert.match(code, /<ScrollView (?=[^>]*\bkey="report")(?=[^>]*\bref=\{scroller\})[^>]*>/, 'the report scroller must be keyed report');
+});
+
+test('source guard: the Show/Hide English copy control is a button that says whether the copy is expanded (WCAG 4.1.2)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  const at = code.indexOf("label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}");
+  assert.notEqual(at, -1, 'the English copy toggle label moved');
+  const tag = code.slice(code.lastIndexOf('<TextLink', at), code.indexOf('/>', at));
+  assert.match(tag, /accessibilityRole="button"/, 'the toggle shows and hides the English copy in place, so it is a button');
+  assert.match(tag, /accessibilityState=\{\{ expanded: showEnglish \}\}/, 'the toggle must report expanded while the English copy shows');
+});
