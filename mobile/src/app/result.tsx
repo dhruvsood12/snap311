@@ -361,7 +361,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   }, [classification]);
 
   useEffect(() => {
-    if (error) {
+    if (error !== null) {
       announce(classifyFailedText(timing.timedOut));
     }
   }, [error]);

@@ -42,7 +42,11 @@ export function plusOneFailedText() {
 }
 
 export function plusOneErrorLabel() {
-  return 'Plus one failed. Retry plus one';
+  return 'Retry +1. Plus one failed.';
+}
+
+export function plusOneBusyLabel(busyMessage: string) {
+  return `Map busy \u00b7 retry. ${busyMessage}`;
 }
 
 export function photoAddedText() {

@@ -2,7 +2,7 @@ import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
 import { ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { plusOneDoneText, plusOneErrorLabel, plusOneFailedText } from '../a11yText';
+import { plusOneBusyLabel, plusOneDoneText, plusOneErrorLabel, plusOneFailedText } from '../a11yText';
 import { announce } from './announce';
 import { Text } from './Text';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
@@ -86,7 +86,7 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
         state === 'done'
           ? 'Plus one added'
           : state === 'busy'
-            ? `${MAP_BUSY} Retry plus one`
+            ? plusOneBusyLabel(MAP_BUSY)
             : state === 'error'
               ? plusOneErrorLabel()
               : 'Plus one: I see the same issue here'
