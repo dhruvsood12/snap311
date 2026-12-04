@@ -1,6 +1,6 @@
 # Running Fixline on a physical phone
 
-Status: not done yet (`docs/STATUS.md`, "Waiting on Dhruv"). So far the app has run only in the iOS Simulator and the Android emulator. This page is how to run it on your own iPhone or Android phone in Expo Go, against the real model on this Mac, and what to check.
+Status: not done yet (`docs/STATUS.md`, "Next (needs Dhruv)"). So far the app has run only in the iOS Simulator and the Android emulator. This page is how to run it on your own iPhone or Android phone in Expo Go, against the real model on this Mac, and what to check.
 
 Never commit or post your Mac's address, a tunnel URL or a screenshot that shows one. A reachable API can be used by anyone who has the address.
 
@@ -37,7 +37,7 @@ cd /Users/dhruvsood/snap311/mobile && EXPO_PUBLIC_API_BASE_URL="http://$(ipconfi
 Scan the QR code: on iPhone with the Camera app, on Android from inside Expo Go. `--clear` matters, because `EXPO_PUBLIC_` values are baked in when the bundle is built.
 
 ### 3b. Android over USB (the API isn't exposed on Wi-Fi)
-With USB debugging on, the `adb reverse` commands below let the phone reach the Mac's own `127.0.0.1`. Don't use the shared API on port 8000: it reads the repo-root `.env`, which may hold a key. Instead of §2, start the same keyless copy bound to `127.0.0.1`:
+With USB debugging on, the `adb reverse` commands below let the phone reach the Mac's own `127.0.0.1`. The shared API on port 8000 is keyless too (its launch config points `SNAP311_ENV` at a missing file, `docs/RELEASE.md`), but Claude's sessions own it and may restart it while you test. Instead of §2, start the same keyless copy bound to `127.0.0.1`:
 ```bash
 cd /Users/dhruvsood/snap311 && unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_IDENTITY_TOKEN ANTHROPIC_IDENTITY_TOKEN_FILE ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_BASE_URL=http://127.0.0.1:9 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 SNAP311_ENV=/nonexistent/snap311-api-runs-without-a-key.env .venv/bin/python -m uvicorn serve.app:app --host 127.0.0.1 --port 8001
 ```
@@ -57,10 +57,10 @@ If Expo picks a port other than 8081, run the first `adb reverse` again with tha
 ## 4. What to check
 Take screenshots on the phone as you go. Note the phone model and OS version.
 
-1. **Permissions:** the first Take photo asks for the camera, and the first location fix asks for location. Allow both. On iPhone, do one run with Precise Location off too (Settings, Expo Go, Location), and note what the location line shows.
+1. **Permissions:** the first Take photo asks for the camera, and the first location fix asks for location. Allow both. Note whether the camera opens on the first tap after you allow it. It once needed a second tap (`docs/STATUS.md`, Next). On iPhone, do one run with Precise Location off too (Settings, Expo Go, Location), and note what the location line shows.
 2. **Camera:** take a photo of a real street problem. The thumbnail shows on the capture screen.
 3. **Location:** the line under the photo shows an address or coordinates, a ± accuracy and "your location". The chip on the photo reads GPS.
-4. **Gallery with location:** choose a photo that has location data. The line says "from the photo" and the chip reads EXIF. On Android, if the chip reads GPS instead, note it as a finding: it isn't a mistake in these steps.
+4. **Gallery with location:** choose a photo that has location data. The line says "from the photo" and the chip reads EXIF. On Android, the emulator showed that a library photo uses the phone's location, not the photo's own GPS (`docs/STATUS.md`, Known limitations). A real phone's picker may differ, so note which chip you get. If it reads GPS, with the note "This photo's location couldn't be read" (#68), the limitation holds. That isn't a mistake in these steps.
 5. **Typed address:** tap Change next to the location (not the one next to the language), type another San Francisco address and pick the match. The line says "address you entered" and the chip reads Address. If the address isn't found in San Francisco, the list offers "… · not found in SF, send as text"; tapping it sends the address as text, with no chip.
 6. **Note** (only once #46 is merged and `/Users/dhruvsood/snap311` has pulled it; skip it before that): type a note containing `%20`, for example `see https://example.org/a%20b`. After Identify, *Copy details for the city* should paste it back unchanged. Before #46 it came back with a space.
 7. **Identify:** the steps run (Photo prepared, Image model, then the result). The header shows your photo, and the category, agency and confidence look plausible. No "MOCK DATA" label appears under the title.
@@ -68,9 +68,22 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
 9. **City context:** nearby open reports and typical fix times load, or the screen says plainly that they were skipped.
 10. **Report:** if the screen asks whether this is the same issue as a nearby report, answer it (or tick *File without the check*) first: *Write my report* stays disabled until then. Tap *Write my report*. With the keyless API you should see "COULDN'T WRITE THE REPORT" and "The report writer isn't available right now.", with *Copy details for the city* and *Open sf311.org* still there. That is the expected result here. Nothing reaches Anthropic, because the API has no Anthropic credentials and its Anthropic address points at a closed local port. *Open sf311.org* only opens the city's site: don't submit anything there.
 11. **Map tab:** the map loads and nearby pins merge into area rings when zoomed out. *+1 this report* (*Same issue? +1* on a single pin) on a seeded demo pin shows "+1 added once on this map" (or N times) on its card. A +1 is a permanent write to the shared map, so do it once.
-12. **Android only:** hardware back while the model is still running returns to the capture screen without a crash.
+12. **Android only:** hardware back while the model is still running returns to the capture screen without a crash. Then, on the Map, open a place card, tap *Report it too*, and press back on the Report tab. On the emulator this leaves the app instead of returning to the Map, which the final gate kept as intended (`docs/STATUS.md`, Known accessibility gaps). Note what the phone does.
+13. **Screen reader:** turn on VoiceOver (iPhone: Settings, Accessibility, VoiceOver) or TalkBack (Android: Settings, Accessibility, TalkBack). Then check these:
+    - Identify a photo, and the result is spoken.
+    - Then the duplicate check is spoken once, for example "1 open report within 75 m. Say whether yours is the same issue." or "No open reports within 75 m." If the check fails, "Duplicate check failed. Retry the check, or tick the box to file without it." is spoken once (#91).
+    - On Android, note the order: the category and agency should be heard in full before the duplicate check. React Native ignores queueing on Android, and in mock mode the check arrived about 400 ms after the result was announced, so it may cut the result off (#91). On iPhone the two are queued.
+    - Tap *Write my report*, and the "couldn't write the report" message is spoken.
+    - Swipe through the result screen, and the section titles are read as headings.
+    - Swipe to the tab bar, and each tab is announced with a role and whether it is selected. On iPhone, #89 makes each tab a button inside a tab bar, so expect "Report, button, selected" or similar; note whether VoiceOver also says "tab, 1 of 3". On the Android emulator TalkBack read "selected, REPORT, Tab" (`docs/evidence/a11y/talkback-2026-12-04/talkback-pass.md`).
+    - On the Map tab, the pins are read by name. Switch to List, and each place is read by name too.
+    - **iPhone only, report-language voices (#92):** tap Change next to the language and swipe through the chips. 中文, Русский, Español and Tiếng Việt should each be read in that language's voice; iOS may need to download the voice first. Note whether Filipino (`fil`) gets a Filipino voice or the English one. Note too whether a chip's "radio button, unchecked" is read in the chip's voice.
+    - **iPhone only, language names:** pick 中文 and swipe to "Report in 中文". Note whether 中文 is read in a Chinese voice or the English one, first with VoiceOver's Detect Languages setting on (Settings, Accessibility, VoiceOver, Speech), then with it off. The coordinator session held the fix for these names until this is known (`docs/DECISIONS.md`, 2026-12-04; `docs/STATUS.md`, Next).
+    On the Android emulator TalkBack spoke the result and read the section titles as headings (`docs/STATUS.md`, the TalkBack pass), and after #72 it read the pins and the list rows by name. The "couldn't write the report" message and the duplicate check haven't been checked with a screen reader. VoiceOver hasn't been checked on any device, so on iPhone this step matters most. TalkBack reads every language with the device's voice, because the language tags work on iPhone only. Turn the screen reader off afterwards.
+14. **Largest text:** set the largest text size (iPhone: Settings, Accessibility, Display & Text Size, Larger Text, with Larger Accessibility Sizes on; Android: Settings, Display, Font size). On the Map, open a place with several reports. The card's title and Close stay on screen and the rest scrolls (#74). "LOCATION" may break across two lines; that is known. Set the text size back afterwards.
+15. **Orientation:** turn the phone sideways. The app stays in portrait (`mobile/app.json`). Note whether that gets in the way. Whether to allow landscape is your decision (`docs/STATUS.md`, Next).
 
-A real Claude report on the phone spends credit. Do it only as a separate, agreed step, on a temporary keyed instance that is stopped right after, as on Nov 27 (`docs/STATUS.md`).
+A real Claude report on the phone spends credit. Do it only as a separate, agreed step, on a temporary keyed instance that is stopped right after, as on Nov 27 (`docs/STATUS.md`). If Claude flags that report as a possible emergency and VoiceOver is on, check that focus lands on "This looks dangerous. Call 911." with the card on screen, and note whether "Possible emergency" is heard (#76). If that report is in 中文 or Русский and VoiceOver is on, check that its title, description and next steps are read in that language's voice (#92).
 
 ## 5. After
 - Stop the §2 or §3b API and Expo with Ctrl-C. For §3b, also run `~/Library/Android/sdk/platform-tools/adb reverse --remove-all`.

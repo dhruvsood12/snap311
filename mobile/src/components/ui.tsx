@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import {
+  AccessibilityState,
   ActivityIndicator,
   Pressable,
   StyleProp,
@@ -118,6 +119,7 @@ export function SecondaryButton({
   style,
   accessibilityLabel,
   accessibilityRole,
+  accessibilityLanguage,
   hitSlop,
 }: {
   label: string;
@@ -130,13 +132,16 @@ export function SecondaryButton({
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
   accessibilityRole?: 'button' | 'radio';
+  accessibilityLanguage?: string;
   hitSlop?: number;
 }) {
+  const mark = selected ? 'check' : icon;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled || loading}
       hitSlop={hitSlop}
+      accessibilityLanguage={accessibilityLanguage}
       accessibilityRole={accessibilityRole ?? 'button'}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={
@@ -157,7 +162,7 @@ export function SecondaryButton({
         <ActivityIndicator color={colors.text} />
       ) : (
         <View style={styles.buttonRow}>
-          {icon ? <Icon name={icon} size={15} color={selected ? colors.accent : colors.text} /> : null}
+          {mark ? <Icon name={mark} size={15} color={selected ? colors.accent : colors.text} /> : null}
           <Text
             style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
             maxFontSizeMultiplier={CHROME_FONT_SCALE}
@@ -175,14 +180,24 @@ export function TextLink({
   onPress,
   style,
   accessibilityLabel,
+  accessibilityRole = 'link',
+  accessibilityState,
 }: {
   label: string;
   onPress: () => void;
   style?: StyleProp<TextStyle>;
   accessibilityLabel?: string;
+  accessibilityRole?: 'link' | 'button';
+  accessibilityState?: AccessibilityState;
 }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={accessibilityLabel} style={styles.textLink}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
+      style={styles.textLink}
+    >
       {({ pressed }) => <Text style={[type.link, pressed && { color: palette.lane600 }, style]}>{label}</Text>}
     </Pressable>
   );
@@ -297,6 +312,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.text,
     textAlign: 'center',
+    flexShrink: 1,
   },
   secondaryTextSelected: { color: colors.accent },
   brandBar: {

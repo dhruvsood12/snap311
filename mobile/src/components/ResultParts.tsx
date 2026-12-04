@@ -283,6 +283,7 @@ export function FaultCard({
   title,
   titleRef,
   body,
+  bodyLanguage,
   action,
   compact,
   children,
@@ -291,6 +292,7 @@ export function FaultCard({
   title?: string;
   titleRef?: ComponentProps<typeof Text>['ref'];
   body: string;
+  bodyLanguage?: string;
   action?: { label: string; onPress: () => void };
   compact?: boolean;
   children?: ReactNode;
@@ -305,7 +307,7 @@ export function FaultCard({
         {action ? <TextLink label={action.label} onPress={action.onPress} /> : null}
       </View>
       {title ? <Text ref={titleRef} accessibilityRole="header" style={type.heading}>{title}</Text> : null}
-      <Text style={title ? type.bodyMuted : type.body}>{body}</Text>
+      <Text style={title ? type.bodyMuted : type.body} accessibilityLanguage={bodyLanguage}>{body}</Text>
       {children}
     </View>
   );

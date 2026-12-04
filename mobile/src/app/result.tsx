@@ -22,6 +22,8 @@ import {
   abstainText,
   classificationText,
   classifyFailedText,
+  duplicateCheckFailedText,
+  duplicateCheckText,
   emergencyText,
   reportFailedText,
   reportWrittenText,
@@ -53,6 +55,7 @@ import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
+import { clipForMap } from '../mapText';
 import { preparePhoto } from '../photo';
 import { revealOffset } from '../scroll';
 import { colors, fonts, type } from '../theme';
@@ -169,10 +172,10 @@ function mapDraft(
     agency: report.agency,
     lat: location.lat,
     lng: location.lng,
-    address: address || null,
+    address: address ? clipForMap(address) : null,
     location_source: source,
     language: report.language,
-    title_en: report.title_en.slice(0, 200),
+    title_en: clipForMap(report.title_en),
     model_label: top.label,
     submitted_label: selected,
     confidence: top.prob,
@@ -253,6 +256,7 @@ function ReportCard({ report }: { report: Report }) {
         kicker="Possible emergency"
         title="This looks dangerous. Call 911."
         body={report.description}
+        bodyLanguage={report.language}
       >
         <PrimaryButton label="Call 911" onPress={() => Linking.openURL('tel:911')} />
       </FaultCard>
@@ -262,13 +266,15 @@ function ReportCard({ report }: { report: Report }) {
   return (
     <View style={styles.report}>
       <SectionHead left={`Your report · ${languageName(report.language)}`} />
-      <Text accessibilityRole="header" style={type.category}>{report.title}</Text>
-      <Text style={type.body}>{report.description}</Text>
-      <Text style={type.bodyMuted}>{report.next_steps}</Text>
+      <Text accessibilityRole="header" style={type.category} accessibilityLanguage={report.language}>{report.title}</Text>
+      <Text style={type.body} accessibilityLanguage={report.language}>{report.description}</Text>
+      <Text style={type.bodyMuted} accessibilityLanguage={report.language}>{report.next_steps}</Text>
       {translated ? (
         <TextLink
           label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}
           onPress={() => setShowEnglish((value) => !value)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showEnglish }}
         />
       ) : null}
       {translated && showEnglish ? (
@@ -427,8 +433,10 @@ function Result({ input }: { input: IdentifyRequest }) {
           if (result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
+            announce(duplicateCheckFailedText());
           } else {
             setContextState('ready');
+            announce(duplicateCheckText(result.nearby_open.length, result.nearby_open.length >= NEARBY_MAX, NEARBY_RADIUS_M));
           }
         }
       })
@@ -436,6 +444,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           setContextError(e instanceof Error ? e.message : String(e));
           setContextState('error');
+          announce(duplicateCheckFailedText());
         }
       });
     return () => {
@@ -615,7 +624,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     const others = ALL_CATEGORIES.filter((category) => !suggested.has(category.label));
     const pendingInfo = pending ? describeCategory(pending, classification) : null;
     return shell(
-      <ScrollView style={styles.grow} contentContainerStyle={styles.scroll}>
+      <ScrollView key="pick" style={styles.grow} contentContainerStyle={styles.scroll}>
         <View style={styles.pickHead}>
           {classification.abstain ? (
             <View style={styles.inline}>
@@ -765,6 +774,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   return shell(
     <ScrollView
       ref={scroller}
+      key="report"
       style={styles.grow}
       contentContainerStyle={styles.scroll}
       onLayout={(event) => {

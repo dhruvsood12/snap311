@@ -31,7 +31,7 @@ const FOCUS_DELAY_MS = 250;
 
 const SOURCE_WHY = {
   photo: "From the photo's own GPS",
-  gps: "Phone's GPS when the photo was taken",
+  gps: "Phone's location when the report was made",
   typed: 'Address the resident typed',
 };
 

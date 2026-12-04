@@ -640,3 +640,116 @@ test('source guard: the root layout keeps every screen clear of the side safe ar
   assert.match(root, /return \( <SafeAreaView edges=\{\['left', 'right'\]\} style=\{\{ flex: 1, backgroundColor: colors\.background \}\}> <StatusBar style="light" \/>/);
   assert.match(root, /\) : null\} <\/SafeAreaView> \); \}/);
 });
+
+test('source guard: TextLink is a link by default and passes a role and state through', () => {
+  const code = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Dot('));
+  assert.match(fn, /accessibilityRole = 'link'/, 'TextLink must default to the link role');
+  assert.match(fn, /accessibilityRole\?: 'link' \| 'button'/, 'TextLink takes only the link or button role');
+  assert.match(fn, /<Pressable [^>]*accessibilityRole=\{accessibilityRole\}/);
+  assert.match(fn, /<Pressable [^>]*accessibilityState=\{accessibilityState\}/);
+});
+
+test('source guard: the language Change/Done control is a button that says whether the list is expanded (WCAG 4.1.2)', () => {
+  const code = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  const at = code.indexOf("label={languageOpen ? 'Done' : 'Change'}");
+  assert.notEqual(at, -1, 'the language toggle label moved');
+  const tag = code.slice(code.lastIndexOf('<TextLink', at), code.indexOf('/>', at));
+  assert.match(tag, /accessibilityRole="button"/, 'the toggle opens and closes a list, so it is a button');
+  assert.match(tag, /accessibilityState=\{\{ expanded: languageOpen \}\}/, 'the toggle must report expanded while the list is open');
+});
+
+test('source guard: every Result scroller has its own key, so no state opens at another state\'s scroll offset', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  const tags = code.match(/<ScrollView\b[^>]*>/g) ?? [];
+  assert.equal(tags.length, 4, `expected the error, loading, picker and report scrollers, found ${tags.length}`);
+  const keys = tags.map((tag) => tag.match(/\bkey="([^"]+)"/)?.[1]);
+  assert.ok(keys.every(Boolean), `a Result ScrollView has no key: ${JSON.stringify(keys)}`);
+  assert.equal(new Set(keys).size, keys.length, `Result ScrollView keys repeat: ${JSON.stringify(keys)}`);
+  const pick = code.indexOf('if (picking) {');
+  assert.ok(pick >= 0, 'the picker branch moved');
+  assert.match(code.slice(pick), /^if \(picking\) \{[^]*?return shell\( <ScrollView (?=[^>]*\bkey="pick")[^>]*>/, 'the picker scroller must be keyed pick');
+  assert.match(code, /<ScrollView (?=[^>]*\bkey="report")(?=[^>]*\bref=\{scroller\})[^>]*>/, 'the report scroller must be keyed report');
+});
+
+test('source guard: the Show/Hide English copy control is a button that says whether the copy is expanded (WCAG 4.1.2)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  const at = code.indexOf("label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}");
+  assert.notEqual(at, -1, 'the English copy toggle label moved');
+  const tag = code.slice(code.lastIndexOf('<TextLink', at), code.indexOf('/>', at));
+  assert.match(tag, /accessibilityRole="button"/, 'the toggle shows and hides the English copy in place, so it is a button');
+  assert.match(tag, /accessibilityState=\{\{ expanded: showEnglish \}\}/, 'the toggle must report expanded while the English copy shows');
+});
+
+test('source guard: in list mode the place list reaches the tab bar, which already pads the home indicator', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const start = code.indexOf('<PlaceList');
+  assert.ok(start >= 0, 'no PlaceList on the map screen');
+  const tag = code.slice(start, code.indexOf('/>', start));
+  assert.match(tag, /\bbottom=\{selected \? cardHeight : 0\}/, 'with no card open the list must end at the tab bar, or live map shows under it');
+  assert.doesNotMatch(tag, /insets\.bottom/, 'the tab bar already pads insets.bottom');
+  const bar = source('components/TabBar.tsx').replace(/\s+/g, ' ');
+  assert.match(bar, /paddingBottom: insets\.bottom/, 'the list relies on the tab bar padding the home indicator');
+});
+
+test('source guard: in list mode the hidden map takes no touches, in map mode it does', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const at = code.indexOf('accessibilityElementsHidden={list}');
+  assert.ok(at >= 0, 'the map wrapper no longer hides the map from screen readers in list mode');
+  const start = code.lastIndexOf('<View', at);
+  const tag = code.slice(start, code.indexOf('>', at) + 1);
+  assert.match(tag, /\bpointerEvents=\{list \? 'none' : 'auto'\}/, 'gaps around the list must not pass pans and taps to the hidden map');
+  assert.match(code.slice(start + tag.length), /^ <MapView\b/, 'the wrapper must hold the MapView');
+});
+
+test('source guard: text in the report language is tagged with it, so VoiceOver reads it in that voice (3.1.2)', () => {
+  const result = source('app/result.tsx').replace(/\s+/g, ' ');
+  for (const field of ['title', 'description', 'next_steps']) {
+    const at = result.indexOf(`>{report.${field}}</Text>`);
+    assert.ok(at >= 0, `the report ${field} moved`);
+    const tag = result.slice(result.lastIndexOf('<Text', at), at);
+    assert.match(tag, /\baccessibilityLanguage=\{report\.language\}/, `the report ${field} must carry the report language`);
+  }
+  const card = result.slice(result.indexOf('<FaultCard', result.indexOf('title="This looks dangerous. Call 911."') - 200));
+  assert.match(card.slice(0, card.indexOf('>')), /\bbodyLanguage=\{report\.language\}/, "the 911 card's body is the report description, in the report language");
+  const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
+  assert.match(parts, /<Text style=\{title \? type\.bodyMuted : type\.body\} accessibilityLanguage=\{bodyLanguage\}>\{body\}<\/Text>/, 'FaultCard must pass bodyLanguage to its body');
+});
+
+test('source guard: each language chip is tagged with its own language (3.1.2)', () => {
+  const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  const start = capture.indexOf('{LANGUAGES.map((option) => (');
+  assert.ok(start >= 0, 'the language chips moved');
+  const chip = capture.slice(start, capture.indexOf('/>', start));
+  assert.match(chip, /\baccessibilityLanguage=\{option\.tag\}/, 'a chip like 中文 must be read in its own language');
+  const ui = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const button = ui.slice(ui.indexOf('export function SecondaryButton('), ui.indexOf('export function TextLink('));
+  assert.match(button, /<Pressable onPress=\{onPress\}[^>]*?\baccessibilityLanguage=\{accessibilityLanguage\}/, 'SecondaryButton must pass the language to its Pressable');
+  const tags = [...source('languages.ts').matchAll(/tag: '([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(tags, ['en', 'es', 'zh-Hans', 'fil', 'vi', 'ru'], 'the chips use the app language tags');
+  for (const tag of tags) assert.deepEqual(Intl.getCanonicalLocales(tag), [tag], `${tag} must be a canonical BCP 47 tag`);
+});
+
+test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a tabbar on iOS and tab in a tablist on Android', () => {
+  const code = source('components/TabBar.tsx').replace(/\s+/g, ' ');
+  const roles = code.match(/const TAB_ROLES = Platform\.select\(\{ ios: \{ bar: 'tabbar', tab: 'button' \}, default: \{ bar: 'tablist', tab: 'tab' \} \}(?: as const)?\)/);
+  assert.ok(roles, "iOS maps 'tab' and 'tablist' to no trait, so iOS needs 'button' tabs in a 'tabbar'; Android keeps 'tab' in a 'tablist'");
+  const bar = code.slice(code.lastIndexOf('<View', code.indexOf('{state.routes.map')), code.indexOf('{state.routes.map'));
+  assert.match(bar, /\baccessibilityRole=\{TAB_ROLES\.bar\}/, 'the bar must take its role from TAB_ROLES');
+  const start = code.indexOf('<Pressable');
+  const tab = code.slice(start, code.indexOf('onPress=', start));
+  assert.match(tab, /\baccessibilityRole=\{TAB_ROLES\.tab\}/, 'each tab must take its role from TAB_ROLES');
+  assert.match(tab, /\baccessibilityState=\{\{ selected: focused \}\}/, 'the current tab must stay selected');
+  assert.doesNotMatch(code, /accessibilityRole="(tab|tablist)"/, "a literal 'tab' or 'tablist' gives VoiceOver no role on iOS");
+});
+
+test('source guard: a selected SecondaryButton shows a check mark, so selection is not shown by colour alone (1.4.1)', () => {
+  const code = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const start = code.indexOf('export function SecondaryButton(');
+  assert.ok(start >= 0, 'SecondaryButton moved');
+  const body = code.slice(start, code.indexOf('export function', start + 1));
+  assert.match(body, /const mark = selected \? 'check' : icon;/, 'a selected button must show the check icon');
+  assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
+  assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
+  assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
+});

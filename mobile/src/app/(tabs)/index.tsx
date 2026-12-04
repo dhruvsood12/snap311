@@ -311,6 +311,8 @@ export default function CaptureScreen() {
                   label={languageOpen ? 'Done' : 'Change'}
                   onPress={() => setLanguageOpen((open) => !open)}
                   accessibilityLabel={languageOpen ? 'Done, close the language list' : 'Change the report language'}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: languageOpen }}
                 />
               </View>
               {languageOpen ? (
@@ -321,6 +323,7 @@ export default function CaptureScreen() {
                       label={option.label}
                       selected={option.tag === language}
                       accessibilityRole="radio"
+                      accessibilityLanguage={option.tag}
                       onPress={() => {
                         setLanguage(option.tag);
                         setLanguageOpen(false);
