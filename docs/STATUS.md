@@ -206,6 +206,9 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - Guard tests fail on each regression the PR lists. `cd mobile && npm test` passed 109 of 109, and check_all passed at `29116c7` and `15e430d`. An independent review and a re-review found no blockers.
   - iOS Simulator before and after, at AX5 in portrait and in landscape: `docs/evidence/a11y/result-scroll/`.
   - Not tested: Android, and the address names read aloud (the unit tests pin the exact strings).
+- #82 raises the floor to `python-multipart>=0.0.31` in `serve/requirements.txt` (`afb12e2`, the lead's). The final gate's delta review flagged CVE-2024-53981 below 0.0.18. OSV lists seven later advisories fixed in 0.0.22 to 0.0.31, and none for 0.0.31 or newer, so the floor is 0.0.31. The `.venv` has 0.0.33, so nothing running was exposed.
+  - With a 0.0.30 constraint the requirements don't resolve. A fresh install passed 42 serve tests (1 skipped) and 50 eval tests, check_all passed at `f6e6746`, an independent review approved it (it reran the OSV queries and the tests at 0.0.31), and CI was green.
+  - The shared API on 127.0.0.1:8000 was restarted on `afb12e2`, keyless. `/health` shows `ens2-siglip2-dinov2-s13` with `report_ready: false`. `/classify` answered 200 in 1.01 s, an EPS upload 400, `/context` 200 in 3.73 s, and a valid `/report` 503 in 0.05 s.
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
