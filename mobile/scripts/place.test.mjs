@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { inSanFrancisco, outsideNote, placeFix } from '../src/place.ts';
+import { inSanFrancisco, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../src/place.ts';
 
 const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', '(tabs)', 'index.tsx');
 
-const fix = (lat, lng) => ({ lat, lng, accuracy: 5, address: null, source: 'gps' });
+const fix = (lat, lng, source = 'gps') => ({ lat, lng, accuracy: 5, address: null, source });
 
 test('points inside San Francisco are in the city', () => {
   for (const [lat, lng] of [
@@ -41,9 +41,9 @@ test('points outside San Francisco are not', () => {
 
 test('a GPS or photo fix outside the city is flagged, not ready', () => {
   const mendocino = fix(39.2373, -123.15);
-  assert.deepEqual(placeFix(mendocino), { kind: 'outside', fix: mendocino });
+  assert.deepEqual(placeFix(mendocino), { kind: 'outside', fix: mendocino, phoneForPhoto: false });
   const castro = fix(37.7614, -122.4313);
-  assert.deepEqual(placeFix(castro), { kind: 'ready', fix: castro });
+  assert.deepEqual(placeFix(castro), { kind: 'ready', fix: castro, phoneForPhoto: false });
 });
 
 test('the note says where the fix came from and what to do', () => {
@@ -67,4 +67,38 @@ test('an outside location never counts as located', () => {
   const located = source.match(/const located = ([^;]*);/);
   assert.ok(located);
   assert.doesNotMatch(located[1], /outside/);
+});
+
+test('a chosen photo without a location is marked as placed by the phone', () => {
+  const phone = fix(37.7614, -122.4313);
+  assert.deepEqual(placeFix(phone, true), { kind: 'ready', fix: phone, phoneForPhoto: true });
+  const exif = fix(37.7596, -122.4269, 'photo');
+  assert.deepEqual(placeFix(exif, true), { kind: 'ready', fix: exif, phoneForPhoto: false });
+  assert.equal(placeFix(phone, false).phoneForPhoto, false);
+  const away = fix(39.2373, -123.15);
+  assert.deepEqual(placeFix(away, true), { kind: 'outside', fix: away, phoneForPhoto: true });
+});
+
+test('the notes say when the phone stood in for the photo', () => {
+  assert.equal(
+    phoneForPhotoNote(),
+    "This photo has no location, so Fixline used your phone's. If you took the photo somewhere else, change the address.",
+  );
+  assert.match(outsideNote('gps', true), /^This photo has no location, and your phone is outside San Francisco\./);
+  assert.match(outsideNote('gps', true), /enter a San Francisco address\.$/);
+  assert.match(outsideNote('photo', true), /^The photo was taken outside San Francisco\./);
+  assert.equal(placedNote(placeFix(fix(37.7614, -122.4313))), null);
+  assert.equal(placedNote(placeFix(fix(37.7614, -122.4313), true)), phoneForPhotoNote());
+  assert.equal(placedNote(placeFix(fix(39.2373, -123.15), true)), outsideNote('gps', true));
+  assert.equal(placedNote(placeFix(fix(39.2373, -123.15))), outsideNote('gps'));
+});
+
+test('the capture screen tells the user when a chosen photo had no location', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const locate = source.slice(source.indexOf('async function locate('), source.indexOf('async function takePhoto('));
+  assert.match(locate, /placeFix\(fix, asset !== null\)/);
+  assert.match(locate, /placedNote\(placed\) \?\? locationFoundText\(\)/);
+  const screen = source.slice(source.indexOf('async function takePhoto('));
+  assert.match(screen, /location\.kind === 'ready' && location\.phoneForPhoto && !editing \? \(\s*<Text style=\{type\.note\}>\{phoneForPhotoNote\(\)\}<\/Text>/);
+  assert.match(screen, /outsideNote\(location\.fix\.source, location\.phoneForPhoto\)/);
 });

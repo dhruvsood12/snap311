@@ -16,11 +16,30 @@ export function inSanFrancisco(lat: number, lng: number) {
   );
 }
 
-export function placeFix<T extends Point>(fix: T): { kind: 'ready'; fix: T } | { kind: 'outside'; fix: T } {
-  return inSanFrancisco(fix.lat, fix.lng) ? { kind: 'ready', fix } : { kind: 'outside', fix };
+export type Placed<T> = { kind: 'ready' | 'outside'; fix: T; phoneForPhoto: boolean };
+
+export function placeFix<T extends Point & { source: string }>(fix: T, chosenPhoto = false): Placed<T> {
+  const phoneForPhoto = chosenPhoto && fix.source === 'gps';
+  return { kind: inSanFrancisco(fix.lat, fix.lng) ? 'ready' : 'outside', fix, phoneForPhoto };
 }
 
-export function outsideNote(source: string) {
-  const where = source === 'photo' ? 'The photo was taken outside San Francisco.' : 'Your phone is outside San Francisco.';
+export function outsideNote(source: string, phoneForPhoto = false) {
+  const where =
+    source === 'photo'
+      ? 'The photo was taken outside San Francisco.'
+      : phoneForPhoto
+        ? 'This photo has no location, and your phone is outside San Francisco.'
+        : 'Your phone is outside San Francisco.';
   return `${where} Fixline routes San Francisco 311 reports only, so enter a San Francisco address.`;
+}
+
+export function phoneForPhotoNote() {
+  return "This photo has no location, so Fixline used your phone's. If you took the photo somewhere else, change the address.";
+}
+
+export function placedNote(placed: Placed<{ source: string }>) {
+  if (placed.kind === 'outside') {
+    return outsideNote(placed.fix.source, placed.phoneForPhoto);
+  }
+  return placed.phoneForPhoto ? phoneForPhotoNote() : null;
 }
