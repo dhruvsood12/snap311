@@ -558,21 +558,52 @@ test('source guard: the 911 card section is a direct child of the scroller, so i
   );
 });
 
-test('source guard: capture screen TextLink names start with their visible label (WCAG 2.5.3)', () => {
-  const code = source('app/(tabs)/index.tsx');
-  const links = [...code.matchAll(/<TextLink\b[\s\S]*?\/>/g)].map((match) => match[0]);
-  assert.ok(links.length >= 2);
-  let checked = 0;
-  for (const link of links) {
-    const name = link.match(/accessibilityLabel=\{?\s*(?:(\w+) \? '([^']*)' : '([^']*)'|["']([^"']*)["'])/);
-    if (!name) continue;
-    const label = link.match(/\blabel=\{?\s*(?:(\w+) \? '([^']*)' : '([^']*)'|["']([^"']*)["'])/);
-    assert.ok(label, link);
-    const pairs = name[4] !== undefined ? [[label[4], name[4]]] : [[label[2], name[2]], [label[3], name[3]]];
-    for (const [visible, spoken] of pairs) {
-      assert.ok(spoken.toLowerCase().startsWith(visible.toLowerCase()), `"${spoken}" should start with "${visible}"`);
-      checked += 1;
+test('source guard: index.tsx link and button names start with their visible label (WCAG 2.5.3)', () => {
+  const file = ts.createSourceFile('index.tsx', source('app/(tabs)/index.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const unwrap = (node) => (ts.isParenthesizedExpression(node) ? unwrap(node.expression) : node);
+  const literal = (node) => (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : null);
+  const read = (attr) => {
+    const init = attr.initializer;
+    if (init && ts.isStringLiteral(init)) {
+      return { condition: null, values: [init.text] };
     }
-  }
-  assert.ok(checked >= 3);
+    const value = init && ts.isJsxExpression(init) && init.expression ? unwrap(init.expression) : null;
+    if (value && literal(value) !== null) {
+      return { condition: null, values: [literal(value)] };
+    }
+    if (value && ts.isConditionalExpression(value)) {
+      const values = [literal(unwrap(value.whenTrue)), literal(unwrap(value.whenFalse))];
+      if (!values.includes(null)) {
+        return { condition: value.condition.getText(file), values };
+      }
+    }
+    return null;
+  };
+  const checked = [];
+  const visit = (node) => {
+    if (
+      (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
+      ['TextLink', 'PrimaryButton', 'SecondaryButton'].includes(node.tagName.getText(file))
+    ) {
+      const attrs = new Map(node.attributes.properties.filter(ts.isJsxAttribute).map((attr) => [attr.name.getText(file), attr]));
+      if (attrs.has('accessibilityLabel')) {
+        const where = `index.tsx:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`;
+        const name = read(attrs.get('accessibilityLabel'));
+        const label = attrs.has('label') ? read(attrs.get('label')) : null;
+        assert.ok(name && label, `${where}: label and accessibilityLabel must be string literals or ternaries of them`);
+        const pairs =
+          label.condition === null
+            ? name.values.map((spoken) => [label.values[0], spoken])
+            : (assert.equal(name.condition, label.condition, `${where}: the name must branch on the label's condition`),
+              label.values.map((visible, i) => [visible, name.values[i]]));
+        for (const [visible, spoken] of pairs) {
+          assert.ok(spoken.toLowerCase().startsWith(visible.toLowerCase()), `${where}: "${spoken}" should start with "${visible}"`);
+          checked.push(visible);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(checked.includes('Done') && checked.length >= 3, `checked only ${JSON.stringify(checked)}`);
 });
