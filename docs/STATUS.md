@@ -176,6 +176,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Screen-reader announcements are unchanged.
     - Tests were written first and failed. `cd mobile && npm test` then passed 95 of 95, and check_all passed at `9c63baf`.
     - Emulator before and after, with location denied: `docs/evidence/android/no-location/`.
+  - #75 `DEMO.md` quotes #73's new no-location wording (`57ac520`, the coordinator's, docs only).
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -199,7 +200,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 
 ## In progress (other sessions, per the finish plan)
 In merge order:
-- Design: the cluster card at AX5 and a contrast fix (B1 and S2). A card for a place with several reports is taller than the screen, so its title and Close are off-screen.
+- Design: #74, the cluster card at AX5 and border contrast (B1 and S2). A card for a place with several reports is taller than the screen, so its title and Close are off-screen.
 - Design: focus and scroll on the 911 card (S6), then the design session's final accessibility report.
 - App, last: the final gate, `/code-review max` and `/security-review` over `18aaa35..main`.
 
