@@ -247,9 +247,14 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - iOS Simulator screenshots, read only against the live map: `docs/evidence/map-list/`.
   - Not checked: Android (the tab bar pads the same inset there) and VoiceOver (no names, roles or order change).
   - In list mode with a card open, a tap in a gap no longer closes the card through the map; the card's Close button still does.
+- #88 a keyless `/report` is always 503 and never touches the rate limit, the serve tests can't load a developer's key, and the upload error names WebP (`89219e8`, the lead's, final-gate findings 2, 8 and 15). Before it, a keyless server answered 503 five times and then 429, and the keyless calls used up the hourly and daily budgets a key would later need.
+  - `serve/app.py` checks for a key after validating the body and before the limiter. `serve/tests/conftest.py` points `SNAP311_ENV` at a missing file and drops `ANTHROPIC_API_KEY` before any test imports the app, when pytest is given `serve/tests` as CI and check_all do.
+  - Each test was written first and failed: the 6th keyless call got 429, and the key guard failed with a scratch key file. pytest passed 97, and check_all passed at `479b988`.
+  - An independent review with a security pass found nothing at confidence 8 or more; its two nits are fixed in `d88818d`.
+  - The API was restarted on `89219e8`: nine keyless `/report` calls in a row all returned 503.
 
 ## In progress (other sessions, per the finish plan)
-- The final gate's fixes, merged one at a time in this order: the App session's address fix (#85, merged), the design session's map and cluster card PR (#86, merged), then the lead session's `/report` key check (`fix/serve-report-keycheck`) and Convex `save` limits (`fix/convex-save-caps`). The findings left open are under "Final gate findings left open".
+- The final gate's fixes, merged one at a time in this order: the App session's address fix (#85, merged), the design session's map and cluster card PR (#86, merged), then the lead session's `/report` key check (#88, merged) and Convex `save` limits (#87). The findings left open are under "Final gate findings left open".
 
 ## Known limitations
 - Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted (`docs/evidence/android/library-gps/`). The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it. #68 (`d625bff`) says so on screen, and #70 (`fb114ce`) says so in the README. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
