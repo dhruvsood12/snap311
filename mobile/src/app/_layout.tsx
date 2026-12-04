@@ -5,7 +5,7 @@ import { ConvexProvider } from 'convex/react';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { convex } from '../live';
 import { colors } from '../theme';
 
@@ -21,7 +21,7 @@ function Screens() {
 export default function RootLayout() {
   const [loaded, failed] = useFonts({ Barlow_400Regular, Barlow_500Medium, BarlowCondensed_600SemiBold });
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
       <StatusBar style="light" />
       {loaded || failed ? (
         convex ? (
@@ -32,6 +32,6 @@ export default function RootLayout() {
           <Screens />
         )
       ) : null}
-    </View>
+    </SafeAreaView>
   );
 }

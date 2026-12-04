@@ -574,3 +574,16 @@ test('source guard: the classify loading and error states scroll, so their butto
     'the state body must grow to the screen so the footer stays at the bottom when it fits',
   );
 });
+
+test('the app follows the device orientation (WCAG 1.3.4)', () => {
+  const app = JSON.parse(readFileSync(join(SRC, '..', 'app.json'), 'utf8'));
+  assert.equal(app.expo.orientation, 'default');
+});
+
+test('source guard: the root layout keeps every screen clear of the side safe areas in landscape', () => {
+  const code = source('app/_layout.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /import \{ SafeAreaView \} from 'react-native-safe-area-context';/);
+  const root = code.slice(code.indexOf('export default function RootLayout()'));
+  assert.match(root, /return \( <SafeAreaView edges=\{\['left', 'right'\]\} style=\{\{ flex: 1, backgroundColor: colors\.background \}\}> <StatusBar style="light" \/>/);
+  assert.match(root, /\) : null\} <\/SafeAreaView> \); \}/);
+});
