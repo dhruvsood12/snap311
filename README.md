@@ -2,10 +2,10 @@
 
 The app is called **Fixline** (shown as Fixline SF). Snap311 is the project and repository name.
 
-**Photograph a street problem in San Francisco. Snap311 finds where it is, names the problem and the city agency that usually handles it, checks whether it is already reported nearby and how long it typically takes to fix, and writes the report in your language with an English copy for the city. You file it. We never file for you.**
+**Photograph a street problem in San Francisco. Fixline finds where it is, names the problem and the city agency that usually handles it, checks whether it is already reported nearby and how long it typically takes to fix, and writes the report in your language with an English copy for the city. You file it. We never file for you.**
 
 ## Who it is for
-San Francisco residents who want to report a street problem but would rather not work through 311's category menus in English. SF311's own app files in five languages: English, Traditional Chinese, Spanish, Filipino and Vietnamese ([docs/WHY.md](docs/WHY.md) §1). Snap311 lets the resident pick the report language (English, Español, 中文, Filipino, Tiếng Việt, Русский). Claude writes the report in that language and always adds an English copy for city staff.
+San Francisco residents who want to report a street problem but would rather not work through 311's category menus in English. SF311's own app files in five languages: English, Traditional Chinese, Spanish, Filipino and Vietnamese ([docs/WHY.md](docs/WHY.md) §1). Fixline lets the resident pick the report language (English, Español, 中文, Filipino, Tiếng Việt, Русский). Claude writes the report in that language and always adds an English copy for city staff.
 
 This framing comes from SF311's published language coverage and the city's own 311 data. We have not run user interviews or partnered with community organizations.
 
@@ -16,17 +16,17 @@ Reporting a pothole, a broken streetlight or a dumped mattress means picking the
 | Step | What the resident sees | Where it comes from |
 |---|---|---|
 | Photo | Camera or library | `mobile/` |
-| **Where** | The address and **where it came from**: "from the photo" (its own GPS), "your location" (phone GPS) or "address you entered" | Photo EXIF, `expo-location`, and geocoding accepted only inside SF |
-| **What** | The top 3 categories with confidence and the agency that usually handles each. Below the confidence threshold it says **"Not sure"** and the resident picks | Vision model trained on SF 311 photos (`ml/`), served by `serve/` |
-| **Already reported?** | Open same-type reports within 75 m (*Add mine as confirmation* or *File anyway*), plus the typical fix time | DataSF 311 data (`serve/citydata.py`) |
-| **Report** | Title, description and next steps in the chosen language, an English copy, **Copy report** and Open sf311.org. Immediate danger shows **Call 911** instead | Claude (`claude-opus-5-5`) with structured output (`serve/claude_report.py`) |
-| **Live map** | Each added report as a pin colored by agency; same-type reports within 75 m grouped with a count. Tap a pin for the agency and **why**: usual agency for the category, model pick or resident pick, whether Claude agreed, and where the location came from | Convex live queries (`convex/functions/`) |
+| **Where** | The address and **where it came from**: "from the photo" (its own GPS), "your location" (phone GPS) or "address you entered". On Android, if the location-accuracy prompt is declined, it falls back to GPS alone | Photo EXIF, `expo-location`, and geocoding accepted only inside SF |
+| **What** | The top category with its confidence and the agency that usually handles it; *Change* opens the top 3 with their confidence. Below the confidence threshold it says the model isn't sure, and the resident picks from the top 3 or from all 17 categories (*Something else*; `contracts/categories.json`) | Vision model trained on SF 311 photos (`ml/`), served by `serve/` |
+| **Already reported?** | Open same-type city reports within 75 m from the last 30 days (*Same issue · add mine* or *Different · file anyway*), plus the typical fix time. If the lookup fails, it says so and offers *Retry check* or filing without the check | DataSF 311 data (`serve/citydata.py`: `RADIUS_M`, `NEARBY_DAYS`) |
+| **Report** | Title, description and next steps in the chosen language, an English copy, **Copy report** (*Copy English report for the city* when the language isn't English) and *Open sf311.org*. If the report writer is down, *Copy details for the city* and *Open sf311.org* stay available. Immediate danger shows **Call 911** instead | Claude (`claude-opus-5-5`) with structured output (`serve/claude_report.py`) |
+| **Live map** | Each added report as a pin colored by agency; same-type reports within 75 m grouped with a count. Zoomed out, nearby pins merge into a ring with the total; tap it to zoom in. *+1 this report* (*Same issue? +1* on a single pin) adds a count that stays on this map and does not reach the city. Tap a pin for the agency and **why**: usual agency for the category, model pick or resident pick, whether Claude agreed, and where the location came from | Convex live queries (`convex/functions/`; 75 m is `DUPLICATE_RADIUS_M` in `reports.ts`) |
 
 ### Why Claude is central
-- **Language access:** Claude writes the report in the resident's language and in English from the photo, the category, the location and the note. Without it the report is English-only.
+- **Language access:** Claude writes the report in the resident's language and in English from the photo, the category, the location and the note. Without it there is no written report, only the category, agency and location in English, plus the resident's note, to copy.
 - **A second opinion:** Claude sees the photo and the classifier's top 3. It confirms or changes the category, can answer `not_a_311_issue`, and the map records whether it agreed.
 - **Safety:** Claude flags immediate danger (downed wire, gas, fire, injury), and the app then shows Call 911 instead of a filing flow.
-- **Measured, not assumed:** the team evaluates Claude zero-shot on the same sealed test subset as the fine-tuned model (`eval/`).
+- **Measured, not assumed:** on the same pre-registered 1,020 sealed test photos, the fine-tuned model got 79.8% top-1 (95% CI 77.0% to 82.4%) and Claude zero-shot 71.0% (68.2% to 74.1%). Sending only the photos the model was unsure about to Claude gave 78.4%, no better than the model alone. So the model picks the category, and Claude writes the report and gives a second opinion (`reports/final_eval.json`: `subset_1020.model.top1`, `subset_1020.claude_zeroshot.top1`, `subset_1020.cascade_model_then_claude_on_abstain.top1`, each with its `ci95.top1`).
 
 The map stores the category, agency, location, an English title and how each decision was made. **It never stores the photo.**
 
@@ -41,43 +41,43 @@ npx convex dev
 ```bash
 cd convex && npm run seed
 ```
-This loads 7 demo reports, including a 3-report duplicate cluster on Mission St. Pass `-- '{"lat":..,"lng":..,"address":"..","category":"pavement_defect"}'` to move the cluster and set its category. It is safe to re-run and replaces only seed and rehearsal rows; `npm run seed:clear` removes them.
+This loads 7 demo reports, including a 3-report duplicate cluster on Mission St (`convex/functions/seed.ts`). Pass `-- '{"lat":..,"lng":..,"address":"..","category":"pavement_defect"}'` to move the cluster and set its category. It is safe to re-run and replaces only seed and rehearsal rows; `npm run seed:clear` removes them.
 
 **App (Expo, runs in Expo Go)**
 ```bash
 cd mobile && npm install
 npx expo start
 ```
-Put the Convex URL in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`, and the API URL as `EXPO_PUBLIC_API_BASE_URL`. Without an API URL the app runs on the contract examples and shows a **Mock data** badge; it never switches to mock data on its own. Scan the QR code with Expo Go, or press `i` for the iOS simulator. If the phone can't reach your Mac over the local network, use `npx expo start --tunnel`.
+Put the Convex URL in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`, and the API URL as `EXPO_PUBLIC_API_BASE_URL`. Without an API URL the app runs on the contract examples and shows a **Mock data · no model or Claude call** badge; it never switches to mock data on its own. Scan the QR code with Expo Go, or press `i` for the iOS simulator. If the phone can't reach your Mac over the local network, use `npx expo start --tunnel`.
 
 **API (model, city data, Claude):** FastAPI in `serve/` ([serve/README.md](serve/README.md)).
 - **Model:** download the `val-logits` release and rename the three served files into `artifacts/ens2-siglip2-dinov2-s13/` as `member_0.pt`, `member_1.pt` and `model_meta.json` (exact names in [CONTRIBUTING.md](CONTRIBUTING.md)).
-- **Claude reports:** put `ANTHROPIC_API_KEY` in the repo-root `.env`.
+- **Claude reports:** put `ANTHROPIC_API_KEY` in the repo-root `.env`. `/report` allows 5 reports per IP per 10 minutes, and 30 per hour and 100 per day in all (`REPORT_LIMIT_*` in `serve/app.py`).
 - **Run** from the repo root (`MODEL_ARTIFACT_DIR` is relative to it):
 ```bash
 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000
 ```
-`GET /health` reports `model_version` (`stub` without `CLASSIFIER=model`) and `report_ready` (whether a key is set). The server binds `127.0.0.1`, so the iOS simulator reaches it at `http://127.0.0.1:8000`; a physical phone needs a tunnel. Behind a Cloudflare tunnel, set `TRUST_CF_CONNECTING_IP=1` ([serve/README.md](serve/README.md)).
+`GET /health` reports `model_version` (`stub` without `CLASSIFIER=model`) and `report_ready` (whether a key is set). The server binds `127.0.0.1`, so the iOS simulator reaches it at `http://127.0.0.1:8000`, and the Android emulator does after `adb reverse tcp:8000 tcp:8000`. For a physical phone on the same Wi-Fi, follow [docs/PHONE_RUN.md](docs/PHONE_RUN.md). Behind a Cloudflare tunnel, set `TRUST_CF_CONNECTING_IP=1` ([serve/README.md](serve/README.md)).
 
 ## What is real and what is mocked
 | Part | Status |
 |---|---|
-| App flow, location provenance, timeouts and retries | Real; tested in the iOS simulator against the live API |
+| App flow, location provenance, timeouts and retries | Real; checked in the iOS Simulator against the real model. On the Android 16 emulator, location, photo handling and the camera path are checked (`docs/STATUS.md`) |
 | Live map, duplicate clustering, audit fields | Real, on a Convex cloud deployment |
-| Map data in the demo | **Seeded**: 7 reports marked `model_version: demo-seed`, shown as "Seeded demo report" on the pin card |
+| Map data in the demo | **Seeded**: 7 reports (`convex/functions/seed.ts`) marked `model_version: demo-seed`, shown as "Seeded demo report" on the pin card |
 | Classifier | Trained in `ml/`. The live API serves the ensemble `ens2-siglip2-dinov2-s13` (from `/health`); without a model loaded the API serves a **stub** (`model_version: stub`) |
 | Duplicate check and fix times | DataSF queries in `serve/citydata.py`. Fix times may come from a cached evidence file |
-| Claude report | `serve/claude_report.py`, live: a schema-valid Spanish report was produced in the app. In mock mode the report is a labelled placeholder ("Mock data: no Claude call was made"), and map rows are marked `mock` |
+| Claude report | `serve/claude_report.py`. A schema-valid Spanish report was produced in the app during the hackathon. Since then `/report` has been called directly with the real key twice, on Nov 27 and 30 2026, and both replies were contract-valid (`docs/STATUS.md`); the current app has not yet shown a real Claude report. In mock mode the report is a labelled placeholder ("Mock data: no Claude call was made"), and map rows are marked `mock` |
 | Filing to SF 311 | Never. The app links to sf311.org; a person decides |
 
-**Accuracy:** read from `reports/final_eval.json` once the sealed test run is committed. No number in this README is typed by hand.
+**Accuracy** on the sealed test set, pre-registered in `reports/TEST_LEDGER.md` (`reports/final_eval.json`, headline `without_geo_prior`, n = 4,372): top-1 78.0% (95% CI 76.3% to 79.3%), top-3 91.8%, macro-F1 0.778. The app answers on its own for 68.6% of photos and is right on 89.5% of those; for the rest it says it isn't sure and the resident picks (`without_geo_prior.top1`, `.ci95.top1`, `.top3`, `.macro_f1`, `.selective.coverage`, `.selective.selective_accuracy`).
 
 ## Known limits
-- Tested in Expo Go on the iOS simulator only, against the live API with a synthetic test photo. **Android, the camera and a physical iPhone have not been tested**, and no accuracy is claimed until the sealed test results are committed.
-- Add to map appears only after a report is written. If the report writer is down, the resident can retry, or file using the category and agency shown.
-- The live map needs internet, and the Convex save endpoint has no sign-in. That is fine for a demo, not for production.
-- Map clusters cover the latest 500 reports and only group the same category.
-- Typed addresses are accepted only inside San Francisco.
+- Checked in Expo Go on the iOS Simulator (iPhone 17 Pro) against the real model. On the Android 16 emulator (Pixel 7), location, photo handling and the camera path are checked, the camera only with the emulator's virtual scene (`docs/STATUS.md`). Reading a library photo's own GPS (EXIF) has not been tested on Android. **No physical phone has been tested.**
+- Add to map appears only after a report is written. If the report writer is down, the resident can try again, or use *Copy details for the city* and *Open sf311.org*.
+- The live map needs internet, and the Convex save endpoint has no sign-in. The whole deployment accepts 20 saves and 60 +1s a minute (`LIMITS` in `convex/functions/writeLimits.ts`); past that the app says the map is busy. That is fine for a demo, not for production.
+- The map loads the latest 500 reports, and pins group only with the same category within 75 m (`MAX_LIST`, `DUPLICATE_RADIUS_M` in `convex/functions/reports.ts`); the zoomed-out area rings count every category.
+- Typed addresses are placed on the map only inside San Francisco. One that can't be placed is sent as text, so there is no open-reports check and no add to map.
 - Encampment reports are framed as outreach requests. No photos of people appear anywhere in this project.
 
 ## Repository
@@ -90,9 +90,9 @@ eval/        metrics, calibration, Claude zero-shot baseline, the one final test
 contracts/   API schemas and the category ↔ agency map
 data/        frozen, leakage-audited splits (images not in git)
 reports/     every number we cite, and the test-set ledger
-docs/        why this approach, evidence, role briefs
+docs/        why this approach, evidence, status, decisions, runbooks
 ```
-Team process: [PLAN.md](PLAN.md), [CLAUDE.md](CLAUDE.md), [CONTRIBUTING.md](CONTRIBUTING.md). Demo script: [DEMO.md](DEMO.md).
+Process: [PLAN.md](PLAN.md), [CLAUDE.md](CLAUDE.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md). Demo script: [DEMO.md](DEMO.md).
 
 Snap311 is developed by Dhruv Sood. It grew out of a Cal Hacks 13.0 project (October 2026). Nirvaan Somany and Krishang Khandelwal contributed to that original version: model training and the inference API, and evaluation, calibration, city data and the Claude report writer. Their commits remain in this repository's history.
 
