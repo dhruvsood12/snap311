@@ -610,3 +610,20 @@ test('source guard: index.tsx link and button names start with their visible lab
   visit(file);
   assert.ok(checked.includes('Done') && checked.length >= 3, `checked only ${JSON.stringify(checked)}`);
 });
+
+test('source guard: the classify loading and error states scroll, each in its own scroller, so their buttons stay reachable in landscape and at large text', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.ok(!code.includes('<View style={styles.body}>'), 'a classify state body is a plain View again');
+  const scroller = (key) => `<ScrollView (?=[^>]*\\bkey="${key}")(?=[^>]*\\bcontentContainerStyle=\\{styles\\.body\\})[^>]*>`;
+  assert.ok(
+    new RegExp(`if \\(error\\) \\{ return shell\\( ${scroller('classify-error')} <FaultCard[^]*?<PrimaryButton label="Retry"[^]*?<SecondaryButton label="Back to the photo"[^>]*/> </View> </ScrollView>, \\); \\}`).test(code),
+    'the error state must scroll in its own keyed scroller, with Retry and Back to the photo inside it',
+  );
+  assert.ok(
+    new RegExp(`return shell\\( ${scroller('classify-loading')} <View style=\\{styles\\.identRow\\}>[^]*?<SecondaryButton label="Cancel"[^>]*/> </View> </ScrollView>, \\); \\}`).test(code),
+    'the loading state must scroll in its own keyed scroller, with Cancel inside it',
+  );
+  const body = code.match(/\bbody: \{([^}]*)\}/);
+  assert.ok(body, 'styles.body is missing');
+  assert.ok(/\bflexGrow: 1\b/.test(body[1]) && !/\bflex: 1\b/.test(body[1]), 'the state body must grow to the screen so the footer stays at the bottom when it fits');
+});
