@@ -566,7 +566,7 @@ function Result({ input }: { input: IdentifyRequest }) {
 
     if (error) {
       return shell(
-        <View style={styles.body}>
+        <ScrollView style={styles.grow} contentContainerStyle={styles.body}>
           <FaultCard
             kicker={`${timedOut ? 'Timed out' : 'Failed'} · attempt ${classifyAttempt + 1}`}
             title={timedOut ? 'Classification timed out' : "Couldn't identify this photo"}
@@ -581,12 +581,12 @@ function Result({ input }: { input: IdentifyRequest }) {
             <PrimaryButton label="Retry" icon="retry" onPress={retryClassify} />
             <SecondaryButton label="Back to the photo" onPress={goBack} />
           </View>
-        </View>,
+        </ScrollView>,
       );
     }
 
     return shell(
-      <View style={styles.body}>
+      <ScrollView style={styles.grow} contentContainerStyle={styles.body}>
         <View style={styles.identRow}>
           <Thumb uri={photoUri} />
           <View style={styles.grow}>
@@ -599,7 +599,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.footer}>
           <SecondaryButton label="Cancel" onPress={goBack} />
         </View>
-      </View>,
+      </ScrollView>,
     );
   }
 
@@ -927,7 +927,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   grow: { flex: 1 },
   mock: { paddingHorizontal: 16, paddingBottom: 4 },
-  body: { flex: 1, paddingTop: 6, paddingHorizontal: 16, gap: 16 },
+  body: { flexGrow: 1, paddingTop: 6, paddingHorizontal: 16, gap: 16 },
   scroll: { flexGrow: 1, paddingTop: 6, paddingHorizontal: 16 },
   identRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
