@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { inSanFrancisco, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../src/place.ts';
+import { inSanFrancisco, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../src/place.ts';
 
 const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', '(tabs)', 'index.tsx');
 
@@ -118,4 +118,31 @@ test('a typed or resolved address never carries the photo note', () => {
   const source = readFileSync(CAPTURE, 'utf8');
   const entry = between(source, 'onResolved={', 'onCancel={');
   assert.doesNotMatch(entry, /phoneForPhoto/);
+});
+
+test('the no-location note blames the photo only when a chosen photo was tried', () => {
+  assert.equal(noLocationNote(true, true), "This photo's location couldn't be read, and location access is off.");
+  assert.equal(
+    noLocationNote(false, true),
+    "This photo's location couldn't be read, and your phone couldn't find its location.",
+  );
+  assert.equal(noLocationNote(true, false), 'Location access is off.');
+  assert.equal(noLocationNote(false, false), "Your phone couldn't find its location.");
+  for (const denied of [true, false]) {
+    for (const chosen of [true, false]) {
+      assert.doesNotMatch(noLocationNote(denied, chosen), /GPS data/);
+    }
+  }
+});
+
+test('the capture screen says why there is no location without claiming the photo has none', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  assert.doesNotMatch(source, /has no GPS data/);
+  const locate = between(source, 'async function locate(', 'async function takePhoto(');
+  assert.match(locate, /\{ kind: 'denied', chosenPhoto: asset !== null \}/);
+  assert.match(locate, /\{ kind: 'failed', chosenPhoto: asset !== null \}/);
+  assert.match(source, /noLocationNote\(location\.kind === 'denied', location\.chosenPhoto\)/);
+  assert.match(between(source, 'async function takePhoto(', 'async function choosePhoto('), /locate\(null\)/);
+  assert.match(between(source, 'locationLinks={', 'onCancel={'), /locate\(null\)/);
+  assert.match(between(source, 'async function choosePhoto(', 'function retake('), /locate\(result\.assets\[0\]\)/);
 });

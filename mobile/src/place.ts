@@ -37,6 +37,13 @@ export function phoneForPhotoNote() {
   return "This photo's location couldn't be read, so Fixline used your phone's. If you took the photo somewhere else, change the location.";
 }
 
+export function noLocationNote(denied: boolean, chosenPhoto: boolean) {
+  const phone = denied ? 'location access is off' : "your phone couldn't find its location";
+  return chosenPhoto
+    ? `This photo's location couldn't be read, and ${phone}.`
+    : `${phone.charAt(0).toUpperCase()}${phone.slice(1)}.`;
+}
+
 export function placedNote(placed: Placed<{ source: string }>) {
   if (placed.kind === 'outside') {
     return outsideNote(placed.fix.source, placed.phoneForPhoto);
