@@ -2,6 +2,7 @@
 B's modules are replaced by fakes here so this file tests A's server, not Claude or DataSF."""
 import io
 import json
+import os
 import sys
 import types
 from pathlib import Path
@@ -77,6 +78,7 @@ def test_classify_is_deterministic(client):
 def test_classify_rejects_non_image(client):
     r = client.post("/classify", files={"image": ("x.jpg", b"not an image", "image/jpeg")})
     assert r.status_code == 400
+    assert r.json()["detail"] == "could not read the image (send JPEG, PNG or WebP)"
 
 
 def test_context(client):
@@ -338,6 +340,30 @@ def test_report_without_an_api_key_never_reaches_the_writer(client, monkeypatch)
     r = client.post("/report", json=_report_body(client))
     assert r.status_code == 503 and r.json()["error"] == "report_unavailable"
     assert calls == []
+
+
+def test_keyless_report_is_always_503_and_never_uses_the_rate_limit(client, monkeypatch):
+    import serve.app as appmod
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    calls = _claude_calls(monkeypatch)
+    body = _report_body(client)
+    replies = [client.post("/report", json=body) for _ in range(8)]
+    assert [r.status_code for r in replies] == [503] * 8
+    assert all(r.json() == {"error": "report_unavailable", "detail": "the report writer is unavailable"}
+               for r in replies)
+    assert calls == []
+    assert not any(appmod._report_hits.values())
+
+
+def test_the_app_under_test_never_loads_a_developer_key(monkeypatch):
+    monkeypatch.setenv("CLASSIFIER", "stub")
+    import serve.app as appmod
+    env_path = Path(os.environ["SNAP311_ENV"])
+    assert appmod.ENV_PATH == env_path and not env_path.exists()
+    appmod.load_env()
+    has_key = "ANTHROPIC_API_KEY" in os.environ
+    assert has_key is False, "an Anthropic key reached the test process"
+    assert TestClient(appmod.app).get("/health").json()["report_ready"] is False
 
 
 def test_report_client_uses_only_the_api_key(monkeypatch):
