@@ -78,6 +78,14 @@ export function matchesText(count: number) {
   return count === 1 ? '1 match found.' : `${count} matches found.`;
 }
 
+export function addressFoundLabel(address: string | null) {
+  return `${address ?? ''} \u00b7 San Francisco. Use this address`;
+}
+
+export function addressNotFoundLabel(query: string) {
+  return `${query} \u00b7 not found in SF, send as text`;
+}
+
 export function pinLabel(name: string, count: number, place: string | null, agency: string, selected: boolean) {
   const parts = [name, count === 1 ? '1 report' : `${count} reports`];
   if (place) {

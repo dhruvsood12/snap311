@@ -271,3 +271,27 @@ test('optionLabel skips an empty confidence', () => {
 test('optionLabel skips an empty source', () => {
   assert.equal(optionLabel({ label: 'Pothole', source: '', confidence: '82%' }), 'Pothole, 82%');
 });
+
+test('address result names start with the visible text and say what a tap does', () => {
+  assert.equal(texts.addressFoundLabel?.('2121 Mission St'), '2121 Mission St · San Francisco. Use this address');
+  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane · not found in SF, send as text');
+});
+
+test('source guard: each address result row is named by its a11yText builder and shows the same words', () => {
+  const code = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
+  const rows = [
+    { builder: 'addressFoundLabel', value: 'current.fix.address', sample: '2121 Mission St' },
+    { builder: 'addressNotFoundLabel', value: 'current.query', sample: '123 Fake Lane' },
+  ];
+  for (const { builder, value, sample } of rows) {
+    const v = value.replace(/\./g, '\\.');
+    const row = code.match(
+      new RegExp(
+        `accessibilityLabel=\\{${builder}\\(${v}\\)\\}[^<]*<Text style=\\{type\\.body\\}> <Text style=\\{styles\\.strong\\}>\\{${v}\\}</Text> <Text style=\\{styles\\.muted\\}>([^<{]*)</Text> </Text>`,
+      ),
+    );
+    assert.ok(row, `${builder}: the row must be named by ${builder}(${value}) and show ${value}, then a plain-text suffix`);
+    const name = texts[builder](sample);
+    assert.ok(name.startsWith(sample + row[1]), `${builder}: "${name}" must start with the visible "${sample}${row[1]}"`);
+  }
+});
