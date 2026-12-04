@@ -2,7 +2,7 @@
 
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
-**Release:** `main` at `eacd79e`. The code in `serve/`, `convex/`, `ml/` and `contracts/` is identical to `55fd097`: `git diff --name-only 55fd097 eacd79e` lists none of them. Since then only `mobile/` and docs changed (#57, #60, #63). This checklist and STATUS land in the docs PR after it. · **Date:** 2026-12-03 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
+**Release:** `main` at `ac50dda`. The code in `serve/`, `convex/`, `ml/` and `contracts/` is identical to `55fd097`: `git diff --name-only 55fd097 ac50dda` lists none of them. Since then only `mobile/` and docs changed (#57, #60, #62, #63, #64). This checklist and STATUS land in the docs PR after it. · **Date:** 2026-12-03 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
 
 What ships:
 | Part | Where it runs | Version |
@@ -13,9 +13,9 @@ What ships:
 
 ## Pre-deploy
 - [x] **CI is green on the release commit.**
-  `gh run list -R dhruvsood12/snap311 --branch main --limit 1` gives `eacd79e completed success`, and `cf180c8 completed success` before it.
+  `gh run list -R dhruvsood12/snap311 --branch main --limit 1` gives `ac50dda completed success`, and `d823014 completed success` before it.
 - [x] **The full local suite passes on the release commit.**
-  `scripts/check_all.sh --no-cache` in a fresh detached worktree at `eacd79e` gives `RESULT: PASS`: guard_repo found 0 failures in 284 tracked files, the guard self-test passed 181 of 181, pytest passed 95, and `tsc` plus `npm test` passed for both mobile and convex.
+  `scripts/check_all.sh --no-cache` in a fresh detached worktree at `ac50dda` gives `RESULT: PASS`: guard_repo found 0 failures in 291 tracked files, the guard self-test passed 181 of 181, pytest passed 95, and `tsc` plus `npm test` passed for both mobile and convex.
 - [x] **Every change was reviewed.**
   - Each PR since the test run went through the quality bar in the finish plan:
     - a failing test first, for a bug fix;
@@ -53,7 +53,7 @@ What ships:
 
 ## Deploy
 - [x] **Model API restarted on the release commit, then smoke-tested.**
-  - The `/Users/dhruvsood/snap311` checkout is at `d868a26` (the same serve code as `eacd79e`), and `lsof` shows the listener's working directory is that checkout.
+  - The `/Users/dhruvsood/snap311` checkout is at `d868a26` (the same serve code as `ac50dda`), and `lsof` shows the listener's working directory is that checkout.
   - `/health` returns `{"status":"ok","model_version":"ens2-siglip2-dinov2-s13","num_classes":17,"report_ready":false}`.
   - `/classify` with a JPEG returns 200, in 0.57 s for the first request and 0.16 s warm. An EPS upload returns 400 `could not read the image (send JPEG or PNG)`.
   - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200 in 0.76 s, with live DataSF data. An unknown label returns 400.
