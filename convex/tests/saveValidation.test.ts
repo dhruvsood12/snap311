@@ -49,10 +49,10 @@ const CAPS = {
   language: 35,
   model_label: 32,
   submitted_label: 32,
-  model_version: 64,
+  model_version: 128,
 };
 
-test.each(Object.entries(CAPS))('save refuses a %s one past its cap of %i and stores nothing', async (field, cap) => {
+test.each(Object.entries(CAPS))('save refuses %s one past its cap of %i and stores nothing', async (field, cap) => {
   const t = convexTest(schema, modules);
   await expect(t.mutation(api.reports.save, { ...report, [field]: 'x'.repeat(cap + 1) })).rejects.toThrow(
     new RegExp(`${field} is too long`),
@@ -119,6 +119,28 @@ test('save stores a report for each of the 17 contract categories', async () => 
   expect(labels).toHaveLength(17);
   for (const label of labels) {
     await t.mutation(api.reports.save, { ...report, category: label, model_label: label, submitted_label: label });
+  }
+  expect(await countReports(t)).toBe(17);
+});
+
+const DEFAULT_ENSEMBLE_VERSION = `ens-${['siglip2', 'dinov2', 'convnext']
+  .map((backbone) => `${backbone}-square-lpft-default-s13`)
+  .join('+')}-37b198e`;
+
+test('save stores what the app sends for each category, with the longest language and a default ensemble name', async () => {
+  const t = convexTest(schema, modules);
+  expect(DEFAULT_ENSEMBLE_VERSION.length).toBeGreaterThan(64);
+  for (const c of categories.classes) {
+    await t.mutation(api.reports.save, {
+      ...report,
+      category: c.label,
+      display_name: c.display_name,
+      agency: c.primary_agency,
+      language: 'zh-Hans',
+      model_label: c.label,
+      submitted_label: c.label,
+      model_version: DEFAULT_ENSEMBLE_VERSION,
+    });
   }
   expect(await countReports(t)).toBe(17);
 });

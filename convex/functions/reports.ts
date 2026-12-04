@@ -14,7 +14,7 @@ const TEXT_CAPS = [
   ['address', 200],
   ['model_label', 32],
   ['submitted_label', 32],
-  ['model_version', 64],
+  ['model_version', 128],
 ] as const;
 
 const MAX_LIST = 500;
