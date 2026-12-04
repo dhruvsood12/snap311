@@ -29,7 +29,8 @@ What ships:
 - [x] **Security review of all of `serve/` and `convex/`.**
   `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59.
 - [ ] **No known critical bugs.**
-  - Open, an accessibility blocker (WCAG 4.1.2, Android): TalkBack reads every map pin as "Unlabelled" (`docs/STATUS.md`, the TalkBack pass). Owner: the design session, with a list alternative to the map.
+  - Open, an accessibility blocker at AX5: a map card for a place with several reports is taller than the screen, so its title and Close are off-screen (`docs/STATUS.md`, #72's known gaps). Owner: the design session (B1).
+  - Fixed: TalkBack read every map pin as "Unlabelled" on Android (WCAG 4.1.2). #72 (`1920045`) names the pins and adds a list of places, with TalkBack transcripts in its description and screenshots in `docs/evidence/a11y/map-list/`.
   - Fixed: a GPS fix outside SF wasn't flagged. It was reproduced on Android and fixed in #63 (`eacd79e`), with tests written first and emulator screenshots in `docs/evidence/android/outside-sf/`.
   - Not reproduced: the camera needing a second tap after the first permission grant. Four attempts on the emulator all worked (`docs/STATUS.md`, the Android pass). Dhruv decides whether that closes it (`docs/STATUS.md`, Next).
 - [x] **Data migrations: none in this release.**
@@ -79,7 +80,7 @@ What ships:
   - Capture, the language picker, the category picker and the result, at the default size and AX5: #66 (`docs/evidence/a11y/roles-labels/`).
   - The map pins at the default size and AX5: #67 (`docs/evidence/a11y/map-markers/`). The open cluster card wasn't reached, because simulated touches didn't select a pin.
   - About, with the test numbers from `reports/final_eval.json`: #52. Its screenshot is kept outside the repo.
-  - Screen-reader speech: TalkBack 16 on `fixline_pixel` spoke #60's announcements, #62's headings, #66's roles and labels and #67's focus moves, but read every map pin as "Unlabelled" (`docs/STATUS.md`, the TalkBack pass; `docs/evidence/a11y/talkback-2026-12-04/`). VoiceOver can't run in the Simulator, so the phone run checks it (`docs/PHONE_RUN.md`, §4 step 13).
+  - Screen-reader speech: TalkBack 16 on `fixline_pixel` spoke #60's announcements, #62's headings, #66's roles and labels and #67's focus moves, but read every map pin as "Unlabelled" (`docs/STATUS.md`, the TalkBack pass; `docs/evidence/a11y/talkback-2026-12-04/`). After #72, TalkBack read the pins and the list rows by name (`docs/evidence/a11y/map-list/`). VoiceOver can't run in the Simulator, so the phone run checks it (`docs/PHONE_RUN.md`, §4 step 13).
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
 - [ ] **One real Claude report in the app.** It spends credit, so it needs Dhruv's OK.
 - [x] **No server errors after the smoke tests.**

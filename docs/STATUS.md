@@ -164,6 +164,13 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Tests were written first and failed. `cd mobile && npm test` then passed 84 of 84, and check_all passed at `a6c4ae8`.
     - TalkBack now reads the note field as "… Edit box for NOTE · OPTIONAL", and "Something else" as "Something else, See all 17 categories. Button" (`docs/evidence/a11y/field-labels/`).
     - Not tested: VoiceOver. iOS keeps its existing `accessibilityLabel`.
+  - #72 the Map tab has a List/Map toggle with a list of places, and Android pins are named, for the TalkBack blocker, WCAG 4.1.2 (`1920045`, the design session's).
+    - Each list row is a button named like its pin and opens the same card. The map is hidden from screen readers while the list shows, and the switch is announced.
+    - On Android, pins and area rings get a `title` and an empty callout, so TalkBack names them and Google Maps draws no info bubble. iOS is unchanged.
+    - Pin and row names end with the agency in words, for example "Graffiti, 1 report, near 500 Castro St, Public Works". The legend now says "1 report".
+    - Tests were written first and failed. `cd mobile && npm test` then passed 85 of 85, and check_all passed at `582b3fd`.
+    - TalkBack read the pins and rows by name, and focus moved to the card and back (#72's description). Screenshots on Android and on the iOS Simulator at the default size and AX5: `docs/evidence/a11y/map-list/`.
+    - Not tested: VoiceOver. Known gaps: at AX5, a card for a place with several reports is taller than the screen, so its title and Close are off-screen (the design session's B1, below). Closing a card returns focus to the map heading, not to the row that opened it.
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -171,10 +178,10 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - #62's headings on the Report, Result, picker, Map and About screens.
     - #66's roles and labels: radio buttons with their checked state, the disabled Identify button, the confidence progress bar, and the +1 button.
     - #67's focus moves: onto the card title when a pin opens it, and back to "San Francisco, Heading" when it closes.
-  - Blocker, WCAG 4.1.2 on Android: TalkBack reaches all 5 map pins but reads each as "Unlabelled". react-native-maps keeps the label only in a view tag there, and Expo Go can't take a native patch. The fix is a list alternative to the map, which also gives +1 a path off the map.
+  - Blocker, WCAG 4.1.2 on Android: TalkBack reaches all 5 map pins but reads each as "Unlabelled". react-native-maps keeps the label only in a view tag there, and Expo Go can't take a native patch. The fix is a list alternative to the map, which also gives +1 a path off the map. Fixed by #72.
   - Moderate: the note field's only name is its placeholder. Fixed by #71.
   - Low:
-    - the legend says "1 reports";
+    - the legend says "1 reports" (fixed by #72);
     - "Something else" has an empty segment in its label (fixed by #71);
     - the progress bar reads its value first;
     - some About text is split into extra stops.
@@ -187,9 +194,9 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 
 ## In progress (other sessions, per the finish plan)
 In merge order:
-- Design: #72, a list of places on the Map tab and named pins on Android, for the TalkBack blocker.
 - App: `fix/mobile-no-location-copy`.
-- Design: the cluster card and contrast fixes (B1 and S2), then focus on the 911 card (S6).
+- Design: the cluster card at AX5 and a contrast fix (B1 and S2). A card for a place with several reports is taller than the screen, so its title and Close are off-screen.
+- Design: focus and scroll on the 911 card (S6), then the design session's final accessibility report.
 - App, last: the final gate, `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
