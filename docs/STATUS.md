@@ -170,19 +170,25 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Pin and row names end with the agency in words, for example "Graffiti, 1 report, near 500 Castro St, Public Works". The legend now says "1 report".
     - Tests were written first and failed. `cd mobile && npm test` then passed 85 of 85, and check_all passed at `582b3fd`.
     - TalkBack read the pins and rows by name, and focus moved to the card and back (#72's description). Screenshots on Android and on the iOS Simulator at the default size and AX5: `docs/evidence/a11y/map-list/`.
-    - Not tested: VoiceOver. Known gaps: at AX5, a card for a place with several reports is taller than the screen, so its title and Close are off-screen (B1, fixed by #74). Closing a card returns focus to the map heading, not to the row that opened it.
+    - Not tested: VoiceOver. Known gaps: at AX5, a card for a place with several reports is taller than the screen, so its title and Close are off-screen (fixed by #74). Closing a card returns focus to the map heading, not to the row that opened it.
   - #73 the "No location yet" note no longer says a photo "has no GPS data" when it can't know that (`0ca2c8f`, the app session's).
     - It names the photo only when a chosen library photo was tried: "This photo's location couldn't be read, and location access is off." For a camera photo, or "Use my location instead", it says "Location access is off." or "Your phone couldn't find its location."
     - Screen-reader announcements are unchanged.
     - Tests were written first and failed. `cd mobile && npm test` then passed 95 of 95, and check_all passed at `9c63baf`.
     - Emulator before and after, with location denied: `docs/evidence/android/no-location/`.
   - #75 `DEMO.md` quotes #73's new no-location wording (`57ac520`, the coordinator's, docs only).
-  - #74 the map's place card fits the screen at AX5, with a visible Close, and secondary button borders reach 3:1, WCAG 1.4.4, 2.1.1 and 1.4.11 (`3915153`, the design session's B1 and S2).
+  - #74 the map's place card fits the screen at AX5, with a visible Close, and secondary button borders reach 3:1, WCAG 1.4.4, 2.1.1 and 1.4.11 (`3915153`, the design session's, items B1 and S2 of its review).
     - The card is capped at 60% of the map screen. A fixed header holds the counts, a 48x48 "Close" button and the agency title, and the rest scrolls. Android Back closes an open card, only while the Map tab is focused.
     - Secondary button borders go from 1.52:1 to 5.06:1, and a test fails below 3:1.
     - Tests were written first and failed. `cd mobile && npm test` then passed 98 of 98, and check_all passed at `347b791`.
     - iOS Simulator at the default size and AX5, and Android with TalkBack and Back: `docs/evidence/a11y/card-ax5/`.
     - Not tested: VoiceOver, and landscape (the app is portrait-locked). Known gaps: at AX5, the card's label column breaks "LOCATION" across two lines, and `closeCard` in `map.tsx` isn't memoised, so the card re-subscribes to Back on each map render (harmless; left for the final gate).
+  - #76 when Claude flags a possible emergency, the result screen scrolls the 911 card into view and screen reader focus moves to its title, "This looks dangerous. Call 911.", WCAG 2.4.3 and 1.4.10 (`7e6fe1b`, the design session's, item S6).
+    - The urgent announcement stays. The scroll offset is clamped to the scrollable range and runs only for emergencies.
+    - Tests were written first and failed. `cd mobile && npm test` then passed 104 of 104, and check_all passed at `cdbdb24`.
+    - It was exercised with the app's mock API, patched locally to return an emergency (the patch isn't in the PR): iOS Simulator at the default size and AX5, and TalkBack focus on Android (`docs/evidence/a11y/emergency-focus/`).
+    - Not tested: VoiceOver, and a real Claude emergency report. The focus move may cut the urgent announcement short (Known accessibility gaps).
+- The design session's final report (Dec 4): every accessibility PR it opened is merged (#55, #60, #62, #65, #66, #67, #71, #72, #74, #76). What it left is under Known accessibility gaps, and its one decision for Dhruv is in Next.
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -205,20 +211,36 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
-In merge order:
-- Design: focus and scroll on the 911 card (S6), then the design session's final accessibility report.
 - App, last: the final gate, `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
 - Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted (`docs/evidence/android/library-gps/`). The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it. #68 (`d625bff`) says so on screen, and #70 (`fb114ce`) says so in the README. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
 
+## Known accessibility gaps
+From the design session's final report and the accessibility PRs' own "Not tested" sections. None blocks the release.
+- Text size (S4, kept): button labels, the brand bar, the title bar and the tab labels stop growing at 1.5x (`CHROME_FONT_SCALE` in `mobile/src/components/Text.tsx`). All other text stops at 2x, which meets WCAG 1.4.4's 200%. The largest iOS size, AX5, is about 3.1x.
+- Orientation (S5): `mobile/app.json` locks the app to portrait (WCAG 1.3.4). Dhruv decides (Next).
+- VoiceOver hasn't been checked on any device. With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be.
+- Focus and announcements:
+  - choosing a report language collapses the chip list with no announcement, and focus resets (2.4.3, 4.1.3);
+  - "Something else" opens the other categories with no announcement or focus move, and the list isn't a radio group;
+  - a successful Add to map replaces its button, so focus is lost; the "Added to the live map." announcement still speaks;
+  - closing a place card returns focus to the map heading, not to the list row that opened it (#72);
+  - the duplicate-check choices are two toggle buttons, not a radio group (4.1.2).
+- Errors: the note counter at its limit changes only colour, and extra typing is dropped silently (1.4.1, 3.3.1). The Map has no failure state, so offline it shows "Connecting to the live map…" indefinitely (3.3.1).
+- Layout at AX5: the place card's label column breaks "LOCATION" across two lines. The evidence table's "CONFIDENCE" may do the same (not checked).
+- No visible focus style for keyboard or Switch Access users (2.4.7, not checked). Screen readers draw their own.
+- Android: after Report it too, Back on the Report tab leaves the app instead of returning to the Map. That is the tabs' default behaviour.
+- TalkBack verbosity: the confidence bar reads its value before its label, and some About text is split into extra stops.
+
 ## Next (needs Dhruv)
-1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
+1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13) and a largest-text step (§4 step 14). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 2. Decide whether the camera second-tap bug is closed. It was seen once, under heavy host load, and did not reproduce in 4 attempts on `fixline_pixel`, so there is no fix PR. Watch for it on the phone run.
-3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
-4. Approve one real Claude report in the app. It spends credit.
-5. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
-6. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
+3. Decide whether the app stays portrait-only (S5, `mobile/app.json`). WCAG 1.3.4 asks for both orientations unless one is essential.
+4. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
+5. Approve one real Claude report in the app. It spends credit.
+6. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
+7. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
 
 ## Blocked
 - Nothing.

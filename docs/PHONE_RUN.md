@@ -68,15 +68,16 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
 9. **City context:** nearby open reports and typical fix times load, or the screen says plainly that they were skipped.
 10. **Report:** if the screen asks whether this is the same issue as a nearby report, answer it (or tick *File without the check*) first: *Write my report* stays disabled until then. Tap *Write my report*. With the keyless API you should see "COULDN'T WRITE THE REPORT" and "The report writer isn't available right now.", with *Copy details for the city* and *Open sf311.org* still there. That is the expected result here. Nothing reaches Anthropic, because the API has no Anthropic credentials and its Anthropic address points at a closed local port. *Open sf311.org* only opens the city's site: don't submit anything there.
 11. **Map tab:** the map loads and nearby pins merge into area rings when zoomed out. *+1 this report* (*Same issue? +1* on a single pin) on a seeded demo pin shows "+1 added once on this map" (or N times) on its card. A +1 is a permanent write to the shared map, so do it once.
-12. **Android only:** hardware back while the model is still running returns to the capture screen without a crash.
+12. **Android only:** hardware back while the model is still running returns to the capture screen without a crash. Then, on the Map, open a place card, tap *Report it too*, and press back on the Report tab. On the emulator this leaves the app instead of returning to the Map (`docs/STATUS.md`, Known accessibility gaps). Note what the phone does.
 13. **Screen reader:** turn on VoiceOver (iPhone: Settings, Accessibility, VoiceOver) or TalkBack (Android: Settings, Accessibility, TalkBack). Then check four things:
     - Identify a photo, and the result is spoken.
     - Tap *Write my report*, and the "couldn't write the report" message is spoken.
     - Swipe through the result screen, and the section titles are read as headings.
     - On the Map tab, the pins are read by name. Switch to List, and each place is read by name too.
     TalkBack passed these on the Android emulator (`docs/STATUS.md`, #72 and the TalkBack pass). VoiceOver hasn't been checked on any device, so on iPhone this step matters most. Turn the screen reader off afterwards.
+14. **Largest text:** set the largest text size (iPhone: Settings, Accessibility, Display & Text Size, Larger Text, with Larger Accessibility Sizes on; Android: Settings, Display, Font size). On the Map, open a place with several reports. The card's title and Close stay on screen and the rest scrolls (#74). "LOCATION" may break across two lines; that is known. Set the text size back afterwards.
 
-A real Claude report on the phone spends credit. Do it only as a separate, agreed step, on a temporary keyed instance that is stopped right after, as on Nov 27 (`docs/STATUS.md`).
+A real Claude report on the phone spends credit. Do it only as a separate, agreed step, on a temporary keyed instance that is stopped right after, as on Nov 27 (`docs/STATUS.md`). If Claude flags that report as a possible emergency and VoiceOver is on, check that focus lands on "This looks dangerous. Call 911." with the card on screen, and note whether "Possible emergency" is heard (#76).
 
 ## 5. After
 - Stop the §2 or §3b API and Expo with Ctrl-C. For §3b, also run `~/Library/Android/sdk/platform-tools/adb reverse --remove-all`.
