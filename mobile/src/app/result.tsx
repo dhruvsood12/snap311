@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Linking, ScrollView, StyleSheet, View, findNodeHandle } from 'react-native';
 import { Text } from '../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -54,6 +54,7 @@ import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { preparePhoto } from '../photo';
+import { revealOffset } from '../scroll';
 import { colors, fonts, type } from '../theme';
 
 type Duplicate = 'confirm' | 'file' | null;
@@ -223,8 +224,11 @@ function OpenSf311() {
   return <SecondaryButton label="Open sf311.org" onPress={() => Linking.openURL('https://sf311.org')} style={styles.cell} />;
 }
 
+const FOCUS_DELAY_MS = 250;
+
 function ReportCard({ report }: { report: Report }) {
   const [showEnglish, setShowEnglish] = useState(false);
+  const emergencyTitle = useRef<ComponentRef<typeof Text>>(null);
   const translated = report.language !== 'en';
 
   const emergency = report.emergency;
@@ -232,12 +236,24 @@ function ReportCard({ report }: { report: Report }) {
   useEffect(() => {
     if (emergency) {
       announceUrgent(emergencyText());
+      const timer = setTimeout(() => {
+        const node = findNodeHandle(emergencyTitle.current);
+        if (node) {
+          AccessibilityInfo.setAccessibilityFocus(node);
+        }
+      }, FOCUS_DELAY_MS);
+      return () => clearTimeout(timer);
     }
   }, [emergency]);
 
   if (emergency) {
     return (
-      <FaultCard kicker="Possible emergency" title="This looks dangerous. Call 911." body={report.description}>
+      <FaultCard
+        titleRef={emergencyTitle}
+        kicker="Possible emergency"
+        title="This looks dangerous. Call 911."
+        body={report.description}
+      >
         <PrimaryButton label="Call 911" onPress={() => Linking.openURL('tel:911')} />
       </FaultCard>
     );
@@ -306,6 +322,16 @@ function Result({ input }: { input: IdentifyRequest }) {
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
   const reportRequest = useRef(0);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const viewportHeight = useRef(0);
+  const contentHeight = useRef(0);
+  const emergencyTop = useRef<number | null>(null);
+
+  function revealEmergency() {
+    if (report?.emergency && emergencyTop.current !== null) {
+      scroller.current?.scrollTo({ y: revealOffset(emergencyTop.current, contentHeight.current, viewportHeight.current), animated: true });
+    }
+  }
 
   const classifying = !classification && !error;
   const elapsed = useElapsed(timing.started, classifying);
@@ -736,7 +762,18 @@ function Result({ input }: { input: IdentifyRequest }) {
                 : `Claude writes it in ${languageName(input.language)}, with an English copy for the city.`;
 
   return shell(
-    <ScrollView style={styles.grow} contentContainerStyle={styles.scroll}>
+    <ScrollView
+      ref={scroller}
+      style={styles.grow}
+      contentContainerStyle={styles.scroll}
+      onLayout={(event) => {
+        viewportHeight.current = event.nativeEvent.layout.height;
+      }}
+      onContentSizeChange={(_, height) => {
+        contentHeight.current = height;
+        revealEmergency();
+      }}
+    >
       <CategoryHeader
         uri={photoUri}
         name={chosen.name}
@@ -816,7 +853,13 @@ function Result({ input }: { input: IdentifyRequest }) {
       </View>
 
       {report ? (
-        <View style={styles.section}>
+        <View
+          style={styles.section}
+          onLayout={(event) => {
+            emergencyTop.current = event.nativeEvent.layout.y;
+            revealEmergency();
+          }}
+        >
           <ReportCard report={report} />
         </View>
       ) : null}
