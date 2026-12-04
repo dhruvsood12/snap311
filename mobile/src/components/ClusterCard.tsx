@@ -1,7 +1,9 @@
 import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { plusOneBusyLabel, plusOneDoneText, plusOneErrorLabel, plusOneFailedText } from '../a11yText';
+import { announce } from './announce';
 import { Text } from './Text';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
 import { languageName } from '../languages';
@@ -43,6 +45,16 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
   const confirm = useMutation(confirmReport);
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy'>('idle');
 
+  useEffect(() => {
+    if (state === 'done') {
+      announce(plusOneDoneText());
+    } else if (state === 'error') {
+      announce(plusOneFailedText());
+    } else if (state === 'busy') {
+      announce(MAP_BUSY);
+    }
+  }, [state]);
+
   async function add() {
     setState('saving');
     try {
@@ -71,7 +83,13 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
       disabled={state === 'done'}
       selected={state === 'done'}
       accessibilityLabel={
-        state === 'done' ? 'Plus one added' : state === 'busy' ? `${MAP_BUSY} Retry plus one` : 'Plus one: I see the same issue here'
+        state === 'done'
+          ? 'Plus one added'
+          : state === 'busy'
+            ? plusOneBusyLabel(MAP_BUSY)
+            : state === 'error'
+              ? plusOneErrorLabel()
+              : 'Plus one: I see the same issue here'
       }
       style={styles.action}
     />
