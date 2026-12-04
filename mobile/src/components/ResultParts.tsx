@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import Svg, { Path, Rect } from 'react-native-svg';
+import { optionLabel } from '../a11yText';
 import { agencyTitle, authorityOf } from '../categories';
 import { colors, fonts, palette, type } from '../theme';
 import { Icon } from './Icon';
@@ -262,7 +263,7 @@ export function CategoryOption({
       onPress={onPress}
       accessibilityRole={action ? 'button' : 'radio'}
       accessibilityState={action ? undefined : { checked: selected }}
-      accessibilityLabel={`${option.label}, ${option.source}, ${option.confidence}`}
+      accessibilityLabel={optionLabel(option)}
       style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && styles.optionPressed]}
     >
       <View style={[styles.radio, selected && styles.radioOn]}>

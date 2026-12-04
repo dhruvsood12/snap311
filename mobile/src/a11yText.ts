@@ -92,3 +92,7 @@ export function pinLabel(name: string, count: number, place: string | null, sele
 export function areaLabel(reports: number, places: number) {
   return `${reports} ${reports === 1 ? 'report' : 'reports'} in ${places} ${places === 1 ? 'place' : 'places'} nearby. Zoom in`;
 }
+
+export function optionLabel(option: { label: string; source: string; confidence: string }) {
+  return [option.label, option.source, option.confidence].filter((part) => part !== '').join(', ');
+}
