@@ -701,3 +701,14 @@ test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a
   assert.match(tab, /\baccessibilityState=\{\{ selected: focused \}\}/, 'the current tab must stay selected');
   assert.doesNotMatch(code, /accessibilityRole="(tab|tablist)"/, "a literal 'tab' or 'tablist' gives VoiceOver no role on iOS");
 });
+
+test('source guard: a selected SecondaryButton shows a check mark, so selection is not shown by colour alone (1.4.1)', () => {
+  const code = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const start = code.indexOf('export function SecondaryButton(');
+  assert.ok(start >= 0, 'SecondaryButton moved');
+  const body = code.slice(start, code.indexOf('export function', start + 1));
+  assert.match(body, /const mark = selected \? 'check' : icon;/, 'a selected button must show the check icon');
+  assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
+  assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
+  assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
+});
