@@ -152,3 +152,76 @@ test('classify failure never stores an empty error message', () => {
     /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\)/,
   );
 });
+
+const PLUS_ONE_VISIBLE = {
+  single: 'Same issue? +1',
+  several: '+1 this report',
+  done: '+1 added',
+  error: 'Retry +1',
+  busy: 'Map busy · retry',
+};
+
+test('every +1 accessible name starts with its visible text', () => {
+  assert.ok(texts.plusOneLabel, 'plusOneLabel exists');
+  assert.ok(texts.plusOneDoneLabel, 'plusOneDoneLabel exists');
+  const names = {
+    single: texts.plusOneLabel(PLUS_ONE_VISIBLE.single),
+    several: texts.plusOneLabel(PLUS_ONE_VISIBLE.several),
+    done: texts.plusOneDoneLabel(),
+    error: plusOneErrorLabel(),
+    busy: plusOneBusyLabel('The map is busy.'),
+  };
+  for (const [state, name] of Object.entries(names)) {
+    assert.ok(name.startsWith(PLUS_ONE_VISIBLE[state]), `${state}: "${name}"`);
+  }
+});
+
+test('the +1 default and done names keep the spoken explanation', () => {
+  assert.equal(
+    texts.plusOneLabel('+1 this report'),
+    '+1 this report. Plus one: I see the same issue here',
+  );
+  assert.equal(texts.plusOneDoneLabel(), '+1 added. Plus one added');
+});
+
+test('ClusterCard builds every +1 name from a11yText with the visible label', () => {
+  const source = readFileSync(join(SRC, 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(source, /plusOneDoneLabel\(\)/);
+  assert.match(source, /plusOneLabel\(label\)/);
+  assert.doesNotMatch(source, /'Plus one added'|'Plus one: I see the same issue here'/);
+});
+
+test('pin label names the category, report count and place', () => {
+  assert.equal(
+    texts.pinLabel('Damaged sidewalk', 3, 'Mission District', false),
+    'Damaged sidewalk, 3 reports, near Mission District',
+  );
+});
+
+test('pin label says 1 report for a single report', () => {
+  assert.equal(texts.pinLabel('Pothole', 1, '1 Main St', false), 'Pothole, 1 report, near 1 Main St');
+});
+
+test('pin label ends with selected for the selected pin', () => {
+  assert.equal(texts.pinLabel('Pothole', 2, 'SF Public Works', true), 'Pothole, 2 reports, near SF Public Works, selected');
+  assert.doesNotMatch(texts.pinLabel('Pothole', 2, 'SF Public Works', false), /selected/);
+});
+
+test('pin label works without a place', () => {
+  assert.equal(texts.pinLabel('Graffiti', 1, null, false), 'Graffiti, 1 report');
+});
+
+test('area label counts reports and places and says what a tap does', () => {
+  assert.equal(texts.areaLabel(12, 3), '12 reports in 3 places nearby. Zoom in');
+  assert.equal(texts.areaLabel(2, 2), '2 reports in 2 places nearby. Zoom in');
+});
+
+test('map marker labels have no em dash and no Snap311', () => {
+  for (const out of [
+    texts.pinLabel('Pothole', 1, 'SF Public Works', true),
+    texts.pinLabel('Pothole', 4, null, false),
+    texts.areaLabel(9, 3),
+  ]) {
+    assert.doesNotMatch(out, /—|Snap311/);
+  }
+});

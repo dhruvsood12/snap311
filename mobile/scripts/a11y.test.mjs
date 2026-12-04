@@ -191,3 +191,140 @@ test('the map pin box is at least 48 by 48', () => {
   atLeast(numbers(pinBox, 'width'), 'pinBox width');
   atLeast(numbers(pinBox, 'height'), 'pinBox height');
 });
+
+function declaration(text, name) {
+  const start = text.indexOf(`export function ${name}(`);
+  assert.ok(start >= 0, `no ${name}`);
+  const rest = text.slice(start + 1);
+  const next = rest.search(/\n(?:export )?(?:function|const) /);
+  return text.slice(start, next < 0 ? text.length : start + 1 + next);
+}
+
+function normalized(text) {
+  return text.replace(/\s+/g, ' ');
+}
+
+for (const name of ['PrimaryButton', 'SecondaryButton']) {
+  test(`${name} keeps its accessible name while loading`, () => {
+    const body = normalized(declaration(source('components/ui.tsx'), name));
+    assert.match(body, /accessibilityLabel=\{accessibilityLabel \?\? label\}/);
+    assert.match(body, /accessibilityState=\{/);
+    assert.match(body, /busy: !!loading/);
+    assert.match(body, /disabled: !!\(disabled \|\| loading\)/);
+    assert.doesNotMatch(body, /disabled: !!disabled\b/);
+    assert.match(body.slice(0, body.indexOf('}: {')), /accessibilityLabel/);
+  });
+}
+
+test('ConfidenceBar is a progressbar with a whole-percent value', () => {
+  const body = normalized(declaration(source('components/ResultParts.tsx'), 'ConfidenceBar'));
+  assert.match(body, /accessibilityRole="progressbar"/);
+  assert.match(body, /accessibilityValue=\{\{.*?min: 0\b/);
+  assert.match(body, /accessibilityValue=\{\{.*?max: 100\b/);
+  assert.match(body, /accessibilityValue=\{\{.*?now: percent\b/);
+  assert.match(body, /text: `\$\{percent\} percent confident`/);
+  assert.match(body, /const percent = Math\.round\(Math\.min\(1, value\) \* 100\)/);
+});
+
+test('CategoryOption is a radio that reports checked, not selected', () => {
+  const body = normalized(declaration(source('components/ResultParts.tsx'), 'CategoryOption'));
+  assert.match(body, /accessibilityRole=\{action \? 'button' : 'radio'\}/);
+  assert.match(body, /accessibilityState=\{action \? undefined : \{ checked: selected \}\}/);
+  assert.doesNotMatch(body, /accessibilityState=\{\{\s*selected/);
+});
+
+test('the Something else control that opens the list is a button', () => {
+  const body = normalized(declaration(source('components/ResultParts.tsx'), 'CategoryOption'));
+  assert.match(body.slice(0, body.indexOf('}: {')), /\baction\b/);
+  assert.match(body, /action\?: boolean/);
+});
+
+test('Thumb is an accessible image named Your photo', () => {
+  const body = normalized(declaration(source('components/ResultParts.tsx'), 'Thumb'));
+  const image = /<Image\b[^>]*\/>/.exec(body);
+  assert.ok(image, 'no Image in Thumb');
+  assert.match(image[0], /\baccessible\b/);
+  assert.match(image[0], /accessibilityLabel="Your photo"/);
+  assert.match(image[0], /accessibilityRole="image"/);
+});
+
+test('SecondaryButton can be a radio that reports checked', () => {
+  const body = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
+  assert.match(body.slice(0, body.indexOf('}: {')), /accessibilityRole/);
+  assert.match(body, /accessibilityRole=\{accessibilityRole \?\? 'button'\}/);
+  assert.match(body, /accessibilityRole === 'radio' \? \{[^}]*checked: !!selected/);
+});
+
+test('the capture screen photo is an accessible image named Your photo', () => {
+  const text = normalized(source('app/(tabs)/index.tsx'));
+  const start = text.indexOf('<Image ');
+  assert.ok(start >= 0, 'no Image');
+  const tag = text.slice(start, text.indexOf('/>', start));
+  assert.match(tag, /\baccessible\b/);
+  assert.match(tag, /accessibilityRole="image"/);
+  assert.match(tag, /accessibilityLabel="Your photo"/);
+});
+
+test('language chips are radios inside the radiogroup', () => {
+  const text = normalized(source('app/(tabs)/index.tsx'));
+  const group = text.indexOf('accessibilityRole="radiogroup"');
+  assert.ok(group >= 0, 'no radiogroup');
+  const start = text.indexOf('<SecondaryButton', group);
+  const tag = text.slice(start, text.indexOf('/>', start));
+  assert.match(tag, /accessibilityRole="radio"/);
+  assert.match(tag, /selected=\{option\.tag === language\}/);
+});
+
+test('the Something else option is passed as an action', () => {
+  const text = normalized(source('app/result.tsx'));
+  const at = text.indexOf("label: 'Something else'");
+  assert.ok(at >= 0);
+  const start = text.lastIndexOf('<CategoryOption', at);
+  const tag = text.slice(start, text.indexOf('/>', at));
+  assert.match(tag, /\baction\b/);
+});
+
+test('the result header photo is named by Thumb', () => {
+  const text = normalized(source('app/result.tsx'));
+  assert.match(text, /<Thumb uri=\{photoUri\} \/>/);
+  assert.doesNotMatch(text, /<Image\b/);
+});
+
+test('source guard: map markers are buttons, the label carries selected and the place is the address', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const starts = [...code.matchAll(/<Marker\b/g)].map((match) => match.index);
+  const markers = starts.map((at) => code.slice(at).split('</Marker>')[0]);
+  assert.equal(markers.length, 2, 'pin and area markers');
+  for (const tag of markers) {
+    assert.match(tag, /accessibilityRole\s*=\s*["']button["']/, tag);
+    assert.match(tag, /accessibilityLabel\s*=\s*\{\s*(pinLabel|areaLabel)\(/, tag);
+    assert.doesNotMatch(tag, /accessibilityState/, tag);
+    assert.doesNotMatch(tag, /accessibilityLabel=\{`/);
+  }
+  assert.match(markers[0], /pinLabel\([\s\S]*?mark\.cluster\.latest\.address,[\s\S]*?mark\.cluster\.id === selectedId,? \)/);
+  assert.doesNotMatch(code, /agencyTitle/);
+});
+
+test('source guard: closing the card moves focus to the map header, timer cleared on unmount', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /<Text ref=\{header\}[^>]*accessibilityRole="header"|accessibilityRole="header"[^>]*ref=\{header\}/);
+  assert.match(code, /AccessibilityInfo\.setAccessibilityFocus\(/);
+  assert.match(code, /findNodeHandle\(header\.current\)/);
+  assert.match(code, /setTimeout\(/);
+  assert.match(code, /clearTimeout\(/);
+  const close = code.match(/onClose=\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(close, /closeCard/);
+  const deselect = code.match(/onPress=\{\(event\) => \{.*?\}\}/)?.[0] ?? '';
+  assert.doesNotMatch(deselect, /closeCard|setAccessibilityFocus/);
+});
+
+test('source guard: the card takes screen reader focus after it mounts, with a delay cleared on unmount', () => {
+  const code = source('components/ClusterCard.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /AccessibilityInfo\.setAccessibilityFocus\(/);
+  assert.match(code, /findNodeHandle\(focusTarget\.current\)/);
+  assert.match(code, /<Text ref=\{focusTarget\}/);
+  assert.match(code, /setTimeout\(/);
+  assert.match(code, /clearTimeout\(/);
+  const delay = Number(code.match(/FOCUS_DELAY_MS\s*=\s*(\d+)/)?.[1]);
+  assert.ok(delay >= 100 && delay <= 300, `delay ${delay}`);
+});
