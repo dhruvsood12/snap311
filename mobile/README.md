@@ -13,16 +13,16 @@ npx expo start
 - **Phone:** install **Expo Go** (a version that supports SDK 58) and scan the QR code: iPhone with the Camera app, Android from Expo Go. For a phone on the same Wi-Fi as this Mac, with the real model and no Claude key, follow [docs/PHONE_RUN.md](../docs/PHONE_RUN.md). If the network blocks it, `npx expo start --tunnel` carries the app bundle, but the phone still needs a reachable API.
 - **Type-check:** `npm run typecheck`
 
-- **Without the API:** leave `EXPO_PUBLIC_API_BASE_URL` unset and the app runs on `contracts/examples`, with a *Mock data · no model or Claude call* badge. It never switches to mock data on its own. Set `EXPO_PUBLIC_API_BASE_URL` in `mobile/.env` to use the real `/classify`, `/context` and `/report`. Never commit a tunnel URL: `/report` spends the host's Anthropic credit.
+- **Without the API:** leave `EXPO_PUBLIC_API_BASE_URL` unset and the app runs on `../contracts/examples`, with a *Mock data · no model or Claude call* badge. It never switches to mock data on its own. Set `EXPO_PUBLIC_API_BASE_URL` in `mobile/.env` to use the real `/classify`, `/context` and `/report`. Never commit a tunnel URL: `/report` spends the host's Anthropic credit.
 
 ## Live map (Convex)
 - **Local, no login (simulator only):** in `convex/`, run `CONVEX_AGENT_MODE=anonymous npx convex dev`, then put `EXPO_PUBLIC_CONVEX_URL=http://127.0.0.1:3210` in `mobile/.env` and restart Expo.
 - **Cloud (needed for a real phone):** in `convex/`, run `npx convex login`, then `npx convex dev --configure new --dev-deployment cloud`, and put the printed `CONVEX_URL` in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`.
 - Without `EXPO_PUBLIC_CONVEX_URL` the app still works; Add to map is hidden and the Map tab says it isn't connected.
-- Add to map appears after a report is written, only when the report has a map point and isn't marked as not a city issue.
-- `reports:clusters` groups same-category reports within 75 m; the pin shows the count, and the card shows the agency and why (usual agency for the category, model or resident pick, Claude agreement, location source). *+1 this report* adds a count that stays on this map.
+- Add to map appears after a report is written, only when the report has a map point, isn't marked as not a city issue, and isn't an emergency.
+- `reports:clusters` groups same-category reports within 75 m; the pin shows the count, and the card shows the agency and why (usual agency for the category, model or resident pick, Claude agreement, location source). *+1 this report* (*Same issue? +1* on a single pin) adds a count that stays on this map.
 - Zoomed out, nearby pins of any category merge into an area ring with the total (`groupIntoAreas` in `src/app/(tabs)/map.tsx`); tapping it zooms in.
-- The whole deployment accepts 20 saves and 60 +1s a minute (`LIMITS` in `../convex/functions/writeLimits.ts`). Past that the app says "The map is busy. Try again in a minute." (`MAP_BUSY` in `src/live.ts`).
+- The whole deployment accepts 20 saves and 60 +1s a minute (`LIMITS` in `../convex/functions/writeLimits.ts`). Past that, Add to map says "The map is busy. Try again in a minute." (`MAP_BUSY` in `src/live.ts`), and a blocked +1 shows *Map busy · retry*.
 
 ## Location
 - **Library photo:** uses the GPS stored in the photo (EXIF from the picker). On iOS this works with limited photo access, so the app never asks for photo-library permission.
@@ -35,7 +35,7 @@ expo-router decodes route params twice, so a `%` in a param is changed on the wa
 
 ## Tested on
 - **iOS Simulator (iPhone 17 Pro), Expo Go,** against the real model, live DataSF context and the Convex map ([docs/STATUS.md](../docs/STATUS.md)).
-- **Android 16 emulator (Pixel 7, Expo Go 58.0.5),** including the camera path with the emulator's virtual scene ([docs/STATUS.md](../docs/STATUS.md)).
+- **Android 16 emulator (Pixel 7, Expo Go 58.0.5):** location, photo handling and the camera path, the camera only with the emulator's virtual scene ([docs/STATUS.md](../docs/STATUS.md)).
 - **Not tested:** a physical phone, a real Claude report in the current app, and reading a library photo's own GPS (EXIF) on Android.
 
 ## Layout
