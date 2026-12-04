@@ -29,10 +29,8 @@ What ships:
 - [x] **Security review of all of `serve/` and `convex/`.**
   `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59.
 - [ ] **No known critical bugs.**
-  Two Android bugs are open in the App lane:
-  - the camera needs a second tap after the first permission grant;
-  - a GPS fix outside SF isn't flagged.
-  Owner: the App session. Evidence goes to `docs/STATUS.md`.
+  - Open: a GPS fix outside SF isn't flagged. It was reproduced on Android, and the fix is in progress on `fix/mobile-outside-sf`. Owner: the App session.
+  - Not reproduced: the camera needing a second tap after the first permission grant. Four attempts on the emulator all worked (`docs/STATUS.md`, the Android pass). Dhruv watches for it on the phone run.
 - [x] **Data migrations: none in this release.**
   - The deployed Convex functions match `main`. `npx convex function-spec` lists `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal. That is the same set as `export const ...` in `convex/functions/*.ts`.
   - `convex/functions/schema.ts` is unchanged since `717d471`.
@@ -62,10 +60,17 @@ What ships:
   - A valid `/report` without a key returns 503 in 0.17 s, and it never builds a client.
 - [x] **Convex functions pushed from `main`, then checked.**
   `npx convex dev --once` after #59 (`55fd097`) gave `Convex functions ready!`. `npx convex function-spec` then listed `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal.
-- [ ] **Key flows checked in the app.**
-  - iOS Simulator: Identify, the result, the map, About.
-  - Android emulator `fixline_pixel`: the language picker, Identify, Back while classifying, Copy details, the 503 report path, Open sf311.org, the map.
-  Owners: the App and Design sessions. Evidence goes to `docs/STATUS.md`.
+- [x] **Key flows checked on Android.**
+  On emulator `fixline_pixel`, against the shared keyless API and the dev Convex deployment, these all passed:
+  - the language picker;
+  - Identify;
+  - Back while classifying;
+  - the 503 report path;
+  - Copy details;
+  - Open sf311.org;
+  - the map.
+  Evidence: `docs/STATUS.md`, the Android pass.
+- [ ] **Key flows checked on the iOS Simulator** (Identify, the result, the map, About). Owners: the App and Design sessions. Evidence goes to `docs/STATUS.md`.
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
 - [ ] **One real Claude report in the app.** It spends credit, so it needs Dhruv's OK.
 - [x] **No server errors after the smoke tests.**
@@ -86,6 +91,6 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 
 ## Rollback steps
 1. Revert the PR with `git revert`, through a PR. Never push to `main`, force-push or rewrite history (`CLAUDE.md`).
-2. API: once the revert is merged, run `git pull --ff-only` in `/Users/dhruvsood/snap311`. Then stop and start `api-real`, and repeat the smoke tests above.
+2. API: once the revert is merged, run `git pull --ff-only` in `/Users/dhruvsood/snap311`. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
 3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
 4. App: restart Metro from the reverted checkout and reload Expo Go.

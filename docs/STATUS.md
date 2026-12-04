@@ -120,13 +120,32 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - `/context`: 200, and 400 for an unknown label.
     - A keyless `/report`: 503.
   - `docs/RELEASE.md` is the release checklist, with evidence per line.
+  - The Android pass (app session), on main `74f4003`.
+    - Setup: emulator `fixline_pixel` (Pixel 7, Android 16, Expo Go 58.0.5), the shared keyless API and the dev Convex deployment.
+    - Passed:
+      - the language picker: 6 languages, and picking Español relabels the report row;
+      - Identify: under a second. A low-confidence photo offers three choices, then routes with live context;
+      - Back while classifying: the photo, GPS fix and language are kept;
+      - the keyless report path: the "couldn't write the report" card, with Copy details and sf311.org;
+      - Copy details: 127 characters (category, owning team, address and coordinates);
+      - Open sf311.org: a VIEW intent that opens Chrome;
+      - the map: 7 reports at 5 places, with the legend and a pin card.
+      - Nothing was written to Convex.
+    - A restart of the shared API cut one `/classify` mid-flight. The app kept its state, and Retry worked.
+    - Reproduced: an out-of-SF GPS fix isn't flagged. A Mendocino fix shows "Photo and location ready". The fix is in progress on `fix/mobile-outside-sf`.
+    - Not reproduced: the camera needing a second tap after the first permission grant. Four attempts on `74f4003` all opened on the first tap:
+      - "While using the app";
+      - "Only this time";
+      - after clearing the camera app;
+      - with "Don't keep activities" on.
+      It was seen once, under heavy host load. No fix shipped. Dhruv watches for it on the phone run.
 
 ## In progress (other sessions, per the finish plan)
-- App: the Android pass on `fixline_pixel` and its two bug fixes (camera needs a second tap; an out-of-SF GPS fix isn't flagged). After that, the final gate: `/code-review max` and `/security-review` over `18aaa35..main`.
+- App: the out-of-SF GPS fix (`fix/mobile-outside-sf`). After that, the final gate: `/code-review max` and `/security-review` over `18aaa35..main`.
 - Design: the remaining accessibility PRs (status announcements are #60; then headings, touch targets, roles and labels, map markers).
 
 ## Next (needs Dhruv)
-1. A physical-phone run (`docs/PHONE_RUN.md`, from #48).
+1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). Watch for the camera needing a second tap after the first permission grant: seen once, and not reproduced on the emulator.
 2. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 3. Approve one real Claude report in the app. It spends credit.
 4. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
