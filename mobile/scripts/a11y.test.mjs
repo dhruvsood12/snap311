@@ -289,3 +289,42 @@ test('the result header photo is named by Thumb', () => {
   assert.match(text, /<Thumb uri=\{photoUri\} \/>/);
   assert.doesNotMatch(text, /<Image\b/);
 });
+
+test('source guard: map markers are buttons, the label carries selected and the place is the address', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const starts = [...code.matchAll(/<Marker\b/g)].map((match) => match.index);
+  const markers = starts.map((at) => code.slice(at).split('</Marker>')[0]);
+  assert.equal(markers.length, 2, 'pin and area markers');
+  for (const tag of markers) {
+    assert.match(tag, /accessibilityRole\s*=\s*["']button["']/, tag);
+    assert.match(tag, /accessibilityLabel\s*=\s*\{\s*(pinLabel|areaLabel)\(/, tag);
+    assert.doesNotMatch(tag, /accessibilityState/, tag);
+    assert.doesNotMatch(tag, /accessibilityLabel=\{`/);
+  }
+  assert.match(markers[0], /pinLabel\([\s\S]*?mark\.cluster\.latest\.address,[\s\S]*?mark\.cluster\.id === selectedId,? \)/);
+  assert.doesNotMatch(code, /agencyTitle/);
+});
+
+test('source guard: closing the card moves focus to the map header, timer cleared on unmount', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /<Text ref=\{header\}[^>]*accessibilityRole="header"|accessibilityRole="header"[^>]*ref=\{header\}/);
+  assert.match(code, /AccessibilityInfo\.setAccessibilityFocus\(/);
+  assert.match(code, /findNodeHandle\(header\.current\)/);
+  assert.match(code, /setTimeout\(/);
+  assert.match(code, /clearTimeout\(/);
+  const close = code.match(/onClose=\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(close, /closeCard/);
+  const deselect = code.match(/onPress=\{\(event\) => \{.*?\}\}/)?.[0] ?? '';
+  assert.doesNotMatch(deselect, /closeCard|setAccessibilityFocus/);
+});
+
+test('source guard: the card takes screen reader focus after it mounts, with a delay cleared on unmount', () => {
+  const code = source('components/ClusterCard.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /AccessibilityInfo\.setAccessibilityFocus\(/);
+  assert.match(code, /findNodeHandle\(focusTarget\.current\)/);
+  assert.match(code, /<Text ref=\{focusTarget\}/);
+  assert.match(code, /setTimeout\(/);
+  assert.match(code, /clearTimeout\(/);
+  const delay = Number(code.match(/FOCUS_DELAY_MS\s*=\s*(\d+)/)?.[1]);
+  assert.ok(delay >= 100 && delay <= 300, `delay ${delay}`);
+});

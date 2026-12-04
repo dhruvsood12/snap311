@@ -77,3 +77,18 @@ export function matchesText(count: number) {
   }
   return count === 1 ? '1 match found.' : `${count} matches found.`;
 }
+
+export function pinLabel(name: string, count: number, place: string | null, selected: boolean) {
+  const parts = [name, count === 1 ? '1 report' : `${count} reports`];
+  if (place) {
+    parts.push(`near ${place}`);
+  }
+  if (selected) {
+    parts.push('selected');
+  }
+  return parts.join(', ');
+}
+
+export function areaLabel(reports: number, places: number) {
+  return `${reports} ${reports === 1 ? 'report' : 'reports'} in ${places} ${places === 1 ? 'place' : 'places'} nearby. Zoom in`;
+}
