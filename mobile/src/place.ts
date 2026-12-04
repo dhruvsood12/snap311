@@ -38,7 +38,7 @@ export function phoneForPhotoNote() {
 }
 
 export function noLocationNote(denied: boolean, chosenPhoto: boolean) {
-  const phone = denied ? 'location access is off' : "the phone couldn't find its location";
+  const phone = denied ? 'location access is off' : "your phone couldn't find its location";
   return chosenPhoto
     ? `This photo's location couldn't be read, and ${phone}.`
     : `${phone.charAt(0).toUpperCase()}${phone.slice(1)}.`;

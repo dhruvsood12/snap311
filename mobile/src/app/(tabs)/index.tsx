@@ -19,8 +19,8 @@ import { colors, fonts, palette, type } from '../../theme';
 type LocationState =
   | { kind: 'idle' }
   | { kind: 'locating' }
-  | { kind: 'denied'; chosenPhoto?: boolean }
-  | { kind: 'failed'; chosenPhoto?: boolean }
+  | { kind: 'denied'; chosenPhoto: boolean }
+  | { kind: 'failed'; chosenPhoto: boolean }
   | { kind: 'ready'; fix: GeoFix; phoneForPhoto?: boolean }
   | { kind: 'outside'; fix: GeoFix; phoneForPhoto: boolean }
   | { kind: 'address'; address: string };
@@ -262,7 +262,7 @@ export default function CaptureScreen() {
                 {location.kind === 'outside'
                   ? outsideNote(location.fix.source, location.phoneForPhoto)
                   : location.kind === 'denied' || location.kind === 'failed'
-                    ? noLocationNote(location.kind === 'denied', location.chosenPhoto === true)
+                    ? noLocationNote(location.kind === 'denied', location.chosenPhoto)
                     : null}
               </Text>
             </View>

@@ -124,10 +124,10 @@ test('the no-location note blames the photo only when a chosen photo was tried',
   assert.equal(noLocationNote(true, true), "This photo's location couldn't be read, and location access is off.");
   assert.equal(
     noLocationNote(false, true),
-    "This photo's location couldn't be read, and the phone couldn't find its location.",
+    "This photo's location couldn't be read, and your phone couldn't find its location.",
   );
   assert.equal(noLocationNote(true, false), 'Location access is off.');
-  assert.equal(noLocationNote(false, false), "The phone couldn't find its location.");
+  assert.equal(noLocationNote(false, false), "Your phone couldn't find its location.");
   for (const denied of [true, false]) {
     for (const chosen of [true, false]) {
       assert.doesNotMatch(noLocationNote(denied, chosen), /GPS data/);
@@ -141,5 +141,8 @@ test('the capture screen says why there is no location without claiming the phot
   const locate = between(source, 'async function locate(', 'async function takePhoto(');
   assert.match(locate, /\{ kind: 'denied', chosenPhoto: asset !== null \}/);
   assert.match(locate, /\{ kind: 'failed', chosenPhoto: asset !== null \}/);
-  assert.match(source, /noLocationNote\(location\.kind === 'denied', location\.chosenPhoto === true\)/);
+  assert.match(source, /noLocationNote\(location\.kind === 'denied', location\.chosenPhoto\)/);
+  assert.match(between(source, 'async function takePhoto(', 'async function choosePhoto('), /locate\(null\)/);
+  assert.match(between(source, 'locationLinks={', 'onCancel={'), /locate\(null\)/);
+  assert.match(between(source, 'async function choosePhoto(', 'function retake('), /locate\(result\.assets\[0\]\)/);
 });
