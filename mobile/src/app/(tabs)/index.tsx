@@ -13,7 +13,7 @@ import { BrandBar, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink 
 import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
-import { outsideNote, placeFix } from '../../place';
+import { outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
 import { colors, fonts, palette, type } from '../../theme';
 
 type LocationState =
@@ -21,8 +21,8 @@ type LocationState =
   | { kind: 'locating' }
   | { kind: 'denied' }
   | { kind: 'failed' }
-  | { kind: 'ready'; fix: GeoFix }
-  | { kind: 'outside'; fix: GeoFix }
+  | { kind: 'ready'; fix: GeoFix; phoneForPhoto?: boolean }
+  | { kind: 'outside'; fix: GeoFix; phoneForPhoto: boolean }
   | { kind: 'address'; address: string };
 
 const CAMERA_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9 };
@@ -71,9 +71,9 @@ export default function CaptureScreen() {
         announce(locationFailedText(true));
         return;
       }
-      const placed = placeFix(fix);
+      const placed = placeFix(fix, asset !== null);
       setLocation(placed);
-      announce(placed.kind === 'ready' ? locationFoundText() : outsideNote(fix.source));
+      announce(placedNote(placed) ?? locationFoundText());
     } catch {
       setLocation({ kind: 'failed' });
       announce(locationFailedText(false));
@@ -248,6 +248,10 @@ export default function CaptureScreen() {
             </View>
           ) : null}
 
+          {location.kind === 'ready' && location.phoneForPhoto && !editing ? (
+            <Text style={type.note}>{phoneForPhotoNote()}</Text>
+          ) : null}
+
           {noLocation ? (
             <View style={styles.warning}>
               <View style={styles.kicker}>
@@ -256,7 +260,7 @@ export default function CaptureScreen() {
               </View>
               <Text style={type.note}>
                 {location.kind === 'outside'
-                  ? outsideNote(location.fix.source)
+                  ? outsideNote(location.fix.source, location.phoneForPhoto)
                   : location.kind === 'denied'
                     ? "The photo has no GPS data and location access is off."
                     : "The photo has no GPS data and the phone couldn't find its location."}
