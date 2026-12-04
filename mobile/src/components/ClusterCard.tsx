@@ -126,7 +126,7 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
 
   return (
     <View style={styles.sheet}>
-      <Pressable onPress={onClose} hitSlop={14} accessibilityRole="button" accessibilityLabel="Close" style={styles.handleBox}>
+      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.handleBox}>
         <View style={styles.handle} />
       </Pressable>
       <View style={styles.head}>
@@ -190,7 +190,14 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     gap: 10,
   },
-  handleBox: { alignSelf: 'center', paddingVertical: 4, paddingHorizontal: 20 },
+  handleBox: {
+    alignSelf: 'center',
+    minHeight: 48,
+    minWidth: 48,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   handle: { width: 36, height: 3, backgroundColor: colors.border },
   head: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   agency: { flexDirection: 'row', alignItems: 'center', gap: 10 },

@@ -108,7 +108,7 @@ export function SecondaryButton({
   disabled,
   selected,
   loading,
-  height = 44,
+  height = 48,
   icon,
   style,
   accessibilityLabel,
@@ -171,7 +171,7 @@ export function TextLink({
   accessibilityLabel?: string;
 }) {
   return (
-    <Pressable onPress={onPress} hitSlop={12} accessibilityRole="link" accessibilityLabel={accessibilityLabel}>
+    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={accessibilityLabel} style={styles.textLink}>
       {({ pressed }) => <Text style={[type.link, pressed && { color: palette.lane600 }, style]}>{label}</Text>}
     </Pressable>
   );
@@ -268,6 +268,7 @@ const styles = StyleSheet.create({
   primaryPressed: { backgroundColor: palette.lane700, borderColor: palette.lane700 },
   primaryText: { fontFamily: fonts.heading, textTransform: 'uppercase', color: colors.onAccent },
   disabled: { opacity: 0.45 },
+  textLink: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'flex-start' },
   secondary: {
     alignItems: 'center',
     justifyContent: 'center',
