@@ -257,6 +257,9 @@ From the design session's final report, its fresh WCAG 2.1 AA review of main at 
 - Android: after Report it too, Back on the Report tab leaves the app instead of returning to the Map. The final gate kept it as intended: it is React Navigation's default for the first tab and Android's bottom-navigation convention.
 - Screen reader verbosity: the confidence bar reads its value before its label, About's "01" to "05" are read as digits, and some About text is split into extra stops.
 
+## Known limitations, security (below the review bar)
+- `serve/app.py`'s body-size guard checks only the `Content-Length` header, so a chunked upload skips it, and `/classify` reads the whole upload before its 10 MB check. That is a memory or disk denial-of-service risk only, the kind `/security-review` leaves out, and the API listens on 127.0.0.1. #82's review noted it; the code at `serve/app.py:147` confirms it.
+
 ## Next (needs Dhruv)
 1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13), a largest-text step (§4 step 14) and an orientation step (§4 step 15). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 2. Decide whether the camera second-tap bug is closed. It was seen once, under heavy host load, and did not reproduce in 4 attempts on `fixline_pixel`, so there is no fix PR. Watch for it on the phone run.
@@ -264,7 +267,8 @@ From the design session's final report, its fresh WCAG 2.1 AA review of main at 
 4. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 5. Approve one real Claude report in the app. It spends credit.
 6. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
-7. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
+7. Decide whether dependencies get audited: turn on Dependabot alerts for `dhruvsood12/snap311` (a repo setting), or approve a `pip-audit` step in `.github/workflows/ci.yml`. Nothing audits them now. So the exact pins in `serve/requirements.txt` won't pick up a security fix on their own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review).
+8. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
 
 ## Blocked
 - Nothing.
