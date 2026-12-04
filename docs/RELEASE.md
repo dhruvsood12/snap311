@@ -2,7 +2,7 @@
 
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
-**Release:** `main` at `ac50dda`. The code in `serve/`, `convex/`, `ml/` and `contracts/` is identical to `55fd097`: `git diff --name-only 55fd097 ac50dda` lists none of them. Since then only `mobile/` and docs changed (#57, #60, #62, #63, #64). This checklist and STATUS land in the docs PR after it. · **Date:** 2026-12-03 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
+**Release:** `main` at `084872d`. Since `55fd097`, `git diff --name-only 55fd097 084872d -- serve convex ml contracts` lists only `serve/README.md` (#61) and `serve/requirements.txt` (#79 and #82, dependency pins and floors). The API code, the Convex functions, the model and the contracts are unchanged. Every other PR since then changed only `mobile/` and docs. This checklist and STATUS land in #69, after it. · **Date:** 2026-12-04 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
 
 What ships:
 | Part | Where it runs | Version |
@@ -13,9 +13,9 @@ What ships:
 
 ## Pre-deploy
 - [x] **CI is green on the release commit.**
-  `gh run list -R dhruvsood12/snap311 --branch main --limit 1` gives `ac50dda completed success`, and `d823014 completed success` before it.
+  `gh run list -R dhruvsood12/snap311 --branch main --limit 3` gives `084872d completed success` (run 47408357709), with `8b2cad2` and `afb12e2` successful before it.
 - [x] **The full local suite passes on the release commit.**
-  `scripts/check_all.sh --no-cache` in a fresh detached worktree at `ac50dda` gives `RESULT: PASS`: guard_repo found 0 failures in 291 tracked files, the guard self-test passed 181 of 181, pytest passed 95, and `tsc` plus `npm test` passed for both mobile and convex.
+  `scripts/check_all.sh --no-cache` in a fresh detached worktree at `084872d` gives `RESULT: PASS`: verify_data found 0 failures, guard_repo found 0 failures in 366 tracked files, the guard self-test passed 181 of 181, pytest passed 95, and `tsc` plus `npm test` passed for both mobile and convex.
 - [x] **Every change was reviewed.**
   - Each PR since the test run went through the quality bar in the finish plan:
     - a failing test first, for a bug fix;
@@ -59,11 +59,11 @@ What ships:
 
 ## Deploy
 - [x] **Model API restarted on the release commit, then smoke-tested.**
-  - The `/Users/dhruvsood/snap311` checkout is at `d868a26` (the same serve code as `ac50dda`), and `lsof` shows the listener's working directory is that checkout.
+  - The API was restarted on `afb12e2` after #82. The `/Users/dhruvsood/snap311` checkout is at `afb12e2`, and `lsof` shows the listener's working directory is that checkout. `git diff --name-only afb12e2 084872d -- serve convex ml contracts` lists nothing, so it serves the release's code. It is restarted once more on the final `main` after this checklist merges, since only docs change in between.
   - `/health` returns `{"status":"ok","model_version":"ens2-siglip2-dinov2-s13","num_classes":17,"report_ready":false}`.
-  - `/classify` with a JPEG returns 200, in 0.57 s for the first request and 0.16 s warm. An EPS upload returns 400 `could not read the image (send JPEG or PNG)`.
-  - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200 in 0.76 s, with live DataSF data. An unknown label returns 400.
-  - A valid `/report` without a key returns 503 in 0.03 s, and it never builds a client.
+  - `/classify` with a JPEG returns 200, in 1.01 s for the first request after the restart and 0.38 s warm. An EPS upload returns 400 `could not read the image (send JPEG or PNG)`.
+  - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200, in 3.73 s just after the restart and 1.98 s later, with live DataSF data. An unknown label returns 400.
+  - A valid `/report` without a key returns 503 in 0.05 s, and it never builds a client.
 - [x] **Convex functions pushed from `main`, then checked.**
   `npx convex dev --once` after #59 (`55fd097`) gave `Convex functions ready!`. `npx convex function-spec` then listed `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal.
 - [x] **Key flows checked on Android.**
@@ -88,10 +88,10 @@ What ships:
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
 - [ ] **One real Claude report in the app.** It spends credit, so it needs Dhruv's OK.
 - [x] **No server errors after the smoke tests.**
-  `preview_logs` for `api-real` shows no tracebacks or 5xx responses.
+  `preview_logs` for `api-real` on `afb12e2` shows no errors or tracebacks. The only 5xx is the expected 503 from the keyless `/report` smoke test.
 
 ## Post-deploy
-- [x] **Release notes.** `docs/STATUS.md` (Done, with SHAs) and `docs/DECISIONS.md` (2026-12-02 and 2026-12-03).
+- [x] **Release notes.** `docs/STATUS.md` (Done, with SHAs) and `docs/DECISIONS.md` (2026-12-02, 2026-12-03 and 2026-12-04).
 - [x] **Stakeholders told.** Each merge SHA goes to the coordinator session. Dhruv gets the definition-of-done report from the coordinator.
 - [ ] **No open PRs, except ones waiting on Dhruv.** Owner: the coordinator checks this at the end.
 
