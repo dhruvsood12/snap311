@@ -209,6 +209,10 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - #82 raises the floor to `python-multipart>=0.0.31` in `serve/requirements.txt` (`afb12e2`, the lead's). The final gate's delta review flagged CVE-2024-53981 below 0.0.18. OSV lists seven later advisories fixed in 0.0.22 to 0.0.31, and none for 0.0.31 or newer, so the floor is 0.0.31. The `.venv` has 0.0.33, so nothing running was exposed.
   - With a 0.0.30 constraint the requirements don't resolve. A fresh install passed 42 serve tests (1 skipped) and 50 eval tests, check_all passed at `f6e6746`, an independent review approved it (it reran the OSV queries and the tests at 0.0.31), and CI was green.
   - The shared API on 127.0.0.1:8000 was restarted on `afb12e2`, keyless. `/health` shows `ens2-siglip2-dinov2-s13` with `report_ready: false`. `/classify` answered 200 in 1.01 s, an EPS upload 400, `/context` 200 in 3.73 s, and a valid `/report` 503 in 0.05 s.
+- #83 the Report screen's language Change/Done toggle is a button that reports whether the list is expanded, WCAG 4.1.2 (`8b2cad2`, the design session's, item S2 of the gate review). Before it, the toggle was announced as a link with no state.
+  - Guard tests pin the role and the state, and the reviewer's own mutations failed them. `cd mobile && npm test` passed 111 of 111, check_all passed at `8962166`, and an independent review approved it.
+  - iOS Simulator at the default size and AX5, open and closed: `docs/evidence/a11y/language-toggle/`.
+  - Not tested: VoiceOver, Accessibility Inspector and TalkBack. React Native's mapping is quoted in the PR.
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -231,7 +235,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
-- Design: #83, the language Change/Done toggle is a button that reports whether the list is expanded (WCAG 4.1.2, item S2). Then #84, the category picker and the report each get their own scroller key (item S1).
+- Design: #84, the category picker and the report each get their own scroller key (item S1), and the "Show the English copy" link reports whether it is expanded.
 - App, last: the final gate's report, from `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
@@ -252,7 +256,7 @@ From the design session's final report, its fresh WCAG 2.1 AA review of main at 
   - on the Map, the pins come before the "San Francisco" heading and the List toggle in reading order.
 - Announcements (4.1.3): the language list collapsing, "Something else" opening, both duplicate-check outcomes (the "same issue?" prompt and the "Duplicate check failed" card), "send as text", and the map finishing loading are all silent. The disabled Write button's hint does give the duplicate-check reason.
 - Structure (1.3.1, 4.1.2): the brand bar's header role may not reach iOS, the Result screen has no title heading, and the duplicate-check choices are two toggle buttons, not a radio group. The place card isn't modal, so pins behind it stay reachable. Result's "Show the English copy for the city" link opens and closes content but has no expanded state; #83 gives the language toggle that pattern, and the same fix would apply here.
-- Android TalkBack: a control with an expanded state gets Expand and Collapse in TalkBack's actions menu. Choosing one there changes the spoken state without opening or closing anything until the next tap; a double tap works. This is React Native's default, and it will apply to #83's language toggle. The fix would pass `accessibilityActions` and `onAccessibilityAction` through `TextLink`.
+- Android TalkBack: a control with an expanded state gets Expand and Collapse in TalkBack's actions menu. Choosing one there changes the spoken state without opening or closing anything until the next tap; a double tap works. This is React Native's default, and it applies to #83's language toggle. The fix would pass `accessibilityActions` and `onAccessibilityAction` through `TextLink`.
 - Colour (1.4.1): a pin's agency is shown by colour only; the card and the list say it in words. The note counter at its limit changes only colour, and extra typing is dropped silently (also 3.3.1).
 - Errors (3.3.1): the Map has no failure state, so offline it shows "Connecting to the live map…" indefinitely.
 - Scroll position: the category picker and the classified result share one scroller slot, so one can open at the other's scroll offset (pre-existing; #78's review suggests keys, as #78 gave the loading and error states).
