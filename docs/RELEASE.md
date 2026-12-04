@@ -30,7 +30,7 @@ What ships:
   `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59.
 - [ ] **No known critical bugs.**
   - Open: a GPS fix outside SF isn't flagged. It was reproduced on Android, and the fix is in progress on `fix/mobile-outside-sf`. Owner: the App session.
-  - Not reproduced: the camera needing a second tap after the first permission grant. Four attempts on the emulator all worked (`docs/STATUS.md`, the Android pass). Dhruv watches for it on the phone run.
+  - Not reproduced: the camera needing a second tap after the first permission grant. Four attempts on the emulator all worked (`docs/STATUS.md`, the Android pass). Dhruv decides whether that closes it (`docs/STATUS.md`, Next).
 - [x] **Data migrations: none in this release.**
   - The deployed Convex functions match `main`. `npx convex function-spec` lists `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal. That is the same set as `export const ...` in `convex/functions/*.ts`.
   - `convex/functions/schema.ts` is unchanged since `717d471`.

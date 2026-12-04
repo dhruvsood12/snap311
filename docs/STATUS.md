@@ -106,7 +106,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - Merged on Dec 3 2026 (PT), through the finish plan's quality bar (one merge at a time, each SHA sent to the coordinator session):
   - #55 text scales to 200% without clipping, WCAG 1.4.4 (`47b8e95`). #56 text input borders meet 3:1 contrast, WCAG 1.4.11 (`74f4003`). Both are the design session's.
   - #50 the identify handoff tests (`8366619`, the app session's).
-  - #57 the user docs match the app, with the README accuracy taken from `reports/final_eval.json` (`d868a26`, the coordinator's).
+  - #57 the user docs match the app, with the README accuracy taken from `reports/final_eval.json` (`d868a26`, the coordinator's). The README and `mobile/README.md` now say that Android EXIF GPS is untested.
   - Whole-code security review of `serve/` and `convex/`, by the `/security-review` method. It found nothing at confidence 8 or more (`docs/evidence/security-review-2026-12-03.md`). It raised two observations below that bar, and both are fixed:
     - #58 decodes uploads only as JPEG, PNG or WebP, so an EPS upload can't reach Ghostscript (`2b6a9c7`). Tests were written first: 3 failed without the fix. Live check: an EPS upload to `/classify` gets 400.
     - #59 makes `reports:save` refuse NaN and Infinity (`55fd097`). Tests were written first: 6 failed without the fix. The functions were pushed to the dev deployment, and `npx convex function-spec` lists the same 4 public and 2 internal functions as `convex/functions/*.ts`.
@@ -145,11 +145,12 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - Design: the remaining accessibility PRs (status announcements are #60; then headings, touch targets, roles and labels, map markers).
 
 ## Next (needs Dhruv)
-1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). Watch for the camera needing a second tap after the first permission grant: seen once, and not reproduced on the emulator.
-2. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
-3. Approve one real Claude report in the app. It spends credit.
-4. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
-5. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
+1. A physical-phone run (`docs/PHONE_RUN.md`, from #48).
+2. Decide whether the camera second-tap bug is closed. It was seen once, under heavy host load, and did not reproduce in 4 attempts on `fixline_pixel`, so there is no fix PR. Watch for it on the phone run.
+3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
+4. Approve one real Claude report in the app. It spends credit.
+5. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
+6. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
 
 ## Blocked
 - Nothing.
