@@ -121,7 +121,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - the Convex write limits are global per mutation;
     - `confirm` lets one caller add many +1s;
     - `city_open_nearby` has no upper bound. The #59 review rated this 4 of 10 as an exploit, so it's below the bar.
-  - The shared API on 127.0.0.1:8000 runs main `d868a26`, keyless, from `/Users/dhruvsood/snap311`. It has the same `serve/` code as `ac50dda`.
+  - On Dec 3, the shared API on 127.0.0.1:8000 ran main `d868a26`, keyless, from `/Users/dhruvsood/snap311`. It has the same `serve/` code as `ac50dda`.
     - `/health`: `ok`, `ens2-siglip2-dinov2-s13`, `report_ready: false`.
     - `/classify`: 200 for a JPEG (0.16 s warm), 400 for an EPS.
     - `/context`: 200, and 400 for an unknown label.
@@ -189,6 +189,10 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - It was exercised with the app's mock API, patched locally to return an emergency (the patch isn't in the PR): iOS Simulator at the default size and AX5, and TalkBack focus on Android (`docs/evidence/a11y/emergency-focus/`).
     - Not tested: VoiceOver, and a real Claude emergency report. The focus move may cut the urgent announcement short (Known accessibility gaps).
 - The design session's final report and its fresh WCAG 2.1 AA review of main at `7e6fe1b` (Dec 4, `docs/evidence/a11y/design-final-2026-12-04/`). Every accessibility PR it opened is merged (#55, #60, #62, #65, #66, #67, #71, #72, #74, #76). The review found one AA failure, the portrait lock (S5, Dhruv's decision in Next), and one Level A failure, the "Done" link's name (routed to the final gate). The rest is under Known accessibility gaps.
+- #79 pins `fastapi==0.162.0` and `starlette==1.10.0` and holds `opentelemetry-api>=1.45.2,<1.46` in `serve/requirements.txt` (`0b6afd3`, the lead's). CI's guards job had gone red on every PR: 33 serve tests failed once CI installed opentelemetry-api 1.46.0 (for example run 47397546254). The mechanism and the rule for lifting the pins are in `docs/DECISIONS.md`, 2026-12-04.
+  - Reproduced first in throwaway venvs: 33 failed with opentelemetry-api 1.46.0 on fastapi 0.165.1 and on 0.162.0, and 42 passed with 1.45.2 on both. So pinning fastapi alone wouldn't have fixed it.
+  - A fresh install of the new requirements passed 42 serve tests (1 skipped) and 50 eval tests. check_all passed at `68c9843`, an independent review and a scoped re-review approved it (`pip-audit` found no known vulnerabilities), and CI was green.
+  - The shared API on 127.0.0.1:8000 was restarted on `0b6afd3`, keyless. `/health` shows `ens2-siglip2-dinov2-s13` with `report_ready: false`. `/classify` answered 200 in 1.03 s, an EPS upload 400, `/context` 200 in 0.79 s, and a valid `/report` 503 in 0.03 s.
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
