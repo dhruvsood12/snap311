@@ -212,7 +212,12 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - #83 the Report screen's language Change/Done toggle is a button that reports whether the list is expanded, WCAG 4.1.2 (`8b2cad2`, the design session's, item S2 of the gate review). Before it, the toggle was announced as a link with no state.
   - Guard tests pin the role and the state, and the reviewer's own mutations failed them. `cd mobile && npm test` passed 111 of 111, check_all passed at `8962166`, and an independent review approved it.
   - iOS Simulator at the default size and AX5, open and closed: `docs/evidence/a11y/language-toggle/`.
-  - Not tested: VoiceOver, Accessibility Inspector and TalkBack. React Native's mapping is quoted in the PR.
+  - Not tested: Android, VoiceOver and Accessibility Inspector. React Native's mapping is quoted in the PR.
+- #84 Result's category picker and report each keep their own scroll position, and the "Show the English copy for the city" toggle is a button that reports whether it is expanded, WCAG 4.1.2 (`084872d`, the design session's, item S1 of the gate review, with the toggle in `980f011`).
+  - `cd mobile && npm test` passed 113 of 113, and check_all passed at `362ed55`. An independent review and a scoped re-review approved it.
+  - iOS Simulator screenshots: `docs/evidence/a11y/picker-scroll/`.
+  - Not tested: Android and VoiceOver.
+  - The re-review's notes, not fixed because the queue was frozen after #84: the English copy guard pins the toggle but not the block it shows, so inverting that condition would still pass; and the report card has no key, which is safe today because the report always returns to null before a new one arrives.
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -235,7 +240,6 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
-- Design: #84, the category picker and the report each get their own scroller key (item S1), and the "Show the English copy" link reports whether it is expanded.
 - App, last: the final gate's report, from `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
@@ -248,18 +252,18 @@ From the design session's final report, its fresh WCAG 2.1 AA review of main at 
 - VoiceOver hasn't been checked on any device. With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be.
 - Focus (2.4.3):
   - choosing a report language collapses the chip list and focus resets;
-  - "Something else" opens the other categories with no focus move, and the list isn't a radio group;
+  - "Something else" removes itself when tapped and opens the other categories, so screen reader focus has nowhere to go (moving focus to the first new category would fix it), and the list isn't a radio group;
   - opening or closing the category picker swaps the view without moving focus;
   - "Write my report" disappears when the report arrives; the announcement covers it;
   - a successful Add to map replaces its button, so focus is lost; the "Added to the live map." announcement still speaks;
   - closing a place card returns focus to the map heading, not to the list row that opened it (#72);
   - on the Map, the pins come before the "San Francisco" heading and the List toggle in reading order.
 - Announcements (4.1.3): the language list collapsing, "Something else" opening, both duplicate-check outcomes (the "same issue?" prompt and the "Duplicate check failed" card), "send as text", and the map finishing loading are all silent. The disabled Write button's hint does give the duplicate-check reason.
-- Structure (1.3.1, 4.1.2): the brand bar's header role may not reach iOS, the Result screen has no title heading, and the duplicate-check choices are two toggle buttons, not a radio group. The place card isn't modal, so pins behind it stay reachable. Result's "Show the English copy for the city" link opens and closes content but has no expanded state; #83 gives the language toggle that pattern, and the same fix would apply here.
-- Android TalkBack: a control with an expanded state gets Expand and Collapse in TalkBack's actions menu. Choosing one there changes the spoken state without opening or closing anything until the next tap; a double tap works. This is React Native's default, and it applies to #83's language toggle. The fix would pass `accessibilityActions` and `onAccessibilityAction` through `TextLink`.
+- Structure (1.3.1, 4.1.2): the brand bar's header role may not reach iOS, the Result screen has no title heading, and the duplicate-check choices are two toggle buttons, not a radio group. The place card isn't modal, so pins behind it stay reachable.
+- Roles (4.1.2, minor): the 911-check card's "Retry check" (`mobile/src/components/ResultParts.tsx:305`) and Result's "Change category" (`mobile/src/app/result.tsx:856`) are announced as links but act as buttons. `TextLink` now takes `accessibilityRole="button"`, which would fix both.
+- Android TalkBack: a control with an expanded state gets Expand and Collapse in TalkBack's actions menu. Choosing one there changes the spoken state without opening or closing anything until the next tap; a double tap works. This is React Native's default, read from its code rather than seen on a device, and it applies to #83's language toggle and #84's English copy toggle; #84's re-review confirmed it for both. The fix would pass `accessibilityActions` and `onAccessibilityAction` through `TextLink`.
 - Colour (1.4.1): a pin's agency is shown by colour only; the card and the list say it in words. The note counter at its limit changes only colour, and extra typing is dropped silently (also 3.3.1).
 - Errors (3.3.1): the Map has no failure state, so offline it shows "Connecting to the live map…" indefinitely.
-- Scroll position: the category picker and the classified result share one scroller slot, so one can open at the other's scroll offset (pre-existing; #78's review suggests keys, as #78 gave the loading and error states).
 - Reflow and layout: at AX5, the address entry's "Use my location instead" and "Cancel" touch because the row doesn't wrap, and on a 360 dp Android phone at 2x "Cancel" may overflow (1.4.10, an estimate). The "Русский" language chip breaks mid-word, though it stays readable and tappable. The place card's label column breaks "LOCATION" across two lines; the evidence table's "CONFIDENCE" may do the same (not checked).
 - No visible focus style for keyboard or Switch Access users (2.4.7, not checked). Screen readers draw their own.
 - The Back button is about 22 dp tall and relies on a 12 dp touch margin. That meets 2.5.8's 24 px, so it is a nit.
