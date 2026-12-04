@@ -5,13 +5,20 @@ import { ConvexProvider } from 'convex/react';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { convex } from '../live';
 import { colors } from '../theme';
 
 function Screens() {
+  const insets = useSafeAreaInsets();
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background, paddingLeft: insets.left, paddingRight: insets.right },
+      }}
+    >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="result" />
     </Stack>
@@ -21,7 +28,7 @@ function Screens() {
 export default function RootLayout() {
   const [loaded, failed] = useFonts({ Barlow_400Regular, Barlow_500Medium, BarlowCondensed_600SemiBold });
   return (
-    <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <StatusBar style="light" />
       {loaded || failed ? (
         convex ? (
@@ -32,6 +39,6 @@ export default function RootLayout() {
           <Screens />
         )
       ) : null}
-    </SafeAreaView>
+    </View>
   );
 }

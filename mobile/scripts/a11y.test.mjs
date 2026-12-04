@@ -631,14 +631,18 @@ test('source guard: the classify loading and error states scroll, each in its ow
 test('the app follows the device orientation (WCAG 1.3.4)', () => {
   const app = JSON.parse(readFileSync(join(SRC, '..', 'app.json'), 'utf8'));
   assert.equal(app.expo.orientation, 'default');
+  assert.equal(app.expo.ios?.infoPlist?.UISupportedInterfaceOrientations, undefined, 'an Info.plist orientation list would override "default" on iOS');
 });
 
-test('source guard: the root layout keeps every screen clear of the side safe areas in landscape', () => {
+test('source guard: each screen is padded clear of the side safe areas, so the stack still reaches the screen edge for the iOS back swipe', () => {
   const code = source('app/_layout.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /import \{ SafeAreaView \} from 'react-native-safe-area-context';/);
+  assert.match(code, /import \{ useSafeAreaInsets \} from 'react-native-safe-area-context';/);
+  const screens = code.slice(code.indexOf('function Screens()'), code.indexOf('export default function RootLayout()'));
+  assert.match(screens, /const insets = useSafeAreaInsets\(\);/);
+  assert.match(screens, /contentStyle: \{ backgroundColor: colors\.background, paddingLeft: insets\.left, paddingRight: insets\.right \}/, 'landscape content must stay clear of the Dynamic Island');
   const root = code.slice(code.indexOf('export default function RootLayout()'));
-  assert.match(root, /return \( <SafeAreaView edges=\{\['left', 'right'\]\} style=\{\{ flex: 1, backgroundColor: colors\.background \}\}> <StatusBar style="light" \/>/);
-  assert.match(root, /\) : null\} <\/SafeAreaView> \); \}/);
+  assert.doesNotMatch(root, /SafeAreaView/, 'insetting the whole stack keeps the iOS 18 edge swipe back from starting in landscape');
+  assert.doesNotMatch(code, /\borientation:/, 'a Stack orientation option would lock the orientation again');
 });
 
 test('source guard: TextLink is a link by default and passes a role and state through', () => {
