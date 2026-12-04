@@ -1,0 +1,67 @@
+export function classificationText(name: string, confidence: number, agencyName: string | null) {
+  const percent = Math.round(confidence * 100);
+  const head = `${name}, ${percent} percent confident.`;
+  return agencyName ? `${head} Routed to ${agencyName}.` : head;
+}
+
+export function abstainText() {
+  return "The model isn't sure. Choose the closest category.";
+}
+
+export function classifyFailedText(timedOut: boolean) {
+  const head = timedOut ? 'Classification timed out.' : "Couldn't identify this photo.";
+  return `${head} Your photo, location and note are still here.`;
+}
+
+export function reportWrittenText(language: string) {
+  return language === 'English' ? 'Your report is ready.' : `Your report is ready, in ${language}.`;
+}
+
+export function reportFailedText() {
+  return "Couldn't write the report. Your photo, category and choices are kept.";
+}
+
+export function emergencyText() {
+  return 'Possible emergency. This looks dangerous. Call 911.';
+}
+
+export function mapSavedText() {
+  return 'Added to the live map.';
+}
+
+export function mapErrorText() {
+  return "Couldn't reach the live map.";
+}
+
+export function plusOneDoneText() {
+  return 'Plus one added.';
+}
+
+export function plusOneFailedText() {
+  return 'Plus one failed. Retry plus one.';
+}
+
+export function plusOneErrorLabel() {
+  return 'Plus one failed. Retry plus one';
+}
+
+export function photoAddedText() {
+  return 'Photo added.';
+}
+
+export function locationFoundText(address?: string) {
+  return address ? `Location found: ${address}.` : 'Location found.';
+}
+
+export function locationFailedText(denied: boolean) {
+  return denied
+    ? 'Location access is off. Type the street address instead.'
+    : "Couldn't find your location. Type the street address instead.";
+}
+
+export function matchesText(count: number) {
+  if (count === 0) {
+    return 'No match found. You can send the address as text.';
+  }
+  return count === 1 ? '1 match found.' : `${count} matches found.`;
+}

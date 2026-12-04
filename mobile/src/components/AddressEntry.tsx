@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { matchesText } from '../a11yText';
+import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
 import { colors, fonts, type } from '../theme';
@@ -48,6 +50,14 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     return () => clearTimeout(timer);
   }, [address]);
 
+  useEffect(() => {
+    if (search.kind === 'found') {
+      announce(matchesText(1));
+    } else if (search.kind === 'not_found') {
+      announce(matchesText(0));
+    }
+  }, [search]);
+
   const current = search.kind !== 'idle' && search.query === address ? search : null;
 
   return (
@@ -71,7 +81,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           accessibilityLabel="Street address"
         />
         {current ? (
-          <View style={styles.results}>
+          <View style={styles.results} accessibilityLiveRegion="polite">
             {current.kind === 'searching' ? (
               <View style={[styles.result, styles.resultRow]}>
                 <ActivityIndicator size="small" color={colors.muted} />

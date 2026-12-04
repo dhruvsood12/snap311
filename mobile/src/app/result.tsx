@@ -18,8 +18,17 @@ import {
   usingMock,
 } from '../api';
 import { CLASSIFY_TIMEOUT_MS, TimeoutError } from '../api/http';
+import {
+  abstainText,
+  classificationText,
+  classifyFailedText,
+  emergencyText,
+  reportFailedText,
+  reportWrittenText,
+} from '../a11yText';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo } from '../categories';
 import { AddToMap } from '../components/AddToMap';
+import { announce, announceUrgent } from '../components/announce';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import {
@@ -218,7 +227,15 @@ function ReportCard({ report }: { report: Report }) {
   const [showEnglish, setShowEnglish] = useState(false);
   const translated = report.language !== 'en';
 
-  if (report.emergency) {
+  const emergency = report.emergency;
+
+  useEffect(() => {
+    if (emergency) {
+      announceUrgent(emergencyText());
+    }
+  }, [emergency]);
+
+  if (emergency) {
     return (
       <FaultCard kicker="Possible emergency" title="This looks dangerous. Call 911." body={report.description}>
         <PrimaryButton label="Call 911" onPress={() => Linking.openURL('tel:911')} />
@@ -329,6 +346,37 @@ function Result({ input }: { input: IdentifyRequest }) {
       cancelled = true;
     };
   }, [photoUri, classifyAttempt]);
+
+  useEffect(() => {
+    if (!classification) {
+      return;
+    }
+    if (classification.abstain) {
+      announce(abstainText());
+      return;
+    }
+    const top = classification.top_k[0];
+    const { name, agency } = describeCategory(top.label, classification);
+    announce(classificationText(name, top.prob, agency ? agencyTitle(agency) : null));
+  }, [classification]);
+
+  useEffect(() => {
+    if (error) {
+      announce(classifyFailedText(timing.timedOut));
+    }
+  }, [error]);
+
+  useEffect(() => {
+    if (report && !report.emergency) {
+      announce(reportWrittenText(languageName(report.language)));
+    }
+  }, [report]);
+
+  useEffect(() => {
+    if (reportState === 'error') {
+      announce(reportFailedText());
+    }
+  }, [reportState]);
 
   useEffect(() => {
     reportRequest.current += 1;

@@ -5,7 +5,9 @@ import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, View 
 import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
+import { locationFailedText, locationFoundText, photoAddedText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
+import { announce } from '../../components/announce';
 import { Icon } from '../../components/Icon';
 import { BrandBar, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink } from '../../components/ui';
 import { IdentifyRequest, handOff } from '../../handoff';
@@ -63,12 +65,15 @@ export default function CaptureScreen() {
       const fromPhoto = asset ? await photoLocation(asset.exif) : null;
       if (fromPhoto) {
         setLocation({ kind: 'ready', fix: fromPhoto });
+        announce(locationFoundText());
         return;
       }
       const fix = await locateHere();
       setLocation(fix === 'denied' ? { kind: 'denied' } : { kind: 'ready', fix });
+      announce(fix === 'denied' ? locationFailedText(true) : locationFoundText());
     } catch {
       setLocation({ kind: 'failed' });
+      announce(locationFailedText(false));
     }
   }
 
@@ -86,6 +91,7 @@ export default function CaptureScreen() {
       const result = await ImagePicker.launchCameraAsync(CAMERA_OPTIONS);
       if (!result.canceled) {
         setPhoto(result.assets[0]);
+        announce(photoAddedText());
         locate(null);
       }
     } catch {
@@ -104,6 +110,7 @@ export default function CaptureScreen() {
       const result = await ImagePicker.launchImageLibraryAsync(LIBRARY_OPTIONS);
       if (!result.canceled) {
         setPhoto(result.assets[0]);
+        announce(photoAddedText());
         locate(result.assets[0]);
       }
     } catch {
@@ -254,6 +261,7 @@ export default function CaptureScreen() {
               initial={currentAddress}
               onResolved={(resolved) => {
                 setLocation({ kind: 'ready', fix: resolved });
+                announce(locationFoundText(resolved.address ?? undefined));
                 setEditing(false);
               }}
               onUseText={(address) => {
