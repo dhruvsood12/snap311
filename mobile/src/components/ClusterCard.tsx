@@ -194,6 +194,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     minHeight: 48,
     minWidth: 48,
+    marginTop: -18,
+    marginBottom: -19,
     paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
