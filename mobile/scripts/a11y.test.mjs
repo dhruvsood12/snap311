@@ -46,6 +46,10 @@ test('Identifying status is a polite live region, not a heading', () => {
   assert.match(tag, /accessibilityLiveRegion\s*=\s*["']polite["']/);
 });
 
+test('capture screen title is a heading', () => {
+  assertHeader('app/(tabs)/index.tsx', 'Photograph a street problem</Text>');
+});
+
 test('map summary title is a heading', () => {
   assertHeader('app/(tabs)/map.tsx', 'San Francisco</Text>');
 });
