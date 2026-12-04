@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { ComponentProps, ReactNode, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -281,6 +281,7 @@ export function CategoryOption({
 export function FaultCard({
   kicker,
   title,
+  titleRef,
   body,
   action,
   compact,
@@ -288,6 +289,7 @@ export function FaultCard({
 }: {
   kicker: string;
   title?: string;
+  titleRef?: ComponentProps<typeof Text>['ref'];
   body: string;
   action?: { label: string; onPress: () => void };
   compact?: boolean;
@@ -302,7 +304,7 @@ export function FaultCard({
         </View>
         {action ? <TextLink label={action.label} onPress={action.onPress} /> : null}
       </View>
-      {title ? <Text accessibilityRole="header" style={type.heading}>{title}</Text> : null}
+      {title ? <Text ref={titleRef} accessibilityRole="header" style={type.heading}>{title}</Text> : null}
       <Text style={title ? type.bodyMuted : type.body}>{body}</Text>
       {children}
     </View>
