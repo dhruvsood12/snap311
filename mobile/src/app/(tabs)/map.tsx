@@ -349,7 +349,7 @@ function LiveMap() {
           selectedId={selectedId}
           onSelect={chooseFromList}
           top={insets.top + 4 + summaryHeight + 8}
-          bottom={selected ? cardHeight : insets.bottom}
+          bottom={selected ? cardHeight : 0}
         />
       ) : null}
       {clusters ? (

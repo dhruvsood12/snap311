@@ -667,3 +667,14 @@ test('source guard: the Show/Hide English copy control is a button that says whe
   assert.match(tag, /accessibilityRole="button"/, 'the toggle shows and hides the English copy in place, so it is a button');
   assert.match(tag, /accessibilityState=\{\{ expanded: showEnglish \}\}/, 'the toggle must report expanded while the English copy shows');
 });
+
+test('source guard: in list mode the place list reaches the tab bar, which already pads the home indicator', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const start = code.indexOf('<PlaceList');
+  assert.ok(start >= 0, 'no PlaceList on the map screen');
+  const tag = code.slice(start, code.indexOf('/>', start));
+  assert.match(tag, /\bbottom=\{selected \? cardHeight : 0\}/, 'with no card open the list must end at the tab bar, or live map shows under it');
+  assert.doesNotMatch(tag, /insets\.bottom/, 'the tab bar already pads insets.bottom');
+  const bar = source('components/TabBar.tsx').replace(/\s+/g, ' ');
+  assert.match(bar, /paddingBottom: insets\.bottom/, 'the list relies on the tab bar padding the home indicator');
+});
