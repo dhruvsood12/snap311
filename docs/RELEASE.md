@@ -97,7 +97,7 @@ What ships:
   - Capture, the language picker, the category picker and the result, at the default size and AX5: #66 (`docs/evidence/a11y/roles-labels/`).
   - The map pins at the default size and AX5: #67 (`docs/evidence/a11y/map-markers/`). The open cluster card wasn't reached, because simulated touches didn't select a pin.
   - About, with the test numbers from `reports/final_eval.json`: #52. Its screenshot is kept outside the repo.
-  - Screen-reader speech: TalkBack 16 on `fixline_pixel` spoke #60's announcements, #62's headings, #66's roles and labels and #67's focus moves, but read every map pin as "Unlabelled" (`docs/STATUS.md`, the TalkBack pass; `docs/evidence/a11y/talkback-2026-12-04/`). After #72, TalkBack read the pins and the list rows by name (`docs/evidence/a11y/map-list/`). VoiceOver can't run in the Simulator, so the phone run checks it (`docs/PHONE_RUN.md`, §4 step 13).
+  - Screen-reader speech: TalkBack 16 on `fixline_pixel` spoke three of #60's announcements (photo added, location found and the result), #62's headings, #66's roles and labels and #67's focus moves, but read every map pin as "Unlabelled" (`docs/STATUS.md`, the TalkBack pass; `docs/evidence/a11y/talkback-2026-12-04/`). After #72, TalkBack read the pins and the list rows by name (`docs/evidence/a11y/map-list/`). VoiceOver can't run in the Simulator, so the phone run checks it (`docs/PHONE_RUN.md`, §4 step 13).
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
 - [ ] **One real Claude report in the app.** It spends credit, so it needs Dhruv's OK.
 - [x] **No server errors after the smoke tests.**

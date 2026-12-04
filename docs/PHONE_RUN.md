@@ -74,7 +74,7 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
     - Tap *Write my report*, and the "couldn't write the report" message is spoken.
     - Swipe through the result screen, and the section titles are read as headings.
     - On the Map tab, the pins are read by name. Switch to List, and each place is read by name too.
-    TalkBack passed these on the Android emulator (`docs/STATUS.md`, #72 and the TalkBack pass). VoiceOver hasn't been checked on any device, so on iPhone this step matters most. Turn the screen reader off afterwards.
+    On the Android emulator TalkBack spoke the result and read the section titles as headings (`docs/STATUS.md`, the TalkBack pass), and after #72 it read the pins and the list rows by name. The "couldn't write the report" message hasn't been checked with a screen reader. VoiceOver hasn't been checked on any device, so on iPhone this step matters most. Turn the screen reader off afterwards.
 14. **Largest text:** set the largest text size (iPhone: Settings, Accessibility, Display & Text Size, Larger Text, with Larger Accessibility Sizes on; Android: Settings, Display, Font size). On the Map, open a place with several reports. The card's title and Close stay on screen and the rest scrolls (#74). "LOCATION" may break across two lines; that is known. Set the text size back afterwards.
 15. **Orientation:** turn the phone sideways. The app stays in portrait (`mobile/app.json`). Note whether that gets in the way. Whether to allow landscape is your decision (`docs/STATUS.md`, Next).
 
