@@ -333,7 +333,7 @@ test('source guard: map markers are buttons, the label carries selected and the 
     assert.doesNotMatch(tag, /accessibilityState/, tag);
     assert.doesNotMatch(tag, /accessibilityLabel=\{`/);
   }
-  assert.match(markers[0], /pinLabel\([\s\S]*?mark\.cluster\.latest\.address,[\s\S]*?mark\.cluster\.id === selectedId,? \)/);
+  assert.match(markers[0], /pinLabel\([\s\S]*?mark\.cluster\.latest\.address,[\s\S]*?authorityOf\(mark\.cluster\.latest\.agency\)\.short,[\s\S]*?mark\.cluster\.id === selectedId,? \)/);
   assert.doesNotMatch(code, /agencyTitle/);
 });
 
@@ -359,4 +359,73 @@ test('source guard: the card takes screen reader focus after it mounts, with a d
   assert.match(code, /clearTimeout\(/);
   const delay = Number(code.match(/FOCUS_DELAY_MS\s*=\s*(\d+)/)?.[1]);
   assert.ok(delay >= 100 && delay <= 300, `delay ${delay}`);
+});
+
+test('source guard: the PlaceList row is a 48 high button named by pinLabel', () => {
+  const text = source('components/PlaceList.tsx');
+  const tag = pressableTag(text, text.indexOf('<Pressable')).replace(/\s+/g, ' ');
+  assert.match(tag, /accessibilityRole\s*=\s*["']button["']/);
+  assert.match(tag, /accessibilityLabel\s*=\s*\{\s*pinLabel\(/);
+  assert.match(tag, /\.short,\s*item\.id === selectedId,?\s*\)/);
+  atLeast(sizesOf(tag, text.slice(text.indexOf('StyleSheet.create')), 'minHeight'), 'PlaceList row minHeight');
+  assert.doesNotMatch(text, /numberOfLines/);
+  assert.match(text, /sortPlaces\(/);
+  assert.match(text, /No reports on the map yet\./);
+});
+
+test('source guard: the map list toggle is a 48 button that names its visible word', () => {
+  const code = source('app/(tabs)/map.tsx');
+  const at = code.indexOf('Show places as a list');
+  assert.ok(at >= 0, 'no list toggle label');
+  assert.match(code, /Show the map/);
+  assert.match(code, /<PlaceList\b/);
+  const start = code.lastIndexOf('<Pressable', at);
+  assert.ok(start >= 0 && at - start < 600, 'toggle must be a Pressable');
+  const tag = pressableTag(code, start).replace(/\s+/g, ' ');
+  assert.match(tag, /accessibilityRole\s*=\s*["']button["']/);
+  const styles = code.slice(code.indexOf('StyleSheet.create'));
+  atLeast(sizesOf(tag, styles, 'minHeight'), 'toggle minHeight');
+  atLeast(sizesOf(tag, styles, 'minWidth'), 'toggle minWidth');
+  assert.match(code, /'List'/);
+  assert.match(code, /'Map'/);
+  assert.match(code, /announce\(modeText\(/);
+});
+
+test('source guard: SilentCallout keeps a real child and the map wrapper is not flattened', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const at = code.indexOf('function SilentCallout()');
+  assert.ok(at >= 0, 'SilentCallout is missing');
+  const callout = code.slice(at, code.indexOf('</Callout>', at));
+  assert.match(callout, /<Callout tooltip>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
+  assert.match(code, /\bsilent: \{ width: 1, height: 1 \}/);
+  assert.match(code, /<View style=\{StyleSheet\.absoluteFill\} collapsable=\{false\}/);
+  assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length, 2);
+});
+
+test('source guard: the list sits below the summary and above the card, rows know the selection', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /<ClusterCard[^>]*onLayout=/);
+  assert.doesNotMatch(code, /320/);
+  const list = source('components/PlaceList.tsx').replace(/\s+/g, ' ');
+  assert.match(list, /authorityOf\(item\.latest\.agency\)\.short, item\.id === selectedId/);
+  assert.match(code, /animateToRegion\(/);
+});
+
+test('source guard: Android gives both markers a title and a tooltip callout, iOS neither', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const markers = [...code.matchAll(/<Marker\b/g)].map((m) => code.slice(m.index).split('</Marker>')[0]);
+  assert.equal(markers.length, 2, 'pin and area markers');
+  for (const tag of markers) {
+    assert.match(tag, /title=\{\s*Platform\.OS === 'android' \?/, tag);
+    assert.equal((tag.match(/\btitle=/g) ?? []).length, 1, tag);
+    assert.match(tag, /Platform\.OS === 'android' \? <SilentCallout \/> : null/, tag);
+  }
+  assert.match(code, /import MapView, \{[^}]*\bCallout\b[^}]*\} from 'react-native-maps'/);
+  assert.doesNotMatch(code, /<Callout tooltip>\s*<View \/>/);
+});
+
+test('source guard: the legend label comes from legendLabel', () => {
+  const code = source('app/(tabs)/map.tsx');
+  assert.match(code, /legendLabel\(/);
+  assert.doesNotMatch(code, /\$\{counts\.get\(authority\.key\) \?\? 0\} reports/);
 });
