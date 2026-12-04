@@ -201,6 +201,11 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - Each `locate()` run takes an id and drops its result if a newer run has started, the pattern the address entry already uses.
   - A parser-based guard in `mobile/scripts/place.test.mjs` failed on main and passes now, and the reviewer's mutants were rerun against it. `cd mobile && npm test` passed 105 of 105, and check_all passed at `6e2f8e4`. An independent `/code-review high` approved it.
   - On `fixline_pixel`, three back-to-back runs with the GPS moved between them each applied their own location. The overlap itself couldn't be reproduced on the emulator, so the guard test is the evidence for the race.
+- #78 Result's loading and error states scroll, so Retry, Back to the photo and Cancel are reachable at AX5 (WCAG 1.4.4), and the address results' names start with their visible text (WCAG 2.5.3, Level A, found by the final gate) (`760c9a8`, the design session's).
+  - Each state is its own keyed scroller, so one doesn't open at another's scroll offset. The found row is now named "‹address› · San Francisco. Use this address", and the not-found row "‹query› · not found in SF, send as text".
+  - Guard tests fail on each regression the PR lists. `cd mobile && npm test` passed 109 of 109, and check_all passed at `29116c7` and `15e430d`. An independent review and a re-review found no blockers.
+  - iOS Simulator before and after, at AX5 in portrait and in landscape: `docs/evidence/a11y/result-scroll/`.
+  - Not tested: Android, and the address names read aloud (the unit tests pin the exact strings).
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -223,7 +228,6 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
-- Design: #78, Result's loading and error states scroll, so Retry is reachable at large text (WCAG 1.4.4).
 - App, last: the final gate's report, from `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
@@ -246,6 +250,7 @@ From the design session's final report, its fresh WCAG 2.1 AA review of main at 
 - Structure (1.3.1, 4.1.2): the brand bar's header role may not reach iOS, the Result screen has no title heading, and the duplicate-check choices are two toggle buttons, not a radio group. The place card isn't modal, so pins behind it stay reachable.
 - Colour (1.4.1): a pin's agency is shown by colour only; the card and the list say it in words. The note counter at its limit changes only colour, and extra typing is dropped silently (also 3.3.1).
 - Errors (3.3.1): the Map has no failure state, so offline it shows "Connecting to the live map…" indefinitely.
+- Scroll position: the category picker and the classified result share one scroller slot, so one can open at the other's scroll offset (pre-existing; #78's review suggests keys, as #78 gave the loading and error states).
 - Reflow and layout: at AX5, the address entry's "Use my location instead" and "Cancel" touch because the row doesn't wrap, and on a 360 dp Android phone at 2x "Cancel" may overflow (1.4.10, an estimate). The place card's label column breaks "LOCATION" across two lines; the evidence table's "CONFIDENCE" may do the same (not checked).
 - No visible focus style for keyboard or Switch Access users (2.4.7, not checked). Screen readers draw their own.
 - The Back button is about 22 dp tall and relies on a 12 dp touch margin. That meets 2.5.8's 24 px, so it is a nit.

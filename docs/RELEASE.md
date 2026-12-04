@@ -31,6 +31,8 @@ What ships:
 - [ ] **No known critical bugs.**
   - Open, Dhruv's decision: the portrait lock fails WCAG 1.3.4 (AA), per the design session's fresh review of main at `7e6fe1b` (`docs/evidence/a11y/design-final-2026-12-04/review-main-7e6fe1b.md`). Draft PR #77 (`fix/a11y-orientation`) is for Dhruv to merge or close (`docs/STATUS.md`, Next).
   - Fixed: the language list's "Done" link was named "Close the language list", a WCAG 2.5.3 (Level A) failure. #80 (`6b11504`) names it "Done, close the language list", with a parser-based guard test.
+  - Fixed: the address results' names didn't start with their visible text (WCAG 2.5.3, Level A), and at AX5 Result's error state hid Retry and "Back to the photo" (WCAG 1.4.4). #78 (`760c9a8`) fixes both, with screenshots in `docs/evidence/a11y/result-scroll/`.
+  - Fixed: Retake while a location was still being found could let the older photo's location overwrite the new one's and misroute the report (final-gate finding a). #81 (`02c93a7`) drops stale results, with a parser-based guard test.
   - Fixed: at AX5, a map card for a place with several reports was taller than the screen, so its title and Close were off-screen (WCAG 1.4.4 and 2.1.1). #74 (`3915153`) caps the card and keeps Close and the title in a fixed header, with screenshots in `docs/evidence/a11y/card-ax5/`.
   - Fixed: TalkBack read every map pin as "Unlabelled" on Android (WCAG 4.1.2). #72 (`1920045`) names the pins and adds a list of places, with TalkBack transcripts in its description and screenshots in `docs/evidence/a11y/map-list/`.
   - Fixed: a GPS fix outside SF wasn't flagged. It was reproduced on Android and fixed in #63 (`eacd79e`), with tests written first and emulator screenshots in `docs/evidence/android/outside-sf/`.
