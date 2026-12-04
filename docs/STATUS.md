@@ -151,7 +151,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - Design: the remaining accessibility PRs: roles and labels, and map markers.
 
 ## Next (needs Dhruv)
-1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13): no one has heard VoiceOver or TalkBack read the app yet.
+1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13). Android dispatched #60's announcements (5 events captured on the emulator), but no one has heard VoiceOver or TalkBack speak them yet.
 2. Decide whether the camera second-tap bug is closed. It was seen once, under heavy host load, and did not reproduce in 4 attempts on `fixline_pixel`, so there is no fix PR. Watch for it on the phone run.
 3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 4. Approve one real Claude report in the app. It spends credit.

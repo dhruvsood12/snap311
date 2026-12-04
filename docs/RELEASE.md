@@ -76,7 +76,7 @@ What ships:
   - The result and the map, at the default size and AX5: #62 (`docs/evidence/a11y/headings/`).
   - Capture, the map with a cluster card, and the result, before and after: #65 (`docs/evidence/a11y/touch-targets/`).
   - About, with the test numbers from `reports/final_eval.json`: #52. Its screenshot is kept outside the repo.
-  - VoiceOver can't run in the Simulator (#60), so no one has heard the announcements yet. The phone run checks them (`docs/PHONE_RUN.md`, §4 step 13).
+  - Screen-reader announcements were dispatched but not heard. On Android, #60 captured 5 `TYPE_ANNOUNCEMENT` events with `adb shell uiautomator events` on `fixline_pixel` (at `4c7b51e`): photo added, location found (twice), the low-confidence prompt and the report error. That shows Android sent them to accessibility clients, not that TalkBack spoke them. VoiceOver can't run in the Simulator. The phone run checks speech (`docs/PHONE_RUN.md`, §4 step 13).
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
 - [ ] **One real Claude report in the app.** It spends credit, so it needs Dhruv's OK.
 - [x] **No server errors after the smoke tests.**
