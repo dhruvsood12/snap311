@@ -39,7 +39,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "accuracy": "node scripts/accuracy.mjs",
-    "test": "node --test scripts/accuracy.test.mjs scripts/handoff.test.mjs"
+    "test": "node --test scripts/accuracy.test.mjs scripts/handoff.test.mjs scripts/place.test.mjs"
   },
   "private": true
 }

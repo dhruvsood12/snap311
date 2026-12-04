@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
+import { inSanFrancisco } from './place';
 
 export type LocationSource = 'gps' | 'photo' | 'typed';
 
@@ -14,7 +15,6 @@ export type GeoFix = {
 type Coordinates = { lat: number; lng: number; accuracy: number | null };
 
 const CITY_SUFFIX = 'San Francisco, CA';
-const SF_BOUNDS = { south: 37.63, north: 37.84, west: -122.53, east: -122.34 };
 
 function formatAddress(place: Location.LocationGeocodedAddress | undefined) {
   if (!place) {
@@ -23,10 +23,6 @@ function formatAddress(place: Location.LocationGeocodedAddress | undefined) {
   const street = place.street ? [place.streetNumber, place.street].filter(Boolean).join(' ') : null;
   const name = place.name && !/^\d+$/.test(place.name) ? place.name : null;
   return street || name || place.city || place.region || null;
-}
-
-function inSanFrancisco(lat: number, lng: number) {
-  return lat >= SF_BOUNDS.south && lat <= SF_BOUNDS.north && lng >= SF_BOUNDS.west && lng <= SF_BOUNDS.east;
 }
 
 async function addressAt(lat: number, lng: number) {
