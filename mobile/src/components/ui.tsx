@@ -63,6 +63,7 @@ export function PrimaryButton({
   height = 48,
   icon,
   accessibilityHint,
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
@@ -71,6 +72,7 @@ export function PrimaryButton({
   height?: number;
   icon?: IconName;
   accessibilityHint?: string;
+  accessibilityLabel?: string;
 }) {
   const size = height >= 52 ? 17 : 16;
   return (
@@ -78,7 +80,8 @@ export function PrimaryButton({
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => [
         styles.primary,
@@ -112,6 +115,7 @@ export function SecondaryButton({
   icon,
   style,
   accessibilityLabel,
+  accessibilityRole,
   hitSlop,
 }: {
   label: string;
@@ -123,6 +127,7 @@ export function SecondaryButton({
   icon?: IconName;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  accessibilityRole?: 'button' | 'radio';
   hitSlop?: number;
 }) {
   return (
@@ -130,9 +135,13 @@ export function SecondaryButton({
       onPress={onPress}
       disabled={disabled || loading}
       hitSlop={hitSlop}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: !!disabled, selected: !!selected, busy: !!loading }}
+      accessibilityRole={accessibilityRole ?? 'button'}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={
+        accessibilityRole === 'radio'
+          ? { disabled: !!(disabled || loading), checked: !!selected, busy: !!loading }
+          : { disabled: !!(disabled || loading), selected: !!selected, busy: !!loading }
+      }
       style={({ pressed }) => [
         styles.secondary,
         { minHeight: height, paddingVertical: 8 },

@@ -41,6 +41,14 @@ export function plusOneFailedText() {
   return 'Plus one failed. Retry plus one.';
 }
 
+export function plusOneLabel(visible: string) {
+  return `${visible}. Plus one: I see the same issue here`;
+}
+
+export function plusOneDoneLabel() {
+  return '+1 added. Plus one added';
+}
+
 export function plusOneErrorLabel() {
   return 'Retry +1. Plus one failed.';
 }
