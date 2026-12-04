@@ -3,7 +3,7 @@
 *Every number below is copied from a committed file (`reports/*.json`, `data/SPLIT_MANIFEST.json`, `docs/evidence/*.json`, `contracts/categories.json`) or from code, and cites its path. The test numbers in §4.1 and §4.2 were filled from `reports/final_eval.json` after the one test run (2026-12-02); nothing is typed from memory.*
 
 ## 1. What it is
-A 17-way image classifier that maps a resident's photo of a street problem to the SF 311 category (and so the agency) it is usually filed under, with a calibrated probability and an explicit **abstain** decision. Location does not enter the prediction: the network sees pixels only, and the geo-prior (PLAN §3.7) was tested on val and left off (β = 0). Claude writes the report text and gives a second opinion when the model abstains.
+A 17-way (`contracts/categories.json: classes`) image classifier that maps a resident's photo of a street problem to the SF 311 category (and so the agency) it is usually filed under, with a calibrated probability and an explicit **abstain** decision. Location does not enter the prediction: the network sees pixels only, and the geo-prior (PLAN §3.7) was tested on val and left off (β = 0). Claude writes the report text and gives a second opinion when the model abstains.
 
 - **Model version:** `ens2-siglip2-dinov2-s13` ← `reports/val_metrics.json: model_version`, confirmed by `reports/final_eval.json: model_version`
 - **Members / backbones:** a 2-member ensemble, softmax probabilities averaged ← `reports/val_metrics.json: members[]`: `siglip2-square-lpft-default-s13` (SigLIP 2 ViT-B/16 @ 384, `vit_base_patch16_siglip_384.v2_webli`) and `dinov2-square-lpft-default-s13` (DINOv2 ViT-B/14 @ 378, `vit_base_patch14_dinov2.lvd142m`). Kept on val (`docs/DECISIONS.md`, 2026-11-02). Single fine-tuned runs and the alternative recipe score lower (`reports/val_<run>.json`). The two larger ensembles tried on val (`greedy3`, which adds a frozen probe, and `four_member`, which adds the seed-21 runs) are not measurably better on macro-F1 (`reports/ensemble_delta_ens2-siglip2-dinov2-s13.json: candidates`), and neither is servable from the released artifacts (`docs/DECISIONS.md`, 2026-11-02).
@@ -37,7 +37,7 @@ All model decisions (crop mode, recipe, ensemble members, TTA, temperature, abst
 | Coverage at the abstain threshold (0.777) | 68.6% [66.4, 70.4] | `without_geo_prior.selective.coverage`, `.ci95.coverage` |
 | Selective accuracy when it answers | 89.5% (lower-95% bound 88.5%) | `without_geo_prior.selective.selective_accuracy`, `.selective_accuracy_lower95` |
 
-The threshold was set on val so that the lower-95% bound on selective accuracy was at least 0.90 (§4.3). On test the point estimate is 89.5% and the lower bound 88.5%, so that val target did not fully carry over to test.
+The threshold was set on val so that the lower-95% bound on selective accuracy was at least 0.90 (§4.3). On test the point estimate is 89.5% and the lower bound 88.5% (`reports/final_eval.json: without_geo_prior.selective`), so that val target did not fully carry over to test.
 
 Confusion matrix: `reports/confusion_matrix.png`. Most confused pairs (true → predicted, count, share of the true class) ← `final_eval.json: top_confusions`: `curb_ramp_defect` → `sidewalk_defect` (47, 18.3%); `litter_receptacle` → `garbage_debris` (44, 17.1%); `abandoned_vehicle` → `blocking_driveway` (36, 14.0%); `sidewalk_defect` → `curb_ramp_defect` (35, 13.6%); `sidewalk_defect` → `sewer_vent_cover` (29, 11.3%). All but the third involve the classes the label audit found hardest for residents: curb ramp, sidewalk and vent cover, and public trash cans read as garbage (§2).
 
@@ -61,11 +61,11 @@ Val baselines for context (`reports/val_<run>.json`): best ViT-B frozen linear p
 - The most common val errors (n = 4,252) are between neighbouring categories (`reports/val_ens-siglip2-square-lpft-default-s13+dinov2-square-lpft-default-s13.json: top_confusions`, the same predictions as the served ens2 in `reports/val_metrics.json`):
   - Curb ramp defect read as sidewalk defect: 48 of 251 (19.1%). The reverse: 24 of 250 (9.6%). These two classes have the lowest F1, 0.542 and 0.625 (`val_metrics.json: per_class`).
   - Litter receptacle read as garbage or debris: 34 of 255 (13.3%). The reverse: 19 of 245 (7.8%, `val_metrics.json: confusion_matrix`).
-  - Abandoned vehicle read as blocking a driveway: 33 of 253 (13.0%). The reverse: 26 of 253 (10.3%).
+  - Abandoned vehicle read as blocking a driveway: 33 of 253 (13.0%). The reverse: 26 of 253 (10.3%) (`val_metrics.json: confusion_matrix`).
   - Sidewalk defect read as sewer vent cover: 22 of 250 (8.8%). Traffic sign read as graffiti: 19 of 252 (7.5%) (`val_metrics.json: confusion_matrix`, as are the counts below).
   - We expected posters and graffiti to be confused, but they rarely are: 9 of 248 illegal-posting photos are read as graffiti (3.6%), and 8 of 251 graffiti photos as illegal posting (3.2%). Posters are read as traffic signs more often: 17 of 248 (6.9%).
 - Photos that are not street problems: handled by abstention + Claude's `not_a_311_issue`, not by a trained "other" class.
-- Only mobile-app photos were scraped, so web-form reporters are under-represented; photos are ≤ 768 px.
+- Only mobile-app photos were scraped, so web-form reporters are under-represented; photos are ≤ 768 px (`scripts/fetch_images.py: MAX_SIDE`).
 - **Pretraining overlap** with the backbones' web-scale data cannot be ruled out. The photos sit behind SF's own Cloudinary account, so overlap is unlikely, but it is undisclosed by the backbone providers.
 - Encampment photos show people. The class is kept so those photos route to outreach rather than being misfiled; no encampment image appears in any shared material (PLAN §9).
 - SF311's own photo suggestion has no published accuracy; we never claim to beat it unless `reports/sf311_app_check.csv` exists.

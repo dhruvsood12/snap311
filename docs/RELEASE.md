@@ -1,0 +1,91 @@
+# Release checklist: Fixline SF (Snap311)
+
+Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
+
+**Release:** `main` at `d868a26`. The code in `serve/`, `convex/`, `ml/` and `contracts/` is identical to `55fd097`: `git diff --name-only 55fd097 d868a26` lists none of them. This checklist and STATUS land in the docs PR after it. · **Date:** 2026-12-03 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
+
+What ships:
+| Part | Where it runs | Version |
+|---|---|---|
+| Model API (`serve/`, FastAPI) | Dhruv's Mac, `127.0.0.1:8000`, MPS, no Anthropic key | `ens2-siglip2-dinov2-s13` (`reports/val_metrics.json: model_version`) |
+| Live map backend (`convex/functions/`) | Convex dev deployment `ideal-stork-400` | functions from `main` |
+| App (`mobile/`, Expo) | Expo Go, from Metro on the Mac; no store build | `main` |
+
+## Pre-deploy
+- [x] **CI is green on the release commit.**
+  `gh run list -R dhruvsood12/snap311 --branch main --limit 1` gives `d868a26 completed success`, and `55fd097 completed success` before it.
+- [x] **The full local suite passes on the release commit.**
+  `scripts/check_all.sh` in a fresh detached worktree at `d868a26` gives `RESULT: PASS`: guard_repo found 0 failures in 269 tracked files, the guard self-test passed 181 of 181, pytest passed 95, and `tsc` plus `npm test` passed for both mobile and convex.
+- [x] **Every change was reviewed.**
+  - Each PR since the test run went through the quality bar in the finish plan:
+    - a failing test first, for a bug fix;
+    - `check_all.sh` at the PR head;
+    - an independent review;
+    - `/security-review` for `serve/` and `convex/`;
+    - green CI.
+  - Merges were made one at a time with `--match-head-commit`.
+- [ ] **Final gate: `/code-review max` and `/security-review` over `18aaa35..main`.**
+  Owner: the App session, per the finish plan, after every lane reports done.
+- [x] **Security review of all of `serve/` and `convex/`.**
+  `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59.
+- [ ] **No known critical bugs.**
+  Two Android bugs are open in the App lane:
+  - the camera needs a second tap after the first permission grant;
+  - a GPS fix outside SF isn't flagged.
+  Owner: the App session. Evidence goes to `docs/STATUS.md`.
+- [x] **Data migrations: none in this release.**
+  - The deployed Convex functions match `main`. `npx convex function-spec` lists `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal. That is the same set as `export const ...` in `convex/functions/*.ts`.
+  - `convex/functions/schema.ts` is unchanged since `717d471`.
+- [x] **Configuration (no feature flags).**
+  - The shared API starts from the `api-real` launch config: `CLASSIFIER=model`, `MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13`.
+  - `ANTHROPIC_API_KEY` is unset, and `SNAP311_ENV` points to a missing file, so the API never loads a key.
+  - Report limits are the defaults: 5 per IP per 10 minutes, 30 per hour, 100 per day (`serve/app.py: REPORT_LIMIT_DEFAULTS`). `TRUST_CF_CONNECTING_IP` is off.
+- [x] **The model artifact is the released one.**
+  `shasum -a 256` of `member_0.pt` and `member_1.pt` match the `val-logits` release digests (`gh api repos/dhruvsood12/snap311/releases/tags/val-logits`):
+  - `member_0.pt`: `8f96ae1b…`
+  - `member_1.pt`: `266a4a94…`
+- [x] **The sealed test outputs are intact.**
+  `shasum -a 256 -c artifacts/final-eval-2026-12-02/SHA256SUMS` gives `OK` for all six committed files. `post_hoc` is false in each output (`reports/final_eval.json`, `reports/claude_baseline.json`).
+- [x] **No secrets in the repo.**
+  - `python3 scripts/guard_repo.py` reports 0 failures.
+  - The report client authenticates only with `ANTHROPIC_API_KEY` (#49), and the shared API runs without it.
+- [ ] **Anthropic spend ceiling.**
+  The key's Console workspace has a spend limit. Owner: Dhruv.
+- [x] **Rollback plan written** (below).
+
+## Deploy
+- [x] **Model API restarted on the release commit, then smoke-tested.**
+  - The `/Users/dhruvsood/snap311` checkout was at `55fd097` (the same serve code as `d868a26`), and `lsof` shows the listener's working directory is that checkout.
+  - `/health` returns `{"status":"ok","model_version":"ens2-siglip2-dinov2-s13","num_classes":17,"report_ready":false}`.
+  - `/classify` with a JPEG returns 200, in 0.61 s cold and 0.22 s warm. An EPS upload returns 400 `could not read the image (send JPEG or PNG)`.
+  - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200 in 2.07 s, with live DataSF data. An unknown label returns 400.
+  - A valid `/report` without a key returns 503 in 0.17 s, and it never builds a client.
+- [x] **Convex functions pushed from `main`, then checked.**
+  `npx convex dev --once` after #59 (`55fd097`) gave `Convex functions ready!`. `npx convex function-spec` then listed `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal.
+- [ ] **Key flows checked in the app.**
+  - iOS Simulator: Identify, the result, the map, About.
+  - Android emulator `fixline_pixel`: the language picker, Identify, Back while classifying, Copy details, the 503 report path, Open sf311.org, the map.
+  Owners: the App and Design sessions. Evidence goes to `docs/STATUS.md`.
+- [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
+- [ ] **One real Claude report in the app.** It spends credit, so it needs Dhruv's OK.
+- [x] **No server errors after the smoke tests.**
+  `preview_logs` for `api-real` shows no tracebacks or 5xx responses.
+
+## Post-deploy
+- [x] **Release notes.** `docs/STATUS.md` (Done, with SHAs) and `docs/DECISIONS.md` (2026-12-02 and 2026-12-03).
+- [x] **Stakeholders told.** Each merge SHA goes to the coordinator session. Dhruv gets the definition-of-done report from the coordinator.
+- [ ] **No open PRs, except ones waiting on Dhruv.** Owner: the coordinator checks this at the end.
+
+## Rollback triggers
+Roll back, or stop the shared API, if any of these happens after a deploy:
+- `/health` is not `ok`, or its `model_version` is not `ens2-siglip2-dinov2-s13`.
+- `/classify` returns a 5xx for a valid JPEG, or a warm request takes over 5 s. The measured time per image is 159.3 ms (`reports/parity_ens2-siglip2-dinov2-s13.json: timing.batched_ms_per_image_all_members`).
+- `/report` returns anything other than 503 while the API is keyless. That would mean it is trying to spend.
+- `reports:save` accepts a non-finite number, or the Convex write-limit tests fail.
+- `scripts/check_all.sh` or CI fails on `main`.
+
+## Rollback steps
+1. Revert the PR with `git revert`, through a PR. Never push to `main`, force-push or rewrite history (`CLAUDE.md`).
+2. API: once the revert is merged, run `git pull --ff-only` in `/Users/dhruvsood/snap311`. Then stop and start `api-real`, and repeat the smoke tests above.
+3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
+4. App: restart Metro from the reverted checkout and reload Expo Go.
