@@ -75,6 +75,8 @@ What ships:
   - Identify, the result and the keyless report path: #60. Its screenshots are in `docs/evidence/a11y/60-announcements/`.
   - The result and the map, at the default size and AX5: #62 (`docs/evidence/a11y/headings/`).
   - Capture, the map with a cluster card, and the result, before and after: #65 (`docs/evidence/a11y/touch-targets/`).
+  - Capture, the language picker, the category picker and the result, at the default size and AX5: #66 (`docs/evidence/a11y/roles-labels/`).
+  - The map pins at the default size and AX5: #67 (`docs/evidence/a11y/map-markers/`). The open cluster card wasn't reached, because simulated touches didn't select a pin.
   - About, with the test numbers from `reports/final_eval.json`: #52. Its screenshot is kept outside the repo.
   - Screen-reader announcements were dispatched but not heard. On Android, #60 captured 5 `TYPE_ANNOUNCEMENT` events with `adb shell uiautomator events` on `fixline_pixel` (at `4c7b51e`): photo added, location found (twice), the low-confidence prompt and the report error. That shows Android sent them to accessibility clients, not that TalkBack spoke them. VoiceOver can't run in the Simulator. The phone run checks speech (`docs/PHONE_RUN.md`, §4 step 13).
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
