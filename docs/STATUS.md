@@ -107,6 +107,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - #55 text scales to 200% without clipping, WCAG 1.4.4 (`47b8e95`). #56 text input borders meet 3:1 contrast, WCAG 1.4.11 (`74f4003`). Both are the design session's.
   - #50 the identify handoff tests (`8366619`, the app session's).
   - #57 the user docs match the app, with the README accuracy taken from `reports/final_eval.json` (`d868a26`, the coordinator's). The README and `mobile/README.md` now say that Android EXIF GPS is untested.
+  - #60 screen readers announce status changes, WCAG 4.1.3 (`cf180c8`, the design session's). Classification, the report result, the 911 card, add-to-map, +1, the photo, the location and address matches are announced. `cd mobile && npm test` passed 28 of 28, and the iOS Simulator showed no layout change at the default size or AX5 (`docs/evidence/a11y/60-announcements/`).
   - Whole-code security review of `serve/` and `convex/`, by the `/security-review` method. It found nothing at confidence 8 or more (`docs/evidence/security-review-2026-12-03.md`). It raised two observations below that bar, and both are fixed:
     - #58 decodes uploads only as JPEG, PNG or WebP, so an EPS upload can't reach Ghostscript (`2b6a9c7`). Tests were written first: 3 failed without the fix. Live check: an EPS upload to `/classify` gets 400.
     - #59 makes `reports:save` refuse NaN and Infinity (`55fd097`). Tests were written first: 6 failed without the fix. The functions were pushed to the dev deployment, and `npx convex function-spec` lists the same 4 public and 2 internal functions as `convex/functions/*.ts`.
@@ -142,7 +143,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 
 ## In progress (other sessions, per the finish plan)
 - App: the out-of-SF GPS fix (`fix/mobile-outside-sf`). After that, the final gate: `/code-review max` and `/security-review` over `18aaa35..main`.
-- Design: the remaining accessibility PRs (status announcements are #60; then headings, touch targets, roles and labels, map markers).
+- Design: the remaining accessibility PRs: headings, touch targets, roles and labels, and map markers.
 
 ## Next (needs Dhruv)
 1. A physical-phone run (`docs/PHONE_RUN.md`, from #48).
