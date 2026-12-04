@@ -73,7 +73,7 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
     - Identify a photo, and the result is spoken.
     - Tap *Write my report*, and the "couldn't write the report" message is spoken.
     - Swipe through the result screen, and the section titles are read as headings.
-    On the Android emulator, the announcements were dispatched to accessibility clients, but no one has heard a screen reader speak them yet, and VoiceOver doesn't run in the Simulator. Turn the screen reader off afterwards.
+    TalkBack passed these on the Android emulator, except that it reads map pins as "Unlabelled" (`docs/STATUS.md`). VoiceOver hasn't been checked on any device, so on iPhone this step matters most. Turn the screen reader off afterwards.
 
 A real Claude report on the phone spends credit. Do it only as a separate, agreed step, on a temporary keyed instance that is stopped right after, as on Nov 27 (`docs/STATUS.md`).
 

@@ -114,16 +114,6 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - #61 the release docs (`862f34a`, the lead session's): `docs/RELEASE.md`, the security review evidence, and STATUS and DECISIONS through #64. check_all passed at its head, an independent fact-check approved after one fix, and CI was green.
   - #65 touch targets are at least 48, WCAG 2.5.8 (`50db239`, the design session's). This covers text links, secondary buttons, address rows, the cluster card's close handle, the Retake button and map pins. Source tests were written first and failed; `cd mobile && npm test` then passed 49 of 49. Before, after and AX5 screenshots: `docs/evidence/a11y/touch-targets/`.
   - #66 controls and images have a correct name, role and state, WCAG 4.1.2 (`5aea37d`, the design session's). It changes accessibility props only, with no visible change. Tests were written first and each failed before its change; `cd mobile && npm test` then passed 63 of 63. iOS Simulator screenshots: `docs/evidence/a11y/roles-labels/`.
-  - #67 map pins and area rings are named buttons, and focus moves to the cluster card when it opens and back to the map heading when it closes, WCAG 4.1.2 and 2.4.3 (`5fc4a05`, the design session's). Tests were written first; `cd mobile && npm test` then passed 72 of 72. Map screenshots at the default size and AX5: `docs/evidence/a11y/map-markers/`. Not tested:
-    - whether TalkBack can reach the pins on Android (react-native-maps keeps the label only in a view tag there);
-    - either focus move, at runtime;
-    - the open card, because simulated touches didn't select a pin in the Simulator.
-    Design's combined TalkBack pass checks the first. If TalkBack can't reach the pins, a list alternative to the map follows.
-  - #68 says on screen when a picked photo's location couldn't be read (`d625bff`, the app session's).
-    - In SF, a note reads "This photo's location couldn't be read, so Fixline used your phone's. If you took the photo somewhere else, change the location." Screen readers hear the same sentence.
-    - Outside SF, the warning starts "This photo's location couldn't be read, and your phone is outside San Francisco."
-    - Tests were written first and failed. `cd mobile && npm test` then passed 76 of 76, and check_all passed at `8fe4d36`.
-    - Emulator before and after: `docs/evidence/android/library-gps/`.
   - Whole-code security review of `serve/` and `convex/`, by the `/security-review` method. It found nothing at confidence 8 or more (`docs/evidence/security-review-2026-12-03.md`). It raised two observations below that bar, and both are fixed:
     - #58 decodes uploads only as JPEG, PNG or WebP, so an EPS upload can't reach Ghostscript (`2b6a9c7`). Tests were written first: 3 failed without the fix. Live check: an EPS upload to `/classify` gets 400.
     - #59 makes `reports:save` refuse NaN and Infinity (`55fd097`). Tests were written first: 6 failed without the fix. The functions were pushed to the dev deployment, and `npx convex function-spec` lists the same 4 public and 2 internal functions as `convex/functions/*.ts`.
@@ -158,15 +148,47 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
       It was seen once, under heavy host load. No fix shipped. Dhruv watches for it on the phone run.
     - Found later, library-photo GPS (main `50db239`): Android's system photo picker strips a photo's GPS, even with `ACCESS_MEDIA_LOCATION` granted, so library photos use the phone's location. A Dolores Park EXIF photo picked with the phone in Mendocino showed "Your phone is outside San Francisco". #68 now says so on screen (see Known limitations).
 
+- Merged on Dec 4 2026 (PT), through the same quality bar:
+  - #67 map pins and area rings are named buttons, and focus moves to the cluster card when it opens and back to the map heading when it closes, WCAG 4.1.2 and 2.4.3 (`5fc4a05`, the design session's). Tests were written first; `cd mobile && npm test` then passed 72 of 72. Map screenshots at the default size and AX5: `docs/evidence/a11y/map-markers/`. Not tested:
+    - whether TalkBack can reach the pins on Android (react-native-maps keeps the label only in a view tag there);
+    - either focus move, at runtime;
+    - the open card, because simulated touches didn't select a pin in the Simulator.
+    The TalkBack pass below checked the first two on Android. The focus moves work, but the pins are unlabelled.
+  - #68 says on screen when a picked photo's location couldn't be read (`d625bff`, the app session's).
+    - In SF, a note reads "This photo's location couldn't be read, so Fixline used your phone's. If you took the photo somewhere else, change the location." Screen readers hear the same sentence.
+    - Outside SF, the warning starts "This photo's location couldn't be read, and your phone is outside San Francisco."
+    - Tests were written first and failed. `cd mobile && npm test` then passed 76 of 76, and check_all passed at `8fe4d36`.
+    - Emulator before and after: `docs/evidence/android/library-gps/`.
+- The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
+  - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
+  - Passed:
+    - #60's announcements: "Photo added.", "Location found." and "Damaged sidewalk, 87 percent confident. Routed to SF Public Works."
+    - #62's headings on the Report, Result, picker, Map and About screens.
+    - #66's roles and labels: radio buttons with their checked state, the disabled Identify button, the confidence progress bar, and the +1 button.
+    - #67's focus moves: onto the card title when a pin opens it, and back to "San Francisco, Heading" when it closes.
+  - Blocker, WCAG 4.1.2 on Android: TalkBack reaches all 5 map pins but reads each as "Unlabelled". react-native-maps keeps the label only in a view tag there, and Expo Go can't take a native patch. The fix is a list alternative to the map, which also gives +1 a path off the map.
+  - Moderate: the note field's only name is its placeholder.
+  - Low:
+    - the legend says "1 reports";
+    - "Something else" has an empty segment in its label;
+    - the progress bar reads its value first;
+    - some About text is split into extra stops.
+  - Not exercised:
+    - the 911 card;
+    - add-to-map and the failed +1, which would write to the live map;
+    - address matches, which are announced on iOS only;
+    - abstain;
+    - VoiceOver.
+
 ## In progress (other sessions, per the finish plan)
-- Design: a combined TalkBack pass over #60, #62, #65, #66 and #67. A list alternative to the map follows if TalkBack can't reach the pins.
+- Design: a list alternative to the map, for the TalkBack blocker on map pins. It also gives +1 a path off the map.
 - App, last: the final gate, `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
 - Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted. The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it. #68 (`d625bff`) says so on screen. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
 
 ## Next (needs Dhruv)
-1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13). Android dispatched #60's announcements (5 events captured on the emulator), but no one has heard VoiceOver or TalkBack speak them yet.
+1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 2. Decide whether the camera second-tap bug is closed. It was seen once, under heavy host load, and did not reproduce in 4 attempts on `fixline_pixel`, so there is no fix PR. Watch for it on the phone run.
 3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 4. Approve one real Claude report in the app. It spends credit.
