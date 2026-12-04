@@ -1,7 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ApiError,
@@ -19,6 +20,7 @@ import {
 import { CLASSIFY_TIMEOUT_MS, TimeoutError } from '../api/http';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo } from '../categories';
 import { AddToMap } from '../components/AddToMap';
+import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import {
   AckBox,
@@ -38,25 +40,12 @@ import {
   useElapsed,
 } from '../components/ResultParts';
 import { Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, TitleBar } from '../components/ui';
-import { handedOffPhoto } from '../handoff';
+import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { preparePhoto } from '../photo';
 import { colors, fonts, type } from '../theme';
-
-type Params = {
-  uri: string;
-  handoff?: string;
-  key: string;
-  language: string;
-  note?: string;
-  lat?: string;
-  lng?: string;
-  address?: string;
-  source?: LocationSource;
-  accuracy?: string;
-};
 
 type Duplicate = 'confirm' | 'file' | null;
 
@@ -260,10 +249,27 @@ function ReportCard({ report }: { report: Report }) {
 }
 
 export default function ResultScreen() {
-  const params = useLocalSearchParams<Params>();
-  const photoUri = handedOffPhoto(params.handoff) ?? params.uri;
+  const { handoff } = useLocalSearchParams<{ handoff?: string }>();
+  return <Loaded key={handoff} token={handoff} />;
+}
+
+function Loaded({ token }: { token: string | undefined }) {
+  const [input] = useState(() => handedOff(token));
+  if (!input) {
+    return (
+      <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
+        <TitleBar title={TITLE} onBack={goBack} />
+        <EmptyState icon="camera" title="Photo no longer loaded" message="Go back and choose or take the photo again." />
+      </SafeAreaView>
+    );
+  }
+  return <Result input={input} />;
+}
+
+function Result({ input }: { input: IdentifyRequest }) {
+  const photoUri = input.uri;
   const location: GeoPoint | null =
-    params.lat && params.lng ? { lat: Number(params.lat), lng: Number(params.lng) } : null;
+    input.lat !== undefined && input.lng !== undefined ? { lat: input.lat, lng: input.lng } : null;
 
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [classification, setClassification] = useState<Classification | null>(null);
@@ -293,7 +299,7 @@ export default function ResultScreen() {
     setTiming({ started, prepared: null, failed: null, timedOut: false });
     (async () => {
       try {
-        const prepared = await preparePhoto(photoUri, params.key);
+        const prepared = await preparePhoto(photoUri, input.key);
         if (cancelled) {
           return;
         }
@@ -367,8 +373,8 @@ export default function ResultScreen() {
       return;
     }
     const extras: string[] = [];
-    if (!location && params.address) {
-      extras.push(`Location: ${params.address}.`);
+    if (!location && input.address) {
+      extras.push(`Location: ${input.address}.`);
     }
     const nearest = closest(context?.nearby_open ?? []);
     if (duplicate === 'confirm' && nearest) {
@@ -377,14 +383,14 @@ export default function ResultScreen() {
     if (contextState === 'skipped') {
       extras.push('Not checked against open city reports.');
     }
-    const userNote = clampNote(params.note ?? '', extras);
+    const userNote = clampNote(input.note, extras);
     const request: ReportRequest = {
       image_b64: photo.base64,
       media_type: 'image/jpeg',
       classification,
       chosen_label: selected,
-      language: params.language,
-      location: location ? { ...location, address: params.address || null } : null,
+      language: input.language,
+      location: location ? { ...location, address: input.address || null } : null,
       user_note: userNote || null,
     };
     const id = ++reportRequest.current;
@@ -426,9 +432,9 @@ export default function ResultScreen() {
     setPicking(false);
   }
 
-  const source = params.source ?? (location ? 'gps' : 'typed');
-  const accuracy = params.accuracy ? Number(params.accuracy) : null;
-  const where = params.address || (location ? placeText(undefined, location) : null);
+  const source = input.source ?? (location ? 'gps' : 'typed');
+  const accuracy = input.accuracy ?? null;
+  const where = input.address || (location ? placeText(undefined, location) : null);
   const placeLine = where
     ? `${where}${accuracy ? ` (±${accuracy} m)` : ''} · ${SOURCE_LABEL[source]}`
     : 'No location';
@@ -659,7 +665,7 @@ export default function ResultScreen() {
       ? {
           key: 'Location',
           value: LOCATION_SOURCE_NAME[source],
-          detail: accuracy ? `±${accuracy} m` : (params.address ?? ''),
+          detail: accuracy ? `±${accuracy} m` : (input.address ?? ''),
           mark: '✓',
         }
       : { key: 'Location', value: 'Text only', detail: 'no map point', mark: '–' },
@@ -667,7 +673,7 @@ export default function ResultScreen() {
 
   const hint =
     reportState === 'loading'
-      ? `Claude is writing it in ${languageName(params.language)}…`
+      ? `Claude is writing it in ${languageName(input.language)}…`
       : !location
         ? 'No map point, so open city reports were not checked.'
         : contextState === 'loading'
@@ -678,7 +684,7 @@ export default function ResultScreen() {
               ? 'Duplicate check skipped. This may already be open with the city.'
               : hasDuplicate && !duplicate
                 ? 'Say whether yours is the same issue first.'
-                : `Claude writes it in ${languageName(params.language)}, with an English copy for the city.`;
+                : `Claude writes it in ${languageName(input.language)}, with an English copy for the city.`;
 
   return shell(
     <ScrollView style={styles.grow} contentContainerStyle={styles.scroll}>
@@ -779,14 +785,14 @@ export default function ResultScreen() {
         {report && !report.emergency ? (
           <>
             <CopyButton
-              text={reportText(report, reportName ?? (notCityIssue ? 'Not a city issue' : chosen.name), params.address, location)}
+              text={reportText(report, reportName ?? (notCityIssue ? 'Not a city issue' : chosen.name), input.address, location)}
               label={englishCopy ? 'Copy English report for the city' : 'Copy report'}
               primary
             />
             <View style={styles.grid}>
               {convex && location && !notCityIssue ? (
                 <AddToMap
-                  draft={mapDraft(report, classification, selected, location, params.address, source, context)}
+                  draft={mapDraft(report, classification, selected, location, input.address, source, context)}
                   style={styles.cell}
                 />
               ) : null}
@@ -812,7 +818,7 @@ export default function ResultScreen() {
             <Text style={[type.small, styles.center]}>{hint}</Text>
             <View style={styles.grid}>
               <CopyButton
-                text={detailsText(chosen, params.address, location, params.note)}
+                text={detailsText(chosen, input.address, location, input.note)}
                 label="Copy details for the city"
               />
               <OpenSf311 />

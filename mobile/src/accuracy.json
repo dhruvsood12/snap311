@@ -1,0 +1,18 @@
+{
+  "source": "reports/final_eval.json",
+  "model_version": "ens2-siglip2-dinov2-s13",
+  "run_on": "2026-12-02",
+  "n_test": 4372,
+  "per_class_min": 257,
+  "per_class_max": 258,
+  "headline": "without_geo_prior",
+  "top1": 0.7797346752058555,
+  "top1_ci95": [
+    0.762717577353522,
+    0.7932240637321876
+  ],
+  "top3": 0.9183440073193047,
+  "prior_weighted_top1": 0.7509691861973276,
+  "coverage": 0.6861848124428179,
+  "selective_accuracy": 0.895
+}

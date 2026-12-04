@@ -143,7 +143,7 @@ def test_bad_request_rejected_before_any_call():
     assert client.calls == []
 
 
-def test_every_unexpected_failure_is_a_report_error():
+def test_every_unexpected_failure_is_a_report_error(monkeypatch):
     """pydantic.ValidationError raised inside messages.parse, or any other exception, must surface
     as ReportError so A's app answers 503, never 500."""
     import pydantic
@@ -165,6 +165,7 @@ def test_every_unexpected_failure_is_a_report_error():
             R.write_report(request(), client=Raising(exc))
     # the SDK client is built with no retries so the worst case stays ~timeout
     import anthropic
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
     c = R._client(30.0)
     assert isinstance(c, anthropic.Anthropic) and c.max_retries == 0
 

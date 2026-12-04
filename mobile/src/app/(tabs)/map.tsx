@@ -1,6 +1,7 @@
 import { useQuery } from 'convex/react';
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Text } from '../../components/Text';
 import MapView, { Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AUTHORITIES, authorityOf } from '../../categories';
@@ -300,7 +301,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 8,
   },
-  summaryHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+  summaryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 8 },
   totals: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text, fontVariant: figures },
   totalsWord: { color: colors.faint },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 6 },

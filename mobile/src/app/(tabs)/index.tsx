@@ -1,13 +1,14 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
 import { AddressEntry } from '../../components/AddressEntry';
 import { Icon } from '../../components/Icon';
 import { BrandBar, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink } from '../../components/ui';
-import { handOffPhoto } from '../../handoff';
+import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { colors, fonts, palette, type } from '../../theme';
@@ -126,26 +127,26 @@ export default function CaptureScreen() {
     }
     const fix = location.kind === 'ready' ? location.fix : null;
     const typedOnly = location.kind === 'address' ? location.address : null;
-    router.navigate({
-      pathname: '/result',
-      params: {
-        uri: photo.uri,
-        handoff: handOffPhoto(photo.uri),
-        key: photo.assetId ?? photo.fileName ?? photo.uri,
-        language,
-        note: note.trim(),
-        ...(fix
-          ? {
-              lat: String(fix.lat),
-              lng: String(fix.lng),
-              address: fix.address ?? '',
-              source: fix.source,
-              accuracy: fix.accuracy ? String(Math.round(fix.accuracy)) : '',
-            }
-          : {}),
-        ...(typedOnly ? { address: typedOnly, source: 'typed' } : {}),
-      },
-    });
+    const request: IdentifyRequest = {
+      uri: photo.uri,
+      key: photo.assetId ?? photo.fileName ?? photo.uri,
+      language,
+      note: note.trim(),
+    };
+    if (fix) {
+      request.lat = fix.lat;
+      request.lng = fix.lng;
+      request.address = fix.address ?? '';
+      request.source = fix.source;
+      if (fix.accuracy) {
+        request.accuracy = Math.round(fix.accuracy);
+      }
+    }
+    if (typedOnly) {
+      request.address = typedOnly;
+      request.source = 'typed';
+    }
+    router.navigate({ pathname: '/result', params: { handoff: handOff(request) } });
   }
 
   const located = location.kind === 'ready' || location.kind === 'address';
@@ -351,8 +352,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1 },
   content: { flexGrow: 1 },
-  photo: { height: 352, marginHorizontal: 8, backgroundColor: colors.surface, overflow: 'hidden' },
-  photoShort: { height: 220 },
+  photo: { minHeight: 352, marginHorizontal: 8, backgroundColor: colors.surface, overflow: 'hidden' },
+  photoShort: { minHeight: 220 },
   bracketTL: { ...BRACKET, left: 12, top: 12, borderLeftWidth: 1.5, borderTopWidth: 1.5 },
   bracketTR: { ...BRACKET, right: 12, top: 12, borderRightWidth: 1.5, borderTopWidth: 1.5 },
   bracketBL: { ...BRACKET, left: 12, bottom: 12, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },
@@ -381,7 +382,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 11,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.faint,
     backgroundColor: colors.surface,
     ...type.body,
     textAlignVertical: 'top',

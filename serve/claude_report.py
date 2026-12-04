@@ -178,9 +178,14 @@ def _validate_request(request: dict[str, Any]) -> None:
 
 
 def _client(timeout: float):
+    """Authenticates with ANTHROPIC_API_KEY and nothing else. Passing api_key explicitly stops the SDK
+    reading ANTHROPIC_AUTH_TOKEN, a profile or federation settings, so a server without the key can't spend."""
     import anthropic
+    key = os.environ.get("ANTHROPIC_API_KEY")
+    if not key:
+        raise ReportError("ANTHROPIC_API_KEY is not set")
     # max_retries=0: the live path must answer (or 503) within ~timeout, not timeout x retries
-    return anthropic.Anthropic(timeout=timeout, max_retries=0)
+    return anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=0)
 
 
 def _call(client, messages: list[dict[str, Any]]):

@@ -1,7 +1,8 @@
 import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Text } from './Text';
 import { MAP_BUSY, NewReport, isRateLimited, saveReport } from '../live';
 import { colors, type } from '../theme';
 import { SecondaryButton } from './ui';

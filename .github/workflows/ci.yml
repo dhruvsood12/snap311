@@ -62,11 +62,12 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - name: Type-check the Expo app
+      - name: Type-check and test the Expo app
         if: hashFiles('mobile/package-lock.json') != ''
         working-directory: mobile
         run: |
           npm ci
           npx tsc --noEmit
+          npm test
 # The mobile app is type-checked but not built in CI (native builds need signing);
 # C attaches a screen recording from a real device to each app PR instead.
