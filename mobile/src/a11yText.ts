@@ -78,11 +78,12 @@ export function matchesText(count: number) {
   return count === 1 ? '1 match found.' : `${count} matches found.`;
 }
 
-export function pinLabel(name: string, count: number, place: string | null, selected: boolean) {
+export function pinLabel(name: string, count: number, place: string | null, agency: string, selected: boolean) {
   const parts = [name, count === 1 ? '1 report' : `${count} reports`];
   if (place) {
     parts.push(`near ${place}`);
   }
+  parts.push(agency);
   if (selected) {
     parts.push('selected');
   }
@@ -91,6 +92,18 @@ export function pinLabel(name: string, count: number, place: string | null, sele
 
 export function areaLabel(reports: number, places: number) {
   return `${reports} ${reports === 1 ? 'report' : 'reports'} in ${places} ${places === 1 ? 'place' : 'places'} nearby. Zoom in`;
+}
+
+export function legendLabel(name: string, count: number) {
+  return `${name}, ${count} ${count === 1 ? 'report' : 'reports'}`;
+}
+
+export function sortPlaces<T extends { count: number; last_reported_at: number }>(places: readonly T[]): T[] {
+  return [...places].sort((a, b) => b.count - a.count || b.last_reported_at - a.last_reported_at);
+}
+
+export function modeText(list: boolean) {
+  return list ? 'Showing places as a list.' : 'Showing the map.';
 }
 
 export function optionLabel(option: { label: string; source: string; confidence: string }) {

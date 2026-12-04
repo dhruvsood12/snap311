@@ -4,18 +4,21 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Platform,
+  Pressable,
   StyleSheet,
   View,
   findNodeHandle,
   useWindowDimensions,
 } from 'react-native';
 import { Text } from '../../components/Text';
-import MapView, { Marker, Region } from 'react-native-maps';
+import MapView, { Callout, Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { areaLabel, pinLabel } from '../../a11yText';
+import { areaLabel, legendLabel, modeText, pinLabel } from '../../a11yText';
 import { AUTHORITIES, authorityOf } from '../../categories';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
+import { announce } from '../../components/announce';
+import { PlaceList } from '../../components/PlaceList';
 import { Dot } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
 import { colors, figures, fonts, palette, type } from '../../theme';
@@ -129,6 +132,14 @@ function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean 
   );
 }
 
+function SilentCallout() {
+  return (
+    <Callout tooltip>
+      <View collapsable={false} style={styles.silent} />
+    </Callout>
+  );
+}
+
 function plural(n: number, one: string, many: string) {
   return n === 1 ? one : many;
 }
@@ -137,10 +148,16 @@ function Summary({
   clusters,
   top,
   header,
+  list,
+  onToggle,
+  onHeight,
 }: {
   clusters: ReportCluster[];
   top: number;
   header: RefObject<ComponentRef<typeof Text> | null>;
+  list: boolean;
+  onToggle: () => void;
+  onHeight: (height: number) => void;
 }) {
   const reports = clusters.reduce((total, cluster) => total + cluster.count, 0);
   const counts = new Map<string, number>();
@@ -149,9 +166,17 @@ function Summary({
     counts.set(key, (counts.get(key) ?? 0) + cluster.count);
   }
   return (
-    <View style={[styles.summary, { top: top + 4 }]}>
+    <View style={[styles.summary, { top: top + 4 }]} onLayout={(event) => onHeight(event.nativeEvent.layout.height)}>
       <View style={styles.summaryHead}>
         <Text ref={header} accessibilityRole="header" style={type.category}>San Francisco</Text>
+        <Pressable
+          onPress={onToggle}
+          accessibilityRole="button"
+          accessibilityLabel={list ? 'Show the map' : 'Show places as a list'}
+          style={styles.toggle}
+        >
+          <Text style={type.link}>{list ? 'Map' : 'List'}</Text>
+        </Pressable>
         <Text style={styles.totals}>
           {reports}
           <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} · </Text>
@@ -165,7 +190,7 @@ function Summary({
             key={authority.key}
             style={styles.legendItem}
             accessible
-            accessibilityLabel={`${authority.short}, ${counts.get(authority.key) ?? 0} reports`}
+            accessibilityLabel={legendLabel(authority.short, counts.get(authority.key) ?? 0)}
           >
             <Dot color={authority.color} size={8} />
             <Text style={styles.legendText}>
@@ -183,6 +208,9 @@ function LiveMap() {
   const clusters = useQuery(listClusters, {});
   const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [list, setList] = useState(false);
+  const [cardHeight, setCardHeight] = useState(0);
+  const [summaryHeight, setSummaryHeight] = useState(120);
   const [region, setRegion] = useState<Region>(SAN_FRANCISCO);
   const size = useWindowDimensions();
   const map = useRef<MapView>(null);
@@ -215,6 +243,25 @@ function LiveMap() {
     }, FOCUS_DELAY_MS);
   }
 
+  function toggleList() {
+    const next = !list;
+    setList(next);
+    announce(modeText(next));
+  }
+
+  function chooseFromList(cluster: ReportCluster) {
+    setSelectedId(cluster.id);
+    map.current?.animateToRegion(
+      {
+        latitude: cluster.lat,
+        longitude: cluster.lng,
+        latitudeDelta: region.latitudeDelta,
+        longitudeDelta: region.longitudeDelta,
+      },
+      0,
+    );
+  }
+
   function zoomInto(area: Area) {
     map.current?.animateToRegion(
       {
@@ -229,6 +276,12 @@ function LiveMap() {
 
   return (
     <View style={styles.screen}>
+      <View
+        style={StyleSheet.absoluteFill}
+        collapsable={false}
+        accessibilityElementsHidden={list}
+        importantForAccessibility={list ? 'no-hide-descendants' : 'auto'}
+      >
       <MapView
         ref={map}
         style={StyleSheet.absoluteFill}
@@ -256,10 +309,23 @@ function LiveMap() {
                 mark.cluster.latest.display_name,
                 mark.cluster.count,
                 mark.cluster.latest.address,
+                authorityOf(mark.cluster.latest.agency).short,
                 mark.cluster.id === selectedId,
               )}
+              title={
+                Platform.OS === 'android'
+                  ? pinLabel(
+                      mark.cluster.latest.display_name,
+                      mark.cluster.count,
+                      mark.cluster.latest.address,
+                      authorityOf(mark.cluster.latest.agency).short,
+                      mark.cluster.id === selectedId,
+                    )
+                  : undefined
+              }
             >
               <Pin cluster={mark.cluster} selected={mark.cluster.id === selectedId} />
+              {Platform.OS === 'android' ? <SilentCallout /> : null}
             </Marker>
           ) : (
             <Marker
@@ -268,20 +334,43 @@ function LiveMap() {
               onPress={() => zoomInto(mark.area)}
               accessibilityRole="button"
               accessibilityLabel={areaLabel(mark.area.reports, mark.area.places)}
+              title={Platform.OS === 'android' ? areaLabel(mark.area.reports, mark.area.places) : undefined}
             >
               <AreaMark reports={mark.area.reports} />
+              {Platform.OS === 'android' ? <SilentCallout /> : null}
             </Marker>
           ),
         )}
       </MapView>
-      {clusters ? <Summary clusters={clusters} top={insets.top} header={header} /> : null}
+      </View>
+      {list && clusters ? (
+        <PlaceList
+          clusters={clusters}
+          selectedId={selectedId}
+          onSelect={chooseFromList}
+          top={insets.top + 4 + summaryHeight + 8}
+          bottom={selected ? cardHeight : insets.bottom}
+        />
+      ) : null}
+      {clusters ? (
+        <Summary
+          clusters={clusters}
+          top={insets.top}
+          header={header}
+          list={list}
+          onToggle={toggleList}
+          onHeight={setSummaryHeight}
+        />
+      ) : null}
       {clusters === undefined ? (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.accent} />
           <Text style={type.data}>Connecting to the live map…</Text>
         </View>
       ) : null}
-      {selected ? <ClusterCard cluster={selected} onClose={closeCard} /> : null}
+      {selected ? (
+        <ClusterCard cluster={selected} onClose={closeCard} onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)} />
+      ) : null}
     </View>
   );
 }
@@ -349,6 +438,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 8,
   },
+  silent: { width: 1, height: 1 },
+  toggle: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
   summaryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 8 },
   totals: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text, fontVariant: figures },
   totalsWord: { color: colors.faint },
