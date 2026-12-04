@@ -146,3 +146,26 @@ test('the capture screen says why there is no location without claiming the phot
   assert.match(between(source, 'locationLinks={', 'onCancel={'), /locate\(null\)/);
   assert.match(between(source, 'async function choosePhoto(', 'function retake('), /locate\(result\.assets\[0\]\)/);
 });
+
+test('a location found for an older photo never replaces a newer one', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  assert.ok(source.includes('const locateRequest = useRef(0);'), 'locateRequest ref');
+  const locate = between(source, 'async function locate(', 'async function takePhoto(');
+  const start = locate.indexOf('const id = ++locateRequest.current;');
+  assert.notEqual(start, -1);
+  assert.ok(start < locate.indexOf("setLocation({ kind: 'locating' })"));
+  const stale = /if \(id !== locateRequest\.current\) \{\s*return;\s*\}/;
+  const firstAwait = locate.indexOf('await ');
+  assert.notEqual(firstAwait, -1);
+  let applied = 0;
+  for (const call of locate.matchAll(/setLocation\(|announce\(/g)) {
+    if (call.index < firstAwait) {
+      continue;
+    }
+    const before = locate.slice(0, call.index);
+    const boundary = Math.max(before.lastIndexOf('await '), before.lastIndexOf('catch'));
+    assert.match(before.slice(boundary), stale, `unguarded ${call[0]} at ${call.index}`);
+    applied += 1;
+  }
+  assert.ok(applied >= 6, `${applied}`);
+});

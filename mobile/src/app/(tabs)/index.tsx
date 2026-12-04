@@ -59,13 +59,18 @@ export default function CaptureScreen() {
   const [editing, setEditing] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const picking = useRef(false);
+  const locateRequest = useRef(0);
 
   async function locate(asset: ImagePicker.ImagePickerAsset | null) {
+    const id = ++locateRequest.current;
     setEditing(false);
     setLocation({ kind: 'locating' });
     try {
       const fromPhoto = asset ? await photoLocation(asset.exif) : null;
       const fix = fromPhoto ?? (await locateHere());
+      if (id !== locateRequest.current) {
+        return;
+      }
       if (fix === 'denied') {
         setLocation({ kind: 'denied', chosenPhoto: asset !== null });
         announce(locationFailedText(true));
@@ -75,6 +80,9 @@ export default function CaptureScreen() {
       setLocation(placed);
       announce(placedNote(placed) ?? locationFoundText());
     } catch {
+      if (id !== locateRequest.current) {
+        return;
+      }
       setLocation({ kind: 'failed', chosenPhoto: asset !== null });
       announce(locationFailedText(false));
     }
