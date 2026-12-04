@@ -309,6 +309,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.text,
     textAlign: 'center',
+    flexShrink: 1,
   },
   secondaryTextSelected: { color: colors.accent },
   brandBar: {

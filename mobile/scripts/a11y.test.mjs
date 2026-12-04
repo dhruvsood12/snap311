@@ -709,5 +709,6 @@ test('source guard: a selected SecondaryButton shows a check mark, so selection 
   const body = code.slice(start, code.indexOf('export function', start + 1));
   assert.match(body, /const mark = selected \? 'check' : icon;/, 'a selected button must show the check icon');
   assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
-  assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');
+  assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
+  assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
 });
