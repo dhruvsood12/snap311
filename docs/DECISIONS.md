@@ -83,5 +83,23 @@
   - The SigLIP-L probe scores higher on val (0.73492 against 0.71566, `reports/probe_vitl_gate.json`), but it was run as the stage 1 gate, not as a baseline candidate, and it is not used on test.
   - `PLAN.md`, `reports/MODEL_CARD.md` and `docs/TEST_RUN.md` now name the ViT-B bake-off probe (`siglip2-square`) where they said "best frozen probe", "best frozen-feature probe" or "best frozen linear probe". The output key `subset_1020.best_frozen_probe` in `eval/final_eval.py` is unchanged.
 
-## Open (decide on val, before any test run)
-- Nothing open. Every model, threshold, calibration and baseline choice is fixed on val (2026-11-02 and 2026-11-30).
+## 2026-12-02
+- **The one test run happened, and nothing was changed after it.**
+  - Dhruv ran the three ledgered commands: the rows were merged in #44 (`18aaa35`), and every output carries `git_sha` `18aaa35` and `post_hoc` false.
+  - The outputs were committed byte for byte in #51 (`3f282ab`) and checked with `shasum -c` against the run's `SHA256SUMS`.
+  - The model card's test numbers come from `reports/final_eval.json`, in #53.
+  - On test, selective accuracy at the val threshold is 0.895, with a lower-95% bound of 0.885 (`without_geo_prior.selective`). That is below the 0.90 bound the threshold was set to on val. The threshold, the temperature and the model are unchanged.
+  - Any change from here is post-hoc. It needs its own ledger row containing "post-hoc", and it is Dhruv's decision (`docs/TEST_RUN.md` §5).
+- **`/report` authenticates with `ANTHROPIC_API_KEY` only** (#49, `7aebf3e`). The SDK can also authenticate from `ANTHROPIC_AUTH_TOKEN`, a profile or federation settings. So the report client passes `api_key` explicitly, and `/report` answers 503 without the key. The shared API on :8000 stays keyless.
+
+## 2026-12-03
+- **Whole-code security review of `serve/` and `convex/`**, by the `/security-review` method: one finder, with a confidence-8 bar for the false-positive filter. It found nothing at that bar (`docs/evidence/security-review-2026-12-03.md`). Two observations below the bar were fixed:
+  - Uploads are decoded only as JPEG, PNG or WebP, so an EPS upload can't reach Ghostscript (#58, `2b6a9c7`).
+  - `reports:save` refuses NaN and Infinity (#59).
+- Left as they are, by design, for the demo deployment:
+  - The Convex write limits are global per mutation, so one caller can use up the per-minute budget for everyone.
+  - `confirm` lets one caller add many +1s within that budget.
+  - `city_open_nearby` has no upper bound.
+
+## Open
+- Nothing open. Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02).
