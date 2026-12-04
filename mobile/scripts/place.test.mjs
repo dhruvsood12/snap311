@@ -9,6 +9,14 @@ const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app'
 
 const fix = (lat, lng, source = 'gps') => ({ lat, lng, accuracy: 5, address: null, source });
 
+const between = (source, start, end) => {
+  const from = source.indexOf(start);
+  const to = source.indexOf(end, from);
+  assert.notEqual(from, -1, start);
+  assert.notEqual(to, -1, end);
+  return source.slice(from, to);
+};
+
 test('points inside San Francisco are in the city', () => {
   for (const [lat, lng] of [
     [37.7614, -122.4313],
@@ -95,20 +103,19 @@ test('the notes say when the phone stood in for the photo', () => {
 
 test('the capture screen tells the user when a chosen photo had no location', () => {
   const source = readFileSync(CAPTURE, 'utf8');
-  const locate = source.slice(source.indexOf('async function locate('), source.indexOf('async function takePhoto('));
-  assert.ok(locate.length > 0);
+  const locate = between(source, 'async function locate(', 'async function takePhoto(');
   assert.match(locate, /placeFix\(fix, asset !== null\)/);
   assert.match(locate, /placedNote\(placed\) \?\? locationFoundText\(\)/);
-  const screen = source.slice(source.indexOf('async function takePhoto('));
-  assert.ok(screen.length > 0);
-  assert.match(screen, /location\.kind === 'ready' && location\.phoneForPhoto && !editing \?/);
-  assert.match(screen, /\{phoneForPhotoNote\(\)\}/);
-  assert.match(screen, /outsideNote\(location\.fix\.source, location\.phoneForPhoto\)/);
+  assert.equal(source.split('phoneForPhotoNote()').length - 1, 1);
+  assert.match(
+    source,
+    /location\.kind === 'ready' && location\.phoneForPhoto && !editing \?\s*\(\s*<Text[^>]*>\s*\{phoneForPhotoNote\(\)\}/,
+  );
+  assert.match(source, /outsideNote\(location\.fix\.source, location\.phoneForPhoto\)/);
 });
 
 test('a typed or resolved address never carries the photo note', () => {
   const source = readFileSync(CAPTURE, 'utf8');
-  const entry = source.slice(source.indexOf('onResolved={'), source.indexOf('onCancel={'));
-  assert.ok(entry.length > 0);
+  const entry = between(source, 'onResolved={', 'onCancel={');
   assert.doesNotMatch(entry, /phoneForPhoto/);
 });
