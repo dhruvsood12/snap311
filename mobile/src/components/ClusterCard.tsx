@@ -1,6 +1,6 @@
 import { useMutation } from 'convex/react';
-import { router } from 'expo-router';
-import { ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { ComponentRef, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   BackHandler,
@@ -133,13 +133,15 @@ export function ClusterCard({
     }, FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [cluster.id]);
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [onClose]);
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        onClose();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [onClose]),
+  );
   const report = cluster.latest;
   const confirmations = cluster.confirmations ?? 0;
   const authority = authorityOf(report.agency);
@@ -245,7 +247,7 @@ const styles = StyleSheet.create({
   topLabels: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
   close: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   closeText: { color: colors.muted },
-  body: { flexGrow: 0, flexShrink: 1 },
+  body: { flexGrow: 0 },
   bodyContent: { gap: 10 },
   agency: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   agencyName: { flex: 1 },
