@@ -716,3 +716,27 @@ test('source guard: each language chip is tagged with its own language (3.1.2)',
   assert.deepEqual(tags, ['en', 'es', 'zh-Hans', 'fil', 'vi', 'ru'], 'the chips use the app language tags');
   for (const tag of tags) assert.deepEqual(Intl.getCanonicalLocales(tag), [tag], `${tag} must be a canonical BCP 47 tag`);
 });
+
+test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a tabbar on iOS and tab in a tablist on Android', () => {
+  const code = source('components/TabBar.tsx').replace(/\s+/g, ' ');
+  const roles = code.match(/const TAB_ROLES = Platform\.select\(\{ ios: \{ bar: 'tabbar', tab: 'button' \}, default: \{ bar: 'tablist', tab: 'tab' \} \}(?: as const)?\)/);
+  assert.ok(roles, "iOS maps 'tab' and 'tablist' to no trait, so iOS needs 'button' tabs in a 'tabbar'; Android keeps 'tab' in a 'tablist'");
+  const bar = code.slice(code.lastIndexOf('<View', code.indexOf('{state.routes.map')), code.indexOf('{state.routes.map'));
+  assert.match(bar, /\baccessibilityRole=\{TAB_ROLES\.bar\}/, 'the bar must take its role from TAB_ROLES');
+  const start = code.indexOf('<Pressable');
+  const tab = code.slice(start, code.indexOf('onPress=', start));
+  assert.match(tab, /\baccessibilityRole=\{TAB_ROLES\.tab\}/, 'each tab must take its role from TAB_ROLES');
+  assert.match(tab, /\baccessibilityState=\{\{ selected: focused \}\}/, 'the current tab must stay selected');
+  assert.doesNotMatch(code, /accessibilityRole="(tab|tablist)"/, "a literal 'tab' or 'tablist' gives VoiceOver no role on iOS");
+});
+
+test('source guard: a selected SecondaryButton shows a check mark, so selection is not shown by colour alone (1.4.1)', () => {
+  const code = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const start = code.indexOf('export function SecondaryButton(');
+  assert.ok(start >= 0, 'SecondaryButton moved');
+  const body = code.slice(start, code.indexOf('export function', start + 1));
+  assert.match(body, /const mark = selected \? 'check' : icon;/, 'a selected button must show the check icon');
+  assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
+  assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
+  assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
+});
