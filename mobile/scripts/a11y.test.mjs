@@ -658,3 +658,12 @@ test('source guard: every Result scroller has its own key, so no state opens at 
   assert.match(code.slice(pick), /^if \(picking\) \{[^]*?return shell\( <ScrollView (?=[^>]*\bkey="pick")[^>]*>/, 'the picker scroller must be keyed pick');
   assert.match(code, /<ScrollView (?=[^>]*\bkey="report")(?=[^>]*\bref=\{scroller\})[^>]*>/, 'the report scroller must be keyed report');
 });
+
+test('source guard: the Show/Hide English copy control is a button that says whether the copy is expanded (WCAG 4.1.2)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  const at = code.indexOf("label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}");
+  assert.notEqual(at, -1, 'the English copy toggle label moved');
+  const tag = code.slice(code.lastIndexOf('<TextLink', at), code.indexOf('/>', at));
+  assert.match(tag, /accessibilityRole="button"/, 'the toggle shows and hides the English copy in place, so it is a button');
+  assert.match(tag, /accessibilityState=\{\{ expanded: showEnglish \}\}/, 'the toggle must report expanded while the English copy shows');
+});

@@ -269,6 +269,8 @@ function ReportCard({ report }: { report: Report }) {
         <TextLink
           label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}
           onPress={() => setShowEnglish((value) => !value)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showEnglish }}
         />
       ) : null}
       {translated && showEnglish ? (
