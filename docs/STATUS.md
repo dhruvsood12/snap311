@@ -238,9 +238,12 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - address matches, which are announced on iOS only;
     - abstain;
     - VoiceOver.
+- #85 the live map's copy of a report clips `title_en` and `address` to the 200 characters `reports:save` accepts, without splitting a character (`10190de`, the app session's, final-gate finding 7). Before it, a typed address over 200 characters that still geocoded in San Francisco made Add to map fail every time, Retry included. The full address still goes into the report and the copied details.
+  - `mobile/src/mapText.ts` adds `clipForMap` and `MAP_TEXT_LIMIT = 200`. A test that parses `mapDraft` was written first and failed on `main`; `cd mobile && npm test` then passed 115 of 115, and check_all passed at `8c3204b`.
+  - Not checked in the app, because that would write a test report to the live map.
 
 ## In progress (other sessions, per the finish plan)
-- The final gate's fixes, merged one at a time in this order: the App session's address fix, the design session's map and cluster card PR, then the lead session's `/report` key check (`fix/serve-report-keycheck`) and Convex `save` limits (`fix/convex-save-caps`). The findings left open are under "Final gate findings left open".
+- The final gate's fixes, merged one at a time in this order: the App session's address fix (#85, merged), the design session's map and cluster card PR (#86), then the lead session's `/report` key check (`fix/serve-report-keycheck`) and Convex `save` limits (`fix/convex-save-caps`). The findings left open are under "Final gate findings left open".
 
 ## Known limitations
 - Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted (`docs/evidence/android/library-gps/`). The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it. #68 (`d625bff`) says so on screen, and #70 (`fb114ce`) says so in the README. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
@@ -279,6 +282,8 @@ The final gate (`/code-review max` and `/security-review` over `18aaa35..main`, 
 - Nit 11 (app): `mobile/scripts/accuracy.test.mjs:85` passes when `src/accuracy.json` is null even if `reports/final_eval.json` exists, and `npm run accuracy` would write null over the numbers if that file were missing. It is latent only: `src/accuracy.json` has values today.
 - Nit 12 (design): `revealEmergency` (`mobile/src/app/result.tsx:332`) runs again on later layout changes, such as a text-size change or split screen, and scrolls the user back to the 911 card.
 - Nit 14 (coordinator): `DEMO.md:8` cites "20,947 photos" from `reports/MODEL_CARD.md` and `data/SPLIT_MANIFEST.json` rather than from a `reports/*.json`, against `CLAUDE.md` rule 6. The number itself is right.
+- From #85's review (design): the map shows a clipped address with no mark that it was cut. A `maxLength` of 200 on the address field would be one option.
+- From #85's review: Add to map offers Retry even after a refusal that can never succeed, such as a validation error, and says "Couldn't reach the live map." for every error except the rate limit (`mobile/src/components/AddToMap.tsx`). This predates #85.
 - From #86's review (design): #86's guard for the place list's bottom edge checks only that `mobile/src/components/TabBar.tsx` contains the text `paddingBottom: insets.bottom`. It would still pass if the tab bar became `position: 'absolute'` or its padding became conditional, and the list would then end behind the home indicator.
 - From #86's review (design): Result's "Phone GPS" (`mobile/src/app/result.tsx:71`) and the Report tab's "GPS" chip (`mobile/src/app/(tabs)/index.tsx:30`) overstate the phone's fix. `currentPosition` in `mobile/src/location.ts` asks for Balanced accuracy, which can come from Wi-Fi or cell towers, and on Android, if that fails, it can fall back to a last-known position up to 2 minutes old (`LAST_FIX_MAX_AGE_MS`). #86 changes the map card to "Phone's location when the report was made"; these two labels still say GPS.
 
