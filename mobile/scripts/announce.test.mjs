@@ -199,7 +199,7 @@ test('pin label names the category, report count and place', () => {
 });
 
 test('pin label says 1 report for a single report', () => {
-  assert.equal(texts.pinLabel('Pothole', 1, 'SF Public Works', false), 'Pothole, 1 report, near SF Public Works');
+  assert.equal(texts.pinLabel('Pothole', 1, '1 Main St', false), 'Pothole, 1 report, near 1 Main St');
 });
 
 test('pin label ends with selected for the selected pin', () => {
