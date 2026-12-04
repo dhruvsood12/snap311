@@ -240,7 +240,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
-- App, last: the final gate's report, from `/code-review max` and `/security-review` over `18aaa35..main`.
+- The final gate's fixes, merged one at a time in this order: the App session's address fix, the design session's map and cluster card PR, then the lead session's `/report` key check (`fix/serve-report-keycheck`) and Convex `save` limits (`fix/convex-save-caps`). The findings left open are under "Final gate findings left open".
 
 ## Known limitations
 - Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted (`docs/evidence/android/library-gps/`). The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it. #68 (`d625bff`) says so on screen, and #70 (`fb114ce`) says so in the README. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
@@ -269,6 +269,16 @@ From the design session's final report, its fresh WCAG 2.1 AA review of main at 
 - The Back button is about 22 dp tall and relies on a 12 dp touch margin. That meets 2.5.8's 24 px, so it is a nit.
 - Android: after Report it too, Back on the Report tab leaves the app instead of returning to the Map. The final gate kept it as intended: it is React Navigation's default for the first tab and Android's bottom-navigation convention.
 - Screen reader verbosity: the confidence bar reads its value before its label, About's "01" to "05" are read as digits, and some About text is split into extra stops.
+- Final gate findings 5, 9, 10 and 12 are accessibility issues too. They are listed under "Final gate findings left open".
+
+## Final gate findings left open
+The final gate (`/code-review max` and `/security-review` over `18aaa35..main`, run by the App session) reported these, and the coordinator recorded them here rather than fixing them before release. Each was checked against the code on `main` at `084872d`.
+- Finding 5 (lead and design): a map cluster's id is its newest member's id (`convex/functions/reports.ts:93`), and the open card is found by that id (`mobile/src/app/(tabs)/map.tsx:227`). So when a new report lands nearby, the id changes and an open card vanishes, with no announcement, and screen reader focus is dropped. It needs a design choice: a stable cluster id, or re-matching the open card to its new cluster.
+- Nit 9 (design): pressing Search in the address entry doesn't cancel the 700 ms search delay (`mobile/src/components/AddressEntry.tsx:80`), so the lookup runs twice and the match is announced twice.
+- Nit 10 (design): "Identifying…" is only a live region (`mobile/src/app/result.tsx:593`), and React Native's live regions work on Android only. So VoiceOver hears nothing when Retry starts identifying again. The #62 line above describes the live region but not that limit. The gate rates it arguably WCAG 4.1.3.
+- Nit 11 (app): `mobile/scripts/accuracy.test.mjs:85` passes when `src/accuracy.json` is null even if `reports/final_eval.json` exists, and `npm run accuracy` would write null over the numbers if that file were missing. It is latent only: `src/accuracy.json` has values today.
+- Nit 12 (design): `revealEmergency` (`mobile/src/app/result.tsx:332`) runs again on later layout changes, such as a text-size change or split screen, and scrolls the user back to the 911 card.
+- Nit 14 (coordinator): `DEMO.md:8` cites "20,947 photos" from `reports/MODEL_CARD.md` and `data/SPLIT_MANIFEST.json` rather than from a `reports/*.json`, against `CLAUDE.md` rule 6. The number itself is right.
 
 ## Known limitations, security (below the review bar)
 - `serve/app.py`'s body-size guard checks only the `Content-Length` header, so a chunked upload skips it, and `/classify` reads the whole upload before its 10 MB check. That is a memory or disk denial-of-service risk only, the kind `/security-review` leaves out, and the API listens on 127.0.0.1. #82's review noted it; the code at `serve/app.py:147` confirms it.
@@ -277,11 +287,12 @@ From the design session's final report, its fresh WCAG 2.1 AA review of main at 
 1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13), a largest-text step (§4 step 14) and an orientation step (§4 step 15). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 2. Decide whether the camera second-tap bug is closed. It was seen once, under heavy host load, and did not reproduce in 4 attempts on `fixline_pixel`, so there is no fix PR. Watch for it on the phone run.
 3. Decide whether the app stays portrait-only (S5, `mobile/app.json`). The design session's fresh review rates the lock a WCAG AA failure (1.3.4), and draft PR #77 (`fix/a11y-orientation`) is for you to merge or close.
-4. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
-5. Approve one real Claude report in the app. It spends credit.
-6. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
-7. Decide whether dependencies get audited: turn on Dependabot alerts for `dhruvsood12/snap311` (a repo setting), or approve a `pip-audit` step in `.github/workflows/ci.yml`. Nothing audits them now. So the exact pins in `serve/requirements.txt` won't pick up a security fix on their own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review).
-8. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
+4. Decide whether button labels, including "Call 911", should grow to 200% like body text (WCAG 1.4.4). They stop at 150% now, with the tab bar, title bars and brand bar (`CHROME_FONT_SCALE`; Known accessibility gaps, S4).
+5. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
+6. Approve one real Claude report in the app. It spends credit.
+7. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
+8. Decide whether dependencies get audited: turn on Dependabot alerts for `dhruvsood12/snap311` (a repo setting), or approve a `pip-audit` step in `.github/workflows/ci.yml`. Nothing audits them now. So the exact pins in `serve/requirements.txt` won't pick up a security fix on their own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review).
+9. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
 
 ## Blocked
 - Nothing.
