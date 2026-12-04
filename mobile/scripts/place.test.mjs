@@ -190,3 +190,14 @@ test('a location found for an older photo never replaces a newer one', () => {
   visit(locate.body, false);
   assert.deepEqual(deferred, [], 'results are applied directly, never from a callback');
 });
+
+test('the map card says a gps fix is the phone location at report time, never the photo', () => {
+  const card = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components', 'ClusterCard.tsx'), 'utf8');
+  const start = card.indexOf('const SOURCE_WHY = {');
+  assert.ok(start >= 0, 'SOURCE_WHY moved');
+  const why = card.slice(start, card.indexOf('};', start));
+  const gps = why.match(/\bgps: (["'])(.*?)\1,/);
+  assert.ok(gps, 'SOURCE_WHY has no gps entry');
+  assert.equal(gps[2], "Phone's location when the report was made");
+  assert.doesNotMatch(gps[2], /photo/i, 'a gps fix comes from the phone, also for a chosen photo whose GPS could not be read');
+});
