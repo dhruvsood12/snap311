@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { handOff, handedOff } from '../src/handoff.ts';
+import { MAP_TEXT_LIMIT, clipForMap } from '../src/mapText.ts';
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app');
 const source = (path) => readFileSync(join(APP, path), 'utf8');
@@ -78,5 +80,40 @@ test('only the 8 newest hand-offs are kept', () => {
   assert.equal(handedOff(tokens[0]), undefined);
   for (let i = 1; i < 9; i += 1) {
     assert.equal(handedOff(tokens[i]).note, `n${i}`);
+  }
+});
+
+test('clipForMap keeps text within the live map limit and never splits a character', () => {
+  assert.equal(MAP_TEXT_LIMIT, 200, 'the live map (convex/functions/reports.ts save) accepts 200 characters for title_en and address');
+  assert.equal(clipForMap('a'.repeat(300)), 'a'.repeat(200));
+  assert.equal(clipForMap('Market St & Van Ness'), 'Market St & Van Ness');
+  assert.equal(clipForMap(''), '');
+  assert.equal(clipForMap(`${'a'.repeat(199)}\u{1F4CD} rear`), 'a'.repeat(199));
+  assert.equal(clipForMap(`${'a'.repeat(198)}\u{1F4CD}x`), `${'a'.repeat(198)}\u{1F4CD}`);
+  for (let n = 190; n <= 210; n += 1) {
+    const clipped = clipForMap(`${'a'.repeat(n)}${'\u{1F4CD}'.repeat(8)}`);
+    assert.ok(clipped.length <= MAP_TEXT_LIMIT, `${n}: ${clipped.length}`);
+    assert.ok(clipped.isWellFormed(), `${n}: ends in a lone surrogate`);
+  }
+});
+
+test('the live map draft sends title_en and address through clipForMap', () => {
+  const file = ts.createSourceFile('result.tsx', source('result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const draft = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'mapDraft');
+  assert.ok(draft, 'no mapDraft');
+  const returned = draft.body.statements.find(ts.isReturnStatement)?.expression;
+  assert.ok(returned && ts.isObjectLiteralExpression(returned), 'mapDraft returns no object literal');
+  const clipped = (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'clipForMap';
+  for (const field of ['title_en', 'address']) {
+    const props = returned.properties.filter((prop) => prop.name?.getText(file) === field);
+    assert.equal(props.length, 1, `mapDraft sets ${field} once`);
+    const value = props[0].initializer;
+    const ok =
+      clipped(value) ||
+      (ts.isConditionalExpression(value) && clipped(value.whenTrue) && value.whenFalse.kind === ts.SyntaxKind.NullKeyword);
+    assert.ok(ok, `mapDraft sends ${field} without clipForMap: ${value.getText(file)}`);
+    const spreads = returned.properties.filter((prop) => ts.isSpreadAssignment(prop) && prop.getText(file).includes(field));
+    assert.deepEqual(spreads, [], `a spread may override ${field}`);
   }
 });
