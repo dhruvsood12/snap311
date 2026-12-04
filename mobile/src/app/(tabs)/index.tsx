@@ -310,7 +310,7 @@ export default function CaptureScreen() {
                 <TextLink
                   label={languageOpen ? 'Done' : 'Change'}
                   onPress={() => setLanguageOpen((open) => !open)}
-                  accessibilityLabel={languageOpen ? 'Close the language list' : 'Change the report language'}
+                  accessibilityLabel={languageOpen ? 'Done, close the language list' : 'Change the report language'}
                 />
               </View>
               {languageOpen ? (
