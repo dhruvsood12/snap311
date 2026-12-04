@@ -1,7 +1,16 @@
 import { useMutation } from 'convex/react';
-import { router } from 'expo-router';
-import { ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, LayoutChangeEvent, Pressable, StyleSheet, View, findNodeHandle } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { ComponentRef, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  BackHandler,
+  LayoutChangeEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  findNodeHandle,
+} from 'react-native';
 import {
   plusOneBusyLabel,
   plusOneDoneLabel,
@@ -124,6 +133,15 @@ export function ClusterCard({
     }, FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [cluster.id]);
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        onClose();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [onClose]),
+  );
   const report = cluster.latest;
   const confirmations = cluster.confirmations ?? 0;
   const authority = authorityOf(report.agency);
@@ -153,52 +171,58 @@ export function ClusterCard({
 
   return (
     <View style={styles.sheet} onLayout={onLayout}>
-      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.handleBox}>
-        <View style={styles.handle} />
-      </Pressable>
-      <View style={styles.head}>
-        <Label>{cluster.count > 1 ? `${cluster.count} reports within 75 m` : '1 report'}</Label>
-        <Label>
-          {cluster.count > 1 ? `first ${ago(cluster.first_reported_at)}` : ago(cluster.last_reported_at)}
-        </Label>
+      <View style={styles.header}>
+        <View style={styles.top}>
+          <View style={styles.topLabels}>
+            <Label>{cluster.count > 1 ? `${cluster.count} reports within 75 m` : '1 report'}</Label>
+            <Label>
+              {cluster.count > 1 ? `first ${ago(cluster.first_reported_at)}` : ago(cluster.last_reported_at)}
+            </Label>
+          </View>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.close}>
+            <Label style={styles.closeText}>Close</Label>
+          </Pressable>
+        </View>
+        <View style={styles.agency}>
+          <Dot color={authority.color} size={14} />
+          <Text ref={focusTarget} style={[type.title, styles.agencyName]}>
+            {agencyTitle(report.agency)}
+          </Text>
+        </View>
       </View>
-      <View style={styles.agency}>
-        <Dot color={authority.color} size={14} />
-        <Text ref={focusTarget} style={[type.title, styles.agencyName]}>
-          {agencyTitle(report.agency)}
-        </Text>
-      </View>
-      {cluster.city_open_nearby ? (
-        <Text style={type.small}>
-          Plus {cluster.city_open_nearby} open city {cluster.city_open_nearby === 1 ? 'report' : 'reports'} nearby
-        </Text>
-      ) : null}
-      {confirmations > 0 ? (
-        <Text style={type.small}>
-          {confirmations === 1 ? '+1 added once on this map' : `+1 added ${confirmations} times on this map`}
-        </Text>
-      ) : null}
-      <View style={styles.grid}>
-        <Row label="Issue">
-          <Text style={styles.strong}>{report.display_name}</Text>{' '}
-          {!report.agrees_with_classifier
-            ? "Claude's pick"
-            : report.chosen_by === 'model'
-              ? confidence
-              : "resident's pick"}
-        </Row>
-        {unit ? <Row label="Unit">{unit}</Row> : null}
-        <Row label="Why">{why}</Row>
-        <Row label="Location">
-          {`${SOURCE_WHY[report.location_source]}${report.address ? ` · ${report.address}` : ''}`}
-        </Row>
-        <Row label="Model">{`${source} · report in ${languageName(report.language)}`}</Row>
-      </View>
-      <View style={styles.actions}>
-        <PlusOne key={cluster.id} cluster={cluster} />
-        <SecondaryButton label="Report it too" onPress={() => router.navigate('/')} style={styles.action} />
-      </View>
-      <Text style={type.small}>+1 counts on this map only. To tell the city, file on sf311.org.</Text>
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} alwaysBounceVertical={false}>
+        {cluster.city_open_nearby ? (
+          <Text style={type.small}>
+            Plus {cluster.city_open_nearby} open city {cluster.city_open_nearby === 1 ? 'report' : 'reports'} nearby
+          </Text>
+        ) : null}
+        {confirmations > 0 ? (
+          <Text style={type.small}>
+            {confirmations === 1 ? '+1 added once on this map' : `+1 added ${confirmations} times on this map`}
+          </Text>
+        ) : null}
+        <View style={styles.grid}>
+          <Row label="Issue">
+            <Text style={styles.strong}>{report.display_name}</Text>{' '}
+            {!report.agrees_with_classifier
+              ? "Claude's pick"
+              : report.chosen_by === 'model'
+                ? confidence
+                : "resident's pick"}
+          </Row>
+          {unit ? <Row label="Unit">{unit}</Row> : null}
+          <Row label="Why">{why}</Row>
+          <Row label="Location">
+            {`${SOURCE_WHY[report.location_source]}${report.address ? ` · ${report.address}` : ''}`}
+          </Row>
+          <Row label="Model">{`${source} · report in ${languageName(report.language)}`}</Row>
+        </View>
+        <View style={styles.actions}>
+          <PlusOne key={cluster.id} cluster={cluster} />
+          <SecondaryButton label="Report it too" onPress={() => router.navigate('/')} style={styles.action} />
+        </View>
+        <Text style={type.small}>+1 counts on this map only. To tell the city, file on sf311.org.</Text>
+      </ScrollView>
     </View>
   );
 }
@@ -212,25 +236,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    paddingTop: 0,
+    maxHeight: '60%',
+    paddingTop: 8,
     paddingHorizontal: 16,
     paddingBottom: 14,
     gap: 10,
   },
-  handleBox: {
-    alignSelf: 'center',
-    minHeight: 48,
-    minWidth: 48,
-    marginTop: 0,
-    marginBottom: -29,
-    paddingTop: 12,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    zIndex: 1,
-  },
-  handle: { width: 36, height: 3, backgroundColor: colors.border },
-  head: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  header: { gap: 10 },
+  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8 },
+  topLabels: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
+  close: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  closeText: { color: colors.muted },
+  body: { flexGrow: 0 },
+  bodyContent: { gap: 10 },
   agency: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   agencyName: { flex: 1 },
   grid: { gap: 6 },
