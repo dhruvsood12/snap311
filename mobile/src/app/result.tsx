@@ -22,6 +22,8 @@ import {
   abstainText,
   classificationText,
   classifyFailedText,
+  duplicateCheckFailedText,
+  duplicateCheckText,
   emergencyText,
   reportFailedText,
   reportWrittenText,
@@ -431,8 +433,10 @@ function Result({ input }: { input: IdentifyRequest }) {
           if (result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
+            announce(duplicateCheckFailedText());
           } else {
             setContextState('ready');
+            announce(duplicateCheckText(result.nearby_open.length, result.nearby_open.length >= NEARBY_MAX, NEARBY_RADIUS_M));
           }
         }
       })
@@ -440,6 +444,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           setContextError(e instanceof Error ? e.message : String(e));
           setContextState('error');
+          announce(duplicateCheckFailedText());
         }
       });
     return () => {
