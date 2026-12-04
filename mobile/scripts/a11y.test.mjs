@@ -452,3 +452,27 @@ test('source guard: the legend label comes from legendLabel', () => {
   assert.match(code, /legendLabel\(/);
   assert.doesNotMatch(code, /\$\{counts\.get\(authority\.key\) \?\? 0\} reports/);
 });
+
+function luminance(hex) {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test('secondary button borders reach 3:1 against the background', () => {
+  const theme = source('theme.ts');
+  const paletteOf = (name) => theme.match(new RegExp(`\\b${name}: palette\\.(\\w+)`))?.[1];
+  const hexOf = (name) => theme.match(new RegExp(`\\b${name}: '(#[0-9A-Fa-f]{6})'`))?.[1];
+  const ui = source('components/ui.tsx');
+  const border = styleEntry(ui.slice(ui.indexOf('StyleSheet.create')), 'secondary').match(/borderColor:\s*colors\.(\w+)/)?.[1];
+  assert.ok(border, 'secondary needs a theme border colour');
+  const ratio = contrast(hexOf(paletteOf(border)), hexOf(paletteOf('background')));
+  assert.ok(ratio >= 3, `secondary border ${border} is ${ratio.toFixed(2)}:1`);
+});
