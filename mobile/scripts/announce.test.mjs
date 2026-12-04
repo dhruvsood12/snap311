@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as texts from '../src/a11yText.ts';
+import {
+  abstainText,
+  classificationText,
+  classifyFailedText,
+  emergencyText,
+  locationFailedText,
+  locationFoundText,
+  mapErrorText,
+  mapSavedText,
+  matchesText,
+  photoAddedText,
+  plusOneDoneText,
+  plusOneBusyLabel,
+  plusOneErrorLabel,
+  plusOneFailedText,
+  reportFailedText,
+  reportWrittenText,
+} from '../src/a11yText.ts';
+
+test('classification names the category, whole percent and agency', () => {
+  assert.equal(
+    classificationText('Damaged sidewalk', 0.81, 'SF Public Works'),
+    'Damaged sidewalk, 81 percent confident. Routed to SF Public Works.',
+  );
+});
+
+test('classification rounds confidence to a whole percent', () => {
+  assert.match(classificationText('Pothole', 0.805, 'SF Public Works'), /, 81 percent confident/);
+  assert.match(classificationText('Pothole', 0.8049, 'SF Public Works'), /, 80 percent confident/);
+  assert.match(classificationText('Pothole', 1, 'SF Public Works'), /, 100 percent confident/);
+});
+
+test('classification omits routing when there is no agency', () => {
+  assert.equal(classificationText('Graffiti', 0.5, null), 'Graffiti, 50 percent confident.');
+});
+
+test('abstain asks the resident to choose', () => {
+  assert.equal(abstainText(), "The model isn't sure. Choose the closest category.");
+});
+
+test('classification failure distinguishes a timeout', () => {
+  assert.equal(classifyFailedText(false), "Couldn't identify this photo. Your photo, location and note are still here.");
+  assert.equal(classifyFailedText(true), 'Classification timed out. Your photo, location and note are still here.');
+});
+
+test('report written names a non-English language only', () => {
+  assert.equal(reportWrittenText('English'), 'Your report is ready.');
+  assert.equal(reportWrittenText('Spanish'), 'Your report is ready, in Spanish.');
+});
+
+test('report failure keeps the resident reassured', () => {
+  assert.equal(reportFailedText(), "Couldn't write the report. Your photo, category and choices are kept.");
+});
+
+test('emergency text leads with the action', () => {
+  assert.equal(emergencyText(), 'Possible emergency. This looks dangerous. Call 911.');
+});
+
+test('map messages', () => {
+  assert.equal(mapSavedText(), 'Added to the live map.');
+  assert.equal(mapErrorText(), "Couldn't reach the live map.");
+});
+
+test('plus one messages', () => {
+  assert.equal(plusOneDoneText(), 'Plus one added.');
+  assert.equal(plusOneFailedText(), 'Plus one failed. Retry plus one.');
+});
+
+test('photo and location messages', () => {
+  assert.equal(photoAddedText(), 'Photo added.');
+  assert.equal(locationFoundText(), 'Location found.');
+  assert.equal(locationFoundText('3601 Lyon St'), 'Location found: 3601 Lyon St.');
+  assert.equal(locationFailedText(false), "Couldn't find your location. Type the street address instead.");
+  assert.equal(locationFailedText(true), 'Location access is off. Type the street address instead.');
+});
+
+test('address matches are counted', () => {
+  assert.equal(matchesText(0), 'No match found. You can send the address as text.');
+  assert.equal(matchesText(1), '1 match found.');
+  assert.equal(matchesText(3), '3 matches found.');
+});
+
+test('plus one labels start with the visible text', () => {
+  assert.equal(plusOneErrorLabel(), 'Retry +1. Plus one failed.');
+  assert.ok(plusOneErrorLabel().startsWith('Retry +1'));
+  const busy = plusOneBusyLabel('The map is busy. Try again in a minute.');
+  assert.equal(busy, 'Map busy \u00b7 retry. The map is busy. Try again in a minute.');
+  assert.ok(busy.startsWith('Map busy \u00b7 retry'));
+});
+
+test('no announcement text uses an em dash or the old product name', () => {
+  const sample = {
+    classificationText: ['A', 0.5, 'B'],
+    classifyFailedText: [true],
+    reportWrittenText: ['Spanish'],
+    locationFoundText: ['3601 Lyon St'],
+    locationFailedText: [true],
+    matchesText: [0],
+    plusOneBusyLabel: ['The map is busy.'],
+  };
+  const fns = Object.entries(texts).filter(([, value]) => typeof value === 'function');
+  assert.ok(fns.length >= 16);
+  for (const [name, fn] of fns) {
+    const out = fn(...(sample[name] ?? []));
+    assert.doesNotMatch(out, /\u2014|Snap311/, name);
+  }
+});
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+
+function sources(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? sources(join(dir, entry.name))
+      : /\.tsx?$/.test(entry.name)
+        ? [join(dir, entry.name)]
+        : [],
+  );
+}
+
+test('announceUrgent is used only in result.tsx, inside the emergency branch', () => {
+  const users = sources(SRC).filter(
+    (file) => !file.endsWith('announce.ts') && readFileSync(file, 'utf8').includes('announceUrgent('),
+  );
+  assert.deepEqual(users, [join(SRC, 'app', 'result.tsx')]);
+  const result = readFileSync(users[0], 'utf8');
+  assert.equal(result.split('announceUrgent(').length - 1, 1);
+  assert.match(result, /if \(emergency\) \{\s*announceUrgent\(emergencyText\(\)\);/);
+});
+
+test('address matches are announced only on iOS', () => {
+  const source = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8');
+  assert.match(source, /Platform\.OS === 'ios'/);
+  assert.match(source, /accessibilityLiveRegion=/);
+});
+
+test('classification failure is announced for an empty message too', () => {
+  const source = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8');
+  assert.match(source, /if \(error !== null\) \{\s*announce\(classifyFailedText/);
+});
+
+test('classify failure never stores an empty error message', () => {
+  const source = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8');
+  assert.match(
+    source,
+    /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\)/,
+  );
+});

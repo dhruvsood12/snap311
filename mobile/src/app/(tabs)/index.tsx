@@ -5,12 +5,15 @@ import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, View 
 import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
+import { locationFailedText, locationFoundText, photoAddedText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
+import { announce } from '../../components/announce';
 import { Icon } from '../../components/Icon';
 import { BrandBar, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink } from '../../components/ui';
 import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
+import { outsideNote, placeFix } from '../../place';
 import { colors, fonts, palette, type } from '../../theme';
 
 type LocationState =
@@ -19,6 +22,7 @@ type LocationState =
   | { kind: 'denied' }
   | { kind: 'failed' }
   | { kind: 'ready'; fix: GeoFix }
+  | { kind: 'outside'; fix: GeoFix }
   | { kind: 'address'; address: string };
 
 const CAMERA_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9 };
@@ -61,14 +65,18 @@ export default function CaptureScreen() {
     setLocation({ kind: 'locating' });
     try {
       const fromPhoto = asset ? await photoLocation(asset.exif) : null;
-      if (fromPhoto) {
-        setLocation({ kind: 'ready', fix: fromPhoto });
+      const fix = fromPhoto ?? (await locateHere());
+      if (fix === 'denied') {
+        setLocation({ kind: 'denied' });
+        announce(locationFailedText(true));
         return;
       }
-      const fix = await locateHere();
-      setLocation(fix === 'denied' ? { kind: 'denied' } : { kind: 'ready', fix });
+      const placed = placeFix(fix);
+      setLocation(placed);
+      announce(placed.kind === 'ready' ? locationFoundText() : outsideNote(fix.source));
     } catch {
       setLocation({ kind: 'failed' });
+      announce(locationFailedText(false));
     }
   }
 
@@ -86,6 +94,7 @@ export default function CaptureScreen() {
       const result = await ImagePicker.launchCameraAsync(CAMERA_OPTIONS);
       if (!result.canceled) {
         setPhoto(result.assets[0]);
+        announce(photoAddedText());
         locate(null);
       }
     } catch {
@@ -104,6 +113,7 @@ export default function CaptureScreen() {
       const result = await ImagePicker.launchImageLibraryAsync(LIBRARY_OPTIONS);
       if (!result.canceled) {
         setPhoto(result.assets[0]);
+        announce(photoAddedText());
         locate(result.assets[0]);
       }
     } catch {
@@ -155,9 +165,11 @@ export default function CaptureScreen() {
     : location.kind === 'locating'
       ? 'Finding the location…'
       : !located
-        ? 'Needs a location to route. Enter an address above.'
+        ? location.kind === 'outside'
+          ? 'Needs a San Francisco location. Enter an address above.'
+          : 'Needs a location to route. Enter an address above.'
         : null;
-  const noLocation = location.kind === 'denied' || location.kind === 'failed';
+  const noLocation = location.kind === 'denied' || location.kind === 'failed' || location.kind === 'outside';
   const showAddressEntry = editing || noLocation;
   const currentAddress =
     location.kind === 'ready' ? location.fix.address ?? '' : location.kind === 'address' ? location.address : '';
@@ -238,12 +250,14 @@ export default function CaptureScreen() {
             <View style={styles.warning}>
               <View style={styles.kicker}>
                 <Icon name="pin" size={16} color={colors.accent} />
-                <Label color={colors.accent}>No location yet</Label>
+                <Label color={colors.accent}>{location.kind === 'outside' ? 'Outside San Francisco' : 'No location yet'}</Label>
               </View>
               <Text style={type.note}>
-                {location.kind === 'denied'
-                  ? "The photo has no GPS data and location access is off."
-                  : "The photo has no GPS data and the phone couldn't find its location."}
+                {location.kind === 'outside'
+                  ? outsideNote(location.fix.source)
+                  : location.kind === 'denied'
+                    ? "The photo has no GPS data and location access is off."
+                    : "The photo has no GPS data and the phone couldn't find its location."}
               </Text>
             </View>
           ) : null}
@@ -254,6 +268,7 @@ export default function CaptureScreen() {
               initial={currentAddress}
               onResolved={(resolved) => {
                 setLocation({ kind: 'ready', fix: resolved });
+                announce(locationFoundText(resolved.address ?? undefined));
                 setEditing(false);
               }}
               onUseText={(address) => {
