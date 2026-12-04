@@ -241,6 +241,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - #85 the live map's copy of a report clips `title_en` and `address` to the 200 characters `reports:save` accepts, without splitting a character (`10190de`, the app session's, final-gate finding 7). Before it, a typed address over 200 characters that still geocoded in San Francisco made Add to map fail every time, Retry included. The full address still goes into the report and the copied details.
   - `mobile/src/mapText.ts` adds `clipForMap` and `MAP_TEXT_LIMIT = 200`. A test that parses `mapDraft` was written first and failed on `main`; `cd mobile && npm test` then passed 115 of 115, and check_all passed at `8c3204b`.
   - Not checked in the app, because that would write a test report to the live map.
+  - Its review's notes on the parser-based guard: it checks only `mapDraft`'s first `return`, it matches spreads by their text, and any function named `clipForMap` satisfies it.
 
 ## In progress (other sessions, per the finish plan)
 - The final gate's fixes, merged one at a time in this order: the App session's address fix (#85, merged), the design session's map and cluster card PR (#86), then the lead session's `/report` key check (`fix/serve-report-keycheck`) and Convex `save` limits (`fix/convex-save-caps`). The findings left open are under "Final gate findings left open".
