@@ -1,0 +1,66 @@
+import { useMemo } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { pinLabel, sortPlaces } from '../a11yText';
+import { authorityOf } from '../categories';
+import { ReportCluster } from '../live';
+import { colors, type } from '../theme';
+import { Text } from './Text';
+import { Dot } from './ui';
+
+export function PlaceList({
+  clusters,
+  onSelect,
+  top,
+  bottom,
+}: {
+  clusters: ReportCluster[];
+  onSelect: (id: string) => void;
+  top: number;
+  bottom: number;
+}) {
+  const places = useMemo(() => sortPlaces(clusters), [clusters]);
+  return (
+    <FlatList
+      style={styles.list}
+      contentContainerStyle={{ paddingTop: top, paddingBottom: bottom }}
+      data={places}
+      keyExtractor={(cluster) => cluster.id}
+      ListEmptyComponent={<Text style={[type.data, styles.empty]}>No reports on the map yet.</Text>}
+      renderItem={({ item }) => (
+        <Pressable
+          onPress={() => onSelect(item.id)}
+          accessibilityRole="button"
+          accessibilityLabel={pinLabel(item.latest.display_name, item.count, item.latest.address, false)}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <View style={styles.dot}>
+            <Dot color={authorityOf(item.latest.agency).color} size={12} />
+          </View>
+          <View style={styles.body}>
+            <Text style={type.data}>{item.latest.display_name}</Text>
+            <Text style={type.small}>{item.count === 1 ? '1 report' : `${item.count} reports`}</Text>
+            {item.latest.address ? <Text style={type.small}>{item.latest.address}</Text> : null}
+          </View>
+        </Pressable>
+      )}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
+  row: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  pressed: { opacity: 0.7 },
+  dot: { width: 12, alignItems: 'center' },
+  body: { flex: 1, gap: 2 },
+  empty: { paddingHorizontal: 16 },
+});

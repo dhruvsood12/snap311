@@ -92,3 +92,11 @@ export function pinLabel(name: string, count: number, place: string | null, sele
 export function areaLabel(reports: number, places: number) {
   return `${reports} ${reports === 1 ? 'report' : 'reports'} in ${places} ${places === 1 ? 'place' : 'places'} nearby. Zoom in`;
 }
+
+export function legendLabel(name: string, count: number) {
+  return `${name}, ${count} ${count === 1 ? 'report' : 'reports'}`;
+}
+
+export function sortPlaces<T extends { count: number; last_reported_at: number }>(places: readonly T[]): T[] {
+  return [...places].sort((a, b) => b.count - a.count || b.last_reported_at - a.last_reported_at);
+}

@@ -104,7 +104,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     matchesText: [0],
     plusOneBusyLabel: ['The map is busy.'],
   };
-  const fns = Object.entries(texts).filter(([, value]) => typeof value === 'function');
+  const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && name !== 'sortPlaces');
   assert.ok(fns.length >= 16);
   for (const [name, fn] of fns) {
     const out = fn(...(sample[name] ?? []));
@@ -224,4 +224,25 @@ test('map marker labels have no em dash and no Snap311', () => {
   ]) {
     assert.doesNotMatch(out, /—|Snap311/);
   }
+});
+
+test('legendLabel is singular for one report and plural otherwise', async () => {
+  const { legendLabel } = await import('../src/a11yText.ts');
+  assert.equal(legendLabel('SFPUC', 1), 'SFPUC, 1 report');
+  assert.equal(legendLabel('Public Works', 4), 'Public Works, 4 reports');
+  assert.equal(legendLabel('SFPUC', 0), 'SFPUC, 0 reports');
+});
+
+test('sortPlaces orders by count, then most recent, without mutating', async () => {
+  const { sortPlaces } = await import('../src/a11yText.ts');
+  const input = [
+    { id: 'a', count: 1, last_reported_at: 300 },
+    { id: 'b', count: 3, last_reported_at: 100 },
+    { id: 'c', count: 3, last_reported_at: 200 },
+    { id: 'd', count: 1, last_reported_at: 400 },
+  ];
+  const copy = input.map((x) => x.id);
+  assert.deepEqual(sortPlaces(input).map((x) => x.id), ['c', 'b', 'd', 'a']);
+  assert.deepEqual(input.map((x) => x.id), copy);
+  assert.deepEqual(sortPlaces([]), []);
 });

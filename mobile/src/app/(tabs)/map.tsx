@@ -4,18 +4,20 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Platform,
+  Pressable,
   StyleSheet,
   View,
   findNodeHandle,
   useWindowDimensions,
 } from 'react-native';
 import { Text } from '../../components/Text';
-import MapView, { Marker, Region } from 'react-native-maps';
+import MapView, { Callout, Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { areaLabel, pinLabel } from '../../a11yText';
+import { areaLabel, legendLabel, pinLabel } from '../../a11yText';
 import { AUTHORITIES, authorityOf } from '../../categories';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
+import { PlaceList } from '../../components/PlaceList';
 import { Dot } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
 import { colors, figures, fonts, palette, type } from '../../theme';
@@ -137,10 +139,16 @@ function Summary({
   clusters,
   top,
   header,
+  list,
+  onToggle,
+  onHeight,
 }: {
   clusters: ReportCluster[];
   top: number;
   header: RefObject<ComponentRef<typeof Text> | null>;
+  list: boolean;
+  onToggle: () => void;
+  onHeight: (height: number) => void;
 }) {
   const reports = clusters.reduce((total, cluster) => total + cluster.count, 0);
   const counts = new Map<string, number>();
@@ -149,9 +157,17 @@ function Summary({
     counts.set(key, (counts.get(key) ?? 0) + cluster.count);
   }
   return (
-    <View style={[styles.summary, { top: top + 4 }]}>
+    <View style={[styles.summary, { top: top + 4 }]} onLayout={(event) => onHeight(event.nativeEvent.layout.height)}>
       <View style={styles.summaryHead}>
         <Text ref={header} accessibilityRole="header" style={type.category}>San Francisco</Text>
+        <Pressable
+          onPress={onToggle}
+          accessibilityRole="button"
+          accessibilityLabel={list ? 'Show the map' : 'Show places as a list'}
+          style={styles.toggle}
+        >
+          <Text style={type.link}>{list ? 'Map' : 'List'}</Text>
+        </Pressable>
         <Text style={styles.totals}>
           {reports}
           <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} · </Text>
@@ -165,7 +181,7 @@ function Summary({
             key={authority.key}
             style={styles.legendItem}
             accessible
-            accessibilityLabel={`${authority.short}, ${counts.get(authority.key) ?? 0} reports`}
+            accessibilityLabel={legendLabel(authority.short, counts.get(authority.key) ?? 0)}
           >
             <Dot color={authority.color} size={8} />
             <Text style={styles.legendText}>
@@ -183,6 +199,8 @@ function LiveMap() {
   const clusters = useQuery(listClusters, {});
   const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [list, setList] = useState(false);
+  const [summaryHeight, setSummaryHeight] = useState(120);
   const [region, setRegion] = useState<Region>(SAN_FRANCISCO);
   const size = useWindowDimensions();
   const map = useRef<MapView>(null);
@@ -229,6 +247,11 @@ function LiveMap() {
 
   return (
     <View style={styles.screen}>
+      <View
+        style={StyleSheet.absoluteFill}
+        accessibilityElementsHidden={list}
+        importantForAccessibility={list ? 'no-hide-descendants' : 'auto'}
+      >
       <MapView
         ref={map}
         style={StyleSheet.absoluteFill}
@@ -258,8 +281,23 @@ function LiveMap() {
                 mark.cluster.latest.address,
                 mark.cluster.id === selectedId,
               )}
+              title={
+                Platform.OS === 'android'
+                  ? pinLabel(
+                      mark.cluster.latest.display_name,
+                      mark.cluster.count,
+                      mark.cluster.latest.address,
+                      mark.cluster.id === selectedId,
+                    )
+                  : undefined
+              }
             >
               <Pin cluster={mark.cluster} selected={mark.cluster.id === selectedId} />
+              {Platform.OS === 'android' ? (
+                <Callout tooltip>
+                  <View />
+                </Callout>
+              ) : null}
             </Marker>
           ) : (
             <Marker
@@ -268,13 +306,37 @@ function LiveMap() {
               onPress={() => zoomInto(mark.area)}
               accessibilityRole="button"
               accessibilityLabel={areaLabel(mark.area.reports, mark.area.places)}
+              title={Platform.OS === 'android' ? areaLabel(mark.area.reports, mark.area.places) : undefined}
             >
               <AreaMark reports={mark.area.reports} />
+              {Platform.OS === 'android' ? (
+                <Callout tooltip>
+                  <View />
+                </Callout>
+              ) : null}
             </Marker>
           ),
         )}
       </MapView>
-      {clusters ? <Summary clusters={clusters} top={insets.top} header={header} /> : null}
+      </View>
+      {list && clusters ? (
+        <PlaceList
+          clusters={clusters}
+          onSelect={setSelectedId}
+          top={insets.top + 4 + summaryHeight + 8}
+          bottom={selected ? 320 : insets.bottom + 16}
+        />
+      ) : null}
+      {clusters ? (
+        <Summary
+          clusters={clusters}
+          top={insets.top}
+          header={header}
+          list={list}
+          onToggle={() => setList((value) => !value)}
+          onHeight={setSummaryHeight}
+        />
+      ) : null}
       {clusters === undefined ? (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.accent} />
@@ -349,6 +411,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 8,
   },
+  toggle: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
   summaryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 8 },
   totals: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text, fontVariant: figures },
   totalsWord: { color: colors.faint },
