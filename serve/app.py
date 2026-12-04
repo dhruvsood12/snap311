@@ -212,7 +212,7 @@ async def classify(image: UploadFile = File(...), lat: float | None = Form(None)
         return await run_in_threadpool(classifier.classify, data, latlng)
     except BadImage as e:
         log.warning("classify: unreadable image: %s", e)
-        raise HTTPException(400, "could not read the image (send JPEG or PNG)")
+        raise HTTPException(400, "could not read the image (send JPEG, PNG or WebP)")
     except Exception:
         log.exception("classify failed")
         raise HTTPException(500, "classifier failed")
@@ -233,12 +233,12 @@ def report(body: dict, request: Request):
     problem = _report_request_problem(body)
     if problem:
         return JSONResponse(status_code=problem[0], content={"error": "bad_request", "detail": problem[1]})
-    if _rate_limited(request):
-        return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": "too many reports, try again shortly"})
     if not os.environ.get("ANTHROPIC_API_KEY"):
         load_env()  # the key can be added to .env while the server runs
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
+    if _rate_limited(request):
+        return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": "too many reports, try again shortly"})
     from serve.claude_report import ReportError, write_report  # B
 
     ctx = None
