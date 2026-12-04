@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import {
+  AccessibilityState,
   ActivityIndicator,
   Pressable,
   StyleProp,
@@ -175,14 +176,24 @@ export function TextLink({
   onPress,
   style,
   accessibilityLabel,
+  accessibilityRole = 'link',
+  accessibilityState,
 }: {
   label: string;
   onPress: () => void;
   style?: StyleProp<TextStyle>;
   accessibilityLabel?: string;
+  accessibilityRole?: 'link' | 'button';
+  accessibilityState?: AccessibilityState;
 }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={accessibilityLabel} style={styles.textLink}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
+      style={styles.textLink}
+    >
       {({ pressed }) => <Text style={[type.link, pressed && { color: palette.lane600 }, style]}>{label}</Text>}
     </Pressable>
   );

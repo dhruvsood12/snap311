@@ -628,6 +628,24 @@ test('source guard: the classify loading and error states scroll, each in its ow
   assert.ok(/\bflexGrow: 1\b/.test(body[1]) && !/\bflex: 1\b/.test(body[1]), 'the state body must grow to the screen so the footer stays at the bottom when it fits');
 });
 
+test('source guard: TextLink is a link by default and passes a role and state through', () => {
+  const code = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Dot('));
+  assert.match(fn, /accessibilityRole = 'link'/, 'TextLink must default to the link role');
+  assert.match(fn, /accessibilityRole\?: 'link' \| 'button'/, 'TextLink takes only the link or button role');
+  assert.match(fn, /<Pressable [^>]*accessibilityRole=\{accessibilityRole\}/);
+  assert.match(fn, /<Pressable [^>]*accessibilityState=\{accessibilityState\}/);
+});
+
+test('source guard: the language Change/Done control is a button that says whether the list is expanded (WCAG 4.1.2)', () => {
+  const code = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  const at = code.indexOf("label={languageOpen ? 'Done' : 'Change'}");
+  assert.notEqual(at, -1, 'the language toggle label moved');
+  const tag = code.slice(code.lastIndexOf('<TextLink', at), code.indexOf('/>', at));
+  assert.match(tag, /accessibilityRole="button"/, 'the toggle opens and closes a list, so it is a button');
+  assert.match(tag, /accessibilityState=\{\{ expanded: languageOpen \}\}/, 'the toggle must report expanded while the list is open');
+});
+
 test('source guard: every Result scroller has its own key, so no state opens at another state\'s scroll offset', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   const tags = code.match(/<ScrollView\b[^>]*>/g) ?? [];
