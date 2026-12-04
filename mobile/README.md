@@ -25,7 +25,7 @@ npx expo start
 - The whole deployment accepts 20 saves and 60 +1s a minute (`LIMITS` in `../convex/functions/writeLimits.ts`). Past that, Add to map says "The map is busy. Try again in a minute." (`MAP_BUSY` in `src/live.ts`), and a blocked +1 shows *Map busy · retry*.
 
 ## Location
-- **Library photo:** uses the GPS stored in the photo (EXIF from the picker). On iOS this works with limited photo access, so the app never asks for photo-library permission.
+- **Library photo:** uses the GPS stored in the photo (EXIF from the picker). On iOS this works with limited photo access, so the app never asks for photo-library permission. On Android the system photo picker doesn't pass the photo's GPS to the app, so a library photo uses the phone's location, and the app says "This photo's location couldn't be read, so Fixline used your phone's." (`phoneForPhotoNote` in `src/place.ts`; evidence in `../docs/evidence/android/library-gps/`).
 - **Camera photo, or a photo with no GPS:** uses the phone's current location. On Android, if the resident declines Google's Location Accuracy prompt, the app waits up to 10 s for a GPS fix without it, then uses a last fix under 2 minutes old (`GPS_ONLY_WAIT_MS`, `LAST_FIX_MAX_AGE_MS` in `src/location.ts`).
 - **Location off, or wrong:** the resident types an address. It is geocoded and placed only inside San Francisco (`inSanFrancisco` in `src/place.ts`). One that can't be placed is sent as text with no map point, so there is no open-reports check and no add to map.
 - The location line always says which source it used ("from the photo", "your location", "address you entered").
@@ -37,7 +37,7 @@ expo-router decodes route params twice, so a `%` in a param is changed on the wa
 ## Tested on
 - **iOS Simulator (iPhone 17 Pro), Expo Go,** against the real model, live DataSF context and the Convex map ([docs/STATUS.md](../docs/STATUS.md)).
 - **Android 16 emulator (Pixel 7, Expo Go 58.0.5):** location, photo handling and the camera path, the camera only with the emulator's virtual scene ([docs/STATUS.md](../docs/STATUS.md)).
-- **Not tested:** a physical phone, a real Claude report in the current app, and reading a library photo's own GPS (EXIF) on Android.
+- **Not tested:** a physical phone, and a real Claude report in the current app.
 
 ## Layout
 - `src/app/(tabs)/`: the tab screens. `index.tsx` is Report (capture), plus `map.tsx` and `about.tsx`.
