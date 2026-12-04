@@ -2,7 +2,7 @@
 
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
-**Release:** `main` at `d868a26`. The code in `serve/`, `convex/`, `ml/` and `contracts/` is identical to `55fd097`: `git diff --name-only 55fd097 d868a26` lists none of them. This checklist and STATUS land in the docs PR after it. · **Date:** 2026-12-03 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
+**Release:** `main` at `eacd79e`. The code in `serve/`, `convex/`, `ml/` and `contracts/` is identical to `55fd097`: `git diff --name-only 55fd097 eacd79e` lists none of them. Since then only `mobile/` and docs changed (#57, #60, #63). This checklist and STATUS land in the docs PR after it. · **Date:** 2026-12-03 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
 
 What ships:
 | Part | Where it runs | Version |
@@ -13,9 +13,9 @@ What ships:
 
 ## Pre-deploy
 - [x] **CI is green on the release commit.**
-  `gh run list -R dhruvsood12/snap311 --branch main --limit 1` gives `d868a26 completed success`, and `55fd097 completed success` before it.
+  `gh run list -R dhruvsood12/snap311 --branch main --limit 1` gives `eacd79e completed success`, and `cf180c8 completed success` before it.
 - [x] **The full local suite passes on the release commit.**
-  `scripts/check_all.sh` in a fresh detached worktree at `d868a26` gives `RESULT: PASS`: guard_repo found 0 failures in 269 tracked files, the guard self-test passed 181 of 181, pytest passed 95, and `tsc` plus `npm test` passed for both mobile and convex.
+  `scripts/check_all.sh --no-cache` in a fresh detached worktree at `eacd79e` gives `RESULT: PASS`: guard_repo found 0 failures in 284 tracked files, the guard self-test passed 181 of 181, pytest passed 95, and `tsc` plus `npm test` passed for both mobile and convex.
 - [x] **Every change was reviewed.**
   - Each PR since the test run went through the quality bar in the finish plan:
     - a failing test first, for a bug fix;
@@ -28,8 +28,8 @@ What ships:
   Owner: the App session, per the finish plan, after every lane reports done.
 - [x] **Security review of all of `serve/` and `convex/`.**
   `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59.
-- [ ] **No known critical bugs.**
-  - Open: a GPS fix outside SF isn't flagged. It was reproduced on Android, and the fix is in progress on `fix/mobile-outside-sf`. Owner: the App session.
+- [x] **No known critical bugs.**
+  - Fixed: a GPS fix outside SF wasn't flagged. It was reproduced on Android and fixed in #63 (`eacd79e`), with tests written first and emulator screenshots in `docs/evidence/android/outside-sf/`.
   - Not reproduced: the camera needing a second tap after the first permission grant. Four attempts on the emulator all worked (`docs/STATUS.md`, the Android pass). Dhruv decides whether that closes it (`docs/STATUS.md`, Next).
 - [x] **Data migrations: none in this release.**
   - The deployed Convex functions match `main`. `npx convex function-spec` lists `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal. That is the same set as `export const ...` in `convex/functions/*.ts`.
@@ -53,11 +53,11 @@ What ships:
 
 ## Deploy
 - [x] **Model API restarted on the release commit, then smoke-tested.**
-  - The `/Users/dhruvsood/snap311` checkout was at `55fd097` (the same serve code as `d868a26`), and `lsof` shows the listener's working directory is that checkout.
+  - The `/Users/dhruvsood/snap311` checkout is at `d868a26` (the same serve code as `eacd79e`), and `lsof` shows the listener's working directory is that checkout.
   - `/health` returns `{"status":"ok","model_version":"ens2-siglip2-dinov2-s13","num_classes":17,"report_ready":false}`.
-  - `/classify` with a JPEG returns 200, in 0.61 s cold and 0.22 s warm. An EPS upload returns 400 `could not read the image (send JPEG or PNG)`.
-  - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200 in 2.07 s, with live DataSF data. An unknown label returns 400.
-  - A valid `/report` without a key returns 503 in 0.17 s, and it never builds a client.
+  - `/classify` with a JPEG returns 200, in 0.57 s for the first request and 0.16 s warm. An EPS upload returns 400 `could not read the image (send JPEG or PNG)`.
+  - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200 in 0.76 s, with live DataSF data. An unknown label returns 400.
+  - A valid `/report` without a key returns 503 in 0.03 s, and it never builds a client.
 - [x] **Convex functions pushed from `main`, then checked.**
   `npx convex dev --once` after #59 (`55fd097`) gave `Convex functions ready!`. `npx convex function-spec` then listed `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal.
 - [x] **Key flows checked on Android.**

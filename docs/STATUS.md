@@ -108,6 +108,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - #50 the identify handoff tests (`8366619`, the app session's).
   - #57 the user docs match the app, with the README accuracy taken from `reports/final_eval.json` (`d868a26`, the coordinator's). The README and `mobile/README.md` now say that Android EXIF GPS is untested.
   - #60 screen readers announce status changes, WCAG 4.1.3 (`cf180c8`, the design session's). Classification, the report result, the 911 card, add-to-map, +1, the photo, the location and address matches are announced. `cd mobile && npm test` passed 28 of 28, and the iOS Simulator showed no layout change at the default size or AX5 (`docs/evidence/a11y/60-announcements/`).
+  - #63 flags a GPS or photo fix outside San Francisco (`eacd79e`, the app session's). The screen shows "OUTSIDE SAN FRANCISCO", the address entry opens empty, and Identify waits. The check is in `mobile/src/place.ts`: the south edge is the county line at 37.708, the Marin Headlands are excluded, and typed addresses get the same check. Tests were written first and failed without the fix. Emulator before and after: `docs/evidence/android/outside-sf/`.
   - Whole-code security review of `serve/` and `convex/`, by the `/security-review` method. It found nothing at confidence 8 or more (`docs/evidence/security-review-2026-12-03.md`). It raised two observations below that bar, and both are fixed:
     - #58 decodes uploads only as JPEG, PNG or WebP, so an EPS upload can't reach Ghostscript (`2b6a9c7`). Tests were written first: 3 failed without the fix. Live check: an EPS upload to `/classify` gets 400.
     - #59 makes `reports:save` refuse NaN and Infinity (`55fd097`). Tests were written first: 6 failed without the fix. The functions were pushed to the dev deployment, and `npx convex function-spec` lists the same 4 public and 2 internal functions as `convex/functions/*.ts`.
@@ -115,9 +116,9 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - the Convex write limits are global per mutation;
     - `confirm` lets one caller add many +1s;
     - `city_open_nearby` has no upper bound. The #59 review rated this 4 of 10 as an exploit, so it's below the bar.
-  - The shared API on 127.0.0.1:8000 runs main `55fd097`, keyless, from `/Users/dhruvsood/snap311`.
+  - The shared API on 127.0.0.1:8000 runs main `d868a26`, keyless, from `/Users/dhruvsood/snap311`. It has the same `serve/` code as `eacd79e`.
     - `/health`: `ok`, `ens2-siglip2-dinov2-s13`, `report_ready: false`.
-    - `/classify`: 200 for a JPEG (0.22 s warm), 400 for an EPS.
+    - `/classify`: 200 for a JPEG (0.16 s warm), 400 for an EPS.
     - `/context`: 200, and 400 for an unknown label.
     - A keyless `/report`: 503.
   - `docs/RELEASE.md` is the release checklist, with evidence per line.
@@ -133,7 +134,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
       - the map: 7 reports at 5 places, with the legend and a pin card.
       - Nothing was written to Convex.
     - A restart of the shared API cut one `/classify` mid-flight. The app kept its state, and Retry worked.
-    - Reproduced: an out-of-SF GPS fix isn't flagged. A Mendocino fix shows "Photo and location ready". The fix is in progress on `fix/mobile-outside-sf`.
+    - Reproduced: an out-of-SF GPS fix isn't flagged. A Mendocino fix showed "Photo and location ready". Fixed in #63 (`eacd79e`).
     - Not reproduced: the camera needing a second tap after the first permission grant. Four attempts on `74f4003` all opened on the first tap:
       - "While using the app";
       - "Only this time";
@@ -142,7 +143,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
       It was seen once, under heavy host load. No fix shipped. Dhruv watches for it on the phone run.
 
 ## In progress (other sessions, per the finish plan)
-- App: the out-of-SF GPS fix (`fix/mobile-outside-sf`). After that, the final gate: `/code-review max` and `/security-review` over `18aaa35..main`.
+- App: the final gate, after Design's remaining accessibility PRs: `/code-review max` and `/security-review` over `18aaa35..main`.
 - Design: the remaining accessibility PRs: headings, touch targets, roles and labels, and map markers.
 
 ## Next (needs Dhruv)
