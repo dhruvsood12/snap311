@@ -295,3 +295,38 @@ test('source guard: each address result row is named by its a11yText builder and
     assert.ok(name.startsWith(sample + row[1]), `${builder}: "${name}" must start with the visible "${sample}${row[1]}"`);
   }
 });
+
+test('the duplicate check result is announced with the count and the choice it needs', () => {
+  assert.equal(texts.duplicateCheckText(0, false, 75), 'No open reports within 75 m.');
+  assert.equal(texts.duplicateCheckText(1, false, 75), '1 open report within 75 m. Say whether yours is the same issue.');
+  assert.equal(texts.duplicateCheckText(3, false, 75), '3 open reports within 75 m. Say whether yours is the same issue.');
+  assert.equal(texts.duplicateCheckText(10, true, 75), '10+ open reports within 75 m. Say whether yours is the same issue.');
+});
+
+test('a failed duplicate check is announced with its two ways forward', () => {
+  assert.equal(
+    texts.duplicateCheckFailedText(),
+    'Duplicate check failed. Retry the check, or tick the box to file without it.',
+  );
+});
+
+test('source guard: the duplicate check announces its result where it arrives, never on the tick box', () => {
+  const code = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', 'result.tsx'), 'utf8').replace(/\s+/g, ' ');
+  const start = code.indexOf('.context(selected, location)');
+  assert.ok(start >= 0, 'the duplicate check fetch moved');
+  const effect = code.slice(start, code.indexOf('}, [selected, contextAttempt]);', start));
+  assert.match(
+    effect,
+    /setContextState\('ready'\); announce\(duplicateCheckText\(result\.nearby_open\.length, result\.nearby_open\.length >= NEARBY_MAX, NEARBY_RADIUS_M\)\);/,
+    'a ready check must announce its count right after the state changes',
+  );
+  const errors = effect.split("setContextState('error');").length - 1;
+  assert.equal(errors, 2, 'the check fails in two places: nearby_checked false and a rejected request');
+  assert.equal(
+    effect.split("setContextState('error'); announce(duplicateCheckFailedText());").length - 1,
+    errors,
+    'each failure must be announced right after the state changes',
+  );
+  assert.equal(code.split('announce(duplicateCheckFailedText())').length - 1, 2, 'unticking the box must not announce the failure again');
+  assert.equal(code.split('announce(duplicateCheckText(').length - 1, 1, 'announce the count once, when the check arrives');
+});

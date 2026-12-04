@@ -71,6 +71,18 @@ export function locationFailedText(denied: boolean) {
     : "Couldn't find your location. Type the street address instead.";
 }
 
+export function duplicateCheckText(count: number, capped: boolean, radius: number) {
+  if (count === 0) {
+    return `No open reports within ${radius} m.`;
+  }
+  const shown = `${count}${capped ? '+' : ''}`;
+  return `${shown} open ${count === 1 ? 'report' : 'reports'} within ${radius} m. Say whether yours is the same issue.`;
+}
+
+export function duplicateCheckFailedText() {
+  return 'Duplicate check failed. Retry the check, or tick the box to file without it.';
+}
+
 export function matchesText(count: number) {
   if (count === 0) {
     return 'No match found. You can send the address as text.';
