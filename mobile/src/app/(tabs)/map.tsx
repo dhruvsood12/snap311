@@ -4,7 +4,8 @@ import { ActivityIndicator, Platform, StyleSheet, View, useWindowDimensions } fr
 import { Text } from '../../components/Text';
 import MapView, { Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AUTHORITIES, authorityOf } from '../../categories';
+import { areaLabel, pinLabel } from '../../a11yText';
+import { AUTHORITIES, agencyTitle, authorityOf } from '../../categories';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
 import { Dot } from '../../components/ui';
@@ -210,7 +211,14 @@ function LiveMap() {
               key={mark.cluster.id}
               coordinate={{ latitude: mark.cluster.lat, longitude: mark.cluster.lng }}
               onPress={() => setSelectedId(mark.cluster.id)}
-              accessibilityLabel={`${mark.cluster.latest.display_name}, ${mark.cluster.count} reports`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: mark.cluster.id === selectedId }}
+              accessibilityLabel={pinLabel(
+                mark.cluster.latest.display_name,
+                mark.cluster.count,
+                agencyTitle(mark.cluster.latest.agency),
+                mark.cluster.id === selectedId,
+              )}
             >
               <Pin cluster={mark.cluster} selected={mark.cluster.id === selectedId} />
             </Marker>
@@ -219,7 +227,8 @@ function LiveMap() {
               key={mark.area.id}
               coordinate={{ latitude: mark.area.lat, longitude: mark.area.lng }}
               onPress={() => zoomInto(mark.area)}
-              accessibilityLabel={`${mark.area.reports} reports in ${mark.area.places} places nearby. Zoom in`}
+              accessibilityRole="button"
+              accessibilityLabel={areaLabel(mark.area.reports, mark.area.places)}
             >
               <AreaMark reports={mark.area.reports} />
             </Marker>

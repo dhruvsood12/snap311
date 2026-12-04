@@ -190,3 +190,38 @@ test('ClusterCard builds every +1 name from a11yText with the visible label', ()
   assert.match(source, /plusOneLabel\(label\)/);
   assert.doesNotMatch(source, /'Plus one added'|'Plus one: I see the same issue here'/);
 });
+
+test('pin label names the category, report count and place', () => {
+  assert.equal(
+    texts.pinLabel('Damaged sidewalk', 3, 'Mission District', false),
+    'Damaged sidewalk, 3 reports, near Mission District',
+  );
+});
+
+test('pin label says 1 report for a single report', () => {
+  assert.equal(texts.pinLabel('Pothole', 1, 'SF Public Works', false), 'Pothole, 1 report, near SF Public Works');
+});
+
+test('pin label ends with selected for the selected pin', () => {
+  assert.equal(texts.pinLabel('Pothole', 2, 'SF Public Works', true), 'Pothole, 2 reports, near SF Public Works, selected');
+  assert.doesNotMatch(texts.pinLabel('Pothole', 2, 'SF Public Works', false), /selected/);
+});
+
+test('pin label works without a place', () => {
+  assert.equal(texts.pinLabel('Graffiti', 1, null, false), 'Graffiti, 1 report');
+});
+
+test('area label counts reports and places and says what a tap does', () => {
+  assert.equal(texts.areaLabel(12, 3), '12 reports in 3 places nearby. Zoom in');
+  assert.equal(texts.areaLabel(2, 2), '2 reports in 2 places nearby. Zoom in');
+});
+
+test('map marker labels have no em dash and no Snap311', () => {
+  for (const out of [
+    texts.pinLabel('Pothole', 1, 'SF Public Works', true),
+    texts.pinLabel('Pothole', 4, null, false),
+    texts.areaLabel(9, 3),
+  ]) {
+    assert.doesNotMatch(out, /—|Snap311/);
+  }
+});

@@ -1,7 +1,7 @@
 import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
-import { ReactNode, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet, View, findNodeHandle } from 'react-native';
 import {
   plusOneBusyLabel,
   plusOneDoneLabel,
@@ -17,6 +17,8 @@ import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport, isRateLimited } from '../live';
 import { colors, fonts, type } from '../theme';
 import { Dot, Label, SecondaryButton } from './ui';
+
+const FOCUS_DELAY_MS = 250;
 
 const SOURCE_WHY = {
   photo: "From the photo's own GPS",
@@ -104,6 +106,16 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
 }
 
 export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onClose: () => void }) {
+  const focusTarget = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const node = findNodeHandle(focusTarget.current);
+      if (node) {
+        AccessibilityInfo.setAccessibilityFocus(node);
+      }
+    }, FOCUS_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [cluster.id]);
   const report = cluster.latest;
   const confirmations = cluster.confirmations ?? 0;
   const authority = authorityOf(report.agency);
@@ -144,7 +156,7 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
       </View>
       <View style={styles.agency}>
         <Dot color={authority.color} size={14} />
-        <Text style={[type.title, styles.agencyName]}>
+        <Text ref={focusTarget} style={[type.title, styles.agencyName]}>
           {agencyTitle(report.agency)}
         </Text>
       </View>

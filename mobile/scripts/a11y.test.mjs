@@ -289,3 +289,27 @@ test('the result header photo is named by Thumb', () => {
   assert.match(text, /<Thumb uri=\{photoUri\} \/>/);
   assert.doesNotMatch(text, /<Image\b/);
 });
+
+test('map markers are buttons with a selected state and a label from a11yText', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const markers = code.split('<Marker').slice(1).map((part) => part.split('</Marker>')[0]);
+  assert.equal(markers.length, 2, 'pin and area markers');
+  for (const tag of markers) {
+    assert.match(tag, /accessibilityRole\s*=\s*["']button["']/, tag);
+    assert.match(tag, /accessibilityLabel\s*=\s*\{\s*(pinLabel|areaLabel)\(/, tag);
+  }
+  assert.match(markers[0], /accessibilityState\s*=\s*\{\{\s*selected/);
+  assert.match(code, /pinLabel\([\s\S]*?mark\.cluster\.id === selectedId,? \)/);
+  for (const tag of markers) assert.doesNotMatch(tag, /accessibilityLabel=\{`/);
+});
+
+test('the card takes screen reader focus after it mounts, with a delay cleared on unmount', () => {
+  const code = source('components/ClusterCard.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /AccessibilityInfo\.setAccessibilityFocus\(/);
+  assert.match(code, /findNodeHandle\(focusTarget\.current\)/);
+  assert.match(code, /<Text ref=\{focusTarget\}/);
+  assert.match(code, /setTimeout\(/);
+  assert.match(code, /clearTimeout\(/);
+  const delay = Number(code.match(/FOCUS_DELAY_MS\s*=\s*(\d+)/)?.[1]);
+  assert.ok(delay >= 100 && delay <= 300, `delay ${delay}`);
+});
