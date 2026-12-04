@@ -133,7 +133,7 @@ function Summary({ clusters, top }: { clusters: ReportCluster[]; top: number }) 
   return (
     <View style={[styles.summary, { top: top + 4 }]}>
       <View style={styles.summaryHead}>
-        <Text style={type.category}>San Francisco</Text>
+        <Text accessibilityRole="header" style={type.category}>San Francisco</Text>
         <Text style={styles.totals}>
           {reports}
           <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} · </Text>

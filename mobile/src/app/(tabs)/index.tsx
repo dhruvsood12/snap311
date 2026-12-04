@@ -210,7 +210,7 @@ export default function CaptureScreen() {
             <View style={styles.empty}>
               <Brackets />
               <Label>Step 1 · Photo</Label>
-              <Text style={[type.heading, styles.center]}>Photograph a street problem</Text>
+              <Text accessibilityRole="header" style={[type.heading, styles.center]}>Photograph a street problem</Text>
               <Text style={[type.note, styles.center]}>
                 The location comes from the photo itself or your phone.
               </Text>

@@ -13,7 +13,7 @@ export function EmptyState({ icon, title, message }: Props) {
   return (
     <View style={styles.container}>
       <Icon name={icon} size={40} color={colors.faint} />
-      <Text style={[type.heading, styles.center]}>{title}</Text>
+      <Text accessibilityRole="header" style={[type.heading, styles.center]}>{title}</Text>
       <Text style={[type.bodyMuted, styles.center]}>{message}</Text>
     </View>
   );

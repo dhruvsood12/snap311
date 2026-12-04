@@ -240,7 +240,7 @@ export function TitleBar({
 export function SectionHead({ left, right }: { left: string; right?: ReactNode }) {
   return (
     <View style={styles.sectionHead}>
-      <Label>{left}</Label>
+      <Text accessibilityRole="header" style={type.label}>{left}</Text>
       {typeof right === 'string' ? <Label>{right}</Label> : right ?? null}
     </View>
   );
