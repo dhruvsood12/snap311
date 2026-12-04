@@ -160,6 +160,10 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Tests were written first and failed. `cd mobile && npm test` then passed 76 of 76, and check_all passed at `8fe4d36`.
     - Emulator before and after: `docs/evidence/android/library-gps/`.
   - #70 the README and `mobile/README.md` say that Android library photos use the phone's location (`fb114ce`, the coordinator's).
+  - #71 on Android, the note and street address fields take their names from their visible labels, and the "Something else" option no longer has an empty segment, WCAG 1.3.1, 3.3.2 and 4.1.2 (`0f0d292`, the design session's).
+    - Tests were written first and failed. `cd mobile && npm test` then passed 84 of 84, and check_all passed at `a6c4ae8`.
+    - TalkBack now reads the note field as "… Edit box for NOTE · OPTIONAL", and "Something else" as "Something else, See all 17 categories. Button" (`docs/evidence/a11y/field-labels/`).
+    - Not tested: VoiceOver. iOS keeps its existing `accessibilityLabel`.
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -168,10 +172,10 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - #66's roles and labels: radio buttons with their checked state, the disabled Identify button, the confidence progress bar, and the +1 button.
     - #67's focus moves: onto the card title when a pin opens it, and back to "San Francisco, Heading" when it closes.
   - Blocker, WCAG 4.1.2 on Android: TalkBack reaches all 5 map pins but reads each as "Unlabelled". react-native-maps keeps the label only in a view tag there, and Expo Go can't take a native patch. The fix is a list alternative to the map, which also gives +1 a path off the map.
-  - Moderate: the note field's only name is its placeholder.
+  - Moderate: the note field's only name is its placeholder. Fixed by #71.
   - Low:
     - the legend says "1 reports";
-    - "Something else" has an empty segment in its label;
+    - "Something else" has an empty segment in its label (fixed by #71);
     - the progress bar reads its value first;
     - some About text is split into extra stops.
   - Not exercised:
@@ -182,7 +186,10 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
-- Design: #71, clean names for the note field and category options on Android. Then #72, a list of places on the Map tab and named pins on Android, for the TalkBack blocker.
+In merge order:
+- Design: #72, a list of places on the Map tab and named pins on Android, for the TalkBack blocker.
+- App: `fix/mobile-no-location-copy`.
+- Design: the cluster card and contrast fixes (B1 and S2), then focus on the 911 card (S6).
 - App, last: the final gate, `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
