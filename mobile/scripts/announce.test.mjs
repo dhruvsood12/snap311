@@ -14,6 +14,7 @@ import {
   mapErrorText,
   mapSavedText,
   matchesText,
+  optionLabel,
   photoAddedText,
   plusOneDoneText,
   plusOneBusyLabel,
@@ -103,6 +104,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     locationFailedText: [true],
     matchesText: [0],
     plusOneBusyLabel: ['The map is busy.'],
+    optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
   };
   const fns = Object.entries(texts).filter(([, value]) => typeof value === 'function');
   assert.ok(fns.length >= 16);
@@ -224,4 +226,16 @@ test('map marker labels have no em dash and no Snap311', () => {
   ]) {
     assert.doesNotMatch(out, /—|Snap311/);
   }
+});
+
+test('optionLabel joins label, source and confidence', () => {
+  assert.equal(optionLabel({ label: 'Pothole', source: 'Model pick', confidence: '82%' }), 'Pothole, Model pick, 82%');
+});
+
+test('optionLabel skips an empty confidence', () => {
+  assert.equal(optionLabel({ label: 'Something else', source: 'See all 17 categories', confidence: '' }), 'Something else, See all 17 categories');
+});
+
+test('optionLabel skips an empty source', () => {
+  assert.equal(optionLabel({ label: 'Pothole', source: '', confidence: '82%' }), 'Pothole, 82%');
 });
