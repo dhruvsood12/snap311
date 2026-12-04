@@ -102,9 +102,14 @@ test('no announcement text uses an em dash or the old product name', () => {
     locationFoundText: ['3601 Lyon St'],
     locationFailedText: [true],
     matchesText: [0],
+    legendLabel: ['SFPUC', 2],
+    pinLabel: ['Pothole', 1, 'Main St', 'Other', false],
+    areaLabel: [3, 2],
+    modeText: [true],
     plusOneBusyLabel: ['The map is busy.'],
   };
-  const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && name !== 'sortPlaces');
+  const skip = new Set(['sortPlaces']);
+  const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
   assert.ok(fns.length >= 16);
   for (const [name, fn] of fns) {
     const out = fn(...(sample[name] ?? []));
@@ -193,22 +198,22 @@ test('ClusterCard builds every +1 name from a11yText with the visible label', ()
 
 test('pin label names the category, report count and place', () => {
   assert.equal(
-    texts.pinLabel('Damaged sidewalk', 3, 'Mission District', false),
-    'Damaged sidewalk, 3 reports, near Mission District',
+    texts.pinLabel('Damaged sidewalk', 3, 'Mission District', 'Public Works', false),
+    'Damaged sidewalk, 3 reports, near Mission District, Public Works',
   );
 });
 
 test('pin label says 1 report for a single report', () => {
-  assert.equal(texts.pinLabel('Pothole', 1, '1 Main St', false), 'Pothole, 1 report, near 1 Main St');
+  assert.equal(texts.pinLabel('Pothole', 1, '1 Main St', 'SFMTA', false), 'Pothole, 1 report, near 1 Main St, SFMTA');
 });
 
 test('pin label ends with selected for the selected pin', () => {
-  assert.equal(texts.pinLabel('Pothole', 2, 'SF Public Works', true), 'Pothole, 2 reports, near SF Public Works, selected');
-  assert.doesNotMatch(texts.pinLabel('Pothole', 2, 'SF Public Works', false), /selected/);
+  assert.equal(texts.pinLabel('Pothole', 2, 'Main St', 'SFPUC', true), 'Pothole, 2 reports, near Main St, SFPUC, selected');
+  assert.doesNotMatch(texts.pinLabel('Pothole', 2, 'Main St', 'SFPUC', false), /selected/);
 });
 
 test('pin label works without a place', () => {
-  assert.equal(texts.pinLabel('Graffiti', 1, null, false), 'Graffiti, 1 report');
+  assert.equal(texts.pinLabel('Graffiti', 1, null, 'Public Works', false), 'Graffiti, 1 report, Public Works');
 });
 
 test('area label counts reports and places and says what a tap does', () => {
@@ -218,8 +223,8 @@ test('area label counts reports and places and says what a tap does', () => {
 
 test('map marker labels have no em dash and no Snap311', () => {
   for (const out of [
-    texts.pinLabel('Pothole', 1, 'SF Public Works', true),
-    texts.pinLabel('Pothole', 4, null, false),
+    texts.pinLabel('Pothole', 1, 'SF Public Works', 'Other', true),
+    texts.pinLabel('Pothole', 4, null, 'Other', false),
     texts.areaLabel(9, 3),
   ]) {
     assert.doesNotMatch(out, /—|Snap311/);
@@ -245,4 +250,10 @@ test('sortPlaces orders by count, then most recent, without mutating', async () 
   assert.deepEqual(sortPlaces(input).map((x) => x.id), ['c', 'b', 'd', 'a']);
   assert.deepEqual(input.map((x) => x.id), copy);
   assert.deepEqual(sortPlaces([]), []);
+});
+
+test('modeText says which view is showing', async () => {
+  const { modeText } = await import('../src/a11yText.ts');
+  assert.equal(modeText(true), 'Showing places as a list.');
+  assert.equal(modeText(false), 'Showing the map.');
 });

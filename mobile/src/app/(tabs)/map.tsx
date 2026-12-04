@@ -13,10 +13,11 @@ import {
 import { Text } from '../../components/Text';
 import MapView, { Callout, Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { areaLabel, legendLabel, pinLabel } from '../../a11yText';
+import { areaLabel, legendLabel, modeText, pinLabel } from '../../a11yText';
 import { AUTHORITIES, authorityOf } from '../../categories';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
+import { announce } from '../../components/announce';
 import { PlaceList } from '../../components/PlaceList';
 import { Dot } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
@@ -131,6 +132,14 @@ function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean 
   );
 }
 
+function SilentCallout() {
+  return (
+    <Callout tooltip>
+      <View collapsable={false} style={styles.silent} />
+    </Callout>
+  );
+}
+
 function plural(n: number, one: string, many: string) {
   return n === 1 ? one : many;
 }
@@ -200,6 +209,7 @@ function LiveMap() {
   const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [list, setList] = useState(false);
+  const [cardHeight, setCardHeight] = useState(0);
   const [summaryHeight, setSummaryHeight] = useState(120);
   const [region, setRegion] = useState<Region>(SAN_FRANCISCO);
   const size = useWindowDimensions();
@@ -233,6 +243,25 @@ function LiveMap() {
     }, FOCUS_DELAY_MS);
   }
 
+  function toggleList() {
+    const next = !list;
+    setList(next);
+    announce(modeText(next));
+  }
+
+  function chooseFromList(cluster: ReportCluster) {
+    setSelectedId(cluster.id);
+    map.current?.animateToRegion(
+      {
+        latitude: cluster.lat,
+        longitude: cluster.lng,
+        latitudeDelta: region.latitudeDelta,
+        longitudeDelta: region.longitudeDelta,
+      },
+      0,
+    );
+  }
+
   function zoomInto(area: Area) {
     map.current?.animateToRegion(
       {
@@ -249,6 +278,7 @@ function LiveMap() {
     <View style={styles.screen}>
       <View
         style={StyleSheet.absoluteFill}
+        collapsable={false}
         accessibilityElementsHidden={list}
         importantForAccessibility={list ? 'no-hide-descendants' : 'auto'}
       >
@@ -279,6 +309,7 @@ function LiveMap() {
                 mark.cluster.latest.display_name,
                 mark.cluster.count,
                 mark.cluster.latest.address,
+                authorityOf(mark.cluster.latest.agency).short,
                 mark.cluster.id === selectedId,
               )}
               title={
@@ -287,17 +318,14 @@ function LiveMap() {
                       mark.cluster.latest.display_name,
                       mark.cluster.count,
                       mark.cluster.latest.address,
+                      authorityOf(mark.cluster.latest.agency).short,
                       mark.cluster.id === selectedId,
                     )
                   : undefined
               }
             >
               <Pin cluster={mark.cluster} selected={mark.cluster.id === selectedId} />
-              {Platform.OS === 'android' ? (
-                <Callout tooltip>
-                  <View />
-                </Callout>
-              ) : null}
+              {Platform.OS === 'android' ? <SilentCallout /> : null}
             </Marker>
           ) : (
             <Marker
@@ -309,11 +337,7 @@ function LiveMap() {
               title={Platform.OS === 'android' ? areaLabel(mark.area.reports, mark.area.places) : undefined}
             >
               <AreaMark reports={mark.area.reports} />
-              {Platform.OS === 'android' ? (
-                <Callout tooltip>
-                  <View />
-                </Callout>
-              ) : null}
+              {Platform.OS === 'android' ? <SilentCallout /> : null}
             </Marker>
           ),
         )}
@@ -322,9 +346,10 @@ function LiveMap() {
       {list && clusters ? (
         <PlaceList
           clusters={clusters}
-          onSelect={setSelectedId}
+          selectedId={selectedId}
+          onSelect={chooseFromList}
           top={insets.top + 4 + summaryHeight + 8}
-          bottom={selected ? 320 : insets.bottom + 16}
+          bottom={selected ? cardHeight : insets.bottom}
         />
       ) : null}
       {clusters ? (
@@ -333,7 +358,7 @@ function LiveMap() {
           top={insets.top}
           header={header}
           list={list}
-          onToggle={() => setList((value) => !value)}
+          onToggle={toggleList}
           onHeight={setSummaryHeight}
         />
       ) : null}
@@ -343,7 +368,9 @@ function LiveMap() {
           <Text style={type.data}>Connecting to the live map…</Text>
         </View>
       ) : null}
-      {selected ? <ClusterCard cluster={selected} onClose={closeCard} /> : null}
+      {selected ? (
+        <ClusterCard cluster={selected} onClose={closeCard} onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)} />
+      ) : null}
     </View>
   );
 }
@@ -411,6 +438,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 8,
   },
+  silent: { width: 1, height: 1 },
   toggle: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
   summaryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 8 },
   totals: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text, fontVariant: figures },

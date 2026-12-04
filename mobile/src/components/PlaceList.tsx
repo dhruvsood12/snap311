@@ -9,28 +9,35 @@ import { Dot } from './ui';
 
 export function PlaceList({
   clusters,
+  selectedId,
   onSelect,
   top,
   bottom,
 }: {
   clusters: ReportCluster[];
-  onSelect: (id: string) => void;
+  selectedId: string | null;
+  onSelect: (cluster: ReportCluster) => void;
   top: number;
   bottom: number;
 }) {
   const places = useMemo(() => sortPlaces(clusters), [clusters]);
   return (
     <FlatList
-      style={styles.list}
-      contentContainerStyle={{ paddingTop: top, paddingBottom: bottom }}
+      style={[styles.list, { top, bottom }]}
       data={places}
       keyExtractor={(cluster) => cluster.id}
       ListEmptyComponent={<Text style={[type.data, styles.empty]}>No reports on the map yet.</Text>}
       renderItem={({ item }) => (
         <Pressable
-          onPress={() => onSelect(item.id)}
+          onPress={() => onSelect(item)}
           accessibilityRole="button"
-          accessibilityLabel={pinLabel(item.latest.display_name, item.count, item.latest.address, false)}
+          accessibilityLabel={pinLabel(
+            item.latest.display_name,
+            item.count,
+            item.latest.address,
+            authorityOf(item.latest.agency).short,
+            item.id === selectedId,
+          )}
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         >
           <View style={styles.dot}>
@@ -38,7 +45,9 @@ export function PlaceList({
           </View>
           <View style={styles.body}>
             <Text style={type.data}>{item.latest.display_name}</Text>
-            <Text style={type.small}>{item.count === 1 ? '1 report' : `${item.count} reports`}</Text>
+            <Text style={type.small}>
+              {item.count === 1 ? '1 report' : `${item.count} reports`} · {authorityOf(item.latest.agency).short}
+            </Text>
             {item.latest.address ? <Text style={type.small}>{item.latest.address}</Text> : null}
           </View>
         </Pressable>
@@ -48,7 +57,7 @@ export function PlaceList({
 }
 
 const styles = StyleSheet.create({
-  list: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
+  list: { position: 'absolute', left: 0, right: 0, backgroundColor: colors.background },
   row: {
     minHeight: 48,
     flexDirection: 'row',

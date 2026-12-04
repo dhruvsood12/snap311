@@ -1,7 +1,7 @@
 import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
 import { ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View, findNodeHandle } from 'react-native';
+import { AccessibilityInfo, LayoutChangeEvent, Pressable, StyleSheet, View, findNodeHandle } from 'react-native';
 import {
   plusOneBusyLabel,
   plusOneDoneLabel,
@@ -105,7 +105,15 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
   );
 }
 
-export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onClose: () => void }) {
+export function ClusterCard({
+  cluster,
+  onClose,
+  onLayout,
+}: {
+  cluster: ReportCluster;
+  onClose: () => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
+}) {
   const focusTarget = useRef<ComponentRef<typeof Text>>(null);
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -144,7 +152,7 @@ export function ClusterCard({ cluster, onClose }: { cluster: ReportCluster; onCl
         : report.model_version;
 
   return (
-    <View style={styles.sheet}>
+    <View style={styles.sheet} onLayout={onLayout}>
       <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.handleBox}>
         <View style={styles.handle} />
       </Pressable>
