@@ -80,3 +80,25 @@ test('only the 8 newest hand-offs are kept', () => {
     assert.equal(handedOff(tokens[i]).note, `n${i}`);
   }
 });
+
+test('the live map draft cuts free text to the lengths the live map accepts', () => {
+  const convex = readFileSync(join(APP, '..', '..', '..', 'convex', 'functions', 'reports.ts'), 'utf8');
+  const limit = (field) => {
+    const match = convex.match(new RegExp(`\\(?args\\.${field}\\??\\.length(?: \\?\\? 0\\))? > (\\d+)`));
+    assert.ok(match, `no length check for ${field} in convex save`);
+    return Number(match[1]);
+  };
+  const result = source('result.tsx');
+  const from = result.indexOf('function mapDraft(');
+  assert.notEqual(from, -1, 'no mapDraft');
+  const body = result.slice(from, result.indexOf('\n}\n', from));
+  const draft = body.slice(body.indexOf('return {'));
+  assert.ok(draft.startsWith('return {'), 'mapDraft returns no object literal');
+  for (const field of ['title_en', 'address']) {
+    const line = draft.match(new RegExp(`^\\s*${field}: (.*),$`, 'm'));
+    assert.ok(line, `mapDraft sets no ${field}`);
+    const cut = line[1].match(/\.slice\(0, (\d+)\)/);
+    assert.ok(cut, `mapDraft sends ${field} uncut: ${line[1]}`);
+    assert.ok(Number(cut[1]) <= limit(field), `${field} is cut to ${cut[1]}, but the live map accepts ${limit(field)}`);
+  }
+});

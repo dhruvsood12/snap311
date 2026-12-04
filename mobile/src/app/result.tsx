@@ -169,7 +169,7 @@ function mapDraft(
     agency: report.agency,
     lat: location.lat,
     lng: location.lng,
-    address: address || null,
+    address: address ? address.slice(0, 200) : null,
     location_source: source,
     language: report.language,
     title_en: report.title_en.slice(0, 200),
