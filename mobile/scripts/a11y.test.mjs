@@ -558,6 +558,59 @@ test('source guard: the 911 card section is a direct child of the scroller, so i
   );
 });
 
+test('source guard: index.tsx link and button names start with their visible label (WCAG 2.5.3)', () => {
+  const file = ts.createSourceFile('index.tsx', source('app/(tabs)/index.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const unwrap = (node) => (ts.isParenthesizedExpression(node) ? unwrap(node.expression) : node);
+  const literal = (node) => (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : null);
+  const read = (attr) => {
+    const init = attr.initializer;
+    if (init && ts.isStringLiteral(init)) {
+      return { condition: null, values: [init.text] };
+    }
+    const value = init && ts.isJsxExpression(init) && init.expression ? unwrap(init.expression) : null;
+    if (value && literal(value) !== null) {
+      return { condition: null, values: [literal(value)] };
+    }
+    if (value && ts.isConditionalExpression(value)) {
+      const values = [literal(unwrap(value.whenTrue)), literal(unwrap(value.whenFalse))];
+      if (!values.includes(null)) {
+        return { condition: unwrap(value.condition).getText(file), values };
+      }
+    }
+    return null;
+  };
+  const startsWithWord = (spoken, visible) =>
+    new RegExp(`^${visible.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(spoken);
+  const checked = [];
+  const visit = (node) => {
+    const element = ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node);
+    const attrs = element
+      ? new Map(node.attributes.properties.filter(ts.isJsxAttribute).map((attr) => [attr.name.getText(file), attr]))
+      : new Map();
+    if (element && (['TextLink', 'PrimaryButton', 'SecondaryButton'].includes(node.tagName.getText(file)) || attrs.has('label'))) {
+      const where = `index.tsx:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`;
+      assert.ok(!node.attributes.properties.some(ts.isJsxSpreadAttribute), `${where}: no spread props on a labelled control`);
+      if (attrs.has('accessibilityLabel')) {
+        const name = read(attrs.get('accessibilityLabel'));
+        const label = attrs.has('label') ? read(attrs.get('label')) : null;
+        assert.ok(name && label, `${where}: label and accessibilityLabel must be string literals or ternaries of them`);
+        const pairs =
+          label.condition === null
+            ? name.values.map((spoken) => [label.values[0], spoken])
+            : (assert.equal(name.condition, label.condition, `${where}: the name must branch on the label's condition`),
+              label.values.map((visible, i) => [visible, name.values[i]]));
+        for (const [visible, spoken] of pairs) {
+          assert.ok(startsWithWord(spoken, visible), `${where}: "${spoken}" should start with the word(s) "${visible}"`);
+          checked.push(visible);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(checked.includes('Done') && checked.length >= 3, `checked only ${JSON.stringify(checked)}`);
+});
+
 test('source guard: the classify loading and error states scroll, each in its own scroller, so their buttons stay reachable in landscape and at large text', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.ok(!code.includes('<View style={styles.body}>'), 'a classify state body is a plain View again');
