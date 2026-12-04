@@ -256,6 +256,7 @@ function ReportCard({ report }: { report: Report }) {
         kicker="Possible emergency"
         title="This looks dangerous. Call 911."
         body={report.description}
+        bodyLanguage={report.language}
       >
         <PrimaryButton label="Call 911" onPress={() => Linking.openURL('tel:911')} />
       </FaultCard>
@@ -265,9 +266,9 @@ function ReportCard({ report }: { report: Report }) {
   return (
     <View style={styles.report}>
       <SectionHead left={`Your report · ${languageName(report.language)}`} />
-      <Text accessibilityRole="header" style={type.category}>{report.title}</Text>
-      <Text style={type.body}>{report.description}</Text>
-      <Text style={type.bodyMuted}>{report.next_steps}</Text>
+      <Text accessibilityRole="header" style={type.category} accessibilityLanguage={report.language}>{report.title}</Text>
+      <Text style={type.body} accessibilityLanguage={report.language}>{report.description}</Text>
+      <Text style={type.bodyMuted} accessibilityLanguage={report.language}>{report.next_steps}</Text>
       {translated ? (
         <TextLink
           label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}

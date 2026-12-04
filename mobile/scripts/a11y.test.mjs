@@ -689,6 +689,34 @@ test('source guard: in list mode the hidden map takes no touches, in map mode it
   assert.match(code.slice(start + tag.length), /^ <MapView\b/, 'the wrapper must hold the MapView');
 });
 
+test('source guard: text in the report language is tagged with it, so VoiceOver reads it in that voice (3.1.2)', () => {
+  const result = source('app/result.tsx').replace(/\s+/g, ' ');
+  for (const field of ['title', 'description', 'next_steps']) {
+    const at = result.indexOf(`>{report.${field}}</Text>`);
+    assert.ok(at >= 0, `the report ${field} moved`);
+    const tag = result.slice(result.lastIndexOf('<Text', at), at);
+    assert.match(tag, /\baccessibilityLanguage=\{report\.language\}/, `the report ${field} must carry the report language`);
+  }
+  const card = result.slice(result.indexOf('<FaultCard', result.indexOf('title="This looks dangerous. Call 911."') - 200));
+  assert.match(card.slice(0, card.indexOf('>')), /\bbodyLanguage=\{report\.language\}/, "the 911 card's body is the report description, in the report language");
+  const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
+  assert.match(parts, /<Text style=\{title \? type\.bodyMuted : type\.body\} accessibilityLanguage=\{bodyLanguage\}>\{body\}<\/Text>/, 'FaultCard must pass bodyLanguage to its body');
+});
+
+test('source guard: each language chip is tagged with its own language (3.1.2)', () => {
+  const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  const start = capture.indexOf('{LANGUAGES.map((option) => (');
+  assert.ok(start >= 0, 'the language chips moved');
+  const chip = capture.slice(start, capture.indexOf('/>', start));
+  assert.match(chip, /\baccessibilityLanguage=\{option\.tag\}/, 'a chip like 中文 must be read in its own language');
+  const ui = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const button = ui.slice(ui.indexOf('export function SecondaryButton('), ui.indexOf('export function TextLink('));
+  assert.match(button, /<Pressable onPress=\{onPress\}[^>]*?\baccessibilityLanguage=\{accessibilityLanguage\}/, 'SecondaryButton must pass the language to its Pressable');
+  const tags = [...source('languages.ts').matchAll(/tag: '([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(tags, ['en', 'es', 'zh-Hans', 'fil', 'vi', 'ru'], 'the chips use the app language tags');
+  for (const tag of tags) assert.deepEqual(Intl.getCanonicalLocales(tag), [tag], `${tag} must be a canonical BCP 47 tag`);
+});
+
 test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a tabbar on iOS and tab in a tablist on Android', () => {
   const code = source('components/TabBar.tsx').replace(/\s+/g, ' ');
   const roles = code.match(/const TAB_ROLES = Platform\.select\(\{ ios: \{ bar: 'tabbar', tab: 'button' \}, default: \{ bar: 'tablist', tab: 'tab' \} \}(?: as const)?\)/);

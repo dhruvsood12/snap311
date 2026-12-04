@@ -323,6 +323,7 @@ export default function CaptureScreen() {
                       label={option.label}
                       selected={option.tag === language}
                       accessibilityRole="radio"
+                      accessibilityLanguage={option.tag}
                       onPress={() => {
                         setLanguage(option.tag);
                         setLanguageOpen(false);

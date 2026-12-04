@@ -119,6 +119,7 @@ export function SecondaryButton({
   style,
   accessibilityLabel,
   accessibilityRole,
+  accessibilityLanguage,
   hitSlop,
 }: {
   label: string;
@@ -131,6 +132,7 @@ export function SecondaryButton({
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
   accessibilityRole?: 'button' | 'radio';
+  accessibilityLanguage?: string;
   hitSlop?: number;
 }) {
   const mark = selected ? 'check' : icon;
@@ -139,6 +141,7 @@ export function SecondaryButton({
       onPress={onPress}
       disabled={disabled || loading}
       hitSlop={hitSlop}
+      accessibilityLanguage={accessibilityLanguage}
       accessibilityRole={accessibilityRole ?? 'button'}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={
