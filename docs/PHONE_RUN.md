@@ -76,6 +76,7 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
     - On the Map tab, the pins are read by name. Switch to List, and each place is read by name too.
     TalkBack passed these on the Android emulator (`docs/STATUS.md`, #72 and the TalkBack pass). VoiceOver hasn't been checked on any device, so on iPhone this step matters most. Turn the screen reader off afterwards.
 14. **Largest text:** set the largest text size (iPhone: Settings, Accessibility, Display & Text Size, Larger Text, with Larger Accessibility Sizes on; Android: Settings, Display, Font size). On the Map, open a place with several reports. The card's title and Close stay on screen and the rest scrolls (#74). "LOCATION" may break across two lines; that is known. Set the text size back afterwards.
+15. **Orientation:** turn the phone sideways. The app stays in portrait (`mobile/app.json`). Note whether that gets in the way. Whether to allow landscape is your decision (`docs/STATUS.md`, Next).
 
 A real Claude report on the phone spends credit. Do it only as a separate, agreed step, on a temporary keyed instance that is stopped right after, as on Nov 27 (`docs/STATUS.md`). If Claude flags that report as a possible emergency and VoiceOver is on, check that focus lands on "This looks dangerous. Call 911." with the card on screen, and note whether "Possible emergency" is heard (#76).
 

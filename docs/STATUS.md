@@ -230,11 +230,12 @@ From the design session's final report and the accessibility PRs' own "Not teste
 - Errors: the note counter at its limit changes only colour, and extra typing is dropped silently (1.4.1, 3.3.1). The Map has no failure state, so offline it shows "Connecting to the live map…" indefinitely (3.3.1).
 - Layout at AX5: the place card's label column breaks "LOCATION" across two lines. The evidence table's "CONFIDENCE" may do the same (not checked).
 - No visible focus style for keyboard or Switch Access users (2.4.7, not checked). Screen readers draw their own.
+- The Back button is about 22 dp tall and relies on a 12 dp touch margin. That meets 2.5.8's 24 px, so it is a nit.
 - Android: after Report it too, Back on the Report tab leaves the app instead of returning to the Map. That is the tabs' default behaviour.
 - TalkBack verbosity: the confidence bar reads its value before its label, and some About text is split into extra stops.
 
 ## Next (needs Dhruv)
-1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13) and a largest-text step (§4 step 14). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
+1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13), a largest-text step (§4 step 14) and an orientation step (§4 step 15). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 2. Decide whether the camera second-tap bug is closed. It was seen once, under heavy host load, and did not reproduce in 4 attempts on `fixline_pixel`, so there is no fix PR. Watch for it on the phone run.
 3. Decide whether the app stays portrait-only (S5, `mobile/app.json`). WCAG 1.3.4 asks for both orientations unless one is essential.
 4. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
