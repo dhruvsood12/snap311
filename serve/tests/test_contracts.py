@@ -358,8 +358,10 @@ def test_keyless_report_is_always_503_and_never_uses_the_rate_limit(client, monk
 def test_the_app_under_test_never_loads_a_developer_key(monkeypatch):
     monkeypatch.setenv("CLASSIFIER", "stub")
     import serve.app as appmod
-    env_path = Path(os.environ["SNAP311_ENV"])
-    assert appmod.ENV_PATH == env_path and not env_path.exists()
+    env_name = os.environ.get("SNAP311_ENV")
+    assert env_name, "SNAP311_ENV is unset: serve/tests/conftest.py did not run before serve.app was imported"
+    env_path = Path(env_name)
+    assert appmod.ENV_PATH == env_path and not env_path.exists(), "serve.app read a dotenv path that exists"
     appmod.load_env()
     has_key = "ANTHROPIC_API_KEY" in os.environ
     assert has_key is False, "an Anthropic key reached the test process"

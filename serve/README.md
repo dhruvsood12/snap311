@@ -18,4 +18,4 @@ Behind a Cloudflare tunnel, set `TRUST_CF_CONNECTING_IP=1` so the `/report` rate
 
 `/classify` decodes uploads only as JPEG, PNG or WebP (`UPLOAD_FORMATS` in `classifier.py`). Any other format is a 400, and no other Pillow decoder runs.
 
-`tests/conftest.py` points `SNAP311_ENV` at a file that does not exist and drops `ANTHROPIC_API_KEY` before any test imports `app.py`, so the tests never load a developer's `.env` or key.
+`tests/conftest.py` points `SNAP311_ENV` at a file that does not exist and drops `ANTHROPIC_API_KEY`, so the tests never load a developer's `.env` or key. It runs first when pytest is given `serve/tests`, as CI and `scripts/check_all.sh` do. A bare `pytest` from the repo root collects other folders first, so if one of their modules ever imports `app.py` at import time, `test_the_app_under_test_never_loads_a_developer_key` fails.
