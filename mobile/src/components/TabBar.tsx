@@ -1,18 +1,20 @@
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { CHROME_FONT_SCALE, Text } from './Text';
 import { colors, fonts } from '../theme';
 
+const TAB_ROLES = Platform.select({ ios: { bar: 'tabbar', tab: 'button' }, default: { bar: 'tablist', tab: 'tab' } } as const);
+
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   return (
-    <View style={[styles.bar, { paddingBottom: insets.bottom }]} accessibilityRole="tablist">
+    <View style={[styles.bar, { paddingBottom: insets.bottom }]} accessibilityRole={TAB_ROLES.bar}>
       {state.routes.map((route, index) => {
         const focused = index === state.index;
         const label = descriptors[route.key].options.title ?? route.name;
         return (
           <Pressable
             key={route.key}
-            accessibilityRole="tab"
+            accessibilityRole={TAB_ROLES.tab}
             accessibilityState={{ selected: focused }}
             onPress={() => {
               const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
