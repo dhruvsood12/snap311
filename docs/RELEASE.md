@@ -2,7 +2,7 @@
 
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
-**Release:** `main` at `084872d`. Since `55fd097`, `git diff --name-only 55fd097 084872d -- serve convex ml contracts` lists only `serve/README.md` (#61) and `serve/requirements.txt` (#79 and #82, dependency pins and floors). The API code, the Convex functions, the model and the contracts are unchanged. Every other PR since then changed only `mobile/` and docs. This checklist and STATUS land in #69, after it. · **Date:** 2026-12-04 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
+**Release:** `main` at `b6e8db6`. Since `55fd097`, `git diff --name-only 55fd097 b6e8db6 -- serve convex ml contracts` lists `serve/README.md` (#61 and #88), `serve/requirements.txt` (#79 and #82, dependency pins and floors), `serve/app.py`, `serve/tests/conftest.py` and `serve/tests/test_contracts.py` (#88, a keyless `/report` is 503 before the rate limit, and the tests never load a key), and `convex/functions/reports.ts` and `convex/tests/saveValidation.test.ts` (#87, `save` caps every string and checks the category). The model and the contracts are unchanged. Every other PR since then changed only `mobile/` and docs. This checklist and STATUS land in #69, after it. · **Date:** 2026-12-04 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
 
 What ships:
 | Part | Where it runs | Version |
@@ -13,9 +13,9 @@ What ships:
 
 ## Pre-deploy
 - [x] **CI is green on the release commit.**
-  `gh run list -R dhruvsood12/snap311 --branch main --limit 3` gives `084872d completed success` (run 47408357709), with `8b2cad2` and `afb12e2` successful before it.
+  `gh run list -R dhruvsood12/snap311 --branch main --limit 4` gives `b6e8db6 completed success` (run 47419934278), with `89219e8`, `2835dc3` and `10190de` successful before it.
 - [x] **The full local suite passes on the release commit.**
-  `scripts/check_all.sh --no-cache` in a fresh detached worktree at `084872d` gives `RESULT: PASS`: verify_data found 0 failures, guard_repo found 0 failures in 366 tracked files, the guard self-test passed 181 of 181, pytest passed 95, and `tsc` plus `npm test` passed for both mobile and convex.
+  `scripts/check_all.sh --no-cache` in a fresh detached worktree at `b6e8db6` gives `RESULT: PASS`: verify_data found 0 failures, guard_repo found 0 failures in 377 tracked files, the guard self-test passed 181 of 181, pytest passed 97, and `tsc` plus `npm test` passed for both mobile and convex.
 - [x] **Every change was reviewed.**
   - Each PR since the test run went through the quality bar in the finish plan:
     - a failing test first, for a bug fix;
@@ -24,12 +24,19 @@ What ships:
     - `/security-review` for `serve/` and `convex/`;
     - green CI.
   - Merges were made one at a time with `--match-head-commit`.
-- [ ] **Final gate: `/code-review max` and `/security-review` over `18aaa35..main`.**
-  Owner: the App session, per the finish plan, after every lane reports done.
+- [x] **Final gate: `/code-review max` and `/security-review` over `18aaa35..main`.**
+  - The App session ran it, per the finish plan. Earlier passes led to #80, #81 (finding a) and #78, and the delta review to #82.
+  - The last pass reported 8 important findings and 7 nits. `/security-review` found nothing at confidence 8 or more.
+  - Fixed and merged: 7 in #85 (`10190de`), 3 and 6 in #86 (`2835dc3`), 2, 8 and 15 in #88 (`89219e8`), 4 in #87 (`b6e8db6`), and 1 and 13, the STATUS and PHONE_RUN wording, in #69.
+  - Recorded, not fixed: 5, 9, 10, 11, 12 and 14 (`docs/STATUS.md`, "Final gate findings left open"). Finding 1's open question, button labels at 200%, is in Next (`docs/DECISIONS.md`, 2026-12-04).
+  - The review's subagents read `reports/probe_bakeoff.json` and `reports/final_eval.json` though the brief said to skip them. Neither file is sealed, and nothing was tuned on them.
 - [x] **Security review of all of `serve/` and `convex/`.**
-  `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59.
+  `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59. The final gate's `/security-review` (above) also found nothing at confidence 8 or more.
 - [ ] **No known critical bugs.**
   - Open, Dhruv's decision: the portrait lock fails WCAG 1.3.4 (AA), per the design session's fresh review of main at `7e6fe1b` (`docs/evidence/a11y/design-final-2026-12-04/review-main-7e6fe1b.md`). Draft PR #77 (`fix/a11y-orientation`) is for Dhruv to merge or close (`docs/STATUS.md`, Next).
+  - Fixed: a typed address over 200 characters made Add to map fail every time, Retry included (final-gate finding 7). #85 (`10190de`) clips the map's copy, with a parser-based guard test.
+  - Fixed: `reports:save` capped only two strings, so about 17 saves of about 1 MiB each could break the live map's query (final-gate finding 4). #87 (`b6e8db6`) caps every string and checks the category, and it is pushed to the dev deployment (below).
+  - Fixed: the API answered a keyless `/report` with 429 after five 503s (final-gate finding 2). #88 (`89219e8`) checks for the key before the rate limit.
   - Fixed: the language list's "Done" link was named "Close the language list", a WCAG 2.5.3 (Level A) failure. #80 (`6b11504`) names it "Done, close the language list", with a parser-based guard test.
   - Fixed: the address results' names didn't start with their visible text (WCAG 2.5.3, Level A), and at AX5 Result's error state hid Retry and "Back to the photo" (WCAG 1.4.4). #78 (`760c9a8`) fixes both, with screenshots in `docs/evidence/a11y/result-scroll/`.
   - Fixed: Retake while a location was still being found could let the older photo's location overwrite the new one's and misroute the report (final-gate finding a). #81 (`02c93a7`) drops stale results, with a parser-based guard test.
@@ -38,7 +45,7 @@ What ships:
   - Fixed: a GPS fix outside SF wasn't flagged. It was reproduced on Android and fixed in #63 (`eacd79e`), with tests written first and emulator screenshots in `docs/evidence/android/outside-sf/`.
   - Not reproduced: the camera needing a second tap after the first permission grant. Four attempts on the emulator all worked (`docs/STATUS.md`, the Android pass). Dhruv decides whether that closes it (`docs/STATUS.md`, Next).
 - [x] **Data migrations: none in this release.**
-  - The deployed Convex functions match `main`. `npx convex function-spec` lists `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal. That is the same set as `export const ...` in `convex/functions/*.ts`.
+  - The deployed Convex functions match `main` at `b6e8db6` (pushed after #87, below). `npx convex function-spec` lists `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal. That is the same set as `export const ...` in `convex/functions/*.ts`.
   - `convex/functions/schema.ts` is unchanged since `717d471`.
 - [x] **Configuration (no feature flags).**
   - The shared API starts from the `api-real` launch config: `CLASSIFIER=model`, `MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13`.
@@ -59,13 +66,15 @@ What ships:
 
 ## Deploy
 - [x] **Model API restarted on the release commit, then smoke-tested.**
-  - The API was restarted on `afb12e2` after #82. The `/Users/dhruvsood/snap311` checkout is at `afb12e2`, and `lsof` shows the listener's working directory is that checkout. `git diff --name-only afb12e2 084872d -- serve convex ml contracts` lists nothing, so it serves the release's code. It is restarted once more on the final `main` after this checklist merges, since only docs change in between.
+  - The API was restarted on `89219e8` after #88, and `lsof` showed the listener's working directory is the `/Users/dhruvsood/snap311` checkout. `git diff --name-only 89219e8 b6e8db6 -- serve` lists nothing, so it serves the release's API code. It is restarted once more on the final `main` after this checklist merges, since only docs change in between.
   - `/health` returns `{"status":"ok","model_version":"ens2-siglip2-dinov2-s13","num_classes":17,"report_ready":false}`.
-  - `/classify` with a JPEG returns 200, in 1.01 s for the first request after the restart and 0.38 s warm. An EPS upload returns 400 `could not read the image (send JPEG or PNG)`.
-  - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200, in 3.73 s just after the restart and 1.98 s later, with live DataSF data. An unknown label returns 400.
-  - A valid `/report` without a key returns 503 in 0.05 s, and it never builds a client.
+  - `/classify` with a JPEG returns 200, in 0.28 s for the first request after the restart and 0.14 s warm. An EPS upload returns 400 `could not read the image (send JPEG, PNG or WebP)`.
+  - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200, in 5.06 s just after the restart and 0.92 s later, with live DataSF data. An unknown label returns 400.
+  - Nine valid `/report` calls in a row without a key all return 503, the last in 0.001 s, and none builds a client. Before #88 the sixth returned 429.
 - [x] **Convex functions pushed from `main`, then checked.**
-  `npx convex dev --once` after #59 (`55fd097`) gave `Convex functions ready!`. `npx convex function-spec` then listed `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal.
+  - `npx convex dev --once` from a clean checkout of `main` at `b6e8db6`, after #87, gave `Convex functions ready!` on 2026-12-04 at 20:35 UTC. `npx convex function-spec` then listed `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal.
+  - The caps run inside `save`, so the spec doesn't show them. A call that every version refuses, an unknown category with a 201-character `title_en`, got "text field is too long" before the push and "unknown category" after it, so the new code is live. It wrote nothing: `listRecent` shows no such row.
+  - The demo seed writes rows directly, and all its values fit the caps, so it was not rerun.
 - [x] **Key flows checked on Android.**
   On emulator `fixline_pixel`, against the shared keyless API and the dev Convex deployment, these all passed:
   - the language picker;
@@ -88,7 +97,7 @@ What ships:
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
 - [ ] **One real Claude report in the app.** It spends credit, so it needs Dhruv's OK.
 - [x] **No server errors after the smoke tests.**
-  `preview_logs` for `api-real` on `afb12e2` shows no errors or tracebacks. The only 5xx is the expected 503 from the keyless `/report` smoke test.
+  `preview_logs` for `api-real` on `89219e8` shows no errors or tracebacks. The only 5xx responses are the expected 503s from the keyless `/report` smoke test.
 
 ## Post-deploy
 - [x] **Release notes.** `docs/STATUS.md` (Done, with SHAs) and `docs/DECISIONS.md` (2026-12-02, 2026-12-03 and 2026-12-04).
@@ -100,7 +109,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 - `/health` is not `ok`, or its `model_version` is not `ens2-siglip2-dinov2-s13`.
 - `/classify` returns a 5xx for a valid JPEG, or a warm request takes over 5 s. The measured time per image is 159.3 ms (`reports/parity_ens2-siglip2-dinov2-s13.json: timing.batched_ms_per_image_all_members`).
 - `/report` returns anything other than 503 while the API is keyless. That would mean it is trying to spend.
-- `reports:save` accepts a non-finite number, or the Convex write-limit tests fail.
+- `reports:save` accepts a non-finite number, a string over its cap or an unknown category, or the Convex write-limit tests fail.
 - `scripts/check_all.sh` or CI fails on `main`.
 
 ## Rollback steps
