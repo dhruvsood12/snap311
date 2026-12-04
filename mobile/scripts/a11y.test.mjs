@@ -210,7 +210,8 @@ for (const name of ['PrimaryButton', 'SecondaryButton']) {
     assert.match(body, /accessibilityLabel=\{accessibilityLabel \?\? label\}/);
     assert.match(body, /accessibilityState=\{/);
     assert.match(body, /busy: !!loading/);
-    assert.match(body, /disabled: !!disabled/);
+    assert.match(body, /disabled: !!\(disabled \|\| loading\)/);
+    assert.doesNotMatch(body, /disabled: !!disabled\b/);
     assert.match(body.slice(0, body.indexOf('}: {')), /accessibilityLabel/);
   });
 }

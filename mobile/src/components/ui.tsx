@@ -81,7 +81,7 @@ export function PrimaryButton({
       disabled={disabled || loading}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => [
         styles.primary,
@@ -139,8 +139,8 @@ export function SecondaryButton({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={
         accessibilityRole === 'radio'
-          ? { disabled: !!disabled, checked: !!selected, busy: !!loading }
-          : { disabled: !!disabled, selected: !!selected, busy: !!loading }
+          ? { disabled: !!(disabled || loading), checked: !!selected, busy: !!loading }
+          : { disabled: !!(disabled || loading), selected: !!selected, busy: !!loading }
       }
       style={({ pressed }) => [
         styles.secondary,
