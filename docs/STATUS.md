@@ -146,13 +146,14 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
       - after clearing the camera app;
       - with "Don't keep activities" on.
       It was seen once, under heavy host load. No fix shipped. Dhruv watches for it on the phone run.
+    - Found later (main `50db239`): a library photo's own GPS isn't used on Android. A Dolores Park photo picked while the emulator's GPS was in Mendocino showed "Your phone is outside San Francisco". See Known limitations.
 
 ## In progress (other sessions, per the finish plan)
 - App: the final gate, after Design's remaining accessibility PRs: `/code-review max` and `/security-review` over `18aaa35..main`.
 - Design: the map markers accessibility PR, then a combined TalkBack pass.
 
 ## Known limitations
-- Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted. A note on screen when a picked photo has no location is in progress on `fix/mobile-photo-no-gps`. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
+- Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted. The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it. A note on screen when a picked photo has no location is in progress on `fix/mobile-photo-no-gps`. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
 
 ## Next (needs Dhruv)
 1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13). Android dispatched #60's announcements (5 events captured on the emulator), but no one has heard VoiceOver or TalkBack speak them yet.
