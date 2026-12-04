@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { revealOffset } from '../src/scroll.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
@@ -501,7 +502,7 @@ test('source guard: FaultCard passes a focus ref to its heading', () => {
 
 test('source guard: the 911 card takes screen reader focus on its title, after a delay cleared on unmount', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /<FaultCard titleRef=\{emergencyTitle\} kicker="Possible emergency"/);
+  assert.match(code, /<FaultCard titleRef=\{emergencyTitle\} kicker="Possible emergency" title="This looks dangerous\. Call 911\."/);
   const effect = code.match(/if \(emergency\) \{ announceUrgent\(emergencyText\(\)\);(.*?)\}, \[emergency\]\);/)?.[1];
   assert.ok(effect, 'no emergency effect');
   assert.match(
@@ -530,4 +531,29 @@ test('source guard: the result screen scrolls the 911 card into view, clamped to
   const reveal = code.slice(at, code.indexOf(' } } ', at) + 5);
   assert.match(reveal, /if \(report\?\.emergency && emergencyTop\.current !== null\)/);
   assert.match(reveal, /scroller\.current\?\.scrollTo\(\{ y: revealOffset\(emergencyTop\.current, contentHeight\.current, viewportHeight\.current\), animated: true \}\)/);
+});
+
+test('source guard: a new report clears the old 911 card position', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.equal(code.split('setReport(null)').length - 1, 1, 'the report is reset in one place');
+  assert.ok(/setReport\(null\); emergencyTop\.current = null;/.test(code), 'the report reset must clear emergencyTop');
+});
+
+test('source guard: the 911 card section is a direct child of the scroller, so its y is a scroll offset', () => {
+  const file = ts.createSourceFile('result.tsx', source('app/result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const unwrap = (node) => (ts.isParenthesizedExpression(node) ? unwrap(node.expression) : node);
+  const hasRef = (element) =>
+    element.attributes.properties.some((prop) => ts.isJsxAttribute(prop) && prop.name.getText(file) === 'ref' && prop.initializer?.getText(file) === '{scroller}');
+  const scroller = find(file, (node) => ts.isJsxElement(node) && node.openingElement.tagName.getText(file) === 'ScrollView' && hasRef(node.openingElement));
+  assert.ok(scroller, 'no ScrollView with ref={scroller}');
+  const sections = scroller.children
+    .filter((child) => ts.isJsxExpression(child) && child.expression && ts.isConditionalExpression(child.expression))
+    .map((child) => unwrap(child.expression.whenTrue))
+    .filter((node) => ts.isJsxElement(node) && node.openingElement.getText(file).includes('emergencyTop.current = event.nativeEvent.layout.y'));
+  assert.equal(sections.length, 1, 'the section that measures emergencyTop must be a direct child of the scroller');
+  assert.ok(
+    find(sections[0], (node) => ts.isJsxSelfClosingElement(node) && node.tagName.getText(file) === 'ReportCard'),
+    'the measured section holds the report card',
+  );
 });

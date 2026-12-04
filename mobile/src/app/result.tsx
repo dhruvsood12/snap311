@@ -410,6 +410,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     setContextError(null);
     setDuplicate(null);
     setReport(null);
+    emergencyTop.current = null;
     setReportState('idle');
     setReportError(null);
     if (!selected || !location) {
