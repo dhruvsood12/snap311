@@ -119,6 +119,11 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - either focus move, at runtime;
     - the open card, because simulated touches didn't select a pin in the Simulator.
     Design's combined TalkBack pass checks the first. If TalkBack can't reach the pins, a list alternative to the map follows.
+  - #68 says on screen when a picked photo's location couldn't be read (`d625bff`, the app session's).
+    - In SF, a note reads "This photo's location couldn't be read, so Fixline used your phone's. If you took the photo somewhere else, change the location." Screen readers hear the same sentence.
+    - Outside SF, the warning starts "This photo's location couldn't be read, and your phone is outside San Francisco."
+    - Tests were written first and failed. `cd mobile && npm test` then passed 76 of 76, and check_all passed at `8fe4d36`.
+    - Emulator before and after: `docs/evidence/android/library-gps/`.
   - Whole-code security review of `serve/` and `convex/`, by the `/security-review` method. It found nothing at confidence 8 or more (`docs/evidence/security-review-2026-12-03.md`). It raised two observations below that bar, and both are fixed:
     - #58 decodes uploads only as JPEG, PNG or WebP, so an EPS upload can't reach Ghostscript (`2b6a9c7`). Tests were written first: 3 failed without the fix. Live check: an EPS upload to `/classify` gets 400.
     - #59 makes `reports:save` refuse NaN and Infinity (`55fd097`). Tests were written first: 6 failed without the fix. The functions were pushed to the dev deployment, and `npx convex function-spec` lists the same 4 public and 2 internal functions as `convex/functions/*.ts`.
@@ -151,15 +156,14 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
       - after clearing the camera app;
       - with "Don't keep activities" on.
       It was seen once, under heavy host load. No fix shipped. Dhruv watches for it on the phone run.
-    - Found later (main `50db239`): a library photo's own GPS isn't used on Android. A Dolores Park photo picked while the emulator's GPS was in Mendocino showed "Your phone is outside San Francisco". See Known limitations.
+    - Found later, library-photo GPS (main `50db239`): Android's system photo picker strips a photo's GPS, even with `ACCESS_MEDIA_LOCATION` granted, so library photos use the phone's location. A Dolores Park EXIF photo picked with the phone in Mendocino showed "Your phone is outside San Francisco". #68 now says so on screen (see Known limitations).
 
 ## In progress (other sessions, per the finish plan)
-- App: `fix/mobile-photo-no-gps`, an on-screen note when a picked photo has no location.
 - Design: a combined TalkBack pass over #60, #62, #65, #66 and #67. A list alternative to the map follows if TalkBack can't reach the pins.
 - App, last: the final gate, `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
-- Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted. The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it. A note on screen when a picked photo has no location is in progress on `fix/mobile-photo-no-gps`. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
+- Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted. The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it. #68 (`d625bff`) says so on screen. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
 
 ## Next (needs Dhruv)
 1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13). Android dispatched #60's announcements (5 events captured on the emulator), but no one has heard VoiceOver or TalkBack speak them yet.
