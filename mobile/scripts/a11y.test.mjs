@@ -181,22 +181,45 @@ test('every address result row is at least 48 high', () => {
   assert.equal(rows, 2);
 });
 
-test('the cluster card close handle is at least 48 by 48 and holds the icon', () => {
+test('the cluster card Close button is 48 by 48, shows the word Close and is a labelled button', () => {
   const text = source('components/ClusterCard.tsx');
   const label = text.indexOf('accessibilityLabel="Close"');
   assert.ok(label >= 0);
   const start = text.lastIndexOf('<Pressable', label);
   const tag = pressableTag(text, start);
   const styles = text.slice(text.indexOf('StyleSheet.create'));
-  atLeast(sizesOf(tag, styles, 'minHeight'), 'close handle minHeight');
-  atLeast(sizesOf(tag, styles, 'minWidth'), 'close handle minWidth');
+  atLeast(sizesOf(tag, styles, 'minHeight'), 'Close minHeight');
+  atLeast(sizesOf(tag, styles, 'minWidth'), 'Close minWidth');
   const end = text.indexOf('</Pressable>', start);
-  assert.match(text.slice(start, end), /styles\.handle\b/);
-  const handleBox = styleEntry(styles, 'handleBox');
-  for (const margin of numbers(handleBox, 'marginTop')) {
-    assert.ok(margin >= 0, `handleBox marginTop is ${margin}, outside the sheet bounds`);
-  }
-  assert.deepEqual(numbers(styleEntry(styles, 'sheet'), 'paddingTop'), [0]);
+  assert.match(text.slice(start, end).replace(/\s+/g, ' '), /<Label[^>]*>Close<\/Label>|<Text[^>]*>Close<\/Text>/);
+  assert.match(tag, /accessibilityRole="button"/);
+  assert.doesNotMatch(styles, /\bhandle(Box)?\s*:/);
+});
+
+test('source guard: the cluster card sheet is height capped and scrolls below a fixed header', () => {
+  const text = source('components/ClusterCard.tsx');
+  const styles = text.slice(text.indexOf('StyleSheet.create'));
+  assert.match(styleEntry(styles, 'sheet'), /\bmaxHeight\s*:/);
+  assert.match(text, /import\s*\{[^}]*\bScrollView\b[^}]*\}\s*from 'react-native'/);
+  const scroll = text.indexOf('<ScrollView');
+  assert.ok(scroll >= 0, 'ScrollView is not used');
+  const scrollTag = text.slice(scroll, text.indexOf('>', scroll));
+  assert.match(scrollTag, /alwaysBounceVertical=\{false\}/);
+  const bodyStyle = scrollTag.match(/style=\{styles\.(\w+)\}/)?.[1];
+  assert.ok(bodyStyle, 'the ScrollView needs a named style');
+  assert.deepEqual(numbers(styleEntry(styles, bodyStyle), 'flexShrink'), [1], 'the scroll body must shrink to the capped sheet');
+  const focus = text.indexOf('ref={focusTarget}');
+  assert.ok(focus >= 0 && focus < scroll, 'the focus target must sit in the fixed header');
+  const close = text.indexOf('accessibilityLabel="Close"');
+  assert.ok(close >= 0 && close < scroll, 'the Close button must sit in the fixed header');
+  assert.match(text.replace(/\s+/g, ' '), /<View style=\{styles\.sheet\} onLayout=\{onLayout\}>/);
+});
+
+test('source guard: Android Back closes the cluster card and the listener is removed', () => {
+  const code = source('components/ClusterCard.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /BackHandler\.addEventListener\('hardwareBackPress'/);
+  assert.match(code, /subscription\.remove\(\)/);
+  assert.match(code, /\[onClose\]/);
 });
 
 test('the Retake button is at least 48 high', () => {
