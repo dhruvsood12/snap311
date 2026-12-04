@@ -1,6 +1,6 @@
 # Running Fixline on a physical phone
 
-Status: not done yet (`docs/STATUS.md`, "Waiting on Dhruv"). So far the app has run only in the iOS Simulator and the Android emulator. This page is how to run it on your own iPhone or Android phone in Expo Go, against the real model on this Mac, and what to check.
+Status: not done yet (`docs/STATUS.md`, "Next (needs Dhruv)"). So far the app has run only in the iOS Simulator and the Android emulator. This page is how to run it on your own iPhone or Android phone in Expo Go, against the real model on this Mac, and what to check.
 
 Never commit or post your Mac's address, a tunnel URL or a screenshot that shows one. A reachable API can be used by anyone who has the address.
 
@@ -57,7 +57,7 @@ If Expo picks a port other than 8081, run the first `adb reverse` again with tha
 ## 4. What to check
 Take screenshots on the phone as you go. Note the phone model and OS version.
 
-1. **Permissions:** the first Take photo asks for the camera, and the first location fix asks for location. Allow both. On iPhone, do one run with Precise Location off too (Settings, Expo Go, Location), and note what the location line shows.
+1. **Permissions:** the first Take photo asks for the camera, and the first location fix asks for location. Allow both. Note whether the camera opens on the first tap after you allow it. It once needed a second tap (`docs/STATUS.md`, Next). On iPhone, do one run with Precise Location off too (Settings, Expo Go, Location), and note what the location line shows.
 2. **Camera:** take a photo of a real street problem. The thumbnail shows on the capture screen.
 3. **Location:** the line under the photo shows an address or coordinates, a ± accuracy and "your location". The chip on the photo reads GPS.
 4. **Gallery with location:** choose a photo that has location data. The line says "from the photo" and the chip reads EXIF. On Android, if the chip reads GPS instead, note it as a finding: it isn't a mistake in these steps.
@@ -69,6 +69,11 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
 10. **Report:** if the screen asks whether this is the same issue as a nearby report, answer it (or tick *File without the check*) first: *Write my report* stays disabled until then. Tap *Write my report*. With the keyless API you should see "COULDN'T WRITE THE REPORT" and "The report writer isn't available right now.", with *Copy details for the city* and *Open sf311.org* still there. That is the expected result here. Nothing reaches Anthropic, because the API has no Anthropic credentials and its Anthropic address points at a closed local port. *Open sf311.org* only opens the city's site: don't submit anything there.
 11. **Map tab:** the map loads and nearby pins merge into area rings when zoomed out. *+1 this report* (*Same issue? +1* on a single pin) on a seeded demo pin shows "+1 added once on this map" (or N times) on its card. A +1 is a permanent write to the shared map, so do it once.
 12. **Android only:** hardware back while the model is still running returns to the capture screen without a crash.
+13. **Screen reader:** turn on VoiceOver (iPhone: Settings, Accessibility, VoiceOver) or TalkBack (Android: Settings, Accessibility, TalkBack). Then check three things:
+    - Identify a photo, and the result is spoken.
+    - Tap *Write my report*, and the "couldn't write the report" message is spoken.
+    - Swipe through the result screen, and the section titles are read as headings.
+    This has not been heard on any device yet: VoiceOver doesn't run in the Simulator. Turn the screen reader off afterwards.
 
 A real Claude report on the phone spends credit. Do it only as a separate, agreed step, on a temporary keyed instance that is stopped right after, as on Nov 27 (`docs/STATUS.md`).
 

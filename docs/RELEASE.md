@@ -70,7 +70,13 @@ What ships:
   - Open sf311.org;
   - the map.
   Evidence: `docs/STATUS.md`, the Android pass.
-- [ ] **Key flows checked on the iOS Simulator** (Identify, the result, the map, About). Owners: the App and Design sessions. Evidence goes to `docs/STATUS.md`.
+- [x] **Key flows checked on the iOS Simulator.**
+  Each was run on the iPhone 17 Pro Simulator in Expo Go, on the branch of the PR that changed that screen:
+  - Identify, the result and the keyless report path: #60. Its screenshots are in `docs/evidence/a11y/60-announcements/`.
+  - The result and the map, at the default size and AX5: #62 (`docs/evidence/a11y/headings/`).
+  - Capture, the map with a cluster card, and the result, before and after: #65 (`docs/evidence/a11y/touch-targets/`).
+  - About, with the test numbers from `reports/final_eval.json`: #52. Its screenshot is kept outside the repo.
+  - VoiceOver can't run in the Simulator (#60), so no one has heard the announcements yet. The phone run checks them (`docs/PHONE_RUN.md`, §4 step 13).
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
 - [ ] **One real Claude report in the app.** It spends credit, so it needs Dhruv's OK.
 - [x] **No server errors after the smoke tests.**

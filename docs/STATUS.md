@@ -111,6 +111,8 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - #63 flags a GPS or photo fix outside San Francisco (`eacd79e`, the app session's). The screen shows "OUTSIDE SAN FRANCISCO", the address entry opens empty, and Identify waits. The check is in `mobile/src/place.ts`: the south edge is the county line at 37.708, the Marin Headlands are excluded, and typed addresses get the same check. Tests were written first and failed without the fix. Emulator before and after: `docs/evidence/android/outside-sf/`.
   - #64 the README and `mobile/README.md` describe the out-of-SF flag (`d823014`, the coordinator's).
   - #62 section titles are headings for screen readers, WCAG 1.3.1 (`ac50dda`, the design session's). "Identifying..." is a polite live region instead. A source test was written first and failed; `cd mobile && npm test` then passed 42 of 42. Screenshots at the default size and AX5: `docs/evidence/a11y/headings/`.
+  - #61 the release docs (`862f34a`, the lead session's): `docs/RELEASE.md`, the security review evidence, and STATUS and DECISIONS through #64. check_all passed at its head, an independent fact-check approved after one fix, and CI was green.
+  - #65 touch targets are at least 48, WCAG 2.5.8 (`50db239`, the design session's). This covers text links, secondary buttons, address rows, the cluster card's close handle, the Retake button and map pins. Source tests were written first and failed; `cd mobile && npm test` then passed 49 of 49. Before, after and AX5 screenshots: `docs/evidence/a11y/touch-targets/`.
   - Whole-code security review of `serve/` and `convex/`, by the `/security-review` method. It found nothing at confidence 8 or more (`docs/evidence/security-review-2026-12-03.md`). It raised two observations below that bar, and both are fixed:
     - #58 decodes uploads only as JPEG, PNG or WebP, so an EPS upload can't reach Ghostscript (`2b6a9c7`). Tests were written first: 3 failed without the fix. Live check: an EPS upload to `/classify` gets 400.
     - #59 makes `reports:save` refuse NaN and Infinity (`55fd097`). Tests were written first: 6 failed without the fix. The functions were pushed to the dev deployment, and `npx convex function-spec` lists the same 4 public and 2 internal functions as `convex/functions/*.ts`.
@@ -146,10 +148,10 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 
 ## In progress (other sessions, per the finish plan)
 - App: the final gate, after Design's remaining accessibility PRs: `/code-review max` and `/security-review` over `18aaa35..main`.
-- Design: the remaining accessibility PRs: touch targets, roles and labels, and map markers.
+- Design: the remaining accessibility PRs: roles and labels, and map markers.
 
 ## Next (needs Dhruv)
-1. A physical-phone run (`docs/PHONE_RUN.md`, from #48).
+1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13): no one has heard VoiceOver or TalkBack read the app yet.
 2. Decide whether the camera second-tap bug is closed. It was seen once, under heavy host load, and did not reproduce in 4 attempts on `fixline_pixel`, so there is no fix PR. Watch for it on the phone run.
 3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 4. Approve one real Claude report in the app. It spends credit.
