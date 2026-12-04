@@ -231,6 +231,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
+- Design: #83, the language Change/Done toggle is a button that reports whether the list is expanded (WCAG 4.1.2, item S2). Then #84, the category picker and the report each get their own scroller key (item S1).
 - App, last: the final gate's report, from `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
@@ -250,11 +251,12 @@ From the design session's final report, its fresh WCAG 2.1 AA review of main at 
   - closing a place card returns focus to the map heading, not to the list row that opened it (#72);
   - on the Map, the pins come before the "San Francisco" heading and the List toggle in reading order.
 - Announcements (4.1.3): the language list collapsing, "Something else" opening, both duplicate-check outcomes (the "same issue?" prompt and the "Duplicate check failed" card), "send as text", and the map finishing loading are all silent. The disabled Write button's hint does give the duplicate-check reason.
-- Structure (1.3.1, 4.1.2): the brand bar's header role may not reach iOS, the Result screen has no title heading, and the duplicate-check choices are two toggle buttons, not a radio group. The place card isn't modal, so pins behind it stay reachable.
+- Structure (1.3.1, 4.1.2): the brand bar's header role may not reach iOS, the Result screen has no title heading, and the duplicate-check choices are two toggle buttons, not a radio group. The place card isn't modal, so pins behind it stay reachable. Result's "Show the English copy for the city" link opens and closes content but has no expanded state; #83 gives the language toggle that pattern, and the same fix would apply here.
+- Android TalkBack: a control with an expanded state gets Expand and Collapse in TalkBack's actions menu. Choosing one there changes the spoken state without opening or closing anything until the next tap; a double tap works. This is React Native's default, and it will apply to #83's language toggle. The fix would pass `accessibilityActions` and `onAccessibilityAction` through `TextLink`.
 - Colour (1.4.1): a pin's agency is shown by colour only; the card and the list say it in words. The note counter at its limit changes only colour, and extra typing is dropped silently (also 3.3.1).
 - Errors (3.3.1): the Map has no failure state, so offline it shows "Connecting to the live map…" indefinitely.
 - Scroll position: the category picker and the classified result share one scroller slot, so one can open at the other's scroll offset (pre-existing; #78's review suggests keys, as #78 gave the loading and error states).
-- Reflow and layout: at AX5, the address entry's "Use my location instead" and "Cancel" touch because the row doesn't wrap, and on a 360 dp Android phone at 2x "Cancel" may overflow (1.4.10, an estimate). The place card's label column breaks "LOCATION" across two lines; the evidence table's "CONFIDENCE" may do the same (not checked).
+- Reflow and layout: at AX5, the address entry's "Use my location instead" and "Cancel" touch because the row doesn't wrap, and on a 360 dp Android phone at 2x "Cancel" may overflow (1.4.10, an estimate). The "Русский" language chip breaks mid-word, though it stays readable and tappable. The place card's label column breaks "LOCATION" across two lines; the evidence table's "CONFIDENCE" may do the same (not checked).
 - No visible focus style for keyboard or Switch Access users (2.4.7, not checked). Screen readers draw their own.
 - The Back button is about 22 dp tall and relies on a 12 dp touch margin. That meets 2.5.8's 24 px, so it is a nit.
 - Android: after Report it too, Back on the Report tab leaves the app instead of returning to the Map. The final gate kept it as intended: it is React Navigation's default for the first tab and Android's bottom-navigation convention.
