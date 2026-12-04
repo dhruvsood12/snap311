@@ -12,7 +12,7 @@ API shapes: [contracts/](../contracts/README.md). Runs on the Mac (MPS) at `127.
 
 Behind a Cloudflare tunnel, set `TRUST_CF_CONNECTING_IP=1` so the `/report` rate limit counts each client by the `cf-connecting-ip` header Cloudflare sets.
 - Without it, the limit uses the client address uvicorn reports.
-- uvicorn's proxy-header handling is on by default and trusts the local tunnel at `127.0.0.1` and `::1`, so that address is the last untrusted `X-Forwarded-For` entry. Cloudflare appends that entry itself.
+- uvicorn's proxy-header handling is on by default and trusts the addresses in `FORWARDED_ALLOW_IPS`. The default is `127.0.0.1,::1` in uvicorn 0.54, the version in the `.venv` the API runs from, and `127.0.0.1` only in older releases. The local tunnel connects from a trusted address, so the client address is the last untrusted `X-Forwarded-For` entry. Cloudflare appends that entry itself.
 - A tunnel that passes a client's own `X-Forwarded-For` through unchanged would let that client choose its per-IP key. The hourly and daily limits are global either way, so total spend stays bounded.
 
 `/classify` decodes uploads only as JPEG, PNG or WebP (`UPLOAD_FORMATS` in `classifier.py`). Any other format is a 400, and no other Pillow decoder runs.
