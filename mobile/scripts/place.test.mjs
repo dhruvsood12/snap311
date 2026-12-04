@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { inSanFrancisco, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../src/place.ts';
 
 const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', '(tabs)', 'index.tsx');
@@ -149,23 +150,43 @@ test('the capture screen says why there is no location without claiming the phot
 
 test('a location found for an older photo never replaces a newer one', () => {
   const source = readFileSync(CAPTURE, 'utf8');
+  const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const text = (node) => node?.getText(file).replace(/\s+/g, ' ');
+  const hasAwait = (node) => Boolean(find(node, ts.isAwaitExpression));
+  const isApply = (node) => ts.isCallExpression(node) && ['setLocation', 'announce'].includes(node.expression.getText(file));
+  const applies = (node) => Boolean(find(node, isApply));
+  const GUARD = 'if (id !== locateRequest.current) { return; }';
+
   assert.ok(source.includes('const locateRequest = useRef(0);'), 'locateRequest ref');
-  const locate = between(source, 'async function locate(', 'async function takePhoto(');
-  const start = locate.indexOf('const id = ++locateRequest.current;');
-  assert.notEqual(start, -1);
-  assert.ok(start < locate.indexOf("setLocation({ kind: 'locating' })"));
-  const stale = /if \(id !== locateRequest\.current\) \{\s*return;\s*\}/;
-  const firstAwait = locate.indexOf('await ');
-  assert.notEqual(firstAwait, -1);
-  let applied = 0;
-  for (const call of locate.matchAll(/setLocation\(|announce\(/g)) {
-    if (call.index < firstAwait) {
-      continue;
+  assert.equal(
+    source.match(/locateRequest\.current\s*(?:[-+*]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*locateRequest\.current/g)?.length,
+    1,
+    'locateRequest.current is written only by the ++ at the start of locate()',
+  );
+  const locate = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'locate');
+  assert.ok(locate, 'no locate()');
+  const body = locate.body.statements;
+  assert.equal(text(body[0]), 'const id = ++locateRequest.current;', 'locate() takes its id first');
+  const attempt = body.find(ts.isTryStatement);
+  assert.ok(attempt?.catchClause && !attempt.finallyBlock, 'locate() is one try/catch');
+  assert.ok(!body.filter((statement) => statement !== attempt).some(hasAwait), 'every await is inside the try');
+
+  const steps = attempt.tryBlock.statements;
+  const lastAwait = steps.findLastIndex(hasAwait);
+  assert.ok(lastAwait >= 0, 'no await in the try');
+  assert.ok(!steps.slice(0, lastAwait + 1).some(applies), 'nothing is applied before the last await');
+  assert.equal(text(steps[lastAwait + 1]), GUARD, 'the stale check is the next statement after the last await');
+  assert.ok(steps.slice(lastAwait + 2).some(applies), 'a result is applied after the check');
+  assert.equal(text(attempt.catchClause.block.statements[0]), GUARD, 'the stale check is the first statement in catch');
+
+  const deferred = [];
+  const visit = (node, nested) => {
+    if (isApply(node) && nested) {
+      deferred.push(text(node));
     }
-    const before = locate.slice(0, call.index);
-    const boundary = Math.max(before.lastIndexOf('await '), before.lastIndexOf('catch'));
-    assert.match(before.slice(boundary), stale, `unguarded ${call[0]} at ${call.index}`);
-    applied += 1;
-  }
-  assert.ok(applied >= 6, `${applied}`);
+    ts.forEachChild(node, (child) => visit(child, nested || ts.isFunctionLike(child)));
+  };
+  visit(locate.body, false);
+  assert.deepEqual(deferred, [], 'results are applied directly, never from a callback');
 });
