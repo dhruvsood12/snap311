@@ -53,6 +53,7 @@ import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
+import { clipForMap } from '../mapText';
 import { preparePhoto } from '../photo';
 import { revealOffset } from '../scroll';
 import { colors, fonts, type } from '../theme';
@@ -169,10 +170,10 @@ function mapDraft(
     agency: report.agency,
     lat: location.lat,
     lng: location.lng,
-    address: address ? address.slice(0, 200) : null,
+    address: address ? clipForMap(address) : null,
     location_source: source,
     language: report.language,
-    title_en: report.title_en.slice(0, 200),
+    title_en: clipForMap(report.title_en),
     model_label: top.label,
     submitted_label: selected,
     confidence: top.prob,
