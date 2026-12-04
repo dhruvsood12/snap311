@@ -688,3 +688,16 @@ test('source guard: in list mode the hidden map takes no touches, in map mode it
   assert.match(tag, /\bpointerEvents=\{list \? 'none' : 'auto'\}/, 'gaps around the list must not pass pans and taps to the hidden map');
   assert.match(code.slice(start + tag.length), /^ <MapView\b/, 'the wrapper must hold the MapView');
 });
+
+test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a tabbar on iOS and tab in a tablist on Android', () => {
+  const code = source('components/TabBar.tsx').replace(/\s+/g, ' ');
+  const roles = code.match(/const TAB_ROLES = Platform\.select\(\{ ios: \{ bar: 'tabbar', tab: 'button' \}, default: \{ bar: 'tablist', tab: 'tab' \} \}(?: as const)?\)/);
+  assert.ok(roles, "iOS maps 'tab' and 'tablist' to no trait, so iOS needs 'button' tabs in a 'tabbar'; Android keeps 'tab' in a 'tablist'");
+  const bar = code.slice(code.lastIndexOf('<View', code.indexOf('{state.routes.map')), code.indexOf('{state.routes.map'));
+  assert.match(bar, /\baccessibilityRole=\{TAB_ROLES\.bar\}/, 'the bar must take its role from TAB_ROLES');
+  const start = code.indexOf('<Pressable');
+  const tab = code.slice(start, code.indexOf('onPress=', start));
+  assert.match(tab, /\baccessibilityRole=\{TAB_ROLES\.tab\}/, 'each tab must take its role from TAB_ROLES');
+  assert.match(tab, /\baccessibilityState=\{\{ selected: focused \}\}/, 'the current tab must stay selected');
+  assert.doesNotMatch(code, /accessibilityRole="(tab|tablist)"/, "a literal 'tab' or 'tablist' gives VoiceOver no role on iOS");
+});
