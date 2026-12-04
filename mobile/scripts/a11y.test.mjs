@@ -688,3 +688,13 @@ test('source guard: in list mode the hidden map takes no touches, in map mode it
   assert.match(tag, /\bpointerEvents=\{list \? 'none' : 'auto'\}/, 'gaps around the list must not pass pans and taps to the hidden map');
   assert.match(code.slice(start + tag.length), /^ <MapView\b/, 'the wrapper must hold the MapView');
 });
+
+test('source guard: a selected SecondaryButton shows a check mark, so selection is not shown by colour alone (1.4.1)', () => {
+  const code = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const start = code.indexOf('export function SecondaryButton(');
+  assert.ok(start >= 0, 'SecondaryButton moved');
+  const body = code.slice(start, code.indexOf('export function', start + 1));
+  assert.match(body, /const mark = selected \? 'check' : icon;/, 'a selected button must show the check icon');
+  assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
+  assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');
+});
