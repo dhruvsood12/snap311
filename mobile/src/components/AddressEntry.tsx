@@ -62,7 +62,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
 
   return (
     <View style={styles.box}>
-      <Label>Street address</Label>
+      <Label nativeID="address-label">Street address</Label>
       <View>
         <TextInput
           style={[styles.input, focused && styles.inputFocused]}
@@ -79,6 +79,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           returnKeyType="search"
           onSubmitEditing={() => address && find(address)}
           accessibilityLabel="Street address"
+          accessibilityLabelledBy="address-label"
         />
         {current ? (
           <View style={styles.results} accessibilityLiveRegion={current.kind === 'searching' ? 'none' : 'polite'}>

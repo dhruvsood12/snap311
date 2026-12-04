@@ -328,6 +328,7 @@ export default function CaptureScreen() {
           {photo ? (
             <View>
               <SectionHead
+                nativeID="note-label"
                 left="Note · optional"
                 right={
                   <Text style={[type.label, note.length >= NOTE_LIMIT && styles.full]}>
@@ -347,6 +348,7 @@ export default function CaptureScreen() {
                 maxLength={NOTE_LIMIT}
                 multiline
                 accessibilityLabel="Note, optional"
+                accessibilityLabelledBy="note-label"
                 keyboardAppearance="dark"
               />
             </View>
