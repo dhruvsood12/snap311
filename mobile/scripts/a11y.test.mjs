@@ -557,3 +557,22 @@ test('source guard: the 911 card section is a direct child of the scroller, so i
     'the measured section holds the report card',
   );
 });
+
+test('source guard: capture screen TextLink names start with their visible label (WCAG 2.5.3)', () => {
+  const code = source('app/(tabs)/index.tsx');
+  const links = [...code.matchAll(/<TextLink\b[\s\S]*?\/>/g)].map((match) => match[0]);
+  assert.ok(links.length >= 2);
+  let checked = 0;
+  for (const link of links) {
+    const name = link.match(/accessibilityLabel=\{?\s*(?:(\w+) \? '([^']*)' : '([^']*)'|["']([^"']*)["'])/);
+    if (!name) continue;
+    const label = link.match(/\blabel=\{?\s*(?:(\w+) \? '([^']*)' : '([^']*)'|["']([^"']*)["'])/);
+    assert.ok(label, link);
+    const pairs = name[4] !== undefined ? [[label[4], name[4]]] : [[label[2], name[2]], [label[3], name[3]]];
+    for (const [visible, spoken] of pairs) {
+      assert.ok(spoken.toLowerCase().startsWith(visible.toLowerCase()), `"${spoken}" should start with "${visible}"`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked >= 3);
+});
