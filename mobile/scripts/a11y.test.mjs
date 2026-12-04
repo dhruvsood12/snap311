@@ -160,6 +160,11 @@ test('the cluster card close handle is at least 48 by 48 and holds the icon', ()
   atLeast(sizesOf(tag, styles, 'minWidth'), 'close handle minWidth');
   const end = text.indexOf('</Pressable>', start);
   assert.match(text.slice(start, end), /styles\.handle\b/);
+  const handleBox = styleEntry(styles, 'handleBox');
+  for (const margin of numbers(handleBox, 'marginTop')) {
+    assert.ok(margin >= 0, `handleBox marginTop is ${margin}, outside the sheet bounds`);
+  }
+  assert.deepEqual(numbers(styleEntry(styles, 'sheet'), 'paddingTop'), [0]);
 });
 
 test('the Retake button is at least 48 high', () => {
