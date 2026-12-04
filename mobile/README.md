@@ -27,8 +27,9 @@ npx expo start
 ## Location
 - **Library photo:** uses the GPS stored in the photo (EXIF from the picker). On iOS this works with limited photo access, so the app never asks for photo-library permission.
 - **Camera photo, or a photo with no GPS:** uses the phone's current location. On Android, if the resident declines Google's Location Accuracy prompt, the app waits up to 10 s for a GPS fix without it, then uses a last fix under 2 minutes old (`GPS_ONLY_WAIT_MS`, `LAST_FIX_MAX_AGE_MS` in `src/location.ts`).
-- **Location off, or wrong:** the resident types an address. It is geocoded and placed only inside San Francisco. One that can't be placed is sent as text with no map point, so there is no open-reports check and no add to map.
-- The location line always says which of these it used ("from the photo", "your location", "address you entered").
+- **Location off, or wrong:** the resident types an address. It is geocoded and placed only inside San Francisco (`inSanFrancisco` in `src/place.ts`). One that can't be placed is sent as text with no map point, so there is no open-reports check and no add to map.
+- The location line always says which source it used ("from the photo", "your location", "address you entered").
+- **Outside San Francisco:** a photo or phone location outside the city shows "Outside San Francisco" and a note to enter a San Francisco address. Identify stays disabled until the resident enters an address, or a new photo or phone location inside San Francisco is found (*Use my location instead*, or a new photo). "Inside" is the `SF_BOUNDS` box in `src/place.ts` without the Marin Headlands, the same `inSanFrancisco` check typed addresses use.
 
 ## Route params
 expo-router decodes route params twice, so a `%` in a param is changed on the way. Never route a file URI, or anything that can contain `%`, through params. Put it in `src/handoff.ts` and route only the token.
@@ -43,5 +44,5 @@ expo-router decodes route params twice, so a `%` in a param is changed on the wa
 - `src/app/result.tsx`: the result screen, pushed over the tabs.
 - `src/api/`: contract types, the mock, and the HTTP client.
 - `src/components/`: shared, non-route components.
-- `src/location.ts` (EXIF, phone GPS, SF-bounded geocoding), `src/photo.ts` (photo preparation), `src/handoff.ts` (in-memory handoff to the result screen), `src/live.ts` (the Convex client and map types), `src/categories.ts`, `src/languages.ts`, `src/theme.ts`.
+- `src/location.ts` (EXIF, phone GPS, SF-bounded geocoding), `src/place.ts` (the San Francisco check), `src/photo.ts` (photo preparation), `src/handoff.ts` (in-memory handoff to the result screen), `src/live.ts` (the Convex client and map types), `src/categories.ts`, `src/languages.ts`, `src/theme.ts`.
 - Always add packages with `npx expo install <pkg>` so the versions match SDK 58.
