@@ -13,14 +13,14 @@ import { BrandBar, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink 
 import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
-import { outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
+import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
 import { colors, fonts, palette, type } from '../../theme';
 
 type LocationState =
   | { kind: 'idle' }
   | { kind: 'locating' }
-  | { kind: 'denied' }
-  | { kind: 'failed' }
+  | { kind: 'denied'; chosenPhoto?: boolean }
+  | { kind: 'failed'; chosenPhoto?: boolean }
   | { kind: 'ready'; fix: GeoFix; phoneForPhoto?: boolean }
   | { kind: 'outside'; fix: GeoFix; phoneForPhoto: boolean }
   | { kind: 'address'; address: string };
@@ -67,7 +67,7 @@ export default function CaptureScreen() {
       const fromPhoto = asset ? await photoLocation(asset.exif) : null;
       const fix = fromPhoto ?? (await locateHere());
       if (fix === 'denied') {
-        setLocation({ kind: 'denied' });
+        setLocation({ kind: 'denied', chosenPhoto: asset !== null });
         announce(locationFailedText(true));
         return;
       }
@@ -75,7 +75,7 @@ export default function CaptureScreen() {
       setLocation(placed);
       announce(placedNote(placed) ?? locationFoundText());
     } catch {
-      setLocation({ kind: 'failed' });
+      setLocation({ kind: 'failed', chosenPhoto: asset !== null });
       announce(locationFailedText(false));
     }
   }
@@ -261,9 +261,9 @@ export default function CaptureScreen() {
               <Text style={type.note}>
                 {location.kind === 'outside'
                   ? outsideNote(location.fix.source, location.phoneForPhoto)
-                  : location.kind === 'denied'
-                    ? "The photo has no GPS data and location access is off."
-                    : "The photo has no GPS data and the phone couldn't find its location."}
+                  : location.kind === 'denied' || location.kind === 'failed'
+                    ? noLocationNote(location.kind === 'denied', location.chosenPhoto === true)
+                    : null}
               </Text>
             </View>
           ) : null}
