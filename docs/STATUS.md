@@ -182,7 +182,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
-- Design: a list alternative to the map, for the TalkBack blocker on map pins. It also gives +1 a path off the map.
+- Design: #71, clean names for the note field and category options on Android. Then #72, a list of places on the Map tab and named pins on Android, for the TalkBack blocker.
 - App, last: the final gate, `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
