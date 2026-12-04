@@ -24,14 +24,18 @@ What ships:
     - `/security-review` for `serve/` and `convex/`;
     - green CI.
   - Merges were made one at a time with `--match-head-commit`.
-- [x] **Final gate: `/code-review max` and `/security-review` over `18aaa35..main`.**
-  - The App session ran it, per the finish plan. Earlier passes led to #80, #81 (finding a) and #78, and the delta review to #82.
-  - The last pass reported 8 important findings and 7 nits. `/security-review` found nothing at confidence 8 or more.
-  - Fixed and merged: 7 in #85 (`10190de`), 3 and 6 in #86 (`2835dc3`), 2, 8 and 15 in #88 (`89219e8`), 4 in #87 (`b6e8db6`), and 1 and 13, the STATUS and PHONE_RUN wording, in #69.
-  - Recorded, not fixed: 5, 9, 10, 11, 12 and 14 (`docs/STATUS.md`, "Final gate findings left open"). Finding 1's open question, button labels at 200%, is in Next (`docs/DECISIONS.md`, 2026-12-04).
-  - The review's subagents read `reports/probe_bakeoff.json` and `reports/final_eval.json` though the brief said to skip them. Neither file is sealed, and nothing was tuned on them.
+- [x] **Final gate: `/code-review max` and `/security-review`.**
+  The App session's report: `docs/evidence/final-gate-2026-12-04/report.md`.
+  - Ranges: `18aaa35..7e6fe1b` for both reviews, then a delta review of `7e6fe1b..760c9a8`. Every important finding was re-checked against `084872d` before it was routed.
+  - `/security-review`: 0 high, 0 medium, 0 low. The skill's own diff ran from the wrong checkout and came back empty, so the reviewing agent applied the skill's method by hand to the gate worktree's diff.
+  - `/code-review max`: 8 important findings and 7 nits.
+    - Fixed: 2, 8 and 15 in #88 (`89219e8`); 3 and 6 in #86 (`2835dc3`); 4 in #87 (`b6e8db6`); 7 in #85 (`10190de`); and 13, the STATUS and PHONE_RUN wording, in #69.
+    - Recorded in `docs/STATUS.md`: 1, with the font-cap wording corrected (whether "Call 911" should reach 200% is in Next), and 5, 9, 10, 11, 12 and 14 ("Final gate findings left open").
+  - Other gate inputs: the design session's review at `7e6fe1b` led to #80 and leaves S5 to Dhruv (#77); the address results' names were fixed in #78; the delta review found no important finding, and its items were fixed in #82, #83 and #84 or recorded (the dependency audit in Next, the `opentelemetry-api` ceiling in `docs/DECISIONS.md`). The `locate()` race in range was already fixed in #81.
+  - Process note: the `/code-review max` subagents read `reports/probe_bakeoff.json` and `reports/final_eval.json`, which the brief said to skip. Neither is sealed, and nothing was tuned.
+  - The App session's checks at `b6e8db6`: `check_all.sh --no-cache` passed, and CI on `main` succeeded.
 - [x] **Security review of all of `serve/` and `convex/`.**
-  `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59. The final gate's `/security-review` (above) also found nothing at confidence 8 or more.
+  `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59. The final gate's `/security-review` (above) found no finding at any severity.
 - [ ] **No known critical bugs.**
   - Open, Dhruv's decision: the portrait lock fails WCAG 1.3.4 (AA), per the design session's fresh review of main at `7e6fe1b` (`docs/evidence/a11y/design-final-2026-12-04/review-main-7e6fe1b.md`). Draft PR #77 (`fix/a11y-orientation`) is for Dhruv to merge or close (`docs/STATUS.md`, Next).
   - Fixed: a typed address over 200 characters made Add to map fail every time, Retry included (final-gate finding 7). #85 (`10190de`) clips the map's copy, with a parser-based guard test.
