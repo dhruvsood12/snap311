@@ -145,10 +145,10 @@ test('save stores what the app sends for each category, with the longest languag
   expect(await countReports(t)).toBe(17);
 });
 
-test('save stores a report with every text field exactly at its cap', async () => {
+test('save stores a report with every text field exactly at its cap, counted in UTF-16 code units', async () => {
   const t = convexTest(schema, modules);
   const atCap = Object.fromEntries(Object.entries(CAPS).map(([field, cap]) => [field, 'x'.repeat(cap)]));
-  await t.mutation(api.reports.save, { ...report, ...atCap, title_en: 'x'.repeat(200), address: 'x'.repeat(200) });
+  await t.mutation(api.reports.save, { ...report, ...atCap, title_en: 'é'.repeat(200), address: `${'a'.repeat(198)}📍` });
   expect(await countReports(t)).toBe(1);
 });
 
