@@ -13,6 +13,7 @@ import { BrandBar, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink 
 import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
+import { outsideNote, placeFix } from '../../place';
 import { colors, fonts, palette, type } from '../../theme';
 
 type LocationState =
@@ -21,6 +22,7 @@ type LocationState =
   | { kind: 'denied' }
   | { kind: 'failed' }
   | { kind: 'ready'; fix: GeoFix }
+  | { kind: 'outside'; fix: GeoFix }
   | { kind: 'address'; address: string };
 
 const CAMERA_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9 };
@@ -63,14 +65,15 @@ export default function CaptureScreen() {
     setLocation({ kind: 'locating' });
     try {
       const fromPhoto = asset ? await photoLocation(asset.exif) : null;
-      if (fromPhoto) {
-        setLocation({ kind: 'ready', fix: fromPhoto });
-        announce(locationFoundText());
+      const fix = fromPhoto ?? (await locateHere());
+      if (fix === 'denied') {
+        setLocation({ kind: 'denied' });
+        announce(locationFailedText(true));
         return;
       }
-      const fix = await locateHere();
-      setLocation(fix === 'denied' ? { kind: 'denied' } : { kind: 'ready', fix });
-      announce(fix === 'denied' ? locationFailedText(true) : locationFoundText());
+      const placed = placeFix(fix);
+      setLocation(placed);
+      announce(placed.kind === 'ready' ? locationFoundText() : outsideNote(fix.source));
     } catch {
       setLocation({ kind: 'failed' });
       announce(locationFailedText(false));
@@ -162,9 +165,11 @@ export default function CaptureScreen() {
     : location.kind === 'locating'
       ? 'Finding the location…'
       : !located
-        ? 'Needs a location to route. Enter an address above.'
+        ? location.kind === 'outside'
+          ? 'Needs a San Francisco location. Enter an address above.'
+          : 'Needs a location to route. Enter an address above.'
         : null;
-  const noLocation = location.kind === 'denied' || location.kind === 'failed';
+  const noLocation = location.kind === 'denied' || location.kind === 'failed' || location.kind === 'outside';
   const showAddressEntry = editing || noLocation;
   const currentAddress =
     location.kind === 'ready' ? location.fix.address ?? '' : location.kind === 'address' ? location.address : '';
@@ -199,7 +204,7 @@ export default function CaptureScreen() {
                   </Text>
                 </View>
               ) : null}
-              <SecondaryButton label="Retake" onPress={retake} height={36} hitSlop={4} style={styles.retake} />
+              <SecondaryButton label="Retake" onPress={retake} hitSlop={4} style={styles.retake} />
             </>
           ) : (
             <View style={styles.empty}>
@@ -245,12 +250,14 @@ export default function CaptureScreen() {
             <View style={styles.warning}>
               <View style={styles.kicker}>
                 <Icon name="pin" size={16} color={colors.accent} />
-                <Label color={colors.accent}>No location yet</Label>
+                <Label color={colors.accent}>{location.kind === 'outside' ? 'Outside San Francisco' : 'No location yet'}</Label>
               </View>
               <Text style={type.note}>
-                {location.kind === 'denied'
-                  ? "The photo has no GPS data and location access is off."
-                  : "The photo has no GPS data and the phone couldn't find its location."}
+                {location.kind === 'outside'
+                  ? outsideNote(location.fix.source)
+                  : location.kind === 'denied'
+                    ? "The photo has no GPS data and location access is off."
+                    : "The photo has no GPS data and the phone couldn't find its location."}
               </Text>
             </View>
           ) : null}

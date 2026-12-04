@@ -114,3 +114,19 @@ test('the cluster card close handle is at least 48 by 48 and holds the icon', ()
   const end = text.indexOf('</Pressable>', start);
   assert.match(text.slice(start, end), /styles\.handle\b/);
 });
+
+test('the Retake button is at least 48 high', () => {
+  const text = source('app/(tabs)/index.tsx');
+  const at = text.indexOf('label="Retake"');
+  assert.ok(at >= 0, 'no Retake button');
+  const start = text.lastIndexOf('<SecondaryButton', at);
+  const end = text.indexOf('/>', at);
+  const tag = text.slice(start, end);
+  const given = /\bheight\s*=\s*\{?\s*(\d+)/.exec(tag);
+  if (given) assert.ok(Number(given[1]) >= MIN_TARGET, `Retake height is ${given[1]}`);
+  const styles = text.slice(text.indexOf('StyleSheet.create'));
+  for (const name of referencedStyles(tag)) {
+    const heights = numbers(styleEntry(styles, name), 'minHeight');
+    for (const h of heights) assert.ok(h >= MIN_TARGET, `${name} minHeight is ${h}`);
+  }
+});
