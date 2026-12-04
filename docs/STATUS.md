@@ -171,6 +171,11 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Tests were written first and failed. `cd mobile && npm test` then passed 85 of 85, and check_all passed at `582b3fd`.
     - TalkBack read the pins and rows by name, and focus moved to the card and back (#72's description). Screenshots on Android and on the iOS Simulator at the default size and AX5: `docs/evidence/a11y/map-list/`.
     - Not tested: VoiceOver. Known gaps: at AX5, a card for a place with several reports is taller than the screen, so its title and Close are off-screen (the design session's B1, below). Closing a card returns focus to the map heading, not to the row that opened it.
+  - #73 the "No location yet" note no longer says a photo "has no GPS data" when it can't know that (`0ca2c8f`, the app session's).
+    - It names the photo only when a chosen library photo was tried: "This photo's location couldn't be read, and location access is off." For a camera photo, or "Use my location instead", it says "Location access is off." or "Your phone couldn't find its location."
+    - Screen-reader announcements are unchanged.
+    - Tests were written first and failed. `cd mobile && npm test` then passed 95 of 95, and check_all passed at `9c63baf`.
+    - Emulator before and after, with location denied: `docs/evidence/android/no-location/`.
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -194,7 +199,6 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 
 ## In progress (other sessions, per the finish plan)
 In merge order:
-- App: `fix/mobile-no-location-copy`.
 - Design: the cluster card at AX5 and a contrast fix (B1 and S2). A card for a place with several reports is taller than the screen, so its title and Close are off-screen.
 - Design: focus and scroll on the 911 card (S6), then the design session's final accessibility report.
 - App, last: the final gate, `/code-review max` and `/security-review` over `18aaa35..main`.
