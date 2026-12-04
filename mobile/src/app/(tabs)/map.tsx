@@ -253,7 +253,7 @@ export default function MapScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.ground },
-  pinBox: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  pinBox: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   selected: {
     borderWidth: 2,
     borderColor: colors.text,

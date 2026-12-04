@@ -130,3 +130,12 @@ test('the Retake button is at least 48 high', () => {
     for (const h of heights) assert.ok(h >= MIN_TARGET, `${name} minHeight is ${h}`);
   }
 });
+
+test('the map pin box is at least 48 by 48', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const styles = text.slice(text.indexOf('StyleSheet.create'));
+  const pinBox = styleEntry(styles, 'pinBox');
+  assert.ok(pinBox, 'no pinBox style');
+  atLeast(numbers(pinBox, 'width'), 'pinBox width');
+  atLeast(numbers(pinBox, 'height'), 'pinBox height');
+});
