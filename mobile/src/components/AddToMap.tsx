@@ -1,7 +1,9 @@
 import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { mapErrorText, mapSavedText } from '../a11yText';
+import { announce } from './announce';
 import { Text } from './Text';
 import { MAP_BUSY, NewReport, isRateLimited, saveReport } from '../live';
 import { colors, type } from '../theme';
@@ -10,6 +12,16 @@ import { SecondaryButton } from './ui';
 export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp<ViewStyle> }) {
   const save = useMutation(saveReport);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'busy'>('idle');
+
+  useEffect(() => {
+    if (state === 'saved') {
+      announce(mapSavedText());
+    } else if (state === 'error') {
+      announce(mapErrorText());
+    } else if (state === 'busy') {
+      announce(MAP_BUSY);
+    }
+  }, [state]);
 
   async function add() {
     setState('saving');
