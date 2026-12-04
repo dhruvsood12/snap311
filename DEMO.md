@@ -1,6 +1,12 @@
 # Snap311 demo
 
-*Written for the Cal Hacks 13.0 demo (October 2026) and kept for the record. Parts 3 and 4 assume that weekend's setup, an API on a GPU box behind a tunnel. To run Snap311 now, see the [README](README.md).*
+*Written for the Cal Hacks 13.0 demo (October 2026) and kept for the record. Parts 3 and 4 assume that weekend's setup, an API on a GPU box behind a tunnel. To run Snap311 now, see the [README](README.md) and, for a physical phone, [docs/PHONE_RUN.md](docs/PHONE_RUN.md).*
+
+**Read with these changes since October** (the script below is unchanged):
+- The app is now called **Fixline** (shown as Fixline SF) in everything a resident sees. Snap311 stays the project and repository name.
+- Labels in today's app: *Identify* (was "Identify the problem"), "Below … · the model isn't sure" (was "Not sure"), *Same issue · add mine* and *Different · file anyway* (was "Add mine as confirmation" and "File anyway"), *Try again* (was "Try writing the report again"), *On the map · See it* (was "On the live map · See it"), *Retry check* and the box "File without the check…" (was "Continue without the check"), "None open of this kind in the last 30 days" (was "No open reports of this kind nearby"), "The report writer isn't available right now." (was "The report writer didn't answer"), "The photo has no GPS data and location access is off." (was "Location is off"), and the badge *Mock data · no model or Claude call*. This list covers the main path; other labels in the script (such as the "Already reported?" card and "Why this agency") are from October, so check them in the app before quoting.
+- Corrections to the narration: the model was trained on 20,947 photos, not "about 30,000" (`reports/MODEL_CARD.md`, from `data/SPLIT_MANIFEST.json: counts`). The served model is two fine-tuned backbones, SigLIP 2 and DINOv2 (`ens2-siglip2-dinov2-s13`), not three.
+- The sealed test results are now in `reports/final_eval.json` and the README. Quote any accuracy number only from that file, as the line below about the final numbers says.
 
 - **Part 1:** the 3-minute video (storyboard, narration, shot list).
 - **Part 2:** recording checklist.

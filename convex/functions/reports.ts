@@ -20,17 +20,17 @@ export const save = mutation({
   args: reportFields,
   handler: async (ctx, args) => {
     await takeWrite(ctx, 'save');
-    if (Math.abs(args.lat) > 90 || Math.abs(args.lng) > 180) {
+    if (!Number.isFinite(args.lat) || !Number.isFinite(args.lng) || Math.abs(args.lat) > 90 || Math.abs(args.lng) > 180) {
       throw new ConvexError('lat/lng out of range');
     }
-    if (args.confidence < 0 || args.confidence > 1) {
+    if (!Number.isFinite(args.confidence) || args.confidence < 0 || args.confidence > 1) {
       throw new ConvexError('confidence must be between 0 and 1');
     }
     if (args.title_en.length > 200 || (args.address?.length ?? 0) > 200) {
       throw new ConvexError('text field is too long');
     }
-    if (args.city_open_nearby !== undefined && args.city_open_nearby < 0) {
-      throw new ConvexError('city_open_nearby must not be negative');
+    if (args.city_open_nearby !== undefined && !(Number.isFinite(args.city_open_nearby) && args.city_open_nearby >= 0)) {
+      throw new ConvexError('city_open_nearby must be a finite number, not negative');
     }
     return await ctx.db.insert('reports', args);
   },
