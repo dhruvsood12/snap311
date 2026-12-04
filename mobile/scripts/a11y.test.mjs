@@ -294,7 +294,7 @@ test('source guard: map markers are buttons, the label carries selected and the 
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
   const starts = [...code.matchAll(/<Marker\b/g)].map((match) => match.index);
   const markers = starts.map((at) => code.slice(at).split('</Marker>')[0]);
-  assert.ok(markers.length >= 2, 'pin and area markers');
+  assert.equal(markers.length, 2, 'pin and area markers');
   for (const tag of markers) {
     assert.match(tag, /accessibilityRole\s*=\s*["']button["']/, tag);
     assert.match(tag, /accessibilityLabel\s*=\s*\{\s*(pinLabel|areaLabel)\(/, tag);
@@ -361,10 +361,13 @@ test('source guard: the map list toggle is a 48 button that names its visible wo
 
 test('source guard: SilentCallout keeps a real child and the map wrapper is not flattened', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
-  const callout = code.match(/function SilentCallout\(\) \{.*?\n?\}/)?.[0] ?? code.slice(code.indexOf('function SilentCallout'), code.indexOf('function SilentCallout') + 300);
-  assert.match(callout, /<Callout tooltip>\s*<View collapsable=\{false\}/);
+  const at = code.indexOf('function SilentCallout()');
+  assert.ok(at >= 0, 'SilentCallout is missing');
+  const callout = code.slice(at, code.indexOf('</Callout>', at));
+  assert.match(callout, /<Callout tooltip>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
+  assert.match(code, /\bsilent: \{ width: 1, height: 1 \}/);
   assert.match(code, /<View style=\{StyleSheet\.absoluteFill\} collapsable=\{false\}/);
-  assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length >= 2, true);
+  assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length, 2);
 });
 
 test('source guard: the list sits below the summary and above the card, rows know the selection', () => {
@@ -379,7 +382,7 @@ test('source guard: the list sits below the summary and above the card, rows kno
 test('source guard: Android gives both markers a title and a tooltip callout, iOS neither', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
   const markers = [...code.matchAll(/<Marker\b/g)].map((m) => code.slice(m.index).split('</Marker>')[0]);
-  assert.ok(markers.length >= 2);
+  assert.equal(markers.length, 2, 'pin and area markers');
   for (const tag of markers) {
     assert.match(tag, /title=\{\s*Platform\.OS === 'android' \?/, tag);
     assert.equal((tag.match(/\btitle=/g) ?? []).length, 1, tag);
