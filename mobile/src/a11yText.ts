@@ -105,3 +105,7 @@ export function sortPlaces<T extends { count: number; last_reported_at: number }
 export function modeText(list: boolean) {
   return list ? 'Showing places as a list.' : 'Showing the map.';
 }
+
+export function optionLabel(option: { label: string; source: string; confidence: string }) {
+  return [option.label, option.source, option.confidence].filter((part) => part !== '').join(', ');
+}

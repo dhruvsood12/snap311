@@ -14,6 +14,7 @@ import {
   mapErrorText,
   mapSavedText,
   matchesText,
+  optionLabel,
   photoAddedText,
   plusOneDoneText,
   plusOneBusyLabel,
@@ -107,6 +108,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     areaLabel: [3, 2],
     modeText: [true],
     plusOneBusyLabel: ['The map is busy.'],
+    optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
   };
   const skip = new Set(['sortPlaces']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
@@ -256,4 +258,16 @@ test('modeText says which view is showing', async () => {
   const { modeText } = await import('../src/a11yText.ts');
   assert.equal(modeText(true), 'Showing places as a list.');
   assert.equal(modeText(false), 'Showing the map.');
+});
+
+test('optionLabel joins label, source and confidence', () => {
+  assert.equal(optionLabel({ label: 'Pothole', source: 'Model pick', confidence: '82%' }), 'Pothole, Model pick, 82%');
+});
+
+test('optionLabel skips an empty confidence', () => {
+  assert.equal(optionLabel({ label: 'Something else', source: 'See all 17 categories', confidence: '' }), 'Something else, See all 17 categories');
+});
+
+test('optionLabel skips an empty source', () => {
+  assert.equal(optionLabel({ label: 'Pothole', source: '', confidence: '82%' }), 'Pothole, 82%');
 });

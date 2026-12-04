@@ -54,6 +54,38 @@ test('map summary title is a heading', () => {
   assertHeader('app/(tabs)/map.tsx', 'San Francisco</Text>');
 });
 
+test('source guard: SectionHead puts nativeID on its title Text', () => {
+  const tag = openingTagBefore(source('components/ui.tsx'), '{left}</Text>');
+  assert.match(tag, /nativeID\s*=\s*\{nativeID\}/);
+});
+
+test('source guard: Label puts nativeID on its Text', () => {
+  const tag = openingTagBefore(source('components/ui.tsx'), '{children}</Text>');
+  assert.match(tag, /nativeID\s*=\s*\{nativeID\}/);
+});
+
+test('source guard: the note TextInput is labelled by the note SectionHead', () => {
+  const code = source('app/(tabs)/index.tsx');
+  const head = code.match(/<SectionHead[^>]*?nativeID\s*=\s*["']([^"']+)["']/);
+  assert.ok(head, 'note SectionHead needs a nativeID');
+  const input = code.slice(code.indexOf('<TextInput'), code.indexOf('/>', code.indexOf('<TextInput')));
+  assert.match(input, new RegExp(`accessibilityLabelledBy\\s*=\\s*["']${head[1]}["']`));
+  assert.match(input, /accessibilityLabel\s*=/);
+});
+
+test('source guard: the address TextInput is labelled by its visible Label', () => {
+  const code = source('components/AddressEntry.tsx');
+  const label = code.match(/<Label[^>]*?nativeID\s*=\s*["']([^"']+)["']/);
+  assert.ok(label, 'address Label needs a nativeID');
+  const input = code.slice(code.indexOf('<TextInput'), code.indexOf('/>', code.indexOf('<TextInput')));
+  assert.match(input, new RegExp(`accessibilityLabelledBy\\s*=\\s*["']${label[1]}["']`));
+});
+
+test('source guard: CategoryOption uses optionLabel', () => {
+  const code = source('components/ResultParts.tsx');
+  assert.match(code, /accessibilityLabel=\{optionLabel\(option\)\}/);
+});
+
 const MIN_TARGET = 48;
 
 function braced(text, openIndex) {

@@ -47,12 +47,14 @@ export function Label({
   children,
   color,
   style,
+  nativeID,
 }: {
   children: ReactNode;
   color?: string;
   style?: StyleProp<TextStyle>;
+  nativeID?: string;
 }) {
-  return <Text style={[type.label, color ? { color } : null, style]}>{children}</Text>;
+  return <Text nativeID={nativeID} style={[type.label, color ? { color } : null, style]}>{children}</Text>;
 }
 
 export function PrimaryButton({
@@ -246,10 +248,10 @@ export function TitleBar({
   );
 }
 
-export function SectionHead({ left, right }: { left: string; right?: ReactNode }) {
+export function SectionHead({ left, right, nativeID }: { left: string; right?: ReactNode; nativeID?: string }) {
   return (
     <View style={styles.sectionHead}>
-      <Text accessibilityRole="header" style={type.label}>{left}</Text>
+      <Text accessibilityRole="header" nativeID={nativeID} style={type.label}>{left}</Text>
       {typeof right === 'string' ? <Label>{right}</Label> : right ?? null}
     </View>
   );
