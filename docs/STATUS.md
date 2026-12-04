@@ -194,9 +194,13 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - A fresh install of the new requirements passed 42 serve tests (1 skipped) and 50 eval tests. check_all passed at `68c9843`, an independent review and a scoped re-review approved it (`pip-audit` found no known vulnerabilities), and CI was green.
   - The shared API on 127.0.0.1:8000 was restarted on `0b6afd3`, keyless. `/health` shows `ens2-siglip2-dinov2-s13` with `report_ready: false`. `/classify` answered 200 in 1.03 s, an EPS upload 400, `/context` 200 in 0.79 s, and a valid `/report` 503 in 0.03 s.
 - #80 the language list's "Done" link is named "Done, close the language list", so a voice command like "Tap Done" works, WCAG 2.5.3 Level A (`6b11504`, the app session's, a final-gate fix). The design session's review found it.
-  - A parser-based guard in `mobile/scripts/a11y.test.mjs` fails if a link's name stops starting with its visible text. The reviewer's mutations were rerun against it.
+  - A parser-based guard in `mobile/scripts/a11y.test.mjs` checks the capture screen: every link or button there that overrides its name must start with its visible label. It failed before the fix, and the reviewer's mutations were rerun against it.
   - `cd mobile && npm test` passed 105 of 105, and check_all passed at `68a2f51`. An independent `/code-review high` and a re-review approved it.
   - Not tested: iOS Voice Control and Android Voice Access saying "Tap Done".
+- #81 a location found for an older photo never replaces a newer one (`02c93a7`, the app session's, final-gate finding a). Before it, Retake while a location was still being found could let the older run finish last and overwrite the new photo's location, its note and its announcement, so the report went to the wrong place.
+  - Each `locate()` run takes an id and drops its result if a newer run has started, the pattern the address entry already uses.
+  - A parser-based guard in `mobile/scripts/place.test.mjs` failed on main and passes now, and the reviewer's mutants were rerun against it. `cd mobile && npm test` passed 105 of 105, and check_all passed at `6e2f8e4`. An independent `/code-review high` approved it.
+  - On `fixline_pixel`, three back-to-back runs with the GPS moved between them each applied their own location. The overlap itself couldn't be reproduced on the emulator, so the guard test is the evidence for the race.
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -219,7 +223,6 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
-- App: #81, a location found for an older photo never replaces a newer one (final-gate finding a).
 - Design: #78, Result's loading and error states scroll, so Retry is reachable at large text (WCAG 1.4.4).
 - App, last: the final gate's report, from `/code-review max` and `/security-review` over `18aaa35..main`.
 
@@ -246,7 +249,7 @@ From the design session's final report, its fresh WCAG 2.1 AA review of main at 
 - Reflow and layout: at AX5, the address entry's "Use my location instead" and "Cancel" touch because the row doesn't wrap, and on a 360 dp Android phone at 2x "Cancel" may overflow (1.4.10, an estimate). The place card's label column breaks "LOCATION" across two lines; the evidence table's "CONFIDENCE" may do the same (not checked).
 - No visible focus style for keyboard or Switch Access users (2.4.7, not checked). Screen readers draw their own.
 - The Back button is about 22 dp tall and relies on a 12 dp touch margin. That meets 2.5.8's 24 px, so it is a nit.
-- Android: after Report it too, Back on the Report tab leaves the app instead of returning to the Map. That is the tabs' default behaviour.
+- Android: after Report it too, Back on the Report tab leaves the app instead of returning to the Map. The final gate kept it as intended: it is React Navigation's default for the first tab and Android's bottom-navigation convention.
 - Screen reader verbosity: the confidence bar reads its value before its label, About's "01" to "05" are read as digits, and some About text is split into extra stops.
 
 ## Next (needs Dhruv)
