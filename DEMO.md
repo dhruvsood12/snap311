@@ -6,7 +6,7 @@
 - The app is now called **Fixline** (shown as Fixline SF) in everything a resident sees. Snap311 stays the project and repository name.
 - Labels in today's app: *Identify* (was "Identify the problem"), "Below … · the model isn't sure" (was "Not sure"), *Same issue · add mine* and *Different · file anyway* (was "Add mine as confirmation" and "File anyway"), *Try again* (was "Try writing the report again"), *On the map · See it* (was "On the live map · See it"), and the badge *Mock data · no model or Claude call*.
 - Corrections to the narration: the model was trained on 20,947 photos, not "about 30,000" (`reports/MODEL_CARD.md`, from `data/SPLIT_MANIFEST.json: counts`). The served model is two fine-tuned backbones, SigLIP 2 and DINOv2 (`ens2-siglip2-dinov2-s13`), not three.
-- Accuracy is still pending `reports/final_eval.json`, so the rule below about the final numbers still applies.
+- The sealed test results are now in `reports/final_eval.json` and the README. Quote any accuracy number only from that file, as the line below about the final numbers says.
 
 - **Part 1:** the 3-minute video (storyboard, narration, shot list).
 - **Part 2:** recording checklist.
