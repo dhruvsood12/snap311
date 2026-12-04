@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { matchesText } from '../a11yText';
+import { addressFoundLabel, addressNotFoundLabel, matchesText } from '../a11yText';
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
@@ -94,7 +94,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
                 style={({ pressed }) => [styles.result, styles.resultTop, pressed && styles.resultPressed]}
                 onPress={() => onResolved(current.fix)}
                 accessibilityRole="button"
-                accessibilityLabel={`Use ${current.fix.address}, San Francisco`}
+                accessibilityLabel={addressFoundLabel(current.fix.address)}
               >
                 <Text style={type.body}>
                   <Text style={styles.strong}>{current.fix.address}</Text>
@@ -107,7 +107,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
                 style={({ pressed }) => [styles.result, pressed && styles.resultPressed]}
                 onPress={() => onUseText(current.query)}
                 accessibilityRole="button"
-                accessibilityLabel={`Not found on the map. Send ${current.query} as text`}
+                accessibilityLabel={addressNotFoundLabel(current.query)}
               >
                 <Text style={type.body}>
                   <Text style={styles.strong}>{current.query}</Text>
