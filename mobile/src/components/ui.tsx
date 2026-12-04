@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.faint,
     backgroundColor: 'transparent',
   },
   secondarySelected: { borderColor: colors.accent, backgroundColor: colors.surface },

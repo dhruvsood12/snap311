@@ -181,22 +181,53 @@ test('every address result row is at least 48 high', () => {
   assert.equal(rows, 2);
 });
 
-test('the cluster card close handle is at least 48 by 48 and holds the icon', () => {
+test('the cluster card Close button is 48 by 48, shows the word Close and is a labelled button', () => {
   const text = source('components/ClusterCard.tsx');
   const label = text.indexOf('accessibilityLabel="Close"');
   assert.ok(label >= 0);
   const start = text.lastIndexOf('<Pressable', label);
   const tag = pressableTag(text, start);
   const styles = text.slice(text.indexOf('StyleSheet.create'));
-  atLeast(sizesOf(tag, styles, 'minHeight'), 'close handle minHeight');
-  atLeast(sizesOf(tag, styles, 'minWidth'), 'close handle minWidth');
+  atLeast(sizesOf(tag, styles, 'minHeight'), 'Close minHeight');
+  atLeast(sizesOf(tag, styles, 'minWidth'), 'Close minWidth');
   const end = text.indexOf('</Pressable>', start);
-  assert.match(text.slice(start, end), /styles\.handle\b/);
-  const handleBox = styleEntry(styles, 'handleBox');
-  for (const margin of numbers(handleBox, 'marginTop')) {
-    assert.ok(margin >= 0, `handleBox marginTop is ${margin}, outside the sheet bounds`);
-  }
-  assert.deepEqual(numbers(styleEntry(styles, 'sheet'), 'paddingTop'), [0]);
+  assert.match(text.slice(start, end).replace(/\s+/g, ' '), /<Label[^>]*>Close<\/Label>|<Text[^>]*>Close<\/Text>/);
+  assert.match(tag, /accessibilityRole="button"/);
+  assert.doesNotMatch(styles, /\bhandle(Box)?\s*:/);
+});
+
+test('source guard: the cluster card sheet is height capped and scrolls below a fixed header', () => {
+  const text = source('components/ClusterCard.tsx');
+  const styles = text.slice(text.indexOf('StyleSheet.create'));
+  const cap = styleEntry(styles, 'sheet').match(/\bmaxHeight\s*:\s*'(\d+)%'/);
+  assert.ok(cap, 'the sheet needs a percentage maxHeight');
+  assert.ok(Number(cap[1]) <= 60, `the sheet may cover at most 60% of the map, not ${cap[1]}%`);
+  assert.match(text, /import\s*\{[^}]*\bScrollView\b[^}]*\}\s*from 'react-native'/);
+  const scroll = text.indexOf('<ScrollView');
+  assert.ok(scroll >= 0, 'ScrollView is not used');
+  const scrollTag = text.slice(scroll, text.indexOf('>', scroll));
+  assert.match(scrollTag, /alwaysBounceVertical=\{false\}/);
+  const focus = text.indexOf('ref={focusTarget}');
+  assert.ok(focus >= 0 && focus < scroll, 'the focus target must sit in the fixed header');
+  const close = text.indexOf('accessibilityLabel="Close"');
+  assert.ok(close >= 0 && close < scroll, 'the Close button must sit in the fixed header');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /<View style=\{styles\.sheet\} onLayout=\{onLayout\}> <View style=\{styles\.header\}>/);
+  assert.match(code, /<\/View> <ScrollView /, 'the ScrollView must follow the header directly, with no wrapper');
+  assert.match(code, /<\/ScrollView> <\/View> \); \}/, 'the ScrollView must be the last child of the sheet');
+});
+
+test('source guard: Android Back closes the cluster card only while the map is focused', () => {
+  const code = source('components/ClusterCard.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /import \{[^}]*\buseFocusEffect\b[^}]*\} from 'expo-router'/);
+  const at = code.indexOf("BackHandler.addEventListener('hardwareBackPress', ");
+  assert.ok(at >= 0, 'no hardwareBackPress listener');
+  const effect = code.lastIndexOf('useFocusEffect( useCallback(', at);
+  assert.ok(effect >= 0, 'Back must be registered in useFocusEffect(useCallback(...))');
+  assert.doesNotMatch(code.slice(effect, at), /\buseEffect\(/);
+  const handler = code.slice(at, code.indexOf('});', at));
+  assert.match(handler, /\{ onClose\(\); return true; $/, 'the handler must close the card and consume the press');
+  assert.match(code.slice(at), /^[^]*?return \(\) => subscription\.remove\(\); \}, \[onClose\]\), \);/);
 });
 
 test('the Retake button is at least 48 high', () => {
@@ -428,4 +459,28 @@ test('source guard: the legend label comes from legendLabel', () => {
   const code = source('app/(tabs)/map.tsx');
   assert.match(code, /legendLabel\(/);
   assert.doesNotMatch(code, /\$\{counts\.get\(authority\.key\) \?\? 0\} reports/);
+});
+
+function luminance(hex) {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test('secondary button borders reach 3:1 against the background', () => {
+  const theme = source('theme.ts');
+  const paletteOf = (name) => theme.match(new RegExp(`\\b${name}: palette\\.(\\w+)`))?.[1];
+  const hexOf = (name) => theme.match(new RegExp(`\\b${name}: '(#[0-9A-Fa-f]{6})'`))?.[1];
+  const ui = source('components/ui.tsx');
+  const border = styleEntry(ui.slice(ui.indexOf('StyleSheet.create')), 'secondary').match(/borderColor:\s*colors\.(\w+)/)?.[1];
+  assert.ok(border, 'secondary needs a theme border colour');
+  const ratio = contrast(hexOf(paletteOf(border)), hexOf(paletteOf('background')));
+  assert.ok(ratio >= 3, `secondary border ${border} is ${ratio.toFixed(2)}:1`);
 });
