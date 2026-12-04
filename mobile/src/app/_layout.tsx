@@ -6,12 +6,19 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { convex } from '../live';
 import { colors } from '../theme';
 
 function Screens() {
+  const insets = useSafeAreaInsets();
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background, paddingLeft: insets.left, paddingRight: insets.right },
+      }}
+    >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="result" />
     </Stack>

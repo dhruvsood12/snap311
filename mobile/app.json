@@ -3,7 +3,7 @@
     "name": "Fixline SF",
     "slug": "snap311",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
