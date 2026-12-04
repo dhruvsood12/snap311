@@ -574,20 +574,23 @@ test('source guard: index.tsx link and button names start with their visible lab
     if (value && ts.isConditionalExpression(value)) {
       const values = [literal(unwrap(value.whenTrue)), literal(unwrap(value.whenFalse))];
       if (!values.includes(null)) {
-        return { condition: value.condition.getText(file), values };
+        return { condition: unwrap(value.condition).getText(file), values };
       }
     }
     return null;
   };
+  const startsWithWord = (spoken, visible) =>
+    new RegExp(`^${visible.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(spoken);
   const checked = [];
   const visit = (node) => {
-    if (
-      (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
-      ['TextLink', 'PrimaryButton', 'SecondaryButton'].includes(node.tagName.getText(file))
-    ) {
-      const attrs = new Map(node.attributes.properties.filter(ts.isJsxAttribute).map((attr) => [attr.name.getText(file), attr]));
+    const element = ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node);
+    const attrs = element
+      ? new Map(node.attributes.properties.filter(ts.isJsxAttribute).map((attr) => [attr.name.getText(file), attr]))
+      : new Map();
+    if (element && (['TextLink', 'PrimaryButton', 'SecondaryButton'].includes(node.tagName.getText(file)) || attrs.has('label'))) {
+      const where = `index.tsx:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`;
+      assert.ok(!node.attributes.properties.some(ts.isJsxSpreadAttribute), `${where}: no spread props on a labelled control`);
       if (attrs.has('accessibilityLabel')) {
-        const where = `index.tsx:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`;
         const name = read(attrs.get('accessibilityLabel'));
         const label = attrs.has('label') ? read(attrs.get('label')) : null;
         assert.ok(name && label, `${where}: label and accessibilityLabel must be string literals or ternaries of them`);
@@ -597,7 +600,7 @@ test('source guard: index.tsx link and button names start with their visible lab
             : (assert.equal(name.condition, label.condition, `${where}: the name must branch on the label's condition`),
               label.values.map((visible, i) => [visible, name.values[i]]));
         for (const [visible, spoken] of pairs) {
-          assert.ok(spoken.toLowerCase().startsWith(visible.toLowerCase()), `${where}: "${spoken}" should start with "${visible}"`);
+          assert.ok(startsWithWord(spoken, visible), `${where}: "${spoken}" should start with the word(s) "${visible}"`);
           checked.push(visible);
         }
       }
