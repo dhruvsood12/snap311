@@ -563,7 +563,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.identRow}>
           <Thumb uri={photoUri} />
           <View style={styles.grow}>
-            <Text accessibilityRole="header" style={type.category}>Identifying…</Text>
+            <Text accessibilityLiveRegion="polite" style={type.category}>Identifying…</Text>
             <Text style={type.small}>{placeLine}</Text>
           </View>
         </View>
