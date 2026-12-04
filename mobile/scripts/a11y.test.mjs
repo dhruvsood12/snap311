@@ -627,3 +627,16 @@ test('source guard: the classify loading and error states scroll, each in its ow
   assert.ok(body, 'styles.body is missing');
   assert.ok(/\bflexGrow: 1\b/.test(body[1]) && !/\bflex: 1\b/.test(body[1]), 'the state body must grow to the screen so the footer stays at the bottom when it fits');
 });
+
+test('source guard: every Result scroller has its own key, so no state opens at another state\'s scroll offset', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  const tags = code.match(/<ScrollView\b[^>]*>/g) ?? [];
+  assert.equal(tags.length, 4, `expected the error, loading, picker and report scrollers, found ${tags.length}`);
+  const keys = tags.map((tag) => tag.match(/\bkey="([^"]+)"/)?.[1]);
+  assert.ok(keys.every(Boolean), `a Result ScrollView has no key: ${JSON.stringify(keys)}`);
+  assert.equal(new Set(keys).size, keys.length, `Result ScrollView keys repeat: ${JSON.stringify(keys)}`);
+  const pick = code.indexOf('if (picking) {');
+  assert.ok(pick >= 0, 'the picker branch moved');
+  assert.match(code.slice(pick), /^if \(picking\) \{[^]*?return shell\( <ScrollView (?=[^>]*\bkey="pick")[^>]*>/, 'the picker scroller must be keyed pick');
+  assert.match(code, /<ScrollView (?=[^>]*\bkey="report")(?=[^>]*\bref=\{scroller\})[^>]*>/, 'the report scroller must be keyed report');
+});

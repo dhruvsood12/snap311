@@ -615,7 +615,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     const others = ALL_CATEGORIES.filter((category) => !suggested.has(category.label));
     const pendingInfo = pending ? describeCategory(pending, classification) : null;
     return shell(
-      <ScrollView style={styles.grow} contentContainerStyle={styles.scroll}>
+      <ScrollView key="pick" style={styles.grow} contentContainerStyle={styles.scroll}>
         <View style={styles.pickHead}>
           {classification.abstain ? (
             <View style={styles.inline}>
@@ -765,6 +765,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   return shell(
     <ScrollView
       ref={scroller}
+      key="report"
       style={styles.grow}
       contentContainerStyle={styles.scroll}
       onLayout={(event) => {
