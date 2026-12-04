@@ -20,10 +20,12 @@ CATEGORIES = json.loads((ROOT / "contracts" / "categories.json").read_text())["c
 LABELS = [c["label"] for c in CATEGORIES]
 BY_LABEL = {c["label"]: c for c in CATEGORIES}
 UNCALIBRATED_THRESHOLD = 0.5  # used only until B's calibration fills abstain_threshold
+UPLOAD_FORMATS = ("JPEG", "PNG", "WEBP")
 
 
 class BadImage(ValueError):
-    """The upload is not a decodable image: a client error, unlike a classifier failure."""
+    """The upload is not a JPEG, PNG or WebP image: a client error, unlike a classifier failure.
+    Other formats are never decoded, so an upload can't reach decoders such as EPS (Ghostscript)."""
 
 
 def _response(probs, threshold, model_version, used_location, t0):
@@ -42,7 +44,7 @@ class StubClassifier:
     def classify(self, image_bytes, latlng=None):
         t0 = time.perf_counter()
         try:
-            Image.open(io.BytesIO(image_bytes)).verify()  # reject non-images exactly like the real model
+            Image.open(io.BytesIO(image_bytes), formats=UPLOAD_FORMATS).verify()  # reject non-images exactly like the real model
         except Exception as e:
             raise BadImage(str(e)) from e
         seed = int.from_bytes(hashlib.sha256(image_bytes).digest()[:8], "big")
@@ -66,7 +68,7 @@ class ModelClassifier:
     def classify(self, image_bytes, latlng=None):
         t0 = time.perf_counter()
         try:
-            img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            img = Image.open(io.BytesIO(image_bytes), formats=UPLOAD_FORMATS).convert("RGB")
         except Exception as e:
             raise BadImage(str(e)) from e
         with self._lock:
