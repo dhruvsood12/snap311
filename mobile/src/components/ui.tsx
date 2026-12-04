@@ -133,6 +133,7 @@ export function SecondaryButton({
   accessibilityRole?: 'button' | 'radio';
   hitSlop?: number;
 }) {
+  const mark = selected ? 'check' : icon;
   return (
     <Pressable
       onPress={onPress}
@@ -158,7 +159,7 @@ export function SecondaryButton({
         <ActivityIndicator color={colors.text} />
       ) : (
         <View style={styles.buttonRow}>
-          {icon ? <Icon name={icon} size={15} color={selected ? colors.accent : colors.text} /> : null}
+          {mark ? <Icon name={mark} size={15} color={selected ? colors.accent : colors.text} /> : null}
           <Text
             style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
             maxFontSizeMultiplier={CHROME_FONT_SCALE}
@@ -308,6 +309,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.text,
     textAlign: 'center',
+    flexShrink: 1,
   },
   secondaryTextSelected: { color: colors.accent },
   brandBar: {
