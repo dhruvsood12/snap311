@@ -152,3 +152,41 @@ test('classify failure never stores an empty error message', () => {
     /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\)/,
   );
 });
+
+const PLUS_ONE_VISIBLE = {
+  single: 'Same issue? +1',
+  several: '+1 this report',
+  done: '+1 added',
+  error: 'Retry +1',
+  busy: 'Map busy · retry',
+};
+
+test('every +1 accessible name starts with its visible text', () => {
+  assert.ok(texts.plusOneLabel, 'plusOneLabel exists');
+  assert.ok(texts.plusOneDoneLabel, 'plusOneDoneLabel exists');
+  const names = {
+    single: texts.plusOneLabel(PLUS_ONE_VISIBLE.single),
+    several: texts.plusOneLabel(PLUS_ONE_VISIBLE.several),
+    done: texts.plusOneDoneLabel(),
+    error: plusOneErrorLabel(),
+    busy: plusOneBusyLabel('The map is busy.'),
+  };
+  for (const [state, name] of Object.entries(names)) {
+    assert.ok(name.startsWith(PLUS_ONE_VISIBLE[state]), `${state}: "${name}"`);
+  }
+});
+
+test('the +1 default and done names keep the spoken explanation', () => {
+  assert.equal(
+    texts.plusOneLabel('+1 this report'),
+    '+1 this report. Plus one: I see the same issue here',
+  );
+  assert.equal(texts.plusOneDoneLabel(), '+1 added. Plus one added');
+});
+
+test('ClusterCard builds every +1 name from a11yText with the visible label', () => {
+  const source = readFileSync(join(SRC, 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(source, /plusOneDoneLabel\(\)/);
+  assert.match(source, /plusOneLabel\(label\)/);
+  assert.doesNotMatch(source, /'Plus one added'|'Plus one: I see the same issue here'/);
+});

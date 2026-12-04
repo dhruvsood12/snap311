@@ -192,6 +192,8 @@ export default function CaptureScreen() {
                 source={{ uri: photo.uri }}
                 style={StyleSheet.absoluteFill}
                 resizeMode="cover"
+                accessible
+                accessibilityRole="image"
                 accessibilityLabel="Your photo"
               />
               <Brackets />
@@ -306,6 +308,7 @@ export default function CaptureScreen() {
                       key={option.tag}
                       label={option.label}
                       selected={option.tag === language}
+                      accessibilityRole="radio"
                       onPress={() => {
                         setLanguage(option.tag);
                         setLanguageOpen(false);

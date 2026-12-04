@@ -89,7 +89,7 @@ export function PipelineLog({ steps, right }: { steps: Step[]; right?: string })
 
 export function Thumb({ uri }: { uri?: string | null }) {
   return uri ? (
-    <Image source={{ uri }} style={styles.thumb} accessibilityLabel="Your photo" />
+    <Image source={{ uri }} style={styles.thumb} accessible accessibilityRole="image" accessibilityLabel="Your photo" />
   ) : (
     <View style={styles.thumb}>
       <Hatch width={48} height={48} />
@@ -98,9 +98,16 @@ export function Thumb({ uri }: { uri?: string | null }) {
 }
 
 export function ConfidenceBar({ value, threshold }: { value: number; threshold: number }) {
+  const percent = Math.round(Math.min(1, value) * 100);
   return (
-    <View style={styles.track} accessibilityLabel={`Confidence ${value.toFixed(2)}, floor ${threshold.toFixed(2)}`}>
-      <View style={[styles.fill, { width: `${Math.round(Math.min(1, value) * 100)}%` }]} />
+    <View
+      style={styles.track}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={`Confidence ${value.toFixed(2)}, floor ${threshold.toFixed(2)}`}
+      accessibilityValue={{ min: 0, max: 100, now: percent, text: `${percent} percent confident` }}
+    >
+      <View style={[styles.fill, { width: `${percent}%` }]} />
       <View style={[styles.tick, { left: `${Math.round(threshold * 100)}%` }]} />
     </View>
   );
@@ -243,16 +250,18 @@ export function CategoryOption({
   option,
   selected,
   onPress,
+  action,
 }: {
   option: PickOption;
   selected: boolean;
   onPress: () => void;
+  action?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityRole={action ? 'button' : 'radio'}
+      accessibilityState={action ? undefined : { checked: selected }}
       accessibilityLabel={`${option.label}, ${option.source}, ${option.confidence}`}
       style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && styles.optionPressed]}
     >

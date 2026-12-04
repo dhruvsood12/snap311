@@ -2,7 +2,14 @@ import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
 import { ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { plusOneBusyLabel, plusOneDoneText, plusOneErrorLabel, plusOneFailedText } from '../a11yText';
+import {
+  plusOneBusyLabel,
+  plusOneDoneLabel,
+  plusOneDoneText,
+  plusOneErrorLabel,
+  plusOneFailedText,
+  plusOneLabel,
+} from '../a11yText';
 import { announce } from './announce';
 import { Text } from './Text';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
@@ -84,12 +91,12 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
       selected={state === 'done'}
       accessibilityLabel={
         state === 'done'
-          ? 'Plus one added'
+          ? plusOneDoneLabel()
           : state === 'busy'
             ? plusOneBusyLabel(MAP_BUSY)
             : state === 'error'
               ? plusOneErrorLabel()
-              : 'Plus one: I see the same issue here'
+              : plusOneLabel(label)
       }
       style={styles.action}
     />

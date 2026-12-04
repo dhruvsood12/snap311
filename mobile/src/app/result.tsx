@@ -638,6 +638,7 @@ function Result({ input }: { input: IdentifyRequest }) {
                 confidence: '',
               }}
               selected={false}
+              action
               onPress={() => setShowAll(true)}
             />
           )}
