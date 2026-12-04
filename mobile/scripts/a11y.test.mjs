@@ -59,6 +59,11 @@ test('source guard: SectionHead puts nativeID on its title Text', () => {
   assert.match(tag, /nativeID\s*=\s*\{nativeID\}/);
 });
 
+test('source guard: Label puts nativeID on its Text', () => {
+  const tag = openingTagBefore(source('components/ui.tsx'), '{children}</Text>');
+  assert.match(tag, /nativeID\s*=\s*\{nativeID\}/);
+});
+
 test('source guard: the note TextInput is labelled by the note SectionHead', () => {
   const code = source('app/(tabs)/index.tsx');
   const head = code.match(/<SectionHead[^>]*?nativeID\s*=\s*["']([^"']+)["']/);
