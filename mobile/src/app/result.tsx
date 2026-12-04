@@ -566,7 +566,7 @@ function Result({ input }: { input: IdentifyRequest }) {
 
     if (error) {
       return shell(
-        <ScrollView style={styles.grow} contentContainerStyle={styles.body}>
+        <ScrollView key="classify-error" style={styles.grow} contentContainerStyle={styles.body}>
           <FaultCard
             kicker={`${timedOut ? 'Timed out' : 'Failed'} · attempt ${classifyAttempt + 1}`}
             title={timedOut ? 'Classification timed out' : "Couldn't identify this photo"}
@@ -586,7 +586,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     }
 
     return shell(
-      <ScrollView style={styles.grow} contentContainerStyle={styles.body}>
+      <ScrollView key="classify-loading" style={styles.grow} contentContainerStyle={styles.body}>
         <View style={styles.identRow}>
           <Thumb uri={photoUri} />
           <View style={styles.grow}>
