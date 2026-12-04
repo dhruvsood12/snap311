@@ -37,7 +37,7 @@ cd /Users/dhruvsood/snap311/mobile && EXPO_PUBLIC_API_BASE_URL="http://$(ipconfi
 Scan the QR code: on iPhone with the Camera app, on Android from inside Expo Go. `--clear` matters, because `EXPO_PUBLIC_` values are baked in when the bundle is built.
 
 ### 3b. Android over USB (the API isn't exposed on Wi-Fi)
-With USB debugging on, the `adb reverse` commands below let the phone reach the Mac's own `127.0.0.1`. Don't use the shared API on port 8000: it reads the repo-root `.env`, which may hold a key. Instead of §2, start the same keyless copy bound to `127.0.0.1`:
+With USB debugging on, the `adb reverse` commands below let the phone reach the Mac's own `127.0.0.1`. The shared API on port 8000 is keyless too (its launch config points `SNAP311_ENV` at a missing file, `docs/RELEASE.md`), but Claude's sessions own it and may restart it while you test. Instead of §2, start the same keyless copy bound to `127.0.0.1`:
 ```bash
 cd /Users/dhruvsood/snap311 && unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_IDENTITY_TOKEN ANTHROPIC_IDENTITY_TOKEN_FILE ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_BASE_URL=http://127.0.0.1:9 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 SNAP311_ENV=/nonexistent/snap311-api-runs-without-a-key.env .venv/bin/python -m uvicorn serve.app:app --host 127.0.0.1 --port 8001
 ```

@@ -104,7 +104,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - #53 the model card's test numbers and STATUS through #51 (`87fa7d6`).
   - #54 STATUS records #52 and #53 (`cb165fb`).
 - Merged on Dec 3 2026 (PT), through the finish plan's quality bar (one merge at a time, each SHA sent to the coordinator session):
-  - #55 text scales to 200% without clipping, WCAG 1.4.4 (`47b8e95`). #56 text input borders meet 3:1 contrast, WCAG 1.4.11 (`74f4003`). Both are the design session's.
+  - #55 body text scales to 200% without clipping, WCAG 1.4.4 (`47b8e95`). The tab bar, title bars, brand bar and button labels, including "Call 911", stop at 150% (`CHROME_FONT_SCALE`; Known accessibility gaps). #56 text input borders meet 3:1 contrast, WCAG 1.4.11 (`74f4003`). Both are the design session's.
   - #50 the identify handoff tests (`8366619`, the app session's).
   - #57 the user docs match the app, with the README accuracy taken from `reports/final_eval.json` (`d868a26`, the coordinator's). The README and `mobile/README.md` now say that Android EXIF GPS is untested.
   - #60 screen readers announce status changes, WCAG 4.1.3 (`cf180c8`, the design session's). Classification, the report result, the 911 card, add-to-map, +1, the photo, the location and address matches are announced. `cd mobile && npm test` passed 28 of 28, and the iOS Simulator showed no layout change at the default size or AX5 (`docs/evidence/a11y/60-announcements/`).
@@ -248,7 +248,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 ## Known accessibility gaps
 From the design session's final report, its fresh WCAG 2.1 AA review of main at `7e6fe1b` (both in `docs/evidence/a11y/design-final-2026-12-04/`), and the accessibility PRs' own "Not tested" sections.
 - AA failure, Dhruv's decision: `mobile/app.json` locks the app to portrait, which fails WCAG 1.3.4 (S5). Someone with the phone fixed in landscape, for example on a wheelchair mount, gets every screen sideways. Draft PR #77 (`fix/a11y-orientation`) follows the device orientation, for Dhruv to merge or close. Landscape hasn't been checked on any screen (Next).
-- Text size (S4, kept): button labels, the brand bar, the title bar and the tab labels stop growing at 1.5x (`CHROME_FONT_SCALE` in `mobile/src/components/Text.tsx`). All other text stops at 2x, which meets WCAG 1.4.4's 200%. The largest iOS size, AX5, is about 3.1x.
+- Text size (S4, kept): button labels (including "Call 911"), the brand bar, the title bars and the tab labels stop growing at 1.5x (`CHROME_FONT_SCALE` in `mobile/src/components/Text.tsx`). All other text stops at 2x, which meets WCAG 1.4.4's 200%. The largest iOS size, AX5, is about 3.1x.
 - VoiceOver hasn't been checked on any device. With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be.
 - Focus (2.4.3):
   - choosing a report language collapses the chip list and focus resets;
