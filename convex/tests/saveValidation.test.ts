@@ -1,7 +1,8 @@
 import { convexTest } from 'convex-test';
 import { expect, test } from 'vitest';
+import categories from '../../contracts/categories.json';
 import { api } from '../functions/_generated/api';
-import schema from '../functions/schema';
+import schema, { reportFields } from '../functions/schema';
 
 const modules = import.meta.glob('../functions/**/*.*s');
 
@@ -40,6 +41,93 @@ test.each([
   const t = convexTest(schema, modules);
   await expect(t.mutation(api.reports.save, { ...report, [field]: value })).rejects.toThrow(message);
   expect(await countReports(t)).toBe(0);
+});
+
+const CAPS = {
+  display_name: 80,
+  agency: 80,
+  language: 35,
+  model_label: 32,
+  submitted_label: 32,
+  model_version: 64,
+};
+
+test.each(Object.entries(CAPS))('save refuses a %s one past its cap of %i and stores nothing', async (field, cap) => {
+  const t = convexTest(schema, modules);
+  await expect(t.mutation(api.reports.save, { ...report, [field]: 'x'.repeat(cap + 1) })).rejects.toThrow(
+    new RegExp(`${field} is too long`),
+  );
+  expect(await countReports(t)).toBe(0);
+});
+
+test.each([
+  ['title_en', 200],
+  ['address', 200],
+])('save still refuses a %s one past its cap of %i', async (field, cap) => {
+  const t = convexTest(schema, modules);
+  await expect(t.mutation(api.reports.save, { ...report, [field]: 'x'.repeat(cap + 1) })).rejects.toThrow(
+    /is too long/,
+  );
+  expect(await countReports(t)).toBe(0);
+});
+
+const stringFields = Object.entries(reportFields)
+  .filter(
+    ([, validator]) =>
+      validator.kind === 'string' ||
+      ('members' in validator && validator.members.some((member) => member.kind === 'string')),
+  )
+  .map(([field]) => field);
+
+test('every string argument of save is found by the bound check below', () => {
+  expect([...stringFields].sort()).toEqual([
+    'address',
+    'agency',
+    'category',
+    'display_name',
+    'language',
+    'model_label',
+    'model_version',
+    'submitted_label',
+    'title_en',
+  ]);
+});
+
+test.each(stringFields)('save refuses a 100 kB %s and stores nothing', async (field) => {
+  const t = convexTest(schema, modules);
+  await expect(t.mutation(api.reports.save, { ...report, [field]: 'x'.repeat(100_000) })).rejects.toThrow(
+    /is too long|unknown category/,
+  );
+  expect(await countReports(t)).toBe(0);
+});
+
+test.each([
+  ['a made-up label', 'pothole'],
+  ['the report-only label', 'not_a_311_issue'],
+  ['a label in the wrong case', 'Pavement_defect'],
+  ['an empty string', ''],
+  ['a near 1 MiB string', 'x'.repeat(900_000)],
+])('save refuses %s as the category and stores nothing', async (_, category) => {
+  const t = convexTest(schema, modules);
+  await expect(t.mutation(api.reports.save, { ...report, category })).rejects.toThrow(/unknown category/);
+  expect(await countReports(t)).toBe(0);
+});
+
+test('save stores a report for each of the 17 contract categories', async () => {
+  const t = convexTest(schema, modules);
+  const labels = categories.classes.map((c) => c.label);
+  expect(labels).toHaveLength(17);
+  for (const label of labels) {
+    await t.mutation(api.reports.save, { ...report, category: label, model_label: label, submitted_label: label });
+  }
+  expect(await countReports(t)).toBe(17);
+});
+
+test('save stores a report with every text field exactly at its cap', async () => {
+  const t = convexTest(schema, modules);
+  const atCap = Object.fromEntries(Object.entries(CAPS).map(([field, cap]) => [field, 'x'.repeat(cap)]));
+  await t.mutation(api.reports.save, { ...report, ...atCap, title_en: 'x'.repeat(200), address: 'x'.repeat(200) });
+  expect(await countReports(t)).toBe(1);
 });
 
 test('save still stores reports at the edges of every range', async () => {

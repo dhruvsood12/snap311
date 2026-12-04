@@ -1,8 +1,21 @@
 import { ConvexError, v } from 'convex/values';
+import categories from '../../contracts/categories.json';
 import { Doc } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import { reportFields } from './schema';
 import { takeWrite } from './writeLimits';
+
+const CATEGORY_LABELS = new Set(categories.classes.map((c) => c.label));
+const TEXT_CAPS = [
+  ['display_name', 80],
+  ['agency', 80],
+  ['language', 35],
+  ['title_en', 200],
+  ['address', 200],
+  ['model_label', 32],
+  ['submitted_label', 32],
+  ['model_version', 64],
+] as const;
 
 const MAX_LIST = 500;
 const DUPLICATE_RADIUS_M = 75;
@@ -26,8 +39,13 @@ export const save = mutation({
     if (!Number.isFinite(args.confidence) || args.confidence < 0 || args.confidence > 1) {
       throw new ConvexError('confidence must be between 0 and 1');
     }
-    if (args.title_en.length > 200 || (args.address?.length ?? 0) > 200) {
-      throw new ConvexError('text field is too long');
+    if (!CATEGORY_LABELS.has(args.category)) {
+      throw new ConvexError('unknown category');
+    }
+    for (const [field, cap] of TEXT_CAPS) {
+      if ((args[field]?.length ?? 0) > cap) {
+        throw new ConvexError(`${field} is too long`);
+      }
     }
     if (args.city_open_nearby !== undefined && !(Number.isFinite(args.city_open_nearby) && args.city_open_nearby >= 0)) {
       throw new ConvexError('city_open_nearby must be a finite number, not negative');
