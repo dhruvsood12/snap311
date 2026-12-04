@@ -82,9 +82,9 @@ test('a chosen photo without a location is marked as placed by the phone', () =>
 test('the notes say when the phone stood in for the photo', () => {
   assert.equal(
     phoneForPhotoNote(),
-    "This photo has no location, so Fixline used your phone's. If you took the photo somewhere else, change the address.",
+    "This photo's location couldn't be read, so Fixline used your phone's. If you took the photo somewhere else, change the location.",
   );
-  assert.match(outsideNote('gps', true), /^This photo has no location, and your phone is outside San Francisco\./);
+  assert.match(outsideNote('gps', true), /^This photo's location couldn't be read, and your phone is outside San Francisco\./);
   assert.match(outsideNote('gps', true), /enter a San Francisco address\.$/);
   assert.match(outsideNote('photo', true), /^The photo was taken outside San Francisco\./);
   assert.equal(placedNote(placeFix(fix(37.7614, -122.4313))), null);
@@ -96,9 +96,19 @@ test('the notes say when the phone stood in for the photo', () => {
 test('the capture screen tells the user when a chosen photo had no location', () => {
   const source = readFileSync(CAPTURE, 'utf8');
   const locate = source.slice(source.indexOf('async function locate('), source.indexOf('async function takePhoto('));
+  assert.ok(locate.length > 0);
   assert.match(locate, /placeFix\(fix, asset !== null\)/);
   assert.match(locate, /placedNote\(placed\) \?\? locationFoundText\(\)/);
   const screen = source.slice(source.indexOf('async function takePhoto('));
-  assert.match(screen, /location\.kind === 'ready' && location\.phoneForPhoto && !editing \? \(\s*<Text style=\{type\.note\}>\{phoneForPhotoNote\(\)\}<\/Text>/);
+  assert.ok(screen.length > 0);
+  assert.match(screen, /location\.kind === 'ready' && location\.phoneForPhoto && !editing \?/);
+  assert.match(screen, /\{phoneForPhotoNote\(\)\}/);
   assert.match(screen, /outsideNote\(location\.fix\.source, location\.phoneForPhoto\)/);
+});
+
+test('a typed or resolved address never carries the photo note', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const entry = source.slice(source.indexOf('onResolved={'), source.indexOf('onCancel={'));
+  assert.ok(entry.length > 0);
+  assert.doesNotMatch(entry, /phoneForPhoto/);
 });

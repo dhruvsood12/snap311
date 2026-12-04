@@ -28,13 +28,13 @@ export function outsideNote(source: string, phoneForPhoto = false) {
     source === 'photo'
       ? 'The photo was taken outside San Francisco.'
       : phoneForPhoto
-        ? 'This photo has no location, and your phone is outside San Francisco.'
+        ? "This photo's location couldn't be read, and your phone is outside San Francisco."
         : 'Your phone is outside San Francisco.';
   return `${where} Fixline routes San Francisco 311 reports only, so enter a San Francisco address.`;
 }
 
 export function phoneForPhotoNote() {
-  return "This photo has no location, so Fixline used your phone's. If you took the photo somewhere else, change the address.";
+  return "This photo's location couldn't be read, so Fixline used your phone's. If you took the photo somewhere else, change the location.";
 }
 
 export function placedNote(placed: Placed<{ source: string }>) {
