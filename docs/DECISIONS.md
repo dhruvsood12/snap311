@@ -106,6 +106,7 @@
   - Two changes in 1.46.0 combine. It moves `ProxyLoggerProvider`, so fastapi no longer recognises the default provider as unconfigured and turns its request logging on. That logging calls `_logs.get_logger("fastapi", version, provider, schema_url=...)`, and 1.46.0 makes every argument after the name keyword-only, so the call raises "takes 1 positional argument". Under 1.45.x the call is never made.
   - In throwaway venvs, `pytest serve/tests` failed 33 with opentelemetry-api 1.46.0 on both fastapi 0.165.1 and 0.162.0, and passed 42 with 1.45.2 on both. So the cause is opentelemetry-api, and pinning fastapi alone wouldn't fix it. An independent review also passed 42 with 1.45.3.
   - `>=1.45.2,<1.46` lets 1.45 patch releases through; 1.45.2 is the minimum because it fixes GHSA-mf5v-w3w3-f6cg. On Dec 4, `pip-audit` found no known vulnerabilities in the pinned set.
+  - `python-multipart>=0.0.18` (was `>=0.0.9`): 0.0.9 to 0.0.17 have CVE-2024-53981, a denial of service through a malformed multipart boundary, and `/classify` takes multipart uploads. The `.venv` has 0.0.33 and CI resolves a newer release, so nothing running was exposed; the floor stops an older environment from meeting the requirement. The final gate's review of `7e6fe1b..760c9a8` found it.
   - CI doesn't audit dependencies, so the exact pins won't pick up a security fix on their own. Lift all three together once a fastapi release handles opentelemetry-api 1.46 (both the provider check and the call), after `pytest serve/tests` passes on the newer set.
 
 ## Open
