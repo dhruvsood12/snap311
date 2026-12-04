@@ -101,5 +101,10 @@
   - `confirm` lets one caller add many +1s within that budget.
   - `city_open_nearby` has no upper bound.
 
+## 2026-12-04
+- **Pin `fastapi==0.162.0`, `starlette==1.10.0` and `opentelemetry-api==1.45.2` in `serve/requirements.txt`**, the versions in the `.venv` the API runs from. CI installs the newest releases, and opentelemetry-api 1.46.0 broke every request: fastapi's telemetry calls `_logs.get_logger("fastapi", version, provider, schema_url=...)`, which 1.46.0 rejects with "takes 1 positional argument". In CI on Dec 4, 33 serve tests failed (for example run 47397546254).
+  - In throwaway venvs, `pytest serve/tests` failed 33 with opentelemetry-api 1.46.0 on both fastapi 0.165.1 and 0.162.0, and passed 42 with 1.45.2 on both. So the cause is opentelemetry-api, and pinning fastapi alone wouldn't fix it.
+  - Lift the pins together, after checking `pytest serve/tests` on the newer set.
+
 ## Open
 - Nothing open. Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02).
