@@ -1,9 +1,18 @@
 import { useQuery } from 'convex/react';
-import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+  View,
+  findNodeHandle,
+  useWindowDimensions,
+} from 'react-native';
 import { Text } from '../../components/Text';
 import MapView, { Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { areaLabel, pinLabel } from '../../a11yText';
 import { AUTHORITIES, authorityOf } from '../../categories';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
@@ -29,6 +38,7 @@ const ANDROID_DARK = [
   { featureType: 'transit', stylers: [{ visibility: 'off' }] },
 ];
 
+const FOCUS_DELAY_MS = 250;
 const AREA_CELL_PT = 56;
 const AREA_MIN_LNG_DELTA = 0.015;
 
@@ -123,7 +133,15 @@ function plural(n: number, one: string, many: string) {
   return n === 1 ? one : many;
 }
 
-function Summary({ clusters, top }: { clusters: ReportCluster[]; top: number }) {
+function Summary({
+  clusters,
+  top,
+  header,
+}: {
+  clusters: ReportCluster[];
+  top: number;
+  header: RefObject<ComponentRef<typeof Text> | null>;
+}) {
   const reports = clusters.reduce((total, cluster) => total + cluster.count, 0);
   const counts = new Map<string, number>();
   for (const cluster of clusters) {
@@ -133,7 +151,7 @@ function Summary({ clusters, top }: { clusters: ReportCluster[]; top: number }) 
   return (
     <View style={[styles.summary, { top: top + 4 }]}>
       <View style={styles.summaryHead}>
-        <Text accessibilityRole="header" style={type.category}>San Francisco</Text>
+        <Text ref={header} accessibilityRole="header" style={type.category}>San Francisco</Text>
         <Text style={styles.totals}>
           {reports}
           <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} · </Text>
@@ -168,11 +186,34 @@ function LiveMap() {
   const [region, setRegion] = useState<Region>(SAN_FRANCISCO);
   const size = useWindowDimensions();
   const map = useRef<MapView>(null);
+  const header = useRef<ComponentRef<typeof Text>>(null);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (focusTimer.current) {
+        clearTimeout(focusTimer.current);
+      }
+    },
+    [],
+  );
   const selected = clusters?.find((cluster) => cluster.id === selectedId) ?? null;
   const marks = useMemo(
     () => (clusters ? groupIntoAreas(clusters, region, size, selectedId) : []),
     [clusters, region, size.width, size.height, selectedId],
   );
+
+  function closeCard() {
+    setSelectedId(null);
+    if (focusTimer.current) {
+      clearTimeout(focusTimer.current);
+    }
+    focusTimer.current = setTimeout(() => {
+      const node = findNodeHandle(header.current);
+      if (node) {
+        AccessibilityInfo.setAccessibilityFocus(node);
+      }
+    }, FOCUS_DELAY_MS);
+  }
 
   function zoomInto(area: Area) {
     map.current?.animateToRegion(
@@ -210,7 +251,13 @@ function LiveMap() {
               key={mark.cluster.id}
               coordinate={{ latitude: mark.cluster.lat, longitude: mark.cluster.lng }}
               onPress={() => setSelectedId(mark.cluster.id)}
-              accessibilityLabel={`${mark.cluster.latest.display_name}, ${mark.cluster.count} reports`}
+              accessibilityRole="button"
+              accessibilityLabel={pinLabel(
+                mark.cluster.latest.display_name,
+                mark.cluster.count,
+                mark.cluster.latest.address,
+                mark.cluster.id === selectedId,
+              )}
             >
               <Pin cluster={mark.cluster} selected={mark.cluster.id === selectedId} />
             </Marker>
@@ -219,21 +266,22 @@ function LiveMap() {
               key={mark.area.id}
               coordinate={{ latitude: mark.area.lat, longitude: mark.area.lng }}
               onPress={() => zoomInto(mark.area)}
-              accessibilityLabel={`${mark.area.reports} reports in ${mark.area.places} places nearby. Zoom in`}
+              accessibilityRole="button"
+              accessibilityLabel={areaLabel(mark.area.reports, mark.area.places)}
             >
               <AreaMark reports={mark.area.reports} />
             </Marker>
           ),
         )}
       </MapView>
-      {clusters ? <Summary clusters={clusters} top={insets.top} /> : null}
+      {clusters ? <Summary clusters={clusters} top={insets.top} header={header} /> : null}
       {clusters === undefined ? (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.accent} />
           <Text style={type.data}>Connecting to the live map…</Text>
         </View>
       ) : null}
-      {selected ? <ClusterCard cluster={selected} onClose={() => setSelectedId(null)} /> : null}
+      {selected ? <ClusterCard cluster={selected} onClose={closeCard} /> : null}
     </View>
   );
 }
