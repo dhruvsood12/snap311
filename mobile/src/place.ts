@@ -2,6 +2,8 @@ export type Point = { lat: number; lng: number };
 
 export const SF_BOUNDS = { south: 37.708, north: 37.84, west: -122.53, east: -122.34 };
 
+const MARIN_HEADLANDS = { south: 37.812, east: -122.44 };
+
 export function inSanFrancisco(lat: number, lng: number) {
   return (
     Number.isFinite(lat) &&
@@ -9,7 +11,8 @@ export function inSanFrancisco(lat: number, lng: number) {
     lat >= SF_BOUNDS.south &&
     lat <= SF_BOUNDS.north &&
     lng >= SF_BOUNDS.west &&
-    lng <= SF_BOUNDS.east
+    lng <= SF_BOUNDS.east &&
+    !(lat > MARIN_HEADLANDS.south && lng < MARIN_HEADLANDS.east)
   );
 }
 

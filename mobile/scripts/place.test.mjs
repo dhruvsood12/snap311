@@ -16,6 +16,8 @@ test('points inside San Francisco are in the city', () => {
     [37.7128, -122.4041],
     [37.7599, -122.5107],
     [37.8235, -122.3707],
+    [37.8106, -122.4771],
+    [37.8267, -122.423],
   ]) {
     assert.equal(inSanFrancisco(lat, lng), true, `${lat}, ${lng}`);
   }
@@ -28,6 +30,9 @@ test('points outside San Francisco are not', () => {
     [37.6879, -122.4702],
     [37.6808, -122.3999],
     [37.8591, -122.4853],
+    [37.8324, -122.481],
+    [37.8157, -122.5296],
+    [37.8355, -122.4775],
     [Number.NaN, -122.43],
   ]) {
     assert.equal(inSanFrancisco(lat, lng), false, `${lat}, ${lng}`);
@@ -55,4 +60,11 @@ test('the capture screen checks every GPS and photo fix against the city', () =>
   assert.ok(locate.length > 0);
   assert.match(locate, /placeFix\(/);
   assert.doesNotMatch(locate, /kind: 'ready'/);
+});
+
+test('an outside location never counts as located', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const located = source.match(/const located = ([^;]*);/);
+  assert.ok(located);
+  assert.doesNotMatch(located[1], /outside/);
 });
