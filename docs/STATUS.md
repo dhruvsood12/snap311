@@ -170,13 +170,19 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Pin and row names end with the agency in words, for example "Graffiti, 1 report, near 500 Castro St, Public Works". The legend now says "1 report".
     - Tests were written first and failed. `cd mobile && npm test` then passed 85 of 85, and check_all passed at `582b3fd`.
     - TalkBack read the pins and rows by name, and focus moved to the card and back (#72's description). Screenshots on Android and on the iOS Simulator at the default size and AX5: `docs/evidence/a11y/map-list/`.
-    - Not tested: VoiceOver. Known gaps: at AX5, a card for a place with several reports is taller than the screen, so its title and Close are off-screen (the design session's B1, below). Closing a card returns focus to the map heading, not to the row that opened it.
+    - Not tested: VoiceOver. Known gaps: at AX5, a card for a place with several reports is taller than the screen, so its title and Close are off-screen (B1, fixed by #74). Closing a card returns focus to the map heading, not to the row that opened it.
   - #73 the "No location yet" note no longer says a photo "has no GPS data" when it can't know that (`0ca2c8f`, the app session's).
     - It names the photo only when a chosen library photo was tried: "This photo's location couldn't be read, and location access is off." For a camera photo, or "Use my location instead", it says "Location access is off." or "Your phone couldn't find its location."
     - Screen-reader announcements are unchanged.
     - Tests were written first and failed. `cd mobile && npm test` then passed 95 of 95, and check_all passed at `9c63baf`.
     - Emulator before and after, with location denied: `docs/evidence/android/no-location/`.
   - #75 `DEMO.md` quotes #73's new no-location wording (`57ac520`, the coordinator's, docs only).
+  - #74 the map's place card fits the screen at AX5, with a visible Close, and secondary button borders reach 3:1, WCAG 1.4.4, 2.1.1 and 1.4.11 (`3915153`, the design session's B1 and S2).
+    - The card is capped at 60% of the map screen. A fixed header holds the counts, a 48x48 "Close" button and the agency title, and the rest scrolls. Android Back closes an open card, only while the Map tab is focused.
+    - Secondary button borders go from 1.52:1 to 5.06:1, and a test fails below 3:1.
+    - Tests were written first and failed. `cd mobile && npm test` then passed 98 of 98, and check_all passed at `347b791`.
+    - iOS Simulator at the default size and AX5, and Android with TalkBack and Back: `docs/evidence/a11y/card-ax5/`.
+    - Not tested: VoiceOver, and landscape (the app is portrait-locked). Known gaps: at AX5, the card's label column breaks "LOCATION" across two lines, and `closeCard` in `map.tsx` isn't memoised, so the card re-subscribes to Back on each map render (harmless; left for the final gate).
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -200,7 +206,6 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 
 ## In progress (other sessions, per the finish plan)
 In merge order:
-- Design: #74, the cluster card at AX5 and border contrast (B1 and S2). A card for a place with several reports is taller than the screen, so its title and Close are off-screen.
 - Design: focus and scroll on the 911 card (S6), then the design session's final accessibility report.
 - App, last: the final gate, `/code-review max` and `/security-review` over `18aaa35..main`.
 

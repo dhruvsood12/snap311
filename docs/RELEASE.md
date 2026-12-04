@@ -28,8 +28,8 @@ What ships:
   Owner: the App session, per the finish plan, after every lane reports done.
 - [x] **Security review of all of `serve/` and `convex/`.**
   `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59.
-- [ ] **No known critical bugs.**
-  - Open, an accessibility blocker at AX5: a map card for a place with several reports is taller than the screen, so its title and Close are off-screen (`docs/STATUS.md`, #72's known gaps). Owner: the design session (B1).
+- [x] **No known critical bugs.**
+  - Fixed: at AX5, a map card for a place with several reports was taller than the screen, so its title and Close were off-screen (WCAG 1.4.4 and 2.1.1). #74 (`3915153`) caps the card and keeps Close and the title in a fixed header, with screenshots in `docs/evidence/a11y/card-ax5/`.
   - Fixed: TalkBack read every map pin as "Unlabelled" on Android (WCAG 4.1.2). #72 (`1920045`) names the pins and adds a list of places, with TalkBack transcripts in its description and screenshots in `docs/evidence/a11y/map-list/`.
   - Fixed: a GPS fix outside SF wasn't flagged. It was reproduced on Android and fixed in #63 (`eacd79e`), with tests written first and emulator screenshots in `docs/evidence/android/outside-sf/`.
   - Not reproduced: the camera needing a second tap after the first permission grant. Four attempts on the emulator all worked (`docs/STATUS.md`, the Android pass). Dhruv decides whether that closes it (`docs/STATUS.md`, Next).
