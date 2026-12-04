@@ -246,7 +246,7 @@ function ReportCard({ report }: { report: Report }) {
   return (
     <View style={styles.report}>
       <SectionHead left={`Your report · ${languageName(report.language)}`} />
-      <Text style={type.category}>{report.title}</Text>
+      <Text accessibilityRole="header" style={type.category}>{report.title}</Text>
       <Text style={type.body}>{report.description}</Text>
       <Text style={type.bodyMuted}>{report.next_steps}</Text>
       {translated ? (
@@ -563,7 +563,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.identRow}>
           <Thumb uri={photoUri} />
           <View style={styles.grow}>
-            <Text style={type.category}>Identifying…</Text>
+            <Text accessibilityRole="header" style={type.category}>Identifying…</Text>
             <Text style={type.small}>{placeLine}</Text>
           </View>
         </View>
@@ -598,7 +598,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           ) : (
             <Label>Change category</Label>
           )}
-          <Text style={type.heading}>What is this?</Text>
+          <Text accessibilityRole="header" style={type.heading}>What is this?</Text>
           <Text style={type.note}>The category decides who gets the report. Choose the closest one.</Text>
         </View>
         <View style={styles.options}>
