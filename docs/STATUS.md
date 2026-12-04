@@ -188,11 +188,15 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Tests were written first and failed. `cd mobile && npm test` then passed 104 of 104, and check_all passed at `cdbdb24`.
     - It was exercised with the app's mock API, patched locally to return an emergency (the patch isn't in the PR): iOS Simulator at the default size and AX5, and TalkBack focus on Android (`docs/evidence/a11y/emergency-focus/`).
     - Not tested: VoiceOver, and a real Claude emergency report. The focus move may cut the urgent announcement short (Known accessibility gaps).
-- The design session's final report and its fresh WCAG 2.1 AA review of main at `7e6fe1b` (Dec 4, `docs/evidence/a11y/design-final-2026-12-04/`). Every accessibility PR it opened is merged (#55, #60, #62, #65, #66, #67, #71, #72, #74, #76). The review found one AA failure, the portrait lock (S5, Dhruv's decision in Next), and one Level A failure, the "Done" link's name (routed to the final gate). The rest is under Known accessibility gaps.
+- The design session's final report and its fresh WCAG 2.1 AA review of main at `7e6fe1b` (Dec 4, `docs/evidence/a11y/design-final-2026-12-04/`). Every accessibility PR it opened is merged (#55, #60, #62, #65, #66, #67, #71, #72, #74, #76). The review found one AA failure, the portrait lock (S5, Dhruv's decision in Next), and one Level A failure, the "Done" link's name (fixed by #80). The rest is under Known accessibility gaps.
 - #79 pins `fastapi==0.162.0` and `starlette==1.10.0` and holds `opentelemetry-api>=1.45.2,<1.46` in `serve/requirements.txt` (`0b6afd3`, the lead's). CI's guards job had gone red on every PR: 33 serve tests failed once CI installed opentelemetry-api 1.46.0 (for example run 47397546254). The mechanism and the rule for lifting the pins are in `docs/DECISIONS.md`, 2026-12-04.
   - Reproduced first in throwaway venvs: 33 failed with opentelemetry-api 1.46.0 on fastapi 0.165.1 and on 0.162.0, and 42 passed with 1.45.2 on both. So pinning fastapi alone wouldn't have fixed it.
   - A fresh install of the new requirements passed 42 serve tests (1 skipped) and 50 eval tests. check_all passed at `68c9843`, an independent review and a scoped re-review approved it (`pip-audit` found no known vulnerabilities), and CI was green.
   - The shared API on 127.0.0.1:8000 was restarted on `0b6afd3`, keyless. `/health` shows `ens2-siglip2-dinov2-s13` with `report_ready: false`. `/classify` answered 200 in 1.03 s, an EPS upload 400, `/context` 200 in 0.79 s, and a valid `/report` 503 in 0.03 s.
+- #80 the language list's "Done" link is named "Done, close the language list", so a voice command like "Tap Done" works, WCAG 2.5.3 Level A (`6b11504`, the app session's, a final-gate fix). The design session's review found it.
+  - A parser-based guard in `mobile/scripts/a11y.test.mjs` fails if a link's name stops starting with its visible text. The reviewer's mutations were rerun against it.
+  - `cd mobile && npm test` passed 105 of 105, and check_all passed at `68a2f51`. An independent `/code-review high` and a re-review approved it.
+  - Not tested: iOS Voice Control and Android Voice Access saying "Tap Done".
 - The design session's combined TalkBack pass, at main `5fc4a05` (`docs/evidence/a11y/talkback-2026-12-04/`).
   - Setup: `fixline_pixel`, Android API 36, TalkBack 16.0. The spoken text is TalkBack's own text-to-speech strings, read from its VERBOSE log; no audio was recorded. Real TalkBack gestures were used.
   - Passed:
@@ -215,15 +219,16 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
-- App, last: the final gate, `/code-review max` and `/security-review` over `18aaa35..main`.
+- App: #81, a location found for an older photo never replaces a newer one (final-gate finding a).
+- Design: #78, Result's loading and error states scroll, so Retry is reachable at large text (WCAG 1.4.4).
+- App, last: the final gate's report, from `/code-review max` and `/security-review` over `18aaa35..main`.
 
 ## Known limitations
 - Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted (`docs/evidence/android/library-gps/`). The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it. #68 (`d625bff`) says so on screen, and #70 (`fb114ce`) says so in the README. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
 
 ## Known accessibility gaps
 From the design session's final report, its fresh WCAG 2.1 AA review of main at `7e6fe1b` (both in `docs/evidence/a11y/design-final-2026-12-04/`), and the accessibility PRs' own "Not tested" sections.
-- AA failure, Dhruv's decision: `mobile/app.json` locks the app to portrait, which fails WCAG 1.3.4 (S5). Someone with the phone fixed in landscape, for example on a wheelchair mount, gets every screen sideways. The design session is preparing a draft PR, `fix/a11y-orientation`, for Dhruv to merge or close. Landscape hasn't been checked on any screen (Next).
-- Level A failure, WCAG 2.5.3: the language list's "Done" link is named "Close the language list", so a voice command like "Tap Done" fails. Picking a language also closes the list. The coordinator routed it to the final gate's fix PR.
+- AA failure, Dhruv's decision: `mobile/app.json` locks the app to portrait, which fails WCAG 1.3.4 (S5). Someone with the phone fixed in landscape, for example on a wheelchair mount, gets every screen sideways. Draft PR #77 (`fix/a11y-orientation`) follows the device orientation, for Dhruv to merge or close. Landscape hasn't been checked on any screen (Next).
 - Text size (S4, kept): button labels, the brand bar, the title bar and the tab labels stop growing at 1.5x (`CHROME_FONT_SCALE` in `mobile/src/components/Text.tsx`). All other text stops at 2x, which meets WCAG 1.4.4's 200%. The largest iOS size, AX5, is about 3.1x.
 - VoiceOver hasn't been checked on any device. With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be.
 - Focus (2.4.3):
@@ -247,7 +252,7 @@ From the design session's final report, its fresh WCAG 2.1 AA review of main at 
 ## Next (needs Dhruv)
 1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13), a largest-text step (§4 step 14) and an orientation step (§4 step 15). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 2. Decide whether the camera second-tap bug is closed. It was seen once, under heavy host load, and did not reproduce in 4 attempts on `fixline_pixel`, so there is no fix PR. Watch for it on the phone run.
-3. Decide whether the app stays portrait-only (S5, `mobile/app.json`). The design session's fresh review rates the lock a WCAG AA failure (1.3.4), and its draft PR `fix/a11y-orientation` is for you to merge or close.
+3. Decide whether the app stays portrait-only (S5, `mobile/app.json`). The design session's fresh review rates the lock a WCAG AA failure (1.3.4), and draft PR #77 (`fix/a11y-orientation`) is for you to merge or close.
 4. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 5. Approve one real Claude report in the app. It spends credit.
 6. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
