@@ -292,7 +292,7 @@ export function FaultCard({
         </View>
         {action ? <TextLink label={action.label} onPress={action.onPress} /> : null}
       </View>
-      {title ? <Text style={type.heading}>{title}</Text> : null}
+      {title ? <Text accessibilityRole="header" style={type.heading}>{title}</Text> : null}
       <Text style={title ? type.bodyMuted : type.body}>{body}</Text>
       {children}
     </View>
