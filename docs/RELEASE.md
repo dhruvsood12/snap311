@@ -111,7 +111,7 @@ What ships:
   - About, with the test numbers from `reports/final_eval.json`: #52. Its screenshot is kept outside the repo.
   - The tab bar, the selected check mark, the duplicate check, and the language chips with a Spanish mock report, at the default size and AX5: #89 to #92 (`docs/evidence/a11y/tab-role/`, `selected-mark/`, `duplicate-announce/` and `language-of-parts/`).
   - Report, Result, Map and About in landscape, and again in portrait at #77's final head, at the default size and AX5: #77 (`docs/evidence/a11y/orientation/`). Pin taps didn't register in the Simulator in either orientation; List mode opened the same card.
-  - The English language names on Report, Result and the Map card, with 中文 chosen, at the default size, AX5 and in landscape: #95 (`docs/evidence/a11y/language-names/`).
+  - The English language names on Report and Result with 中文 chosen, at the default size and AX5, and the Report row in landscape: #95 (`docs/evidence/a11y/language-names/`). The Map card was checked only with a seeded English report, which reads "English" before and after #95.
   - Screen-reader speech: TalkBack 16 on `fixline_pixel` spoke three of #60's announcements (photo added, location found and the result), #62's headings, #66's roles and labels and #67's focus moves, but read every map pin as "Unlabelled" (`docs/STATUS.md`, the TalkBack pass; `docs/evidence/a11y/talkback-2026-12-04/`). After #72, TalkBack read the pins and the list rows by name (`docs/evidence/a11y/map-list/`). VoiceOver can't run in the Simulator, so the phone run checks it (`docs/PHONE_RUN.md`, §4 step 13).
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
 - [ ] **One real Claude report in the app.** It spends credit, so it needs Dhruv's OK.

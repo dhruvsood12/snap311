@@ -84,7 +84,7 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
 14. **Largest text:** set the largest text size (iPhone: Settings, Accessibility, Display & Text Size, Larger Text, with Larger Accessibility Sizes on; Android: Settings, Display, Font size). On the Map, open a place with several reports. The card's title and Close stay on screen and the rest scrolls (#74). "LOCATION" may break across two lines; that is known. Set the text size back afterwards.
 15. **Landscape:** turn the phone sideways. Since #77 the app follows the device orientation. It was checked in landscape only in the iOS Simulator (`docs/evidence/a11y/orientation/`). Check these:
     - Report, Result, Map and About each lay out and scroll, and nothing sits under the camera cutout or the Dynamic Island.
-    - On the Map, tap a pin. Pin taps never registered in the Simulator, in either orientation, so this is their first real check. List mode should open the same card.
+    - On the Map, tap a pin. Pin taps didn't register in the Simulator during #77's check, in either orientation, so tap one here in landscape. List mode should open the same card.
     - **Android:** the four screens, Take photo and the system photo picker, all in landscape. Then set the largest font size and look at Result and the Map again.
     - **iPhone on iOS 18 or earlier:** on Result, swipe in from the left edge to go back. iOS 26 goes back with a swipe from anywhere, so the Simulator couldn't check the edge swipe.
     - At the largest text size, the Map's summary takes about half the screen and an open place card shows about two lines at a time. That is known (`docs/STATUS.md`, Known accessibility gaps).
