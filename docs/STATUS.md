@@ -313,7 +313,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 
 ## Known accessibility gaps
 From the design session's final report, its fresh WCAG 2.1 AA review of main at `7e6fe1b` (both in `docs/evidence/a11y/design-final-2026-12-04/`), the accessibility PRs' own "Not tested" sections, the reviews recorded in #89 to #92's descriptions, the design session's review of main at `d028c46` (`docs/evidence/a11y/review-d028c46/report.md`, cited below as "the `d028c46` review"), and its final review of main at `988869b` (`docs/evidence/a11y/review-final-988869b/report.md`, cited below as "the final review"). The `d028c46` review cites lines at `d028c46`; the lines below are on `988869b`.
-- Text size (1.4.4) is fixed by #96: button labels (including "Call 911"), the brand bar, the title bars and the tab labels now grow to 2x, like all other text, which meets WCAG 1.4.4's 200%. The largest iOS size, AX5, is about 3.1x. Left from #96's AX5 check and review:
+- Text size (1.4.4) is fixed by #96: button labels (including "Call 911"), the brand bar, the title bars and the tab labels now grow to 2x, like all other text, which meets WCAG 1.4.4's 200%. The largest iOS size, AX5, is about 3.1x. Left after #96:
   - In AX5 landscape the 911 card's auto-scroll lands on the card's top, and a small scroll shows the whole "Call 911" button (`docs/evidence/a11y/chrome-text-200/ax5-l-911-card.jpg`, `ax5-l-911-call.jpg`).
   - A selected "РУССКИЙ" chip below a font scale of 1.3 may break mid-word: #96's review measured about 72 pt of text against 62 pt of room. It was already so before #96, and it wasn't checked on screen.
   - #96 doesn't add the Large Content Viewer that the `d028c46` review suggested for the tabs.
