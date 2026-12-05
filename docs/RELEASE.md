@@ -2,7 +2,7 @@
 
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
-**Release:** `main` at `4184a62`. Since `55fd097`, `git diff --name-only 55fd097 4184a62 -- serve convex ml contracts` lists `serve/README.md` (#61 and #88), `serve/requirements.txt` (#79 and #82, dependency pins and floors), `serve/app.py`, `serve/tests/conftest.py` and `serve/tests/test_contracts.py` (#88, a keyless `/report` is 503 before the rate limit, and the tests never load a key), and `convex/functions/reports.ts` and `convex/tests/saveValidation.test.ts` (#87, `save` caps every string and checks the category). The model and the contracts are unchanged. Every other PR since then changed only `mobile/` and docs. The PRs after `b6e8db6`, #69 and then #89 to #92, changed only `mobile/` and docs: `git diff --name-only b6e8db6 4184a62` lists nothing else. #89 to #92 are four fixes from the design session's accessibility review of `d028c46` (`docs/evidence/a11y/review-d028c46/report.md`). · **Date:** 2026-12-04 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
+**Release:** `main` at `7fbd397`. Since `55fd097`, `git diff --name-only 55fd097 7fbd397 -- serve convex ml contracts` lists `serve/README.md` (#61 and #88), `serve/requirements.txt` (#79 and #82, dependency pins and floors), `serve/app.py`, `serve/tests/conftest.py` and `serve/tests/test_contracts.py` (#88, a keyless `/report` is 503 before the rate limit, and the tests never load a key), and `convex/functions/reports.ts` and `convex/tests/saveValidation.test.ts` (#87, `save` caps every string and checks the category). The model and the contracts are unchanged. Every other PR since then changed only `mobile/` and docs. The PRs after `b6e8db6`, #69, #89 to #93, #77 and #95, changed only `mobile/` and docs: `git diff --name-only b6e8db6 7fbd397` lists nothing else. #89 to #92 are four fixes from the design session's accessibility review of `d028c46` (`docs/evidence/a11y/review-d028c46/report.md`), #77 unlocks orientation, which Dhruv decided, and #95 fixes the second of the 3 AA blockers in the design session's final accessibility review of `988869b` (`docs/evidence/a11y/review-final-988869b/report.md`). · **Date:** 2026-12-04 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv
 
 What ships:
 | Part | Where it runs | Version |
@@ -13,9 +13,9 @@ What ships:
 
 ## Pre-deploy
 - [x] **CI is green on the release commit.**
-  `gh run list -R dhruvsood12/snap311 --branch main --limit 6` gives `4184a62 completed success` (run 47434997633), with `c7857a2`, `b3b5dd3`, `8c41e58`, `d028c46` and `b6e8db6` successful before it.
+  `gh run list -R dhruvsood12/snap311 --branch main --limit 4` gives `7fbd397 completed success` (run 47483556198), with `988869b`, `ad60019` and `4184a62` successful before it.
 - [x] **The full local suite passes on the release commit.**
-  `scripts/check_all.sh --no-cache` in a fresh detached worktree at `4184a62` gives `RESULT: PASS`: verify_data found 0 failures, guard_repo found 0 failures in 398 tracked files, the guard self-test passed 181 of 181, pytest passed 97, and `tsc` plus `npm test` passed for both mobile (125 of 125) and convex (41 of 41).
+  `scripts/check_all.sh --no-cache` in a fresh detached worktree at `7fbd397` gives `RESULT: PASS`: verify_data found 0 failures, guard_repo found 0 failures in 455 tracked files, the guard self-test passed 181 of 181, pytest passed 97, and `tsc` plus `npm test` passed for both mobile (128 of 128) and convex (41 of 41).
 - [x] **Every change was reviewed.**
   - Each PR since the test run went through the quality bar in the finish plan:
     - a failing test first, for a bug fix;
@@ -24,7 +24,7 @@ What ships:
     - `/security-review` for `serve/` and `convex/`;
     - green CI.
   - Merges were made one at a time with `--match-head-commit`.
-  - #89 to #92 each record in their descriptions `check_all.sh --no-cache` passing at the PR head, CI 3 of 3, and an independent review that approved with nits (`docs/STATUS.md`, Done).
+  - #89 to #92 each record in their descriptions `check_all.sh --no-cache` passing at the PR head, CI 3 of 3, and an independent review that approved with nits (`docs/STATUS.md`, Done). #77 records the same at `bd8e21f`, with a review and a scoped re-review that approved with nits. #95 records `check_all.sh --no-cache` passing at `7abef4e` and an independent review that approved, and its CI passed 3 of 3.
 - [x] **Final gate: `/code-review max` and `/security-review`.**
   The App session's report: `docs/evidence/final-gate-2026-12-04/report.md`.
   - Ranges: `18aaa35..7e6fe1b` for both reviews, then a delta review of `7e6fe1b..760c9a8`. Every important finding was re-checked against `084872d` before it was routed.
@@ -32,18 +32,21 @@ What ships:
   - `/code-review max`: 8 important findings and 7 nits.
     - Fixed: 2, 8 and 15 in #88 (`89219e8`); 3 and 6 in #86 (`2835dc3`); 4 in #87 (`b6e8db6`); 7 in #85 (`10190de`); and 13, the STATUS and PHONE_RUN wording, in #69.
     - Recorded in `docs/STATUS.md`: 1, with the font-cap wording corrected (whether "Call 911" should reach 200% is in Next), and 5, 9, 10, 11, 12 and 14 ("Final gate findings left open").
-  - Other gate inputs: the design session's review at `7e6fe1b` led to #80 and leaves S5 to Dhruv (#77); the address results' names were fixed in #78; the delta review found no important finding, and its items were fixed in #82, #83 and #84 or recorded (the dependency audit in Next, the `opentelemetry-api` ceiling in `docs/DECISIONS.md`). The `locate()` race in range was already fixed in #81.
+  - Other gate inputs: the design session's review at `7e6fe1b` led to #80 and left S5 to Dhruv, who decided to unlock orientation (#77); the address results' names were fixed in #78; the delta review found no important finding, and its items were fixed in #82, #83 and #84 or recorded (the dependency audit in Next, the `opentelemetry-api` ceiling in `docs/DECISIONS.md`). The `locate()` race in range was already fixed in #81.
   - Process note: the `/code-review max` subagents read `reports/probe_bakeoff.json` and `reports/final_eval.json`, which the brief said to skip. Neither is sealed, and nothing was tuned.
   - The App session's checks at `b6e8db6`: `check_all.sh --no-cache` passed, and CI on `main` succeeded.
 - [x] **Security review of all of `serve/` and `convex/`.**
   `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59. The final gate's `/security-review` (above) found no finding at any severity.
 - [ ] **No known critical bugs.**
-  - Open, Dhruv's decision: the portrait lock fails WCAG 1.3.4 (AA), per the design session's fresh review of main at `7e6fe1b` (`docs/evidence/a11y/design-final-2026-12-04/review-main-7e6fe1b.md`) and again in its review of `d028c46` (`docs/evidence/a11y/review-d028c46/report.md`). Draft PR #77 (`fix/a11y-orientation`) is for Dhruv to merge or close (`docs/STATUS.md`, Next).
-  - Open, Dhruv's call: the review of `d028c46` counts the 1.5x cap on button, tab, title bar and brand bar text (S4) as one of its 5 AA blockers (1.4.4), and calls it a judgement call if iOS Zoom is treated as enough (`docs/STATUS.md`, Known accessibility gaps and Next).
+  - Open: the design session's final accessibility review of `988869b` (`docs/evidence/a11y/review-final-988869b/report.md`) counts 3 WCAG 2.1 AA blockers. #95 fixed the second (below); two are open:
+    - 1.4.4, Dhruv's call: the 1.5x cap on button, tab, title bar and brand bar text (S4), including "Call 911" (`docs/STATUS.md`, Known accessibility gaps and Next).
+    - 3.1.2 on Android: nothing carries a language tag, because `accessibilityLanguage` works on iOS only. The fix needs a dev build, so it is recorded as a known Android limitation (`docs/STATUS.md`, Known limitations).
+  - Fixed: the app was locked to portrait, which fails WCAG 1.3.4 (AA), per the design session's reviews of `7e6fe1b` and `d028c46`. Dhruv decided to unlock it, and #77 (`988869b`) follows the device orientation, with source guards and screenshots of all four screens in landscape in `docs/evidence/a11y/orientation/`. The final review verifies it. Android landscape is a phone-run check (`docs/PHONE_RUN.md`, §4 step 15).
   - Fixed: on iOS the tab bar's roles mapped to no trait, so VoiceOver read a tab as "Selected, Report", with no role (WCAG 4.1.2, Level A). #89 (`8c41e58`) makes each tab a button inside a tab bar on iOS, with a source guard and screenshots in `docs/evidence/a11y/tab-role/`.
   - Fixed: a selected button, such as Same issue or a language chip, was shown by colour alone (WCAG 1.4.1, Level A). #90 (`b3b5dd3`) adds a check mark, with a source guard and screenshots in `docs/evidence/a11y/selected-mark/`.
   - Fixed: the duplicate check's result and its failure were silent to screen readers (WCAG 4.1.3). #91 (`c7857a2`) announces both, with tests written first and screenshots in `docs/evidence/a11y/duplicate-announce/`.
-  - Fixed: a translated report and the language chips had no language tag, so VoiceOver read them with the device's voice (WCAG 3.1.2). #92 (`4184a62`) tags them, with source guards and screenshots in `docs/evidence/a11y/language-of-parts/`. Language names inside English text, such as "Report in 中文", are not fixed yet (`docs/DECISIONS.md`, 2026-12-04).
+  - Fixed: a translated report and the language chips had no language tag, so VoiceOver read them with the device's voice (WCAG 3.1.2). #92 (`4184a62`) tags them, with source guards and screenshots in `docs/evidence/a11y/language-of-parts/`.
+  - Fixed: language names in their own script inside English text, such as "Report in 中文", were read by the English voice (WCAG 3.1.2, the final review's blocker 2). #95 (`7fbd397`) names them in English there, such as "Report in Simplified Chinese", and keeps the chips native and tagged, with a behaviour test, source guards and screenshots in `docs/evidence/a11y/language-names/`.
   - Fixed: a typed address over 200 characters made Add to map fail every time, Retry included (final-gate finding 7). #85 (`10190de`) clips the map's copy, with a parser-based guard test.
   - Fixed: `reports:save` capped only two strings, so about 17 saves of about 1 MiB each could break the live map's query (final-gate finding 4). #87 (`b6e8db6`) caps every string and checks the category, and it is pushed to the dev deployment (below).
   - Fixed: the API answered a keyless `/report` with 429 after five 503s (final-gate finding 2). #88 (`89219e8`) checks for the key before the rate limit.
@@ -55,7 +58,7 @@ What ships:
   - Fixed: a GPS fix outside SF wasn't flagged. It was reproduced on Android and fixed in #63 (`eacd79e`), with tests written first and emulator screenshots in `docs/evidence/android/outside-sf/`.
   - Not reproduced: the camera needing a second tap after the first permission grant. Four attempts on the emulator all worked (`docs/STATUS.md`, the Android pass). Dhruv decides whether that closes it (`docs/STATUS.md`, Next).
 - [x] **Data migrations: none in this release.**
-  - The deployed Convex functions match `main` at `b6e8db6` (pushed after #87, below), and `git diff --name-only b6e8db6 4184a62 -- convex` lists nothing, so they match `4184a62` too. `npx convex function-spec` lists `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal. That is the same set as `export const ...` in `convex/functions/*.ts`.
+  - The deployed Convex functions match `main` at `b6e8db6` (pushed after #87, below), and `git diff --name-only b6e8db6 7fbd397 -- convex` lists nothing, so they match `7fbd397` too. `npx convex function-spec` lists `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal. That is the same set as `export const ...` in `convex/functions/*.ts`.
   - `convex/functions/schema.ts` is unchanged since `717d471`.
 - [x] **Configuration (no feature flags).**
   - The shared API starts from the `api-real` launch config: `CLASSIFIER=model`, `MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13`.
@@ -78,7 +81,7 @@ What ships:
 - [x] **Model API restarted on the release commit, then smoke-tested.**
   - The API was restarted on `89219e8` after #88, and the smoke tests below ran then. `git diff --name-only 89219e8 b6e8db6 -- serve` lists nothing.
   - It was restarted again on main `d028c46` after #69. The `/Users/dhruvsood/snap311` checkout fast-forwarded to `d028c46` at 21:07:48 UTC, and the listener on 127.0.0.1:8000 started a second later (`git reflog`, `ps -o lstart`). `lsof` shows its working directory is that checkout, and `/health` still returns the line below.
-  - `git diff --name-only d028c46 4184a62 -- serve ml contracts` lists nothing. #89 to #92 changed only `mobile/` and docs, so the API was not restarted after them, and it serves the release's API code.
+  - `git diff --name-only d028c46 7fbd397 -- serve ml contracts` lists nothing. #89 to #93, #77 and #95 changed only `mobile/` and docs, so the API was not restarted after them, and it serves the release's API code.
   - `/health` returns `{"status":"ok","model_version":"ens2-siglip2-dinov2-s13","num_classes":17,"report_ready":false}`.
   - `/classify` with a JPEG returns 200, in 0.28 s for the first request after the restart and 0.14 s warm. An EPS upload returns 400 `could not read the image (send JPEG, PNG or WebP)`.
   - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200, in 5.06 s just after the restart and 0.92 s later, with live DataSF data. An unknown label returns 400.
@@ -87,7 +90,7 @@ What ships:
   - `npx convex dev --once` from a clean checkout of `main` at `b6e8db6`, after #87, gave `Convex functions ready!` on 2026-12-04 at 20:35 UTC. `npx convex function-spec` then listed `reports.js:clusters`, `confirm`, `listRecent` and `save` as public, and `seed.js:clear` and `demo` as internal.
   - The caps run inside `save`, so the spec doesn't show them. A call that every version refuses, an unknown category with a 201-character `title_en`, got "text field is too long" before the push and "unknown category" after it, so the new code is live. It wrote nothing: `listRecent` shows no such row.
   - The demo seed writes rows directly, and all its values fit the caps, so it was not rerun.
-  - `git diff --name-only d028c46 4184a62 -- convex` lists nothing, and neither does `git diff --name-only b6e8db6 4184a62 -- convex`. #69 and #89 to #92 changed only `mobile/` and docs, so the deployed functions still match `main`.
+  - `git diff --name-only b6e8db6 7fbd397 -- convex` lists nothing. #69, #89 to #93, #77 and #95 changed only `mobile/` and docs, so the deployed functions still match `main`.
 - [x] **Key flows checked on Android.**
   On emulator `fixline_pixel`, against the shared keyless API and the dev Convex deployment, these all passed:
   - the language picker;
@@ -107,6 +110,8 @@ What ships:
   - The map pins at the default size and AX5: #67 (`docs/evidence/a11y/map-markers/`). The open cluster card wasn't reached, because simulated touches didn't select a pin.
   - About, with the test numbers from `reports/final_eval.json`: #52. Its screenshot is kept outside the repo.
   - The tab bar, the selected check mark, the duplicate check, and the language chips with a Spanish mock report, at the default size and AX5: #89 to #92 (`docs/evidence/a11y/tab-role/`, `selected-mark/`, `duplicate-announce/` and `language-of-parts/`).
+  - Report, Result, Map and About in landscape, and again in portrait at #77's final head, at the default size and AX5: #77 (`docs/evidence/a11y/orientation/`). Pin taps didn't register in the Simulator in either orientation; List mode opened the same card.
+  - The English language names on Report and Result with 中文 chosen, at the default size and AX5, and the Report row in landscape: #95 (`docs/evidence/a11y/language-names/`). The Map card was checked only with a seeded English report, which reads "English" before and after #95.
   - Screen-reader speech: TalkBack 16 on `fixline_pixel` spoke three of #60's announcements (photo added, location found and the result), #62's headings, #66's roles and labels and #67's focus moves, but read every map pin as "Unlabelled" (`docs/STATUS.md`, the TalkBack pass; `docs/evidence/a11y/talkback-2026-12-04/`). After #72, TalkBack read the pins and the list rows by name (`docs/evidence/a11y/map-list/`). VoiceOver can't run in the Simulator, so the phone run checks it (`docs/PHONE_RUN.md`, §4 step 13).
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
 - [ ] **One real Claude report in the app.** It spends credit, so it needs Dhruv's OK.
@@ -116,7 +121,7 @@ What ships:
 ## Post-deploy
 - [x] **Release notes.** `docs/STATUS.md` (Done, with SHAs) and `docs/DECISIONS.md` (2026-12-02, 2026-12-03 and 2026-12-04).
 - [x] **Stakeholders told.** Each merge SHA goes to the coordinator session. Dhruv gets the definition-of-done report from the coordinator.
-- [x] **No open PRs, except ones waiting on Dhruv.** `gh pr list --state open` lists only draft #77 (Dhruv's decision) besides this checklist's own PR.
+- [x] **No open PRs, except ones waiting on Dhruv.** `gh pr list --state open` lists none besides this checklist's own PR. #77 merged as `988869b` after Dhruv's decision, and #95 as `7fbd397`.
 
 ## Rollback triggers
 Roll back, or stop the shared API, if any of these happens after a deploy:
