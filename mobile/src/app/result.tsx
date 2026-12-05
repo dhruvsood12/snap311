@@ -68,7 +68,7 @@ type Timing = { started: number; prepared: number | null; failed: number | null;
 
 const NEARBY_RADIUS_M = 75;
 const NEARBY_MAX = 5;
-const TITLE = 'New report · 2 / 2';
+const TITLE = 'New report · 2\u00A0/\u00A02';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
   gps: 'Phone GPS',

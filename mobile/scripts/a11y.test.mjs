@@ -796,6 +796,11 @@ test('source guard: at 2x the title bar title wraps beside the time, and button 
   assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
 });
 
+test('source guard: the step counters keep "2 / 2" on one line when the title wraps at 2x', () => {
+  assert.ok(source('app/result.tsx').includes("const TITLE = 'New report · 2\\u00A0/\\u00A02';"), 'Result title needs visible no-break-space escapes around the slash');
+  assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'New report · 1\\u00A0/\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
+});
+
 test('source guard: at large text the language chips go two, then one, to a row, so names keep room as they grow', () => {
   const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
   assert.match(capture, /const \{ fontScale \} = useWindowDimensions\(\);/, 'Report must read the system font scale');

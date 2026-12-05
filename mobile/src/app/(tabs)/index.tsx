@@ -188,7 +188,7 @@ export default function CaptureScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
-      <BrandBar right="New report · 1 / 2" />
+      <BrandBar right={'New report · 1\u00A0/\u00A02'} />
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
