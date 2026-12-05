@@ -734,6 +734,33 @@ test('source guard: each language chip is tagged with its own language (3.1.2)',
   for (const tag of tags) assert.deepEqual(Intl.getCanonicalLocales(tag), [tag], `${tag} must be a canonical BCP 47 tag`);
 });
 
+async function loadLanguages() {
+  const original = source('languages.ts');
+  const code = original.replace("import { getLocales } from 'expo-localization';", 'const getLocales = () => [];');
+  assert.notEqual(code, original, 'languages.ts no longer imports getLocales from expo-localization; update this loader');
+  const js = ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+  return import(`data:text/javascript,${encodeURIComponent(js)}`);
+}
+
+test('languageName gives the English name, so English text never carries a language name in another script (3.1.2)', async () => {
+  const { LANGUAGES, languageName } = await loadLanguages();
+  const english = new Intl.DisplayNames(['en'], { type: 'language' });
+  for (const { tag } of LANGUAGES) {
+    assert.equal(languageName(tag), english.of(tag), `${tag}: "Report in …" and the other English text must name the language in English`);
+    assert.match(languageName(tag), /^[A-Za-z ]+$/, `${tag}: the English voice must be able to read the name`);
+  }
+  assert.deepEqual(
+    LANGUAGES.map((language) => language.label),
+    ['English', 'Español', '中文', 'Filipino', 'Tiếng Việt', 'Русский'],
+    'the chips keep each language in its own script, so a reader can find their language',
+  );
+  assert.equal(languageName('xx'), 'xx', 'an unknown tag falls back to the tag');
+  const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  const start = capture.indexOf('{LANGUAGES.map((option) => (');
+  const chip = capture.slice(start, capture.indexOf('/>', start));
+  assert.match(chip, /\blabel=\{option\.label\}/, 'each chip shows the native label it is tagged with');
+});
+
 test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a tabbar on iOS and tab in a tablist on Android', () => {
   const code = source('components/TabBar.tsx').replace(/\s+/g, ' ');
   const roles = code.match(/const TAB_ROLES = Platform\.select\(\{ ios: \{ bar: 'tabbar', tab: 'button' \}, default: \{ bar: 'tablist', tab: 'tab' \} \}(?: as const)?\)/);
