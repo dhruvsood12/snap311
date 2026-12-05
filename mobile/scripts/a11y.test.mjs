@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -766,6 +766,35 @@ test('languageName gives the English name, so English text never carries a langu
     const imports = source(path).match(/import \{([^}]*)\} from '(?:\.\.\/)+languages';/);
     assert.deepEqual(imports?.[1].trim(), 'languageName', `${path} must name languages through languageName, not the native LANGUAGES labels`);
   }
+});
+
+test('chrome text grows to 200% like body text, so no label stops short of resize text (1.4.4)', () => {
+  const text = source('components/Text.tsx');
+  const cap = (name) => Number(text.match(new RegExp(`const ${name} = ([\\d.]+);`))?.[1]);
+  assert.ok(cap('CHROME_FONT_SCALE') >= 2, 'button, tab and title-bar labels must reach 200%');
+  assert.ok(cap('DEFAULT_MAX_FONT_SCALE') >= 2, 'body text must reach 200%');
+  const files = readdirSync(SRC, { recursive: true }).filter((path) => /\.tsx?$/.test(path));
+  assert.ok(files.length > 20, 'the source walk found too few files');
+  for (const path of files) {
+    const code = source(path);
+    assert.doesNotMatch(code, /allowFontScaling=\{false\}/, `${path}: text must follow the system text size`);
+    for (const [, value] of code.matchAll(/maxFontSizeMultiplier=\{([^}]+)\}/g)) {
+      const cap = value.trim();
+      if (/^[\d.]+$/.test(cap)) assert.ok(Number(cap) >= 2, `${path}: maxFontSizeMultiplier ${cap} stops text short of 200%`);
+      else assert.ok(['CHROME_FONT_SCALE', 'maxFontSizeMultiplier'].includes(cap), `${path}: unchecked text cap ${cap}`);
+    }
+  }
+});
+
+test('source guard: at large text the language chips use two columns, so names do not break mid-word', () => {
+  const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  assert.match(capture, /const \{ fontScale \} = useWindowDimensions\(\);/, 'Report must read the system font scale');
+  const start = capture.indexOf('{LANGUAGES.map((option) => (');
+  assert.ok(start >= 0, 'the language chips moved');
+  const chip = capture.slice(start, capture.indexOf('/>', start));
+  assert.match(chip, /style=\{\[styles\.languageChip, fontScale >= 1\.5 && styles\.languageChipWide\]\}/, 'chips must widen at large text');
+  assert.match(capture, /languageChip: \{ flexGrow: 1, flexBasis: '30%'/, 'three chips a row at default text');
+  assert.match(capture, /languageChipWide: \{ flexBasis: '45%' \}/, 'two chips a row at large text');
 });
 
 test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a tabbar on iOS and tab in a tablist on Android', () => {

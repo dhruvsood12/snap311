@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
@@ -54,6 +54,7 @@ export default function CaptureScreen() {
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [location, setLocation] = useState<LocationState>({ kind: 'idle' });
   const [language, setLanguage] = useState(deviceLanguage);
+  const { fontScale } = useWindowDimensions();
   const [note, setNote] = useState('');
   const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -328,7 +329,7 @@ export default function CaptureScreen() {
                         setLanguage(option.tag);
                         setLanguageOpen(false);
                       }}
-                      style={styles.languageChip}
+                      style={[styles.languageChip, fontScale >= 1.5 && styles.languageChipWide]}
                     />
                   ))}
                 </View>
@@ -411,6 +412,7 @@ const styles = StyleSheet.create({
   languageBox: { gap: 10 },
   languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   languageChip: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8 },
+  languageChipWide: { flexBasis: '45%' },
   full: { color: colors.danger },
   note: {
     minHeight: 74,
