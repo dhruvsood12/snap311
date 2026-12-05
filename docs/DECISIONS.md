@@ -116,6 +116,9 @@
 - **Button, tab, title bar and brand bar text grows to 200% (S4, WCAG 1.4.4): Dhruv's decision.** He approved going to 200%: "Yes, go to 200%" (#96's description). The 1.5x cap (`CHROME_FONT_SCALE`) had been kept since #55, and the design session's reviews of `d028c46` and `988869b` counted it as an AA blocker; the second rejected iOS Zoom as a way to meet 1.4.4. #96 merged as `e73d308` and sets the cap to 2, the same as body text, with the layout changes that 2x needs.
 - **Fixline follows the device orientation (S5, WCAG 1.3.4): Dhruv's decision.** Asked "Should Fixline stop being locked to portrait (WCAG 1.3.4, PR #77)?", he answered "Yes, unlock it" (#77's description). The portrait lock came in with the first app commit (`cb8e836`) with no recorded decision, and the design session's reviews of `7e6fe1b` and `d028c46` rated it an AA failure. #77 merged as `988869b`. Android in landscape is a phone-run check (`docs/PHONE_RUN.md`, §4 step 15).
 
+## 2026-12-05
+- **Release with Android's missing language tag (WCAG 3.1.2) as a known limitation, and tick "No known critical bugs": Dhruv (coordinator session).** Asked "Should 'No known critical bugs' be ticked with the Android gap written down as known, or left unticked?", he answered "Yes, tick it". The gap is the third of the 3 AA blockers in the design session's final accessibility review of `988869b` (`docs/evidence/a11y/review-final-988869b/report.md`, blocker 3); #96 and #95 fixed the other two. React Native 0.88 implements `accessibilityLanguage` on iOS only, so on Android nothing carries a language tag, and the fix needs native code and a dev build, which Expo Go can't run (`docs/STATUS.md`, Known limitations). The box is ticked in `docs/RELEASE.md`.
+
 
 ## Open
 - Nothing open. Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02).
