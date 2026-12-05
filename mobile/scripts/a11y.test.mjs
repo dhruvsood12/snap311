@@ -777,6 +777,7 @@ test('chrome text grows to 200% like body text, so no label stops short of resiz
   assert.ok(files.length > 20, 'the source walk found too few files');
   for (const path of files) {
     const code = source(path);
+    if (path !== join('components', 'Text.tsx')) assert.doesNotMatch(code, /const (CHROME_FONT_SCALE|DEFAULT_MAX_FONT_SCALE)\b/, `${path}: the text caps live only in Text.tsx`);
     assert.doesNotMatch(code, /allowFontScaling\s*[=:]\s*\{?\s*false/, `${path}: text must follow the system text size`);
     assert.doesNotMatch(code, /adjustsFontSizeToFit|minimumFontScale/, `${path}: shrinking text to fit undoes the user's text size`);
     for (const [, value] of code.matchAll(/maxFontSizeMultiplier\s*[=:]\s*\{?\s*([\w.]+)/g)) {
@@ -795,7 +796,7 @@ test('source guard: at 2x the title bar title wraps beside the time, and button 
   assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
 });
 
-test('source guard: at large text the language chips go two, then one, to a row, so names do not break mid-word', () => {
+test('source guard: at large text the language chips go two, then one, to a row, so names keep room as they grow', () => {
   const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
   assert.match(capture, /const \{ fontScale \} = useWindowDimensions\(\);/, 'Report must read the system font scale');
   assert.match(
