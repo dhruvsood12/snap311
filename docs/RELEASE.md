@@ -40,7 +40,7 @@ What ships:
 - [ ] **No known critical bugs.**
   - Open: the design session's final accessibility review of `988869b` (`docs/evidence/a11y/review-final-988869b/report.md`) counts 3 WCAG 2.1 AA blockers, each waiting on a decision:
     - 1.4.4, Dhruv's call: the 1.5x cap on button, tab, title bar and brand bar text (S4), including "Call 911" (`docs/STATUS.md`, Known accessibility gaps and Next).
-    - 3.1.2: language names in their own script inside English text, such as "Report in 中文". The coordinator session held the fix for the phone run (`docs/DECISIONS.md`, 2026-12-04).
+    - 3.1.2: language names in their own script inside English text, such as "Report in 中文". The coordinator session admitted the fix after the final review, and the design session's PR is in progress (`docs/DECISIONS.md`, 2026-12-04).
     - 3.1.2 on Android: nothing carries a language tag, because `accessibilityLanguage` works on iOS only. The fix needs a dev build, so it is recorded as a known Android limitation (`docs/STATUS.md`, Known limitations).
   - Fixed: the app was locked to portrait, which fails WCAG 1.3.4 (AA), per the design session's reviews of `7e6fe1b` and `d028c46`. Dhruv decided to unlock it, and #77 (`988869b`) follows the device orientation, with source guards and screenshots of all four screens in landscape in `docs/evidence/a11y/orientation/`. The final review verifies it. Android landscape is a phone-run check (`docs/PHONE_RUN.md`, §4 step 15).
   - Fixed: on iOS the tab bar's roles mapped to no trait, so VoiceOver read a tab as "Selected, Report", with no role (WCAG 4.1.2, Level A). #89 (`8c41e58`) makes each tab a button inside a tab bar on iOS, with a source guard and screenshots in `docs/evidence/a11y/tab-role/`.
