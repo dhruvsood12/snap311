@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     borderColor: colors.accent,
   },
   primaryPressed: { backgroundColor: palette.lane700, borderColor: palette.lane700 },
-  primaryText: { fontFamily: fonts.heading, textTransform: 'uppercase', color: colors.onAccent },
+  primaryText: { flexShrink: 1, textAlign: 'center', fontFamily: fonts.heading, textTransform: 'uppercase', color: colors.onAccent },
   disabled: { opacity: 0.45 },
   textLink: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'flex-start' },
   secondary: {
@@ -336,6 +336,7 @@ const styles = StyleSheet.create({
   titleBar: {
     minHeight: 40,
     flexDirection: 'row',
+    columnGap: 12,
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
@@ -343,6 +344,7 @@ const styles = StyleSheet.create({
   titleBarBack: { paddingLeft: 8 },
   titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 1 },
   title: {
+    flexShrink: 1,
     fontFamily: fonts.heading,
     fontSize: 15,
     letterSpacing: 1.2,

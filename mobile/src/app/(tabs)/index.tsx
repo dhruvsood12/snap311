@@ -55,6 +55,7 @@ export default function CaptureScreen() {
   const [location, setLocation] = useState<LocationState>({ kind: 'idle' });
   const [language, setLanguage] = useState(deviceLanguage);
   const { fontScale } = useWindowDimensions();
+  const chipWidth = fontScale >= 1.75 ? styles.languageChipFull : fontScale >= 1.3 ? styles.languageChipWide : null;
   const [note, setNote] = useState('');
   const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -329,7 +330,7 @@ export default function CaptureScreen() {
                         setLanguage(option.tag);
                         setLanguageOpen(false);
                       }}
-                      style={[styles.languageChip, fontScale >= 1.5 && styles.languageChipWide]}
+                      style={[styles.languageChip, chipWidth]}
                     />
                   ))}
                 </View>
@@ -413,6 +414,7 @@ const styles = StyleSheet.create({
   languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   languageChip: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8 },
   languageChipWide: { flexBasis: '45%' },
+  languageChipFull: { flexBasis: '100%' },
   full: { color: colors.danger },
   note: {
     minHeight: 74,

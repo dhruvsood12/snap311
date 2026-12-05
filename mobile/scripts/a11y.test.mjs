@@ -777,24 +777,39 @@ test('chrome text grows to 200% like body text, so no label stops short of resiz
   assert.ok(files.length > 20, 'the source walk found too few files');
   for (const path of files) {
     const code = source(path);
-    assert.doesNotMatch(code, /allowFontScaling=\{false\}/, `${path}: text must follow the system text size`);
-    for (const [, value] of code.matchAll(/maxFontSizeMultiplier=\{([^}]+)\}/g)) {
-      const cap = value.trim();
-      if (/^[\d.]+$/.test(cap)) assert.ok(Number(cap) >= 2, `${path}: maxFontSizeMultiplier ${cap} stops text short of 200%`);
-      else assert.ok(['CHROME_FONT_SCALE', 'maxFontSizeMultiplier'].includes(cap), `${path}: unchecked text cap ${cap}`);
+    assert.doesNotMatch(code, /allowFontScaling\s*[=:]\s*\{?\s*false/, `${path}: text must follow the system text size`);
+    assert.doesNotMatch(code, /adjustsFontSizeToFit|minimumFontScale/, `${path}: shrinking text to fit undoes the user's text size`);
+    for (const [, value] of code.matchAll(/maxFontSizeMultiplier\s*[=:]\s*\{?\s*([\w.]+)/g)) {
+      if (/^[\d.]+$/.test(value)) assert.ok(Number(value) >= 2, `${path}: a text cap of ${value} stops text short of 200%`);
+      else if (value === 'maxFontSizeMultiplier') assert.equal(path, join('components', 'Text.tsx'), `${path}: only Text passes the cap through`);
+      else assert.ok(['CHROME_FONT_SCALE', 'DEFAULT_MAX_FONT_SCALE'].includes(value), `${path}: unchecked text cap ${value}`);
     }
   }
 });
 
-test('source guard: at large text the language chips use two columns, so names do not break mid-word', () => {
+test('source guard: at 2x the title bar title wraps beside the time, and button labels can wrap (1.4.4)', () => {
+  const ui = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const style = (name) => ui.match(new RegExp(`\\b${name}: \\{([^}]*)\\}`))?.[1] ?? '';
+  assert.match(style('title'), /\bflexShrink: 1\b/, 'a long title must wrap, not run under the time on the right');
+  assert.match(style('titleBar'), /\bcolumnGap: 12\b/, 'the title and the time need a gap');
+  assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
+});
+
+test('source guard: at large text the language chips go two, then one, to a row, so names do not break mid-word', () => {
   const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
   assert.match(capture, /const \{ fontScale \} = useWindowDimensions\(\);/, 'Report must read the system font scale');
+  assert.match(
+    capture,
+    /const chipWidth = fontScale >= 1\.75 \? styles\.languageChipFull : fontScale >= 1\.3 \? styles\.languageChipWide : null;/,
+    'three chips a row up to 1.3x, two up to 1.75x (iOS AX1), then one',
+  );
   const start = capture.indexOf('{LANGUAGES.map((option) => (');
   assert.ok(start >= 0, 'the language chips moved');
   const chip = capture.slice(start, capture.indexOf('/>', start));
-  assert.match(chip, /style=\{\[styles\.languageChip, fontScale >= 1\.5 && styles\.languageChipWide\]\}/, 'chips must widen at large text');
+  assert.match(chip, /style=\{\[styles\.languageChip, chipWidth\]\}/, 'each chip takes the width for the text size');
   assert.match(capture, /languageChip: \{ flexGrow: 1, flexBasis: '30%'/, 'three chips a row at default text');
   assert.match(capture, /languageChipWide: \{ flexBasis: '45%' \}/, 'two chips a row at large text');
+  assert.match(capture, /languageChipFull: \{ flexBasis: '100%' \}/, 'one chip a row at accessibility sizes');
 });
 
 test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a tabbar on iOS and tab in a tablist on Android', () => {
