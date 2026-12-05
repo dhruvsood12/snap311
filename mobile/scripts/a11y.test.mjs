@@ -744,11 +744,12 @@ async function loadLanguages() {
 
 test('languageName gives the English name, so English text never carries a language name in another script (3.1.2)', async () => {
   const { LANGUAGES, languageName } = await loadLanguages();
-  const english = new Intl.DisplayNames(['en'], { type: 'language' });
-  for (const { tag } of LANGUAGES) {
-    assert.equal(languageName(tag), english.of(tag), `${tag}: "Report in …" and the other English text must name the language in English`);
-    assert.match(languageName(tag), /^[A-Za-z ]+$/, `${tag}: the English voice must be able to read the name`);
-  }
+  assert.deepEqual(
+    LANGUAGES.map((language) => languageName(language.tag)),
+    ['English', 'Spanish', 'Simplified Chinese', 'Filipino', 'Vietnamese', 'Russian'],
+    '"Report in …" and the other English text must name the language in English',
+  );
+  for (const { tag } of LANGUAGES) assert.match(languageName(tag), /^[A-Za-z ]+$/, `${tag}: the English voice must be able to read the name`);
   assert.deepEqual(
     LANGUAGES.map((language) => language.label),
     ['English', 'Español', '中文', 'Filipino', 'Tiếng Việt', 'Русский'],
@@ -757,8 +758,14 @@ test('languageName gives the English name, so English text never carries a langu
   assert.equal(languageName('xx'), 'xx', 'an unknown tag falls back to the tag');
   const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
   const start = capture.indexOf('{LANGUAGES.map((option) => (');
+  assert.ok(start >= 0, 'the language chips moved');
   const chip = capture.slice(start, capture.indexOf('/>', start));
   assert.match(chip, /\blabel=\{option\.label\}/, 'each chip shows the native label it is tagged with');
+  assert.equal(capture.split('LANGUAGES').length - 1, 2, 'outside its import, Report uses LANGUAGES only for the chips');
+  for (const path of ['app/result.tsx', 'components/ClusterCard.tsx']) {
+    const imports = source(path).match(/import \{([^}]*)\} from '(?:\.\.\/)+languages';/);
+    assert.deepEqual(imports?.[1].trim(), 'languageName', `${path} must name languages through languageName, not the native LANGUAGES labels`);
+  }
 });
 
 test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a tabbar on iOS and tab in a tablist on Android', () => {
