@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { Text as NativeText, TextInput as NativeTextInput } from 'react-native';
 
-export const CHROME_FONT_SCALE = 1.5;
+export const CHROME_FONT_SCALE = 2;
 
 const DEFAULT_MAX_FONT_SCALE = 2;
 
