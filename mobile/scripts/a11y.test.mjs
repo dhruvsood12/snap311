@@ -558,6 +558,9 @@ test('source guard: the 911 card section is a direct child of the scroller, so i
   );
 });
 
+const startsWithWord = (spoken, visible) =>
+  new RegExp(`^${visible.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(spoken);
+
 test('source guard: index.tsx link and button names start with their visible label (WCAG 2.5.3)', () => {
   const file = ts.createSourceFile('index.tsx', source('app/(tabs)/index.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const unwrap = (node) => (ts.isParenthesizedExpression(node) ? unwrap(node.expression) : node);
@@ -579,8 +582,6 @@ test('source guard: index.tsx link and button names start with their visible lab
     }
     return null;
   };
-  const startsWithWord = (spoken, visible) =>
-    new RegExp(`^${visible.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(spoken);
   const checked = [];
   const visit = (node) => {
     const element = ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node);
@@ -842,35 +843,39 @@ test('source guard: a selected SecondaryButton shows a check mark, so selection 
   assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
 });
 
-function jsxExpression(code, attribute) {
-  const at = code.indexOf(`${attribute}={`);
-  if (at < 0) return null;
-  let depth = 0;
-  for (let i = at + attribute.length + 1; i < code.length; i += 1) {
-    if (code[i] === '{') depth += 1;
-    if (code[i] === '}') depth -= 1;
-    if (depth === 0) return code.slice(at + attribute.length + 2, i);
-  }
-  return null;
-}
-
-test('the city Copy button is named by what it shows, "Copied" first while copied (WCAG 2.5.3)', () => {
-  const code = source('app/result.tsx');
-  const start = code.indexOf('function CopyButton(');
-  assert.ok(start >= 0, 'CopyButton moved');
-  const body = code.slice(start, code.indexOf('\nfunction ', start + 1));
-  const shownExpr = body.match(/const shown = ([^;]+);/)?.[1];
-  assert.ok(shownExpr, 'CopyButton no longer computes shown');
-  const secondary = body.slice(body.indexOf('<SecondaryButton'));
-  assert.match(secondary, /\blabel=\{shown\}/, 'the secondary Copy button shows `shown`');
-  const nameExpr = jsxExpression(secondary, 'accessibilityLabel');
-  assert.ok(nameExpr, 'the secondary Copy button keeps a name that says what it copies');
-  const evaluate = (expr, copied, label) => new Function('copied', 'label', `return (${expr});`)(copied, label);
+test('source guard: CopyButton names start with what they show, so "Copied" comes first while copied (WCAG 2.5.3)', () => {
+  const file = ts.createSourceFile('result.tsx', source('app/result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let copyButton = null;
+  ts.forEachChild(file, (node) => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === 'CopyButton') copyButton = node;
+  });
+  assert.ok(copyButton, 'CopyButton moved');
+  let shown = null;
+  const buttons = [];
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && node.name.getText(file) === 'shown') shown = node.initializer;
+    if (ts.isJsxSelfClosingElement(node) && ['PrimaryButton', 'SecondaryButton'].includes(node.tagName.getText(file))) buttons.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(copyButton);
+  assert.ok(shown, 'CopyButton no longer computes shown');
+  assert.deepEqual(buttons.map((button) => button.tagName.getText(file)).sort(), ['PrimaryButton', 'SecondaryButton']);
+  const evaluate = (node, copied, label) => {
+    const js = ts.transpile(`var value = (${node.getText(file)});`, { target: ts.ScriptTarget.ES2022 });
+    return new Function('copied', 'label', `${js}\nreturn value;`)(copied, label);
+  };
   const label = 'Copy details for the city';
-  for (const copied of [false, true]) {
-    const shown = evaluate(shownExpr, copied, label);
-    const name = evaluate(nameExpr, copied, label);
-    assert.ok(name.toLowerCase().startsWith(shown.toLowerCase()), `copied=${copied}: the name "${name}" must start with the visible "${shown}"`);
-    assert.ok(name.includes(label), `copied=${copied}: the name "${name}" must still say what it copies`);
+  for (const button of buttons) {
+    const tag = button.tagName.getText(file);
+    const attrs = new Map(button.attributes.properties.filter(ts.isJsxAttribute).map((attr) => [attr.name.getText(file), attr.initializer]));
+    assert.ok(!button.attributes.properties.some(ts.isJsxSpreadAttribute), `${tag}: no spread props`);
+    assert.equal(attrs.get('label')?.getText(file), '{shown}', `${tag} shows \`shown\``);
+    const name = attrs.has('accessibilityLabel') ? attrs.get('accessibilityLabel').expression : shown;
+    for (const copied of [false, true]) {
+      const visible = evaluate(shown, copied, label);
+      const spoken = evaluate(name, copied, label);
+      assert.ok(startsWithWord(spoken, visible), `${tag}, copied=${copied}: the name "${spoken}" must start with the visible "${visible}"`);
+      if (tag === 'SecondaryButton') assert.ok(spoken.includes(label), `${tag}, copied=${copied}: the name "${spoken}" must still say what it copies`);
+    }
   }
 });
