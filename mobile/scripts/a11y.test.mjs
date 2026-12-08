@@ -841,3 +841,36 @@ test('source guard: a selected SecondaryButton shows a check mark, so selection 
   assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
   assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
 });
+
+function jsxExpression(code, attribute) {
+  const at = code.indexOf(`${attribute}={`);
+  if (at < 0) return null;
+  let depth = 0;
+  for (let i = at + attribute.length + 1; i < code.length; i += 1) {
+    if (code[i] === '{') depth += 1;
+    if (code[i] === '}') depth -= 1;
+    if (depth === 0) return code.slice(at + attribute.length + 2, i);
+  }
+  return null;
+}
+
+test('the city Copy button is named by what it shows, "Copied" first while copied (WCAG 2.5.3)', () => {
+  const code = source('app/result.tsx');
+  const start = code.indexOf('function CopyButton(');
+  assert.ok(start >= 0, 'CopyButton moved');
+  const body = code.slice(start, code.indexOf('\nfunction ', start + 1));
+  const shownExpr = body.match(/const shown = ([^;]+);/)?.[1];
+  assert.ok(shownExpr, 'CopyButton no longer computes shown');
+  const secondary = body.slice(body.indexOf('<SecondaryButton'));
+  assert.match(secondary, /\blabel=\{shown\}/, 'the secondary Copy button shows `shown`');
+  const nameExpr = jsxExpression(secondary, 'accessibilityLabel');
+  assert.ok(nameExpr, 'the secondary Copy button keeps a name that says what it copies');
+  const evaluate = (expr, copied, label) => new Function('copied', 'label', `return (${expr});`)(copied, label);
+  const label = 'Copy details for the city';
+  for (const copied of [false, true]) {
+    const shown = evaluate(shownExpr, copied, label);
+    const name = evaluate(nameExpr, copied, label);
+    assert.ok(name.toLowerCase().startsWith(shown.toLowerCase()), `copied=${copied}: the name "${name}" must start with the visible "${shown}"`);
+    assert.ok(name.includes(label), `copied=${copied}: the name "${name}" must still say what it copies`);
+  }
+});
