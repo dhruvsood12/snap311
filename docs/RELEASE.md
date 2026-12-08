@@ -120,9 +120,9 @@ What ships:
   `preview_logs` for `api-real` on `89219e8` shows no errors or tracebacks. The only 5xx responses are the expected 503s from the keyless `/report` smoke test.
 
 ## Post-deploy
-- [x] **Release notes.** `docs/STATUS.md` (Done, with SHAs) and `docs/DECISIONS.md` (2026-12-02, 2026-12-03 and 2026-12-04).
+- [x] **Release notes.** `docs/STATUS.md` (Done, with SHAs) and `docs/DECISIONS.md` (2026-12-02 to 2026-12-05).
 - [x] **Stakeholders told.** Each merge SHA goes to the coordinator session. Dhruv gets the definition-of-done report from the coordinator.
-- [x] **No open PRs, except ones waiting on Dhruv.** `gh pr list --state open` lists none besides this checklist's own PR. #77 merged as `988869b` after Dhruv's decision, #95 as `7fbd397`, #94 as `279e85b` and #96 as `e73d308`.
+- [x] **No open PRs, except ones waiting on Dhruv.** `gh pr list --state open` lists none besides this checklist's own PR. #77 merged as `988869b` after Dhruv's decision, #95 as `7fbd397`, #94 as `279e85b`, #96 as `e73d308`, #97 as `524126c` and #98 as `4768cc8`.
 
 ## Rollback triggers
 Roll back, or stop the shared API, if any of these happens after a deploy:

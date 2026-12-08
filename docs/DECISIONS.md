@@ -118,6 +118,7 @@
 
 ## 2026-12-05
 - **Release with Android's missing language tag (WCAG 3.1.2) as a known limitation, and tick "No known critical bugs": Dhruv (coordinator session).** Asked "Should 'No known critical bugs' be ticked with the Android gap written down as known, or left unticked?", he answered "Yes, tick it". The gap is the third of the 3 AA blockers in the design session's final accessibility review of `988869b` (`docs/evidence/a11y/review-final-988869b/report.md`, blocker 3); #96 and #95 fixed the other two. React Native 0.88 implements `accessibilityLanguage` on iOS only, so on Android nothing carries a language tag, and the fix needs native code and a dev build, which Expo Go can't run (`docs/STATUS.md`, Known limitations). The box is ticked in `docs/RELEASE.md`.
+- **Don't start the Android language-tag fix now: Dhruv (design session).** Asked whether to start it, he answered "Not now". So the design lane has no PR for it, and Android stays recorded as not meeting 3.1.2 (`docs/STATUS.md`, Known limitations). The fix needs a dev build: a native Text that applies a `LocaleSpan`, or a React Native patch adding Android support for `accessibilityLanguage`.
 
 
 ## Open
