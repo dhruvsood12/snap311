@@ -219,7 +219,13 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
   return primary ? (
     <PrimaryButton label={shown} onPress={copy} />
   ) : (
-    <SecondaryButton label={shown} onPress={copy} selected={copied} accessibilityLabel={label} style={styles.cell} />
+    <SecondaryButton
+      label={shown}
+      onPress={copy}
+      selected={copied}
+      accessibilityLabel={copied ? `Copied. ${label}` : label}
+      style={styles.cell}
+    />
   );
 }
 
