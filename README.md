@@ -78,6 +78,7 @@ CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m 
 - The live map needs internet, and the Convex save endpoint has no sign-in. The whole deployment accepts 20 saves and 60 +1s a minute (`LIMITS` in `convex/functions/writeLimits.ts`); past that the app says the map is busy. That is fine for a demo, not for production.
 - The map loads the latest 500 reports, and pins group only with the same category within 75 m (`MAX_LIST`, `DUPLICATE_RADIUS_M` in `convex/functions/reports.ts`); the zoomed-out area rings count every category.
 - Typed addresses are placed on the map only inside San Francisco. One that can't be placed is sent as text, so there is no open-reports check and no add to map.
+- On Android, the translated report has no language tag, because React Native 0.88 implements `accessibilityLanguage` on iOS only. So TalkBack reads a report in Spanish, Simplified Chinese, Filipino, Vietnamese or Russian in the device's voice. The fix needs native code and a development build, which Expo Go can't run. The gap is accepted as a known limitation for this release (`docs/STATUS.md`, Known limitations; `docs/DECISIONS.md`, 2026-12-05).
 - Encampment reports are framed as outreach requests. No photos of people appear anywhere in this project.
 
 ## Repository
