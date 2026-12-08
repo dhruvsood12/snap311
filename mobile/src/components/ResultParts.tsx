@@ -6,6 +6,7 @@ import { optionLabel } from '../a11yText';
 import { agencyTitle, authorityOf } from '../categories';
 import { colors, fonts, palette, type } from '../theme';
 import { Icon } from './Icon';
+import { LangText } from './LangText';
 import { Blueprint, Dot, Label, SectionHead, TextLink } from './ui';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -307,7 +308,7 @@ export function FaultCard({
         {action ? <TextLink label={action.label} onPress={action.onPress} /> : null}
       </View>
       {title ? <Text ref={titleRef} accessibilityRole="header" style={type.heading}>{title}</Text> : null}
-      <Text style={title ? type.bodyMuted : type.body} accessibilityLanguage={bodyLanguage}>{body}</Text>
+      <LangText lang={bodyLanguage} style={title ? type.bodyMuted : type.body}>{body}</LangText>
       {children}
     </View>
   );

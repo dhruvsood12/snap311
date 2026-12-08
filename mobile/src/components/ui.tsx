@@ -12,6 +12,7 @@ import {
 import { CHROME_FONT_SCALE, Text } from './Text';
 import { colors, fonts, palette, type } from '../theme';
 import { Icon, IconName } from './Icon';
+import { LocaleA11yView } from '../../modules/locale-a11y';
 
 export const BRAND = { name: 'Fixline', suffix: 'SF' };
 
@@ -136,11 +137,14 @@ export function SecondaryButton({
   hitSlop?: number;
 }) {
   const mark = selected ? 'check' : icon;
+  const tagged = !!accessibilityLanguage && !!LocaleA11yView;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled || loading}
       hitSlop={hitSlop}
+      accessible={!tagged}
+      importantForAccessibility={tagged ? 'no' : 'auto'}
       accessibilityLanguage={accessibilityLanguage}
       accessibilityRole={accessibilityRole ?? 'button'}
       accessibilityLabel={accessibilityLabel ?? label}
@@ -161,7 +165,7 @@ export function SecondaryButton({
       {loading ? (
         <ActivityIndicator color={colors.text} />
       ) : (
-        <View style={styles.buttonRow}>
+        <View style={styles.buttonRow} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
           {mark ? <Icon name={mark} size={15} color={selected ? colors.accent : colors.text} /> : null}
           <Text
             style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
@@ -171,6 +175,20 @@ export function SecondaryButton({
           </Text>
         </View>
       )}
+      {accessibilityLanguage && LocaleA11yView ? (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <LocaleA11yView
+            style={StyleSheet.absoluteFill}
+            lang={accessibilityLanguage}
+            text={accessibilityLabel ?? label}
+            role={accessibilityRole ?? 'button'}
+            checked={!!selected}
+            disabled={!!(disabled || loading)}
+            onActivate={onPress}
+            importantForAccessibility="yes"
+          />
+        </View>
+      ) : null}
     </Pressable>
   );
 }

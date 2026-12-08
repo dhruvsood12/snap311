@@ -33,6 +33,7 @@ import { AddToMap } from '../components/AddToMap';
 import { announce, announceUrgent } from '../components/announce';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
+import { LangText } from '../components/LangText';
 import {
   AckBox,
   CategoryHeader,
@@ -272,9 +273,9 @@ function ReportCard({ report }: { report: Report }) {
   return (
     <View style={styles.report}>
       <SectionHead left={`Your report · ${languageName(report.language)}`} />
-      <Text accessibilityRole="header" style={type.category} accessibilityLanguage={report.language}>{report.title}</Text>
-      <Text style={type.body} accessibilityLanguage={report.language}>{report.description}</Text>
-      <Text style={type.bodyMuted} accessibilityLanguage={report.language}>{report.next_steps}</Text>
+      <LangText lang={report.language} heading style={type.category}>{report.title}</LangText>
+      <LangText lang={report.language} style={type.body}>{report.description}</LangText>
+      <LangText lang={report.language} style={type.bodyMuted}>{report.next_steps}</LangText>
       {translated ? (
         <TextLink
           label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}
