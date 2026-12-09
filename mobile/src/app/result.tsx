@@ -74,7 +74,7 @@ const NEARBY_MAX = 5;
 const TITLE = 'New report · 2\u00A0/\u00A02';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
-  gps: 'Phone GPS',
+  gps: 'Phone location',
   typed: 'Typed address',
 };
 

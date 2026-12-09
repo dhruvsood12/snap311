@@ -11,6 +11,7 @@ import {
   emergencyText,
   locationFailedText,
   locationFoundText,
+  typeAddressText,
   mapErrorText,
   mapSavedText,
   matchesText,
@@ -75,6 +76,9 @@ test('plus one messages', () => {
 
 test('photo and location messages', () => {
   assert.equal(photoAddedText(), 'Photo added.');
+  assert.equal(typeAddressText(), 'Type the street address instead.');
+  assert.ok(locationFailedText(true).endsWith(` ${typeAddressText()}`));
+  assert.ok(locationFailedText(false).endsWith(` ${typeAddressText()}`));
   assert.equal(locationFoundText(), 'Location found.');
   assert.equal(locationFoundText('3601 Lyon St'), 'Location found: 3601 Lyon St.');
   assert.equal(locationFailedText(false), "Couldn't find your location. Type the street address instead.");
@@ -113,6 +117,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
+    noteLimitText: [500],
   };
   const skip = new Set(['sortPlaces']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
@@ -343,6 +348,10 @@ test('writing the report and starting the duplicate check are announced', () => 
   assert.equal(texts.writingReportText('English'), 'Writing your report.');
   assert.equal(texts.writingReportText('Spanish'), 'Writing your report, in Spanish.');
   assert.equal(texts.duplicateCheckStartText(75), 'Checking open city reports within 75 m.');
+});
+
+test('reaching the note limit is announced with the limit', () => {
+  assert.equal(texts.noteLimitText?.(500), 'Note is at the 500 character limit.');
 });
 
 test('a failed duplicate check is announced with its two ways forward', () => {
