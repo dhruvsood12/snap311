@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.LocaleSpan
+import android.view.KeyEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
@@ -44,7 +45,38 @@ class LocaleA11yView(context: Context, appContext: AppContext) : ExpoView(contex
     get() = role == "radio" || role == "button"
 
   fun refresh() {
+    isFocusable = actionable && !disabled
+    if (actionable) {
+      (parent as? View)?.apply {
+        isFocusable = false
+        isClickable = false
+        setOnClickListener(null)
+      }
+    }
     contentDescription = if (actionable || text.isEmpty()) null else localeTagged(text, lang)
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    refresh()
+  }
+
+  private fun confirmKey(keyCode: Int) =
+    actionable && !disabled && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_SPACE)
+
+  override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    if (confirmKey(keyCode)) {
+      return true
+    }
+    return super.onKeyDown(keyCode, event)
+  }
+
+  override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+    if (confirmKey(keyCode)) {
+      onActivate(mapOf())
+      return true
+    }
+    return super.onKeyUp(keyCode, event)
   }
 
   override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {

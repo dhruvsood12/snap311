@@ -143,6 +143,8 @@ export function SecondaryButton({
       onPress={onPress}
       disabled={disabled || loading}
       hitSlop={hitSlop}
+      accessible={!tagged}
+      focusable={!tagged}
       importantForAccessibility={tagged ? 'no' : 'auto'}
       accessibilityLanguage={accessibilityLanguage}
       accessibilityRole={accessibilityRole ?? 'button'}

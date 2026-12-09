@@ -767,8 +767,15 @@ test('source guard: the Android view puts a LocaleSpan over the whole node text 
   assert.match(view, /setSpan\(LocaleSpan\(Locale\.forLanguageTag\(lang\)\), 0, length, Spanned\.SPAN_INCLUSIVE_INCLUSIVE\)/, 'the span covers the whole text in the given language');
   assert.match(view, /private val actionable: Boolean get\(\) = role == "radio" \|\| role == "button"/, 'only the radio and button roles take a press');
   assert.match(view, /if \(actionable\) \{ node\.text = localeTagged\(text, lang\) node\.contentDescription = null \}/, 'a control carries the span in its node text, which a content description would replace');
-  assert.match(view, /fun refresh\(\) \{ contentDescription = if \(actionable \|\| text\.isEmpty\(\)\) null else localeTagged\(text, lang\) \}/, 'plain text carries the span in the view content description, so TalkBack can read it by character, word and paragraph');
+  assert.match(view, /fun refresh\(\) \{ isFocusable = actionable && !disabled (?:if \(actionable\) \{ [^}]*\} \} )?contentDescription = if \(actionable \|\| text\.isEmpty\(\)\) null else localeTagged\(text, lang\) \}/, 'plain text carries the span in the view content description, so TalkBack can read it by character, word and paragraph');
   assert.match(view, /node\.isScreenReaderFocusable = text\.isNotEmpty\(\)/, 'empty text is not a silent TalkBack stop');
+  assert.match(view, /fun refresh\(\) \{ isFocusable = actionable && !disabled /, 'a control is the keyboard stop, so TalkBack announces it when Tab lands on it');
+  assert.match(view, /private fun confirmKey\(keyCode: Int\) = actionable && !disabled && \(keyCode == KeyEvent\.KEYCODE_ENTER \|\| keyCode == KeyEvent\.KEYCODE_NUMPAD_ENTER \|\| keyCode == KeyEvent\.KEYCODE_DPAD_CENTER \|\| keyCode == KeyEvent\.KEYCODE_SPACE\)/);
+  assert.match(view, /override fun onKeyDown\(keyCode: Int, event: KeyEvent\): Boolean \{ if \(confirmKey\(keyCode\)\) \{ return true \} return super\.onKeyDown\(keyCode, event\) \}/, 'the key press is consumed, so Space does not also scroll the page');
+  assert.match(view, /override fun onKeyUp\(keyCode: Int, event: KeyEvent\): Boolean \{ if \(confirmKey\(keyCode\)\) \{ onActivate\(mapOf\(\)\) return true \} return super\.onKeyUp\(keyCode, event\) \}/, 'Enter or Space on the focused chip runs the press');
+  assert.doesNotMatch(view, /(?<!parent\.)setOnClickListener\(\{|isClickable = true(?! node)/, 'a clickable overlay would take the tap and run the press a second time');
+  assert.match(view, /if \(actionable\) \{ \(parent as\? View\)\?\.apply \{ isFocusable = false isClickable = false setOnClickListener\(null\) \} \}/, 'React Native recycles Views without resetting focusable or the click listener, and never sends focusable={false} because it is the default, so the overlay clears its Pressable itself; otherwise each chip is two keyboard stops and Space presses the hidden one');
+  assert.match(view, /override fun onAttachedToWindow\(\) \{ super\.onAttachedToWindow\(\) refresh\(\) \}/, 'the parent exists only once the overlay is attached');
   assert.match(view, /node\.isHeading = heading/);
   assert.match(view, /"radio" -> RadioButton::class\.java\.name/);
   assert.match(view, /if \(role == "radio"\) \{ node\.isCheckable = true node\.isChecked = checked \}/);
@@ -789,7 +796,7 @@ test('source guard: each language chip is tagged with its own language, and on A
   assert.match(button, /const tagged = !!accessibilityLanguage && !!LocaleA11yView;/);
   const pressable = button.slice(button.indexOf('<Pressable onPress={onPress}'), button.indexOf('style={({ pressed })', button.indexOf('<Pressable onPress={onPress}')));
   assert.match(pressable, /\bimportantForAccessibility=\{tagged \? 'no' : 'auto'\}/, 'on Android the Pressable steps aside for the overlay');
-  assert.doesNotMatch(pressable, /\baccessible=/, 'accessible={false} can clear the focusable flag, which takes the chip out of keyboard Tab order; importantForAccessibility already hides it from TalkBack');
+  assert.match(pressable, /\baccessible=\{!tagged\} focusable=\{!tagged\}/, 'the overlay takes keyboard focus, so the Pressable gives up both flags; with only accessible={false}, Pressable sends focusable: true and the two race');
   assert.match(button, /<View style=\{styles\.buttonRow\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
   assert.match(
     button,

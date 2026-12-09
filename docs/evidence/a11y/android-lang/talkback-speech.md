@@ -8,7 +8,7 @@
 - Each line below is TalkBack's own `SpeechControllerImpl: Speaking fragment text=… locale=…` log line at VERBOSE level, i.e. the text and locale TalkBack sends to text-to-speech.
 - Gestures were real TalkBack gestures sent as touchscreen events through the emulator console: touch to explore, swipe right, double-tap, and swipe up-then-down to change the reading control followed by swipe down to move by it.
 
-## Language chips (dev build, after the touch fix; touch, swipe and double-tap rechecked after the review fix)
+## Language chips (dev build, after the touch fix; touch, swipe and double-tap rechecked with the keyboard fix)
 
 | Gesture | Spoken (fragments) |
 |---|---|
@@ -25,15 +25,22 @@
 - Touch exploration reaches every chip. Before this fix, the overlay sat inside a `pointerEvents="none"` View, React Native dropped hover events there, and the touch landed on the ScrollView.
 - A plain tap with TalkBack off still selects a chip (android-01).
 
-## Keyboard (dev build after the review fix, TalkBack off)
+## Keyboard (dev build with the keyboard fix)
 
-Keys were sent with `adb shell input keyevent`, and the focused view was read from `uiautomator dump`.
+Keys were sent with `adb shell input keyevent`. The focused view was read from `uiautomator dump`, and TalkBack's speech from its log.
 
-| Keys | Focus |
+| Keys | Result |
 |---|---|
-| Tab from the top of the capture screen, list open | Your photo, Retake, Change the location, Done; then English, Español, 中文, Filipino, Tiếng Việt, Русский; then the note field and Identify |
-| Shift+Tab back to Español, then Enter | selects it: "Report in Spanish" |
+| Tab from the top of the capture screen, list open, TalkBack off | Your photo, Retake, Change the location, Done, then one stop per chip (the overlay): English, Español, 中文, Filipino, Tiếng Việt, Русский, then the note field |
+| Enter on 中文, TalkBack off | selects it: "Report in Simplified Chinese" |
+| Space on Русский, TalkBack off | selects it: "Report in Russian"; the page does not scroll |
+| Tab across the chips, TalkBack on | "not checked. English Radio button", "not checked. Español Radio button", … "checked. Русский Radio button", then "Note, optional" |
+| Enter on Español, TalkBack on | selects it: "Report in Spanish" |
 | Tab to Identify, then Enter | opens the Result screen |
+
+- An earlier build had a gap: with TalkBack on, Tab landed on each chip in silence, because the focused view was the Pressable, which TalkBack ignores.
+- Now the overlay is the keyboard stop.
+- The overlay clears the Pressable's focusable flag and click listener itself. React Native recycles Views without resetting those, and never sends `focusable={false}`, because that is the default. The first try at the fix, which only set props, left two keyboard stops per chip, and Space pressed the hidden one.
 
 ## Reading by word and by character (dev build after the review fix, Simplified Chinese report, mock text)
 
