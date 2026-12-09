@@ -77,7 +77,7 @@ const APPROVED = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone, and also finds the address and similar reports nearby. If you add a report to the live map, the map keeps the problem type, department, place, the report's language, an English title and how the decision was made, never the photo.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone. Your phone's map service, Apple or Google, turns it into an address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department, place, the report's language, an English title and how the decision was made, never the photo.",
   },
 ];
 
@@ -112,7 +112,9 @@ test('the welcome copy follows the copy rules', async () => {
   }
   assert.match(WELCOME_CARDS[1].body, /never files a report for you/);
   assert.match(WELCOME_CARDS[2].body, /doesn't save the photo/);
-  assert.match(WELCOME_CARDS[2].body, /sends your photo and location to its server and to Claude/, 'the location goes with the photo (api/http.ts, serve/claude_report.py)');
+  assert.match(WELCOME_CARDS[2].body, /sends your photo, location and any note you add to its server and to Claude/, 'the location and the note go with the photo (api/http.ts, serve/claude_report.py)');
+  assert.match(WELCOME_CARDS[2].body, /Apple or Google/, 'the phone geocodes the location (location.ts)');
+  assert.match(WELCOME_CARDS[2].body, /DataSF/, 'the server looks up nearby reports in DataSF (serve/citydata.py)');
   assert.match(WELCOME_CARDS[2].body, /the report's language/, 'the live map keeps the report language (convex schema)');
 });
 
@@ -304,6 +306,6 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI\. The live map never stores the photo\. It keeps the category, agency, location, the report's language, an English title and how the decision was made\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency, location, the report's language, an English title and how the decision was made\.",/,
   );
 });
