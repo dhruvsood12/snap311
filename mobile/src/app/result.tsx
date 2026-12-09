@@ -278,7 +278,7 @@ function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentP
   return (
     <View style={styles.report}>
       <SectionHead left={`Your report · ${languageName(report.language)}`} />
-      <LangText lang={report.language} heading style={type.category}>{report.title}</LangText>
+      <LangText ref={titleRef} lang={report.language} heading style={type.category}>{report.title}</LangText>
       <LangText lang={report.language} style={type.body}>{report.description}</LangText>
       <LangText lang={report.language} style={type.bodyMuted}>{report.next_steps}</LangText>
       {translated ? (

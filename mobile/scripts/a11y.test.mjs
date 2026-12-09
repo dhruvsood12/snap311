@@ -40,7 +40,7 @@ test('EmptyState title is a heading', () => {
 test('result screen section titles are headings', () => {
   assert.match(
     source('app/result.tsx').replace(/\s+/g, ' '),
-    /<LangText lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/,
+    /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/,
     'the report title is a heading, through LangText',
   );
   assertHeader('app/result.tsx', 'What is this?</Text>');
@@ -781,7 +781,7 @@ test('the written report takes focus at its title, then says it is ready; writin
   assert.match(code, /setReportState\('loading'\); setReportError\(null\); say\(writingReportText\(languageName\(input\.language\)\)\);/);
   assert.match(code, /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ focusSoon\('report', \[reportWrittenText\(languageName\(written\.language\)\)\]\); \}/);
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
-  assert.match(code, /<Text ref=\{titleRef\} accessibilityRole="header" style=\{type\.category\}/);
+  assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
   assert.match(code, /setContextState\('loading'\); say\(duplicateCheckStartText\(NEARBY_RADIUS_M\)\);/);
 });
 
@@ -1076,9 +1076,28 @@ test('source guard: only LangText and SecondaryButton set accessibilityLanguage,
 test('LangText keeps the iOS tag and, on Android, hands the text and language to LocaleA11yView (3.1.2)', () => {
   const code = source('components/LangText.tsx').replace(/\s+/g, ' ');
   assert.match(code, /import \{ LocaleA11yView \} from '\.\.\/\.\.\/modules\/locale-a11y';/);
-  assert.match(code, /if \(!lang \|\| !LocaleA11yView\) \{ return \( <Text accessibilityRole=\{heading \? 'header' : undefined\} accessibilityLanguage=\{lang\} style=\{style\}> \{children\} <\/Text>/, 'without the native view (iOS, Expo Go) the Text keeps accessibilityLanguage and the heading role');
-  assert.match(code, /<LocaleA11yView lang=\{lang\} text=\{children\} heading=\{heading\} importantForAccessibility="yes">/, 'on Android the native view carries the text, language and heading');
+  assert.match(code, /if \(!lang \|\| !LocaleA11yView\) \{ return \( <Text ref=\{ref\} accessibilityRole=\{heading \? 'header' : undefined\} accessibilityLanguage=\{lang\} style=\{style\}> \{children\} <\/Text>/, 'without the native view (iOS, Expo Go) the Text keeps accessibilityLanguage and the heading role');
+  assert.match(code, /<LocaleA11yView ref=\{ref\} lang=\{lang\} text=\{children\} heading=\{heading\} importantForAccessibility="yes">/, 'on Android the native view carries the text, language and heading');
   assert.match(code, /<Text importantForAccessibility="no-hide-descendants" style=\{style\}> \{children\} <\/Text> <\/LocaleA11yView>/, 'the visible Text is hidden from TalkBack so it is read once');
+});
+
+test('LangText puts its ref on what the screen reader focuses: the native view when it renders, else the Text', () => {
+  const code = functionText('components/LangText.tsx', ['LangText']).replace(/^export /, '');
+  const js = ts.transpile(`function make() { ${code}\nreturn LangText; }`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'LangText.tsx');
+  const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
+  const render = (view, props) => new Function('React', 'Text', 'LocaleA11yView', `${js}\nreturn make();`)(React, 'Text', view)(props);
+  const ref = { current: null };
+  const ios = render(null, { lang: 'es', heading: true, ref, children: 'Bache' });
+  assert.equal(ios.type, 'Text');
+  assert.equal(ios.props.ref, ref, 'without the native view the Text takes the ref');
+  const android = render('LocaleA11yView', { lang: 'es', heading: true, ref, children: 'Bache' });
+  assert.equal(android.type, 'LocaleA11yView');
+  assert.equal(android.props.ref, ref, 'on Android the native view, which TalkBack focuses, takes the ref');
+  assert.equal(android.children[0].type, 'Text');
+  assert.equal(android.children[0].props.ref, undefined, 'the hidden Text does not');
+  const untagged = render('LocaleA11yView', { ref, children: 'Pothole' });
+  assert.equal(untagged.type, 'Text');
+  assert.equal(untagged.props.ref, ref, 'text with no language keeps the ref on the Text');
 });
 
 test('source guard: the locale module is Android only and found only on Android, so iOS and Expo Go keep the old path', () => {

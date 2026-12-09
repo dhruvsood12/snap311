@@ -1,13 +1,16 @@
-import type { StyleProp, TextStyle } from 'react-native';
+import type { Ref } from 'react';
+import type { HostInstance, StyleProp, TextStyle } from 'react-native';
 import { LocaleA11yView } from '../../modules/locale-a11y';
 import { Text } from './Text';
 
 export function LangText({
+  ref,
   lang,
   heading,
   style,
   children,
 }: {
+  ref?: Ref<HostInstance>;
   lang?: string;
   heading?: boolean;
   style?: StyleProp<TextStyle>;
@@ -15,13 +18,13 @@ export function LangText({
 }) {
   if (!lang || !LocaleA11yView) {
     return (
-      <Text accessibilityRole={heading ? 'header' : undefined} accessibilityLanguage={lang} style={style}>
+      <Text ref={ref} accessibilityRole={heading ? 'header' : undefined} accessibilityLanguage={lang} style={style}>
         {children}
       </Text>
     );
   }
   return (
-    <LocaleA11yView lang={lang} text={children} heading={heading} importantForAccessibility="yes">
+    <LocaleA11yView ref={ref} lang={lang} text={children} heading={heading} importantForAccessibility="yes">
       <Text importantForAccessibility="no-hide-descendants" style={style}>
         {children}
       </Text>
