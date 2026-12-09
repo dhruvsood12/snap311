@@ -1,7 +1,8 @@
-import { ReactNode } from 'react';
+import { ReactNode, Ref } from 'react';
 import {
   AccessibilityState,
   ActivityIndicator,
+  type HostInstance,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -122,6 +123,7 @@ export function SecondaryButton({
   accessibilityRole,
   accessibilityLanguage,
   hitSlop,
+  ref,
 }: {
   label: string;
   onPress: () => void;
@@ -135,12 +137,14 @@ export function SecondaryButton({
   accessibilityRole?: 'button' | 'radio';
   accessibilityLanguage?: string;
   hitSlop?: number;
+  ref?: Ref<HostInstance>;
 }) {
   const mark = selected ? 'check' : icon;
   const tagged = !!accessibilityLanguage && !!LocaleA11yView;
   return (
     <Pressable
       onPress={onPress}
+      ref={ref}
       disabled={disabled || loading}
       hitSlop={hitSlop}
       accessible={!tagged}

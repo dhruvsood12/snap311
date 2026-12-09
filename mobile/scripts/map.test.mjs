@@ -5,6 +5,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { CLUSTER_RADIUS_M, clusterHolding, distanceM, followOpened, openCluster } from '../src/clusterMatch.ts';
 import { OFFLINE_AFTER_MS, mapStatus, statusNews } from '../src/mapStatus.ts';
+import { saveProblem } from '../src/mapSave.ts';
+import { ConvexError } from 'convex/values';
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'clusterMatch.ts');
 
@@ -326,4 +328,34 @@ test('a socket that opens and drops while offline neither repeats the message no
   }
   assert.deepEqual(shown, ['loading', 'offline', 'offline', 'offline', 'offline', 'ready', 'ready']);
   assert.deepEqual(spoken, ['offline', 'loaded']);
+});
+
+test('a busy map can be retried, a report the map refuses cannot, and anything else can', () => {
+  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
+  assert.equal(saveProblem(new ConvexError('unknown category')), 'rejected');
+  assert.equal(saveProblem(new ConvexError('lat/lng out of range')), 'rejected');
+  assert.equal(saveProblem(new Error('[CONVEX M(reports:save)] Server Error')), 'failed');
+  assert.equal(saveProblem('offline'), 'failed');
+  assert.equal(saveProblem(undefined), 'failed');
+});
+
+test('the map says it is busy only from the write limit, and refuses a bad report only with a ConvexError, so a refusal never offers Retry', () => {
+  const server = readFileSync(SERVER, 'utf8');
+  const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
+  assert.deepEqual(
+    [...save.matchAll(/await ([\w.]+)\(/g)].map(([, callee]) => callee),
+    ['takeWrite', 'ctx.db.insert'],
+    'a new call in save can throw errors this test does not see; sort them in saveProblem first',
+  );
+  const thrown = [...save.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement);
+  assert.ok(thrown.length >= 5, `found only ${thrown.length} throws in save`);
+  for (const statement of thrown) {
+    const text = statement.match(/^throw new ConvexError\((['`])([^'`]*)\1\);$/)?.[2];
+    assert.ok(text, `a refusal must be a ConvexError with a text, or it reads as a failure and offers Retry: ${statement}`);
+    assert.notEqual(text, 'rate_limited', 'only the write limit may say the map is busy');
+    assert.equal(saveProblem(new ConvexError(text.replace('${field}', 'title_en'))), 'rejected', text);
+  }
+  const limits = readFileSync(join(dirname(SERVER), 'writeLimits.ts'), 'utf8');
+  assert.deepEqual([...limits.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement), ["throw new ConvexError('rate_limited');"]);
+  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
 });
