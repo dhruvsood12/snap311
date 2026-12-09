@@ -297,11 +297,13 @@ test('choosing a report language moves screen reader focus to the new "Report in
   assert.match(code, /<Text ref=\{languageSummary\} style=\{\[type\.body, styles\.grow\]\}> <Text style=\{styles\.muted\}>Report in <\/Text>/);
 });
 
-test('leaving the address entry moves screen reader focus to the location row, and Change focuses the address field', () => {
+test('leaving the address entry moves screen reader focus to the location row or the locating row, and Change focuses the address field', () => {
   const code = capture();
   const entry = code.slice(code.indexOf('<AddressEntry'), code.indexOf('/>', code.indexOf('onCancel=', code.indexOf('<AddressEntry'))));
   assert.match(entry, /\bautoFocus=\{editing\}/);
-  assert.match(entry, /onResolved=\{\(resolved\) => \{ setLocation\(\{ kind: 'ready', fix: resolved \}\); announce\(locationFoundText\(resolved\.address \?\? undefined\)\); setEditing\(false\); setFocusAfter\('location'\); \}\}/);
+  assert.match(entry, /onResolved=\{\(resolved\) => \{ setLocation\(\{ kind: 'ready', fix: resolved \}\); setEditing\(false\); setFocusAfter\('location'\); \}\}/);
+  assert.match(entry, /\{ label: 'Use my location instead', onPress: \(\) => \{ locate\(null\); setFocusAfter\('locating'\); \},? \}/);
+  assert.match(code, /<ActivityIndicator size="small" color=\{colors\.muted\} \/> <Text ref=\{locatingSummary\} style=\{\[type\.bodyMuted, styles\.grow\]\}>Finding the location…<\/Text>/);
   assert.match(entry, /onUseText=\{\(address\) => \{ setLocation\(\{ kind: 'address', address \}\); setEditing\(false\); setFocusAfter\('location'\); \}\}/);
   assert.match(entry, /onCancel=\{ ?editing && located \? \(\) => \{ setEditing\(false\); setFocusAfter\('location'\); \} : undefined ?\}/);
   assert.match(code, /<Icon name="pin" size=\{18\} \/> <Text ref=\{locationSummary\} style=\{\[type\.body, styles\.grow\]\}>/);
@@ -312,11 +314,11 @@ test('leaving the address entry moves screen reader focus to the location row, a
 
 test('the focus move waits for the new view, then is cleared, and its timer is cleared on unmount', () => {
   const code = capture();
-  assert.match(code, /const \[focusAfter, setFocusAfter\] = useState<'language' \| 'location' \| null>\(null\);/);
+  assert.match(code, /const \[focusAfter, setFocusAfter\] = useState<'language' \| 'location' \| 'locating' \| null>\(null\);/);
   assert.match(code, /const FOCUS_DELAY_MS = 250;/);
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(!focusAfter\) \{ return; \} const target = focusAfter === 'language' \? languageSummary : locationSummary; const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(target\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} setFocusAfter\(null\); \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\); \}, \[focusAfter\]\);/,
+    /useEffect\(\(\) => \{ if \(!focusAfter\) \{ return; \} const target = \{ language: languageSummary, location: locationSummary, locating: locatingSummary \}\[focusAfter\]; const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(target\.current \?\? locationSummary\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} setFocusAfter\(null\); \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\); \}, \[focusAfter\]\);/,
   );
 });
 

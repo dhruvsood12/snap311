@@ -73,17 +73,18 @@ export default function CaptureScreen() {
   const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
-  const [focusAfter, setFocusAfter] = useState<'language' | 'location' | null>(null);
+  const [focusAfter, setFocusAfter] = useState<'language' | 'location' | 'locating' | null>(null);
   const languageSummary = useRef<ComponentRef<typeof Text>>(null);
   const locationSummary = useRef<ComponentRef<typeof Text>>(null);
+  const locatingSummary = useRef<ComponentRef<typeof Text>>(null);
 
   useEffect(() => {
     if (!focusAfter) {
       return;
     }
-    const target = focusAfter === 'language' ? languageSummary : locationSummary;
+    const target = { language: languageSummary, location: locationSummary, locating: locatingSummary }[focusAfter];
     const timer = setTimeout(() => {
-      const node = findNodeHandle(target.current);
+      const node = findNodeHandle(target.current ?? locationSummary.current);
       if (node) {
         AccessibilityInfo.setAccessibilityFocus(node);
       }
@@ -295,7 +296,7 @@ export default function CaptureScreen() {
           {location.kind === 'locating' ? (
             <View style={styles.row}>
               <ActivityIndicator size="small" color={colors.muted} />
-              <Text style={[type.bodyMuted, styles.grow]}>Finding the location…</Text>
+              <Text ref={locatingSummary} style={[type.bodyMuted, styles.grow]}>Finding the location…</Text>
             </View>
           ) : null}
 
@@ -342,7 +343,6 @@ export default function CaptureScreen() {
               autoFocus={editing}
               onResolved={(resolved) => {
                 setLocation({ kind: 'ready', fix: resolved });
-                announce(locationFoundText(resolved.address ?? undefined));
                 setEditing(false);
                 setFocusAfter('location');
               }}
@@ -352,7 +352,13 @@ export default function CaptureScreen() {
                 setFocusAfter('location');
               }}
               locationLinks={[
-                { label: 'Use my location instead', onPress: () => locate(null) },
+                {
+                  label: 'Use my location instead',
+                  onPress: () => {
+                    locate(null);
+                    setFocusAfter('locating');
+                  },
+                },
                 ...(location.kind === 'denied'
                   ? [{ label: 'Allow location in Settings', onPress: () => Linking.openSettings() }]
                   : []),
