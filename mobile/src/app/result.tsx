@@ -232,7 +232,14 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
 }
 
 function OpenSf311() {
-  return <SecondaryButton label="Open sf311.org" onPress={() => Linking.openURL('https://sf311.org')} style={styles.cell} />;
+  return (
+    <SecondaryButton
+      label="Open sf311.org"
+      accessibilityRole="link"
+      onPress={() => Linking.openURL('https://sf311.org')}
+      style={styles.cell}
+    />
+  );
 }
 
 const FOCUS_DELAY_MS = 250;

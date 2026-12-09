@@ -137,7 +137,7 @@ export function SecondaryButton({
   icon?: IconName;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
-  accessibilityRole?: 'button' | 'radio';
+  accessibilityRole?: 'button' | 'radio' | 'link';
   accessibilityLanguage?: string;
   hitSlop?: number;
   ref?: Ref<HostInstance>;
@@ -189,7 +189,7 @@ export function SecondaryButton({
           style={StyleSheet.absoluteFill}
           lang={accessibilityLanguage}
           text={accessibilityLabel ?? label}
-          role={accessibilityRole ?? 'button'}
+          role={accessibilityRole === 'radio' ? 'radio' : 'button'}
           checked={!!selected}
           disabled={!!(disabled || loading)}
           onActivate={onPress}
