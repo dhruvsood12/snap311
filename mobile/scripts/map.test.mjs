@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CLUSTER_RADIUS_M, clusterHolding, distanceM } from '../src/clusterMatch.ts';
+import { CLUSTER_RADIUS_M, clusterHolding, distanceM, openCluster } from '../src/clusterMatch.ts';
+
+const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'clusterMatch.ts');
 
 const SERVER = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'convex', 'functions', 'reports.ts');
 
@@ -33,17 +35,36 @@ function serverClusters(reports) {
   return result;
 }
 
-test('the grouping copied here matches the server: newest first, same category, within the radius', () => {
+function body(text, start, brace = '{') {
+  const at = text.indexOf(start);
+  assert.notEqual(at, -1, start);
+  const open = text.indexOf(brace, at) + brace.length - 1;
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    if (text[i] === '{') depth += 1;
+    if (text[i] === '}' && --depth === 0) return text.slice(open, i + 1).replace(/\s+/g, ' ');
+  }
+  throw new Error(`no body for ${start}`);
+}
+
+test('the grouping copied here matches the server: newest first, first match, same category, within the radius', () => {
   const server = readFileSync(SERVER, 'utf8');
   assert.match(server, /const DUPLICATE_RADIUS_M = 75;/);
   assert.equal(CLUSTER_RADIUS_M, 75);
-  assert.match(server, /query\('reports'\)\.order\('desc'\)/);
-  assert.match(
-    server,
-    /cluster\.latest\.category === report\.category && distanceM\(cluster, report\) <= DUPLICATE_RADIUS_M/,
-  );
-  assert.match(server, /id: report\._id,/);
   assert.match(server, /const EARTH_RADIUS_M = 6_371_000;/);
+  const handler = body(server, 'export const clusters = query(');
+  assert.match(handler, /const recent = await ctx\.db\.query\('reports'\)\.order\('desc'\)\.take\(MAX_LIST\);/);
+  assert.match(
+    handler,
+    /const home = result\.find\( \(cluster\) => cluster\.latest\.category === report\.category && distanceM\(cluster, report\) <= DUPLICATE_RADIUS_M, \);/,
+  );
+  assert.match(handler, /id: report\._id, lat: report\.lat, lng: report\.lng,/, "a cluster sits at its newest report");
+  assert.doesNotMatch(handler, /home\.(lat|lng|id|latest) =/, 'a cluster never moves or changes its newest report');
+  assert.equal(
+    body(server, 'function distanceM(', ') {'),
+    body(readFileSync(CLIENT, 'utf8'), 'export function distanceM(', ') {'),
+    'the client measures distance exactly as the server does',
+  );
 });
 
 test('distanceM measures metres on the ground', () => {
@@ -105,6 +126,35 @@ test('a place goes to the newest cluster in range, as the server groups it', () 
   const holder = after.find((cluster) => cluster.members.includes(old._id));
   assert.equal(holder.id, west._id);
   assert.equal(clusterHolding(old, after), holder);
+});
+
+test('openCluster keeps the place the user opened, by id or by its report', () => {
+  const a = report(37.76, -122.43);
+  const b = report(37.77, -122.42, 'graffiti');
+  const clusters = serverClusters([a, b]);
+  const [onB, onA] = [clusters.find((c) => c.id === b._id), clusters.find((c) => c.id === a._id)];
+  assert.equal(openCluster(null, clusters), null);
+  assert.equal(openCluster({ id: a._id, report: a }, undefined), null, 'no clusters yet, no card');
+  assert.equal(openCluster({ id: a._id, report: a }, clusters), onA);
+  assert.equal(openCluster({ id: b._id, report: b }, clusters), onB);
+});
+
+test('opening B while A is on screen follows B, even when B is regrouped in the same update', () => {
+  const a = report(37.76, -122.43);
+  const b = report(37.77, -122.42, 'graffiti');
+  const nearB = report(37.77 + 0.0003, -122.42, 'graffiti');
+  const after = serverClusters([a, b, nearB]);
+  const holder = openCluster({ id: b._id, report: b }, after);
+  assert.equal(holder.id, nearB._id);
+  assert.ok(holder.members.includes(b._id), 'the card must stay on B, never fall back to A');
+});
+
+test('a place regrouped while the clusters were briefly missing is still followed', () => {
+  const a = report(37.76, -122.43);
+  const open = { id: a._id, report: a };
+  assert.equal(openCluster(open, undefined), null);
+  const after = serverClusters([a, report(37.76 + 0.0002, -122.43)]);
+  assert.ok(openCluster(open, after).members.includes(a._id));
 });
 
 test('random maps: an open place is always found in the cluster that holds its report', () => {

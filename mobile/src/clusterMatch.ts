@@ -16,6 +16,16 @@ export function distanceM(a: Point, b: Point) {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
 }
 
+export function openCluster<T extends Cluster>(
+  open: { report: Report } | null,
+  clusters: readonly T[] | undefined,
+): T | null {
+  if (!open || !clusters) {
+    return null;
+  }
+  return clusterHolding(open.report, clusters);
+}
+
 export function clusterHolding<T extends Cluster>(report: Report, clusters: readonly T[]): T | null {
   return (
     clusters.find(

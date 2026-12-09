@@ -75,7 +75,6 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   selected: {
-    backgroundColor: colors.surface,
     borderLeftWidth: 3,
     borderLeftColor: colors.accent,
     paddingLeft: 13,

@@ -152,6 +152,10 @@ export function modeText(list: boolean) {
   return list ? 'Showing places as a list.' : 'Showing the map.';
 }
 
+export function placeGoneText() {
+  return 'That place is no longer on the map, so its card closed.';
+}
+
 export function optionLabel(option: { label: string; source: string; confidence: string }) {
   return [option.label, option.source, option.confidence].filter((part) => part !== '').join(', ');
 }
