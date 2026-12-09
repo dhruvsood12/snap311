@@ -1,11 +1,22 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ComponentRef, useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Alert,
+  Image,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  View,
+  findNodeHandle,
+  useWindowDimensions,
+} from 'react-native';
 import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
-import { locationFailedText, locationFoundText, photoAddedText } from '../../a11yText';
+import { locationFailedText, locationFoundText, noteLimitText, photoAddedText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
 import { announce } from '../../components/announce';
 import { Icon } from '../../components/Icon';
@@ -27,7 +38,11 @@ type LocationState =
 
 const CAMERA_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9 };
 const LIBRARY_OPTIONS: ImagePicker.ImagePickerOptions = { ...CAMERA_OPTIONS, exif: true };
-const SOURCE_TAG = { photo: 'EXIF', gps: 'GPS', typed: 'Address' };
+const SOURCE_TAG = { photo: 'EXIF', gps: 'Phone', typed: 'Address' };
+const FOCUS_DELAY_MS = 250;
+const SPEECH_AFTER_FOCUS_MS = 500;
+
+type FocusTarget = 'language' | 'location' | 'locating' | 'warning';
 
 function coordinate(value: number) {
   return `${value < 0 ? '−' : ''}${Math.abs(value).toFixed(4)}`;
@@ -55,19 +70,61 @@ export default function CaptureScreen() {
   const [location, setLocation] = useState<LocationState>({ kind: 'idle' });
   const [language, setLanguage] = useState(deviceLanguage);
   const { fontScale } = useWindowDimensions();
-  const chipWidth = fontScale >= 1.75 ? styles.languageChipFull : fontScale >= 1.3 ? styles.languageChipWide : null;
+  const scale = Math.round(fontScale * 100) / 100;
+  const chipWidth = scale >= 1.75 ? styles.languageChipFull : scale >= 1.3 ? styles.languageChipWide : null;
   const [note, setNote] = useState('');
   const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [focusAfter, setFocusAfter] = useState<{ target: FocusTarget; speech?: string } | null>(null);
+  const languageSummary = useRef<ComponentRef<typeof Text>>(null);
+  const locationSummary = useRef<ComponentRef<typeof Text>>(null);
+  const locatingSummary = useRef<ComponentRef<typeof Text>>(null);
+  const warningSummary = useRef<ComponentRef<typeof Text>>(null);
+
+  useEffect(() => {
+    if (!focusAfter) {
+      return;
+    }
+    const target = {
+      language: languageSummary,
+      location: locationSummary,
+      locating: locatingSummary,
+      warning: warningSummary,
+    }[focusAfter.target];
+    let timer = setTimeout(() => {
+      const node = findNodeHandle(target.current);
+      if (node) {
+        AccessibilityInfo.setAccessibilityFocus(node);
+      }
+      timer = setTimeout(() => {
+        if (focusAfter.speech) {
+          announce(focusAfter.speech);
+        }
+        setFocusAfter((current) => (current === focusAfter ? null : current));
+      }, focusAfter.speech ? SPEECH_AFTER_FOCUS_MS : 0);
+    }, FOCUS_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [focusAfter]);
   const picking = useRef(false);
   const [opening, setOpening] = useState<'camera' | 'library' | null>(null);
   const locateRequest = useRef(0);
 
-  async function locate(asset: ImagePicker.ImagePickerAsset | null) {
+  function tell(moveFocus: boolean, spoken: string, target: 'location' | 'warning') {
+    if (moveFocus) {
+      setFocusAfter({ target, speech: target === 'warning' ? spoken : undefined });
+    } else {
+      announce(spoken);
+    }
+  }
+
+  async function locate(asset: ImagePicker.ImagePickerAsset | null, moveFocus = false) {
     const id = ++locateRequest.current;
     setEditing(false);
     setLocation({ kind: 'locating' });
+    if (moveFocus) {
+      setFocusAfter({ target: 'locating' });
+    }
     try {
       const fromPhoto = asset ? await photoLocation(asset.exif) : null;
       const fix = fromPhoto ?? (await locateHere());
@@ -76,18 +133,23 @@ export default function CaptureScreen() {
       }
       if (fix === 'denied') {
         setLocation({ kind: 'denied', chosenPhoto: asset !== null });
-        announce(locationFailedText(true));
+        tell(moveFocus, locationFailedText(true), 'warning');
         return;
       }
       const placed = placeFix(fix, asset !== null);
       setLocation(placed);
-      announce(placedNote(placed) ?? locationFoundText());
+      const note = placedNote(placed);
+      if (placed.kind === 'ready') {
+        tell(moveFocus, note ?? locationFoundText(), 'location');
+      } else {
+        tell(moveFocus, note ?? locationFoundText(), 'warning');
+      }
     } catch {
       if (id !== locateRequest.current) {
         return;
       }
       setLocation({ kind: 'failed', chosenPhoto: asset !== null });
-      announce(locationFailedText(false));
+      tell(moveFocus, locationFailedText(false), 'warning');
     }
   }
 
@@ -144,6 +206,13 @@ export default function CaptureScreen() {
       { text: 'Choose photo', onPress: choosePhoto },
       { text: 'Cancel', style: 'cancel' },
     ]);
+  }
+
+  function changeNote(text: string) {
+    if (text.length >= NOTE_LIMIT && note.length < NOTE_LIMIT) {
+      announce(noteLimitText(NOTE_LIMIT));
+    }
+    setNote(text);
   }
 
   function identify() {
@@ -257,14 +326,14 @@ export default function CaptureScreen() {
           {location.kind === 'locating' ? (
             <View style={styles.row}>
               <ActivityIndicator size="small" color={colors.muted} />
-              <Text style={[type.bodyMuted, styles.grow]}>Finding the location…</Text>
+              <Text ref={locatingSummary} style={[type.bodyMuted, styles.grow]}>Finding the location…</Text>
             </View>
           ) : null}
 
           {(location.kind === 'ready' || location.kind === 'address') && !editing ? (
             <View style={styles.row}>
               <Icon name="pin" size={18} />
-              <Text style={[type.body, styles.grow]}>
+              <Text ref={locationSummary} style={[type.body, styles.grow]}>
                 <Text style={styles.strong}>
                   {fix ? fix.address ?? `${coordinate(fix.lat)}, ${coordinate(fix.lng)}` : currentAddress}
                 </Text>
@@ -287,7 +356,7 @@ export default function CaptureScreen() {
                 <Icon name="pin" size={16} color={colors.accent} />
                 <Label color={colors.accent}>{location.kind === 'outside' ? 'Outside San Francisco' : 'No location yet'}</Label>
               </View>
-              <Text style={type.note}>
+              <Text ref={warningSummary} style={type.note}>
                 {location.kind === 'outside'
                   ? outsideNote(location.fix.source, location.phoneForPhoto)
                   : location.kind === 'denied' || location.kind === 'failed'
@@ -301,22 +370,31 @@ export default function CaptureScreen() {
             <AddressEntry
               key={currentAddress}
               initial={currentAddress}
+              autoFocus={editing}
               onResolved={(resolved) => {
                 setLocation({ kind: 'ready', fix: resolved });
-                announce(locationFoundText(resolved.address ?? undefined));
                 setEditing(false);
+                setFocusAfter({ target: 'location' });
               }}
               onUseText={(address) => {
                 setLocation({ kind: 'address', address });
                 setEditing(false);
+                setFocusAfter({ target: 'location' });
               }}
               locationLinks={[
-                { label: 'Use my location instead', onPress: () => locate(null) },
+                { label: 'Use my location instead', onPress: () => locate(null, true) },
                 ...(location.kind === 'denied'
                   ? [{ label: 'Allow location in Settings', onPress: () => Linking.openSettings() }]
                   : []),
               ]}
-              onCancel={editing && located ? () => setEditing(false) : undefined}
+              onCancel={
+                editing && located
+                  ? () => {
+                      setEditing(false);
+                      setFocusAfter({ target: 'location' });
+                    }
+                  : undefined
+              }
             />
           ) : null}
 
@@ -324,7 +402,7 @@ export default function CaptureScreen() {
             <View style={styles.languageBox}>
               <View style={styles.row}>
                 <Icon name="language" size={18} />
-                <Text style={[type.body, styles.grow]}>
+                <Text ref={languageSummary} style={[type.body, styles.grow]}>
                   <Text style={styles.muted}>Report in </Text>
                   <Text style={styles.strong}>{languageName(language)}</Text>
                 </Text>
@@ -348,6 +426,7 @@ export default function CaptureScreen() {
                       onPress={() => {
                         setLanguage(option.tag);
                         setLanguageOpen(false);
+                        setFocusAfter({ target: 'language' });
                       }}
                       style={[styles.languageChip, chipWidth]}
                     />
@@ -371,7 +450,7 @@ export default function CaptureScreen() {
               <TextInput
                 style={[styles.note, noteFocused && styles.noteFocused]}
                 value={note}
-                onChangeText={setNote}
+                onChangeText={changeNote}
                 onFocus={() => setNoteFocused(true)}
                 onBlur={() => setNoteFocused(false)}
                 placeholder="e.g. Deep pothole in the right lane, cars swerving into the bike lane."
@@ -380,6 +459,7 @@ export default function CaptureScreen() {
                 maxLength={NOTE_LIMIT}
                 multiline
                 accessibilityLabel="Note, optional"
+                accessibilityHint={`Up to ${NOTE_LIMIT} characters.`}
                 accessibilityLabelledBy="note-label"
                 keyboardAppearance="dark"
               />

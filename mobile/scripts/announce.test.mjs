@@ -11,6 +11,7 @@ import {
   emergencyText,
   locationFailedText,
   locationFoundText,
+  typeAddressText,
   mapErrorText,
   mapSavedText,
   matchesText,
@@ -75,6 +76,9 @@ test('plus one messages', () => {
 
 test('photo and location messages', () => {
   assert.equal(photoAddedText(), 'Photo added.');
+  assert.equal(typeAddressText(), 'Type the street address instead.');
+  assert.ok(locationFailedText(true).endsWith(` ${typeAddressText()}`));
+  assert.ok(locationFailedText(false).endsWith(` ${typeAddressText()}`));
   assert.equal(locationFoundText(), 'Location found.');
   assert.equal(locationFoundText('3601 Lyon St'), 'Location found: 3601 Lyon St.');
   assert.equal(locationFailedText(false), "Couldn't find your location. Type the street address instead.");
@@ -111,6 +115,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
+    noteLimitText: [500],
   };
   const skip = new Set(['sortPlaces']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
@@ -335,6 +340,10 @@ test('a pipeline step is named with its state, then its note or its final time',
 test('source guard: each pipeline step is named by pipelineStepLabel', () => {
   const code = readFileSync(join(SRC, 'components', 'ResultParts.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(code, /<View key=\{step\.label\} style=\{styles\.step\} accessible accessibilityLabel=\{pipelineStepLabel\(step\)\}>/);
+});
+
+test('reaching the note limit is announced with the limit', () => {
+  assert.equal(texts.noteLimitText?.(500), 'Note is at the 500 character limit.');
 });
 
 test('a failed duplicate check is announced with its two ways forward', () => {

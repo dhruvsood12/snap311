@@ -106,7 +106,8 @@ test('the capture screen tells the user when a chosen photo had no location', ()
   const source = readFileSync(CAPTURE, 'utf8');
   const locate = between(source, 'async function locate(', 'async function takePhoto(');
   assert.match(locate, /placeFix\(fix, asset !== null\)/);
-  assert.match(locate, /placedNote\(placed\) \?\? locationFoundText\(\)/);
+  assert.match(locate, /const note = placedNote\(placed\);/);
+  assert.match(locate, /note \?\? locationFoundText\(\)/);
   assert.equal(source.split('phoneForPhotoNote()').length - 1, 1);
   assert.match(
     source,
@@ -144,7 +145,7 @@ test('the capture screen says why there is no location without claiming the phot
   assert.match(locate, /\{ kind: 'failed', chosenPhoto: asset !== null \}/);
   assert.match(source, /noLocationNote\(location\.kind === 'denied', location\.chosenPhoto\)/);
   assert.match(between(source, 'async function takePhoto(', 'async function choosePhoto('), /locate\(null\)/);
-  assert.match(between(source, 'locationLinks={', 'onCancel={'), /locate\(null\)/);
+  assert.match(between(source, 'locationLinks={', 'onCancel={'), /locate\(null, true\)/);
   assert.match(between(source, 'async function choosePhoto(', 'function retake('), /locate\(result\.assets\[0\]\)/);
 });
 
@@ -154,7 +155,7 @@ test('a location found for an older photo never replaces a newer one', () => {
   const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
   const text = (node) => node?.getText(file).replace(/\s+/g, ' ');
   const hasAwait = (node) => Boolean(find(node, ts.isAwaitExpression));
-  const isApply = (node) => ts.isCallExpression(node) && ['setLocation', 'announce'].includes(node.expression.getText(file));
+  const isApply = (node) => ts.isCallExpression(node) && ['setLocation', 'announce', 'tell', 'setFocusAfter'].includes(node.expression.getText(file));
   const applies = (node) => Boolean(find(node, isApply));
   const GUARD = 'if (id !== locateRequest.current) { return; }';
 
@@ -287,4 +288,176 @@ test('the map card says a gps fix is the phone location at report time, never th
   assert.ok(gps, 'SOURCE_WHY has no gps entry');
   assert.equal(gps[2], "Phone's location when the report was made");
   assert.doesNotMatch(gps[2], /photo/i, 'a gps fix comes from the phone, also for a chosen photo whose GPS could not be read');
+});
+
+const capture = () => readFileSync(CAPTURE, 'utf8').replace(/\s+/g, ' ');
+
+test('choosing a report language moves screen reader focus to the new "Report in" summary', () => {
+  const code = capture();
+  assert.match(code, /onPress=\{\(\) => \{ setLanguage\(option\.tag\); setLanguageOpen\(false\); setFocusAfter\(\{ target: 'language' \}\); \}\}/);
+  assert.match(code, /<Text ref=\{languageSummary\} style=\{\[type\.body, styles\.grow\]\}> <Text style=\{styles\.muted\}>Report in <\/Text>/);
+});
+
+test('leaving the address entry moves screen reader focus to the location row, and Change focuses the address field', () => {
+  const code = capture();
+  const entry = code.slice(code.indexOf('<AddressEntry'), code.indexOf('/>', code.indexOf('onCancel=', code.indexOf('<AddressEntry'))));
+  assert.match(entry, /\bautoFocus=\{editing\}/);
+  assert.match(entry, /onResolved=\{\(resolved\) => \{ setLocation\(\{ kind: 'ready', fix: resolved \}\); setEditing\(false\); setFocusAfter\(\{ target: 'location' \}\); \}\}/);
+  assert.match(entry, /onUseText=\{\(address\) => \{ setLocation\(\{ kind: 'address', address \}\); setEditing\(false\); setFocusAfter\(\{ target: 'location' \}\); \}\}/);
+  assert.match(entry, /onCancel=\{ ?editing && located \? \(\) => \{ setEditing\(false\); setFocusAfter\(\{ target: 'location' \}\); \} : undefined ?\}/);
+  assert.match(code, /<Icon name="pin" size=\{18\} \/> <Text ref=\{locationSummary\} style=\{\[type\.body, styles\.grow\]\}>/);
+  const entryFile = readFileSync(join(dirname(CAPTURE), '..', '..', 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(entryFile, /autoFocus\?: boolean;/);
+  assert.match(entryFile, /<TextInput [^>]*\bautoFocus=\{autoFocus\}/);
+});
+
+test('the focus move waits for the new view, speaks only after the focus call, is cleared unless a newer move replaced it, and its timers stop on unmount', () => {
+  const code = capture();
+  assert.match(code, /type FocusTarget = 'language' \| 'location' \| 'locating' \| 'warning';/);
+  assert.match(code, /const \[focusAfter, setFocusAfter\] = useState<\{ target: FocusTarget; speech\?: string \} \| null>\(null\);/);
+  assert.match(code, /const FOCUS_DELAY_MS = 250;/);
+  assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
+
+  const source = readFileSync(CAPTURE, 'utf8');
+  const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const call = find(
+    file,
+    (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === '[focusAfter]',
+  );
+  assert.ok(call, 'no focusAfter effect');
+  const js = ts.transpile(`const effect = ${call.arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+
+  const run = (focusAfter) => {
+    const log = [];
+    let now = 0;
+    let timers = [];
+    let next = 1;
+    const refs = { language: { current: 'L' }, location: { current: 'P' }, locating: { current: 'F' }, warning: { current: 'W' } };
+    const effect = new Function(
+      'focusAfter', 'languageSummary', 'locationSummary', 'locatingSummary', 'warningSummary',
+      'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo', 'announce', 'setFocusAfter',
+      'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
+    )(
+      focusAfter, refs.language, refs.location, refs.locating, refs.warning,
+      (fn, ms) => { const id = next++; timers.push({ id, at: now + ms, fn }); return id; },
+      (id) => { timers = timers.filter((timer) => timer.id !== id); },
+      (current) => (current ? `node:${current}` : null),
+      { setAccessibilityFocus: (node) => log.push(['focus', now, node]) },
+      (text) => log.push(['say', now, text]),
+      (update) => log.push(['clear', now, update(focusAfter), update({ target: 'location' }).target]),
+      250, 500,
+    );
+    const cleanup = effect();
+    const advance = (ms) => {
+      const until = now + ms;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) { break; }
+        timers = timers.filter((timer) => timer !== due);
+        now = due.at;
+        due.fn();
+      }
+      now = until;
+    };
+    return { log, advance, cleanup };
+  };
+
+  const spoken = run({ target: 'warning', speech: 'Location access is off. Type the street address instead.' });
+  spoken.advance(249);
+  assert.deepEqual(spoken.log, [], 'nothing before the view has had time to mount');
+  spoken.advance(1);
+  assert.deepEqual(spoken.log, [['focus', 250, 'node:W']]);
+  spoken.advance(499);
+  assert.equal(spoken.log.length, 1, 'the speech waits after the focus call');
+  spoken.advance(1);
+  assert.deepEqual(spoken.log.slice(1), [['say', 750, 'Location access is off. Type the street address instead.'], ['clear', 750, null, 'location']]);
+
+  const quiet = run({ target: 'location' });
+  quiet.advance(250);
+  assert.deepEqual(quiet.log, [['focus', 250, 'node:P'], ['clear', 250, null, 'location']], 'a move with nothing to say is cleared at once');
+
+  const left = run({ target: 'warning', speech: 'Location access is off. Type the street address instead.' });
+  left.advance(250);
+  left.cleanup();
+  left.advance(1000);
+  assert.deepEqual(left.log, [['focus', 250, 'node:W']], 'leaving between the focus and the speech stops the speech');
+
+  const early = run({ target: 'language' });
+  early.advance(100);
+  early.cleanup();
+  early.advance(1000);
+  assert.deepEqual(early.log, [], 'leaving before the focus stops it');
+
+  assert.equal(run(null).cleanup, undefined, 'no move, no timer');
+});
+
+test('"Use my location instead" moves focus to "Finding the location…", then to the result, and speaks after the focus lands', () => {
+  const code = capture();
+  const entry = code.slice(code.indexOf('<AddressEntry'), code.indexOf('/>', code.indexOf('onCancel=', code.indexOf('<AddressEntry'))));
+  assert.match(entry, /\{ label: 'Use my location instead', onPress: \(\) => locate\(null, true\) \}/);
+  assert.match(code, /<ActivityIndicator size="small" color=\{colors\.muted\} \/> <Text ref=\{locatingSummary\} style=\{\[type\.bodyMuted, styles\.grow\]\}>Finding the location…<\/Text>/);
+  assert.match(code, /<Text ref=\{warningSummary\} style=\{type\.note\}> \{location\.kind === 'outside'/);
+  const locate = code.slice(code.indexOf('async function locate('), code.indexOf('async function takePhoto('));
+  assert.match(locate, /^async function locate\(asset: ImagePicker\.ImagePickerAsset \| null, moveFocus = false\) \{/);
+  assert.match(locate, /setLocation\(\{ kind: 'locating' \}\); if \(moveFocus\) \{ setFocusAfter\(\{ target: 'locating' \}\); \}/);
+  assert.match(locate, /setLocation\(\{ kind: 'denied', chosenPhoto: asset !== null \}\); tell\(moveFocus, locationFailedText\(true\), 'warning'\); return;/);
+  assert.match(locate, /const note = placedNote\(placed\); if \(placed\.kind === 'ready'\) \{ tell\(moveFocus, note \?\? locationFoundText\(\), 'location'\); \} else \{ tell\(moveFocus, note \?\? locationFoundText\(\), 'warning'\); \}/);
+  assert.match(locate, /setLocation\(\{ kind: 'failed', chosenPhoto: asset !== null \}\); tell\(moveFocus, locationFailedText\(false\), 'warning'\);/);
+  assert.doesNotMatch(locate, /\bannounce\(/);
+});
+
+test('after "Use my location instead", a warning is spoken in full after the focus move, since TalkBack can put focus back on the link', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declaration = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'tell');
+  assert.ok(declaration, 'no tell()');
+  const js = ts.transpile(declaration.getText(file), { target: ts.ScriptTarget.ES2022 });
+  const calls = [];
+  const tell = new Function('setFocusAfter', 'announce', `${js}; return tell;`)(
+    (value) => calls.push(['focus', value]),
+    (text) => calls.push(['say', text]),
+  );
+  tell(true, 'Location access is off. Type the street address instead.', 'warning');
+  tell(true, 'Location found.', 'location');
+  tell(false, 'Location access is off. Type the street address instead.', 'warning');
+  assert.deepStrictEqual(calls, [
+    ['focus', { target: 'warning', speech: 'Location access is off. Type the street address instead.' }],
+    ['focus', { target: 'location', speech: undefined }],
+    ['say', 'Location access is off. Type the street address instead.'],
+  ]);
+});
+
+test('the note says its limit in its hint and announces when the limit is reached', () => {
+  const code = capture();
+  const input = code.slice(code.indexOf('<TextInput style={[styles.note'), code.indexOf('/>', code.indexOf('<TextInput style={[styles.note')));
+  assert.match(input, /onChangeText=\{changeNote\}/);
+  assert.match(input, /accessibilityHint=\{`Up to \$\{NOTE_LIMIT\} characters\.`\}/);
+  assert.match(
+    code,
+    /function changeNote\(text: string\) \{ if \(text\.length >= NOTE_LIMIT && note\.length < NOTE_LIMIT\) \{ announce\(noteLimitText\(NOTE_LIMIT\)\); \} setNote\(text\); \}/,
+  );
+});
+
+test('a phone fix is labelled as the phone location, not GPS', () => {
+  assert.match(capture(), /const SOURCE_TAG = \{ photo: 'EXIF', gps: 'Phone', typed: 'Address' \};/);
+  const result = readFileSync(join(dirname(CAPTURE), '..', 'result.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(result, /gps: 'Phone location',/);
+  assert.doesNotMatch(result, /Phone GPS/);
+});
+
+test('the language chips widen at a font scale of 1.3 on Android too, where it arrives as a float just under 1.3', () => {
+  const code = capture();
+  const scale = code.match(/const scale = [^;]*;/)?.[0];
+  const width = code.match(/const chipWidth = [^;]*;/)?.[0];
+  assert.ok(scale && width, 'no scale or chipWidth');
+  const styles = { languageChipFull: 'full', languageChipWide: 'wide' };
+  const chip = (fontScale) => new Function('fontScale', 'styles', `${scale} ${width} return chipWidth;`)(fontScale, styles);
+  assert.equal(chip(1), null);
+  assert.equal(chip(Math.fround(1.15)), null);
+  assert.equal(chip(Math.fround(1.3)), 'wide');
+  assert.equal(chip(Math.fround(1.5)), 'wide');
+  assert.equal(chip(Math.fround(1.75)), 'full');
+  assert.equal(chip(Math.fround(2)), 'full');
 });
