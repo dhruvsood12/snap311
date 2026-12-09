@@ -57,7 +57,7 @@ If Expo picks a port other than 8081, run the first `adb reverse` again with tha
 ## 4. What to check
 Take screenshots on the phone as you go. Note the phone model and OS version.
 
-1. **Permissions:** the first Take photo asks for the camera, and the first location fix asks for location. Allow both. Note whether the camera opens on the first tap after you allow it. It once needed a second tap (`docs/STATUS.md`, Next). On iPhone, do one run with Precise Location off too (Settings, Expo Go, Location), and note what the location line shows.
+1. **Permissions:** the first Take photo asks for the camera, and the first location fix asks for location. Allow both. Note whether the camera opens on the first tap after you allow it. It once needed a second tap (`docs/STATUS.md`, Next). Since #101, Take photo should show a spinner from the tap until the camera opens; note whether it does. On iPhone, do one run with Precise Location off too (Settings, Expo Go, Location), and note what the location line shows.
 2. **Camera:** take a photo of a real street problem. The thumbnail shows on the capture screen.
 3. **Location:** the line under the photo shows an address or coordinates, a ± accuracy and "your location". The chip on the photo reads GPS.
 4. **Gallery with location:** choose a photo that has location data. The line says "from the photo" and the chip reads EXIF. On Android, the emulator showed that a library photo uses the phone's location, not the photo's own GPS (`docs/STATUS.md`, Known limitations). A real phone's picker may differ, so note which chip you get. If it reads GPS, with the note "This photo's location couldn't be read" (#68), the limitation holds. That isn't a mistake in these steps.
