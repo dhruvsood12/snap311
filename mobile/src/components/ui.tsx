@@ -1,8 +1,9 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { ReactNode, Ref, useCallback, useRef } from 'react';
 import {
   AccessibilityInfo,
   AccessibilityState,
+  BackHandler,
   ActivityIndicator,
   type HostInstance,
   Pressable,
@@ -258,7 +259,14 @@ export function BrandBar({ right }: { right?: string }) {
           AccessibilityInfo.setAccessibilityFocus(node);
         }
       }, FOCUS_DELAY_MS);
-      return () => clearTimeout(timer);
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        router.navigate('/map');
+        return true;
+      });
+      return () => {
+        clearTimeout(timer);
+        back.remove();
+      };
     }, []),
   );
   return (

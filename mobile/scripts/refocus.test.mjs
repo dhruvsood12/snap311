@@ -309,6 +309,8 @@ function brandArrival(arrived) {
   const clock = fakeClock();
   const focused = [];
   const taken = [];
+  const backs = [];
+  const navigated = [];
   const effect = compile(`const effect = ${inner.arguments[0].getText(file)};`, {
     takeArrival: (screen) => {
       taken.push(screen);
@@ -320,8 +322,16 @@ function brandArrival(arrived) {
     FOCUS_DELAY_MS: 250,
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,
+    BackHandler: {
+      addEventListener: (event, handler) => {
+        const entry = { event, handler, removed: false };
+        backs.push(entry);
+        return { remove: () => { entry.removed = true; } };
+      },
+    },
+    router: { navigate: (path) => navigated.push(path) },
   }, 'effect');
-  return { clock, focused, taken, effect };
+  return { clock, focused, taken, effect, backs, navigated };
 }
 
 test('arriving from Report it too puts focus on the Fixline heading after 250 ms', () => {
@@ -392,7 +402,46 @@ test('only the Report screen renders BrandBar, so only it can take the Report it
   assert.deepEqual(users, [join(SRC, 'app', '(tabs)', 'index.tsx')]);
 });
 
-test('the tabs keep a visit history, so Android Back after Report it too returns to the Map tab', () => {
+test('the tabs keep the default back behaviour, so Report stays the fixed start destination', () => {
   const layout = flat(source('app/(tabs)/_layout.tsx'));
-  assert.match(layout, /<Tabs backBehavior="history" tabBar=/);
+  assert.match(layout, /<Tabs tabBar=/);
+  assert.doesNotMatch(layout, /backBehavior/);
+});
+
+test('right after Report it too, Android Back returns to the Map once', () => {
+  const run = brandArrival(true);
+  const cleanup = run.effect();
+  const backs = run.backs.filter((entry) => entry.event === 'hardwareBackPress');
+  assert.equal(backs.length, 1);
+  assert.equal(backs[0].handler(), true, 'Back is handled, so the app stays open');
+  assert.deepEqual(run.navigated, ['/map']);
+  cleanup();
+  assert.equal(backs[0].removed, true, 'leaving the Report screen disarms it');
+});
+
+test('coming to the Report screen any other way leaves Back alone', () => {
+  const run = brandArrival(false);
+  run.effect();
+  assert.deepEqual(run.backs, []);
+});
+
+test('+1 goes on the report the user opened, which the place on the card always holds', () => {
+  const file = parse('components/ClusterCard.tsx');
+  const plusOne = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'PlusOne');
+  assert.ok(plusOne, 'no PlusOne');
+  const add = find(plusOne, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'add');
+  assert.ok(add, 'no add in PlusOne');
+  const confirmed = [];
+  const run = compile(add.getText(file), {
+    setState: () => {},
+    confirm: async (args) => confirmed.push(args),
+    isRateLimited: () => false,
+    reportId: 'K',
+    cluster: { id: 'N1', latest: { _id: 'N1' } },
+  }, 'add');
+  return run().then(() => {
+    assert.deepEqual(confirmed, [{ id: 'K' }]);
+    const code = flat(source('components/ClusterCard.tsx'));
+    assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} \/>/);
+  });
 });
