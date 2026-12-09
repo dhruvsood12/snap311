@@ -23,7 +23,7 @@ const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
 const WAIT_GRACE_MS = 1500;
 
-type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
+export type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
 
 function outcomeText(outcome: 'saved' | SaveProblem) {
   if (outcome === 'saved') {
@@ -42,11 +42,26 @@ function buttonLabel(state: SaveState) {
   return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map';
 }
 
-export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp<ViewStyle> }) {
+export function AddToMap({
+  draft,
+  state,
+  heard,
+  onState,
+  onHeard,
+  style,
+}: {
+  draft: NewReport;
+  state: SaveState;
+  heard: boolean;
+  onState: (next: SaveState) => void;
+  onHeard: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
   const save = useMutation(saveReport);
   const connection = useConvexConnectionState();
-  const [state, setState] = useState<SaveState>('idle');
-  const [waiting, setWaiting] = useState(false);
+  const restored = useRef(heard);
+  const remounted = useRef(state !== 'idle');
+  const [waiting, setWaiting] = useState(state !== 'idle');
   const button = useRef<HostInstance>(null);
   const note = useRef<ComponentRef<typeof NativeText>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -63,12 +78,18 @@ export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp
   }, [state, connection.isWebSocketConnected, waiting]);
 
   useEffect(() => {
-    if (state === 'idle' || state === 'saving') {
+    if (state === 'idle' || state === 'saving' || restored.current) {
       return;
     }
     const speech = outcomeText(state);
-    if (state === 'busy' || state === 'failed' || (state === 'saved' && waiting)) {
+    if (
+      state === 'busy' ||
+      state === 'failed' ||
+      (state === 'saved' && waiting) ||
+      (state === 'rejected' && remounted.current)
+    ) {
       announce(speech);
+      onHeard();
       return;
     }
     const target = state === 'saved' ? button : note;
@@ -78,7 +99,12 @@ export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp
         AccessibilityInfo.setAccessibilityFocus(node);
       }
       if (state === 'saved') {
-        timer.current = setTimeout(() => announce(speech), SPEECH_AFTER_FOCUS_MS);
+        timer.current = setTimeout(() => {
+          announce(speech);
+          onHeard();
+        }, SPEECH_AFTER_FOCUS_MS);
+      } else {
+        onHeard();
       }
     }, FOCUS_DELAY_MS);
     return () => {
@@ -90,13 +116,15 @@ export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp
   }, [state, waiting]);
 
   async function add() {
+    restored.current = false;
+    remounted.current = false;
     setWaiting(false);
-    setState('saving');
+    onState('saving');
     try {
       await save(draft);
-      setState('saved');
+      onState('saved');
     } catch (error) {
-      setState(saveProblem(error));
+      onState(saveProblem(error));
     }
   }
 

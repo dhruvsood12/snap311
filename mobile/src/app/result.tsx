@@ -39,7 +39,7 @@ import {
   writingReportText,
 } from '../a11yText';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo } from '../categories';
-import { AddToMap } from '../components/AddToMap';
+import { AddToMap, type SaveState } from '../components/AddToMap';
 import { announce, announceUrgent } from '../components/announce';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
@@ -68,10 +68,13 @@ import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { clipForMap } from '../mapText';
 import { preparePhoto } from '../photo';
+import { sanFranciscoDate } from '../place';
 import { revealOffset } from '../scroll';
 import { colors, fonts, type } from '../theme';
 
 type Duplicate = 'confirm' | 'file' | null;
+
+type MapSave = { state: SaveState; heard: boolean };
 
 type ContextState = 'idle' | 'loading' | 'ready' | 'error' | 'skipped';
 
@@ -195,10 +198,6 @@ function mapDraft(
     model_version: usingMock ? 'mock' : classification.model_version,
     ...(context?.nearby_checked ? { city_open_nearby: context.nearby_open.length } : {}),
   };
-}
-
-function today() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 function goBack() {
@@ -345,6 +344,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const [classifyAttempt, setClassifyAttempt] = useState(0);
   const [duplicate, setDuplicate] = useState<Duplicate>(null);
   const [report, setReport] = useState<Report | null>(null);
+  const [mapSaves, setMapSaves] = useState<ReadonlyMap<Report, MapSave>>(() => new Map());
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
   const reportRequest = useRef(0);
@@ -536,7 +536,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     }
     const nearest = closest(context?.nearby_open ?? []);
     if (duplicate === 'confirm' && nearest) {
-      extras.push(`Also seen on ${today()}. Same problem as open case ${nearest.service_request_id}.`);
+      extras.push(`Also seen on ${sanFranciscoDate()}. Same problem as open case ${nearest.service_request_id}.`);
     }
     if (contextState === 'skipped') {
       extras.push('Not checked against open city reports.');
@@ -1000,6 +1000,15 @@ function Result({ input }: { input: IdentifyRequest }) {
               {convex && location && !notCityIssue ? (
                 <AddToMap
                   draft={mapDraft(report, classification, selected, location, input.address, source, context)}
+                  state={mapSaves.get(report)?.state ?? 'idle'}
+                  heard={mapSaves.get(report)?.heard ?? false}
+                  onState={(next) => setMapSaves((saves) => new Map(saves).set(report, { state: next, heard: false }))}
+                  onHeard={() =>
+                    setMapSaves((saves) => {
+                      const saved = saves.get(report);
+                      return saved && !saved.heard ? new Map(saves).set(report, { ...saved, heard: true }) : saves;
+                    })
+                  }
                   style={styles.cell}
                 />
               ) : null}
