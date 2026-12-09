@@ -723,20 +723,28 @@ test('source guard: TextLink is a button by default and passes a role and state 
 });
 
 test('source guard: no TextLink claims the link role unless it opens a URL (4.1.2)', () => {
-  for (const file of ['app/(tabs)/index.tsx', 'app/result.tsx', 'components/ResultParts.tsx', 'components/AddressEntry.tsx']) {
+  const files = readdirSync(SRC, { recursive: true }).filter((path) => /\.tsx$/.test(path) && path !== join('components', 'ui.tsx'));
+  let seen = 0;
+  for (const file of files) {
     const code = source(file).replace(/\s+/g, ' ');
-    const links = [...code.matchAll(/<TextLink\b.*?\/>/g)].map((m) => m[0]);
-    assert.ok(links.length > 0 || file === 'components/ResultParts.tsx', `${file} lost its TextLinks`);
-    for (const link of links) {
-      if (/accessibilityRole="link"/.test(link)) assert.match(link, /Linking\.openURL/, `${file}: ${link.slice(0, 60)} is called a link but opens no URL`);
+    for (const [link] of code.matchAll(/<TextLink\b.*?\/>/g)) {
+      seen += 1;
+      if (/accessibilityRole=\{?[^/]*?['"]link['"]/.test(link)) assert.match(link, /Linking\.openURL|openBrowserAsync/, `${file}: ${link.slice(0, 60)} is called a link but opens no URL`);
     }
   }
+  assert.ok(seen >= 5, `expected the app's TextLinks, found ${seen}`);
 });
 
 test('source guard: the brand bar is one accessible heading, so iOS reads its header role and label (1.3.1)', () => {
   const code = source('components/ui.tsx').replace(/\s+/g, ' ');
-  const fn = code.slice(code.indexOf('export function BrandBar('));
-  assert.match(fn, /<View style=\{styles\.brand\} accessible accessibilityRole="header" accessibilityLabel=\{`\$\{BRAND\.name\} \$\{BRAND\.suffix\}`\}>/, 'without accessible, iOS ignores the role and label on a View and reads FIXLINE and SF as two plain texts');
+  const fn = code.slice(code.indexOf('export function BrandBar('), code.indexOf('export function', code.indexOf('export function BrandBar(') + 1));
+  const outer = fn.match(/<View style=\{styles\.brandBar\}[^>]*>/)?.[0] ?? '';
+  const brand = fn.match(/<View style=\{styles\.brand\}[^>]*>/)?.[0] ?? '';
+  assert.ok(outer && brand, 'BrandBar keeps its brandBar and brand Views');
+  assert.match(brand, /\saccessible(=\{true\})?[\s>]/, 'without accessible, iOS ignores the role and label on a View and reads FIXLINE and SF as two plain texts');
+  assert.match(brand, /accessibilityRole="header"/);
+  assert.match(brand, /accessibilityLabel=\{`\$\{BRAND\.name\} \$\{BRAND\.suffix\}`\}/);
+  assert.doesNotMatch(outer, /\baccessib/, 'the outer bar must not group the right-hand text into the heading');
 });
 
 test('source guard: the language Change/Done control is a button that says whether the list is expanded (WCAG 4.1.2)', () => {
