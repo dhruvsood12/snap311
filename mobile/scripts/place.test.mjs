@@ -486,10 +486,10 @@ test('the date sent to the city is the San Francisco date, not the UTC one, acro
 
 test('the San Francisco date does not depend on the time zone the phone is set to', () => {
   const place = new URL('../src/place.ts', import.meta.url).href;
-  const script = `import { sanFranciscoDate } from ${JSON.stringify(place)}; console.log(sanFranciscoDate(new Date('2026-12-10T02:30:00Z')));`;
+  const script = `import { sanFranciscoDate } from ${JSON.stringify(place)}; for (const at of ['2026-12-10T02:30:00Z', '2026-03-08T07:59:00Z']) console.log(sanFranciscoDate(new Date(at)));`;
   for (const zone of ['UTC', 'Asia/Tokyo', 'Pacific/Kiritimati', 'America/New_York']) {
     const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { TZ: zone } });
-    assert.equal(String(out).trim(), '2026-12-09', zone);
+    assert.deepEqual(String(out).trim().split('\n'), ['2026-12-09', '2026-03-07'], zone);
   }
 });
 
