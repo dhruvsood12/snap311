@@ -38,7 +38,11 @@ test('EmptyState title is a heading', () => {
 });
 
 test('result screen section titles are headings', () => {
-  assertHeader('app/result.tsx', '{report.title}</Text>');
+  assert.match(
+    source('app/result.tsx').replace(/\s+/g, ' '),
+    /<LangText lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/,
+    'the report title is a heading, through LangText',
+  );
   assertHeader('app/result.tsx', 'What is this?</Text>');
 });
 
@@ -770,21 +774,78 @@ test('source guard: in list mode the hidden map takes no touches, in map mode it
   assert.match(code.slice(start + tag.length), /^ <MapView\b/, 'the wrapper must hold the MapView');
 });
 
-test('source guard: text in the report language is tagged with it, so VoiceOver reads it in that voice (3.1.2)', () => {
+const MODULE = join(dirname(fileURLToPath(import.meta.url)), '..', 'modules', 'locale-a11y');
+const moduleFile = (path) => readFileSync(join(MODULE, path), 'utf8');
+
+test('source guard: text in the report language goes through LangText, so VoiceOver and TalkBack read it in that voice (3.1.2)', () => {
   const result = source('app/result.tsx').replace(/\s+/g, ' ');
   for (const field of ['title', 'description', 'next_steps']) {
-    const at = result.indexOf(`>{report.${field}}</Text>`);
-    assert.ok(at >= 0, `the report ${field} moved`);
-    const tag = result.slice(result.lastIndexOf('<Text', at), at);
-    assert.match(tag, /\baccessibilityLanguage=\{report\.language\}/, `the report ${field} must carry the report language`);
+    const at = result.indexOf(`>{report.${field}}</LangText>`);
+    assert.ok(at >= 0, `the report ${field} must be a LangText`);
+    const tag = result.slice(result.lastIndexOf('<LangText', at), at);
+    assert.match(tag, /\blang=\{report\.language\}/, `the report ${field} must carry the report language`);
   }
+  const title = result.slice(result.lastIndexOf('<LangText', result.indexOf('>{report.title}</LangText>')), result.indexOf('>{report.title}</LangText>'));
+  assert.match(title, /\bheading\b/, 'the report title stays a heading');
   const card = result.slice(result.indexOf('<FaultCard', result.indexOf('title="This looks dangerous. Call 911."') - 200));
   assert.match(card.slice(0, card.indexOf('>')), /\bbodyLanguage=\{report\.language\}/, "the 911 card's body is the report description, in the report language");
   const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
-  assert.match(parts, /<Text style=\{title \? type\.bodyMuted : type\.body\} accessibilityLanguage=\{bodyLanguage\}>\{body\}<\/Text>/, 'FaultCard must pass bodyLanguage to its body');
+  assert.match(parts, /<LangText lang=\{bodyLanguage\} style=\{title \? type\.bodyMuted : type\.body\}>\{body\}<\/LangText>/, 'FaultCard must pass bodyLanguage to its body');
 });
 
-test('source guard: each language chip is tagged with its own language (3.1.2)', () => {
+test('source guard: only LangText and SecondaryButton set accessibilityLanguage, so no tagged text skips the Android path (3.1.2)', () => {
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]));
+  const setters = walk(SRC)
+    .filter((file) => /\.tsx?$/.test(file))
+    .filter((file) => /\baccessibilityLanguage=\{(?!accessibilityLanguage\}|lang\})/.test(readFileSync(file, 'utf8')))
+    .map((file) => file.slice(SRC.length + 1));
+  assert.deepEqual(setters, ['app/(tabs)/index.tsx'], 'outside LangText and SecondaryButton, only the chips pass a language, through SecondaryButton');
+});
+
+test('LangText keeps the iOS tag and, on Android, hands the text and language to LocaleA11yView (3.1.2)', () => {
+  const code = source('components/LangText.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /import \{ LocaleA11yView \} from '\.\.\/\.\.\/modules\/locale-a11y';/);
+  assert.match(code, /if \(!lang \|\| !LocaleA11yView\) \{ return \( <Text accessibilityRole=\{heading \? 'header' : undefined\} accessibilityLanguage=\{lang\} style=\{style\}> \{children\} <\/Text>/, 'without the native view (iOS, Expo Go) the Text keeps accessibilityLanguage and the heading role');
+  assert.match(code, /<LocaleA11yView lang=\{lang\} text=\{children\} heading=\{heading\} importantForAccessibility="yes">/, 'on Android the native view carries the text, language and heading');
+  assert.match(code, /<Text importantForAccessibility="no-hide-descendants" style=\{style\}> \{children\} <\/Text> <\/LocaleA11yView>/, 'the visible Text is hidden from TalkBack so it is read once');
+});
+
+test('source guard: the locale module is Android only and found only on Android, so iOS and Expo Go keep the old path', () => {
+  const config = JSON.parse(moduleFile('expo-module.config.json'));
+  assert.deepEqual(config.platforms, ['android']);
+  assert.deepEqual(config.android.modules, ['expo.modules.localea11y.LocaleA11yModule']);
+  const index = moduleFile('index.ts').replace(/\s+/g, ' ');
+  assert.match(index, /Platform\.OS === 'android' && requireOptionalNativeModule\('LocaleA11y'\) \? requireNativeView\('LocaleA11y'\) : null/);
+  const module = moduleFile('android/src/main/java/expo/modules/localea11y/LocaleA11yModule.kt').replace(/\s+/g, ' ');
+  assert.match(module, /Name\("LocaleA11y"\)/);
+  assert.match(module, /Events\("onActivate"\)/);
+  assert.match(module, /OnViewDidUpdateProps \{ view: LocaleA11yView -> view\.refresh\(\) \}/, 'the content description follows the props');
+  for (const prop of ['lang', 'text', 'heading', 'role', 'checked', 'disabled']) {
+    assert.match(module, new RegExp(`Prop\\("${prop}"\\) \\{ view: LocaleA11yView, ${prop}: \\w+\\?? -> view\\.${prop} = ${prop} \\}`), `the ${prop} prop reaches the view`);
+  }
+});
+
+test('source guard: the Android view puts a LocaleSpan over the whole node text and acts as the radio for TalkBack (3.1.2, 4.1.2)', () => {
+  const view = moduleFile('android/src/main/java/expo/modules/localea11y/LocaleA11yView.kt').replace(/\s+/g, ' ');
+  assert.match(view, /setSpan\(LocaleSpan\(Locale\.forLanguageTag\(lang\)\), 0, length, Spanned\.SPAN_INCLUSIVE_INCLUSIVE\)/, 'the span covers the whole text in the given language');
+  assert.match(view, /private val actionable: Boolean get\(\) = role == "radio" \|\| role == "button"/, 'only the radio and button roles take a press');
+  assert.match(view, /if \(actionable\) \{ node\.text = localeTagged\(text, lang\) node\.contentDescription = null \}/, 'a control carries the span in its node text, which a content description would replace');
+  assert.match(view, /fun refresh\(\) \{ isFocusable = actionable && !disabled contentDescription = if \(actionable \|\| text\.isEmpty\(\)\) null else localeTagged\(text, lang\) \}/, 'plain text carries the span in the view content description, so TalkBack can read it by character, word and paragraph');
+  assert.match(view, /node\.isScreenReaderFocusable = text\.isNotEmpty\(\)/, 'empty text is not a silent TalkBack stop');
+  assert.match(view, /fun refresh\(\) \{ isFocusable = actionable && !disabled /, 'a control is the keyboard stop, so TalkBack announces it when Tab lands on it');
+  assert.match(view, /private fun confirmKey\(keyCode: Int\) = actionable && !disabled && \(keyCode == KeyEvent\.KEYCODE_ENTER \|\| keyCode == KeyEvent\.KEYCODE_NUMPAD_ENTER \|\| keyCode == KeyEvent\.KEYCODE_DPAD_CENTER \|\| keyCode == KeyEvent\.KEYCODE_SPACE\)/);
+  assert.match(view, /override fun onKeyDown\(keyCode: Int, event: KeyEvent\): Boolean \{ if \(confirmKey\(keyCode\)\) \{ event\.startTracking\(\) return true \} return super\.onKeyDown\(keyCode, event\) \}/, 'the key press is consumed, so Space does not also scroll the page');
+  assert.match(view, /override fun onKeyUp\(keyCode: Int, event: KeyEvent\): Boolean \{ if \(confirmKey\(keyCode\)\) \{ if \(event\.isTracking && !event\.isCanceled\) \{ onActivate\(mapOf\(\)\) \} return true \} return super\.onKeyUp\(keyCode, event\) \}/, 'Enter or Space on the focused chip runs the press once, and only when the key went down on this chip and was not cancelled');
+  assert.doesNotMatch(view, /setOnClickListener|setClickable\(|(?<!node\.)isClickable = true|parent/, 'the overlay is never clickable, so a tap runs the press once, through the Pressable; and it leaves its parent alone');
+  assert.match(view, /node\.isHeading = heading/);
+  assert.match(view, /"radio" -> RadioButton::class\.java\.name/);
+  assert.match(view, /if \(role == "radio"\) \{ node\.isCheckable = true node\.isChecked = checked \}/);
+  assert.match(view, /node\.isEnabled = !disabled/);
+  assert.match(view, /if \(actionable && !disabled\) \{ node\.isClickable = true node\.addAction\(AccessibilityActionCompat\.ACTION_CLICK\) \}/);
+  assert.match(view, /if \(actionable && !disabled && action == AccessibilityNodeInfo\.ACTION_CLICK\) \{ onActivate\(mapOf\(\)\) return true \}/, 'a TalkBack double tap runs the press');
+});
+
+test('source guard: each language chip is tagged with its own language, and on Android a LocaleA11yView overlay is the radio (3.1.2)', () => {
   const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
   const start = capture.indexOf('{LANGUAGES.map((option) => (');
   assert.ok(start >= 0, 'the language chips moved');
@@ -792,7 +853,22 @@ test('source guard: each language chip is tagged with its own language (3.1.2)',
   assert.match(chip, /\baccessibilityLanguage=\{option\.tag\}/, 'a chip like 中文 must be read in its own language');
   const ui = source('components/ui.tsx').replace(/\s+/g, ' ');
   const button = ui.slice(ui.indexOf('export function SecondaryButton('), ui.indexOf('export function TextLink('));
-  assert.match(button, /<Pressable onPress=\{onPress\}[^>]*?\baccessibilityLanguage=\{accessibilityLanguage\}/, 'SecondaryButton must pass the language to its Pressable');
+  assert.match(button, /<Pressable onPress=\{onPress\}[^>]*?\baccessibilityLanguage=\{accessibilityLanguage\}/, 'SecondaryButton must pass the language to its Pressable for iOS');
+  assert.match(button, /const tagged = !!accessibilityLanguage && !!LocaleA11yView;/);
+  const pressable = button.slice(button.indexOf('<Pressable onPress={onPress}'), button.indexOf('style={({ pressed })', button.indexOf('<Pressable onPress={onPress}')));
+  assert.match(pressable, /\bimportantForAccessibility=\{tagged \? 'no' : 'auto'\}/, 'on Android the Pressable steps aside for the overlay');
+  assert.match(pressable, /\baccessible=\{!tagged\} focusable=\{!tagged\}/, 'the overlay takes keyboard focus, so the Pressable gives up both flags; with only accessible={false}, Pressable sends focusable: true and the two race');
+  assert.match(button, /<View style=\{styles\.buttonRow\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
+  assert.match(
+    button,
+    /\{accessibilityLanguage && LocaleA11yView \? \( <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole \?\? 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> \) : null\}/,
+    'the overlay covers the chip and carries the name, language, role, state and press',
+  );
+  assert.doesNotMatch(
+    button,
+    /pointerEvents/,
+    'React Native drops hover events under pointerEvents="none", so TalkBack explore-by-touch would miss the overlay; taps still reach the Pressable because the overlay is its child',
+  );
   const tags = [...source('languages.ts').matchAll(/tag: '([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual(tags, ['en', 'es', 'zh-Hans', 'fil', 'vi', 'ru'], 'the chips use the app language tags');
   for (const tag of tags) assert.deepEqual(Intl.getCanonicalLocales(tag), [tag], `${tag} must be a canonical BCP 47 tag`);
