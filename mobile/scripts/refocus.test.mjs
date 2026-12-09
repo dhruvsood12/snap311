@@ -391,3 +391,8 @@ test('only the Report screen renders BrandBar, so only it can take the Report it
   const users = tsxFiles(SRC).filter((path) => /<BrandBar\b/.test(readFileSync(path, 'utf8')));
   assert.deepEqual(users, [join(SRC, 'app', '(tabs)', 'index.tsx')]);
 });
+
+test('the tabs keep a visit history, so Android Back after Report it too returns to the Map tab', () => {
+  const layout = flat(source('app/(tabs)/_layout.tsx'));
+  assert.match(layout, /<Tabs backBehavior="history" tabBar=/);
+});
