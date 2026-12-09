@@ -120,6 +120,9 @@
 - **Release with Android's missing language tag (WCAG 3.1.2) as a known limitation, and tick "No known critical bugs": Dhruv (coordinator session).** Asked "Should 'No known critical bugs' be ticked with the Android gap written down as known, or left unticked?", he answered "Yes, tick it". The gap is the third of the 3 AA blockers in the design session's final accessibility review of `988869b` (`docs/evidence/a11y/review-final-988869b/report.md`, blocker 3); #96 and #95 fixed the other two. React Native 0.88 implements `accessibilityLanguage` on iOS only, so on Android nothing carries a language tag, and the fix needs native code and a dev build, which Expo Go can't run (`docs/STATUS.md`, Known limitations). The box is ticked in `docs/RELEASE.md`.
 - **Don't start the Android language-tag fix now: Dhruv (design session), Dec 5.** Asked whether to start it, he answered "Not now". So the design session has no PR for it, and Android stays recorded as not meeting 3.1.2 (`docs/STATUS.md`, Known limitations).
 
+## 2026-12-08
+- **Open the camera fix PR rather than close the second-tap bug: Dhruv (App session).** Asked whether to open the camera fix PR or close the bug, he answered "Open the PR". #101 merged as `720406e`: Take photo, Choose photo and Retake show a spinner until the picker returns. The Dec 3 sighting is still not reproduced, so whether the bug is closed stays his call after the phone run (`docs/STATUS.md`, Next).
+
 
 ## Open
 - Nothing open. Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02).
