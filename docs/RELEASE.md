@@ -5,7 +5,9 @@ Built from `engineering:deploy-checklist`, adapted to this stack. Every line giv
 **Release:** `main` at `51c1b05`. · **Date:** 2026-12-09 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv · **Tag:** none cut. Whether to tag is Dhruv's call (`docs/STATUS.md`, Next 10).
 
 What changed since earlier release commits:
-- **Since `720406e`** (the Dec 8 release commit), #103 and #105 to #119 merged:
+- **Since `720406e`** (the Dec 8 release commit), #102 to #119 merged:
+  - #102 and #104, docs;
+  - #103, the Android language tags;
   - the polish round's accessibility fixes;
   - #112's dependency update to the latest Expo SDK 58;
   - #116's first-open welcome;
@@ -47,26 +49,25 @@ What ships:
   - Merges were made one at a time with `--match-head-commit`.
   - #89 to #92 each record in their descriptions `check_all.sh --no-cache` passing at the PR head, CI 3 of 3, and an independent review that approved with nits (`docs/STATUS.md`, Done). #77 records the same at `bd8e21f`, with a review and a scoped re-review that approved with nits. #95 records `check_all.sh --no-cache` passing at `7abef4e` and an independent review that approved, and its CI passed 3 of 3. #96 records `check_all.sh --no-cache` passing at `e7860e7` and an independent review that approved after two changes, and its CI passed 3 of 3. #100 records `check_all.sh --no-cache` passing at `fab04e8` and a review that approved on re-check, and its CI passed 3 of 3. #101 records `check_all.sh --no-cache` passing at `28e9aeb` and a `/code-review high` with no important finding; its findings were fixed in `93f000a` and `28e9aeb`, and it records no re-review. Its CI passed 3 of 3.
   - #103, #105 to #111 and #113 to #119 each record:
-    - a failing test first;
     - a mutation check;
-    - `check_all.sh --no-cache` passing at the PR head;
+    - `check_all.sh --no-cache` passing at the PR head (#105's ran one commit before its final merge of main);
     - at least one fresh review.
 
-    Each merged with green CI, which the merge guard checks live. Ten of them also record a TalkBack run on the emulator. None records VoiceOver, which the Simulator can't run (each description; the heads are in `docs/STATUS.md`, Done).
-  - #112 records `check_all.sh --no-cache` passing at `b85f930`, a fresh review with delta checks after its fixes, both Expo Go smoke runs, and CI 3 of 3.
+    All but #103 and #119 also record tests that failed first. Each merged with green CI, which the merge guard checks live. Ten of them also record a TalkBack run on the emulator. None records VoiceOver, which the Simulator can't run (each description; the heads are in `docs/STATUS.md`, Done).
+  - #112 records `check_all.sh --no-cache` passing at `0c52870`, a fresh review with delta checks after its fixes, both Expo Go smoke runs, and CI 3 of 3. It records no failing test or mutation check, since it changes no code.
 - [x] **Final gate: `/code-review max` and `/security-review`.**
   The App session's report: `docs/evidence/final-gate-2026-12-04/report.md`.
   - Ranges: `18aaa35..7e6fe1b` for both reviews, then a delta review of `7e6fe1b..760c9a8`. Every important finding was re-checked against `084872d` before it was routed.
   - `/security-review`: 0 high, 0 medium, 0 low. The skill's own diff ran from the wrong checkout and came back empty, so the reviewing agent applied the skill's method by hand to the gate worktree's diff.
   - `/code-review max`: 8 important findings and 7 nits.
     - Fixed: 2, 8 and 15 in #88 (`89219e8`); 3 and 6 in #86 (`2835dc3`); 4 in #87 (`b6e8db6`); 7 in #85 (`10190de`); and 13, the STATUS and PHONE_RUN wording, in #69.
-    - Recorded in `docs/STATUS.md`: 5, 9, 10, 11 and 12 ("Final gate findings left open"). Nit 14 was recorded there, then fixed in #104. Finding 1 was recorded with the font-cap wording corrected, then fixed in #96 (`e73d308`) after Dhruv approved 200%.
+    - Recorded in `docs/STATUS.md` (then "Final gate findings left open", now "Gate findings left open"): 5, 9, 10, 11 and 12, since fixed in #111, #109, #110, #105 and #110. Nit 14 was recorded there, then fixed in #104. Finding 1 was recorded with the font-cap wording corrected, then fixed in #96 (`e73d308`) after Dhruv approved 200%.
   - Other gate inputs: the design session's review at `7e6fe1b` led to #80 and left S5 to Dhruv, who decided to unlock orientation (#77); the address results' names were fixed in #78; the delta review found no important finding, and its items were fixed in #82, #83 and #84 or recorded (the dependency audit in Next, the `opentelemetry-api` ceiling in `docs/DECISIONS.md`). The `locate()` race in range was already fixed in #81.
   - Process note: the `/code-review max` subagents read `reports/probe_bakeoff.json` and `reports/final_eval.json`, which the brief said to skip. Neither is sealed, and nothing was tuned.
   - The App session's checks at `b6e8db6`: `check_all.sh --no-cache` passed, and CI on `main` succeeded.
   - **The delta gate over `b6e8db6..9083088`** (Dec 9): `/code-review max` found 3 important findings and 11 nits (`docs/evidence/gate-b6e8db6-9083088/code-review.md`). `/security-review` found none at confidence 8 or more (`security-review.md` beside it).
     - Fixed: important 1 and 3 in #117 (`7fb5544`), important 2 in #119 (`12e4845`), nit 7 in #118 (`51c1b05`), and nits 9 and 10, the stale `docs/PHONE_RUN.md` and STATUS lines, in this docs update.
-    - Recorded in `docs/STATUS.md` ("Gate findings left open"): nits 4, 5, 6, 8 and 11, while design's PR 2 is open, and nits 12 to 14, which have no caller today.
+    - Recorded in `docs/STATUS.md` ("Gate findings left open"): nits 4, 5, 6, 8 and 11, while design's PR 2 is in progress, and nits 12 to 14, which have no caller today.
   - **The final accessibility review of `9083088`** (`docs/evidence/a11y/review-final-9083088/report.md`): no WCAG 2.1 AA blocker.
     - Items 2, 4 and 5 are fixed in #119, and 3, 7, 9 and 11 in #118 or earlier.
     - Item 6 is recorded, and 8 and 10 are design's (`docs/STATUS.md`, Known accessibility gaps).
@@ -124,7 +125,7 @@ What ships:
   - `git diff --name-only d028c46 720406e -- serve ml contracts` lists nothing. #77 and #89 to #101 changed only `mobile/` and docs, so none of them needed a restart.
   - The API had stopped by Dec 8. It was started again on 2026-12-08 at 23:14:34 UTC (`ps -o lstart`) from `/Users/dhruvsood/snap311` (`lsof`), which was then at `4768cc8` (`git reflog`), and `/health` returned the line below.
   - That checkout is now at `51c1b05`. `git diff --name-only 720406e 51c1b05 -- serve ml contracts` lists nothing, so the running process serves the release's API code without a restart.
-  - On 2026-12-09 the smoke tests below were run again against it, and gave the same results: `/classify` took 4.78 s on the first request (the process had been idle) and 0.17 s warm, and `/context` took 0.82 s.
+  - On 2026-12-09 the smoke tests below were run again against it, and every endpoint gave the same status code. This time, `/classify` took 4.78 s on the first request (the process had been idle) and 0.17 s warm, and `/context` took 0.82 s. Three keyless `/report` calls all returned 503.
   - `/health` returns `{"status":"ok","model_version":"ens2-siglip2-dinov2-s13","num_classes":17,"report_ready":false}`.
   - `/classify` with a JPEG returns 200, in 0.28 s for the first request after the restart and 0.14 s warm. An EPS upload returns 400 `could not read the image (send JPEG, PNG or WebP)`.
   - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200, in 5.06 s just after the restart and 0.92 s later, with live DataSF data. An unknown label returns 400.
@@ -184,7 +185,7 @@ What ships:
 ## Post-deploy
 - [x] **Release notes.** `docs/STATUS.md` (Done, with SHAs) and `docs/DECISIONS.md` (2026-12-02 to 2026-12-09).
 - [x] **Stakeholders told.** Each merge SHA goes to the coordinator session. Dhruv gets the definition-of-done report from the coordinator.
-- [ ] **No open PRs, except ones waiting on Dhruv.** Design's PR 2 is open; it is ticked once it merges. Since `720406e`, these merged:
+- [ ] **No open PRs, except ones waiting on Dhruv.** Design's PR 2 is still in progress. This box is ticked once it merges. Since `720406e`, these merged:
   - #102 as `eb45d56`, #103 as `92cdb36`, #104 as `f505468`, #105 as `c79fab3` and #106 as `fb6ca3e`;
   - #107 as `5db0fe9`, #108 as `cf5f2cc`, #109 as `f400174`, #110 as `cbacdc4` and #111 as `99a3e95`;
   - #112 as `76a290d`, #113 as `ec86050`, #114 as `02cffda`, #115 as `3e05776` and #116 as `9083088`;

@@ -136,13 +136,13 @@
   - The fallback, option B (4 lockfile-only entries), would have been taken if either Expo Go smoke run had regressed. Neither did (`docs/evidence/deps-112/`).
   - The Android dev-build check was skipped, because Dhruv gave no yes to the react-native 0.88.1 Gradle download. So the `locale-a11y` module and the native side of the new versions are unverified (`docs/STATUS.md`, Next 8).
 - **A first-open welcome: Dhruv's request.** He asked the coordinator to "tell desgin to help with a smoother app on boarding and create a little info thing when first opening app" (quoted as written). #116 merged as `9083088`.
-  - The coordinator corrected the welcome's and About's copy for accuracy. The photo and location go to Fixline's server and to Claude, Fixline doesn't save the photo, and the map keeps the report's language (#116's description).
-  - Design's PR 2 corrects it again, to name the note, the phone's geocoder and DataSF (the delta gate's nit 11).
+  - The welcome's and About's copy was corrected for accuracy, first by the coordinator, then after #116's final review (#116's description). Now it says the photo and location go to Fixline's server and to Claude, Fixline doesn't save the photo, and the map keeps the report's language.
+  - Design's PR 2, still in progress, is to correct it again, to name the note, the phone's geocoder and DataSF (the delta gate's nit 11).
   - Dhruv hasn't commented on the wording.
 - **Run a delta gate after the polish round: Dhruv.** Asked about it, he answered "Yes, after Android".
   - It ran on Dec 9 over `b6e8db6..9083088`. `/code-review max` found 3 important findings and 11 nits, and `/security-review` found nothing at confidence 8 or more (`docs/evidence/gate-b6e8db6-9083088/`).
   - A fresh accessibility review of `9083088` ran alongside it and found no AA blocker (`docs/evidence/a11y/review-final-9083088/report.md`).
-  - The coordinator routed the fixes by file owner: #117 and #118 to App, and #119 and PR 2 to design. The stale docs lines went to the lead's docs update. Gate nits 12 to 14 have no caller today and are recorded (`docs/STATUS.md`, Gate findings left open).
+  - The coordinator routed the fixes by file owner: #117 and #118 to App, and #119 and a second PR, still in progress, to design. The stale docs lines went to the lead's docs update. Gate nits 12 to 14 have no caller today and are recorded (`docs/STATUS.md`, Gate findings left open).
 - **The language chips stay radios for now** (the `9083088` review's item 6, a 3.2.2 nit): agreed by App, design and the coordinator (#118's description).
   - The clean fix is buttons with a selected state. On Android dev builds, though, the language overlay can't pass "selected" yet (gate nit 12), so switching now would drop the state there.
 - **The pin colour (1.4.1) is open with Dhruv.** The `9083088` review's item 1 finds that a pin's agency is shown by hue alone, and suggests a letter or a shape per agency.
