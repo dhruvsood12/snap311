@@ -58,16 +58,28 @@ function phoneDate(now: Date) {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-function formattedDate(formatter: Intl.DateTimeFormat, now: Date) {
-  const parts = typeof formatter.formatToParts === 'function' ? formatter.formatToParts(now) : [];
-  const part = (kind: string) => parts.find((p) => p.type === kind)?.value ?? '';
-  const [year, month, day] = [part('year'), part('month'), part('day')];
-  if (/^\d{4}$/.test(year) && /^\d{2}$/.test(month) && /^\d{2}$/.test(day)) {
-    return `${year}-${month}-${day}`;
+function partsDate(formatter: Intl.DateTimeFormat, now: Date) {
+  try {
+    const parts = formatter.formatToParts(now);
+    const part = (kind: string) => parts.find((p) => p.type === kind)?.value ?? '';
+    const [year, month, day] = [part('year'), part('month'), part('day')];
+    return /^\d{4}$/.test(year) && /^\d{2}$/.test(month) && /^\d{2}$/.test(day) ? `${year}-${month}-${day}` : null;
+  } catch {
+    return null;
   }
-  const us = typeof formatter.format === 'function' ? formatter.format(now).replace(/[^\d/]/g, '') : '';
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(us);
-  return match ? `${match[3]}-${match[1]}-${match[2]}` : null;
+}
+
+function usDate(formatter: Intl.DateTimeFormat, now: Date) {
+  try {
+    const { locale } = formatter.resolvedOptions();
+    if (locale !== 'en' && !locale.startsWith('en-US')) {
+      return null;
+    }
+    const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(formatter.format(now).replace(/[^\d/]/g, ''));
+    return match ? `${match[3]}-${match[1]}-${match[2]}` : null;
+  } catch {
+    return null;
+  }
 }
 
 export function sanFranciscoDate(now: Date = new Date()) {
@@ -78,7 +90,7 @@ export function sanFranciscoDate(now: Date = new Date()) {
       month: '2-digit',
       day: '2-digit',
     });
-    return formattedDate(formatter, now) ?? phoneDate(now);
+    return partsDate(formatter, now) ?? usDate(formatter, now) ?? phoneDate(now);
   } catch {
     return phoneDate(now);
   }

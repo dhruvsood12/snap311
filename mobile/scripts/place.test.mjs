@@ -503,16 +503,20 @@ test('without usable time zone support the date falls back to the phone date, ne
     ['the formatter throws', "function () { throw new RangeError('no time zones'); }"],
     ['the formatter has no parts and an unreadable date', "function () { return { formatToParts: () => [{ type: 'literal', value: '' }], format: () => '' }; }"],
     ['the formatter has neither method', 'function () { return {}; }'],
-    ['the formatted date is in another order', "function () { return { formatToParts: () => [], format: () => '2026/12/09' }; }"],
+    ['the formatted date is in another order', "function () { return { formatToParts: () => [], format: () => '2026/12/09', resolvedOptions: () => ({ locale: 'en-US' }) }; }"],
+    ['the engine ignored en-US and wrote the day first', "function () { return { formatToParts: () => [], format: () => '09/12/2026', resolvedOptions: () => ({ locale: 'en-GB' }) }; }"],
+    ['the engine does not say its locale', "function () { return { formatToParts: () => [], format: () => '12/09/2026' }; }"],
   ];
   for (const [why, stub] of phone) {
     assert.equal(dateIn('America/New_York', stub), '2026-12-09', `${why}: the phone date in New York, not the UTC 2026-12-10`);
     assert.equal(dateIn('Asia/Tokyo', stub), '2026-12-10', `${why}: the phone date in Tokyo`);
   }
   const formatted = [
-    ['the parts are a single literal', "function () { return { formatToParts: () => [{ type: 'literal', value: '12/09/2026' }], format: () => '12/09/2026' }; }"],
-    ['there is no formatToParts', "function () { return { format: () => '12/09/2026' }; }"],
-    ['the formatted date carries direction marks', "function () { return { formatToParts: () => [], format: () => '\\u200e12/09/2026\\u200e' }; }"],
+    ['the parts are a single literal', "function () { return { formatToParts: () => [{ type: 'literal', value: '12/09/2026' }], format: () => '12/09/2026', resolvedOptions: () => ({ locale: 'en-US' }) }; }"],
+    ['there is no formatToParts', "function () { return { format: () => '12/09/2026', resolvedOptions: () => ({ locale: 'en-US' }) }; }"],
+    ['formatToParts throws', "function () { return { formatToParts: () => { throw new TypeError('stub'); }, format: () => '12/09/2026', resolvedOptions: () => ({ locale: 'en-US' }) }; }"],
+    ['the formatted date carries direction marks', "function () { return { formatToParts: () => [], format: () => '\\u200e12/09/2026\\u200e', resolvedOptions: () => ({ locale: 'en-US' }) }; }"],
+    ['the locale is plain en', "function () { return { formatToParts: () => [], format: () => '12/09/2026', resolvedOptions: () => ({ locale: 'en' }) }; }"],
   ];
   for (const [why, stub] of formatted) {
     assert.equal(dateIn('Asia/Tokyo', stub), '2026-12-09', `${why}: the San Francisco date read from format(), not the phone date`);

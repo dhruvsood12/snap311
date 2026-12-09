@@ -66,6 +66,8 @@ import { colors, fonts, type } from '../theme';
 
 type Duplicate = 'confirm' | 'file' | null;
 
+type MapSave = { state: SaveState; heard: boolean };
+
 type ContextState = 'idle' | 'loading' | 'ready' | 'error' | 'skipped';
 
 type Timing = { started: number; prepared: number | null; failed: number | null; timedOut: boolean };
@@ -334,7 +336,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const [classifyAttempt, setClassifyAttempt] = useState(0);
   const [duplicate, setDuplicate] = useState<Duplicate>(null);
   const [report, setReport] = useState<Report | null>(null);
-  const [mapSaves, setMapSaves] = useState<ReadonlyMap<Report, SaveState>>(new Map());
+  const [mapSaves, setMapSaves] = useState<ReadonlyMap<Report, MapSave>>(() => new Map());
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
   const reportRequest = useRef(0);
@@ -963,8 +965,15 @@ function Result({ input }: { input: IdentifyRequest }) {
               {convex && location && !notCityIssue ? (
                 <AddToMap
                   draft={mapDraft(report, classification, selected, location, input.address, source, context)}
-                  state={mapSaves.get(report) ?? 'idle'}
-                  onState={(next) => setMapSaves((saves) => new Map(saves).set(report, next))}
+                  state={mapSaves.get(report)?.state ?? 'idle'}
+                  heard={mapSaves.get(report)?.heard ?? false}
+                  onState={(next) => setMapSaves((saves) => new Map(saves).set(report, { state: next, heard: false }))}
+                  onHeard={() =>
+                    setMapSaves((saves) => {
+                      const saved = saves.get(report);
+                      return saved && !saved.heard ? new Map(saves).set(report, { ...saved, heard: true }) : saves;
+                    })
+                  }
                   style={styles.cell}
                 />
               ) : null}

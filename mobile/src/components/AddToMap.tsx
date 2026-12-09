@@ -45,18 +45,22 @@ function buttonLabel(state: SaveState) {
 export function AddToMap({
   draft,
   state,
+  heard,
   onState,
+  onHeard,
   style,
 }: {
   draft: NewReport;
   state: SaveState;
+  heard: boolean;
   onState: (next: SaveState) => void;
+  onHeard: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const save = useMutation(saveReport);
   const connection = useConvexConnectionState();
-  const restored = useRef(state !== 'idle' && state !== 'saving');
-  const [waiting, setWaiting] = useState(false);
+  const restored = useRef(heard);
+  const [waiting, setWaiting] = useState(state !== 'idle');
   const button = useRef<HostInstance>(null);
   const note = useRef<ComponentRef<typeof NativeText>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,6 +83,7 @@ export function AddToMap({
     const speech = outcomeText(state);
     if (state === 'busy' || state === 'failed' || (state === 'saved' && waiting)) {
       announce(speech);
+      onHeard();
       return;
     }
     const target = state === 'saved' ? button : note;
@@ -88,7 +93,12 @@ export function AddToMap({
         AccessibilityInfo.setAccessibilityFocus(node);
       }
       if (state === 'saved') {
-        timer.current = setTimeout(() => announce(speech), SPEECH_AFTER_FOCUS_MS);
+        timer.current = setTimeout(() => {
+          announce(speech);
+          onHeard();
+        }, SPEECH_AFTER_FOCUS_MS);
+      } else {
+        onHeard();
       }
     }, FOCUS_DELAY_MS);
     return () => {
