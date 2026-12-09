@@ -75,6 +75,13 @@ test('in List mode, when too little list would show above the card, the card cov
   assert.equal(layout.cardMax, 340 - 72);
 });
 
+test('in List mode, exactly the shortest list still shows, and one point less is covered', () => {
+  const fits = { screen: 500, top: 0, fullSummary: 116, summary: 116, cardOpen: true, list: true };
+  assert.equal(500 - 500 * CARD_SHARE - mapLayout(fits).below, MIN_LIST_PT);
+  assert.equal(mapLayout(fits).listHidden, false);
+  assert.equal(mapLayout({ ...fits, fullSummary: 117, summary: 117 }).listHidden, true);
+});
+
 test('in List mode with room for the list, the list stays and the card keeps its share', () => {
   const layout = mapLayout({ ...PORTRAIT, cardOpen: true, list: true });
   assert.ok(761 * 0.4 - layout.below >= MIN_LIST_PT);

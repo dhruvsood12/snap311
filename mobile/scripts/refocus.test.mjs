@@ -278,6 +278,7 @@ test('an arrival is taken once, and only by the screen it was meant for', async 
   takeArrival('report');
   assert.equal(takeArrival('report'), false, 'nothing pending');
   arriveAt('report');
+  assert.equal(takeArrival('elsewhere'), false, 'another screen cannot take it');
   assert.equal(takeArrival('report'), true);
   assert.equal(takeArrival('report'), false, 'taken once');
 });
@@ -352,8 +353,9 @@ test('coming to the Report screen any other way moves no focus', () => {
   cleanup?.();
 });
 
-test('the Fixline heading is the element that takes the focus', () => {
+test('the Fixline heading is the element that takes the focus, with the same 250 ms delay as the other screens', () => {
   const code = flat(source('components/ui.tsx'));
+  assert.match(code, /const FOCUS_DELAY_MS = 250;/);
   assert.match(code, /<View ref=\{brand\} style=\{styles\.brand\} accessible accessibilityRole="header"/);
 });
 
