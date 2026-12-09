@@ -1749,13 +1749,19 @@ test('Add to map: a save the user waited on moves focus to the button and then s
     }
   }
 
-  for (const state of ['saved', 'rejected']) {
-    const late = run(state, true);
-    assert.deepEqual(late.log, [['say', 0, `text:${state}`]], `${state} after "No connection": the user may have moved on, so it only speaks`);
-    late.clock.advance(5000);
-    assert.equal(late.log.length, 1, 'focus never jumps after a save the user stopped waiting for');
-    assert.equal(late.clock.pending(), 0);
-  }
+  const late = run('saved', true);
+  assert.deepEqual(late.log, [['say', 0, 'text:saved']], 'saved after "No connection": the button stayed in place and the user may have moved on, so it only speaks');
+  late.clock.advance(5000);
+  assert.equal(late.log.length, 1, 'focus never jumps after a save the user stopped waiting for');
+  assert.equal(late.clock.pending(), 0);
+
+  const lateRefusal = run('rejected', true);
+  lateRefusal.clock.advance(5000);
+  assert.deepEqual(
+    lateRefusal.log,
+    [['focus', 250, 'node:N']],
+    'a refusal removes the button, so even after "No connection" focus goes to the refusal instead of being dropped',
+  );
 
   const early = run('saved', false);
   early.clock.advance(100);

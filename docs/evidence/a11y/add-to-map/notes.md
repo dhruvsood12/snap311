@@ -9,9 +9,13 @@ Each file below says which.
 
 ## What the review fixes changed (00554dd)
 
-- **One button changes in place.** "Add to map" turns into "On the map · See it" instead of being swapped for a new button. Keyboard and screen reader focus stay on it.
-- **A late outcome is only spoken.** If a save or refusal lands after "No connection" was shown, it is announced but focus doesn't move, because the user may have gone on to something else.
-- **"No connection" waits 1.5 s.** It only appears after 1.5 s offline while saving, so a socket that is still reconnecting says nothing. It hides once the socket is back.
+- **One button changes in place.** "Add to map" turns into "On the map · See it" instead of being swapped for a new button.
+  - TalkBack focus stays on it; see the table below.
+  - Keyboard focus should stay too, since the native view stays, but no keyboard was used.
+- **A late save is only spoken.** If the save lands after "No connection" was shown, it is announced but focus doesn't move, because the user may have gone on to something else.
+  - A refusal still moves focus to its message, even late, because it removes the button that focus was on. This was fixed after the second review; it changes nothing shown in the screenshots.
+- **"No connection" waits 1.5 s.** The first time, it appears only after 1.5 s offline while saving, so a socket that is still reconnecting says nothing.
+  - It is meant to hide once the socket is back. Only the source guard checks that, because the socket never connected in these runs.
 - **The failed message offers a way out:** "Try again, or copy it and file it on sf311.org."
 
 ## How the states were made
@@ -62,7 +66,7 @@ For the no-connection case at 00554dd, screenshots were taken about every 0.6 s 
 
 - the first frame shows only the spinner;
 - by about 1.5 s the "No connection" note is up;
-- at about 7 s the save lands, the button shows "On the map · See it" and the note is gone.
+- at about 7 s the fake save settles, the button shows "On the map · See it" and the note is gone. The note went away because the save settled, not because the socket came back.
 
 VoiceOver was not run. The Simulator has no VoiceOver, and Accessibility Inspector needs the macOS Accessibility permission, which this lane doesn't ask for. The focus move uses `AccessibilityInfo.setAccessibilityFocus`, the same call the place card and the map already use on iOS.
 
@@ -87,6 +91,9 @@ The gear on each iOS screen is Expo Go's own dev button.
 - **VoiceOver on a device.**
 - **A real refusal or rate limit from the Convex deployment.** The live map is read-only for this lane. Every error state here came from a `ConvexError` built in the app, so the Convex client's own error path never ran.
   - The client builds its `ConvexError` from the same `convex/values` module, so `instanceof` should hold under Metro, but no real server error was seen.
-  - `scripts/map.test.mjs` checks the server side: every `throw` in `save` is a `ConvexError` with a text, so a refusal can't read as a failure; only the write limit says `rate_limited`; and `save` calls nothing else that could throw.
-- **TalkBack for "No connection" and for a save or refusal that lands after it.** It would have needed another Metro restart, and the host was heavily loaded, so the emulator run was time-boxed. Both are covered by tests that run the real effects with fake timers (`scripts/a11y.test.mjs`), and on iOS by the frames above.
+  - `scripts/map.test.mjs` checks the server side: every `throw` written in `save` is a `ConvexError` with a text, so those refusals can't read as failures; only the write limit says `rate_limited`; and `save` awaits only the write limit and the insert.
+  - Argument validation and the schema check on insert throw plain errors. Those read as failed and offer Retry, and the failed message also points to sf311.org.
+- **TalkBack for "No connection" and for a save or refusal that lands after it.** It would have needed another Metro restart, and the host was heavily loaded, so the emulator run was time-boxed.
+  - `scripts/a11y.test.mjs` runs each effect's timers and calls under a fake clock. It doesn't render the component or run a screen reader.
+  - The iOS frames show the note appear and then go away when the save settled. They show no focus or speech, and no refusal after the note.
 - **A hardware keyboard or Full Keyboard Access.** The button keeps its native view when it changes, which is what should keep keyboard focus, but no keyboard was used.

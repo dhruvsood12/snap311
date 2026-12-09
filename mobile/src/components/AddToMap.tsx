@@ -67,7 +67,7 @@ export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp
       return;
     }
     const speech = outcomeText(state);
-    if (waiting || state === 'busy' || state === 'failed') {
+    if (state === 'busy' || state === 'failed' || (state === 'saved' && waiting)) {
       announce(speech);
       return;
     }
