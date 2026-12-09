@@ -61,6 +61,7 @@ export default function CaptureScreen() {
   const [editing, setEditing] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const picking = useRef(false);
+  const [opening, setOpening] = useState<'camera' | 'library' | null>(null);
   const locateRequest = useRef(0);
 
   async function locate(asset: ImagePicker.ImagePickerAsset | null) {
@@ -95,6 +96,7 @@ export default function CaptureScreen() {
       return;
     }
     picking.current = true;
+    setOpening('camera');
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
@@ -111,6 +113,7 @@ export default function CaptureScreen() {
       Alert.alert('Camera unavailable', 'Choose a photo from your library instead.');
     } finally {
       picking.current = false;
+      setOpening(null);
     }
   }
 
@@ -119,6 +122,7 @@ export default function CaptureScreen() {
       return;
     }
     picking.current = true;
+    setOpening('library');
     try {
       const result = await ImagePicker.launchImageLibraryAsync(LIBRARY_OPTIONS);
       if (!result.canceled) {
@@ -130,6 +134,7 @@ export default function CaptureScreen() {
       Alert.alert('Photo library unavailable', 'Try again, or take a photo instead.');
     } finally {
       picking.current = false;
+      setOpening(null);
     }
   }
 
@@ -227,8 +232,22 @@ export default function CaptureScreen() {
                 The location comes from the photo itself or your phone.
               </Text>
               <View style={styles.pickRow}>
-                <SecondaryButton label="Take photo" icon="camera" onPress={takePhoto} style={styles.pick} />
-                <SecondaryButton label="Choose photo" icon="image" onPress={choosePhoto} style={styles.pick} />
+                <SecondaryButton
+                  label="Take photo"
+                  icon="camera"
+                  onPress={takePhoto}
+                  loading={opening === 'camera'}
+                  disabled={opening !== null}
+                  style={styles.pick}
+                />
+                <SecondaryButton
+                  label="Choose photo"
+                  icon="image"
+                  onPress={choosePhoto}
+                  loading={opening === 'library'}
+                  disabled={opening !== null}
+                  style={styles.pick}
+                />
               </View>
             </View>
           )}
