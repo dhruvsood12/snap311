@@ -5,10 +5,11 @@ const SUMMARY_GAP_PT = 8;
 
 export type MapLayout = {
   compact: boolean;
+  cover: boolean;
   below: number;
-  cardMax: number | null;
+  mapTop: number;
   cardTop: number | null;
-  listHidden: boolean;
+  cardMax: number | null;
 };
 
 export function mapLayout(m: {
@@ -20,12 +21,19 @@ export function mapLayout(m: {
   list: boolean;
 }): MapLayout {
   const below = m.top + SUMMARY_TOP_PT + m.summary + SUMMARY_GAP_PT;
+  const mapTop = m.top + SUMMARY_TOP_PT + m.fullSummary + SUMMARY_GAP_PT;
   if (m.screen <= 0 || !m.cardOpen) {
-    return { compact: false, below, cardMax: null, cardTop: null, listHidden: false };
+    return { compact: false, cover: false, below, mapTop, cardTop: null, cardMax: null };
   }
   const aboveCard = m.screen - m.screen * CARD_SHARE;
-  const compact = m.top + SUMMARY_TOP_PT + m.fullSummary + SUMMARY_GAP_PT > aboveCard;
-  const cover = m.list && aboveCard - below < MIN_LIST_PT;
-  const cardMax = cover ? m.screen - below : compact ? Math.max(Math.round(m.screen * CARD_SHARE), m.screen - below) : null;
-  return { compact, below, cardMax, cardTop: cover ? below : null, listHidden: cover };
+  const compact = mapTop > aboveCard;
+  const cover = compact || (m.list && aboveCard - below < MIN_LIST_PT);
+  return {
+    compact,
+    cover,
+    below,
+    mapTop,
+    cardTop: cover ? below : null,
+    cardMax: cover ? m.screen - below : null,
+  };
 }

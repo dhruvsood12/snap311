@@ -312,7 +312,6 @@ function LiveMap() {
   const header = useRef<ComponentRef<typeof Text>>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rows = useRef(new Map<string, HostInstance>());
-  const mapHidden = list || !clusters;
   useEffect(
     () => () => {
       if (focusTimer.current) {
@@ -331,7 +330,7 @@ function LiveMap() {
     cardOpen: !!(selected && opened),
     list,
   });
-  const below = layout.below;
+  const mapHidden = list || !clusters || layout.cover;
   useEffect(() => {
     if (!opened || !clusters) {
       return;
@@ -441,7 +440,7 @@ function LiveMap() {
         />
       ) : null}
       <View
-        style={[styles.mapArea, { top: below }]}
+        style={[styles.mapArea, { top: layout.mapTop }]}
         collapsable={false}
         onLayout={(event) => setMapSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
         accessibilityElementsHidden={mapHidden}
@@ -517,9 +516,9 @@ function LiveMap() {
           selectedId={activeId}
           onSelect={chooseFromList}
           rowRef={rememberRow}
-          top={below}
+          top={layout.mapTop}
           bottom={selected ? cardHeight : 0}
-          hidden={layout.listHidden}
+          hidden={layout.cover}
         />
       ) : null}
       <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} />

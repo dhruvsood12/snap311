@@ -359,9 +359,9 @@ test('the Fixline heading is the element that takes the focus, with the same 250
   assert.match(code, /<View ref=\{brand\} style=\{styles\.brand\} accessible accessibilityRole="header"/);
 });
 
-test('a ring zoom says how many places it is showing', () => {
-  assert.equal(texts.zoomedText(4), 'Zoomed in. Showing 4 places.');
-  assert.equal(texts.zoomedText(1), 'Zoomed in. Showing 1 place.');
+test('a ring zoom says how many places the ring held, not how many the screen shows', () => {
+  assert.equal(texts.zoomedText(4), 'Zoomed in on 4 places.');
+  assert.equal(texts.zoomedText(1), 'Zoomed in on 1 place.');
 });
 
 test('tapping a ring zooms in, moves focus to San Francisco and then says what is shown', () => {
@@ -378,7 +378,7 @@ test('tapping a ring zooms in, moves focus to San Francisco and then says what i
   assert.equal(calls[0][1].latitude, 37.76);
   assert.ok(Math.abs(calls[0][1].latitudeDelta - 0.03) < 1e-9);
   assert.ok(Math.abs(calls[0][1].longitudeDelta - 0.02) < 1e-9);
-  assert.deepEqual(calls[1], ['focus', null, 'Zoomed in. Showing 4 places.']);
+  assert.deepEqual(calls[1], ['focus', null, 'Zoomed in on 4 places.']);
 });
 
 function tsxFiles(dir) {

@@ -174,7 +174,7 @@ export function pinLabel(name: string, count: number, place: string | null, agen
 }
 
 export function zoomedText(places: number) {
-  return `Zoomed in. Showing ${places} ${places === 1 ? 'place' : 'places'}.`;
+  return `Zoomed in on ${places} ${places === 1 ? 'place' : 'places'}.`;
 }
 
 export function areaLabel(reports: number, places: number) {

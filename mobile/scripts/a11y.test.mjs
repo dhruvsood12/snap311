@@ -743,7 +743,7 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
   const callout = code.slice(at, code.indexOf('</Callout>', at));
   assert.match(callout, /<Callout tooltip>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
   assert.match(code, /\bsilent: \{ width: 1, height: 1 \}/);
-  assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: below \}\]\} collapsable=\{false\}/);
+  assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: layout\.mapTop \}\]\} collapsable=\{false\}/);
   assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length, 2);
 });
 
@@ -793,13 +793,13 @@ test('source guard: the summary comes first and the map starts below it, so scre
   const mapAt = view.indexOf('<MapView');
   assert.ok(summaryAt >= 0 && mapAt > summaryAt, 'the Summary must come before the map in the tree');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /const below = layout\.below;/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
-  assert.match(code, /summary: summaryHeight,/);
-  assert.match(code, /const mapHidden = list \|\| !clusters;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
+  assert.match(code, /fullSummary: fullSummaryHeight,/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
+  assert.match(code, /const \[fullSummaryHeight, setFullSummaryHeight\] = useState\(120\);/);
+  assert.match(code, /const mapHidden = list \|\| !clusters \|\| layout\.cover;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
   const flat = view.replace(/\s+/g, ' ');
   const wrapperAt = flat.lastIndexOf('<View', flat.indexOf('<MapView'));
   const wrapper = flat.slice(wrapperAt, flat.indexOf('<MapView'));
-  assert.match(wrapper, /^<View style=\{\[styles\.mapArea, \{ top: below \}\]\}/, 'Android and iOS order siblings by position, so the map must start below the summary');
+  assert.match(wrapper, /^<View style=\{\[styles\.mapArea, \{ top: layout\.mapTop \}\]\}/, 'Android and iOS order siblings by position, so the map must start below the summary');
   assert.doesNotMatch(wrapper, /absoluteFill/);
   assert.match(
     wrapper,
@@ -811,7 +811,7 @@ test('source guard: the summary comes first and the map starts below it, so scre
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId\]/);
   assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
   const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
-  assert.match(list, /\btop=\{below\}/, 'the list and the map start at the same line');
+  assert.match(list, /\btop=\{layout\.mapTop\}/, 'the list and the map start at the same line');
 });
 
 test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {

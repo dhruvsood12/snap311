@@ -10,22 +10,21 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const flat = (text) => text.replace(/\s+/g, ' ');
 
-const PORTRAIT = { screen: 761, top: 47, fullSummary: 120, summary: 120 };
+const PORTRAIT = { screen: 761, top: 47, fullSummary: 150, summary: 150 };
 const LANDSCAPE_LARGE = { screen: 340, top: 0, fullSummary: 220, summary: 220 };
+const NOTHING = { compact: false, cover: false, cardTop: null, cardMax: null };
 
 test('the card share and the shortest list are fixed', () => {
   assert.equal(CARD_SHARE, 0.6);
   assert.equal(MIN_LIST_PT, 72);
 });
 
-test('with no card open nothing changes, and the map starts below the Summary', () => {
+test('with no card open nothing changes, and the map and list start below the full Summary', () => {
   for (const list of [false, true]) {
     assert.deepEqual(mapLayout({ ...LANDSCAPE_LARGE, cardOpen: false, list }), {
-      compact: false,
+      ...NOTHING,
       below: 0 + 4 + 220 + 8,
-      cardMax: null,
-      cardTop: null,
-      listHidden: false,
+      mapTop: 0 + 4 + 220 + 8,
     });
   }
 });
@@ -33,69 +32,73 @@ test('with no card open nothing changes, and the map starts below the Summary', 
 test('in portrait at default text, an open card changes nothing', () => {
   for (const list of [false, true]) {
     assert.deepEqual(mapLayout({ ...PORTRAIT, cardOpen: true, list }), {
-      compact: false,
-      below: 47 + 4 + 120 + 8,
-      cardMax: null,
-      cardTop: null,
-      listHidden: false,
+      ...NOTHING,
+      below: 47 + 4 + 150 + 8,
+      mapTop: 47 + 4 + 150 + 8,
     });
   }
 });
 
-test('when the full Summary would reach the card, it collapses', () => {
-  assert.equal(mapLayout({ ...LANDSCAPE_LARGE, cardOpen: true, list: false }).compact, true);
+test('when the full Summary would reach the card, it collapses and the card covers everything below it, map or list', () => {
+  for (const list of [false, true]) {
+    const layout = mapLayout({ ...LANDSCAPE_LARGE, summary: 60, cardOpen: true, list });
+    assert.equal(layout.compact, true, `list ${list}`);
+    assert.equal(layout.cover, true, `list ${list}`);
+    assert.equal(layout.below, 0 + 4 + 60 + 8);
+    assert.equal(layout.cardTop, 72);
+    assert.equal(layout.cardMax, 340 - 72);
+  }
+});
+
+test('a collapsed Summary in List mode always covers the list, so the list never shrinks to nothing behind a tall card', () => {
+  const layout = mapLayout({ screen: 761, top: 47, fullSummary: 280, summary: 80, cardOpen: true, list: true });
+  assert.equal(layout.compact, true);
+  assert.equal(layout.cover, true);
+  assert.equal(layout.cardTop, 47 + 4 + 80 + 8);
+  assert.equal(layout.cardMax, 761 - (47 + 4 + 80 + 8));
+});
+
+test('the map keeps its top at the full Summary line while the Summary is collapsed, so it never resizes or regroups', () => {
+  const full = mapLayout({ ...LANDSCAPE_LARGE, cardOpen: true, list: false });
+  const collapsed = mapLayout({ ...LANDSCAPE_LARGE, summary: 60, cardOpen: true, list: false });
+  assert.equal(full.mapTop, 0 + 4 + 220 + 8);
+  assert.equal(collapsed.mapTop, full.mapTop);
 });
 
 test('the collapse depends only on the full Summary, so collapsing cannot undo itself', () => {
-  const full = mapLayout({ ...LANDSCAPE_LARGE, cardOpen: true, list: false });
-  const collapsed = mapLayout({ ...LANDSCAPE_LARGE, summary: 60, cardOpen: true, list: false });
+  const full = mapLayout({ ...LANDSCAPE_LARGE, cardOpen: true, list: true });
+  const collapsed = mapLayout({ ...LANDSCAPE_LARGE, summary: 60, cardOpen: true, list: true });
   assert.equal(full.compact, true);
   assert.equal(collapsed.compact, true);
+  assert.equal(full.cover, true);
+  assert.equal(collapsed.cover, true);
 });
 
 test('a Summary that just fits above the card stays whole', () => {
   const edge = { screen: 500, top: 0, fullSummary: 500 * 0.4 - 12, summary: 500 * 0.4 - 12, cardOpen: true, list: false };
   assert.equal(mapLayout(edge).compact, false);
+  assert.equal(mapLayout(edge).cover, false);
   assert.equal(mapLayout({ ...edge, fullSummary: edge.fullSummary + 1, summary: edge.summary + 1 }).compact, true);
 });
 
-test('once collapsed, the card may grow up to the collapsed Summary, and never shrinks below its share', () => {
-  const layout = mapLayout({ ...LANDSCAPE_LARGE, summary: 60, cardOpen: true, list: false });
-  assert.equal(layout.below, 0 + 4 + 60 + 8);
-  assert.equal(layout.cardMax, 340 - 72);
-  assert.equal(layout.cardTop, null);
-  const tall = mapLayout({ screen: 340, top: 0, fullSummary: 400, summary: 300, cardOpen: true, list: false });
-  assert.equal(tall.cardMax, Math.round(340 * 0.6));
-});
-
-test('in List mode, when too little list would show above the card, the card covers the list instead', () => {
-  const layout = mapLayout({ ...LANDSCAPE_LARGE, summary: 60, cardOpen: true, list: true });
-  assert.equal(layout.listHidden, true);
-  assert.equal(layout.cardTop, 72);
-  assert.equal(layout.cardMax, 340 - 72);
-});
-
-test('in List mode, exactly the shortest list still shows, and one point less is covered', () => {
+test('in List mode with a whole Summary, exactly the shortest list still shows, and one point less is covered', () => {
   const fits = { screen: 500, top: 0, fullSummary: 116, summary: 116, cardOpen: true, list: true };
   assert.equal(500 - 500 * CARD_SHARE - mapLayout(fits).below, MIN_LIST_PT);
-  assert.equal(mapLayout(fits).listHidden, false);
-  assert.equal(mapLayout({ ...fits, fullSummary: 117, summary: 117 }).listHidden, true);
-});
-
-test('in List mode with room for the list, the list stays and the card keeps its share', () => {
-  const layout = mapLayout({ ...PORTRAIT, cardOpen: true, list: true });
-  assert.ok(761 * 0.4 - layout.below >= MIN_LIST_PT);
-  assert.equal(layout.listHidden, false);
-  assert.equal(layout.cardTop, null);
+  assert.equal(mapLayout(fits).compact, false);
+  assert.equal(mapLayout(fits).cover, false);
+  const short = mapLayout({ ...fits, fullSummary: 117, summary: 117 });
+  assert.equal(short.compact, false);
+  assert.equal(short.cover, true);
+  assert.equal(short.cardTop, 0 + 4 + 117 + 8);
+  assert.equal(short.cardMax, 500 - (0 + 4 + 117 + 8));
+  assert.equal(mapLayout({ ...fits, fullSummary: 117, summary: 117, list: false }).cover, false, 'the map is not covered');
 });
 
 test('before the screen is measured, nothing changes', () => {
   assert.deepEqual(mapLayout({ ...LANDSCAPE_LARGE, screen: 0, cardOpen: true, list: true }), {
-    compact: false,
+    ...NOTHING,
     below: 0 + 4 + 220 + 8,
-    cardMax: null,
-    cardTop: null,
-    listHidden: false,
+    mapTop: 0 + 4 + 220 + 8,
   });
 });
 
@@ -129,11 +132,15 @@ test('the map feeds its measurements to mapLayout and uses every result', () => 
     code,
     /const layout = mapLayout\(\{ screen: screenHeight, top: insets\.top, fullSummary: fullSummaryHeight, summary: summaryHeight, cardOpen: !!\(selected && opened\), list, \}\);/,
   );
-  assert.match(code, /const below = layout\.below;/);
   assert.doesNotMatch(code, /insets\.top \+ 4 \+ summaryHeight \+ 8/);
+  assert.doesNotMatch(code, /\bbelow\b/, 'the map and the list use layout.mapTop, the card layout.cardTop');
   assert.match(code, /<View style=\{styles\.screen\} onLayout=\{\(event\) => setScreenHeight\(event\.nativeEvent\.layout\.height\)\}>/);
   assert.match(code, /<Summary[^>]*compact=\{layout\.compact\}[^>]*onHeight=\{measureSummary\}/);
-  assert.match(code, /<PlaceList[^>]*hidden=\{layout\.listHidden\}/);
+  assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: layout\.mapTop \}\]\}/);
+  assert.match(code, /const mapHidden = list \|\| !clusters \|\| layout\.cover;/, 'pins behind a covering card are hidden from screen readers');
+  const list = code.slice(code.indexOf('<PlaceList'), code.indexOf('/>', code.indexOf('<PlaceList')));
+  assert.match(list, /top=\{layout\.mapTop\}/);
+  assert.match(list, /hidden=\{layout\.cover\}/);
   const card = code.slice(code.indexOf('<ClusterCard'), code.indexOf('/>', code.indexOf('<ClusterCard')));
   assert.match(card, /maxHeight=\{layout\.cardMax \?\? undefined\} top=\{layout\.cardTop \?\? undefined\}/);
 });
