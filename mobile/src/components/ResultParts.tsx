@@ -390,7 +390,7 @@ const styles = StyleSheet.create({
   evidenceKey: { letterSpacing: 0.88 },
   evidenceValue: { fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 17, color: colors.text },
   evidenceDetail: { fontFamily: fonts.body, color: colors.muted },
-  evidenceMark: { minWidth: 16, flexShrink: 0, textAlign: 'right', fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted },
+  evidenceMark: { minWidth: 16, textAlign: 'right', fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted },
   option: {
     flexDirection: 'row',
     alignItems: 'center',

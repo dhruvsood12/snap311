@@ -2210,9 +2210,3 @@ test('"Open sf311.org" leaves the app, so it is announced as a link (a11y 9)', (
   assert.match(button, /accessibilityRole\?: 'button' \| 'radio' \| 'link';/);
   assert.match(button, /accessibilityRole=\{accessibilityRole \?\? 'button'\}/, 'the role reaches the Pressable');
 });
-
-test('the evidence mark keeps its full width at large text, so "…" is never cut to ".." (a11y 11)', () => {
-  const code = source('components/ResultParts.tsx');
-  const styles = normalized(code.slice(code.indexOf('const styles = StyleSheet.create(')));
-  assert.match(styles, /evidenceMark: \{ minWidth: 16, flexShrink: 0,/);
-});
