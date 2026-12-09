@@ -788,8 +788,13 @@ test('source guard: each language chip is tagged with its own language, and on A
   assert.match(button, /<View style=\{styles\.buttonRow\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
   assert.match(
     button,
-    /\{accessibilityLanguage && LocaleA11yView \? \( <View pointerEvents="none" style=\{StyleSheet\.absoluteFill\}> <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole \?\? 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> <\/View> \) : null\}/,
-    'the overlay covers the chip, takes no touches, and carries the name, language, role, state and press',
+    /\{accessibilityLanguage && LocaleA11yView \? \( <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole \?\? 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> \) : null\}/,
+    'the overlay covers the chip and carries the name, language, role, state and press',
+  );
+  assert.doesNotMatch(
+    button,
+    /pointerEvents=/,
+    'React Native drops hover events under pointerEvents="none", so TalkBack explore-by-touch would miss the overlay; taps still reach the Pressable because the overlay is its child',
   );
   const tags = [...source('languages.ts').matchAll(/tag: '([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual(tags, ['en', 'es', 'zh-Hans', 'fil', 'vi', 'ru'], 'the chips use the app language tags');

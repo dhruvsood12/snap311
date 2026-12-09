@@ -176,18 +176,16 @@ export function SecondaryButton({
         </View>
       )}
       {accessibilityLanguage && LocaleA11yView ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <LocaleA11yView
-            style={StyleSheet.absoluteFill}
-            lang={accessibilityLanguage}
-            text={accessibilityLabel ?? label}
-            role={accessibilityRole ?? 'button'}
-            checked={!!selected}
-            disabled={!!(disabled || loading)}
-            onActivate={onPress}
-            importantForAccessibility="yes"
-          />
-        </View>
+        <LocaleA11yView
+          style={StyleSheet.absoluteFill}
+          lang={accessibilityLanguage}
+          text={accessibilityLabel ?? label}
+          role={accessibilityRole ?? 'button'}
+          checked={!!selected}
+          disabled={!!(disabled || loading)}
+          onActivate={onPress}
+          importantForAccessibility="yes"
+        />
       ) : null}
     </Pressable>
   );
