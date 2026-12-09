@@ -191,6 +191,93 @@ test('a location found for an older photo never replaces a newer one', () => {
   assert.deepEqual(deferred, [], 'results are applied directly, never from a callback');
 });
 
+test('a photo button shows it is busy from the tap until its picker returns, and neither can be tapped meanwhile', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const findAll = (node, match, found = []) => {
+    if (match(node)) {
+      found.push(node);
+    }
+    ts.forEachChild(node, (child) => {
+      findAll(child, match, found);
+    });
+    return found;
+  };
+  const text = (node) => node?.getText(file).replace(/\s+/g, ' ');
+  const hasAwait = (node) => Boolean(find(node, ts.isAwaitExpression));
+
+  assert.match(source, /const \[opening, setOpening\] = useState<'camera' \| 'library' \| null>\(null\);/, 'opening state');
+  const writes = findAll(file, (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'setOpening');
+  assert.deepEqual(
+    writes.map(text).sort(),
+    ["setOpening('camera')", "setOpening('library')", 'setOpening(null)', 'setOpening(null)'],
+    'only takePhoto and choosePhoto set opening',
+  );
+
+  for (const [name, kind, label, other] of [
+    ['takePhoto', 'camera', 'Take photo', 'library'],
+    ['choosePhoto', 'library', 'Choose photo', 'camera'],
+  ]) {
+    const handler = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === name);
+    assert.ok(handler, `no ${name}()`);
+    const body = handler.body.statements;
+    const attempt = body.find(ts.isTryStatement);
+    assert.ok(attempt?.finallyBlock, `${name}() ends in finally`);
+    const shown = body.findIndex((statement) => text(statement) === `setOpening('${kind}');`);
+    assert.ok(shown >= 0 && shown === body.indexOf(attempt) - 1, `${name}() shows it is busy right before its try`);
+    assert.ok(!body.slice(0, shown).some(hasAwait), `${name}() shows it is busy before any await`);
+    assert.ok(
+      attempt.finallyBlock.statements.some((statement) => text(statement) === 'setOpening(null);'),
+      `${name}() clears busy on every exit`,
+    );
+
+    const buttons = findAll(
+      file,
+      (node) =>
+        (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
+        node.tagName.getText(file) === 'SecondaryButton' &&
+        node.attributes.properties.some((prop) => prop.name?.getText(file) === 'onPress' && text(prop.initializer) === `{${name}}`),
+    );
+    assert.equal(buttons.length, 1, `one button runs ${name}`);
+    const props = buttons[0].attributes.properties;
+    assert.ok(!props.some(ts.isJsxSpreadAttribute), `the ${label} button takes no spread props`);
+    const prop = (key) => text(props.find((item) => item.name?.getText(file) === key)?.initializer);
+    assert.equal(prop('label'), `"${label}"`);
+    assert.equal(prop('loading'), `{opening === '${kind}'}`, `${label} shows a spinner while its picker opens`);
+    assert.equal(prop('disabled'), `{opening === '${other}'}`, `${label} can't be tapped while the other picker opens`);
+  }
+});
+
+test('Retake shows it is busy while a picker it opened is opening', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const findAll = (node, match, found = []) => {
+    if (match(node)) {
+      found.push(node);
+    }
+    ts.forEachChild(node, (child) => {
+      findAll(child, match, found);
+    });
+    return found;
+  };
+  const text = (node) => node?.getText(file).replace(/\s+/g, ' ');
+  const buttons = findAll(
+    file,
+    (node) =>
+      (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
+      node.tagName.getText(file) === 'SecondaryButton' &&
+      node.attributes.properties.some((prop) => prop.name?.getText(file) === 'onPress' && text(prop.initializer) === '{retake}'),
+  );
+  assert.equal(buttons.length, 1, 'one button runs retake');
+  const props = buttons[0].attributes.properties;
+  assert.ok(!props.some(ts.isJsxSpreadAttribute), 'the Retake button takes no spread props');
+  const prop = (key) => text(props.find((item) => item.name?.getText(file) === key)?.initializer);
+  assert.equal(prop('label'), '"Retake"');
+  assert.equal(prop('loading'), '{opening !== null}', 'Retake shows a spinner while either picker opens');
+  assert.equal(prop('disabled'), undefined, 'Retake is blocked by loading, so its spinner is not dimmed');
+});
+
 test('the map card says a gps fix is the phone location at report time, never the photo', () => {
   const card = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components', 'ClusterCard.tsx'), 'utf8');
   const start = card.indexOf('const SOURCE_WHY = {');
