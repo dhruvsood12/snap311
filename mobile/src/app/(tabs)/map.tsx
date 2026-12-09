@@ -351,6 +351,10 @@ function LiveMap() {
   );
 
   function open(cluster: ReportCluster) {
+    if (focusTimer.current) {
+      clearTimeout(focusTimer.current);
+      focusTimer.current = null;
+    }
     setOpened((last) => ({
       id: cluster.id,
       report: last && last.id === cluster.id ? last.report : cluster.latest,

@@ -445,3 +445,27 @@ test('+1 goes on the report the user opened, which the place on the card always 
     assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} \/>/);
   });
 });
+
+test('opening a card cancels a pending focus move or speech, so a late "place gone" never lands on it', () => {
+  const cleared = [];
+  const opened = [];
+  const focusTimer = { current: 42 };
+  const open = namedFunction('app/(tabs)/map.tsx', 'open', {
+    focusTimer,
+    clearTimeout: (id) => cleared.push(id),
+    setOpened: (update) => opened.push(update(null)),
+  });
+  open({ id: 'B', latest: { _id: 'b1' } });
+  assert.deepEqual(cleared, [42]);
+  assert.equal(focusTimer.current, null);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].id, 'B');
+  const idle = { current: null };
+  const again = namedFunction('app/(tabs)/map.tsx', 'open', {
+    focusTimer: idle,
+    clearTimeout: (id) => cleared.push(id),
+    setOpened: () => {},
+  });
+  again({ id: 'C', latest: { _id: 'c1' } });
+  assert.deepEqual(cleared, [42], 'nothing to clear when no move is pending');
+});
