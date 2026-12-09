@@ -487,13 +487,12 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(normalized(styleEntry(styles, 'rowValue')), /^\{ flex: 1,/);
 });
 
-test('pinGeometry grows a counted pin with the text, keeps the badge inside the box and the dot in place', async () => {
+test('pinGeometry grows a counted pin with the text and keeps the badge inside the box, cornered on the dot centre', async () => {
   const { PIN_BOX, pinGeometry } = await import('../src/textScale.ts');
   assert.equal(PIN_BOX, 48);
   const today = {
     box: 48,
     badge: { left: 24.5, bottom: 23.5, minWidth: 20, minHeight: 20, paddingHorizontal: 4 },
-    anchor: { x: 0.5, y: 1 },
   };
   assert.deepEqual(pinGeometry(3, 1), today);
   assert.deepEqual(pinGeometry(3, 0.82), today);
@@ -501,16 +500,13 @@ test('pinGeometry grows a counted pin with the text, keeps the badge inside the 
   assert.deepEqual(pinGeometry(12, 2), {
     box: 96,
     badge: { left: 48.5, bottom: 47.5, minWidth: 40, minHeight: 40, paddingHorizontal: 8 },
-    anchor: { x: 0.5, y: 0.75 },
   });
   assert.deepEqual(pinGeometry(12, 3.1), pinGeometry(12, 2), 'the badge text stops growing at 2x, so the box does too');
   assert.equal(pinGeometry(2, Math.fround(1.3)).box, 62);
   for (const scale of [0.82, 1, Math.fround(1.15), Math.fround(1.3), 1.5, 1.75, 2, 2.35, 3.1]) {
     for (const count of [1, 2, 9, 12, 99]) {
-      const { box, badge, anchor } = pinGeometry(count, scale);
+      const { box, badge } = pinGeometry(count, scale);
       assert.ok(box >= PIN_BOX, `box ${box} at ${scale}`);
-      assert.equal(anchor.x, 0.5);
-      assert.equal(box * anchor.y - box / 2, PIN_BOX / 2, `Android keeps the dot ${PIN_BOX / 2} above its point at ${scale}`);
       assert.equal(badge.left - box / 2, 0.5, `badge corner stays on the dot centre at ${scale}`);
       assert.equal(box / 2 - badge.bottom, 0.5, `badge corner stays on the dot centre at ${scale}`);
       if (count > 1) {
@@ -538,10 +534,24 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
     "{ position: 'absolute', backgroundColor: colors.accent, borderWidth: 1.5, borderColor: palette.ground, alignItems: 'center', justifyContent: 'center', }",
   );
   assert.match(normalized(styleEntry(styles, 'pinBox')), /^\{ width: 48, height: 48,/);
-  const flat = normalized(code);
-  const marker = flat.slice(flat.indexOf('<Marker key={mark.cluster.id}')).split('</Marker>')[0];
-  assert.match(marker, /anchor=\{Platform\.OS === 'android' \? pinGeometry\(mark\.cluster\.count, size\.fontScale\)\.anchor : undefined\}/);
   assert.match(code, /import \{ pinGeometry \} from '\.\.\/\.\.\/textScale';/);
+});
+
+test('source guard: both markers anchor at their centre, so on Android each dot sits on its point instead of 24 dp above it', () => {
+  const code = normalized(source('app/(tabs)/map.tsx'));
+  assert.match(code, /const MARKER_CENTER = \{ x: 0\.5, y: 0\.5 \};/);
+  const markers = [...code.matchAll(/<Marker\b/g)].map((m) => code.slice(m.index).split('</Marker>')[0]);
+  assert.equal(markers.length, 2, 'pin and area markers');
+  for (const tag of markers) {
+    assert.equal((tag.match(/\banchor=/g) ?? []).length, 1, tag);
+    assert.match(tag, /\banchor=\{MARKER_CENTER\}/, tag);
+  }
+  assert.match(markers[0], /<Pin cluster=\{mark\.cluster\}/);
+  assert.match(markers[1], /<AreaMark reports=\{mark\.area\.reports\} \/>/);
+  for (const name of ['pinBox', 'dot', 'area']) {
+    assert.doesNotMatch(normalized(styleEntry(code.slice(code.indexOf('const styles = StyleSheet.create(')), name)), /position|top|left|margin/, `${name} stays centred in its box`);
+  }
+  assert.match(normalized(styleEntry(code.slice(code.indexOf('const styles = StyleSheet.create(')), 'pinBox')), /alignItems: 'center', justifyContent: 'center'/);
 });
 
 test('the secondary button check mark and icon grow with the label up to the chrome cap', () => {

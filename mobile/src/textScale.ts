@@ -27,6 +27,5 @@ export function pinGeometry(count: number, fontScale: number) {
       minHeight: Math.round(20 * scale),
       paddingHorizontal: Math.round(4 * scale),
     },
-    anchor: { x: 0.5, y: (box + PIN_BOX) / (2 * box) },
   };
 }

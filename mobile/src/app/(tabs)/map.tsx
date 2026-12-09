@@ -59,6 +59,7 @@ const ANDROID_DARK = [
   { featureType: 'transit', stylers: [{ visibility: 'off' }] },
 ];
 
+const MARKER_CENTER = { x: 0.5, y: 0.5 };
 const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
 const AREA_CELL_PT = 56;
@@ -438,7 +439,7 @@ function LiveMap() {
             <Marker
               key={mark.cluster.id}
               coordinate={{ latitude: mark.cluster.lat, longitude: mark.cluster.lng }}
-              anchor={Platform.OS === 'android' ? pinGeometry(mark.cluster.count, size.fontScale).anchor : undefined}
+              anchor={MARKER_CENTER}
               onPress={() => open(mark.cluster)}
               accessibilityRole="button"
               accessibilityLabel={pinLabel(
@@ -467,6 +468,7 @@ function LiveMap() {
             <Marker
               key={mark.area.id}
               coordinate={{ latitude: mark.area.lat, longitude: mark.area.lng }}
+              anchor={MARKER_CENTER}
               onPress={() => zoomInto(mark.area)}
               accessibilityRole="button"
               accessibilityLabel={areaLabel(mark.area.reports, mark.area.places)}
