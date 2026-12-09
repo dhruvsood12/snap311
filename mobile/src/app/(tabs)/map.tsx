@@ -1,5 +1,5 @@
-import { useQuery } from 'convex/react';
-import { useIsFocused } from 'expo-router';
+import { useConvexConnectionState, useQuery } from 'convex/react';
+import { type ErrorBoundaryProps, useIsFocused } from 'expo-router';
 import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -15,15 +15,29 @@ import {
 import { Text } from '../../components/Text';
 import MapView, { Callout, Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { areaLabel, legendLabel, modeText, pinLabel, placeGoneText } from '../../a11yText';
+import {
+  areaLabel,
+  legendLabel,
+  mapFailedMessage,
+  mapFailedText,
+  mapFailedTitle,
+  mapLoadedText,
+  mapOfflineMessage,
+  mapOfflineText,
+  mapOfflineTitle,
+  modeText,
+  pinLabel,
+  placeGoneText,
+} from '../../a11yText';
 import { AUTHORITIES, authorityOf } from '../../categories';
 import { followOpened, openCluster } from '../../clusterMatch';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
 import { PlaceList } from '../../components/PlaceList';
-import { Dot } from '../../components/ui';
+import { Dot, SecondaryButton } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
+import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { colors, figures, fonts, palette, type } from '../../theme';
 
 const SAN_FRANCISCO = {
@@ -212,8 +226,10 @@ function Summary({
 
 function LiveMap() {
   const clusters = useQuery(listClusters, {});
+  const connection = useConvexConnectionState();
   const shownTab = useIsFocused();
   const insets = useSafeAreaInsets();
+  const [waited, setWaited] = useState(false);
   const [opened, setOpened] = useState<Opened | null>(null);
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
@@ -224,10 +240,40 @@ function LiveMap() {
   const header = useRef<ComponentRef<typeof Text>>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rows = useRef(new Map<string, HostInstance>());
+  const said = useRef<MapNews | null>(null);
+  const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loaded = clusters !== undefined;
+  const status = mapStatus({ loaded, connected: connection.isWebSocketConnected, waited });
+  const below = insets.top + 4 + summaryHeight + 8;
+  useEffect(() => {
+    if (loaded) {
+      return;
+    }
+    const timer = setTimeout(() => setWaited(true), OFFLINE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [loaded]);
+  useEffect(() => {
+    const news = statusNews(said.current, status);
+    if (!news) {
+      return;
+    }
+    said.current = news;
+    if (!shownTab) {
+      return;
+    }
+    const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText();
+    if (statusTimer.current) {
+      clearTimeout(statusTimer.current);
+    }
+    statusTimer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS);
+  }, [status, shownTab, clusters]);
   useEffect(
     () => () => {
       if (focusTimer.current) {
         clearTimeout(focusTimer.current);
+      }
+      if (statusTimer.current) {
+        clearTimeout(statusTimer.current);
       }
     },
     [],
@@ -322,8 +368,18 @@ function LiveMap() {
 
   return (
     <View style={styles.screen}>
+      {clusters ? (
+        <Summary
+          clusters={clusters}
+          top={insets.top}
+          header={header}
+          list={list}
+          onToggle={toggleList}
+          onHeight={setSummaryHeight}
+        />
+      ) : null}
       <View
-        style={StyleSheet.absoluteFill}
+        style={[styles.mapArea, { top: below }]}
         collapsable={false}
         accessibilityElementsHidden={list}
         importantForAccessibility={list ? 'no-hide-descendants' : 'auto'}
@@ -396,24 +452,20 @@ function LiveMap() {
           selectedId={activeId}
           onSelect={chooseFromList}
           rowRef={rememberRow}
-          top={insets.top + 4 + summaryHeight + 8}
+          top={below}
           bottom={selected ? cardHeight : 0}
         />
       ) : null}
-      {clusters ? (
-        <Summary
-          clusters={clusters}
-          top={insets.top}
-          header={header}
-          list={list}
-          onToggle={toggleList}
-          onHeight={setSummaryHeight}
-        />
-      ) : null}
-      {clusters === undefined ? (
+      {status === 'loading' ? (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.accent} />
           <Text style={type.data}>Connecting to the live map…</Text>
+        </View>
+      ) : null}
+      {status === 'offline' ? (
+        <View style={styles.offline}>
+          <Text style={type.heading}>{mapOfflineTitle()}</Text>
+          <Text style={type.bodyMuted}>{mapOfflineMessage()}</Text>
         </View>
       ) : null}
       {selected && opened ? (
@@ -425,6 +477,27 @@ function LiveMap() {
         />
       ) : null}
     </View>
+  );
+}
+
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const shownTab = useIsFocused();
+  useEffect(() => {
+    if (!shownTab) {
+      return;
+    }
+    const timer = setTimeout(() => announce(mapFailedText()), SPEECH_AFTER_FOCUS_MS);
+    return () => clearTimeout(timer);
+  }, [shownTab]);
+  return (
+    <EmptyState icon="map" title={mapFailedTitle()} message={mapFailedMessage()}>
+      <SecondaryButton
+        label="Try again"
+        onPress={() => {
+          void retry();
+        }}
+      />
+    </EmptyState>
   );
 }
 
@@ -443,6 +516,7 @@ export default function MapScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.ground },
+  mapArea: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   pinBox: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   selected: {
     borderWidth: 2,
@@ -499,6 +573,18 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted, fontVariant: figures },
+  offline: {
+    position: 'absolute',
+    top: '40%',
+    left: 24,
+    right: 24,
+    gap: 6,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
   loading: {
     position: 'absolute',
     top: '45%',

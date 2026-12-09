@@ -1,3 +1,4 @@
+import { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { colors, type } from '../theme';
@@ -7,14 +8,16 @@ type Props = {
   icon: IconName;
   title: string;
   message: string;
+  children?: ReactNode;
 };
 
-export function EmptyState({ icon, title, message }: Props) {
+export function EmptyState({ icon, title, message, children }: Props) {
   return (
     <View style={styles.container}>
       <Icon name={icon} size={40} color={colors.faint} />
       <Text accessibilityRole="header" style={[type.heading, styles.center]}>{title}</Text>
       <Text style={[type.bodyMuted, styles.center]}>{message}</Text>
+      {children}
     </View>
   );
 }

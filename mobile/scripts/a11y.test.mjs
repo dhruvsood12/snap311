@@ -598,14 +598,14 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
   const callout = code.slice(at, code.indexOf('</Callout>', at));
   assert.match(callout, /<Callout tooltip>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
   assert.match(code, /\bsilent: \{ width: 1, height: 1 \}/);
-  assert.match(code, /<View style=\{StyleSheet\.absoluteFill\} collapsable=\{false\}/);
+  assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: below \}\]\} collapsable=\{false\}/);
   assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length, 2);
 });
 
 test('source guard: an open card follows its place when a new report regroups it', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
   assert.match(code, /import \{ followOpened, openCluster \} from '\.\.\/\.\.\/clusterMatch';/);
-  assert.match(code, /import \{ router, useIsFocused \} from 'expo-router';|import \{ useIsFocused \} from 'expo-router';/);
+  assert.match(code, /import \{ (type ErrorBoundaryProps, )?useIsFocused \} from 'expo-router';/);
   assert.match(code, /const shownTab = useIsFocused\(\);/);
   assert.match(code, /const selected = openCluster\(opened, clusters\);/, 'the card shows the place the user opened');
   assert.match(code, /const activeId = selected\?\.id \?\? null;/);
@@ -639,6 +639,70 @@ test('source guard: the list sits below the summary and above the card, rows kno
   const list = source('components/PlaceList.tsx').replace(/\s+/g, ' ');
   assert.match(list, /accessibilityState=\{\{ selected: item\.id === selectedId \}\}/);
   assert.match(code, /animateToRegion\(/);
+});
+
+test('source guard: the summary comes first and the map starts below it, so screen readers reach the heading and List before the pins (2.4.3)', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const view = text.slice(text.indexOf('return (', text.indexOf('function LiveMap()')));
+  const summaryAt = view.indexOf('<Summary');
+  const mapAt = view.indexOf('<MapView');
+  assert.ok(summaryAt >= 0 && mapAt > summaryAt, 'the Summary must come before the map in the tree');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /const below = insets\.top \+ 4 \+ summaryHeight \+ 8;/);
+  const flat = view.replace(/\s+/g, ' ');
+  const wrapperAt = flat.lastIndexOf('<View', flat.indexOf('<MapView'));
+  const wrapper = flat.slice(wrapperAt, flat.indexOf('>', wrapperAt) + 1);
+  assert.match(wrapper, /^<View style=\{\[styles\.mapArea, \{ top: below \}\]\}/, 'Android and iOS order siblings by position, so the map must start below the summary');
+  assert.doesNotMatch(wrapper, /absoluteFill/);
+  assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
+  const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
+  assert.match(list, /\btop=\{below\}/, 'the list and the map start at the same line');
+});
+
+test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
+  assert.match(code, /import \{ type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
+  assert.match(code, /const connection = useConvexConnectionState\(\);/);
+  assert.match(code, /const loaded = clusters !== undefined;/);
+  assert.match(code, /const status = mapStatus\(\{ loaded, connected: connection\.isWebSocketConnected, waited \}\);/);
+  assert.match(
+    code,
+    /useEffect\(\(\) => \{ if \(loaded\) \{ return; \} const timer = setTimeout\(\(\) => setWaited\(true\), OFFLINE_AFTER_MS\); return \(\) => clearTimeout\(timer\); \}, \[loaded\]\);/,
+    'the wait starts when the map mounts without places and is cleared on unmount',
+  );
+  const effectAt = text.lastIndexOf('useEffect(() => {', text.indexOf('statusNews(said.current, status)'));
+  const effect = braced(text, text.indexOf('{', effectAt)).replace(/\s+/g, ' ');
+  assert.equal(
+    effect,
+    "{ const news = statusNews(said.current, status); if (!news) { return; } said.current = news; if (!shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (statusTimer.current) { clearTimeout(statusTimer.current); } statusTimer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS); }",
+    'speak after TalkBack has settled focus on the new content, or the focus move cuts the message off',
+  );
+  assert.match(code, /useEffect\( \(\) => \(\) => \{ if \(focusTimer\.current\) \{ clearTimeout\(focusTimer\.current\); \} if \(statusTimer\.current\) \{ clearTimeout\(statusTimer\.current\); \} \}, \[\], \);/);
+  assert.equal(text.slice(effectAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'status, shownTab, clusters');
+  assert.match(code, /const said = useRef<MapNews \| null>\(null\);/);
+  assert.match(code, /\{status === 'loading' \? \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accent\} \/> <Text style=\{type\.data\}>Connecting to the live map…<\/Text> <\/View> \) : null\}/);
+  assert.match(code, /\{status === 'offline' \? \( <View style=\{styles\.offline\}> <Text style=\{type\.heading\}>\{mapOfflineTitle\(\)\}<\/Text> <Text style=\{type\.bodyMuted\}>\{mapOfflineMessage\(\)\}<\/Text> <\/View> \) : null\}/);
+  assert.doesNotMatch(code, /clusters === undefined \?/, 'Connecting must not stay up forever');
+});
+
+test('source guard: a map that fails to load shows a failure screen with Try again and says so (3.3.1, 4.1.3)', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /import \{ type ErrorBoundaryProps, useIsFocused \} from 'expo-router';/);
+  const at = text.indexOf('export function ErrorBoundary({ retry }: ErrorBoundaryProps) {');
+  assert.ok(at >= 0, 'map.tsx must export an ErrorBoundary, or a failed query crashes the app');
+  const body = braced(text, text.indexOf('{', text.indexOf(') {', at))).replace(/\s+/g, ' ');
+  assert.match(body, /const shownTab = useIsFocused\(\);/);
+  assert.match(
+    body,
+    /useEffect\(\(\) => \{ if \(!shownTab\) \{ return; \} const timer = setTimeout\(\(\) => announce\(mapFailedText\(\)\), SPEECH_AFTER_FOCUS_MS\); return \(\) => clearTimeout\(timer\); \}, \[shownTab\]\);/,
+  );
+  assert.match(body, /<EmptyState icon="map" title=\{mapFailedTitle\(\)\} message=\{mapFailedMessage\(\)\}> <SecondaryButton label="Try again" onPress=\{\(\) => \{ void retry\(\); \}\} \/> <\/EmptyState>/);
+  const empty = source('components/EmptyState.tsx').replace(/\s+/g, ' ');
+  assert.match(empty, /children\?: ReactNode;/);
+  assert.match(empty, /<Text style=\{\[type\.bodyMuted, styles\.center\]\}>\{message\}<\/Text> \{children\} <\/View>/);
 });
 
 test('source guard: Android gives both markers a title and a tooltip callout, iOS neither', () => {
