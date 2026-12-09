@@ -118,6 +118,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
     noteLimitText: [500],
+    mapLoadedText: [[{ count: 2 }]],
   };
   const skip = new Set(['sortPlaces']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
@@ -380,4 +381,22 @@ test('source guard: the duplicate check announces its result where it arrives, n
   );
   assert.equal(code.split('say(duplicateCheckFailedText())').length - 1, 2, 'unticking the box must not announce the failure again');
   assert.equal(code.split('say(duplicateCheckText(').length - 1, 1, 'announce the count once, when the check arrives');
+});
+
+test('the loaded map says how many reports and places it shows', () => {
+  assert.equal(texts.mapLoadedText([{ count: 3 }, { count: 1 }]), 'Live map loaded. 4 reports at 2 places.');
+  assert.equal(texts.mapLoadedText([{ count: 1 }]), 'Live map loaded. 1 report at 1 place.');
+  assert.equal(texts.mapLoadedText([]), 'Live map loaded. No reports yet.');
+});
+
+test('the offline map says what is wrong and that it will load by itself, starting with its visible title', () => {
+  assert.equal(texts.mapOfflineTitle(), "Can't reach the live map");
+  assert.equal(texts.mapOfflineMessage(), "Check your internet connection. The map loads by itself once you're back online.");
+  assert.equal(texts.mapOfflineText(), `${texts.mapOfflineTitle()}. ${texts.mapOfflineMessage()}`);
+});
+
+test('a map that failed to load says so and points to Try again, starting with its visible title', () => {
+  assert.equal(texts.mapFailedTitle(), "The live map couldn't load");
+  assert.equal(texts.mapFailedMessage(), 'Something went wrong while loading it. Try again in a moment.');
+  assert.equal(texts.mapFailedText(), `${texts.mapFailedTitle()}. ${texts.mapFailedMessage()}`);
 });

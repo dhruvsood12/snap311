@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { CLUSTER_RADIUS_M, clusterHolding, distanceM, followOpened, openCluster } from '../src/clusterMatch.ts';
+import { OFFLINE_AFTER_MS, mapStatus, statusNews } from '../src/mapStatus.ts';
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'clusterMatch.ts');
 
@@ -257,4 +258,72 @@ test('random maps: an open place is always found in the cluster that holds its r
       assert.equal(clusterHolding(open.latest, after), holder, `round ${round}, place ${open.id}`);
     }
   }
+});
+
+test('the map is ready once the places arrive, whatever the socket does later', () => {
+  for (const connected of [true, false]) {
+    for (const waited of [true, false]) {
+      for (const warned of [true, false]) {
+        assert.equal(mapStatus({ loaded: true, connected, waited, warned }), 'ready');
+      }
+    }
+  }
+});
+
+test('before the places arrive the map is connecting, and offline once it has waited with the socket down', () => {
+  assert.equal(mapStatus({ loaded: false, connected: false, waited: false, warned: false }), 'loading');
+  assert.equal(mapStatus({ loaded: false, connected: true, waited: false, warned: false }), 'loading');
+  assert.equal(mapStatus({ loaded: false, connected: true, waited: true, warned: false }), 'loading', 'a live socket means the answer is coming');
+  assert.equal(mapStatus({ loaded: false, connected: false, waited: true, warned: false }), 'offline');
+});
+
+test('once it has said it is offline, the map stays offline until the places arrive, even if the socket flaps', () => {
+  assert.equal(mapStatus({ loaded: false, connected: true, waited: true, warned: true }), 'offline');
+  assert.equal(mapStatus({ loaded: false, connected: false, waited: true, warned: true }), 'offline');
+  assert.equal(mapStatus({ loaded: true, connected: false, waited: true, warned: true }), 'ready');
+});
+
+test('the offline wait rides out a slow start but does not leave people waiting long', () => {
+  assert.ok(OFFLINE_AFTER_MS >= 5000 && OFFLINE_AFTER_MS <= 10000, String(OFFLINE_AFTER_MS));
+});
+
+test('the map says once that it is offline and once that it has loaded', () => {
+  const cases = [
+    [null, 'loading', null],
+    [null, 'offline', 'offline'],
+    ['offline', 'offline', null],
+    ['offline', 'loading', null],
+    [null, 'ready', 'loaded'],
+    ['offline', 'ready', 'loaded'],
+    ['loaded', 'ready', null],
+  ];
+  for (const [said, now, news] of cases) {
+    assert.equal(statusNews(said, now), news, `${said} then ${now}`);
+  }
+});
+
+test('a socket that opens and drops while offline neither repeats the message nor swaps the panel', () => {
+  let said = null;
+  const spoken = [];
+  const shown = [];
+  const steps = [
+    [false, false, false],
+    [false, false, true],
+    [false, true, true],
+    [false, false, true],
+    [false, true, true],
+    [true, true, true],
+    [true, false, true],
+  ];
+  for (const [loaded, connected, waited] of steps) {
+    const now = mapStatus({ loaded, connected, waited, warned: said === 'offline' });
+    shown.push(now);
+    const news = statusNews(said, now);
+    if (news) {
+      said = news;
+      spoken.push(news);
+    }
+  }
+  assert.deepEqual(shown, ['loading', 'offline', 'offline', 'offline', 'offline', 'ready', 'ready']);
+  assert.deepEqual(spoken, ['offline', 'loaded']);
 });

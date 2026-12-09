@@ -160,6 +160,38 @@ export function modeText(list: boolean) {
   return list ? 'Showing places as a list.' : 'Showing the map.';
 }
 
+export function mapLoadedText(places: readonly { count: number }[]) {
+  const reports = places.reduce((total, place) => total + place.count, 0);
+  if (reports === 0) {
+    return 'Live map loaded. No reports yet.';
+  }
+  return `Live map loaded. ${reports} ${reports === 1 ? 'report' : 'reports'} at ${places.length} ${places.length === 1 ? 'place' : 'places'}.`;
+}
+
+export function mapOfflineTitle() {
+  return "Can't reach the live map";
+}
+
+export function mapOfflineMessage() {
+  return "Check your internet connection. The map loads by itself once you're back online.";
+}
+
+export function mapOfflineText() {
+  return `${mapOfflineTitle()}. ${mapOfflineMessage()}`;
+}
+
+export function mapFailedTitle() {
+  return "The live map couldn't load";
+}
+
+export function mapFailedMessage() {
+  return 'Something went wrong while loading it. Try again in a moment.';
+}
+
+export function mapFailedText() {
+  return `${mapFailedTitle()}. ${mapFailedMessage()}`;
+}
+
 export function placeGoneText() {
   return 'That place is no longer on the map, so its card closed.';
 }

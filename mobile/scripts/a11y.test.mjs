@@ -598,14 +598,14 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
   const callout = code.slice(at, code.indexOf('</Callout>', at));
   assert.match(callout, /<Callout tooltip>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
   assert.match(code, /\bsilent: \{ width: 1, height: 1 \}/);
-  assert.match(code, /<View style=\{StyleSheet\.absoluteFill\} collapsable=\{false\}/);
+  assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: below \}\]\} collapsable=\{false\}/);
   assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length, 2);
 });
 
 test('source guard: an open card follows its place when a new report regroups it', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
   assert.match(code, /import \{ followOpened, openCluster \} from '\.\.\/\.\.\/clusterMatch';/);
-  assert.match(code, /import \{ router, useIsFocused \} from 'expo-router';|import \{ useIsFocused \} from 'expo-router';/);
+  assert.match(code, /import \{ (type ErrorBoundaryProps, )?useIsFocused \} from 'expo-router';/);
   assert.match(code, /const shownTab = useIsFocused\(\);/);
   assert.match(code, /const selected = openCluster\(opened, clusters\);/, 'the card shows the place the user opened');
   assert.match(code, /const activeId = selected\?\.id \?\? null;/);
@@ -626,7 +626,7 @@ test('source guard: an open card follows its place when a new report regroups it
     'opening the place already open keeps the report it is anchored on',
   );
   assert.match(code, /<ClusterCard\b[^>]*\bfocusKey=\{opened\.focus\}/);
-  for (const use of ['groupIntoAreas(clusters, region, size, activeId)', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {
+  for (const use of ['groupIntoAreas(clusters, region, area, activeId)', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {
     assert.ok(code.includes(use), `the followed place is the active one: ${use}`);
   }
   assert.doesNotMatch(code, /setSelectedId|const \[selectedId/, 'one source of truth for the open place');
@@ -639,6 +639,95 @@ test('source guard: the list sits below the summary and above the card, rows kno
   const list = source('components/PlaceList.tsx').replace(/\s+/g, ' ');
   assert.match(list, /accessibilityState=\{\{ selected: item\.id === selectedId \}\}/);
   assert.match(code, /animateToRegion\(/);
+});
+
+test('source guard: the summary comes first and the map starts below it, so screen readers reach the heading and List before the pins (2.4.3)', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const view = text.slice(text.indexOf('return (', text.indexOf('function LiveMap()')));
+  const summaryAt = view.indexOf('<Summary');
+  const mapAt = view.indexOf('<MapView');
+  assert.ok(summaryAt >= 0 && mapAt > summaryAt, 'the Summary must come before the map in the tree');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /const below = insets\.top \+ 4 \+ summaryHeight \+ 8;/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
+  assert.match(code, /const mapHidden = list \|\| !clusters;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
+  const flat = view.replace(/\s+/g, ' ');
+  const wrapperAt = flat.lastIndexOf('<View', flat.indexOf('<MapView'));
+  const wrapper = flat.slice(wrapperAt, flat.indexOf('<MapView'));
+  assert.match(wrapper, /^<View style=\{\[styles\.mapArea, \{ top: below \}\]\}/, 'Android and iOS order siblings by position, so the map must start below the summary');
+  assert.doesNotMatch(wrapper, /absoluteFill/);
+  assert.match(
+    wrapper,
+    /onLayout=\{\(event\) => setMapSize\(\{ width: event\.nativeEvent\.layout\.width, height: event\.nativeEvent\.layout\.height \}\)\}/,
+    'pins group by the size of the map, not the window',
+  );
+  assert.match(code, /const \[mapSize, setMapSize\] = useState<\{ width: number; height: number \} \| null>\(null\);/);
+  assert.match(code, /const area = mapSize && mapSize\.width > 0 && mapSize\.height > 0 \? mapSize : size;/, 'a map squeezed to nothing must not group every pin into one cell');
+  assert.match(code, /\[clusters, region, area\.width, area\.height, activeId\]/);
+  assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
+  const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
+  assert.match(list, /\btop=\{below\}/, 'the list and the map start at the same line');
+});
+
+test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
+  assert.match(code, /import \{ type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
+  const head = 'function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {';
+  const at = text.indexOf(head);
+  assert.ok(at >= 0, 'the status lives in its own component, so connection changes do not re-render the map');
+  const body = braced(text, at + head.length - 1).replace(/\s+/g, ' ');
+  const live = braced(text, text.indexOf('{', text.indexOf('function LiveMap()'))).replace(/\s+/g, ' ');
+  assert.doesNotMatch(live, /useConvexConnectionState/, 'LiveMap must not subscribe to the connection state');
+  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} \/>/);
+  assert.match(body, /const connection = useConvexConnectionState\(\);/);
+  assert.match(body, /const \[said, setSaid\] = useState<MapNews \| null>\(null\);/);
+  assert.match(body, /const loaded = clusters !== undefined;/);
+  assert.match(body, /const status = mapStatus\(\{ loaded, connected: connection\.isWebSocketConnected, waited, warned: said === 'offline' \}\);/);
+  assert.match(
+    body,
+    /useEffect\(\(\) => \{ if \(loaded\) \{ return; \} const wait = setTimeout\(\(\) => setWaited\(true\), OFFLINE_AFTER_MS\); return \(\) => clearTimeout\(wait\); \}, \[loaded\]\);/,
+    'the wait starts when the map mounts without places and is cleared on unmount',
+  );
+  const effectAt = text.lastIndexOf('useEffect(() => {', text.indexOf('statusNews(said, status)'));
+  const effect = braced(text, text.indexOf('{', effectAt)).replace(/\s+/g, ' ');
+  assert.equal(
+    effect,
+    "{ const news = statusNews(said, status); if (!news) { return; } setSaid(news); if (!shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS); }",
+    'speak after TalkBack has settled focus on the new content, or the focus move cuts the message off',
+  );
+  assert.equal(text.slice(effectAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'status, said, shownTab, clusters');
+  assert.match(
+    body,
+    /useEffect\( \(\) => \(\) => \{ if \(timer\.current\) \{ clearTimeout\(timer\.current\); timer\.current = null; \} \}, \[shownTab\], \);/,
+    'a message waiting to be spoken is dropped when the tab loses focus or the map unmounts',
+  );
+  assert.match(body, /if \(status === 'loading'\) \{ return \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accent\} \/> <Text style=\{type\.data\}>Connecting to the live map…<\/Text> <\/View> \); \}/);
+  assert.match(
+    body,
+    /if \(status === 'offline'\) \{ return \( <View style=\{\[styles\.offline, \{ top: top \+ 4 \}\]\}> <Text accessibilityRole="header" style=\{type\.heading\}>\{mapOfflineTitle\(\)\}<\/Text> <Text style=\{type\.bodyMuted\}>\{mapOfflineMessage\(\)\}<\/Text> <\/View> \); \}/,
+    'the offline title is the screen heading while no summary is drawn, and the panel sits at the top so it fits in landscape',
+  );
+  assert.doesNotMatch(normalized(styleEntry(text, 'offline')), /top:/);
+  assert.doesNotMatch(code, /clusters === undefined \?/, 'Connecting must not stay up forever');
+});
+
+test('source guard: a map that fails to load shows a failure screen with Try again and says so (3.3.1, 4.1.3)', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /import \{ type ErrorBoundaryProps, useIsFocused \} from 'expo-router';/);
+  const at = text.indexOf('export function ErrorBoundary({ retry }: ErrorBoundaryProps) {');
+  assert.ok(at >= 0, 'map.tsx must export an ErrorBoundary, or a failed query crashes the app');
+  const body = braced(text, text.indexOf('{', text.indexOf(') {', at))).replace(/\s+/g, ' ');
+  assert.match(body, /const shownTab = useIsFocused\(\);/);
+  assert.match(
+    body,
+    /useEffect\(\(\) => \{ if \(!shownTab\) \{ return; \} const timer = setTimeout\(\(\) => announce\(mapFailedText\(\)\), SPEECH_AFTER_FOCUS_MS\); return \(\) => clearTimeout\(timer\); \}, \[shownTab\]\);/,
+  );
+  assert.match(body, /<EmptyState icon="map" title=\{mapFailedTitle\(\)\} message=\{mapFailedMessage\(\)\}> <SecondaryButton label="Try again" onPress=\{\(\) => \{ void retry\(\); \}\} \/> <\/EmptyState>/);
+  const empty = source('components/EmptyState.tsx').replace(/\s+/g, ' ');
+  assert.match(empty, /children\?: ReactNode;/);
+  assert.match(empty, /<Text style=\{\[type\.bodyMuted, styles\.center\]\}>\{message\}<\/Text> \{children\} <\/View>/);
 });
 
 test('source guard: Android gives both markers a title and a tooltip callout, iOS neither', () => {
@@ -1235,8 +1324,9 @@ test('source guard: in list mode the place list reaches the tab bar, which alrea
 
 test('source guard: in list mode the hidden map takes no touches, in map mode it does', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
-  const at = code.indexOf('accessibilityElementsHidden={list}');
+  const at = code.indexOf('accessibilityElementsHidden={mapHidden}');
   assert.ok(at >= 0, 'the map wrapper no longer hides the map from screen readers in list mode');
+  assert.match(code.slice(at), /^accessibilityElementsHidden=\{mapHidden\} importantForAccessibility=\{mapHidden \? 'no-hide-descendants' : 'auto'\}/);
   const start = code.lastIndexOf('<View', at);
   const tag = code.slice(start, code.indexOf('>', at) + 1);
   assert.match(tag, /\bpointerEvents=\{list \? 'none' : 'auto'\}/, 'gaps around the list must not pass pans and taps to the hidden map');
