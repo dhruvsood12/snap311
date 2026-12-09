@@ -1605,7 +1605,7 @@ test('source guard: each language chip is tagged with its own language, and on A
   assert.match(button, /<View style=\{styles\.buttonRow\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
   assert.match(
     button,
-    /\{accessibilityLanguage && LocaleA11yView \? \( <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole \?\? 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> \) : null\}/,
+    /\{accessibilityLanguage && LocaleA11yView \? \( <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole === 'radio' \? 'radio' : 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> \) : null\}/,
     'the overlay covers the chip and carries the name, language, role, state and press',
   );
   assert.doesNotMatch(
@@ -2203,4 +2203,22 @@ test('Add to map: "No connection" appears and speaks once only after 1.5 s offli
     assert.deepEqual(quiet.log, [], `${state}, connected=${connected}, waiting=${waiting}`);
     assert.equal(quiet.clock.pending(), 0);
   }
+});
+
+test('a fault card is not an alert container, since its news is spoken by announce and the role did nothing for VoiceOver (a11y 7)', () => {
+  const text = source('components/ResultParts.tsx');
+  const card = normalized(text.slice(text.indexOf('export function FaultCard('), text.indexOf('export function AckBox(')));
+  assert.doesNotMatch(card, /accessibilityRole="alert"/);
+  assert.match(card, /<View style=\{\[styles\.fault, compact && styles\.faultCompact\]\}>/);
+});
+
+test('"Open sf311.org" leaves the app, so it is announced as a link (a11y 9)', () => {
+  const code = normalized(source('app/result.tsx'));
+  assert.match(
+    code,
+    /function OpenSf311\(\) \{ return \( <SecondaryButton label="Open sf311\.org" accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\('https:\/\/sf311\.org'\)\} style=\{styles\.cell\} \/> \); \}/,
+  );
+  const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
+  assert.match(button, /accessibilityRole\?: 'button' \| 'radio' \| 'link';/);
+  assert.match(button, /accessibilityRole=\{accessibilityRole \?\? 'button'\}/, 'the role reaches the Pressable');
 });

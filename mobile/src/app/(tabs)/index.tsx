@@ -76,11 +76,13 @@ export default function CaptureScreen() {
   const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
-  const [focusAfter, setFocusAfter] = useState<{ target: FocusTarget; speech?: string } | null>(null);
+  const [focusAfter, setFocusAfter] = useState<{ target: FocusTarget } | null>(null);
+  const unsaid = useRef<string[]>([]);
+  const userMoved = useRef(0);
   const languageSummary = useRef<ComponentRef<typeof Text>>(null);
   const locationSummary = useRef<ComponentRef<typeof Text>>(null);
   const locatingSummary = useRef<ComponentRef<typeof Text>>(null);
-  const warningSummary = useRef<ComponentRef<typeof Text>>(null);
+  const warningHead = useRef<ComponentRef<typeof View>>(null);
 
   useEffect(() => {
     if (!focusAfter) {
@@ -90,7 +92,7 @@ export default function CaptureScreen() {
       language: languageSummary,
       location: locationSummary,
       locating: locatingSummary,
-      warning: warningSummary,
+      warning: warningHead,
     }[focusAfter.target];
     let timer = setTimeout(() => {
       const node = findNodeHandle(target.current);
@@ -98,11 +100,13 @@ export default function CaptureScreen() {
         AccessibilityInfo.setAccessibilityFocus(node);
       }
       timer = setTimeout(() => {
-        if (focusAfter.speech) {
-          announce(focusAfter.speech);
+        const said = unsaid.current;
+        unsaid.current = [];
+        for (const line of said) {
+          announce(line);
         }
         setFocusAfter((current) => (current === focusAfter ? null : current));
-      }, focusAfter.speech ? SPEECH_AFTER_FOCUS_MS : 0);
+      }, unsaid.current.length ? SPEECH_AFTER_FOCUS_MS : 0);
     }, FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [focusAfter]);
@@ -110,19 +114,29 @@ export default function CaptureScreen() {
   const [opening, setOpening] = useState<'camera' | 'library' | null>(null);
   const locateRequest = useRef(0);
 
-  function tell(moveFocus: boolean, spoken: string, target: 'location' | 'warning') {
+  function tell(moveFocus: boolean, spoken: string, target: 'location' | 'warning', speak: boolean) {
     if (moveFocus) {
-      setFocusAfter({ target, speech: target === 'warning' ? spoken : undefined });
-    } else {
-      announce(spoken);
+      if (speak) {
+        unsaid.current = [...unsaid.current, spoken];
+      }
+      setFocusAfter({ target });
+      return;
+    }
+    const said = [...unsaid.current, spoken];
+    unsaid.current = [];
+    for (const line of said) {
+      announce(line);
     }
   }
 
-  async function locate(asset: ImagePicker.ImagePickerAsset | null, moveFocus = false) {
+  async function locate(asset: ImagePicker.ImagePickerAsset | null, moveFocus = false, said?: string) {
     const id = ++locateRequest.current;
+    const moved = userMoved.current;
+    const follows = () => moveFocus && userMoved.current === moved;
     setEditing(false);
     setLocation({ kind: 'locating' });
     if (moveFocus) {
+      unsaid.current = said ? [said] : [];
       setFocusAfter({ target: 'locating' });
     }
     try {
@@ -133,23 +147,23 @@ export default function CaptureScreen() {
       }
       if (fix === 'denied') {
         setLocation({ kind: 'denied', chosenPhoto: asset !== null });
-        tell(moveFocus, locationFailedText(true), 'warning');
+        tell(follows(), locationFailedText(true), 'warning', true);
         return;
       }
       const placed = placeFix(fix, asset !== null);
       setLocation(placed);
       const note = placedNote(placed);
       if (placed.kind === 'ready') {
-        tell(moveFocus, note ?? locationFoundText(), 'location');
+        tell(follows(), note ?? locationFoundText(), 'location', note !== null);
       } else {
-        tell(moveFocus, note ?? locationFoundText(), 'warning');
+        tell(follows(), note ?? locationFoundText(), 'warning', true);
       }
     } catch {
       if (id !== locateRequest.current) {
         return;
       }
       setLocation({ kind: 'failed', chosenPhoto: asset !== null });
-      tell(moveFocus, locationFailedText(false), 'warning');
+      tell(follows(), locationFailedText(false), 'warning', true);
     }
   }
 
@@ -168,8 +182,7 @@ export default function CaptureScreen() {
       const result = await ImagePicker.launchCameraAsync(CAMERA_OPTIONS);
       if (!result.canceled) {
         setPhoto(result.assets[0]);
-        announce(photoAddedText());
-        locate(null);
+        locate(null, true, photoAddedText());
       }
     } catch {
       Alert.alert('Camera unavailable', 'Choose a photo from your library instead.');
@@ -189,8 +202,7 @@ export default function CaptureScreen() {
       const result = await ImagePicker.launchImageLibraryAsync(LIBRARY_OPTIONS);
       if (!result.canceled) {
         setPhoto(result.assets[0]);
-        announce(photoAddedText());
-        locate(result.assets[0]);
+        locate(result.assets[0], true, photoAddedText());
       }
     } catch {
       Alert.alert('Photo library unavailable', 'Try again, or take a photo instead.');
@@ -352,11 +364,11 @@ export default function CaptureScreen() {
 
           {noLocation ? (
             <View style={styles.warning}>
-              <View style={styles.kicker}>
+              <View ref={warningHead} style={styles.kicker} accessible accessibilityRole="header">
                 <Icon name="pin" size={16} color={colors.accent} />
                 <Label color={colors.accent}>{location.kind === 'outside' ? 'Outside San Francisco' : 'No location yet'}</Label>
               </View>
-              <Text ref={warningSummary} style={type.note}>
+              <Text style={type.note}>
                 {location.kind === 'outside'
                   ? outsideNote(location.fix.source, location.phoneForPhoto)
                   : location.kind === 'denied' || location.kind === 'failed'
@@ -408,7 +420,10 @@ export default function CaptureScreen() {
                 </Text>
                 <TextLink
                   label={languageOpen ? 'Done' : 'Change'}
-                  onPress={() => setLanguageOpen((open) => !open)}
+                  onPress={() => {
+                    userMoved.current += 1;
+                    setLanguageOpen((open) => !open);
+                  }}
                   accessibilityLabel={languageOpen ? 'Done, close the language list' : 'Change the report language'}
                   accessibilityRole="button"
                   accessibilityState={{ expanded: languageOpen }}
@@ -424,6 +439,7 @@ export default function CaptureScreen() {
                       accessibilityRole="radio"
                       accessibilityLanguage={option.tag}
                       onPress={() => {
+                        userMoved.current += 1;
                         setLanguage(option.tag);
                         setLanguageOpen(false);
                         setFocusAfter({ target: 'language' });
@@ -451,7 +467,10 @@ export default function CaptureScreen() {
                 style={[styles.note, noteFocused && styles.noteFocused]}
                 value={note}
                 onChangeText={changeNote}
-                onFocus={() => setNoteFocused(true)}
+                onFocus={() => {
+                  userMoved.current += 1;
+                  setNoteFocused(true);
+                }}
                 onBlur={() => setNoteFocused(false)}
                 placeholder="e.g. Deep pothole in the right lane, cars swerving into the bike lane."
                 placeholderTextColor={colors.faint}

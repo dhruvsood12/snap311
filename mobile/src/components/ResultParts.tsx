@@ -309,7 +309,7 @@ export function FaultCard({
   actionRef?: ComponentProps<typeof TextLink>['linkRef'];
 }) {
   return (
-    <View style={[styles.fault, compact && styles.faultCompact]} accessibilityRole="alert">
+    <View style={[styles.fault, compact && styles.faultCompact]}>
       <View style={styles.faultHead}>
         <View style={[styles.code, styles.faultCode]}>
           {compact ? null : <Icon name="alert" size={18} color={colors.danger} />}
