@@ -10,6 +10,7 @@ import {
   StyleSheet,
   View,
   findNodeHandle,
+  useWindowDimensions,
 } from 'react-native';
 import {
   plusOneBusyLabel,
@@ -24,6 +25,7 @@ import { Text } from './Text';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport, isRateLimited } from '../live';
+import { labelWidth } from '../textScale';
 import { colors, fonts, type } from '../theme';
 import { Dot, Label, SecondaryButton } from './ui';
 
@@ -50,10 +52,13 @@ function ago(timestamp: number) {
   return `${Math.round(hours / 24)} d ago`;
 }
 
+const ROW_LABEL_WIDTH = 72;
+
 function Row({ label, children }: { label: string; children: ReactNode }) {
+  const { fontScale } = useWindowDimensions();
   return (
     <View style={styles.row}>
-      <Label style={styles.rowLabel}>{label}</Label>
+      <Label style={[styles.rowLabel, { width: labelWidth(fontScale, ROW_LABEL_WIDTH) }]}>{label}</Label>
       <Text style={styles.rowValue}>{children}</Text>
     </View>
   );
@@ -254,8 +259,8 @@ const styles = StyleSheet.create({
   agency: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   agencyName: { flex: 1 },
   grid: { gap: 6 },
-  row: { flexDirection: 'row', columnGap: 8 },
-  rowLabel: { width: 72, lineHeight: 18 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2 },
+  rowLabel: { lineHeight: 18 },
   rowValue: {
     flex: 1,
     fontFamily: fonts.body,

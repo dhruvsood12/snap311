@@ -4,6 +4,7 @@ import { Text } from './Text';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { duplicateRowLabel, optionLabel, pipelineStepLabel } from '../a11yText';
 import { stepTime } from '../elapsed';
+import { labelWidth } from '../textScale';
 import { agencyTitle, authorityOf } from '../categories';
 import { colors, fonts, palette, type } from '../theme';
 import { Icon } from './Icon';
@@ -222,12 +223,10 @@ export function DuplicateRow({
 export type Evidence = { key: string; value: string; detail: string; mark: '✓' | '–' | '✕' | '…' };
 
 const EVIDENCE_KEY_WIDTH = 92;
-const EVIDENCE_STACK_SCALE = 1.3;
 
 export function EvidenceTable({ rows, right }: { rows: Evidence[]; right?: ReactNode }) {
   const { fontScale } = useWindowDimensions();
-  const scale = Math.round(fontScale * 100) / 100;
-  const keyWidth = scale >= EVIDENCE_STACK_SCALE ? '100%' : Math.round(EVIDENCE_KEY_WIDTH * Math.max(1, scale));
+  const keyWidth = labelWidth(fontScale, EVIDENCE_KEY_WIDTH);
   return (
     <View>
       <SectionHead left={`Why this route · ${rows.length} signals`} right={right} />

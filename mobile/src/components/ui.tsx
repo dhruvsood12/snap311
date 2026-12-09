@@ -9,11 +9,13 @@ import {
   TextStyle,
   View,
   ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
 import { CHROME_FONT_SCALE, Text } from './Text';
 import { colors, fonts, palette, type } from '../theme';
 import { Icon, IconName } from './Icon';
 import { LocaleA11yView } from '../../modules/locale-a11y';
+import { textScale } from '../textScale';
 
 export const BRAND = { name: 'Fixline', suffix: 'SF' };
 
@@ -141,6 +143,7 @@ export function SecondaryButton({
 }) {
   const mark = selected ? 'check' : icon;
   const tagged = !!accessibilityLanguage && !!LocaleA11yView;
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       onPress={onPress}
@@ -171,7 +174,7 @@ export function SecondaryButton({
         <ActivityIndicator color={colors.text} />
       ) : (
         <View style={styles.buttonRow} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
-          {mark ? <Icon name={mark} size={15} color={selected ? colors.accent : colors.text} /> : null}
+          {mark ? <Icon name={mark} size={Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE))} color={selected ? colors.accent : colors.text} /> : null}
           <Text
             style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
             maxFontSizeMultiplier={CHROME_FONT_SCALE}

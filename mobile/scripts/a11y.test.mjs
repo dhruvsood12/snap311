@@ -417,28 +417,141 @@ test('the elapsed clock shows whole seconds and ticks twice a second, so no seco
   assert.match(normalized(source('app/result.tsx')), /import \{ clock \} from '\.\.\/elapsed';/);
 });
 
-test('the evidence table key column grows with the text and stacks above the value at a large font scale', () => {
+function localFunction(text, name) {
+  const start = text.search(new RegExp(`\\n(?:export )?function ${name}\\(`));
+  assert.ok(start >= 0, `no ${name}`);
+  const rest = text.slice(start + 1);
+  const next = rest.slice(1).search(/\n(?:export )?(?:function|const) /);
+  return rest.slice(0, next < 0 ? rest.length : next + 1);
+}
+
+test('labelWidth grows a label column with the text and stacks it above the value from 1.3', async () => {
+  const { labelWidth } = await import('../src/textScale.ts');
+  for (const [base, at115, at1235] of [
+    [92, 106, 114],
+    [72, 83, 89],
+  ]) {
+    assert.equal(labelWidth(0.82, base), base);
+    assert.equal(labelWidth(1, base), base);
+    assert.equal(labelWidth(Math.fround(1.15), base), at115);
+    assert.equal(labelWidth(1.235, base), at1235);
+    assert.equal(labelWidth(Math.fround(1.3), base), '100%', 'Android reports its 1.3 text size as a float just under 1.3');
+    assert.equal(labelWidth(2, base), '100%');
+    assert.equal(labelWidth(3.1, base), '100%');
+  }
+});
+
+test('textScale follows the font scale between 1 and the cap', async () => {
+  const { MAX_TEXT_SCALE, textScale } = await import('../src/textScale.ts');
+  assert.equal(MAX_TEXT_SCALE, 2);
+  assert.equal(textScale(0.82), 1);
+  assert.equal(textScale(1), 1);
+  assert.equal(textScale(Math.fround(1.3)), 1.3);
+  assert.equal(textScale(1.5), 1.5);
+  assert.equal(textScale(2), 2);
+  assert.equal(textScale(3.1), 2);
+  assert.equal(textScale(3.1, 1.5), 1.5);
+  assert.equal(textScale(1.2, 1.5), 1.2);
+  const text = source('components/Text.tsx');
+  for (const name of ['CHROME_FONT_SCALE', 'DEFAULT_MAX_FONT_SCALE']) {
+    assert.equal(Number(text.match(new RegExp(`const ${name} = ([\\d.]+);`))?.[1]), MAX_TEXT_SCALE, `${name} must match textScale's cap`);
+  }
+});
+
+test('the evidence table key column uses labelWidth', () => {
   const code = source('components/ResultParts.tsx');
   const body = normalized(declaration(code, 'EvidenceTable'));
   assert.match(body, /const \{ fontScale \} = useWindowDimensions\(\);/);
-  const scale = body.match(/const scale = [^;]*;/)?.[0];
-  const width = body.match(/const keyWidth = [^;]*;/)?.[0];
-  assert.ok(scale && width, 'no scale or keyWidth');
-  const keyWidth = (fontScale) =>
-    new Function('fontScale', 'EVIDENCE_KEY_WIDTH', 'EVIDENCE_STACK_SCALE', `${scale} ${width} return keyWidth;`)(fontScale, 92, 1.3);
-  assert.equal(keyWidth(0.82), 92);
-  assert.equal(keyWidth(1), 92);
-  assert.equal(keyWidth(Math.fround(1.15)), 106);
-  assert.equal(keyWidth(1.235), 114);
-  assert.equal(keyWidth(Math.fround(1.3)), '100%', "Android reports its 1.3 text size as a float just under 1.3");
-  assert.equal(keyWidth(3.1), '100%');
+  assert.match(body, /const keyWidth = labelWidth\(fontScale, EVIDENCE_KEY_WIDTH\);/);
   assert.match(body, /<Text style=\{\[type\.label, styles\.evidenceKey, \{ width: keyWidth \}\]\}>\{row\.key\}<\/Text>/);
   assert.match(code, /const EVIDENCE_KEY_WIDTH = 92;/);
-  assert.match(code, /const EVIDENCE_STACK_SCALE = 1\.3;/);
+  assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
+  assert.doesNotMatch(code, /EVIDENCE_STACK_SCALE|Math\.round\(fontScale/);
   const styles = normalized(code.slice(code.indexOf('const styles = StyleSheet.create(')));
   assert.match(styles, /evidence: \{ flexDirection: 'row', flexWrap: 'wrap',/);
   assert.match(styles, /evidenceKey: \{ letterSpacing: 0\.88 \}/);
   assert.match(styles, /evidenceMark: \{ minWidth: 16,/);
+});
+
+test('the map card row label grows with the text and stacks above the value instead of breaking mid-word', () => {
+  const code = source('components/ClusterCard.tsx');
+  const row = normalized(localFunction(code, 'Row'));
+  assert.match(row, /const \{ fontScale \} = useWindowDimensions\(\);/);
+  assert.match(row, /<Label style=\{\[styles\.rowLabel, \{ width: labelWidth\(fontScale, ROW_LABEL_WIDTH\) \}\]\}>\{label\}<\/Label>/);
+  assert.match(row, /<Text style=\{styles\.rowValue\}>\{children\}<\/Text>/);
+  assert.match(code, /const ROW_LABEL_WIDTH = 72;/);
+  assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
+  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2 }");
+  assert.equal(normalized(styleEntry(styles, 'rowLabel')), '{ lineHeight: 18 }');
+  assert.match(normalized(styleEntry(styles, 'rowValue')), /^\{ flex: 1,/);
+});
+
+test('pinGeometry grows a counted pin with the text, keeps the badge inside the box and the dot in place', async () => {
+  const { PIN_BOX, pinGeometry } = await import('../src/textScale.ts');
+  assert.equal(PIN_BOX, 48);
+  const today = {
+    box: 48,
+    badge: { left: 24.5, bottom: 23.5, minWidth: 20, minHeight: 20, paddingHorizontal: 4 },
+    anchor: { x: 0.5, y: 1 },
+  };
+  assert.deepEqual(pinGeometry(3, 1), today);
+  assert.deepEqual(pinGeometry(3, 0.82), today);
+  assert.deepEqual(pinGeometry(1, 3.1), today, 'a single report has no badge, so its pin keeps the 48 box');
+  assert.deepEqual(pinGeometry(12, 2), {
+    box: 96,
+    badge: { left: 48.5, bottom: 47.5, minWidth: 40, minHeight: 40, paddingHorizontal: 8 },
+    anchor: { x: 0.5, y: 0.75 },
+  });
+  assert.deepEqual(pinGeometry(12, 3.1), pinGeometry(12, 2), 'the badge text stops growing at 2x, so the box does too');
+  assert.equal(pinGeometry(2, Math.fround(1.3)).box, 62);
+  for (const scale of [0.82, 1, Math.fround(1.15), Math.fround(1.3), 1.5, 1.75, 2, 2.35, 3.1]) {
+    for (const count of [1, 2, 9, 12, 99]) {
+      const { box, badge, anchor } = pinGeometry(count, scale);
+      assert.ok(box >= PIN_BOX, `box ${box} at ${scale}`);
+      assert.equal(anchor.x, 0.5);
+      assert.equal(box * anchor.y - box / 2, PIN_BOX / 2, `Android keeps the dot ${PIN_BOX / 2} above its point at ${scale}`);
+      assert.equal(badge.left - box / 2, 0.5, `badge corner stays on the dot centre at ${scale}`);
+      assert.equal(box / 2 - badge.bottom, 0.5, `badge corner stays on the dot centre at ${scale}`);
+      if (count > 1) {
+        const text = Math.min(2, Math.max(1, Math.round(scale * 100) / 100));
+        assert.ok(badge.minHeight >= Math.round(15 * text) + 3, `badge holds its scaled line at ${scale}`);
+        assert.ok(badge.left + badge.minWidth <= box && badge.bottom + badge.minHeight <= box, `badge inside the box at ${scale}`);
+        assert.ok(badge.left + 2 * 0.46 * 12 * text + 2 * badge.paddingHorizontal + 3 <= box, `two Barlow Condensed SemiBold digits (0.459 em at most) fit at ${scale}`);
+      }
+    }
+  }
+});
+
+test('source guard: the counted pin badge sizes from pinGeometry and sits in the pin box, not in a fixed 20 pt box', () => {
+  const code = source('app/(tabs)/map.tsx');
+  const pin = normalized(localFunction(code, 'Pin'));
+  assert.match(pin, /const \{ fontScale \} = useWindowDimensions\(\);/);
+  assert.match(pin, /const geometry = pinGeometry\(cluster\.count, fontScale\);/);
+  assert.match(pin, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
+  assert.match(pin, /\) : \( dot \)\} \{multiple \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\} <\/View> \);/);
+  assert.equal((pin.match(/styles\.badge\b/g) ?? []).length, 1);
+  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  const badge = normalized(styleEntry(styles, 'badge'));
+  assert.equal(
+    badge,
+    "{ position: 'absolute', backgroundColor: colors.accent, borderWidth: 1.5, borderColor: palette.ground, alignItems: 'center', justifyContent: 'center', }",
+  );
+  assert.match(normalized(styleEntry(styles, 'pinBox')), /^\{ width: 48, height: 48,/);
+  const flat = normalized(code);
+  const marker = flat.slice(flat.indexOf('<Marker key={mark.cluster.id}')).split('</Marker>')[0];
+  assert.match(marker, /anchor=\{Platform\.OS === 'android' \? pinGeometry\(mark\.cluster\.count, size\.fontScale\)\.anchor : undefined\}/);
+  assert.match(code, /import \{ pinGeometry \} from '\.\.\/\.\.\/textScale';/);
+});
+
+test('the secondary button check mark and icon grow with the label up to the chrome cap', () => {
+  const body = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
+  assert.match(body, /const \{ fontScale \} = useWindowDimensions\(\);/);
+  assert.match(
+    body,
+    /\{mark \? <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accent : colors\.text\} \/> : null\}/,
+  );
+  assert.match(normalized(source('components/ui.tsx')), /import \{ textScale \} from '\.\.\/textScale';/);
 });
 
 test('Thumb is an accessible image named Your photo', () => {
