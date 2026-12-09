@@ -38,6 +38,7 @@ import { PlaceList } from '../../components/PlaceList';
 import { Dot, SecondaryButton } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
+import { pinGeometry } from '../../textScale';
 import { colors, figures, fonts, palette, type } from '../../theme';
 
 const SAN_FRANCISCO = {
@@ -58,6 +59,8 @@ const ANDROID_DARK = [
   { featureType: 'transit', stylers: [{ visibility: 'off' }] },
 ];
 
+const MARKER_CENTER = { x: 0.5, y: 0.5 };
+const GROW_PIN_BOX = Platform.OS === 'android';
 const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
 const AREA_CELL_PT = 56;
@@ -122,6 +125,8 @@ function AreaMark({ reports }: { reports: number }) {
 }
 
 function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean }) {
+  const { fontScale } = useWindowDimensions();
+  const geometry = pinGeometry(cluster.count, fontScale, GROW_PIN_BOX);
   const color = authorityOf(cluster.latest.agency).color;
   const multiple = cluster.count > 1;
   const size = multiple ? 20 : 12;
@@ -131,16 +136,10 @@ function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean 
         styles.dot,
         { width: size + 4, height: size + 4, borderRadius: (size + 4) / 2, backgroundColor: color },
       ]}
-    >
-      {multiple ? (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{cluster.count}</Text>
-        </View>
-      ) : null}
-    </View>
+    />
   );
   return (
-    <View style={styles.pinBox}>
+    <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
       {selected ? (
         <View style={[styles.selected, { width: size + 8, height: size + 8, borderRadius: (size + 8) / 2 }]}>
           {dot}
@@ -148,6 +147,11 @@ function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean 
       ) : (
         dot
       )}
+      {multiple ? (
+        <View style={[styles.badge, geometry.badge]}>
+          <Text style={styles.badgeText}>{cluster.count}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -436,6 +440,7 @@ function LiveMap() {
             <Marker
               key={mark.cluster.id}
               coordinate={{ latitude: mark.cluster.lat, longitude: mark.cluster.lng }}
+              anchor={MARKER_CENTER}
               onPress={() => open(mark.cluster)}
               accessibilityRole="button"
               accessibilityLabel={pinLabel(
@@ -464,6 +469,7 @@ function LiveMap() {
             <Marker
               key={mark.area.id}
               coordinate={{ latitude: mark.area.lat, longitude: mark.area.lng }}
+              anchor={MARKER_CENTER}
               onPress={() => zoomInto(mark.area)}
               accessibilityRole="button"
               accessibilityLabel={areaLabel(mark.area.reports, mark.area.places)}
@@ -554,11 +560,6 @@ const styles = StyleSheet.create({
   areaText: { fontFamily: fonts.heading, fontSize: 15, lineHeight: 17, color: colors.text, fontVariant: figures },
   badge: {
     position: 'absolute',
-    top: -9.5,
-    left: 10.5,
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: 4,
     backgroundColor: colors.accent,
     borderWidth: 1.5,
     borderColor: palette.ground,
