@@ -50,3 +50,48 @@ export function placedNote(placed: Placed<{ source: string }>) {
   }
   return placed.phoneForPhoto ? phoneForPhotoNote() : null;
 }
+
+const SF_TIME_ZONE = 'America/Los_Angeles';
+
+function phoneDate(now: Date) {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+function partsDate(formatter: Intl.DateTimeFormat, now: Date) {
+  try {
+    const parts = formatter.formatToParts(now);
+    const part = (kind: string) => parts.find((p) => p.type === kind)?.value ?? '';
+    const [year, month, day] = [part('year'), part('month'), part('day')];
+    return /^\d{4}$/.test(year) && /^\d{2}$/.test(month) && /^\d{2}$/.test(day) ? `${year}-${month}-${day}` : null;
+  } catch {
+    return null;
+  }
+}
+
+function usDate(formatter: Intl.DateTimeFormat, now: Date) {
+  try {
+    const { locale } = formatter.resolvedOptions();
+    if (locale !== 'en' && !locale.startsWith('en-US')) {
+      return null;
+    }
+    const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(formatter.format(now).replace(/[^\d/]/g, ''));
+    return match ? `${match[3]}-${match[1]}-${match[2]}` : null;
+  } catch {
+    return null;
+  }
+}
+
+export function sanFranciscoDate(now: Date = new Date()) {
+  try {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: SF_TIME_ZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    return partsDate(formatter, now) ?? usDate(formatter, now) ?? phoneDate(now);
+  } catch {
+    return phoneDate(now);
+  }
+}
