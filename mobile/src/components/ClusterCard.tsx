@@ -70,7 +70,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function PlusOne({ cluster }: { cluster: ReportCluster }) {
+function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
   const confirm = useMutation(confirmReport);
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy'>('idle');
 
@@ -87,7 +87,7 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
   async function add() {
     setState('saving');
     try {
-      await confirm({ id: cluster.latest._id });
+      await confirm({ id: reportId });
       setState('done');
     } catch (error) {
       setState(isRateLimited(error) ? 'busy' : 'error');
@@ -241,7 +241,7 @@ export function ClusterCard({
           <Row label="Model">{`${source} · report in ${languageName(report.language)}`}</Row>
         </View>
         <View style={styles.actions}>
-          <PlusOne key={reportId} cluster={cluster} />
+          <PlusOne key={reportId} reportId={reportId} cluster={cluster} />
           <SecondaryButton label="Report it too" onPress={reportItToo} style={styles.action} />
         </View>
         <Text style={type.small}>+1 counts on this map only. To tell the city, file on sf311.org.</Text>

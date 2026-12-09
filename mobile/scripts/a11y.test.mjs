@@ -687,7 +687,7 @@ test('source guard: the card takes screen reader focus after it mounts, with a d
   assert.match(code, /findNodeHandle\(focusTarget\.current\)/);
   assert.match(code, /<Text ref=\{focusTarget\}/);
   assert.match(code, /return \(\) => clearTimeout\(timer\); \}, \[focusKey\]\);/, 'focus moves when a place is opened, not when its id changes');
-  assert.match(code, /<PlusOne key=\{reportId\} cluster=\{cluster\} \/>/, '"+1 added" lasts while the card shows the report the user opened, and never claims a +1 for another');
+  assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} \/>/, '"+1 added" lasts while the card shows the report the user opened, and the +1 goes on that report');
   assert.match(code, /reportId: string;/);
   assert.doesNotMatch(code, /<PlusOne key=\{cluster\.id\}/, 'a regroup changes cluster.id and would reset "+1 added"');
   const map = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
