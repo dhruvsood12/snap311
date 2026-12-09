@@ -509,7 +509,7 @@ Sources:
     - In a narrow race, the grace timer can fire after the save settles.
     - While saving, the button's name stays "Add to map" and TalkBack says only "disabled".
     - TalkBack starts a stale "On the map · See it, busy" when the state changes, and cuts it off at once.
-  - The place card's +1 offers Retry after `ConvexError('report not found')`, which can never succeed (`mobile/src/components/ClusterCard.tsx:78`; #114's follow-ups).
+  - The place card's +1 offers Retry after `ConvexError('report not found')`, which can never succeed (`mobile/src/components/ClusterCard.tsx:79`; #114's follow-ups).
   - `AccessibilityInfo.setAccessibilityFocus` is deprecated in React Native 0.88 in favour of `sendAccessibilityEvent(ref, 'focus')`. `git grep -c` finds 8 calls in 7 files of `mobile/src` on `8c86333`, and #114 asks to move them together.
   - Android TalkBack: a control with an expanded state gets Expand and Collapse in TalkBack's actions menu.
     - Choosing one there changes the spoken state without opening or closing anything until the next tap; a double tap works.
