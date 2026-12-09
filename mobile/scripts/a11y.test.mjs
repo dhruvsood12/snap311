@@ -598,14 +598,14 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
   const callout = code.slice(at, code.indexOf('</Callout>', at));
   assert.match(callout, /<Callout tooltip>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
   assert.match(code, /\bsilent: \{ width: 1, height: 1 \}/);
-  assert.match(code, /<View style=\{StyleSheet\.absoluteFill\} collapsable=\{false\}/);
+  assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: below \}\]\} collapsable=\{false\}/);
   assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length, 2);
 });
 
 test('source guard: an open card follows its place when a new report regroups it', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
   assert.match(code, /import \{ followOpened, openCluster \} from '\.\.\/\.\.\/clusterMatch';/);
-  assert.match(code, /import \{ router, useIsFocused \} from 'expo-router';|import \{ useIsFocused \} from 'expo-router';/);
+  assert.match(code, /import \{ (type ErrorBoundaryProps, )?useIsFocused \} from 'expo-router';/);
   assert.match(code, /const shownTab = useIsFocused\(\);/);
   assert.match(code, /const selected = openCluster\(opened, clusters\);/, 'the card shows the place the user opened');
   assert.match(code, /const activeId = selected\?\.id \?\? null;/);
@@ -626,7 +626,7 @@ test('source guard: an open card follows its place when a new report regroups it
     'opening the place already open keeps the report it is anchored on',
   );
   assert.match(code, /<ClusterCard\b[^>]*\bfocusKey=\{opened\.focus\}/);
-  for (const use of ['groupIntoAreas(clusters, region, size, activeId)', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {
+  for (const use of ['groupIntoAreas(clusters, region, area, activeId)', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {
     assert.ok(code.includes(use), `the followed place is the active one: ${use}`);
   }
   assert.doesNotMatch(code, /setSelectedId|const \[selectedId/, 'one source of truth for the open place');
@@ -639,6 +639,95 @@ test('source guard: the list sits below the summary and above the card, rows kno
   const list = source('components/PlaceList.tsx').replace(/\s+/g, ' ');
   assert.match(list, /accessibilityState=\{\{ selected: item\.id === selectedId \}\}/);
   assert.match(code, /animateToRegion\(/);
+});
+
+test('source guard: the summary comes first and the map starts below it, so screen readers reach the heading and List before the pins (2.4.3)', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const view = text.slice(text.indexOf('return (', text.indexOf('function LiveMap()')));
+  const summaryAt = view.indexOf('<Summary');
+  const mapAt = view.indexOf('<MapView');
+  assert.ok(summaryAt >= 0 && mapAt > summaryAt, 'the Summary must come before the map in the tree');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /const below = insets\.top \+ 4 \+ summaryHeight \+ 8;/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
+  assert.match(code, /const mapHidden = list \|\| !clusters;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
+  const flat = view.replace(/\s+/g, ' ');
+  const wrapperAt = flat.lastIndexOf('<View', flat.indexOf('<MapView'));
+  const wrapper = flat.slice(wrapperAt, flat.indexOf('<MapView'));
+  assert.match(wrapper, /^<View style=\{\[styles\.mapArea, \{ top: below \}\]\}/, 'Android and iOS order siblings by position, so the map must start below the summary');
+  assert.doesNotMatch(wrapper, /absoluteFill/);
+  assert.match(
+    wrapper,
+    /onLayout=\{\(event\) => setMapSize\(\{ width: event\.nativeEvent\.layout\.width, height: event\.nativeEvent\.layout\.height \}\)\}/,
+    'pins group by the size of the map, not the window',
+  );
+  assert.match(code, /const \[mapSize, setMapSize\] = useState<\{ width: number; height: number \} \| null>\(null\);/);
+  assert.match(code, /const area = mapSize && mapSize\.width > 0 && mapSize\.height > 0 \? mapSize : size;/, 'a map squeezed to nothing must not group every pin into one cell');
+  assert.match(code, /\[clusters, region, area\.width, area\.height, activeId\]/);
+  assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
+  const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
+  assert.match(list, /\btop=\{below\}/, 'the list and the map start at the same line');
+});
+
+test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
+  assert.match(code, /import \{ type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
+  const head = 'function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {';
+  const at = text.indexOf(head);
+  assert.ok(at >= 0, 'the status lives in its own component, so connection changes do not re-render the map');
+  const body = braced(text, at + head.length - 1).replace(/\s+/g, ' ');
+  const live = braced(text, text.indexOf('{', text.indexOf('function LiveMap()'))).replace(/\s+/g, ' ');
+  assert.doesNotMatch(live, /useConvexConnectionState/, 'LiveMap must not subscribe to the connection state');
+  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} \/>/);
+  assert.match(body, /const connection = useConvexConnectionState\(\);/);
+  assert.match(body, /const \[said, setSaid\] = useState<MapNews \| null>\(null\);/);
+  assert.match(body, /const loaded = clusters !== undefined;/);
+  assert.match(body, /const status = mapStatus\(\{ loaded, connected: connection\.isWebSocketConnected, waited, warned: said === 'offline' \}\);/);
+  assert.match(
+    body,
+    /useEffect\(\(\) => \{ if \(loaded\) \{ return; \} const wait = setTimeout\(\(\) => setWaited\(true\), OFFLINE_AFTER_MS\); return \(\) => clearTimeout\(wait\); \}, \[loaded\]\);/,
+    'the wait starts when the map mounts without places and is cleared on unmount',
+  );
+  const effectAt = text.lastIndexOf('useEffect(() => {', text.indexOf('statusNews(said, status)'));
+  const effect = braced(text, text.indexOf('{', effectAt)).replace(/\s+/g, ' ');
+  assert.equal(
+    effect,
+    "{ const news = statusNews(said, status); if (!news) { return; } setSaid(news); if (!shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS); }",
+    'speak after TalkBack has settled focus on the new content, or the focus move cuts the message off',
+  );
+  assert.equal(text.slice(effectAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'status, said, shownTab, clusters');
+  assert.match(
+    body,
+    /useEffect\( \(\) => \(\) => \{ if \(timer\.current\) \{ clearTimeout\(timer\.current\); timer\.current = null; \} \}, \[shownTab\], \);/,
+    'a message waiting to be spoken is dropped when the tab loses focus or the map unmounts',
+  );
+  assert.match(body, /if \(status === 'loading'\) \{ return \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accent\} \/> <Text style=\{type\.data\}>Connecting to the live map…<\/Text> <\/View> \); \}/);
+  assert.match(
+    body,
+    /if \(status === 'offline'\) \{ return \( <View style=\{\[styles\.offline, \{ top: top \+ 4 \}\]\}> <Text accessibilityRole="header" style=\{type\.heading\}>\{mapOfflineTitle\(\)\}<\/Text> <Text style=\{type\.bodyMuted\}>\{mapOfflineMessage\(\)\}<\/Text> <\/View> \); \}/,
+    'the offline title is the screen heading while no summary is drawn, and the panel sits at the top so it fits in landscape',
+  );
+  assert.doesNotMatch(normalized(styleEntry(text, 'offline')), /top:/);
+  assert.doesNotMatch(code, /clusters === undefined \?/, 'Connecting must not stay up forever');
+});
+
+test('source guard: a map that fails to load shows a failure screen with Try again and says so (3.3.1, 4.1.3)', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /import \{ type ErrorBoundaryProps, useIsFocused \} from 'expo-router';/);
+  const at = text.indexOf('export function ErrorBoundary({ retry }: ErrorBoundaryProps) {');
+  assert.ok(at >= 0, 'map.tsx must export an ErrorBoundary, or a failed query crashes the app');
+  const body = braced(text, text.indexOf('{', text.indexOf(') {', at))).replace(/\s+/g, ' ');
+  assert.match(body, /const shownTab = useIsFocused\(\);/);
+  assert.match(
+    body,
+    /useEffect\(\(\) => \{ if \(!shownTab\) \{ return; \} const timer = setTimeout\(\(\) => announce\(mapFailedText\(\)\), SPEECH_AFTER_FOCUS_MS\); return \(\) => clearTimeout\(timer\); \}, \[shownTab\]\);/,
+  );
+  assert.match(body, /<EmptyState icon="map" title=\{mapFailedTitle\(\)\} message=\{mapFailedMessage\(\)\}> <SecondaryButton label="Try again" onPress=\{\(\) => \{ void retry\(\); \}\} \/> <\/EmptyState>/);
+  const empty = source('components/EmptyState.tsx').replace(/\s+/g, ' ');
+  assert.match(empty, /children\?: ReactNode;/);
+  assert.match(empty, /<Text style=\{\[type\.bodyMuted, styles\.center\]\}>\{message\}<\/Text> \{children\} <\/View>/);
 });
 
 test('source guard: Android gives both markers a title and a tooltip callout, iOS neither', () => {
@@ -1235,8 +1324,9 @@ test('source guard: in list mode the place list reaches the tab bar, which alrea
 
 test('source guard: in list mode the hidden map takes no touches, in map mode it does', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
-  const at = code.indexOf('accessibilityElementsHidden={list}');
+  const at = code.indexOf('accessibilityElementsHidden={mapHidden}');
   assert.ok(at >= 0, 'the map wrapper no longer hides the map from screen readers in list mode');
+  assert.match(code.slice(at), /^accessibilityElementsHidden=\{mapHidden\} importantForAccessibility=\{mapHidden \? 'no-hide-descendants' : 'auto'\}/);
   const start = code.lastIndexOf('<View', at);
   const tag = code.slice(start, code.indexOf('>', at) + 1);
   assert.match(tag, /\bpointerEvents=\{list \? 'none' : 'auto'\}/, 'gaps around the list must not pass pans and taps to the hidden map');
@@ -1518,5 +1608,225 @@ test('source guard: CopyButton names start with what they show, so "Copied" come
       assert.ok(startsWithWord(spoken, visible), `${tag}, copied=${copied}: the name "${spoken}" must start with the visible "${visible}"`);
       if (tag === 'SecondaryButton') assert.ok(spoken.includes(label), `${tag}, copied=${copied}: the name "${spoken}" must still say what it copies`);
     }
+  }
+});
+
+test('source guard: Add to map changes one button in place, drops Retry when it cannot succeed, and says what went wrong (4.1.3, 3.3.1, 2.4.3)', () => {
+  const text = source('components/AddToMap.tsx');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /import \{ type SaveProblem, saveProblem \} from '\.\.\/mapSave';/);
+  assert.match(code, /import \{ useConvexConnectionState, useMutation \} from 'convex\/react';/);
+  assert.doesNotMatch(code, /isRateLimited|Couldn't reach the live map|mapErrorText/, 'every error got the same message');
+  assert.doesNotMatch(
+    code,
+    /accessibilityLanguage/,
+    "a tagged SecondaryButton is read through its LocaleA11yView overlay, so its ref would move focus to a node TalkBack skips",
+  );
+  assert.match(code, /const FOCUS_DELAY_MS = 250;/);
+  assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
+  assert.match(code, /const WAIT_GRACE_MS = 1500;/);
+  const add = braced(text, text.indexOf('{', text.indexOf('async function add()'))).replace(/\s+/g, ' ');
+  assert.equal(add, "{ setWaiting(false); setState('saving'); try { await save(draft); setState('saved'); } catch (error) { setState(saveProblem(error)); } }");
+  assert.equal((code.match(/<SecondaryButton\b/g) ?? []).length, 1, 'one button that changes in place keeps keyboard and screen reader focus when the report is saved');
+  assert.match(
+    code,
+    /\{state === 'rejected' \? null : \( <SecondaryButton ref=\{button\} label=\{buttonLabel\(state\)\} selected=\{state === 'saved'\} loading=\{state === 'saving'\} onPress=\{state === 'saved' \? \(\) => router\.navigate\('\/map'\) : add\} \/> \)\}/,
+    'no Retry for a report the map will never take',
+  );
+  const label = braced(text, text.indexOf('{', text.indexOf('function buttonLabel('))).replace(/\s+/g, ' ');
+  assert.equal(label, "{ if (state === 'saved') { return 'On the map · See it'; } return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map'; }");
+  assert.match(
+    code,
+    /\{state === 'busy' \|\| state === 'failed' \|\| state === 'rejected' \? \( <Text ref=\{note\} style=\{styles\.error\}> \{outcomeText\(state\)\} <\/Text> \) : null\}/,
+  );
+  assert.match(
+    code,
+    /\{state === 'saving' && waiting && !connection\.isWebSocketConnected \? \( <Text style=\{type\.small\}>\{mapWaitingText\(\)\}<\/Text> \) : null\}/,
+    'the note shows only while the connection is down',
+  );
+  const outcome = braced(text, text.indexOf('{', text.indexOf('function outcomeText('))).replace(/\s+/g, ' ');
+  assert.equal(
+    outcome,
+    "{ if (outcome === 'saved') { return mapSavedText(); } if (outcome === 'busy') { return MAP_BUSY; } return outcome === 'rejected' ? mapRejectedText() : mapSaveFailedText(); }",
+  );
+  const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
+  assert.match(button, /\bref\?: Ref<HostInstance>;/, 'SecondaryButton takes a ref so focus can move to it');
+  assert.match(button, /<Pressable onPress=\{onPress\} ref=\{ref\}/);
+});
+
+function addToMapEffect(deps) {
+  const text = source('components/AddToMap.tsx');
+  const file = ts.createSourceFile('AddToMap.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const call = find(
+    file,
+    (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === deps,
+  );
+  assert.ok(call, `no AddToMap effect with ${deps}`);
+  return ts.transpile(`const effect = ${call.arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+}
+
+function fakeClock() {
+  let now = 0;
+  let timers = [];
+  let next = 1;
+  return {
+    setTimeout: (fn, ms) => {
+      const id = next++;
+      timers.push({ id, at: now + ms, fn });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
+    },
+    now: () => now,
+    pending: () => timers.length,
+    advance(ms) {
+      const until = now + ms;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) {
+          break;
+        }
+        timers = timers.filter((timer) => timer !== due);
+        now = due.at;
+        due.fn();
+      }
+      now = until;
+    },
+  };
+}
+
+test('Add to map: a save the user waited on moves focus to the button and then speaks; a refusal takes focus; a late outcome only speaks (4.1.3)', () => {
+  const js = addToMapEffect('[state, waiting]');
+  const run = (state, waiting, mounted = true) => {
+    const clock = fakeClock();
+    const log = [];
+    const timer = { current: null };
+    const effect = new Function(
+      'state', 'waiting', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
+      'announce', 'outcomeText', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
+    )(
+      state, waiting, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
+      (current) => (current ? `node:${current}` : null),
+      { setAccessibilityFocus: (node) => log.push(['focus', clock.now(), node]) },
+      (text) => log.push(['say', clock.now(), text]),
+      (outcome) => `text:${outcome}`,
+      250, 500,
+    );
+    const cleanup = effect();
+    return { log, clock, cleanup, timer };
+  };
+
+  for (const state of ['idle', 'saving']) {
+    const quiet = run(state, false);
+    quiet.clock.advance(5000);
+    assert.deepEqual(quiet.log, [], `${state} says nothing`);
+  }
+
+  const saved = run('saved', false);
+  saved.clock.advance(249);
+  assert.deepEqual(saved.log, [], 'nothing before the button has had time to change');
+  saved.clock.advance(1);
+  assert.deepEqual(saved.log, [['focus', 250, 'node:B']]);
+  saved.clock.advance(499);
+  assert.equal(saved.log.length, 1, 'the speech waits after the focus move');
+  saved.clock.advance(1);
+  assert.deepEqual(saved.log.slice(1), [['say', 750, 'text:saved']]);
+  saved.clock.advance(5000);
+  assert.equal(saved.log.length, 2);
+
+  const refused = run('rejected', false);
+  refused.clock.advance(5000);
+  assert.deepEqual(refused.log, [['focus', 250, 'node:N']], 'focus on the refusal reads it; nothing speaks over it');
+
+  for (const state of ['busy', 'failed']) {
+    for (const waiting of [false, true]) {
+      const retry = run(state, waiting);
+      assert.deepEqual(retry.log, [['say', 0, `text:${state}`]], `${state}: Retry keeps focus and hears the reason at once`);
+      retry.clock.advance(5000);
+      assert.equal(retry.log.length, 1);
+    }
+  }
+
+  const late = run('saved', true);
+  assert.deepEqual(late.log, [['say', 0, 'text:saved']], 'saved after "No connection": the button stayed in place and the user may have moved on, so it only speaks');
+  late.clock.advance(5000);
+  assert.equal(late.log.length, 1, 'focus never jumps after a save the user stopped waiting for');
+  assert.equal(late.clock.pending(), 0);
+
+  const lateRefusal = run('rejected', true);
+  lateRefusal.clock.advance(5000);
+  assert.deepEqual(
+    lateRefusal.log,
+    [['focus', 250, 'node:N']],
+    'a refusal removes the button, so even after "No connection" focus goes to the refusal instead of being dropped',
+  );
+
+  const early = run('saved', false);
+  early.clock.advance(100);
+  early.cleanup();
+  early.clock.advance(5000);
+  assert.deepEqual(early.log, [], 'a state change or unmount before the focus move cancels it');
+
+  const between = run('saved', false);
+  between.clock.advance(300);
+  between.cleanup();
+  between.clock.advance(5000);
+  assert.deepEqual(between.log, [['focus', 250, 'node:B']], 'a state change or unmount after the focus move cancels the speech');
+  assert.equal(between.timer.current, null);
+  assert.equal(between.clock.pending(), 0);
+
+  const gone = run('saved', false, false);
+  gone.clock.advance(5000);
+  assert.deepEqual(gone.log, [['say', 750, 'text:saved']], 'with no node to focus the result is still spoken');
+});
+
+test('Add to map: "No connection" appears and speaks once only after 1.5 s offline while saving, and never once the save settles or the socket is back', () => {
+  const js = addToMapEffect('[state, connection.isWebSocketConnected, waiting]');
+  const run = (state, connected, waiting) => {
+    const clock = fakeClock();
+    const log = [];
+    const effect = new Function(
+      'state', 'connection', 'waiting', 'setTimeout', 'clearTimeout', 'setWaiting', 'announce', 'mapWaitingText', 'WAIT_GRACE_MS',
+      `${js}; return effect;`,
+    )(
+      state, { isWebSocketConnected: connected }, waiting, clock.setTimeout, clock.clearTimeout,
+      (value) => log.push(['waiting', clock.now(), value]),
+      (text) => log.push(['say', clock.now(), text]),
+      () => 'No connection.',
+      1500,
+    );
+    const cleanup = effect();
+    return { log, clock, cleanup };
+  };
+
+  const offline = run('saving', false, false);
+  offline.clock.advance(1499);
+  assert.deepEqual(offline.log, [], 'a socket still reconnecting gets a grace period');
+  offline.clock.advance(1);
+  assert.deepEqual(offline.log, [['waiting', 1500, true], ['say', 1500, 'No connection.']]);
+  offline.clock.advance(10000);
+  assert.equal(offline.log.length, 2);
+
+  const back = run('saving', false, false);
+  back.clock.advance(1000);
+  back.cleanup();
+  back.clock.advance(10000);
+  assert.deepEqual(back.log, [], 'reconnecting or settling within the grace period says nothing');
+
+  for (const [state, connected, waiting] of [
+    ['saving', true, false],
+    ['saving', false, true],
+    ['idle', false, false],
+    ['saved', false, false],
+    ['busy', false, false],
+    ['failed', false, false],
+    ['rejected', false, false],
+  ]) {
+    const quiet = run(state, connected, waiting);
+    quiet.clock.advance(10000);
+    assert.deepEqual(quiet.log, [], `${state}, connected=${connected}, waiting=${waiting}`);
+    assert.equal(quiet.clock.pending(), 0);
   }
 });

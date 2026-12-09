@@ -4,6 +4,9 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { CLUSTER_RADIUS_M, clusterHolding, distanceM, followOpened, openCluster } from '../src/clusterMatch.ts';
+import { OFFLINE_AFTER_MS, mapStatus, statusNews } from '../src/mapStatus.ts';
+import { saveProblem } from '../src/mapSave.ts';
+import { ConvexError } from 'convex/values';
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'clusterMatch.ts');
 
@@ -257,4 +260,102 @@ test('random maps: an open place is always found in the cluster that holds its r
       assert.equal(clusterHolding(open.latest, after), holder, `round ${round}, place ${open.id}`);
     }
   }
+});
+
+test('the map is ready once the places arrive, whatever the socket does later', () => {
+  for (const connected of [true, false]) {
+    for (const waited of [true, false]) {
+      for (const warned of [true, false]) {
+        assert.equal(mapStatus({ loaded: true, connected, waited, warned }), 'ready');
+      }
+    }
+  }
+});
+
+test('before the places arrive the map is connecting, and offline once it has waited with the socket down', () => {
+  assert.equal(mapStatus({ loaded: false, connected: false, waited: false, warned: false }), 'loading');
+  assert.equal(mapStatus({ loaded: false, connected: true, waited: false, warned: false }), 'loading');
+  assert.equal(mapStatus({ loaded: false, connected: true, waited: true, warned: false }), 'loading', 'a live socket means the answer is coming');
+  assert.equal(mapStatus({ loaded: false, connected: false, waited: true, warned: false }), 'offline');
+});
+
+test('once it has said it is offline, the map stays offline until the places arrive, even if the socket flaps', () => {
+  assert.equal(mapStatus({ loaded: false, connected: true, waited: true, warned: true }), 'offline');
+  assert.equal(mapStatus({ loaded: false, connected: false, waited: true, warned: true }), 'offline');
+  assert.equal(mapStatus({ loaded: true, connected: false, waited: true, warned: true }), 'ready');
+});
+
+test('the offline wait rides out a slow start but does not leave people waiting long', () => {
+  assert.ok(OFFLINE_AFTER_MS >= 5000 && OFFLINE_AFTER_MS <= 10000, String(OFFLINE_AFTER_MS));
+});
+
+test('the map says once that it is offline and once that it has loaded', () => {
+  const cases = [
+    [null, 'loading', null],
+    [null, 'offline', 'offline'],
+    ['offline', 'offline', null],
+    ['offline', 'loading', null],
+    [null, 'ready', 'loaded'],
+    ['offline', 'ready', 'loaded'],
+    ['loaded', 'ready', null],
+  ];
+  for (const [said, now, news] of cases) {
+    assert.equal(statusNews(said, now), news, `${said} then ${now}`);
+  }
+});
+
+test('a socket that opens and drops while offline neither repeats the message nor swaps the panel', () => {
+  let said = null;
+  const spoken = [];
+  const shown = [];
+  const steps = [
+    [false, false, false],
+    [false, false, true],
+    [false, true, true],
+    [false, false, true],
+    [false, true, true],
+    [true, true, true],
+    [true, false, true],
+  ];
+  for (const [loaded, connected, waited] of steps) {
+    const now = mapStatus({ loaded, connected, waited, warned: said === 'offline' });
+    shown.push(now);
+    const news = statusNews(said, now);
+    if (news) {
+      said = news;
+      spoken.push(news);
+    }
+  }
+  assert.deepEqual(shown, ['loading', 'offline', 'offline', 'offline', 'offline', 'ready', 'ready']);
+  assert.deepEqual(spoken, ['offline', 'loaded']);
+});
+
+test('a busy map can be retried, a report the map refuses cannot, and anything else can', () => {
+  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
+  assert.equal(saveProblem(new ConvexError('unknown category')), 'rejected');
+  assert.equal(saveProblem(new ConvexError('lat/lng out of range')), 'rejected');
+  assert.equal(saveProblem(new Error('[CONVEX M(reports:save)] Server Error')), 'failed');
+  assert.equal(saveProblem('offline'), 'failed');
+  assert.equal(saveProblem(undefined), 'failed');
+});
+
+test('the map says it is busy only from the write limit, and refuses a bad report only with a ConvexError, so a refusal never offers Retry', () => {
+  const server = readFileSync(SERVER, 'utf8');
+  const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
+  assert.deepEqual(
+    [...save.matchAll(/await ([\w.]+)\(/g)].map(([, callee]) => callee),
+    ['takeWrite', 'ctx.db.insert'],
+    'a new call in save can throw errors this test does not see; sort them in saveProblem first',
+  );
+  const thrown = [...save.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement);
+  assert.ok(thrown.length >= 5, `found only ${thrown.length} throws in save`);
+  for (const statement of thrown) {
+    const text = statement.match(/^throw new ConvexError\((['`])([^'`]*)\1\);$/)?.[2];
+    assert.ok(text, `a refusal must be a ConvexError with a text, or it reads as a failure and offers Retry: ${statement}`);
+    assert.notEqual(text, 'rate_limited', 'only the write limit may say the map is busy');
+    assert.equal(saveProblem(new ConvexError(text.replace('${field}', 'title_en'))), 'rejected', text);
+  }
+  const limits = readFileSync(join(dirname(SERVER), 'writeLimits.ts'), 'utf8');
+  assert.deepEqual([...limits.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement), ["throw new ConvexError('rate_limited');"]);
+  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
 });

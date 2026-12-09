@@ -33,8 +33,16 @@ export function mapSavedText() {
   return 'Added to the live map.';
 }
 
-export function mapErrorText() {
-  return "Couldn't reach the live map.";
+export function mapRejectedText() {
+  return "The live map can't take this report. You can still copy it and file it on sf311.org.";
+}
+
+export function mapSaveFailedText() {
+  return "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org.";
+}
+
+export function mapWaitingText() {
+  return "No connection. It's added to the map once you're back online.";
 }
 
 export function plusOneDoneText() {
@@ -158,6 +166,38 @@ export function sortPlaces<T extends { count: number; last_reported_at: number }
 
 export function modeText(list: boolean) {
   return list ? 'Showing places as a list.' : 'Showing the map.';
+}
+
+export function mapLoadedText(places: readonly { count: number }[]) {
+  const reports = places.reduce((total, place) => total + place.count, 0);
+  if (reports === 0) {
+    return 'Live map loaded. No reports yet.';
+  }
+  return `Live map loaded. ${reports} ${reports === 1 ? 'report' : 'reports'} at ${places.length} ${places.length === 1 ? 'place' : 'places'}.`;
+}
+
+export function mapOfflineTitle() {
+  return "Can't reach the live map";
+}
+
+export function mapOfflineMessage() {
+  return "Check your internet connection. The map loads by itself once you're back online.";
+}
+
+export function mapOfflineText() {
+  return `${mapOfflineTitle()}. ${mapOfflineMessage()}`;
+}
+
+export function mapFailedTitle() {
+  return "The live map couldn't load";
+}
+
+export function mapFailedMessage() {
+  return 'Something went wrong while loading it. Try again in a moment.';
+}
+
+export function mapFailedText() {
+  return `${mapFailedTitle()}. ${mapFailedMessage()}`;
 }
 
 export function placeGoneText() {

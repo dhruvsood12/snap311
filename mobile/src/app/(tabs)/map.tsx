@@ -1,5 +1,5 @@
-import { useQuery } from 'convex/react';
-import { useIsFocused } from 'expo-router';
+import { useConvexConnectionState, useQuery } from 'convex/react';
+import { type ErrorBoundaryProps, useIsFocused } from 'expo-router';
 import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -15,15 +15,29 @@ import {
 import { Text } from '../../components/Text';
 import MapView, { Callout, Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { areaLabel, legendLabel, modeText, pinLabel, placeGoneText } from '../../a11yText';
+import {
+  areaLabel,
+  legendLabel,
+  mapFailedMessage,
+  mapFailedText,
+  mapFailedTitle,
+  mapLoadedText,
+  mapOfflineMessage,
+  mapOfflineText,
+  mapOfflineTitle,
+  modeText,
+  pinLabel,
+  placeGoneText,
+} from '../../a11yText';
 import { AUTHORITIES, authorityOf } from '../../categories';
 import { followOpened, openCluster } from '../../clusterMatch';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
 import { PlaceList } from '../../components/PlaceList';
-import { Dot } from '../../components/ui';
+import { Dot, SecondaryButton } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
+import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { colors, figures, fonts, palette, type } from '../../theme';
 
 const SAN_FRANCISCO = {
@@ -210,10 +224,68 @@ function Summary({
   );
 }
 
+function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {
+  const connection = useConvexConnectionState();
+  const [waited, setWaited] = useState(false);
+  const [said, setSaid] = useState<MapNews | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loaded = clusters !== undefined;
+  const status = mapStatus({ loaded, connected: connection.isWebSocketConnected, waited, warned: said === 'offline' });
+  useEffect(() => {
+    if (loaded) {
+      return;
+    }
+    const wait = setTimeout(() => setWaited(true), OFFLINE_AFTER_MS);
+    return () => clearTimeout(wait);
+  }, [loaded]);
+  useEffect(() => {
+    const news = statusNews(said, status);
+    if (!news) {
+      return;
+    }
+    setSaid(news);
+    if (!shownTab) {
+      return;
+    }
+    const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText();
+    if (timer.current) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS);
+  }, [status, said, shownTab, clusters]);
+  useEffect(
+    () => () => {
+      if (timer.current) {
+        clearTimeout(timer.current);
+        timer.current = null;
+      }
+    },
+    [shownTab],
+  );
+  if (status === 'loading') {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.accent} />
+        <Text style={type.data}>Connecting to the live map…</Text>
+      </View>
+    );
+  }
+  if (status === 'offline') {
+    return (
+      <View style={[styles.offline, { top: top + 4 }]}>
+        <Text accessibilityRole="header" style={type.heading}>{mapOfflineTitle()}</Text>
+        <Text style={type.bodyMuted}>{mapOfflineMessage()}</Text>
+      </View>
+    );
+  }
+  return null;
+}
+
 function LiveMap() {
   const clusters = useQuery(listClusters, {});
   const shownTab = useIsFocused();
   const insets = useSafeAreaInsets();
+  const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
@@ -224,6 +296,8 @@ function LiveMap() {
   const header = useRef<ComponentRef<typeof Text>>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rows = useRef(new Map<string, HostInstance>());
+  const below = insets.top + 4 + summaryHeight + 8;
+  const mapHidden = list || !clusters;
   useEffect(
     () => () => {
       if (focusTimer.current) {
@@ -247,9 +321,10 @@ function LiveMap() {
       focusBack(null, placeGoneText());
     }
   }, [opened, clusters, shownTab]);
+  const area = mapSize && mapSize.width > 0 && mapSize.height > 0 ? mapSize : size;
   const marks = useMemo(
-    () => (clusters ? groupIntoAreas(clusters, region, size, activeId) : []),
-    [clusters, region, size.width, size.height, activeId],
+    () => (clusters ? groupIntoAreas(clusters, region, area, activeId) : []),
+    [clusters, region, area.width, area.height, activeId],
   );
 
   function open(cluster: ReportCluster) {
@@ -322,11 +397,22 @@ function LiveMap() {
 
   return (
     <View style={styles.screen}>
+      {clusters ? (
+        <Summary
+          clusters={clusters}
+          top={insets.top}
+          header={header}
+          list={list}
+          onToggle={toggleList}
+          onHeight={setSummaryHeight}
+        />
+      ) : null}
       <View
-        style={StyleSheet.absoluteFill}
+        style={[styles.mapArea, { top: below }]}
         collapsable={false}
-        accessibilityElementsHidden={list}
-        importantForAccessibility={list ? 'no-hide-descendants' : 'auto'}
+        onLayout={(event) => setMapSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
+        accessibilityElementsHidden={mapHidden}
+        importantForAccessibility={mapHidden ? 'no-hide-descendants' : 'auto'}
         pointerEvents={list ? 'none' : 'auto'}
       >
       <MapView
@@ -396,26 +482,11 @@ function LiveMap() {
           selectedId={activeId}
           onSelect={chooseFromList}
           rowRef={rememberRow}
-          top={insets.top + 4 + summaryHeight + 8}
+          top={below}
           bottom={selected ? cardHeight : 0}
         />
       ) : null}
-      {clusters ? (
-        <Summary
-          clusters={clusters}
-          top={insets.top}
-          header={header}
-          list={list}
-          onToggle={toggleList}
-          onHeight={setSummaryHeight}
-        />
-      ) : null}
-      {clusters === undefined ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={colors.accent} />
-          <Text style={type.data}>Connecting to the live map…</Text>
-        </View>
-      ) : null}
+      <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} />
       {selected && opened ? (
         <ClusterCard
           cluster={selected}
@@ -425,6 +496,27 @@ function LiveMap() {
         />
       ) : null}
     </View>
+  );
+}
+
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const shownTab = useIsFocused();
+  useEffect(() => {
+    if (!shownTab) {
+      return;
+    }
+    const timer = setTimeout(() => announce(mapFailedText()), SPEECH_AFTER_FOCUS_MS);
+    return () => clearTimeout(timer);
+  }, [shownTab]);
+  return (
+    <EmptyState icon="map" title={mapFailedTitle()} message={mapFailedMessage()}>
+      <SecondaryButton
+        label="Try again"
+        onPress={() => {
+          void retry();
+        }}
+      />
+    </EmptyState>
   );
 }
 
@@ -443,6 +535,7 @@ export default function MapScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.ground },
+  mapArea: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   pinBox: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   selected: {
     borderWidth: 2,
@@ -499,6 +592,17 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted, fontVariant: figures },
+  offline: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    gap: 6,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
   loading: {
     position: 'absolute',
     top: '45%',
