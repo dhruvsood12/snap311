@@ -397,7 +397,7 @@ test('the loaded map says how many reports and places it shows', () => {
 
 test('the offline map says what is wrong and that it will load by itself, starting with its visible title', () => {
   assert.equal(texts.mapOfflineTitle(), "Can't reach the live map");
-  assert.equal(texts.mapOfflineMessage(), "Check your internet connection. The map loads by itself once you're back online.");
+  assert.equal(texts.mapOfflineMessage(), "The map loads by itself once it can connect. If you're offline, check your internet connection.");
   assert.equal(texts.mapOfflineText(), `${texts.mapOfflineTitle()}. ${texts.mapOfflineMessage()}`);
 });
 

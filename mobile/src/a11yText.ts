@@ -206,7 +206,7 @@ export function mapOfflineTitle() {
 }
 
 export function mapOfflineMessage() {
-  return "Check your internet connection. The map loads by itself once you're back online.";
+  return "The map loads by itself once it can connect. If you're offline, check your internet connection.";
 }
 
 export function mapOfflineText() {
