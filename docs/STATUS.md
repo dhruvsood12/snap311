@@ -281,7 +281,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - The design session's fresh WCAG 2.1 AA review of main at `d028c46` (Dec 4, `docs/evidence/a11y/review-d028c46/report.md`, the reviewer's report copied byte for byte). A fresh subagent ran `design:accessibility-review` and read the `mobile/` source, with 33 iOS Simulator screenshots at the default size and AX5 (it opened 21). The screenshots aren't committed.
   - It counts 5 AA blockers. #89 to #92 fixed four of them, admitted by the coordinator as freeze exceptions (#89's and #90's descriptions). The fifth is the 1.5x cap on button, tab, title bar and brand bar text (1.4.4, S4). Dhruv approved 200%, and #96 fixed it (below).
   - It also finds that the portrait lock fails 1.3.4 (S5). Dhruv decided to unlock it, and #77 fixed it (below).
-  - Its should-fix items and nits were listed under Known accessibility gaps. #103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119) fixed most of them; the rest are still there.
+  - Its should-fix items and nits were listed under Known accessibility gaps. #103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of them; the rest are still there.
   - It couldn't verify, without a device: whether announcements survive the view swaps; whether the focus moves for the 911 card and the place card land; the map pins' labels under VoiceOver; the Android live region in the address entry; and the 911, error, translated-report and language-picker states, which have no screenshots.
 - #77 the app follows the device orientation, WCAG 1.3.4 (`988869b`). Dhruv decided to unlock it: asked "Should Fixline stop being locked to portrait (WCAG 1.3.4, PR #77)?", he answered "Yes, unlock it" (#77's description). The portrait lock had come in with the first app commit (`cb8e836`).
   - `mobile/app.json` sets `"orientation": "default"`, and the Stack's `contentStyle` pads each screen by the left and right safe-area insets (`mobile/src/app/_layout.tsx`), so in landscape nothing runs under the Dynamic Island. The first version padded the whole stack, which would have stopped the edge swipe back in landscape on iOS 18 and earlier. #77 first listed that as suspected, the review rated it medium, and `6669d0c` moved the padding inside each screen.
@@ -291,7 +291,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - The design session's final WCAG 2.1 AA review of main at `988869b`, after #89 to #92 and #77 (Dec 4, `docs/evidence/a11y/review-final-988869b/report.md`, the reviewer's report copied byte for byte). A fresh agent ran `design:accessibility-review` on the code in a detached worktree and opened 22 committed screenshots, which the report lists.
   - It verifies #89, #90, #91 and #77 as fixed, and #92 as fixed on iOS for the report text, the 911 card's body and the chips. Every text and UI colour pair passes contrast; the lowest is grey `#8D867B` on `#1E1C19` at 4.72:1.
   - It counts 3 AA blockers (Known accessibility gaps): the 1.5x cap on button, tab, title bar and brand bar text (1.4.4, S4, fixed since by #96); language names in their own script inside English text (3.1.2, fixed since by #95); and Android, where nothing carries a language tag (3.1.2, needs a dev build, Known limitations).
-  - Its should-fix items and nits were listed under Known accessibility gaps. #103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119) fixed most of them; the rest are still there.
+  - Its should-fix items and nits were listed under Known accessibility gaps. #103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of them; the rest are still there.
   - It couldn't verify, without a device: VoiceOver's speech (whether tabs get "tab, 1 of 3", which voice reads the `zh-Hans` and `fil` tags, whether queued announcements survive the view swaps, and whether the 911 focus move cuts off "Possible emergency"); where VoiceOver and TalkBack focus lands in each focus-loss case; whether VoiceOver reads the react-native-maps pins on iOS; TalkBack's order, since Android ignores `queue: true`; the iOS 18 edge swipe back in landscape; Android in landscape and at its largest font size, and the Android live region in the address entry; focus visibility for a keyboard, Switch Access and iOS Full Keyboard Access (2.4.7); the voice VoiceOver uses for the English UI when the device language isn't English (3.1.1); and Voice Control names. The phone run's §4 steps 13 to 15 cover all of these except the Android live region, focus visibility, the English voice on a non-English device and Voice Control names, with two limits: its focus check then named three of the focus-loss cases (choosing a report language, *Something else* and *Use this category*; it names six since the Dec 9 docs update), and the 911 check is in the paragraph after step 15, which needs a separately agreed keyed Claude report that comes back as an emergency (`docs/PHONE_RUN.md`).
 - #95 English text names the report language in English, WCAG 3.1.2 (`7fbd397`). This fixes the final review's blocker 2. Before it, `languageName()` returned each language's own-script label, so the English voice read "Report in 中文" on Report, "Your report · 中文" on Result, Result's two "Claude … in 中文" hints, the "Your report is ready, in 中文." announcement and "report in 中文" on the Map card.
   - Each `LANGUAGES` entry in `mobile/src/languages.ts` gets an English `name`, matching `Intl.DisplayNames('en')`: English, Spanish, Simplified Chinese, Filipino, Vietnamese and Russian. `languageName()` returns it, and an unknown tag still falls back to the tag. The chips keep their native labels, tagged since #92, so a reader can still find their own language. No screen file changes.
@@ -355,7 +355,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - Merged on Dec 9 2026 (PT), with the same checks except where an entry says otherwise:
   - the rest of the polish round (#113 to #116);
   - #112's dependency update;
-  - the delta gate's fixes (#117 to #119).
+  - the delta gate's fixes (#117 to #119 and #121).
   - #113 the Map reads its heading before the pins, shows an offline state, says when it loads, and survives a failed query (`ec86050`, the design session's, D3b).
     - The map starts below the summary, so TalkBack reads "San Francisco", List and the legend first. Pins group by the map's measured size, not the window's.
     - After 8 s with no data and no socket, "Can't reach the live map" shows, with a heading. "Live map loaded. 7 reports at 5 places." is spoken once. A failed query shows "The live map couldn't load" with Try again instead of crashing the app.
@@ -386,9 +386,9 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - The delta gate over `b6e8db6..9083088`, on Dec 9.
     - `/code-review max` found 3 important findings and 11 nits (`docs/evidence/gate-b6e8db6-9083088/code-review.md`).
     - `/security-review` found nothing at confidence 8 or more. Its two notes on the privacy copy scored 4 and 6 (`docs/evidence/gate-b6e8db6-9083088/security-review.md`).
-    - Fixed: important 1 and 3 in #117, and important 2 in #119 (below). Nit 7 is fixed in #118, and nits 9 and 10, the stale `docs/PHONE_RUN.md` and STATUS lines, in this docs update. The rest are under "Gate findings left open".
+    - Fixed: important 1 and 3 in #117, and important 2 in #119 (below). Nit 7 is fixed in #118, nits 4, 5, 6, 8 and 11 in #121, and nits 9 and 10, the stale `docs/PHONE_RUN.md` and STATUS lines, in this docs update. Nits 12 to 14 are under "Gate findings left open".
   - The final accessibility review of `9083088`, on Dec 9 (`docs/evidence/a11y/review-final-9083088/report.md`, the reviewer's report copied byte for byte). A fresh agent ran `design:accessibility-review` on the source and the committed screenshots. It found no WCAG 2.1 AA blocker.
-    - Of its 11 items, 2, 4 and 5 are fixed in #119, and 3, 7 and 9 in #118. Item 11 was already fixed by #106 (#118's description). Item 6 is recorded under Known accessibility gaps, and 8 and 10 are design's (Known accessibility gaps). Item 1, the pin colour, waits on Dhruv (Next).
+    - Of its 11 items, 2, 4 and 5 are fixed in #119, and 3, 7 and 9 in #118. Item 11 was already fixed by #106 (#118's description). Items 8 and 10 are fixed in #121. Item 6 is recorded under Known accessibility gaps. Item 1, the pin colour, waits on Dhruv (Next).
     - It assumes VoiceOver behaves as the code intends: all the focus and speech evidence is TalkBack.
   - #117 Add to map can't add a report twice across the category picker, and "Also seen on" uses the San Francisco date (`7fb5544`, the App session's, gate important 1 and 3).
     - Result keeps each report's save outcome, so the button that comes back after the picker shows the real state, even mid-save while offline.
@@ -410,9 +410,18 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - The fault card's dead alert role is gone, and "Open sf311.org" is a link. The clipped "…" (item 11) was already fixed by #106 and is whole at AX5.
     - TalkBack passed library and camera (`docs/evidence/a11y/gate-a11y-nits/talkback.md`). With location access off, both lines are spoken, but focus stays on the top heading, because the permission controller's window makes TalkBack drop the move.
     - `npm test` passed 293 of 293 after merging #119, 30 of 30 mutations were caught, and check_all passed at `8f85f78`. Not checked: VoiceOver.
+  - #121 the place card's rows, the welcome as the first screen, when the live map counts as unreachable, and where the data goes (`8c86333`, the design session's, accessibility review items 8 and 10, delta gate nits 4, 5, 6, 8 and 11).
+    - Each card row is one screen reader stop, read as "Label: value", with times and distances spelled out, such as "41 days ago" and "within 75 meters". TalkBack read each row as one stop. Nothing changes on screen.
+    - On first open, the tabs layout redirects to the welcome, so Report isn't spoken behind it. Closing it shows the tabs, which fade in. The welcome marks itself as opened when it mounts, so a cold deep link no longer shows it twice.
+    - The Map counts as offline after 8 s without data, whatever the socket says. Its panel now reads "The map loads by itself once it can connect. If you're offline, check your internet connection."
+    - Add to map's waiting note shows when a save stalls for 8 s, or 1.5 s after a connection the app had is lost. On a cold start that never connects, it waits 8 s. It now reads "Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back." It no longer promises an offline save (gate nit 8).
+    - Opening a card cancels a pending "place gone" focus and speech (gate nit 6).
+    - The welcome's card 3 and About now say three more things (gate nit 11): the note goes along with the photo and the location; the phone's map service, Apple or Google, turns the location into an address; and Fixline's server asks DataSF for similar reports nearby.
+    - `npm test` has 307 tests, 30 of 30 mutants were caught, and check_all passed at `87f61ec` (#121's description, which doesn't record tests failing first). Evidence: `docs/evidence/a11y/card-rows-welcome-wait/notes.md`.
+    - Not checked on a device: VoiceOver, the 1.5 s note after a real connection drop or a stall on an open socket, and the tabs' fade.
 
 ## In progress (other sessions, per the finish plan)
-- Design's PR 2, mobile only: wording, the card rows and the offline stall. Its lines are added here when it merges.
+- Nothing. Design's PR 2 merged as #121 (`8c86333`), the last code change of this round.
 
 ## Known limitations
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
@@ -439,7 +448,7 @@ Sources:
 - The final review of `9083088` (`docs/evidence/a11y/review-final-9083088/report.md`), cited below as "the `9083088` review".
 - The PRs' own "Not tested" sections and their reviews.
 
-#103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119) fixed most of what this list held on Dec 8. Each fix is under Done, and this list is what is left. Line numbers are on `51c1b05`.
+#103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of what this list held on Dec 8. Each fix is under Done, and this list is what is left. Line numbers are on `8c86333`.
 - **VoiceOver hasn't been checked on any device.** Every focus move and announcement added since #60 was heard on TalkBack only, or not at all. The `9083088` review assumes VoiceOver behaves as the code intends. It lists what it couldn't check:
   - where focus lands after the welcome's 250 ms delay and fade, and whether the escape gesture closes the welcome;
   - whether queued announcements survive screen changes;
@@ -474,17 +483,21 @@ Sources:
     - A card that opens in cover mode may jump for one frame.
     - The Summary's height starts at 120 pt before it is measured, and stays stale after a rotation while it is collapsed.
     - The "Report it too" arrival note has no age limit. No current path leaves a stale one.
-  - The welcome: the Report tab mounts first, and TalkBack speaks "Fixline SF" before the welcome opens over it (the `9083088` review, item 10, design's).
   - #103's review nits, none reachable today:
     - Holding Enter, pressing Tab and releasing selects the next chip.
     - Ctrl+Enter also selects.
     - A future `accessibilityLabel` on the view would be overwritten by `refresh()`.
-- **The welcome, other minors** (#116's deferred list):
-  - after a cold deep link, a failing flag write can show the welcome twice in a session;
-  - a quick double tap on About's link can stack two welcomes;
-  - if `router.back()` is ever dropped, close stays latched;
-  - About's link hardcodes "Fixline" instead of `{NAME}`;
-  - the store guard's `/\.exists/` would also match an inverted check.
+- **The welcome and Add to map, minors:**
+  - From #116's deferred list (its cold-deep-link double welcome is fixed by #121):
+    - a quick double tap on About's link can stack two welcomes;
+    - if `router.back()` is ever dropped, close stays latched;
+    - About's link hardcodes "Fixline" instead of `{NAME}`;
+    - the store guard's `/\.exists/` would also match an inverted check.
+  - From #121's deferred list:
+    - `shouldShow()` changes the gate's state during render, in a `useState` initializer. React 19's StrictMode keeps the first result, so this is safe today. If React ever threw that first render away, the welcome would skip that one launch.
+    - If Add to map remounts mid-save (Change, then the same category, while a healthy save is in flight), the waiting note flashes until the save resolves, and the grace timer doesn't restart.
+    - Each socket state change restarts the grace timer, so a flapping socket can delay the note.
+    - On a first install, a cold deep link to a tab, such as the Map, lands on Report after the welcome, not on that tab. Nothing in the app links to tabs.
 - **Announcements and status (4.1.3, 3.3.1):**
   - React Native 0.88 ignores `queue: true` on Android. #110 queues speech that arrives during a focus move behind it. Whether TalkBack cuts the classification off with the duplicate check on a phone isn't checked (`docs/PHONE_RUN.md`, §4 step 13).
   - The Map (#113's follow-ups):
@@ -492,12 +505,12 @@ Sources:
     - Try again while still offline can bring the failure screen straight back.
     - Places that load while another tab is showing aren't announced on return.
   - Add to map (#114's follow-ups):
-    - After the first "No connection", the note shows and hides on each socket drop.
+    - #114 noted that after the first "No connection", the note showed and hid on each socket drop. #121 changed when the note shows, and this wasn't rechecked.
     - In a narrow race, the grace timer can fire after the save settles.
     - While saving, the button's name stays "Add to map" and TalkBack says only "disabled".
     - TalkBack starts a stale "On the map · See it, busy" when the state changes, and cuts it off at once.
-  - The place card's +1 offers Retry after `ConvexError('report not found')`, which can never succeed (`mobile/src/components/ClusterCard.tsx:92`; #114's follow-ups).
-  - `AccessibilityInfo.setAccessibilityFocus` is deprecated in React Native 0.88 in favour of `sendAccessibilityEvent(ref, 'focus')`. `git grep -c` finds 8 calls in 7 files of `mobile/src` on `51c1b05`, and #114 asks to move them together.
+  - The place card's +1 offers Retry after `ConvexError('report not found')`, which can never succeed (`mobile/src/components/ClusterCard.tsx:78`; #114's follow-ups).
+  - `AccessibilityInfo.setAccessibilityFocus` is deprecated in React Native 0.88 in favour of `sendAccessibilityEvent(ref, 'focus')`. `git grep -c` finds 8 calls in 7 files of `mobile/src` on `8c86333`, and #114 asks to move them together.
   - Android TalkBack: a control with an expanded state gets Expand and Collapse in TalkBack's actions menu.
     - Choosing one there changes the spoken state without opening or closing anything until the next tap; a double tap works.
     - This is React Native's default, read from its code rather than seen on a device. It applies to #83's language toggle and #84's English copy toggle (#84's description, "Not checked").
@@ -512,7 +525,6 @@ Sources:
     - On iOS only the 48 pt marker view takes taps, so a tap on the part of the badge outside it goes to the map or a pin underneath. VoiceOver isn't affected.
     - The cause of the iOS pin drift for boxes over 48 pt isn't established.
   - #109's address field cap of 200 characters stops typing without a hint.
-  - The place card's rows (the `9083088` review, item 8, design's): each row is two stops, "ISSUE" then the value, and times read as "41 d ago" and "3 h ago".
   - Cosmetic:
     - At AX5 in portrait, the photo frame's corner marks touch Take photo and Choose photo.
     - iOS doesn't scale letter spacing with the text size.
@@ -554,6 +566,7 @@ The coordinator recorded these rather than fixing them before release. The commi
 - **Fixed from the delta gate:**
   - important 1 and 3 in #117, and important 2 in #119;
   - nit 7 in #118;
+  - nits 4, 5, 6, 8 and 11 in #121: when the map counts as unreachable, the waiting note's grace, the place-gone focus, the offline promise, and the data-use copy;
   - nits 9 and 10, the stale `docs/PHONE_RUN.md` and STATUS lines, in this update.
 
 Left open:
@@ -563,12 +576,6 @@ Left open:
   - it cuts the tag at the first `>`, so a later prop with an arrow function would fail it on correct code;
   - it takes the first `accessibilityElementsHidden={list}` without checking there is only one, though the `MapView` check would still catch a wrong match.
 - From #86's review (design): the guard for the place list's bottom edge checks only that `mobile/src/components/TabBar.tsx` contains the text `paddingBottom: insets.bottom`. It would still pass if the tab bar became `position: 'absolute'` or its padding became conditional, and the list would then end behind the home indicator.
-- Delta gate nits, with lines as the gate report gives them at `9083088`:
-  - **Nit 4:** both offline checks, in Add to map and on the Map, read only `isWebSocketConnected`. A socket that dies silently stays "ready" until Convex's 60 s inactivity reconnect, so the save spins with no note and the Map says "Connecting…".
-  - **Nit 5:** Convex connects lazily. On a cold start with a slow network, a quick Add to map can show and speak "No connection" while the phone is online.
-  - **Nit 6:** the "place gone" focus and speech can land over a newer card that was opened within about 750 ms.
-  - **Nit 8:** "It's added to the map once you're back online" promises more than the in-memory queue keeps. If the app is killed while offline, the save is lost and nothing says so.
-  - **Nit 11, with the security review's two notes:** the welcome and About name only "its server and Claude" as recipients. They leave out the note, the phone's geocoder (Apple or Google; `mobile/src/location.ts`) and DataSF (`serve/citydata.py`).
 - **Delta gate nits 12 to 14, with no caller today:**
   - A language-tagged SecondaryButton gives the Android overlay only checked and disabled, so TalkBack would lose "selected" and "busy", and its spinner sits outside the hidden row (`mobile/src/components/ui.tsx`).
   - `LocaleA11yView` sends no click event after `ACTION_CLICK`, and `refresh()` sends no content-change event, so a tagged control that keeps focus wouldn't announce its new state (`LocaleA11yView.kt`). #103's review noted the same.
@@ -591,7 +598,7 @@ Left open:
     - `minimatch` 7.0.0 to 11.0.7 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) is counted again under `@expo/fingerprint` and `expo`, and npm's only fix for it is expo 52.
     - `terser` below 5.51.3 (GHSA-6jpm-p5cq-9q44) is Metro's minifier. npm has an in-range fix for it, which #112's fixed scope didn't take.
 - `pip-audit` isn't installed on this Mac (Dec 8), so `serve/requirements.txt` wasn't audited again in this round. The last audit was #79's review, which found no known vulnerabilities (Done, #79). CI doesn't audit Python dependencies (Next 6).
-- The delta gate's `/security-review` of `b6e8db6..9083088` found nothing at confidence 8 or more. It cleared the welcome's file store, the `/welcome` and `/result` routes, the `Linking` targets, the native module and the 155 new lockfile entries (`docs/evidence/gate-b6e8db6-9083088/security-review.md`). Its two notes on the privacy copy are delta gate nit 11 (Gate findings left open).
+- The delta gate's `/security-review` of `b6e8db6..9083088` found nothing at confidence 8 or more. It cleared the welcome's file store, the `/welcome` and `/result` routes, the `Linking` targets, the native module and the 155 new lockfile entries (`docs/evidence/gate-b6e8db6-9083088/security-review.md`). Its two notes on the privacy copy were delta gate nit 11, fixed in #121.
 
 ## Next (needs Dhruv)
 1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
