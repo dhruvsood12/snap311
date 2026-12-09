@@ -60,6 +60,7 @@ const ANDROID_DARK = [
 ];
 
 const MARKER_CENTER = { x: 0.5, y: 0.5 };
+const GROW_PIN_BOX = Platform.OS === 'android';
 const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
 const AREA_CELL_PT = 56;
@@ -125,7 +126,7 @@ function AreaMark({ reports }: { reports: number }) {
 
 function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean }) {
   const { fontScale } = useWindowDimensions();
-  const geometry = pinGeometry(cluster.count, fontScale);
+  const geometry = pinGeometry(cluster.count, fontScale, GROW_PIN_BOX);
   const color = authorityOf(cluster.latest.agency).color;
   const multiple = cluster.count > 1;
   const size = multiple ? 20 : 12;

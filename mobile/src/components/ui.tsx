@@ -82,6 +82,7 @@ export function PrimaryButton({
   accessibilityLabel?: string;
 }) {
   const size = height >= 52 ? 17 : 16;
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       onPress={onPress}
@@ -101,7 +102,7 @@ export function PrimaryButton({
         <ActivityIndicator color={colors.onAccent} />
       ) : (
         <View style={styles.buttonRow}>
-          {icon ? <Icon name={icon} size={16} color={colors.onAccent} /> : null}
+          {icon ? <Icon name={icon} size={Math.round(16 * textScale(fontScale, CHROME_FONT_SCALE))} color={colors.onAccent} /> : null}
           <Text style={[styles.primaryText, { fontSize: size, letterSpacing: size * 0.08 }]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
             {label}
           </Text>

@@ -1,6 +1,7 @@
 export const MAX_TEXT_SCALE = 2;
 export const STACK_SCALE = 1.3;
 export const PIN_BOX = 48;
+const BADGE_DIGIT = 0.46 * 12;
 
 function rounded(fontScale: number) {
   return Math.round(fontScale * 100) / 100;
@@ -15,9 +16,10 @@ export function labelWidth(fontScale: number, width: number): number | '100%' {
   return scale >= STACK_SCALE ? '100%' : Math.round(width * Math.max(1, scale));
 }
 
-export function pinGeometry(count: number, fontScale: number) {
+export function pinGeometry(count: number, fontScale: number, growBox = true) {
   const scale = count > 1 ? textScale(fontScale) : 1;
-  const box = Math.round(PIN_BOX * scale);
+  const wider = Math.max(0, String(count).length - 2);
+  const box = growBox ? Math.round(PIN_BOX * scale) + 2 * Math.ceil(wider * BADGE_DIGIT * scale) : PIN_BOX;
   return {
     box,
     badge: {
