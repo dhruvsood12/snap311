@@ -308,7 +308,7 @@ export function FaultCard({
   return (
     <View style={[styles.fault, compact && styles.faultCompact]} accessibilityRole="alert">
       <View style={styles.faultHead}>
-        <View style={styles.code}>
+        <View style={[styles.code, styles.faultCode]}>
           {compact ? null : <Icon name="alert" size={18} color={colors.danger} />}
           <Label color={colors.danger}>{kicker}</Label>
         </View>
@@ -420,8 +420,17 @@ const styles = StyleSheet.create({
   optionConf: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
   fault: { borderWidth: 1, borderColor: colors.danger, padding: 14, gap: 8 },
   faultCompact: { padding: 12, gap: 10 },
-  faultHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  faultHead: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    columnGap: 16,
+    rowGap: 4,
+  },
+  faultCode: { flexShrink: 1 },
   ack: {
+    minHeight: 48,
     flexDirection: 'row',
     gap: 10,
     alignItems: 'flex-start',

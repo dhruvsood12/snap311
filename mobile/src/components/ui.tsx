@@ -264,7 +264,7 @@ export function TitleBar({
         hitSlop={12}
         accessibilityRole={onBack ? 'button' : 'header'}
         accessibilityLabel={onBack ? `Back. ${title}` : title}
-        style={styles.titleLeft}
+        style={[styles.titleLeft, onBack ? styles.titleLeftBack : null]}
       >
         {onBack ? <Icon name="back" size={22} color={colors.text} /> : null}
         <Text style={styles.title} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
@@ -360,6 +360,7 @@ const styles = StyleSheet.create({
   },
   titleBarBack: { paddingLeft: 8 },
   titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 1 },
+  titleLeftBack: { minHeight: 48, minWidth: 48 },
   title: {
     flexShrink: 1,
     fontFamily: fonts.heading,

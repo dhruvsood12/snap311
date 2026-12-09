@@ -188,6 +188,75 @@ test('every address result row is at least 48 high', () => {
   assert.equal(rows, 2);
 });
 
+test('TitleBar Back is at least 48 by 48 (2.5.5)', () => {
+  const text = source('components/ui.tsx');
+  const start = text.indexOf('export function TitleBar(');
+  assert.ok(start >= 0);
+  const tag = pressableTag(text, start);
+  const styles = text.slice(text.indexOf('StyleSheet.create'));
+  atLeast(sizesOf(tag, styles, 'minHeight'), 'TitleBar Back minHeight');
+  atLeast(sizesOf(tag, styles, 'minWidth'), 'TitleBar Back minWidth');
+  assert.match(tag, /onBack \? styles\.titleLeftBack : null/, 'only a bar with Back grows to 48');
+  assert.doesNotMatch(styleEntry(styles, 'titleLeft'), /minHeight|minWidth/, 'a bar without Back keeps its height');
+});
+
+test('the acknowledgement checkbox row is at least 48 high (2.5.5)', () => {
+  const text = source('components/ResultParts.tsx');
+  const start = text.indexOf('export function AckBox(');
+  assert.ok(start >= 0);
+  const tag = pressableTag(text, start);
+  const styles = text.slice(text.indexOf('StyleSheet.create'));
+  atLeast(sizesOf(tag, styles, 'minHeight'), 'AckBox minHeight');
+});
+
+test('the address input is at least 48 high and takes at most 200 characters', () => {
+  const text = source('components/AddressEntry.tsx');
+  const input = text.slice(text.indexOf('<TextInput'), text.indexOf('/>', text.indexOf('<TextInput')));
+  const styles = text.slice(text.indexOf('StyleSheet.create'));
+  atLeast(sizesOf(input, styles, 'minHeight'), 'address input minHeight');
+  assert.match(input, /\bmaxLength=\{200\}/, 'an address needs no more than 200 characters');
+});
+
+test('the address links wrap instead of running into Cancel at large text (1.4.10, 1.4.4)', () => {
+  const text = source('components/AddressEntry.tsx');
+  const styles = text.slice(text.indexOf('StyleSheet.create'));
+  const links = styleEntry(styles, 'links');
+  assert.match(links, /flexWrap:\s*'wrap'/, 'the link row must wrap');
+  assert.match(links, /columnGap:\s*\d+/, 'the links need a gap between them');
+  assert.match(styleEntry(styles, 'linkStack'), /flexShrink:\s*1/, 'the link column must shrink so Cancel can wrap');
+});
+
+test('a fault card head wraps its action under the label at large text (1.4.10, 1.4.4)', () => {
+  const text = source('components/ResultParts.tsx');
+  const styles = text.slice(text.indexOf('StyleSheet.create'));
+  const head = styleEntry(styles, 'faultHead');
+  assert.match(head, /flexWrap:\s*'wrap'/, 'the fault card head must wrap');
+  assert.match(head, /columnGap:\s*\d+/, 'the label and the action need a gap between them');
+  const card = text.slice(text.indexOf('export function FaultCard('), text.indexOf('export function AckBox('));
+  assert.match(card, /<View style=\{\[styles\.code, styles\.faultCode\]\}>/, 'the label uses faultCode');
+  assert.match(styleEntry(styles, 'faultCode'), /flexShrink:\s*1/, 'the label must shrink so a long one wraps');
+});
+
+test('pressing Search cancels the pending delayed search, so one press is one lookup', () => {
+  const text = source('components/AddressEntry.tsx');
+  const delay = text.indexOf('SEARCH_DELAY_MS);');
+  const effectStart = text.lastIndexOf('useEffect(() => {', delay);
+  assert.ok(delay >= 0 && effectStart >= 0, 'the typing delay runs in an effect');
+  const effect = braced(text, text.indexOf('{', effectStart)).replace(/\s+/g, ' ');
+  const set = /const (\w+) = setTimeout\(\(\) => find\(address\), SEARCH_DELAY_MS\); timer\.current = \1;/.exec(effect);
+  assert.ok(set, 'the typing delay keeps its timer in a ref');
+  assert.match(effect, new RegExp(`return \\(\\) => \\{? ?clearTimeout\\(${set[1]}\\);? ?\\}?`), 'the effect clears its own timer when the address changes or the entry closes');
+  assert.match(text, /onSubmitEditing=\{searchNow\}/);
+  const head = /(?:function searchNow\(\)|const searchNow = \(\) =>)\s*\{/.exec(text);
+  assert.ok(head, 'Search runs searchNow');
+  const body = braced(text, head.index + head[0].length - 1);
+  const clear = body.search(/clearTimeout\(timer\.current\)/);
+  const find = body.indexOf('find(address)');
+  assert.ok(clear >= 0, 'Search must cancel the pending timer');
+  assert.ok(find >= 0, 'Search must look the address up');
+  assert.ok(clear < find, 'cancel before searching');
+});
+
 test('the cluster card Close button is 48 by 48, shows the word Close and is a labelled button', () => {
   const text = source('components/ClusterCard.tsx');
   const label = text.indexOf('accessibilityLabel="Close"');
@@ -982,12 +1051,12 @@ test('source guard: the brand bar is one accessible heading, so iOS reads its he
   assert.equal(jsxString(b.get('accessibilityRole')), 'header');
   assert.equal(b.get('accessibilityLabel')?.initializer?.getText(file), '{`${BRAND.name} ${BRAND.suffix}`}');
   assert.ok(!hidden(b), 'the heading must not be hidden from screen readers');
-  for (const name of ['role', 'aria-label', 'aria-labelledby', 'accessibilityLabelledBy']) {
+  for (const name of ['role', 'aria-label', 'aria-labelledby', 'accessibilityLabelledBy', 'accessibilityViewIsModal', 'aria-modal']) {
     assert.ok(!b.has(name), `${name} on the brand View would override its header role or "Fixline SF" label`);
   }
   const o = jsxAttrs(outer, file);
   assert.ok(!outer.attributes.properties.some(ts.isJsxSpreadAttribute), 'no spread props on the outer bar');
-  for (const name of ['accessible', 'accessibilityRole', 'role', 'accessibilityLabel', 'aria-label', 'accessibilityLabelledBy', 'aria-labelledby']) {
+  for (const name of ['accessible', 'accessibilityRole', 'role', 'accessibilityLabel', 'aria-label', 'accessibilityLabelledBy', 'aria-labelledby', 'accessibilityViewIsModal', 'aria-modal']) {
     assert.ok(!(name === 'accessible' ? jsxMaybeTrue(o.get(name)) : o.has(name)), `the outer bar must not group the right-hand text into the heading (${name})`);
   }
   assert.ok(!hidden(o), 'the outer bar must not hide the heading');
