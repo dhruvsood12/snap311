@@ -38,6 +38,7 @@ import { announce } from '../../components/announce';
 import { PlaceList } from '../../components/PlaceList';
 import { Dot, SecondaryButton } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
+import { mapLayout } from '../../mapLayout';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { pinGeometry } from '../../textScale';
 import { colors, figures, fonts, palette, type } from '../../theme';
@@ -174,6 +175,7 @@ function Summary({
   top,
   header,
   list,
+  compact,
   onToggle,
   onHeight,
 }: {
@@ -181,8 +183,9 @@ function Summary({
   top: number;
   header: RefObject<ComponentRef<typeof Text> | null>;
   list: boolean;
+  compact: boolean;
   onToggle: () => void;
-  onHeight: (height: number) => void;
+  onHeight: (height: number, compact: boolean) => void;
 }) {
   const reports = clusters.reduce((total, cluster) => total + cluster.count, 0);
   const counts = new Map<string, number>();
@@ -191,7 +194,7 @@ function Summary({
     counts.set(key, (counts.get(key) ?? 0) + cluster.count);
   }
   return (
-    <View style={[styles.summary, { top: top + 4 }]} onLayout={(event) => onHeight(event.nativeEvent.layout.height)}>
+    <View style={[styles.summary, { top: top + 4 }]} onLayout={(event) => onHeight(event.nativeEvent.layout.height, compact)}>
       <View style={styles.summaryHead}>
         <Text ref={header} accessibilityRole="header" style={type.category}>San Francisco</Text>
         <Pressable
@@ -202,29 +205,35 @@ function Summary({
         >
           <Text style={type.link}>{list ? 'Map' : 'List'}</Text>
         </Pressable>
-        <Text style={styles.totals}>
-          {reports}
-          <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} · </Text>
-          {clusters.length}
-          <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
-        </Text>
+        {compact ? null : (
+          <Text style={styles.totals}>
+            {reports}
+            <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} · </Text>
+            {clusters.length}
+            <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
+          </Text>
+        )}
       </View>
-      <View style={styles.legend}>
-        {AUTHORITIES.map((authority) => (
-          <View
-            key={authority.key}
-            style={styles.legendItem}
-            accessible
-            accessibilityLabel={legendLabel(authority.short, counts.get(authority.key) ?? 0)}
-          >
-            <Dot color={authority.color} size={8} />
-            <Text style={styles.legendText}>
-              {authority.code} {counts.get(authority.key) ?? 0}
-            </Text>
+      {compact ? null : (
+        <>
+          <View style={styles.legend}>
+            {AUTHORITIES.map((authority) => (
+              <View
+                key={authority.key}
+                style={styles.legendItem}
+                accessible
+                accessibilityLabel={legendLabel(authority.short, counts.get(authority.key) ?? 0)}
+              >
+                <Dot color={authority.color} size={8} />
+                <Text style={styles.legendText}>
+                  {authority.code} {counts.get(authority.key) ?? 0}
+                </Text>
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
-      <Text style={type.small}>Number on a pin = reports within 75 m. A ring groups nearby places; tap it to zoom in.</Text>
+          <Text style={type.small}>Number on a pin = reports within 75 m. A ring groups nearby places; tap it to zoom in.</Text>
+        </>
+      )}
     </View>
   );
 }
@@ -295,13 +304,14 @@ function LiveMap() {
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
   const [summaryHeight, setSummaryHeight] = useState(120);
+  const [fullSummaryHeight, setFullSummaryHeight] = useState(120);
+  const [screenHeight, setScreenHeight] = useState(0);
   const [region, setRegion] = useState<Region>(SAN_FRANCISCO);
   const size = useWindowDimensions();
   const map = useRef<MapView>(null);
   const header = useRef<ComponentRef<typeof Text>>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rows = useRef(new Map<string, HostInstance>());
-  const below = insets.top + 4 + summaryHeight + 8;
   const mapHidden = list || !clusters;
   useEffect(
     () => () => {
@@ -313,6 +323,15 @@ function LiveMap() {
   );
   const selected = openCluster(opened, clusters);
   const activeId = selected?.id ?? null;
+  const layout = mapLayout({
+    screen: screenHeight,
+    top: insets.top,
+    fullSummary: fullSummaryHeight,
+    summary: summaryHeight,
+    cardOpen: !!(selected && opened),
+    list,
+  });
+  const below = layout.below;
   useEffect(() => {
     if (!opened || !clusters) {
       return;
@@ -369,6 +388,13 @@ function LiveMap() {
     }, FOCUS_DELAY_MS);
   }
 
+  function measureSummary(height: number, compact: boolean) {
+    setSummaryHeight(height);
+    if (!compact) {
+      setFullSummaryHeight(height);
+    }
+  }
+
   function toggleList() {
     const next = !list;
     setList(next);
@@ -402,15 +428,16 @@ function LiveMap() {
   }
 
   return (
-    <View style={styles.screen}>
+    <View style={styles.screen} onLayout={(event) => setScreenHeight(event.nativeEvent.layout.height)}>
       {clusters ? (
         <Summary
           clusters={clusters}
           top={insets.top}
           header={header}
           list={list}
+          compact={layout.compact}
           onToggle={toggleList}
-          onHeight={setSummaryHeight}
+          onHeight={measureSummary}
         />
       ) : null}
       <View
@@ -492,6 +519,7 @@ function LiveMap() {
           rowRef={rememberRow}
           top={below}
           bottom={selected ? cardHeight : 0}
+          hidden={layout.listHidden}
         />
       ) : null}
       <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} />
@@ -501,6 +529,8 @@ function LiveMap() {
           focusKey={opened.focus}
           onClose={closeCard}
           onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)}
+          maxHeight={layout.cardMax ?? undefined}
+          top={layout.cardTop ?? undefined}
         />
       ) : null}
     </View>

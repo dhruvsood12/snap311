@@ -288,7 +288,7 @@ test('source guard: the cluster card sheet is height capped and scrolls below a 
   const close = text.indexOf('accessibilityLabel="Close"');
   assert.ok(close >= 0 && close < scroll, 'the Close button must sit in the fixed header');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /<View style=\{styles\.sheet\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\}> <View style=\{styles\.header\}>/);
+  assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?> <View style=\{styles\.header\}>/);
   assert.match(code, /<\/View> <ScrollView /, 'the ScrollView must follow the header directly, with no wrapper');
   assert.match(code, /<\/ScrollView> <\/View> \); \}/, 'the ScrollView must be the last child of the sheet');
 });
@@ -689,7 +689,7 @@ test('source guard: the card takes screen reader focus after it mounts, with a d
   assert.match(code, /return \(\) => clearTimeout\(timer\); \}, \[focusKey\]\);/, 'focus moves when a place is opened, not when its id changes');
   assert.match(code, /<PlusOne key=\{cluster\.id\}/, '"+1 added" lasts while the card shows the same cluster, and never claims a +1 for another');
   assert.doesNotMatch(code, /placeKey|\}, \[cluster\.id\]\);/);
-  assert.match(code, /<View style=\{styles\.sheet\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\}>/, 'the VoiceOver escape gesture closes the card');
+  assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?>/, 'the VoiceOver escape gesture closes the card');
   assert.match(code, /setTimeout\(/);
   assert.match(code, /clearTimeout\(/);
   const delay = Number(code.match(/FOCUS_DELAY_MS\s*=\s*(\d+)/)?.[1]);
@@ -788,7 +788,8 @@ test('source guard: the summary comes first and the map starts below it, so scre
   const mapAt = view.indexOf('<MapView');
   assert.ok(summaryAt >= 0 && mapAt > summaryAt, 'the Summary must come before the map in the tree');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /const below = insets\.top \+ 4 \+ summaryHeight \+ 8;/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
+  assert.match(code, /const below = layout\.below;/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
+  assert.match(code, /summary: summaryHeight,/);
   assert.match(code, /const mapHidden = list \|\| !clusters;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
   const flat = view.replace(/\s+/g, ' ');
   const wrapperAt = flat.lastIndexOf('<View', flat.indexOf('<MapView'));

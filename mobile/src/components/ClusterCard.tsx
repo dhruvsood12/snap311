@@ -130,11 +130,15 @@ export function ClusterCard({
   focusKey,
   onClose,
   onLayout,
+  maxHeight,
+  top,
 }: {
   cluster: ReportCluster;
   focusKey: number;
   onClose: () => void;
   onLayout?: (event: LayoutChangeEvent) => void;
+  maxHeight?: number;
+  top?: number;
 }) {
   const focusTarget = useRef<ComponentRef<typeof Text>>(null);
   useEffect(() => {
@@ -183,7 +187,11 @@ export function ClusterCard({
         : report.model_version;
 
   return (
-    <View style={styles.sheet} onLayout={onLayout} onAccessibilityEscape={onClose}>
+    <View
+      style={[styles.sheet, maxHeight !== undefined && { maxHeight }, top !== undefined && { top }]}
+      onLayout={onLayout}
+      onAccessibilityEscape={onClose}
+    >
       <View style={styles.header}>
         <View style={styles.top}>
           <View style={styles.topLabels}>
