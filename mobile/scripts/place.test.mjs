@@ -155,7 +155,7 @@ test('a location found for an older photo never replaces a newer one', () => {
   const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
   const text = (node) => node?.getText(file).replace(/\s+/g, ' ');
   const hasAwait = (node) => Boolean(find(node, ts.isAwaitExpression));
-  const isApply = (node) => ts.isCallExpression(node) && ['setLocation', 'announce', 'tell'].includes(node.expression.getText(file));
+  const isApply = (node) => ts.isCallExpression(node) && ['setLocation', 'announce', 'tell', 'setFocusAfter'].includes(node.expression.getText(file));
   const applies = (node) => Boolean(find(node, isApply));
   const GUARD = 'if (id !== locateRequest.current) { return; }';
 
@@ -311,14 +311,14 @@ test('leaving the address entry moves screen reader focus to the location row, a
   assert.match(entryFile, /<TextInput [^>]*\bautoFocus=\{autoFocus\}/);
 });
 
-test('the focus move waits for the new view, then is cleared, and its timer is cleared on unmount', () => {
+test('the focus move waits for the new view, then is cleared unless a newer move replaced it, and its timer is cleared on unmount', () => {
   const code = capture();
   assert.match(code, /type FocusTarget = 'language' \| 'location' \| 'locating' \| 'warning';/);
   assert.match(code, /const \[focusAfter, setFocusAfter\] = useState<\{ target: FocusTarget; speech\?: string \} \| null>\(null\);/);
   assert.match(code, /const FOCUS_DELAY_MS = 250;/);
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(!focusAfter\) \{ return; \} const target = \{ language: languageSummary, location: locationSummary, locating: locatingSummary, warning: warningSummary, \}\[focusAfter\.target\]; const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(target\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} if \(focusAfter\.speech\) \{ announce\(focusAfter\.speech\); \} setFocusAfter\(null\); \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\); \}, \[focusAfter\]\);/,
+    /useEffect\(\(\) => \{ if \(!focusAfter\) \{ return; \} const target = \{ language: languageSummary, location: locationSummary, locating: locatingSummary, warning: warningSummary, \}\[focusAfter\.target\]; const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(target\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} if \(focusAfter\.speech\) \{ announce\(focusAfter\.speech\); \} setFocusAfter\(\(current\) => \(current === focusAfter \? null : current\)\); \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\); \}, \[focusAfter\]\);/,
   );
 });
 

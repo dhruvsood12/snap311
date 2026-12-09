@@ -99,7 +99,7 @@ export default function CaptureScreen() {
       if (focusAfter.speech) {
         announce(focusAfter.speech);
       }
-      setFocusAfter(null);
+      setFocusAfter((current) => (current === focusAfter ? null : current));
     }, FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [focusAfter]);
