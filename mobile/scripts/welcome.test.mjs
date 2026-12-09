@@ -261,3 +261,21 @@ test('back, escape, Skip and the last button all close the welcome', () => {
 test('the flag is written when the welcome closes by any path', () => {
   assert.match(flat(source('app/welcome.tsx')), /useEffect\(\(\) => \(\) => welcome\.markSeen\(\), \[\]\);/);
 });
+
+test('the tabs layout opens the welcome on first open only', () => {
+  const code = flat(source('app/(tabs)/_layout.tsx'));
+  assert.match(code, /useEffect\(\(\) => \{ if \(welcome\.shouldShow\(\)\) \{ router\.push\('\/welcome'\); \} \}, \[\]\);/);
+  assert.match(code, /import \{ welcome \} from '\.\.\/\.\.\/welcomeStore';/);
+  assert.equal((code.match(/welcome\.shouldShow\(\)/g) ?? []).length, 1);
+});
+
+test('About reopens the welcome, past the show-once gate', () => {
+  const code = flat(source('app/(tabs)/about.tsx'));
+  assert.match(
+    code,
+    /<TextLink label="How Fixline works" onPress=\{\(\) => router\.push\(\{ pathname: '\/welcome', params: \{ from: 'about' \} \}\)\} \/>/,
+  );
+  assert.doesNotMatch(code, /shouldShow|welcomeStore/);
+  const intro = code.slice(code.indexOf('<View style={styles.intro}>'), code.indexOf('<SectionHead left="What it does" />'));
+  assert.match(intro, /accessibilityRole="header"[\s\S]*How Fixline works/, 'the entry sits under the About heading');
+});

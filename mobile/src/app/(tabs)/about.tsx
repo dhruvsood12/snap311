@@ -1,10 +1,11 @@
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ACCURACY, type Accuracy, count, percent } from '../../accuracy';
 import { AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
-import { BRAND, Label, SectionHead, Square } from '../../components/ui';
+import { BRAND, Label, SectionHead, Square, TextLink } from '../../components/ui';
 import { colors, figures, fonts, type } from '../../theme';
 
 const NAME = BRAND.name;
@@ -91,6 +92,7 @@ export default function AboutScreen() {
           <Text style={type.heading} accessibilityRole="header">
             Photograph a street problem. {NAME} works out who usually handles it.
           </Text>
+          <TextLink label="How Fixline works" onPress={() => router.push({ pathname: '/welcome', params: { from: 'about' } })} />
         </View>
 
         <View>
