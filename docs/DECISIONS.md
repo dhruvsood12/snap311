@@ -121,7 +121,7 @@
 - **Don't start the Android language-tag fix now: Dhruv (design session), Dec 5.** Asked whether to start it, he answered "Not now". So the design session has no PR for it, and Android stays recorded as not meeting 3.1.2 (`docs/STATUS.md`, Known limitations).
 
 ## 2026-12-08
-- **Open the camera fix PR rather than close the second-tap bug: Dhruv (App session).** Asked whether to open the camera fix PR or close the bug, he answered "Open the PR". #101 merged as `720406e`: Take photo, Choose photo and Retake show a spinner until the picker returns. The Dec 3 sighting is still not reproduced, so whether the bug is closed stays his call after the phone run (`docs/STATUS.md`, Next).
+- **Open the camera fix PR rather than close the second-tap bug: Dhruv (App session).** Asked whether to open the camera fix PR or close the bug, he answered "Open the PR". #101 merged as `720406e`: Take photo, Choose photo and Retake show they are busy until the picker returns. The Dec 3 sighting is still not reproduced, so whether the bug is closed stays his call after the phone run (`docs/STATUS.md`, Next).
 
 
 ## Open
