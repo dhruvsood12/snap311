@@ -31,7 +31,7 @@ What ships:
   - `/security-review`: 0 high, 0 medium, 0 low. The skill's own diff ran from the wrong checkout and came back empty, so the reviewing agent applied the skill's method by hand to the gate worktree's diff.
   - `/code-review max`: 8 important findings and 7 nits.
     - Fixed: 2, 8 and 15 in #88 (`89219e8`); 3 and 6 in #86 (`2835dc3`); 4 in #87 (`b6e8db6`); 7 in #85 (`10190de`); and 13, the STATUS and PHONE_RUN wording, in #69.
-    - Recorded in `docs/STATUS.md`: 5, 9, 10, 11, 12 and 14 ("Final gate findings left open"). Finding 1 was recorded with the font-cap wording corrected, then fixed in #96 (`e73d308`) after Dhruv approved 200%.
+    - Recorded in `docs/STATUS.md`: 5, 9, 10, 11 and 12 ("Final gate findings left open"). Nit 14 was recorded there, then fixed in #104. Finding 1 was recorded with the font-cap wording corrected, then fixed in #96 (`e73d308`) after Dhruv approved 200%.
   - Other gate inputs: the design session's review at `7e6fe1b` led to #80 and left S5 to Dhruv, who decided to unlock orientation (#77); the address results' names were fixed in #78; the delta review found no important finding, and its items were fixed in #82, #83 and #84 or recorded (the dependency audit in Next, the `opentelemetry-api` ceiling in `docs/DECISIONS.md`). The `locate()` race in range was already fixed in #81.
   - Process note: the `/code-review max` subagents read `reports/probe_bakeoff.json` and `reports/final_eval.json`, which the brief said to skip. Neither is sealed, and nothing was tuned.
   - The App session's checks at `b6e8db6`: `check_all.sh --no-cache` passed, and CI on `main` succeeded.
