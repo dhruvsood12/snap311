@@ -173,6 +173,10 @@ export function pinLabel(name: string, count: number, place: string | null, agen
   return parts.join(', ');
 }
 
+export function zoomedText(places: number) {
+  return `Zoomed in. Showing ${places} ${places === 1 ? 'place' : 'places'}.`;
+}
+
 export function areaLabel(reports: number, places: number) {
   return `${reports} ${reports === 1 ? 'report' : 'reports'} in ${places} ${places === 1 ? 'place' : 'places'} nearby. Zoom in`;
 }

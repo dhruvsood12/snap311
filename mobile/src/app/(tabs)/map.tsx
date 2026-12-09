@@ -28,6 +28,7 @@ import {
   modeText,
   pinLabel,
   placeGoneText,
+  zoomedText,
 } from '../../a11yText';
 import { AUTHORITIES, authorityOf } from '../../categories';
 import { followOpened, openCluster } from '../../clusterMatch';
@@ -397,6 +398,7 @@ function LiveMap() {
       },
       350,
     );
+    focusBack(null, zoomedText(area.places));
   }
 
   return (

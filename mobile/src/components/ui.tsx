@@ -1,5 +1,7 @@
-import { ReactNode, Ref } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { ReactNode, Ref, useCallback, useRef } from 'react';
 import {
+  AccessibilityInfo,
   AccessibilityState,
   ActivityIndicator,
   type HostInstance,
@@ -9,6 +11,7 @@ import {
   TextStyle,
   View,
   ViewStyle,
+  findNodeHandle,
   useWindowDimensions,
 } from 'react-native';
 import { CHROME_FONT_SCALE, Text } from './Text';
@@ -16,8 +19,11 @@ import { colors, fonts, palette, type } from '../theme';
 import { Icon, IconName } from './Icon';
 import { LocaleA11yView } from '../../modules/locale-a11y';
 import { textScale } from '../textScale';
+import { takeArrival } from '../arrival';
 
 export const BRAND = { name: 'Fixline', suffix: 'SF' };
+
+const FOCUS_DELAY_MS = 250;
 
 function Corner({ at }: { at: 'tl' | 'tr' | 'bl' | 'br' }) {
   return (
@@ -240,9 +246,24 @@ export function Square({ size = 10 }: { size?: number }) {
 }
 
 export function BrandBar({ right }: { right?: string }) {
+  const brand = useRef<HostInstance>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!takeArrival('report')) {
+        return;
+      }
+      const timer = setTimeout(() => {
+        const node = findNodeHandle(brand.current);
+        if (node) {
+          AccessibilityInfo.setAccessibilityFocus(node);
+        }
+      }, FOCUS_DELAY_MS);
+      return () => clearTimeout(timer);
+    }, []),
+  );
   return (
     <View style={styles.brandBar}>
-      <View style={styles.brand} accessible accessibilityRole="header" accessibilityLabel={`${BRAND.name} ${BRAND.suffix}`}>
+      <View ref={brand} style={styles.brand} accessible accessibilityRole="header" accessibilityLabel={`${BRAND.name} ${BRAND.suffix}`}>
         <Square />
         <Text style={styles.brandName} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{BRAND.name}</Text>
         <Text style={styles.brandSuffix} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{BRAND.suffix}</Text>

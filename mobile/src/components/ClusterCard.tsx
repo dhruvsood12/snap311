@@ -23,6 +23,7 @@ import {
 import { announce } from './announce';
 import { Text } from './Text';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
+import { arriveAt } from '../arrival';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport, isRateLimited } from '../live';
 import { labelWidth } from '../textScale';
@@ -50,6 +51,11 @@ function ago(timestamp: number) {
     return `${hours} h ago`;
   }
   return `${Math.round(hours / 24)} d ago`;
+}
+
+function reportItToo() {
+  arriveAt('report');
+  router.navigate('/');
 }
 
 const ROW_LABEL_WIDTH = 72;
@@ -226,7 +232,7 @@ export function ClusterCard({
         </View>
         <View style={styles.actions}>
           <PlusOne key={cluster.id} cluster={cluster} />
-          <SecondaryButton label="Report it too" onPress={() => router.navigate('/')} style={styles.action} />
+          <SecondaryButton label="Report it too" onPress={reportItToo} style={styles.action} />
         </View>
         <Text style={type.small}>+1 counts on this map only. To tell the city, file on sf311.org.</Text>
       </ScrollView>

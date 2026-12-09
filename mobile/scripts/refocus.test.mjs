@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -234,4 +234,158 @@ test('a check started by a new category after a retry is not treated as a retry'
     ['say', texts.duplicateCheckStartText(RADIUS)],
     ['say', texts.duplicateCheckText(0, false, RADIUS)],
   ]);
+});
+
+function fakeClock() {
+  let now = 0;
+  let timers = [];
+  let next = 1;
+  return {
+    pending: () => timers.length,
+    setTimeout: (fn, ms) => {
+      const id = next++;
+      timers.push({ id, at: now + ms, fn });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
+    },
+    advance(ms) {
+      const until = now + ms;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) {
+          break;
+        }
+        timers = timers.filter((timer) => timer !== due);
+        now = due.at;
+        due.fn();
+      }
+      now = until;
+    },
+  };
+}
+
+function namedFunction(path, name, scope) {
+  const file = parse(path);
+  const declaration = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === name);
+  assert.ok(declaration, `no function ${name} in ${path}`);
+  return compile(declaration.getText(file), scope, name);
+}
+
+test('an arrival is taken once, and only by the screen it was meant for', async () => {
+  const { arriveAt, takeArrival } = await import('../src/arrival.ts');
+  takeArrival('report');
+  assert.equal(takeArrival('report'), false, 'nothing pending');
+  arriveAt('report');
+  assert.equal(takeArrival('report'), true);
+  assert.equal(takeArrival('report'), false, 'taken once');
+});
+
+test('Report it too asks the Report screen to take focus, then switches tab', () => {
+  const calls = [];
+  const reportItToo = namedFunction('components/ClusterCard.tsx', 'reportItToo', {
+    arriveAt: (screen) => calls.push(['arrive', screen]),
+    router: { navigate: (path) => calls.push(['navigate', path]) },
+  });
+  reportItToo();
+  assert.deepEqual(calls, [['arrive', 'report'], ['navigate', '/']]);
+  assert.match(flat(source('components/ClusterCard.tsx')), /<SecondaryButton label="Report it too" onPress=\{reportItToo\}/);
+});
+
+function brandArrival(arrived) {
+  const file = parse('components/ui.tsx');
+  const brandBar = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'BrandBar');
+  assert.ok(brandBar, 'no BrandBar');
+  const call = find(
+    brandBar,
+    (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'useFocusEffect',
+  );
+  assert.ok(call, 'BrandBar has no useFocusEffect');
+  const inner = call.arguments[0];
+  assert.ok(ts.isCallExpression(inner) && inner.expression.getText(file) === 'useCallback', 'the focus effect is not a useCallback');
+  assert.equal(inner.arguments[1]?.getText(file), '[]');
+  const clock = fakeClock();
+  const focused = [];
+  const taken = [];
+  const effect = compile(`const effect = ${inner.arguments[0].getText(file)};`, {
+    takeArrival: (screen) => {
+      taken.push(screen);
+      return arrived;
+    },
+    brand: { current: 'brand' },
+    findNodeHandle: (ref) => ref,
+    AccessibilityInfo: { setAccessibilityFocus: (node) => focused.push(node) },
+    FOCUS_DELAY_MS: 250,
+    setTimeout: clock.setTimeout,
+    clearTimeout: clock.clearTimeout,
+  }, 'effect');
+  return { clock, focused, taken, effect };
+}
+
+test('arriving from Report it too puts focus on the Fixline heading after 250 ms', () => {
+  const run = brandArrival(true);
+  run.effect();
+  assert.deepEqual(run.taken, ['report']);
+  run.clock.advance(249);
+  assert.deepEqual(run.focused, []);
+  run.clock.advance(1);
+  assert.deepEqual(run.focused, ['brand']);
+});
+
+test('leaving the Report screen before the focus move cancels it', () => {
+  const run = brandArrival(true);
+  const cleanup = run.effect();
+  run.clock.advance(100);
+  cleanup();
+  run.clock.advance(1000);
+  assert.deepEqual(run.focused, []);
+  assert.equal(run.clock.pending(), 0);
+});
+
+test('coming to the Report screen any other way moves no focus', () => {
+  const run = brandArrival(false);
+  const cleanup = run.effect();
+  run.clock.advance(1000);
+  assert.deepEqual(run.focused, []);
+  assert.equal(run.clock.pending(), 0);
+  cleanup?.();
+});
+
+test('the Fixline heading is the element that takes the focus', () => {
+  const code = flat(source('components/ui.tsx'));
+  assert.match(code, /<View ref=\{brand\} style=\{styles\.brand\} accessible accessibilityRole="header"/);
+});
+
+test('a ring zoom says how many places it is showing', () => {
+  assert.equal(texts.zoomedText(4), 'Zoomed in. Showing 4 places.');
+  assert.equal(texts.zoomedText(1), 'Zoomed in. Showing 1 place.');
+});
+
+test('tapping a ring zooms in, moves focus to San Francisco and then says what is shown', () => {
+  const calls = [];
+  const zoomInto = namedFunction('app/(tabs)/map.tsx', 'zoomInto', {
+    map: { current: { animateToRegion: (region, ms) => calls.push(['zoom', region, ms]) } },
+    region: { latitude: 37.7, longitude: -122.4, latitudeDelta: 0.09, longitudeDelta: 0.06 },
+    focusBack: (row, speech) => calls.push(['focus', row, speech]),
+    zoomedText: texts.zoomedText,
+  });
+  zoomInto({ id: 'area-1', lat: 37.76, lng: -122.42, reports: 9, places: 4 });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0][0], 'zoom');
+  assert.equal(calls[0][1].latitude, 37.76);
+  assert.ok(Math.abs(calls[0][1].latitudeDelta - 0.03) < 1e-9);
+  assert.ok(Math.abs(calls[0][1].longitudeDelta - 0.02) < 1e-9);
+  assert.deepEqual(calls[1], ['focus', null, 'Zoomed in. Showing 4 places.']);
+});
+
+function tsxFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? tsxFiles(join(dir, entry.name)) : entry.name.endsWith('.tsx') ? [join(dir, entry.name)] : [],
+  );
+}
+
+test('only the Report screen renders BrandBar, so only it can take the Report it too arrival', () => {
+  const users = tsxFiles(SRC).filter((path) => /<BrandBar\b/.test(readFileSync(path, 'utf8')));
+  assert.deepEqual(users, [join(SRC, 'app', '(tabs)', 'index.tsx')]);
 });

@@ -116,6 +116,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     legendLabel: ['SFPUC', 2],
     pinLabel: ['Pothole', 1, 'Main St', 'Other', false],
     areaLabel: [3, 2],
+    zoomedText: [3],
     modeText: [true],
     plusOneBusyLabel: ['The map is busy.'],
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
