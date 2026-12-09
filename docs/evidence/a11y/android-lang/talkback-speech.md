@@ -33,14 +33,15 @@ Keys were sent with `adb shell input keyevent`. The focused view was read from `
 |---|---|
 | Tab from the top of the capture screen, list open, TalkBack off | Your photo, Retake, Change the location, Done, then one stop per chip (the overlay): English, Español, 中文, Filipino, Tiếng Việt, Русский, then the note field |
 | Enter on 中文, TalkBack off | selects it: "Report in Simplified Chinese" |
-| Space on Русский, TalkBack off | selects it: "Report in Russian"; the page does not scroll |
-| Tab across the chips, TalkBack on | "not checked. English Radio button", "not checked. Español Radio button", … "checked. Русский Radio button", then "Note, optional" |
-| Enter on Español, TalkBack on | selects it: "Report in Spanish" |
+| Space on Tiếng Việt, TalkBack off | selects it: "Report in Vietnamese"; the page does not scroll |
+| Tab across the chips, TalkBack on | "not checked. English Radio button", "not checked. Español Radio button", … "checked. Tiếng Việt Radio button", "not checked. Русский Radio button", then "Note, optional" |
+| Enter on Русский, TalkBack on | selects it: "Report in Russian" |
 | Tab to Identify, then Enter | opens the Result screen |
 
 - An earlier build had a gap: with TalkBack on, Tab landed on each chip in silence, because the focused view was the Pressable, which TalkBack ignores.
-- Now the overlay is the keyboard stop.
-- The overlay clears the Pressable's focusable flag and click listener itself. React Native recycles Views without resetting those, and never sends `focusable={false}`, because that is the default. The first try at the fix, which only set props, left two keyboard stops per chip, and Space pressed the hidden one.
+- Now the overlay is the keyboard stop, and the Pressable gets `accessible={false} focusable={false}`.
+- `uiautomator` reports each Pressable as `focusable=false clickable=false`, and each overlay as focusable.
+- These runs used a cold Metro and a fresh install. Metro started with `CI=1` doesn't watch files, and an earlier run on a stale bundle wrongly showed two stops per chip.
 
 ## Reading by word and by character (dev build after the review fix, Simplified Chinese report, mock text)
 

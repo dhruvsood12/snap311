@@ -46,19 +46,7 @@ class LocaleA11yView(context: Context, appContext: AppContext) : ExpoView(contex
 
   fun refresh() {
     isFocusable = actionable && !disabled
-    if (actionable) {
-      (parent as? View)?.apply {
-        isFocusable = false
-        isClickable = false
-        setOnClickListener(null)
-      }
-    }
     contentDescription = if (actionable || text.isEmpty()) null else localeTagged(text, lang)
-  }
-
-  override fun onAttachedToWindow() {
-    super.onAttachedToWindow()
-    refresh()
   }
 
   private fun confirmKey(keyCode: Int) =
@@ -66,6 +54,7 @@ class LocaleA11yView(context: Context, appContext: AppContext) : ExpoView(contex
 
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
     if (confirmKey(keyCode)) {
+      event.startTracking()
       return true
     }
     return super.onKeyDown(keyCode, event)
@@ -73,7 +62,9 @@ class LocaleA11yView(context: Context, appContext: AppContext) : ExpoView(contex
 
   override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
     if (confirmKey(keyCode)) {
-      onActivate(mapOf())
+      if (event.isTracking && !event.isCanceled) {
+        onActivate(mapOf())
+      }
       return true
     }
     return super.onKeyUp(keyCode, event)
