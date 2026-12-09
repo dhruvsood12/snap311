@@ -1,15 +1,14 @@
-import { Tabs, router } from 'expo-router';
-import { useEffect } from 'react';
+import { Redirect, Tabs } from 'expo-router';
+import { useState } from 'react';
 import { TabBar } from '../../components/TabBar';
 import { colors } from '../../theme';
 import { welcome } from '../../welcomeStore';
 
 export default function TabsLayout() {
-  useEffect(() => {
-    if (welcome.shouldShow()) {
-      router.push('/welcome');
-    }
-  }, []);
+  const [first] = useState(() => welcome.shouldShow());
+  if (first) {
+    return <Redirect href="/welcome" />;
+  }
   return (
     <Tabs
       tabBar={(props) => <TabBar {...props} />}

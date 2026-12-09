@@ -1,4 +1,4 @@
-import { useConvexConnectionState, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
 import { type ErrorBoundaryProps, useIsFocused } from 'expo-router';
 import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -239,12 +239,11 @@ function Summary({
 }
 
 function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {
-  const connection = useConvexConnectionState();
   const [waited, setWaited] = useState(false);
   const [said, setSaid] = useState<MapNews | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loaded = clusters !== undefined;
-  const status = mapStatus({ loaded, connected: connection.isWebSocketConnected, waited, warned: said === 'offline' });
+  const status = mapStatus({ loaded, waited, warned: said === 'offline' });
   useEffect(() => {
     if (loaded) {
       return;
@@ -351,6 +350,10 @@ function LiveMap() {
   );
 
   function open(cluster: ReportCluster) {
+    if (focusTimer.current) {
+      clearTimeout(focusTimer.current);
+      focusTimer.current = null;
+    }
     setOpened((last) => ({
       id: cluster.id,
       report: last && last.id === cluster.id ? last.report : cluster.latest,

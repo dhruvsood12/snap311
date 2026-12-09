@@ -32,6 +32,9 @@ export default function WelcomeScreen() {
     }
   }, []);
 
+  useEffect(() => {
+    welcome.opened();
+  }, []);
   useEffect(() => () => welcome.markSeen(), []);
 
   useEffect(() => {
