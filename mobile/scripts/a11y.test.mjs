@@ -723,10 +723,19 @@ test('source guard: TextLink is a button by default and passes a role and state 
 });
 
 const jsxAttrs = (node, file) => new Map(node.attributes.properties.filter(ts.isJsxAttribute).map((attr) => [attr.name.getText(file), attr]));
-const jsxTruthy = (attr, file) => !!attr && (!attr.initializer || attr.initializer.getText(file) !== '{false}');
-const jsxString = (attr) => {
+const jsxValue = (attr) => {
   const init = attr?.initializer;
-  const value = init && ts.isJsxExpression(init) ? init.expression : init;
+  return init && ts.isJsxExpression(init) ? init.expression : init;
+};
+const jsxTrue = (attr) => !!attr && (!attr.initializer || jsxValue(attr)?.kind === ts.SyntaxKind.TrueKeyword);
+const jsxMaybeTrue = (attr) => {
+  if (!attr) return false;
+  const value = jsxValue(attr);
+  if (!value) return true;
+  return !(value.kind === ts.SyntaxKind.FalseKeyword || (ts.isStringLiteral(value) && value.text === 'false'));
+};
+const jsxString = (attr) => {
+  const value = jsxValue(attr);
   return value && (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) ? value.text : null;
 };
 const jsxTags = (root, names) => {
@@ -766,20 +775,27 @@ test('source guard: the brand bar is one accessible heading, so iOS reads its he
   const outer = byStyle('brandBar');
   const brand = byStyle('brand');
   assert.ok(outer && brand, 'BrandBar keeps its brandBar and brand Views');
-  const hidden = (attrs) =>
-    jsxTruthy(attrs.get('accessibilityElementsHidden'), file) ||
-    jsxTruthy(attrs.get('aria-hidden'), file) ||
-    ['no', 'no-hide-descendants'].includes(jsxString(attrs.get('importantForAccessibility')));
+  const hidden = (attrs) => {
+    const important = attrs.get('importantForAccessibility');
+    return (
+      jsxMaybeTrue(attrs.get('accessibilityElementsHidden')) ||
+      jsxMaybeTrue(attrs.get('aria-hidden')) ||
+      (!!important && !['yes', 'auto'].includes(jsxString(important)))
+    );
+  };
   const b = jsxAttrs(brand, file);
   assert.ok(!brand.attributes.properties.some(ts.isJsxSpreadAttribute), 'no spread props on the brand View');
-  assert.ok(jsxTruthy(b.get('accessible'), file), 'without accessible, iOS ignores the role and label on a View and reads FIXLINE and SF as two plain texts');
+  assert.ok(jsxTrue(b.get('accessible')), 'without accessible, iOS ignores the role and label on a View and reads FIXLINE and SF as two plain texts');
   assert.equal(jsxString(b.get('accessibilityRole')), 'header');
   assert.equal(b.get('accessibilityLabel')?.initializer?.getText(file), '{`${BRAND.name} ${BRAND.suffix}`}');
   assert.ok(!hidden(b), 'the heading must not be hidden from screen readers');
+  for (const name of ['role', 'aria-label', 'aria-labelledby', 'accessibilityLabelledBy']) {
+    assert.ok(!b.has(name), `${name} on the brand View would override its header role or "Fixline SF" label`);
+  }
   const o = jsxAttrs(outer, file);
   assert.ok(!outer.attributes.properties.some(ts.isJsxSpreadAttribute), 'no spread props on the outer bar');
   for (const name of ['accessible', 'accessibilityRole', 'role', 'accessibilityLabel', 'aria-label', 'accessibilityLabelledBy', 'aria-labelledby']) {
-    assert.ok(!(name === 'accessible' ? jsxTruthy(o.get(name), file) : o.has(name)), `the outer bar must not group the right-hand text into the heading (${name})`);
+    assert.ok(!(name === 'accessible' ? jsxMaybeTrue(o.get(name)) : o.has(name)), `the outer bar must not group the right-hand text into the heading (${name})`);
   }
   assert.ok(!hidden(o), 'the outer bar must not hide the heading');
 });
