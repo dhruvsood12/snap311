@@ -108,7 +108,7 @@
   - `>=1.45.2,<1.46` lets 1.45 patch releases through; 1.45.2 is the minimum because it fixes GHSA-mf5v-w3w3-f6cg. On Dec 4, `pip-audit` found no known vulnerabilities in the pinned set.
   - `python-multipart>=0.0.31` (was `>=0.0.9`), and `/classify` takes multipart uploads. The final gate's review of `7e6fe1b..760c9a8` flagged CVE-2024-53981 (GHSA-59g5-xgcq-4qw3), a denial of service through a malformed multipart boundary, fixed in 0.0.18. OSV lists seven later advisories that 0.0.18 still has, fixed in 0.0.22 to 0.0.31: denial of service, parameter smuggling, and an arbitrary file write in a non-default configuration. On Dec 4, OSV listed none for 0.0.31, 0.0.33 or 0.0.34. The `.venv` has 0.0.33 and CI resolves a newer release, so nothing running was exposed; the floor stops an older environment from meeting the requirement.
   - CI doesn't audit dependencies, so the exact pins won't pick up a security fix on their own. The `<1.46` ceiling is intentional. Lift the three pins (fastapi, starlette, opentelemetry-api) together once a fastapi release calls `get_logger` with keyword arguments and recognises 1.46's proxy provider, after `pytest serve/tests` passes on the newer set.
-- **The final gate: fix four findings before release, record the rest.** The App session's `/code-review max` over `18aaa35..7e6fe1b` reported 8 important findings and 7 nits, and `/security-review` over the same range found none (`docs/evidence/final-gate-2026-12-04/report.md`). The coordinator admitted fixes for the findings that could break a flow or the live map: #85 (finding 7), #86 (3 and 6), #88 (2, 8 and 15) and #87 (4). Findings 5, 9, 10, 11, 12 and 14 were recorded in `docs/STATUS.md` ("Final gate findings left open"); #104 later fixed 14. Finding 1's open question, whether button labels should reach 200%, went to Dhruv; he approved it, and #96 fixed it (below).
+- **The final gate: fix four findings before release, record the rest.** The App session's `/code-review max` over `18aaa35..7e6fe1b` reported 8 important findings and 7 nits, and `/security-review` over the same range found none (`docs/evidence/final-gate-2026-12-04/report.md`). The coordinator admitted fixes for the findings that could break a flow or the live map: #85 (finding 7), #86 (3 and 6), #88 (2, 8 and 15) and #87 (4). Findings 5, 9, 10, 11, 12 and 14 were recorded in `docs/STATUS.md` (then "Final gate findings left open", now "Gate findings left open"). #104 later fixed 14, and the polish round fixed the rest on Dec 8: 5 in #111, 9 in #109, 10 and 12 in #110, and 11 in #105. Finding 1's open question, whether button labels should reach 200%, went to Dhruv; he approved it, and #96 fixed it (below).
   - A keyless `/report` returns 503 before the rate limiter runs (#88), so a server without a key never answers 429 and never uses up the budgets a key would later need.
   - `reports:save` caps every string (#87), each well above the longest value the app sends: 200 for `title_en` and `address`, matching #85's `clipForMap`; 80 for `display_name` and `agency`; 35 for `language`, the tag length RFC 5646 asks implementations to support; 32 for the two labels; and 128 for `model_version`, because `ml/export.py` names an ensemble exported without `--version` from its runs, about 74 characters for two members and 107 for three. Lengths are counted in UTF-16 code units, as JavaScript's `length` does. `category` must be one of the 17 labels in `contracts/categories.json`, so `not_a_311_issue` is refused; the app never saves one to the map.
 - **Language names written in their own script (3.1.2): first held for a phone check, then fixed in #95.** #92's review rated it medium: "Report in 中文" on Report, "Your report · 中文" on Result and "report in 中文" on the Map card are read by the English voice, because a tag can't cover only the name inside English text. Its proposed fix is an English name per language as the accessible label, as its own PR. VoiceOver's Detect Languages setting may already switch the voice for CJK and Cyrillic, which the review didn't verify, so the coordinator held the fix for the phone run to check that (the finding and the proposed fix: #92's description).
@@ -122,7 +122,35 @@
 
 ## 2026-12-08
 - **Open the camera fix PR rather than close the second-tap bug: Dhruv (App session).** Asked whether to open the camera fix PR or close the bug, he answered "Open the PR". #101 merged as `720406e`: Take photo, Choose photo and Retake show they are busy until the picker returns. The Dec 3 sighting is still not reproduced, so whether the bug is closed stays his call after the phone run (`docs/STATUS.md`, Next).
+- **Start the Android language-tag fix, then merge it with touch fixed: Dhruv.** On Dec 5 he had said "Not now" (above). Later he answered "Start it now", and "Start it now while the other session does its own work".
+  - The design session's TalkBack runs on a dev build then found that a whole-item read doesn't switch the voice, and that the first overlay broke touch exploration (#103's description). He answered "Fix touch, merge anyway".
+  - #103 merged as `92cdb36`, with touch and the keyboard fixed. On Android 14 and later TalkBack still reads a whole item in the window's locale, and Expo Go doesn't include the module, so Android still doesn't fully meet 3.1.2 (`docs/STATUS.md`, Known limitations).
+- **The polish round: Dhruv.** His instruction, quoted as written: "do verything thtas not me dependant till now".
+  - The coordinator split the open accessibility gaps and gate nits by file owner: App's A1 to A3 and design's D1 to D5.
+  - They merged as #105 to #111 on Dec 8 and #113 to #116 on Dec 9 (`docs/STATUS.md`, Done).
 
+## 2026-12-09
+- **Update the app to the latest Expo SDK 58 with `npx expo install --fix` (option C): the coordinator's call** (#112, `76a290d`).
+  - The first plan, option A, patched the advisories but left 8 packages misaligned with expo 58.0.26, so Expo's offline check failed.
+  - Option C moves expo to 58.1.2 and passes Expo's online check and `expo-doctor`. Its one offline mismatch is react-native 0.88.1 against 0.88.2 (#112's description; `docs/STATUS.md`, Known limitations).
+  - The fallback, option B (4 lockfile-only entries), would have been taken if either Expo Go smoke run had regressed. Neither did (`docs/evidence/deps-112/`).
+  - The Android dev-build check was skipped, because Dhruv gave no yes to the react-native 0.88.1 Gradle download. So the `locale-a11y` module and the native side of the new versions are unverified (`docs/STATUS.md`, Next 8).
+- **A first-open welcome: Dhruv's request.** He asked the coordinator to "tell desgin to help with a smoother app on boarding and create a little info thing when first opening app" (quoted as written). #116 merged as `9083088`.
+  - The welcome's and About's copy was corrected for accuracy, first by the coordinator, then after #116's final review (#116's description). Now it says the photo and location go to Fixline's server and to Claude, Fixline doesn't save the photo, and the map keeps the report's language.
+  - #121 (`8c86333`) corrected it again, with the coordinator's approval, to name the note, the phone's geocoder and DataSF (the delta gate's nit 11).
+  - Dhruv hasn't commented on the wording.
+- **Run a delta gate after the polish round: Dhruv.** Asked about it, he answered "Yes, after Android".
+  - It ran on Dec 9 over `b6e8db6..9083088`. `/code-review max` found 3 important findings and 11 nits, and `/security-review` found nothing at confidence 8 or more (`docs/evidence/gate-b6e8db6-9083088/`).
+  - A fresh accessibility review of `9083088` ran alongside it and found no AA blocker (`docs/evidence/a11y/review-final-9083088/report.md`).
+  - The coordinator routed the fixes by file owner: #117 and #118 to App, and #119 and #121 to design. The stale docs lines went to the lead's docs update. Gate nits 12 to 14 have no caller today and are recorded (`docs/STATUS.md`, Gate findings left open).
+- **The language chips stay radios for now** (the `9083088` review's item 6, a 3.2.2 nit): agreed by App, design and the coordinator (#118's description).
+  - The clean fix is buttons with a selected state. On Android dev builds, though, the language overlay can't pass "selected" yet (gate nit 12), so switching now would drop the state there.
+- **The pin colour (1.4.1) is open with Dhruv.** The `9083088` review's item 1 finds that a pin's agency is shown by hue alone, and suggests a letter or a shape per agency.
+  - He was asked and hasn't answered, so it is recorded as an open known limitation (`docs/STATUS.md`, Known accessibility gaps and Next 9).
 
 ## Open
-- Nothing open. Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02).
+- Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
+- Open with Dhruv:
+  - the pin colour (2026-12-09);
+  - the Gradle download for an Android dev build;
+  - whether to tag the release (`docs/STATUS.md`, Next).
