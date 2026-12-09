@@ -697,7 +697,7 @@ const revealDeps = (emergency, top, scrolls) => ({
   revealOffset,
 });
 
-test('the 911 card is scrolled into view once per report, not again on later layout changes', () => {
+test('the 911 card is scrolled into view when it is laid out and again once the content size is known, then not on later layout changes', () => {
   const run = (order) => {
     const scrolls = [];
     const deps = revealDeps(true, null, scrolls);
@@ -803,7 +803,73 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report';/);
   assert.match(code, /const FOCUS_DELAY_MS = 250; const SPEECH_AFTER_FOCUS_MS = 500;/);
-  assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); \}; \}, \[\]\);/);
+  assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
+});
+
+test('when Result unmounts or its effects re-run mid-move, queued speech is dropped, so later speech is neither swallowed nor replayed', () => {
+  const file = ts.createSourceFile('result.tsx', source('app/result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let mount = null;
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[0]?.getText(file).includes('live.current = true')) {
+      mount = node.arguments[0].getText(file);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(mount, 'no mount effect');
+  const log = [];
+  let now = 0;
+  let timers = [];
+  let next = 1;
+  const deps = {
+    heading: { current: 'heading' },
+    firstMore: { current: 'more' },
+    reportTitle: { current: null },
+    pendingSpeech: { current: null },
+    focusTimer: { current: undefined },
+    live: { current: true },
+    FOCUS_DELAY_MS: 250,
+    SPEECH_AFTER_FOCUS_MS: 500,
+    findNodeHandle: (ref) => ref,
+    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`focus ${node}`) },
+    announce: (text) => log.push(`say ${text}`),
+    setTimeout: (fn, ms) => {
+      const id = next++;
+      timers.push({ id, at: now + ms, fn });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
+    },
+  };
+  const advance = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!due) {
+        break;
+      }
+      timers = timers.filter((timer) => timer !== due);
+      now = due.at;
+      due.fn();
+    }
+    now = until;
+  };
+  const code = `${functionText('app/result.tsx', ['focusSoon', 'say'])}\nconst mountEffect = ${mount};`;
+  const { focusSoon, say, mountEffect } = build(code, ['focusSoon', 'say', 'mountEffect'], deps);
+  let cleanup = mountEffect();
+  focusSoon('heading', ['Pothole.']);
+  advance(300);
+  cleanup();
+  cleanup = mountEffect();
+  say('Checking.');
+  assert.deepEqual(log, ['focus heading', 'say Checking.'], 'speech after the re-run is said at once, not queued behind a move that was cancelled');
+  log.length = 0;
+  focusSoon('more');
+  advance(1000);
+  assert.deepEqual(log, ['focus more'], 'the cancelled move\'s speech is not replayed by a later move');
+  cleanup();
+  assert.equal(timers.length, 0);
 });
 
 test('each Result view swap moves focus to the new heading, and what was announced is said after it', () => {
@@ -1144,29 +1210,41 @@ test('source guard: only LangText and SecondaryButton set accessibilityLanguage,
 
 test('LangText keeps the iOS tag and, on Android, hands the text and language to LocaleA11yView (3.1.2)', () => {
   const code = source('components/LangText.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /import \{ LocaleA11yView \} from '\.\.\/\.\.\/modules\/locale-a11y';/);
+  assert.match(code, /import \{ LocaleA11yView, type LocaleA11yViewHandle \} from '\.\.\/\.\.\/modules\/locale-a11y';/);
   assert.match(code, /if \(!lang \|\| !LocaleA11yView\) \{ return \( <Text ref=\{ref\} accessibilityRole=\{heading \? 'header' : undefined\} accessibilityLanguage=\{lang\} style=\{style\}> \{children\} <\/Text>/, 'without the native view (iOS, Expo Go) the Text keeps accessibilityLanguage and the heading role');
-  assert.match(code, /<LocaleA11yView ref=\{ref\} lang=\{lang\} text=\{children\} heading=\{heading\} importantForAccessibility="yes">/, 'on Android the native view carries the text, language and heading');
+  assert.match(code, /<LocaleA11yView ref=\{nativeRef\} lang=\{lang\} text=\{children\} heading=\{heading\} importantForAccessibility="yes">/, 'on Android the native view carries the text, language and heading');
   assert.match(code, /<Text importantForAccessibility="no-hide-descendants" style=\{style\}> \{children\} <\/Text> <\/LocaleA11yView>/, 'the visible Text is hidden from TalkBack so it is read once');
 });
 
-test('LangText puts its ref on what the screen reader focuses: the native view when it renders, else the Text', () => {
-  const code = functionText('components/LangText.tsx', ['LangText']).replace(/^export /, '');
+test('LangText gives its ref the host view the screen reader focuses: the native view, unwrapped from its Expo wrapper, else the Text', () => {
+  const code = functionText('components/LangText.tsx', ['hostRef', 'LangText']).replace(/^export /gm, '');
   const js = ts.transpile(`function make() { ${code}\nreturn LangText; }`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'LangText.tsx');
   const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
-  const render = (view, props) => new Function('React', 'Text', 'LocaleA11yView', `${js}\nreturn make();`)(React, 'Text', view)(props);
+  const render = (view, props) => new Function('React', 'Text', 'LocaleA11yView', 'useMemo', `${js}\nreturn make();`)(React, 'Text', view, (fn) => fn())(props);
   const ref = { current: null };
   const ios = render(null, { lang: 'es', heading: true, ref, children: 'Bache' });
   assert.equal(ios.type, 'Text');
   assert.equal(ios.props.ref, ref, 'without the native view the Text takes the ref');
   const android = render('LocaleA11yView', { lang: 'es', heading: true, ref, children: 'Bache' });
   assert.equal(android.type, 'LocaleA11yView');
-  assert.equal(android.props.ref, ref, 'on Android the native view, which TalkBack focuses, takes the ref');
+  assert.equal(typeof android.props.ref, 'function', 'the native view gets a ref that unwraps the Expo wrapper');
+  android.props.ref({ getNativeRef: () => 'host view' });
+  assert.equal(ref.current, 'host view', 'the caller gets the host view, not the wrapper');
+  android.props.ref(null);
+  assert.equal(ref.current, null);
   assert.equal(android.children[0].type, 'Text');
-  assert.equal(android.children[0].props.ref, undefined, 'the hidden Text does not');
+  assert.equal(android.children[0].props.ref, undefined, 'the hidden Text does not take the ref');
+  const seen = [];
+  const cleanup = () => {};
+  const called = render('LocaleA11yView', { lang: 'es', ref: (host) => (seen.push(host), cleanup), children: 'Bache' });
+  assert.equal(called.props.ref({ getNativeRef: () => 'host view' }), cleanup, 'a callback ref gets the host view and keeps its cleanup');
+  assert.deepEqual(seen, ['host view']);
   const untagged = render('LocaleA11yView', { ref, children: 'Pothole' });
   assert.equal(untagged.type, 'Text');
   assert.equal(untagged.props.ref, ref, 'text with no language keeps the ref on the Text');
+  const index = moduleFile('index.ts').replace(/\s+/g, ' ');
+  assert.match(index, /export type LocaleA11yViewHandle = \{ getNativeRef\(\): HostInstance \| null; \};/);
+  assert.match(index, /ref\?: Ref<LocaleA11yViewHandle>;/);
 });
 
 test('source guard: the locale module is Android only and found only on Android, so iOS and Expo Go keep the old path', () => {

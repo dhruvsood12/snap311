@@ -156,7 +156,7 @@ test('address matches are announced only on iOS', () => {
   assert.match(source, /accessibilityLiveRegion=/);
 });
 
-test('classification failure is announced for an empty message too', () => {
+test('classification failure is said after focus moves to the error heading, whatever the error message', () => {
   const source = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8');
   assert.match(source, /focusSoon\('heading', \[classifyFailedText\(e instanceof TimeoutError\)\]\);/);
 });

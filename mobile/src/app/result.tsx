@@ -357,6 +357,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     return () => {
       live.current = false;
       clearTimeout(focusTimer.current);
+      pendingSpeech.current = null;
     };
   }, []);
 
