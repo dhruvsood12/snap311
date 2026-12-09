@@ -446,7 +446,6 @@ function tellHarness(queued = []) {
   return { tell, calls, unsaid };
 }
 
-
 test('after "Use my location instead", a warning is spoken in full after the focus move, since TalkBack can put focus back on the link', () => {
   const run = tellHarness();
   run.tell(true, 'Location access is off. Type the street address instead.', 'warning', true);
