@@ -43,12 +43,18 @@ class LocaleA11yView(context: Context, appContext: AppContext) : ExpoView(contex
   private val actionable: Boolean
     get() = role == "radio" || role == "button"
 
+  fun refresh() {
+    contentDescription = if (actionable || text.isEmpty()) null else localeTagged(text, lang)
+  }
+
   override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
     super.onInitializeAccessibilityNodeInfo(info)
     val node = AccessibilityNodeInfoCompat.wrap(info)
-    node.text = localeTagged(text, lang)
-    node.contentDescription = null
-    node.isScreenReaderFocusable = true
+    if (actionable) {
+      node.text = localeTagged(text, lang)
+      node.contentDescription = null
+    }
+    node.isScreenReaderFocusable = text.isNotEmpty()
     node.isHeading = heading
     node.className = when (role) {
       "radio" -> RadioButton::class.java.name

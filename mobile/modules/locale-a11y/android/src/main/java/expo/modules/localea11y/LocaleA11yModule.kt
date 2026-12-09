@@ -10,6 +10,10 @@ class LocaleA11yModule : Module() {
     View(LocaleA11yView::class) {
       Events("onActivate")
 
+      OnViewDidUpdateProps { view: LocaleA11yView ->
+        view.refresh()
+      }
+
       Prop("lang") { view: LocaleA11yView, lang: String ->
         view.lang = lang
       }

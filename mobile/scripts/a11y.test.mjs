@@ -756,6 +756,7 @@ test('source guard: the locale module is Android only and found only on Android,
   const module = moduleFile('android/src/main/java/expo/modules/localea11y/LocaleA11yModule.kt').replace(/\s+/g, ' ');
   assert.match(module, /Name\("LocaleA11y"\)/);
   assert.match(module, /Events\("onActivate"\)/);
+  assert.match(module, /OnViewDidUpdateProps \{ view: LocaleA11yView -> view\.refresh\(\) \}/, 'the content description follows the props');
   for (const prop of ['lang', 'text', 'heading', 'role', 'checked', 'disabled']) {
     assert.match(module, new RegExp(`Prop\\("${prop}"\\) \\{ view: LocaleA11yView, ${prop}: \\w+\\?? -> view\\.${prop} = ${prop} \\}`), `the ${prop} prop reaches the view`);
   }
@@ -764,8 +765,10 @@ test('source guard: the locale module is Android only and found only on Android,
 test('source guard: the Android view puts a LocaleSpan over the whole node text and acts as the radio for TalkBack (3.1.2, 4.1.2)', () => {
   const view = moduleFile('android/src/main/java/expo/modules/localea11y/LocaleA11yView.kt').replace(/\s+/g, ' ');
   assert.match(view, /setSpan\(LocaleSpan\(Locale\.forLanguageTag\(lang\)\), 0, length, Spanned\.SPAN_INCLUSIVE_INCLUSIVE\)/, 'the span covers the whole text in the given language');
-  assert.match(view, /node\.text = localeTagged\(text, lang\)/, 'the node text carries the span');
-  assert.match(view, /node\.contentDescription = null/, 'a content description would replace the spanned text');
+  assert.match(view, /private val actionable: Boolean get\(\) = role == "radio" \|\| role == "button"/, 'only the radio and button roles take a press');
+  assert.match(view, /if \(actionable\) \{ node\.text = localeTagged\(text, lang\) node\.contentDescription = null \}/, 'a control carries the span in its node text, which a content description would replace');
+  assert.match(view, /fun refresh\(\) \{ contentDescription = if \(actionable \|\| text\.isEmpty\(\)\) null else localeTagged\(text, lang\) \}/, 'plain text carries the span in the view content description, so TalkBack can read it by character, word and paragraph');
+  assert.match(view, /node\.isScreenReaderFocusable = text\.isNotEmpty\(\)/, 'empty text is not a silent TalkBack stop');
   assert.match(view, /node\.isHeading = heading/);
   assert.match(view, /"radio" -> RadioButton::class\.java\.name/);
   assert.match(view, /if \(role == "radio"\) \{ node\.isCheckable = true node\.isChecked = checked \}/);
@@ -784,7 +787,9 @@ test('source guard: each language chip is tagged with its own language, and on A
   const button = ui.slice(ui.indexOf('export function SecondaryButton('), ui.indexOf('export function TextLink('));
   assert.match(button, /<Pressable onPress=\{onPress\}[^>]*?\baccessibilityLanguage=\{accessibilityLanguage\}/, 'SecondaryButton must pass the language to its Pressable for iOS');
   assert.match(button, /const tagged = !!accessibilityLanguage && !!LocaleA11yView;/);
-  assert.match(button, /<Pressable onPress=\{onPress\}[^>]*?\baccessible=\{!tagged\} importantForAccessibility=\{tagged \? 'no' : 'auto'\}/, 'on Android the Pressable steps aside for the overlay');
+  const pressable = button.slice(button.indexOf('<Pressable onPress={onPress}'), button.indexOf('style={({ pressed })', button.indexOf('<Pressable onPress={onPress}')));
+  assert.match(pressable, /\bimportantForAccessibility=\{tagged \? 'no' : 'auto'\}/, 'on Android the Pressable steps aside for the overlay');
+  assert.doesNotMatch(pressable, /\baccessible=/, 'accessible={false} can clear the focusable flag, which takes the chip out of keyboard Tab order; importantForAccessibility already hides it from TalkBack');
   assert.match(button, /<View style=\{styles\.buttonRow\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
   assert.match(
     button,
@@ -793,7 +798,7 @@ test('source guard: each language chip is tagged with its own language, and on A
   );
   assert.doesNotMatch(
     button,
-    /pointerEvents=/,
+    /pointerEvents/,
     'React Native drops hover events under pointerEvents="none", so TalkBack explore-by-touch would miss the overlay; taps still reach the Pressable because the overlay is its child',
   );
   const tags = [...source('languages.ts').matchAll(/tag: '([^']+)'/g)].map((m) => m[1]);
