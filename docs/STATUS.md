@@ -371,7 +371,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - #112 the latest Expo SDK 58 and patched dependencies (`76a290d`, the lead's): expo 58.1.2, react-native 0.88.1, react-native-screens 4.31.0, react-native-safe-area-context 5.11.1, node-forge 1.4.4, ws 7.5.14 and 8.23.1, and cross-spawn 7.1.2.
     - `npm audit` in `mobile/` went from 1 critical, 5 high and 5 moderate to 0, 2 and 4 (Known limitations, security). `expo-doctor` passed 20 of 20 checks (#112's description).
     - Expo Go smoke runs at `0c52870` both passed with no JS errors (`docs/evidence/deps-112/`). On iOS (lead), the run used the iPhone 17 Pro Simulator with Metro's cache cleared. On Android (App), it used `fixline_pixel`, and the top insets match main.
-    - check_all passed at `0c52870`, after main `02cffda` was merged in: 608 files, mobile 211 tests, convex 41 (#112's description). The last commit, `b85f930`, only adds the evidence files.
+    - check_all passed at `0c52870`, after main `02cffda` was merged in: 608 files, mobile 211 tests, convex 41 (#112's description). The last commit, `b85f930`, only adds the evidence files. It records no failing test or mutation check, since it changes no app source, only `mobile/package.json` and the lockfile.
     - Not verified: the native side of react-native 0.88.1 and react-native-safe-area-context 5.11.1, which Expo Go doesn't run, and the `locale-a11y` dev build on the new versions (Known limitations).
   - #115 large text fits the card labels, the pin badge and the icons, and Android pins sit on their point (`3e05776`, the design session's, D3c).
     - From a font scale of 1.3 the card's labels sit above their values, so "LOCATION" is whole at AX5. The rule moves to `mobile/src/textScale.ts`, shared with the evidence table.
@@ -474,18 +474,17 @@ Sources:
     - A card that opens in cover mode may jump for one frame.
     - The Summary's height starts at 120 pt before it is measured, and stays stale after a rotation while it is collapsed.
     - The "Report it too" arrival note has no age limit. No current path leaves a stale one.
-  - The welcome:
-    - The Report tab mounts first, and TalkBack speaks "Fixline SF" before the welcome opens over it (the `9083088` review, item 10, design's).
-    - #116's deferred minors:
-      - after a cold deep link, a failing flag write can show the welcome twice in a session;
-      - a quick double tap on About's link can stack two welcomes;
-      - if `router.back()` is ever dropped, close stays latched;
-      - About's link hardcodes "Fixline" instead of `{NAME}`;
-      - the store guard's `/\.exists/` would also match an inverted check.
+  - The welcome: the Report tab mounts first, and TalkBack speaks "Fixline SF" before the welcome opens over it (the `9083088` review, item 10, design's).
   - #103's review nits, none reachable today:
     - Holding Enter, pressing Tab and releasing selects the next chip.
     - Ctrl+Enter also selects.
     - A future `accessibilityLabel` on the view would be overwritten by `refresh()`.
+- **The welcome, other minors** (#116's deferred list):
+  - after a cold deep link, a failing flag write can show the welcome twice in a session;
+  - a quick double tap on About's link can stack two welcomes;
+  - if `router.back()` is ever dropped, close stays latched;
+  - About's link hardcodes "Fixline" instead of `{NAME}`;
+  - the store guard's `/\.exists/` would also match an inverted check.
 - **Announcements and status (4.1.3, 3.3.1):**
   - React Native 0.88 ignores `queue: true` on Android. #110 queues speech that arrives during a focus move behind it. Whether TalkBack cuts the classification off with the duplicate check on a phone isn't checked (`docs/PHONE_RUN.md`, §4 step 13).
   - The Map (#113's follow-ups):

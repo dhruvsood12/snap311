@@ -54,7 +54,7 @@ What ships:
     - at least one fresh review.
 
     All but #103 and #119 also record tests that failed first. Each merged with green CI, which the merge guard checks live. Ten of them also record a TalkBack run on the emulator. None records VoiceOver, which the Simulator can't run (each description; the heads are in `docs/STATUS.md`, Done).
-  - #112 records `check_all.sh --no-cache` passing at `0c52870`, a fresh review with delta checks after its fixes, both Expo Go smoke runs, and CI 3 of 3. It records no failing test or mutation check, since it changes no code.
+  - #112 records `check_all.sh --no-cache` passing at `0c52870`, a fresh review with delta checks after its fixes, both Expo Go smoke runs, and CI 3 of 3. It records no failing test or mutation check, since it changes no app source, only `mobile/package.json` and the lockfile.
 - [x] **Final gate: `/code-review max` and `/security-review`.**
   The App session's report: `docs/evidence/final-gate-2026-12-04/report.md`.
   - Ranges: `18aaa35..7e6fe1b` for both reviews, then a delta review of `7e6fe1b..760c9a8`. Every important finding was re-checked against `084872d` before it was routed.
@@ -125,7 +125,7 @@ What ships:
   - `git diff --name-only d028c46 720406e -- serve ml contracts` lists nothing. #77 and #89 to #101 changed only `mobile/` and docs, so none of them needed a restart.
   - The API had stopped by Dec 8. It was started again on 2026-12-08 at 23:14:34 UTC (`ps -o lstart`) from `/Users/dhruvsood/snap311` (`lsof`), which was then at `4768cc8` (`git reflog`), and `/health` returned the line below.
   - That checkout is now at `51c1b05`. `git diff --name-only 720406e 51c1b05 -- serve ml contracts` lists nothing, so the running process serves the release's API code without a restart.
-  - On 2026-12-09 the smoke tests below were run again against it, and every endpoint gave the same status code. This time, `/classify` took 4.78 s on the first request (the process had been idle) and 0.17 s warm, and `/context` took 0.82 s. Three keyless `/report` calls all returned 503.
+  - On 2026-12-09 the lead ran the smoke tests below again against it, and every endpoint gave the same status code (#120's description records the run). This time, `/classify` took 4.78 s on the first request (the process had been idle) and 0.17 s warm, and `/context` took 0.82 s. Three keyless `/report` calls all returned 503.
   - `/health` returns `{"status":"ok","model_version":"ens2-siglip2-dinov2-s13","num_classes":17,"report_ready":false}`.
   - `/classify` with a JPEG returns 200, in 0.28 s for the first request after the restart and 0.14 s warm. An EPS upload returns 400 `could not read the image (send JPEG, PNG or WebP)`.
   - `/context?label=sidewalk_defect&lat=37.7793&lng=-122.4193` returns 200, in 5.06 s just after the restart and 0.92 s later, with live DataSF data. An unknown label returns 400.
@@ -172,7 +172,7 @@ What ships:
   - The English language names on Report and Result with 中文 chosen, at the default size and AX5, and the Report row in landscape: #95 (`docs/evidence/a11y/language-names/`). The Map card was checked only with a seeded English report, which reads "English" before and after #95.
   - Every screen with button, tab and title bar text at 200%, including the 911 card, loading and error, at the default size in portrait and at AX5 in portrait and landscape: #96 (`docs/evidence/a11y/chrome-text-200/`).
   - After #112's dependency update: capture, the category picker, the routed result, the mock report, the Map with its list and a place card, and About. The run used Metro with its cache cleared, at `0c52870` (`docs/evidence/deps-112/ios/`).
-  - The polish round's screens, on each PR's branch, most at both the default size and AX5, in `docs/evidence/a11y/`:
+  - The polish round's and the delta gate's screens, on each PR's branch, most at both the default size and AX5, in `docs/evidence/a11y/`:
     - `result-parts-polish/`, `textlink-role/`, `report-tab-focus/`, `targets-reflow/` and `result-focus/`;
     - `map-card-list/`, `map-status/`, `add-to-map/` and `large-text-labels/`;
     - `welcome/` and `focus-landscape/`.
