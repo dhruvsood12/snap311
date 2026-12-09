@@ -1766,7 +1766,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.match(code, /const WAIT_GRACE_MS = 1500;/);
   const add = braced(text, text.indexOf('{', text.indexOf('async function add()'))).replace(/\s+/g, ' ');
-  assert.equal(add, "{ restored.current = false; setWaiting(false); onState('saving'); try { await save(draft); onState('saved'); } catch (error) { onState(saveProblem(error)); } }");
+  assert.equal(add, "{ restored.current = false; remounted.current = false; setWaiting(false); onState('saving'); try { await save(draft); onState('saved'); } catch (error) { onState(saveProblem(error)); } }");
   assert.equal((code.match(/<SecondaryButton\b/g) ?? []).length, 1, 'one button that changes in place keeps keyboard and screen reader focus when the report is saved');
   assert.match(
     code,
@@ -1839,16 +1839,16 @@ function fakeClock() {
 
 test('Add to map: a save the user waited on moves focus to the button and then speaks; a refusal takes focus; a late outcome only speaks (4.1.3)', () => {
   const js = addToMapEffect('[state, waiting]');
-  const run = (state, waiting, mounted = true, restored = false) => {
+  const run = (state, waiting, mounted = true, restored = false, remounted = false) => {
     const clock = fakeClock();
     const log = [];
     const timer = { current: null };
     const heard = [];
     const effect = new Function(
-      'state', 'waiting', 'restored', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
+      'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
       'announce', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
     )(
-      state, waiting, { current: restored }, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
+      state, waiting, { current: restored }, { current: remounted }, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
       (current) => (current ? `node:${current}` : null),
       { setAccessibilityFocus: (node) => log.push(['focus', clock.now(), node]) },
       (text) => log.push(['say', clock.now(), text]),
@@ -1883,6 +1883,13 @@ test('Add to map: a save the user waited on moves focus to the button and then s
   refused.clock.advance(5000);
   assert.deepEqual(refused.log, [['focus', 250, 'node:N']], 'focus on the refusal reads it; nothing speaks over it');
   assert.deepEqual(refused.heard, [250]);
+
+  for (const waiting of [false, true]) {
+    const returned = run('rejected', waiting, true, false, true);
+    returned.clock.advance(5000);
+    assert.deepEqual(returned.log, [['say', 0, 'text:rejected']], 'a refusal that landed behind the picker is said, without pulling focus from where Cancel left it');
+    assert.deepEqual(returned.heard, [0]);
+  }
 
   for (const state of ['busy', 'failed']) {
     for (const waiting of [false, true]) {
@@ -1951,6 +1958,8 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.ok(restoredInit, 'AddToMap knows whether its outcome was already heard when it mounted');
   const waitingInit = code.match(/const \[waiting, setWaiting\] = useState\(([^;]+)\);/);
   assert.ok(waitingInit, 'AddToMap knows whether it mounted mid-save');
+  const remountedInit = code.match(/const remounted = useRef\(([^;]+)\);/);
+  assert.ok(remountedInit, 'AddToMap knows whether it came back with a save already started');
   assert.match(code, /useEffect\(\(\) => \{ if \(state === 'idle' \|\| state === 'saving' \|\| restored\.current\) \{ return; \}/);
   assert.match(code, /loading=\{state === 'saving'\}/, 'a button mounted mid-save is disabled by the state Result passes down');
 
@@ -1987,6 +1996,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   const addJs = declared('add');
   const restoredOf = new Function('state', 'heard', `return ${restoredInit[1]};`);
   const waitingOf = new Function('state', 'heard', `return ${waitingInit[1]};`);
+  const remountedOf = new Function('state', 'heard', `return ${remountedInit[1]};`);
   const effectJs = addToMapEffect('[state, waiting]');
 
   let saves = new Map();
@@ -2003,12 +2013,13 @@ test('Add to map keeps its state in Result, per report, so the category picker c
     const state = stateOf(saves, report);
     const heard = heardOf(saves, report);
     const restored = { current: restoredOf(state, heard) };
+    const remounted = { current: remountedOf(state, heard) };
     let waiting = waitingOf(state, heard);
     const onState = onStateOf(setMapSaves, report);
     const onHeard = onHeardOf(setMapSaves, report);
     const press = (pending) =>
-      new Function('restored', 'setWaiting', 'onState', 'save', 'draft', 'saveProblem', `${addJs}; return add;`)(
-        restored, (value) => {
+      new Function('restored', 'remounted', 'setWaiting', 'onState', 'save', 'draft', 'saveProblem', `${addJs}; return add;`)(
+        restored, remounted, (value) => {
           waiting = value;
         }, onState, () => pending.promise, {}, (error) => error.kind,
       )();
@@ -2017,10 +2028,10 @@ test('Add to map keeps its state in Result, per report, so the category picker c
       const log = [];
       const live = stateOf(saves, report);
       new Function(
-        'state', 'waiting', 'restored', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
+        'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
         'announce', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${effectJs}; return effect;`,
       )(
-        live, waiting, restored, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
+        live, waiting, restored, remounted, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
         (current) => `node:${current}`,
         { setAccessibilityFocus: (node) => log.push(['focus', node]) },
         (said) => log.push(['say', said]),
@@ -2094,6 +2105,27 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   const stillRefused = mount(refused);
   assert.deepEqual([stillRefused.state, stillRefused.restored.current], ['rejected', true], 'a refusal is remembered, so Retry never comes back for it');
   assert.deepEqual(stillRefused.speak(), [], 'and focus does not jump to the refusal again');
+
+  const refusedAway = { category: 'tree' };
+  const refusingAway = deferred();
+  const sentAway = mount(refusedAway).press(refusingAway);
+  refusingAway.reject(problem('rejected'));
+  await sentAway;
+  const refusedBack = mount(refusedAway);
+  assert.deepEqual(refusedBack.speak(), [['say', 'text:rejected']], 'a refusal that lands while the picker is open is said when the button comes back, without pulling focus');
+  assert.deepEqual(mount(refusedAway).speak(), [], 'and only once');
+
+  const retryRefused = { category: 'sidewalk' };
+  const firstFailure = deferred();
+  const failedOnce = mount(retryRefused).press(firstFailure);
+  firstFailure.reject(problem('failed'));
+  await failedOnce;
+  const retryHere = mount(retryRefused);
+  const secondTry = deferred();
+  const retriedHere = retryHere.press(secondTry);
+  secondTry.reject(problem('rejected'));
+  await retriedHere;
+  assert.deepEqual(retryHere.speak(), [['focus', 'node:N']], 'a refusal of a Retry pressed on a button that came back takes focus, since that button disappears');
 
   const old = { category: 'pothole' };
   const slow = deferred();

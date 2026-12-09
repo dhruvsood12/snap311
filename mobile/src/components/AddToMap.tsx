@@ -60,6 +60,7 @@ export function AddToMap({
   const save = useMutation(saveReport);
   const connection = useConvexConnectionState();
   const restored = useRef(heard);
+  const remounted = useRef(state !== 'idle');
   const [waiting, setWaiting] = useState(state !== 'idle');
   const button = useRef<HostInstance>(null);
   const note = useRef<ComponentRef<typeof NativeText>>(null);
@@ -81,7 +82,12 @@ export function AddToMap({
       return;
     }
     const speech = outcomeText(state);
-    if (state === 'busy' || state === 'failed' || (state === 'saved' && waiting)) {
+    if (
+      state === 'busy' ||
+      state === 'failed' ||
+      (state === 'saved' && waiting) ||
+      (state === 'rejected' && remounted.current)
+    ) {
       announce(speech);
       onHeard();
       return;
@@ -111,6 +117,7 @@ export function AddToMap({
 
   async function add() {
     restored.current = false;
+    remounted.current = false;
     setWaiting(false);
     onState('saving');
     try {
