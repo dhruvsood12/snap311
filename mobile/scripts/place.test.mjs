@@ -288,3 +288,67 @@ test('the map card says a gps fix is the phone location at report time, never th
   assert.equal(gps[2], "Phone's location when the report was made");
   assert.doesNotMatch(gps[2], /photo/i, 'a gps fix comes from the phone, also for a chosen photo whose GPS could not be read');
 });
+
+const capture = () => readFileSync(CAPTURE, 'utf8').replace(/\s+/g, ' ');
+
+test('choosing a report language moves screen reader focus to the new "Report in" summary', () => {
+  const code = capture();
+  assert.match(code, /onPress=\{\(\) => \{ setLanguage\(option\.tag\); setLanguageOpen\(false\); setFocusAfter\('language'\); \}\}/);
+  assert.match(code, /<Text ref=\{languageSummary\} style=\{\[type\.body, styles\.grow\]\}> <Text style=\{styles\.muted\}>Report in <\/Text>/);
+});
+
+test('leaving the address entry moves screen reader focus to the location row, and Change focuses the address field', () => {
+  const code = capture();
+  const entry = code.slice(code.indexOf('<AddressEntry'), code.indexOf('/>', code.indexOf('onCancel=', code.indexOf('<AddressEntry'))));
+  assert.match(entry, /\bautoFocus=\{editing\}/);
+  assert.match(entry, /onResolved=\{\(resolved\) => \{ setLocation\(\{ kind: 'ready', fix: resolved \}\); announce\(locationFoundText\(resolved\.address \?\? undefined\)\); setEditing\(false\); setFocusAfter\('location'\); \}\}/);
+  assert.match(entry, /onUseText=\{\(address\) => \{ setLocation\(\{ kind: 'address', address \}\); setEditing\(false\); setFocusAfter\('location'\); \}\}/);
+  assert.match(entry, /onCancel=\{ ?editing && located \? \(\) => \{ setEditing\(false\); setFocusAfter\('location'\); \} : undefined ?\}/);
+  assert.match(code, /<Icon name="pin" size=\{18\} \/> <Text ref=\{locationSummary\} style=\{\[type\.body, styles\.grow\]\}>/);
+  const entryFile = readFileSync(join(dirname(CAPTURE), '..', '..', 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(entryFile, /autoFocus\?: boolean;/);
+  assert.match(entryFile, /<TextInput [^>]*\bautoFocus=\{autoFocus\}/);
+});
+
+test('the focus move waits for the new view, then is cleared, and its timer is cleared on unmount', () => {
+  const code = capture();
+  assert.match(code, /const \[focusAfter, setFocusAfter\] = useState<'language' \| 'location' \| null>\(null\);/);
+  assert.match(code, /const FOCUS_DELAY_MS = 250;/);
+  assert.match(
+    code,
+    /useEffect\(\(\) => \{ if \(!focusAfter\) \{ return; \} const target = focusAfter === 'language' \? languageSummary : locationSummary; const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(target\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} setFocusAfter\(null\); \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\); \}, \[focusAfter\]\);/,
+  );
+});
+
+test('the note says its limit in its hint and announces when the limit is reached', () => {
+  const code = capture();
+  const input = code.slice(code.indexOf('<TextInput style={[styles.note'), code.indexOf('/>', code.indexOf('<TextInput style={[styles.note')));
+  assert.match(input, /onChangeText=\{changeNote\}/);
+  assert.match(input, /accessibilityHint=\{`Up to \$\{NOTE_LIMIT\} characters\.`\}/);
+  assert.match(
+    code,
+    /function changeNote\(text: string\) \{ if \(text\.length >= NOTE_LIMIT && note\.length < NOTE_LIMIT\) \{ announce\(noteLimitText\(NOTE_LIMIT\)\); \} setNote\(text\); \}/,
+  );
+});
+
+test('a phone fix is labelled as the phone location, not GPS', () => {
+  assert.match(capture(), /const SOURCE_TAG = \{ photo: 'EXIF', gps: 'Phone', typed: 'Address' \};/);
+  const result = readFileSync(join(dirname(CAPTURE), '..', 'result.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(result, /gps: 'Phone location',/);
+  assert.doesNotMatch(result, /Phone GPS/);
+});
+
+test('the language chips widen at a font scale of 1.3 on Android too, where it arrives as a float just under 1.3', () => {
+  const code = capture();
+  const scale = code.match(/const scale = [^;]*;/)?.[0];
+  const width = code.match(/const chipWidth = [^;]*;/)?.[0];
+  assert.ok(scale && width, 'no scale or chipWidth');
+  const styles = { languageChipFull: 'full', languageChipWide: 'wide' };
+  const chip = (fontScale) => new Function('fontScale', 'styles', `${scale} ${width} return chipWidth;`)(fontScale, styles);
+  assert.equal(chip(1), null);
+  assert.equal(chip(Math.fround(1.15)), null);
+  assert.equal(chip(Math.fround(1.3)), 'wide');
+  assert.equal(chip(Math.fround(1.5)), 'wide');
+  assert.equal(chip(Math.fround(1.75)), 'full');
+  assert.equal(chip(Math.fround(2)), 'full');
+});

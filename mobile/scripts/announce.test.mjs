@@ -109,6 +109,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     modeText: [true],
     plusOneBusyLabel: ['The map is busy.'],
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
+    noteLimitText: [500],
   };
   const skip = new Set(['sortPlaces']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
@@ -301,6 +302,10 @@ test('the duplicate check result is announced with the count and the choice it n
   assert.equal(texts.duplicateCheckText(1, false, 75), '1 open report within 75 m. Say whether yours is the same issue.');
   assert.equal(texts.duplicateCheckText(3, false, 75), '3 open reports within 75 m. Say whether yours is the same issue.');
   assert.equal(texts.duplicateCheckText(10, true, 75), '10+ open reports within 75 m. Say whether yours is the same issue.');
+});
+
+test('reaching the note limit is announced with the limit', () => {
+  assert.equal(texts.noteLimitText?.(500), 'Note is at the 500 character limit.');
 });
 
 test('a failed duplicate check is announced with its two ways forward', () => {

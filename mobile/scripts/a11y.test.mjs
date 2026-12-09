@@ -807,7 +807,7 @@ test('source guard: at large text the language chips go two, then one, to a row,
   assert.match(capture, /const \{ fontScale \} = useWindowDimensions\(\);/, 'Report must read the system font scale');
   assert.match(
     capture,
-    /const chipWidth = fontScale >= 1\.75 \? styles\.languageChipFull : fontScale >= 1\.3 \? styles\.languageChipWide : null;/,
+    /const chipWidth = scale >= 1\.75 \? styles\.languageChipFull : scale >= 1\.3 \? styles\.languageChipWide : null;/,
     'three chips a row up to 1.3x, two up to 1.75x (iOS AX1), then one',
   );
   const start = capture.indexOf('{LANGUAGES.map((option) => (');

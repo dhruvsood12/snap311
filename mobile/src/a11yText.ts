@@ -79,6 +79,10 @@ export function duplicateCheckText(count: number, capped: boolean, radius: numbe
   return `${shown} open ${count === 1 ? 'report' : 'reports'} within ${radius} m. Say whether yours is the same issue.`;
 }
 
+export function noteLimitText(limit: number) {
+  return `Note is at the ${limit} character limit.`;
+}
+
 export function duplicateCheckFailedText() {
   return 'Duplicate check failed. Retry the check, or tick the box to file without it.';
 }

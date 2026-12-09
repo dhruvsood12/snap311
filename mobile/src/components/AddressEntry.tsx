@@ -13,6 +13,7 @@ type Props = {
   onUseText: (address: string) => void;
   locationLinks: { label: string; onPress: () => void }[];
   onCancel?: () => void;
+  autoFocus?: boolean;
 };
 
 type Search =
@@ -24,7 +25,7 @@ type Search =
 const SEARCH_DELAY_MS = 700;
 const MIN_CHARS = 4;
 
-export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel }: Props) {
+export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel, autoFocus }: Props) {
   const [text, setText] = useState(initial);
   const [focused, setFocused] = useState(false);
   const [search, setSearch] = useState<Search>({ kind: 'idle' });
@@ -67,6 +68,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
         <TextInput
           style={[styles.input, focused && styles.inputFocused]}
           value={text}
+          autoFocus={autoFocus}
           onChangeText={setText}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
