@@ -713,13 +713,30 @@ test('source guard: each screen is padded clear of the side safe areas, so the s
   assert.doesNotMatch(code, /\borientation:/, 'a Stack orientation option would lock the orientation again');
 });
 
-test('source guard: TextLink is a link by default and passes a role and state through', () => {
+test('source guard: TextLink is a button by default and passes a role and state through (4.1.2)', () => {
   const code = source('components/ui.tsx').replace(/\s+/g, ' ');
   const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Dot('));
-  assert.match(fn, /accessibilityRole = 'link'/, 'TextLink must default to the link role');
+  assert.match(fn, /accessibilityRole = 'button'/, 'every TextLink runs an action in the app, so a screen reader must call it a button, not a link');
   assert.match(fn, /accessibilityRole\?: 'link' \| 'button'/, 'TextLink takes only the link or button role');
   assert.match(fn, /<Pressable [^>]*accessibilityRole=\{accessibilityRole\}/);
   assert.match(fn, /<Pressable [^>]*accessibilityState=\{accessibilityState\}/);
+});
+
+test('source guard: no TextLink claims the link role unless it opens a URL (4.1.2)', () => {
+  for (const file of ['app/(tabs)/index.tsx', 'app/result.tsx', 'components/ResultParts.tsx', 'components/AddressEntry.tsx']) {
+    const code = source(file).replace(/\s+/g, ' ');
+    const links = [...code.matchAll(/<TextLink\b.*?\/>/g)].map((m) => m[0]);
+    assert.ok(links.length > 0 || file === 'components/ResultParts.tsx', `${file} lost its TextLinks`);
+    for (const link of links) {
+      if (/accessibilityRole="link"/.test(link)) assert.match(link, /Linking\.openURL/, `${file}: ${link.slice(0, 60)} is called a link but opens no URL`);
+    }
+  }
+});
+
+test('source guard: the brand bar is one accessible heading, so iOS reads its header role and label (1.3.1)', () => {
+  const code = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const fn = code.slice(code.indexOf('export function BrandBar('));
+  assert.match(fn, /<View style=\{styles\.brand\} accessible accessibilityRole="header" accessibilityLabel=\{`\$\{BRAND\.name\} \$\{BRAND\.suffix\}`\}>/, 'without accessible, iOS ignores the role and label on a View and reads FIXLINE and SF as two plain texts');
 });
 
 test('source guard: the language Change/Done control is a button that says whether the list is expanded (WCAG 4.1.2)', () => {
