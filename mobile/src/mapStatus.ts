@@ -4,9 +4,22 @@ export type MapStatus = 'loading' | 'offline' | 'ready';
 
 export type MapNews = 'offline' | 'loaded';
 
-export function mapStatus({ loaded, connected, waited }: { loaded: boolean; connected: boolean; waited: boolean }): MapStatus {
+export function mapStatus({
+  loaded,
+  connected,
+  waited,
+  warned,
+}: {
+  loaded: boolean;
+  connected: boolean;
+  waited: boolean;
+  warned: boolean;
+}): MapStatus {
   if (loaded) {
     return 'ready';
+  }
+  if (warned) {
+    return 'offline';
   }
   return waited && !connected ? 'offline' : 'loading';
 }

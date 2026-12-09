@@ -626,7 +626,7 @@ test('source guard: an open card follows its place when a new report regroups it
     'opening the place already open keeps the report it is anchored on',
   );
   assert.match(code, /<ClusterCard\b[^>]*\bfocusKey=\{opened\.focus\}/);
-  for (const use of ['groupIntoAreas(clusters, region, size, activeId)', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {
+  for (const use of ['groupIntoAreas(clusters, region, mapSize ?? size, activeId)', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {
     assert.ok(code.includes(use), `the followed place is the active one: ${use}`);
   }
   assert.doesNotMatch(code, /setSelectedId|const \[selectedId/, 'one source of truth for the open place');
@@ -648,12 +648,19 @@ test('source guard: the summary comes first and the map starts below it, so scre
   const mapAt = view.indexOf('<MapView');
   assert.ok(summaryAt >= 0 && mapAt > summaryAt, 'the Summary must come before the map in the tree');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /const below = insets\.top \+ 4 \+ summaryHeight \+ 8;/);
+  assert.match(code, /const below = clusters \? insets\.top \+ 4 \+ summaryHeight \+ 8 : 0;/, 'with no summary drawn, the map fills the screen');
   const flat = view.replace(/\s+/g, ' ');
   const wrapperAt = flat.lastIndexOf('<View', flat.indexOf('<MapView'));
-  const wrapper = flat.slice(wrapperAt, flat.indexOf('>', wrapperAt) + 1);
+  const wrapper = flat.slice(wrapperAt, flat.indexOf('<MapView'));
   assert.match(wrapper, /^<View style=\{\[styles\.mapArea, \{ top: below \}\]\}/, 'Android and iOS order siblings by position, so the map must start below the summary');
   assert.doesNotMatch(wrapper, /absoluteFill/);
+  assert.match(
+    wrapper,
+    /onLayout=\{\(event\) => setMapSize\(\{ width: event\.nativeEvent\.layout\.width, height: event\.nativeEvent\.layout\.height \}\)\}/,
+    'pins group by the size of the map, not the window',
+  );
+  assert.match(code, /const \[mapSize, setMapSize\] = useState<\{ width: number; height: number \} \| null>\(null\);/);
+  assert.match(code, /\[clusters, region, mapSize, size\.width, size\.height, activeId\]/);
   assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
   const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
   assert.match(list, /\btop=\{below\}/, 'the list and the map start at the same line');
@@ -664,26 +671,42 @@ test('source guard: the map shows an offline state and says when it goes offline
   const code = text.replace(/\s+/g, ' ');
   assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
   assert.match(code, /import \{ type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
-  assert.match(code, /const connection = useConvexConnectionState\(\);/);
-  assert.match(code, /const loaded = clusters !== undefined;/);
-  assert.match(code, /const status = mapStatus\(\{ loaded, connected: connection\.isWebSocketConnected, waited \}\);/);
+  const head = 'function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {';
+  const at = text.indexOf(head);
+  assert.ok(at >= 0, 'the status lives in its own component, so connection changes do not re-render the map');
+  const body = braced(text, at + head.length - 1).replace(/\s+/g, ' ');
+  const live = braced(text, text.indexOf('{', text.indexOf('function LiveMap()'))).replace(/\s+/g, ' ');
+  assert.doesNotMatch(live, /useConvexConnectionState/, 'LiveMap must not subscribe to the connection state');
+  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} \/>/);
+  assert.match(body, /const connection = useConvexConnectionState\(\);/);
+  assert.match(body, /const \[said, setSaid\] = useState<MapNews \| null>\(null\);/);
+  assert.match(body, /const loaded = clusters !== undefined;/);
+  assert.match(body, /const status = mapStatus\(\{ loaded, connected: connection\.isWebSocketConnected, waited, warned: said === 'offline' \}\);/);
   assert.match(
-    code,
-    /useEffect\(\(\) => \{ if \(loaded\) \{ return; \} const timer = setTimeout\(\(\) => setWaited\(true\), OFFLINE_AFTER_MS\); return \(\) => clearTimeout\(timer\); \}, \[loaded\]\);/,
+    body,
+    /useEffect\(\(\) => \{ if \(loaded\) \{ return; \} const wait = setTimeout\(\(\) => setWaited\(true\), OFFLINE_AFTER_MS\); return \(\) => clearTimeout\(wait\); \}, \[loaded\]\);/,
     'the wait starts when the map mounts without places and is cleared on unmount',
   );
-  const effectAt = text.lastIndexOf('useEffect(() => {', text.indexOf('statusNews(said.current, status)'));
+  const effectAt = text.lastIndexOf('useEffect(() => {', text.indexOf('statusNews(said, status)'));
   const effect = braced(text, text.indexOf('{', effectAt)).replace(/\s+/g, ' ');
   assert.equal(
     effect,
-    "{ const news = statusNews(said.current, status); if (!news) { return; } said.current = news; if (!shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (statusTimer.current) { clearTimeout(statusTimer.current); } statusTimer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS); }",
+    "{ const news = statusNews(said, status); if (!news) { return; } setSaid(news); if (!shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS); }",
     'speak after TalkBack has settled focus on the new content, or the focus move cuts the message off',
   );
-  assert.match(code, /useEffect\( \(\) => \(\) => \{ if \(focusTimer\.current\) \{ clearTimeout\(focusTimer\.current\); \} if \(statusTimer\.current\) \{ clearTimeout\(statusTimer\.current\); \} \}, \[\], \);/);
-  assert.equal(text.slice(effectAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'status, shownTab, clusters');
-  assert.match(code, /const said = useRef<MapNews \| null>\(null\);/);
-  assert.match(code, /\{status === 'loading' \? \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accent\} \/> <Text style=\{type\.data\}>Connecting to the live map…<\/Text> <\/View> \) : null\}/);
-  assert.match(code, /\{status === 'offline' \? \( <View style=\{styles\.offline\}> <Text style=\{type\.heading\}>\{mapOfflineTitle\(\)\}<\/Text> <Text style=\{type\.bodyMuted\}>\{mapOfflineMessage\(\)\}<\/Text> <\/View> \) : null\}/);
+  assert.equal(text.slice(effectAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'status, said, shownTab, clusters');
+  assert.match(
+    body,
+    /useEffect\( \(\) => \(\) => \{ if \(timer\.current\) \{ clearTimeout\(timer\.current\); timer\.current = null; \} \}, \[shownTab\], \);/,
+    'a message waiting to be spoken is dropped when the tab loses focus or the map unmounts',
+  );
+  assert.match(body, /if \(status === 'loading'\) \{ return \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accent\} \/> <Text style=\{type\.data\}>Connecting to the live map…<\/Text> <\/View> \); \}/);
+  assert.match(
+    body,
+    /if \(status === 'offline'\) \{ return \( <View style=\{\[styles\.offline, \{ top: top \+ 4 \}\]\}> <Text accessibilityRole="header" style=\{type\.heading\}>\{mapOfflineTitle\(\)\}<\/Text> <Text style=\{type\.bodyMuted\}>\{mapOfflineMessage\(\)\}<\/Text> <\/View> \); \}/,
+    'the offline title is the screen heading while no summary is drawn, and the panel sits at the top so it fits in landscape',
+  );
+  assert.doesNotMatch(normalized(styleEntry(text, 'offline')), /top:/);
   assert.doesNotMatch(code, /clusters === undefined \?/, 'Connecting must not stay up forever');
 });
 

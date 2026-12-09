@@ -224,12 +224,68 @@ function Summary({
   );
 }
 
+function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {
+  const connection = useConvexConnectionState();
+  const [waited, setWaited] = useState(false);
+  const [said, setSaid] = useState<MapNews | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loaded = clusters !== undefined;
+  const status = mapStatus({ loaded, connected: connection.isWebSocketConnected, waited, warned: said === 'offline' });
+  useEffect(() => {
+    if (loaded) {
+      return;
+    }
+    const wait = setTimeout(() => setWaited(true), OFFLINE_AFTER_MS);
+    return () => clearTimeout(wait);
+  }, [loaded]);
+  useEffect(() => {
+    const news = statusNews(said, status);
+    if (!news) {
+      return;
+    }
+    setSaid(news);
+    if (!shownTab) {
+      return;
+    }
+    const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText();
+    if (timer.current) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS);
+  }, [status, said, shownTab, clusters]);
+  useEffect(
+    () => () => {
+      if (timer.current) {
+        clearTimeout(timer.current);
+        timer.current = null;
+      }
+    },
+    [shownTab],
+  );
+  if (status === 'loading') {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.accent} />
+        <Text style={type.data}>Connecting to the live map…</Text>
+      </View>
+    );
+  }
+  if (status === 'offline') {
+    return (
+      <View style={[styles.offline, { top: top + 4 }]}>
+        <Text accessibilityRole="header" style={type.heading}>{mapOfflineTitle()}</Text>
+        <Text style={type.bodyMuted}>{mapOfflineMessage()}</Text>
+      </View>
+    );
+  }
+  return null;
+}
+
 function LiveMap() {
   const clusters = useQuery(listClusters, {});
-  const connection = useConvexConnectionState();
   const shownTab = useIsFocused();
   const insets = useSafeAreaInsets();
-  const [waited, setWaited] = useState(false);
+  const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
@@ -240,40 +296,11 @@ function LiveMap() {
   const header = useRef<ComponentRef<typeof Text>>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rows = useRef(new Map<string, HostInstance>());
-  const said = useRef<MapNews | null>(null);
-  const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const loaded = clusters !== undefined;
-  const status = mapStatus({ loaded, connected: connection.isWebSocketConnected, waited });
-  const below = insets.top + 4 + summaryHeight + 8;
-  useEffect(() => {
-    if (loaded) {
-      return;
-    }
-    const timer = setTimeout(() => setWaited(true), OFFLINE_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [loaded]);
-  useEffect(() => {
-    const news = statusNews(said.current, status);
-    if (!news) {
-      return;
-    }
-    said.current = news;
-    if (!shownTab) {
-      return;
-    }
-    const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText();
-    if (statusTimer.current) {
-      clearTimeout(statusTimer.current);
-    }
-    statusTimer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS);
-  }, [status, shownTab, clusters]);
+  const below = clusters ? insets.top + 4 + summaryHeight + 8 : 0;
   useEffect(
     () => () => {
       if (focusTimer.current) {
         clearTimeout(focusTimer.current);
-      }
-      if (statusTimer.current) {
-        clearTimeout(statusTimer.current);
       }
     },
     [],
@@ -294,8 +321,8 @@ function LiveMap() {
     }
   }, [opened, clusters, shownTab]);
   const marks = useMemo(
-    () => (clusters ? groupIntoAreas(clusters, region, size, activeId) : []),
-    [clusters, region, size.width, size.height, activeId],
+    () => (clusters ? groupIntoAreas(clusters, region, mapSize ?? size, activeId) : []),
+    [clusters, region, mapSize, size.width, size.height, activeId],
   );
 
   function open(cluster: ReportCluster) {
@@ -381,6 +408,7 @@ function LiveMap() {
       <View
         style={[styles.mapArea, { top: below }]}
         collapsable={false}
+        onLayout={(event) => setMapSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
         accessibilityElementsHidden={list}
         importantForAccessibility={list ? 'no-hide-descendants' : 'auto'}
         pointerEvents={list ? 'none' : 'auto'}
@@ -456,18 +484,7 @@ function LiveMap() {
           bottom={selected ? cardHeight : 0}
         />
       ) : null}
-      {status === 'loading' ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={colors.accent} />
-          <Text style={type.data}>Connecting to the live map…</Text>
-        </View>
-      ) : null}
-      {status === 'offline' ? (
-        <View style={styles.offline}>
-          <Text style={type.heading}>{mapOfflineTitle()}</Text>
-          <Text style={type.bodyMuted}>{mapOfflineMessage()}</Text>
-        </View>
-      ) : null}
+      <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} />
       {selected && opened ? (
         <ClusterCard
           cluster={selected}
@@ -575,15 +592,14 @@ const styles = StyleSheet.create({
   legendText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted, fontVariant: figures },
   offline: {
     position: 'absolute',
-    top: '40%',
-    left: 24,
-    right: 24,
+    left: 12,
+    right: 12,
     gap: 6,
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   loading: {
     position: 'absolute',
