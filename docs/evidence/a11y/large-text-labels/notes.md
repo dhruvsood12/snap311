@@ -46,8 +46,9 @@ Before: `map-markers/map-pins-ax5.jpg` (from an earlier PR) shows the AX5 count 
 - `ios-13-badge-default-vs-ax5.jpg`: a close-up of the same pin at the default size (left) and AX5 (right). At the default size the badge is 20 pt, as before. At AX5 it is 40 pt with the whole number, its lower-left corner still on the dot centre.
 - `ios-03-map-ax5-final.jpg`: AX5 with the final code. Measured against the single-report pins, whose box never changes, the counted dot is where it is at the default size: about (51, −22) pt from the blue single pin in both `ios-01` and `ios-03`.
 - `ios-02-map-ax5-box-grown-drifts.jpg`: AX5 at 68765b9, when the iOS box still grew to 96 pt. The counted dot sat about 24 pt down and right of its place, about (75, 3) pt from the same pin. The drift was the same after a full reload.
-  - The cause: Apple Maps positions a marker view larger than 48 pt wrongly. AIRMapMarker also re-centres a marker that changes size as if it were bottom-anchored (`AIRMapMarker.m` `reactSetFrame`).
-  - The fix: 94582ee keeps the iOS box at 48 pt. iOS doesn't clip a marker view, so the larger badge draws past the box.
+  - The cause is not established. The drift was (box − 48) / 2 on both axes. That fits a 96 pt pin laid out from the corner of a marker view centred as if it were 48 pt, which points at react-native-maps or Fabric sizing rather than MapKit. Only 96 pt was tried. The commit message for 94582ee blames Apple Maps and `reactSetFrame`. That is stronger than this evidence, because `reactSetFrame` only moves a view up.
+  - The fix: 94582ee keeps every iOS marker view at 48 pt. iOS doesn't clip a marker view, so the larger badge draws past the box.
+  - Known limitation on iOS: only the 48 pt box takes taps. Above about 1.2x part of the badge draws outside it (about 65% at 2x). A tap on that part goes to the map, which closes an open card, or to a pin underneath. VoiceOver is not affected, because it uses the 48 pt view.
 - `android-03-anchor-after-2x.jpg`: at Android font scale 2.0 the badge has grown and the number is whole. Android draws a marker as a bitmap of its box, so on Android the box grows with the badge.
 
 ## Android pin anchor (68765b9)
@@ -82,3 +83,5 @@ The screenshots:
 - Changing the text size while the map is open on Android. Changing the font scale restarted the Expo Go activity.
 - Android 14+ nonlinear font scaling on a real device. The emulator scales linearly.
 - Whether the larger 2x pin boxes on Android take taps meant for a nearby pin or the map.
+- iOS pin positions against a true-coordinate overlay. Only Android had the red rings. iOS was compared with the single-report pins.
+- Where an iOS tap on the overflowing badge lands on a real device.

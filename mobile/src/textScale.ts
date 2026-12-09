@@ -1,7 +1,7 @@
 export const MAX_TEXT_SCALE = 2;
 export const STACK_SCALE = 1.3;
 export const PIN_BOX = 48;
-const BADGE_DIGIT = 0.46 * 12;
+const BADGE_DIGIT = 0.475 * 12;
 
 function rounded(fontScale: number) {
   return Math.round(fontScale * 100) / 100;

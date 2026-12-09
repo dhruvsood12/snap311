@@ -523,7 +523,7 @@ test('pinGeometry grows a counted pin with the text and keeps the badge inside t
         assert.ok(badge.minHeight >= Math.round(15 * text) + 3, `badge holds its scaled line at ${scale}`);
         assert.ok(badge.left + badge.minWidth <= box && badge.bottom + badge.minHeight <= box, `badge inside the box at ${scale}`);
         const digits = String(count).length;
-        assert.ok(badge.left + digits * 0.46 * 12 * text + 2 * badge.paddingHorizontal + 3 <= box, `${digits} Barlow Condensed SemiBold digits (0.459 em at most) fit at ${scale}`);
+        assert.ok(badge.left + digits * 0.475 * 12 * text + 2 * badge.paddingHorizontal + 3 <= box, `${digits} tabular Barlow Condensed SemiBold digits (0.475 em each) fit at ${scale}`);
       }
     }
   }
