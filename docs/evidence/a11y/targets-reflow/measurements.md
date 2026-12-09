@@ -26,6 +26,8 @@ fits on one line, as it does in landscape (the app allows landscape).
 
 ## Shots
 
+The numbers skip 03: that capture was not committed.
+
 - `ios-01-address-entry-default.jpg`: address entry at the default size. The
   input's focus border measures about 48 pt tall in the screenshot (its style
   sets minHeight 48, up from 44). "Use my location instead" and "Cancel"

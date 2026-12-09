@@ -48,10 +48,9 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     if (address.length < MIN_CHARS || address === initial.trim()) {
       return;
     }
-    timer.current = setTimeout(() => find(address), SEARCH_DELAY_MS);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
+    const pending = setTimeout(() => find(address), SEARCH_DELAY_MS);
+    timer.current = pending;
+    return () => clearTimeout(pending);
   }, [address]);
 
   function searchNow() {

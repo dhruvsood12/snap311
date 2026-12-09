@@ -195,6 +195,8 @@ test('TitleBar Back is at least 48 by 48 (2.5.5)', () => {
   const styles = text.slice(text.indexOf('StyleSheet.create'));
   atLeast(sizesOf(tag, styles, 'minHeight'), 'TitleBar Back minHeight');
   atLeast(sizesOf(tag, styles, 'minWidth'), 'TitleBar Back minWidth');
+  assert.match(tag, /onBack \? styles\.titleLeftBack : null/, 'only a bar with Back grows to 48');
+  assert.doesNotMatch(styleEntry(styles, 'titleLeft'), /minHeight|minWidth/, 'a bar without Back keeps its height');
 });
 
 test('the acknowledgement checkbox row is at least 48 high (2.5.5)', () => {
@@ -234,14 +236,24 @@ test('a fault card head wraps its action under the label at large text (1.4.10, 
   assert.match(styleEntry(styles, 'faultCode'), /flexShrink:\s*1/, 'the label must shrink so a long one wraps');
 });
 
-test('pressing Search cancels the pending delayed search, so the address is looked up once', () => {
-  const code = source('components/AddressEntry.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /timer\.current = setTimeout\(\(\) => find\(address\), SEARCH_DELAY_MS\)/, 'the typing delay keeps its timer in a ref');
-  assert.match(code, /onSubmitEditing=\{searchNow\}/);
-  const fn = code.slice(code.indexOf('function searchNow('));
-  const body = fn.slice(0, fn.indexOf(' } '));
-  assert.ok(body.indexOf('clearTimeout(timer.current)') >= 0, 'Search must cancel the pending timer');
-  assert.ok(body.indexOf('clearTimeout(timer.current)') < body.indexOf('find(address)'), 'cancel before searching');
+test('pressing Search cancels the pending delayed search, so one press is one lookup', () => {
+  const text = source('components/AddressEntry.tsx');
+  const delay = text.indexOf('SEARCH_DELAY_MS);');
+  const effectStart = text.lastIndexOf('useEffect(() => {', delay);
+  assert.ok(delay >= 0 && effectStart >= 0, 'the typing delay runs in an effect');
+  const effect = braced(text, text.indexOf('{', effectStart)).replace(/\s+/g, ' ');
+  const set = /const (\w+) = setTimeout\(\(\) => find\(address\), SEARCH_DELAY_MS\); timer\.current = \1;/.exec(effect);
+  assert.ok(set, 'the typing delay keeps its timer in a ref');
+  assert.match(effect, new RegExp(`return \\(\\) => \\{? ?clearTimeout\\(${set[1]}\\);? ?\\}?`), 'the effect clears its own timer when the address changes or the entry closes');
+  assert.match(text, /onSubmitEditing=\{searchNow\}/);
+  const head = /(?:function searchNow\(\)|const searchNow = \(\) =>)\s*\{/.exec(text);
+  assert.ok(head, 'Search runs searchNow');
+  const body = braced(text, head.index + head[0].length - 1);
+  const clear = body.search(/clearTimeout\(timer\.current\)/);
+  const find = body.indexOf('find(address)');
+  assert.ok(clear >= 0, 'Search must cancel the pending timer');
+  assert.ok(find >= 0, 'Search must look the address up');
+  assert.ok(clear < find, 'cancel before searching');
 });
 
 test('the cluster card Close button is 48 by 48, shows the word Close and is a labelled button', () => {
