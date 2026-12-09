@@ -309,3 +309,61 @@ test("About's photo line matches the welcome and never claims the photo is never
     /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency, location, the report's language, an English title and how the decision was made\.",/,
   );
 });
+
+test('once the welcome screen has opened, the gate stays closed without reading the flag', async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  const s = store();
+  const gate = welcomeGate(s);
+  gate.opened();
+  assert.equal(gate.shouldShow(), false);
+  assert.equal(s.calls.seen, 0);
+});
+
+test('the welcome screen tells the gate it has opened as soon as it mounts', () => {
+  const code = flat(source('app/welcome.tsx'));
+  assert.match(code, /useEffect\(\(\) => \{ welcome\.opened\(\); \}, \[\]\);/);
+});
+
+function tabsLayout(gate) {
+  const file = ts.createSourceFile('_layout.tsx', source('app/(tabs)/_layout.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const layout = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'TabsLayout');
+  assert.ok(layout, 'no TabsLayout');
+  const js = ts.transpile(layout.getText(file).replace(/^export default /, ''), { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React });
+  const React = { createElement: (type, props) => ({ type, props }) };
+  const Tabs = { Screen: 'Tabs.Screen' };
+  return () =>
+    new Function('React', 'useState', 'Redirect', 'Tabs', 'TabBar', 'colors', 'welcome', `${js}\nreturn TabsLayout;`)(
+      React,
+      (init) => [typeof init === 'function' ? init() : init],
+      'Redirect',
+      Tabs,
+      'TabBar',
+      { background: '#000' },
+      gate,
+    )();
+}
+
+test('a first open shows the welcome exactly once: the tabs redirect, and after closing they render', async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  const gate = welcomeGate(store());
+  const mount = tabsLayout(gate);
+  const first = mount();
+  assert.equal(first.type, 'Redirect');
+  assert.equal(first.props.href, '/welcome');
+  gate.opened();
+  const afterClose = mount();
+  assert.notEqual(afterClose.type, 'Redirect');
+  assert.notEqual(mount().type, 'Redirect');
+});
+
+test('a cold deep link to the welcome is not followed by a second welcome when it closes', async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  const gate = welcomeGate(store());
+  gate.opened();
+  assert.notEqual(tabsLayout(gate)().type, 'Redirect');
+});
+
+test('once the flag is set, the tabs render straight away', async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  assert.notEqual(tabsLayout(welcomeGate(store({ seen: () => true })))().type, 'Redirect');
+});

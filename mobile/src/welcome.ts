@@ -44,6 +44,9 @@ export function welcomeGate(store: WelcomeStore) {
       shown = true;
       return true;
     },
+    opened() {
+      shown = true;
+    },
     markSeen() {
       try {
         store.markSeen();
