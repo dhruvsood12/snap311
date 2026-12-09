@@ -77,11 +77,11 @@ test('the collapse depends only on the full Summary, so collapsing cannot undo i
 test('a Summary that just fits above the card stays whole', () => {
   const edge = { screen: 500, top: 0, fullSummary: 500 * 0.4 - 12, summary: 500 * 0.4 - 12, cardOpen: true, list: false };
   assert.equal(mapLayout(edge).compact, false);
-  assert.equal(mapLayout(edge).cover, false);
+  assert.equal(mapLayout(edge).cover, true, 'it leaves no map above the card, so the card covers it');
   assert.equal(mapLayout({ ...edge, fullSummary: edge.fullSummary + 1, summary: edge.summary + 1 }).compact, true);
 });
 
-test('in List mode with a whole Summary, exactly the shortest list still shows, and one point less is covered', () => {
+test('with a whole Summary, exactly the shortest list or map strip still shows, and one point less is covered', () => {
   const fits = { screen: 500, top: 0, fullSummary: 116, summary: 116, cardOpen: true, list: true };
   assert.equal(500 - 500 * CARD_SHARE - mapLayout(fits).below, MIN_LIST_PT);
   assert.equal(mapLayout(fits).compact, false);
@@ -91,7 +91,15 @@ test('in List mode with a whole Summary, exactly the shortest list still shows, 
   assert.equal(short.cover, true);
   assert.equal(short.cardTop, 0 + 4 + 117 + 8);
   assert.equal(short.cardMax, 500 - (0 + 4 + 117 + 8));
-  assert.equal(mapLayout({ ...fits, fullSummary: 117, summary: 117, list: false }).cover, false, 'the map is not covered');
+  assert.equal(mapLayout({ ...fits, list: false }).cover, false, 'exactly the shortest map strip still shows');
+  assert.equal(mapLayout({ ...fits, fullSummary: 117, summary: 117, list: false }).cover, true, 'a thinner map strip is covered too');
+});
+
+test('in landscape at default text, a sliver of map above the card is covered, so its pins leave the screen reader too', () => {
+  const layout = mapLayout({ screen: 350, top: 0, fullSummary: 120, summary: 120, cardOpen: true, list: false });
+  assert.equal(layout.compact, false, 'the Summary stays whole');
+  assert.equal(layout.cover, true);
+  assert.equal(layout.cardTop, 0 + 4 + 120 + 8);
 });
 
 test('before the screen is measured, nothing changes', () => {

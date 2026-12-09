@@ -27,7 +27,7 @@ export function mapLayout(m: {
   }
   const aboveCard = m.screen - m.screen * CARD_SHARE;
   const compact = mapTop > aboveCard;
-  const cover = compact || (m.list && aboveCard - below < MIN_LIST_PT);
+  const cover = compact || aboveCard - below < MIN_LIST_PT;
   return {
     compact,
     cover,
