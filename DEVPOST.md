@@ -35,7 +35,7 @@ Reporting a pothole in San Francisco means finding the right category among doze
 7. **Live map:** each added report appears on a Convex-backed map for everyone, without a refresh. Same-type reports within 75 m group into one pin with a count. Tapping a pin shows the agency and **why**: the city's usual agency for that category, whether the model or the resident chose it, whether Claude agreed, and where the location came from. The photo is never stored.
 
 ## How we built it
-- **Data (Python):** 29,571 resident photos across 17 categories from DataSF 311 Cases (`data/SPLIT_MANIFEST.json`, `contracts/categories.json`), split train / val / test = 20,947 / 4,252 / 4,372 (`reports/probe_bakeoff.json`, `runs.*.n_train`; `reports/val_metrics.json`, `n`; `reports/final_eval.json`, `n_test`; also `data/SPLIT_MANIFEST.json: counts`). To stop the model from memorizing places:
+- **Data (Python):** 29,571 resident photos across 17 categories from DataSF 311 Cases (`data/SPLIT_MANIFEST.json`, `contracts/categories.json`), split train / val / test = 20,947 / 4,252 / 4,372 (`reports/probe_bakeoff.json: runs.*.n_train`, `reports/val_metrics.json: n`, `reports/final_eval.json: n_test`; also `data/SPLIT_MANIFEST.json: counts`). To stop the model from memorizing places:
   - the split is spatially grouped (geohash-7 cells), with a 50 m same-class buffer and a near-duplicate purge (dHash ≤ 6 bits) (`data/SPLIT_MANIFEST.json`)
   - the test set is sealed; only the evaluation scripts may read it, and CI enforces that
   - every test run is logged in `reports/TEST_LEDGER.md` beforehand
