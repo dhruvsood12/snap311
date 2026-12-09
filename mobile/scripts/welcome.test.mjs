@@ -186,6 +186,10 @@ test('the welcome route is a full-screen modal that fades', () => {
   );
 });
 
+test('the tabs fade in when the first-open welcome closes into them, instead of sliding in like a push', () => {
+  assert.match(flat(source('app/_layout.tsx')), /<Stack\.Screen name="\(tabs\)" options=\{\{ animation: 'fade' \}\} \/>/);
+});
+
 test('focus moves to the card heading 250 ms after open and after every card change', () => {
   const code = welcomeEffect('[index]');
   const run = (clock, focused) =>
@@ -343,24 +347,54 @@ function tabsLayout(gate) {
     )();
 }
 
-test('a first open shows the welcome exactly once: the tabs redirect, and after closing they render', async () => {
-  const { welcomeGate } = await import('../src/welcome.ts');
-  const gate = welcomeGate(store());
-  const mount = tabsLayout(gate);
-  const first = mount();
-  assert.equal(first.type, 'Redirect');
-  assert.equal(first.props.href, '/welcome');
-  gate.opened();
-  const afterClose = mount();
-  assert.notEqual(afterClose.type, 'Redirect');
-  assert.notEqual(mount().type, 'Redirect');
-});
+function welcomeScreen(gate) {
+  const file = welcomeFile();
+  const effects = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && /\bwelcome\./.test(node.arguments[0].getText(file))) {
+      effects.push(node.arguments[0].getText(file));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(effects.length > 0, 'no welcome effects in welcome.tsx');
+  return () => {
+    const cleanups = effects
+      .map((effect) => ts.transpile(`const effect = ${effect};`, { target: ts.ScriptTarget.ES2022 }))
+      .map((js) => new Function('welcome', `${js}\nreturn effect;`)(gate)())
+      .filter((cleanup) => typeof cleanup === 'function');
+    return () => cleanups.forEach((cleanup) => cleanup());
+  };
+}
 
-test('a cold deep link to the welcome is not followed by a second welcome when it closes', async () => {
+test('the welcome shows exactly once whichever screen mounts first, with the real welcome screen effects', async () => {
   const { welcomeGate } = await import('../src/welcome.ts');
-  const gate = welcomeGate(store());
-  gate.opened();
-  assert.notEqual(tabsLayout(gate)().type, 'Redirect');
+  const run = (start) => {
+    let written = false;
+    const gate = welcomeGate(store({ seen: () => written, markSeen: () => { written = true; } }));
+    const tabs = tabsLayout(gate);
+    const mountWelcome = welcomeScreen(gate);
+    let shown = 0;
+    if (start === 'tabs') {
+      const first = tabs();
+      assert.equal(first.type, 'Redirect');
+      assert.equal(first.props.href, '/welcome');
+    }
+    shown += 1;
+    const unmountWelcome = mountWelcome();
+    const afterClose = tabs();
+    unmountWelcome();
+    if (afterClose.type === 'Redirect') {
+      shown += 1;
+    }
+    if (tabs().type === 'Redirect') {
+      shown += 1;
+    }
+    assert.equal(written, true, 'closing writes the flag');
+    return shown;
+  };
+  assert.equal(run('tabs'), 1, 'first open');
+  assert.equal(run('welcome'), 1, 'a cold deep link to the welcome');
 });
 
 test('once the flag is set, the tabs render straight away', async () => {

@@ -19,7 +19,7 @@ function Screens() {
         contentStyle: { backgroundColor: colors.background, paddingLeft: insets.left, paddingRight: insets.right },
       }}
     >
-      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
       <Stack.Screen name="result" />
       <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
     </Stack>
