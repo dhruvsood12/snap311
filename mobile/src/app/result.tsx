@@ -237,6 +237,7 @@ function OpenSf311() {
 }
 
 const FOCUS_DELAY_MS = 250;
+const SPEECH_AFTER_FOCUS_MS = 500;
 
 type FocusTarget = 'heading' | 'more' | 'report';
 
@@ -347,31 +348,43 @@ function Result({ input }: { input: IdentifyRequest }) {
   const heading = useRef<ComponentRef<typeof Text>>(null);
   const reportTitle = useRef<ComponentRef<typeof Text>>(null);
   const firstMore = useRef<ComponentRef<typeof View>>(null);
-  const pendingFocus = useRef<{ target: FocusTarget; speech: string[] } | null>(null);
+  const pendingSpeech = useRef<string[] | null>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const live = useRef(true);
 
-  useEffect(() => () => clearTimeout(focusTimer.current), []);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      clearTimeout(focusTimer.current);
+    };
+  }, []);
 
   function focusSoon(target: FocusTarget, speech: string[] = []) {
+    if (!live.current) {
+      return;
+    }
     clearTimeout(focusTimer.current);
-    pendingFocus.current = { target, speech: [...(pendingFocus.current?.speech ?? []), ...speech] };
+    pendingSpeech.current = [...(pendingSpeech.current ?? []), ...speech];
     focusTimer.current = setTimeout(() => {
       const ref = { heading, more: firstMore, report: reportTitle }[target];
       const node = findNodeHandle(ref.current);
       if (node) {
         AccessibilityInfo.setAccessibilityFocus(node);
       }
-      const said = pendingFocus.current?.speech ?? [];
-      pendingFocus.current = null;
-      for (const line of said) {
-        announce(line);
-      }
+      focusTimer.current = setTimeout(() => {
+        const said = pendingSpeech.current ?? [];
+        pendingSpeech.current = null;
+        for (const line of said) {
+          announce(line);
+        }
+      }, SPEECH_AFTER_FOCUS_MS);
     }, FOCUS_DELAY_MS);
   }
 
   function say(text: string) {
-    if (pendingFocus.current) {
-      pendingFocus.current.speech.push(text);
+    if (pendingSpeech.current) {
+      pendingSpeech.current.push(text);
     } else {
       announce(text);
     }
@@ -555,6 +568,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function closePicker() {
+    reveal.current = { layout: false, size: false, done: false };
     setPicking(false);
     focusSoon('heading');
   }
@@ -687,7 +701,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           <Text style={type.note}>The category decides who gets the report. Choose the closest one.</Text>
         </View>
         <View style={styles.options}>
-          <View accessibilityRole="radiogroup">
+          <View accessibilityRole="radiogroup" collapsable={false}>
             {classification.top_k.map((candidate) => (
               <CategoryOption
                 key={candidate.label}

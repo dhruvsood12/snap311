@@ -648,48 +648,93 @@ test('the 911 card is scrolled into view once per report, not again on later lay
   assert.match(code, /setReport\(null\); emergencyTop\.current = null; reveal\.current = \{ layout: false, size: false, done: false \};/);
 });
 
-test('speech queued while a focus move is pending is said after focus lands, in order, and the timer is cleared on unmount', () => {
+test('a focus move lands after 250 ms, its speech and any said meanwhile follow 500 ms after the focus call, and nothing happens once Result is gone', () => {
   const log = [];
-  let timer = null;
+  let now = 0;
+  let timers = [];
+  let next = 1;
   const deps = {
     heading: { current: 'heading' },
     firstMore: { current: 'more' },
     reportTitle: { current: null },
-    pendingFocus: { current: null },
+    pendingSpeech: { current: null },
     focusTimer: { current: undefined },
+    live: { current: true },
     FOCUS_DELAY_MS: 250,
+    SPEECH_AFTER_FOCUS_MS: 500,
     findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`focus ${node}`) },
-    announce: (text) => log.push(`say ${text}`),
+    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`${now} focus ${node}`) },
+    announce: (text) => log.push(`${now} say ${text}`),
     setTimeout: (fn, ms) => {
-      assert.equal(ms, 250);
-      timer = fn;
-      return 1;
+      const id = next++;
+      timers.push({ id, at: now + ms, fn });
+      return id;
     },
-    clearTimeout: () => {
-      timer = null;
+    clearTimeout: (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
     },
   };
+  const advance = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!due) {
+        break;
+      }
+      timers = timers.filter((timer) => timer !== due);
+      now = due.at;
+      due.fn();
+    }
+    now = until;
+  };
   const { focusSoon, say } = build(functionText('app/result.tsx', ['focusSoon', 'say']), ['focusSoon', 'say'], deps);
+
   focusSoon('heading', ['Pothole.']);
   say('Checking.');
+  advance(249);
   assert.deepEqual(log, []);
-  timer();
-  assert.deepEqual(log, ['focus heading', 'say Pothole.', 'say Checking.']);
+  advance(1);
+  assert.deepEqual(log, ['250 focus heading']);
+  advance(100);
   say('No open reports.');
-  assert.equal(log.at(-1), 'say No open reports.');
+  advance(399);
+  assert.deepEqual(log, ['250 focus heading'], 'nothing is said until 500 ms after the focus call');
+  advance(1);
+  assert.deepEqual(log, ['250 focus heading', '750 say Pothole.', '750 say Checking.', '750 say No open reports.']);
+  say('Later.');
+  assert.equal(log.at(-1), '750 say Later.', 'with no move pending, speech is said at once');
+
   log.length = 0;
   focusSoon('heading', ['A']);
   focusSoon('more');
-  timer();
-  assert.deepEqual(log, ['focus more', 'say A']);
+  advance(250);
+  advance(500);
+  assert.deepEqual(log, ['1000 focus more', '1500 say A'], 'a newer move replaces the target and keeps the speech');
+
+  log.length = 0;
+  focusSoon('heading', ['B']);
+  advance(300);
+  focusSoon('more', ['C']);
+  advance(250);
+  advance(500);
+  assert.deepEqual(log, ['1750 focus heading', '2050 focus more', '2550 say B', '2550 say C'], 'a move made while speech waits carries it to the new move');
+
   log.length = 0;
   focusSoon('report', ['Ready.']);
-  timer();
-  assert.deepEqual(log, ['say Ready.'], 'speech is still said when the focus target is gone');
+  advance(750);
+  assert.deepEqual(log, ['3300 say Ready.'], 'speech is still said when the focus target is gone');
+
+  log.length = 0;
+  deps.live.current = false;
+  focusSoon('report', ['Your report is ready.']);
+  advance(1000);
+  assert.deepEqual(log, [], 'once Result has unmounted, a late result neither moves focus nor speaks');
+  assert.equal(timers.length, 0);
+
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report';/);
-  assert.match(code, /useEffect\(\(\) => \(\) => clearTimeout\(focusTimer\.current\), \[\]\);/);
+  assert.match(code, /const FOCUS_DELAY_MS = 250; const SPEECH_AFTER_FOCUS_MS = 500;/);
+  assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); \}; \}, \[\]\);/);
 });
 
 test('each Result view swap moves focus to the new heading, and what was announced is said after it', () => {
@@ -704,7 +749,7 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.match(code, /function retryClassify\(\) \{ setError\(null\); setClassification\(null\); setClassifyAttempt\(\(n\) => n \+ 1\); focusSoon\('heading'\); \}/);
   assert.match(code, /function openPicker\(\) \{ setPending\(selected\); setShowAll\([^;]*\); setPicking\(true\); focusSoon\('heading'\); \}/);
   assert.match(code, /if \(pending !== selected\) \{ setSelected\(pending\); \} closePicker\(\); \}/);
-  assert.match(code, /function closePicker\(\) \{ setPicking\(false\); focusSoon\('heading'\); \}/);
+  assert.match(code, /function closePicker\(\) \{ reveal\.current = \{ layout: false, size: false, done: false \}; setPicking\(false\); focusSoon\('heading'\); \}/);
   assert.match(code, /<SecondaryButton label="Cancel" onPress=\{closePicker\} \/>/);
   assert.match(code, /function showMore\(\) \{ setShowAll\(true\); focusSoon\('more'\); \}/);
   assert.match(code, /<Text ref=\{heading\} style=\{type\.category\}>Identifying…<\/Text>/);
@@ -720,7 +765,7 @@ test('each Result view swap moves focus to the new heading, and what was announc
 test('"Something else" moves focus to the first new category, and the categories are one radio group', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(code, /others\.map\(\(category, index\) => \( <CategoryOption key=\{category\.label\} optionRef=\{index === 0 \? firstMore : undefined\}/);
-  const open = code.indexOf('<View accessibilityRole="radiogroup">');
+  const open = code.indexOf('<View accessibilityRole="radiogroup" collapsable={false}>');
   assert.ok(open >= 0, 'no radiogroup');
   const inside = code.slice(open, code.indexOf("label: 'Something else'", open));
   assert.match(inside, /classification\.top_k\.map/);
