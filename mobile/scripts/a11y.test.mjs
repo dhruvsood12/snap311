@@ -42,10 +42,11 @@ test('result screen section titles are headings', () => {
   assertHeader('app/result.tsx', 'What is this?</Text>');
 });
 
-test('Identifying status is a polite live region, not a heading', () => {
+test('Identifying status is not a heading, and Retry moves focus to it instead of a live region that VoiceOver ignores', () => {
   const tag = openingTagBefore(source('app/result.tsx'), 'Identifying…</Text>');
   assert.doesNotMatch(tag, /accessibilityRole\s*=\s*["']header["']/);
-  assert.match(tag, /accessibilityLiveRegion\s*=\s*["']polite["']/);
+  assert.doesNotMatch(tag, /accessibilityLiveRegion/);
+  assert.match(tag, /\bref=\{heading\}/);
 });
 
 test('capture screen title is a heading', () => {
@@ -410,6 +411,7 @@ test('the Something else option is passed as an action', () => {
   const start = text.lastIndexOf('<CategoryOption', at);
   const tag = text.slice(start, text.indexOf('/>', at));
   assert.match(tag, /\baction\b/);
+  assert.match(tag, /onPress=\{showMore\}/);
 });
 
 test('the result header photo is named by Thumb', () => {
@@ -583,17 +585,163 @@ test('source guard: the result screen scrolls the 911 card into view, clamped to
   const tag = open.slice(0, open.indexOf('<CategoryHeader'));
   assert.ok(tag.length > 0, 'the scroller starts with the category header');
   assert.match(tag, /onLayout=\{\(event\) => \{ viewportHeight\.current = event\.nativeEvent\.layout\.height; \}\}/);
-  assert.match(tag, /onContentSizeChange=\{\(_, height\) => \{ contentHeight\.current = height; revealEmergency\(\); \}\}/);
-  assert.ok(open.indexOf('<ReportCard report={report} />') > 0, 'the report card sits in the scroller');
+  assert.match(tag, /onContentSizeChange=\{\(_, height\) => \{ contentHeight\.current = height; revealEmergency\('size'\); \}\}/);
+  assert.ok(open.indexOf('<ReportCard report={report} titleRef={reportTitle} />') > 0, 'the report card sits in the scroller');
   assert.match(
     code,
-    /<View style=\{styles\.section\} onLayout=\{\(event\) => \{ emergencyTop\.current = event\.nativeEvent\.layout\.y; revealEmergency\(\); \}\} ?> <ReportCard report=\{report\} \/>/,
+    /<View style=\{styles\.section\} onLayout=\{\(event\) => \{ emergencyTop\.current = event\.nativeEvent\.layout\.y; revealEmergency\('layout'\); \}\} ?> <ReportCard report=\{report\} titleRef=\{reportTitle\} \/>/,
   );
-  const at = code.indexOf('function revealEmergency() {');
+  const at = code.indexOf('function revealEmergency(');
   assert.ok(at >= 0, 'no revealEmergency');
-  const reveal = code.slice(at, code.indexOf(' } } ', at) + 5);
-  assert.match(reveal, /if \(report\?\.emergency && emergencyTop\.current !== null\)/);
+  const reveal = code.slice(at, code.indexOf('const classifying', at));
   assert.match(reveal, /scroller\.current\?\.scrollTo\(\{ y: revealOffset\(emergencyTop\.current, contentHeight\.current, viewportHeight\.current\), animated: true \}\)/);
+});
+
+const functionText = (path, names) => {
+  const file = ts.createSourceFile(path, source(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found = {};
+  const visit = (node) => {
+    if (ts.isFunctionDeclaration(node) && names.includes(node.name?.text)) found[node.name.text] = node.getText(file);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  for (const name of names) assert.ok(found[name], `${name} moved`);
+  return names.map((name) => found[name]).join('\n');
+};
+
+const build = (code, names, deps) => {
+  const js = ts.transpile(`function make() { ${code}\nreturn { ${names.join(', ')} }; }`, { target: ts.ScriptTarget.ES2022 });
+  return new Function(...Object.keys(deps), `${js}\nreturn make();`)(...Object.values(deps));
+};
+
+const revealDeps = (emergency, top, scrolls) => ({
+  report: { emergency },
+  reveal: { current: { layout: false, size: false, done: false } },
+  emergencyTop: { current: top },
+  contentHeight: { current: 2000 },
+  viewportHeight: { current: 700 },
+  scroller: { current: { scrollTo: ({ y }) => scrolls.push(y) } },
+  revealOffset,
+});
+
+test('the 911 card is scrolled into view once per report, not again on later layout changes', () => {
+  const run = (order) => {
+    const scrolls = [];
+    const deps = revealDeps(true, null, scrolls);
+    const { revealEmergency } = build(functionText('app/result.tsx', ['revealEmergency']), ['revealEmergency'], deps);
+    for (const seen of order) {
+      if (seen === 'layout') deps.emergencyTop.current = 600;
+      revealEmergency(seen);
+    }
+    return scrolls;
+  };
+  assert.deepEqual(run(['size', 'layout', 'size', 'layout']), [600]);
+  assert.deepEqual(run(['layout', 'size', 'size', 'layout']), [600, 600]);
+  const none = [];
+  build(functionText('app/result.tsx', ['revealEmergency']), ['revealEmergency'], revealDeps(false, 600, none)).revealEmergency('layout');
+  assert.deepEqual(none, [], 'no 911 card, no scroll');
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /setReport\(null\); emergencyTop\.current = null; reveal\.current = \{ layout: false, size: false, done: false \};/);
+});
+
+test('speech queued while a focus move is pending is said after focus lands, in order, and the timer is cleared on unmount', () => {
+  const log = [];
+  let timer = null;
+  const deps = {
+    heading: { current: 'heading' },
+    firstMore: { current: 'more' },
+    reportTitle: { current: null },
+    pendingFocus: { current: null },
+    focusTimer: { current: undefined },
+    FOCUS_DELAY_MS: 250,
+    findNodeHandle: (ref) => ref,
+    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`focus ${node}`) },
+    announce: (text) => log.push(`say ${text}`),
+    setTimeout: (fn, ms) => {
+      assert.equal(ms, 250);
+      timer = fn;
+      return 1;
+    },
+    clearTimeout: () => {
+      timer = null;
+    },
+  };
+  const { focusSoon, say } = build(functionText('app/result.tsx', ['focusSoon', 'say']), ['focusSoon', 'say'], deps);
+  focusSoon('heading', ['Pothole.']);
+  say('Checking.');
+  assert.deepEqual(log, []);
+  timer();
+  assert.deepEqual(log, ['focus heading', 'say Pothole.', 'say Checking.']);
+  say('No open reports.');
+  assert.equal(log.at(-1), 'say No open reports.');
+  log.length = 0;
+  focusSoon('heading', ['A']);
+  focusSoon('more');
+  timer();
+  assert.deepEqual(log, ['focus more', 'say A']);
+  log.length = 0;
+  focusSoon('report', ['Ready.']);
+  timer();
+  assert.deepEqual(log, ['say Ready.'], 'speech is still said when the focus target is gone');
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report';/);
+  assert.match(code, /useEffect\(\(\) => \(\) => clearTimeout\(focusTimer\.current\), \[\]\);/);
+});
+
+test('each Result view swap moves focus to the new heading, and what was announced is said after it', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /setPicking\(true\); focusSoon\('heading', \[abstainText\(\)\]\);/);
+  assert.match(
+    code,
+    /setPicking\(false\); const top = result\.top_k\[0\]; const \{ name, agency \} = describeCategory\(top\.label, result\); focusSoon\('heading', \[classificationText\(name, top\.prob, agency \? agencyTitle\(agency\) : null\)\]\);/,
+  );
+  assert.match(code, /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\); focusSoon\('heading', \[classifyFailedText\(e instanceof TimeoutError\)\]\);/);
+  assert.doesNotMatch(code, /announce\((abstainText|classificationText|classifyFailedText|reportWrittenText)\(/);
+  assert.match(code, /function retryClassify\(\) \{ setError\(null\); setClassification\(null\); setClassifyAttempt\(\(n\) => n \+ 1\); focusSoon\('heading'\); \}/);
+  assert.match(code, /function openPicker\(\) \{ setPending\(selected\); setShowAll\([^;]*\); setPicking\(true\); focusSoon\('heading'\); \}/);
+  assert.match(code, /if \(pending !== selected\) \{ setSelected\(pending\); \} closePicker\(\); \}/);
+  assert.match(code, /function closePicker\(\) \{ setPicking\(false\); focusSoon\('heading'\); \}/);
+  assert.match(code, /<SecondaryButton label="Cancel" onPress=\{closePicker\} \/>/);
+  assert.match(code, /function showMore\(\) \{ setShowAll\(true\); focusSoon\('more'\); \}/);
+  assert.match(code, /<Text ref=\{heading\} style=\{type\.category\}>Identifying…<\/Text>/);
+  assert.match(code, /<FaultCard titleRef=\{heading\} kicker=\{`\$\{timedOut/);
+  assert.match(code, /<Text ref=\{heading\} accessibilityRole="header" style=\{type\.heading\}>What is this\?<\/Text>/);
+  assert.match(code, /<CategoryHeader titleRef=\{heading\} uri=\{photoUri\}/);
+  assert.equal(code.match(/\b(?:ref|titleRef)=\{heading\}/g)?.length, 4, 'one heading per view');
+  const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
+  assert.match(parts, /titleRef\?: ComponentProps<typeof Text>\['ref'\]; \}\) \{ return \( <View style=\{styles\.categoryRow\}>/);
+  assert.match(parts, /<Text ref=\{titleRef\} style=\{\[type\.category, styles\.grow\]\} accessibilityRole="header">/);
+});
+
+test('"Something else" moves focus to the first new category, and the categories are one radio group', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /others\.map\(\(category, index\) => \( <CategoryOption key=\{category\.label\} optionRef=\{index === 0 \? firstMore : undefined\}/);
+  const open = code.indexOf('<View accessibilityRole="radiogroup">');
+  assert.ok(open >= 0, 'no radiogroup');
+  const inside = code.slice(open, code.indexOf("label: 'Something else'", open));
+  assert.match(inside, /classification\.top_k\.map/);
+  assert.match(inside, /\{showAll \? others\.map\(/);
+  assert.match(inside, /: null\} <\/View> \{showAll \? null : \( <CategoryOption option=\{\{ id: 'more', $/);
+  const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
+  assert.match(parts, /optionRef\?: ComponentProps<typeof Pressable>\['ref'\];/);
+  assert.match(parts, /<Pressable ref=\{optionRef\} onPress=\{onPress\}/);
+});
+
+test('the written report takes focus at its title, then says it is ready; writing and the duplicate check say when they start', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /setReportState\('loading'\); setReportError\(null\); say\(writingReportText\(languageName\(input\.language\)\)\);/);
+  assert.match(code, /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ focusSoon\('report', \[reportWrittenText\(languageName\(written\.language\)\)\]\); \}/);
+  assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
+  assert.match(code, /<Text ref=\{titleRef\} accessibilityRole="header" style=\{type\.category\}/);
+  assert.match(code, /setContextState\('loading'\); say\(duplicateCheckStartText\(NEARBY_RADIUS_M\)\);/);
+});
+
+test('both Copy buttons say "Copied" the same way while copied, and copied is not a selected state', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  const copy = code.slice(code.indexOf('function CopyButton('), code.indexOf('function OpenSf311('));
+  assert.equal(copy.split('accessibilityLabel={copied ? `Copied. ${label}` : label}').length - 1, 2);
+  assert.doesNotMatch(copy, /\bselected=/);
+  assert.match(copy, /icon=\{copied \? 'check' : undefined\}/);
 });
 
 test('source guard: a new report clears the old 911 card position', () => {

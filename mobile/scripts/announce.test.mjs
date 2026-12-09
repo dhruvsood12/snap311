@@ -100,6 +100,8 @@ test('no announcement text uses an em dash or the old product name', () => {
     classificationText: ['A', 0.5, 'B'],
     classifyFailedText: [true],
     reportWrittenText: ['Spanish'],
+    writingReportText: ['Spanish'],
+    duplicateCheckStartText: [75],
     locationFoundText: ['3601 Lyon St'],
     locationFailedText: [true],
     matchesText: [0],
@@ -151,7 +153,7 @@ test('address matches are announced only on iOS', () => {
 
 test('classification failure is announced for an empty message too', () => {
   const source = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8');
-  assert.match(source, /if \(error !== null\) \{\s*announce\(classifyFailedText/);
+  assert.match(source, /focusSoon\('heading', \[classifyFailedText\(e instanceof TimeoutError\)\]\);/);
 });
 
 test('classify failure never stores an empty error message', () => {
@@ -337,6 +339,12 @@ test('source guard: each pipeline step is named by pipelineStepLabel', () => {
   assert.match(code, /<View key=\{step\.label\} style=\{styles\.step\} accessible accessibilityLabel=\{pipelineStepLabel\(step\)\}>/);
 });
 
+test('writing the report and starting the duplicate check are announced', () => {
+  assert.equal(texts.writingReportText('English'), 'Writing your report.');
+  assert.equal(texts.writingReportText('Spanish'), 'Writing your report, in Spanish.');
+  assert.equal(texts.duplicateCheckStartText(75), 'Checking open city reports within 75 m.');
+});
+
 test('a failed duplicate check is announced with its two ways forward', () => {
   assert.equal(
     texts.duplicateCheckFailedText(),
@@ -351,16 +359,16 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const effect = code.slice(start, code.indexOf('}, [selected, contextAttempt]);', start));
   assert.match(
     effect,
-    /setContextState\('ready'\); announce\(duplicateCheckText\(result\.nearby_open\.length, result\.nearby_open\.length >= NEARBY_MAX, NEARBY_RADIUS_M\)\);/,
+    /setContextState\('ready'\); say\(duplicateCheckText\(result\.nearby_open\.length, result\.nearby_open\.length >= NEARBY_MAX, NEARBY_RADIUS_M\)\);/,
     'a ready check must announce its count right after the state changes',
   );
   const errors = effect.split("setContextState('error');").length - 1;
   assert.equal(errors, 2, 'the check fails in two places: nearby_checked false and a rejected request');
   assert.equal(
-    effect.split("setContextState('error'); announce(duplicateCheckFailedText());").length - 1,
+    effect.split("setContextState('error'); say(duplicateCheckFailedText());").length - 1,
     errors,
     'each failure must be announced right after the state changes',
   );
-  assert.equal(code.split('announce(duplicateCheckFailedText())').length - 1, 2, 'unticking the box must not announce the failure again');
-  assert.equal(code.split('announce(duplicateCheckText(').length - 1, 1, 'announce the count once, when the check arrives');
+  assert.equal(code.split('say(duplicateCheckFailedText())').length - 1, 2, 'unticking the box must not announce the failure again');
+  assert.equal(code.split('say(duplicateCheckText(').length - 1, 1, 'announce the count once, when the check arrives');
 });
