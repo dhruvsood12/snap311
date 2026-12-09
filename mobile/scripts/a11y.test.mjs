@@ -722,31 +722,66 @@ test('source guard: TextLink is a button by default and passes a role and state 
   assert.match(fn, /<Pressable [^>]*accessibilityState=\{accessibilityState\}/);
 });
 
+const jsxAttrs = (node, file) => new Map(node.attributes.properties.filter(ts.isJsxAttribute).map((attr) => [attr.name.getText(file), attr]));
+const jsxTruthy = (attr, file) => !!attr && (!attr.initializer || attr.initializer.getText(file) !== '{false}');
+const jsxString = (attr) => {
+  const init = attr?.initializer;
+  const value = init && ts.isJsxExpression(init) ? init.expression : init;
+  return value && (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) ? value.text : null;
+};
+const jsxTags = (root, names) => {
+  const out = [];
+  const visit = (node) => {
+    if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && names.includes(node.tagName.getText(root.getSourceFile()))) out.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return out;
+};
+
 test('source guard: no TextLink claims the link role unless it opens a URL (4.1.2)', () => {
-  const files = readdirSync(SRC, { recursive: true }).filter((path) => /\.tsx$/.test(path));
+  const mentionsLink = (node) =>
+    ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text === 'link') || !!ts.forEachChild(node, (child) => mentionsLink(child) || undefined);
   let seen = 0;
-  for (const file of files) {
-    const code = source(file).replace(/\s+/g, ' ');
-    for (const [link] of code.matchAll(/<TextLink\b.*?\/>/g)) {
+  for (const path of readdirSync(SRC, { recursive: true }).filter((name) => /\.tsx$/.test(name))) {
+    const file = ts.createSourceFile(path, source(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    for (const link of jsxTags(file, ['TextLink'])) {
       seen += 1;
-      const role = link.match(/\baccessibilityRole\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\})/)?.[1] ?? '';
-      if (/['"`]link['"`]/.test(role)) assert.match(link, /Linking\.openURL|openBrowserAsync/, `${file}: ${link.slice(0, 60)} is called a link but opens no URL`);
+      const where = `${path}:${file.getLineAndCharacterOfPosition(link.getStart(file)).line + 1}`;
+      const attrs = jsxAttrs(link, file);
+      const role = [attrs.get('accessibilityRole'), attrs.get('role')].filter(Boolean);
+      if (role.some((attr) => attr.initializer && mentionsLink(attr.initializer))) {
+        assert.match(attrs.get('onPress')?.getText(file) ?? '', /Linking\.openURL|openBrowserAsync/, `${where}: called a link but opens no URL`);
+      }
     }
   }
   assert.ok(seen >= 5, `expected the app's TextLinks, found ${seen}`);
 });
 
 test('source guard: the brand bar is one accessible heading, so iOS reads its header role and label (1.3.1)', () => {
-  const code = source('components/ui.tsx').replace(/\s+/g, ' ');
-  const fn = code.slice(code.indexOf('export function BrandBar('), code.indexOf('export function', code.indexOf('export function BrandBar(') + 1));
-  const outer = fn.match(/<View\b[^>]*\bstyle=\{styles\.brandBar\}[^>]*>/)?.[0] ?? '';
-  const brand = fn.match(/<View\b[^>]*\bstyle=\{styles\.brand\}[^>]*>/)?.[0] ?? '';
+  const file = ts.createSourceFile('ui.tsx', source('components/ui.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const fn = file.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'BrandBar');
+  assert.ok(fn, 'BrandBar exists');
+  const byStyle = (style) => jsxTags(fn, ['View']).find((view) => jsxAttrs(view, file).get('style')?.initializer?.getText(file) === `{styles.${style}}`);
+  const outer = byStyle('brandBar');
+  const brand = byStyle('brand');
   assert.ok(outer && brand, 'BrandBar keeps its brandBar and brand Views');
-  assert.match(brand, /\saccessible(=\{true\})?[\s>]/, 'without accessible, iOS ignores the role and label on a View and reads FIXLINE and SF as two plain texts');
-  assert.match(brand, /accessibilityRole="header"/);
-  assert.match(brand, /accessibilityLabel=\{`\$\{BRAND\.name\} \$\{BRAND\.suffix\}`\}/);
-  assert.doesNotMatch(outer, /accessib/i, 'the outer bar must not group the right-hand text into the heading, or hide it');
-  assert.doesNotMatch(brand, /importantForAccessibility|accessibilityElementsHidden/, 'the heading must not be hidden from screen readers');
+  const hidden = (attrs) =>
+    jsxTruthy(attrs.get('accessibilityElementsHidden'), file) ||
+    jsxTruthy(attrs.get('aria-hidden'), file) ||
+    ['no', 'no-hide-descendants'].includes(jsxString(attrs.get('importantForAccessibility')));
+  const b = jsxAttrs(brand, file);
+  assert.ok(!brand.attributes.properties.some(ts.isJsxSpreadAttribute), 'no spread props on the brand View');
+  assert.ok(jsxTruthy(b.get('accessible'), file), 'without accessible, iOS ignores the role and label on a View and reads FIXLINE and SF as two plain texts');
+  assert.equal(jsxString(b.get('accessibilityRole')), 'header');
+  assert.equal(b.get('accessibilityLabel')?.initializer?.getText(file), '{`${BRAND.name} ${BRAND.suffix}`}');
+  assert.ok(!hidden(b), 'the heading must not be hidden from screen readers');
+  const o = jsxAttrs(outer, file);
+  assert.ok(!outer.attributes.properties.some(ts.isJsxSpreadAttribute), 'no spread props on the outer bar');
+  for (const name of ['accessible', 'accessibilityRole', 'role', 'accessibilityLabel', 'aria-label', 'accessibilityLabelledBy', 'aria-labelledby']) {
+    assert.ok(!(name === 'accessible' ? jsxTruthy(o.get(name), file) : o.has(name)), `the outer bar must not group the right-hand text into the heading (${name})`);
+  }
+  assert.ok(!hidden(o), 'the outer bar must not hide the heading');
 });
 
 test('source guard: the language Change/Done control is a button that says whether the list is expanded (WCAG 4.1.2)', () => {
