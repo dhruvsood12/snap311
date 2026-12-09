@@ -24,6 +24,7 @@ import { announce } from './announce';
 import { Text } from './Text';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
 import { arriveAt } from '../arrival';
+import { ago, agoSpoken } from '../elapsed';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport, isRateLimited } from '../live';
 import { labelWidth } from '../textScale';
@@ -38,21 +39,6 @@ const SOURCE_WHY = {
   typed: 'Address the resident typed',
 };
 
-function ago(timestamp: number) {
-  const minutes = Math.max(0, Math.round((Date.now() - timestamp) / 60_000));
-  if (minutes < 1) {
-    return 'just now';
-  }
-  if (minutes < 60) {
-    return `${minutes} min ago`;
-  }
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) {
-    return `${hours} h ago`;
-  }
-  return `${Math.round(hours / 24)} d ago`;
-}
-
 function reportItToo() {
   arriveAt('report');
   router.navigate('/');
@@ -60,10 +46,10 @@ function reportItToo() {
 
 const ROW_LABEL_WIDTH = 72;
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({ label, spoken, children }: { label: string; spoken: string; children: ReactNode }) {
   const { fontScale } = useWindowDimensions();
   return (
-    <View style={styles.row}>
+    <View style={styles.row} accessible accessibilityLabel={`${label}: ${spoken}`}>
       <Label style={[styles.rowLabel, { width: labelWidth(fontScale, ROW_LABEL_WIDTH) }]}>{label}</Label>
       <Text style={styles.rowValue}>{children}</Text>
     </View>
@@ -181,12 +167,21 @@ export function ClusterCard({
         ? 'Claude agreed with the category'
         : `Claude changed it from ${submittedName} to ${report.display_name}`;
   const why = ["The usual agency for this category in SF's own 311 history", category, claude].join('. ');
+  const issueNote = !report.agrees_with_classifier
+    ? "Claude's pick"
+    : report.chosen_by === 'model'
+      ? confidence
+      : "resident's pick";
+  const issueSpoken = `${report.display_name}, ${report.agrees_with_classifier && report.chosen_by === 'model' ? `confidence ${confidence}` : issueNote}`;
+  const countSpoken = cluster.count > 1 ? `${cluster.count} reports within 75 meters, first ${agoSpoken(cluster.first_reported_at)}` : `1 report, ${agoSpoken(cluster.last_reported_at)}`;
   const source =
     report.model_version === 'mock'
       ? 'Mock data: no model or Claude call was made'
       : report.model_version === 'demo-seed'
         ? 'Seeded demo report'
         : report.model_version;
+  const locationSpoken = `${SOURCE_WHY[report.location_source]}${report.address ? `, ${report.address}` : ''}`;
+  const modelSpoken = `${source}, report in ${languageName(report.language)}`;
 
   return (
     <View
@@ -196,7 +191,7 @@ export function ClusterCard({
     >
       <View style={styles.header}>
         <View style={styles.top}>
-          <View style={styles.topLabels}>
+          <View style={styles.topLabels} accessible accessibilityLabel={countSpoken}>
             <Label>{cluster.count > 1 ? `${cluster.count} reports within 75 m` : '1 report'}</Label>
             <Label>
               {cluster.count > 1 ? `first ${ago(cluster.first_reported_at)}` : ago(cluster.last_reported_at)}
@@ -225,20 +220,15 @@ export function ClusterCard({
           </Text>
         ) : null}
         <View style={styles.grid}>
-          <Row label="Issue">
-            <Text style={styles.strong}>{report.display_name}</Text>{' '}
-            {!report.agrees_with_classifier
-              ? "Claude's pick"
-              : report.chosen_by === 'model'
-                ? confidence
-                : "resident's pick"}
+          <Row label="Issue" spoken={issueSpoken}>
+            <Text style={styles.strong}>{report.display_name}</Text> {issueNote}
           </Row>
-          {unit ? <Row label="Unit">{unit}</Row> : null}
-          <Row label="Why">{why}</Row>
-          <Row label="Location">
+          {unit ? <Row label="Unit" spoken={unit}>{unit}</Row> : null}
+          <Row label="Why" spoken={why}>{why}</Row>
+          <Row label="Location" spoken={locationSpoken}>
             {`${SOURCE_WHY[report.location_source]}${report.address ? ` · ${report.address}` : ''}`}
           </Row>
-          <Row label="Model">{`${source} · report in ${languageName(report.language)}`}</Row>
+          <Row label="Model" spoken={modelSpoken}>{`${source} · report in ${languageName(report.language)}`}</Row>
         </View>
         <View style={styles.actions}>
           <PlusOne key={reportId} reportId={reportId} cluster={cluster} />
