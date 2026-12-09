@@ -1,7 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, BackHandler, ScrollView, StyleSheet, View, findNodeHandle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import { Label, PrimaryButton, SecondaryButton, TextLink } from '../components/ui';
 import { colors, type } from '../theme';
@@ -13,6 +13,7 @@ const FOCUS_DELAY_MS = 250;
 export default function WelcomeScreen() {
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromAbout = from === 'about';
+  const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
   const heading = useRef<ComponentRef<typeof Text>>(null);
   const closed = useRef(false);
@@ -54,7 +55,7 @@ export default function WelcomeScreen() {
   );
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.body} onAccessibilityEscape={close}>
         <View style={styles.top}>
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -75,7 +76,7 @@ export default function WelcomeScreen() {
           </View>
         </View>
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 

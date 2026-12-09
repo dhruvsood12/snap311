@@ -247,7 +247,10 @@ test('back, escape, Skip and the last button all close the welcome', () => {
     code,
     /useFocusEffect\( useCallback\(\(\) => \{ const subscription = BackHandler\.addEventListener\('hardwareBackPress', \(\) => \{ close\(\); return true; \}\); return \(\) => subscription\.remove\(\); \}, \[close\]\), \);/,
   );
-  assert.match(code, /<SafeAreaView edges=\{\['top', 'bottom'\]\} style=\{styles\.screen\}> <View style=\{styles\.body\} onAccessibilityEscape=\{close\}>/);
+  assert.match(
+    code,
+    /<View style=\{\[styles\.screen, \{ paddingTop: insets\.top, paddingBottom: insets\.bottom \}\]\}> <View style=\{styles\.body\} onAccessibilityEscape=\{close\}>/,
+  );
   assert.match(code, /<TextLink label=\{fromAbout \? 'Close' : 'Skip'\} onPress=\{close\} \/>/);
   assert.match(
     code,
@@ -256,6 +259,13 @@ test('back, escape, Skip and the last button all close the welcome', () => {
   assert.match(code, /\{index > 0 \? <SecondaryButton label="Back" onPress=\{\(\) => setIndex\(index - 1\)\} style=\{styles\.action\} \/> : null\}/);
   assert.match(code, /const fromAbout = from === 'about';/);
   assert.match(code, /const last = index === WELCOME_CARDS\.length - 1;/);
+});
+
+test('the welcome pads for the notch and home indicator with the window insets, since SafeAreaView reads zero inside a full-screen modal', () => {
+  const code = flat(source('app/welcome.tsx'));
+  assert.match(code, /const insets = useSafeAreaInsets\(\);/);
+  assert.match(code, /import \{ useSafeAreaInsets \} from 'react-native-safe-area-context';/);
+  assert.doesNotMatch(code, /SafeAreaView/);
 });
 
 test('the flag is written when the welcome closes by any path', () => {
