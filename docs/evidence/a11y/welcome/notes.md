@@ -23,6 +23,7 @@ The first run showed the top row ("1 OF 3", Skip) under the status bar, and Next
 - `ios-06-reload-no-welcome.jpg`: after a full reload the app opens on Report with no welcome, so the flag persisted.
 - `ios-07-about-entry.jpg`: About shows "How Fixline works" under its heading.
 - `ios-08-from-about-close.jpg`, `ios-09-from-about-done.jpg`: opened from About, the buttons read Close and Done.
+- `ios-16-about-photo-line.jpg` (at 6b5f509): About's "What it does not do" now matches card 3. Fixline doesn't save your photo; it sends the photo and location to its server and to Claude; the live map never stores the photo and keeps the report's language. It used to say "It never stores your photo".
 
 ## iOS, AX5
 
