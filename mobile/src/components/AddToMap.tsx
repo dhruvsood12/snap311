@@ -14,6 +14,7 @@ import {
 import { mapRejectedText, mapSaveFailedText, mapSavedText, mapWaitingText } from '../a11yText';
 import { MAP_BUSY, NewReport, saveReport } from '../live';
 import { type SaveProblem, saveProblem } from '../mapSave';
+import { OFFLINE_AFTER_MS } from '../mapStatus';
 import { colors, type } from '../theme';
 import { announce } from './announce';
 import { Text } from './Text';
@@ -67,15 +68,19 @@ export function AddToMap({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (state !== 'saving' || connection.isWebSocketConnected || waiting) {
+    if (state !== 'saving' || waiting) {
       return;
     }
-    const grace = setTimeout(() => {
-      setWaiting(true);
-      announce(mapWaitingText());
-    }, WAIT_GRACE_MS);
+    const offline = connection.hasEverConnected && !connection.isWebSocketConnected;
+    const grace = setTimeout(
+      () => {
+        setWaiting(true);
+        announce(mapWaitingText());
+      },
+      offline ? WAIT_GRACE_MS : OFFLINE_AFTER_MS,
+    );
     return () => clearTimeout(grace);
-  }, [state, connection.isWebSocketConnected, waiting]);
+  }, [state, connection.isWebSocketConnected, connection.hasEverConnected, waiting]);
 
   useEffect(() => {
     if (state === 'idle' || state === 'saving' || restored.current) {
@@ -139,7 +144,7 @@ export function AddToMap({
           onPress={state === 'saved' ? () => router.navigate('/map') : add}
         />
       )}
-      {state === 'saving' && waiting && !connection.isWebSocketConnected ? (
+      {state === 'saving' && waiting ? (
         <Text style={type.small}>{mapWaitingText()}</Text>
       ) : null}
       {state === 'busy' || state === 'failed' || state === 'rejected' ? (

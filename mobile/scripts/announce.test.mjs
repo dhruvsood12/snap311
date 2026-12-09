@@ -70,7 +70,7 @@ test('map messages', () => {
   assert.equal(mapSavedText(), 'Added to the live map.');
   assert.equal(mapRejectedText(), "The live map can't take this report. You can still copy it and file it on sf311.org.");
   assert.equal(mapSaveFailedText(), "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org.");
-  assert.equal(mapWaitingText(), "No connection. It's added to the map once you're back online.");
+  assert.equal(mapWaitingText(), "Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.");
 });
 
 test('plus one messages', () => {
@@ -397,7 +397,7 @@ test('the loaded map says how many reports and places it shows', () => {
 
 test('the offline map says what is wrong and that it will load by itself, starting with its visible title', () => {
   assert.equal(texts.mapOfflineTitle(), "Can't reach the live map");
-  assert.equal(texts.mapOfflineMessage(), "Check your internet connection. The map loads by itself once you're back online.");
+  assert.equal(texts.mapOfflineMessage(), "The map loads by itself once it can connect. If you're offline, check your internet connection.");
   assert.equal(texts.mapOfflineText(), `${texts.mapOfflineTitle()}. ${texts.mapOfflineMessage()}`);
 });
 

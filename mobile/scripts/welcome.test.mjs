@@ -77,7 +77,7 @@ const APPROVED = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone, and also finds the address and similar reports nearby. If you add a report to the live map, the map keeps the problem type, department, place, the report's language, an English title and how the decision was made, never the photo.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone. Your phone's map service, Apple or Google, turns it into an address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department, place, the report's language, an English title and how the decision was made, never the photo.",
   },
 ];
 
@@ -112,7 +112,9 @@ test('the welcome copy follows the copy rules', async () => {
   }
   assert.match(WELCOME_CARDS[1].body, /never files a report for you/);
   assert.match(WELCOME_CARDS[2].body, /doesn't save the photo/);
-  assert.match(WELCOME_CARDS[2].body, /sends your photo and location to its server and to Claude/, 'the location goes with the photo (api/http.ts, serve/claude_report.py)');
+  assert.match(WELCOME_CARDS[2].body, /sends your photo, location and any note you add to its server and to Claude/, 'the location and the note go with the photo (api/http.ts, serve/claude_report.py)');
+  assert.match(WELCOME_CARDS[2].body, /Apple or Google/, 'the phone geocodes the location (location.ts)');
+  assert.match(WELCOME_CARDS[2].body, /DataSF/, 'the server looks up nearby reports in DataSF (serve/citydata.py)');
   assert.match(WELCOME_CARDS[2].body, /the report's language/, 'the live map keeps the report language (convex schema)');
 });
 
@@ -182,6 +184,10 @@ test('the welcome route is a full-screen modal that fades', () => {
     flat(source('app/_layout.tsx')),
     /<Stack\.Screen name="welcome" options=\{\{ presentation: 'fullScreenModal', animation: 'fade' \}\} \/>/,
   );
+});
+
+test('the tabs fade in when the first-open welcome closes into them, instead of sliding in like a push', () => {
+  assert.match(flat(source('app/_layout.tsx')), /<Stack\.Screen name="\(tabs\)" options=\{\{ animation: 'fade' \}\} \/>/);
 });
 
 test('focus moves to the card heading 250 ms after open and after every card change', () => {
@@ -276,9 +282,14 @@ test('the flag is written when the welcome closes by any path', () => {
   assert.match(flat(source('app/welcome.tsx')), /useEffect\(\(\) => \(\) => welcome\.markSeen\(\), \[\]\);/);
 });
 
-test('the tabs layout opens the welcome on first open only', () => {
+test('on first open the tabs layout shows only the welcome, so the Report tab is not mounted or spoken under it', () => {
   const code = flat(source('app/(tabs)/_layout.tsx'));
-  assert.match(code, /useEffect\(\(\) => \{ if \(welcome\.shouldShow\(\)\) \{ router\.push\('\/welcome'\); \} \}, \[\]\);/);
+  assert.match(code, /import \{ Redirect, Tabs \} from 'expo-router';/);
+  assert.match(code, /const \[first\] = useState\(\(\) => welcome\.shouldShow\(\)\);/);
+  const redirect = code.indexOf('if (first) { return <Redirect href="/welcome" />; }');
+  assert.ok(redirect >= 0, 'first open must redirect to the welcome');
+  assert.ok(redirect < code.indexOf('<Tabs'), 'before any tab renders');
+  assert.doesNotMatch(code, /router\.push\('\/welcome'\)/);
   assert.match(code, /import \{ welcome \} from '\.\.\/\.\.\/welcomeStore';/);
   assert.equal((code.match(/welcome\.shouldShow\(\)/g) ?? []).length, 1);
 });
@@ -299,6 +310,94 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI\. The live map never stores the photo\. It keeps the category, agency, location, the report's language, an English title and how the decision was made\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency, location, the report's language, an English title and how the decision was made\.",/,
   );
+});
+
+test('once the welcome screen has opened, the gate stays closed without reading the flag', async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  const s = store();
+  const gate = welcomeGate(s);
+  gate.opened();
+  assert.equal(gate.shouldShow(), false);
+  assert.equal(s.calls.seen, 0);
+});
+
+test('the welcome screen tells the gate it has opened as soon as it mounts', () => {
+  const code = flat(source('app/welcome.tsx'));
+  assert.match(code, /useEffect\(\(\) => \{ welcome\.opened\(\); \}, \[\]\);/);
+});
+
+function tabsLayout(gate) {
+  const file = ts.createSourceFile('_layout.tsx', source('app/(tabs)/_layout.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const layout = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'TabsLayout');
+  assert.ok(layout, 'no TabsLayout');
+  const js = ts.transpile(layout.getText(file).replace(/^export default /, ''), { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React });
+  const React = { createElement: (type, props) => ({ type, props }) };
+  const Tabs = { Screen: 'Tabs.Screen' };
+  return () =>
+    new Function('React', 'useState', 'Redirect', 'Tabs', 'TabBar', 'colors', 'welcome', `${js}\nreturn TabsLayout;`)(
+      React,
+      (init) => [typeof init === 'function' ? init() : init],
+      'Redirect',
+      Tabs,
+      'TabBar',
+      { background: '#000' },
+      gate,
+    )();
+}
+
+function welcomeScreen(gate) {
+  const file = welcomeFile();
+  const effects = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && /\bwelcome\./.test(node.arguments[0].getText(file))) {
+      effects.push(node.arguments[0].getText(file));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(effects.length > 0, 'no welcome effects in welcome.tsx');
+  return () => {
+    const cleanups = effects
+      .map((effect) => ts.transpile(`const effect = ${effect};`, { target: ts.ScriptTarget.ES2022 }))
+      .map((js) => new Function('welcome', `${js}\nreturn effect;`)(gate)())
+      .filter((cleanup) => typeof cleanup === 'function');
+    return () => cleanups.forEach((cleanup) => cleanup());
+  };
+}
+
+test('the welcome shows exactly once whichever screen mounts first, with the real welcome screen effects', async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  const run = (start) => {
+    let written = false;
+    const gate = welcomeGate(store({ seen: () => written, markSeen: () => { written = true; } }));
+    const tabs = tabsLayout(gate);
+    const mountWelcome = welcomeScreen(gate);
+    let shown = 0;
+    if (start === 'tabs') {
+      const first = tabs();
+      assert.equal(first.type, 'Redirect');
+      assert.equal(first.props.href, '/welcome');
+    }
+    shown += 1;
+    const unmountWelcome = mountWelcome();
+    const afterClose = tabs();
+    unmountWelcome();
+    if (afterClose.type === 'Redirect') {
+      shown += 1;
+    }
+    if (tabs().type === 'Redirect') {
+      shown += 1;
+    }
+    assert.equal(written, true, 'closing writes the flag');
+    return shown;
+  };
+  assert.equal(run('tabs'), 1, 'first open');
+  assert.equal(run('welcome'), 1, 'a cold deep link to the welcome');
+});
+
+test('once the flag is set, the tabs render straight away', async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  assert.notEqual(tabsLayout(welcomeGate(store({ seen: () => true })))().type, 'Redirect');
 });

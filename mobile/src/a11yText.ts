@@ -42,7 +42,7 @@ export function mapSaveFailedText() {
 }
 
 export function mapWaitingText() {
-  return "No connection. It's added to the map once you're back online.";
+  return "Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.";
 }
 
 export function plusOneDoneText() {
@@ -206,7 +206,7 @@ export function mapOfflineTitle() {
 }
 
 export function mapOfflineMessage() {
-  return "Check your internet connection. The map loads by itself once you're back online.";
+  return "The map loads by itself once it can connect. If you're offline, check your internet connection.";
 }
 
 export function mapOfflineText() {
