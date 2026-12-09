@@ -417,6 +417,7 @@ const styles = StyleSheet.create({
   faultCompact: { padding: 12, gap: 10 },
   faultHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   ack: {
+    minHeight: 48,
     flexDirection: 'row',
     gap: 10,
     alignItems: 'flex-start',
