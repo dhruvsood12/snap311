@@ -40,16 +40,17 @@ test('EmptyState title is a heading', () => {
 test('result screen section titles are headings', () => {
   assert.match(
     source('app/result.tsx').replace(/\s+/g, ' '),
-    /<LangText lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/,
+    /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/,
     'the report title is a heading, through LangText',
   );
   assertHeader('app/result.tsx', 'What is this?</Text>');
 });
 
-test('Identifying status is a polite live region, not a heading', () => {
+test('Identifying status is not a heading, and Retry moves focus to it instead of a live region that VoiceOver ignores', () => {
   const tag = openingTagBefore(source('app/result.tsx'), 'Identifying…</Text>');
   assert.doesNotMatch(tag, /accessibilityRole\s*=\s*["']header["']/);
-  assert.match(tag, /accessibilityLiveRegion\s*=\s*["']polite["']/);
+  assert.doesNotMatch(tag, /accessibilityLiveRegion/);
+  assert.match(tag, /\bref=\{heading\}/);
 });
 
 test('capture screen title is a heading', () => {
@@ -483,6 +484,7 @@ test('the Something else option is passed as an action', () => {
   const start = text.lastIndexOf('<CategoryOption', at);
   const tag = text.slice(start, text.indexOf('/>', at));
   assert.match(tag, /\baction\b/);
+  assert.match(tag, /onPress=\{showMore\}/);
 });
 
 test('the result header photo is named by Thumb', () => {
@@ -656,17 +658,278 @@ test('source guard: the result screen scrolls the 911 card into view, clamped to
   const tag = open.slice(0, open.indexOf('<CategoryHeader'));
   assert.ok(tag.length > 0, 'the scroller starts with the category header');
   assert.match(tag, /onLayout=\{\(event\) => \{ viewportHeight\.current = event\.nativeEvent\.layout\.height; \}\}/);
-  assert.match(tag, /onContentSizeChange=\{\(_, height\) => \{ contentHeight\.current = height; revealEmergency\(\); \}\}/);
-  assert.ok(open.indexOf('<ReportCard report={report} />') > 0, 'the report card sits in the scroller');
+  assert.match(tag, /onContentSizeChange=\{\(_, height\) => \{ contentHeight\.current = height; revealEmergency\('size'\); \}\}/);
+  assert.ok(open.indexOf('<ReportCard report={report} titleRef={reportTitle} />') > 0, 'the report card sits in the scroller');
   assert.match(
     code,
-    /<View style=\{styles\.section\} onLayout=\{\(event\) => \{ emergencyTop\.current = event\.nativeEvent\.layout\.y; revealEmergency\(\); \}\} ?> <ReportCard report=\{report\} \/>/,
+    /<View style=\{styles\.section\} onLayout=\{\(event\) => \{ emergencyTop\.current = event\.nativeEvent\.layout\.y; revealEmergency\('layout'\); \}\} ?> <ReportCard report=\{report\} titleRef=\{reportTitle\} \/>/,
   );
-  const at = code.indexOf('function revealEmergency() {');
+  const at = code.indexOf('function revealEmergency(');
   assert.ok(at >= 0, 'no revealEmergency');
-  const reveal = code.slice(at, code.indexOf(' } } ', at) + 5);
-  assert.match(reveal, /if \(report\?\.emergency && emergencyTop\.current !== null\)/);
+  const reveal = code.slice(at, code.indexOf('const classifying', at));
   assert.match(reveal, /scroller\.current\?\.scrollTo\(\{ y: revealOffset\(emergencyTop\.current, contentHeight\.current, viewportHeight\.current\), animated: true \}\)/);
+});
+
+const functionText = (path, names) => {
+  const file = ts.createSourceFile(path, source(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found = {};
+  const visit = (node) => {
+    if (ts.isFunctionDeclaration(node) && names.includes(node.name?.text)) found[node.name.text] = node.getText(file);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  for (const name of names) assert.ok(found[name], `${name} moved`);
+  return names.map((name) => found[name]).join('\n');
+};
+
+const build = (code, names, deps) => {
+  const js = ts.transpile(`function make() { ${code}\nreturn { ${names.join(', ')} }; }`, { target: ts.ScriptTarget.ES2022 });
+  return new Function(...Object.keys(deps), `${js}\nreturn make();`)(...Object.values(deps));
+};
+
+const revealDeps = (emergency, top, scrolls) => ({
+  report: { emergency },
+  reveal: { current: { layout: false, size: false, done: false } },
+  emergencyTop: { current: top },
+  contentHeight: { current: 2000 },
+  viewportHeight: { current: 700 },
+  scroller: { current: { scrollTo: ({ y }) => scrolls.push(y) } },
+  revealOffset,
+});
+
+test('the 911 card is scrolled into view when it is laid out and again once the content size is known, then not on later layout changes', () => {
+  const run = (order) => {
+    const scrolls = [];
+    const deps = revealDeps(true, null, scrolls);
+    const { revealEmergency } = build(functionText('app/result.tsx', ['revealEmergency']), ['revealEmergency'], deps);
+    for (const seen of order) {
+      if (seen === 'layout') deps.emergencyTop.current = 600;
+      revealEmergency(seen);
+    }
+    return scrolls;
+  };
+  assert.deepEqual(run(['size', 'layout', 'size', 'layout']), [600]);
+  assert.deepEqual(run(['layout', 'size', 'size', 'layout']), [600, 600]);
+  const none = [];
+  build(functionText('app/result.tsx', ['revealEmergency']), ['revealEmergency'], revealDeps(false, 600, none)).revealEmergency('layout');
+  assert.deepEqual(none, [], 'no 911 card, no scroll');
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /setReport\(null\); emergencyTop\.current = null; reveal\.current = \{ layout: false, size: false, done: false \};/);
+});
+
+test('a focus move lands after 250 ms, its speech and any said meanwhile follow 500 ms after the focus call, and nothing happens once Result is gone', () => {
+  const log = [];
+  let now = 0;
+  let timers = [];
+  let next = 1;
+  const deps = {
+    heading: { current: 'heading' },
+    firstMore: { current: 'more' },
+    reportTitle: { current: null },
+    pendingSpeech: { current: null },
+    focusTimer: { current: undefined },
+    live: { current: true },
+    FOCUS_DELAY_MS: 250,
+    SPEECH_AFTER_FOCUS_MS: 500,
+    findNodeHandle: (ref) => ref,
+    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`${now} focus ${node}`) },
+    announce: (text) => log.push(`${now} say ${text}`),
+    setTimeout: (fn, ms) => {
+      const id = next++;
+      timers.push({ id, at: now + ms, fn });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
+    },
+  };
+  const advance = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!due) {
+        break;
+      }
+      timers = timers.filter((timer) => timer !== due);
+      now = due.at;
+      due.fn();
+    }
+    now = until;
+  };
+  const { focusSoon, say } = build(functionText('app/result.tsx', ['focusSoon', 'say']), ['focusSoon', 'say'], deps);
+
+  focusSoon('heading', ['Pothole.']);
+  say('Checking.');
+  advance(249);
+  assert.deepEqual(log, []);
+  advance(1);
+  assert.deepEqual(log, ['250 focus heading']);
+  advance(100);
+  say('No open reports.');
+  advance(399);
+  assert.deepEqual(log, ['250 focus heading'], 'nothing is said until 500 ms after the focus call');
+  advance(1);
+  assert.deepEqual(log, ['250 focus heading', '750 say Pothole.', '750 say Checking.', '750 say No open reports.']);
+  say('Later.');
+  assert.equal(log.at(-1), '750 say Later.', 'with no move pending, speech is said at once');
+
+  log.length = 0;
+  focusSoon('heading', ['A']);
+  focusSoon('more');
+  advance(250);
+  advance(500);
+  assert.deepEqual(log, ['1000 focus more', '1500 say A'], 'a newer move replaces the target and keeps the speech');
+
+  log.length = 0;
+  focusSoon('heading', ['B']);
+  advance(300);
+  focusSoon('more', ['C']);
+  advance(250);
+  advance(500);
+  assert.deepEqual(log, ['1750 focus heading', '2050 focus more', '2550 say B', '2550 say C'], 'a move made while speech waits carries it to the new move');
+
+  log.length = 0;
+  focusSoon('report', ['Ready.']);
+  advance(750);
+  assert.deepEqual(log, ['3300 say Ready.'], 'speech is still said when the focus target is gone');
+
+  log.length = 0;
+  deps.live.current = false;
+  focusSoon('report', ['Your report is ready.']);
+  advance(1000);
+  assert.deepEqual(log, [], 'once Result has unmounted, a late result neither moves focus nor speaks');
+  assert.equal(timers.length, 0);
+
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report';/);
+  assert.match(code, /const FOCUS_DELAY_MS = 250; const SPEECH_AFTER_FOCUS_MS = 500;/);
+  assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
+});
+
+test('when Result unmounts or its effects re-run mid-move, queued speech is dropped, so later speech is neither swallowed nor replayed', () => {
+  const file = ts.createSourceFile('result.tsx', source('app/result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let mount = null;
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[0]?.getText(file).includes('live.current = true')) {
+      mount = node.arguments[0].getText(file);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(mount, 'no mount effect');
+  const log = [];
+  let now = 0;
+  let timers = [];
+  let next = 1;
+  const deps = {
+    heading: { current: 'heading' },
+    firstMore: { current: 'more' },
+    reportTitle: { current: null },
+    pendingSpeech: { current: null },
+    focusTimer: { current: undefined },
+    live: { current: true },
+    FOCUS_DELAY_MS: 250,
+    SPEECH_AFTER_FOCUS_MS: 500,
+    findNodeHandle: (ref) => ref,
+    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`focus ${node}`) },
+    announce: (text) => log.push(`say ${text}`),
+    setTimeout: (fn, ms) => {
+      const id = next++;
+      timers.push({ id, at: now + ms, fn });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
+    },
+  };
+  const advance = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!due) {
+        break;
+      }
+      timers = timers.filter((timer) => timer !== due);
+      now = due.at;
+      due.fn();
+    }
+    now = until;
+  };
+  const code = `${functionText('app/result.tsx', ['focusSoon', 'say'])}\nconst mountEffect = ${mount};`;
+  const { focusSoon, say, mountEffect } = build(code, ['focusSoon', 'say', 'mountEffect'], deps);
+  let cleanup = mountEffect();
+  focusSoon('heading', ['Pothole.']);
+  advance(300);
+  cleanup();
+  cleanup = mountEffect();
+  say('Checking.');
+  assert.deepEqual(log, ['focus heading', 'say Checking.'], 'speech after the re-run is said at once, not queued behind a move that was cancelled');
+  log.length = 0;
+  focusSoon('more');
+  advance(1000);
+  assert.deepEqual(log, ['focus more'], 'the cancelled move\'s speech is not replayed by a later move');
+  focusSoon('heading', ['Again.']);
+  advance(300);
+  cleanup();
+  assert.equal(timers.length, 0, 'unmounting mid-move cancels the speech still to come');
+  advance(2000);
+  assert.deepEqual(log, ['focus more', 'focus heading'], 'nothing is said after unmount');
+});
+
+test('each Result view swap moves focus to the new heading, and what was announced is said after it', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /setPicking\(true\); focusSoon\('heading', \[abstainText\(\)\]\);/);
+  assert.match(
+    code,
+    /setPicking\(false\); const top = result\.top_k\[0\]; const \{ name, agency \} = describeCategory\(top\.label, result\); focusSoon\('heading', \[classificationText\(name, top\.prob, agency \? agencyTitle\(agency\) : null\)\]\);/,
+  );
+  assert.match(code, /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\); focusSoon\('heading', \[classifyFailedText\(e instanceof TimeoutError\)\]\);/);
+  assert.doesNotMatch(code, /announce\((abstainText|classificationText|classifyFailedText|reportWrittenText)\(/);
+  assert.match(code, /function retryClassify\(\) \{ setError\(null\); setClassification\(null\); setClassifyAttempt\(\(n\) => n \+ 1\); focusSoon\('heading'\); \}/);
+  assert.match(code, /function openPicker\(\) \{ setPending\(selected\); setShowAll\([^;]*\); setPicking\(true\); focusSoon\('heading'\); \}/);
+  assert.match(code, /if \(pending !== selected\) \{ setSelected\(pending\); \} closePicker\(\); \}/);
+  assert.match(code, /function closePicker\(\) \{ reveal\.current = \{ layout: false, size: false, done: false \}; setPicking\(false\); focusSoon\('heading'\); \}/);
+  assert.match(code, /<SecondaryButton label="Cancel" onPress=\{closePicker\} \/>/);
+  assert.match(code, /function showMore\(\) \{ setShowAll\(true\); focusSoon\('more'\); \}/);
+  assert.match(code, /<Text ref=\{heading\} style=\{type\.category\}>Identifying…<\/Text>/);
+  assert.match(code, /<FaultCard titleRef=\{heading\} kicker=\{`\$\{timedOut/);
+  assert.match(code, /<Text ref=\{heading\} accessibilityRole="header" style=\{type\.heading\}>What is this\?<\/Text>/);
+  assert.match(code, /<CategoryHeader titleRef=\{heading\} uri=\{photoUri\}/);
+  assert.equal(code.match(/\b(?:ref|titleRef)=\{heading\}/g)?.length, 4, 'one heading per view');
+  const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
+  assert.match(parts, /titleRef\?: ComponentProps<typeof Text>\['ref'\]; \}\) \{ return \( <View style=\{styles\.categoryRow\}>/);
+  assert.match(parts, /<Text ref=\{titleRef\} style=\{\[type\.category, styles\.grow\]\} accessibilityRole="header">/);
+});
+
+test('"Something else" moves focus to the first new category, and the categories are one radio group', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /others\.map\(\(category, index\) => \( <CategoryOption key=\{category\.label\} optionRef=\{index === 0 \? firstMore : undefined\}/);
+  const open = code.indexOf('<View accessibilityRole="radiogroup" collapsable={false}>');
+  assert.ok(open >= 0, 'no radiogroup');
+  const inside = code.slice(open, code.indexOf("label: 'Something else'", open));
+  assert.match(inside, /classification\.top_k\.map/);
+  assert.match(inside, /\{showAll \? others\.map\(/);
+  assert.match(inside, /: null\} <\/View> \{showAll \? null : \( <CategoryOption option=\{\{ id: 'more', $/);
+  const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
+  assert.match(parts, /optionRef\?: ComponentProps<typeof Pressable>\['ref'\];/);
+  assert.match(parts, /<Pressable ref=\{optionRef\} onPress=\{onPress\}/);
+});
+
+test('the written report takes focus at its title, then says it is ready; writing and the duplicate check say when they start', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /setReportState\('loading'\); setReportError\(null\); say\(writingReportText\(languageName\(input\.language\)\)\);/);
+  assert.match(code, /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ focusSoon\('report', \[reportWrittenText\(languageName\(written\.language\)\)\]\); \}/);
+  assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
+  assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
+  assert.match(code, /setContextState\('loading'\); say\(duplicateCheckStartText\(NEARBY_RADIUS_M\)\);/);
+});
+
+test('both Copy buttons say "Copied" the same way while copied, and copied is not a selected state', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  const copy = code.slice(code.indexOf('function CopyButton('), code.indexOf('function OpenSf311('));
+  assert.equal(copy.split('accessibilityLabel={copied ? `Copied. ${label}` : label}').length - 1, 2);
+  assert.doesNotMatch(copy, /\bselected=/);
+  assert.match(copy, /icon=\{copied \? 'check' : undefined\}/);
 });
 
 test('source guard: a new report clears the old 911 card position', () => {
@@ -951,10 +1214,43 @@ test('source guard: only LangText and SecondaryButton set accessibilityLanguage,
 
 test('LangText keeps the iOS tag and, on Android, hands the text and language to LocaleA11yView (3.1.2)', () => {
   const code = source('components/LangText.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /import \{ LocaleA11yView \} from '\.\.\/\.\.\/modules\/locale-a11y';/);
-  assert.match(code, /if \(!lang \|\| !LocaleA11yView\) \{ return \( <Text accessibilityRole=\{heading \? 'header' : undefined\} accessibilityLanguage=\{lang\} style=\{style\}> \{children\} <\/Text>/, 'without the native view (iOS, Expo Go) the Text keeps accessibilityLanguage and the heading role');
-  assert.match(code, /<LocaleA11yView lang=\{lang\} text=\{children\} heading=\{heading\} importantForAccessibility="yes">/, 'on Android the native view carries the text, language and heading');
+  assert.match(code, /import \{ LocaleA11yView, type LocaleA11yViewHandle \} from '\.\.\/\.\.\/modules\/locale-a11y';/);
+  assert.match(code, /if \(!lang \|\| !LocaleA11yView\) \{ return \( <Text ref=\{ref\} accessibilityRole=\{heading \? 'header' : undefined\} accessibilityLanguage=\{lang\} style=\{style\}> \{children\} <\/Text>/, 'without the native view (iOS, Expo Go) the Text keeps accessibilityLanguage and the heading role');
+  assert.match(code, /<LocaleA11yView ref=\{nativeRef\} lang=\{lang\} text=\{children\} heading=\{heading\} importantForAccessibility="yes">/, 'on Android the native view carries the text, language and heading');
   assert.match(code, /<Text importantForAccessibility="no-hide-descendants" style=\{style\}> \{children\} <\/Text> <\/LocaleA11yView>/, 'the visible Text is hidden from TalkBack so it is read once');
+});
+
+test('LangText gives its ref the host view the screen reader focuses: the native view, unwrapped from its Expo wrapper, else the Text', () => {
+  const code = functionText('components/LangText.tsx', ['hostRef', 'LangText']).replace(/^export /gm, '');
+  const js = ts.transpile(`function make() { ${code}\nreturn LangText; }`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'LangText.tsx');
+  const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
+  const render = (view, props) => new Function('React', 'Text', 'LocaleA11yView', 'useMemo', `${js}\nreturn make();`)(React, 'Text', view, (fn) => fn())(props);
+  const ref = { current: null };
+  const ios = render(null, { lang: 'es', heading: true, ref, children: 'Bache' });
+  assert.equal(ios.type, 'Text');
+  assert.equal(ios.props.ref, ref, 'without the native view the Text takes the ref');
+  const android = render('LocaleA11yView', { lang: 'es', heading: true, ref, children: 'Bache' });
+  assert.equal(android.type, 'LocaleA11yView');
+  assert.equal(typeof android.props.ref, 'function', 'the native view gets a ref that unwraps the Expo wrapper');
+  android.props.ref({ getNativeRef: () => 'host view' });
+  assert.equal(ref.current, 'host view', 'the caller gets the host view, not the wrapper');
+  android.props.ref(null);
+  assert.equal(ref.current, null);
+  assert.equal(android.children[0].type, 'Text');
+  assert.equal(android.children[0].props.ref, undefined, 'the hidden Text does not take the ref');
+  const seen = [];
+  const cleanup = () => {};
+  const called = render('LocaleA11yView', { lang: 'es', ref: (host) => (seen.push(host), cleanup), children: 'Bache' });
+  assert.equal(called.props.ref({ getNativeRef: () => 'host view' }), cleanup, 'a callback ref gets the host view and keeps its cleanup');
+  assert.deepEqual(seen, ['host view']);
+  const untagged = render('LocaleA11yView', { ref, children: 'Pothole' });
+  assert.equal(untagged.type, 'Text');
+  assert.equal(untagged.props.ref, ref, 'text with no language keeps the ref on the Text');
+  const component = source('components/LangText.tsx').replace(/\s+/g, ' ');
+  assert.match(component, /\}\) \{ const nativeRef = useMemo\(\(\) => hostRef\(ref\), \[ref\]\); if \(!lang \|\| !LocaleA11yView\) \{/, 'the hook runs on every render, before the early return, and follows the caller\'s ref');
+  const index = moduleFile('index.ts').replace(/\s+/g, ' ');
+  assert.match(index, /export type LocaleA11yViewHandle = \{ getNativeRef\(\): HostInstance \| null; \};/);
+  assert.match(index, /ref\?: Ref<LocaleA11yViewHandle>;/);
 });
 
 test('source guard: the locale module is Android only and found only on Android, so iOS and Expo Go keep the old path', () => {

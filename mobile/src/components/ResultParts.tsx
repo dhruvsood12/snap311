@@ -108,18 +108,20 @@ export function CategoryHeader({
   name,
   confidence,
   threshold,
+  titleRef,
 }: {
   uri: string;
   name: string;
   confidence: number | null;
   threshold: number;
+  titleRef?: ComponentProps<typeof Text>['ref'];
 }) {
   return (
     <View style={styles.categoryRow}>
       <Thumb uri={uri} />
       <View style={styles.grow}>
         <View style={styles.categoryLine}>
-          <Text style={[type.category, styles.grow]} accessibilityRole="header">
+          <Text ref={titleRef} style={[type.category, styles.grow]} accessibilityRole="header">
             {name}
           </Text>
           {confidence != null ? (
@@ -249,14 +251,17 @@ export function CategoryOption({
   selected,
   onPress,
   action,
+  optionRef,
 }: {
   option: PickOption;
   selected: boolean;
   onPress: () => void;
   action?: boolean;
+  optionRef?: ComponentProps<typeof Pressable>['ref'];
 }) {
   return (
     <Pressable
+      ref={optionRef}
       onPress={onPress}
       accessibilityRole={action ? 'button' : 'radio'}
       accessibilityState={action ? undefined : { checked: selected }}
