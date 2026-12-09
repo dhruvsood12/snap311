@@ -281,7 +281,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - The design session's fresh WCAG 2.1 AA review of main at `d028c46` (Dec 4, `docs/evidence/a11y/review-d028c46/report.md`, the reviewer's report copied byte for byte). A fresh subagent ran `design:accessibility-review` and read the `mobile/` source, with 33 iOS Simulator screenshots at the default size and AX5 (it opened 21). The screenshots aren't committed.
   - It counts 5 AA blockers. #89 to #92 fixed four of them, admitted by the coordinator as freeze exceptions (#89's and #90's descriptions). The fifth is the 1.5x cap on button, tab, title bar and brand bar text (1.4.4, S4). Dhruv approved 200%, and #96 fixed it (below).
   - It also finds that the portrait lock fails 1.3.4 (S5). Dhruv decided to unlock it, and #77 fixed it (below).
-  - Its should-fix items and nits are under Known accessibility gaps, with line numbers moved to `988869b`.
+  - Its should-fix items and nits were listed under Known accessibility gaps. The polish round (#103 to #119) fixed most of them; the rest are still there.
   - It couldn't verify, without a device: whether announcements survive the view swaps; whether the focus moves for the 911 card and the place card land; the map pins' labels under VoiceOver; the Android live region in the address entry; and the 911, error, translated-report and language-picker states, which have no screenshots.
 - #77 the app follows the device orientation, WCAG 1.3.4 (`988869b`). Dhruv decided to unlock it: asked "Should Fixline stop being locked to portrait (WCAG 1.3.4, PR #77)?", he answered "Yes, unlock it" (#77's description). The portrait lock had come in with the first app commit (`cb8e836`).
   - `mobile/app.json` sets `"orientation": "default"`, and the Stack's `contentStyle` pads each screen by the left and right safe-area insets (`mobile/src/app/_layout.tsx`), so in landscape nothing runs under the Dynamic Island. The first version padded the whole stack, which would have stopped the edge swipe back in landscape on iOS 18 and earlier. #77 first listed that as suspected, the review rated it medium, and `6669d0c` moved the padding inside each screen.
@@ -291,7 +291,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - The design session's final WCAG 2.1 AA review of main at `988869b`, after #89 to #92 and #77 (Dec 4, `docs/evidence/a11y/review-final-988869b/report.md`, the reviewer's report copied byte for byte). A fresh agent ran `design:accessibility-review` on the code in a detached worktree and opened 22 committed screenshots, which the report lists.
   - It verifies #89, #90, #91 and #77 as fixed, and #92 as fixed on iOS for the report text, the 911 card's body and the chips. Every text and UI colour pair passes contrast; the lowest is grey `#8D867B` on `#1E1C19` at 4.72:1.
   - It counts 3 AA blockers (Known accessibility gaps): the 1.5x cap on button, tab, title bar and brand bar text (1.4.4, S4, fixed since by #96); language names in their own script inside English text (3.1.2, fixed since by #95); and Android, where nothing carries a language tag (3.1.2, needs a dev build, Known limitations).
-  - Its should-fix items and nits are under Known accessibility gaps.
+  - Its should-fix items and nits were listed under Known accessibility gaps. The polish round (#103 to #119) fixed most of them; the rest are still there.
   - It couldn't verify, without a device: VoiceOver's speech (whether tabs get "tab, 1 of 3", which voice reads the `zh-Hans` and `fil` tags, whether queued announcements survive the view swaps, and whether the 911 focus move cuts off "Possible emergency"); where VoiceOver and TalkBack focus lands in each focus-loss case; whether VoiceOver reads the react-native-maps pins on iOS; TalkBack's order, since Android ignores `queue: true`; the iOS 18 edge swipe back in landscape; Android in landscape and at its largest font size, and the Android live region in the address entry; focus visibility for a keyboard, Switch Access and iOS Full Keyboard Access (2.4.7); the voice VoiceOver uses for the English UI when the device language isn't English (3.1.1); and Voice Control names. The phone run's §4 steps 13 to 15 cover all of these except the Android live region, focus visibility, the English voice on a non-English device and Voice Control names, with two limits: its focus check names three of the focus-loss cases (choosing a report language, *Something else* and *Use this category*), and the 911 check is in the paragraph after step 15, which needs a separately agreed keyed Claude report that comes back as an emergency (`docs/PHONE_RUN.md`).
 - #95 English text names the report language in English, WCAG 3.1.2 (`7fbd397`). This fixes the final review's blocker 2. Before it, `languageName()` returned each language's own-script label, so the English voice read "Report in 中文" on Report, "Your report · 中文" on Result, Result's two "Claude … in 中文" hints, the "Your report is ready, in 中文." announcement and "report in 中文" on the Map card.
   - Each `LANGUAGES` entry in `mobile/src/languages.ts` gets an English `name`, matching `Intl.DisplayNames('en')`: English, Spanish, Simplified Chinese, Filipino, Vietnamese and Russian. `languageName()` returns it, and an unknown tag still falls back to the tag. The chips keep their native labels, tagged since #92, so a reader can still find their own language. No screen file changes.
@@ -306,109 +306,296 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - #100 the secondary Copy button's name starts with "Copied" while it shows it, WCAG 2.5.3, Level A (`b30db5c`). This fixes the one Level A blocker in the design session's fresh accessibility review of `4768cc8` (`docs/evidence/a11y/review-4768cc8/report.md`, blocker 1). Before it, the button showed "COPIED" for 2.5 s while its name stayed "Copy details for the city", so "Tap Copied" in Voice Control found nothing. The final review had listed it as a should-fix. While copied, the name is now "Copied. Copy details for the city".
   - A guard in `mobile/scripts/a11y.test.mjs` parses `result.tsx` with TypeScript and checks both Copy buttons' names, copied and not. It failed on `38f51b3`, and each of 7 mutations fails exactly one test. check_all passed at `fab04e8`, and an independent review approved it.
   - iOS Simulator, mock mode, before and after the tap: `docs/evidence/a11y/copied-name/`.
-  - Not checked: VoiceOver, Voice Control, the Accessibility Inspector, Android and TalkBack. The name comes from the test, which evaluates the shipped expression. #100's two Copy-button follow-ups are under Known accessibility gaps.
+  - Not checked: VoiceOver, Voice Control, the Accessibility Inspector, Android and TalkBack. The name comes from the test, which evaluates the shipped expression. #100's two Copy-button follow-ups were fixed later in #110: both buttons now read "Copied. <label>", and the secondary one no longer reports "selected".
 - #101 Take photo and Choose photo show a spinner from the tap until the picker returns, and the other photo button is disabled meanwhile (`720406e`). Retake shows one while a picker it opened is opening. It may explain the camera second-tap sighting (Next, item 2), which is still not reproduced. Before it, the app showed nothing while Android brought up the permission dialog and then the camera, so a second tap hit the `picking` guard and was silently ignored (#101's description).
   - On `fixline_pixel` (Expo Go 58.0.5), logcat put those waits at up to 7.0 s before the permission dialog was drawn, under stress, and 0.35 to 1.8 s from Allow to the camera intent. The fix covers both. The camera app's own start, 2.3 s at low load and up to 12.8 s under stress, shows its own black window, which the app can't change.
   - The first tap opened the camera in all 10 runs without the fix (4 on Dec 3, 5 on Dec 8, 1 at low load), and in every run with the fix, which #101 doesn't count. No run showed a dropped launch.
   - Two tests in `mobile/scripts/place.test.mjs` failed first, and the photo-button test caught 7 of 7 mutations. check_all passed at `28e9aeb`, and a fresh `/code-review high` found no important finding.
   - Emulator screenshots before and after: `docs/evidence/android/camera-busy/`.
   - Not checked: a physical phone, iOS, and TalkBack reading the busy state. The screenshots didn't catch Retake's spinner when Take photo is picked from it, because the permission dialog and the camera covered the app almost at once (#101's description).
+- Merged on Dec 8 2026 (PT), the first half of the polish round. Dhruv asked for everything that didn't need him (`docs/DECISIONS.md`, 2026-12-08), and the coordinator split the open accessibility gaps and gate nits by file owner: App took A1 to A3, design D1 to D5. Each PR below records tests that failed first, a mutation check, `check_all.sh --no-cache` passing at its head and at least one fresh review (its description), and each merged with green CI.
+  - #105 `npm run accuracy` never writes null over the app's numbers, and the accuracy test fails when `src/accuracy.json` is null while `reports/final_eval.json` exists (`c79fab3`, the App session's, final gate nit 11). `npm test` passed 139 of 139, and check_all passed at `878c5d8`.
+  - #106 Result's parts read cleanly and fit large text (`fb6ca3e`, the App session's, A3).
+    - The duplicate row reads "1 open report", and the duplicate check says "No open reports of this kind within 75 m." or "… Choose Same issue or Different." (#91's review nits).
+    - The confidence bar is a fixed reading, not a progress bar, and pipeline steps include their time. The loading skeleton is hidden from screen readers, the title bar's clock shows whole seconds, and "Something else" shows a chevron instead of an empty radio circle.
+    - From a font scale of 1.3 the evidence table's labels sit above their values, so "CONFIDENCE" and the "…" mark are whole at AX5.
+    - `npm test` passed 147 of 147, and check_all passed at `eb9e2c5`. iOS Simulator: `docs/evidence/a11y/result-parts-polish/`. Not heard on a screen reader.
+  - #103 tags the report-language text for TalkBack on Android (`92cdb36`, the design session's, WCAG 3.1.2). Dhruv chose to start it, then to merge it once touch worked again (`docs/DECISIONS.md`, 2026-12-08).
+    - A local native module, `mobile/modules/locale-a11y`, adds `LocaleA11yView`, which wraps the language chips, the report's title, description and next steps, and the 911 card's body in a `LocaleSpan`. It exists only in a dev or store build. In Expo Go and on iOS the app keeps `accessibilityLanguage`.
+    - TalkBack 16 on a dev build (`fixline_talkback`): each chip is read once with its role and state, by touch, swipe and keyboard. Reading the report by word or by character uses the report's language. A whole-item read still uses the window's locale on Android 14 and later, so the voice doesn't switch (`docs/evidence/a11y/android-lang/talkback-speech.md`; Known limitations).
+    - `npm test` passed 151 of 151, 27 of 27 mutations were caught, and check_all passed at `d26ee6b`. Its review nits are under Known accessibility gaps.
+  - #108 the Report tab keeps screen reader focus, speaks after it, and calls the phone's fix "Phone" (`cf5f2cc`, the App session's, A2).
+    - Choosing a report language moves focus to the "Report in" row. The location Change opens the address field focused. Leaving the address entry focuses the location row. "Use my location instead" focuses "Finding the location…", then the location or the warning.
+    - The photo chip reads "Phone" and Result "Phone location" instead of GPS (the #86 review's finding). The note field's hint gives the 500-character limit, and reaching it is announced once.
+    - Speech waits 500 ms after a focus move, so the move doesn't cut it off.
+    - TalkBack on `fixline_talkback` passed six flows (`docs/evidence/a11y/report-tab-focus/talkback.md`). `npm test` passed 160 of 160, and check_all passed at `7e2d8f8`.
+    - Not checked: VoiceOver; an address resolving and "send as text" on TalkBack; and the language focus in a dev build, where a chip press comes through #103's overlay.
+  - #107 `TextLink` is a button by default, and the brand bar is one "Fixline SF" heading (`5db0fe9`, the design session's, D1, WCAG 4.1.2 and 1.3.1). Retry check, both Change controls, "Use my location instead", Cancel and "Allow location in Settings" are now announced as buttons.
+    - TalkBack read them as buttons and the brand bar as "Fixline SF, Heading" (`docs/evidence/a11y/textlink-role/`). `npm test` passed 162 after merging main, and check_all passed at `18ef197`.
+    - On Android the brand bar adds one keyboard stop before Take photo. Not checked: VoiceOver.
+  - #109 48 pt targets, wrapping at large text, and one lookup per Search (`f400174`, the design session's, D2).
+    - The title bar's Back (24.0 pt tall before), the acknowledgement checkbox and the address input reach 48 pt. The address input takes at most 200 characters.
+    - The address links and a fault card's head wrap at AX5. Search cancels the 700 ms delayed lookup, which fixes final gate nit 9.
+    - `npm test` passed 168 of 168, 28 of 28 mutants were caught, and check_all passed at `887be43`. iOS Simulator: `docs/evidence/a11y/targets-reflow/`. Not checked: Android and screen readers (no focus or name changes).
+  - #110 Result keeps screen reader focus across its view swaps (`cbacdc4`, the App session's, A1).
+    - Each swap moves focus to the new view's heading after 250 ms. "Something else" focuses the first new category, and the categories are one radio group. A written report takes focus at its title.
+    - Speech follows 500 ms after the focus move. "Writing your report" and the duplicate check's start are announced, and nothing is said once Result is gone.
+    - "Identifying…" takes focus on Retry instead of being a live region (final gate nit 10). The 911 card scrolls into view once per report (final gate nit 12).
+    - Both Copy buttons are named "Copied. <label>" while copied, and the secondary one no longer reports "selected".
+    - TalkBack on a dev build with #103's module passed eight flows (`docs/evidence/a11y/result-focus/talkback.md`). `npm test` passed 177 of 177, and check_all passed at `37b0a0e`.
+    - Not heard: Retry after a failed identification, the 911 card, a non-English report, and VoiceOver. Its review's follow-ups are under Known accessibility gaps.
+  - #111 the map card follows its place, Close returns focus to its row, and the list shows the selection (`99a3e95`, the design session's, D3a).
+    - An open card stays on the place the user opened when new reports regroup it (final gate finding 5). A place that leaves the map closes its card, moves focus to "San Francisco" and says so 500 ms later.
+    - Close returns focus to the place's list row when the list shows it, and the card has `onAccessibilityEscape`. List rows carry `selected` in their state and show an accent bar and a check mark.
+    - `mobile/scripts/map.test.mjs` runs 1000 random rounds of regroups. `npm test` passed 194 of 194, 37 of 37 mutants were caught, and check_all passed at `4b2acec`. TalkBack caught a crash on Close before the PR opened, and it is fixed (`docs/evidence/a11y/map-card-list/`).
+    - Not checked: VoiceOver, and a real regroup on a device, which needs a new report on the live map.
+- Merged on Dec 9 2026 (PT), the rest of the polish round, the dependency update and the delta gate's fixes, through the same bar:
+  - #113 the Map reads its heading before the pins, shows an offline state, says when it loads, and survives a failed query (`ec86050`, the design session's, D3b).
+    - The map starts below the summary, so TalkBack reads "San Francisco", List and the legend first. Pins group by the map's measured size, not the window's.
+    - After 8 s with no data and no socket, "Can't reach the live map" shows, with a heading. "Live map loaded. 7 reports at 5 places." is spoken once. A failed query shows "The live map couldn't load" with Try again instead of crashing the app.
+    - TalkBack passed each check (`docs/evidence/a11y/map-status/notes.md`). The emulator was too slow for TalkBack's double-tap during the rerun at `c763e1e`, so the Map tab was opened with the app's own link (#113's description).
+    - `npm test` passed 206 of 206, 40 of 41 mutants were caught (the survivor can't change what anyone hears), and check_all passed at `bc58064`.
+    - Not checked: VoiceOver, a real server-side query error, and Android in landscape. Its follow-ups are under Known accessibility gaps.
+  - #114 Add to map keeps focus, drops Retry after a refusal, and says what went wrong (`02cffda`, the design session's, D4).
+    - One button changes in place, from "Add to map" to "Retry add to map" or "On the map · See it", so focus stays on it, and "Added to the live map." follows 500 ms later.
+    - A refusal (a `ConvexError` other than the rate limit) removes Retry and focuses "The live map can't take this report. …". The rate limit and other failures keep Retry, each with its own message. This fixes the #85 review's note about Retry after a refusal.
+    - After 1.5 s offline while saving, the button shows "No connection…".
+    - TalkBack heard saved, failed, refused and busy (`docs/evidence/a11y/add-to-map/notes.md`). `npm test` passed 211 of 211, all 43 client and 4 server mutants were caught, and check_all passed at `31e6a8f`.
+    - Nothing was written to the live map: every outcome was made in the app. Not checked: VoiceOver, a real refusal or rate limit from the deployment, and TalkBack on "No connection" and on a late outcome.
+  - #112 the latest Expo SDK 58 and patched dependencies (`76a290d`, the lead's): expo 58.1.2, react-native 0.88.1, react-native-screens 4.31.0, react-native-safe-area-context 5.11.1, node-forge 1.4.4, ws 7.5.14 and 8.23.1, and cross-spawn 7.1.2.
+    - `npm audit` in `mobile/` went from 1 critical, 5 high and 5 moderate to 0, 2 and 4 (Known limitations, security). `expo-doctor` passed 20 of 20 checks (#112's description).
+    - Expo Go smoke runs at `0c52870` both passed with no JS errors (`docs/evidence/deps-112/`). On iOS (lead), the run used the iPhone 17 Pro Simulator with Metro's cache cleared. On Android (App), it used `fixline_pixel`, and the top insets match main.
+    - check_all passed at `b85f930`: 632 files, mobile 211 tests, convex 41.
+    - Not verified: the native side of react-native 0.88.1 and react-native-safe-area-context 5.11.1, which Expo Go doesn't run, and the `locale-a11y` dev build on the new versions (Known limitations).
+  - #115 large text fits the card labels, the pin badge and the icons, and Android pins sit on their point (`3e05776`, the design session's, D3c).
+    - From a font scale of 1.3 the card's labels sit above their values, so "LOCATION" is whole at AX5. The rule moves to `mobile/src/textScale.ts`, shared with the evidence table.
+    - The pin's count badge scales up to 2x. Android grows the marker box, to 96 pt at 2x. iOS keeps 48 pt and draws the badge past it. The check mark and button icons scale with their labels.
+    - Every Android pin and area ring was drawn 24 dp north of its report, because react-native-maps anchors a marker at its bottom centre. Both now anchor at the centre.
+    - `npm test` passed 219 of 219, 40 of 40 mutants were caught, and check_all passed at `f217a15`. Evidence: `docs/evidence/a11y/large-text-labels/`, taken on react-native 0.88.0, before #112 was merged in. Its follow-ups are under Known accessibility gaps.
+  - #116 a first-open welcome (`9083088`, the design session's, D5), at Dhruv's request (`docs/DECISIONS.md`, 2026-12-09).
+    - Three cards say what Fixline does, that it never files for you, and where the photo and location go. Skip is always there. It shows once (a `welcome-seen` file; if the file can't be read, it shows), and About's "How Fixline works" reopens it.
+    - About's "It never stores your photo" became "It doesn't save your photo", followed by what is sent and to whom.
+    - TalkBack: focus lands on card 1's heading, Next moves it to card 2's, and Back closes the welcome (`docs/evidence/a11y/welcome/`). `npm test` passed 237 of 237, 36 of 36 mutants were caught, and check_all passed at `c931841`.
+    - Not checked: VoiceOver, including where first focus lands and the escape gesture, and a real fresh install. The Android Escape key doesn't close it, because React Native 0.88 needs a native flag that Expo Go can't set; Back does.
+  - The delta gate over `b6e8db6..9083088`, on Dec 9.
+    - `/code-review max` found 3 important findings and 11 nits (`docs/evidence/gate-b6e8db6-9083088/code-review.md`).
+    - `/security-review` found nothing at confidence 8 or more. Its two notes on the privacy copy scored 4 and 6 (`docs/evidence/gate-b6e8db6-9083088/security-review.md`).
+    - Fixed: important 1 and 3 in #117, and important 2 in #119 (below). Nit 7 is fixed in #118, and nits 9 and 10, the stale `docs/PHONE_RUN.md` and STATUS lines, in this docs update. The rest are under "Gate findings left open".
+  - The final accessibility review of `9083088`, on Dec 9 (`docs/evidence/a11y/review-final-9083088/report.md`, the reviewer's report copied byte for byte). A fresh agent ran `design:accessibility-review` on the source and the committed screenshots. It found no WCAG 2.1 AA blocker.
+    - Of its 11 items, 2, 4 and 5 are fixed in #119, and 3, 7 and 9 in #118. Item 11 was already fixed by #106 (#118's description). Item 6 is recorded under Known accessibility gaps, and 8 and 10 are design's (Known accessibility gaps). Item 1, the pin colour, waits on Dhruv (Next).
+    - It assumes VoiceOver behaves as the code intends: all the focus and speech evidence is TalkBack.
+  - #117 Add to map can't add a report twice across the category picker, and "Also seen on" uses the San Francisco date (`7fb5544`, the App session's, gate important 1 and 3).
+    - Result keeps each report's save outcome, so the button that comes back after the picker shows the real state, even mid-save while offline.
+    - `sanFranciscoDate()` formats the date in America/Los_Angeles. Its fallbacks never use UTC.
+    - `npm test` passed 242 of 242, 42 of 43 mutations were caught (the survivor is equivalent), and check_all passed at `82cbe01`.
+    - Hermes probes on the Android emulator and the iOS Simulator, with the phone on Tokyo time, still wrote San Francisco's date (#117's description and its comment). The probe builds weren't committed.
+    - Not checked: gate 1 on a device, which needs a save to the live map.
+  - #119 focus after Retry check, Report it too and a ring zoom, the map at large text, and +1 (`12e4845`, the design session's, accessibility review items 2, 4 and 5, gate important 2).
+    - Retry check moves focus to "Checking open city reports", then to the result row or back to Retry check.
+    - "Report it too" focuses the Report screen's Fixline heading. A ring zoom focuses "San Francisco" and says "Zoomed in on N places."
+    - With a card open, the Summary collapses to the heading and the toggle, and the card covers the map or list, when space is tight: at large text, or with under 72 pt showing.
+    - "+1 added" survives a regroup, and the +1 goes on the report the user opened.
+    - Android Back right after "Report it too" returns to the Map with the card open. Every other Back is as before.
+    - `npm test` has 287 tests, 65 of 65 mutants were caught, and check_all passed at `7080b9e`. TalkBack heard the Report it too focus and the Back sequence (`docs/evidence/a11y/focus-landscape/notes.md`).
+    - Not checked on a device: the ring zoom, Retry check on TalkBack, Android's largest font in landscape, and VoiceOver.
+  - #118 Report focus follows a new photo, the location warning is said once, and Result's roles (`51c1b05`, the App session's, gate nit 7 and accessibility review items 3, 7, 9 and 11).
+    - After the camera or library closes, focus goes to "Finding the location…", then the location line or the warning, and "Photo added." is spoken after it.
+    - The warning focuses its heading ("Outside San Francisco" or "No location yet"), then speaks the note once.
+    - The fault card's dead alert role is gone, and "Open sf311.org" is a link. The clipped "…" (item 11) was already fixed by #106 and is whole at AX5.
+    - TalkBack passed library and camera (`docs/evidence/a11y/gate-a11y-nits/talkback.md`). With location access off, both lines are spoken, but focus stays on the top heading, because the permission controller's window makes TalkBack drop the move.
+    - `npm test` passed 293 of 293 after merging #119, 30 of 30 mutations were caught, and check_all passed at `8f85f78`. Not checked: VoiceOver.
 
 ## In progress (other sessions, per the finish plan)
-- Nothing. The final gate's fixes are merged: #85, #86, #88 and #87, in that order. The findings left open are under "Final gate findings left open".
+- Design's PR 2, mobile only: wording, the card rows and the offline stall. Its lines are added here when it merges.
 
 ## Known limitations
-- Android doesn't meet WCAG 3.1.2 (Language of Parts). React Native 0.88 implements `accessibilityLanguage` on iOS only, and nothing in `mobile/src` uses `LocaleSpan` or a native prop instead. So TalkBack users who pick es, zh, fil, vi or ru hear the translated report, the app's main output, in the device's voice with no language information (`mobile/src/app/result.tsx:269` to `271`, `mobile/src/components/ResultParts.tsx:310`, `mobile/src/app/(tabs)/index.tsx:326`). The fix needs a dev build, which Expo Go can't run: a small native Text that applies a `LocaleSpan`, or a patch adding Android support for `accessibilityLanguage`. The final accessibility review of `988869b` counts it as one of its 3 AA blockers and suggests recording Android as not meeting 3.1.2 until then (`docs/evidence/a11y/review-final-988869b/report.md`, blocker 3). Dhruv accepted it as a known limitation for this release and deferred the fix (`docs/DECISIONS.md`, 2026-12-05).
-- Android library photos use the phone's location, not the photo's own GPS. The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted (`docs/evidence/android/library-gps/`). The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it. #68 (`d625bff`) says so on screen, and #70 (`fb114ce`) says so in the README. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
-- The Android `locale-a11y` module (`mobile/modules/locale-a11y`, from #103) hasn't been built on the SDK 58 versions from #112, expo-modules-core 58.2.1 and expo-modules-autolinking 58.1.0. The rebuild waits on the Gradle download. Expo Go, the path users run, doesn't include the module: `requireOptionalNativeModule('LocaleA11y')` returns null there, so `LocaleA11yView` is null and the app uses plain `Text` (`mobile/modules/locale-a11y/index.ts`).
+- Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
+  - #103 (`92cdb36`) adds a native view, `LocaleA11yView` in `mobile/modules/locale-a11y`. It wraps the report-language text in a `LocaleSpan`: the language chips, the report's title, description and next steps, and the 911 card's body. Even then, TalkBack on Android 14 and later reads a whole item in the window's locale. It uses the tag only when reading by word or by character (#103's description; `docs/evidence/a11y/android-lang/talkback-speech.md`).
+  - Expo Go, the path users run today, doesn't include the module. `requireOptionalNativeModule('LocaleA11y')` returns null there, so `LocaleA11yView` is null and the app uses plain `Text` (`mobile/modules/locale-a11y/index.ts`). There, TalkBack users who pick es, zh, fil, vi or ru hear the translated report, the app's main output, in the device's voice with no language information.
+  - The final accessibility review of `988869b` counted this as one of its 3 AA blockers (`docs/evidence/a11y/review-final-988869b/report.md`, blocker 3). Dhruv accepted it as a known limitation for this release (`docs/DECISIONS.md`, 2026-12-05), then chose to merge #103 once touch and the keyboard worked (2026-12-08).
+- Android library photos use the phone's location, not the photo's own GPS.
+  - The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted (`docs/evidence/android/library-gps/`).
+  - The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it.
+  - #68 (`d625bff`) says so on screen, and #70 (`fb114ce`) says so in the README. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
+- The `locale-a11y` module hasn't been built on the SDK 58 versions from #112, expo-modules-core 58.2.1 and expo-modules-autolinking 58.1.0. The rebuild needs a Gradle download that Dhruv hasn't approved (Next 8).
+- Expo Go runs its own native code, so the native side of react-native 0.88.1 and react-native-safe-area-context 5.11.1 from #112 hasn't run anywhere yet. Only a dev or store build would run it (#112's description; Next 8).
+- `expo` 58.1.2's bundled list of module versions expects react-native 0.88.2, but `mobile/package.json` pins 0.88.1, the version Expo's online list gives for SDK 58 (#112's description).
+  - So `EXPO_OFFLINE=1 npx expo install --check` fails on that one package, and Metro warns "1 package may need updating" when it starts.
+  - Both Expo Go smoke runs passed on 0.88.1 (`docs/evidence/deps-112/README.md`).
 
 ## Known accessibility gaps
-From the design session's final report, its fresh WCAG 2.1 AA review of main at `7e6fe1b` (both in `docs/evidence/a11y/design-final-2026-12-04/`), the accessibility PRs' own "Not tested" sections, the reviews recorded in #89 to #92's descriptions, the design session's review of main at `d028c46` (`docs/evidence/a11y/review-d028c46/report.md`, cited below as "the `d028c46` review"), its final review of main at `988869b` (`docs/evidence/a11y/review-final-988869b/report.md`, cited below as "the final review"), and its fresh review of main at `4768cc8` (`docs/evidence/a11y/review-4768cc8/report.md`, cited below as "the `4768cc8` review"). The `d028c46` review cites lines at `d028c46`; the lines below are on `988869b`, except where a line says `4768cc8`.
-- Text size (1.4.4) is fixed by #96: button labels (including "Call 911"), the brand bar, the title bars and the tab labels now grow to 2x, like all other text, which meets WCAG 1.4.4's 200%. The largest iOS size, AX5, is about 3.1x. Left after #96:
-  - In AX5 landscape the 911 card's auto-scroll lands on the card's top, and a small scroll shows the whole "Call 911" button (`docs/evidence/a11y/chrome-text-200/ax5-l-911-card.jpg`, `ax5-l-911-call.jpg`).
-  - A selected "РУССКИЙ" chip below a font scale of 1.3 may break mid-word: #96's review measured about 72 pt of text against 62 pt of room. It was already so before #96, and it wasn't checked on screen.
-  - #96 doesn't add the Large Content Viewer that the `d028c46` review suggested for the tabs.
-  - Cosmetic: at AX5 in portrait the photo frame's corner marks touch the Take photo and Choose photo buttons; no text is covered. iOS doesn't scale letter spacing with the text size (#96's review, noted with no change).
-- Orientation (1.3.4) is fixed by #77, and the final review verifies it. Left in landscape (#77's description and the final review):
-  - At AX5 the Map's fixed summary takes about half the height (#96's AX5 landscape shots show it again, with the list about one row tall: `docs/evidence/a11y/chrome-text-200/ax5-l-map-list.jpg`). With a place card open, the card's scrolling body shows about one or two lines (one in the `4768cc8` review) and covers the summary's last line, and in list mode the list has zero height (`mobile/src/app/(tabs)/map.tsx:352` to `353`). Everything still works by scrolling, and List mode does everything the pins do. The final review's fix is to let the summary collapse while a card is open (`docs/evidence/a11y/orientation/31-landscape-map-list-ax5.jpg`, `32-landscape-map-card-ax5.jpg`).
-  - Cosmetic: the Map is no longer edge to edge in landscape, and pins overlap slightly more because pin grouping uses the window width.
-- VoiceOver hasn't been checked on any device. With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be.
-- Language of parts (3.1.2), from #92's review and the final review:
-  - Fixed by #95 (`7fbd397`), the final review's blocker 2: language names written in their own script inside English text were read by the English voice, in "Report in 中文" on Report, "Your report · 中文" on Result, Result's two hints, the "Your report is ready, in 中文." announcement and "report in 中文" on the Map card. English text now uses the English name, such as "Report in Simplified Chinese", and the chips keep their tagged native labels. The coordinator session first held the fix for a phone check of VoiceOver's Detect Languages, then lifted the hold: WCAG technique H58 uses this case as its example, and "Tiếng Việt" is in Latin script, so detection can't tell it from English (#95's description; `docs/DECISIONS.md`, 2026-12-04).
-  - Optional design nits from #95's review: the collapsed Report row now shows only the English name, so a reader of the chosen language sees it in their own script only with the list open; and the zh-Hans chip says "中文", not "简体中文".
-  - Low: React Native builds a chip's state words, such as "radio button, unchecked", in the app language, and `accessibilityLanguage` applies to the label, value and hint. So a Русский chip may read those English words with a Russian voice. Not heard.
-  - Android has no language tag at all (the final review's blocker 3; Known limitations).
-  - Low: adding `accessible` to FaultCard's outer View would group the 911 card and drop its body's tag, and the guards would still pass.
-  - Nit (the final review): mock mode tags its English mock text with the chosen language.
-- Tab bar (4.1.2), from #89: whether VoiceOver adds "tab, 1 of 3" to each tab isn't verified; either way each tab now reads as a button with its selected state. The bar keeps its TabBar trait only because its background and border stop Fabric from flattening it; `collapsable={false}` would make that explicit (#89's review, nit).
-- Selected mark (1.4.1), from #90's review, nit: at AX5 the 15 pt check looks small beside the label, which grows to 2x since #96 (`docs/evidence/a11y/selected-mark/03-duplicate-choice-after-ax5.jpg` shows it at 1.5x); it could scale or use stroke width 2.
-- Focus (2.4.3). In the first six items below, the focused control goes away and nothing takes focus; the last two are about where focus returns and reading order. The `d028c46` review suggests sending focus to the new heading or control with `sendAccessibilityEvent`, and asks for a VoiceOver check. The final review lists the same cases, calls the first two likely failures that can't be proven without a device, and suggests moving focus to the new heading or the first new option, as #76 does.
-  - choosing a report language collapses the chip list and focus resets (`mobile/src/app/(tabs)/index.tsx:327` to `330`);
-  - "Something else" removes itself when tapped and opens the other categories, so screen reader focus has nowhere to go (moving focus to the first new category would fix it), and the list isn't a radio group (`mobile/src/app/result.tsx:669` to `679`). "Use this category" closes the picker the same way (`result.tsx:509` to `517`; the `d028c46` review);
-  - opening or closing the category picker swaps the view without moving focus. So does each swap of Result's keyed ScrollView, from loading to the picker to the report (`result.tsx:578`, `598`, `627` and `775`; the `d028c46` review);
-  - "Write my report" disappears when the report arrives, replaced by "Copy report" (`result.tsx:888` to `929`); the announcement covers it;
-  - a successful Add to map replaces its button, so focus is lost; the "Added to the live map." announcement still speaks (`mobile/src/components/AddToMap.tsx:36` to `52`);
-  - the location "Change" link removes itself when tapped, and the address entry goes away when an address resolves (`mobile/src/app/(tabs)/index.tsx:243` to `287`; the `d028c46` review);
-  - closing a place card returns focus to the map heading, not to the list row or pin that opened it (#72; `mobile/src/app/(tabs)/map.tsx:233` to `244`), and ClusterCard has no `onAccessibilityEscape` (`mobile/src/components/ClusterCard.tsx:173`; the `d028c46` review);
-  - on the Map, the pins come before the "San Francisco" heading and the List toggle in reading order.
-- Announcements (4.1.3): the language list collapsing, "Something else" opening, "send as text", and the map finishing loading (`mobile/src/app/(tabs)/map.tsx:366` to `371`) are all silent. Both duplicate-check outcomes are announced since #91.
-  - On Android, React Native 0.88 ignores `queue: true`. In mock mode the duplicate-check result arrives about 400 ms after the classification is announced, so if TalkBack lets the newer announcement interrupt, the category and agency could be lost. On iOS the two are queued. Not checked (#91's review, low to medium; `docs/PHONE_RUN.md`, §4 step 13).
-  - The duplicate row's label always says "reports", so swiping to it reads "1 open reports" (`mobile/src/components/ResultParts.tsx:216`; #91's review and the `d028c46` review).
-  - Wording (#91's review, nit): "No open reports of this kind within 75 m." would match the screen's "None open of this kind", and "Choose Same issue or Different." would name the buttons instead of "Say whether".
-  - Waiting states (the `4768cc8` review, should-fix): "Write my report" can stay busy for up to 45 s (`mobile/src/api/http.ts:6`), and the only cues are its hint and its busy state (`mobile/src/app/result.tsx:759` to `761` and `914` to `921` at `4768cc8`). The duplicate check's start is silent (`result.tsx:796` to `801` at `4768cc8`). Whether VoiceOver speaks the busy change isn't checked. The review suggests announcing "Writing your report in X…" when it starts.
-- Copy buttons (follow-ups in #100's description): while copied, the primary Copy button's name is only "Copied", so since #100 the two buttons word it differently. The secondary button uses `selected` for the one-off copied state, so VoiceOver says "Selected"; that predates #100.
-- Structure (1.3.1, 4.1.2): the brand bar's View isn't `accessible`, so on iOS its header role and label are ignored (`mobile/src/components/ui.tsx:217`; the `d028c46` review). The Result screen has no title heading, and the duplicate-check choices are two toggle buttons, not a radio group. The place card isn't modal, so pins behind it stay reachable.
-- Roles (4.1.2, minor): `TextLink` defaults to the link role (`mobile/src/components/ui.tsx:183`), so these are announced as links but act as buttons: the "Duplicate check failed" card's "Retry check" (`mobile/src/components/ResultParts.tsx:307`), Result's "Change category" (`mobile/src/app/result.tsx:863`), the location "Change" (`mobile/src/app/(tabs)/index.tsx:255`), and the address entry's "Use my location instead" and "Cancel" (`mobile/src/components/AddressEntry.tsx:124` and `127`; the `d028c46` review). `TextLink` now takes `accessibilityRole="button"`, which would fix them all.
-  - The place list's selected state is only in each row's label text, not in `accessibilityState`, and the list shows no visible selection (`mobile/src/components/PlaceList.tsx:34` to `39`; the `d028c46` review and the final review, nit).
-  - "Something else" draws an empty radio circle but is a button (`mobile/src/components/ResultParts.tsx:269`; the final review, nit).
-- Android TalkBack: a control with an expanded state gets Expand and Collapse in TalkBack's actions menu. Choosing one there changes the spoken state without opening or closing anything until the next tap; a double tap works. This is React Native's default, read from its code rather than seen on a device, and it applies to #83's language toggle and #84's English copy toggle; #84's description lists it under "Not checked". The fix would pass `accessibilityActions` and `onAccessibilityAction` through `TextLink`.
-- Colour (1.4.1): a pin's agency is shown by colour only; the card and the list say it in words (`mobile/src/app/(tabs)/map.tsx:105`). The final review doesn't count it as a blocker for that reason, measures the pin hues at a similar lightness, 6.4 to 7.3:1 against the map ground, and suggests a letter on the pin. The note counter at its limit changes only colour, and extra typing is dropped silently (also 3.3.1). The 500-character limit isn't in the note field's label or hint either (`mobile/src/app/(tabs)/index.tsx:341` to `364`; the `d028c46` review). The `4768cc8` review lists the silent limit as a should-fix and suggests announcing when it is reached.
-- Errors (3.3.1): the Map has no failure state, so offline it shows "Connecting to the live map…" indefinitely.
-- Reflow and layout: at AX5, the address entry's "Use my location instead" and "Cancel" touch because the row doesn't wrap, and on a 360 dp Android phone at 2x "Cancel" may overflow (1.4.10, an estimate). Before #96, the "Русский" chip and the selected "Español" chip broke mid-word at AX5 ("РУССК / ИЙ" and "ESPAÑO / L"), because the three-column chips were narrow (the final review; `docs/evidence/a11y/language-of-parts/04-language-chips-ax5.jpg`). Since #96 the chips go one to a row from a font scale of 1.75, and at AX5 each chip shows whole (`docs/evidence/a11y/chrome-text-200/ax5-p-report-langs.jpg`); a selected "РУССКИЙ" below 1.3 may still break (Text size, above). The selected "Tiếng Việt" chip may wrap to two lines on a 375 pt phone at the default size, staying above 48 pt (#90's review, unverified). At AX5 the fixed label columns split words: the place card's "LOCATION" as "LOCATIO/N" (`mobile/src/components/ClusterCard.tsx:256`), and the evidence table's "CONFIDENCE" as "CONFIDEN/CE" (`mobile/src/components/ResultParts.tsx:381`, width 92). The evidence table's "…" mark is clipped to ".." (`ResultParts.tsx:384`). In the Map's list mode with a card open, the list has zero height and the map is fully covered. The `d028c46` review saw these in its AX5 screenshots, except the ".." (no screenshot cited), and suggests stacking the label above the value when the font scale is large. The final review lists them again, says the "…" mark is likely clipped (16 pt wide), and notes that 1.4.4 is met here because all the text is still shown. #96's AX5 shots show "CONFIDEN/CE" and "LOCATIO/N" again; they are body-text labels, already at 2x (`docs/evidence/a11y/chrome-text-200/ax5-p-result-signals.jpg`, `ax5-p-map-card-body.jpg`).
-- No visible focus style for keyboard or Switch Access users (2.4.7, not checked). Screen readers draw their own.
-- Targets under 48 (the `d028c46` review): the title bar's Back button is about 22 dp tall and relies on a 12 dp touch margin, about 46 in all (`mobile/src/components/ui.tsx:244`); the acknowledgement checkbox is about 46; and the address input is 44 (`mobile/src/components/AddressEntry.tsx:136`). Each meets 2.5.8's 24 px, but is under the 48 that #65 set for the app.
-- Android: after Report it too, Back on the Report tab leaves the app instead of returning to the Map. The final gate kept it as intended: it is React Navigation's default for the first tab and Android's bottom-navigation convention.
-- Screen reader verbosity: the confidence bar reads its value before its label, About's "01" to "05" are read as digits, and some About text is split into extra stops. Nits from the `d028c46` review:
-  - the confidence bar uses the progressbar role for a fixed value (`mobile/src/components/ResultParts.tsx:107`);
-  - the pipeline step labels drop the time and the note (`ResultParts.tsx:80`);
-  - the loading skeleton reads "Routed to" with nothing after it (`ResultParts.tsx:191`);
-  - the title bar's elapsed clock updates every 100 ms (`ResultParts.tsx:33`). The final review says 2.2.2's loading exception applies, but 1 s would be enough.
-- Scaling (the final review, nit): the 15 pt check mark (`mobile/src/components/ui.tsx:165`) and the fixed 20 pt pin badge (`mobile/src/app/(tabs)/map.tsx:415`) don't scale with text.
-- Source guards from #89 to #92 (their reviews' nits). Each can miss a regression or fail on a harmless refactor:
-  - #89: it still passes if someone adds `role="tab"` (the `role` prop overrides `accessibilityRole`), `aria-selected`, or `accessible` on the bar, and it fails wrongly if `accessibilityState` moves after `onPress`.
-  - #90: it still passes with `size={0}` on the mark or with the mark moved into the loading branch, and it could slice the rendered row so that it fails if the mark leaves it. `mobile/scripts/a11y.test.mjs:757` has two statements on one line.
-  - #91: it misses `announceUrgent(...)` or a variable on the tick box, and it breaks if the count is extracted, the announce moves before `setContextState`, or the call spans lines. The capped test uses `(10, true)`, though the server never returns more than 5, so `(5, true)` would be more realistic.
-  - #92: it pins exactly six tags, so adding a seventh language fails it; it matches FaultCard's body line character for character; it needs `onPress` to be the Pressable's first prop; and it slices a 200-character window for the 911 card.
-- Final gate findings 5, 9, 10 and 12 are accessibility issues too. They are listed under "Final gate findings left open".
+Sources:
+- The design session's reviews:
+  - `7e6fe1b` (`docs/evidence/a11y/design-final-2026-12-04/`);
+  - `d028c46` (`docs/evidence/a11y/review-d028c46/report.md`);
+  - `988869b` (`docs/evidence/a11y/review-final-988869b/report.md`);
+  - `4768cc8` (`docs/evidence/a11y/review-4768cc8/report.md`).
+- The final review of `9083088` (`docs/evidence/a11y/review-final-9083088/report.md`), cited below as "the `9083088` review".
+- The PRs' own "Not tested" sections and their reviews.
 
-## Final gate findings left open
-The final gate (`/code-review max` and `/security-review` over `18aaa35..7e6fe1b`, run by the App session; its report is `docs/evidence/final-gate-2026-12-04/report.md`) reported these, and the coordinator recorded them here rather than fixing them before release. Each was checked against the code on `main` at `084872d`, and its line numbers were updated to `main` at `b6e8db6`. Update, Dec 4: finding 1, the font-scale cap, is fixed in #96 (`e73d308`): `CHROME_FONT_SCALE` is 2, so buttons including "Call 911", tabs and title bars reach 200%. The committed gate report still records it as found. Update, Dec 8: the nit that the secondary Copy button kept its label as its name while it showed "Copied" (a should-fix under 2.5.3 in the final review) is fixed in #100 (`b30db5c`); while copied, the name is "Copied. Copy details for the city". Update, Dec 8: nit 14 is fixed in #104. `DEMO.md:8` now cites `reports/probe_bakeoff.json` (every `runs.*.n_train` is 20947, the split the served model was trained on) and `data/SPLIT_MANIFEST.json: counts["train.csv"]._total`, because no committed report about the served model records its training count.
-- Finding 5 (lead and design): a map cluster's id is its newest member's id (`convex/functions/reports.ts:111`), and the open card is found by that id (`mobile/src/app/(tabs)/map.tsx:227`). So when a new report lands nearby, the id changes and an open card vanishes, with no announcement, and screen reader focus is dropped. It needs a design choice: a stable cluster id, or re-matching the open card to its new cluster.
-- Nit 9 (design): pressing Search in the address entry doesn't cancel the 700 ms search delay (`mobile/src/components/AddressEntry.tsx:80`), so the lookup runs twice and the match is announced twice.
-- Nit 10 (design): "Identifying…" is only a live region (`mobile/src/app/result.tsx:596`), and React Native's live regions work on Android only. So VoiceOver hears nothing when Retry starts identifying again. The #62 line above describes the live region but not that limit.
-- Nit 11 (app): `mobile/scripts/accuracy.test.mjs:85` passes when `src/accuracy.json` is null even if `reports/final_eval.json` exists, and `npm run accuracy` would write null over the numbers if that file were missing. It is latent only: `src/accuracy.json` has values today.
-- Nit 12 (design): `revealEmergency` (`mobile/src/app/result.tsx:333`) runs again on later layout changes, such as a text-size change or split screen, and scrolls the user back to the 911 card.
-- From #86's re-review of `f52c351` (design), on the "hidden map takes no touches" guard in `mobile/scripts/a11y.test.mjs`: it still passes with the prop commented out inside the tag or with a later style that sets `pointerEvents: 'auto'`; it cuts the tag at the first `>`, so a later prop with an arrow function would fail it on correct code; and it takes the first `accessibilityElementsHidden={list}` without checking there is only one, though the `MapView` check would still catch a wrong match.
-- From #85's review (design): the map shows a clipped address with no mark that it was cut. A `maxLength` of 200 on the address field would be one option.
-- From #85's review: Add to map offers Retry even after a refusal that can never succeed, such as a validation error, and says "Couldn't reach the live map." for every error except the rate limit (`mobile/src/components/AddToMap.tsx`). This predates #85.
-- From #86's review (design): #86's guard for the place list's bottom edge checks only that `mobile/src/components/TabBar.tsx` contains the text `paddingBottom: insets.bottom`. It would still pass if the tab bar became `position: 'absolute'` or its padding became conditional, and the list would then end behind the home indicator.
-- From #86's review (design): Result's "Phone GPS" (`mobile/src/app/result.tsx:72`) and the Report tab's "GPS" chip (`mobile/src/app/(tabs)/index.tsx:30`) overstate the phone's fix. `currentPosition` in `mobile/src/location.ts` asks for Balanced accuracy, which can come from Wi-Fi or cell towers, and on Android, if that fails, it can fall back to a last-known position up to 2 minutes old (`LAST_FIX_MAX_AGE_MS`). #86 changes the map card to "Phone's location when the report was made"; these two labels still say GPS.
+The polish round (#103, #105 to #111 and #113 to #119) fixed most of what this list held on Dec 8. Each fix is under Done, and this list is what is left. Line numbers are on `51c1b05`.
+- **VoiceOver hasn't been checked on any device.** Every focus move and announcement added since #60 was heard on TalkBack only, or not at all. The `9083088` review assumes VoiceOver behaves as the code intends. It lists what it couldn't check:
+  - where focus lands after the welcome's 250 ms delay and fade, and whether the escape gesture closes the welcome;
+  - whether queued announcements survive screen changes;
+  - how "expanded" and the radio values are spoken;
+  - where focus lands after the photo picker closes;
+  - whether VoiceOver reaches the react-native-maps pins, and where focus goes after a ring zoom.
+
+  With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be. The phone run covers these (`docs/PHONE_RUN.md`, §4 step 13).
+- **Colour (1.4.1):** a pin's agency is shown by hue alone, on the pin and on the legend's dot (`mobile/src/app/(tabs)/map.tsx:132` and `:227`). The four colours have nearly the same lightness, and with deuteranopia simulated Public Works and SFPUC look alike (the `9083088` review, item 1).
+  - The List view and the card give the agency in words, so the review doesn't count it as a blocker. Its fix is a letter or a shape per agency.
+  - Dhruv was asked and hasn't decided (Next 9).
+  - The note counter at its limit changes only colour. Since #108 the hint gives the limit and reaching it is announced once, but keystrokes past it are still dropped silently (3.3.1).
+- **Language chips (3.2.2, nit; the `9083088` review, item 6):** language chips are radios that commit and close on choice. Fix: make them buttons with a selected state once the Android language overlay passes selected (gate nit 12).
+- **Focus (2.4.3), follow-ups.** None of these breaks a flow that TalkBack was heard on.
+  - From #110's reviews:
+    - A report that arrives while the category picker is open takes the pending focus target and says "Your report is ready." over the picker.
+    - Focus is scheduled from the handlers, not after React commits the new view.
+    - Cancel or "Use this category" on a 911 report moves focus twice: to the heading, then to the 911 title.
+    - "Couldn't write the report" bypasses the speech queue, and CopyButton's own "Copied" announcement doubles the new name.
+    - Without the old live region, Android may no longer say "Identifying…" on first entry (not tested either way).
+    - `LangText` has no guard if a future Expo stops wrapping native views.
+    - `say()` has no `live` check for a future call after an await.
+  - From #118:
+    - A screen reader user who swipes onto the Note field or the language row without activating it hasn't "moved on", so a late location result can still take focus.
+    - With location access off, TalkBack drops the focus move to the warning, though both lines are spoken.
+    - In a gap of about one frame, the warning can be said just before focus reaches its heading.
+  - From #108: on iOS a location warning may be heard twice, once on focus and once queued (not heard).
+  - From #111 and #119:
+    - Tapping the map closes a card without moving focus.
+    - A +1 doesn't survive closing and reopening a card.
+    - If a rotation or a text-size change turns on #119's cover mode while a pin has focus, nothing moves that focus.
+    - A card that opens in cover mode may jump for one frame.
+    - The Summary's height starts at 120 pt before it is measured, and stays stale after a rotation while it is collapsed.
+  - The welcome (the `9083088` review, item 10, design's): the Report tab mounts first, and TalkBack speaks "Fixline SF" before the welcome opens over it.
+  - #103's review nits, none reachable today:
+    - Holding Enter, pressing Tab and releasing selects the next chip.
+    - Ctrl+Enter also selects.
+    - A future `accessibilityLabel` on the view would be overwritten by `refresh()`.
+- **Announcements and status (4.1.3, 3.3.1):**
+  - React Native 0.88 ignores `queue: true` on Android. #110 queues speech that arrives during a focus move behind it. Whether TalkBack cuts the classification off with the duplicate check on a phone isn't checked (`docs/PHONE_RUN.md`, §4 step 13).
+  - The Map (#113's follow-ups):
+    - Once places have loaded, losing the connection shows and says nothing, so the live map quietly goes stale.
+    - Try again while still offline can bring the failure screen straight back.
+    - Places that load while another tab is showing aren't announced on return.
+  - Add to map (#114's follow-ups):
+    - After the first "No connection", the note shows and hides on each socket drop.
+    - In a narrow race, the grace timer can fire after the save settles.
+    - While saving, the button's name stays "Add to map" and TalkBack says only "disabled".
+    - TalkBack starts a stale "On the map · See it, busy" when the state changes, and cuts it off at once.
+  - The place card's +1 offers Retry after `ConvexError('report not found')`, which can never succeed (`mobile/src/components/ClusterCard.tsx:92`; #114's follow-ups).
+  - `AccessibilityInfo.setAccessibilityFocus` is deprecated in React Native 0.88 in favour of `sendAccessibilityEvent(ref, 'focus')`. `git grep -c` finds 8 calls in 7 files of `mobile/src` on `51c1b05`, and #114 asks to move them together.
+  - Android TalkBack: a control with an expanded state gets Expand and Collapse in TalkBack's actions menu.
+    - Choosing one there changes the spoken state without opening or closing anything until the next tap; a double tap works.
+    - This is React Native's default, read from its code rather than seen on a device. It applies to #83's language toggle and #84's English copy toggle (#84's description, "Not checked").
+    - The fix would pass `accessibilityActions` and `onAccessibilityAction` through `TextLink`.
+- **Text size and layout (1.4.4, 1.4.10):**
+  - In AX5 landscape the 911 card's auto-scroll lands on the card's top, and a small scroll shows the whole "Call 911" button (`docs/evidence/a11y/chrome-text-200/ax5-l-911-card.jpg`, `ax5-l-911-call.jpg`).
+  - A selected "РУССКИЙ" chip below a font scale of 1.3 may break mid-word: #96's review measured about 72 pt of text against 62 pt of room. The selected "Tiếng Việt" chip may wrap to two lines on a 375 pt phone at the default size, staying above 48 pt (#90's review). Neither was checked on screen.
+  - #96 doesn't add the Large Content Viewer that the `d028c46` review suggested for the tabs.
+  - #115's follow-ups:
+    - Area rings keep a fixed 27 to 44 pt circle, so counts of 2 or 3 digits may spill at AX5. On Android at 2x, counts of 10 to 12 may wrap inside the ring, by calculation, not seen.
+    - At 2x on Android, a counted pin's 96 pt box may take taps meant for a nearby pin, because the 56 pt grouping cell doesn't scale.
+    - On iOS only the 48 pt marker view takes taps, so a tap on the part of the badge outside it goes to the map or a pin underneath. VoiceOver isn't affected.
+    - The cause of the iOS pin drift for boxes over 48 pt isn't established.
+  - #109's address field cap of 200 characters stops typing without a hint.
+  - The place card's rows (the `9083088` review, item 8, design's): each row is two stops, "ISSUE" then the value, and times read as "41 d ago" and "3 h ago".
+  - Cosmetic:
+    - At AX5 in portrait, the photo frame's corner marks touch Take photo and Choose photo.
+    - iOS doesn't scale letter spacing with the text size.
+    - The Map isn't edge to edge in landscape.
+- **Structure and roles (1.3.1, 4.1.2):**
+  - The duplicate-check choices are two toggle buttons, not a radio group.
+  - The place card isn't modal. Since #119, a card in cover mode hides what it covers from screen readers; otherwise the pins behind it stay reachable.
+  - About's "01" to "05" are read as digits, and some About text is split into extra stops.
+  - Whether VoiceOver adds "tab, 1 of 3" to each tab isn't verified. The bar keeps its TabBar trait only because Fabric doesn't flatten it, and `collapsable={false}` would make that explicit (#89's review, nit).
+- **Language of parts (3.1.2), lows:**
+  - React Native builds a chip's state words, such as "radio button, unchecked", in the app language, and `accessibilityLanguage` applies to the label, value and hint. So a Русский chip may read those English words with a Russian voice. Not heard.
+  - Adding `accessible` to FaultCard's outer View would group the 911 card and drop its body's tag, and the guards would still pass.
+  - Mock mode tags its English mock text with the chosen language (the final review of `988869b`, nit).
+  - From #95's review: the collapsed Report row shows only the English name, so a reader sees their own script only with the list open, and the zh-Hans chip says "中文", not "简体中文".
+- **No visible focus style** for keyboard or Switch Access users (2.4.7, not checked). Screen readers draw their own.
+- **Source guards from #89 to #92** (their reviews' nits). Each can miss a regression or fail on a harmless refactor:
+  - #89: it still passes if someone adds `role="tab"` (the `role` prop overrides `accessibilityRole`), `aria-selected`, or `accessible` on the bar, and it fails wrongly if `accessibilityState` moves after `onPress`.
+  - #90: it still passes with `size={0}` on the mark or with the mark moved into the loading branch, and it could slice the rendered row so that it fails if the mark leaves it.
+  - #91: it misses `announceUrgent(...)` or a variable on the tick box, and it breaks if the count is extracted, the announce moves before `setContextState`, or the call spans lines. The capped test uses `(10, true)`, though the server never returns more than 5.
+  - #92: it pins exactly six tags, so adding a seventh language fails it; it matches FaultCard's body line character for character; it needs `onPress` to be the Pressable's first prop; and it slices a 200-character window for the 911 card.
+
+## Gate findings left open
+Two gates fed this list:
+- the final gate over `18aaa35..7e6fe1b`, run by the App session (`docs/evidence/final-gate-2026-12-04/report.md`);
+- the delta gate over `b6e8db6..9083088` (`docs/evidence/gate-b6e8db6-9083088/code-review.md` and `security-review.md`).
+
+The coordinator recorded these rather than fixing them before release. The committed gate reports still list as found the findings fixed since.
+- **Fixed from the final gate:**
+  - finding 1, the font-scale cap, in #96;
+  - finding 5, the open card vanishing on a regroup, in #111;
+  - nit 9, the double lookup after Search, in #109;
+  - nits 10 and 12, "Identifying…" and the 911 card's repeated scroll, in #110;
+  - nit 11, the accuracy test, in #105;
+  - nit 14, the split counts in `DEMO.md`, in #104;
+  - the secondary Copy button's name, in #100.
+- **Fixed from the PR reviews recorded here:**
+  - #85's review: Retry after a refusal, in #114;
+  - #86's review: the "GPS" and "Phone GPS" labels, in #108.
+- **Fixed from the delta gate:**
+  - important 1 and 3 in #117, and important 2 in #119;
+  - nit 7 in #118;
+  - nits 9 and 10, the stale `docs/PHONE_RUN.md` and STATUS lines, in this update.
+
+Left open:
+- From #85's review (design): the map shows a clipped address with no mark that it was cut. Since #109 the address field takes at most 200 characters, the map's limit (`MAP_TEXT_LIMIT` in `mobile/src/mapText.ts`), so the case #85 found, a typed address over 200 characters, can't be typed any more.
+- From #86's re-review of `f52c351` (design), on the "hidden map takes no touches" guard in `mobile/scripts/a11y.test.mjs`:
+  - it still passes with the prop commented out inside the tag, or with a later style that sets `pointerEvents: 'auto'`;
+  - it cuts the tag at the first `>`, so a later prop with an arrow function would fail it on correct code;
+  - it takes the first `accessibilityElementsHidden={list}` without checking there is only one, though the `MapView` check would still catch a wrong match.
+- From #86's review (design): the guard for the place list's bottom edge checks only that `mobile/src/components/TabBar.tsx` contains the text `paddingBottom: insets.bottom`. It would still pass if the tab bar became `position: 'absolute'` or its padding became conditional, and the list would then end behind the home indicator.
+- Delta gate nits, with lines as the gate report gives them at `9083088`:
+  - **Nit 4:** both offline checks, in Add to map and on the Map, read only `isWebSocketConnected`. A socket that dies silently stays "ready" until Convex's 60 s inactivity reconnect, so the save spins with no note and the Map says "Connecting…".
+  - **Nit 5:** Convex connects lazily. On a cold start with a slow network, a quick Add to map can show and speak "No connection" while the phone is online.
+  - **Nit 6:** the "place gone" focus and speech can land over a newer card that was opened within about 750 ms.
+  - **Nit 8:** "It's added to the map once you're back online" promises more than the in-memory queue keeps. If the app is killed while offline, the save is lost and nothing says so.
+  - **Nit 11, with the security review's two notes:** the welcome and About name only "its server and Claude" as recipients. They leave out the note, the phone's geocoder (Apple or Google; `mobile/src/location.ts`) and DataSF (`serve/citydata.py`).
+- **Delta gate nits 12 to 14, with no caller today:**
+  - A language-tagged SecondaryButton gives the Android overlay only checked and disabled, so TalkBack would lose "selected" and "busy", and its spinner sits outside the hidden row (`mobile/src/components/ui.tsx`).
+  - `LocaleA11yView` sends no click event after `ACTION_CLICK`, and `refresh()` sends no content-change event, so a tagged control that keeps focus wouldn't announce its new state (`LocaleA11yView.kt`). #103's review noted the same.
+  - On Android, `LangText`'s layout styles land on the inner Text, not on the wrapper (`mobile/src/components/LangText.tsx`).
+- **Server, a possible follow-up:** `reports:save` doesn't dedupe. Gate important 1 is fixed in the app (#117).
 
 ## Known limitations, security (below the review bar)
-- `serve/app.py`'s body-size guard checks only the `Content-Length` header, so a chunked upload skips it, and `/classify` reads the whole upload before its 10 MB check. That is a memory or disk denial-of-service risk only, the kind `/security-review` leaves out, and the API listens on 127.0.0.1. The code at `serve/app.py:146` confirms it. #88's review sent a 12 MB chunked JSON body to `/report` in a scratch run: the app parsed it and refused it with 400, using no rate-limit budget (#88's description).
+- `serve/app.py`'s body-size guard checks only the `Content-Length` header, so a chunked upload skips it, and `/classify` reads the whole upload before its 10 MB check.
+  - That is a memory or disk denial-of-service risk only, the kind `/security-review` leaves out, and the API listens on 127.0.0.1. The code at `serve/app.py:146` confirms it.
+  - #88's review sent a 12 MB chunked JSON body to `/report` in a scratch run: the app parsed it and refused it with 400, using no rate-limit budget (#88's description).
 - `npm audit` in `mobile/` after #112 shows 0 critical, 2 high and 4 moderate. On main at `99a3e95` it showed 1 critical, 5 high and 5 moderate. The same counts hold with `--omit=dev`.
-  - The 2 high are one advisory, counted under `ws` and under `convex`: `ws` below 8.23.0 can run out of memory answering a flood of pings (GHSA-37g9-w4hg-h9qr). Every convex release from 1.48.0 to 1.51.1 pins `ws` 8.21.0, so no newer convex fixes it. npm's suggested fix is a downgrade to convex 1.31.7, which has no `ws` dependency. Only the `convex` command-line tool loads that copy: in the convex package, only `dist/cli.bundle.cjs` and `dist/*/cli/lib/` import `ws`. convex also builds its own copy of `ws` 8.21.0 into its Node-only client, `dist/*/browser/simple_client-node.js`, which npm audit can't see and an override wouldn't change. The app imports `convex/react`, which uses React Native's own WebSocket and never imports that Node client. `convex/` has the same advisory: 2 high, or 3 counting its dev-only `convex-test`. The fix would be an npm `overrides` entry forcing `ws` 8.23.0 or newer, which is Dhruv's call (Next 6).
-  - The 4 moderate are build tooling. `minimatch` 7.0.0 to 11.0.7 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) is counted again under `@expo/fingerprint` and `expo`, and npm's only fix for it is expo 52. `terser` below 5.51.3 (GHSA-6jpm-p5cq-9q44) is Metro's minifier. npm has an in-range fix for it, which #112's fixed scope didn't take.
+  - The 2 high are one advisory, counted under `ws` and under `convex`: `ws` below 8.23.0 can run out of memory answering a flood of pings (GHSA-37g9-w4hg-h9qr).
+    - Every convex release from 1.48.0 to 1.51.1 pins `ws` 8.21.0, so no newer convex fixes it. npm's suggested fix is a downgrade to convex 1.31.7, which has no `ws` dependency.
+    - Only the `convex` command-line tool loads that copy: in the convex package, only `dist/cli.bundle.cjs` and `dist/*/cli/lib/` import `ws`.
+    - convex also builds its own copy of `ws` 8.21.0 into its Node-only client, `dist/*/browser/simple_client-node.js`. npm audit can't see that copy, and an override wouldn't change it.
+    - The app imports `convex/react`, which uses React Native's own WebSocket and never imports that Node client.
+    - `convex/` has the same advisory: 2 high, or 3 counting its dev-only `convex-test`.
+    - The fix would be an npm `overrides` entry forcing `ws` 8.23.0 or newer, which is Dhruv's call (Next 6).
+  - The 4 moderate are build tooling:
+    - `minimatch` 7.0.0 to 11.0.7 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) is counted again under `@expo/fingerprint` and `expo`, and npm's only fix for it is expo 52.
+    - `terser` below 5.51.3 (GHSA-6jpm-p5cq-9q44) is Metro's minifier. npm has an in-range fix for it, which #112's fixed scope didn't take.
 - `pip-audit` isn't installed on this Mac (Dec 8), so `serve/requirements.txt` wasn't audited again in this round. The last audit was #79's review, which found no known vulnerabilities (Done, #79). CI doesn't audit Python dependencies (Next 6).
+- The delta gate's `/security-review` of `b6e8db6..9083088` found nothing at confidence 8 or more. It cleared the welcome's file store, the `/welcome` and `/result` routes, the `Linking` targets, the native module and the 155 new lockfile entries (`docs/evidence/gate-b6e8db6-9083088/security-review.md`). Its two notes on the privacy copy are delta gate nit 11 (Gate findings left open).
 
 ## Next (needs Dhruv)
-1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now includes a screen-reader step (§4 step 13), a largest-text step (§4 step 14) and a landscape step (§4 step 15). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device, and Android hasn't been checked in landscape.
-2. Decide whether the camera second-tap bug is closed. It was seen once, under heavy host load, and the first tap opened the camera in all 10 runs on `fixline_pixel` before #101. #101 (`720406e`) shows a spinner on Take photo, Choose photo and Retake until the picker returns, so the app no longer looks idle before the permission dialog and between Allow and the camera. Watch for it on the phone run.
+1. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
+2. Decide whether the camera second-tap bug is closed.
+   - It was seen once, under heavy host load, and the first tap opened the camera in all 10 runs on `fixline_pixel` before #101.
+   - #101 (`720406e`) shows a spinner on Take photo, Choose photo and Retake until the picker returns. So the app no longer looks idle before the permission dialog, or between Allow and the camera.
+   - Watch for it on the phone run.
 3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 4. Approve one real Claude report in the app. It spends credit.
 5. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
-6. Decide whether dependencies get audited: turn on Dependabot alerts for `dhruvsood12/snap311` (a repo setting), or approve a `pip-audit` step in `.github/workflows/ci.yml`. Nothing audits them now. So the exact pins in `serve/requirements.txt` won't pick up a security fix on their own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review). The Dec 8 dependency audit (#112) adds two related choices: an npm `overrides` entry forcing `ws` 8.23.0 or newer under convex, and installing `pip-audit` to audit `serve/requirements.txt` again (Known limitations, security).
+6. Decide whether dependencies get audited: turn on Dependabot alerts for `dhruvsood12/snap311` (a repo setting), or approve a `pip-audit` step in `.github/workflows/ci.yml`.
+   - Nothing audits them now. So the exact pins in `serve/requirements.txt` won't pick up a security fix on their own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review).
+   - The Dec 8 dependency audit (#112) adds two related choices: an npm `overrides` entry forcing `ws` 8.23.0 or newer under convex, and installing `pip-audit` to audit `serve/requirements.txt` again (Known limitations, security).
 7. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
+8. Say yes or no to the Gradle download for an Android dev build on #112's SDK 58 versions. It is the only way to check the `locale-a11y` module (#103) and the native side of react-native 0.88.1 and react-native-safe-area-context 5.11.1 (Known limitations; `docs/PHONE_RUN.md`, §6).
+9. Decide the pin colour (WCAG 1.4.1). The options: a letter or a shape per agency on the pins and the legend, or keep colour, with the List and the card as the text alternative (Known accessibility gaps, Colour; the `9083088` review, item 1).
+10. Decide whether to tag the release. `docs/RELEASE.md` names the release commit; no tag has been cut.
 
 ## Blocked
 - Nothing.
