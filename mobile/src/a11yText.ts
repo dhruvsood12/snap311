@@ -71,12 +71,30 @@ export function locationFailedText(denied: boolean) {
     : "Couldn't find your location. Type the street address instead.";
 }
 
+function openReportsText(count: number, capped: boolean | undefined, radius: number) {
+  return `${count}${capped ? '+' : ''} open ${count === 1 ? 'report' : 'reports'} within ${radius} m.`;
+}
+
 export function duplicateCheckText(count: number, capped: boolean, radius: number) {
   if (count === 0) {
-    return `No open reports within ${radius} m.`;
+    return `No open reports of this kind within ${radius} m.`;
   }
-  const shown = `${count}${capped ? '+' : ''}`;
-  return `${shown} open ${count === 1 ? 'report' : 'reports'} within ${radius} m. Say whether yours is the same issue.`;
+  return `${openReportsText(count, capped, radius)} Choose Same issue or Different.`;
+}
+
+export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null) {
+  const text = openReportsText(count, capped, radius);
+  return detail ? `${text} ${detail}` : text;
+}
+
+export function pipelineStepLabel(step: { label: string; state: string; ms?: number | null; note?: string }) {
+  const parts = [step.label, step.state];
+  if (step.note) {
+    parts.push(step.note);
+  } else if (step.ms != null && step.state !== 'running') {
+    parts.push(`${(step.ms / 1000).toFixed(1)} seconds`);
+  }
+  return parts.join(', ');
 }
 
 export function duplicateCheckFailedText() {
