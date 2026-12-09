@@ -1610,3 +1610,43 @@ test('source guard: CopyButton names start with what they show, so "Copied" come
     }
   }
 });
+
+test('source guard: Add to map moves focus to what replaces the button, drops Retry when it cannot succeed, and says what went wrong (4.1.3, 3.3.1)', () => {
+  const text = source('components/AddToMap.tsx');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /import \{ type SaveProblem, saveProblem \} from '\.\.\/mapSave';/);
+  assert.match(code, /import \{ useConvexConnectionState, useMutation \} from 'convex\/react';/);
+  assert.doesNotMatch(code, /isRateLimited|Couldn't reach the live map|mapErrorText/, 'every error got the same message');
+  assert.match(code, /const FOCUS_DELAY_MS = 250;/);
+  assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
+  const add = braced(text, text.indexOf('{', text.indexOf('async function add()'))).replace(/\s+/g, ' ');
+  assert.equal(add, "{ setWaiting(false); setState('saving'); try { await save(draft); setState('saved'); } catch (error) { setState(saveProblem(error)); } }");
+  assert.match(
+    code,
+    /\{state === 'rejected' \? null : \( <SecondaryButton label=\{state === 'busy' \|\| state === 'failed' \? 'Retry add to map' : 'Add to map'\} onPress=\{add\} loading=\{state === 'saving'\} \/> \)\}/,
+    'no Retry for a report the map will never take',
+  );
+  assert.match(code, /<SecondaryButton ref=\{button\} label="On the map · See it" selected/);
+  assert.match(
+    code,
+    /\{state === 'busy' \|\| state === 'failed' \|\| state === 'rejected' \? \( <Text ref=\{note\} style=\{styles\.error\}> \{problemText\(state\)\} <\/Text> \) : null\}/,
+  );
+  assert.match(code, /\{state === 'saving' && waiting \? <Text style=\{type\.small\}>\{mapWaitingText\(\)\}<\/Text> : null\}/);
+  const problem = braced(text, text.indexOf('{', text.indexOf('function problemText('))).replace(/\s+/g, ' ');
+  assert.equal(problem, "{ if (problem === 'busy') { return MAP_BUSY; } return problem === 'rejected' ? mapRejectedText() : mapSaveFailedText(); }");
+  const focusAt = text.lastIndexOf('useEffect(() => {', text.indexOf("const target = state === 'saved' ? button : note;"));
+  const focus = braced(text, text.indexOf('{', focusAt)).replace(/\s+/g, ' ');
+  assert.equal(
+    focus,
+    "{ if (state === 'idle' || state === 'saving') { return; } if (state === 'busy' || state === 'failed') { announce(problemText(state)); return; } const target = state === 'saved' ? button : note; timer.current = setTimeout(() => { const node = findNodeHandle(target.current); if (node) { AccessibilityInfo.setAccessibilityFocus(node); } if (state === 'saved') { timer.current = setTimeout(() => announce(mapSavedText()), SPEECH_AFTER_FOCUS_MS); } }, FOCUS_DELAY_MS); return () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } }; }",
+    'the button that replaces Add to map, or the refusal that replaces it, takes focus; Retry keeps focus and hears the reason',
+  );
+  assert.equal(text.slice(focusAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'state');
+  const waitAt = text.lastIndexOf('useEffect(() => {', text.indexOf('announce(mapWaitingText())'));
+  const wait = braced(text, text.indexOf('{', waitAt)).replace(/\s+/g, ' ');
+  assert.equal(wait, "{ if (state === 'saving' && !connection.isWebSocketConnected && !waiting) { setWaiting(true); announce(mapWaitingText()); } }");
+  assert.equal(text.slice(waitAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'state, connection.isWebSocketConnected, waiting');
+  const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
+  assert.match(button, /\bref\?: Ref<HostInstance>;/, 'SecondaryButton takes a ref so focus can move to it');
+  assert.match(button, /<Pressable onPress=\{onPress\} ref=\{ref\}/);
+});

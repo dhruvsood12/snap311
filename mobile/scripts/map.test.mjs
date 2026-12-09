@@ -5,6 +5,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { CLUSTER_RADIUS_M, clusterHolding, distanceM, followOpened, openCluster } from '../src/clusterMatch.ts';
 import { OFFLINE_AFTER_MS, mapStatus, statusNews } from '../src/mapStatus.ts';
+import { saveProblem } from '../src/mapSave.ts';
+import { ConvexError } from 'convex/values';
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'clusterMatch.ts');
 
@@ -326,4 +328,27 @@ test('a socket that opens and drops while offline neither repeats the message no
   }
   assert.deepEqual(shown, ['loading', 'offline', 'offline', 'offline', 'offline', 'ready', 'ready']);
   assert.deepEqual(spoken, ['offline', 'loaded']);
+});
+
+test('a busy map can be retried, a report the map refuses cannot, and anything else can', () => {
+  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
+  assert.equal(saveProblem(new ConvexError('unknown category')), 'rejected');
+  assert.equal(saveProblem(new ConvexError('lat/lng out of range')), 'rejected');
+  assert.equal(saveProblem(new Error('[CONVEX M(reports:save)] Server Error')), 'failed');
+  assert.equal(saveProblem('offline'), 'failed');
+  assert.equal(saveProblem(undefined), 'failed');
+});
+
+test('every error the server throws on save is sorted: the write limit is busy, the checks on the report are refusals', () => {
+  const server = readFileSync(SERVER, 'utf8');
+  const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
+  const thrown = [...save.matchAll(/throw new ConvexError\((['`])(.*?)\1\)/g)].map(([, , message]) => message.replace('${field}', 'title_en'));
+  assert.ok(thrown.length >= 5, `found only ${thrown.length} errors in save`);
+  for (const message of thrown) {
+    assert.equal(saveProblem(new ConvexError(message)), 'rejected', message);
+  }
+  const limits = readFileSync(join(dirname(SERVER), 'writeLimits.ts'), 'utf8');
+  const limit = limits.match(/throw new ConvexError\('([^']+)'\)/)?.[1];
+  assert.equal(limit, 'rate_limited');
+  assert.equal(saveProblem(new ConvexError(limit)), 'busy');
 });
