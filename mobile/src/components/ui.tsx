@@ -1,6 +1,9 @@
-import { ReactNode, Ref } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { ReactNode, Ref, useCallback, useRef } from 'react';
 import {
+  AccessibilityInfo,
   AccessibilityState,
+  BackHandler,
   ActivityIndicator,
   type HostInstance,
   Pressable,
@@ -9,6 +12,7 @@ import {
   TextStyle,
   View,
   ViewStyle,
+  findNodeHandle,
   useWindowDimensions,
 } from 'react-native';
 import { CHROME_FONT_SCALE, Text } from './Text';
@@ -16,8 +20,11 @@ import { colors, fonts, palette, type } from '../theme';
 import { Icon, IconName } from './Icon';
 import { LocaleA11yView } from '../../modules/locale-a11y';
 import { textScale } from '../textScale';
+import { takeArrival } from '../arrival';
 
 export const BRAND = { name: 'Fixline', suffix: 'SF' };
+
+const FOCUS_DELAY_MS = 250;
 
 function Corner({ at }: { at: 'tl' | 'tr' | 'bl' | 'br' }) {
   return (
@@ -207,6 +214,7 @@ export function TextLink({
   accessibilityLabel,
   accessibilityRole = 'button',
   accessibilityState,
+  linkRef,
 }: {
   label: string;
   onPress: () => void;
@@ -214,9 +222,11 @@ export function TextLink({
   accessibilityLabel?: string;
   accessibilityRole?: 'link' | 'button';
   accessibilityState?: AccessibilityState;
+  linkRef?: Ref<HostInstance>;
 }) {
   return (
     <Pressable
+      ref={linkRef}
       onPress={onPress}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
@@ -237,9 +247,31 @@ export function Square({ size = 10 }: { size?: number }) {
 }
 
 export function BrandBar({ right }: { right?: string }) {
+  const brand = useRef<HostInstance>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!takeArrival('report')) {
+        return;
+      }
+      const timer = setTimeout(() => {
+        const node = findNodeHandle(brand.current);
+        if (node) {
+          AccessibilityInfo.setAccessibilityFocus(node);
+        }
+      }, FOCUS_DELAY_MS);
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        router.navigate('/map');
+        return true;
+      });
+      return () => {
+        clearTimeout(timer);
+        back.remove();
+      };
+    }, []),
+  );
   return (
     <View style={styles.brandBar}>
-      <View style={styles.brand} accessible accessibilityRole="header" accessibilityLabel={`${BRAND.name} ${BRAND.suffix}`}>
+      <View ref={brand} style={styles.brand} accessible accessibilityRole="header" accessibilityLabel={`${BRAND.name} ${BRAND.suffix}`}>
         <Square />
         <Text style={styles.brandName} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{BRAND.name}</Text>
         <Text style={styles.brandSuffix} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{BRAND.suffix}</Text>

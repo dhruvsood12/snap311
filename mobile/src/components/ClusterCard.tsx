@@ -23,6 +23,7 @@ import {
 import { announce } from './announce';
 import { Text } from './Text';
 import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
+import { arriveAt } from '../arrival';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport, isRateLimited } from '../live';
 import { labelWidth } from '../textScale';
@@ -52,6 +53,11 @@ function ago(timestamp: number) {
   return `${Math.round(hours / 24)} d ago`;
 }
 
+function reportItToo() {
+  arriveAt('report');
+  router.navigate('/');
+}
+
 const ROW_LABEL_WIDTH = 72;
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -64,7 +70,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function PlusOne({ cluster }: { cluster: ReportCluster }) {
+function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
   const confirm = useMutation(confirmReport);
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy'>('idle');
 
@@ -81,7 +87,7 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
   async function add() {
     setState('saving');
     try {
-      await confirm({ id: cluster.latest._id });
+      await confirm({ id: reportId });
       setState('done');
     } catch (error) {
       setState(isRateLimited(error) ? 'busy' : 'error');
@@ -121,14 +127,20 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
 
 export function ClusterCard({
   cluster,
+  reportId,
   focusKey,
   onClose,
   onLayout,
+  maxHeight,
+  top,
 }: {
   cluster: ReportCluster;
+  reportId: string;
   focusKey: number;
   onClose: () => void;
   onLayout?: (event: LayoutChangeEvent) => void;
+  maxHeight?: number;
+  top?: number;
 }) {
   const focusTarget = useRef<ComponentRef<typeof Text>>(null);
   useEffect(() => {
@@ -177,7 +189,11 @@ export function ClusterCard({
         : report.model_version;
 
   return (
-    <View style={styles.sheet} onLayout={onLayout} onAccessibilityEscape={onClose}>
+    <View
+      style={[styles.sheet, maxHeight !== undefined && { maxHeight }, top !== undefined && { top }]}
+      onLayout={onLayout}
+      onAccessibilityEscape={onClose}
+    >
       <View style={styles.header}>
         <View style={styles.top}>
           <View style={styles.topLabels}>
@@ -225,8 +241,8 @@ export function ClusterCard({
           <Row label="Model">{`${source} · report in ${languageName(report.language)}`}</Row>
         </View>
         <View style={styles.actions}>
-          <PlusOne key={cluster.id} cluster={cluster} />
-          <SecondaryButton label="Report it too" onPress={() => router.navigate('/')} style={styles.action} />
+          <PlusOne key={reportId} reportId={reportId} cluster={cluster} />
+          <SecondaryButton label="Report it too" onPress={reportItToo} style={styles.action} />
         </View>
         <Text style={type.small}>+1 counts on this map only. To tell the city, file on sf311.org.</Text>
       </ScrollView>

@@ -1,7 +1,16 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ComponentProps, ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Linking, ScrollView, StyleSheet, View, findNodeHandle } from 'react-native';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  type HostInstance,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  View,
+  findNodeHandle,
+} from 'react-native';
 import { Text } from '../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -21,10 +30,9 @@ import { CLASSIFY_TIMEOUT_MS, TimeoutError } from '../api/http';
 import {
   abstainText,
   classificationText,
+  type CheckNews,
+  checkNews,
   classifyFailedText,
-  duplicateCheckFailedText,
-  duplicateCheckStartText,
-  duplicateCheckText,
   emergencyText,
   reportFailedText,
   reportWrittenText,
@@ -238,7 +246,7 @@ function OpenSf311() {
 const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
 
-type FocusTarget = 'heading' | 'more' | 'report';
+type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry';
 
 function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentProps<typeof Text>['ref'] }) {
   const [showEnglish, setShowEnglish] = useState(false);
@@ -348,6 +356,10 @@ function Result({ input }: { input: IdentifyRequest }) {
   const heading = useRef<ComponentRef<typeof Text>>(null);
   const reportTitle = useRef<ComponentRef<typeof Text>>(null);
   const firstMore = useRef<ComponentRef<typeof View>>(null);
+  const checkingText = useRef<ComponentRef<typeof Text>>(null);
+  const duplicateRow = useRef<ComponentRef<typeof View>>(null);
+  const retryLink = useRef<HostInstance>(null);
+  const retrying = useRef(false);
   const pendingSpeech = useRef<string[] | null>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const live = useRef(true);
@@ -368,7 +380,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     clearTimeout(focusTimer.current);
     pendingSpeech.current = [...(pendingSpeech.current ?? []), ...speech];
     focusTimer.current = setTimeout(() => {
-      const ref = { heading, more: firstMore, report: reportTitle }[target];
+      const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink }[target];
       const node = findNodeHandle(ref.current);
       if (node) {
         AccessibilityInfo.setAccessibilityFocus(node);
@@ -388,6 +400,14 @@ function Result({ input }: { input: IdentifyRequest }) {
       pendingSpeech.current.push(text);
     } else {
       announce(text);
+    }
+  }
+
+  function tell(news: CheckNews) {
+    if (news.focus) {
+      focusSoon(news.focus, news.speech);
+    } else {
+      news.speech.forEach(say);
     }
   }
 
@@ -468,8 +488,10 @@ function Result({ input }: { input: IdentifyRequest }) {
       setContextState('idle');
       return;
     }
+    const retry = retrying.current;
+    retrying.current = false;
     setContextState('loading');
-    say(duplicateCheckStartText(NEARBY_RADIUS_M));
+    tell(checkNews({ state: 'loading' }, NEARBY_RADIUS_M, retry));
     let cancelled = false;
     api
       .context(selected, location)
@@ -479,10 +501,16 @@ function Result({ input }: { input: IdentifyRequest }) {
           if (result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
-            say(duplicateCheckFailedText());
+            tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry));
           } else {
             setContextState('ready');
-            say(duplicateCheckText(result.nearby_open.length, result.nearby_open.length >= NEARBY_MAX, NEARBY_RADIUS_M));
+            tell(
+              checkNews(
+                { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX },
+                NEARBY_RADIUS_M,
+                retry,
+              ),
+            );
           }
         }
       })
@@ -490,7 +518,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           setContextError(e instanceof Error ? e.message : String(e));
           setContextState('error');
-          say(duplicateCheckFailedText());
+          tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry));
         }
       });
     return () => {
@@ -542,6 +570,11 @@ function Result({ input }: { input: IdentifyRequest }) {
         setReportState('error');
       }
     }
+  }
+
+  function retryCheck() {
+    retrying.current = true;
+    setContextAttempt((n) => n + 1);
   }
 
   function retryClassify() {
@@ -865,7 +898,7 @@ function Result({ input }: { input: IdentifyRequest }) {
       {location && contextState === 'loading' ? (
         <View style={[styles.dupLoading]}>
           <ActivityIndicator color={colors.muted} />
-          <Text style={type.bodyMuted}>Checking open city reports within {NEARBY_RADIUS_M} m…</Text>
+          <Text ref={checkingText} style={type.bodyMuted}>Checking open city reports within {NEARBY_RADIUS_M} m…</Text>
         </View>
       ) : null}
 
@@ -873,6 +906,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View>
           {contextState === 'ready' ? (
             <DuplicateRow
+              rowRef={duplicateRow}
               count={nearby.length}
               capped={nearby.length >= NEARBY_MAX}
               radius={NEARBY_RADIUS_M}
@@ -914,7 +948,8 @@ function Result({ input }: { input: IdentifyRequest }) {
             compact
             kicker="Duplicate check failed"
             body={`Couldn't check for open reports nearby${contextError ? ` (${contextError})` : ''}. Neighbors may already have reported this.`}
-            action={{ label: 'Retry check', onPress: () => setContextAttempt((n) => n + 1) }}
+            action={{ label: 'Retry check', onPress: retryCheck }}
+            actionRef={retryLink}
           >
             <AckBox
               checked={contextState === 'skipped'}

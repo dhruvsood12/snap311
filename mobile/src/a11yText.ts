@@ -89,11 +89,32 @@ function openReportsText(count: number, capped: boolean | undefined, radius: num
   return `${count}${capped ? '+' : ''} open ${count === 1 ? 'report' : 'reports'} within ${radius} m.`;
 }
 
+export function duplicateChoiceText() {
+  return 'Choose Same issue or Different.';
+}
+
 export function duplicateCheckText(count: number, capped: boolean, radius: number) {
   if (count === 0) {
     return `No open reports of this kind within ${radius} m.`;
   }
-  return `${openReportsText(count, capped, radius)} Choose Same issue or Different.`;
+  return `${openReportsText(count, capped, radius)} ${duplicateChoiceText()}`;
+}
+
+export type CheckOutcome = { state: 'loading' } | { state: 'ready'; count: number; capped: boolean } | { state: 'error' };
+
+export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | null; speech: string[] };
+
+export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean): CheckNews {
+  if (outcome.state === 'loading') {
+    return retry ? { focus: 'checking', speech: [] } : { focus: null, speech: [duplicateCheckStartText(radius)] };
+  }
+  if (outcome.state === 'ready') {
+    if (retry) {
+      return { focus: 'duplicate', speech: outcome.count > 0 ? [duplicateChoiceText()] : [] };
+    }
+    return { focus: null, speech: [duplicateCheckText(outcome.count, outcome.capped, radius)] };
+  }
+  return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText()] };
 }
 
 export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null) {
@@ -150,6 +171,10 @@ export function pinLabel(name: string, count: number, place: string | null, agen
     parts.push('selected');
   }
   return parts.join(', ');
+}
+
+export function zoomedText(places: number) {
+  return `Zoomed in on ${places} ${places === 1 ? 'place' : 'places'}.`;
 }
 
 export function areaLabel(reports: number, places: number) {
