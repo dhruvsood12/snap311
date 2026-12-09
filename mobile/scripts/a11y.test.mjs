@@ -626,7 +626,7 @@ test('source guard: an open card follows its place when a new report regroups it
     'opening the place already open keeps the report it is anchored on',
   );
   assert.match(code, /<ClusterCard\b[^>]*\bfocusKey=\{opened\.focus\}/);
-  for (const use of ['groupIntoAreas(clusters, region, mapSize ?? size, activeId)', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {
+  for (const use of ['groupIntoAreas(clusters, region, area, activeId)', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {
     assert.ok(code.includes(use), `the followed place is the active one: ${use}`);
   }
   assert.doesNotMatch(code, /setSelectedId|const \[selectedId/, 'one source of truth for the open place');
@@ -648,7 +648,8 @@ test('source guard: the summary comes first and the map starts below it, so scre
   const mapAt = view.indexOf('<MapView');
   assert.ok(summaryAt >= 0 && mapAt > summaryAt, 'the Summary must come before the map in the tree');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /const below = clusters \? insets\.top \+ 4 \+ summaryHeight \+ 8 : 0;/, 'with no summary drawn, the map fills the screen');
+  assert.match(code, /const below = insets\.top \+ 4 \+ summaryHeight \+ 8;/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
+  assert.match(code, /const mapHidden = list \|\| !clusters;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
   const flat = view.replace(/\s+/g, ' ');
   const wrapperAt = flat.lastIndexOf('<View', flat.indexOf('<MapView'));
   const wrapper = flat.slice(wrapperAt, flat.indexOf('<MapView'));
@@ -660,7 +661,8 @@ test('source guard: the summary comes first and the map starts below it, so scre
     'pins group by the size of the map, not the window',
   );
   assert.match(code, /const \[mapSize, setMapSize\] = useState<\{ width: number; height: number \} \| null>\(null\);/);
-  assert.match(code, /\[clusters, region, mapSize, size\.width, size\.height, activeId\]/);
+  assert.match(code, /const area = mapSize && mapSize\.width > 0 && mapSize\.height > 0 \? mapSize : size;/, 'a map squeezed to nothing must not group every pin into one cell');
+  assert.match(code, /\[clusters, region, area\.width, area\.height, activeId\]/);
   assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
   const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
   assert.match(list, /\btop=\{below\}/, 'the list and the map start at the same line');
@@ -1322,8 +1324,9 @@ test('source guard: in list mode the place list reaches the tab bar, which alrea
 
 test('source guard: in list mode the hidden map takes no touches, in map mode it does', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
-  const at = code.indexOf('accessibilityElementsHidden={list}');
+  const at = code.indexOf('accessibilityElementsHidden={mapHidden}');
   assert.ok(at >= 0, 'the map wrapper no longer hides the map from screen readers in list mode');
+  assert.match(code.slice(at), /^accessibilityElementsHidden=\{mapHidden\} importantForAccessibility=\{mapHidden \? 'no-hide-descendants' : 'auto'\}/);
   const start = code.lastIndexOf('<View', at);
   const tag = code.slice(start, code.indexOf('>', at) + 1);
   assert.match(tag, /\bpointerEvents=\{list \? 'none' : 'auto'\}/, 'gaps around the list must not pass pans and taps to the hidden map');

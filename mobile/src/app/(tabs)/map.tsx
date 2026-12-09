@@ -296,7 +296,8 @@ function LiveMap() {
   const header = useRef<ComponentRef<typeof Text>>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rows = useRef(new Map<string, HostInstance>());
-  const below = clusters ? insets.top + 4 + summaryHeight + 8 : 0;
+  const below = insets.top + 4 + summaryHeight + 8;
+  const mapHidden = list || !clusters;
   useEffect(
     () => () => {
       if (focusTimer.current) {
@@ -320,9 +321,10 @@ function LiveMap() {
       focusBack(null, placeGoneText());
     }
   }, [opened, clusters, shownTab]);
+  const area = mapSize && mapSize.width > 0 && mapSize.height > 0 ? mapSize : size;
   const marks = useMemo(
-    () => (clusters ? groupIntoAreas(clusters, region, mapSize ?? size, activeId) : []),
-    [clusters, region, mapSize, size.width, size.height, activeId],
+    () => (clusters ? groupIntoAreas(clusters, region, area, activeId) : []),
+    [clusters, region, area.width, area.height, activeId],
   );
 
   function open(cluster: ReportCluster) {
@@ -409,8 +411,8 @@ function LiveMap() {
         style={[styles.mapArea, { top: below }]}
         collapsable={false}
         onLayout={(event) => setMapSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
-        accessibilityElementsHidden={list}
-        importantForAccessibility={list ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={mapHidden}
+        importantForAccessibility={mapHidden ? 'no-hide-descendants' : 'auto'}
         pointerEvents={list ? 'none' : 'auto'}
       >
       <MapView
