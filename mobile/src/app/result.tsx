@@ -60,6 +60,7 @@ import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { clipForMap } from '../mapText';
 import { preparePhoto } from '../photo';
+import { sanFranciscoDate } from '../place';
 import { revealOffset } from '../scroll';
 import { colors, fonts, type } from '../theme';
 
@@ -187,10 +188,6 @@ function mapDraft(
     model_version: usingMock ? 'mock' : classification.model_version,
     ...(context?.nearby_checked ? { city_open_nearby: context.nearby_open.length } : {}),
   };
-}
-
-function today() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 function goBack() {
@@ -508,7 +505,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     }
     const nearest = closest(context?.nearby_open ?? []);
     if (duplicate === 'confirm' && nearest) {
-      extras.push(`Also seen on ${today()}. Same problem as open case ${nearest.service_request_id}.`);
+      extras.push(`Also seen on ${sanFranciscoDate()}. Same problem as open case ${nearest.service_request_id}.`);
     }
     if (contextState === 'skipped') {
       extras.push('Not checked against open city reports.');

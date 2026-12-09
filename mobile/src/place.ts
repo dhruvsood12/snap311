@@ -50,3 +50,29 @@ export function placedNote(placed: Placed<{ source: string }>) {
   }
   return placed.phoneForPhoto ? phoneForPhotoNote() : null;
 }
+
+const SF_TIME_ZONE = 'America/Los_Angeles';
+
+function phoneDate(now: Date) {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+export function sanFranciscoDate(now: Date = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: SF_TIME_ZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const part = (kind: string) => parts.find((p) => p.type === kind)?.value ?? '';
+    const [year, month, day] = [part('year'), part('month'), part('day')];
+    if (/^\d{4}$/.test(year) && /^\d{2}$/.test(month) && /^\d{2}$/.test(day)) {
+      return `${year}-${month}-${day}`;
+    }
+  } catch {
+    return phoneDate(now);
+  }
+  return phoneDate(now);
+}

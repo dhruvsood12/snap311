@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { inSanFrancisco, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../src/place.ts';
+import { inSanFrancisco, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix, sanFranciscoDate } from '../src/place.ts';
 
 const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', '(tabs)', 'index.tsx');
 
@@ -460,4 +461,64 @@ test('the language chips widen at a font scale of 1.3 on Android too, where it a
   assert.equal(chip(Math.fround(1.5)), 'wide');
   assert.equal(chip(Math.fround(1.75)), 'full');
   assert.equal(chip(Math.fround(2)), 'full');
+});
+
+test('the date sent to the city is the San Francisco date, not the UTC one, across midnight and both clock changes', () => {
+  const cases = [
+    ['2026-12-10T02:30:00Z', '2026-12-09'],
+    ['2026-12-10T07:59:00Z', '2026-12-09'],
+    ['2026-12-10T08:00:00Z', '2026-12-10'],
+    ['2026-07-05T06:59:00Z', '2026-07-04'],
+    ['2026-07-05T07:00:00Z', '2026-07-05'],
+    ['2026-03-08T07:59:00Z', '2026-03-07'],
+    ['2026-03-08T08:00:00Z', '2026-03-08'],
+    ['2026-03-08T10:30:00Z', '2026-03-08'],
+    ['2026-11-01T06:59:00Z', '2026-10-31'],
+    ['2026-11-01T07:00:00Z', '2026-11-01'],
+    ['2026-11-02T07:59:00Z', '2026-11-01'],
+    ['2026-11-02T08:00:00Z', '2026-11-02'],
+    ['2027-01-01T07:59:00Z', '2026-12-31'],
+  ];
+  for (const [instant, date] of cases) {
+    assert.equal(sanFranciscoDate(new Date(instant)), date, instant);
+  }
+});
+
+test('the San Francisco date does not depend on the time zone the phone is set to', () => {
+  const place = new URL('../src/place.ts', import.meta.url).href;
+  const script = `import { sanFranciscoDate } from ${JSON.stringify(place)}; console.log(sanFranciscoDate(new Date('2026-12-10T02:30:00Z')));`;
+  for (const zone of ['UTC', 'Asia/Tokyo', 'Pacific/Kiritimati', 'America/New_York']) {
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { TZ: zone } });
+    assert.equal(String(out).trim(), '2026-12-09', zone);
+  }
+});
+
+test('without time zone support the date falls back to the phone date, never the UTC one', () => {
+  const original = Intl.DateTimeFormat;
+  const local = (date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const when = new Date(2026, 11, 9, 23, 30);
+  try {
+    Intl.DateTimeFormat = function () {
+      throw new RangeError('no time zones');
+    };
+    assert.equal(sanFranciscoDate(when), local(when), 'the formatter throws');
+    Intl.DateTimeFormat = function () {
+      return { formatToParts: () => [{ type: 'literal', value: '' }] };
+    };
+    assert.equal(sanFranciscoDate(when), local(when), 'the formatter returns no date parts');
+    Intl.DateTimeFormat = function () {
+      return {};
+    };
+    assert.equal(sanFranciscoDate(when), local(when), 'the formatter has no formatToParts');
+  } finally {
+    Intl.DateTimeFormat = original;
+  }
+});
+
+test('"Also seen on" in the report uses the San Francisco date', () => {
+  const result = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', 'result.tsx'), 'utf8');
+  assert.match(result, /extras\.push\(`Also seen on \$\{sanFranciscoDate\(\)\}\. Same problem as open case \$\{nearest\.service_request_id\}\.`\);/);
+  assert.doesNotMatch(result, /toISOString\(\)/, 'a UTC date runs a day ahead every evening in San Francisco');
+  assert.match(result, /import \{[^}]*\bsanFranciscoDate\b[^}]*\} from '\.\.\/place';/);
 });
