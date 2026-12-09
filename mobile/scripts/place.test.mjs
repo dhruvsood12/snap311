@@ -215,9 +215,9 @@ test('a photo button shows it is busy from the tap until its picker returns, and
     'only takePhoto and choosePhoto set opening',
   );
 
-  for (const [name, kind, label] of [
-    ['takePhoto', 'camera', 'Take photo'],
-    ['choosePhoto', 'library', 'Choose photo'],
+  for (const [name, kind, label, other] of [
+    ['takePhoto', 'camera', 'Take photo', 'library'],
+    ['choosePhoto', 'library', 'Choose photo', 'camera'],
   ]) {
     const handler = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === name);
     assert.ok(handler, `no ${name}()`);
@@ -225,7 +225,7 @@ test('a photo button shows it is busy from the tap until its picker returns, and
     const attempt = body.find(ts.isTryStatement);
     assert.ok(attempt?.finallyBlock, `${name}() ends in finally`);
     const shown = body.findIndex((statement) => text(statement) === `setOpening('${kind}');`);
-    assert.ok(shown >= 0 && shown < body.indexOf(attempt), `${name}() shows it is busy before its try`);
+    assert.ok(shown >= 0 && shown === body.indexOf(attempt) - 1, `${name}() shows it is busy right before its try`);
     assert.ok(!body.slice(0, shown).some(hasAwait), `${name}() shows it is busy before any await`);
     assert.ok(
       attempt.finallyBlock.statements.some((statement) => text(statement) === 'setOpening(null);'),
@@ -245,7 +245,7 @@ test('a photo button shows it is busy from the tap until its picker returns, and
     const prop = (key) => text(props.find((item) => item.name?.getText(file) === key)?.initializer);
     assert.equal(prop('label'), `"${label}"`);
     assert.equal(prop('loading'), `{opening === '${kind}'}`, `${label} shows a spinner while its picker opens`);
-    assert.equal(prop('disabled'), '{opening !== null}', `${label} can't be tapped while either picker opens`);
+    assert.equal(prop('disabled'), `{opening === '${other}'}`, `${label} can't be tapped while the other picker opens`);
   }
 });
 

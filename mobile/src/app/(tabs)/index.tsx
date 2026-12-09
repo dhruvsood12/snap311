@@ -237,7 +237,7 @@ export default function CaptureScreen() {
                   icon="camera"
                   onPress={takePhoto}
                   loading={opening === 'camera'}
-                  disabled={opening !== null}
+                  disabled={opening === 'library'}
                   style={styles.pick}
                 />
                 <SecondaryButton
@@ -245,7 +245,7 @@ export default function CaptureScreen() {
                   icon="image"
                   onPress={choosePhoto}
                   loading={opening === 'library'}
-                  disabled={opening !== null}
+                  disabled={opening === 'camera'}
                   style={styles.pick}
                 />
               </View>
