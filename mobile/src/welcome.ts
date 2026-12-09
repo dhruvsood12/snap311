@@ -11,7 +11,7 @@ export const WELCOME_CARDS: WelcomeCard[] = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. It uses the photo's location, or your phone's, to find the address and similar reports nearby. If you add a report to the live map, the map keeps the problem type, department, place, an English title and how the decision was made, never the photo.",
+    body: "To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone, and also finds the address and similar reports nearby. If you add a report to the live map, the map keeps the problem type, department, place, the report's language, an English title and how the decision was made, never the photo.",
   },
 ];
 

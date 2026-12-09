@@ -77,7 +77,7 @@ const APPROVED = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. It uses the photo's location, or your phone's, to find the address and similar reports nearby. If you add a report to the live map, the map keeps the problem type, department, place, an English title and how the decision was made, never the photo.",
+    body: "To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone, and also finds the address and similar reports nearby. If you add a report to the live map, the map keeps the problem type, department, place, the report's language, an English title and how the decision was made, never the photo.",
   },
 ];
 
@@ -112,6 +112,8 @@ test('the welcome copy follows the copy rules', async () => {
   }
   assert.match(WELCOME_CARDS[1].body, /never files a report for you/);
   assert.match(WELCOME_CARDS[2].body, /doesn't save the photo/);
+  assert.match(WELCOME_CARDS[2].body, /sends your photo and location to its server and to Claude/, 'the location goes with the photo (api/http.ts, serve/claude_report.py)');
+  assert.match(WELCOME_CARDS[2].body, /the report's language/, 'the live map keeps the report language (convex schema)');
 });
 
 test('card position is in the heading name', async () => {
@@ -249,8 +251,10 @@ test('back, escape, Skip and the last button all close the welcome', () => {
   );
   assert.match(
     code,
-    /<View style=\{\[styles\.screen, \{ paddingTop: insets\.top, paddingBottom: insets\.bottom \}\]\}> <View style=\{styles\.body\} onAccessibilityEscape=\{close\}>/,
+    /<View style=\{\[styles\.screen, \{ paddingTop: insets\.top, paddingBottom: insets\.bottom \}\]\} collapsable=\{false\} onAccessibilityEscape=\{close\} > <View style=\{styles\.body\}>/,
   );
+  assert.equal((code.match(/onAccessibilityEscape=/g) ?? []).length, 1, 'escape lives on the outer View, which Fabric cannot flatten');
+  assert.match(code, /screen: \{ flex: 1, backgroundColor: colors\.background \}/);
   assert.match(code, /<TextLink label=\{fromAbout \? 'Close' : 'Skip'\} onPress=\{close\} \/>/);
   assert.match(
     code,

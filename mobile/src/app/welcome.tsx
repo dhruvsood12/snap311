@@ -55,8 +55,12 @@ export default function WelcomeScreen() {
   );
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      <View style={styles.body} onAccessibilityEscape={close}>
+    <View
+      style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+      collapsable={false}
+      onAccessibilityEscape={close}
+    >
+      <View style={styles.body}>
         <View style={styles.top}>
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Label color={colors.muted}>{welcomePosition(index)}</Label>
