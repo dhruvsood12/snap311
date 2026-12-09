@@ -11,6 +11,7 @@ import {
   emergencyText,
   locationFailedText,
   locationFoundText,
+  typeAddressText,
   mapErrorText,
   mapSavedText,
   matchesText,
@@ -75,6 +76,9 @@ test('plus one messages', () => {
 
 test('photo and location messages', () => {
   assert.equal(photoAddedText(), 'Photo added.');
+  assert.equal(typeAddressText(), 'Type the street address instead.');
+  assert.ok(locationFailedText(true).endsWith(` ${typeAddressText()}`));
+  assert.ok(locationFailedText(false).endsWith(` ${typeAddressText()}`));
   assert.equal(locationFoundText(), 'Location found.');
   assert.equal(locationFoundText('3601 Lyon St'), 'Location found: 3601 Lyon St.');
   assert.equal(locationFailedText(false), "Couldn't find your location. Type the street address instead.");

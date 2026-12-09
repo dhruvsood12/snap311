@@ -106,7 +106,8 @@ test('the capture screen tells the user when a chosen photo had no location', ()
   const source = readFileSync(CAPTURE, 'utf8');
   const locate = between(source, 'async function locate(', 'async function takePhoto(');
   assert.match(locate, /placeFix\(fix, asset !== null\)/);
-  assert.match(locate, /placedNote\(placed\) \?\? locationFoundText\(\)/);
+  assert.match(locate, /const note = placedNote\(placed\);/);
+  assert.match(locate, /note \?\? locationFoundText\(\)/);
   assert.equal(source.split('phoneForPhotoNote()').length - 1, 1);
   assert.match(
     source,
@@ -144,7 +145,7 @@ test('the capture screen says why there is no location without claiming the phot
   assert.match(locate, /\{ kind: 'failed', chosenPhoto: asset !== null \}/);
   assert.match(source, /noLocationNote\(location\.kind === 'denied', location\.chosenPhoto\)/);
   assert.match(between(source, 'async function takePhoto(', 'async function choosePhoto('), /locate\(null\)/);
-  assert.match(between(source, 'locationLinks={', 'onCancel={'), /locate\(null\)/);
+  assert.match(between(source, 'locationLinks={', 'onCancel={'), /locate\(null, true\)/);
   assert.match(between(source, 'async function choosePhoto(', 'function retake('), /locate\(result\.assets\[0\]\)/);
 });
 
@@ -154,7 +155,7 @@ test('a location found for an older photo never replaces a newer one', () => {
   const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
   const text = (node) => node?.getText(file).replace(/\s+/g, ' ');
   const hasAwait = (node) => Boolean(find(node, ts.isAwaitExpression));
-  const isApply = (node) => ts.isCallExpression(node) && ['setLocation', 'announce'].includes(node.expression.getText(file));
+  const isApply = (node) => ts.isCallExpression(node) && ['setLocation', 'announce', 'tell'].includes(node.expression.getText(file));
   const applies = (node) => Boolean(find(node, isApply));
   const GUARD = 'if (id !== locateRequest.current) { return; }';
 
@@ -293,19 +294,17 @@ const capture = () => readFileSync(CAPTURE, 'utf8').replace(/\s+/g, ' ');
 
 test('choosing a report language moves screen reader focus to the new "Report in" summary', () => {
   const code = capture();
-  assert.match(code, /onPress=\{\(\) => \{ setLanguage\(option\.tag\); setLanguageOpen\(false\); setFocusAfter\('language'\); \}\}/);
+  assert.match(code, /onPress=\{\(\) => \{ setLanguage\(option\.tag\); setLanguageOpen\(false\); setFocusAfter\(\{ target: 'language' \}\); \}\}/);
   assert.match(code, /<Text ref=\{languageSummary\} style=\{\[type\.body, styles\.grow\]\}> <Text style=\{styles\.muted\}>Report in <\/Text>/);
 });
 
-test('leaving the address entry moves screen reader focus to the location row or the locating row, and Change focuses the address field', () => {
+test('leaving the address entry moves screen reader focus to the location row, and Change focuses the address field', () => {
   const code = capture();
   const entry = code.slice(code.indexOf('<AddressEntry'), code.indexOf('/>', code.indexOf('onCancel=', code.indexOf('<AddressEntry'))));
   assert.match(entry, /\bautoFocus=\{editing\}/);
-  assert.match(entry, /onResolved=\{\(resolved\) => \{ setLocation\(\{ kind: 'ready', fix: resolved \}\); setEditing\(false\); setFocusAfter\('location'\); \}\}/);
-  assert.match(entry, /\{ label: 'Use my location instead', onPress: \(\) => \{ locate\(null\); setFocusAfter\('locating'\); \},? \}/);
-  assert.match(code, /<ActivityIndicator size="small" color=\{colors\.muted\} \/> <Text ref=\{locatingSummary\} style=\{\[type\.bodyMuted, styles\.grow\]\}>Finding the location…<\/Text>/);
-  assert.match(entry, /onUseText=\{\(address\) => \{ setLocation\(\{ kind: 'address', address \}\); setEditing\(false\); setFocusAfter\('location'\); \}\}/);
-  assert.match(entry, /onCancel=\{ ?editing && located \? \(\) => \{ setEditing\(false\); setFocusAfter\('location'\); \} : undefined ?\}/);
+  assert.match(entry, /onResolved=\{\(resolved\) => \{ setLocation\(\{ kind: 'ready', fix: resolved \}\); setEditing\(false\); setFocusAfter\(\{ target: 'location' \}\); \}\}/);
+  assert.match(entry, /onUseText=\{\(address\) => \{ setLocation\(\{ kind: 'address', address \}\); setEditing\(false\); setFocusAfter\(\{ target: 'location' \}\); \}\}/);
+  assert.match(entry, /onCancel=\{ ?editing && located \? \(\) => \{ setEditing\(false\); setFocusAfter\(\{ target: 'location' \}\); \} : undefined ?\}/);
   assert.match(code, /<Icon name="pin" size=\{18\} \/> <Text ref=\{locationSummary\} style=\{\[type\.body, styles\.grow\]\}>/);
   const entryFile = readFileSync(join(dirname(CAPTURE), '..', '..', 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(entryFile, /autoFocus\?: boolean;/);
@@ -314,12 +313,29 @@ test('leaving the address entry moves screen reader focus to the location row or
 
 test('the focus move waits for the new view, then is cleared, and its timer is cleared on unmount', () => {
   const code = capture();
-  assert.match(code, /const \[focusAfter, setFocusAfter\] = useState<'language' \| 'location' \| 'locating' \| null>\(null\);/);
+  assert.match(code, /type FocusTarget = 'language' \| 'location' \| 'locating' \| 'warning';/);
+  assert.match(code, /const \[focusAfter, setFocusAfter\] = useState<\{ target: FocusTarget; speech\?: string \} \| null>\(null\);/);
   assert.match(code, /const FOCUS_DELAY_MS = 250;/);
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(!focusAfter\) \{ return; \} const target = \{ language: languageSummary, location: locationSummary, locating: locatingSummary \}\[focusAfter\]; const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(target\.current \?\? locationSummary\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} setFocusAfter\(null\); \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\); \}, \[focusAfter\]\);/,
+    /useEffect\(\(\) => \{ if \(!focusAfter\) \{ return; \} const target = \{ language: languageSummary, location: locationSummary, locating: locatingSummary, warning: warningSummary, \}\[focusAfter\.target\]; const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(target\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} if \(focusAfter\.speech\) \{ announce\(focusAfter\.speech\); \} setFocusAfter\(null\); \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\); \}, \[focusAfter\]\);/,
   );
+});
+
+test('"Use my location instead" moves focus to "Finding the location…", then to the result, and speaks after the focus lands', () => {
+  const code = capture();
+  const entry = code.slice(code.indexOf('<AddressEntry'), code.indexOf('/>', code.indexOf('onCancel=', code.indexOf('<AddressEntry'))));
+  assert.match(entry, /\{ label: 'Use my location instead', onPress: \(\) => locate\(null, true\) \}/);
+  assert.match(code, /<ActivityIndicator size="small" color=\{colors\.muted\} \/> <Text ref=\{locatingSummary\} style=\{\[type\.bodyMuted, styles\.grow\]\}>Finding the location…<\/Text>/);
+  assert.match(code, /<Text ref=\{warningSummary\} style=\{type\.note\}> \{location\.kind === 'outside'/);
+  const locate = code.slice(code.indexOf('async function locate('), code.indexOf('async function takePhoto('));
+  assert.match(locate, /^async function locate\(asset: ImagePicker\.ImagePickerAsset \| null, moveFocus = false\) \{/);
+  assert.match(locate, /setLocation\(\{ kind: 'locating' \}\); if \(moveFocus\) \{ setFocusAfter\(\{ target: 'locating' \}\); \}/);
+  assert.match(code, /function tell\(moveFocus: boolean, spoken: string, target: FocusTarget, speech\?: string\) \{ if \(moveFocus\) \{ setFocusAfter\(\{ target, speech \}\); \} else \{ announce\(spoken\); \} \}/);
+  assert.match(locate, /setLocation\(\{ kind: 'denied', chosenPhoto: asset !== null \}\); tell\(moveFocus, locationFailedText\(true\), 'warning', typeAddressText\(\)\); return;/);
+  assert.match(locate, /const note = placedNote\(placed\); if \(placed\.kind === 'ready'\) \{ tell\(moveFocus, note \?\? locationFoundText\(\), 'location', note \?\? undefined\); \} else \{ tell\(moveFocus, note \?\? locationFoundText\(\), 'warning'\); \}/);
+  assert.match(locate, /setLocation\(\{ kind: 'failed', chosenPhoto: asset !== null \}\); tell\(moveFocus, locationFailedText\(false\), 'warning', typeAddressText\(\)\);/);
+  assert.doesNotMatch(locate, /\bannounce\(/);
 });
 
 test('the note says its limit in its hint and announces when the limit is reached', () => {

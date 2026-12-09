@@ -65,10 +65,12 @@ export function locationFoundText(address?: string) {
   return address ? `Location found: ${address}.` : 'Location found.';
 }
 
+export function typeAddressText() {
+  return 'Type the street address instead.';
+}
+
 export function locationFailedText(denied: boolean) {
-  return denied
-    ? 'Location access is off. Type the street address instead.'
-    : "Couldn't find your location. Type the street address instead.";
+  return `${denied ? 'Location access is off.' : "Couldn't find your location."} ${typeAddressText()}`;
 }
 
 function openReportsText(count: number, capped: boolean | undefined, radius: number) {

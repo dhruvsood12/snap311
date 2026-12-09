@@ -16,7 +16,7 @@ import {
 import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
-import { locationFailedText, locationFoundText, noteLimitText, photoAddedText } from '../../a11yText';
+import { locationFailedText, locationFoundText, noteLimitText, photoAddedText, typeAddressText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
 import { announce } from '../../components/announce';
 import { Icon } from '../../components/Icon';
@@ -40,6 +40,8 @@ const CAMERA_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'],
 const LIBRARY_OPTIONS: ImagePicker.ImagePickerOptions = { ...CAMERA_OPTIONS, exif: true };
 const SOURCE_TAG = { photo: 'EXIF', gps: 'Phone', typed: 'Address' };
 const FOCUS_DELAY_MS = 250;
+
+type FocusTarget = 'language' | 'location' | 'locating' | 'warning';
 
 function coordinate(value: number) {
   return `${value < 0 ? '−' : ''}${Math.abs(value).toFixed(4)}`;
@@ -73,20 +75,29 @@ export default function CaptureScreen() {
   const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
-  const [focusAfter, setFocusAfter] = useState<'language' | 'location' | 'locating' | null>(null);
+  const [focusAfter, setFocusAfter] = useState<{ target: FocusTarget; speech?: string } | null>(null);
   const languageSummary = useRef<ComponentRef<typeof Text>>(null);
   const locationSummary = useRef<ComponentRef<typeof Text>>(null);
   const locatingSummary = useRef<ComponentRef<typeof Text>>(null);
+  const warningSummary = useRef<ComponentRef<typeof Text>>(null);
 
   useEffect(() => {
     if (!focusAfter) {
       return;
     }
-    const target = { language: languageSummary, location: locationSummary, locating: locatingSummary }[focusAfter];
+    const target = {
+      language: languageSummary,
+      location: locationSummary,
+      locating: locatingSummary,
+      warning: warningSummary,
+    }[focusAfter.target];
     const timer = setTimeout(() => {
-      const node = findNodeHandle(target.current ?? locationSummary.current);
+      const node = findNodeHandle(target.current);
       if (node) {
         AccessibilityInfo.setAccessibilityFocus(node);
+      }
+      if (focusAfter.speech) {
+        announce(focusAfter.speech);
       }
       setFocusAfter(null);
     }, FOCUS_DELAY_MS);
@@ -96,10 +107,21 @@ export default function CaptureScreen() {
   const [opening, setOpening] = useState<'camera' | 'library' | null>(null);
   const locateRequest = useRef(0);
 
-  async function locate(asset: ImagePicker.ImagePickerAsset | null) {
+  function tell(moveFocus: boolean, spoken: string, target: FocusTarget, speech?: string) {
+    if (moveFocus) {
+      setFocusAfter({ target, speech });
+    } else {
+      announce(spoken);
+    }
+  }
+
+  async function locate(asset: ImagePicker.ImagePickerAsset | null, moveFocus = false) {
     const id = ++locateRequest.current;
     setEditing(false);
     setLocation({ kind: 'locating' });
+    if (moveFocus) {
+      setFocusAfter({ target: 'locating' });
+    }
     try {
       const fromPhoto = asset ? await photoLocation(asset.exif) : null;
       const fix = fromPhoto ?? (await locateHere());
@@ -108,18 +130,23 @@ export default function CaptureScreen() {
       }
       if (fix === 'denied') {
         setLocation({ kind: 'denied', chosenPhoto: asset !== null });
-        announce(locationFailedText(true));
+        tell(moveFocus, locationFailedText(true), 'warning', typeAddressText());
         return;
       }
       const placed = placeFix(fix, asset !== null);
       setLocation(placed);
-      announce(placedNote(placed) ?? locationFoundText());
+      const note = placedNote(placed);
+      if (placed.kind === 'ready') {
+        tell(moveFocus, note ?? locationFoundText(), 'location', note ?? undefined);
+      } else {
+        tell(moveFocus, note ?? locationFoundText(), 'warning');
+      }
     } catch {
       if (id !== locateRequest.current) {
         return;
       }
       setLocation({ kind: 'failed', chosenPhoto: asset !== null });
-      announce(locationFailedText(false));
+      tell(moveFocus, locationFailedText(false), 'warning', typeAddressText());
     }
   }
 
@@ -326,7 +353,7 @@ export default function CaptureScreen() {
                 <Icon name="pin" size={16} color={colors.accent} />
                 <Label color={colors.accent}>{location.kind === 'outside' ? 'Outside San Francisco' : 'No location yet'}</Label>
               </View>
-              <Text style={type.note}>
+              <Text ref={warningSummary} style={type.note}>
                 {location.kind === 'outside'
                   ? outsideNote(location.fix.source, location.phoneForPhoto)
                   : location.kind === 'denied' || location.kind === 'failed'
@@ -344,21 +371,15 @@ export default function CaptureScreen() {
               onResolved={(resolved) => {
                 setLocation({ kind: 'ready', fix: resolved });
                 setEditing(false);
-                setFocusAfter('location');
+                setFocusAfter({ target: 'location' });
               }}
               onUseText={(address) => {
                 setLocation({ kind: 'address', address });
                 setEditing(false);
-                setFocusAfter('location');
+                setFocusAfter({ target: 'location' });
               }}
               locationLinks={[
-                {
-                  label: 'Use my location instead',
-                  onPress: () => {
-                    locate(null);
-                    setFocusAfter('locating');
-                  },
-                },
+                { label: 'Use my location instead', onPress: () => locate(null, true) },
                 ...(location.kind === 'denied'
                   ? [{ label: 'Allow location in Settings', onPress: () => Linking.openSettings() }]
                   : []),
@@ -367,7 +388,7 @@ export default function CaptureScreen() {
                 editing && located
                   ? () => {
                       setEditing(false);
-                      setFocusAfter('location');
+                      setFocusAfter({ target: 'location' });
                     }
                   : undefined
               }
@@ -402,7 +423,7 @@ export default function CaptureScreen() {
                       onPress={() => {
                         setLanguage(option.tag);
                         setLanguageOpen(false);
-                        setFocusAfter('language');
+                        setFocusAfter({ target: 'language' });
                       }}
                       style={[styles.languageChip, chipWidth]}
                     />
