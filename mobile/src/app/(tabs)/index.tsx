@@ -221,7 +221,7 @@ export default function CaptureScreen() {
                   </Text>
                 </View>
               ) : null}
-              <SecondaryButton label="Retake" onPress={retake} style={styles.retake} />
+              <SecondaryButton label="Retake" onPress={retake} loading={opening !== null} style={styles.retake} />
             </>
           ) : (
             <View style={styles.empty}>

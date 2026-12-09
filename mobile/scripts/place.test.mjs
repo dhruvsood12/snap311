@@ -249,6 +249,35 @@ test('a photo button shows it is busy from the tap until its picker returns, and
   }
 });
 
+test('Retake shows it is busy while a picker it opened is opening', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const findAll = (node, match, found = []) => {
+    if (match(node)) {
+      found.push(node);
+    }
+    ts.forEachChild(node, (child) => {
+      findAll(child, match, found);
+    });
+    return found;
+  };
+  const text = (node) => node?.getText(file).replace(/\s+/g, ' ');
+  const buttons = findAll(
+    file,
+    (node) =>
+      (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
+      node.tagName.getText(file) === 'SecondaryButton' &&
+      node.attributes.properties.some((prop) => prop.name?.getText(file) === 'onPress' && text(prop.initializer) === '{retake}'),
+  );
+  assert.equal(buttons.length, 1, 'one button runs retake');
+  const props = buttons[0].attributes.properties;
+  assert.ok(!props.some(ts.isJsxSpreadAttribute), 'the Retake button takes no spread props');
+  const prop = (key) => text(props.find((item) => item.name?.getText(file) === key)?.initializer);
+  assert.equal(prop('label'), '"Retake"');
+  assert.equal(prop('loading'), '{opening !== null}', 'Retake shows a spinner while either picker opens');
+  assert.equal(prop('disabled'), undefined, 'Retake is blocked by loading, so its spinner is not dimmed');
+});
+
 test('the map card says a gps fix is the phone location at report time, never the photo', () => {
   const card = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components', 'ClusterCard.tsx'), 'utf8');
   const start = card.indexOf('const SOURCE_WHY = {');
