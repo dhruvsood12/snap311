@@ -1611,42 +1611,216 @@ test('source guard: CopyButton names start with what they show, so "Copied" come
   }
 });
 
-test('source guard: Add to map moves focus to what replaces the button, drops Retry when it cannot succeed, and says what went wrong (4.1.3, 3.3.1)', () => {
+test('source guard: Add to map changes one button in place, drops Retry when it cannot succeed, and says what went wrong (4.1.3, 3.3.1, 2.4.3)', () => {
   const text = source('components/AddToMap.tsx');
   const code = text.replace(/\s+/g, ' ');
   assert.match(code, /import \{ type SaveProblem, saveProblem \} from '\.\.\/mapSave';/);
   assert.match(code, /import \{ useConvexConnectionState, useMutation \} from 'convex\/react';/);
   assert.doesNotMatch(code, /isRateLimited|Couldn't reach the live map|mapErrorText/, 'every error got the same message');
+  assert.doesNotMatch(
+    code,
+    /accessibilityLanguage/,
+    "a tagged SecondaryButton is read through its LocaleA11yView overlay, so its ref would move focus to a node TalkBack skips",
+  );
   assert.match(code, /const FOCUS_DELAY_MS = 250;/);
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
+  assert.match(code, /const WAIT_GRACE_MS = 1500;/);
   const add = braced(text, text.indexOf('{', text.indexOf('async function add()'))).replace(/\s+/g, ' ');
   assert.equal(add, "{ setWaiting(false); setState('saving'); try { await save(draft); setState('saved'); } catch (error) { setState(saveProblem(error)); } }");
+  assert.equal((code.match(/<SecondaryButton\b/g) ?? []).length, 1, 'one button that changes in place keeps keyboard and screen reader focus when the report is saved');
   assert.match(
     code,
-    /\{state === 'rejected' \? null : \( <SecondaryButton label=\{state === 'busy' \|\| state === 'failed' \? 'Retry add to map' : 'Add to map'\} onPress=\{add\} loading=\{state === 'saving'\} \/> \)\}/,
+    /\{state === 'rejected' \? null : \( <SecondaryButton ref=\{button\} label=\{buttonLabel\(state\)\} selected=\{state === 'saved'\} loading=\{state === 'saving'\} onPress=\{state === 'saved' \? \(\) => router\.navigate\('\/map'\) : add\} \/> \)\}/,
     'no Retry for a report the map will never take',
   );
-  assert.match(code, /<SecondaryButton ref=\{button\} label="On the map · See it" selected/);
+  const label = braced(text, text.indexOf('{', text.indexOf('function buttonLabel('))).replace(/\s+/g, ' ');
+  assert.equal(label, "{ if (state === 'saved') { return 'On the map · See it'; } return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map'; }");
   assert.match(
     code,
-    /\{state === 'busy' \|\| state === 'failed' \|\| state === 'rejected' \? \( <Text ref=\{note\} style=\{styles\.error\}> \{problemText\(state\)\} <\/Text> \) : null\}/,
+    /\{state === 'busy' \|\| state === 'failed' \|\| state === 'rejected' \? \( <Text ref=\{note\} style=\{styles\.error\}> \{outcomeText\(state\)\} <\/Text> \) : null\}/,
   );
-  assert.match(code, /\{state === 'saving' && waiting \? <Text style=\{type\.small\}>\{mapWaitingText\(\)\}<\/Text> : null\}/);
-  const problem = braced(text, text.indexOf('{', text.indexOf('function problemText('))).replace(/\s+/g, ' ');
-  assert.equal(problem, "{ if (problem === 'busy') { return MAP_BUSY; } return problem === 'rejected' ? mapRejectedText() : mapSaveFailedText(); }");
-  const focusAt = text.lastIndexOf('useEffect(() => {', text.indexOf("const target = state === 'saved' ? button : note;"));
-  const focus = braced(text, text.indexOf('{', focusAt)).replace(/\s+/g, ' ');
+  assert.match(
+    code,
+    /\{state === 'saving' && waiting && !connection\.isWebSocketConnected \? \( <Text style=\{type\.small\}>\{mapWaitingText\(\)\}<\/Text> \) : null\}/,
+    'the note shows only while the connection is down',
+  );
+  const outcome = braced(text, text.indexOf('{', text.indexOf('function outcomeText('))).replace(/\s+/g, ' ');
   assert.equal(
-    focus,
-    "{ if (state === 'idle' || state === 'saving') { return; } if (state === 'busy' || state === 'failed') { announce(problemText(state)); return; } const target = state === 'saved' ? button : note; timer.current = setTimeout(() => { const node = findNodeHandle(target.current); if (node) { AccessibilityInfo.setAccessibilityFocus(node); } if (state === 'saved') { timer.current = setTimeout(() => announce(mapSavedText()), SPEECH_AFTER_FOCUS_MS); } }, FOCUS_DELAY_MS); return () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } }; }",
-    'the button that replaces Add to map, or the refusal that replaces it, takes focus; Retry keeps focus and hears the reason',
+    outcome,
+    "{ if (outcome === 'saved') { return mapSavedText(); } if (outcome === 'busy') { return MAP_BUSY; } return outcome === 'rejected' ? mapRejectedText() : mapSaveFailedText(); }",
   );
-  assert.equal(text.slice(focusAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'state');
-  const waitAt = text.lastIndexOf('useEffect(() => {', text.indexOf('announce(mapWaitingText())'));
-  const wait = braced(text, text.indexOf('{', waitAt)).replace(/\s+/g, ' ');
-  assert.equal(wait, "{ if (state === 'saving' && !connection.isWebSocketConnected && !waiting) { setWaiting(true); announce(mapWaitingText()); } }");
-  assert.equal(text.slice(waitAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'state, connection.isWebSocketConnected, waiting');
   const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
   assert.match(button, /\bref\?: Ref<HostInstance>;/, 'SecondaryButton takes a ref so focus can move to it');
   assert.match(button, /<Pressable onPress=\{onPress\} ref=\{ref\}/);
+});
+
+function addToMapEffect(deps) {
+  const text = source('components/AddToMap.tsx');
+  const file = ts.createSourceFile('AddToMap.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const call = find(
+    file,
+    (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === deps,
+  );
+  assert.ok(call, `no AddToMap effect with ${deps}`);
+  return ts.transpile(`const effect = ${call.arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+}
+
+function fakeClock() {
+  let now = 0;
+  let timers = [];
+  let next = 1;
+  return {
+    setTimeout: (fn, ms) => {
+      const id = next++;
+      timers.push({ id, at: now + ms, fn });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
+    },
+    now: () => now,
+    pending: () => timers.length,
+    advance(ms) {
+      const until = now + ms;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) {
+          break;
+        }
+        timers = timers.filter((timer) => timer !== due);
+        now = due.at;
+        due.fn();
+      }
+      now = until;
+    },
+  };
+}
+
+test('Add to map: a save the user waited on moves focus to the button and then speaks; a refusal takes focus; a late outcome only speaks (4.1.3)', () => {
+  const js = addToMapEffect('[state, waiting]');
+  const run = (state, waiting, mounted = true) => {
+    const clock = fakeClock();
+    const log = [];
+    const timer = { current: null };
+    const effect = new Function(
+      'state', 'waiting', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
+      'announce', 'outcomeText', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
+    )(
+      state, waiting, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
+      (current) => (current ? `node:${current}` : null),
+      { setAccessibilityFocus: (node) => log.push(['focus', clock.now(), node]) },
+      (text) => log.push(['say', clock.now(), text]),
+      (outcome) => `text:${outcome}`,
+      250, 500,
+    );
+    const cleanup = effect();
+    return { log, clock, cleanup, timer };
+  };
+
+  for (const state of ['idle', 'saving']) {
+    const quiet = run(state, false);
+    quiet.clock.advance(5000);
+    assert.deepEqual(quiet.log, [], `${state} says nothing`);
+  }
+
+  const saved = run('saved', false);
+  saved.clock.advance(249);
+  assert.deepEqual(saved.log, [], 'nothing before the button has had time to change');
+  saved.clock.advance(1);
+  assert.deepEqual(saved.log, [['focus', 250, 'node:B']]);
+  saved.clock.advance(499);
+  assert.equal(saved.log.length, 1, 'the speech waits after the focus move');
+  saved.clock.advance(1);
+  assert.deepEqual(saved.log.slice(1), [['say', 750, 'text:saved']]);
+  saved.clock.advance(5000);
+  assert.equal(saved.log.length, 2);
+
+  const refused = run('rejected', false);
+  refused.clock.advance(5000);
+  assert.deepEqual(refused.log, [['focus', 250, 'node:N']], 'focus on the refusal reads it; nothing speaks over it');
+
+  for (const state of ['busy', 'failed']) {
+    for (const waiting of [false, true]) {
+      const retry = run(state, waiting);
+      assert.deepEqual(retry.log, [['say', 0, `text:${state}`]], `${state}: Retry keeps focus and hears the reason at once`);
+      retry.clock.advance(5000);
+      assert.equal(retry.log.length, 1);
+    }
+  }
+
+  for (const state of ['saved', 'rejected']) {
+    const late = run(state, true);
+    assert.deepEqual(late.log, [['say', 0, `text:${state}`]], `${state} after "No connection": the user may have moved on, so it only speaks`);
+    late.clock.advance(5000);
+    assert.equal(late.log.length, 1, 'focus never jumps after a save the user stopped waiting for');
+    assert.equal(late.clock.pending(), 0);
+  }
+
+  const early = run('saved', false);
+  early.clock.advance(100);
+  early.cleanup();
+  early.clock.advance(5000);
+  assert.deepEqual(early.log, [], 'a state change or unmount before the focus move cancels it');
+
+  const between = run('saved', false);
+  between.clock.advance(300);
+  between.cleanup();
+  between.clock.advance(5000);
+  assert.deepEqual(between.log, [['focus', 250, 'node:B']], 'a state change or unmount after the focus move cancels the speech');
+  assert.equal(between.timer.current, null);
+  assert.equal(between.clock.pending(), 0);
+
+  const gone = run('saved', false, false);
+  gone.clock.advance(5000);
+  assert.deepEqual(gone.log, [['say', 750, 'text:saved']], 'with no node to focus the result is still spoken');
+});
+
+test('Add to map: "No connection" appears and speaks once only after 1.5 s offline while saving, and never once the save settles or the socket is back', () => {
+  const js = addToMapEffect('[state, connection.isWebSocketConnected, waiting]');
+  const run = (state, connected, waiting) => {
+    const clock = fakeClock();
+    const log = [];
+    const effect = new Function(
+      'state', 'connection', 'waiting', 'setTimeout', 'clearTimeout', 'setWaiting', 'announce', 'mapWaitingText', 'WAIT_GRACE_MS',
+      `${js}; return effect;`,
+    )(
+      state, { isWebSocketConnected: connected }, waiting, clock.setTimeout, clock.clearTimeout,
+      (value) => log.push(['waiting', clock.now(), value]),
+      (text) => log.push(['say', clock.now(), text]),
+      () => 'No connection.',
+      1500,
+    );
+    const cleanup = effect();
+    return { log, clock, cleanup };
+  };
+
+  const offline = run('saving', false, false);
+  offline.clock.advance(1499);
+  assert.deepEqual(offline.log, [], 'a socket still reconnecting gets a grace period');
+  offline.clock.advance(1);
+  assert.deepEqual(offline.log, [['waiting', 1500, true], ['say', 1500, 'No connection.']]);
+  offline.clock.advance(10000);
+  assert.equal(offline.log.length, 2);
+
+  const back = run('saving', false, false);
+  back.clock.advance(1000);
+  back.cleanup();
+  back.clock.advance(10000);
+  assert.deepEqual(back.log, [], 'reconnecting or settling within the grace period says nothing');
+
+  for (const [state, connected, waiting] of [
+    ['saving', true, false],
+    ['saving', false, true],
+    ['idle', false, false],
+    ['saved', false, false],
+    ['busy', false, false],
+    ['failed', false, false],
+    ['rejected', false, false],
+  ]) {
+    const quiet = run(state, connected, waiting);
+    quiet.clock.advance(10000);
+    assert.deepEqual(quiet.log, [], `${state}, connected=${connected}, waiting=${waiting}`);
+    assert.equal(quiet.clock.pending(), 0);
+  }
 });

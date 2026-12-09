@@ -21,36 +21,54 @@ import { SecondaryButton } from './ui';
 
 const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
+const WAIT_GRACE_MS = 1500;
 
-function problemText(problem: SaveProblem) {
-  if (problem === 'busy') {
+type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
+
+function outcomeText(outcome: 'saved' | SaveProblem) {
+  if (outcome === 'saved') {
+    return mapSavedText();
+  }
+  if (outcome === 'busy') {
     return MAP_BUSY;
   }
-  return problem === 'rejected' ? mapRejectedText() : mapSaveFailedText();
+  return outcome === 'rejected' ? mapRejectedText() : mapSaveFailedText();
+}
+
+function buttonLabel(state: SaveState) {
+  if (state === 'saved') {
+    return 'On the map · See it';
+  }
+  return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map';
 }
 
 export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp<ViewStyle> }) {
   const save = useMutation(saveReport);
   const connection = useConvexConnectionState();
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | SaveProblem>('idle');
+  const [state, setState] = useState<SaveState>('idle');
   const [waiting, setWaiting] = useState(false);
   const button = useRef<HostInstance>(null);
   const note = useRef<ComponentRef<typeof NativeText>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (state === 'saving' && !connection.isWebSocketConnected && !waiting) {
+    if (state !== 'saving' || connection.isWebSocketConnected || waiting) {
+      return;
+    }
+    const grace = setTimeout(() => {
       setWaiting(true);
       announce(mapWaitingText());
-    }
+    }, WAIT_GRACE_MS);
+    return () => clearTimeout(grace);
   }, [state, connection.isWebSocketConnected, waiting]);
 
   useEffect(() => {
     if (state === 'idle' || state === 'saving') {
       return;
     }
-    if (state === 'busy' || state === 'failed') {
-      announce(problemText(state));
+    const speech = outcomeText(state);
+    if (waiting || state === 'busy' || state === 'failed') {
+      announce(speech);
       return;
     }
     const target = state === 'saved' ? button : note;
@@ -60,7 +78,7 @@ export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp
         AccessibilityInfo.setAccessibilityFocus(node);
       }
       if (state === 'saved') {
-        timer.current = setTimeout(() => announce(mapSavedText()), SPEECH_AFTER_FOCUS_MS);
+        timer.current = setTimeout(() => announce(speech), SPEECH_AFTER_FOCUS_MS);
       }
     }, FOCUS_DELAY_MS);
     return () => {
@@ -69,7 +87,7 @@ export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp
         timer.current = null;
       }
     };
-  }, [state]);
+  }, [state, waiting]);
 
   async function add() {
     setWaiting(false);
@@ -82,31 +100,23 @@ export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp
     }
   }
 
-  if (state === 'saved') {
-    return (
-      <SecondaryButton
-        ref={button}
-        label="On the map · See it"
-        selected
-        onPress={() => router.navigate('/map')}
-        style={style}
-      />
-    );
-  }
-
   return (
     <View style={[styles.box, style]}>
       {state === 'rejected' ? null : (
         <SecondaryButton
-          label={state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map'}
-          onPress={add}
+          ref={button}
+          label={buttonLabel(state)}
+          selected={state === 'saved'}
           loading={state === 'saving'}
+          onPress={state === 'saved' ? () => router.navigate('/map') : add}
         />
       )}
-      {state === 'saving' && waiting ? <Text style={type.small}>{mapWaitingText()}</Text> : null}
+      {state === 'saving' && waiting && !connection.isWebSocketConnected ? (
+        <Text style={type.small}>{mapWaitingText()}</Text>
+      ) : null}
       {state === 'busy' || state === 'failed' || state === 'rejected' ? (
         <Text ref={note} style={styles.error}>
-          {problemText(state)}
+          {outcomeText(state)}
         </Text>
       ) : null}
     </View>

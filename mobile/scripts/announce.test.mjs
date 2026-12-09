@@ -69,7 +69,7 @@ test('emergency text leads with the action', () => {
 test('map messages', () => {
   assert.equal(mapSavedText(), 'Added to the live map.');
   assert.equal(mapRejectedText(), "The live map can't take this report. You can still copy it and file it on sf311.org.");
-  assert.equal(mapSaveFailedText(), "Couldn't add this to the live map. Try again.");
+  assert.equal(mapSaveFailedText(), "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org.");
   assert.equal(mapWaitingText(), "No connection. It's added to the map once you're back online.");
 });
 

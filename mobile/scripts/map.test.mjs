@@ -339,16 +339,23 @@ test('a busy map can be retried, a report the map refuses cannot, and anything e
   assert.equal(saveProblem(undefined), 'failed');
 });
 
-test('every error the server throws on save is sorted: the write limit is busy, the checks on the report are refusals', () => {
+test('the map says it is busy only from the write limit, and refuses a bad report only with a ConvexError, so a refusal never offers Retry', () => {
   const server = readFileSync(SERVER, 'utf8');
   const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
-  const thrown = [...save.matchAll(/throw new ConvexError\((['`])(.*?)\1\)/g)].map(([, , message]) => message.replace('${field}', 'title_en'));
-  assert.ok(thrown.length >= 5, `found only ${thrown.length} errors in save`);
-  for (const message of thrown) {
-    assert.equal(saveProblem(new ConvexError(message)), 'rejected', message);
+  assert.deepEqual(
+    [...save.matchAll(/await ([\w.]+)\(/g)].map(([, callee]) => callee),
+    ['takeWrite', 'ctx.db.insert'],
+    'a new call in save can throw errors this test does not see; sort them in saveProblem first',
+  );
+  const thrown = [...save.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement);
+  assert.ok(thrown.length >= 5, `found only ${thrown.length} throws in save`);
+  for (const statement of thrown) {
+    const text = statement.match(/^throw new ConvexError\((['`])([^'`]*)\1\);$/)?.[2];
+    assert.ok(text, `a refusal must be a ConvexError with a text, or it reads as a failure and offers Retry: ${statement}`);
+    assert.notEqual(text, 'rate_limited', 'only the write limit may say the map is busy');
+    assert.equal(saveProblem(new ConvexError(text.replace('${field}', 'title_en'))), 'rejected', text);
   }
   const limits = readFileSync(join(dirname(SERVER), 'writeLimits.ts'), 'utf8');
-  const limit = limits.match(/throw new ConvexError\('([^']+)'\)/)?.[1];
-  assert.equal(limit, 'rate_limited');
-  assert.equal(saveProblem(new ConvexError(limit)), 'busy');
+  assert.deepEqual([...limits.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement), ["throw new ConvexError('rate_limited');"]);
+  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
 });

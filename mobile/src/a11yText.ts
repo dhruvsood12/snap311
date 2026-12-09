@@ -38,7 +38,7 @@ export function mapRejectedText() {
 }
 
 export function mapSaveFailedText() {
-  return "Couldn't add this to the live map. Try again.";
+  return "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org.";
 }
 
 export function mapWaitingText() {
