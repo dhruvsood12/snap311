@@ -25,6 +25,14 @@ The report title is a `LangText` with a language. In this build `LocaleA11yView`
 - The app's focus event landed on a node of class `android.widget.TextView` with the title text and `isHeading`. That is what `LocaleA11yView` reports when it has no role.
 - The first spoken fragment of the title had `locale=en`, from the view's `LocaleSpan`. TalkBack's own fragments in this run are `en_US`.
 
+## Rerun after the review fixes, at edb05b0
+
+The review found that the `ref` on `LocaleA11yView` got Expo's wrapper component, not the host view. edb05b0 makes LangText pass on the wrapper's `getNativeRef()` instead, so the two flows that depend on it were heard again on the same device, build and Metro, with "Android Bundled" in Metro's log first.
+- "Write my report" after "Different · file anyway": "Writing your report.", "disabled", "Mock report: Dumped garbage or debris, Heading", then "Your report is ready." The app's focus event landed on the title's `android.widget.TextView`, and its first fragment had `locale=en`. That matches the 12a9ed4 run, so focus still reaches the native view through the host ref. Pass.
+- "Write my report", then Back 0.5 s later: "Writing your report.", then "Fixline SF, Heading". No "Your report is ready." in the next 6 s. Pass.
+
+The other six flows weren't repeated: edb05b0 doesn't change how Result picks a focus target or when it speaks, only what LangText's ref holds and that queued speech is dropped on unmount.
+
 ## What the first runs found
 
 The first three runs loaded the wrong JavaScript. The dev app's packager host was `10.0.2.2:8086`, a Metro serving main at D1 without this branch's changes, so those runs were discarded.
