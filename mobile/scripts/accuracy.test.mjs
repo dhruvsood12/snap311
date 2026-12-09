@@ -111,6 +111,14 @@ test('npm run accuracy never writes null over numbers when reports/final_eval.js
   });
 });
 
+test('npm run accuracy names src/accuracy.json when it is not valid JSON, and leaves it alone', () => {
+  scratch((source, target) => {
+    writeFileSync(target, '<<<<<<< HEAD\n');
+    assert.throws(() => update(source, target), /src\/accuracy\.json is not valid JSON/);
+    assert.equal(readFileSync(target, 'utf8'), '<<<<<<< HEAD\n');
+  });
+});
+
 test('npm run accuracy writes null when there is no report and no numbers yet', () => {
   scratch((source, target) => {
     assert.equal(update(source, target), null);

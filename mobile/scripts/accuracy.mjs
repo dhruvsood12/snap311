@@ -63,9 +63,17 @@ export function expected(source = SOURCE) {
   return existsSync(source) ? headline(parseReport(readFileSync(source, 'utf8'))) : null;
 }
 
+function current(target) {
+  try {
+    return JSON.parse(readFileSync(target, 'utf8'));
+  } catch {
+    throw new Error('src/accuracy.json is not valid JSON, so it was left as it is');
+  }
+}
+
 export function update(source = SOURCE, target = TARGET) {
   const value = expected(source);
-  if (value === null && existsSync(target) && JSON.parse(readFileSync(target, 'utf8')) !== null) {
+  if (value === null && existsSync(target) && current(target) !== null) {
     throw new Error('reports/final_eval.json does not exist, so src/accuracy.json keeps its numbers');
   }
   writeFileSync(target, serialize(value));
