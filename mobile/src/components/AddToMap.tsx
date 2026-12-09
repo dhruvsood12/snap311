@@ -42,10 +42,21 @@ function buttonLabel(state: SaveState) {
   return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map';
 }
 
-export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp<ViewStyle> }) {
+export function AddToMap({
+  draft,
+  saved = false,
+  onSaved,
+  style,
+}: {
+  draft: NewReport;
+  saved?: boolean;
+  onSaved?: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
   const save = useMutation(saveReport);
   const connection = useConvexConnectionState();
-  const [state, setState] = useState<SaveState>('idle');
+  const [state, setState] = useState<SaveState>(saved ? 'saved' : 'idle');
+  const restored = useRef(saved);
   const [waiting, setWaiting] = useState(false);
   const button = useRef<HostInstance>(null);
   const note = useRef<ComponentRef<typeof NativeText>>(null);
@@ -63,7 +74,7 @@ export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp
   }, [state, connection.isWebSocketConnected, waiting]);
 
   useEffect(() => {
-    if (state === 'idle' || state === 'saving') {
+    if (state === 'idle' || state === 'saving' || restored.current) {
       return;
     }
     const speech = outcomeText(state);
@@ -95,6 +106,7 @@ export function AddToMap({ draft, style }: { draft: NewReport; style?: StyleProp
     try {
       await save(draft);
       setState('saved');
+      onSaved?.();
     } catch (error) {
       setState(saveProblem(error));
     }

@@ -1766,7 +1766,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.match(code, /const WAIT_GRACE_MS = 1500;/);
   const add = braced(text, text.indexOf('{', text.indexOf('async function add()'))).replace(/\s+/g, ' ');
-  assert.equal(add, "{ setWaiting(false); setState('saving'); try { await save(draft); setState('saved'); } catch (error) { setState(saveProblem(error)); } }");
+  assert.equal(add, "{ setWaiting(false); setState('saving'); try { await save(draft); setState('saved'); onSaved?.(); } catch (error) { setState(saveProblem(error)); } }");
   assert.equal((code.match(/<SecondaryButton\b/g) ?? []).length, 1, 'one button that changes in place keeps keyboard and screen reader focus when the report is saved');
   assert.match(
     code,
@@ -1839,15 +1839,15 @@ function fakeClock() {
 
 test('Add to map: a save the user waited on moves focus to the button and then speaks; a refusal takes focus; a late outcome only speaks (4.1.3)', () => {
   const js = addToMapEffect('[state, waiting]');
-  const run = (state, waiting, mounted = true) => {
+  const run = (state, waiting, mounted = true, restored = false) => {
     const clock = fakeClock();
     const log = [];
     const timer = { current: null };
     const effect = new Function(
-      'state', 'waiting', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
+      'state', 'waiting', 'restored', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
       'announce', 'outcomeText', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
     )(
-      state, waiting, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
+      state, waiting, { current: restored }, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
       (current) => (current ? `node:${current}` : null),
       { setAccessibilityFocus: (node) => log.push(['focus', clock.now(), node]) },
       (text) => log.push(['say', clock.now(), text]),
@@ -1920,6 +1920,76 @@ test('Add to map: a save the user waited on moves focus to the button and then s
   const gone = run('saved', false, false);
   gone.clock.advance(5000);
   assert.deepEqual(gone.log, [['say', 750, 'text:saved']], 'with no node to focus the result is still spoken');
+
+  for (const waiting of [false, true]) {
+    const restored = run('saved', waiting, true, true);
+    restored.clock.advance(5000);
+    assert.deepEqual(restored.log, [], 'a button that comes back already saved, after the picker, neither moves focus nor speaks again');
+    assert.equal(restored.clock.pending(), 0);
+  }
+});
+
+test('Add to map remembers a save when the category picker unmounts it, so Cancel cannot add the same report twice (gate 1)', async () => {
+  const text = source('components/AddToMap.tsx');
+  const code = text.replace(/\s+/g, ' ');
+  assert.match(
+    code,
+    /export function AddToMap\(\{ draft, saved = false, onSaved, style, \}: \{ draft: NewReport; saved\?: boolean; onSaved\?: \(\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
+  );
+  const initial = code.match(/const \[state, setState\] = useState<SaveState>\(([^;]+)\);/);
+  assert.ok(initial, 'AddToMap keeps its save state');
+  assert.match(code, /const restored = useRef\(saved\);/, 'only the value at mount counts as restored, so a save made here still speaks');
+  assert.match(
+    code,
+    /useEffect\(\(\) => \{ if \(state === 'idle' \|\| state === 'saving' \|\| restored\.current\) \{ return; \}/,
+  );
+  const result = source('app/result.tsx');
+  const flat = result.replace(/\s+/g, ' ');
+  assert.match(flat, /const \[mapSaved, setMapSaved\] = useState<Report \| null>\(null\);/);
+  assert.match(
+    flat,
+    /<AddToMap draft=\{mapDraft\(report, classification, selected, location, input\.address, source, context\)\} saved=\{mapSaved === report\} onSaved=\{\(\) => setMapSaved\(report\)\} style=\{styles\.cell\} \/>/,
+  );
+  assert.match(flat, /<ScrollView key="pick"/, 'the picker still replaces the report, which is what unmounts Add to map');
+
+  const file = ts.createSourceFile('AddToMap.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declared = (name) => {
+    const node = find(file, (each) => ts.isFunctionDeclaration(each) && each.name?.text === name);
+    assert.ok(node, `AddToMap has ${name}()`);
+    return ts.transpile(node.getText(file), { target: ts.ScriptTarget.ES2022 });
+  };
+  const label = new Function(`${declared('buttonLabel')}; return buttonLabel;`)();
+  const addJs = declared('add');
+  const mount = (saved) => new Function('saved', `return ${initial[1]};`)(saved);
+  const press = async (outcome) => {
+    const log = [];
+    const add = new Function('setWaiting', 'setState', 'save', 'draft', 'onSaved', 'saveProblem', `${addJs}; return add;`)(
+      () => {},
+      (state) => log.push(['state', state]),
+      () => (outcome === 'ok' ? Promise.resolve('id') : Promise.reject(new Error('down'))),
+      {},
+      () => log.push(['onSaved']),
+      () => 'failed',
+    );
+    await add();
+    return log;
+  };
+
+  assert.deepEqual(await press('ok'), [['state', 'saving'], ['state', 'saved'], ['onSaved']], 'Result hears about a save only once it succeeded');
+  assert.deepEqual(await press('fail'), [['state', 'saving'], ['state', 'failed']], 'a failed save is not remembered, so Retry stays');
+
+  const first = { category: 'graffiti' };
+  let mapSaved = null;
+  assert.equal(label(mount(mapSaved === first)), 'Add to map');
+  for (const [step] of await press('ok')) {
+    if (step === 'onSaved') {
+      mapSaved = first;
+    }
+  }
+  assert.equal(label(mount(mapSaved === first)), 'On the map · See it', 'after Change then Cancel the button is still the saved one, which only opens the map');
+  const rewritten = { category: 'graffiti' };
+  assert.equal(label(mount(mapSaved === rewritten)), 'Add to map', 'a report written again for a new category can be added once');
 });
 
 test('Add to map: "No connection" appears and speaks once only after 1.5 s offline while saving, and never once the save settles or the socket is back', () => {
