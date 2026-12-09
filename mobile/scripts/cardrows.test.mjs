@@ -16,6 +16,8 @@ test('the short time on the card is unchanged', () => {
   assert.equal(ago(NOW - 5 * MIN, NOW), '5 min ago');
   assert.equal(ago(NOW - 3 * 60 * MIN, NOW), '3 h ago');
   assert.equal(ago(NOW - 41 * 24 * 60 * MIN, NOW), '41 d ago');
+  assert.equal(ago(NOW - 36 * 60 * MIN, NOW), '2 d ago', 'a day and a half rounds to two, as before');
+  assert.equal(ago(NOW - 90 * MIN, NOW), '2 h ago');
 });
 
 test('the spoken time spells out its unit, singular and plural', () => {
