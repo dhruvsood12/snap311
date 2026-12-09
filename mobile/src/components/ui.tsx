@@ -197,7 +197,7 @@ export function TextLink({
   onPress,
   style,
   accessibilityLabel,
-  accessibilityRole = 'link',
+  accessibilityRole = 'button',
   accessibilityState,
 }: {
   label: string;
@@ -231,7 +231,7 @@ export function Square({ size = 10 }: { size?: number }) {
 export function BrandBar({ right }: { right?: string }) {
   return (
     <View style={styles.brandBar}>
-      <View style={styles.brand} accessibilityRole="header" accessibilityLabel={`${BRAND.name} ${BRAND.suffix}`}>
+      <View style={styles.brand} accessible accessibilityRole="header" accessibilityLabel={`${BRAND.name} ${BRAND.suffix}`}>
         <Square />
         <Text style={styles.brandName} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{BRAND.name}</Text>
         <Text style={styles.brandSuffix} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{BRAND.suffix}</Text>
