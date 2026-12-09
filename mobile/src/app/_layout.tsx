@@ -21,6 +21,7 @@ function Screens() {
     >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="result" />
+      <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
     </Stack>
   );
 }

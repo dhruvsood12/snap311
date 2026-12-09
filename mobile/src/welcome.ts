@@ -1,0 +1,55 @@
+export type WelcomeCard = { title: string; body: string };
+
+export const WELCOME_CARDS: WelcomeCard[] = [
+  {
+    title: 'Snap a street problem',
+    body: 'Take or choose a photo of something broken on the street. Fixline suggests what kind of problem it is and which city department usually handles it, then writes a report in your language.',
+  },
+  {
+    title: 'You decide what gets sent',
+    body: 'Fixline never files a report for you. Read it, then copy it into sf311.org or the SF311 app if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.',
+  },
+  {
+    title: 'Your photo and location',
+    body: "To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone, and also finds the address and similar reports nearby. If you add a report to the live map, the map keeps the problem type, department, place, the report's language, an English title and how the decision was made, never the photo.",
+  },
+];
+
+export function welcomePosition(index: number) {
+  return `${index + 1} of ${WELCOME_CARDS.length}`;
+}
+
+export function welcomeHeadingLabel(index: number) {
+  return `${WELCOME_CARDS[index].title}, ${welcomePosition(index)}`;
+}
+
+export type WelcomeStore = { seen(): boolean; markSeen(): void };
+
+export function welcomeGate(store: WelcomeStore) {
+  let shown = false;
+  return {
+    shouldShow() {
+      if (shown) {
+        return false;
+      }
+      let seen = false;
+      try {
+        seen = store.seen();
+      } catch {
+        seen = false;
+      }
+      if (seen) {
+        return false;
+      }
+      shown = true;
+      return true;
+    },
+    markSeen() {
+      try {
+        store.markSeen();
+      } catch {
+        return;
+      }
+    },
+  };
+}

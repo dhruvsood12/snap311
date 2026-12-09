@@ -1,0 +1,304 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+const source = (path) => readFileSync(join(SRC, path), 'utf8');
+const flat = (text) => text.replace(/\s+/g, ' ');
+
+function welcomeFile() {
+  return ts.createSourceFile('welcome.tsx', source('app/welcome.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+}
+
+function find(node, match) {
+  return match(node) ? node : ts.forEachChild(node, (child) => find(child, match));
+}
+
+function welcomeEffect(deps) {
+  const file = welcomeFile();
+  const call = find(
+    file,
+    (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === deps,
+  );
+  assert.ok(call, `no welcome effect with ${deps}`);
+  return ts.transpile(`const effect = ${call.arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+}
+
+function welcomeClose() {
+  const file = welcomeFile();
+  const declaration = find(file, (node) => ts.isVariableDeclaration(node) && node.name.getText(file) === 'close');
+  assert.ok(declaration, 'no close in welcome.tsx');
+  const call = declaration.initializer;
+  assert.ok(ts.isCallExpression(call) && call.expression.getText(file) === 'useCallback', 'close is not a useCallback');
+  assert.equal(call.arguments[1]?.getText(file), '[]');
+  return ts.transpile(`const close = ${call.arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+}
+
+function fakeClock() {
+  let now = 0;
+  let timers = [];
+  let next = 1;
+  return {
+    setTimeout: (fn, ms) => {
+      const id = next++;
+      timers.push({ id, at: now + ms, fn });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
+    },
+    advance(ms) {
+      const until = now + ms;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) {
+          break;
+        }
+        timers = timers.filter((timer) => timer !== due);
+        now = due.at;
+        due.fn();
+      }
+      now = until;
+    },
+  };
+}
+
+const APPROVED = [
+  {
+    title: 'Snap a street problem',
+    body: 'Take or choose a photo of something broken on the street. Fixline suggests what kind of problem it is and which city department usually handles it, then writes a report in your language.',
+  },
+  {
+    title: 'You decide what gets sent',
+    body: 'Fixline never files a report for you. Read it, then copy it into sf311.org or the SF311 app if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.',
+  },
+  {
+    title: 'Your photo and location',
+    body: "To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone, and also finds the address and similar reports nearby. If you add a report to the live map, the map keeps the problem type, department, place, the report's language, an English title and how the decision was made, never the photo.",
+  },
+];
+
+function store({ seen = () => false, markSeen = () => {} } = {}) {
+  const calls = { seen: 0, markSeen: 0 };
+  return {
+    calls,
+    seen: () => {
+      calls.seen += 1;
+      return seen();
+    },
+    markSeen: () => {
+      calls.markSeen += 1;
+      markSeen();
+    },
+  };
+}
+
+test('the welcome copy is exactly the approved text', async () => {
+  const { WELCOME_CARDS } = await import('../src/welcome.ts');
+  assert.deepEqual(WELCOME_CARDS, APPROVED);
+});
+
+test('the welcome copy follows the copy rules', async () => {
+  const { WELCOME_CARDS } = await import('../src/welcome.ts');
+  for (const card of WELCOME_CARDS) {
+    const text = `${card.title} ${card.body}`;
+    assert.doesNotMatch(text, /[—–]/, card.title);
+    assert.doesNotMatch(text.replace(/911|sf311\.org|SF311/g, ''), /\d/, card.title);
+    assert.match(card.body, /Fixline/, card.title);
+    assert.doesNotMatch(text, /\bwe\b|\bsubmit|never stores your photo|files? (it|the report|your report) (to|with)/i, card.title);
+  }
+  assert.match(WELCOME_CARDS[1].body, /never files a report for you/);
+  assert.match(WELCOME_CARDS[2].body, /doesn't save the photo/);
+  assert.match(WELCOME_CARDS[2].body, /sends your photo and location to its server and to Claude/, 'the location goes with the photo (api/http.ts, serve/claude_report.py)');
+  assert.match(WELCOME_CARDS[2].body, /the report's language/, 'the live map keeps the report language (convex schema)');
+});
+
+test('card position is in the heading name', async () => {
+  const { welcomeHeadingLabel, welcomePosition } = await import('../src/welcome.ts');
+  assert.equal(welcomePosition(0), '1 of 3');
+  assert.equal(welcomePosition(2), '3 of 3');
+  assert.equal(welcomeHeadingLabel(0), 'Snap a street problem, 1 of 3');
+  assert.equal(welcomeHeadingLabel(1), 'You decide what gets sent, 2 of 3');
+});
+
+test('the gate shows the welcome once per session when the flag is missing', async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  const gate = welcomeGate(store());
+  assert.equal(gate.shouldShow(), true);
+  assert.equal(gate.shouldShow(), false, 'a remounted tabs layout must not push it again');
+  assert.equal(gate.shouldShow(), false);
+});
+
+test('the gate stays closed when the flag is there', async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  assert.equal(welcomeGate(store({ seen: () => true })).shouldShow(), false);
+});
+
+test("the gate fails open, once, when the flag can't be read", async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  const gate = welcomeGate(
+    store({
+      seen: () => {
+        throw new Error('no document directory');
+      },
+    }),
+  );
+  assert.equal(gate.shouldShow(), true);
+  assert.equal(gate.shouldShow(), false);
+});
+
+test('markSeen writes the flag and swallows a failed write', async () => {
+  const { welcomeGate } = await import('../src/welcome.ts');
+  const writes = store();
+  welcomeGate(writes).markSeen();
+  assert.equal(writes.calls.markSeen, 1);
+  const broken = welcomeGate(
+    store({
+      markSeen: () => {
+        throw new Error('read-only');
+      },
+    }),
+  );
+  assert.doesNotThrow(() => broken.markSeen());
+});
+
+test('only welcomeStore.ts reads the flag file', () => {
+  const files = readdirSync(SRC, { recursive: true }).filter((path) => /\.tsx?$/.test(path));
+  assert.ok(files.length > 20, 'the source walk found too few files');
+  const importers = files.filter((path) => /from 'expo-file-system'/.test(source(path))).sort();
+  assert.deepEqual(importers, [join('api', 'http.ts'), 'welcomeStore.ts']);
+  const code = source('welcomeStore.ts');
+  assert.match(code, /new File\(Paths\.document, 'welcome-seen'\)/);
+  assert.match(code, /\.exists/);
+  assert.match(code, /\.create\(\{ overwrite: true \}\)/);
+  assert.match(code, /export const welcome = welcomeGate\(/);
+});
+
+test('the welcome route is a full-screen modal that fades', () => {
+  assert.match(
+    flat(source('app/_layout.tsx')),
+    /<Stack\.Screen name="welcome" options=\{\{ presentation: 'fullScreenModal', animation: 'fade' \}\} \/>/,
+  );
+});
+
+test('focus moves to the card heading 250 ms after open and after every card change', () => {
+  const code = welcomeEffect('[index]');
+  const run = (clock, focused) =>
+    new Function(
+      'setTimeout',
+      'clearTimeout',
+      'findNodeHandle',
+      'AccessibilityInfo',
+      'heading',
+      'FOCUS_DELAY_MS',
+      `${code} return effect();`,
+    )(clock.setTimeout, clock.clearTimeout, (ref) => (ref ? 42 : null), { setAccessibilityFocus: (node) => focused.push(node) }, { current: {} }, 250);
+  const clock = fakeClock();
+  const focused = [];
+  run(clock, focused);
+  clock.advance(249);
+  assert.deepEqual(focused, []);
+  clock.advance(1);
+  assert.deepEqual(focused, [42]);
+  const early = fakeClock();
+  const none = [];
+  const cleanup = run(early, none);
+  early.advance(100);
+  cleanup();
+  early.advance(1000);
+  assert.deepEqual(none, [], 'a card change before 250 ms cancels the old focus move');
+  assert.match(source('app/welcome.tsx'), /const FOCUS_DELAY_MS = 250;/);
+});
+
+test('closing twice goes back once, and with nothing to go back to it lands on the app', () => {
+  const code = welcomeClose();
+  const make = (canGoBack) => {
+    const calls = [];
+    const router = { canGoBack: () => canGoBack, back: () => calls.push('back'), replace: (to) => calls.push(`replace ${to}`) };
+    const close = new Function('router', 'closed', `${code} return close;`)(router, { current: false });
+    return { calls, close };
+  };
+  const stacked = make(true);
+  stacked.close();
+  stacked.close();
+  assert.deepEqual(stacked.calls, ['back'], 'VoiceOver escape plus the native dismiss must not pop the tabs too');
+  const cold = make(false);
+  cold.close();
+  assert.deepEqual(cold.calls, ['replace /']);
+});
+
+test('the heading is a header named with its position and the visible position is hidden from screen readers', () => {
+  const code = flat(source('app/welcome.tsx'));
+  assert.match(
+    code,
+    /<Text ref=\{heading\} style=\{type\.title\} accessibilityRole="header" accessibilityLabel=\{welcomeHeadingLabel\(index\)\}> \{card\.title\} <\/Text>/,
+  );
+  assert.match(
+    code,
+    /<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> <Label color=\{colors\.muted\}>\{welcomePosition\(index\)\}<\/Label> <\/View>/,
+  );
+  assert.match(code, /<ScrollView key=\{index\} contentContainerStyle=\{styles\.content\}>/);
+});
+
+test('back, escape, Skip and the last button all close the welcome', () => {
+  const code = flat(source('app/welcome.tsx'));
+  assert.match(
+    code,
+    /useFocusEffect\( useCallback\(\(\) => \{ const subscription = BackHandler\.addEventListener\('hardwareBackPress', \(\) => \{ close\(\); return true; \}\); return \(\) => subscription\.remove\(\); \}, \[close\]\), \);/,
+  );
+  assert.match(
+    code,
+    /<View style=\{\[styles\.screen, \{ paddingTop: insets\.top, paddingBottom: insets\.bottom \}\]\} collapsable=\{false\} onAccessibilityEscape=\{close\} > <View style=\{styles\.body\}>/,
+  );
+  assert.equal((code.match(/onAccessibilityEscape=/g) ?? []).length, 1, 'escape lives on the outer View, which Fabric cannot flatten');
+  assert.match(code, /screen: \{ flex: 1, backgroundColor: colors\.background \}/);
+  assert.match(code, /<TextLink label=\{fromAbout \? 'Close' : 'Skip'\} onPress=\{close\} \/>/);
+  assert.match(
+    code,
+    /<PrimaryButton label=\{last \? \(fromAbout \? 'Done' : 'Get started'\) : 'Next'\} onPress=\{last \? close : \(\) => setIndex\(index \+ 1\)\} \/>/,
+  );
+  assert.match(code, /\{index > 0 \? <SecondaryButton label="Back" onPress=\{\(\) => setIndex\(index - 1\)\} style=\{styles\.action\} \/> : null\}/);
+  assert.match(code, /const fromAbout = from === 'about';/);
+  assert.match(code, /const last = index === WELCOME_CARDS\.length - 1;/);
+});
+
+test('the welcome pads for the notch and home indicator with the window insets, since SafeAreaView reads zero inside a full-screen modal', () => {
+  const code = flat(source('app/welcome.tsx'));
+  assert.match(code, /const insets = useSafeAreaInsets\(\);/);
+  assert.match(code, /import \{ useSafeAreaInsets \} from 'react-native-safe-area-context';/);
+  assert.doesNotMatch(code, /SafeAreaView/);
+});
+
+test('the flag is written when the welcome closes by any path', () => {
+  assert.match(flat(source('app/welcome.tsx')), /useEffect\(\(\) => \(\) => welcome\.markSeen\(\), \[\]\);/);
+});
+
+test('the tabs layout opens the welcome on first open only', () => {
+  const code = flat(source('app/(tabs)/_layout.tsx'));
+  assert.match(code, /useEffect\(\(\) => \{ if \(welcome\.shouldShow\(\)\) \{ router\.push\('\/welcome'\); \} \}, \[\]\);/);
+  assert.match(code, /import \{ welcome \} from '\.\.\/\.\.\/welcomeStore';/);
+  assert.equal((code.match(/welcome\.shouldShow\(\)/g) ?? []).length, 1);
+});
+
+test('About reopens the welcome, past the show-once gate', () => {
+  const code = flat(source('app/(tabs)/about.tsx'));
+  assert.match(
+    code,
+    /<TextLink label="How Fixline works" onPress=\{\(\) => router\.push\(\{ pathname: '\/welcome', params: \{ from: 'about' \} \}\)\} \/>/,
+  );
+  assert.doesNotMatch(code, /shouldShow|welcomeStore/);
+  const intro = code.slice(code.indexOf('<View style={styles.intro}>'), code.indexOf('<SectionHead left="What it does" />'));
+  assert.match(intro, /accessibilityRole="header"[\s\S]*How Fixline works/, 'the entry sits under the About heading');
+});
+
+test("About's photo line matches the welcome and never claims the photo is never stored", () => {
+  const code = source('app/(tabs)/about.tsx');
+  assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
+  assert.match(
+    code,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI\. The live map never stores the photo\. It keeps the category, agency, location, the report's language, an English title and how the decision was made\.",/,
+  );
+});

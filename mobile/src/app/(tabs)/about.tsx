@@ -1,10 +1,11 @@
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ACCURACY, type Accuracy, count, percent } from '../../accuracy';
 import { AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
-import { BRAND, Label, SectionHead, Square } from '../../components/ui';
+import { BRAND, Label, SectionHead, Square, TextLink } from '../../components/ui';
 import { colors, figures, fonts, type } from '../../theme';
 
 const NAME = BRAND.name;
@@ -22,7 +23,7 @@ const DOES_NOT = [
   'It is not a City service. Agencies decide what gets fixed and when.',
   'It is not for emergencies. Call 911 if someone is in danger.',
   'Routing can be wrong. Every result lists the signals behind it.',
-  'It never stores your photo. The map keeps the category, agency, location, an English title and how the decision was made.',
+  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI. The live map never stores the photo. It keeps the category, agency, location, the report's language, an English title and how the decision was made.",
 ];
 
 function Row({ marker, text, muted }: { marker: string | null; text: string; muted?: boolean }) {
@@ -91,6 +92,7 @@ export default function AboutScreen() {
           <Text style={type.heading} accessibilityRole="header">
             Photograph a street problem. {NAME} works out who usually handles it.
           </Text>
+          <TextLink label="How Fixline works" onPress={() => router.push({ pathname: '/welcome', params: { from: 'about' } })} />
         </View>
 
         <View>
