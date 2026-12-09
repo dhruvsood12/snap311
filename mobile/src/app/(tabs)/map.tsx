@@ -3,6 +3,7 @@ import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'r
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  type HostInstance,
   Platform,
   Pressable,
   StyleSheet,
@@ -15,6 +16,7 @@ import MapView, { Callout, Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { areaLabel, legendLabel, modeText, pinLabel } from '../../a11yText';
 import { AUTHORITIES, authorityOf } from '../../categories';
+import { clusterHolding } from '../../clusterMatch';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
@@ -208,6 +210,7 @@ function LiveMap() {
   const clusters = useQuery(listClusters, {});
   const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<{ from: 'pin' | 'list'; n: number }>({ from: 'pin', n: 0 });
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
   const [summaryHeight, setSummaryHeight] = useState(120);
@@ -216,6 +219,8 @@ function LiveMap() {
   const map = useRef<MapView>(null);
   const header = useRef<ComponentRef<typeof Text>>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rows = useRef(new Map<string, HostInstance>());
+  const shown = useRef<ReportCluster | null>(null);
   useEffect(
     () => () => {
       if (focusTimer.current) {
@@ -224,19 +229,43 @@ function LiveMap() {
     },
     [],
   );
-  const selected = clusters?.find((cluster) => cluster.id === selectedId) ?? null;
+  const selected =
+    clusters?.find((cluster) => cluster.id === selectedId) ??
+    (clusters && selectedId && shown.current ? clusterHolding(shown.current.latest, clusters) : null);
+  useEffect(() => {
+    shown.current = selected;
+    if (selected && selected.id !== selectedId) {
+      setSelectedId(selected.id);
+    } else if (!selected && selectedId && clusters) {
+      setSelectedId(null);
+    }
+  }, [selected, selectedId, clusters]);
   const marks = useMemo(
     () => (clusters ? groupIntoAreas(clusters, region, size, selectedId) : []),
     [clusters, region, size.width, size.height, selectedId],
   );
 
+  function open(id: string, from: 'pin' | 'list') {
+    setSelectedId(id);
+    setOpened((last) => ({ from, n: last.n + 1 }));
+  }
+
+  function rememberRow(id: string, node: HostInstance | null) {
+    if (node) {
+      rows.current.set(id, node);
+    } else {
+      rows.current.delete(id);
+    }
+  }
+
   function closeCard() {
+    const row = opened.from === 'list' && selected ? selected.id : null;
     setSelectedId(null);
     if (focusTimer.current) {
       clearTimeout(focusTimer.current);
     }
     focusTimer.current = setTimeout(() => {
-      const node = findNodeHandle(header.current);
+      const node = findNodeHandle((row && rows.current.get(row)) || header.current);
       if (node) {
         AccessibilityInfo.setAccessibilityFocus(node);
       }
@@ -250,7 +279,7 @@ function LiveMap() {
   }
 
   function chooseFromList(cluster: ReportCluster) {
-    setSelectedId(cluster.id);
+    open(cluster.id, 'list');
     map.current?.animateToRegion(
       {
         latitude: cluster.lat,
@@ -304,7 +333,7 @@ function LiveMap() {
             <Marker
               key={mark.cluster.id}
               coordinate={{ latitude: mark.cluster.lat, longitude: mark.cluster.lng }}
-              onPress={() => setSelectedId(mark.cluster.id)}
+              onPress={() => open(mark.cluster.id, 'pin')}
               accessibilityRole="button"
               accessibilityLabel={pinLabel(
                 mark.cluster.latest.display_name,
@@ -349,6 +378,7 @@ function LiveMap() {
           clusters={clusters}
           selectedId={selectedId}
           onSelect={chooseFromList}
+          rowRef={rememberRow}
           top={insets.top + 4 + summaryHeight + 8}
           bottom={selected ? cardHeight : 0}
         />
@@ -370,7 +400,12 @@ function LiveMap() {
         </View>
       ) : null}
       {selected ? (
-        <ClusterCard cluster={selected} onClose={closeCard} onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)} />
+        <ClusterCard
+          cluster={selected}
+          focusKey={opened.n}
+          onClose={closeCard}
+          onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)}
+        />
       ) : null}
     </View>
   );

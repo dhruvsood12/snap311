@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, type HostInstance, Pressable, StyleSheet, View } from 'react-native';
 import { pinLabel, sortPlaces } from '../a11yText';
 import { authorityOf } from '../categories';
 import { ReportCluster } from '../live';
 import { colors, type } from '../theme';
+import { Icon } from './Icon';
 import { Text } from './Text';
 import { Dot } from './ui';
 
@@ -11,12 +12,14 @@ export function PlaceList({
   clusters,
   selectedId,
   onSelect,
+  rowRef,
   top,
   bottom,
 }: {
   clusters: ReportCluster[];
   selectedId: string | null;
   onSelect: (cluster: ReportCluster) => void;
+  rowRef?: (id: string, node: HostInstance | null) => void;
   top: number;
   bottom: number;
 }) {
@@ -29,6 +32,7 @@ export function PlaceList({
       ListEmptyComponent={<Text style={[type.data, styles.empty]}>No reports on the map yet.</Text>}
       renderItem={({ item }) => (
         <Pressable
+          ref={(node) => rowRef?.(item.id, node)}
           onPress={() => onSelect(item)}
           accessibilityRole="button"
           accessibilityLabel={pinLabel(
@@ -36,9 +40,10 @@ export function PlaceList({
             item.count,
             item.latest.address,
             authorityOf(item.latest.agency).short,
-            item.id === selectedId,
+            false,
           )}
-          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          accessibilityState={{ selected: item.id === selectedId }}
+          style={({ pressed }) => [styles.row, item.id === selectedId && styles.selected, pressed && styles.pressed]}
         >
           <View style={styles.dot}>
             <Dot color={authorityOf(item.latest.agency).color} size={12} />
@@ -50,6 +55,7 @@ export function PlaceList({
             </Text>
             {item.latest.address ? <Text style={type.small}>{item.latest.address}</Text> : null}
           </View>
+          {item.id === selectedId ? <Icon name="check" size={18} color={colors.accent} /> : null}
         </Pressable>
       )}
     />
@@ -67,6 +73,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  selected: {
+    backgroundColor: colors.surface,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.accent,
+    paddingLeft: 13,
   },
   pressed: { opacity: 0.7 },
   dot: { width: 12, alignItems: 'center' },

@@ -1,0 +1,25 @@
+export const CLUSTER_RADIUS_M = 75;
+
+const EARTH_RADIUS_M = 6_371_000;
+
+type Point = { lat: number; lng: number };
+
+type Report = Point & { category: string };
+
+type Cluster = Point & { id: string; latest: Report };
+
+export function distanceM(a: Point, b: Point) {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
+}
+
+export function clusterHolding<T extends Cluster>(report: Report, clusters: readonly T[]): T | null {
+  return (
+    clusters.find(
+      (cluster) => cluster.latest.category === report.category && distanceM(cluster, report) <= CLUSTER_RADIUS_M,
+    ) ?? null
+  );
+}

@@ -287,7 +287,7 @@ test('source guard: the cluster card sheet is height capped and scrolls below a 
   const close = text.indexOf('accessibilityLabel="Close"');
   assert.ok(close >= 0 && close < scroll, 'the Close button must sit in the fixed header');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /<View style=\{styles\.sheet\} onLayout=\{onLayout\}> <View style=\{styles\.header\}>/);
+  assert.match(code, /<View style=\{styles\.sheet\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\}> <View style=\{styles\.header\}>/);
   assert.match(code, /<\/View> <ScrollView /, 'the ScrollView must follow the header directly, with no wrapper');
   assert.match(code, /<\/ScrollView> <\/View> \); \}/, 'the ScrollView must be the last child of the sheet');
 });
@@ -506,11 +506,22 @@ test('source guard: map markers are buttons, the label carries selected and the 
   assert.doesNotMatch(code, /agencyTitle/);
 });
 
-test('source guard: closing the card moves focus to the map header, timer cleared on unmount', () => {
-  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+test('source guard: closing the card moves focus to the list row that opened it, else the map header', () => {
+  const text = source('app/(tabs)/map.tsx');
+  const code = text.replace(/\s+/g, ' ');
   assert.match(code, /<Text ref=\{header\}[^>]*accessibilityRole="header"|accessibilityRole="header"[^>]*ref=\{header\}/);
   assert.match(code, /AccessibilityInfo\.setAccessibilityFocus\(/);
-  assert.match(code, /findNodeHandle\(header\.current\)/);
+  const closeAt = text.indexOf('function closeCard()');
+  assert.ok(closeAt >= 0, 'no closeCard');
+  const closeBody = braced(text, text.indexOf('{', closeAt)).replace(/\s+/g, ' ');
+  assert.match(closeBody, /opened\.from === 'list'/, 'only a card opened from the list returns focus to a row');
+  assert.match(closeBody, /findNodeHandle\(\(row && rows\.current\.get\(row\)\) \|\| header\.current\)/, 'the row, else the header');
+  assert.match(code, /<PlaceList\b[^>]*\browRef=\{rememberRow\}/, 'the list hands its rows to the map');
+  const remember = braced(text, text.indexOf('{', text.indexOf('function rememberRow('))).replace(/\s+/g, ' ');
+  assert.match(remember, /rows\.current\.set\(id, node\)/);
+  assert.match(remember, /rows\.current\.delete\(id\)/, 'an unmounted row must not be focused');
+  assert.match(code, /function chooseFromList\(cluster: ReportCluster\) \{ open\(cluster\.id, 'list'\);/);
+  assert.match(code, /onPress=\{\(\) => open\(mark\.cluster\.id, 'pin'\)\}/);
   assert.match(code, /setTimeout\(/);
   assert.match(code, /clearTimeout\(/);
   const close = code.match(/onClose=\{([^}]*)\}/)?.[1] ?? '';
@@ -524,6 +535,10 @@ test('source guard: the card takes screen reader focus after it mounts, with a d
   assert.match(code, /AccessibilityInfo\.setAccessibilityFocus\(/);
   assert.match(code, /findNodeHandle\(focusTarget\.current\)/);
   assert.match(code, /<Text ref=\{focusTarget\}/);
+  assert.match(code, /return \(\) => clearTimeout\(timer\); \}, \[focusKey\]\);/, 'focus moves when a place is opened, not when its id changes');
+  assert.match(code, /<PlusOne key=\{focusKey\}/, '+1 keeps its state while the place is regrouped');
+  assert.doesNotMatch(code, /\[cluster\.id\]|key=\{cluster\.id\}/);
+  assert.match(code, /<View style=\{styles\.sheet\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\}>/, 'the VoiceOver escape gesture closes the card');
   assert.match(code, /setTimeout\(/);
   assert.match(code, /clearTimeout\(/);
   const delay = Number(code.match(/FOCUS_DELAY_MS\s*=\s*(\d+)/)?.[1]);
@@ -535,7 +550,12 @@ test('source guard: the PlaceList row is a 48 high button named by pinLabel', ()
   const tag = pressableTag(text, text.indexOf('<Pressable')).replace(/\s+/g, ' ');
   assert.match(tag, /accessibilityRole\s*=\s*["']button["']/);
   assert.match(tag, /accessibilityLabel\s*=\s*\{\s*pinLabel\(/);
-  assert.match(tag, /\.short,\s*item\.id === selectedId,?\s*\)/);
+  assert.match(tag, /\.short,\s*false,?\s*\)/, 'the selection is in accessibilityState, not the label');
+  assert.match(tag, /accessibilityState=\{\{ selected: item\.id === selectedId \}\}/);
+  assert.match(tag, /item\.id === selectedId && styles\.selected/, 'the selected row looks selected');
+  const listStyles = text.slice(text.indexOf('StyleSheet.create'));
+  assert.match(styleEntry(listStyles, 'selected'), /borderLeftColor:\s*colors\.accent/);
+  assert.match(text.replace(/\s+/g, ' '), /\{item\.id === selectedId \? <Icon name="check"/, 'a check mark, not only colour');
   atLeast(sizesOf(tag, text.slice(text.indexOf('StyleSheet.create')), 'minHeight'), 'PlaceList row minHeight');
   assert.doesNotMatch(text, /numberOfLines/);
   assert.match(text, /sortPlaces\(/);
@@ -571,12 +591,20 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
   assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length, 2);
 });
 
+test('source guard: an open card follows its place when a new report regroups it', () => {
+  const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /import \{ clusterHolding \} from '\.\.\/\.\.\/clusterMatch';/);
+  assert.match(code, /clusterHolding\(shown\.current\.latest, clusters\)/);
+  assert.match(code, /<ClusterCard\b[^>]*\bfocusKey=\{opened\.n\}/);
+  assert.match(code, /if \(selected && selected\.id !== selectedId\) \{ setSelectedId\(selected\.id\);/, 'the open id moves to the new cluster');
+});
+
 test('source guard: the list sits below the summary and above the card, rows know the selection', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
   assert.match(code, /<ClusterCard[^>]*onLayout=/);
   assert.doesNotMatch(code, /320/);
   const list = source('components/PlaceList.tsx').replace(/\s+/g, ' ');
-  assert.match(list, /authorityOf\(item\.latest\.agency\)\.short, item\.id === selectedId/);
+  assert.match(list, /accessibilityState=\{\{ selected: item\.id === selectedId \}\}/);
   assert.match(code, /animateToRegion\(/);
 });
 
