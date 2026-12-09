@@ -109,6 +109,8 @@ test('no announcement text uses an em dash or the old product name', () => {
     modeText: [true],
     plusOneBusyLabel: ['The map is busy.'],
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
+    duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
+    pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
     noteLimitText: [500],
   };
   const skip = new Set(['sortPlaces']);
@@ -297,11 +299,43 @@ test('source guard: each address result row is named by its a11yText builder and
   }
 });
 
-test('the duplicate check result is announced with the count and the choice it needs', () => {
-  assert.equal(texts.duplicateCheckText(0, false, 75), 'No open reports within 75 m.');
-  assert.equal(texts.duplicateCheckText(1, false, 75), '1 open report within 75 m. Say whether yours is the same issue.');
-  assert.equal(texts.duplicateCheckText(3, false, 75), '3 open reports within 75 m. Say whether yours is the same issue.');
-  assert.equal(texts.duplicateCheckText(10, true, 75), '10+ open reports within 75 m. Say whether yours is the same issue.');
+test('the duplicate check result is announced with the count and the buttons it needs', () => {
+  assert.equal(texts.duplicateCheckText(0, false, 75), 'No open reports of this kind within 75 m.');
+  assert.equal(texts.duplicateCheckText(1, false, 75), '1 open report within 75 m. Choose Same issue or Different.');
+  assert.equal(texts.duplicateCheckText(3, false, 75), '3 open reports within 75 m. Choose Same issue or Different.');
+  assert.equal(texts.duplicateCheckText(5, true, 75), '5+ open reports within 75 m. Choose Same issue or Different.');
+});
+
+test('the duplicate row is named with the count it shows, singular for one', () => {
+  assert.equal(texts.duplicateRowLabel?.(1, false, 75, 'Nearest 40 m'), '1 open report within 75 m. Nearest 40 m');
+  assert.equal(texts.duplicateRowLabel?.(3, false, 75, null), '3 open reports within 75 m.');
+  assert.equal(texts.duplicateRowLabel?.(5, true, 75, 'Closest of the 5 newest 12 m'), '5+ open reports within 75 m. Closest of the 5 newest 12 m');
+  assert.equal(
+    texts.duplicateRowLabel?.(0, false, 75, 'None open of this kind in the last 30 days'),
+    '0 open reports within 75 m. None open of this kind in the last 30 days',
+  );
+});
+
+test('source guard: the duplicate row is named by duplicateRowLabel', () => {
+  const code = readFileSync(join(SRC, 'components', 'ResultParts.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(code, /<View style=\{styles\.dupRow\} accessible accessibilityLabel=\{duplicateRowLabel\(count, capped, radius, detail\)\}>/);
+});
+
+test('a pipeline step is named with its state, then its note or its final time', () => {
+  const label = texts.pipelineStepLabel;
+  assert.equal(label?.({ label: 'Photo prepared', state: 'done', ms: 1234 }), 'Photo prepared, done, 1.2 seconds');
+  assert.equal(label?.({ label: 'Image model · error', state: 'failed', ms: 30000 }), 'Image model · error, failed, 30.0 seconds');
+  assert.equal(label?.({ label: 'Image model · classifying', state: 'running', ms: 2400 }), 'Image model · classifying, running');
+  assert.equal(label?.({ label: 'Open city reports within 75 m', state: 'skipped', note: 'no map point' }), 'Open city reports within 75 m, skipped, no map point');
+  assert.equal(label?.({ label: 'Claude writes the report', state: 'waiting', note: 'when you ask' }), 'Claude writes the report, waiting, when you ask');
+  assert.equal(label?.({ label: 'Image model', state: 'skipped', ms: null }), 'Image model, skipped');
+  assert.equal(label?.({ label: 'Location · typed address, no map point', state: 'done' }), 'Location · typed address, no map point, done');
+  assert.equal(label?.({ label: 'Photo prepared', state: 'done', ms: 1200, note: '' }), 'Photo prepared, done');
+});
+
+test('source guard: each pipeline step is named by pipelineStepLabel', () => {
+  const code = readFileSync(join(SRC, 'components', 'ResultParts.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(code, /<View key=\{step\.label\} style=\{styles\.step\} accessible accessibilityLabel=\{pipelineStepLabel\(step\)\}>/);
 });
 
 test('reaching the note limit is announced with the limit', () => {
