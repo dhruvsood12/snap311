@@ -331,11 +331,32 @@ test('"Use my location instead" moves focus to "Finding the location…", then t
   const locate = code.slice(code.indexOf('async function locate('), code.indexOf('async function takePhoto('));
   assert.match(locate, /^async function locate\(asset: ImagePicker\.ImagePickerAsset \| null, moveFocus = false\) \{/);
   assert.match(locate, /setLocation\(\{ kind: 'locating' \}\); if \(moveFocus\) \{ setFocusAfter\(\{ target: 'locating' \}\); \}/);
-  assert.match(code, /function tell\(moveFocus: boolean, spoken: string, target: FocusTarget, speech\?: string\) \{ if \(moveFocus\) \{ setFocusAfter\(\{ target, speech \}\); \} else \{ announce\(spoken\); \} \}/);
-  assert.match(locate, /setLocation\(\{ kind: 'denied', chosenPhoto: asset !== null \}\); tell\(moveFocus, locationFailedText\(true\), 'warning', typeAddressText\(\)\); return;/);
-  assert.match(locate, /const note = placedNote\(placed\); if \(placed\.kind === 'ready'\) \{ tell\(moveFocus, note \?\? locationFoundText\(\), 'location', note \?\? undefined\); \} else \{ tell\(moveFocus, note \?\? locationFoundText\(\), 'warning'\); \}/);
-  assert.match(locate, /setLocation\(\{ kind: 'failed', chosenPhoto: asset !== null \}\); tell\(moveFocus, locationFailedText\(false\), 'warning', typeAddressText\(\)\);/);
+  assert.match(locate, /setLocation\(\{ kind: 'denied', chosenPhoto: asset !== null \}\); tell\(moveFocus, locationFailedText\(true\), 'warning'\); return;/);
+  assert.match(locate, /const note = placedNote\(placed\); if \(placed\.kind === 'ready'\) \{ tell\(moveFocus, note \?\? locationFoundText\(\), 'location'\); \} else \{ tell\(moveFocus, note \?\? locationFoundText\(\), 'warning'\); \}/);
+  assert.match(locate, /setLocation\(\{ kind: 'failed', chosenPhoto: asset !== null \}\); tell\(moveFocus, locationFailedText\(false\), 'warning'\);/);
   assert.doesNotMatch(locate, /\bannounce\(/);
+});
+
+test('after "Use my location instead", a warning is spoken in full after the focus move, since TalkBack can put focus back on the link', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declaration = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'tell');
+  assert.ok(declaration, 'no tell()');
+  const js = ts.transpile(declaration.getText(file), { target: ts.ScriptTarget.ES2022 });
+  const calls = [];
+  const tell = new Function('setFocusAfter', 'announce', `${js}; return tell;`)(
+    (value) => calls.push(['focus', value]),
+    (text) => calls.push(['say', text]),
+  );
+  tell(true, 'Location access is off. Type the street address instead.', 'warning');
+  tell(true, 'Location found.', 'location');
+  tell(false, 'Location access is off. Type the street address instead.', 'warning');
+  assert.deepStrictEqual(calls, [
+    ['focus', { target: 'warning', speech: 'Location access is off. Type the street address instead.' }],
+    ['focus', { target: 'location', speech: undefined }],
+    ['say', 'Location access is off. Type the street address instead.'],
+  ]);
 });
 
 test('the note says its limit in its hint and announces when the limit is reached', () => {

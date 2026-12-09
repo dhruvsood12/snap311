@@ -16,7 +16,7 @@ import {
 import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
-import { locationFailedText, locationFoundText, noteLimitText, photoAddedText, typeAddressText } from '../../a11yText';
+import { locationFailedText, locationFoundText, noteLimitText, photoAddedText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
 import { announce } from '../../components/announce';
 import { Icon } from '../../components/Icon';
@@ -107,9 +107,9 @@ export default function CaptureScreen() {
   const [opening, setOpening] = useState<'camera' | 'library' | null>(null);
   const locateRequest = useRef(0);
 
-  function tell(moveFocus: boolean, spoken: string, target: FocusTarget, speech?: string) {
+  function tell(moveFocus: boolean, spoken: string, target: 'location' | 'warning') {
     if (moveFocus) {
-      setFocusAfter({ target, speech });
+      setFocusAfter({ target, speech: target === 'warning' ? spoken : undefined });
     } else {
       announce(spoken);
     }
@@ -130,14 +130,14 @@ export default function CaptureScreen() {
       }
       if (fix === 'denied') {
         setLocation({ kind: 'denied', chosenPhoto: asset !== null });
-        tell(moveFocus, locationFailedText(true), 'warning', typeAddressText());
+        tell(moveFocus, locationFailedText(true), 'warning');
         return;
       }
       const placed = placeFix(fix, asset !== null);
       setLocation(placed);
       const note = placedNote(placed);
       if (placed.kind === 'ready') {
-        tell(moveFocus, note ?? locationFoundText(), 'location', note ?? undefined);
+        tell(moveFocus, note ?? locationFoundText(), 'location');
       } else {
         tell(moveFocus, note ?? locationFoundText(), 'warning');
       }
@@ -146,7 +146,7 @@ export default function CaptureScreen() {
         return;
       }
       setLocation({ kind: 'failed', chosenPhoto: asset !== null });
-      tell(moveFocus, locationFailedText(false), 'warning', typeAddressText());
+      tell(moveFocus, locationFailedText(false), 'warning');
     }
   }
 
