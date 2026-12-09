@@ -17,6 +17,10 @@ export function reportWrittenText(language: string) {
   return language === 'English' ? 'Your report is ready.' : `Your report is ready, in ${language}.`;
 }
 
+export function writingReportText(language: string) {
+  return language === 'English' ? 'Writing your report.' : `Writing your report, in ${language}.`;
+}
+
 export function reportFailedText() {
   return "Couldn't write the report. Your photo, category and choices are kept.";
 }
@@ -99,6 +103,10 @@ export function pipelineStepLabel(step: { label: string; state: string; ms?: num
     parts.push(`${(step.ms / 1000).toFixed(1)} seconds`);
   }
   return parts.join(', ');
+}
+
+export function duplicateCheckStartText(radius: number) {
+  return `Checking open city reports within ${radius} m.`;
 }
 
 export function noteLimitText(limit: number) {

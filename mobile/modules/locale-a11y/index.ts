@@ -1,8 +1,13 @@
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
-import type { ComponentType } from 'react';
-import { Platform, type ViewProps } from 'react-native';
+import type { ComponentType, Ref } from 'react';
+import { Platform, type HostInstance, type ViewProps } from 'react-native';
+
+export type LocaleA11yViewHandle = {
+  getNativeRef(): HostInstance | null;
+};
 
 export type LocaleA11yViewProps = ViewProps & {
+  ref?: Ref<LocaleA11yViewHandle>;
   lang: string;
   text: string;
   heading?: boolean;
