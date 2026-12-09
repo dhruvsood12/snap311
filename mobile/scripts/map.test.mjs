@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CLUSTER_RADIUS_M, clusterHolding, distanceM, openCluster } from '../src/clusterMatch.ts';
+import { CLUSTER_RADIUS_M, clusterHolding, distanceM, followOpened, openCluster } from '../src/clusterMatch.ts';
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'clusterMatch.ts');
 
@@ -155,6 +155,71 @@ test('a place regrouped while the clusters were briefly missing is still followe
   assert.equal(openCluster(open, undefined), null);
   const after = serverClusters([a, report(37.76 + 0.0002, -122.43)]);
   assert.ok(openCluster(open, after).members.includes(a._id));
+});
+
+const METRES_PER_DEGREE = (2 * Math.PI * 6_371_000) / 360;
+
+test('openCluster trusts the server when the opened report still leads its own cluster', () => {
+  const k = report(37.76, -122.43, 'graffiti');
+  const own = { id: k._id, lat: k.lat, lng: k.lng, count: 1, latest: k, members: [k._id] };
+  const near = { ...own, id: 'other', latest: { ...k, _id: 'other' }, members: ['other'] };
+  assert.equal(openCluster({ id: k._id, report: k }, [near, own]), own, 'the id beats a rounding difference at 75 m');
+});
+
+test('followOpened keeps the same state when nothing moved, so the map settles', () => {
+  const k = report(37.76, -122.43);
+  const clusters = serverClusters([k]);
+  const opened = { id: k._id, report: k, focus: 3 };
+  assert.equal(followOpened(opened, clusters), opened);
+  assert.equal(followOpened(opened, serverClusters([report(37.8, -122.4)])), null, 'gone');
+});
+
+test('the card stays with the report the user opened across two regroups', () => {
+  const k = report(37.76, -122.43, 'graffiti');
+  const n1 = report(37.76 - 60 / METRES_PER_DEGREE, -122.43, 'graffiti');
+  const n2 = report(37.76 - 120 / METRES_PER_DEGREE, -122.43, 'graffiti');
+  let opened = { id: k._id, report: k, focus: 1 };
+  const first = serverClusters([k, n1]);
+  opened = followOpened(opened, first);
+  assert.equal(opened.id, n1._id, 'N1 takes over the id of K\'s place');
+  assert.equal(opened.report, k, 'the card still anchors on K');
+  assert.equal(opened.focus, 1, 'following a regroup does not move focus');
+  const second = serverClusters([k, n1, n2]);
+  assert.notEqual(second.find((c) => c.members.includes(n1._id)), second.find((c) => c.members.includes(k._id)));
+  opened = followOpened(opened, second);
+  assert.equal(opened.id, k._id, 'N1 left with N2, so the card goes back to K, not 120 m away');
+  assert.ok(openCluster(opened, second).members.includes(k._id));
+});
+
+test('random maps over several updates: the card always shows the cluster holding the report the user opened', () => {
+  let seed = 11;
+  const random = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const categories = ['potholes', 'graffiti', 'trash'];
+  const somewhere = () =>
+    report(
+      37.76 + (random() - 0.5) * 0.004,
+      -122.43 + (random() - 0.5) * 0.004,
+      categories[Math.floor(random() * categories.length)],
+    );
+  for (let round = 0; round < 1000; round += 1) {
+    const reports = Array.from({ length: 2 + Math.floor(random() * 20) }, somewhere);
+    let clusters = serverClusters(reports);
+    const first = clusters[Math.floor(random() * clusters.length)];
+    let opened = { id: first.id, report: first.latest, focus: 1 };
+    for (let step = 0; step < 4; step += 1) {
+      for (let i = 0; i < 1 + Math.floor(random() * 3); i += 1) {
+        reports.push(somewhere());
+      }
+      clusters = serverClusters(reports);
+      opened = followOpened(opened, clusters);
+      const holder = clusters.find((cluster) => cluster.members.includes(first.latest._id));
+      assert.equal(opened?.id, holder.id, `round ${round}, step ${step}`);
+      assert.equal(openCluster(opened, clusters), holder, `round ${round}, step ${step}`);
+    }
+  }
 });
 
 test('random maps: an open place is always found in the cluster that holds its report', () => {

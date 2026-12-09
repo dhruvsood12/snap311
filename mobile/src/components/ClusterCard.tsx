@@ -117,13 +117,11 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
 export function ClusterCard({
   cluster,
   focusKey,
-  placeKey,
   onClose,
   onLayout,
 }: {
   cluster: ReportCluster;
   focusKey: number;
-  placeKey: number;
   onClose: () => void;
   onLayout?: (event: LayoutChangeEvent) => void;
 }) {
@@ -222,7 +220,7 @@ export function ClusterCard({
           <Row label="Model">{`${source} · report in ${languageName(report.language)}`}</Row>
         </View>
         <View style={styles.actions}>
-          <PlusOne key={placeKey} cluster={cluster} />
+          <PlusOne key={cluster.id} cluster={cluster} />
           <SecondaryButton label="Report it too" onPress={() => router.navigate('/')} style={styles.action} />
         </View>
         <Text style={type.small}>+1 counts on this map only. To tell the city, file on sf311.org.</Text>
