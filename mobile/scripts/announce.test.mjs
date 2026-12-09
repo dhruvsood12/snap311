@@ -329,6 +329,7 @@ test('a pipeline step is named with its state, then its note or its final time',
   assert.equal(label?.({ label: 'Claude writes the report', state: 'waiting', note: 'when you ask' }), 'Claude writes the report, waiting, when you ask');
   assert.equal(label?.({ label: 'Image model', state: 'skipped', ms: null }), 'Image model, skipped');
   assert.equal(label?.({ label: 'Location · typed address, no map point', state: 'done' }), 'Location · typed address, no map point, done');
+  assert.equal(label?.({ label: 'Photo prepared', state: 'done', ms: 1200, note: '' }), 'Photo prepared, done');
 });
 
 test('source guard: each pipeline step is named by pipelineStepLabel', () => {

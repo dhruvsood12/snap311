@@ -24,7 +24,7 @@ export function useElapsed(since: number, running: boolean) {
       return;
     }
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
   }, [since, running]);
   return now - since;
@@ -223,7 +223,8 @@ const EVIDENCE_STACK_SCALE = 1.3;
 
 export function EvidenceTable({ rows, right }: { rows: Evidence[]; right?: ReactNode }) {
   const { fontScale } = useWindowDimensions();
-  const keyWidth = fontScale >= EVIDENCE_STACK_SCALE ? '100%' : Math.round(EVIDENCE_KEY_WIDTH * Math.max(1, fontScale));
+  const scale = Math.round(fontScale * 100) / 100;
+  const keyWidth = scale >= EVIDENCE_STACK_SCALE ? '100%' : Math.round(EVIDENCE_KEY_WIDTH * Math.max(1, scale));
   return (
     <View>
       <SectionHead left={`Why this route · ${rows.length} signals`} right={right} />

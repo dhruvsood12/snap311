@@ -284,7 +284,7 @@ for (const name of ['PrimaryButton', 'SecondaryButton']) {
 test('ConfidenceBar is a fixed reading named label first, not a progressbar', () => {
   const body = normalized(declaration(source('components/ResultParts.tsx'), 'ConfidenceBar'));
   const tag = body.slice(body.indexOf('<View'), body.indexOf('>', body.indexOf('<View')));
-  assert.match(tag, /\baccessible\b/);
+  assert.match(tag, /\baccessible\b(?!=)/);
   assert.match(tag, /accessibilityLabel=\{`Confidence \$\{value\.toFixed\(2\)\}, floor \$\{threshold\.toFixed\(2\)\}`\}/);
   assert.doesNotMatch(body, /progressbar/);
   assert.doesNotMatch(body, /accessibilityValue|accessibilityRole|\brole=/);
@@ -320,7 +320,7 @@ test('the routing skeleton is hidden from screen readers', () => {
   assert.match(outer, /\bimportantForAccessibility="no-hide-descendants"/);
 });
 
-test('the elapsed clock shows whole seconds and ticks once a second', async () => {
+test('the elapsed clock shows whole seconds and ticks twice a second, so no second is skipped', async () => {
   const { clock, stepTime } = await import('../src/elapsed.ts');
   assert.equal(clock(0), '00:00');
   assert.equal(clock(-5), '00:00');
@@ -334,9 +334,10 @@ test('the elapsed clock shows whole seconds and ticks once a second', async () =
   assert.equal(stepTime({ state: 'skipped', note: 'no map point' }), 'no map point');
   assert.equal(stepTime({ state: 'waiting', note: 'when you ask' }), 'when you ask');
   assert.equal(stepTime({ state: 'waiting', ms: null }), '');
+  assert.equal(stepTime({ state: 'done', ms: 1200, note: '' }), '');
   const parts = normalized(source('components/ResultParts.tsx'));
   const elapsed = normalized(declaration(source('components/ResultParts.tsx'), 'useElapsed'));
-  assert.match(elapsed, /setInterval\(\(\) => setNow\(Date\.now\(\)\), 1000\)/);
+  assert.match(elapsed, /setInterval\(\(\) => setNow\(Date\.now\(\)\), 500\)/);
   assert.doesNotMatch(parts, /export function clock\(/);
   assert.match(parts, /const time = stepTime\(step\);/);
   assert.match(normalized(source('app/result.tsx')), /import \{ clock \} from '\.\.\/elapsed';/);
@@ -346,10 +347,17 @@ test('the evidence table key column grows with the text and stacks above the val
   const code = source('components/ResultParts.tsx');
   const body = normalized(declaration(code, 'EvidenceTable'));
   assert.match(body, /const \{ fontScale \} = useWindowDimensions\(\);/);
-  assert.match(
-    body,
-    /const keyWidth = fontScale >= EVIDENCE_STACK_SCALE \? '100%' : Math\.round\(EVIDENCE_KEY_WIDTH \* Math\.max\(1, fontScale\)\);/,
-  );
+  const scale = body.match(/const scale = [^;]*;/)?.[0];
+  const width = body.match(/const keyWidth = [^;]*;/)?.[0];
+  assert.ok(scale && width, 'no scale or keyWidth');
+  const keyWidth = (fontScale) =>
+    new Function('fontScale', 'EVIDENCE_KEY_WIDTH', 'EVIDENCE_STACK_SCALE', `${scale} ${width} return keyWidth;`)(fontScale, 92, 1.3);
+  assert.equal(keyWidth(0.82), 92);
+  assert.equal(keyWidth(1), 92);
+  assert.equal(keyWidth(Math.fround(1.15)), 106);
+  assert.equal(keyWidth(1.235), 114);
+  assert.equal(keyWidth(Math.fround(1.3)), '100%', "Android reports its 1.3 text size as a float just under 1.3");
+  assert.equal(keyWidth(3.1), '100%');
   assert.match(body, /<Text style=\{\[type\.label, styles\.evidenceKey, \{ width: keyWidth \}\]\}>\{row\.key\}<\/Text>/);
   assert.match(code, /const EVIDENCE_KEY_WIDTH = 92;/);
   assert.match(code, /const EVIDENCE_STACK_SCALE = 1\.3;/);

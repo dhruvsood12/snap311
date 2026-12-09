@@ -89,8 +89,10 @@ export function duplicateRowLabel(count: number, capped: boolean | undefined, ra
 
 export function pipelineStepLabel(step: { label: string; state: string; ms?: number | null; note?: string }) {
   const parts = [step.label, step.state];
-  if (step.note) {
-    parts.push(step.note);
+  if (step.note != null) {
+    if (step.note) {
+      parts.push(step.note);
+    }
   } else if (step.ms != null && step.state !== 'running') {
     parts.push(`${(step.ms / 1000).toFixed(1)} seconds`);
   }
