@@ -493,26 +493,29 @@ test('the San Francisco date does not depend on the time zone the phone is set t
   }
 });
 
-test('without time zone support the date falls back to the phone date, never the UTC one', () => {
-  const original = Intl.DateTimeFormat;
-  const local = (date) =>
-    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  const when = new Date(2026, 11, 9, 23, 30);
-  try {
-    Intl.DateTimeFormat = function () {
-      throw new RangeError('no time zones');
-    };
-    assert.equal(sanFranciscoDate(when), local(when), 'the formatter throws');
-    Intl.DateTimeFormat = function () {
-      return { formatToParts: () => [{ type: 'literal', value: '' }] };
-    };
-    assert.equal(sanFranciscoDate(when), local(when), 'the formatter returns no date parts');
-    Intl.DateTimeFormat = function () {
-      return {};
-    };
-    assert.equal(sanFranciscoDate(when), local(when), 'the formatter has no formatToParts');
-  } finally {
-    Intl.DateTimeFormat = original;
+test('without usable time zone support the date falls back to the phone date, never the UTC one, and reads the formatted date when only its parts are missing', () => {
+  const place = new URL('../src/place.ts', import.meta.url).href;
+  const dateIn = (zone, stub) => {
+    const script = `import { sanFranciscoDate } from ${JSON.stringify(place)}; Intl.DateTimeFormat = ${stub}; console.log(sanFranciscoDate(new Date('2026-12-10T02:30:00Z')));`;
+    return String(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { TZ: zone } })).trim();
+  };
+  const phone = [
+    ['the formatter throws', "function () { throw new RangeError('no time zones'); }"],
+    ['the formatter has no parts and an unreadable date', "function () { return { formatToParts: () => [{ type: 'literal', value: '' }], format: () => '' }; }"],
+    ['the formatter has neither method', 'function () { return {}; }'],
+    ['the formatted date is in another order', "function () { return { formatToParts: () => [], format: () => '2026/12/09' }; }"],
+  ];
+  for (const [why, stub] of phone) {
+    assert.equal(dateIn('America/New_York', stub), '2026-12-09', `${why}: the phone date in New York, not the UTC 2026-12-10`);
+    assert.equal(dateIn('Asia/Tokyo', stub), '2026-12-10', `${why}: the phone date in Tokyo`);
+  }
+  const formatted = [
+    ['the parts are a single literal', "function () { return { formatToParts: () => [{ type: 'literal', value: '12/09/2026' }], format: () => '12/09/2026' }; }"],
+    ['there is no formatToParts', "function () { return { format: () => '12/09/2026' }; }"],
+    ['the formatted date carries direction marks', "function () { return { formatToParts: () => [], format: () => '\\u200e12/09/2026\\u200e' }; }"],
+  ];
+  for (const [why, stub] of formatted) {
+    assert.equal(dateIn('Asia/Tokyo', stub), '2026-12-09', `${why}: the San Francisco date read from format(), not the phone date`);
   }
 });
 

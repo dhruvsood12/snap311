@@ -58,21 +58,28 @@ function phoneDate(now: Date) {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
+function formattedDate(formatter: Intl.DateTimeFormat, now: Date) {
+  const parts = typeof formatter.formatToParts === 'function' ? formatter.formatToParts(now) : [];
+  const part = (kind: string) => parts.find((p) => p.type === kind)?.value ?? '';
+  const [year, month, day] = [part('year'), part('month'), part('day')];
+  if (/^\d{4}$/.test(year) && /^\d{2}$/.test(month) && /^\d{2}$/.test(day)) {
+    return `${year}-${month}-${day}`;
+  }
+  const us = typeof formatter.format === 'function' ? formatter.format(now).replace(/[^\d/]/g, '') : '';
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(us);
+  return match ? `${match[3]}-${match[1]}-${match[2]}` : null;
+}
+
 export function sanFranciscoDate(now: Date = new Date()) {
   try {
-    const parts = new Intl.DateTimeFormat('en-US', {
+    const formatter = new Intl.DateTimeFormat('en-US', {
       timeZone: SF_TIME_ZONE,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).formatToParts(now);
-    const part = (kind: string) => parts.find((p) => p.type === kind)?.value ?? '';
-    const [year, month, day] = [part('year'), part('month'), part('day')];
-    if (/^\d{4}$/.test(year) && /^\d{2}$/.test(month) && /^\d{2}$/.test(day)) {
-      return `${year}-${month}-${day}`;
-    }
+    });
+    return formattedDate(formatter, now) ?? phoneDate(now);
   } catch {
     return phoneDate(now);
   }
-  return phoneDate(now);
 }

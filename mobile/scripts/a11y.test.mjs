@@ -1766,7 +1766,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.match(code, /const WAIT_GRACE_MS = 1500;/);
   const add = braced(text, text.indexOf('{', text.indexOf('async function add()'))).replace(/\s+/g, ' ');
-  assert.equal(add, "{ setWaiting(false); setState('saving'); try { await save(draft); setState('saved'); onSaved?.(); } catch (error) { setState(saveProblem(error)); } }");
+  assert.equal(add, "{ restored.current = false; setWaiting(false); onState('saving'); try { await save(draft); onState('saved'); } catch (error) { onState(saveProblem(error)); } }");
   assert.equal((code.match(/<SecondaryButton\b/g) ?? []).length, 1, 'one button that changes in place keeps keyboard and screen reader focus when the report is saved');
   assert.match(
     code,
@@ -1929,31 +1929,41 @@ test('Add to map: a save the user waited on moves focus to the button and then s
   }
 });
 
-test('Add to map remembers a save when the category picker unmounts it, so Cancel cannot add the same report twice (gate 1)', async () => {
+test('Add to map keeps its state in Result, per report, so the category picker cannot reset it and Cancel cannot add the same report twice (gate 1)', async () => {
   const text = source('components/AddToMap.tsx');
   const code = text.replace(/\s+/g, ' ');
+  assert.match(code, /export type SaveState = 'idle' \| 'saving' \| 'saved' \| SaveProblem;/);
   assert.match(
     code,
-    /export function AddToMap\(\{ draft, saved = false, onSaved, style, \}: \{ draft: NewReport; saved\?: boolean; onSaved\?: \(\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
+    /export function AddToMap\(\{ draft, state, onState, style, \}: \{ draft: NewReport; state: SaveState; onState: \(next: SaveState\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
   );
-  const initial = code.match(/const \[state, setState\] = useState<SaveState>\(([^;]+)\);/);
-  assert.ok(initial, 'AddToMap keeps its save state');
-  assert.match(code, /const restored = useRef\(saved\);/, 'only the value at mount counts as restored, so a save made here still speaks');
-  assert.match(
-    code,
-    /useEffect\(\(\) => \{ if \(state === 'idle' \|\| state === 'saving' \|\| restored\.current\) \{ return; \}/,
-  );
+  assert.doesNotMatch(code, /useState<SaveState>|setState\(/, 'a local copy of the save state is lost when the picker unmounts the button');
+  const restoredInit = code.match(/const restored = useRef\(([^;]+)\);/);
+  assert.ok(restoredInit, 'AddToMap knows whether it mounted with a settled state');
+  assert.match(code, /useEffect\(\(\) => \{ if \(state === 'idle' \|\| state === 'saving' \|\| restored\.current\) \{ return; \}/);
+  assert.match(code, /loading=\{state === 'saving'\}/, 'a button mounted mid-save is disabled by the state Result passes down');
+
   const result = source('app/result.tsx');
   const flat = result.replace(/\s+/g, ' ');
-  assert.match(flat, /const \[mapSaved, setMapSaved\] = useState<Report \| null>\(null\);/);
-  assert.match(
-    flat,
-    /<AddToMap draft=\{mapDraft\(report, classification, selected, location, input\.address, source, context\)\} saved=\{mapSaved === report\} onSaved=\{\(\) => setMapSaved\(report\)\} style=\{styles\.cell\} \/>/,
-  );
+  assert.match(flat, /import \{ AddToMap, type SaveState \} from '\.\.\/components\/AddToMap';/);
+  assert.match(flat, /const \[mapSaves, setMapSaves\] = useState<ReadonlyMap<Report, SaveState>>\(new Map\(\)\);/);
   assert.match(flat, /<ScrollView key="pick"/, 'the picker still replaces the report, which is what unmounts Add to map');
 
-  const file = ts.createSourceFile('AddToMap.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const resultFile = ts.createSourceFile('result.tsx', result, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const element = find(resultFile, (node) => ts.isJsxSelfClosingElement(node) && node.tagName.getText(resultFile) === 'AddToMap');
+  assert.ok(element, 'Result renders AddToMap');
+  const attribute = (name) => {
+    const found = element.attributes.properties.find((each) => ts.isJsxAttribute(each) && each.name.getText(resultFile) === name);
+    assert.ok(found?.initializer && ts.isJsxExpression(found.initializer), `AddToMap gets ${name}`);
+    return ts
+      .transpile(`(${found.initializer.expression.getText(resultFile)})`, { target: ts.ScriptTarget.ES2022 })
+      .replace(/^"use strict";\s*/, '');
+  };
+  const stateOf = new Function('mapSaves', 'report', `return ${attribute('state')}`);
+  const onStateOf = new Function('setMapSaves', 'report', `return ${attribute('onState')}`);
+
+  const file = ts.createSourceFile('AddToMap.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declared = (name) => {
     const node = find(file, (each) => ts.isFunctionDeclaration(each) && each.name?.text === name);
     assert.ok(node, `AddToMap has ${name}()`);
@@ -1961,35 +1971,108 @@ test('Add to map remembers a save when the category picker unmounts it, so Cance
   };
   const label = new Function(`${declared('buttonLabel')}; return buttonLabel;`)();
   const addJs = declared('add');
-  const mount = (saved) => new Function('saved', `return ${initial[1]};`)(saved);
-  const press = async (outcome) => {
-    const log = [];
-    const add = new Function('setWaiting', 'setState', 'save', 'draft', 'onSaved', 'saveProblem', `${addJs}; return add;`)(
-      () => {},
-      (state) => log.push(['state', state]),
-      () => (outcome === 'ok' ? Promise.resolve('id') : Promise.reject(new Error('down'))),
-      {},
-      () => log.push(['onSaved']),
-      () => 'failed',
-    );
-    await add();
-    return log;
+  const restoredOf = new Function('state', `return ${restoredInit[1]};`);
+  const effectJs = addToMapEffect('[state, waiting]');
+
+  let saves = new Map();
+  const setMapSaves = (update) => {
+    saves = typeof update === 'function' ? update(saves) : update;
+  };
+  const deferred = () => {
+    const handle = {};
+    handle.promise = new Promise((resolve, reject) => Object.assign(handle, { resolve, reject }));
+    return handle;
+  };
+  const problem = (kind) => Object.assign(new Error(kind), { kind });
+  const mount = (report) => {
+    const state = stateOf(saves, report);
+    const restored = { current: restoredOf(state) };
+    const onState = onStateOf(setMapSaves, report);
+    const press = (pending) =>
+      new Function('restored', 'setWaiting', 'onState', 'save', 'draft', 'saveProblem', `${addJs}; return add;`)(
+        restored, () => {}, onState, () => pending.promise, {}, (error) => error.kind,
+      )();
+    const speak = () => {
+      const clock = fakeClock();
+      const log = [];
+      const live = stateOf(saves, report);
+      new Function(
+        'state', 'waiting', 'restored', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
+        'announce', 'outcomeText', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${effectJs}; return effect;`,
+      )(
+        live, false, restored, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
+        (current) => `node:${current}`,
+        { setAccessibilityFocus: (node) => log.push(['focus', node]) },
+        (said) => log.push(['say', said]),
+        (outcome) => `text:${outcome}`,
+        250, 500,
+      )();
+      clock.advance(5000);
+      return log;
+    };
+    return { state, label: label(state), loading: state === 'saving', restored, press, speak, live: () => stateOf(saves, report) };
   };
 
-  assert.deepEqual(await press('ok'), [['state', 'saving'], ['state', 'saved'], ['onSaved']], 'Result hears about a save only once it succeeded');
-  assert.deepEqual(await press('fail'), [['state', 'saving'], ['state', 'failed']], 'a failed save is not remembered, so Retry stays');
-
   const first = { category: 'graffiti' };
-  let mapSaved = null;
-  assert.equal(label(mount(mapSaved === first)), 'Add to map');
-  for (const [step] of await press('ok')) {
-    if (step === 'onSaved') {
-      mapSaved = first;
-    }
-  }
-  assert.equal(label(mount(mapSaved === first)), 'On the map · See it', 'after Change then Cancel the button is still the saved one, which only opens the map');
-  const rewritten = { category: 'graffiti' };
-  assert.equal(label(mount(mapSaved === rewritten)), 'Add to map', 'a report written again for a new category can be added once');
+  const fresh = mount(first);
+  assert.deepEqual([fresh.state, fresh.label, fresh.loading], ['idle', 'Add to map', false]);
+  const queued = deferred();
+  const saving = fresh.press(queued);
+  assert.equal(fresh.live(), 'saving', 'Result knows about the save before it settles');
+  const midSave = mount(first);
+  assert.deepEqual(
+    [midSave.state, midSave.loading, midSave.restored.current],
+    ['saving', true, false],
+    'Change then Cancel while the save is queued offline brings back a disabled spinner, not a second "Add to map"',
+  );
+  queued.resolve('id');
+  await saving;
+  assert.equal(midSave.live(), 'saved', 'the save made before the picker reaches the button that replaced it');
+  assert.equal(label(midSave.live()), 'On the map · See it');
+  assert.deepEqual(midSave.speak(), [['focus', 'node:B'], ['say', 'text:saved']], 'a save the user waited on through the picker still speaks');
+  const afterSave = mount(first);
+  assert.deepEqual([afterSave.label, afterSave.restored.current], ['On the map · See it', true], 'after Change then Cancel the button is still the saved one, which only opens the map');
+  assert.deepEqual(afterSave.speak(), [], 'a saved button that comes back after the picker stays silent');
+
+  const busy = { category: 'litter' };
+  const failing = deferred();
+  const tried = mount(busy).press(failing);
+  failing.reject(problem('busy'));
+  await tried;
+  const back = mount(busy);
+  assert.deepEqual([back.label, back.restored.current], ['Retry add to map', true]);
+  assert.deepEqual(back.speak(), [], 'a failure that comes back after the picker is not said again');
+  const again = deferred();
+  const retried = back.press(again);
+  assert.equal(back.restored.current, false, 'Retry after the picker counts as a new save');
+  again.reject(problem('failed'));
+  await retried;
+  assert.deepEqual(back.speak(), [['say', 'text:failed']], 'and its outcome is spoken');
+
+  const refused = { category: 'other' };
+  const refusing = deferred();
+  const sent = mount(refused).press(refusing);
+  refusing.reject(problem('rejected'));
+  await sent;
+  const stillRefused = mount(refused);
+  assert.deepEqual([stillRefused.state, stillRefused.restored.current], ['rejected', true], 'a refusal is remembered, so Retry never comes back for it');
+  assert.deepEqual(stillRefused.speak(), [], 'and focus does not jump to the refusal again');
+
+  const old = { category: 'pothole' };
+  const slow = deferred();
+  const oldSave = mount(old).press(slow);
+  const replaced = { category: 'pothole' };
+  const newer = mount(replaced);
+  assert.equal(newer.state, 'idle', 'a report written again after a category change can be added once, even with equal fields');
+  const newSave = deferred();
+  const newRun = newer.press(newSave);
+  slow.resolve('id');
+  await oldSave;
+  assert.equal(stateOf(saves, old), 'saved');
+  assert.equal(newer.live(), 'saving', 'a save that settles after its report was replaced does not touch the new report');
+  newSave.resolve('id');
+  await newRun;
+  assert.equal(newer.live(), 'saved');
 });
 
 test('Add to map: "No connection" appears and speaks once only after 1.5 s offline while saving, and never once the save settles or the socket is back', () => {

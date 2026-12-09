@@ -31,7 +31,7 @@ import {
   writingReportText,
 } from '../a11yText';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo } from '../categories';
-import { AddToMap } from '../components/AddToMap';
+import { AddToMap, type SaveState } from '../components/AddToMap';
 import { announce, announceUrgent } from '../components/announce';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
@@ -334,7 +334,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const [classifyAttempt, setClassifyAttempt] = useState(0);
   const [duplicate, setDuplicate] = useState<Duplicate>(null);
   const [report, setReport] = useState<Report | null>(null);
-  const [mapSaved, setMapSaved] = useState<Report | null>(null);
+  const [mapSaves, setMapSaves] = useState<ReadonlyMap<Report, SaveState>>(new Map());
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
   const reportRequest = useRef(0);
@@ -963,8 +963,8 @@ function Result({ input }: { input: IdentifyRequest }) {
               {convex && location && !notCityIssue ? (
                 <AddToMap
                   draft={mapDraft(report, classification, selected, location, input.address, source, context)}
-                  saved={mapSaved === report}
-                  onSaved={() => setMapSaved(report)}
+                  state={mapSaves.get(report) ?? 'idle'}
+                  onState={(next) => setMapSaves((saves) => new Map(saves).set(report, next))}
                   style={styles.cell}
                 />
               ) : null}

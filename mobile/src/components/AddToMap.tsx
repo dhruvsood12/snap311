@@ -23,7 +23,7 @@ const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
 const WAIT_GRACE_MS = 1500;
 
-type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
+export type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
 
 function outcomeText(outcome: 'saved' | SaveProblem) {
   if (outcome === 'saved') {
@@ -44,19 +44,18 @@ function buttonLabel(state: SaveState) {
 
 export function AddToMap({
   draft,
-  saved = false,
-  onSaved,
+  state,
+  onState,
   style,
 }: {
   draft: NewReport;
-  saved?: boolean;
-  onSaved?: () => void;
+  state: SaveState;
+  onState: (next: SaveState) => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const save = useMutation(saveReport);
   const connection = useConvexConnectionState();
-  const [state, setState] = useState<SaveState>(saved ? 'saved' : 'idle');
-  const restored = useRef(saved);
+  const restored = useRef(state !== 'idle' && state !== 'saving');
   const [waiting, setWaiting] = useState(false);
   const button = useRef<HostInstance>(null);
   const note = useRef<ComponentRef<typeof NativeText>>(null);
@@ -101,14 +100,14 @@ export function AddToMap({
   }, [state, waiting]);
 
   async function add() {
+    restored.current = false;
     setWaiting(false);
-    setState('saving');
+    onState('saving');
     try {
       await save(draft);
-      setState('saved');
-      onSaved?.();
+      onState('saved');
     } catch (error) {
-      setState(saveProblem(error));
+      onState(saveProblem(error));
     }
   }
 
