@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { SOURCE, TARGET, expected, headline, parseReport, serialize } from './accuracy.mjs';
+import { SOURCE, TARGET, expected, headline, parseReport, serialize, update } from './accuracy.mjs';
 
 const BLOCK = {
   n: 60,
@@ -80,16 +82,48 @@ test('reads the bare NaN and Infinity that Python writes, without touching strin
   assert.throws(() => headline(parseReport(raw.replace('"X"', 'NaN'))), /selective_accuracy/);
 });
 
-test('src/accuracy.json matches reports/final_eval.json', (t) => {
+test('src/accuracy.json matches reports/final_eval.json', () => {
   const current = JSON.parse(readFileSync(TARGET, 'utf8'));
   if (current === null) {
-    if (existsSync(SOURCE)) {
-      expected();
-      t.diagnostic('reports/final_eval.json exists and is valid; run npm run accuracy to show it in the app');
-    }
+    assert.ok(!existsSync(SOURCE), 'src/accuracy.json is null but reports/final_eval.json exists: run npm run accuracy');
     return;
   }
   assert.ok(existsSync(SOURCE), 'src/accuracy.json has numbers but reports/final_eval.json does not exist');
   assert.deepEqual(current, expected(), 'src/accuracy.json differs from reports/final_eval.json: run npm run accuracy');
   assert.equal(readFileSync(TARGET, 'utf8'), serialize(current), 'src/accuracy.json is not in npm run accuracy format');
+});
+
+function scratch(run) {
+  const dir = mkdtempSync(join(tmpdir(), 'accuracy-'));
+  try {
+    run(join(dir, 'final_eval.json'), join(dir, 'accuracy.json'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('npm run accuracy never writes null over numbers when reports/final_eval.json is missing', () => {
+  scratch((source, target) => {
+    const numbers = serialize(headline(report()));
+    writeFileSync(target, numbers);
+    assert.throws(() => update(source, target), /final_eval\.json does not exist/);
+    assert.equal(readFileSync(target, 'utf8'), numbers);
+  });
+});
+
+test('npm run accuracy writes null when there is no report and no numbers yet', () => {
+  scratch((source, target) => {
+    assert.equal(update(source, target), null);
+    assert.equal(readFileSync(target, 'utf8'), 'null\n');
+    assert.equal(update(source, target), null);
+  });
+});
+
+test('npm run accuracy writes the report numbers over null', () => {
+  scratch((source, target) => {
+    writeFileSync(target, 'null\n');
+    writeFileSync(source, JSON.stringify(report()));
+    assert.deepEqual(update(source, target), headline(report()));
+    assert.equal(readFileSync(target, 'utf8'), serialize(headline(report())));
+  });
 });
