@@ -1,54 +1,92 @@
 # Add to map: focus, Retry and messages (D4)
 
-Checked on 2026-12-09 with Expo Go serving this branch at 4ee40a0.
+Checked on 2026-12-09 with Expo Go, twice:
+
+- at 4ee40a0, the first version;
+- at 00554dd, after the review fixes.
+
+Each file below says which.
+
+## What the review fixes changed (00554dd)
+
+- **One button changes in place.** "Add to map" turns into "On the map · See it" instead of being swapped for a new button. Keyboard and screen reader focus stay on it.
+- **A late outcome is only spoken.** If a save or refusal lands after "No connection" was shown, it is announced but focus doesn't move, because the user may have gone on to something else.
+- **"No connection" waits 1.5 s.** It only appears after 1.5 s offline while saving, so a socket that is still reconnecting says nothing. It hides once the socket is back.
+- **The failed message offers a way out:** "Try again, or copy it and file it on sf311.org."
 
 ## How the states were made
 
-Nothing in these shots wrote to the live map. For the shots only, `add()` in `AddToMap.tsx` was edited so `save(draft)` was never called. Each tap instead waited 1.5 s and then:
+Nothing here wrote to the live map. For the screenshots only, `add()` in `AddToMap.tsx` was edited so `save(draft)` was never called.
 
-- succeeded;
-- threw `ConvexError('rate_limited')`, as the write limit does (busy);
-- threw `ConvexError('unknown category')`, as the checks on a report do (refused);
-- threw a plain `Error`, as a server error does (failed);
-- or never settled, as a save queued without a connection does (waiting).
+- At 4ee40a0, each tap waited 1.5 s and then:
+  - succeeded;
+  - threw `ConvexError('rate_limited')`, as the write limit does (busy);
+  - threw `ConvexError('unknown category')`, as the checks on a report do (refused);
+  - threw a plain `Error`, as a server error does (failed);
+  - or never settled, as a save queued without a connection does (waiting).
+- At 00554dd, the fake read a list of outcomes from a Metro variable:
+  - first tap failed, Retry saved;
+  - or, with no connection, the save settled after 7 s.
 
-The edit was reverted before the commit (`grep -ci evidence AddToMap.tsx` gives 0). The app ran on its mock API (no API URL), so "Write my report" made no model or Claude call.
+How the fake's removal was checked:
 
-For the waiting shots, Metro pointed `EXPO_PUBLIC_CONVEX_URL` at a host that does not resolve, so the socket never connected. The Simulator can't turn its own network off.
+- At 4ee40a0 by `grep -ci evidence AddToMap.tsx` giving 0.
+- At 00554dd the fix was committed first. `git diff --quiet HEAD -- mobile/src/components/AddToMap.tsx` then exited 0 once the fake was reverted.
+
+The app ran on its mock API (no API URL), so "Write my report" made no model or Claude call. For the no-connection screenshots, Metro pointed `EXPO_PUBLIC_CONVEX_URL` at a host that doesn't resolve, so the socket never connected.
 
 ## TalkBack
 
-fixline_talkback emulator (Android 16, TalkBack 16.0.0.738667889). Speech comes from TalkBack's VERBOSE log. "Completed" means the log says the utterance finished (`returned true`). Each row starts with TalkBack focus on "Add to map", followed by a double-tap.
+The fixline_talkback emulator: Android 16, TalkBack 16.0.0.738667889. Speech comes from TalkBack's VERBOSE log. "Completed" means the log says the utterance finished (`returned true`). Each row starts with TalkBack focus on the button, followed by a double-tap.
 
-| Outcome | Heard | Focus after |
-|---|---|---|
-| Saved | "On the map · See it", then "Added to the live map." (completed), then "selected. On the map · See it, Button, Double-tap to activate" (completed) | The new "On the map · See it" button |
-| Refused | "The live map can't take this report. You can still copy it and file it on sf311.org." (completed) | That message. There is no Retry button. |
-| Busy | "The map is busy. Try again in a minute." (completed) | Stays on the button, now "Retry add to map" |
+| Outcome | Commit | Heard | Focus after |
+|---|---|---|---|
+| Failed | 00554dd | "disabled" while saving, then "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org." (completed) | Stays on the same button, now "Retry add to map" |
+| Saved, from Retry | 00554dd | Two cut-off fragments, "ON THE MAP · SEE IT" and a stale "On the map · See it, busy". Then "On the map · See it" (completed) and "Added to the live map." (completed). | The same button, now "On the map · See it" |
+| Refused | 4ee40a0 | "The live map can't take this report. You can still copy it and file it on sf311.org." (completed) | That message. There is no Retry button. |
+| Busy | 4ee40a0 | "The map is busy. Try again in a minute." (completed) | Stays on the button, now "Retry add to map" |
 
-Before this change, a successful add removed the focused button, so focus was lost. A refusal kept a Retry button that could never work, and every error except the rate limit said "Couldn't reach the live map."
+The refused and busy paths didn't change at 00554dd for a save that settles while connected.
+
+Before this work:
+
+- a successful add removed the focused button, so focus was lost;
+- a refusal kept a Retry button that could never work;
+- every error except the rate limit said "Couldn't reach the live map."
 
 ## iOS Simulator
 
 iPhone 17 Pro, at the default text size and at AX5 (`accessibility-extra-extra-extra-large`). Nothing is clipped or overlaps at either size.
 
+For the no-connection case at 00554dd, screenshots were taken about every 0.6 s after the tap:
+
+- the first frame shows only the spinner;
+- by about 1.5 s the "No connection" note is up;
+- at about 7 s the save lands, the button shows "On the map · See it" and the note is gone.
+
 VoiceOver was not run. The Simulator has no VoiceOver, and Accessibility Inspector needs the macOS Accessibility permission, which this lane doesn't ask for. The focus move uses `AccessibilityInfo.setAccessibilityFocus`, the same call the place card and the map already use on iOS.
 
 ## Files
 
-- `ios-01-saving.jpg`: while saving, the button shows a spinner.
-- `ios-02-busy.jpg`: busy. "Retry add to map" and "The map is busy. Try again in a minute."
-- `ios-03-failed.jpg`: failed. "Retry add to map" and "Couldn't add this to the live map. Try again."
-- `ios-04-saved.jpg`, `ios-05-saved-ax5.jpg`: saved. "On the map · See it", at the default size and at AX5.
-- `ios-06-rejected.jpg`, `ios-07-rejected-ax5.jpg`: refused. No Retry, and "The live map can't take this report. You can still copy it and file it on sf311.org."
-- `ios-08-waiting.jpg`, `ios-09-waiting-ax5.jpg`: no connection. "No connection. It's added to the map once you're back online." under the spinner.
-- `android-01-saved-talkback.jpg`: TalkBack's focus box on "On the map · See it".
-- `android-02-rejected-talkback.jpg`: TalkBack's focus box on the refusal message.
-- `android-03-busy-talkback.jpg`: TalkBack's focus box still on "Retry add to map", with the busy message below.
+- `ios-01-saving.jpg` (4ee40a0): while saving, the button shows a spinner.
+- `ios-02-busy.jpg` (4ee40a0): busy. "Retry add to map" and "The map is busy. Try again in a minute."
+- `ios-03-failed.jpg` (00554dd): failed. "Retry add to map" and "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org."
+- `ios-04-saved.jpg`, `ios-05-saved-ax5.jpg` (00554dd): saved. "On the map · See it", at the default size and at AX5.
+- `ios-06-rejected.jpg`, `ios-07-rejected-ax5.jpg` (4ee40a0): refused. No Retry, and "The live map can't take this report. You can still copy it and file it on sf311.org."
+- `ios-08-waiting.jpg` (00554dd): no connection. "No connection. It's added to the map once you're back online." under the spinner.
+- `ios-09-waiting-ax5.jpg` (4ee40a0): the same note at AX5. The note's text and style didn't change, only when it shows.
+- `android-02-rejected-talkback.jpg` (4ee40a0): TalkBack's focus box on the refusal message.
+- `android-03-busy-talkback.jpg` (4ee40a0): TalkBack's focus box still on "Retry add to map", with the busy message below.
+- `android-04-failed-talkback.jpg` (00554dd): TalkBack's focus box still on "Retry add to map", with the new failed message below.
+- `android-05-saved-talkback.jpg` (00554dd): TalkBack's focus box on "On the map · See it", the same button.
 
-The gear on each screen is Expo Go's own dev button.
+The gear on each iOS screen is Expo Go's own dev button.
 
 ## Not checked
 
-- VoiceOver on a device.
-- A real refusal or rate limit from the Convex deployment. The live map is read-only for this lane. `scripts/map.test.mjs` checks that every `ConvexError` thrown by `save` in `convex/functions/reports.ts` is sorted as a refusal, and that the write limit is sorted as busy.
+- **VoiceOver on a device.**
+- **A real refusal or rate limit from the Convex deployment.** The live map is read-only for this lane. Every error state here came from a `ConvexError` built in the app, so the Convex client's own error path never ran.
+  - The client builds its `ConvexError` from the same `convex/values` module, so `instanceof` should hold under Metro, but no real server error was seen.
+  - `scripts/map.test.mjs` checks the server side: every `throw` in `save` is a `ConvexError` with a text, so a refusal can't read as a failure; only the write limit says `rate_limited`; and `save` calls nothing else that could throw.
+- **TalkBack for "No connection" and for a save or refusal that lands after it.** It would have needed another Metro restart, and the host was heavily loaded, so the emulator run was time-boxed. Both are covered by tests that run the real effects with fake timers (`scripts/a11y.test.mjs`), and on iOS by the frames above.
+- **A hardware keyboard or Full Keyboard Access.** The button keeps its native view when it changes, which is what should keep keyboard focus, but no keyboard was used.
