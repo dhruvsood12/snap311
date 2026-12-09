@@ -276,9 +276,14 @@ test('the flag is written when the welcome closes by any path', () => {
   assert.match(flat(source('app/welcome.tsx')), /useEffect\(\(\) => \(\) => welcome\.markSeen\(\), \[\]\);/);
 });
 
-test('the tabs layout opens the welcome on first open only', () => {
+test('on first open the tabs layout shows only the welcome, so the Report tab is not mounted or spoken under it', () => {
   const code = flat(source('app/(tabs)/_layout.tsx'));
-  assert.match(code, /useEffect\(\(\) => \{ if \(welcome\.shouldShow\(\)\) \{ router\.push\('\/welcome'\); \} \}, \[\]\);/);
+  assert.match(code, /import \{ Redirect, Tabs \} from 'expo-router';/);
+  assert.match(code, /const \[first\] = useState\(\(\) => welcome\.shouldShow\(\)\);/);
+  const redirect = code.indexOf('if (first) { return <Redirect href="/welcome" />; }');
+  assert.ok(redirect >= 0, 'first open must redirect to the welcome');
+  assert.ok(redirect < code.indexOf('<Tabs'), 'before any tab renders');
+  assert.doesNotMatch(code, /router\.push\('\/welcome'\)/);
   assert.match(code, /import \{ welcome \} from '\.\.\/\.\.\/welcomeStore';/);
   assert.equal((code.match(/welcome\.shouldShow\(\)/g) ?? []).length, 1);
 });
