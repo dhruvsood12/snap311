@@ -46,6 +46,8 @@ disappeared, so TalkBack moved its own focus to the heading. The app's
 focus request reached the row 35 ms later and cut that off. The row's
 announcement finished: TalkBack reported its utterance completed.
 
+The table above was recorded at 0c3b15f. After the second review moved Close's focus code into `focusBack`, the Close step was run again at 86a7f42. Close is followed by "Graffiti, 1 report, near 500 Castro St, Public Works", spoken twice: the first from TalkBack's focus event and cut short by the second, which completed. Then come "Button" and "Double-tap to activate". "San Francisco" was not started this time. On iOS at 86a7f42, tapping the open place's row again kept the card open, and Close closed it.
+
 `android-03-row-selected-talkback.jpg` shows the card open. TalkBack's
 green focus box is on the selected row, which has the bar and the check.
 
