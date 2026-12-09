@@ -526,6 +526,7 @@ function LiveMap() {
       {selected && opened ? (
         <ClusterCard
           cluster={selected}
+          reportId={opened.report._id}
           focusKey={opened.focus}
           onClose={closeCard}
           onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)}

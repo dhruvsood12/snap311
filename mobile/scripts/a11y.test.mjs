@@ -687,7 +687,12 @@ test('source guard: the card takes screen reader focus after it mounts, with a d
   assert.match(code, /findNodeHandle\(focusTarget\.current\)/);
   assert.match(code, /<Text ref=\{focusTarget\}/);
   assert.match(code, /return \(\) => clearTimeout\(timer\); \}, \[focusKey\]\);/, 'focus moves when a place is opened, not when its id changes');
-  assert.match(code, /<PlusOne key=\{cluster\.id\}/, '"+1 added" lasts while the card shows the same cluster, and never claims a +1 for another');
+  assert.match(code, /<PlusOne key=\{reportId\} cluster=\{cluster\} \/>/, '"+1 added" lasts while the card shows the report the user opened, and never claims a +1 for another');
+  assert.match(code, /reportId: string;/);
+  assert.doesNotMatch(code, /<PlusOne key=\{cluster\.id\}/, 'a regroup changes cluster.id and would reset "+1 added"');
+  const map = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const card = map.slice(map.indexOf('<ClusterCard'), map.indexOf('/>', map.indexOf('<ClusterCard')));
+  assert.match(card, /reportId=\{opened\.report\._id\}/, 'followOpened keeps opened.report across regroups, so the key stays');
   assert.doesNotMatch(code, /placeKey|\}, \[cluster\.id\]\);/);
   assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?>/, 'the VoiceOver escape gesture closes the card');
   assert.match(code, /setTimeout\(/);
