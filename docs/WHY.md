@@ -45,7 +45,7 @@ The 50 m match is a *possible* duplicate: two tags on one block can be different
 | | SF311 photo suggestion | General-AI filers (e.g. Solve SF) | **Us** |
 |---|---|---|---|
 | **Measured accuracy** | Not published | Disputed by the city | Measured on a **sealed, spatially separated test set** with 95% CIs. The trainer never sees test. |
-| **Knows SF's own taxonomy** | Presumably | No (general model) | Trained on **29,571 of SF's own resident photos**, labelled with SF's own categories. Our 17 classes cover **86.8% of all SF photo reports** in the window (648,419 of 746,859, counted from DataSF). |
+| **Knows SF's own taxonomy** | Presumably | No (general model) | Trained on **20,947 of SF's own resident photos** (`reports/probe_bakeoff.json: runs.*.n_train`), out of 29,571 photos labelled with SF's own categories (`data/SPLIT_MANIFEST.json: counts["metadata.csv"]._total`). Our 17 classes cover **86.8% of all SF photo reports** in the window (648,419 of 746,859, counted from DataSF). |
 | **Says "not sure"** | Unknown | No | **Calibrated abstention**: below a threshold set with a statistical safety margin, it shows its top 3 and asks Claude and the resident instead of guessing. |
 | **Agency routing explained** | Inside city systems | Varies | Names the responsible agency (from SF's own routing history) and explains what happens next. |
 | **Languages** | 5 in the app | Varies | Claude writes the report in the resident's language (any language Claude handles well), plus an English copy for the city. |
