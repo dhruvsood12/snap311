@@ -124,7 +124,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     noteLimitText: [500],
     mapLoadedText: [[{ count: 2 }]],
   };
-  const skip = new Set(['sortPlaces']);
+  const skip = new Set(['sortPlaces', 'checkNews']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
   assert.ok(fns.length >= 16);
   for (const [name, fn] of fns) {
@@ -329,7 +329,7 @@ test('the duplicate row is named with the count it shows, singular for one', () 
 
 test('source guard: the duplicate row is named by duplicateRowLabel', () => {
   const code = readFileSync(join(SRC, 'components', 'ResultParts.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(code, /<View style=\{styles\.dupRow\} accessible accessibilityLabel=\{duplicateRowLabel\(count, capped, radius, detail\)\}>/);
+  assert.match(code, /<View ref=\{rowRef\} style=\{styles\.dupRow\} accessible accessibilityLabel=\{duplicateRowLabel\(count, capped, radius, detail\)\}>/);
 });
 
 test('a pipeline step is named with its state, then its note or its final time', () => {
@@ -373,18 +373,19 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const effect = code.slice(start, code.indexOf('}, [selected, contextAttempt]);', start));
   assert.match(
     effect,
-    /setContextState\('ready'\); say\(duplicateCheckText\(result\.nearby_open\.length, result\.nearby_open\.length >= NEARBY_MAX, NEARBY_RADIUS_M\)\);/,
+    /setContextState\('ready'\); tell\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX \}, NEARBY_RADIUS_M, retry, \), \);/,
     'a ready check must announce its count right after the state changes',
   );
   const errors = effect.split("setContextState('error');").length - 1;
   assert.equal(errors, 2, 'the check fails in two places: nearby_checked false and a rejected request');
   assert.equal(
-    effect.split("setContextState('error'); say(duplicateCheckFailedText());").length - 1,
+    effect.split("setContextState('error'); tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry));").length - 1,
     errors,
     'each failure must be announced right after the state changes',
   );
-  assert.equal(code.split('say(duplicateCheckFailedText())').length - 1, 2, 'unticking the box must not announce the failure again');
-  assert.equal(code.split('say(duplicateCheckText(').length - 1, 1, 'announce the count once, when the check arrives');
+  assert.equal(code.split("checkNews({ state: 'error' }").length - 1, 2, 'unticking the box must not announce the failure again');
+  assert.equal(code.split("checkNews( { state: 'ready'").length - 1, 1, 'announce the count once, when the check arrives');
+  assert.doesNotMatch(code, /duplicateCheck(Start|Failed)?Text\(/, 'the duplicate check speaks only through checkNews');
 });
 
 test('the loaded map says how many reports and places it shows', () => {

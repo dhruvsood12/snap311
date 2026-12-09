@@ -1,0 +1,237 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import * as texts from '../src/a11yText.ts';
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+const source = (path) => readFileSync(join(SRC, path), 'utf8');
+const flat = (text) => text.replace(/\s+/g, ' ');
+
+function parse(path) {
+  return ts.createSourceFile(path, source(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+}
+
+function find(node, match) {
+  return match(node) ? node : ts.forEachChild(node, (child) => find(child, match));
+}
+
+function compile(code, scope, name) {
+  const js = ts.transpile(code, { target: ts.ScriptTarget.ES2022 });
+  return new Function(...Object.keys(scope), `${js}\nreturn ${name};`)(...Object.values(scope));
+}
+
+function resultFunction(name, scope) {
+  const file = parse('app/result.tsx');
+  const declaration = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === name);
+  assert.ok(declaration, `no function ${name} in result.tsx`);
+  return compile(declaration.getText(file), scope, name);
+}
+
+function resultEffect(deps, scope) {
+  const file = parse('app/result.tsx');
+  const call = find(
+    file,
+    (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === deps,
+  );
+  assert.ok(call, `no result.tsx effect with ${deps}`);
+  return compile(`const effect = ${call.arguments[0].getText(file)};`, scope, 'effect');
+}
+
+const RADIUS = 50;
+const MAX = 20;
+
+test('the duplicate choice line is its own text and still ends the count announcement', () => {
+  assert.equal(texts.duplicateChoiceText(), 'Choose Same issue or Different.');
+  assert.equal(texts.duplicateCheckText(2, false, RADIUS), `2 open reports within ${RADIUS} m. Choose Same issue or Different.`);
+  assert.equal(texts.duplicateCheckText(0, false, RADIUS), `No open reports of this kind within ${RADIUS} m.`);
+});
+
+test('without a retry, the duplicate check only speaks, as before', () => {
+  assert.deepEqual(texts.checkNews({ state: 'loading' }, RADIUS, false), {
+    focus: null,
+    speech: [texts.duplicateCheckStartText(RADIUS)],
+  });
+  assert.deepEqual(texts.checkNews({ state: 'ready', count: 3, capped: false }, RADIUS, false), {
+    focus: null,
+    speech: [texts.duplicateCheckText(3, false, RADIUS)],
+  });
+  assert.deepEqual(texts.checkNews({ state: 'ready', count: MAX, capped: true }, RADIUS, false), {
+    focus: null,
+    speech: [texts.duplicateCheckText(MAX, true, RADIUS)],
+  });
+  assert.deepEqual(texts.checkNews({ state: 'error' }, RADIUS, false), {
+    focus: null,
+    speech: [texts.duplicateCheckFailedText()],
+  });
+});
+
+test('after Retry check, focus goes to the checking row, which says itself', () => {
+  assert.deepEqual(texts.checkNews({ state: 'loading' }, RADIUS, true), { focus: 'checking', speech: [] });
+});
+
+test('a retried check that finds reports focuses the result row and asks for the choice once', () => {
+  assert.deepEqual(texts.checkNews({ state: 'ready', count: 3, capped: false }, RADIUS, true), {
+    focus: 'duplicate',
+    speech: [texts.duplicateChoiceText()],
+  });
+});
+
+test('a retried check that finds nothing focuses the result row and adds nothing', () => {
+  assert.deepEqual(texts.checkNews({ state: 'ready', count: 0, capped: false }, RADIUS, true), { focus: 'duplicate', speech: [] });
+});
+
+test('a retried check that fails again puts focus back on Retry check and says why', () => {
+  assert.deepEqual(texts.checkNews({ state: 'error' }, RADIUS, true), {
+    focus: 'retry',
+    speech: [texts.duplicateCheckFailedText()],
+  });
+});
+
+test('TextLink passes linkRef to its Pressable', () => {
+  const code = flat(source('components/ui.tsx'));
+  const start = code.indexOf('export function TextLink(');
+  const body = code.slice(start, code.indexOf('export function Dot(', start));
+  assert.match(body, /linkRef\?: Ref<HostInstance>;/);
+  assert.match(body, /<Pressable ref=\{linkRef\}/);
+});
+
+test('DuplicateRow puts rowRef on the element that is read, and FaultCard puts actionRef on its action', () => {
+  const code = flat(source('components/ResultParts.tsx'));
+  assert.match(code, /rowRef\?: ComponentProps<typeof View>\['ref'\];/);
+  assert.match(code, /<View ref=\{rowRef\} style=\{styles\.dupRow\} accessible accessibilityLabel=\{duplicateRowLabel\(/);
+  assert.match(code, /actionRef\?: ComponentProps<typeof TextLink>\['linkRef'\];/);
+  assert.match(code, /<TextLink linkRef=\{actionRef\} label=\{action\.label\} onPress=\{action\.onPress\} \/>/);
+});
+
+test('result.tsx wires the three focus targets to the checking row, the result row and Retry check', () => {
+  const code = flat(source('app/result.tsx'));
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
+  assert.match(
+    code,
+    /\{ heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink \}\[target\]/,
+  );
+  assert.match(code, /<Text ref=\{checkingText\} style=\{type\.bodyMuted\}>Checking open city reports within/);
+  assert.match(code, /<DuplicateRow rowRef=\{duplicateRow\}/);
+  assert.match(code, /kicker="Duplicate check failed"[^>]*actionRef=\{retryLink\}/);
+  assert.match(code, /action=\{\{ label: 'Retry check', onPress: retryCheck \}\}/);
+});
+
+test('Retry check marks the next check as a retry and starts it', () => {
+  const retrying = { current: false };
+  let attempt = 0;
+  const retryCheck = resultFunction('retryCheck', {
+    retrying,
+    setContextAttempt: (update) => {
+      attempt = update(attempt);
+    },
+  });
+  retryCheck();
+  assert.equal(retrying.current, true);
+  assert.equal(attempt, 1);
+});
+
+test('tell moves focus with the speech queued behind it, or just speaks', () => {
+  const calls = [];
+  const tell = resultFunction('tell', {
+    focusSoon: (target, speech) => calls.push(['focus', target, speech]),
+    say: (line) => calls.push(['say', line]),
+  });
+  tell({ focus: 'duplicate', speech: ['a'] });
+  tell({ focus: null, speech: ['b', 'c'] });
+  assert.deepEqual(calls, [['focus', 'duplicate', ['a']], ['say', 'b'], ['say', 'c']]);
+});
+
+function checkRun({ retry, outcome }) {
+  const calls = [];
+  const retrying = { current: retry };
+  const states = [];
+  const focusSoon = (target, speech = []) => calls.push(['focus', target, speech]);
+  const say = (line) => calls.push(['say', line]);
+  const scope = {
+    reportRequest: { current: 0 },
+    setContext: () => {},
+    setContextError: () => {},
+    setDuplicate: () => {},
+    setReport: () => {},
+    emergencyTop: { current: null },
+    reveal: { current: null },
+    setReportState: () => {},
+    setReportError: () => {},
+    selected: 'potholes',
+    location: { lat: 37.77, lng: -122.42 },
+    setContextState: (state) => states.push(state),
+    retrying,
+    NEARBY_RADIUS_M: RADIUS,
+    NEARBY_MAX: MAX,
+    api: {
+      context: () =>
+        outcome === 'fail'
+          ? Promise.reject(new Error('offline'))
+          : Promise.resolve(
+              outcome === 'unchecked'
+                ? { nearby_checked: false, nearby_open: [] }
+                : { nearby_open: Array.from({ length: outcome }, (_, i) => ({ id: i })) },
+            ),
+    },
+    checkNews: texts.checkNews,
+    say,
+    tell: undefined,
+  };
+  scope.tell = resultFunction('tell', { focusSoon, say });
+  const effect = resultEffect('[selected, contextAttempt]', scope);
+  effect();
+  return { calls, retrying, states, settle: () => new Promise((resolve) => setTimeout(resolve, 0)) };
+}
+
+test('a first check speaks its start and its result, and moves no focus', async () => {
+  const run = checkRun({ retry: false, outcome: 2 });
+  assert.deepEqual(run.calls, [['say', texts.duplicateCheckStartText(RADIUS)]]);
+  await run.settle();
+  assert.deepEqual(run.calls.slice(1), [['say', texts.duplicateCheckText(2, false, RADIUS)]]);
+  assert.deepEqual(run.states, ['loading', 'ready']);
+});
+
+test('a retried check focuses the checking row, then the result row, and clears the retry mark at once', async () => {
+  const run = checkRun({ retry: true, outcome: 2 });
+  assert.equal(run.retrying.current, false);
+  assert.deepEqual(run.calls, [['focus', 'checking', []]]);
+  await run.settle();
+  assert.deepEqual(run.calls.slice(1), [['focus', 'duplicate', [texts.duplicateChoiceText()]]]);
+});
+
+test('a retried check that fails again focuses Retry check, both ways it can fail', async () => {
+  for (const outcome of ['fail', 'unchecked']) {
+    const run = checkRun({ retry: true, outcome });
+    await run.settle();
+    assert.deepEqual(run.calls, [
+      ['focus', 'checking', []],
+      ['focus', 'retry', [texts.duplicateCheckFailedText()]],
+    ], outcome);
+    assert.deepEqual(run.states, ['loading', 'error'], outcome);
+  }
+});
+
+test('a first check that fails only speaks, both ways it can fail', async () => {
+  for (const outcome of ['fail', 'unchecked']) {
+    const run = checkRun({ retry: false, outcome });
+    await run.settle();
+    assert.deepEqual(run.calls, [
+      ['say', texts.duplicateCheckStartText(RADIUS)],
+      ['say', texts.duplicateCheckFailedText()],
+    ], outcome);
+  }
+});
+
+test('a check started by a new category after a retry is not treated as a retry', async () => {
+  const run = checkRun({ retry: true, outcome: 0 });
+  await run.settle();
+  const again = checkRun({ retry: run.retrying.current, outcome: 0 });
+  await again.settle();
+  assert.deepEqual(again.calls, [
+    ['say', texts.duplicateCheckStartText(RADIUS)],
+    ['say', texts.duplicateCheckText(0, false, RADIUS)],
+  ]);
+});

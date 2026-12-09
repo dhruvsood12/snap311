@@ -207,6 +207,7 @@ export function TextLink({
   accessibilityLabel,
   accessibilityRole = 'button',
   accessibilityState,
+  linkRef,
 }: {
   label: string;
   onPress: () => void;
@@ -214,9 +215,11 @@ export function TextLink({
   accessibilityLabel?: string;
   accessibilityRole?: 'link' | 'button';
   accessibilityState?: AccessibilityState;
+  linkRef?: Ref<HostInstance>;
 }) {
   return (
     <Pressable
+      ref={linkRef}
       onPress={onPress}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}

@@ -1014,6 +1014,9 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     heading: { current: 'heading' },
     firstMore: { current: 'more' },
     reportTitle: { current: null },
+    checkingText: { current: null },
+    duplicateRow: { current: null },
+    retryLink: { current: null },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1089,7 +1092,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
   assert.equal(timers.length, 0);
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
   assert.match(code, /const FOCUS_DELAY_MS = 250; const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
 });
@@ -1113,6 +1116,9 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     heading: { current: 'heading' },
     firstMore: { current: 'more' },
     reportTitle: { current: null },
+    checkingText: { current: null },
+    duplicateRow: { current: null },
+    retryLink: { current: null },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1209,7 +1215,7 @@ test('the written report takes focus at its title, then says it is ready; writin
   assert.match(code, /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ focusSoon\('report', \[reportWrittenText\(languageName\(written\.language\)\)\]\); \}/);
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
   assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
-  assert.match(code, /setContextState\('loading'\); say\(duplicateCheckStartText\(NEARBY_RADIUS_M\)\);/);
+  assert.match(code, /setContextState\('loading'\); tell\(checkNews\(\{ state: 'loading' \}, NEARBY_RADIUS_M, retry\)\);/);
 });
 
 test('both Copy buttons say "Copied" the same way while copied, and copied is not a selected state', () => {
