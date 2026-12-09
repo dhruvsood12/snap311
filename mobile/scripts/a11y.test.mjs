@@ -288,7 +288,7 @@ test('source guard: the cluster card sheet is height capped and scrolls below a 
   const close = text.indexOf('accessibilityLabel="Close"');
   assert.ok(close >= 0 && close < scroll, 'the Close button must sit in the fixed header');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /<View style=\{styles\.sheet\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\}> <View style=\{styles\.header\}>/);
+  assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?> <View style=\{styles\.header\}>/);
   assert.match(code, /<\/View> <ScrollView /, 'the ScrollView must follow the header directly, with no wrapper');
   assert.match(code, /<\/ScrollView> <\/View> \); \}/, 'the ScrollView must be the last child of the sheet');
 });
@@ -687,9 +687,14 @@ test('source guard: the card takes screen reader focus after it mounts, with a d
   assert.match(code, /findNodeHandle\(focusTarget\.current\)/);
   assert.match(code, /<Text ref=\{focusTarget\}/);
   assert.match(code, /return \(\) => clearTimeout\(timer\); \}, \[focusKey\]\);/, 'focus moves when a place is opened, not when its id changes');
-  assert.match(code, /<PlusOne key=\{cluster\.id\}/, '"+1 added" lasts while the card shows the same cluster, and never claims a +1 for another');
+  assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} \/>/, '"+1 added" lasts while the card shows the report the user opened, and the +1 goes on that report');
+  assert.match(code, /reportId: string;/);
+  assert.doesNotMatch(code, /<PlusOne key=\{cluster\.id\}/, 'a regroup changes cluster.id and would reset "+1 added"');
+  const map = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
+  const card = map.slice(map.indexOf('<ClusterCard'), map.indexOf('/>', map.indexOf('<ClusterCard')));
+  assert.match(card, /reportId=\{opened\.report\._id\}/, 'followOpened keeps opened.report across regroups, so the key stays');
   assert.doesNotMatch(code, /placeKey|\}, \[cluster\.id\]\);/);
-  assert.match(code, /<View style=\{styles\.sheet\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\}>/, 'the VoiceOver escape gesture closes the card');
+  assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?>/, 'the VoiceOver escape gesture closes the card');
   assert.match(code, /setTimeout\(/);
   assert.match(code, /clearTimeout\(/);
   const delay = Number(code.match(/FOCUS_DELAY_MS\s*=\s*(\d+)/)?.[1]);
@@ -738,7 +743,7 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
   const callout = code.slice(at, code.indexOf('</Callout>', at));
   assert.match(callout, /<Callout tooltip>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
   assert.match(code, /\bsilent: \{ width: 1, height: 1 \}/);
-  assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: below \}\]\} collapsable=\{false\}/);
+  assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: layout\.mapTop \}\]\} collapsable=\{false\}/);
   assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length, 2);
 });
 
@@ -788,12 +793,13 @@ test('source guard: the summary comes first and the map starts below it, so scre
   const mapAt = view.indexOf('<MapView');
   assert.ok(summaryAt >= 0 && mapAt > summaryAt, 'the Summary must come before the map in the tree');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /const below = insets\.top \+ 4 \+ summaryHeight \+ 8;/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
-  assert.match(code, /const mapHidden = list \|\| !clusters;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
+  assert.match(code, /fullSummary: fullSummaryHeight,/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
+  assert.match(code, /const \[fullSummaryHeight, setFullSummaryHeight\] = useState\(120\);/);
+  assert.match(code, /const mapHidden = list \|\| !clusters \|\| layout\.cover;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
   const flat = view.replace(/\s+/g, ' ');
   const wrapperAt = flat.lastIndexOf('<View', flat.indexOf('<MapView'));
   const wrapper = flat.slice(wrapperAt, flat.indexOf('<MapView'));
-  assert.match(wrapper, /^<View style=\{\[styles\.mapArea, \{ top: below \}\]\}/, 'Android and iOS order siblings by position, so the map must start below the summary');
+  assert.match(wrapper, /^<View style=\{\[styles\.mapArea, \{ top: layout\.mapTop \}\]\}/, 'Android and iOS order siblings by position, so the map must start below the summary');
   assert.doesNotMatch(wrapper, /absoluteFill/);
   assert.match(
     wrapper,
@@ -805,7 +811,7 @@ test('source guard: the summary comes first and the map starts below it, so scre
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId\]/);
   assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
   const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
-  assert.match(list, /\btop=\{below\}/, 'the list and the map start at the same line');
+  assert.match(list, /\btop=\{layout\.mapTop\}/, 'the list and the map start at the same line');
 });
 
 test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {
@@ -1014,6 +1020,9 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     heading: { current: 'heading' },
     firstMore: { current: 'more' },
     reportTitle: { current: null },
+    checkingText: { current: null },
+    duplicateRow: { current: null },
+    retryLink: { current: null },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1089,7 +1098,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
   assert.equal(timers.length, 0);
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
   assert.match(code, /const FOCUS_DELAY_MS = 250; const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
 });
@@ -1113,6 +1122,9 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     heading: { current: 'heading' },
     firstMore: { current: 'more' },
     reportTitle: { current: null },
+    checkingText: { current: null },
+    duplicateRow: { current: null },
+    retryLink: { current: null },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1209,7 +1221,7 @@ test('the written report takes focus at its title, then says it is ready; writin
   assert.match(code, /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ focusSoon\('report', \[reportWrittenText\(languageName\(written\.language\)\)\]\); \}/);
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
   assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
-  assert.match(code, /setContextState\('loading'\); say\(duplicateCheckStartText\(NEARBY_RADIUS_M\)\);/);
+  assert.match(code, /setContextState\('loading'\); tell\(checkNews\(\{ state: 'loading' \}, NEARBY_RADIUS_M, retry\)\);/);
 });
 
 test('both Copy buttons say "Copied" the same way while copied, and copied is not a selected state', () => {

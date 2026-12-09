@@ -15,6 +15,7 @@ export function PlaceList({
   rowRef,
   top,
   bottom,
+  hidden,
 }: {
   clusters: ReportCluster[];
   selectedId: string | null;
@@ -22,11 +23,14 @@ export function PlaceList({
   rowRef?: (id: string, node: HostInstance | null) => void;
   top: number;
   bottom: number;
+  hidden?: boolean;
 }) {
   const places = useMemo(() => sortPlaces(clusters), [clusters]);
   return (
     <FlatList
       style={[styles.list, { top, bottom }]}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       data={places}
       keyExtractor={(cluster) => cluster.id}
       ListEmptyComponent={<Text style={[type.data, styles.empty]}>No reports on the map yet.</Text>}

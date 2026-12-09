@@ -198,16 +198,18 @@ export function DuplicateRow({
   radius,
   detail,
   action,
+  rowRef,
 }: {
   count: number;
   capped?: boolean;
   radius: number;
   detail: string | null;
   action?: ReactNode;
+  rowRef?: ComponentProps<typeof View>['ref'];
 }) {
   const shown = `${count}${capped ? '+' : ''}`;
   return (
-    <View style={styles.dupRow} accessible accessibilityLabel={duplicateRowLabel(count, capped, radius, detail)}>
+    <View ref={rowRef} style={styles.dupRow} accessible accessibilityLabel={duplicateRowLabel(count, capped, radius, detail)}>
       <Text style={[type.count, count === 0 && styles.countZero]}>{shown}</Text>
       <View style={styles.grow}>
         <Text style={styles.dupTitle}>
@@ -294,6 +296,7 @@ export function FaultCard({
   action,
   compact,
   children,
+  actionRef,
 }: {
   kicker: string;
   title?: string;
@@ -303,6 +306,7 @@ export function FaultCard({
   action?: { label: string; onPress: () => void };
   compact?: boolean;
   children?: ReactNode;
+  actionRef?: ComponentProps<typeof TextLink>['linkRef'];
 }) {
   return (
     <View style={[styles.fault, compact && styles.faultCompact]}>
@@ -311,7 +315,7 @@ export function FaultCard({
           {compact ? null : <Icon name="alert" size={18} color={colors.danger} />}
           <Label color={colors.danger}>{kicker}</Label>
         </View>
-        {action ? <TextLink label={action.label} onPress={action.onPress} /> : null}
+        {action ? <TextLink linkRef={actionRef} label={action.label} onPress={action.onPress} /> : null}
       </View>
       {title ? <Text ref={titleRef} accessibilityRole="header" style={type.heading}>{title}</Text> : null}
       <LangText lang={bodyLanguage} style={title ? type.bodyMuted : type.body}>{body}</LangText>
