@@ -145,9 +145,9 @@ test('the capture screen says why there is no location without claiming the phot
   assert.match(locate, /\{ kind: 'denied', chosenPhoto: asset !== null \}/);
   assert.match(locate, /\{ kind: 'failed', chosenPhoto: asset !== null \}/);
   assert.match(source, /noLocationNote\(location\.kind === 'denied', location\.chosenPhoto\)/);
-  assert.match(between(source, 'async function takePhoto(', 'async function choosePhoto('), /locate\(null\)/);
+  assert.match(between(source, 'async function takePhoto(', 'async function choosePhoto('), /locate\(null, true, photoAddedText\(\)\)/);
   assert.match(between(source, 'locationLinks={', 'onCancel={'), /locate\(null, true\)/);
-  assert.match(between(source, 'async function choosePhoto(', 'function retake('), /locate\(result\.assets\[0\]\)/);
+  assert.match(between(source, 'async function choosePhoto(', 'function retake('), /locate\(result\.assets\[0\], true, photoAddedText\(\)\)/);
 });
 
 test('a location found for an older photo never replaces a newer one', () => {
@@ -336,7 +336,7 @@ test('the focus move waits for the new view, speaks only after the focus call, i
     let next = 1;
     const refs = { language: { current: 'L' }, location: { current: 'P' }, locating: { current: 'F' }, warning: { current: 'W' } };
     const effect = new Function(
-      'focusAfter', 'languageSummary', 'locationSummary', 'locatingSummary', 'warningSummary',
+      'focusAfter', 'languageSummary', 'locationSummary', 'locatingSummary', 'warningHead',
       'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo', 'announce', 'setFocusAfter',
       'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
     )(
@@ -398,10 +398,10 @@ test('"Use my location instead" moves focus to "Finding the location…", then t
   const entry = code.slice(code.indexOf('<AddressEntry'), code.indexOf('/>', code.indexOf('onCancel=', code.indexOf('<AddressEntry'))));
   assert.match(entry, /\{ label: 'Use my location instead', onPress: \(\) => locate\(null, true\) \}/);
   assert.match(code, /<ActivityIndicator size="small" color=\{colors\.muted\} \/> <Text ref=\{locatingSummary\} style=\{\[type\.bodyMuted, styles\.grow\]\}>Finding the location…<\/Text>/);
-  assert.match(code, /<Text ref=\{warningSummary\} style=\{type\.note\}> \{location\.kind === 'outside'/);
+  assert.match(code, /<View ref=\{warningHead\} style=\{styles\.kicker\} accessible>/);
   const locate = code.slice(code.indexOf('async function locate('), code.indexOf('async function takePhoto('));
-  assert.match(locate, /^async function locate\(asset: ImagePicker\.ImagePickerAsset \| null, moveFocus = false\) \{/);
-  assert.match(locate, /setLocation\(\{ kind: 'locating' \}\); if \(moveFocus\) \{ setFocusAfter\(\{ target: 'locating' \}\); \}/);
+  assert.match(locate, /^async function locate\(asset: ImagePicker\.ImagePickerAsset \| null, moveFocus = false, said\?: string\) \{/);
+  assert.match(locate, /setLocation\(\{ kind: 'locating' \}\); if \(moveFocus\) \{ setFocusAfter\(\{ target: 'locating', speech: said \}\); \}/);
   assert.match(locate, /setLocation\(\{ kind: 'denied', chosenPhoto: asset !== null \}\); tell\(moveFocus, locationFailedText\(true\), 'warning'\); return;/);
   assert.match(locate, /const note = placedNote\(placed\); if \(placed\.kind === 'ready'\) \{ tell\(moveFocus, note \?\? locationFoundText\(\), 'location'\); \} else \{ tell\(moveFocus, note \?\? locationFoundText\(\), 'warning'\); \}/);
   assert.match(locate, /setLocation\(\{ kind: 'failed', chosenPhoto: asset !== null \}\); tell\(moveFocus, locationFailedText\(false\), 'warning'\);/);
@@ -417,7 +417,7 @@ test('after "Use my location instead", a warning is spoken in full after the foc
   const js = ts.transpile(declaration.getText(file), { target: ts.ScriptTarget.ES2022 });
   const calls = [];
   const tell = new Function('setFocusAfter', 'announce', `${js}; return tell;`)(
-    (value) => calls.push(['focus', value]),
+    (update) => calls.push(['focus', update(null)]),
     (text) => calls.push(['say', text]),
   );
   tell(true, 'Location access is off. Type the street address instead.', 'warning');
@@ -528,4 +528,71 @@ test('"Also seen on" in the report uses the San Francisco date', () => {
   assert.match(result, /extras\.push\(`Also seen on \$\{sanFranciscoDate\(\)\}\. Same problem as open case \$\{nearest\.service_request_id\}\.`\);/);
   assert.doesNotMatch(result, /toISOString\(\)/, 'a UTC date runs a day ahead every evening in San Francisco');
   assert.match(result, /import \{[^}]*\bsanFranciscoDate\b[^}]*\} from '\.\.\/place';/);
+});
+
+test('after the camera or the library returns a photo, focus moves to "Finding the location…" and then to the result, and "Photo added." is spoken after the focus, never dropped (a11y 3)', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const code = source.replace(/\s+/g, ' ');
+  for (const [from, to, asset] of [
+    ['async function takePhoto(', 'async function choosePhoto(', 'null'],
+    ['async function choosePhoto(', 'function retake(', 'result\\.assets\\[0\\]'],
+  ]) {
+    const picker = between(source, from, to).replace(/\s+/g, ' ');
+    assert.match(picker, new RegExp(`if \\(!result\\.canceled\\) \\{ setPhoto\\(result\\.assets\\[0\\]\\); locate\\(${asset}, true, photoAddedText\\(\\)\\); \\}`), from);
+    assert.doesNotMatch(picker, /announce\(/, `${from} speaks only after the focus move`);
+  }
+  assert.match(code, /setLocation\(\{ kind: 'locating' \}\); if \(moveFocus\) \{ setFocusAfter\(\{ target: 'locating', speech: said \}\); \}/);
+
+  const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declaration = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'tell');
+  const js = ts.transpile(declaration.getText(file), { target: ts.ScriptTarget.ES2022 });
+  const after = (pending, moveFocus, spoken, target) => {
+    let state = pending;
+    const said = [];
+    const tell = new Function('setFocusAfter', 'announce', `${js}; return tell;`)(
+      (update) => {
+        state = typeof update === 'function' ? update(state) : update;
+      },
+      (text) => said.push(text),
+    );
+    tell(moveFocus, spoken, target);
+    return { state, said };
+  };
+  const photo = { target: 'locating', speech: 'Photo added.' };
+  assert.deepEqual(after(photo, true, 'Location found.', 'location').state, { target: 'location', speech: 'Photo added.' }, 'a fix found before "Photo added." was said carries it to the location line');
+  assert.deepEqual(
+    after(photo, true, 'Your phone is outside San Francisco.', 'warning').state,
+    { target: 'warning', speech: 'Photo added. Your phone is outside San Francisco.' },
+    'and to the warning, before the warning',
+  );
+  assert.deepEqual(after(null, true, 'Location found.', 'location').state, { target: 'location', speech: undefined }, 'with nothing pending the location line is only focused');
+  assert.deepEqual(after(null, true, 'Location access is off.', 'warning').state, { target: 'warning', speech: 'Location access is off.' });
+  assert.deepEqual(after(null, false, 'Location found.', 'location'), { state: null, said: ['Location found.'] }, 'without a focus move it is spoken at once');
+});
+
+test('the location warning takes focus on its kicker and speaks its note, so the note is never read and then spoken again (gate 7)', () => {
+  const source = readFileSync(CAPTURE, 'utf8');
+  const code = source.replace(/\s+/g, ' ');
+  assert.match(code, /warning: warningHead,/);
+  assert.match(code, /const warningHead = useRef<ComponentRef<typeof View>>\(null\);/);
+  const kicker = code.match(/<View ref=\{warningHead\} style=\{styles\.kicker\} accessible> <Icon name="pin" size=\{16\} color=\{colors\.accent\} \/> <Label color=\{colors\.accent\}>\{location\.kind === 'outside' \? '([^']+)' : '([^']+)'\}<\/Label> <\/View> <Text style=\{type\.note\}>/);
+  assert.ok(kicker, 'the warning kicker is the focus target and the note has no ref');
+  assert.doesNotMatch(code, /warningSummary/);
+  const [, outsideHead, noneHead] = kicker;
+  const sentences = (text) => text.split(/(?<=\.)\s+/).map((part) => part.trim().replace(/\.$/, '').toLowerCase());
+  const cases = [
+    [outsideHead, outsideNote('gps')],
+    [outsideHead, outsideNote('photo')],
+    [outsideHead, outsideNote('gps', true)],
+    [noneHead, 'Location access is off. Type the street address instead.'],
+    [noneHead, "Your phone couldn't find its location. Type the street address instead."],
+  ];
+  for (const [focused, spoken] of cases) {
+    const heard = sentences(focused);
+    for (const sentence of sentences(spoken)) {
+      assert.ok(!heard.includes(sentence), `focus reads "${focused}", so "${sentence}" is said once, by the speech`);
+    }
+    assert.ok(spoken.length > focused.length, 'the speech still carries the reason, in case TalkBack restores focus to the link');
+  }
 });

@@ -80,7 +80,7 @@ export default function CaptureScreen() {
   const languageSummary = useRef<ComponentRef<typeof Text>>(null);
   const locationSummary = useRef<ComponentRef<typeof Text>>(null);
   const locatingSummary = useRef<ComponentRef<typeof Text>>(null);
-  const warningSummary = useRef<ComponentRef<typeof Text>>(null);
+  const warningHead = useRef<ComponentRef<typeof View>>(null);
 
   useEffect(() => {
     if (!focusAfter) {
@@ -90,7 +90,7 @@ export default function CaptureScreen() {
       language: languageSummary,
       location: locationSummary,
       locating: locatingSummary,
-      warning: warningSummary,
+      warning: warningHead,
     }[focusAfter.target];
     let timer = setTimeout(() => {
       const node = findNodeHandle(target.current);
@@ -112,18 +112,21 @@ export default function CaptureScreen() {
 
   function tell(moveFocus: boolean, spoken: string, target: 'location' | 'warning') {
     if (moveFocus) {
-      setFocusAfter({ target, speech: target === 'warning' ? spoken : undefined });
+      setFocusAfter((pending) => ({
+        target,
+        speech: [pending?.speech, target === 'warning' ? spoken : undefined].filter(Boolean).join(' ') || undefined,
+      }));
     } else {
       announce(spoken);
     }
   }
 
-  async function locate(asset: ImagePicker.ImagePickerAsset | null, moveFocus = false) {
+  async function locate(asset: ImagePicker.ImagePickerAsset | null, moveFocus = false, said?: string) {
     const id = ++locateRequest.current;
     setEditing(false);
     setLocation({ kind: 'locating' });
     if (moveFocus) {
-      setFocusAfter({ target: 'locating' });
+      setFocusAfter({ target: 'locating', speech: said });
     }
     try {
       const fromPhoto = asset ? await photoLocation(asset.exif) : null;
@@ -168,8 +171,7 @@ export default function CaptureScreen() {
       const result = await ImagePicker.launchCameraAsync(CAMERA_OPTIONS);
       if (!result.canceled) {
         setPhoto(result.assets[0]);
-        announce(photoAddedText());
-        locate(null);
+        locate(null, true, photoAddedText());
       }
     } catch {
       Alert.alert('Camera unavailable', 'Choose a photo from your library instead.');
@@ -189,8 +191,7 @@ export default function CaptureScreen() {
       const result = await ImagePicker.launchImageLibraryAsync(LIBRARY_OPTIONS);
       if (!result.canceled) {
         setPhoto(result.assets[0]);
-        announce(photoAddedText());
-        locate(result.assets[0]);
+        locate(result.assets[0], true, photoAddedText());
       }
     } catch {
       Alert.alert('Photo library unavailable', 'Try again, or take a photo instead.');
@@ -352,11 +353,11 @@ export default function CaptureScreen() {
 
           {noLocation ? (
             <View style={styles.warning}>
-              <View style={styles.kicker}>
+              <View ref={warningHead} style={styles.kicker} accessible>
                 <Icon name="pin" size={16} color={colors.accent} />
                 <Label color={colors.accent}>{location.kind === 'outside' ? 'Outside San Francisco' : 'No location yet'}</Label>
               </View>
-              <Text ref={warningSummary} style={type.note}>
+              <Text style={type.note}>
                 {location.kind === 'outside'
                   ? outsideNote(location.fix.source, location.phoneForPhoto)
                   : location.kind === 'denied' || location.kind === 'failed'
