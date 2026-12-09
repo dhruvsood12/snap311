@@ -37,6 +37,8 @@ To show a first open at AX5 after the flag was set, `welcomeStore.ts` was tempor
 
 fixline_talkback (1080×2400), Expo Go, TalkBack with VERBOSE logging. The welcome had never run on this emulator, so it opened on first launch.
 
+The run was at 97417d9. The Escape test used an `onKeyDown` handler that was tried and then removed in ee6f83c. The fix pass in ee6f83c doesn't change what Android shows or reads, except for card 3's body text.
+
 - **On open** (`android-01-talkback-open-heading-focus.jpg`), TalkBack's focus box is on the card 1 heading.
   - Log: `Speaking fragment text="Snap a street problem, 1 of 3"` then `"Heading"`, completed (`returned true`).
   - A copy started by the view-focus event was cut off after 31 ms (`returned false`), so it is heard once.
