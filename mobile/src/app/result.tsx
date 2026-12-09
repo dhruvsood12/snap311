@@ -46,10 +46,10 @@ import {
   RoutedSkeleton,
   Step,
   Thumb,
-  clock,
   stamp,
   useElapsed,
 } from '../components/ResultParts';
+import { clock } from '../elapsed';
 import { Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, TitleBar } from '../components/ui';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
