@@ -817,7 +817,7 @@ test('source guard: the summary comes first and the map starts below it, so scre
 test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {
   const text = source('app/(tabs)/map.tsx');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
+  assert.match(code, /import \{ useQuery \} from 'convex\/react';/);
   assert.match(code, /import \{ type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
   const head = 'function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {';
   const at = text.indexOf(head);
@@ -826,10 +826,10 @@ test('source guard: the map shows an offline state and says when it goes offline
   const live = braced(text, text.indexOf('{', text.indexOf('function LiveMap()'))).replace(/\s+/g, ' ');
   assert.doesNotMatch(live, /useConvexConnectionState/, 'LiveMap must not subscribe to the connection state');
   assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} \/>/);
-  assert.match(body, /const connection = useConvexConnectionState\(\);/);
+  assert.doesNotMatch(text, /useConvexConnectionState/, 'the map decides offline by waiting, not by the socket, which can look open while dead');
   assert.match(body, /const \[said, setSaid\] = useState<MapNews \| null>\(null\);/);
   assert.match(body, /const loaded = clusters !== undefined;/);
-  assert.match(body, /const status = mapStatus\(\{ loaded, connected: connection\.isWebSocketConnected, waited, warned: said === 'offline' \}\);/);
+  assert.match(body, /const status = mapStatus\(\{ loaded, waited, warned: said === 'offline' \}\);/);
   assert.match(
     body,
     /useEffect\(\(\) => \{ if \(loaded\) \{ return; \} const wait = setTimeout\(\(\) => setWaited\(true\), OFFLINE_AFTER_MS\); return \(\) => clearTimeout\(wait\); \}, \[loaded\]\);/,
@@ -1793,8 +1793,8 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   );
   assert.match(
     code,
-    /\{state === 'saving' && waiting && !connection\.isWebSocketConnected \? \( <Text style=\{type\.small\}>\{mapWaitingText\(\)\}<\/Text> \) : null\}/,
-    'the note shows only while the connection is down',
+    /\{state === 'saving' && waiting \? \( <Text style=\{type\.small\}>\{mapWaitingText\(\)\}<\/Text> \) : null\}/,
+    'the note shows while a save is still waiting, whatever the socket says',
   );
   const outcome = braced(text, text.indexOf('{', text.indexOf('function outcomeText('))).replace(/\s+/g, ' ');
   assert.equal(
@@ -2156,49 +2156,62 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.equal(newer.live(), 'saved');
 });
 
-test('Add to map: "No connection" appears and speaks once only after 1.5 s offline while saving, and never once the save settles or the socket is back', () => {
-  const js = addToMapEffect('[state, connection.isWebSocketConnected, waiting]');
-  const run = (state, connected, waiting) => {
+test('Add to map: the waiting note appears and speaks once, after 1.5 s offline or after a save stalls with the socket looking open', () => {
+  const js = addToMapEffect('[state, connection.isWebSocketConnected, connection.hasEverConnected, waiting]');
+  const run = (state, connected, everConnected, waiting) => {
     const clock = fakeClock();
     const log = [];
     const effect = new Function(
-      'state', 'connection', 'waiting', 'setTimeout', 'clearTimeout', 'setWaiting', 'announce', 'mapWaitingText', 'WAIT_GRACE_MS',
+      'state', 'connection', 'waiting', 'setTimeout', 'clearTimeout', 'setWaiting', 'announce', 'mapWaitingText', 'WAIT_GRACE_MS', 'OFFLINE_AFTER_MS',
       `${js}; return effect;`,
     )(
-      state, { isWebSocketConnected: connected }, waiting, clock.setTimeout, clock.clearTimeout,
+      state, { isWebSocketConnected: connected, hasEverConnected: everConnected }, waiting, clock.setTimeout, clock.clearTimeout,
       (value) => log.push(['waiting', clock.now(), value]),
       (text) => log.push(['say', clock.now(), text]),
-      () => 'No connection.',
+      () => 'Waiting.',
       1500,
+      8000,
     );
     const cleanup = effect();
     return { log, clock, cleanup };
   };
 
-  const offline = run('saving', false, false);
+  const offline = run('saving', false, true, false);
   offline.clock.advance(1499);
   assert.deepEqual(offline.log, [], 'a socket still reconnecting gets a grace period');
   offline.clock.advance(1);
-  assert.deepEqual(offline.log, [['waiting', 1500, true], ['say', 1500, 'No connection.']]);
+  assert.deepEqual(offline.log, [['waiting', 1500, true], ['say', 1500, 'Waiting.']]);
   offline.clock.advance(10000);
   assert.equal(offline.log.length, 2);
 
-  const back = run('saving', false, false);
+  const stalled = run('saving', true, true, false);
+  stalled.clock.advance(7999);
+  assert.deepEqual(stalled.log, [], 'a socket that looks open gets the longer wait');
+  stalled.clock.advance(1);
+  assert.deepEqual(stalled.log, [['waiting', 8000, true], ['say', 8000, 'Waiting.']], 'a socket can die silently and still look open');
+
+  const cold = run('saving', false, false, false);
+  cold.clock.advance(1500);
+  assert.deepEqual(cold.log, [], 'before the first connection, a closed socket is only the app starting up');
+  cold.clock.advance(6500);
+  assert.deepEqual(cold.log, [['waiting', 8000, true], ['say', 8000, 'Waiting.']]);
+
+  const back = run('saving', false, true, false);
   back.clock.advance(1000);
   back.cleanup();
   back.clock.advance(10000);
-  assert.deepEqual(back.log, [], 'reconnecting or settling within the grace period says nothing');
+  assert.deepEqual(back.log, [], 'reconnecting or settling within the wait says nothing');
 
-  for (const [state, connected, waiting] of [
-    ['saving', true, false],
-    ['saving', false, true],
-    ['idle', false, false],
-    ['saved', false, false],
-    ['busy', false, false],
-    ['failed', false, false],
-    ['rejected', false, false],
+  for (const [state, connected, everConnected, waiting] of [
+    ['saving', false, true, true],
+    ['saving', true, true, true],
+    ['idle', false, true, false],
+    ['saved', false, true, false],
+    ['busy', false, true, false],
+    ['failed', false, true, false],
+    ['rejected', false, true, false],
   ]) {
-    const quiet = run(state, connected, waiting);
+    const quiet = run(state, connected, everConnected, waiting);
     quiet.clock.advance(10000);
     assert.deepEqual(quiet.log, [], `${state}, connected=${connected}, waiting=${waiting}`);
     assert.equal(quiet.clock.pending(), 0);
