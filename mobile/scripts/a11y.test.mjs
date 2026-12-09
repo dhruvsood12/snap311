@@ -223,6 +223,17 @@ test('the address links wrap instead of running into Cancel at large text (1.4.1
   assert.match(styleEntry(styles, 'linkStack'), /flexShrink:\s*1/, 'the link column must shrink so Cancel can wrap');
 });
 
+test('a fault card head wraps its action under the label at large text (1.4.10, 1.4.4)', () => {
+  const text = source('components/ResultParts.tsx');
+  const styles = text.slice(text.indexOf('StyleSheet.create'));
+  const head = styleEntry(styles, 'faultHead');
+  assert.match(head, /flexWrap:\s*'wrap'/, 'the fault card head must wrap');
+  assert.match(head, /columnGap:\s*\d+/, 'the label and the action need a gap between them');
+  const card = text.slice(text.indexOf('export function FaultCard('), text.indexOf('export function AckBox('));
+  assert.match(card, /<View style=\{\[styles\.code, styles\.faultCode\]\}>/, 'the label uses faultCode');
+  assert.match(styleEntry(styles, 'faultCode'), /flexShrink:\s*1/, 'the label must shrink so a long one wraps');
+});
+
 test('pressing Search cancels the pending delayed search, so the address is looked up once', () => {
   const code = source('components/AddressEntry.tsx').replace(/\s+/g, ' ');
   assert.match(code, /timer\.current = setTimeout\(\(\) => find\(address\), SEARCH_DELAY_MS\)/, 'the typing delay keeps its timer in a ref');
