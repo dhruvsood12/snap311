@@ -236,7 +236,8 @@ function LiveMap() {
       return;
     }
     if (!selected) {
-      closeCard(placeGoneText());
+      announce(placeGoneText());
+      closeCard();
     } else if (selected.id !== opened.id) {
       setOpened({ ...opened, id: selected.id, report: selected.latest });
     }
@@ -263,12 +264,9 @@ function LiveMap() {
     }
   }
 
-  function closeCard(message?: string) {
+  function closeCard() {
     const row = opened?.id ?? null;
     setOpened(null);
-    if (message) {
-      announce(message);
-    }
     if (focusTimer.current) {
       clearTimeout(focusTimer.current);
     }

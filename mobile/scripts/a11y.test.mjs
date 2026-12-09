@@ -511,11 +511,10 @@ test('source guard: closing the card moves focus to its row when the list shows 
   const code = text.replace(/\s+/g, ' ');
   assert.match(code, /<Text ref=\{header\}[^>]*accessibilityRole="header"|accessibilityRole="header"[^>]*ref=\{header\}/);
   assert.match(code, /AccessibilityInfo\.setAccessibilityFocus\(/);
-  const closeAt = text.indexOf('function closeCard(message?: string)');
-  assert.ok(closeAt >= 0, 'no closeCard');
+  const closeAt = text.indexOf('function closeCard() {');
+  assert.ok(closeAt >= 0, 'closeCard is a press handler, so it must take no arguments: the press event would arrive as one');
   const closeBody = braced(text, text.indexOf('{', closeAt)).replace(/\s+/g, ' ');
   assert.match(closeBody, /const row = opened\?\.id \?\? null;/);
-  assert.match(closeBody, /if \(message\) \{ announce\(message\); \}/, 'a card closed for the user says why');
   assert.match(closeBody, /findNodeHandle\(\(row && rows\.current\.get\(row\)\) \|\| header\.current\)/, 'the row, else the header');
   assert.match(code, /<PlaceList\b[^>]*\browRef=\{rememberRow\}/, 'the list hands its rows to the map');
   const remember = braced(text, text.indexOf('{', text.indexOf('function rememberRow('))).replace(/\s+/g, ' ');
@@ -600,7 +599,7 @@ test('source guard: an open card follows its place when a new report regroups it
   const text = source('app/(tabs)/map.tsx');
   const effect = braced(text, text.indexOf('{', text.lastIndexOf('useEffect(() => {', text.indexOf('placeGoneText()')))).replace(/\s+/g, ' ');
   assert.match(effect, /if \(!opened \|\| !clusters\) \{ return; \}/, 'no clusters yet is not a reason to close');
-  assert.match(effect, /if \(!selected\) \{ closeCard\(placeGoneText\(\)\); \}/, 'a vanished place closes through closeCard');
+  assert.match(effect, /if \(!selected\) \{ announce\(placeGoneText\(\)\); closeCard\(\); \}/, 'a vanished place says why and closes through closeCard');
   assert.match(effect, /setOpened\(\{ \.\.\.opened, id: selected\.id, report: selected\.latest \}\)/, 'the open id moves to the new cluster');
   const openFn = braced(text, text.indexOf('{', text.indexOf('function open(cluster: ReportCluster)'))).replace(/\s+/g, ' ');
   assert.match(openFn, /report: cluster\.latest/);
