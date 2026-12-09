@@ -868,8 +868,12 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
   focusSoon('more');
   advance(1000);
   assert.deepEqual(log, ['focus more'], 'the cancelled move\'s speech is not replayed by a later move');
+  focusSoon('heading', ['Again.']);
+  advance(300);
   cleanup();
-  assert.equal(timers.length, 0);
+  assert.equal(timers.length, 0, 'unmounting mid-move cancels the speech still to come');
+  advance(2000);
+  assert.deepEqual(log, ['focus more', 'focus heading'], 'nothing is said after unmount');
 });
 
 test('each Result view swap moves focus to the new heading, and what was announced is said after it', () => {
@@ -1242,6 +1246,8 @@ test('LangText gives its ref the host view the screen reader focuses: the native
   const untagged = render('LocaleA11yView', { ref, children: 'Pothole' });
   assert.equal(untagged.type, 'Text');
   assert.equal(untagged.props.ref, ref, 'text with no language keeps the ref on the Text');
+  const component = source('components/LangText.tsx').replace(/\s+/g, ' ');
+  assert.match(component, /\}\) \{ const nativeRef = useMemo\(\(\) => hostRef\(ref\), \[ref\]\); if \(!lang \|\| !LocaleA11yView\) \{/, 'the hook runs on every render, before the early return, and follows the caller\'s ref');
   const index = moduleFile('index.ts').replace(/\s+/g, ' ');
   assert.match(index, /export type LocaleA11yViewHandle = \{ getNativeRef\(\): HostInstance \| null; \};/);
   assert.match(index, /ref\?: Ref<LocaleA11yViewHandle>;/);
