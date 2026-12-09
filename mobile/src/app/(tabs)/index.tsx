@@ -40,6 +40,7 @@ const CAMERA_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'],
 const LIBRARY_OPTIONS: ImagePicker.ImagePickerOptions = { ...CAMERA_OPTIONS, exif: true };
 const SOURCE_TAG = { photo: 'EXIF', gps: 'Phone', typed: 'Address' };
 const FOCUS_DELAY_MS = 250;
+const SPEECH_AFTER_FOCUS_MS = 500;
 
 type FocusTarget = 'language' | 'location' | 'locating' | 'warning';
 
@@ -91,15 +92,17 @@ export default function CaptureScreen() {
       locating: locatingSummary,
       warning: warningSummary,
     }[focusAfter.target];
-    const timer = setTimeout(() => {
+    let timer = setTimeout(() => {
       const node = findNodeHandle(target.current);
       if (node) {
         AccessibilityInfo.setAccessibilityFocus(node);
       }
-      if (focusAfter.speech) {
-        announce(focusAfter.speech);
-      }
-      setFocusAfter((current) => (current === focusAfter ? null : current));
+      timer = setTimeout(() => {
+        if (focusAfter.speech) {
+          announce(focusAfter.speech);
+        }
+        setFocusAfter((current) => (current === focusAfter ? null : current));
+      }, focusAfter.speech ? SPEECH_AFTER_FOCUS_MS : 0);
     }, FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [focusAfter]);

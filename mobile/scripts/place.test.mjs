@@ -311,15 +311,85 @@ test('leaving the address entry moves screen reader focus to the location row, a
   assert.match(entryFile, /<TextInput [^>]*\bautoFocus=\{autoFocus\}/);
 });
 
-test('the focus move waits for the new view, then is cleared unless a newer move replaced it, and its timer is cleared on unmount', () => {
+test('the focus move waits for the new view, speaks only after the focus call, is cleared unless a newer move replaced it, and its timers stop on unmount', () => {
   const code = capture();
   assert.match(code, /type FocusTarget = 'language' \| 'location' \| 'locating' \| 'warning';/);
   assert.match(code, /const \[focusAfter, setFocusAfter\] = useState<\{ target: FocusTarget; speech\?: string \} \| null>\(null\);/);
   assert.match(code, /const FOCUS_DELAY_MS = 250;/);
-  assert.match(
-    code,
-    /useEffect\(\(\) => \{ if \(!focusAfter\) \{ return; \} const target = \{ language: languageSummary, location: locationSummary, locating: locatingSummary, warning: warningSummary, \}\[focusAfter\.target\]; const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(target\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} if \(focusAfter\.speech\) \{ announce\(focusAfter\.speech\); \} setFocusAfter\(\(current\) => \(current === focusAfter \? null : current\)\); \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\); \}, \[focusAfter\]\);/,
+  assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
+
+  const source = readFileSync(CAPTURE, 'utf8');
+  const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const call = find(
+    file,
+    (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === '[focusAfter]',
   );
+  assert.ok(call, 'no focusAfter effect');
+  const js = ts.transpile(`const effect = ${call.arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+
+  const run = (focusAfter) => {
+    const log = [];
+    let now = 0;
+    let timers = [];
+    let next = 1;
+    const refs = { language: { current: 'L' }, location: { current: 'P' }, locating: { current: 'F' }, warning: { current: 'W' } };
+    const effect = new Function(
+      'focusAfter', 'languageSummary', 'locationSummary', 'locatingSummary', 'warningSummary',
+      'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo', 'announce', 'setFocusAfter',
+      'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
+    )(
+      focusAfter, refs.language, refs.location, refs.locating, refs.warning,
+      (fn, ms) => { const id = next++; timers.push({ id, at: now + ms, fn }); return id; },
+      (id) => { timers = timers.filter((timer) => timer.id !== id); },
+      (current) => (current ? `node:${current}` : null),
+      { setAccessibilityFocus: (node) => log.push(['focus', now, node]) },
+      (text) => log.push(['say', now, text]),
+      (update) => log.push(['clear', now, update(focusAfter), update({ target: 'location' }).target]),
+      250, 500,
+    );
+    const cleanup = effect();
+    const advance = (ms) => {
+      const until = now + ms;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) { break; }
+        timers = timers.filter((timer) => timer !== due);
+        now = due.at;
+        due.fn();
+      }
+      now = until;
+    };
+    return { log, advance, cleanup };
+  };
+
+  const spoken = run({ target: 'warning', speech: 'Location access is off. Type the street address instead.' });
+  spoken.advance(249);
+  assert.deepEqual(spoken.log, [], 'nothing before the view has had time to mount');
+  spoken.advance(1);
+  assert.deepEqual(spoken.log, [['focus', 250, 'node:W']]);
+  spoken.advance(499);
+  assert.equal(spoken.log.length, 1, 'the speech waits after the focus call');
+  spoken.advance(1);
+  assert.deepEqual(spoken.log.slice(1), [['say', 750, 'Location access is off. Type the street address instead.'], ['clear', 750, null, 'location']]);
+
+  const quiet = run({ target: 'location' });
+  quiet.advance(250);
+  assert.deepEqual(quiet.log, [['focus', 250, 'node:P'], ['clear', 250, null, 'location']], 'a move with nothing to say is cleared at once');
+
+  const left = run({ target: 'warning', speech: 'Location access is off. Type the street address instead.' });
+  left.advance(250);
+  left.cleanup();
+  left.advance(1000);
+  assert.deepEqual(left.log, [['focus', 250, 'node:W']], 'leaving between the focus and the speech stops the speech');
+
+  const early = run({ target: 'language' });
+  early.advance(100);
+  early.cleanup();
+  early.advance(1000);
+  assert.deepEqual(early.log, [], 'leaving before the focus stops it');
+
+  assert.equal(run(null).cleanup, undefined, 'no move, no timer');
 });
 
 test('"Use my location instead" moves focus to "Finding the location…", then to the result, and speaks after the focus lands', () => {
