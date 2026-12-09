@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
+import { ComponentProps, ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Linking, ScrollView, StyleSheet, View, findNodeHandle } from 'react-native';
 import { Text } from '../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,16 +23,19 @@ import {
   classificationText,
   classifyFailedText,
   duplicateCheckFailedText,
+  duplicateCheckStartText,
   duplicateCheckText,
   emergencyText,
   reportFailedText,
   reportWrittenText,
+  writingReportText,
 } from '../a11yText';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo } from '../categories';
 import { AddToMap } from '../components/AddToMap';
 import { announce, announceUrgent } from '../components/announce';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
+import { LangText } from '../components/LangText';
 import {
   AckBox,
   CategoryHeader,
@@ -46,10 +49,10 @@ import {
   RoutedSkeleton,
   Step,
   Thumb,
-  clock,
   stamp,
   useElapsed,
 } from '../components/ResultParts';
+import { clock } from '../elapsed';
 import { Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, TitleBar } from '../components/ui';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
@@ -71,7 +74,7 @@ const NEARBY_MAX = 5;
 const TITLE = 'New report · 2\u00A0/\u00A02';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
-  gps: 'Phone GPS',
+  gps: 'Phone location',
   typed: 'Typed address',
 };
 
@@ -217,12 +220,12 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
 
   const shown = copied ? 'Copied' : label;
   return primary ? (
-    <PrimaryButton label={shown} onPress={copy} />
+    <PrimaryButton label={shown} onPress={copy} accessibilityLabel={copied ? `Copied. ${label}` : label} />
   ) : (
     <SecondaryButton
       label={shown}
       onPress={copy}
-      selected={copied}
+      icon={copied ? 'check' : undefined}
       accessibilityLabel={copied ? `Copied. ${label}` : label}
       style={styles.cell}
     />
@@ -234,8 +237,11 @@ function OpenSf311() {
 }
 
 const FOCUS_DELAY_MS = 250;
+const SPEECH_AFTER_FOCUS_MS = 500;
 
-function ReportCard({ report }: { report: Report }) {
+type FocusTarget = 'heading' | 'more' | 'report';
+
+function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentProps<typeof Text>['ref'] }) {
   const [showEnglish, setShowEnglish] = useState(false);
   const emergencyTitle = useRef<ComponentRef<typeof Text>>(null);
   const translated = report.language !== 'en';
@@ -272,9 +278,9 @@ function ReportCard({ report }: { report: Report }) {
   return (
     <View style={styles.report}>
       <SectionHead left={`Your report · ${languageName(report.language)}`} />
-      <Text accessibilityRole="header" style={type.category} accessibilityLanguage={report.language}>{report.title}</Text>
-      <Text style={type.body} accessibilityLanguage={report.language}>{report.description}</Text>
-      <Text style={type.bodyMuted} accessibilityLanguage={report.language}>{report.next_steps}</Text>
+      <LangText ref={titleRef} lang={report.language} heading style={type.category}>{report.title}</LangText>
+      <LangText lang={report.language} style={type.body}>{report.description}</LangText>
+      <LangText lang={report.language} style={type.bodyMuted}>{report.next_steps}</LangText>
       {translated ? (
         <TextLink
           label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}
@@ -338,11 +344,63 @@ function Result({ input }: { input: IdentifyRequest }) {
   const viewportHeight = useRef(0);
   const contentHeight = useRef(0);
   const emergencyTop = useRef<number | null>(null);
+  const reveal = useRef({ layout: false, size: false, done: false });
+  const heading = useRef<ComponentRef<typeof Text>>(null);
+  const reportTitle = useRef<ComponentRef<typeof Text>>(null);
+  const firstMore = useRef<ComponentRef<typeof View>>(null);
+  const pendingSpeech = useRef<string[] | null>(null);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const live = useRef(true);
 
-  function revealEmergency() {
-    if (report?.emergency && emergencyTop.current !== null) {
-      scroller.current?.scrollTo({ y: revealOffset(emergencyTop.current, contentHeight.current, viewportHeight.current), animated: true });
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      clearTimeout(focusTimer.current);
+      pendingSpeech.current = null;
+    };
+  }, []);
+
+  function focusSoon(target: FocusTarget, speech: string[] = []) {
+    if (!live.current) {
+      return;
     }
+    clearTimeout(focusTimer.current);
+    pendingSpeech.current = [...(pendingSpeech.current ?? []), ...speech];
+    focusTimer.current = setTimeout(() => {
+      const ref = { heading, more: firstMore, report: reportTitle }[target];
+      const node = findNodeHandle(ref.current);
+      if (node) {
+        AccessibilityInfo.setAccessibilityFocus(node);
+      }
+      focusTimer.current = setTimeout(() => {
+        const said = pendingSpeech.current ?? [];
+        pendingSpeech.current = null;
+        for (const line of said) {
+          announce(line);
+        }
+      }, SPEECH_AFTER_FOCUS_MS);
+    }, FOCUS_DELAY_MS);
+  }
+
+  function say(text: string) {
+    if (pendingSpeech.current) {
+      pendingSpeech.current.push(text);
+    } else {
+      announce(text);
+    }
+  }
+
+  function revealEmergency(seen: 'layout' | 'size') {
+    if (!report?.emergency || reveal.current.done) {
+      return;
+    }
+    reveal.current[seen] = true;
+    if (emergencyTop.current === null) {
+      return;
+    }
+    scroller.current?.scrollTo({ y: revealOffset(emergencyTop.current, contentHeight.current, viewportHeight.current), animated: true });
+    reveal.current.done = reveal.current.layout && reveal.current.size;
   }
 
   const classifying = !classification && !error;
@@ -369,14 +427,19 @@ function Result({ input }: { input: IdentifyRequest }) {
           setSelected(null);
           setPending(null);
           setPicking(true);
+          focusSoon('heading', [abstainText()]);
         } else {
           setSelected(result.top_k[0].label);
           setPicking(false);
+          const top = result.top_k[0];
+          const { name, agency } = describeCategory(top.label, result);
+          focusSoon('heading', [classificationText(name, top.prob, agency ? agencyTitle(agency) : null)]);
         }
       } catch (e) {
         if (!cancelled) {
           setTiming((current) => ({ ...current, failed: Date.now(), timedOut: e instanceof TimeoutError }));
           setError((e instanceof Error ? e.message : String(e)) || "Couldn't identify this photo.");
+          focusSoon('heading', [classifyFailedText(e instanceof TimeoutError)]);
         }
       }
     })();
@@ -384,31 +447,6 @@ function Result({ input }: { input: IdentifyRequest }) {
       cancelled = true;
     };
   }, [photoUri, classifyAttempt]);
-
-  useEffect(() => {
-    if (!classification) {
-      return;
-    }
-    if (classification.abstain) {
-      announce(abstainText());
-      return;
-    }
-    const top = classification.top_k[0];
-    const { name, agency } = describeCategory(top.label, classification);
-    announce(classificationText(name, top.prob, agency ? agencyTitle(agency) : null));
-  }, [classification]);
-
-  useEffect(() => {
-    if (error !== null) {
-      announce(classifyFailedText(timing.timedOut));
-    }
-  }, [error]);
-
-  useEffect(() => {
-    if (report && !report.emergency) {
-      announce(reportWrittenText(languageName(report.language)));
-    }
-  }, [report]);
 
   useEffect(() => {
     if (reportState === 'error') {
@@ -423,6 +461,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     setDuplicate(null);
     setReport(null);
     emergencyTop.current = null;
+    reveal.current = { layout: false, size: false, done: false };
     setReportState('idle');
     setReportError(null);
     if (!selected || !location) {
@@ -430,6 +469,7 @@ function Result({ input }: { input: IdentifyRequest }) {
       return;
     }
     setContextState('loading');
+    say(duplicateCheckStartText(NEARBY_RADIUS_M));
     let cancelled = false;
     api
       .context(selected, location)
@@ -439,10 +479,10 @@ function Result({ input }: { input: IdentifyRequest }) {
           if (result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
-            announce(duplicateCheckFailedText());
+            say(duplicateCheckFailedText());
           } else {
             setContextState('ready');
-            announce(duplicateCheckText(result.nearby_open.length, result.nearby_open.length >= NEARBY_MAX, NEARBY_RADIUS_M));
+            say(duplicateCheckText(result.nearby_open.length, result.nearby_open.length >= NEARBY_MAX, NEARBY_RADIUS_M));
           }
         }
       })
@@ -450,7 +490,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           setContextError(e instanceof Error ? e.message : String(e));
           setContextState('error');
-          announce(duplicateCheckFailedText());
+          say(duplicateCheckFailedText());
         }
       });
     return () => {
@@ -486,11 +526,15 @@ function Result({ input }: { input: IdentifyRequest }) {
     const id = ++reportRequest.current;
     setReportState('loading');
     setReportError(null);
+    say(writingReportText(languageName(input.language)));
     try {
       const written = await api.report(request);
       if (id === reportRequest.current) {
         setReport(written);
         setReportState('idle');
+        if (!written.emergency) {
+          focusSoon('report', [reportWrittenText(languageName(written.language))]);
+        }
       }
     } catch (e) {
       if (id === reportRequest.current) {
@@ -504,12 +548,14 @@ function Result({ input }: { input: IdentifyRequest }) {
     setError(null);
     setClassification(null);
     setClassifyAttempt((n) => n + 1);
+    focusSoon('heading');
   }
 
   function openPicker() {
     setPending(selected);
     setShowAll(!!selected && !classification?.top_k.some((candidate) => candidate.label === selected));
     setPicking(true);
+    focusSoon('heading');
   }
 
   function usePick() {
@@ -519,7 +565,18 @@ function Result({ input }: { input: IdentifyRequest }) {
     if (pending !== selected) {
       setSelected(pending);
     }
+    closePicker();
+  }
+
+  function closePicker() {
+    reveal.current = { layout: false, size: false, done: false };
     setPicking(false);
+    focusSoon('heading');
+  }
+
+  function showMore() {
+    setShowAll(true);
+    focusSoon('more');
   }
 
   const source = input.source ?? (location ? 'gps' : 'typed');
@@ -583,6 +640,7 @@ function Result({ input }: { input: IdentifyRequest }) {
       return shell(
         <ScrollView key="classify-error" style={styles.grow} contentContainerStyle={styles.body}>
           <FaultCard
+            titleRef={heading}
             kicker={`${timedOut ? 'Timed out' : 'Failed'} · attempt ${classifyAttempt + 1}`}
             title={timedOut ? 'Classification timed out' : "Couldn't identify this photo"}
             body={
@@ -605,7 +663,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.identRow}>
           <Thumb uri={photoUri} />
           <View style={styles.grow}>
-            <Text accessibilityLiveRegion="polite" style={type.category}>Identifying…</Text>
+            <Text ref={heading} style={type.category}>Identifying…</Text>
             <Text style={type.small}>{placeLine}</Text>
           </View>
         </View>
@@ -640,38 +698,42 @@ function Result({ input }: { input: IdentifyRequest }) {
           ) : (
             <Label>Change category</Label>
           )}
-          <Text accessibilityRole="header" style={type.heading}>What is this?</Text>
+          <Text ref={heading} accessibilityRole="header" style={type.heading}>What is this?</Text>
           <Text style={type.note}>The category decides who gets the report. Choose the closest one.</Text>
         </View>
         <View style={styles.options}>
-          {classification.top_k.map((candidate) => (
-            <CategoryOption
-              key={candidate.label}
-              option={{
-                id: candidate.label,
-                label: candidate.display_name,
-                source: 'Image model',
-                confidence: candidate.prob.toFixed(2),
-              }}
-              selected={pending === candidate.label}
-              onPress={() => setPending(candidate.label)}
-            />
-          ))}
-          {showAll ? (
-            others.map((category) => (
+          <View accessibilityRole="radiogroup" collapsable={false}>
+            {classification.top_k.map((candidate) => (
               <CategoryOption
-                key={category.label}
+                key={candidate.label}
                 option={{
-                  id: category.label,
-                  label: category.display_name,
-                  source: `Usually ${agencyTitle(category.primary_agency)}`,
-                  confidence: '',
+                  id: candidate.label,
+                  label: candidate.display_name,
+                  source: 'Image model',
+                  confidence: candidate.prob.toFixed(2),
                 }}
-                selected={pending === category.label}
-                onPress={() => setPending(category.label)}
+                selected={pending === candidate.label}
+                onPress={() => setPending(candidate.label)}
               />
-            ))
-          ) : (
+            ))}
+            {showAll
+              ? others.map((category, index) => (
+                  <CategoryOption
+                    key={category.label}
+                    optionRef={index === 0 ? firstMore : undefined}
+                    option={{
+                      id: category.label,
+                      label: category.display_name,
+                      source: `Usually ${agencyTitle(category.primary_agency)}`,
+                      confidence: '',
+                    }}
+                    selected={pending === category.label}
+                    onPress={() => setPending(category.label)}
+                  />
+                ))
+              : null}
+          </View>
+          {showAll ? null : (
             <CategoryOption
               option={{
                 id: 'more',
@@ -681,7 +743,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               }}
               selected={false}
               action
-              onPress={() => setShowAll(true)}
+              onPress={showMore}
             />
           )}
         </View>
@@ -700,7 +762,7 @@ function Result({ input }: { input: IdentifyRequest }) {
             disabled={!pending}
             accessibilityHint={pending ? undefined : 'Pick a category above first'}
           />
-          {selected ? <SecondaryButton label="Cancel" onPress={() => setPicking(false)} /> : null}
+          {selected ? <SecondaryButton label="Cancel" onPress={closePicker} /> : null}
           {!pending ? <Text style={[type.small, styles.center]}>Pick the closest category above.</Text> : null}
         </View>
       </ScrollView>,
@@ -788,10 +850,11 @@ function Result({ input }: { input: IdentifyRequest }) {
       }}
       onContentSizeChange={(_, height) => {
         contentHeight.current = height;
-        revealEmergency();
+        revealEmergency('size');
       }}
     >
       <CategoryHeader
+        titleRef={heading}
         uri={photoUri}
         name={chosen.name}
         confidence={chosenCandidate ? chosenCandidate.prob : null}
@@ -874,10 +937,10 @@ function Result({ input }: { input: IdentifyRequest }) {
           style={styles.section}
           onLayout={(event) => {
             emergencyTop.current = event.nativeEvent.layout.y;
-            revealEmergency();
+            revealEmergency('layout');
           }}
         >
-          <ReportCard report={report} />
+          <ReportCard report={report} titleRef={reportTitle} />
         </View>
       ) : null}
 

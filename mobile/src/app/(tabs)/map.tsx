@@ -1,8 +1,10 @@
 import { useQuery } from 'convex/react';
+import { useIsFocused } from 'expo-router';
 import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  type HostInstance,
   Platform,
   Pressable,
   StyleSheet,
@@ -13,8 +15,9 @@ import {
 import { Text } from '../../components/Text';
 import MapView, { Callout, Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { areaLabel, legendLabel, modeText, pinLabel } from '../../a11yText';
+import { areaLabel, legendLabel, modeText, pinLabel, placeGoneText } from '../../a11yText';
 import { AUTHORITIES, authorityOf } from '../../categories';
+import { followOpened, openCluster } from '../../clusterMatch';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
@@ -42,12 +45,15 @@ const ANDROID_DARK = [
 ];
 
 const FOCUS_DELAY_MS = 250;
+const SPEECH_AFTER_FOCUS_MS = 500;
 const AREA_CELL_PT = 56;
 const AREA_MIN_LNG_DELTA = 0.015;
 
 type Area = { id: string; lat: number; lng: number; reports: number; places: number };
 
 type Mark = { kind: 'pin'; cluster: ReportCluster } | { kind: 'area'; area: Area };
+
+type Opened = { id: string; report: ReportCluster['latest']; focus: number };
 
 function groupIntoAreas(
   clusters: ReportCluster[],
@@ -206,8 +212,9 @@ function Summary({
 
 function LiveMap() {
   const clusters = useQuery(listClusters, {});
+  const shownTab = useIsFocused();
   const insets = useSafeAreaInsets();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
   const [summaryHeight, setSummaryHeight] = useState(120);
@@ -216,6 +223,7 @@ function LiveMap() {
   const map = useRef<MapView>(null);
   const header = useRef<ComponentRef<typeof Text>>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rows = useRef(new Map<string, HostInstance>());
   useEffect(
     () => () => {
       if (focusTimer.current) {
@@ -224,21 +232,59 @@ function LiveMap() {
     },
     [],
   );
-  const selected = clusters?.find((cluster) => cluster.id === selectedId) ?? null;
+  const selected = openCluster(opened, clusters);
+  const activeId = selected?.id ?? null;
+  useEffect(() => {
+    if (!opened || !clusters) {
+      return;
+    }
+    const next = followOpened(opened, clusters);
+    if (next === opened) {
+      return;
+    }
+    setOpened((current) => (current === opened ? next : current));
+    if (!next && shownTab) {
+      focusBack(null, placeGoneText());
+    }
+  }, [opened, clusters, shownTab]);
   const marks = useMemo(
-    () => (clusters ? groupIntoAreas(clusters, region, size, selectedId) : []),
-    [clusters, region, size.width, size.height, selectedId],
+    () => (clusters ? groupIntoAreas(clusters, region, size, activeId) : []),
+    [clusters, region, size.width, size.height, activeId],
   );
 
+  function open(cluster: ReportCluster) {
+    setOpened((last) => ({
+      id: cluster.id,
+      report: last && last.id === cluster.id ? last.report : cluster.latest,
+      focus: (last?.focus ?? 0) + 1,
+    }));
+  }
+
+  function rememberRow(id: string, node: HostInstance | null) {
+    if (node) {
+      rows.current.set(id, node);
+    } else {
+      rows.current.delete(id);
+    }
+  }
+
   function closeCard() {
-    setSelectedId(null);
+    const row = opened?.id ?? null;
+    setOpened(null);
+    focusBack(row);
+  }
+
+  function focusBack(row: string | null, speech?: string) {
     if (focusTimer.current) {
       clearTimeout(focusTimer.current);
     }
     focusTimer.current = setTimeout(() => {
-      const node = findNodeHandle(header.current);
+      const node = findNodeHandle((row && rows.current.get(row)) || header.current);
       if (node) {
         AccessibilityInfo.setAccessibilityFocus(node);
+      }
+      if (speech) {
+        focusTimer.current = setTimeout(() => announce(speech), SPEECH_AFTER_FOCUS_MS);
       }
     }, FOCUS_DELAY_MS);
   }
@@ -250,7 +296,7 @@ function LiveMap() {
   }
 
   function chooseFromList(cluster: ReportCluster) {
-    setSelectedId(cluster.id);
+    open(cluster);
     map.current?.animateToRegion(
       {
         latitude: cluster.lat,
@@ -295,7 +341,7 @@ function LiveMap() {
         showsBuildings={false}
         onPress={(event) => {
           if (event.nativeEvent.action !== 'marker-press') {
-            setSelectedId(null);
+            setOpened(null);
           }
         }}
       >
@@ -304,14 +350,14 @@ function LiveMap() {
             <Marker
               key={mark.cluster.id}
               coordinate={{ latitude: mark.cluster.lat, longitude: mark.cluster.lng }}
-              onPress={() => setSelectedId(mark.cluster.id)}
+              onPress={() => open(mark.cluster)}
               accessibilityRole="button"
               accessibilityLabel={pinLabel(
                 mark.cluster.latest.display_name,
                 mark.cluster.count,
                 mark.cluster.latest.address,
                 authorityOf(mark.cluster.latest.agency).short,
-                mark.cluster.id === selectedId,
+                mark.cluster.id === activeId,
               )}
               title={
                 Platform.OS === 'android'
@@ -320,12 +366,12 @@ function LiveMap() {
                       mark.cluster.count,
                       mark.cluster.latest.address,
                       authorityOf(mark.cluster.latest.agency).short,
-                      mark.cluster.id === selectedId,
+                      mark.cluster.id === activeId,
                     )
                   : undefined
               }
             >
-              <Pin cluster={mark.cluster} selected={mark.cluster.id === selectedId} />
+              <Pin cluster={mark.cluster} selected={mark.cluster.id === activeId} />
               {Platform.OS === 'android' ? <SilentCallout /> : null}
             </Marker>
           ) : (
@@ -347,8 +393,9 @@ function LiveMap() {
       {list && clusters ? (
         <PlaceList
           clusters={clusters}
-          selectedId={selectedId}
+          selectedId={activeId}
           onSelect={chooseFromList}
+          rowRef={rememberRow}
           top={insets.top + 4 + summaryHeight + 8}
           bottom={selected ? cardHeight : 0}
         />
@@ -369,8 +416,13 @@ function LiveMap() {
           <Text style={type.data}>Connecting to the live map…</Text>
         </View>
       ) : null}
-      {selected ? (
-        <ClusterCard cluster={selected} onClose={closeCard} onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)} />
+      {selected && opened ? (
+        <ClusterCard
+          cluster={selected}
+          focusKey={opened.focus}
+          onClose={closeCard}
+          onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)}
+        />
       ) : null}
     </View>
   );

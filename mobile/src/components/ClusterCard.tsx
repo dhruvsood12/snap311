@@ -116,10 +116,12 @@ function PlusOne({ cluster }: { cluster: ReportCluster }) {
 
 export function ClusterCard({
   cluster,
+  focusKey,
   onClose,
   onLayout,
 }: {
   cluster: ReportCluster;
+  focusKey: number;
   onClose: () => void;
   onLayout?: (event: LayoutChangeEvent) => void;
 }) {
@@ -132,7 +134,7 @@ export function ClusterCard({
       }
     }, FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [cluster.id]);
+  }, [focusKey]);
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -170,7 +172,7 @@ export function ClusterCard({
         : report.model_version;
 
   return (
-    <View style={styles.sheet} onLayout={onLayout}>
+    <View style={styles.sheet} onLayout={onLayout} onAccessibilityEscape={onClose}>
       <View style={styles.header}>
         <View style={styles.top}>
           <View style={styles.topLabels}>

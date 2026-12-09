@@ -17,6 +17,10 @@ export function reportWrittenText(language: string) {
   return language === 'English' ? 'Your report is ready.' : `Your report is ready, in ${language}.`;
 }
 
+export function writingReportText(language: string) {
+  return language === 'English' ? 'Writing your report.' : `Writing your report, in ${language}.`;
+}
+
 export function reportFailedText() {
   return "Couldn't write the report. Your photo, category and choices are kept.";
 }
@@ -65,18 +69,48 @@ export function locationFoundText(address?: string) {
   return address ? `Location found: ${address}.` : 'Location found.';
 }
 
+export function typeAddressText() {
+  return 'Type the street address instead.';
+}
+
 export function locationFailedText(denied: boolean) {
-  return denied
-    ? 'Location access is off. Type the street address instead.'
-    : "Couldn't find your location. Type the street address instead.";
+  return `${denied ? 'Location access is off.' : "Couldn't find your location."} ${typeAddressText()}`;
+}
+
+function openReportsText(count: number, capped: boolean | undefined, radius: number) {
+  return `${count}${capped ? '+' : ''} open ${count === 1 ? 'report' : 'reports'} within ${radius} m.`;
 }
 
 export function duplicateCheckText(count: number, capped: boolean, radius: number) {
   if (count === 0) {
-    return `No open reports within ${radius} m.`;
+    return `No open reports of this kind within ${radius} m.`;
   }
-  const shown = `${count}${capped ? '+' : ''}`;
-  return `${shown} open ${count === 1 ? 'report' : 'reports'} within ${radius} m. Say whether yours is the same issue.`;
+  return `${openReportsText(count, capped, radius)} Choose Same issue or Different.`;
+}
+
+export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null) {
+  const text = openReportsText(count, capped, radius);
+  return detail ? `${text} ${detail}` : text;
+}
+
+export function pipelineStepLabel(step: { label: string; state: string; ms?: number | null; note?: string }) {
+  const parts = [step.label, step.state];
+  if (step.note != null) {
+    if (step.note) {
+      parts.push(step.note);
+    }
+  } else if (step.ms != null && step.state !== 'running') {
+    parts.push(`${(step.ms / 1000).toFixed(1)} seconds`);
+  }
+  return parts.join(', ');
+}
+
+export function duplicateCheckStartText(radius: number) {
+  return `Checking open city reports within ${radius} m.`;
+}
+
+export function noteLimitText(limit: number) {
+  return `Note is at the ${limit} character limit.`;
 }
 
 export function duplicateCheckFailedText() {
@@ -124,6 +158,10 @@ export function sortPlaces<T extends { count: number; last_reported_at: number }
 
 export function modeText(list: boolean) {
   return list ? 'Showing places as a list.' : 'Showing the map.';
+}
+
+export function placeGoneText() {
+  return 'That place is no longer on the map, so its card closed.';
 }
 
 export function optionLabel(option: { label: string; source: string; confidence: string }) {

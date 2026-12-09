@@ -1,11 +1,13 @@
 import { ComponentProps, ReactNode, useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './Text';
 import Svg, { Path, Rect } from 'react-native-svg';
-import { optionLabel } from '../a11yText';
+import { duplicateRowLabel, optionLabel, pipelineStepLabel } from '../a11yText';
+import { stepTime } from '../elapsed';
 import { agencyTitle, authorityOf } from '../categories';
 import { colors, fonts, palette, type } from '../theme';
 import { Icon } from './Icon';
+import { LangText } from './LangText';
 import { Blueprint, Dot, Label, SectionHead, TextLink } from './ui';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -16,13 +18,6 @@ export function stamp(date: Date) {
   return `${date.getDate()} ${MONTHS[date.getMonth()]} · ${hours}:${minutes}`;
 }
 
-export function clock(ms: number) {
-  const tenths = Math.floor(Math.max(0, ms) / 100);
-  const minutes = String(Math.floor(tenths / 600)).padStart(2, '0');
-  const seconds = String(Math.floor((tenths % 600) / 10)).padStart(2, '0');
-  return `${minutes}:${seconds}.${tenths % 10}`;
-}
-
 export function useElapsed(since: number, running: boolean) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -30,7 +25,7 @@ export function useElapsed(since: number, running: boolean) {
       return;
     }
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 100);
+    const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
   }, [since, running]);
   return now - since;
@@ -65,19 +60,15 @@ const MARK_COLOR: Record<StepState, string> = {
   skipped: colors.faint,
 };
 
-function seconds(ms: number) {
-  return `${(ms / 1000).toFixed(1)} s`;
-}
-
 export function PipelineLog({ steps, right }: { steps: Step[]; right?: string }) {
   return (
     <View>
       <SectionHead left="Pipeline" right={right} />
       {steps.map((step) => {
         const quiet = step.state === 'waiting' || step.state === 'skipped';
-        const time = step.note ?? (step.ms != null ? seconds(step.ms) : step.state === 'skipped' ? 'skipped' : '');
+        const time = stepTime(step);
         return (
-          <View key={step.label} style={styles.step} accessible accessibilityLabel={`${step.label}, ${step.state}`}>
+          <View key={step.label} style={styles.step} accessible accessibilityLabel={pipelineStepLabel(step)}>
             <Text style={[styles.mark, { color: MARK_COLOR[step.state] }]}>{MARK[step.state]}</Text>
             <Text style={[styles.stepText, quiet && styles.quiet]}>{step.label}</Text>
             <Text style={styles.stepTime}>{time}</Text>
@@ -104,9 +95,7 @@ export function ConfidenceBar({ value, threshold }: { value: number; threshold: 
     <View
       style={styles.track}
       accessible
-      accessibilityRole="progressbar"
       accessibilityLabel={`Confidence ${value.toFixed(2)}, floor ${threshold.toFixed(2)}`}
-      accessibilityValue={{ min: 0, max: 100, now: percent, text: `${percent} percent confident` }}
     >
       <View style={[styles.fill, { width: `${percent}%` }]} />
       <View style={[styles.tick, { left: `${Math.round(threshold * 100)}%` }]} />
@@ -119,18 +108,20 @@ export function CategoryHeader({
   name,
   confidence,
   threshold,
+  titleRef,
 }: {
   uri: string;
   name: string;
   confidence: number | null;
   threshold: number;
+  titleRef?: ComponentProps<typeof Text>['ref'];
 }) {
   return (
     <View style={styles.categoryRow}>
       <Thumb uri={uri} />
       <View style={styles.grow}>
         <View style={styles.categoryLine}>
-          <Text style={[type.category, styles.grow]} accessibilityRole="header">
+          <Text ref={titleRef} style={[type.category, styles.grow]} accessibilityRole="header">
             {name}
           </Text>
           {confidence != null ? (
@@ -187,14 +178,16 @@ export function RoutedCard({
 
 export function RoutedSkeleton() {
   return (
-    <Blueprint style={styles.routed}>
-      <Label>Routed to</Label>
-      <View style={styles.skeletonTitle}>
-        <Hatch width="100%" height={30} />
-      </View>
-      <View style={[styles.skeletonLine, { width: '90%', marginTop: 12 }]} />
-      <View style={[styles.skeletonLine, { width: '60%', marginTop: 6 }]} />
-    </Blueprint>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Blueprint style={styles.routed}>
+        <Label>Routed to</Label>
+        <View style={styles.skeletonTitle}>
+          <Hatch width="100%" height={30} />
+        </View>
+        <View style={[styles.skeletonLine, { width: '90%', marginTop: 12 }]} />
+        <View style={[styles.skeletonLine, { width: '60%', marginTop: 6 }]} />
+      </Blueprint>
+    </View>
   );
 }
 
@@ -213,7 +206,7 @@ export function DuplicateRow({
 }) {
   const shown = `${count}${capped ? '+' : ''}`;
   return (
-    <View style={styles.dupRow} accessible accessibilityLabel={`${shown} open reports within ${radius} m. ${detail ?? ''}`}>
+    <View style={styles.dupRow} accessible accessibilityLabel={duplicateRowLabel(count, capped, radius, detail)}>
       <Text style={[type.count, count === 0 && styles.countZero]}>{shown}</Text>
       <View style={styles.grow}>
         <Text style={styles.dupTitle}>
@@ -228,13 +221,19 @@ export function DuplicateRow({
 
 export type Evidence = { key: string; value: string; detail: string; mark: '✓' | '–' | '✕' | '…' };
 
+const EVIDENCE_KEY_WIDTH = 92;
+const EVIDENCE_STACK_SCALE = 1.3;
+
 export function EvidenceTable({ rows, right }: { rows: Evidence[]; right?: ReactNode }) {
+  const { fontScale } = useWindowDimensions();
+  const scale = Math.round(fontScale * 100) / 100;
+  const keyWidth = scale >= EVIDENCE_STACK_SCALE ? '100%' : Math.round(EVIDENCE_KEY_WIDTH * Math.max(1, scale));
   return (
     <View>
       <SectionHead left={`Why this route · ${rows.length} signals`} right={right} />
       {rows.map((row) => (
         <View key={row.key} style={styles.evidence} accessible accessibilityLabel={`${row.key}: ${row.value}, ${row.detail}`}>
-          <Text style={[type.label, styles.evidenceKey]}>{row.key}</Text>
+          <Text style={[type.label, styles.evidenceKey, { width: keyWidth }]}>{row.key}</Text>
           <Text style={[styles.evidenceValue, styles.grow]}>
             {row.value} <Text style={styles.evidenceDetail}>{row.detail}</Text>
           </Text>
@@ -252,23 +251,32 @@ export function CategoryOption({
   selected,
   onPress,
   action,
+  optionRef,
 }: {
   option: PickOption;
   selected: boolean;
   onPress: () => void;
   action?: boolean;
+  optionRef?: ComponentProps<typeof Pressable>['ref'];
 }) {
   return (
     <Pressable
+      ref={optionRef}
       onPress={onPress}
       accessibilityRole={action ? 'button' : 'radio'}
       accessibilityState={action ? undefined : { checked: selected }}
       accessibilityLabel={optionLabel(option)}
       style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && styles.optionPressed]}
     >
-      <View style={[styles.radio, selected && styles.radioOn]}>
-        {selected ? <View style={styles.radioDot} /> : null}
-      </View>
+      {action ? (
+        <View style={styles.more}>
+          <Icon name="back" size={16} color={colors.muted} />
+        </View>
+      ) : (
+        <View style={[styles.radio, selected && styles.radioOn]}>
+          {selected ? <View style={styles.radioDot} /> : null}
+        </View>
+      )}
       <View style={styles.grow}>
         <Text style={styles.optionLabel}>{option.label}</Text>
         <Text style={type.small}>{option.source}</Text>
@@ -300,14 +308,14 @@ export function FaultCard({
   return (
     <View style={[styles.fault, compact && styles.faultCompact]} accessibilityRole="alert">
       <View style={styles.faultHead}>
-        <View style={styles.code}>
+        <View style={[styles.code, styles.faultCode]}>
           {compact ? null : <Icon name="alert" size={18} color={colors.danger} />}
           <Label color={colors.danger}>{kicker}</Label>
         </View>
         {action ? <TextLink label={action.label} onPress={action.onPress} /> : null}
       </View>
       {title ? <Text ref={titleRef} accessibilityRole="header" style={type.heading}>{title}</Text> : null}
-      <Text style={title ? type.bodyMuted : type.body} accessibilityLanguage={bodyLanguage}>{body}</Text>
+      <LangText lang={bodyLanguage} style={title ? type.bodyMuted : type.body}>{body}</LangText>
       {children}
     </View>
   );
@@ -372,16 +380,18 @@ const styles = StyleSheet.create({
   dupTitle: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 19, color: colors.text },
   evidence: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
+    rowGap: 2,
     paddingVertical: 6,
     borderTopWidth: 1,
     borderTopColor: colors.rule,
   },
-  evidenceKey: { width: 92, letterSpacing: 0.88 },
+  evidenceKey: { letterSpacing: 0.88 },
   evidenceValue: { fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 17, color: colors.text },
   evidenceDetail: { fontFamily: fonts.body, color: colors.muted },
-  evidenceMark: { width: 16, textAlign: 'right', fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted },
+  evidenceMark: { minWidth: 16, textAlign: 'right', fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -404,13 +414,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   radioOn: { borderColor: colors.accent },
+  more: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-90deg' }] },
   radioDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.accent },
   optionLabel: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 18, color: colors.text },
   optionConf: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
   fault: { borderWidth: 1, borderColor: colors.danger, padding: 14, gap: 8 },
   faultCompact: { padding: 12, gap: 10 },
-  faultHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  faultHead: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    columnGap: 16,
+    rowGap: 4,
+  },
+  faultCode: { flexShrink: 1 },
   ack: {
+    minHeight: 48,
     flexDirection: 'row',
     gap: 10,
     alignItems: 'flex-start',

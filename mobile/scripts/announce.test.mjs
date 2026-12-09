@@ -11,6 +11,7 @@ import {
   emergencyText,
   locationFailedText,
   locationFoundText,
+  typeAddressText,
   mapErrorText,
   mapSavedText,
   matchesText,
@@ -75,6 +76,9 @@ test('plus one messages', () => {
 
 test('photo and location messages', () => {
   assert.equal(photoAddedText(), 'Photo added.');
+  assert.equal(typeAddressText(), 'Type the street address instead.');
+  assert.ok(locationFailedText(true).endsWith(` ${typeAddressText()}`));
+  assert.ok(locationFailedText(false).endsWith(` ${typeAddressText()}`));
   assert.equal(locationFoundText(), 'Location found.');
   assert.equal(locationFoundText('3601 Lyon St'), 'Location found: 3601 Lyon St.');
   assert.equal(locationFailedText(false), "Couldn't find your location. Type the street address instead.");
@@ -100,6 +104,8 @@ test('no announcement text uses an em dash or the old product name', () => {
     classificationText: ['A', 0.5, 'B'],
     classifyFailedText: [true],
     reportWrittenText: ['Spanish'],
+    writingReportText: ['Spanish'],
+    duplicateCheckStartText: [75],
     locationFoundText: ['3601 Lyon St'],
     locationFailedText: [true],
     matchesText: [0],
@@ -109,6 +115,9 @@ test('no announcement text uses an em dash or the old product name', () => {
     modeText: [true],
     plusOneBusyLabel: ['The map is busy.'],
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
+    duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
+    pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
+    noteLimitText: [500],
   };
   const skip = new Set(['sortPlaces']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
@@ -147,9 +156,9 @@ test('address matches are announced only on iOS', () => {
   assert.match(source, /accessibilityLiveRegion=/);
 });
 
-test('classification failure is announced for an empty message too', () => {
+test('classification failure is said after focus moves to the error heading, whatever the error message', () => {
   const source = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8');
-  assert.match(source, /if \(error !== null\) \{\s*announce\(classifyFailedText/);
+  assert.match(source, /focusSoon\('heading', \[classifyFailedText\(e instanceof TimeoutError\)\]\);/);
 });
 
 test('classify failure never stores an empty error message', () => {
@@ -296,11 +305,53 @@ test('source guard: each address result row is named by its a11yText builder and
   }
 });
 
-test('the duplicate check result is announced with the count and the choice it needs', () => {
-  assert.equal(texts.duplicateCheckText(0, false, 75), 'No open reports within 75 m.');
-  assert.equal(texts.duplicateCheckText(1, false, 75), '1 open report within 75 m. Say whether yours is the same issue.');
-  assert.equal(texts.duplicateCheckText(3, false, 75), '3 open reports within 75 m. Say whether yours is the same issue.');
-  assert.equal(texts.duplicateCheckText(10, true, 75), '10+ open reports within 75 m. Say whether yours is the same issue.');
+test('the duplicate check result is announced with the count and the buttons it needs', () => {
+  assert.equal(texts.duplicateCheckText(0, false, 75), 'No open reports of this kind within 75 m.');
+  assert.equal(texts.duplicateCheckText(1, false, 75), '1 open report within 75 m. Choose Same issue or Different.');
+  assert.equal(texts.duplicateCheckText(3, false, 75), '3 open reports within 75 m. Choose Same issue or Different.');
+  assert.equal(texts.duplicateCheckText(5, true, 75), '5+ open reports within 75 m. Choose Same issue or Different.');
+});
+
+test('the duplicate row is named with the count it shows, singular for one', () => {
+  assert.equal(texts.duplicateRowLabel?.(1, false, 75, 'Nearest 40 m'), '1 open report within 75 m. Nearest 40 m');
+  assert.equal(texts.duplicateRowLabel?.(3, false, 75, null), '3 open reports within 75 m.');
+  assert.equal(texts.duplicateRowLabel?.(5, true, 75, 'Closest of the 5 newest 12 m'), '5+ open reports within 75 m. Closest of the 5 newest 12 m');
+  assert.equal(
+    texts.duplicateRowLabel?.(0, false, 75, 'None open of this kind in the last 30 days'),
+    '0 open reports within 75 m. None open of this kind in the last 30 days',
+  );
+});
+
+test('source guard: the duplicate row is named by duplicateRowLabel', () => {
+  const code = readFileSync(join(SRC, 'components', 'ResultParts.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(code, /<View style=\{styles\.dupRow\} accessible accessibilityLabel=\{duplicateRowLabel\(count, capped, radius, detail\)\}>/);
+});
+
+test('a pipeline step is named with its state, then its note or its final time', () => {
+  const label = texts.pipelineStepLabel;
+  assert.equal(label?.({ label: 'Photo prepared', state: 'done', ms: 1234 }), 'Photo prepared, done, 1.2 seconds');
+  assert.equal(label?.({ label: 'Image model · error', state: 'failed', ms: 30000 }), 'Image model · error, failed, 30.0 seconds');
+  assert.equal(label?.({ label: 'Image model · classifying', state: 'running', ms: 2400 }), 'Image model · classifying, running');
+  assert.equal(label?.({ label: 'Open city reports within 75 m', state: 'skipped', note: 'no map point' }), 'Open city reports within 75 m, skipped, no map point');
+  assert.equal(label?.({ label: 'Claude writes the report', state: 'waiting', note: 'when you ask' }), 'Claude writes the report, waiting, when you ask');
+  assert.equal(label?.({ label: 'Image model', state: 'skipped', ms: null }), 'Image model, skipped');
+  assert.equal(label?.({ label: 'Location · typed address, no map point', state: 'done' }), 'Location · typed address, no map point, done');
+  assert.equal(label?.({ label: 'Photo prepared', state: 'done', ms: 1200, note: '' }), 'Photo prepared, done');
+});
+
+test('source guard: each pipeline step is named by pipelineStepLabel', () => {
+  const code = readFileSync(join(SRC, 'components', 'ResultParts.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(code, /<View key=\{step\.label\} style=\{styles\.step\} accessible accessibilityLabel=\{pipelineStepLabel\(step\)\}>/);
+});
+
+test('writing the report and starting the duplicate check are announced', () => {
+  assert.equal(texts.writingReportText('English'), 'Writing your report.');
+  assert.equal(texts.writingReportText('Spanish'), 'Writing your report, in Spanish.');
+  assert.equal(texts.duplicateCheckStartText(75), 'Checking open city reports within 75 m.');
+});
+
+test('reaching the note limit is announced with the limit', () => {
+  assert.equal(texts.noteLimitText?.(500), 'Note is at the 500 character limit.');
 });
 
 test('a failed duplicate check is announced with its two ways forward', () => {
@@ -317,16 +368,16 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const effect = code.slice(start, code.indexOf('}, [selected, contextAttempt]);', start));
   assert.match(
     effect,
-    /setContextState\('ready'\); announce\(duplicateCheckText\(result\.nearby_open\.length, result\.nearby_open\.length >= NEARBY_MAX, NEARBY_RADIUS_M\)\);/,
+    /setContextState\('ready'\); say\(duplicateCheckText\(result\.nearby_open\.length, result\.nearby_open\.length >= NEARBY_MAX, NEARBY_RADIUS_M\)\);/,
     'a ready check must announce its count right after the state changes',
   );
   const errors = effect.split("setContextState('error');").length - 1;
   assert.equal(errors, 2, 'the check fails in two places: nearby_checked false and a rejected request');
   assert.equal(
-    effect.split("setContextState('error'); announce(duplicateCheckFailedText());").length - 1,
+    effect.split("setContextState('error'); say(duplicateCheckFailedText());").length - 1,
     errors,
     'each failure must be announced right after the state changes',
   );
-  assert.equal(code.split('announce(duplicateCheckFailedText())').length - 1, 2, 'unticking the box must not announce the failure again');
-  assert.equal(code.split('announce(duplicateCheckText(').length - 1, 1, 'announce the count once, when the check arrives');
+  assert.equal(code.split('say(duplicateCheckFailedText())').length - 1, 2, 'unticking the box must not announce the failure again');
+  assert.equal(code.split('say(duplicateCheckText(').length - 1, 1, 'announce the count once, when the check arrives');
 });

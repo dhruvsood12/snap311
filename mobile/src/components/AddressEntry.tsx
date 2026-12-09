@@ -13,6 +13,7 @@ type Props = {
   onUseText: (address: string) => void;
   locationLinks: { label: string; onPress: () => void }[];
   onCancel?: () => void;
+  autoFocus?: boolean;
 };
 
 type Search =
@@ -24,11 +25,12 @@ type Search =
 const SEARCH_DELAY_MS = 700;
 const MIN_CHARS = 4;
 
-export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel }: Props) {
+export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel, autoFocus }: Props) {
   const [text, setText] = useState(initial);
   const [focused, setFocused] = useState(false);
   const [search, setSearch] = useState<Search>({ kind: 'idle' });
   const request = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const address = text.trim();
 
   async function find(query: string) {
@@ -46,9 +48,16 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     if (address.length < MIN_CHARS || address === initial.trim()) {
       return;
     }
-    const timer = setTimeout(() => find(address), SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
+    const pending = setTimeout(() => find(address), SEARCH_DELAY_MS);
+    timer.current = pending;
+    return () => clearTimeout(pending);
   }, [address]);
+
+  function searchNow() {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (address) find(address);
+  }
 
   useEffect(() => {
     if (Platform.OS === 'ios' && search.kind === 'found') {
@@ -67,6 +76,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
         <TextInput
           style={[styles.input, focused && styles.inputFocused]}
           value={text}
+          autoFocus={autoFocus}
           onChangeText={setText}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
@@ -77,7 +87,8 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           autoCapitalize="words"
           autoCorrect={false}
           returnKeyType="search"
-          onSubmitEditing={() => address && find(address)}
+          onSubmitEditing={searchNow}
+          maxLength={200}
           accessibilityLabel="Street address"
           accessibilityLabelledBy="address-label"
         />
@@ -133,7 +144,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
 const styles = StyleSheet.create({
   box: { gap: 6 },
   input: {
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: 11,
     borderWidth: 1,
     borderColor: colors.faint,
@@ -150,7 +161,7 @@ const styles = StyleSheet.create({
   resultPressed: { backgroundColor: colors.border },
   strong: { fontFamily: fonts.bodyMedium, color: colors.text },
   muted: { color: colors.muted },
-  links: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 4 },
-  linkStack: { gap: 10 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', columnGap: 16, rowGap: 4, paddingTop: 4 },
+  linkStack: { gap: 10, flexShrink: 1 },
   cancel: { color: colors.muted },
 });

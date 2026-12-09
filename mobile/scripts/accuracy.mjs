@@ -59,8 +59,25 @@ export function headline(report) {
   };
 }
 
-export function expected() {
-  return existsSync(SOURCE) ? headline(parseReport(readFileSync(SOURCE, 'utf8'))) : null;
+export function expected(source = SOURCE) {
+  return existsSync(source) ? headline(parseReport(readFileSync(source, 'utf8'))) : null;
+}
+
+function current(target) {
+  try {
+    return JSON.parse(readFileSync(target, 'utf8'));
+  } catch {
+    throw new Error('src/accuracy.json is not valid JSON, so it was left as it is');
+  }
+}
+
+export function update(source = SOURCE, target = TARGET) {
+  const value = expected(source);
+  if (value === null && existsSync(target) && current(target) !== null) {
+    throw new Error('reports/final_eval.json does not exist, so src/accuracy.json keeps its numbers');
+  }
+  writeFileSync(target, serialize(value));
+  return value;
 }
 
 export function serialize(value) {
@@ -68,11 +85,15 @@ export function serialize(value) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const value = expected();
-  writeFileSync(TARGET, serialize(value));
-  console.log(
-    value
-      ? `wrote src/accuracy.json from reports/final_eval.json (${value.model_version}, n ${value.n_test})`
-      : 'wrote src/accuracy.json as null: reports/final_eval.json does not exist yet',
-  );
+  try {
+    const value = update();
+    console.log(
+      value
+        ? `wrote src/accuracy.json from reports/final_eval.json (${value.model_version}, n ${value.n_test})`
+        : 'wrote src/accuracy.json as null: reports/final_eval.json does not exist yet',
+    );
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }
