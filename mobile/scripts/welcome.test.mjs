@@ -293,3 +293,12 @@ test('About reopens the welcome, past the show-once gate', () => {
   const intro = code.slice(code.indexOf('<View style={styles.intro}>'), code.indexOf('<SectionHead left="What it does" />'));
   assert.match(intro, /accessibilityRole="header"[\s\S]*How Fixline works/, 'the entry sits under the About heading');
 });
+
+test("About's photo line matches the welcome and never claims the photo is never stored", () => {
+  const code = source('app/(tabs)/about.tsx');
+  assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
+  assert.match(
+    code,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo and location to its server and to Claude, Anthropic's AI\. The live map never stores the photo\. It keeps the category, agency, location, the report's language, an English title and how the decision was made\.",/,
+  );
+});
