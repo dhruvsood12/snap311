@@ -313,6 +313,16 @@ test('leaving the address entry moves screen reader focus to the location row, a
   assert.match(entryFile, /<TextInput [^>]*\bautoFocus=\{autoFocus\}/);
 });
 
+function realMoveFocus(onEvent) {
+  const ui = readFileSync(join(dirname(CAPTURE), '..', '..', 'components', 'ui.tsx'), 'utf8');
+  const file = ts.createSourceFile('ui.tsx', ui, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declaration = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'moveFocus');
+  assert.ok(declaration, 'no moveFocus in ui.tsx');
+  const js = ts.transpile(declaration.getText(file).replace(/^export /, ''), { target: ts.ScriptTarget.ES2022 });
+  return new Function('AccessibilityInfo', `${js}\nreturn moveFocus;`)({ sendAccessibilityEvent: onEvent });
+}
+
 function focusEffectHarness() {
   const source = readFileSync(CAPTURE, 'utf8');
   const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -349,13 +359,12 @@ function focusEffectHarness() {
     const refs = { language: { current: 'L' }, location: { current: 'P' }, locating: { current: 'F' }, warning: { current: 'W' } };
     const effect = new Function(
       'focusAfter', 'languageSummary', 'locationSummary', 'locatingSummary', 'warningHead', 'unsaid',
-      'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo', 'announce', 'setFocusAfter',
+      'setTimeout', 'clearTimeout', 'moveFocus', 'announce', 'setFocusAfter',
       'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'focusTimer', `${js}; return effect;`,
     )(
       focusAfter, refs.language, refs.location, refs.locating, refs.warning, unsaid,
       shared.setTimeout, shared.clearTimeout,
-      (current) => (current ? `node:${current}` : null),
-      { setAccessibilityFocus: (node) => log.push(['focus', shared.now(), node]) },
+      realMoveFocus((target) => log.push(['focus', shared.now(), `node:${target}`])),
       (text) => log.push(['say', shared.now(), text]),
       (update) => log.push(['clear', shared.now(), update(focusAfter), update({ target: 'location' }).target]),
       250, 500, focusTimer,
@@ -373,7 +382,8 @@ test('the focus move waits for the new view, speaks what is queued only after th
   assert.match(code, /const unsaid = useRef<\{ text: string; move: number \}\[\]>\(\[\]\);/);
   assert.match(code, /function focusNext\(target: FocusTarget\) \{ clearTimeout\(focusTimer\.current\); moves\.current \+= 1; setFocusAfter\(\{ target, move: moves\.current \}\); return moves\.current; \}/);
   assert.match(code, /const focusTimer = useRef<ReturnType<typeof setTimeout> \| undefined>\(undefined\);/);
-  assert.match(code, /const FOCUS_DELAY_MS = 250;/);
+  assert.match(code, /import \{[^}]*\bFOCUS_DELAY_MS\b[^}]*\bmoveFocus\b[^}]*\} from '\.\.\/\.\.\/components\/ui';/);
+  assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
 
   const { clock, run } = focusEffectHarness();

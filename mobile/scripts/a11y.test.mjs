@@ -896,10 +896,9 @@ test('source guard: the 911 card takes screen reader focus on its title, after a
   assert.ok(effect, 'no emergency effect');
   assert.match(
     effect,
-    /const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(emergencyTitle\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\);/,
+    /const timer = setTimeout\(\(\) => moveFocus\(emergencyTitle\.current\), FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\);/,
   );
-  const delay = Number(code.match(/const FOCUS_DELAY_MS = (\d+);/)?.[1]);
-  assert.ok(delay >= 100 && delay <= 300, `delay ${delay}`);
+  assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/, 'the delay is the shared one from ui.tsx');
 });
 
 test('source guard: the result screen scrolls the 911 card into view, clamped to the content', () => {
@@ -1021,8 +1020,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     live: { current: true },
     FOCUS_DELAY_MS: 250,
     SPEECH_AFTER_FOCUS_MS: 500,
-    findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`${now} focus ${node}`) },
+    moveFocus: realMoveFocus((node) => log.push(`${now} focus ${node}`)),
     announce: (text) => log.push(`${now} say ${text}`),
     setTimeout: (fn, ms) => {
       const id = next++;
@@ -1093,7 +1091,8 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
-  assert.match(code, /const FOCUS_DELAY_MS = 250; const SPEECH_AFTER_FOCUS_MS = 500;/);
+  assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
+  assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
 });
 
@@ -1124,8 +1123,7 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     live: { current: true },
     FOCUS_DELAY_MS: 250,
     SPEECH_AFTER_FOCUS_MS: 500,
-    findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`focus ${node}`) },
+    moveFocus: realMoveFocus((node) => log.push(`focus ${node}`)),
     announce: (text) => log.push(`say ${text}`),
     setTimeout: (fn, ms) => {
       const id = next++;
@@ -2380,8 +2378,7 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
     live: { current: true },
     FOCUS_DELAY_MS: 250,
     SPEECH_AFTER_FOCUS_MS: 500,
-    findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`${now} focus ${node}`) },
+    moveFocus: realMoveFocus((node) => log.push(`${now} focus ${node}`)),
     announce: (text) => log.push(`${now} say ${text}`),
     setTimeout: (fn, ms) => {
       const id = next++;
