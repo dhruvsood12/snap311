@@ -33,7 +33,7 @@ What ships:
 | Part | Where it runs | Version |
 |---|---|---|
 | Model API (`serve/`, FastAPI) | Dhruv's Mac, `127.0.0.1:8000`, MPS, no Anthropic key | `ens2-siglip2-dinov2-s13` (`reports/val_metrics.json: model_version`) |
-| Live map backend (`convex/functions/`) | Convex dev deployment `ideal-stork-400` | functions from `main` |
+| Live map backend (`convex/functions/`) | Convex cloud dev deployment; the app reads its URL from `EXPO_PUBLIC_CONVEX_URL` (`mobile/README.md`) | functions from `main` |
 | App (`mobile/`, Expo) | Expo Go, from Metro on the Mac; no store build | `main` |
 
 ## Pre-deploy
@@ -137,12 +137,12 @@ What ships:
 ## Deploy
 - [x] **Model API restarted on the release commit, then smoke-tested.**
   - The API was restarted on `89219e8` after #88, and the smoke tests below ran then. `git diff --name-only 89219e8 b6e8db6 -- serve` lists nothing.
-  - It was restarted again on main `d028c46` after #69. The `/Users/dhruvsood/snap311` checkout fast-forwarded to `d028c46` at 21:07:48 UTC, and the listener on 127.0.0.1:8000 started a second later (`git reflog`, `ps -o lstart`). `lsof` showed its working directory was that checkout, and `/health` returned the line below.
+  - It was restarted again on main `d028c46` after #69. The main checkout fast-forwarded to `d028c46` at 21:07:48 UTC, and the listener on 127.0.0.1:8000 started a second later (`git reflog`, `ps -o lstart`). `lsof` showed its working directory was that checkout, and `/health` returned the line below.
   - `git diff --name-only d028c46 720406e -- serve ml contracts` lists nothing. #77 and #89 to #101 changed only `mobile/` and docs, so none of them needed a restart.
-  - The API had stopped by Dec 8. It was started again on 2026-12-08 at 23:14:34 UTC (`ps -o lstart`) from `/Users/dhruvsood/snap311` (`lsof`), which was then at `4768cc8` (`git reflog`), and `/health` returned the line below.
+  - The API had stopped by Dec 8. It was started again on 2026-12-08 at 23:14:34 UTC (`ps -o lstart`) from the main checkout (`lsof`), which was then at `4768cc8` (`git reflog`), and `/health` returned the line below.
   - That checkout is now at `8c86333`. `git diff --name-only 720406e 8c86333 -- serve ml contracts` lists nothing, so the running process serves the release's API code without a restart.
   - On 2026-12-09 the lead ran the smoke tests below again against it, and every endpoint gave the same status code (#120's description records the run). This time, `/classify` took 4.78 s on the first request (the process had been idle) and 0.17 s warm, and `/context` took 0.82 s. Three keyless `/report` calls all returned 503.
-  - **After #122** it was restarted on `56311cd`. The `/Users/dhruvsood/snap311` checkout fast-forwarded to `56311cd` at 19:04:15 PT on 2026-12-10 (`git reflog`), and the listener on 127.0.0.1:8000 started at 19:04:17 (`ps -o lstart`), from that checkout (`lsof`). `git diff --name-only 56311cd 2ad1610 -- serve ml contracts` lists nothing, so it runs the release's API code.
+  - **After #122** it was restarted on `56311cd`. The main checkout fast-forwarded to `56311cd` at 19:04:15 PT on 2026-12-10 (`git reflog`), and the listener on 127.0.0.1:8000 started at 19:04:17 (`ps -o lstart`), from that checkout (`lsof`). `git diff --name-only 56311cd 2ad1610 -- serve ml contracts` lists nothing, so it runs the release's API code.
   - On 2026-12-11 at 02:18 PT the lead ran the smoke tests below against it again, with the same status codes. `/classify` took 0.19 s and 0.15 s warm, and `/context` 2.05 s. Three keyless `/report` calls all returned 503. A chunked 50 MB `/report` got 413 `too_large` after 12,992,863 bytes, in 0.009 s, with `connection: close` (#122).
   - `/health` returns `{"status":"ok","model_version":"ens2-siglip2-dinov2-s13","num_classes":17,"report_ready":false}`.
   - `/classify` with a JPEG returns 200, in 0.28 s for the first request after the restart and 0.14 s warm. An EPS upload returns 400 `could not read the image (send JPEG, PNG or WebP)`.
@@ -230,6 +230,6 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 
 ## Rollback steps
 1. Revert the PR with `git revert`, through a PR. Never push to `main`, force-push or rewrite history (`CLAUDE.md`).
-2. API: once the revert is merged, run `git pull --ff-only` in `/Users/dhruvsood/snap311`. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
+2. API: once the revert is merged, run `git pull --ff-only` in the main checkout. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
 3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
 4. App: restart Metro from the reverted checkout and reload Expo Go.

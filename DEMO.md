@@ -69,7 +69,7 @@ cd mobile && npm install
 ```
 Write `mobile/.env`:
 ```
-EXPO_PUBLIC_CONVEX_URL=https://ideal-stork-400.convex.cloud
+EXPO_PUBLIC_CONVEX_URL=https://<your deployment>.convex.cloud
 EXPO_PUBLIC_API_BASE_URL=https://<tunnel from Nirvaan>
 ```
 Then start Expo over a tunnel, which works on venue Wi-Fi; accept if it offers to install `@expo/ngrok`:
