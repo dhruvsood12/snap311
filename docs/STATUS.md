@@ -421,7 +421,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Not checked on a device: VoiceOver, the 1.5 s note after a real connection drop or a stall on an open socket, and the tabs' fade.
 - Merged on Dec 10 and 11 2026 (PT): the follow-up round F, #122 to #134, from main `a8d7679`. Dhruv's instruction for it, quoted as written: "you do all work loop and make other agents do" (`docs/DECISIONS.md`, 2026-12-10).
   - The coordinator routed the open follow-ups by file owner: the lead took F-L1 (#122) and this docs update, App F-A1 to F-A4, and design F-D1 to F-D4.
-  - Each PR records a mutation check, `check_all.sh --no-cache` passing at its head, and at least one fresh review (its description). Each merged with green CI. #122, #124, #126, #128, #129 and #134 also record tests that failed first.
+  - Each PR records a mutation check, `check_all.sh --no-cache` passing at its head, and at least one fresh review (its description). Each merged with green CI. #122, #124, #126, #128 and #129 also record tests that failed first, and #134 records that its welcome and map tests fail on the old code.
   - #122 the API holds every request to its 11 MB body limit while the body streams, and `/classify` reads at most 10 MB and one byte of an upload (`56311cd`, the lead's, F-L1). This fixes item 1 of "Known limitations, security".
     - Before it, the guard read only the `Content-Length` header, so a chunked upload skipped it, and `/classify` read the whole upload before its 10 MB check. In a scratch run on `main`'s code, `/report` and `/classify` each read all 52.4 MB of a 50 MB chunked upload.
     - `BodySizeLimit`, an ASGI middleware in `serve/app.py`, refuses a declared length over 11 MB, or one of more than 20 digits, before reading any of the body. Otherwise it counts the bytes as they arrive. Past 11 MB it stops reading and answers 413 `too_large` with `connection: close`. It never starts a second response, and it re-raises any error the limit didn't cause.
@@ -500,10 +500,10 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - #134 (F-G1) fixed important 1, the welcome's close latch letting go mid-navigation, important 2, the map's load and offline news being postponed by each cluster update, and nit 4, a "+1 gone" result not remembered across a reopen.
     - Nit 3, a remounted Add to map restarting its waiting-note clock, is under Known accessibility gaps, with the other Add to map items.
   - #134 the welcome closes once, the map's news isn't postponed by updates, and a +1 on a removed report is remembered (`2ad1610`, the design session's, F-G1, the end-of-round gate's important 1 and 2 and nit 4).
-    - The welcome's close guard now holds for as long as the welcome is mounted, with no timer. Under load, a second Skip used to find nothing to go back to and send a user who came from About to the Report tab. expo-router queues `router.back()` and never drops it (the review traced it), so a close that stays latched is intended. This reverses #133's 1 s release.
+    - The welcome's close guard now holds for as long as the welcome is mounted, with no timer. Under load, a second Skip used to find nothing to go back to and send a user who came from About to the Report tab. expo-router queues `router.back()` and in this app never drops it (#134's review traced it), so a close that stays latched is intended. This reverses #133's 1 s release.
     - The map's load and offline news effect no longer depends on `clusters`, and a ref gives its timer the latest places. So the news is spoken 500 ms after it applies, however often places update.
     - `plusOnes.ts` remembers a +1 that found its report gone, for the session, so a reopened card starts on "Report removed" and says nothing.
-    - The new tests fail on the old code: the 1 s release, and the old effect deps, under which "loaded" never came during the stream. 363 tests pass, 8 of 8 mutations were caught plus the review's two, and check_all passed at `5bcb780`. A fresh review found nothing important.
+    - The new tests fail on the old code: the 1 s release, and the old effect deps, under which "loaded" never came during the stream. 363 tests pass, 8 of 8 mutations were caught plus the review's two, and check_all passed at `5bcb780`. A fresh review of `c6d091e` found nothing important, and its minors are fixed in `5bcb780`.
     - Not checked on a device: none of the three shows without a forced host load, a fast stream of places or a report deleted from the live map. The tests run the real effects and handlers.
 
 ## In progress (other sessions, per the finish plan)
@@ -566,7 +566,7 @@ Sources:
     - Ctrl+Enter also selects.
     - A future `accessibilityLabel` on the view would be overwritten by `refresh()`.
 - **The welcome and Add to map, minors:**
-  - The welcome (#133 fixed #116's deferred list). Since #134 a close stays latched for as long as the welcome is mounted. That is intended, because expo-router queues `router.back()` and never drops it.
+  - The welcome (#133 fixed #116's deferred list). Since #134 a close stays latched for as long as the welcome is mounted. That is intended, because expo-router queues `router.back()` and in this app never drops it (#134's review).
     - `shouldShow()` changes the gate's state during render, in a `useState` initializer. React 19's StrictMode keeps the first result, so this is safe today. If React ever threw that first render away, the welcome would skip that one launch (#121's deferred list).
     - On a first install, a cold deep link to a tab, such as the Map, lands on Report after the welcome, not on that tab. Nothing in the app links to tabs (#121's deferred list).
   - Add to map, from #132's review and the end-of-round gate's nit 3. #132 fixed #121's two items: the note no longer flashes on a healthy remount, and a flapping socket no longer delays it.

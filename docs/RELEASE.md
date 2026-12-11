@@ -62,7 +62,7 @@ What ships:
 
     All but #103, #119 and #121 also record tests that failed first. Each merged with green CI, which the merge guard checks live. Eleven of them also record a TalkBack run on the emulator. None records VoiceOver, which the Simulator can't run (each description; the heads are in `docs/STATUS.md`, Done).
   - #112 records `check_all.sh --no-cache` passing at `0c52870`, a fresh review with delta checks after its fixes, both Expo Go smoke runs, and CI 3 of 3. It records no failing test or mutation check, since it changes no app source, only `mobile/package.json` and the lockfile.
-  - #122 to #134, round F, each record a mutation check, `check_all.sh --no-cache` passing at the PR head and at least one fresh review. #122, #124, #126, #128, #129 and #134 also record tests that failed first. Each merged with green CI.
+  - #122 to #134, round F, each record a mutation check, `check_all.sh --no-cache` passing at the PR head and at least one fresh review. #122, #124, #126, #128 and #129 also record tests that failed first, and #134 records that its welcome and map tests fail on the old code. Each merged with green CI.
     - #124 and #126 to #129 record TalkBack runs on the emulator.
     - #123, #132 and #133 record that host load stopped their device checks, which moved to the phone run. #134's three fixes don't show on a device without forcing them, and its tests run the real effects (each description; the heads are in `docs/STATUS.md`, Done).
 - [x] **Final gate: `/code-review max` and `/security-review`.**
