@@ -12,7 +12,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 - `ml/` training and inference (`ml/infer.py` Predictor). `eval/` metrics, calibration, Claude zero-shot, the sealed final eval.
 - `contracts/` JSON schemas, categories and examples. `data/` frozen splits. `reports/` committed metric JSON and `TEST_LEDGER.md`.
 - `scripts/` data tooling: `verify_data.py`, `guard_repo.py`, `fetch_images.py`.
-- `docs/` `STATUS.md` (live status), `DECISIONS.md` (dated decisions with evidence), `RELEASE.md`, runbooks, `evidence/` (committed review reports and screenshots), and `archive/` (retired docs: the original plan, the hackathon roles, the Devpost draft and the Oct 29 audit).
+- `docs/` `STATUS.md` (live status), `DECISIONS.md` (dated decisions with evidence), `WHY.md` (why this approach), `RELEASE.md`, runbooks, `evidence/` (committed review reports and screenshots), and `archive/` (retired docs: the original plan, the hackathon roles, the Devpost draft and the Oct 29 audit).
 
 ## Hard rules
 1. **Never push to `main`.** Branch as `feat/`, `fix/`, `chore/` or `docs/`, one concern per PR, using the template. Claude merges its own PRs once the merge checklist in `CONTRIBUTING.md` passes, one PR per command, with `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <tested sha>`; never `--squash`, `--rebase`, `--admin` or `--auto`. Never force-push. Still ask Dhruv first for decisions about the model, calibration or the test set, before spending Anthropic credit, and before anything public or destructive.

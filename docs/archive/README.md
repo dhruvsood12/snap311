@@ -8,4 +8,4 @@ Retired documents, kept for the record. Nothing here describes how Fixline works
 - [AUDIT_2026-10-29.md](AUDIT_2026-10-29.md): the read-only audit of the hackathon code (Oct 28 and 29 2026), taken before the solo work began. Moved from `docs/`.
 - [ios/README.md](ios/README.md): the stub for the hackathon's planned SwiftUI app. The app became the Expo app in `mobile/` instead (`1fcf2c2`). Moved from `ios/`.
 
-Older entries in [docs/STATUS.md](../STATUS.md), [docs/DECISIONS.md](../DECISIONS.md), [docs/RELEASE.md](../RELEASE.md) and the committed evidence name these files by their old paths, as they were at the time.
+Older entries in [docs/STATUS.md](../STATUS.md), [docs/DECISIONS.md](../DECISIONS.md) and [docs/RELEASE.md](../RELEASE.md) name these files by their old paths, as they were at the time.
