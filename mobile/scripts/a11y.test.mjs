@@ -1213,6 +1213,44 @@ test('"Something else" moves focus to the first new category, and the categories
   assert.match(parts, /<Pressable ref=\{optionRef\} onPress=\{onPress\}/);
 });
 
+test('the duplicate choices are one radio group of two radios, so a screen reader says which is chosen and that there are two (F-A3, 1.3.1)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.ok(
+    code.includes(
+      "{contextState === 'ready' && hasDuplicate ? ( <View style={styles.dupChoice} accessibilityRole=\"radiogroup\" collapsable={false}> <SecondaryButton label=\"Same issue · add mine\" accessibilityRole=\"radio\" selected={duplicate === 'confirm'} onPress={() => setDuplicate('confirm')} style={styles.cell} /> <SecondaryButton label=\"Different · file anyway\" accessibilityRole=\"radio\" selected={duplicate === 'file'} onPress={() => setDuplicate('file')} style={styles.cell} /> </View> ) : null}",
+    ),
+    'the two choices sit alone in a radiogroup and each is a radio checked by its own value',
+  );
+  assert.equal(code.split('accessibilityRole="radiogroup"').length - 1, 2, 'the categories and the duplicate choices');
+});
+
+test('every radiogroup keeps its own native view, since Fabric flattens a layout-only View and drops its role (F-A3 review)', () => {
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(path);
+      } else if (entry.name.endsWith('.tsx')) {
+        files.push(path);
+      }
+    }
+  };
+  walk(SRC);
+  let groups = 0;
+  for (const path of files) {
+    const code = readFileSync(path, 'utf8').replace(/\s+/g, ' ');
+    for (const match of code.matchAll(/accessibilityRole="radiogroup"/g)) {
+      groups += 1;
+      const start = code.lastIndexOf('<', match.index);
+      const tag = code.slice(start, code.indexOf('>', match.index) + 1);
+      assert.match(tag, /^<View\b/, `${path}: ${tag}`);
+      assert.match(tag, /\bcollapsable=\{false\}/, `${path}: ${tag}`);
+    }
+  }
+  assert.equal(groups, 3, 'the categories, the duplicate choices and the language chips');
+});
+
 test('the written report takes focus at its title, then says it is ready; writing and the duplicate check say when they start', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(code, /setReportState\('loading'\); setReportError\(null\); say\(writingReportText\(languageName\(input\.language\)\)\);/);
