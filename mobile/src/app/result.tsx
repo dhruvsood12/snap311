@@ -376,6 +376,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const [focusRequest, setFocusRequest] = useState<{ target: FocusTarget } | null>(null);
   const pickerOpen = useRef(false);
   const reportNews = useRef<string | null>(null);
+  const reportFailed = useRef<string | null>(null);
 
   useEffect(() => {
     pickerOpen.current = picking;
@@ -416,6 +417,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     if (!live.current) {
       return;
     }
+    clearTimeout(focusTimer.current);
     pendingSpeech.current = [...(pendingSpeech.current ?? []), ...speech];
     setFocusRequest({ target });
   }
@@ -497,7 +499,12 @@ function Result({ input }: { input: IdentifyRequest }) {
   }, [photoUri, classifyAttempt]);
 
   useEffect(() => {
-    if (reportState === 'error') {
+    if (reportState !== 'error') {
+      return;
+    }
+    if (pickerOpen.current) {
+      reportFailed.current = reportFailedText();
+    } else {
       say(reportFailedText());
     }
   }, [reportState]);
@@ -640,15 +647,23 @@ function Result({ input }: { input: IdentifyRequest }) {
     setPicking(false);
     const news = reportNews.current;
     reportNews.current = null;
+    const failed = reportFailed.current;
+    reportFailed.current = null;
     const kept = changed ? null : report;
     if (kept?.emergency) {
+      clearTimeout(focusTimer.current);
+      const said = pendingSpeech.current ?? [];
+      pendingSpeech.current = null;
+      for (const line of said) {
+        announce(line);
+      }
       return;
     }
     if (kept && news) {
       focusSoon('report', [news]);
       return;
     }
-    focusSoon('heading');
+    focusSoon('heading', !changed && failed ? [failed] : []);
   }
 
   function showMore() {
