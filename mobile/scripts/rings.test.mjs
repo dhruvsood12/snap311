@@ -43,7 +43,7 @@ test('on Android the ring box grows to hold the ring, which the marker bitmap wo
   assert.equal(areaGeometry(12, 1).box, 48);
 });
 
-test('the grouping cell grows with an Android pin box, so counted pins at large text group instead of overlapping', async () => {
+test('the grouping cell grows with an Android pin box, keeping the 1x ratio of box to cell at large text', async () => {
   const { areaCell, pinGeometry } = await import('../src/textScale.ts');
   assert.equal(areaCell(1), 56);
   assert.equal(areaCell(2), 112);
@@ -63,16 +63,29 @@ function grouping() {
   return new Function('AREA_MIN_LNG_DELTA', `${js}\nreturn groupIntoAreas;`)(0.015);
 }
 
-test('two counted pins 80 pt apart stay separate at default text and group into one ring at 2x on Android', () => {
+test('two counted pins 80 pt apart in one 112 pt cell stay separate at default text and group into one ring at 2x on Android', () => {
   const group = grouping();
   const size = { width: 400, height: 800 };
   const region = { latitude: 37.77, longitude: -122.44, latitudeDelta: 0.16, longitudeDelta: 0.08 };
   const perPt = region.longitudeDelta / size.width;
-  const a = { id: 'a', lat: 37.7701, lng: -122.4801 + perPt * 3, count: 3 };
+  const cellLng = perPt * 112;
+  const cellLat = (region.latitudeDelta / size.height) * 112;
+  const start = Math.floor(-122.48 / cellLng) * cellLng;
+  const a = { id: 'a', lat: (Math.floor(37.77 / cellLat) + 0.5) * cellLat, lng: start + perPt * 10, count: 3 };
   const b = { ...a, id: 'b', lng: a.lng + perPt * 80 };
-  const kinds = (cell) => group([a, b], region, size, null, cell).map((m) => m.kind).sort().join(',');
-  assert.equal(kinds(56), 'pin,pin');
-  assert.equal(kinds(112), 'area');
+  const kinds = (pins, cell) => group(pins, region, size, null, cell).map((m) => m.kind).sort().join(',');
+  assert.equal(kinds([a, b], 56), 'pin,pin');
+  assert.equal(kinds([a, b], 112), 'area');
+  const c = { ...a, id: 'c', lng: start - perPt * 10 };
+  const d = { ...a, id: 'd', lng: start + perPt * 10 };
+  assert.equal(kinds([c, d], 112), 'pin,pin', 'pins either side of a cell edge stay apart, as at 1x: the grid keeps the 1x ratio, it does not prevent every overlap');
+});
+
+test('the ring geometry rests on the ring text style and border it was measured for', () => {
+  const code = flat(source(MAP));
+  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  assert.match(styles, / areaText: \{ fontFamily: fonts\.heading, fontSize: 15, lineHeight: 17, color: colors\.text, fontVariant: figures \},/);
+  assert.match(styles, / area: \{ borderWidth: 1\.5,/);
 });
 
 test('the map passes the scaled cell to the grouping and the scaled geometry to the ring', () => {
