@@ -117,8 +117,8 @@ export default function CaptureScreen() {
     return moves.current;
   }
 
-  function tell(moveFocus: boolean, spoken: string, target: 'location' | 'warning', speak: boolean) {
-    if (moveFocus) {
+  function tell(takeFocus: boolean, spoken: string, target: 'location' | 'warning', speak: boolean) {
+    if (takeFocus) {
       const move = focusNext(target);
       if (speak) {
         unsaid.current = [...unsaid.current, { text: spoken, move }];
@@ -132,13 +132,13 @@ export default function CaptureScreen() {
     }
   }
 
-  async function locate(asset: ImagePicker.ImagePickerAsset | null, moveFocus = false, said?: string) {
+  async function locate(asset: ImagePicker.ImagePickerAsset | null, takeFocus = false, said?: string) {
     const id = ++locateRequest.current;
     const moved = userMoved.current;
-    const follows = () => moveFocus && userMoved.current === moved;
+    const follows = () => takeFocus && userMoved.current === moved;
     setEditing(false);
     setLocation({ kind: 'locating' });
-    if (moveFocus) {
+    if (takeFocus) {
       const move = focusNext('locating');
       unsaid.current = said ? [{ text: said, move }] : [];
     }

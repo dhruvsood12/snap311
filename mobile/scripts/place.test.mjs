@@ -384,6 +384,7 @@ test('the focus move waits for the new view, speaks what is queued only after th
   assert.match(code, /const focusTimer = useRef<ReturnType<typeof setTimeout> \| undefined>\(undefined\);/);
   assert.match(code, /import \{[^}]*\bFOCUS_DELAY_MS\b[^}]*\bmoveFocus\b[^}]*\} from '\.\.\/\.\.\/components\/ui';/);
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
+  assert.equal(code.match(/\bmoveFocus\b/g)?.length, 2, 'moveFocus is the shared helper only: its import and its one call');
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
 
   const { clock, run } = focusEffectHarness();
@@ -522,9 +523,9 @@ test('"Use my location instead" moves focus to "Finding the location…", then t
   assert.match(code, /<ActivityIndicator size="small" color=\{colors\.muted\} \/> <Text ref=\{locatingSummary\} style=\{\[type\.bodyMuted, styles\.grow\]\}>Finding the location…<\/Text>/);
   assert.match(code, /<View ref=\{warningHead\} style=\{styles\.kicker\} accessible accessibilityRole="header">/);
   const locate = code.slice(code.indexOf('async function locate('), code.indexOf('async function takePhoto('));
-  assert.match(locate, /^async function locate\(asset: ImagePicker\.ImagePickerAsset \| null, moveFocus = false, said\?: string\) \{/);
-  assert.match(locate, /const moved = userMoved\.current; const follows = \(\) => moveFocus && userMoved\.current === moved;/);
-  assert.match(locate, /setLocation\(\{ kind: 'locating' \}\); if \(moveFocus\) \{ const move = focusNext\('locating'\); unsaid\.current = said \? \[\{ text: said, move \}\] : \[\]; \}/);
+  assert.match(locate, /^async function locate\(asset: ImagePicker\.ImagePickerAsset \| null, takeFocus = false, said\?: string\) \{/);
+  assert.match(locate, /const moved = userMoved\.current; const follows = \(\) => takeFocus && userMoved\.current === moved;/);
+  assert.match(locate, /setLocation\(\{ kind: 'locating' \}\); if \(takeFocus\) \{ const move = focusNext\('locating'\); unsaid\.current = said \? \[\{ text: said, move \}\] : \[\]; \}/);
   assert.match(locate, /setLocation\(\{ kind: 'denied', chosenPhoto: asset !== null \}\); tell\(follows\(\), locationFailedText\(true\), 'warning', true\); return;/);
   assert.match(
     locate,
@@ -709,9 +710,9 @@ test('once the user has moved on to the note or the language, a late location is
   assert.match(code, /onPress=\{\(\) => \{ userMoved\.current \+= 1; setLanguageOpen\(\(open\) => !open\); \}\}/);
   assert.match(code, /onPress=\{\(\) => \{ userMoved\.current \+= 1; setLanguage\(option\.tag\);/);
   const locate = code.slice(code.indexOf('async function locate('), code.indexOf('async function takePhoto('));
-  assert.match(locate, /const moved = userMoved\.current; const follows = \(\) => moveFocus && userMoved\.current === moved;/);
+  assert.match(locate, /const moved = userMoved\.current; const follows = \(\) => takeFocus && userMoved\.current === moved;/);
   assert.equal((locate.match(/tell\(follows\(\),/g) ?? []).length, 4, 'every outcome checks whether the user moved on');
-  const follows = new Function('moveFocus', 'userMoved', 'moved', 'return () => moveFocus && userMoved.current === moved;');
+  const follows = new Function('takeFocus', 'userMoved', 'moved', 'return () => takeFocus && userMoved.current === moved;');
   const counter = { current: 3 };
   const check = follows(true, counter, 3);
   assert.equal(check(), true);
