@@ -2,7 +2,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Alert,
   Image,
@@ -10,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  findNodeHandle,
   useWindowDimensions,
 } from 'react-native';
 import { Text, TextInput } from '../../components/Text';
@@ -20,7 +18,7 @@ import { locationFailedText, locationFoundText, noteLimitText, photoAddedText } 
 import { AddressEntry } from '../../components/AddressEntry';
 import { announce } from '../../components/announce';
 import { Icon } from '../../components/Icon';
-import { BrandBar, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink } from '../../components/ui';
+import { BrandBar, FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, moveFocus } from '../../components/ui';
 import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
@@ -39,7 +37,6 @@ type LocationState =
 const CAMERA_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9 };
 const LIBRARY_OPTIONS: ImagePicker.ImagePickerOptions = { ...CAMERA_OPTIONS, exif: true };
 const SOURCE_TAG = { photo: 'EXIF', gps: 'Phone', typed: 'Address' };
-const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
 
 type FocusTarget = 'language' | 'location' | 'locating' | 'warning';
@@ -97,10 +94,7 @@ export default function CaptureScreen() {
       warning: warningHead,
     }[focusAfter.target];
     focusTimer.current = setTimeout(() => {
-      const node = findNodeHandle(target.current);
-      if (node) {
-        AccessibilityInfo.setAccessibilityFocus(node);
-      }
+      moveFocus(target.current);
       focusTimer.current = setTimeout(() => {
         const said = unsaid.current.filter((line) => line.move <= focusAfter.move);
         unsaid.current = unsaid.current.filter((line) => line.move > focusAfter.move);
@@ -123,8 +117,8 @@ export default function CaptureScreen() {
     return moves.current;
   }
 
-  function tell(moveFocus: boolean, spoken: string, target: 'location' | 'warning', speak: boolean) {
-    if (moveFocus) {
+  function tell(takeFocus: boolean, spoken: string, target: 'location' | 'warning', speak: boolean) {
+    if (takeFocus) {
       const move = focusNext(target);
       if (speak) {
         unsaid.current = [...unsaid.current, { text: spoken, move }];
@@ -138,13 +132,13 @@ export default function CaptureScreen() {
     }
   }
 
-  async function locate(asset: ImagePicker.ImagePickerAsset | null, moveFocus = false, said?: string) {
+  async function locate(asset: ImagePicker.ImagePickerAsset | null, takeFocus = false, said?: string) {
     const id = ++locateRequest.current;
     const moved = userMoved.current;
-    const follows = () => moveFocus && userMoved.current === moved;
+    const follows = () => takeFocus && userMoved.current === moved;
     setEditing(false);
     setLocation({ kind: 'locating' });
-    if (moveFocus) {
+    if (takeFocus) {
       const move = focusNext('locating');
       unsaid.current = said ? [{ text: said, move }] : [];
     }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -9,8 +9,15 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const flat = (text) => text.replace(/\s+/g, ' ');
 
-const MIGRATED = ['components/ui.tsx', 'components/AddToMap.tsx', 'components/ClusterCard.tsx', 'app/welcome.tsx', 'app/(tabs)/map.tsx'];
-const NOT_YET = ['app/(tabs)/index.tsx', 'app/result.tsx'];
+const MIGRATED = [
+  'components/ui.tsx',
+  'components/AddToMap.tsx',
+  'components/ClusterCard.tsx',
+  'app/welcome.tsx',
+  'app/(tabs)/map.tsx',
+  'app/(tabs)/index.tsx',
+  'app/result.tsx',
+];
 
 function moveFocus(accessibility) {
   const file = ts.createSourceFile('ui.tsx', source('components/ui.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -53,7 +60,7 @@ test('ui.tsx owns the 250 ms focus delay and the helper, for every screen to sha
   assert.match(ui, /export function moveFocus\(target: HostInstance \| null \| undefined\) \{ if \(target\) \{ AccessibilityInfo\.sendAccessibilityEvent\(target, 'focus'\); \} \}/);
 });
 
-test('the design lane screens move focus only through moveFocus, with the shared delay', () => {
+test('every screen that moves focus does it only through moveFocus, with the shared delay', () => {
   for (const path of MIGRATED) {
     const code = flat(source(path));
     assert.doesNotMatch(code, /setAccessibilityFocus/, `${path} still calls the deprecated API`);
@@ -66,8 +73,23 @@ test('the design lane screens move focus only through moveFocus, with the shared
   }
 });
 
-test('only the App lane files still use the deprecated call, until App migrates them', () => {
-  for (const path of NOT_YET) {
-    assert.match(source(path), /AccessibilityInfo\.setAccessibilityFocus\(/, `${path}: update this list when App migrates it`);
+test('no file under src uses the deprecated focus call or looks up a node handle', () => {
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(path);
+      } else if (/\.tsx?$/.test(entry.name)) {
+        files.push(path);
+      }
+    }
+  };
+  walk(SRC);
+  assert.ok(files.length > 20, `${files.length} files`);
+  for (const path of files) {
+    const code = readFileSync(path, 'utf8');
+    assert.doesNotMatch(code, /setAccessibilityFocus/, path);
+    assert.doesNotMatch(code, /findNodeHandle/, path);
   }
 });
