@@ -4,6 +4,7 @@ export const PIN_BOX = 48;
 export const PIN_LETTER = 10;
 const BADGE_DIGIT = 0.475 * 12;
 const LETTER_HALF = 0.27 * PIN_LETTER;
+const PIXEL_ROOM = 1;
 
 function hundredths(value: number) {
   return Math.round(value * 100) / 100;
@@ -29,7 +30,7 @@ export function pinGeometry(count: number, fontScale: number, growBox = true) {
   const clear = hundredths((LETTER_HALF + 1) * scale);
   const minWidth = Math.round(20 * scale);
   const paddingHorizontal = Math.round(4 * scale);
-  const width = Math.max(minWidth, String(count).length * BADGE_DIGIT * scale + 2 * paddingHorizontal + 3);
+  const width = Math.max(minWidth, String(count).length * BADGE_DIGIT * scale + 2 * paddingHorizontal + 3 + PIXEL_ROOM);
   const box = growBox && counted ? Math.max(Math.round(PIN_BOX * scale), Math.ceil(2 * (clear + width))) : PIN_BOX;
   return {
     box,

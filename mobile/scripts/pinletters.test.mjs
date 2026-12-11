@@ -12,7 +12,7 @@ const ADVANCE_EM = { D: 0.472, M: 0.538, P: 0.457, O: 0.467 };
 const CAP_EM = 0.716;
 const BADGE_DIGIT_EM = 0.475;
 const SCALES = [0.82, 1, Math.fround(1.15), Math.fround(1.3), 1.5, 1.75, 2, 2.35, 3.1];
-const COUNTS = [1, 2, 9, 12, 99, 100, 500];
+const COUNTS = [1, 2, 9, 12, 99, 100, 500, 1000, 9999];
 const textScale = (scale) => Math.min(2, Math.max(1, Math.round(scale * 100) / 100));
 
 function authorities() {
@@ -81,10 +81,8 @@ test('the letter fits inside the dot, inside its border, at every text size', as
     const size = PIN_LETTER * textScale(scale);
     const halfDiagonal = Math.hypot((widest * size) / 2, (CAP_EM * size) / 2);
     for (const count of COUNTS) {
-      for (const grow of [true, false]) {
-        const { dot } = pinGeometry(count, scale, grow);
-        assert.ok(halfDiagonal <= dot / 2 - 2, `count ${count} at ${scale}: ${halfDiagonal.toFixed(2)} vs ${dot / 2 - 2}`);
-      }
+      const { dot } = pinGeometry(count, scale);
+      assert.ok(halfDiagonal <= dot / 2 - 2, `count ${count} at ${scale}: ${halfDiagonal.toFixed(2)} vs ${dot / 2 - 2}`);
     }
   }
 });
@@ -110,18 +108,18 @@ test('on Android the counted pin box holds the dot, its ring and the whole badge
   for (const scale of SCALES) {
     const s = textScale(scale);
     for (const count of COUNTS) {
-      const { box, dot, ring, badge } = pinGeometry(count, scale);
+      const { box, ring, badge } = pinGeometry(count, scale);
       assert.ok(ring <= box, `ring ${ring} in box ${box} at ${scale}`);
       if (count === 1) {
         assert.equal(box, PIN_BOX, 'a single report has no badge, so its tap box stays 48');
         continue;
       }
       assert.ok(box >= Math.round(PIN_BOX * s), `box ${box} at ${scale}`);
-      const width = Math.max(badge.minWidth, String(count).length * BADGE_DIGIT_EM * 12 * s + 2 * badge.paddingHorizontal + 3);
-      assert.ok(badge.left + width <= box + 0.01, `count ${count} at ${scale}: badge right ${badge.left + width} vs box ${box}`);
+      const text = String(count).length * BADGE_DIGIT_EM * 12 * s + 2 * badge.paddingHorizontal + 3;
+      const width = Math.max(badge.minWidth, text + 1);
+      assert.ok(badge.left + width <= box, `count ${count} at ${scale}: a badge sized by its digits keeps 1 pt for Android's pixel rounding, right ${badge.left + width} vs box ${box}`);
       assert.ok(badge.bottom + badge.minHeight <= box, `count ${count} at ${scale}: badge top`);
       assert.ok(badge.minHeight >= Math.round(15 * s) + 3, `badge holds its scaled line at ${scale}`);
-      assert.ok(dot <= box);
     }
   }
 });
@@ -155,10 +153,11 @@ test('pin geometry at the sizes the evidence shows', async () => {
     ring: 56,
     badge: { left: 55.4, bottom: 47.5, minWidth: 40, minHeight: 40, paddingHorizontal: 8 },
   });
-  assert.equal(pinGeometry(12, 1).box, 53, 'two digits need a little more room beside the letter');
-  assert.equal(pinGeometry(12, 2).box, 99);
-  assert.equal(pinGeometry(100, 1).box, 64);
-  assert.equal(pinGeometry(500, 2).box, 122);
+  assert.equal(pinGeometry(12, 1).box, 55, 'two digits need a little more room beside the letter');
+  assert.equal(pinGeometry(12, 2).box, 101);
+  assert.equal(pinGeometry(100, 1).box, 66);
+  assert.equal(pinGeometry(500, 2).box, 124);
+  assert.equal(pinGeometry(1000, 1).box, 77);
   assert.deepEqual(pinGeometry(3, 3.1), pinGeometry(3, 2), 'the text stops growing at 2x, so the pin does too');
   assert.deepEqual(pinGeometry(12, 2, false), {
     box: 48,
@@ -179,7 +178,14 @@ test('the pin draws its agency letter in the dot, hidden from screen readers sin
   assert.match(pin, /const geometry = pinGeometry\(cluster\.count, fontScale, GROW_PIN_BOX\);/);
   assert.match(pin, /const authority = authorityOf\(cluster\.latest\.agency\);/);
   assert.match(pin, /const dot = <PinDot color=\{authority\.color\} letter=\{authority\.letter\} diameter=\{geometry\.dot\} \/>;/);
-  assert.match(pin, /<View style=\{\[styles\.selected, \{ width: geometry\.ring, height: geometry\.ring, borderRadius: geometry\.ring \/ 2 \}\]\}>/);
+  assert.match(
+    pin,
+    /const ring = \{ width: geometry\.ring, height: geometry\.ring, borderRadius: geometry\.ring \/ 2 \};.*<View style=\{\[styles\.ring, ring, \{ borderColor: selected \? colors\.text : 'transparent' \}\]\}>\{dot\}<\/View> \{cluster\.count > 1 \?/,
+  );
+  assert.doesNotMatch(pin, /selected \? \(/, 'the ring stays mounted, so selecting a pin never adds a marker child, which iOS would draw over the count');
+  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  assert.match(styles, / ring: \{ borderWidth: 2, alignItems: 'center', justifyContent: 'center' \},/);
+  assert.doesNotMatch(styles, / selected: \{/);
   assert.match(pin, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
   assert.match(pin, /\{cluster\.count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\}/);
   assert.doesNotMatch(pin, /size \+ 4|size \+ 8|backgroundColor: color \}/);
@@ -192,4 +198,13 @@ test('the legend shows the same lettered dot as the pins, at the single pin size
   assert.match(summary, /const legendDot = pinGeometry\(1, fontScale, false\)\.dot;/);
   assert.match(summary, /<PinDot color=\{authority\.color\} letter=\{authority\.letter\} diameter=\{legendDot\} \/>/);
   assert.doesNotMatch(summary, /<Dot color=\{authority\.color\}/);
+});
+
+test('the geometry rests on the badge style, the dot centring and the capped Text it was measured for', () => {
+  const code = flat(source('app/(tabs)/map.tsx'));
+  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  assert.match(code, /import \{ Text \} from '\.\.\/\.\.\/components\/Text';/, 'the shared Text caps the scale at 2, as pinGeometry does');
+  assert.doesNotMatch(code, /import \{[^}]*\bText\b[^}]*\} from 'react-native';/);
+  assert.match(styles, / badgeText: \{ fontFamily: fonts\.heading, fontSize: 12, lineHeight: 15, color: colors\.onAccent, textAlign: 'center', fontVariant: figures, \},/, 'BADGE_DIGIT is 0.475 em of 12 pt tabular Barlow Condensed');
+  assert.match(styles, / dot: \{ borderWidth: 2, borderColor: palette\.ground, alignItems: 'center', justifyContent: 'center' \},/, 'the letter sits in the middle of the dot');
 });

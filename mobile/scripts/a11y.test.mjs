@@ -494,7 +494,7 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
   assert.match(pin, /const geometry = pinGeometry\(cluster\.count, fontScale, GROW_PIN_BOX\);/);
   assert.match(normalized(code), /const GROW_PIN_BOX = Platform\.OS === 'android';/);
   assert.match(pin, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
-  assert.match(pin, /\) : \( dot \)\} \{cluster\.count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\} <\/View> \);/);
+  assert.match(pin, /\{dot\}<\/View> \{cluster\.count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\} <\/View> \);/);
   assert.equal((pin.match(/styles\.badge\b/g) ?? []).length, 1);
   const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
   const badge = normalized(styleEntry(styles, 'badge'));

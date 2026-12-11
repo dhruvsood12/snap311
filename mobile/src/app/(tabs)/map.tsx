@@ -141,15 +141,10 @@ function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean 
   const geometry = pinGeometry(cluster.count, fontScale, GROW_PIN_BOX);
   const authority = authorityOf(cluster.latest.agency);
   const dot = <PinDot color={authority.color} letter={authority.letter} diameter={geometry.dot} />;
+  const ring = { width: geometry.ring, height: geometry.ring, borderRadius: geometry.ring / 2 };
   return (
     <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
-      {selected ? (
-        <View style={[styles.selected, { width: geometry.ring, height: geometry.ring, borderRadius: geometry.ring / 2 }]}>
-          {dot}
-        </View>
-      ) : (
-        dot
-      )}
+      <View style={[styles.ring, ring, { borderColor: selected ? colors.text : 'transparent' }]}>{dot}</View>
       {cluster.count > 1 ? (
         <View style={[styles.badge, geometry.badge]}>
           <Text style={styles.badgeText}>{cluster.count}</Text>
@@ -581,12 +576,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.ground },
   mapArea: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   pinBox: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  selected: {
-    borderWidth: 2,
-    borderColor: colors.text,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  ring: { borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   dot: { borderWidth: 2, borderColor: palette.ground, alignItems: 'center', justifyContent: 'center' },
   pinLetter: { fontFamily: fonts.heading, fontSize: PIN_LETTER, lineHeight: PIN_LETTER + 2, color: palette.asphalt, textAlign: 'center', includeFontPadding: false },
   area: {
