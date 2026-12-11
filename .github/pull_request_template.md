@@ -5,7 +5,7 @@
 - [ ] a: model and API (`ml/`, `serve/`)
 - [ ] b: evaluation, Claude and city data (`eval/`, `reports/`, `serve/claude_report.py`, `serve/citydata.py`, `serve/prompts/`)
 - [ ] c: app and live map (`mobile/`, `convex/`)
-- [ ] shared: `contracts/`, `data/`, `scripts/`, `docs/`, `PLAN.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.github/`
+- [ ] shared: `contracts/`, `data/`, `scripts/`, `docs/`, `CLAUDE.md`, `CONTRIBUTING.md`, `.github/`
 
 ## Evidence it works
 <!-- Exact commands + trimmed output. Screenshot / curl transcript for anything user-facing.

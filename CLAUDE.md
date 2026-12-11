@@ -4,7 +4,7 @@ Snap311 turns a resident's photo of an SF street problem into a ready-to-file 31
 
 Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (October 2026), and Dhruv develops it with Claude. These rules keep the work honest and keep `main` working. They override convenience. Hooks in `.claude/hooks/` and deny rules in `.claude/settings.json` enforce most of them; if one blocks you, treat its reason as an instruction, change approach or ask Dhruv, and never work around it.
 
-**Read first:** `docs/STATUS.md` (where things stand), `PLAN.md` (goal, architecture, evaluation protocol), `CONTRIBUTING.md`. `docs/roles/` describes the hackathon split and is kept for the record.
+**Read first:** `docs/STATUS.md` (where things stand), `docs/archive/PLAN.md` (the original goal, architecture and evaluation protocol; "PLAN §n" in code and docs means this file), `CONTRIBUTING.md`. `docs/archive/roles/` describes the hackathon split and is kept for the record.
 
 ## Layout
 - `mobile/` Expo React Native app. `convex/` Convex functions for the live map.
@@ -12,7 +12,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 - `ml/` training and inference (`ml/infer.py` Predictor). `eval/` metrics, calibration, Claude zero-shot, the sealed final eval.
 - `contracts/` JSON schemas, categories and examples. `data/` frozen splits. `reports/` committed metric JSON and `TEST_LEDGER.md`.
 - `scripts/` data tooling: `verify_data.py`, `guard_repo.py`, `fetch_images.py`.
-- `docs/` `STATUS.md` (live status), `DECISIONS.md` (dated decisions with evidence), audits.
+- `docs/` `STATUS.md` (live status), `DECISIONS.md` (dated decisions with evidence), `WHY.md` (why this approach), `RELEASE.md`, runbooks, `evidence/` (committed review reports and screenshots), and `archive/` (retired docs: the original plan, the hackathon roles, the Devpost draft and the Oct 29 audit).
 
 ## Hard rules
 1. **Never push to `main`.** Branch as `feat/`, `fix/`, `chore/` or `docs/`, one concern per PR, using the template. Claude merges its own PRs once the merge checklist in `CONTRIBUTING.md` passes, one PR per command, with `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <tested sha>`; never `--squash`, `--rebase`, `--admin` or `--auto`. Never force-push. Still ask Dhruv first for decisions about the model, calibration or the test set, before spending Anthropic credit, and before anything public or destructive.
@@ -21,7 +21,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
    - Every model, threshold, calibration, geo-prior and prompt decision is made on **val** and recorded in `docs/DECISIONS.md` with its val evidence before any test run.
    - Each test run gets a `reports/TEST_LEDGER.md` line, **merged** before it runs. Dhruv runs the sealed commands himself, once. A re-run is labelled **post-hoc** everywhere its numbers appear.
    - With one owner the hackathon's trainer/evaluator split is gone; freezing on val first is what protects the result. Never tune anything after seeing a test number.
-3. **The split files are frozen.** Never edit `data/*.csv` or `data/SPLIT_MANIFEST.json`. `scripts/verify_data.py` must pass. The network sees pixels only; location enters only through the geo-prior (PLAN §3.7), built from cases filed before 2024-10-01.
+3. **The split files are frozen.** Never edit `data/*.csv` or `data/SPLIT_MANIFEST.json`. `scripts/verify_data.py` must pass. The network sees pixels only; location enters only through the geo-prior (`docs/archive/PLAN.md` §3.7), built from cases filed before 2024-10-01.
 4. **No secrets, data or weights in git.**
    - Dhruv fills the repo-root `.env` (the API reads it, `serve/app.py:29`), `mobile/.env` and `convex/.env.local` himself. Never read or print any `.env` file or key. Names only go in `.env.example`.
    - Images come from `scripts/fetch_images.py`. Weights come from this repo's `val-logits` release into the gitignored `artifacts/`.

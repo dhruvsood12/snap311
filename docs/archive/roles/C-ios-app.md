@@ -71,7 +71,7 @@ You build the only thing judges touch: a native mobile app that runs on iPhone a
    - It doesn't warn you that **44% of new reports duplicate an open one nearby** (`docs/evidence/city_context_stats.json`).
    - It doesn't tell you how long a fix takes.
    - It covers 5 languages.
-   - Read [docs/WHY.md](../WHY.md) §1 before writing a single pitch line. **Never claim we beat SF311's accuracy** unless we measured it.
+   - Read [docs/WHY.md](../../WHY.md) §1 before writing a single pitch line. **Never claim we beat SF311's accuracy** unless we measured it.
 2. **(60 s) Live demo on a phone:** photo → location pins itself → category + agency → **"already reported 2 days ago, 38 m away"** → fix time → report in Spanish → the pin appears on the map.
 3. **(40 s) How:** 30k real SF 311 photos, three fine-tuned vision models, a leakage-proof split, calibrated "not sure", and Claude for language and a second opinion.
 4. **(30 s) Results:** B's slide; every number has a JSON path.
