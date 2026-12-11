@@ -439,7 +439,7 @@ export default function CaptureScreen() {
                 />
               </View>
               {languageOpen ? (
-                <View style={styles.languages} accessibilityRole="radiogroup">
+                <View style={styles.languages} accessibilityRole="radiogroup" collapsable={false}>
                   {LANGUAGES.map((option) => (
                     <SecondaryButton
                       key={option.tag}
