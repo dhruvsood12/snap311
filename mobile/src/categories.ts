@@ -15,13 +15,13 @@ export function categoryInfo(label: string) {
   return byLabel.get(label) ?? null;
 }
 
-export type Authority = { key: string; code: string; name: string; short: string; color: string };
+export type Authority = { key: string; code: string; letter: string; name: string; short: string; color: string };
 
 export const AUTHORITIES: Authority[] = [
-  { key: 'PW', code: 'DPW', name: 'SF Public Works', short: 'Public Works', color: colors.authorityPW },
-  { key: 'MTA', code: 'MTA', name: 'SFMTA', short: 'SFMTA', color: colors.authorityMTA },
-  { key: 'PUC', code: 'PUC', name: 'SF Public Utilities', short: 'SFPUC', color: colors.authorityPUC },
-  { key: 'OTHER', code: 'OTH', name: 'Other (incl. Healthy Streets)', short: 'Other', color: colors.authorityOther },
+  { key: 'PW', code: 'DPW', letter: 'D', name: 'SF Public Works', short: 'Public Works', color: colors.authorityPW },
+  { key: 'MTA', code: 'MTA', letter: 'M', name: 'SFMTA', short: 'SFMTA', color: colors.authorityMTA },
+  { key: 'PUC', code: 'PUC', letter: 'P', name: 'SF Public Utilities', short: 'SFPUC', color: colors.authorityPUC },
+  { key: 'OTHER', code: 'OTH', letter: 'O', name: 'Other (incl. Healthy Streets)', short: 'Other', color: colors.authorityOther },
 ];
 
 export const AUTHORITY_COUNT = AUTHORITIES.length;
