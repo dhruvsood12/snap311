@@ -58,8 +58,9 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
 
 function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
   const confirm = useMutation(confirmReport);
+  const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
-    plusOned(reportId) ? 'done' : plusOnePending(reportId) ? 'saving' : 'idle',
+    plusOned(reportId) ? 'done' : pending.current ? 'saving' : 'idle',
   );
   const initial = useRef(state);
 
@@ -79,9 +80,8 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
   }, [state]);
 
   useEffect(() => {
-    const request = plusOnePending(reportId);
-    if (request) {
-      void follow(request);
+    if (pending.current) {
+      void follow(pending.current);
     }
   }, []);
 

@@ -142,8 +142,9 @@ test('a +1 still saving is shared, so a reopened card follows it instead of offe
   assert.equal(plusOned('p2'), false);
   const code = flat(source('components/ClusterCard.tsx'));
   const plus = code.slice(code.indexOf('function PlusOne('), code.indexOf('export function ClusterCard('));
-  assert.match(plus, /useState<'idle' \| 'saving' \| 'done' \| 'error' \| 'busy' \| 'gone'>\(\(\) => plusOned\(reportId\) \? 'done' : plusOnePending\(reportId\) \? 'saving' : 'idle', \)/);
-  assert.match(plus, /useEffect\(\(\) => \{ const request = plusOnePending\(reportId\); if \(request\) \{ void follow\(request\); \} \}, \[\]\);/);
+  assert.match(plus, /const pending = useRef\(plusOnePending\(reportId\)\);/, 'the pending +1 is looked up once, when the card opens');
+  assert.match(plus, /useState<'idle' \| 'saving' \| 'done' \| 'error' \| 'busy' \| 'gone'>\(\(\) => plusOned\(reportId\) \? 'done' : pending\.current \? 'saving' : 'idle', \)/);
+  assert.match(plus, /useEffect\(\(\) => \{ if \(pending\.current\) \{ void follow\(pending\.current\); \} \}, \[\]\);/);
 });
 
 test('PlusOne starts as "+1 added" for a report that already got one, and a gone report is not pressable', () => {
@@ -239,5 +240,33 @@ test('a +1 that is saving is named "Saving…" and never carries the busy state 
     attr('busy')?.initializer?.expression?.getText(file),
     'false',
     "React Native on Android appends ', busy' to the name, and the new label can land before the busy state clears",
+  );
+});
+
+test('a card that opens as its pending +1 settles still follows that +1, instead of sticking at "Saving…"', () => {
+  const file = parse('components/ClusterCard.tsx');
+  const plus = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'PlusOne');
+  const effects = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === '[]') {
+      effects.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(plus);
+  assert.equal(effects.length, 1, 'PlusOne has one mount effect');
+  const js = ts.transpile(`const effect = ${effects[0].arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+  const request = Promise.resolve('saved');
+  const followed = [];
+  new Function('pending', 'plusOnePending', 'reportId', 'follow', `${js}\nreturn effect;`)(
+    { current: request },
+    () => null,
+    'p9',
+    (each) => followed.push(each),
+  )();
+  assert.deepEqual(
+    followed,
+    [request],
+    'the store drops a +1 as soon as it settles, so the effect follows the request the first render saw, not a second lookup',
   );
 });
