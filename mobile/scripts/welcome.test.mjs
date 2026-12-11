@@ -50,6 +50,7 @@ function fakeClock() {
     clearTimeout: (id) => {
       timers = timers.filter((timer) => timer.id !== id);
     },
+    pending: () => timers.length,
     advance(ms) {
       const until = now + ms;
       for (;;) {
@@ -252,22 +253,36 @@ test('closing twice goes back once, and with nothing to go back to it lands on t
   assert.deepEqual(cold.calls, ['replace /']);
 });
 
-test('a close the router drops can be tried again after a second, so Skip never stays dead', () => {
+test('a second close does nothing while the welcome is still up, however long the first one takes', async () => {
   const code = welcomeClose();
   const clock = fakeClock();
   const calls = [];
-  const router = { canGoBack: () => true, back: () => calls.push('back'), replace: (to) => calls.push(`replace ${to}`) };
-  const close = new Function('router', 'closed', 'setTimeout', 'CLOSE_RETRY_MS', `${code} return close;`)(router, { current: false }, clock.setTimeout, 1000);
+  let canGoBack = true;
+  const router = {
+    canGoBack: () => canGoBack,
+    back: () => {
+      calls.push('back');
+      canGoBack = false;
+    },
+    replace: (to) => calls.push(`replace ${to}`),
+  };
+  const close = new Function('router', 'closed', 'setTimeout', 'queueMicrotask', `${code} return close;`)(
+    router,
+    { current: false },
+    clock.setTimeout,
+    queueMicrotask,
+  );
   close();
+  clock.advance(5000);
+  await new Promise((resolve) => setImmediate(resolve));
   close();
-  assert.deepEqual(calls, ['back']);
-  clock.advance(999);
-  close();
-  assert.deepEqual(calls, ['back'], 'a second press inside the window is still ignored');
-  clock.advance(1);
-  close();
-  assert.deepEqual(calls, ['back', 'back'], 'a welcome still showing a second later had its back dropped, so Skip works again');
-  assert.match(source('app/welcome.tsx'), /const CLOSE_RETRY_MS = 1000;/);
+  assert.deepEqual(
+    calls,
+    ['back'],
+    'under load the first back can take seconds; a second Skip then found nothing to go back to and replaced About with the Report tab',
+  );
+  assert.equal(clock.pending(), 0, 'close leaves no timer behind to outlive the screen');
+  assert.doesNotMatch(source('app/welcome.tsx'), /CLOSE_RETRY_MS|setTimeout\(\(\) => \{ ?closed\.current = false/);
 });
 
 test('the heading is a header named with its position and the visible position is hidden from screen readers', () => {

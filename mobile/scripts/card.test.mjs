@@ -81,12 +81,13 @@ function plusOneAdd() {
     const states = [];
     const store = await import('../src/plusOnes.ts');
     const { plusOneProblem } = await import('../src/mapSave.ts');
-    const fn = new Function('reportId', 'confirm', 'setState', 'trackPlusOne', 'plusOneProblem', `${js}\nreturn add;`)(
+    const fn = new Function('reportId', 'confirm', 'setState', 'trackPlusOne', 'plusOneProblem', 'markPlusOneGone', `${js}\nreturn add;`)(
       reportId,
       confirm,
       (state) => states.push(state),
       store.trackPlusOne,
       plusOneProblem,
+      store.markPlusOneGone,
     );
     await fn();
     return states;
@@ -143,14 +144,14 @@ test('a +1 still saving is shared, so a reopened card follows it instead of offe
   const code = flat(source('components/ClusterCard.tsx'));
   const plus = code.slice(code.indexOf('function PlusOne('), code.indexOf('export function ClusterCard('));
   assert.match(plus, /const pending = useRef\(plusOnePending\(reportId\)\);/, 'the pending +1 is looked up once, when the card opens');
-  assert.match(plus, /useState<'idle' \| 'saving' \| 'done' \| 'error' \| 'busy' \| 'gone'>\(\(\) => plusOned\(reportId\) \? 'done' : pending\.current \? 'saving' : 'idle', \)/);
+  assert.match(plus, /useState<'idle' \| 'saving' \| 'done' \| 'error' \| 'busy' \| 'gone'>\(\(\) => plusOned\(reportId\) \? 'done' : plusOneGone\(reportId\) \? 'gone' : pending\.current \? 'saving' : 'idle', \)/);
   assert.match(plus, /useEffect\(\(\) => \{ if \(pending\.current\) \{ void follow\(pending\.current\); \} \}, \[\]\);/);
 });
 
 test('PlusOne starts as "+1 added" for a report that already got one, and a gone report is not pressable', () => {
   const code = flat(source('components/ClusterCard.tsx'));
   const plus = code.slice(code.indexOf('function PlusOne('), code.indexOf('export function ClusterCard('));
-  assert.match(code, /import \{ plusOnePending, plusOned, trackPlusOne \} from '\.\.\/plusOnes';/);
+  assert.match(code, /import \{ markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne \} from '\.\.\/plusOnes';/);
   assert.match(code, /import \{ plusOneProblem \} from '\.\.\/mapSave';/);
   assert.doesNotMatch(plus, /isRateLimited/);
   assert.match(plus, /disabled=\{state === 'done' \|\| state === 'gone'\}/);
@@ -186,6 +187,7 @@ function plusOneSpeech() {
 test('reopening a card whose report already has a +1 says nothing; only a change the user caused is spoken', () => {
   const speech = plusOneSpeech();
   assert.deepEqual(speech('done', []), [], 'a remembered "+1 added" is not announced again on every reopen');
+  assert.deepEqual(speech('gone', []), [], 'a remembered "Report removed" is not announced again on reopen either');
   assert.deepEqual(speech('idle', ['saving', 'done']), ['done']);
   assert.deepEqual(speech('idle', ['saving', 'gone']), ['gone']);
   assert.deepEqual(speech('idle', ['saving', 'busy']), ['busy']);
@@ -269,4 +271,29 @@ test('a card that opens as its pending +1 settles still follows that +1, instead
     [request],
     'the store drops a +1 as soon as it settles, so the effect follows the request the first render saw, not a second lookup',
   );
+});
+
+test('a +1 that found its report gone is remembered, so a reopened card says "Report removed" instead of offering +1 again', async () => {
+  const store = await import('../src/plusOnes.ts');
+  assert.equal(typeof store.plusOneGone, 'function', 'plusOnes remembers reports a +1 found gone');
+  const add = plusOneAdd();
+  assert.deepEqual(await add('gone-1', () => Promise.reject(new ConvexError('report not found'))), ['saving', 'gone']);
+  assert.deepEqual(await add('gone-2', () => Promise.reject(new ConvexError('rate_limited'))), ['saving', 'busy']);
+  assert.deepEqual(await add('gone-3', () => Promise.reject(new Error('x'))), ['saving', 'error']);
+  assert.equal(store.plusOneGone('gone-1'), true);
+  assert.equal(store.plusOneGone('gone-2'), false, 'a busy map can be retried');
+  assert.equal(store.plusOneGone('gone-3'), false, 'any other failure can be retried');
+  assert.equal(store.plusOneGone('nope'), false);
+
+  const file = parse('components/ClusterCard.tsx');
+  const plus = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'PlusOne');
+  const call = find(plus, (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'useState');
+  assert.ok(call, 'PlusOne has a state');
+  const js = ts.transpile(`const init = ${call.arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+  const initial = ({ given = false, gone = false, pending = null }) =>
+    new Function('plusOned', 'plusOneGone', 'pending', 'reportId', `${js}\nreturn init();`)(() => given, () => gone, { current: pending }, 'r');
+  assert.equal(initial({ gone: true }), 'gone', 'the card reopens on "Report removed", which cannot be pressed');
+  assert.equal(initial({ given: true }), 'done');
+  assert.equal(initial({ pending: Promise.resolve() }), 'saving');
+  assert.equal(initial({}), 'idle');
 });
