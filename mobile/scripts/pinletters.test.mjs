@@ -169,7 +169,7 @@ test('pin geometry at the sizes the evidence shows', async () => {
 
 test('the pin draws its agency letter in the dot, hidden from screen readers since the pin is labelled', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
-  assert.match(code, /import \{ PIN_LETTER, pinGeometry \} from '\.\.\/\.\.\/textScale';/);
+  assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry \} from '\.\.\/\.\.\/textScale';/);
   const dot = code.slice(code.indexOf('function PinDot('), code.indexOf('function Pin('));
   assert.match(dot, /function PinDot\(\{ color, letter, diameter \}: \{ color: string; letter: string; diameter: number \}\)/);
   assert.match(dot, /<View style=\{\[styles\.dot, \{ width: diameter, height: diameter, borderRadius: diameter \/ 2, backgroundColor: color \}\]\}>/);

@@ -503,7 +503,7 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
     "{ position: 'absolute', backgroundColor: colors.accent, borderWidth: 1.5, borderColor: palette.ground, alignItems: 'center', justifyContent: 'center', }",
   );
   assert.match(normalized(styleEntry(styles, 'pinBox')), /^\{ width: 48, height: 48,/);
-  assert.match(code, /import \{ PIN_LETTER, pinGeometry \} from '\.\.\/\.\.\/textScale';/);
+  assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry \} from '\.\.\/\.\.\/textScale';/);
 });
 
 test('source guard: both markers anchor at their centre, so on Android each dot sits on its point instead of 24 dp above it', () => {
@@ -732,7 +732,7 @@ test('source guard: an open card follows its place when a new report regroups it
     'opening the place already open keeps the report it is anchored on',
   );
   assert.match(code, /<ClusterCard\b[^>]*\bfocusKey=\{opened\.focus\}/);
-  for (const use of ['groupIntoAreas(clusters, region, area, activeId)', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {
+  for (const use of ['groupIntoAreas(clusters, region, area, activeId, ', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {
     assert.ok(code.includes(use), `the followed place is the active one: ${use}`);
   }
   assert.doesNotMatch(code, /setSelectedId|const \[selectedId/, 'one source of truth for the open place');
@@ -769,7 +769,7 @@ test('source guard: the summary comes first and the map starts below it, so scre
   );
   assert.match(code, /const \[mapSize, setMapSize\] = useState<\{ width: number; height: number \} \| null>\(null\);/);
   assert.match(code, /const area = mapSize && mapSize\.width > 0 && mapSize\.height > 0 \? mapSize : size;/, 'a map squeezed to nothing must not group every pin into one cell');
-  assert.match(code, /\[clusters, region, area\.width, area\.height, activeId\]/);
+  assert.match(code, /\[clusters, region, area\.width, area\.height, activeId, size\.fontScale\]/);
   assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
   const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
   assert.match(list, /\btop=\{layout\.mapTop\}/, 'the list and the map start at the same line');
