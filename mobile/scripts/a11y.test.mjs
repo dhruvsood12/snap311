@@ -565,14 +565,16 @@ test('the capture screen photo is an accessible image named Your photo', () => {
   assert.match(tag, /accessibilityLabel="Your photo"/);
 });
 
-test('language chips are radios inside the radiogroup', () => {
+test('language chips are radios, and their row is a plain View, since a kept radiogroup takes TalkBack focus from the locale overlay on native builds (F-A3 follow-up)', () => {
   const text = normalized(source('app/(tabs)/index.tsx'));
-  const group = text.indexOf('accessibilityRole="radiogroup"');
-  assert.ok(group >= 0, 'no radiogroup');
-  const start = text.indexOf('<SecondaryButton', group);
+  const row = text.indexOf('<View style={styles.languages}>');
+  assert.ok(row >= 0, 'the language row is a plain View');
+  assert.doesNotMatch(text, /\b(?:accessibilityRole|role)="radiogroup"/, 'no radiogroup on the Report tab');
+  const start = text.indexOf('<SecondaryButton', row);
   const tag = text.slice(start, text.indexOf('/>', start));
   assert.match(tag, /accessibilityRole="radio"/);
   assert.match(tag, /selected=\{option\.tag === language\}/);
+  assert.match(tag, /accessibilityLanguage=\{option\.tag\}/);
 });
 
 test('the Something else option is passed as an action', () => {
@@ -1238,7 +1240,7 @@ test('every radiogroup keeps its own native view, since Fabric flattens a layout
   let groups = 0;
   for (const path of files) {
     const code = readFileSync(path, 'utf8').replace(/\s+/g, ' ');
-    for (const match of code.matchAll(/accessibilityRole="radiogroup"/g)) {
+    for (const match of code.matchAll(/\b(?:accessibilityRole|role)="radiogroup"/g)) {
       groups += 1;
       const start = code.lastIndexOf('<', match.index);
       const tag = code.slice(start, code.indexOf('>', match.index) + 1);
@@ -1246,7 +1248,7 @@ test('every radiogroup keeps its own native view, since Fabric flattens a layout
       assert.match(tag, /\bcollapsable=\{false\}/, `${path}: ${tag}`);
     }
   }
-  assert.equal(groups, 3, 'the categories, the duplicate choices and the language chips');
+  assert.equal(groups, 2, 'the categories and the duplicate choices');
 });
 
 test('the written report takes focus at its title, then says it is ready; writing and the duplicate check say when they start', () => {
