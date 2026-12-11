@@ -93,8 +93,8 @@ test('the ring count has a line height equal to its size, so iOS draws the digit
   const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
   const areaText = styles.match(/ areaText: \{([^}]*)\}/);
   assert.ok(areaText, 'areaText style found');
-  const fontSize = Number(areaText[1].match(/fontSize: (\d+)/)?.[1]);
-  const lineHeight = Number(areaText[1].match(/lineHeight: (\d+)/)?.[1]);
+  const fontSize = Number(areaText[1].match(/fontSize: ([\d.]+)/)?.[1]);
+  const lineHeight = Number(areaText[1].match(/lineHeight: ([\d.]+)/)?.[1]);
   assert.equal(lineHeight, fontSize, `lineHeight ${lineHeight} drew the digit 3.3 pt below centre at AX5 on iOS when it was 17`);
 });
 
