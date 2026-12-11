@@ -164,6 +164,14 @@
 - **A welcome close stays latched while the welcome is mounted: design and the coordinator** (#134). #133 had released the latch after 1 s in case `router.back()` was dropped. The end-of-round gate found that this let a slow close navigate twice. expo-router queues `router.back()`, and #134's review traced that in this app it never drops it: an action is dropped only if nothing handles it or removal is prevented. So #134 keeps the latch. By the same trace About's `router.push` isn't dropped either, so STATUS no longer lists About's guard without a timeout as a caveat. That last step is the coordinator's inference; #134 doesn't change About.
 - **Device checks move to the phone run when the host is overloaded: the coordinator's rule.** The host's load stayed above 15 for over an hour, so #132's and #133's TalkBack checks went to the phone run. #123's did too, after the emulator stopped responding (each PR's description).
 
+## 2026-12-11
+- **Get the repo ready to be public: Dhruv.** He told the coordinator "Yes, start it". The repo stays private until he changes its visibility himself. The lead's history scan found no secrets. #136 (`6ecfff7`) added the README for first-time readers, the license and the screenshots.
+- **MIT, with the original contributors' agreement: Dhruv.** He chose MIT, with the holder line "Copyright (c) 2026 Dhruv Sood and contributors" (`LICENSE`, #136). Nirvaan Somany and Krishang Khandelwal agreed to it. His words in the lead session: "I got theyre okay".
+- **Archive `PLAN.md`, the hackathon role briefs and `DEVPOST.md`, editing `CLAUDE.md` and `.claude/agents/` to do it: Dhruv** ("Yes, edit them (B)"). #137 (`8b323af`) moved them to `docs/archive/`. `CONTRIBUTING.md` stays at the root, because the merge guard names it.
+- **Keep the model weights in the `val-logits` release public, and leave the live map open: Dhruv**, relayed by the coordinator. The README's Known limits say the map's save endpoint has no sign-in.
+- **Turn the repo wiki off: Dhruv.** It had no pages.
+- **Replace the mock Result screenshot with a real one taken now in the Simulator: Dhruv** ("Simulator shot now"). It shows a validation-split pothole photo classified by the served model, with live DataSF data. The API had no Claude key, so no report was written.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv:
