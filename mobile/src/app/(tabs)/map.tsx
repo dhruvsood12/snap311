@@ -44,7 +44,7 @@ import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui'
 import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
-import { PIN_LETTER, pinGeometry } from '../../textScale';
+import { PIN_LETTER, areaCell, areaGeometry, pinGeometry } from '../../textScale';
 import { colors, figures, fonts, palette, type } from '../../theme';
 
 const SAN_FRANCISCO = {
@@ -68,7 +68,6 @@ const ANDROID_DARK = [
 const MARKER_CENTER = { x: 0.5, y: 0.5 };
 const GROW_PIN_BOX = Platform.OS === 'android';
 const SPEECH_AFTER_FOCUS_MS = 500;
-const AREA_CELL_PT = 56;
 const AREA_MIN_LNG_DELTA = 0.015;
 
 type Area = { id: string; lat: number; lng: number; reports: number; places: number };
@@ -82,12 +81,13 @@ function groupIntoAreas(
   region: Region,
   size: { width: number; height: number },
   keep: string | null,
+  cell: number,
 ): Mark[] {
   if (region.longitudeDelta < AREA_MIN_LNG_DELTA) {
     return clusters.map((cluster) => ({ kind: 'pin', cluster }));
   }
-  const cellLng = (region.longitudeDelta / size.width) * AREA_CELL_PT;
-  const cellLat = (region.latitudeDelta / size.height) * AREA_CELL_PT;
+  const cellLng = (region.longitudeDelta / size.width) * cell;
+  const cellLat = (region.latitudeDelta / size.height) * cell;
   const cells = new Map<string, ReportCluster[]>();
   const marks: Mark[] = [];
   for (const cluster of clusters) {
@@ -119,10 +119,11 @@ function groupIntoAreas(
 }
 
 function AreaMark({ reports }: { reports: number }) {
-  const size = Math.round(26 + Math.min(18, reports * 0.45));
+  const { fontScale } = useWindowDimensions();
+  const geometry = areaGeometry(reports, fontScale, GROW_PIN_BOX);
   return (
-    <View style={styles.pinBox}>
-      <View style={[styles.area, { width: size, height: size, borderRadius: size / 2 }]}>
+    <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
+      <View style={[styles.area, { width: geometry.size, height: geometry.size, borderRadius: geometry.size / 2 }]}>
         <Text style={styles.areaText}>{reports}</Text>
       </View>
     </View>
@@ -421,8 +422,8 @@ function LiveMap() {
   }, [opened, clusters, shownTab]);
   const area = mapSize && mapSize.width > 0 && mapSize.height > 0 ? mapSize : size;
   const marks = useMemo(
-    () => (clusters ? groupIntoAreas(clusters, region, area, activeId) : []),
-    [clusters, region, area.width, area.height, activeId],
+    () => (clusters ? groupIntoAreas(clusters, region, area, activeId, areaCell(size.fontScale, GROW_PIN_BOX)) : []),
+    [clusters, region, area.width, area.height, activeId, size.fontScale],
   );
 
   function open(cluster: ReportCluster) {
@@ -677,7 +678,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  areaText: { fontFamily: fonts.heading, fontSize: 15, lineHeight: 17, color: colors.text, fontVariant: figures },
+  areaText: { fontFamily: fonts.heading, fontSize: 15, lineHeight: 15, color: colors.text, fontVariant: figures },
   badge: {
     position: 'absolute',
     backgroundColor: colors.accent,
