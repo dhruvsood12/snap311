@@ -200,3 +200,44 @@ test('a gone report shows a plain, unpressable button that says why', () => {
   assert.match(plus, /const initial = useRef\(state\);/);
   assert.doesNotMatch(plus, /initial\.current = /, 'the ref keeps the state the card opened with');
 });
+
+test('a +1 that is saving is named "Saving…" and never carries the busy state TalkBack would read stale', () => {
+  const file = parse('components/ClusterCard.tsx');
+  const plus = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'PlusOne');
+  const declaration = find(plus, (node) => ts.isVariableDeclaration(node) && node.name.getText(file) === 'label');
+  const button = find(plus, (node) => ts.isJsxSelfClosingElement(node) && node.tagName.getText(file) === 'SecondaryButton');
+  assert.ok(declaration && button, 'PlusOne has a label and a SecondaryButton');
+  const attr = (name) => button.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(file) === name);
+  const js = (expression) =>
+    ts
+      .transpile(`(${expression.getText(file)})`, { target: ts.ScriptTarget.ES2022 })
+      .replace(/^"use strict";\s*/, '')
+      .replace(/;\s*$/, '');
+  const scope = {
+    plusOneDoneLabel: () => 'done',
+    plusOneGoneLabel: () => 'gone',
+    plusOneBusyLabel: (text) => `busy ${text}`,
+    plusOneErrorLabel: () => 'error',
+    plusOneLabel: (visible) => `plus ${visible}`,
+    MAP_BUSY: 'MB',
+  };
+  const names = (state, count) => {
+    const label = new Function('state', 'cluster', `return ${js(declaration.initializer)};`)(state, { count });
+    const spoken = new Function(...Object.keys(scope), 'state', 'label', `return ${js(attr('accessibilityLabel').initializer.expression)};`)(
+      ...Object.values(scope),
+      state,
+      label,
+    );
+    return [label, spoken];
+  };
+  assert.deepEqual(names('saving', 1), ['Saving…', 'Saving…'], 'while saving TalkBack said the old +1 name and "disabled"');
+  assert.deepEqual(names('saving', 3), ['Saving…', 'Saving…']);
+  assert.deepEqual(names('idle', 1), ['Same issue? +1', 'plus Same issue? +1']);
+  assert.deepEqual(names('idle', 3), ['+1 this report', 'plus +1 this report']);
+  assert.deepEqual(names('done', 3), ['+1 added', 'done']);
+  assert.equal(
+    attr('busy')?.initializer?.expression?.getText(file),
+    'false',
+    "React Native on Android appends ', busy' to the name, and the new label can land before the busy state clears",
+  );
+});

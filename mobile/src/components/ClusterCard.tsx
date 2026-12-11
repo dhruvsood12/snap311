@@ -100,34 +100,39 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
   }
 
   const label =
-    state === 'done'
-      ? '+1 added'
-      : state === 'gone'
-        ? 'Report removed'
-        : state === 'busy'
-          ? 'Map busy · retry'
-          : state === 'error'
-            ? 'Retry +1'
-            : cluster.count > 1
-              ? '+1 this report'
-              : 'Same issue? +1';
+    state === 'saving'
+      ? 'Saving…'
+      : state === 'done'
+        ? '+1 added'
+        : state === 'gone'
+          ? 'Report removed'
+          : state === 'busy'
+            ? 'Map busy · retry'
+            : state === 'error'
+              ? 'Retry +1'
+              : cluster.count > 1
+                ? '+1 this report'
+                : 'Same issue? +1';
   return (
     <SecondaryButton
       label={label}
       onPress={add}
       loading={state === 'saving'}
+      busy={false}
       disabled={state === 'done' || state === 'gone'}
       selected={state === 'done'}
       accessibilityLabel={
-        state === 'done'
-          ? plusOneDoneLabel()
-          : state === 'gone'
-            ? plusOneGoneLabel()
-            : state === 'busy'
-              ? plusOneBusyLabel(MAP_BUSY)
-              : state === 'error'
-                ? plusOneErrorLabel()
-                : plusOneLabel(label)
+        state === 'saving'
+          ? label
+          : state === 'done'
+            ? plusOneDoneLabel()
+            : state === 'gone'
+              ? plusOneGoneLabel()
+              : state === 'busy'
+                ? plusOneBusyLabel(MAP_BUSY)
+                : state === 'error'
+                  ? plusOneErrorLabel()
+                  : plusOneLabel(label)
       }
       style={styles.action}
     />
