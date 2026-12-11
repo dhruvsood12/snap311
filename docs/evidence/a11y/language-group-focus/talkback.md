@@ -1,6 +1,6 @@
 # Language chips and the kept radiogroup: TalkBack on the dev build, 2026-12-10
 
-- **Build:** the dev build `com.anonymous.snap311` (native, so the language chips use the `LocaleA11yView` overlay), loading JS from Metro on 8089. The base was F-A4's branch, which contains #126. The variants were edits to the working tree only, restored with git afterwards. The fix commit makes the same change as the last variant.
+- **Build:** the existing dev build `com.anonymous.snap311`, which Design made earlier. It is native, so the language chips use the `LocaleA11yView` overlay. No native build was made or installed for this run. Only the JS came from Metro on 8089, through the build's `debug_http_host`, so this is a JS-level comparison on the same old native build. The base was F-A4's branch, which contains #126. The variants were edits to the working tree only, restored with git afterwards. The fix commit makes the same change as the last variant.
 - **Device:** fixline_talkback (emulator-5560), Android API 36.
 - **Speech:** taken from TalkBack's VERBOSE log.
 - **Gestures:** real TalkBack touch and double-tap, sent as emulator touchscreen events.
