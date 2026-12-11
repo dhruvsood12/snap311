@@ -1,14 +1,13 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, ScrollView, StyleSheet, View, findNodeHandle } from 'react-native';
+import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
-import { Label, PrimaryButton, SecondaryButton, TextLink } from '../components/ui';
+import { FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, TextLink, moveFocus } from '../components/ui';
 import { colors, type } from '../theme';
 import { WELCOME_CARDS, welcomeHeadingLabel, welcomePosition } from '../welcome';
 import { welcome } from '../welcomeStore';
 
-const FOCUS_DELAY_MS = 250;
 
 export default function WelcomeScreen() {
   const { from } = useLocalSearchParams<{ from?: string }>();
@@ -38,12 +37,7 @@ export default function WelcomeScreen() {
   useEffect(() => () => welcome.markSeen(), []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const node = findNodeHandle(heading.current);
-      if (node) {
-        AccessibilityInfo.setAccessibilityFocus(node);
-      }
-    }, FOCUS_DELAY_MS);
+    const timer = setTimeout(() => moveFocus(heading.current), FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [index]);
 

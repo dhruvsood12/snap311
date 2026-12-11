@@ -652,7 +652,7 @@ test('source guard: closing the card moves focus to its row when the list shows 
   const text = source('app/(tabs)/map.tsx');
   const code = text.replace(/\s+/g, ' ');
   assert.match(code, /<Text ref=\{header\}[^>]*accessibilityRole="header"|accessibilityRole="header"[^>]*ref=\{header\}/);
-  assert.match(code, /AccessibilityInfo\.setAccessibilityFocus\(/);
+  assert.match(code, /moveFocus\(/);
   const closeAt = text.indexOf('function closeCard() {');
   assert.ok(closeAt >= 0, 'closeCard is a press handler, so it must take no arguments: the press event would arrive as one');
   const closeBody = braced(text, text.indexOf('{', closeAt)).replace(/\s+/g, ' ');
@@ -663,7 +663,7 @@ test('source guard: closing the card moves focus to its row when the list shows 
   assert.match(back, /if \(focusTimer\.current\) \{ clearTimeout\(focusTimer\.current\); \}/);
   assert.match(
     back,
-    /focusTimer\.current = setTimeout\(\(\) => \{ const node = findNodeHandle\(\(row && rows\.current\.get\(row\)\) \|\| header\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} if \(speech\) \{ focusTimer\.current = setTimeout\(\(\) => announce\(speech\), SPEECH_AFTER_FOCUS_MS\); \} \}, FOCUS_DELAY_MS\);/,
+    /focusTimer\.current = setTimeout\(\(\) => \{ moveFocus\(\(row && rows\.current\.get\(row\)\) \|\| header\.current\); if \(speech\) \{ focusTimer\.current = setTimeout\(\(\) => announce\(speech\), SPEECH_AFTER_FOCUS_MS\); \} \}, FOCUS_DELAY_MS\);/,
     'focus the row, else the header, and speak only after the focus move so it is not cut off',
   );
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
@@ -678,13 +678,12 @@ test('source guard: closing the card moves focus to its row when the list shows 
   const close = code.match(/onClose=\{([^}]*)\}/)?.[1] ?? '';
   assert.match(close, /closeCard/);
   const deselect = code.match(/onPress=\{\(event\) => \{.*?\}\}/)?.[0] ?? '';
-  assert.doesNotMatch(deselect, /closeCard|setAccessibilityFocus/);
+  assert.doesNotMatch(deselect, /closeCard|moveFocus/);
 });
 
 test('source guard: the card takes screen reader focus after it mounts, with a delay cleared on unmount', () => {
   const code = source('components/ClusterCard.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /AccessibilityInfo\.setAccessibilityFocus\(/);
-  assert.match(code, /findNodeHandle\(focusTarget\.current\)/);
+  assert.match(code, /const timer = setTimeout\(\(\) => moveFocus\(focusTarget\.current\), FOCUS_DELAY_MS\);/);
   assert.match(code, /<Text ref=\{focusTarget\}/);
   assert.match(code, /return \(\) => clearTimeout\(timer\); \}, \[focusKey\]\);/, 'focus moves when a place is opened, not when its id changes');
   assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} \/>/, '"+1 added" lasts while the card shows the report the user opened, and the +1 goes on that report');
@@ -697,7 +696,7 @@ test('source guard: the card takes screen reader focus after it mounts, with a d
   assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?>/, 'the VoiceOver escape gesture closes the card');
   assert.match(code, /setTimeout\(/);
   assert.match(code, /clearTimeout\(/);
-  const delay = Number(code.match(/FOCUS_DELAY_MS\s*=\s*(\d+)/)?.[1]);
+  const delay = Number(source('components/ui.tsx').match(/export const FOCUS_DELAY_MS\s*=\s*(\d+)/)?.[1]);
   assert.ok(delay >= 100 && delay <= 300, `delay ${delay}`);
 });
 
@@ -1774,7 +1773,8 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
     /accessibilityLanguage/,
     "a tagged SecondaryButton is read through its LocaleA11yView overlay, so its ref would move focus to a node TalkBack skips",
   );
-  assert.match(code, /const FOCUS_DELAY_MS = 250;/);
+  assert.match(code, /import \{ FOCUS_DELAY_MS, SecondaryButton, moveFocus \} from '\.\/ui';/);
+  assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.match(code, /const WAIT_GRACE_MS = 1500;/);
   const add = braced(text, text.indexOf('{', text.indexOf('async function add()'))).replace(/\s+/g, ' ');
@@ -1857,12 +1857,15 @@ test('Add to map: a save the user waited on moves focus to the button and then s
     const timer = { current: null };
     const heard = [];
     const effect = new Function(
-      'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
+      'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
       'announce', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
     )(
       state, waiting, { current: restored }, { current: remounted }, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
-      (current) => (current ? `node:${current}` : null),
-      { setAccessibilityFocus: (node) => log.push(['focus', clock.now(), node]) },
+      (target) => {
+        if (target) {
+          log.push(['focus', clock.now(), `node:${target}`]);
+        }
+      },
       (text) => log.push(['say', clock.now(), text]),
       (outcome) => `text:${outcome}`,
       () => heard.push(clock.now()),
@@ -2040,12 +2043,11 @@ test('Add to map keeps its state in Result, per report, so the category picker c
       const log = [];
       const live = stateOf(saves, report);
       new Function(
-        'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo',
+        'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
         'announce', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${effectJs}; return effect;`,
       )(
         live, waiting, restored, remounted, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
-        (current) => `node:${current}`,
-        { setAccessibilityFocus: (node) => log.push(['focus', node]) },
+        (target) => log.push(['focus', `node:${target}`]),
         (said) => log.push(['say', said]),
         (outcome) => `text:${outcome}`,
         onHeard,
