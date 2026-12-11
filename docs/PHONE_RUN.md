@@ -5,6 +5,7 @@ Status: not done yet (`docs/STATUS.md`, "Next (needs Dhruv)"). So far the app ha
 Never commit or post your Mac's address, a tunnel URL or a screenshot that shows one. A reachable API can be used by anyone who has the address.
 
 ## 1. Before you start
+- Run every command on this page from the root of your clone of this repository.
 - The phone and the Mac are on the same Wi-Fi, and it's a network you trust (home, not a café). For Android over USB, see §3b instead.
 - Expo Go is installed on the phone and supports SDK 58 (Expo Go, then Settings, lists the supported SDKs). If the store's Expo Go no longer supports SDK 58, stop and tell Claude.
 - The Mac is plugged in with the lid open.
@@ -16,7 +17,7 @@ The shared API listens on `127.0.0.1:8000`, which the phone can't reach. Start a
 
 First run `ipconfig getifaddr en0`. It should print the Mac's Wi-Fi address (on this Mac, Wi-Fi is `en0`). If it prints nothing, the Mac isn't on Wi-Fi: connect it and run it again. `networksetup -listallhardwareports` shows which device is Wi-Fi. Then:
 ```bash
-cd /Users/dhruvsood/snap311 && IP="$(ipconfig getifaddr en0)" && [ -n "$IP" ] && unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_IDENTITY_TOKEN ANTHROPIC_IDENTITY_TOKEN_FILE ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_BASE_URL=http://127.0.0.1:9 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 SNAP311_ENV=/nonexistent/snap311-api-runs-without-a-key.env .venv/bin/python -m uvicorn serve.app:app --host "$IP" --port 8001
+IP="$(ipconfig getifaddr en0)" && [ -n "$IP" ] && unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_IDENTITY_TOKEN ANTHROPIC_IDENTITY_TOKEN_FILE ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_BASE_URL=http://127.0.0.1:9 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 SNAP311_ENV=/nonexistent/snap311-api-runs-without-a-key.env .venv/bin/python -m uvicorn serve.app:app --host "$IP" --port 8001
 ```
 - If the address is empty, the command stops without a message instead of starting, so the API is never bound to every interface.
 - If macOS asks whether Python may accept incoming connections, allow it. macOS remembers that choice; you can remove it later in System Settings, Network, Firewall, Options. For §3a it may ask the same about Node (Expo).
@@ -32,14 +33,14 @@ curl -s "http://$(ipconfig getifaddr en0):8001/health"
 ### 3a. iPhone or Android on the same Wi-Fi
 The API address is passed for this run only, so `mobile/.env` stays as it is:
 ```bash
-cd /Users/dhruvsood/snap311/mobile && EXPO_PUBLIC_API_BASE_URL="http://$(ipconfig getifaddr en0):8001" npx expo start --lan --clear
+cd mobile && EXPO_PUBLIC_API_BASE_URL="http://$(ipconfig getifaddr en0):8001" npx expo start --lan --clear
 ```
 Scan the QR code: on iPhone with the Camera app, on Android from inside Expo Go. `--clear` matters, because `EXPO_PUBLIC_` values are baked in when the bundle is built.
 
 ### 3b. Android over USB (the API isn't exposed on Wi-Fi)
 With USB debugging on, the `adb reverse` commands below let the phone reach the Mac's own `127.0.0.1`. The shared API on port 8000 is keyless too (its launch config points `SNAP311_ENV` at a missing file, `docs/RELEASE.md`), but Claude's sessions own it and may restart it while you test. Instead of §2, start the same keyless copy bound to `127.0.0.1`:
 ```bash
-cd /Users/dhruvsood/snap311 && unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_IDENTITY_TOKEN ANTHROPIC_IDENTITY_TOKEN_FILE ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_BASE_URL=http://127.0.0.1:9 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 SNAP311_ENV=/nonexistent/snap311-api-runs-without-a-key.env .venv/bin/python -m uvicorn serve.app:app --host 127.0.0.1 --port 8001
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_IDENTITY_TOKEN ANTHROPIC_IDENTITY_TOKEN_FILE ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_BASE_URL=http://127.0.0.1:9 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 SNAP311_ENV=/nonexistent/snap311-api-runs-without-a-key.env .venv/bin/python -m uvicorn serve.app:app --host 127.0.0.1 --port 8001
 ```
 Check it from a second terminal tab:
 ```bash
@@ -50,7 +51,7 @@ curl -s http://127.0.0.1:8001/health
 ~/Library/Android/sdk/platform-tools/adb reverse tcp:8081 tcp:8081 && ~/Library/Android/sdk/platform-tools/adb reverse tcp:8001 tcp:8001
 ```
 ```bash
-cd /Users/dhruvsood/snap311/mobile && EXPO_PUBLIC_API_BASE_URL="http://127.0.0.1:8001" npx expo start --localhost --clear
+cd mobile && EXPO_PUBLIC_API_BASE_URL="http://127.0.0.1:8001" npx expo start --localhost --clear
 ```
 If Expo picks a port other than 8081, run the first `adb reverse` again with that port. Then press `a` in the Expo terminal to open the app in Expo Go on the phone.
 
@@ -62,7 +63,7 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
 3. **Location:** the line under the photo shows an address or coordinates, a ± accuracy and "your location". The chip on the photo reads Phone (#108).
 4. **Gallery with location:** choose a photo that has location data. The line says "from the photo" and the chip reads EXIF. On Android, the emulator showed that a library photo uses the phone's location, not the photo's own GPS (`docs/STATUS.md`, Known limitations). A real phone's picker may differ, so note which chip you get. If it reads Phone, with the note "This photo's location couldn't be read" (#68), the limitation holds. That isn't a mistake in these steps.
 5. **Typed address:** tap Change next to the location (not the one next to the language), type another San Francisco address and pick the match. The line says "address you entered" and the chip reads Address. If the address isn't found in San Francisco, the list offers "… · not found in SF, send as text"; tapping it sends the address as text, with no chip.
-6. **Note** (only once #46 is merged and `/Users/dhruvsood/snap311` has pulled it; skip it before that): type a note containing `%20`, for example `see https://example.org/a%20b`. After Identify, *Copy details for the city* should paste it back unchanged. Before #46 it came back with a space.
+6. **Note** (only once #46 is merged and your checkout has pulled it; skip it before that): type a note containing `%20`, for example `see https://example.org/a%20b`. After Identify, *Copy details for the city* should paste it back unchanged. Before #46 it came back with a space.
 7. **Identify:** the steps run (Photo prepared, Image model, then the result). The header shows your photo, and the category, agency and confidence look plausible. No "MOCK DATA" label appears under the title.
 8. **Low confidence:** try a non-street photo, for example a coffee cup, and note whether the app asks you to choose the category or gives a confident answer. The model only knows the 17 categories, and without a key Claude can't mark a photo as not a city issue.
 9. **City context:** nearby open reports and typical fix times load, or the screen says plainly that they were skipped.

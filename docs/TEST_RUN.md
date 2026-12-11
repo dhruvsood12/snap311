@@ -7,7 +7,7 @@
 **Dhruv chose path B on 2026-11-03: the run includes the Claude zero-shot baseline** (`docs/DECISIONS.md`). Path A (no Claude, no spend) stays below for the record.
 
 Who does what:
-- Dhruv runs the three commands that read test (§4), once, in `/Users/dhruvsood/snap311` with `.venv/bin/python`.
+- Dhruv runs the three commands that read test (§4), once, in his main checkout of the repo with `.venv/bin/python`.
 - Claude runs the val steps, writes the ledger rows, and does every git step: PRs, merges, `git pull` in that checkout, and committing the outputs. Dhruv runs no git commands.
 
 ## 1. The two paths
@@ -38,7 +38,7 @@ Needs `ANTHROPIC_API_KEY` in the repo-root `.env`, from a capped, non-default Co
    - The `eval/final_eval.py` row names `ens2-siglip2-dinov2-s13`.
    - Every row has "Dhruv" in the Who column and "yes" in Pre-registered, and no row contains the word "post-hoc", or the scripts would not match it.
 
-   Claude merges it through the merge checklist and pulls it into `/Users/dhruvsood/snap311`.
+   Claude merges it through the merge checklist and pulls it into the main checkout.
 
 ## 4. Test steps (Dhruv), in order
 All three rows are merged before the first command runs, so every read of a test file is covered by a row. That includes `claude_zeroshot.py` counting the subset ids just before its row check.
@@ -66,10 +66,10 @@ All three rows are merged before the first command runs, so every read of a test
 Path A would skip §3 and §4.1 to §4.2, and add `--without-claude` to the `final_eval.py` command.
 
 ## 5. After (Claude)
-- Outputs are committed byte for byte. `/Users/dhruvsood/snap311` stays on `main` throughout, because the guard hooks run from its working tree.
+- Outputs are committed byte for byte. The main checkout stays on `main` throughout, because the guard hooks run from its working tree.
   1. Copy each output into a gitignored `artifacts/<run>/` folder and write its `SHA256SUMS`.
   2. Copy the outputs into a fresh worktree on a new branch, check them there with `shasum -c`, commit, and merge the PR through the checklist.
-  3. In `/Users/dhruvsood/snap311`, move (never delete) the untracked originals into `artifacts/<run>/originals/`, so the pull doesn't meet an untracked copy of a file the PR adds.
+  3. In the main checkout, move (never delete) the untracked originals into `artifacts/<run>/originals/`, so the pull doesn't meet an untracked copy of a file the PR adds.
   4. `git pull --ff-only`, then check the pulled files with `shasum -c` against `SHA256SUMS`.
 - No output is rerun, edited or deleted. The model card's `TBD`s are filled from `reports/final_eval.json`. Since β = 0, the headline is `without_geo_prior`.
 - `artifacts/test_logits.npz` stays local and gitignored. Nothing is decided from it.

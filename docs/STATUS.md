@@ -14,7 +14,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - `pytest eval/tests`: 28 passed. `pytest serve/tests`: 12 passed.
   - mobile and convex `npx tsc --noEmit`: exit 0, after `npm ci`
 - Guard self-test: `.claude/hooks/selftest.sh` gives "149 passed, 0 failed" on `main` (`5a91d9d`), including a block that runs the merge guard's live CI check against a stub `gh`.
-- Real model on MPS: `/health` reports `ens2-siglip2-dinov2-s13`, `/classify` returns 200, `/context` returns live DataSF data. See `docs/AUDIT_2026-10-29.md` item 4.
+- Real model on MPS: `/health` reports `ens2-siglip2-dinov2-s13`, `/classify` returns 200, `/context` returns live DataSF data. See `docs/archive/AUDIT_2026-10-29.md` item 4.
 - Weights in `artifacts/ens2-siglip2-dinov2-s13/` (gitignored). The member sha256 match the release.
 - Parity of the served artifact (`eval/parity.py`, 340 pre-registered val images; tolerances fixed in the script before the first run, unchanged since). Served config, MPS float32 (`reports/parity_ens2-siglip2-dinov2-s13.json`): **FAIL on 1 of 4 checks**. The max ensemble probability difference is 0.02003 against a tolerance of 0.02. The other three pass:
   - member logits: max 0.19 and 0.13
@@ -121,7 +121,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - the Convex write limits are global per mutation;
     - `confirm` lets one caller add many +1s;
     - `city_open_nearby` has no upper bound. The #59 review rated this 4 of 10 as an exploit, so it's below the bar.
-  - On Dec 3, the shared API on 127.0.0.1:8000 ran main `d868a26`, keyless, from `/Users/dhruvsood/snap311`. It has the same `serve/` code as `ac50dda`.
+  - On Dec 3, the shared API on 127.0.0.1:8000 ran main `d868a26`, keyless, from the main checkout. It has the same `serve/` code as `ac50dda`.
     - `/health`: `ok`, `ens2-siglip2-dinov2-s13`, `report_ready: false`.
     - `/classify`: 200 for a JPEG (0.16 s warm), 400 for an EPS.
     - `/context`: 200, and 400 for an unknown label.
