@@ -8,6 +8,8 @@ import { colors, type } from '../theme';
 import { WELCOME_CARDS, welcomeHeadingLabel, welcomePosition } from '../welcome';
 import { welcome } from '../welcomeStore';
 
+const CLOSE_RETRY_MS = 1000;
+
 export default function WelcomeScreen() {
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromAbout = from === 'about';
@@ -23,6 +25,9 @@ export default function WelcomeScreen() {
       return;
     }
     closed.current = true;
+    setTimeout(() => {
+      closed.current = false;
+    }, CLOSE_RETRY_MS);
     if (router.canGoBack()) {
       router.back();
     } else {

@@ -6,6 +6,7 @@ import {
   BackHandler,
   ActivityIndicator,
   type HostInstance,
+  Platform,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -212,6 +213,13 @@ export function SecondaryButton({
   );
 }
 
+export function toggleAction(expanded: boolean | undefined, platform: string) {
+  if (platform !== 'android' || expanded === undefined) {
+    return null;
+  }
+  return expanded ? 'collapse' : 'expand';
+}
+
 export function TextLink({
   label,
   onPress,
@@ -229,6 +237,7 @@ export function TextLink({
   accessibilityState?: AccessibilityState;
   linkRef?: Ref<HostInstance>;
 }) {
+  const toggle = toggleAction(accessibilityState?.expanded, Platform.OS);
   return (
     <Pressable
       ref={linkRef}
@@ -236,6 +245,16 @@ export function TextLink({
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState}
+      accessibilityActions={toggle ? [{ name: toggle }] : undefined}
+      onAccessibilityAction={
+        toggle
+          ? (event) => {
+              if (event.nativeEvent.actionName === toggle) {
+                onPress();
+              }
+            }
+          : undefined
+      }
       style={styles.textLink}
     >
       {({ pressed }) => <Text style={[type.link, pressed && { color: palette.lane600 }, style]}>{label}</Text>}
