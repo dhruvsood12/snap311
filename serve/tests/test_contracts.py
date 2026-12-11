@@ -285,6 +285,168 @@ def test_an_oversized_body_is_refused_before_it_is_parsed(client):
     assert r.status_code == 413 and len(r.text) < 1000
 
 
+def _stream_post(path, content_type, chunks, headers=()):
+    """POST through the ASGI app with a chunked body, one receive per chunk, as uvicorn delivers it.
+    TestClient reads a generator body in full before the app sees it, so it can't show when reading stops."""
+    import anyio
+    import serve.app as appmod
+
+    pulled, sent = [], []
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+             "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
+             "headers": [(b"content-type", content_type.encode()), (b"transfer-encoding", b"chunked"), *headers],
+             "client": ("127.0.0.1", 50000), "server": ("testserver", 80)}
+    chunks = iter(chunks)
+
+    async def receive():
+        chunk = next(chunks, None)
+        if chunk is None:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        pulled.append(len(chunk))
+        return {"type": "http.request", "body": chunk, "more_body": True}
+
+    async def send(message):
+        sent.append(message)
+
+    anyio.run(appmod.app, scope, receive, send)
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    return start["status"], json.loads(body), pulled, dict(start["headers"])
+
+
+def test_a_chunked_body_over_the_limit_is_refused_while_it_streams(client):
+    status, body, pulled, headers = _stream_post("/report", "application/json",
+                                                 (b"x" * 1024 * 1024 for _ in range(20)))
+    assert status == 413 and body["error"] == "too_large"
+    assert len(pulled) == 12 and sum(pulled) == 12 * 1024 * 1024
+    assert headers[b"connection"] == b"close"
+
+
+def test_a_chunked_body_of_exactly_the_limit_is_read_and_parsed(client):
+    status, body, pulled, _ = _stream_post("/report", "application/json", (b"x" * 1024 * 1024 for _ in range(11)))
+    assert status == 400 and body["error"] == "bad_request"
+    assert sum(pulled) == 11 * 1024 * 1024
+
+
+def test_a_declared_length_over_the_limit_is_refused_before_any_body_is_read(client):
+    status, body, pulled, _ = _stream_post("/report", "application/json", (b"x" * 1024 * 1024 for _ in range(20)),
+                                           headers=[(b"content-length", str(12 * 1024 * 1024).encode())])
+    assert status == 413 and body["error"] == "too_large"
+    assert pulled == []
+
+
+def test_a_chunked_upload_to_classify_over_the_limit_is_refused_while_it_streams(client):
+    boundary = "snap311boundary"
+    head = (f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="p.jpg"\r\n'
+            "Content-Type: image/jpeg\r\n\r\n").encode()
+    chunks = [head, *(b"x" * 1024 * 1024 for _ in range(20)), f"\r\n--{boundary}--\r\n".encode()]
+    status, body, pulled, _ = _stream_post("/classify", f"multipart/form-data; boundary={boundary}", chunks)
+    assert status == 413 and body["error"] == "too_large"
+    assert len(pulled) <= 13 and sum(pulled) <= 12 * 1024 * 1024 + len(head)
+
+
+def _run_limited(inner, chunks, limit=10, headers=()):
+    import anyio
+    from serve.app import BodySizeLimit
+
+    sent = []
+    chunks = iter(chunks)
+
+    async def receive():
+        chunk = next(chunks, None)
+        return {"type": "http.request", "body": chunk or b"", "more_body": chunk is not None}
+
+    async def send(message):
+        sent.append(message)
+
+    anyio.run(BodySizeLimit(inner, limit=limit), {"type": "http", "headers": list(headers)}, receive, send)
+    return [m["status"] for m in sent if m["type"] == "http.response.start"]
+
+
+def test_the_limit_answers_413_when_the_app_lets_the_error_through():
+    async def reads_everything(scope, receive, send):
+        while (await receive()).get("more_body"):
+            pass
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    assert _run_limited(reads_everything, [b"x" * 6, b"x" * 6]) == [413]
+
+
+def test_a_content_length_too_long_to_parse_is_refused_not_a_crash():
+    async def never_called(scope, receive, send):
+        raise AssertionError("the app should not run")
+
+    assert _run_limited(never_called, [], headers=[(b"content-length", b"9" * 5000)]) == [413]
+
+
+def test_an_unrelated_error_after_the_limit_is_not_swallowed():
+    async def fails_for_another_reason(scope, receive, send):
+        try:
+            while (await receive()).get("more_body"):
+                pass
+        except Exception:
+            raise RuntimeError("unrelated") from None
+
+    with pytest.raises(RuntimeError, match="unrelated"):
+        _run_limited(fails_for_another_reason, [b"x" * 6, b"x" * 6])
+
+
+def test_the_limit_check_ends_on_an_exception_chain_that_loops():
+    import threading
+    from serve.app import _from_body_limit
+
+    looped = RuntimeError("caused by itself")
+    looped.__cause__ = looped
+    answer = []
+    walker = threading.Thread(target=lambda: answer.append(_from_body_limit(looped)), daemon=True)
+    walker.start()
+    walker.join(2)
+    assert answer == [False]
+
+
+def test_the_limit_check_looks_inside_an_exception_group():
+    from serve.app import _BodyTooLarge, _from_body_limit
+
+    assert _from_body_limit(ExceptionGroup("read", [ValueError("other"), _BodyTooLarge()]))
+    assert not _from_body_limit(ExceptionGroup("read", [ValueError("other")]))
+
+
+def test_the_limit_never_starts_a_second_response_after_the_app_has_answered():
+    async def answers_then_reads(scope, receive, send):
+        await send({"type": "http.response.start", "status": 202, "headers": []})
+        await send({"type": "http.response.body", "body": b"early"})
+        while (await receive()).get("more_body"):
+            pass
+
+    assert _run_limited(answers_then_reads, [b"x" * 6, b"x" * 6]) == [202]
+
+
+def test_a_chunked_body_under_the_limit_is_served_as_before(client, monkeypatch):
+    calls = _claude_calls(monkeypatch)
+    payload = json.dumps(_report_body(client)).encode()
+    r = client.post("/report", content=iter([payload[:1000], payload[1000:]]),
+                    headers={"content-type": "application/json"})
+    assert r.status_code == 200 and len(calls) == 1
+
+
+def test_classify_reads_at_most_one_byte_past_the_image_cap(client, monkeypatch):
+    import serve.app as appmod
+    from starlette.datastructures import UploadFile
+
+    sizes = []
+    real_read = UploadFile.read
+
+    async def read(self, size=-1):
+        sizes.append(size)
+        return await real_read(self, size)
+
+    monkeypatch.setattr(UploadFile, "read", read)
+    r = client.post("/classify", files={"image": ("p.jpg", b"x" * (appmod.MAX_IMAGE_BYTES + 5), "image/jpeg")})
+    assert r.status_code == 413
+    assert sizes and all(0 <= s <= appmod.MAX_IMAGE_BYTES + 1 for s in sizes)
+
+
 def test_a_malformed_body_gets_a_short_400_that_does_not_echo_it(client):
     r = client.post("/report", json=["x" * 100_000])
     assert r.status_code == 400 and len(r.text) < 1000
