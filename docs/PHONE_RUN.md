@@ -87,7 +87,7 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
       - *Something else*: the first new category. *Use this category*: the result's heading;
       - a written report: its title;
       - closing a place card opened from the list: that row;
-      - **iPhone only:** with a place card open, a single tap on the map itself, away from the pins: the card closes and focus goes to "San Francisco" (#127). On TalkBack a double tap on the map doesn't reach the app, so close the card with Close or Back there.
+      - **iPhone only:** with a place card open, double-tap the map itself, away from the pins. The card should close and focus go to "San Francisco" (#127); note whether VoiceOver's double tap reaches the map at all. On TalkBack it doesn't, so close the card with Close or Back there.
 
       Since #123 and #129 every focus move goes through one helper, `moveFocus`. #123's own TalkBack check, of the moves on the welcome, the Map, the place card, Add to map and the brand bar, was stopped by host load (#123's description), so listen to those.
     - **Retry check:** if the duplicate check fails during the run, double-tap *Retry check*. Focus should go to "Checking open city reports", then to the result row ("Choose Same issue or Different." when there are reports), or back to *Retry check* if it fails again (#119). This hasn't been heard on TalkBack or VoiceOver.
