@@ -27,19 +27,24 @@ function mapPress() {
   const js = ts.transpile(`const press = ${press.initializer.expression.getText(file)};`, { target: ts.ScriptTarget.ES2022 });
   return (opened, action) => {
     const calls = [];
-    new Function('opened', 'closeCard', 'setOpened', `${js}\nreturn press;`)(
+    new Function('opened', 'closeCard', 'setOpened', 'focusBack', `${js}\nreturn press;`)(
       opened,
       (...args) => calls.push(['closeCard', ...args]),
       (value) => calls.push(['setOpened', value]),
+      (...args) => calls.push(['focusBack', ...args]),
     )({ nativeEvent: { action } });
     return calls;
   };
 }
 
-test('tapping the map with a card open closes it the way Close does, so focus goes back to the map header', () => {
+test('tapping the map with a card open closes it and sends focus to the map header, never to a list row', () => {
   const press = mapPress();
-  assert.deepEqual(press({ id: 'a' }, undefined), [['closeCard']]);
-  assert.deepEqual(press({ id: 'a' }, 'press'), [['closeCard']]);
+  assert.deepEqual(press({ id: 'a' }, undefined), [['setOpened', null], ['focusBack', null]]);
+  assert.deepEqual(press({ id: 'a' }, 'press'), [['setOpened', null], ['focusBack', null]]);
+  const code = flat(source('app/(tabs)/map.tsx'));
+  const deselect = code.match(/onPress=\{\(event\) => \{.*?\}\}/)?.[0] ?? '';
+  assert.doesNotMatch(deselect, /closeCard/, 'closeCard focuses the list row, which is wrong in Map mode');
+  assert.match(deselect, /event\.nativeEvent\.action !== 'marker-press'/, "iOS fires the map's onPress for marker presses too");
 });
 
 test('tapping the map with no card open does nothing, so focus never jumps', () => {

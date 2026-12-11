@@ -678,7 +678,11 @@ test('source guard: closing the card moves focus to its row when the list shows 
   const close = code.match(/onClose=\{([^}]*)\}/)?.[1] ?? '';
   assert.match(close, /closeCard/);
   const deselect = code.match(/onPress=\{\(event\) => \{.*?\}\}/)?.[0] ?? '';
-  assert.match(deselect, /if \(event\.nativeEvent\.action !== 'marker-press' && opened\) \{ closeCard\(\); \}/, 'a map tap closes the card like Close, so focus goes back to the header');
+  assert.match(
+    deselect,
+    /if \(event\.nativeEvent\.action !== 'marker-press' && opened\) \{ setOpened\(null\); focusBack\(null\); \}/,
+    'a map tap closes the card and moves focus to the map header, not through closeCard, which would pick a list row',
+  );
 });
 
 test('source guard: the card takes screen reader focus after it mounts, with a delay cleared on unmount', () => {

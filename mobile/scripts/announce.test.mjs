@@ -78,6 +78,12 @@ test('plus one messages', () => {
   assert.equal(plusOneFailedText(), 'Plus one failed. Retry plus one.');
 });
 
+test('a +1 on a removed report says why, in the copy Civic approved', async () => {
+  const texts = await import('../src/a11yText.ts');
+  assert.equal(texts.plusOneGoneText(), 'This report is no longer on the map.');
+  assert.equal(texts.plusOneGoneLabel(), 'Report removed. This report is no longer on the map.');
+});
+
 test('photo and location messages', () => {
   assert.equal(photoAddedText(), 'Photo added.');
   assert.equal(typeAddressText(), 'Type the street address instead.');
