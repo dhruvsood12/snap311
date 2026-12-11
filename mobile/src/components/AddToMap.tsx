@@ -37,6 +37,9 @@ function buttonLabel(state: SaveState) {
   if (state === 'saved') {
     return 'On the map · See it';
   }
+  if (state === 'saving') {
+    return 'Saving…';
+  }
   return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map';
 }
 
@@ -59,7 +62,9 @@ export function AddToMap({
   const connection = useConvexConnectionState();
   const restored = useRef(heard);
   const remounted = useRef(state !== 'idle');
-  const [waiting, setWaiting] = useState(state !== 'idle');
+  const [waiting, setWaiting] = useState(state === 'saving' && connection.hasEverConnected && !connection.isWebSocketConnected);
+  const started = useRef(Date.now());
+  const settled = useRef(false);
   const button = useRef<HostInstance>(null);
   const note = useRef<ComponentRef<typeof NativeText>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -68,14 +73,17 @@ export function AddToMap({
     if (state !== 'saving' || waiting) {
       return;
     }
+    const now = Date.now();
+    const stalled = started.current + OFFLINE_AFTER_MS;
     const offline = connection.hasEverConnected && !connection.isWebSocketConnected;
-    const grace = setTimeout(
-      () => {
-        setWaiting(true);
-        announce(mapWaitingText());
-      },
-      offline ? WAIT_GRACE_MS : OFFLINE_AFTER_MS,
-    );
+    const due = offline ? Math.min(stalled, now + WAIT_GRACE_MS) : stalled;
+    const grace = setTimeout(() => {
+      if (settled.current) {
+        return;
+      }
+      setWaiting(true);
+      announce(mapWaitingText());
+    }, Math.max(0, due - now));
     return () => clearTimeout(grace);
   }, [state, connection.isWebSocketConnected, connection.hasEverConnected, waiting]);
 
@@ -87,7 +95,7 @@ export function AddToMap({
     if (
       state === 'busy' ||
       state === 'failed' ||
-      (state === 'saved' && waiting) ||
+      (state === 'saved' && (waiting || remounted.current)) ||
       (state === 'rejected' && remounted.current)
     ) {
       announce(speech);
@@ -117,14 +125,19 @@ export function AddToMap({
   async function add() {
     restored.current = false;
     remounted.current = false;
+    settled.current = false;
+    started.current = Date.now();
     setWaiting(false);
     onState('saving');
+    let next: SaveState;
     try {
       await save(draft);
-      onState('saved');
+      next = 'saved';
     } catch (error) {
-      onState(saveProblem(error));
+      next = saveProblem(error);
     }
+    settled.current = true;
+    onState(next);
   }
 
   return (
@@ -135,6 +148,7 @@ export function AddToMap({
           label={buttonLabel(state)}
           selected={state === 'saved'}
           loading={state === 'saving'}
+          busy={false}
           onPress={state === 'saved' ? () => router.navigate('/map') : add}
         />
       )}
