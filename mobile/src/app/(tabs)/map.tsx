@@ -583,7 +583,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  areaText: { fontFamily: fonts.heading, fontSize: 15, lineHeight: 17, color: colors.text, fontVariant: figures },
+  areaText: { fontFamily: fonts.heading, fontSize: 15, lineHeight: 15, color: colors.text, fontVariant: figures },
   badge: {
     position: 'absolute',
     backgroundColor: colors.accent,

@@ -84,8 +84,18 @@ test('two counted pins 80 pt apart in one 112 pt cell stay separate at default t
 test('the ring geometry rests on the ring text style and border it was measured for', () => {
   const code = flat(source(MAP));
   const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
-  assert.match(styles, / areaText: \{ fontFamily: fonts\.heading, fontSize: 15, lineHeight: 17, color: colors\.text, fontVariant: figures \},/);
+  assert.match(styles, / areaText: \{ fontFamily: fonts\.heading, fontSize: 15, lineHeight: 15, color: colors\.text, fontVariant: figures \},/);
   assert.match(styles, / area: \{ borderWidth: 1\.5,/);
+});
+
+test('the ring count has a line height equal to its size, so iOS draws the digit centred in the ring', () => {
+  const code = flat(source(MAP));
+  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  const areaText = styles.match(/ areaText: \{([^}]*)\}/);
+  assert.ok(areaText, 'areaText style found');
+  const fontSize = Number(areaText[1].match(/fontSize: (\d+)/)?.[1]);
+  const lineHeight = Number(areaText[1].match(/lineHeight: (\d+)/)?.[1]);
+  assert.equal(lineHeight, fontSize, `lineHeight ${lineHeight} drew the digit 3.3 pt below centre at AX5 on iOS when it was 17`);
 });
 
 test('the map passes the scaled cell to the grouping and the scaled geometry to the ring', () => {
