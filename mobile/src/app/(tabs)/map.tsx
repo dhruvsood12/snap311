@@ -1,8 +1,9 @@
-import { useQuery } from 'convex/react';
+import { useConvexConnectionState, useQuery } from 'convex/react';
 import { type ErrorBoundaryProps, useIsFocused } from 'expo-router';
 import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   type HostInstance,
   Platform,
   Pressable,
@@ -19,10 +20,15 @@ import {
   mapFailedMessage,
   mapFailedText,
   mapFailedTitle,
+  mapFreshText,
   mapLoadedText,
   mapOfflineMessage,
   mapOfflineText,
   mapOfflineTitle,
+  mapStaleMessage,
+  mapStaleText,
+  mapStaleTitle,
+  mapStillOfflineText,
   modeText,
   pinLabel,
   placeGoneText,
@@ -38,7 +44,7 @@ import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui'
 import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
-import { PIN_LETTER, pinGeometry } from '../../textScale';
+import { PIN_LETTER, areaCell, areaGeometry, pinGeometry } from '../../textScale';
 import { colors, figures, fonts, palette, type } from '../../theme';
 
 const SAN_FRANCISCO = {
@@ -62,7 +68,6 @@ const ANDROID_DARK = [
 const MARKER_CENTER = { x: 0.5, y: 0.5 };
 const GROW_PIN_BOX = Platform.OS === 'android';
 const SPEECH_AFTER_FOCUS_MS = 500;
-const AREA_CELL_PT = 56;
 const AREA_MIN_LNG_DELTA = 0.015;
 
 type Area = { id: string; lat: number; lng: number; reports: number; places: number };
@@ -76,12 +81,13 @@ function groupIntoAreas(
   region: Region,
   size: { width: number; height: number },
   keep: string | null,
+  cell: number,
 ): Mark[] {
   if (region.longitudeDelta < AREA_MIN_LNG_DELTA) {
     return clusters.map((cluster) => ({ kind: 'pin', cluster }));
   }
-  const cellLng = (region.longitudeDelta / size.width) * AREA_CELL_PT;
-  const cellLat = (region.latitudeDelta / size.height) * AREA_CELL_PT;
+  const cellLng = (region.longitudeDelta / size.width) * cell;
+  const cellLat = (region.latitudeDelta / size.height) * cell;
   const cells = new Map<string, ReportCluster[]>();
   const marks: Mark[] = [];
   for (const cluster of clusters) {
@@ -113,10 +119,11 @@ function groupIntoAreas(
 }
 
 function AreaMark({ reports }: { reports: number }) {
-  const size = Math.round(26 + Math.min(18, reports * 0.45));
+  const { fontScale } = useWindowDimensions();
+  const geometry = areaGeometry(reports, fontScale, GROW_PIN_BOX);
   return (
-    <View style={styles.pinBox}>
-      <View style={[styles.area, { width: size, height: size, borderRadius: size / 2 }]}>
+    <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
+      <View style={[styles.area, { width: geometry.size, height: geometry.size, borderRadius: geometry.size / 2 }]}>
         <Text style={styles.areaText}>{reports}</Text>
       </View>
     </View>
@@ -233,12 +240,41 @@ function Summary({
   );
 }
 
-function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {
+function useAppActive() {
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => setActive(state === 'active'));
+    return () => subscription.remove();
+  }, []);
+  return active;
+}
+
+function LiveStatus({
+  clusters,
+  shownTab,
+  top,
+  mapTop,
+  covered,
+  onInset,
+}: {
+  clusters: ReportCluster[] | undefined;
+  shownTab: boolean;
+  top: number;
+  mapTop: number;
+  covered: boolean;
+  onInset: (height: number) => void;
+}) {
   const [waited, setWaited] = useState(false);
+  const [stale, setStale] = useState(false);
+  const staleSaid = useRef(false);
+  const connection = useConvexConnectionState();
+  const active = useAppActive();
   const [said, setSaid] = useState<MapNews | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loaded = clusters !== undefined;
   const status = mapStatus({ loaded, waited, warned: said === 'offline' });
+  const down = active && loaded && connection.hasEverConnected && !connection.isWebSocketConnected;
+  const synced = connection.isWebSocketConnected && connection.connectionRetries === 0;
   useEffect(() => {
     if (loaded) {
       return;
@@ -248,18 +284,17 @@ function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | u
   }, [loaded]);
   useEffect(() => {
     const news = statusNews(said, status);
-    if (!news) {
-      return;
-    }
-    setSaid(news);
-    if (!shownTab) {
+    if (!news || !shownTab) {
       return;
     }
     const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText();
     if (timer.current) {
       clearTimeout(timer.current);
     }
-    timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS);
+    timer.current = setTimeout(() => {
+      setSaid(news);
+      announce(message);
+    }, SPEECH_AFTER_FOCUS_MS);
   }, [status, said, shownTab, clusters]);
   useEffect(
     () => () => {
@@ -270,6 +305,52 @@ function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | u
     },
     [shownTab],
   );
+  useEffect(() => {
+    if (!down) {
+      return;
+    }
+    const wait = setTimeout(() => setStale(true), OFFLINE_AFTER_MS);
+    return () => clearTimeout(wait);
+  }, [down]);
+  useEffect(() => {
+    if (!stale) {
+      staleSaid.current = false;
+      return;
+    }
+    if (!shownTab || staleSaid.current) {
+      return;
+    }
+    const say = setTimeout(() => {
+      staleSaid.current = true;
+      announce(mapStaleText());
+    }, SPEECH_AFTER_FOCUS_MS);
+    return () => clearTimeout(say);
+  }, [stale, shownTab]);
+  useEffect(() => {
+    if (synced && stale) {
+      setStale(false);
+      if (shownTab) {
+        announce(mapFreshText());
+      }
+    }
+  }, [synced, stale, shownTab]);
+  useEffect(() => {
+    if (status !== 'ready' || !stale || covered) {
+      onInset(0);
+    }
+  }, [status, stale, covered]);
+  if (status === 'ready' && stale && !covered) {
+    return (
+      <View
+        pointerEvents="none"
+        onLayout={(event) => onInset(event.nativeEvent.layout.height + 8)}
+        style={[styles.stale, { top: mapTop + 8 }]}
+      >
+        <Text accessibilityRole="header" style={type.label}>{mapStaleTitle()}</Text>
+        <Text style={type.small}>{mapStaleMessage()}</Text>
+      </View>
+    );
+  }
   if (status === 'loading') {
     return (
       <View style={styles.loading}>
@@ -295,6 +376,7 @@ function LiveMap() {
   const insets = useSafeAreaInsets();
   const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [staleInset, setStaleInset] = useState(0);
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
   const [summaryHeight, setSummaryHeight] = useState(120);
@@ -340,8 +422,8 @@ function LiveMap() {
   }, [opened, clusters, shownTab]);
   const area = mapSize && mapSize.width > 0 && mapSize.height > 0 ? mapSize : size;
   const marks = useMemo(
-    () => (clusters ? groupIntoAreas(clusters, region, area, activeId) : []),
-    [clusters, region, area.width, area.height, activeId],
+    () => (clusters ? groupIntoAreas(clusters, region, area, activeId, areaCell(size.fontScale, GROW_PIN_BOX)) : []),
+    [clusters, region, area.width, area.height, activeId, size.fontScale],
   );
 
   function open(cluster: ReportCluster) {
@@ -513,12 +595,12 @@ function LiveMap() {
           selectedId={activeId}
           onSelect={chooseFromList}
           rowRef={rememberRow}
-          top={layout.mapTop}
+          top={layout.mapTop + staleInset}
           bottom={selected ? cardHeight : 0}
           hidden={layout.cover}
         />
       ) : null}
-      <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} />
+      <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} mapTop={layout.mapTop} covered={layout.cover} onInset={setStaleInset} />
       {selected && opened ? (
         <ClusterCard
           cluster={selected}
@@ -536,6 +618,10 @@ function LiveMap() {
 
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   const shownTab = useIsFocused();
+  const connection = useConvexConnectionState();
+  const down = !connection.isWebSocketConnected;
+  const synced = connection.isWebSocketConnected && connection.connectionRetries === 0;
+  const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     if (!shownTab) {
       return;
@@ -543,14 +629,24 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
     const timer = setTimeout(() => announce(mapFailedText()), SPEECH_AFTER_FOCUS_MS);
     return () => clearTimeout(timer);
   }, [shownTab]);
+  useEffect(() => {
+    if (waiting && synced) {
+      setWaiting(false);
+      void retry();
+    }
+  }, [waiting, synced]);
+  function tryAgain() {
+    if (down) {
+      setWaiting(true);
+      announce(mapStillOfflineText());
+      return;
+    }
+    void retry();
+  }
   return (
     <EmptyState icon="map" title={mapFailedTitle()} message={mapFailedMessage()}>
-      <SecondaryButton
-        label="Try again"
-        onPress={() => {
-          void retry();
-        }}
-      />
+      <SecondaryButton label="Try again" onPress={tryAgain} />
+      {waiting ? <Text style={type.bodyMuted}>{mapStillOfflineText()}</Text> : null}
     </EmptyState>
   );
 }
@@ -582,7 +678,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  areaText: { fontFamily: fonts.heading, fontSize: 15, lineHeight: 17, color: colors.text, fontVariant: figures },
+  areaText: { fontFamily: fonts.heading, fontSize: 15, lineHeight: 15, color: colors.text, fontVariant: figures },
   badge: {
     position: 'absolute',
     backgroundColor: colors.accent,
@@ -618,6 +714,17 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted, fontVariant: figures },
+  stale: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    gap: 2,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
   offline: {
     position: 'absolute',
     left: 12,
