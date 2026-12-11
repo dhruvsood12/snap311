@@ -147,7 +147,7 @@ test('the map feeds its measurements to mapLayout and uses every result', () => 
   assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: layout\.mapTop \}\]\}/);
   assert.match(code, /const mapHidden = list \|\| !clusters \|\| layout\.cover;/, 'pins behind a covering card are hidden from screen readers');
   const list = code.slice(code.indexOf('<PlaceList'), code.indexOf('/>', code.indexOf('<PlaceList')));
-  assert.match(list, /top=\{layout\.mapTop\}/);
+  assert.match(list, /top=\{layout\.mapTop \+ staleInset\}/);
   assert.match(list, /hidden=\{layout\.cover\}/);
   const card = code.slice(code.indexOf('<ClusterCard'), code.indexOf('/>', code.indexOf('<ClusterCard')));
   assert.match(card, /maxHeight=\{layout\.cardMax \?\? undefined\} top=\{layout\.cardTop \?\? undefined\}/);

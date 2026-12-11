@@ -774,22 +774,22 @@ test('source guard: the summary comes first and the map starts below it, so scre
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId\]/);
   assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
   const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
-  assert.match(list, /\btop=\{layout\.mapTop\}/, 'the list and the map start at the same line');
+  assert.match(list, /\btop=\{layout\.mapTop \+ staleInset\}/, 'the list starts where the map does, below the stale panel when it shows');
 });
 
 test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {
   const text = source('app/(tabs)/map.tsx');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /import \{ useQuery \} from 'convex\/react';/);
+  assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
   assert.match(code, /import \{ type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
-  const head = 'function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {';
-  const at = text.indexOf(head);
+  const at = text.indexOf('function LiveStatus(');
   assert.ok(at >= 0, 'the status lives in its own component, so connection changes do not re-render the map');
-  const body = braced(text, at + head.length - 1).replace(/\s+/g, ' ');
+  const body = braced(text, text.indexOf('}) {', at) + 3).replace(/\s+/g, ' ');
   const live = braced(text, text.indexOf('{', text.indexOf('function LiveMap()'))).replace(/\s+/g, ' ');
   assert.doesNotMatch(live, /useConvexConnectionState/, 'LiveMap must not subscribe to the connection state');
-  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} \/>/);
-  assert.doesNotMatch(text, /useConvexConnectionState/, 'the map decides offline by waiting, not by the socket, which can look open while dead');
+  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} covered=\{layout\.cover\} onInset=\{setStaleInset\} \/>/);
+  assert.equal((text.match(/useConvexConnectionState\(\)/g) ?? []).length, 2, 'only the stale panel after a load and Try again read the socket');
+  assert.doesNotMatch(body.slice(0, body.indexOf('const down =')), /connection\./, 'loading and offline before a load are still decided by waiting, not by the socket, which can look open while dead');
   assert.match(body, /const \[said, setSaid\] = useState<MapNews \| null>\(null\);/);
   assert.match(body, /const loaded = clusters !== undefined;/);
   assert.match(body, /const status = mapStatus\(\{ loaded, waited, warned: said === 'offline' \}\);/);
@@ -802,7 +802,7 @@ test('source guard: the map shows an offline state and says when it goes offline
   const effect = braced(text, text.indexOf('{', effectAt)).replace(/\s+/g, ' ');
   assert.equal(
     effect,
-    "{ const news = statusNews(said, status); if (!news) { return; } setSaid(news); if (!shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS); }",
+    "{ const news = statusNews(said, status); if (!news || !shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => { setSaid(news); announce(message); }, SPEECH_AFTER_FOCUS_MS); }",
     'speak after TalkBack has settled focus on the new content, or the focus move cuts the message off',
   );
   assert.equal(text.slice(effectAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'status, said, shownTab, clusters');
@@ -833,7 +833,7 @@ test('source guard: a map that fails to load shows a failure screen with Try aga
     body,
     /useEffect\(\(\) => \{ if \(!shownTab\) \{ return; \} const timer = setTimeout\(\(\) => announce\(mapFailedText\(\)\), SPEECH_AFTER_FOCUS_MS\); return \(\) => clearTimeout\(timer\); \}, \[shownTab\]\);/,
   );
-  assert.match(body, /<EmptyState icon="map" title=\{mapFailedTitle\(\)\} message=\{mapFailedMessage\(\)\}> <SecondaryButton label="Try again" onPress=\{\(\) => \{ void retry\(\); \}\} \/> <\/EmptyState>/);
+  assert.match(body, /<EmptyState icon="map" title=\{mapFailedTitle\(\)\} message=\{mapFailedMessage\(\)\}> <SecondaryButton label="Try again" onPress=\{tryAgain\} \/> \{waiting \? <Text style=\{type\.bodyMuted\}>\{mapStillOfflineText\(\)\}<\/Text> : null\} <\/EmptyState>/);
   const empty = source('components/EmptyState.tsx').replace(/\s+/g, ' ');
   assert.match(empty, /children\?: ReactNode;/);
   assert.match(empty, /<Text style=\{\[type\.bodyMuted, styles\.center\]\}>\{message\}<\/Text> \{children\} <\/View>/);

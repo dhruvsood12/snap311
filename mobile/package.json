@@ -39,7 +39,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "accuracy": "node scripts/accuracy.mjs",
-    "test": "node --test scripts/accuracy.test.mjs scripts/handoff.test.mjs scripts/announce.test.mjs scripts/place.test.mjs scripts/map.test.mjs scripts/a11y.test.mjs scripts/welcome.test.mjs scripts/refocus.test.mjs scripts/mapLayout.test.mjs scripts/cardrows.test.mjs scripts/focus.test.mjs scripts/pinletters.test.mjs scripts/card.test.mjs"
+    "test": "node --test scripts/accuracy.test.mjs scripts/handoff.test.mjs scripts/announce.test.mjs scripts/place.test.mjs scripts/map.test.mjs scripts/a11y.test.mjs scripts/welcome.test.mjs scripts/refocus.test.mjs scripts/mapLayout.test.mjs scripts/cardrows.test.mjs scripts/focus.test.mjs scripts/pinletters.test.mjs scripts/card.test.mjs scripts/mapstatus.test.mjs"
   },
   "private": true
 }

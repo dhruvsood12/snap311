@@ -221,6 +221,26 @@ export function mapOfflineText() {
   return `${mapOfflineTitle()}. ${mapOfflineMessage()}`;
 }
 
+export function mapStaleTitle() {
+  return "The live map isn't updating";
+}
+
+export function mapStaleMessage() {
+  return 'Places shown may be out of date. They update by themselves once Fixline can connect.';
+}
+
+export function mapStaleText() {
+  return `${mapStaleTitle()}. ${mapStaleMessage()}`;
+}
+
+export function mapFreshText() {
+  return 'The live map is updating again.';
+}
+
+export function mapStillOfflineText() {
+  return "Still can't reach the live map. Fixline tries again by itself once it can connect.";
+}
+
 export function mapFailedTitle() {
   return "The live map couldn't load";
 }

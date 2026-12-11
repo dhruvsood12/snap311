@@ -1,8 +1,9 @@
-import { useQuery } from 'convex/react';
+import { useConvexConnectionState, useQuery } from 'convex/react';
 import { type ErrorBoundaryProps, useIsFocused } from 'expo-router';
 import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   type HostInstance,
   Platform,
   Pressable,
@@ -19,10 +20,15 @@ import {
   mapFailedMessage,
   mapFailedText,
   mapFailedTitle,
+  mapFreshText,
   mapLoadedText,
   mapOfflineMessage,
   mapOfflineText,
   mapOfflineTitle,
+  mapStaleMessage,
+  mapStaleText,
+  mapStaleTitle,
+  mapStillOfflineText,
   modeText,
   pinLabel,
   placeGoneText,
@@ -233,12 +239,41 @@ function Summary({
   );
 }
 
-function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {
+function useAppActive() {
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => setActive(state === 'active'));
+    return () => subscription.remove();
+  }, []);
+  return active;
+}
+
+function LiveStatus({
+  clusters,
+  shownTab,
+  top,
+  mapTop,
+  covered,
+  onInset,
+}: {
+  clusters: ReportCluster[] | undefined;
+  shownTab: boolean;
+  top: number;
+  mapTop: number;
+  covered: boolean;
+  onInset: (height: number) => void;
+}) {
   const [waited, setWaited] = useState(false);
+  const [stale, setStale] = useState(false);
+  const staleSaid = useRef(false);
+  const connection = useConvexConnectionState();
+  const active = useAppActive();
   const [said, setSaid] = useState<MapNews | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loaded = clusters !== undefined;
   const status = mapStatus({ loaded, waited, warned: said === 'offline' });
+  const down = active && loaded && connection.hasEverConnected && !connection.isWebSocketConnected;
+  const synced = connection.isWebSocketConnected && connection.connectionRetries === 0;
   useEffect(() => {
     if (loaded) {
       return;
@@ -248,18 +283,17 @@ function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | u
   }, [loaded]);
   useEffect(() => {
     const news = statusNews(said, status);
-    if (!news) {
-      return;
-    }
-    setSaid(news);
-    if (!shownTab) {
+    if (!news || !shownTab) {
       return;
     }
     const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText();
     if (timer.current) {
       clearTimeout(timer.current);
     }
-    timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS);
+    timer.current = setTimeout(() => {
+      setSaid(news);
+      announce(message);
+    }, SPEECH_AFTER_FOCUS_MS);
   }, [status, said, shownTab, clusters]);
   useEffect(
     () => () => {
@@ -270,6 +304,52 @@ function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | u
     },
     [shownTab],
   );
+  useEffect(() => {
+    if (!down) {
+      return;
+    }
+    const wait = setTimeout(() => setStale(true), OFFLINE_AFTER_MS);
+    return () => clearTimeout(wait);
+  }, [down]);
+  useEffect(() => {
+    if (!stale) {
+      staleSaid.current = false;
+      return;
+    }
+    if (!shownTab || staleSaid.current) {
+      return;
+    }
+    const say = setTimeout(() => {
+      staleSaid.current = true;
+      announce(mapStaleText());
+    }, SPEECH_AFTER_FOCUS_MS);
+    return () => clearTimeout(say);
+  }, [stale, shownTab]);
+  useEffect(() => {
+    if (synced && stale) {
+      setStale(false);
+      if (shownTab) {
+        announce(mapFreshText());
+      }
+    }
+  }, [synced, stale, shownTab]);
+  useEffect(() => {
+    if (status !== 'ready' || !stale || covered) {
+      onInset(0);
+    }
+  }, [status, stale, covered]);
+  if (status === 'ready' && stale && !covered) {
+    return (
+      <View
+        pointerEvents="none"
+        onLayout={(event) => onInset(event.nativeEvent.layout.height + 8)}
+        style={[styles.stale, { top: mapTop + 8 }]}
+      >
+        <Text accessibilityRole="header" style={type.label}>{mapStaleTitle()}</Text>
+        <Text style={type.small}>{mapStaleMessage()}</Text>
+      </View>
+    );
+  }
   if (status === 'loading') {
     return (
       <View style={styles.loading}>
@@ -295,6 +375,7 @@ function LiveMap() {
   const insets = useSafeAreaInsets();
   const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [staleInset, setStaleInset] = useState(0);
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
   const [summaryHeight, setSummaryHeight] = useState(120);
@@ -513,12 +594,12 @@ function LiveMap() {
           selectedId={activeId}
           onSelect={chooseFromList}
           rowRef={rememberRow}
-          top={layout.mapTop}
+          top={layout.mapTop + staleInset}
           bottom={selected ? cardHeight : 0}
           hidden={layout.cover}
         />
       ) : null}
-      <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} />
+      <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} mapTop={layout.mapTop} covered={layout.cover} onInset={setStaleInset} />
       {selected && opened ? (
         <ClusterCard
           cluster={selected}
@@ -536,6 +617,10 @@ function LiveMap() {
 
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   const shownTab = useIsFocused();
+  const connection = useConvexConnectionState();
+  const down = !connection.isWebSocketConnected;
+  const synced = connection.isWebSocketConnected && connection.connectionRetries === 0;
+  const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     if (!shownTab) {
       return;
@@ -543,14 +628,24 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
     const timer = setTimeout(() => announce(mapFailedText()), SPEECH_AFTER_FOCUS_MS);
     return () => clearTimeout(timer);
   }, [shownTab]);
+  useEffect(() => {
+    if (waiting && synced) {
+      setWaiting(false);
+      void retry();
+    }
+  }, [waiting, synced]);
+  function tryAgain() {
+    if (down) {
+      setWaiting(true);
+      announce(mapStillOfflineText());
+      return;
+    }
+    void retry();
+  }
   return (
     <EmptyState icon="map" title={mapFailedTitle()} message={mapFailedMessage()}>
-      <SecondaryButton
-        label="Try again"
-        onPress={() => {
-          void retry();
-        }}
-      />
+      <SecondaryButton label="Try again" onPress={tryAgain} />
+      {waiting ? <Text style={type.bodyMuted}>{mapStillOfflineText()}</Text> : null}
     </EmptyState>
   );
 }
@@ -618,6 +713,17 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted, fontVariant: figures },
+  stale: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    gap: 2,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
   offline: {
     position: 'absolute',
     left: 12,
