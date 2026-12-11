@@ -187,6 +187,7 @@ function plusOneSpeech() {
 test('reopening a card whose report already has a +1 says nothing; only a change the user caused is spoken', () => {
   const speech = plusOneSpeech();
   assert.deepEqual(speech('done', []), [], 'a remembered "+1 added" is not announced again on every reopen');
+  assert.deepEqual(speech('gone', []), [], 'a remembered "Report removed" is not announced again on reopen either');
   assert.deepEqual(speech('idle', ['saving', 'done']), ['done']);
   assert.deepEqual(speech('idle', ['saving', 'gone']), ['gone']);
   assert.deepEqual(speech('idle', ['saving', 'busy']), ['busy']);
@@ -276,12 +277,12 @@ test('a +1 that found its report gone is remembered, so a reopened card says "Re
   const store = await import('../src/plusOnes.ts');
   assert.equal(typeof store.plusOneGone, 'function', 'plusOnes remembers reports a +1 found gone');
   const add = plusOneAdd();
-  assert.deepEqual(await add('g1', () => Promise.reject(new ConvexError('report not found'))), ['saving', 'gone']);
-  assert.deepEqual(await add('g2', () => Promise.reject(new ConvexError('rate_limited'))), ['saving', 'busy']);
-  assert.deepEqual(await add('g3', () => Promise.reject(new Error('x'))), ['saving', 'error']);
-  assert.equal(store.plusOneGone('g1'), true);
-  assert.equal(store.plusOneGone('g2'), false, 'a busy map can be retried');
-  assert.equal(store.plusOneGone('g3'), false, 'any other failure can be retried');
+  assert.deepEqual(await add('gone-1', () => Promise.reject(new ConvexError('report not found'))), ['saving', 'gone']);
+  assert.deepEqual(await add('gone-2', () => Promise.reject(new ConvexError('rate_limited'))), ['saving', 'busy']);
+  assert.deepEqual(await add('gone-3', () => Promise.reject(new Error('x'))), ['saving', 'error']);
+  assert.equal(store.plusOneGone('gone-1'), true);
+  assert.equal(store.plusOneGone('gone-2'), false, 'a busy map can be retried');
+  assert.equal(store.plusOneGone('gone-3'), false, 'any other failure can be retried');
   assert.equal(store.plusOneGone('nope'), false);
 
   const file = parse('components/ClusterCard.tsx');

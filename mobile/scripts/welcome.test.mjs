@@ -253,7 +253,7 @@ test('closing twice goes back once, and with nothing to go back to it lands on t
   assert.deepEqual(cold.calls, ['replace /']);
 });
 
-test('a second close does nothing while the welcome is still up, however long the first one takes', () => {
+test('a second close does nothing while the welcome is still up, however long the first one takes', async () => {
   const code = welcomeClose();
   const clock = fakeClock();
   const calls = [];
@@ -266,9 +266,15 @@ test('a second close does nothing while the welcome is still up, however long th
     },
     replace: (to) => calls.push(`replace ${to}`),
   };
-  const close = new Function('router', 'closed', 'setTimeout', 'CLOSE_RETRY_MS', `${code} return close;`)(router, { current: false }, clock.setTimeout, 1000);
+  const close = new Function('router', 'closed', 'setTimeout', 'queueMicrotask', `${code} return close;`)(
+    router,
+    { current: false },
+    clock.setTimeout,
+    queueMicrotask,
+  );
   close();
   clock.advance(5000);
+  await new Promise((resolve) => setImmediate(resolve));
   close();
   assert.deepEqual(
     calls,
