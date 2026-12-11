@@ -44,7 +44,7 @@ test('tapping the map with a card open closes it and sends focus to the map head
   const code = flat(source('app/(tabs)/map.tsx'));
   const deselect = code.match(/onPress=\{\(event\) => \{.*?\}\}/)?.[0] ?? '';
   assert.doesNotMatch(deselect, /closeCard/, 'closeCard focuses the list row, which is wrong in Map mode');
-  assert.match(deselect, /event\.nativeEvent\.action !== 'marker-press'/, "iOS fires the map's onPress for marker presses too");
+  assert.match(deselect, /action !== 'marker-press'/, "iOS fires the map's onPress for marker presses too");
 });
 
 test('tapping the map with no card open does nothing, so focus never jumps', () => {
@@ -55,12 +55,14 @@ test('tapping the map with no card open does nothing, so focus never jumps', () 
 test('tapping a pin is not a map tap: the pin opens its own card', () => {
   const press = mapPress();
   assert.deepEqual(press({ id: 'a' }, 'marker-press'), []);
+  assert.deepEqual(press({ id: 'a' }, 'callout-press'), [], "Android sends a pin's callout tap to the map as 'callout-press'");
 });
 
 test('the +1 store remembers which reports got a +1 in this session', async () => {
-  const { plusOned, rememberPlusOne } = await import('../src/plusOnes.ts');
+  const { plusOned, trackPlusOne } = await import('../src/plusOnes.ts');
   assert.equal(plusOned('r1'), false);
-  rememberPlusOne('r1');
+  await trackPlusOne('r1', Promise.resolve());
+  await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(plusOned('r1'), true);
   assert.equal(plusOned('r2'), false);
 });
@@ -69,17 +71,22 @@ function plusOneAdd() {
   const file = parse('components/ClusterCard.tsx');
   const plus = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'PlusOne');
   assert.ok(plus, 'no PlusOne');
-  const add = find(plus, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'add');
-  assert.ok(add, 'no add in PlusOne');
-  const js = ts.transpile(add.getText(file), { target: ts.ScriptTarget.ES2022 });
-  return async (reportId, confirm, remembered) => {
+  const named = (name) => {
+    const fn = find(plus, (node) => ts.isFunctionDeclaration(node) && node.name?.text === name);
+    assert.ok(fn, `no ${name} in PlusOne`);
+    return fn.getText(file);
+  };
+  const js = ts.transpile(`${named('follow')}\n${named('add')}`, { target: ts.ScriptTarget.ES2022 });
+  return async (reportId, confirm) => {
     const states = [];
-    const fn = new Function('reportId', 'confirm', 'setState', 'rememberPlusOne', 'saveProblem', `${js}\nreturn add;`)(
+    const store = await import('../src/plusOnes.ts');
+    const { plusOneProblem } = await import('../src/mapSave.ts');
+    const fn = new Function('reportId', 'confirm', 'setState', 'trackPlusOne', 'plusOneProblem', `${js}\nreturn add;`)(
       reportId,
       confirm,
       (state) => states.push(state),
-      (id) => remembered.push(id),
-      (await import('../src/mapSave.ts')).saveProblem,
+      store.trackPlusOne,
+      plusOneProblem,
     );
     await fn();
     return states;
@@ -87,32 +94,63 @@ function plusOneAdd() {
 }
 
 test('a +1 that succeeds is remembered for the report, so closing and reopening the card keeps "+1 added"', async () => {
+  const { plusOned } = await import('../src/plusOnes.ts');
   const add = plusOneAdd();
-  const remembered = [];
   const sent = [];
-  assert.deepEqual(await add('r9', async (args) => sent.push(args), remembered), ['saving', 'done']);
+  assert.deepEqual(await add('r9', async (args) => sent.push(args)), ['saving', 'done']);
   assert.deepEqual(sent, [{ id: 'r9' }]);
-  assert.deepEqual(remembered, ['r9']);
+  assert.equal(plusOned('r9'), true);
 });
 
-test('a +1 the map refuses, such as a report that is gone, offers no Retry; a busy map and a lost connection still do', async () => {
+test('a +1 on a removed report offers no Retry; a busy map and any other failure still do', async () => {
+  const { plusOned } = await import('../src/plusOnes.ts');
   const add = plusOneAdd();
-  const remembered = [];
   const fail = (error) => async () => {
     throw error;
   };
-  assert.deepEqual(await add('r1', fail(new ConvexError('report not found')), remembered), ['saving', 'gone']);
-  assert.deepEqual(await add('r1', fail(new ConvexError('rate_limited')), remembered), ['saving', 'busy']);
-  assert.deepEqual(await add('r1', fail(new Error('network')), remembered), ['saving', 'error']);
-  assert.deepEqual(remembered, [], 'only a +1 the map took is remembered');
+  assert.deepEqual(await add('g1', fail(new ConvexError('report not found'))), ['saving', 'gone']);
+  assert.deepEqual(await add('g2', fail(new ConvexError('rate_limited'))), ['saving', 'busy']);
+  assert.deepEqual(await add('g3', fail(new ConvexError('something new'))), ['saving', 'error'], 'only "report not found" means gone');
+  assert.deepEqual(await add('g4', fail(new Error('client error'))), ['saving', 'error']);
+  for (const id of ['g1', 'g2', 'g3', 'g4']) {
+    assert.equal(plusOned(id), false, 'only a +1 the map took is remembered');
+  }
+});
+
+test('a +1 still saving is shared, so a reopened card follows it instead of offering a second +1', async () => {
+  const { plusOned, plusOnePending, trackPlusOne } = await import('../src/plusOnes.ts');
+  let finish;
+  const request = new Promise((resolve) => {
+    finish = resolve;
+  });
+  trackPlusOne('p1', request);
+  assert.equal(plusOnePending('p1'), request);
+  assert.equal(plusOned('p1'), false);
+  finish();
+  await request;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(plusOnePending('p1'), null);
+  assert.equal(plusOned('p1'), true);
+  let refuse;
+  const refused = new Promise((_, reject) => {
+    refuse = reject;
+  });
+  trackPlusOne('p2', refused).catch(() => {});
+  refuse(new Error('x'));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(plusOnePending('p2'), null);
+  assert.equal(plusOned('p2'), false);
+  const code = flat(source('components/ClusterCard.tsx'));
+  const plus = code.slice(code.indexOf('function PlusOne('), code.indexOf('export function ClusterCard('));
+  assert.match(plus, /useState<'idle' \| 'saving' \| 'done' \| 'error' \| 'busy' \| 'gone'>\(\(\) => plusOned\(reportId\) \? 'done' : plusOnePending\(reportId\) \? 'saving' : 'idle', \)/);
+  assert.match(plus, /useEffect\(\(\) => \{ const request = plusOnePending\(reportId\); if \(request\) \{ void follow\(request\); \} \}, \[\]\);/);
 });
 
 test('PlusOne starts as "+1 added" for a report that already got one, and a gone report is not pressable', () => {
   const code = flat(source('components/ClusterCard.tsx'));
   const plus = code.slice(code.indexOf('function PlusOne('), code.indexOf('export function ClusterCard('));
-  assert.match(plus, /useState<'idle' \| 'saving' \| 'done' \| 'error' \| 'busy' \| 'gone'>\(\(\) => \(plusOned\(reportId\) \? 'done' : 'idle'\)\)/);
-  assert.match(code, /import \{ plusOned, rememberPlusOne \} from '\.\.\/plusOnes';/);
-  assert.match(code, /import \{ saveProblem \} from '\.\.\/mapSave';/);
+  assert.match(code, /import \{ plusOnePending, plusOned, trackPlusOne \} from '\.\.\/plusOnes';/);
+  assert.match(code, /import \{ plusOneProblem \} from '\.\.\/mapSave';/);
   assert.doesNotMatch(plus, /isRateLimited/);
   assert.match(plus, /disabled=\{state === 'done' \|\| state === 'gone'\}/);
 });

@@ -27,8 +27,8 @@ import { arriveAt } from '../arrival';
 import { ago, agoSpoken } from '../elapsed';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
-import { saveProblem } from '../mapSave';
-import { plusOned, rememberPlusOne } from '../plusOnes';
+import { plusOneProblem } from '../mapSave';
+import { plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
 import { labelWidth } from '../textScale';
 import { colors, fonts, type } from '../theme';
 import { Dot, FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
@@ -58,7 +58,9 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
 
 function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
   const confirm = useMutation(confirmReport);
-  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() => (plusOned(reportId) ? 'done' : 'idle'));
+  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
+    plusOned(reportId) ? 'done' : plusOnePending(reportId) ? 'saving' : 'idle',
+  );
   const initial = useRef(state);
 
   useEffect(() => {
@@ -76,16 +78,25 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
     }
   }, [state]);
 
-  async function add() {
-    setState('saving');
+  useEffect(() => {
+    const request = plusOnePending(reportId);
+    if (request) {
+      void follow(request);
+    }
+  }, []);
+
+  async function follow(request: Promise<unknown>) {
     try {
-      await confirm({ id: reportId });
-      rememberPlusOne(reportId);
+      await request;
       setState('done');
     } catch (error) {
-      const problem = saveProblem(error);
-      setState(problem === 'busy' ? 'busy' : problem === 'rejected' ? 'gone' : 'error');
+      setState(plusOneProblem(error));
     }
+  }
+
+  async function add() {
+    setState('saving');
+    await follow(trackPlusOne(reportId, confirm({ id: reportId })));
   }
 
   const label =
