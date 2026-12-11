@@ -807,10 +807,14 @@ test('source guard: the map shows an offline state and says when it goes offline
   const effect = braced(text, text.indexOf('{', effectAt)).replace(/\s+/g, ' ');
   assert.equal(
     effect,
-    "{ const news = statusNews(said, status); if (!news || !shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => { setSaid(news); announce(message); }, SPEECH_AFTER_FOCUS_MS); }",
+    "{ const news = statusNews(said, status); if (!news || !shownTab) { return; } if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => { setSaid(news); announce(news === 'loaded' ? mapLoadedText(latest.current ?? []) : mapOfflineText()); }, SPEECH_AFTER_FOCUS_MS); }",
     'speak after TalkBack has settled focus on the new content, or the focus move cuts the message off',
   );
-  assert.equal(text.slice(effectAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'status, said, shownTab, clusters');
+  assert.equal(
+    text.slice(effectAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1],
+    'status, said, shownTab',
+    'a place update must not restart the wait, so the latest places are read when it ends',
+  );
   assert.match(
     body,
     /useEffect\( \(\) => \(\) => \{ if \(timer\.current\) \{ clearTimeout\(timer\.current\); timer\.current = null; \} \}, \[shownTab\], \);/,

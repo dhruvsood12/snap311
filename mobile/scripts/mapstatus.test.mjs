@@ -29,6 +29,18 @@ function effect(name, deps) {
   return (scope) => new Function(...Object.keys(scope), `${js}\nreturn effect;`)(...Object.values(scope))();
 }
 
+function newsEffect() {
+  const { file, fn } = functionIn('LiveStatus');
+  const call = find(
+    fn,
+    (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[0].getText(file).includes('statusNews('),
+  );
+  assert.ok(call, 'no news effect in LiveStatus');
+  const deps = call.arguments[1].elements.map((element) => element.getText(file));
+  const js = ts.transpile(`const effect = ${call.arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+  return { deps, run: (scope) => new Function(...Object.keys(scope), `${js}\nreturn effect;`)(...Object.values(scope))() };
+}
+
 function inner(name, inside) {
   const { file, fn } = functionIn(inside);
   const found = find(fn, (node) => ts.isFunctionDeclaration(node) && node.name?.text === name);
@@ -75,7 +87,7 @@ test('the approved copy for a live map that stops updating, starts again, or sti
 
 test('places that load while another tab shows are announced once the Map tab is back, and only once', async () => {
   const { statusNews } = await import('../src/mapStatus.ts');
-  const run = effect('LiveStatus', '[status, said, shownTab, clusters]');
+  const run = effect('LiveStatus', '[status, said, shownTab]');
   const log = [];
   const scope = (said, shownTab, status = 'ready') => ({
     statusNews,
@@ -83,6 +95,7 @@ test('places that load while another tab shows are announced once the Map tab is
     status,
     shownTab,
     clusters: [{ count: 2 }],
+    latest: { current: [{ count: 2 }] },
     setSaid: (n) => log.push(['said', n]),
     mapLoadedText: () => 'loaded text',
     mapOfflineText: () => 'offline text',
@@ -103,7 +116,7 @@ test('places that load while another tab shows are announced once the Map tab is
 });
 
 test('news is used up only when it is spoken, so a tab switch inside the 500 ms wait keeps it', () => {
-  const run = effect('LiveStatus', '[status, said, shownTab, clusters]');
+  const run = effect('LiveStatus', '[status, said, shownTab]');
   const log = [];
   const pending = [];
   run({
@@ -112,6 +125,7 @@ test('news is used up only when it is spoken, so a tab switch inside the 500 ms 
     status: 'ready',
     shownTab: true,
     clusters: [],
+    latest: { current: [] },
     setSaid: (n) => log.push(['said', n]),
     mapLoadedText: () => 'loaded text',
     mapOfflineText: () => 'offline text',
@@ -252,4 +266,48 @@ test('after waiting offline, the map retries once when the connection is back, n
   assert.match(boundary, /const synced = connection\.isWebSocketConnected && connection\.connectionRetries === 0;/);
   assert.match(boundary, /<SecondaryButton label="Try again" onPress=\{tryAgain\} \/>/);
   assert.match(boundary, /\{waiting \? <Text style=\{type\.bodyMuted\}>\{mapStillOfflineText\(\)\}<\/Text> : null\}/);
+});
+
+test('cluster updates while the "loaded" news waits do not push it back, and it reads the latest places', () => {
+  const { deps, run } = newsEffect();
+  const clock = fakeClock();
+  const log = [];
+  const timer = { current: null };
+  const latest = { current: undefined };
+  let previous = null;
+  const render = (clusters) => {
+    latest.current = clusters;
+    const scope = {
+      statusNews: (said) => (said === 'loaded' ? null : 'loaded'),
+      said: log.length ? 'loaded' : null,
+      status: 'ready',
+      shownTab: true,
+      clusters,
+      latest,
+      setSaid: (news) => log.push(['said', news]),
+      mapLoadedText: (places) => `loaded ${places.length}`,
+      mapOfflineText: () => 'offline text',
+      timer,
+      setTimeout: clock.setTimeout,
+      clearTimeout: clock.clearTimeout,
+      announce: (text) => log.push(['say', text]),
+      SPEECH_AFTER_FOCUS_MS: 500,
+    };
+    const values = deps.map((name) => scope[name]);
+    if (!previous || values.some((value, index) => !Object.is(value, previous[index]))) {
+      run(scope);
+    }
+    previous = values;
+  };
+  for (let update = 0; update < 10; update += 1) {
+    render(Array.from({ length: update + 1 }, () => ({})));
+    clock.advance(300);
+  }
+  assert.deepEqual(
+    log.slice(0, 2),
+    [['said', 'loaded'], ['say', 'loaded 2']],
+    'places updating every 300 ms kept restarting the 500 ms wait, so the news waited for the stream to stop',
+  );
+  assert.ok(!deps.includes('clusters'), `deps ${deps.join(', ')}`);
+  assert.match(flat(source(MAP)), /useEffect\(\(\) => \{ latest\.current = clusters; \}, \[clusters\]\);/);
 });
