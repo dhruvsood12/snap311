@@ -569,7 +569,7 @@ test('language chips are radios, and their row is a plain View, since a kept rad
   const text = normalized(source('app/(tabs)/index.tsx'));
   const row = text.indexOf('<View style={styles.languages}>');
   assert.ok(row >= 0, 'the language row is a plain View');
-  assert.doesNotMatch(text, /accessibilityRole="radiogroup"/, 'no radiogroup on the Report tab');
+  assert.doesNotMatch(text, /\b(?:accessibilityRole|role)="radiogroup"/, 'no radiogroup on the Report tab');
   const start = text.indexOf('<SecondaryButton', row);
   const tag = text.slice(start, text.indexOf('/>', start));
   assert.match(tag, /accessibilityRole="radio"/);
@@ -1242,7 +1242,7 @@ test('every radiogroup keeps its own native view, since Fabric flattens a layout
   let groups = 0;
   for (const path of files) {
     const code = readFileSync(path, 'utf8').replace(/\s+/g, ' ');
-    for (const match of code.matchAll(/accessibilityRole="radiogroup"/g)) {
+    for (const match of code.matchAll(/\b(?:accessibilityRole|role)="radiogroup"/g)) {
       groups += 1;
       const start = code.lastIndexOf('<', match.index);
       const tag = code.slice(start, code.indexOf('>', match.index) + 1);
