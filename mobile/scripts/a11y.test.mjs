@@ -980,6 +980,42 @@ const build = (code, names, deps) => {
   return new Function(...Object.keys(deps), `${js}\nreturn make();`)(...Object.values(deps));
 };
 
+const focusParts = (deps, { deferred = false } = {}) => {
+  const file = ts.createSourceFile('result.tsx', source('app/result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let effect = null;
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === '[focusRequest]') {
+      effect = node.arguments[0].getText(file);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(effect, 'focus moves are scheduled by an effect on focusRequest, after React commits the new view');
+  const holder = {};
+  let cleanup;
+  let waiting = null;
+  const commit = () => {
+    if (waiting) {
+      const next = waiting.next;
+      waiting = null;
+      cleanup?.();
+      cleanup = holder.runFocus(next);
+    }
+  };
+  const scope = {
+    ...deps,
+    setFocusRequest: (next) => {
+      waiting = { next };
+      if (!deferred) {
+        commit();
+      }
+    },
+  };
+  const built = build(`${functionText('app/result.tsx', ['focusSoon', 'say'])}\nconst runFocus = (focusRequest) => (${effect})();`, ['focusSoon', 'say', 'runFocus'], scope);
+  holder.runFocus = built.runFocus;
+  return { focusSoon: built.focusSoon, say: built.say, commit, unmountFocus: () => cleanup?.() };
+};
+
 const revealDeps = (emergency, top, scrolls) => ({
   report: { emergency },
   reveal: { current: { layout: false, size: false, done: false } },
@@ -1052,7 +1088,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     }
     now = until;
   };
-  const { focusSoon, say } = build(functionText('app/result.tsx', ['focusSoon', 'say']), ['focusSoon', 'say'], deps);
+  const { focusSoon, say } = focusParts(deps);
 
   focusSoon('heading', ['Pothole.']);
   say('Checking.');
@@ -1092,8 +1128,9 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
   log.length = 0;
   deps.live.current = false;
   focusSoon('report', ['Your report is ready.']);
+  say('Late.');
   advance(1000);
-  assert.deepEqual(log, [], 'once Result has unmounted, a late result neither moves focus nor speaks');
+  assert.deepEqual(log, [], 'once Result has unmounted, a late result neither moves focus nor speaks, and say() after an await is dropped too');
   assert.equal(timers.length, 0);
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
@@ -1154,8 +1191,8 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     }
     now = until;
   };
-  const code = `${functionText('app/result.tsx', ['focusSoon', 'say'])}\nconst mountEffect = ${mount};`;
-  const { focusSoon, say, mountEffect } = build(code, ['focusSoon', 'say', 'mountEffect'], deps);
+  const { mountEffect } = build(`const mountEffect = ${mount};`, ['mountEffect'], deps);
+  const { focusSoon, say } = focusParts(deps);
   let cleanup = mountEffect();
   focusSoon('heading', ['Pothole.']);
   advance(300);
@@ -1186,9 +1223,9 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.doesNotMatch(code, /announce\((abstainText|classificationText|classifyFailedText|reportWrittenText)\(/);
   assert.match(code, /function retryClassify\(\) \{ setError\(null\); setClassification\(null\); setClassifyAttempt\(\(n\) => n \+ 1\); focusSoon\('heading'\); \}/);
   assert.match(code, /function openPicker\(\) \{ setPending\(selected\); setShowAll\([^;]*\); setPicking\(true\); focusSoon\('heading'\); \}/);
-  assert.match(code, /if \(pending !== selected\) \{ setSelected\(pending\); \} closePicker\(\); \}/);
-  assert.match(code, /function closePicker\(\) \{ reveal\.current = \{ layout: false, size: false, done: false \}; setPicking\(false\); focusSoon\('heading'\); \}/);
-  assert.match(code, /<SecondaryButton label="Cancel" onPress=\{closePicker\} \/>/);
+  assert.match(code, /const changed = pending !== selected; if \(changed\) \{ setSelected\(pending\); \} closePicker\(changed\); \}/);
+  assert.match(code, /function closePicker\(changed = false\) \{ reveal\.current = \{ layout: false, size: false, done: false \}; setPicking\(false\);/);
+  assert.match(code, /<SecondaryButton label="Cancel" onPress=\{\(\) => closePicker\(\)\} \/>/, 'Cancel must not pass its press event as "changed"');
   assert.match(code, /function showMore\(\) \{ setShowAll\(true\); focusSoon\('more'\); \}/);
   assert.match(code, /<Text ref=\{heading\} style=\{type\.category\}>Identifying…<\/Text>/);
   assert.match(code, /<FaultCard titleRef=\{heading\} kicker=\{`\$\{timedOut/);
@@ -1217,7 +1254,10 @@ test('"Something else" moves focus to the first new category, and the categories
 test('the written report takes focus at its title, then says it is ready; writing and the duplicate check say when they start', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(code, /setReportState\('loading'\); setReportError\(null\); say\(writingReportText\(languageName\(input\.language\)\)\);/);
-  assert.match(code, /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ focusSoon\('report', \[reportWrittenText\(languageName\(written\.language\)\)\]\); \}/);
+  assert.match(
+    code,
+    /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ const news = reportWrittenText\(languageName\(written\.language\)\); if \(pickerOpen\.current\) \{ reportNews\.current = news; \} else \{ focusSoon\('report', \[news\]\); \} \}/,
+  );
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
   assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
   assert.match(code, /setContextState\('loading'\); tell\(checkNews\(\{ state: 'loading' \}, NEARBY_RADIUS_M, retry\)\);/);
@@ -2247,4 +2287,136 @@ test('"Open sf311.org" leaves the app, so it is announced as a link (a11y 9)', (
   const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
   assert.match(button, /accessibilityRole\?: 'button' \| 'radio' \| 'link';/);
   assert.match(button, /accessibilityRole=\{accessibilityRole \?\? 'button'\}/, 'the role reaches the Pressable');
+});
+
+test('focus moves are scheduled after React commits the new view, not from the handler (#110 follow-up)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /const \[focusRequest, setFocusRequest\] = useState<\{ target: FocusTarget \} \| null>\(null\);/);
+  const soon = functionText('app/result.tsx', ['focusSoon']).replace(/\s+/g, ' ');
+  assert.equal(
+    soon,
+    'function focusSoon(target: FocusTarget, speech: string[] = []) { if (!live.current) { return; } clearTimeout(focusTimer.current); pendingSpeech.current = [...(pendingSpeech.current ?? []), ...speech]; setFocusRequest({ target }); }',
+    'the handler cancels the older move at once and records the new one; its timer starts in the effect',
+  );
+  assert.match(code, /return \(\) => clearTimeout\(focusTimer\.current\); \}, \[focusRequest\]\);/);
+});
+
+test('a report that arrives while the category picker is open waits for it to close; closing focuses the kept report and says it is ready, a kept 911 report keeps its own single focus move, and otherwise the heading takes focus (#110 follow-ups)', () => {
+  const run = (report, news, changed, { failed = null, timer = undefined, queued = null } = {}) => {
+    const calls = [];
+    const deps = {
+      reveal: { current: {} },
+      setPicking: (value) => calls.push(['picking', value]),
+      reportNews: { current: news },
+      reportFailed: { current: failed },
+      report,
+      focusTimer: { current: timer },
+      pendingSpeech: { current: queued },
+      clearTimeout: (id) => calls.push(['clear', id]),
+      announce: (text) => calls.push(['say', text]),
+      focusSoon: (target, speech = []) => calls.push(['focus', target, speech]),
+    };
+    const { closePicker } = build(functionText('app/result.tsx', ['closePicker']), ['closePicker'], deps);
+    closePicker(changed);
+    return { calls, news: deps.reportNews.current, failed: deps.reportFailed.current, queued: deps.pendingSpeech.current };
+  };
+  const plain = { emergency: false };
+  const urgent = { emergency: true };
+  const closed = ['picking', false];
+  const heading = ['focus', 'heading', []];
+  const failure = "Couldn't write the report. Your photo, category and choices are kept.";
+  assert.deepEqual(run(plain, 'Your report is ready.', false).calls, [closed, ['focus', 'report', ['Your report is ready.']]]);
+  assert.deepEqual(run(plain, null, false).calls, [closed, heading], 'a report already announced is not announced again');
+  assert.deepEqual(
+    run(urgent, null, false, { timer: 7, queued: ['Writing your report in English…'] }),
+    { calls: [closed, ['clear', 7], ['say', 'Writing your report in English…']], news: null, failed: null, queued: null },
+    'the 911 card moves focus to its title when it mounts, so Cancel stops any older move and says what it queued instead of moving focus twice',
+  );
+  assert.deepEqual(run(plain, 'Your report is ready.', true).calls, [closed, heading], 'a new category drops the old report and its news');
+  assert.deepEqual(run(urgent, null, true).calls, [closed, heading]);
+  assert.deepEqual(run(null, null, false).calls, [closed, heading]);
+  assert.deepEqual(
+    run(null, null, false, { failed: failure }),
+    { calls: [closed, ['focus', 'heading', [failure]]], news: null, failed: null, queued: null },
+    'a report that failed while the picker was open is said after the heading move, not over the picker',
+  );
+  assert.deepEqual(run(null, null, true, { failed: failure }).calls, [closed, heading], 'a new category drops the old failure');
+
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /const pickerOpen = useRef\(false\);/);
+  assert.match(code, /const reportNews = useRef<string \| null>\(null\);/);
+  assert.match(code, /const reportFailed = useRef<string \| null>\(null\);/);
+  assert.match(code, /useEffect\(\(\) => \{ pickerOpen\.current = picking; \}, \[picking\]\);/);
+  assert.match(code, /const id = \+\+reportRequest\.current; reportNews\.current = null; reportFailed\.current = null; setReportState\('loading'\);/, 'a new write drops news held from an earlier one, so a late failure is never said after a retry');
+  assert.match(code, /const news = reportNews\.current; reportNews\.current = null; const failed = reportFailed\.current; reportFailed\.current = null; const kept = changed \? null : report;/, 'every close spends the news, so it never outlives the picker');
+});
+
+test('"Couldn\'t write the report" goes through the speech queue, so it is said after a pending focus move, not over it (#110 follow-up)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(
+    code,
+    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} if \(pickerOpen\.current\) \{ reportFailed\.current = reportFailedText\(\); \} else \{ say\(reportFailedText\(\)\); \} \}, \[reportState\]\);/,
+  );
+  assert.doesNotMatch(code, /announce\(reportFailedText\(\)\)/);
+});
+
+test('"Copied" is announced only on iOS; TalkBack already reads the focused button\'s new name, so Android hears it once (#110 follow-up)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  const copy = code.slice(code.indexOf('function CopyButton('), code.indexOf('function OpenSf311('));
+  assert.match(copy, /await Clipboard\.setStringAsync\(text\); setCopied\(true\); if \(Platform\.OS === 'ios'\) \{ AccessibilityInfo\.announceForAccessibility\('Copied'\); \} \}/);
+  assert.equal(copy.split("announceForAccessibility('Copied')").length - 1, 1);
+});
+
+test('a new focus move cancels the older move\'s timers at once, so speech queued before React commits is never said early (review)', () => {
+  const log = [];
+  let now = 0;
+  let timers = [];
+  let next = 1;
+  const deps = {
+    heading: { current: 'heading' },
+    firstMore: { current: 'more' },
+    reportTitle: { current: null },
+    checkingText: { current: 'checking' },
+    duplicateRow: { current: 'row' },
+    retryLink: { current: null },
+    pendingSpeech: { current: null },
+    focusTimer: { current: undefined },
+    live: { current: true },
+    FOCUS_DELAY_MS: 250,
+    SPEECH_AFTER_FOCUS_MS: 500,
+    findNodeHandle: (ref) => ref,
+    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`${now} focus ${node}`) },
+    announce: (text) => log.push(`${now} say ${text}`),
+    setTimeout: (fn, ms) => {
+      const id = next++;
+      timers.push({ id, at: now + ms, fn });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers = timers.filter((timer) => timer.id !== id);
+    },
+  };
+  const advance = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!due) {
+        break;
+      }
+      timers = timers.filter((timer) => timer !== due);
+      now = due.at;
+      due.fn();
+    }
+    now = until;
+  };
+  const { focusSoon, commit } = focusParts(deps, { deferred: true });
+  focusSoon('checking');
+  commit();
+  advance(745);
+  focusSoon('duplicate', ['Choose Same issue or Different.']);
+  advance(10);
+  assert.deepEqual(log, ['250 focus checking'], 'the older move\'s speech timer, due before React commits the newer move, must not say the newer move\'s speech');
+  commit();
+  advance(750);
+  assert.deepEqual(log, ['250 focus checking', '1005 focus row', '1505 say Choose Same issue or Different.']);
 });
