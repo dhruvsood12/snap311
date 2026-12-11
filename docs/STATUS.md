@@ -419,9 +419,9 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - The welcome's card 3 and About now say three more things (gate nit 11): the note goes along with the photo and the location; the phone's map service, Apple or Google, turns the location into an address; and Fixline's server asks DataSF for similar reports nearby.
     - `npm test` has 307 tests, 30 of 30 mutants were caught, and check_all passed at `87f61ec` (#121's description, which doesn't record tests failing first). Evidence: `docs/evidence/a11y/card-rows-welcome-wait/notes.md`.
     - Not checked on a device: VoiceOver, the 1.5 s note after a real connection drop or a stall on an open socket, and the tabs' fade.
-- Merged on Dec 10 and 11 2026 (PT): the follow-up round F, #122 to #133, from main `a8d7679`. Dhruv's instruction for it, quoted as written: "you do all work loop and make other agents do" (`docs/DECISIONS.md`, 2026-12-10).
+- Merged on Dec 10 and 11 2026 (PT): the follow-up round F, #122 to #134, from main `a8d7679`. Dhruv's instruction for it, quoted as written: "you do all work loop and make other agents do" (`docs/DECISIONS.md`, 2026-12-10).
   - The coordinator routed the open follow-ups by file owner: the lead took F-L1 (#122) and this docs update, App F-A1 to F-A4, and design F-D1 to F-D4.
-  - Each PR records a mutation check, `check_all.sh --no-cache` passing at its head, and at least one fresh review (its description). Each merged with green CI. #122, #124, #126, #128 and #129 also record tests that failed first.
+  - Each PR records a mutation check, `check_all.sh --no-cache` passing at its head, and at least one fresh review (its description). Each merged with green CI. #122, #124, #126, #128, #129 and #134 also record tests that failed first.
   - #122 the API holds every request to its 11 MB body limit while the body streams, and `/classify` reads at most 10 MB and one byte of an upload (`56311cd`, the lead's, F-L1). This fixes item 1 of "Known limitations, security".
     - Before it, the guard read only the `Content-Length` header, so a chunked upload skipped it, and `/classify` read the whole upload before its 10 MB check. In a scratch run on `main`'s code, `/report` and `/classify` each read all 52.4 MB of a 50 MB chunked upload.
     - `BodySizeLimit`, an ASGI middleware in `serve/app.py`, refuses a declared length over 11 MB, or one of more than 20 digits, before reading any of the body. Otherwise it counts the bytes as they arrive. Past 11 MB it stops reading and answers 413 `too_large` with `connection: close`. It never starts a second response, and it re-raises any error the limit didn't cause.
@@ -487,7 +487,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Not checked on a device: the host's load stayed above 15 for over an hour, so on the coordinator's rule its TalkBack check went to the phone run. Its review's deferred items are under Known accessibility gaps.
   - #133 the welcome's minors, TalkBack's Expand and Collapse on `TextLink`, and the place card's +1 says "Saving…" (`0d72088`, the design session's, F-D4b, #116's and #121's follow-ups).
     - About's "How Fixline works" takes its name from `BRAND`, and a quick double tap opens one welcome.
-    - The welcome's close latch lets go after 1 s, so a dropped `router.back()` can't leave Skip and Back doing nothing. The end-of-round gate found that this lets a slow close navigate twice (below).
+    - The welcome's close latch lets go after 1 s, so a dropped `router.back()` can't leave Skip and Back doing nothing. The end-of-round gate found that this let a slow close navigate twice, and #134 took the release out again (below).
     - The store guard pins `seen: () => flag().exists`.
     - `TextLink` lists the Expand or Collapse action that applies, and runs its press when TalkBack's actions menu chooses it. This fixes the language toggle (#83) and the English copy toggle (#84).
     - The welcome is a card on first open and a full-screen modal only from About, which drops a development warning. Nothing looks different.
@@ -497,11 +497,17 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - The end-of-round gate over `a8d7679..0d72088`, run by the App session on Dec 11 (`docs/evidence/gate-a8d7679-0d72088/code-review.md` and `security-review.md`, the reports copied byte for byte).
     - `/code-review high` found 2 important findings and 2 nits, all in the design lane.
     - `/security-review` found no finding. It cleared `BodySizeLimit`, the `/classify` read cap and the app's new error handling.
-    - F-G1 fixes important 1, the welcome's close latch letting go mid-navigation, important 2, the map's load and offline news being postponed by each cluster update, and nit 4, a "+1 gone" result not remembered across a reopen.
+    - #134 (F-G1) fixed important 1, the welcome's close latch letting go mid-navigation, important 2, the map's load and offline news being postponed by each cluster update, and nit 4, a "+1 gone" result not remembered across a reopen.
     - Nit 3, a remounted Add to map restarting its waiting-note clock, is under Known accessibility gaps, with the other Add to map items.
+  - #134 the welcome closes once, the map's news isn't postponed by updates, and a +1 on a removed report is remembered (`2ad1610`, the design session's, F-G1, the end-of-round gate's important 1 and 2 and nit 4).
+    - The welcome's close guard now holds for as long as the welcome is mounted, with no timer. Under load, a second Skip used to find nothing to go back to and send a user who came from About to the Report tab. expo-router queues `router.back()` and never drops it (the review traced it), so a close that stays latched is intended. This reverses #133's 1 s release.
+    - The map's load and offline news effect no longer depends on `clusters`, and a ref gives its timer the latest places. So the news is spoken 500 ms after it applies, however often places update.
+    - `plusOnes.ts` remembers a +1 that found its report gone, for the session, so a reopened card starts on "Report removed" and says nothing.
+    - The new tests fail on the old code: the 1 s release, and the old effect deps, under which "loaded" never came during the stream. 363 tests pass, 8 of 8 mutations were caught plus the review's two, and check_all passed at `5bcb780`. A fresh review found nothing important.
+    - Not checked on a device: none of the three shows without a forced host load, a fast stream of places or a report deleted from the live map. The tests run the real effects and handlers.
 
 ## In progress (other sessions, per the finish plan)
-- F-G1, design's fix for the end-of-round gate's important 1 and 2 and nit 4.
+- Nothing. #134 (F-G1) merged as `2ad1610`, the last code change of round F.
 
 ## Known limitations
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
@@ -529,7 +535,7 @@ Sources:
 - The end-of-round gate over `a8d7679..0d72088` (`docs/evidence/gate-a8d7679-0d72088/code-review.md`).
 - The PRs' own "Not tested" sections and their reviews.
 
-#103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of what this list held on Dec 8. Round F (#123 to #133) fixed most of what it held on Dec 9. Each fix is under Done, and this list is what is left. Line numbers are on `0d72088`.
+#103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of what this list held on Dec 8. Round F (#123 to #134) fixed most of what it held on Dec 9. Each fix is under Done, and this list is what is left. Line numbers are on `2ad1610`.
 - **VoiceOver hasn't been checked on any device.** Every focus move and announcement added since #60 was heard on TalkBack only, or not at all. The `9083088` review assumes VoiceOver behaves as the code intends. It lists what it couldn't check:
   - where focus lands after the welcome's 250 ms delay and fade, and whether the escape gesture closes the welcome;
   - whether queued announcements survive screen changes;
@@ -560,10 +566,9 @@ Sources:
     - Ctrl+Enter also selects.
     - A future `accessibilityLabel` on the view would be overwritten by `refresh()`.
 - **The welcome and Add to map, minors:**
-  - The welcome (#133 fixed #116's deferred list):
+  - The welcome (#133 fixed #116's deferred list). Since #134 a close stays latched for as long as the welcome is mounted. That is intended, because expo-router queues `router.back()` and never drops it.
     - `shouldShow()` changes the gate's state during render, in a `useState` initializer. React 19's StrictMode keeps the first result, so this is safe today. If React ever threw that first render away, the welcome would skip that one launch (#121's deferred list).
     - On a first install, a cold deep link to a tab, such as the Map, lands on Report after the welcome, not on that tab. Nothing in the app links to tabs (#121's deferred list).
-    - About's guard against a double tap has no timeout. If `router.push` were ever dropped, the link would do nothing until About is focused again (#133's deferred list).
   - Add to map, from #132's review and the end-of-round gate's nit 3. #132 fixed #121's two items: the note no longer flashes on a healthy remount, and a flapping socket no longer delays it.
     - A remount during a save restarts the waiting-note clock, because `started` is set on mount (`mobile/src/components/AddToMap.tsx:66`). After Change and Cancel, a stalled save's note comes 8 s after the remount instead of 8 s after the tap (gate nit 3).
     - Change then Cancel during a stalled save, with the socket looking open, hides the waiting note and says it again 8 s later.
@@ -633,7 +638,7 @@ The coordinator recorded these rather than fixing them before release. The commi
   - nit 7 in #118;
   - nits 4, 5, 6, 8 and 11 in #121: when the map counts as unreachable, the waiting note's grace, the place-gone focus, the offline promise, and the data-use copy;
   - nits 9 and 10, the stale `docs/PHONE_RUN.md` and STATUS lines, in the Dec 9 docs update (#120).
-- **Fixed from the end-of-round gate:** important 1 and 2 and nit 4 in F-G1. Nit 3 is under Known accessibility gaps, with the other Add to map items.
+- **Fixed from the end-of-round gate:** important 1 and 2 and nit 4 in #134 (F-G1, `2ad1610`). Nit 3 is under Known accessibility gaps, with the other Add to map items.
 
 Left open:
 - From #85's review (design): the map shows a clipped address with no mark that it was cut. Since #109 the address field takes at most 200 characters, the map's limit (`MAP_TEXT_LIMIT` in `mobile/src/mapText.ts`), so the case #85 found, a typed address over 200 characters, can't be typed any more.
