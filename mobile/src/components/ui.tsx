@@ -131,6 +131,7 @@ export function SecondaryButton({
   disabled,
   selected,
   loading,
+  busy,
   height = 48,
   icon,
   style,
@@ -145,6 +146,7 @@ export function SecondaryButton({
   disabled?: boolean;
   selected?: boolean;
   loading?: boolean;
+  busy?: boolean;
   height?: number;
   icon?: IconName;
   style?: StyleProp<ViewStyle>;
@@ -171,8 +173,8 @@ export function SecondaryButton({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={
         accessibilityRole === 'radio'
-          ? { disabled: !!(disabled || loading), checked: !!selected, busy: !!loading }
-          : { disabled: !!(disabled || loading), selected: !!selected, busy: !!loading }
+          ? { disabled: !!(disabled || loading), checked: !!selected, busy: busy ?? !!loading }
+          : { disabled: !!(disabled || loading), selected: !!selected, busy: busy ?? !!loading }
       }
       style={({ pressed }) => [
         styles.secondary,
