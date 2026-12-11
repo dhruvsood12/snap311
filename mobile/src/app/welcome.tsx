@@ -8,7 +8,6 @@ import { colors, type } from '../theme';
 import { WELCOME_CARDS, welcomeHeadingLabel, welcomePosition } from '../welcome';
 import { welcome } from '../welcomeStore';
 
-
 export default function WelcomeScreen() {
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromAbout = from === 'about';

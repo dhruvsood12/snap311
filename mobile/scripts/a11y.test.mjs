@@ -1806,6 +1806,21 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   assert.match(button, /<Pressable onPress=\{onPress\} ref=\{ref\}/);
 });
 
+function realMoveFocus(onEvent) {
+  const file = ts.createSourceFile('ui.tsx', source('components/ui.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let found = null;
+  const visit = (node) => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === 'moveFocus') {
+      found = node;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(found, 'no moveFocus in ui.tsx');
+  const js = ts.transpile(found.getText(file).replace(/^export /, ''), { target: ts.ScriptTarget.ES2022 });
+  return new Function('AccessibilityInfo', `${js}\nreturn moveFocus;`)({ sendAccessibilityEvent: onEvent });
+}
+
 function addToMapEffect(deps) {
   const text = source('components/AddToMap.tsx');
   const file = ts.createSourceFile('AddToMap.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -1861,11 +1876,7 @@ test('Add to map: a save the user waited on moves focus to the button and then s
       'announce', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
     )(
       state, waiting, { current: restored }, { current: remounted }, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
-      (target) => {
-        if (target) {
-          log.push(['focus', clock.now(), `node:${target}`]);
-        }
-      },
+      realMoveFocus((target, type) => log.push([type, clock.now(), `node:${target}`])),
       (text) => log.push(['say', clock.now(), text]),
       (outcome) => `text:${outcome}`,
       () => heard.push(clock.now()),
@@ -2047,7 +2058,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
         'announce', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${effectJs}; return effect;`,
       )(
         live, waiting, restored, remounted, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
-        (target) => log.push(['focus', `node:${target}`]),
+        realMoveFocus((target, type) => log.push([type, `node:${target}`])),
         (said) => log.push(['say', said]),
         (outcome) => `text:${outcome}`,
         onHeard,

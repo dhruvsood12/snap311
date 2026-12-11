@@ -29,7 +29,6 @@ import { labelWidth } from '../textScale';
 import { colors, fonts, type } from '../theme';
 import { Dot, FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
 
-
 const SOURCE_WHY = {
   photo: "From the photo's own GPS",
   gps: "Phone's location when the report was made",
