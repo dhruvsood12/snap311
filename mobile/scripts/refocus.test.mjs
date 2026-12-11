@@ -438,7 +438,8 @@ test('+1 goes on the report the user opened, which the place on the card always 
   const run = compile(add.getText(file), {
     setState: () => {},
     confirm: async (args) => confirmed.push(args),
-    isRateLimited: () => false,
+    rememberPlusOne: () => {},
+    saveProblem: () => 'failed',
     reportId: 'K',
     cluster: { id: 'N1', latest: { _id: 'N1' } },
   }, 'add');

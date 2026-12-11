@@ -455,8 +455,8 @@ function LiveMap() {
         showsPointsOfInterests={false}
         showsBuildings={false}
         onPress={(event) => {
-          if (event.nativeEvent.action !== 'marker-press') {
-            setOpened(null);
+          if (event.nativeEvent.action !== 'marker-press' && opened) {
+            closeCard();
           }
         }}
       >

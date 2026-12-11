@@ -16,6 +16,8 @@ import {
   plusOneDoneText,
   plusOneErrorLabel,
   plusOneFailedText,
+  plusOneGoneLabel,
+  plusOneGoneText,
   plusOneLabel,
 } from '../a11yText';
 import { announce } from './announce';
@@ -24,7 +26,9 @@ import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categorie
 import { arriveAt } from '../arrival';
 import { ago, agoSpoken } from '../elapsed';
 import { languageName } from '../languages';
-import { MAP_BUSY, ReportCluster, confirmReport, isRateLimited } from '../live';
+import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
+import { saveProblem } from '../mapSave';
+import { plusOned, rememberPlusOne } from '../plusOnes';
 import { labelWidth } from '../textScale';
 import { colors, fonts, type } from '../theme';
 import { Dot, FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
@@ -54,15 +58,21 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
 
 function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
   const confirm = useMutation(confirmReport);
-  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy'>('idle');
+  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() => (plusOned(reportId) ? 'done' : 'idle'));
+  const initial = useRef(state);
 
   useEffect(() => {
+    if (state === initial.current) {
+      return;
+    }
     if (state === 'done') {
       announce(plusOneDoneText());
     } else if (state === 'error') {
       announce(plusOneFailedText());
     } else if (state === 'busy') {
       announce(MAP_BUSY);
+    } else if (state === 'gone') {
+      announce(plusOneGoneText());
     }
   }, [state]);
 
@@ -70,37 +80,43 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
     setState('saving');
     try {
       await confirm({ id: reportId });
+      rememberPlusOne(reportId);
       setState('done');
     } catch (error) {
-      setState(isRateLimited(error) ? 'busy' : 'error');
+      const problem = saveProblem(error);
+      setState(problem === 'busy' ? 'busy' : problem === 'rejected' ? 'gone' : 'error');
     }
   }
 
   const label =
     state === 'done'
       ? '+1 added'
-      : state === 'busy'
-        ? 'Map busy · retry'
-        : state === 'error'
-          ? 'Retry +1'
-          : cluster.count > 1
-            ? '+1 this report'
-            : 'Same issue? +1';
+      : state === 'gone'
+        ? 'Report removed'
+        : state === 'busy'
+          ? 'Map busy · retry'
+          : state === 'error'
+            ? 'Retry +1'
+            : cluster.count > 1
+              ? '+1 this report'
+              : 'Same issue? +1';
   return (
     <SecondaryButton
       label={label}
       onPress={add}
       loading={state === 'saving'}
-      disabled={state === 'done'}
+      disabled={state === 'done' || state === 'gone'}
       selected={state === 'done'}
       accessibilityLabel={
         state === 'done'
           ? plusOneDoneLabel()
-          : state === 'busy'
-            ? plusOneBusyLabel(MAP_BUSY)
-            : state === 'error'
-              ? plusOneErrorLabel()
-              : plusOneLabel(label)
+          : state === 'gone'
+            ? plusOneGoneLabel()
+            : state === 'busy'
+              ? plusOneBusyLabel(MAP_BUSY)
+              : state === 'error'
+                ? plusOneErrorLabel()
+                : plusOneLabel(label)
       }
       style={styles.action}
     />
