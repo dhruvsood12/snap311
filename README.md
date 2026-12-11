@@ -6,12 +6,12 @@ Snap311 is the project and repository name; the app is called Fixline. The first
 
 <p>
   <img src="docs/media/02-report.png" width="200" alt="The Report tab with a photo chosen, the location read as 400 Van Ness Ave from the phone, the report language set to English, and the Identify button ready.">
-  <img src="docs/media/03-result.png" width="200" alt="The result screen on mock data: the resident picked pothole, routed to SF Public Works, with an example open report within 75 m, the five signals behind the route, and the start of the mock report.">
+  <img src="docs/media/03-result.png" width="200" alt="A real result: the image model names Pothole or street pavement damage at 0.96 confidence and routes it to SF Public Works, live city data finds no open reports of this kind within 75 m and a typical fix time of about 4 days, and the five signals behind the route are listed above Write my report.">
   <img src="docs/media/04-map.png" width="200" alt="The live map of San Francisco with lettered pins colored by agency (D Public Works, M SFMTA, P SFPUC) and a legend counting 7 reports at 5 places.">
   <img src="docs/media/05-card.png" width="200" alt="A place card for a blocked sidewalk at City Hall, routed to SFMTA, with the issue, unit, reason, location and the +1 and Report it too actions.">
 </p>
 
-*iPhone 17 Pro Simulator. The Report and Result screens ran on the app's mock API, so no model, city-data or Claude call was made: the category is the resident's pick, and the nearby report and fix time are example data. The Result screen says so ("MOCK DATA"). The map and the place card read the live demo map, whose reports are seeded.*
+*iPhone 17 Pro Simulator. The Report screen ran on the app's mock API with a placeholder photo. The Result screen is real: a pothole photo from the validation split (DataSF 311 media), classified by the served model, with the nearby reports and fix time from live DataSF data for the Simulator's location; the API had no Claude key, so no report was written. The map and the place card read the live demo map, whose reports are seeded.*
 
 ## Highlights
 - **A trained model, measured honestly.** A fine-tuned SigLIP 2 + DINOv2 ensemble names one of 17 categories ([contracts/categories.json](contracts/categories.json)). On the sealed test set (n = 4,372) it gets 78.0% top-1 (95% CI 76.3% to 79.3%) and 91.8% top-3 (`reports/final_eval.json`, `without_geo_prior`).
@@ -114,7 +114,7 @@ CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m 
 | Classifier | Trained in `ml/`. The live API serves the ensemble `ens2-siglip2-dinov2-s13` (from `/health`); without a model loaded the API serves a **stub** (`model_version: stub`) |
 | Duplicate check and fix times | DataSF queries in `serve/citydata.py`. Fix times may come from a cached evidence file |
 | Claude report | `serve/claude_report.py`. A schema-valid Spanish report was produced in the app during the hackathon. Since then `/report` has been called directly with the real key twice, on Nov 27 and 30 2026, and both replies were contract-valid (`docs/STATUS.md`); the current app has not yet shown a real Claude report. In mock mode the report is a labelled placeholder ("Mock data: no Claude call was made"), and map rows are marked `mock` |
-| Screenshots in this README | Report, Result, the welcome and About ran on the mock API; the map and the place card read the seeded live map |
+| Screenshots in this README | Report, the welcome and About ran on the mock API. Result ran against the served model and live DataSF data, without a Claude key. The map and both place cards, including the large-text one, read the seeded live map |
 | Filing to SF 311 | Never. The app links to sf311.org; a person decides |
 
 ## Known limits
