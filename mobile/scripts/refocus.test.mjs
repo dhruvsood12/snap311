@@ -317,8 +317,11 @@ function brandArrival(arrived) {
       return arrived;
     },
     brand: { current: 'brand' },
-    findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => focused.push(node) },
+    moveFocus: (target) => {
+      if (target) {
+        focused.push(target);
+      }
+    },
     FOCUS_DELAY_MS: 250,
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,

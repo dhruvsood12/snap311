@@ -196,19 +196,18 @@ test('focus moves to the card heading 250 ms after open and after every card cha
     new Function(
       'setTimeout',
       'clearTimeout',
-      'findNodeHandle',
-      'AccessibilityInfo',
+      'moveFocus',
       'heading',
       'FOCUS_DELAY_MS',
       `${code} return effect();`,
-    )(clock.setTimeout, clock.clearTimeout, (ref) => (ref ? 42 : null), { setAccessibilityFocus: (node) => focused.push(node) }, { current: {} }, 250);
+    )(clock.setTimeout, clock.clearTimeout, (target) => target && focused.push(target.name), { current: { name: 'heading' } }, 250);
   const clock = fakeClock();
   const focused = [];
   run(clock, focused);
   clock.advance(249);
   assert.deepEqual(focused, []);
   clock.advance(1);
-  assert.deepEqual(focused, [42]);
+  assert.deepEqual(focused, ['heading']);
   const early = fakeClock();
   const none = [];
   const cleanup = run(early, none);
@@ -216,7 +215,7 @@ test('focus moves to the card heading 250 ms after open and after every card cha
   cleanup();
   early.advance(1000);
   assert.deepEqual(none, [], 'a card change before 250 ms cancels the old focus move');
-  assert.match(source('app/welcome.tsx'), /const FOCUS_DELAY_MS = 250;/);
+  assert.match(source('components/ui.tsx'), /export const FOCUS_DELAY_MS = 250;/);
 });
 
 test('closing twice goes back once, and with nothing to go back to it lands on the app', () => {

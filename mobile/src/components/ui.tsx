@@ -12,7 +12,6 @@ import {
   TextStyle,
   View,
   ViewStyle,
-  findNodeHandle,
   useWindowDimensions,
 } from 'react-native';
 import { CHROME_FONT_SCALE, Text } from './Text';
@@ -24,7 +23,13 @@ import { takeArrival } from '../arrival';
 
 export const BRAND = { name: 'Fixline', suffix: 'SF' };
 
-const FOCUS_DELAY_MS = 250;
+export const FOCUS_DELAY_MS = 250;
+
+export function moveFocus(target: HostInstance | null | undefined) {
+  if (target) {
+    AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+  }
+}
 
 function Corner({ at }: { at: 'tl' | 'tr' | 'bl' | 'br' }) {
   return (
@@ -253,12 +258,7 @@ export function BrandBar({ right }: { right?: string }) {
       if (!takeArrival('report')) {
         return;
       }
-      const timer = setTimeout(() => {
-        const node = findNodeHandle(brand.current);
-        if (node) {
-          AccessibilityInfo.setAccessibilityFocus(node);
-        }
-      }, FOCUS_DELAY_MS);
+      const timer = setTimeout(() => moveFocus(brand.current), FOCUS_DELAY_MS);
       const back = BackHandler.addEventListener('hardwareBackPress', () => {
         router.navigate('/map');
         return true;

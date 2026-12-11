@@ -2,14 +2,12 @@ import { useQuery } from 'convex/react';
 import { type ErrorBoundaryProps, useIsFocused } from 'expo-router';
 import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   type HostInstance,
   Platform,
   Pressable,
   StyleSheet,
   View,
-  findNodeHandle,
   useWindowDimensions,
 } from 'react-native';
 import { Text } from '../../components/Text';
@@ -36,7 +34,7 @@ import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
 import { PlaceList } from '../../components/PlaceList';
-import { SecondaryButton } from '../../components/ui';
+import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
@@ -63,7 +61,6 @@ const ANDROID_DARK = [
 
 const MARKER_CENTER = { x: 0.5, y: 0.5 };
 const GROW_PIN_BOX = Platform.OS === 'android';
-const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
 const AREA_CELL_PT = 56;
 const AREA_MIN_LNG_DELTA = 0.015;
@@ -378,10 +375,7 @@ function LiveMap() {
       clearTimeout(focusTimer.current);
     }
     focusTimer.current = setTimeout(() => {
-      const node = findNodeHandle((row && rows.current.get(row)) || header.current);
-      if (node) {
-        AccessibilityInfo.setAccessibilityFocus(node);
-      }
+      moveFocus((row && rows.current.get(row)) || header.current);
       if (speech) {
         focusTimer.current = setTimeout(() => announce(speech), SPEECH_AFTER_FOCUS_MS);
       }
