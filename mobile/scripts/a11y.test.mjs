@@ -768,7 +768,7 @@ test('source guard: the summary comes first and the map starts below it, so scre
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId\]/);
   assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
   const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
-  assert.match(list, /\btop=\{layout\.mapTop\}/, 'the list and the map start at the same line');
+  assert.match(list, /\btop=\{layout\.mapTop \+ staleInset\}/, 'the list starts where the map does, below the stale panel when it shows');
 });
 
 test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {
@@ -781,7 +781,7 @@ test('source guard: the map shows an offline state and says when it goes offline
   const body = braced(text, text.indexOf('}) {', at) + 3).replace(/\s+/g, ' ');
   const live = braced(text, text.indexOf('{', text.indexOf('function LiveMap()'))).replace(/\s+/g, ' ');
   assert.doesNotMatch(live, /useConvexConnectionState/, 'LiveMap must not subscribe to the connection state');
-  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} \/>/);
+  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} covered=\{layout\.cover\} onInset=\{setStaleInset\} \/>/);
   assert.equal((text.match(/useConvexConnectionState\(\)/g) ?? []).length, 2, 'only the stale panel after a load and Try again read the socket');
   assert.doesNotMatch(body.slice(0, body.indexOf('const down =')), /connection\./, 'loading and offline before a load are still decided by waiting, not by the socket, which can look open while dead');
   assert.match(body, /const \[said, setSaid\] = useState<MapNews \| null>\(null\);/);
@@ -796,7 +796,7 @@ test('source guard: the map shows an offline state and says when it goes offline
   const effect = braced(text, text.indexOf('{', effectAt)).replace(/\s+/g, ' ');
   assert.equal(
     effect,
-    "{ const news = statusNews(said, status); if (!news || !shownTab) { return; } setSaid(news); const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS); }",
+    "{ const news = statusNews(said, status); if (!news || !shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => { setSaid(news); announce(message); }, SPEECH_AFTER_FOCUS_MS); }",
     'speak after TalkBack has settled focus on the new content, or the focus move cuts the message off',
   );
   assert.equal(text.slice(effectAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'status, said, shownTab, clusters');

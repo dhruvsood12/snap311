@@ -3,6 +3,7 @@ import { type ErrorBoundaryProps, useIsFocused } from 'expo-router';
 import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   type HostInstance,
   Platform,
   Pressable,
@@ -238,26 +239,41 @@ function Summary({
   );
 }
 
+function useAppActive() {
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => setActive(state === 'active'));
+    return () => subscription.remove();
+  }, []);
+  return active;
+}
+
 function LiveStatus({
   clusters,
   shownTab,
   top,
   mapTop,
+  covered,
+  onInset,
 }: {
   clusters: ReportCluster[] | undefined;
   shownTab: boolean;
   top: number;
   mapTop: number;
+  covered: boolean;
+  onInset: (height: number) => void;
 }) {
   const [waited, setWaited] = useState(false);
   const [stale, setStale] = useState(false);
   const staleSaid = useRef(false);
   const connection = useConvexConnectionState();
+  const active = useAppActive();
   const [said, setSaid] = useState<MapNews | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loaded = clusters !== undefined;
   const status = mapStatus({ loaded, waited, warned: said === 'offline' });
-  const down = loaded && connection.hasEverConnected && !connection.isWebSocketConnected;
+  const down = active && loaded && connection.hasEverConnected && !connection.isWebSocketConnected;
+  const synced = connection.isWebSocketConnected && connection.connectionRetries === 0;
   useEffect(() => {
     if (loaded) {
       return;
@@ -270,12 +286,14 @@ function LiveStatus({
     if (!news || !shownTab) {
       return;
     }
-    setSaid(news);
     const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText();
     if (timer.current) {
       clearTimeout(timer.current);
     }
-    timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS);
+    timer.current = setTimeout(() => {
+      setSaid(news);
+      announce(message);
+    }, SPEECH_AFTER_FOCUS_MS);
   }, [status, said, shownTab, clusters]);
   useEffect(
     () => () => {
@@ -298,22 +316,35 @@ function LiveStatus({
       staleSaid.current = false;
       return;
     }
-    if (shownTab && !staleSaid.current) {
+    if (!shownTab || staleSaid.current) {
+      return;
+    }
+    const say = setTimeout(() => {
       staleSaid.current = true;
       announce(mapStaleText());
-    }
+    }, SPEECH_AFTER_FOCUS_MS);
+    return () => clearTimeout(say);
   }, [stale, shownTab]);
   useEffect(() => {
-    if (!down && stale) {
+    if (synced && stale) {
       setStale(false);
       if (shownTab) {
         announce(mapFreshText());
       }
     }
-  }, [down, stale, shownTab]);
-  if (status === 'ready' && stale) {
+  }, [synced, stale, shownTab]);
+  useEffect(() => {
+    if (status !== 'ready' || !stale || covered) {
+      onInset(0);
+    }
+  }, [status, stale, covered]);
+  if (status === 'ready' && stale && !covered) {
     return (
-      <View pointerEvents="none" style={[styles.stale, { top: mapTop + 8 }]}>
+      <View
+        pointerEvents="none"
+        onLayout={(event) => onInset(event.nativeEvent.layout.height + 8)}
+        style={[styles.stale, { top: mapTop + 8 }]}
+      >
         <Text accessibilityRole="header" style={type.label}>{mapStaleTitle()}</Text>
         <Text style={type.small}>{mapStaleMessage()}</Text>
       </View>
@@ -344,6 +375,7 @@ function LiveMap() {
   const insets = useSafeAreaInsets();
   const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [staleInset, setStaleInset] = useState(0);
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
   const [summaryHeight, setSummaryHeight] = useState(120);
@@ -560,12 +592,12 @@ function LiveMap() {
           selectedId={activeId}
           onSelect={chooseFromList}
           rowRef={rememberRow}
-          top={layout.mapTop}
+          top={layout.mapTop + staleInset}
           bottom={selected ? cardHeight : 0}
           hidden={layout.cover}
         />
       ) : null}
-      <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} mapTop={layout.mapTop} />
+      <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} mapTop={layout.mapTop} covered={layout.cover} onInset={setStaleInset} />
       {selected && opened ? (
         <ClusterCard
           cluster={selected}
@@ -585,6 +617,7 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   const shownTab = useIsFocused();
   const connection = useConvexConnectionState();
   const down = !connection.isWebSocketConnected;
+  const synced = connection.isWebSocketConnected && connection.connectionRetries === 0;
   const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     if (!shownTab) {
@@ -594,11 +627,11 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
     return () => clearTimeout(timer);
   }, [shownTab]);
   useEffect(() => {
-    if (waiting && !down) {
+    if (waiting && synced) {
       setWaiting(false);
       void retry();
     }
-  }, [waiting, down]);
+  }, [waiting, synced]);
   function tryAgain() {
     if (down) {
       setWaiting(true);

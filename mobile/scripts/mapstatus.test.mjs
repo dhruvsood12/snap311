@@ -73,13 +73,14 @@ test('the approved copy for a live map that stops updating, starts again, or sti
   assert.equal(t.mapStillOfflineText(), "Still can't reach the live map. Fixline tries again by itself once it can connect.");
 });
 
-test('places that load while another tab shows are announced once the Map tab is back, and only once', () => {
+test('places that load while another tab shows are announced once the Map tab is back, and only once', async () => {
+  const { statusNews } = await import('../src/mapStatus.ts');
   const run = effect('LiveStatus', '[status, said, shownTab, clusters]');
   const log = [];
-  const scope = (said, shownTab) => ({
-    statusNews: (s) => (s === 'loaded' ? null : 'loaded'),
+  const scope = (said, shownTab, status = 'ready') => ({
+    statusNews,
     said,
-    status: 'ready',
+    status,
     shownTab,
     clusters: [{ count: 2 }],
     setSaid: (n) => log.push(['said', n]),
@@ -91,13 +92,38 @@ test('places that load while another tab shows are announced once the Map tab is
     announce: (text) => log.push(['say', text]),
     SPEECH_AFTER_FOCUS_MS: 500,
   });
+  run(scope(null, false, 'offline'));
   run(scope(null, false));
-  assert.deepEqual(log, [], 'hidden: the news waits instead of being used up');
+  assert.deepEqual(log, [], 'hidden: offline then loaded waits instead of being used up');
   run(scope(null, true));
-  assert.deepEqual(log, [['said', 'loaded'], ['say', 'loaded text']]);
+  assert.deepEqual(log, [['said', 'loaded'], ['say', 'loaded text']], 'only the latest news, once');
   log.length = 0;
   run(scope('loaded', true));
   assert.deepEqual(log, [], 'not again on the next return');
+});
+
+test('news is used up only when it is spoken, so a tab switch inside the 500 ms wait keeps it', () => {
+  const run = effect('LiveStatus', '[status, said, shownTab, clusters]');
+  const log = [];
+  const pending = [];
+  run({
+    statusNews: () => 'loaded',
+    said: null,
+    status: 'ready',
+    shownTab: true,
+    clusters: [],
+    setSaid: (n) => log.push(['said', n]),
+    mapLoadedText: () => 'loaded text',
+    mapOfflineText: () => 'offline text',
+    timer: { current: null },
+    setTimeout: (fn) => pending.push(fn),
+    clearTimeout: () => {},
+    announce: (text) => log.push(['say', text]),
+    SPEECH_AFTER_FOCUS_MS: 500,
+  });
+  assert.deepEqual(log, [], 'nothing is marked said before the speech runs');
+  pending[0]();
+  assert.deepEqual(log, [['said', 'loaded'], ['say', 'loaded text']]);
 });
 
 test('once places have loaded, a connection down for the full wait marks the map stale; a shorter drop does not', () => {
@@ -116,21 +142,40 @@ test('once places have loaded, a connection down for the full wait marks the map
   assert.deepEqual(marks, [true]);
 });
 
-test('the stale notice is spoken once when it appears, and focus never moves', () => {
+test('the stale notice is spoken once per spell, after the same settle delay as other map news, and focus never moves', () => {
   const run = effect('LiveStatus', '[stale, shownTab]');
   const said = [];
   const staleSaid = { current: false };
-  const scope = (stale, shownTab) => ({ stale, shownTab, staleSaid, announce: (t) => said.push(t), mapStaleText: () => 'stale text' });
+  const scope = (stale, shownTab) => ({
+    stale,
+    shownTab,
+    staleSaid,
+    announce: (t) => said.push(t),
+    mapStaleText: () => 'stale text',
+    setTimeout: (fn, ms) => {
+      assert.equal(ms, 500);
+      queue.push(fn);
+      return 1;
+    },
+    clearTimeout: () => {},
+    SPEECH_AFTER_FOCUS_MS: 500,
+  });
+  const queue = [];
+  const flush = () => queue.splice(0).forEach((fn) => fn());
   run(scope(false, true));
   run(scope(true, false));
   assert.deepEqual(said, [], 'nothing while hidden or fresh');
   run(scope(true, true));
+  assert.deepEqual(said, [], 'not at once: it waits for the tab to settle');
+  flush();
   assert.deepEqual(said, ['stale text']);
   run(scope(true, false));
   run(scope(true, true));
+  flush();
   assert.deepEqual(said, ['stale text'], 'once per stale spell, not again on every return to the tab');
   run(scope(false, true));
   run(scope(true, true));
+  flush();
   assert.deepEqual(said, ['stale text', 'stale text'], 'a new spell is said again');
   const code = flat(source(MAP));
   const live = code.slice(code.indexOf('function LiveStatus('), code.indexOf('function LiveMap('));
@@ -138,20 +183,20 @@ test('the stale notice is spoken once when it appears, and focus never moves', (
 });
 
 test('"updating again" is said only after the stale notice was shown, so a flapping socket stays quiet', () => {
-  const run = effect('LiveStatus', '[down, stale, shownTab]');
+  const run = effect('LiveStatus', '[synced, stale, shownTab]');
   const log = [];
-  const scope = (down, stale, shownTab = true) => ({
-    down,
+  const scope = (synced, stale, shownTab = true) => ({
+    synced,
     stale,
     shownTab,
     setStale: (v) => log.push(['stale', v]),
     announce: (t) => log.push(['say', t]),
     mapFreshText: () => 'fresh text',
   });
-  run(scope(false, false));
-  run(scope(true, true));
-  assert.deepEqual(log, []);
+  run(scope(true, false));
   run(scope(false, true));
+  assert.deepEqual(log, [], 'nothing until the first sync after the reconnect');
+  run(scope(true, true));
   assert.deepEqual(log, [['stale', false], ['say', 'fresh text']]);
 });
 
@@ -159,12 +204,17 @@ test('the stale panel is small, sits below the Summary, and lets taps through to
   const code = flat(source(MAP));
   const live = code.slice(code.indexOf('function LiveStatus('), code.indexOf('function LiveMap('));
   assert.match(live, /const connection = useConvexConnectionState\(\);/);
-  assert.match(live, /const down = loaded && connection\.hasEverConnected && !connection\.isWebSocketConnected;/);
+  assert.match(live, /const active = useAppActive\(\);/);
+  assert.match(live, /const down = active && loaded && connection\.hasEverConnected && !connection\.isWebSocketConnected;/, 'a backgrounded app is not down: the wait restarts in the foreground');
+  assert.match(live, /const synced = connection\.isWebSocketConnected && connection\.connectionRetries === 0;/, 'convex resets retries only after the first sync after a reconnect');
   assert.match(
     live,
-    /if \(status === 'ready' && stale\) \{ return \( <View pointerEvents="none" style=\{\[styles\.stale, \{ top: mapTop \+ 8 \}\]\}> <Text accessibilityRole="header" style=\{type\.label\}>\{mapStaleTitle\(\)\}<\/Text> <Text style=\{type\.small\}>\{mapStaleMessage\(\)\}<\/Text> <\/View> \); \}/,
+    /if \(status === 'ready' && stale && !covered\) \{ return \( <View pointerEvents="none" onLayout=\{\(event\) => onInset\(event\.nativeEvent\.layout\.height \+ 8\)\} style=\{\[styles\.stale, \{ top: mapTop \+ 8 \}\]\} ?> <Text accessibilityRole="header" style=\{type\.label\}>\{mapStaleTitle\(\)\}<\/Text> <Text style=\{type\.small\}>\{mapStaleMessage\(\)\}<\/Text> <\/View> \); \}/,
   );
-  assert.match(code, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} \/>/);
+  assert.match(live, /useEffect\(\(\) => \{ if \(status !== 'ready' \|\| !stale \|\| covered\) \{ onInset\(0\); \} \}, \[status, stale, covered\]\);/);
+  assert.match(code, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} covered=\{layout\.cover\} onInset=\{setStaleInset\} \/>/);
+  assert.match(code, /top=\{layout\.mapTop \+ staleInset\}/, 'in List mode the rows start below the panel instead of under it');
+  assert.match(code, /function useAppActive\(\) \{ const \[active, setActive\] = useState\(AppState\.currentState === 'active'\); useEffect\(\(\) => \{ const subscription = AppState\.addEventListener\('change', \(state\) => setActive\(state === 'active'\)\); return \(\) => subscription\.remove\(\); \}, \[\]\); return active; \}/);
   assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
 });
 
@@ -186,19 +236,20 @@ test('Try again while still offline waits and says so, instead of throwing the s
 });
 
 test('after waiting offline, the map retries once when the connection is back, not in a loop', () => {
-  const run = effect('ErrorBoundary', '[waiting, down]');
+  const run = effect('ErrorBoundary', '[waiting, synced]');
   const log = [];
-  const scope = (waiting, down) => ({ waiting, down, setWaiting: (v) => log.push(['waiting', v]), retry: async () => log.push('retry') });
-  run(scope(true, true));
-  assert.deepEqual(log, []);
+  const scope = (waiting, synced) => ({ waiting, synced, setWaiting: (v) => log.push(['waiting', v]), retry: async () => log.push('retry') });
   run(scope(true, false));
+  assert.deepEqual(log, [], 'not at socket open: the cached error would throw again before the first sync');
+  run(scope(true, true));
   assert.deepEqual(log, [['waiting', false], 'retry']);
   log.length = 0;
-  run(scope(false, false));
+  run(scope(false, true));
   assert.deepEqual(log, [], 'no retry without a wait');
   const code = flat(source(MAP));
   const boundary = code.slice(code.indexOf('export function ErrorBoundary('), code.indexOf('export default function MapScreen('));
   assert.match(boundary, /const down = !connection\.isWebSocketConnected;/);
+  assert.match(boundary, /const synced = connection\.isWebSocketConnected && connection\.connectionRetries === 0;/);
   assert.match(boundary, /<SecondaryButton label="Try again" onPress=\{tryAgain\} \/>/);
   assert.match(boundary, /\{waiting \? <Text style=\{type\.bodyMuted\}>\{mapStillOfflineText\(\)\}<\/Text> : null\}/);
 });
