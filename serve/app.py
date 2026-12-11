@@ -142,12 +142,60 @@ load_env()
 app = FastAPI(title="Snap311 API")
 
 
-@app.middleware("http")
-async def _refuse_oversized_bodies(request: Request, call_next):
-    size = request.headers.get("content-length", "")
-    if request.method == "POST" and size.isdigit() and int(size) > MAX_BODY_BYTES:
-        return JSONResponse(status_code=413, content={"error": "too_large", "detail": "request body is larger than 11 MB"})
-    return await call_next(request)
+class _BodyTooLarge(Exception):
+    pass
+
+
+class BodySizeLimit:
+    """Answers 413 to a body over MAX_BODY_BYTES, by its Content-Length or, for a chunked upload, as it streams."""
+
+    def __init__(self, app, limit=MAX_BODY_BYTES):
+        self.app = app
+        self.limit = limit
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        declared = dict(scope.get("headers") or []).get(b"content-length", b"")
+        if declared.isdigit() and int(declared) > self.limit:
+            return await self._refuse(scope, send)
+        received = 0
+        over = False
+        started = False
+
+        async def counted_receive():
+            nonlocal received, over
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.limit:
+                    over = True
+                    raise _BodyTooLarge()
+            return message
+
+        async def guarded_send(message):
+            nonlocal started
+            if over and not started:
+                return
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, counted_receive, guarded_send)
+        except Exception:
+            if not over:
+                raise
+        if over and not started:
+            await self._refuse(scope, send)
+
+    @staticmethod
+    async def _refuse(scope, send):
+        response = JSONResponse(status_code=413, content={"error": "too_large", "detail": "request body is larger than 11 MB"})
+        await response(scope, None, send)
+
+
+app.add_middleware(BodySizeLimit)
 
 
 @app.exception_handler(RequestValidationError)
@@ -204,7 +252,7 @@ def health():
 
 @app.post("/classify")
 async def classify(image: UploadFile = File(...), lat: float | None = Form(None), lng: float | None = Form(None)):
-    data = await image.read()
+    data = await image.read(MAX_IMAGE_BYTES + 1)
     if not data or len(data) > MAX_IMAGE_BYTES:
         raise HTTPException(413 if data else 400, "image missing or larger than 10 MB")
     latlng = (lat, lng) if lat is not None and lng is not None else None
