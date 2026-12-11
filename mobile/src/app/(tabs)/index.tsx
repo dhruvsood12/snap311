@@ -79,6 +79,7 @@ export default function CaptureScreen() {
   const [focusAfter, setFocusAfter] = useState<{ target: FocusTarget; move: number } | null>(null);
   const unsaid = useRef<{ text: string; move: number }[]>([]);
   const moves = useRef(0);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const userMoved = useRef(0);
   const languageSummary = useRef<ComponentRef<typeof Text>>(null);
   const locationSummary = useRef<ComponentRef<typeof Text>>(null);
@@ -95,12 +96,12 @@ export default function CaptureScreen() {
       locating: locatingSummary,
       warning: warningHead,
     }[focusAfter.target];
-    let timer = setTimeout(() => {
+    focusTimer.current = setTimeout(() => {
       const node = findNodeHandle(target.current);
       if (node) {
         AccessibilityInfo.setAccessibilityFocus(node);
       }
-      timer = setTimeout(() => {
+      focusTimer.current = setTimeout(() => {
         const said = unsaid.current.filter((line) => line.move <= focusAfter.move);
         unsaid.current = unsaid.current.filter((line) => line.move > focusAfter.move);
         for (const line of said) {
@@ -109,13 +110,14 @@ export default function CaptureScreen() {
         setFocusAfter((current) => (current === focusAfter ? null : current));
       }, unsaid.current.some((line) => line.move <= focusAfter.move) ? SPEECH_AFTER_FOCUS_MS : 0);
     }, FOCUS_DELAY_MS);
-    return () => clearTimeout(timer);
+    return () => clearTimeout(focusTimer.current);
   }, [focusAfter]);
   const picking = useRef(false);
   const [opening, setOpening] = useState<'camera' | 'library' | null>(null);
   const locateRequest = useRef(0);
 
   function focusNext(target: FocusTarget) {
+    clearTimeout(focusTimer.current);
     moves.current += 1;
     setFocusAfter({ target, move: moves.current });
     return moves.current;
@@ -437,7 +439,7 @@ export default function CaptureScreen() {
                 />
               </View>
               {languageOpen ? (
-                <View style={styles.languages} accessibilityRole="radiogroup">
+                <View style={styles.languages} accessibilityRole="radiogroup" collapsable={false}>
                   {LANGUAGES.map((option) => (
                     <SecondaryButton
                       key={option.tag}

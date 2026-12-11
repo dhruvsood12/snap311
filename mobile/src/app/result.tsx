@@ -979,15 +979,17 @@ function Result({ input }: { input: IdentifyRequest }) {
             />
           ) : null}
           {contextState === 'ready' && hasDuplicate ? (
-            <View style={styles.dupChoice}>
+            <View style={styles.dupChoice} accessibilityRole="radiogroup" collapsable={false}>
               <SecondaryButton
                 label="Same issue · add mine"
+                accessibilityRole="radio"
                 selected={duplicate === 'confirm'}
                 onPress={() => setDuplicate('confirm')}
                 style={styles.cell}
               />
               <SecondaryButton
                 label="Different · file anyway"
+                accessibilityRole="radio"
                 selected={duplicate === 'file'}
                 onPress={() => setDuplicate('file')}
                 style={styles.cell}
