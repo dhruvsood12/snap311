@@ -348,7 +348,12 @@ for (const name of ['PrimaryButton', 'SecondaryButton']) {
     const body = normalized(declaration(source('components/ui.tsx'), name));
     assert.match(body, /accessibilityLabel=\{accessibilityLabel \?\? label\}/);
     assert.match(body, /accessibilityState=\{/);
-    assert.match(body, name === 'SecondaryButton' ? /busy: busy \?\? !!loading/ : /busy: !!loading/);
+    if (name === 'SecondaryButton') {
+      assert.equal((body.match(/busy: busy \?\? !!loading/g) ?? []).length, 2, 'both the radio and the button state take the busy override');
+      assert.doesNotMatch(body, /busy: !!loading/);
+    } else {
+      assert.match(body, /busy: !!loading/);
+    }
     assert.match(body, /disabled: !!\(disabled \|\| loading\)/);
     assert.doesNotMatch(body, /disabled: !!disabled\b/);
     assert.match(body.slice(0, body.indexOf('}: {')), /accessibilityLabel/);
