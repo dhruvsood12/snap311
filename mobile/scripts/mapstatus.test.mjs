@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+const source = (path) => readFileSync(join(SRC, path), 'utf8');
+const flat = (text) => text.replace(/\s+/g, ' ');
+const MAP = 'app/(tabs)/map.tsx';
+
+function find(node, match) {
+  return match(node) ? node : ts.forEachChild(node, (child) => find(child, match));
+}
+
+function functionIn(name) {
+  const file = ts.createSourceFile('map.tsx', source(MAP), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const fn = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === name);
+  assert.ok(fn, `no ${name} in map.tsx`);
+  return { file, fn };
+}
+
+function effect(name, deps) {
+  const { file, fn } = functionIn(name);
+  const call = find(fn, (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === deps);
+  assert.ok(call, `no useEffect with ${deps} in ${name}`);
+  const js = ts.transpile(`const effect = ${call.arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+  return (scope) => new Function(...Object.keys(scope), `${js}\nreturn effect;`)(...Object.values(scope))();
+}
+
+function inner(name, inside) {
+  const { file, fn } = functionIn(inside);
+  const found = find(fn, (node) => ts.isFunctionDeclaration(node) && node.name?.text === name);
+  assert.ok(found, `no ${name} in ${inside}`);
+  const js = ts.transpile(found.getText(file), { target: ts.ScriptTarget.ES2022 });
+  return (scope) => new Function(...Object.keys(scope), `${js}\nreturn ${name};`)(...Object.values(scope));
+}
+
+function fakeClock() {
+  let now = 0;
+  let timers = [];
+  let next = 1;
+  return {
+    setTimeout: (fn, ms) => {
+      const id = next++;
+      timers.push({ id, at: now + ms, fn });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers = timers.filter((t) => t.id !== id);
+    },
+    advance(ms) {
+      const until = now + ms;
+      for (;;) {
+        const due = timers.filter((t) => t.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        timers = timers.filter((t) => t !== due);
+        now = due.at;
+        due.fn();
+      }
+      now = until;
+    },
+  };
+}
+
+test('the approved copy for a live map that stops updating, starts again, or still cannot be reached', async () => {
+  const t = await import('../src/a11yText.ts');
+  assert.equal(t.mapStaleTitle(), "The live map isn't updating");
+  assert.equal(t.mapStaleMessage(), 'Places shown may be out of date. They update by themselves once Fixline can connect.');
+  assert.equal(t.mapStaleText(), "The live map isn't updating. Places shown may be out of date. They update by themselves once Fixline can connect.");
+  assert.equal(t.mapFreshText(), 'The live map is updating again.');
+  assert.equal(t.mapStillOfflineText(), "Still can't reach the live map. Fixline tries again by itself once it can connect.");
+});
+
+test('places that load while another tab shows are announced once the Map tab is back, and only once', () => {
+  const run = effect('LiveStatus', '[status, said, shownTab, clusters]');
+  const log = [];
+  const scope = (said, shownTab) => ({
+    statusNews: (s) => (s === 'loaded' ? null : 'loaded'),
+    said,
+    status: 'ready',
+    shownTab,
+    clusters: [{ count: 2 }],
+    setSaid: (n) => log.push(['said', n]),
+    mapLoadedText: () => 'loaded text',
+    mapOfflineText: () => 'offline text',
+    timer: { current: null },
+    setTimeout: (fn) => fn(),
+    clearTimeout: () => {},
+    announce: (text) => log.push(['say', text]),
+    SPEECH_AFTER_FOCUS_MS: 500,
+  });
+  run(scope(null, false));
+  assert.deepEqual(log, [], 'hidden: the news waits instead of being used up');
+  run(scope(null, true));
+  assert.deepEqual(log, [['said', 'loaded'], ['say', 'loaded text']]);
+  log.length = 0;
+  run(scope('loaded', true));
+  assert.deepEqual(log, [], 'not again on the next return');
+});
+
+test('once places have loaded, a connection down for the full wait marks the map stale; a shorter drop does not', () => {
+  const run = effect('LiveStatus', '[down]');
+  const clock = fakeClock();
+  const marks = [];
+  const scope = (down) => ({ down, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setStale: (v) => marks.push(v), OFFLINE_AFTER_MS: 8000 });
+  const flap = run(scope(true));
+  clock.advance(7999);
+  flap?.();
+  run(scope(false));
+  clock.advance(10000);
+  assert.deepEqual(marks, [], 'a drop shorter than 8 s says nothing');
+  run(scope(true));
+  clock.advance(8000);
+  assert.deepEqual(marks, [true]);
+});
+
+test('the stale notice is spoken once when it appears, and focus never moves', () => {
+  const run = effect('LiveStatus', '[stale, shownTab]');
+  const said = [];
+  const staleSaid = { current: false };
+  const scope = (stale, shownTab) => ({ stale, shownTab, staleSaid, announce: (t) => said.push(t), mapStaleText: () => 'stale text' });
+  run(scope(false, true));
+  run(scope(true, false));
+  assert.deepEqual(said, [], 'nothing while hidden or fresh');
+  run(scope(true, true));
+  assert.deepEqual(said, ['stale text']);
+  run(scope(true, false));
+  run(scope(true, true));
+  assert.deepEqual(said, ['stale text'], 'once per stale spell, not again on every return to the tab');
+  run(scope(false, true));
+  run(scope(true, true));
+  assert.deepEqual(said, ['stale text', 'stale text'], 'a new spell is said again');
+  const code = flat(source(MAP));
+  const live = code.slice(code.indexOf('function LiveStatus('), code.indexOf('function LiveMap('));
+  assert.doesNotMatch(live, /moveFocus|focusBack/, 'a status message, not a focus move (4.1.3)');
+});
+
+test('"updating again" is said only after the stale notice was shown, so a flapping socket stays quiet', () => {
+  const run = effect('LiveStatus', '[down, stale, shownTab]');
+  const log = [];
+  const scope = (down, stale, shownTab = true) => ({
+    down,
+    stale,
+    shownTab,
+    setStale: (v) => log.push(['stale', v]),
+    announce: (t) => log.push(['say', t]),
+    mapFreshText: () => 'fresh text',
+  });
+  run(scope(false, false));
+  run(scope(true, true));
+  assert.deepEqual(log, []);
+  run(scope(false, true));
+  assert.deepEqual(log, [['stale', false], ['say', 'fresh text']]);
+});
+
+test('the stale panel is small, sits below the Summary, and lets taps through to the pins', () => {
+  const code = flat(source(MAP));
+  const live = code.slice(code.indexOf('function LiveStatus('), code.indexOf('function LiveMap('));
+  assert.match(live, /const connection = useConvexConnectionState\(\);/);
+  assert.match(live, /const down = loaded && connection\.hasEverConnected && !connection\.isWebSocketConnected;/);
+  assert.match(
+    live,
+    /if \(status === 'ready' && stale\) \{ return \( <View pointerEvents="none" style=\{\[styles\.stale, \{ top: mapTop \+ 8 \}\]\}> <Text accessibilityRole="header" style=\{type\.label\}>\{mapStaleTitle\(\)\}<\/Text> <Text style=\{type\.small\}>\{mapStaleMessage\(\)\}<\/Text> <\/View> \); \}/,
+  );
+  assert.match(code, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} \/>/);
+  assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
+});
+
+test('Try again while still offline waits and says so, instead of throwing the same error again', () => {
+  const make = inner('tryAgain', 'ErrorBoundary');
+  const log = [];
+  const scope = (down) => ({
+    down,
+    retry: async () => log.push('retry'),
+    setWaiting: (v) => log.push(['waiting', v]),
+    announce: (t) => log.push(['say', t]),
+    mapStillOfflineText: () => 'still text',
+  });
+  make(scope(true))();
+  assert.deepEqual(log, [['waiting', true], ['say', 'still text']]);
+  log.length = 0;
+  make(scope(false))();
+  assert.deepEqual(log, ['retry'], 'online, Try again works as before');
+});
+
+test('after waiting offline, the map retries once when the connection is back, not in a loop', () => {
+  const run = effect('ErrorBoundary', '[waiting, down]');
+  const log = [];
+  const scope = (waiting, down) => ({ waiting, down, setWaiting: (v) => log.push(['waiting', v]), retry: async () => log.push('retry') });
+  run(scope(true, true));
+  assert.deepEqual(log, []);
+  run(scope(true, false));
+  assert.deepEqual(log, [['waiting', false], 'retry']);
+  log.length = 0;
+  run(scope(false, false));
+  assert.deepEqual(log, [], 'no retry without a wait');
+  const code = flat(source(MAP));
+  const boundary = code.slice(code.indexOf('export function ErrorBoundary('), code.indexOf('export default function MapScreen('));
+  assert.match(boundary, /const down = !connection\.isWebSocketConnected;/);
+  assert.match(boundary, /<SecondaryButton label="Try again" onPress=\{tryAgain\} \/>/);
+  assert.match(boundary, /\{waiting \? <Text style=\{type\.bodyMuted\}>\{mapStillOfflineText\(\)\}<\/Text> : null\}/);
+});
