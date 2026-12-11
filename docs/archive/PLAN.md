@@ -17,7 +17,7 @@ This is the source of truth. If something here is wrong, fix it with a PR. Don't
 - **how long:** the typical fix time from the city's own history
 - **report:** Claude writes a ready-to-file report in the resident's own language
 
-**Why this beats SF311's app** (full sources in [docs/WHY.md](docs/WHY.md)):
+**Why this beats SF311's app** (full sources in [docs/WHY.md](../WHY.md)):
 - **SF311 already suggests a category from a photo, so that alone isn't our edge.**
 - **Our edge is everything around the photo, each measured on the city's own data** (`docs/evidence/`):
   - **44.4% of new reports** had an earlier same-type report, still open, within 50 m (graffiti 74%, garbage 51%). SF311 shows a "recent requests" list but no duplicate warning before filing. Our check runs automatically at the photo's GPS.
@@ -216,9 +216,9 @@ The model is most of the work, so two people work on it, split the way serious M
 - If B or C can get a **second GPU** (e.g. the Vultr credits from the MLH prize), the obvious use is running backbone 3 and the recipe variants in parallel on it. Same code, same configs.
 
 **Briefs** (paste into each person's Claude session):
-- [A: training](docs/roles/A-training.md)
-- [B: evaluation + Claude](docs/roles/B-eval-claude.md)
-- [C: mobile app](docs/roles/C-ios-app.md)
+- [A: training](roles/A-training.md)
+- [B: evaluation + Claude](roles/B-eval-claude.md)
+- [C: mobile app](roles/C-ios-app.md)
 
 **Shared files:** `contracts/`, `data/`, `scripts/`, `PLAN.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/`, `.github/`. These change only in a `shared`-labelled PR with both other approvals.
 

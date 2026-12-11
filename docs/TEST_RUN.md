@@ -34,7 +34,7 @@ Needs `ANTHROPIC_API_KEY` in the repo-root `.env`, from a capped, non-default Co
 2. Dev run: `.venv/bin/python eval/claude_zeroshot.py dev`. All 340 val dev images go to `reports/claude_zeroshot_dev.json` and `reports/claude_zeroshot_dev_predictions.csv`. The prompt (`eval/prompts/zeroshot_v1.txt`) and examples are already committed. They change only if the dev run shows a defect; that change is decided on val and recorded in `docs/DECISIONS.md`.
 3. Before the ledger PR, commit the two dev outputs the way §5 commits the test outputs: a checksum backup, a worktree commit, then move the originals aside, pull and `shasum -c`. Done in #34.
 4. Ledger: one PR adds all three test rows below before any test run. Claude builds each row from committed values, so no script reads a test file to print it:
-   - `eval/claude_zeroshot.py` rows name the committed prompt's sha256 prefix (`prompt_sha(committed=True)[:8]`) and `n=20` or `n=1020`. 1,020 is the pre-registered subset size (`PLAN.md`).
+   - `eval/claude_zeroshot.py` rows name the committed prompt's sha256 prefix (`prompt_sha(committed=True)[:8]`) and `n=20` or `n=1020`. 1,020 is the pre-registered subset size (`docs/archive/PLAN.md`).
    - The `eval/final_eval.py` row names `ens2-siglip2-dinov2-s13`.
    - Every row has "Dhruv" in the Who column and "yes" in Pre-registered, and no row contains the word "post-hoc", or the scripts would not match it.
 

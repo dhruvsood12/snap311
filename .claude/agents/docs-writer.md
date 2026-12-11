@@ -1,6 +1,6 @@
 ---
 name: docs-writer
-description: Writes README and DEMO text from committed facts and reports/*.json numbers. DEVPOST.md is the historical hackathon draft and stays as is. Keeps the README's credit line for the original version's contributors.
+description: Writes README and DEMO text from committed facts and reports/*.json numbers. docs/archive/DEVPOST.md is the historical hackathon draft and stays as is. Keeps the README's credit line for the original version's contributors.
 tools: Read, Grep, Glob, Edit, Write
 model: haiku
 maxTurns: 30

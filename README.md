@@ -141,7 +141,7 @@ data/        frozen, leakage-audited splits (images not in git)
 reports/     every number we cite, the model card and the test-set ledger
 docs/        why this approach, evidence, status, decisions, runbooks; docs/archive/ keeps retired docs
 ```
-Process: [PLAN.md](PLAN.md), [CLAUDE.md](CLAUDE.md) (the working rules), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/RELEASE.md](docs/RELEASE.md). The hackathon's demo script and Devpost draft are kept for the record: [DEMO.md](DEMO.md), [DEVPOST.md](DEVPOST.md).
+Process: [CLAUDE.md](CLAUDE.md) (the working rules), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/RELEASE.md](docs/RELEASE.md). Kept for the record: the hackathon's demo script ([DEMO.md](DEMO.md)), and in [docs/archive/](docs/archive/README.md) the original plan, the team roles and the Devpost draft.
 
 ## License
 Code: [MIT](LICENSE). Data: [DataSF 311 Cases](https://data.sf.gov/City-Infrastructure/311-Cases/vw6y-z8j6). Not affiliated with the City and County of San Francisco.
