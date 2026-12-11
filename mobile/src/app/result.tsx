@@ -587,6 +587,8 @@ function Result({ input }: { input: IdentifyRequest }) {
       user_note: userNote || null,
     };
     const id = ++reportRequest.current;
+    reportNews.current = null;
+    reportFailed.current = null;
     setReportState('loading');
     setReportError(null);
     say(writingReportText(languageName(input.language)));

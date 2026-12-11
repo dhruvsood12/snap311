@@ -2334,6 +2334,7 @@ test('a report that arrives while the category picker is open waits for it to cl
   assert.match(code, /const reportNews = useRef<string \| null>\(null\);/);
   assert.match(code, /const reportFailed = useRef<string \| null>\(null\);/);
   assert.match(code, /useEffect\(\(\) => \{ pickerOpen\.current = picking; \}, \[picking\]\);/);
+  assert.match(code, /const id = \+\+reportRequest\.current; reportNews\.current = null; reportFailed\.current = null; setReportState\('loading'\);/, 'a new write drops news held from an earlier one, so a late failure is never said after a retry');
   assert.match(code, /const news = reportNews\.current; reportNews\.current = null; const failed = reportFailed\.current; reportFailed\.current = null; const kept = changed \? null : report;/, 'every close spends the news, so it never outlives the picker');
 });
 
