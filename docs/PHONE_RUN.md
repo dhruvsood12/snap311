@@ -115,7 +115,7 @@ That keyed report is also the only way to reach *Add to map*, because the keyles
 
 ## 5. After
 - Stop the §2 or §3b API and Expo with Ctrl-C. For §3b, also run `~/Library/Android/sdk/platform-tools/adb reverse --remove-all`.
-- Send Claude the phone model, OS version, the checklist results and anything that looked wrong. Claude records them in `docs/STATUS.md` and the README's known limits, and opens fix PRs.
+- Send Claude the phone model, OS version, the checklist results and anything that looked wrong. Claude records them in `docs/STATUS.md` and the known limits in `docs/OVERVIEW.md`, and opens fix PRs.
 
 ## 6. Later, only after Dhruv's yes: an Android development build
 Expo Go doesn't include the `locale-a11y` module (#103), and it runs its own native code. So two things haven't been checked on the SDK 58 versions from #112 (`docs/STATUS.md`, Known limitations):
