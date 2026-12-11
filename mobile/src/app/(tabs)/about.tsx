@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -81,6 +82,21 @@ function Measured({ accuracy }: { accuracy: Accuracy }) {
 }
 
 export default function AboutScreen() {
+  const opening = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      opening.current = false;
+    }, []),
+  );
+
+  function openWelcome() {
+    if (opening.current) {
+      return;
+    }
+    opening.current = true;
+    router.push({ pathname: '/welcome', params: { from: 'about' } });
+  }
+
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -92,7 +108,7 @@ export default function AboutScreen() {
           <Text style={type.heading} accessibilityRole="header">
             Photograph a street problem. {NAME} works out who usually handles it.
           </Text>
-          <TextLink label="How Fixline works" onPress={() => router.push({ pathname: '/welcome', params: { from: 'about' } })} />
+          <TextLink label={`How ${NAME} works`} onPress={openWelcome} />
         </View>
 
         <View>

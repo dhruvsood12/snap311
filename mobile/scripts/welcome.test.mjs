@@ -174,16 +174,33 @@ test('only welcomeStore.ts reads the flag file', () => {
   assert.deepEqual(importers, [join('api', 'http.ts'), 'welcomeStore.ts']);
   const code = source('welcomeStore.ts');
   assert.match(code, /new File\(Paths\.document, 'welcome-seen'\)/);
-  assert.match(code, /\.exists/);
+  assert.match(flat(code), /seen: \(\) => flag\(\)\.exists,/, 'an inverted check would also contain .exists');
   assert.match(code, /\.create\(\{ overwrite: true \}\)/);
   assert.match(code, /export const welcome = welcomeGate\(/);
 });
 
-test('the welcome route is a full-screen modal that fades', () => {
-  assert.match(
-    flat(source('app/_layout.tsx')),
-    /<Stack\.Screen name="welcome" options=\{\{ presentation: 'fullScreenModal', animation: 'fade' \}\} \/>/,
+test('the welcome is a full-screen modal over the tabs from About, and a plain screen on first open, where nothing is under it', () => {
+  const layout = source('app/_layout.tsx');
+  const file = ts.createSourceFile('_layout.tsx', layout, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const screen = find(
+    file,
+    (node) =>
+      ts.isJsxSelfClosingElement(node) &&
+      node.tagName.getText(file) === 'Stack.Screen' &&
+      node.attributes.properties.some((attr) => ts.isJsxAttribute(attr) && attr.name.getText(file) === 'name' && attr.initializer?.getText(file) === '"welcome"'),
   );
+  assert.ok(screen, 'no welcome Stack.Screen');
+  const options = screen.attributes.properties.find((attr) => ts.isJsxAttribute(attr) && attr.name.getText(file) === 'options');
+  const optionsOf = new Function(`return ${ts.transpile(`(${options.initializer.expression.getText(file)})`, { target: ts.ScriptTarget.ES2022 }).replace(/^"use strict";\s*/, '')}`)();
+  assert.equal(typeof optionsOf, 'function', 'presentation depends on where the welcome was opened from');
+  assert.deepEqual(optionsOf({ route: { params: { from: 'about' } } }), { presentation: 'fullScreenModal', animation: 'fade' });
+  assert.deepEqual(
+    optionsOf({ route: { params: {} } }),
+    { presentation: 'card', animation: 'fade' },
+    'as the first screen in the stack a modal is drawn as a card anyway, and expo-router warns about it',
+  );
+  assert.deepEqual(optionsOf({ route: {} }), { presentation: 'card', animation: 'fade' });
+  assert.doesNotMatch(flat(layout), /unstable_settings/, 'an anchor would mount the tabs, and the Report tab, under the first-open welcome');
 });
 
 test('the tabs fade in when the first-open welcome closes into them, instead of sliding in like a push', () => {
@@ -223,7 +240,7 @@ test('closing twice goes back once, and with nothing to go back to it lands on t
   const make = (canGoBack) => {
     const calls = [];
     const router = { canGoBack: () => canGoBack, back: () => calls.push('back'), replace: (to) => calls.push(`replace ${to}`) };
-    const close = new Function('router', 'closed', `${code} return close;`)(router, { current: false });
+    const close = new Function('router', 'closed', 'setTimeout', 'CLOSE_RETRY_MS', `${code} return close;`)(router, { current: false }, () => 0, 1000);
     return { calls, close };
   };
   const stacked = make(true);
@@ -233,6 +250,24 @@ test('closing twice goes back once, and with nothing to go back to it lands on t
   const cold = make(false);
   cold.close();
   assert.deepEqual(cold.calls, ['replace /']);
+});
+
+test('a close the router drops can be tried again after a second, so Skip never stays dead', () => {
+  const code = welcomeClose();
+  const clock = fakeClock();
+  const calls = [];
+  const router = { canGoBack: () => true, back: () => calls.push('back'), replace: (to) => calls.push(`replace ${to}`) };
+  const close = new Function('router', 'closed', 'setTimeout', 'CLOSE_RETRY_MS', `${code} return close;`)(router, { current: false }, clock.setTimeout, 1000);
+  close();
+  close();
+  assert.deepEqual(calls, ['back']);
+  clock.advance(999);
+  close();
+  assert.deepEqual(calls, ['back'], 'a second press inside the window is still ignored');
+  clock.advance(1);
+  close();
+  assert.deepEqual(calls, ['back', 'back'], 'a welcome still showing a second later had its back dropped, so Skip works again');
+  assert.match(source('app/welcome.tsx'), /const CLOSE_RETRY_MS = 1000;/);
 });
 
 test('the heading is a header named with its position and the visible position is hidden from screen readers', () => {
@@ -293,15 +328,30 @@ test('on first open the tabs layout shows only the welcome, so the Report tab is
   assert.equal((code.match(/welcome\.shouldShow\(\)/g) ?? []).length, 1);
 });
 
-test('About reopens the welcome, past the show-once gate', () => {
-  const code = flat(source('app/(tabs)/about.tsx'));
-  assert.match(
-    code,
-    /<TextLink label="How Fixline works" onPress=\{\(\) => router\.push\(\{ pathname: '\/welcome', params: \{ from: 'about' \} \}\)\} \/>/,
-  );
+test('About reopens the welcome, past the show-once gate, once per tap burst, under the app name', () => {
+  const about = source('app/(tabs)/about.tsx');
+  const code = flat(about);
+  assert.match(code, /<TextLink label=\{`How \$\{NAME\} works`\} onPress=\{openWelcome\} \/>/, 'the name comes from BRAND, like the rest of About');
   assert.doesNotMatch(code, /shouldShow|welcomeStore/);
   const intro = code.slice(code.indexOf('<View style={styles.intro}>'), code.indexOf('<SectionHead left="What it does" />'));
-  assert.match(intro, /accessibilityRole="header"[\s\S]*How Fixline works/, 'the entry sits under the About heading');
+  assert.match(intro, /accessibilityRole="header"[\s\S]*How \$\{NAME\} works/, 'the entry sits under the About heading');
+  assert.match(code, /const opening = useRef\(false\);/);
+  assert.match(code, /useFocusEffect\( useCallback\(\(\) => \{ opening\.current = false; \}, \[\]\), \);/, 'coming back to About allows the next open');
+  const file = ts.createSourceFile('about.tsx', about, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const declaration = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'openWelcome');
+  assert.ok(declaration, 'About has openWelcome()');
+  const pushes = [];
+  const opening = { current: false };
+  const openWelcome = new Function('opening', 'router', `${ts.transpile(declaration.getText(file), { target: ts.ScriptTarget.ES2022 })} return openWelcome;`)(
+    opening,
+    { push: (to) => pushes.push(to) },
+  );
+  openWelcome();
+  openWelcome();
+  assert.deepEqual(pushes, [{ pathname: '/welcome', params: { from: 'about' } }], 'a quick double tap opens one welcome, not two stacked');
+  opening.current = false;
+  openWelcome();
+  assert.equal(pushes.length, 2, 'after About is shown again, the link opens the welcome again');
 });
 
 test("About's photo line matches the welcome and never claims the photo is never stored", () => {

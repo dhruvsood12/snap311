@@ -21,7 +21,13 @@ function Screens() {
     >
       <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
       <Stack.Screen name="result" />
-      <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+      <Stack.Screen
+        name="welcome"
+        options={({ route }) => ({
+          presentation: (route.params as { from?: string } | undefined)?.from === 'about' ? 'fullScreenModal' : 'card',
+          animation: 'fade',
+        })}
+      />
     </Stack>
   );
 }

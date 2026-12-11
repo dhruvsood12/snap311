@@ -1424,6 +1424,28 @@ const jsxTags = (root, names) => {
   return out;
 };
 
+test('a TextLink with an expanded state runs its own Expand or Collapse from the TalkBack actions menu (4.1.2)', () => {
+  const text = source('components/ui.tsx');
+  const file = ts.createSourceFile('ui.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declared = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'toggleAction');
+  assert.ok(declared, 'ui.tsx has toggleAction()');
+  const toggleAction = new Function(`${ts.transpile(declared.getText(file).replace(/^export /, ''), { target: ts.ScriptTarget.ES2022 })} return toggleAction;`)();
+  assert.equal(toggleAction(false, 'android'), 'expand');
+  assert.equal(toggleAction(true, 'android'), 'collapse');
+  assert.equal(toggleAction(undefined, 'android'), null, 'a TextLink with nothing to expand gets no action');
+  assert.equal(toggleAction(false, 'ios'), null, 'iOS would list it as a custom action beside double-tap');
+  const code = text.replace(/\s+/g, ' ');
+  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Dot('));
+  assert.match(fn, /const toggle = toggleAction\(accessibilityState\?\.expanded, Platform\.OS\);/);
+  assert.match(fn, /<Pressable [^>]*accessibilityActions=\{toggle \? \[\{ name: toggle \}\] : undefined\}/, 'React Native sends Expand or Collapse to JS only for listed actions');
+  assert.match(
+    fn,
+    /onAccessibilityAction=\{ ?toggle \? \(event\) => \{ if \(event\.nativeEvent\.actionName === toggle\) \{ onPress\(\); \} \} : undefined ?\}/,
+    'without this, the action flips the spoken state and opens or closes nothing',
+  );
+});
+
 test('source guard: no TextLink claims the link role unless it opens a URL (4.1.2)', () => {
   const mentionsLink = (node) =>
     ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text === 'link') || !!ts.forEachChild(node, (child) => mentionsLink(child) || undefined);

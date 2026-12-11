@@ -58,8 +58,9 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
 
 function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
   const confirm = useMutation(confirmReport);
+  const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
-    plusOned(reportId) ? 'done' : plusOnePending(reportId) ? 'saving' : 'idle',
+    plusOned(reportId) ? 'done' : pending.current ? 'saving' : 'idle',
   );
   const initial = useRef(state);
 
@@ -79,9 +80,8 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
   }, [state]);
 
   useEffect(() => {
-    const request = plusOnePending(reportId);
-    if (request) {
-      void follow(request);
+    if (pending.current) {
+      void follow(pending.current);
     }
   }, []);
 
@@ -100,34 +100,39 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
   }
 
   const label =
-    state === 'done'
-      ? '+1 added'
-      : state === 'gone'
-        ? 'Report removed'
-        : state === 'busy'
-          ? 'Map busy · retry'
-          : state === 'error'
-            ? 'Retry +1'
-            : cluster.count > 1
-              ? '+1 this report'
-              : 'Same issue? +1';
+    state === 'saving'
+      ? 'Saving…'
+      : state === 'done'
+        ? '+1 added'
+        : state === 'gone'
+          ? 'Report removed'
+          : state === 'busy'
+            ? 'Map busy · retry'
+            : state === 'error'
+              ? 'Retry +1'
+              : cluster.count > 1
+                ? '+1 this report'
+                : 'Same issue? +1';
   return (
     <SecondaryButton
       label={label}
       onPress={add}
       loading={state === 'saving'}
+      busy={false}
       disabled={state === 'done' || state === 'gone'}
       selected={state === 'done'}
       accessibilityLabel={
-        state === 'done'
-          ? plusOneDoneLabel()
-          : state === 'gone'
-            ? plusOneGoneLabel()
-            : state === 'busy'
-              ? plusOneBusyLabel(MAP_BUSY)
-              : state === 'error'
-                ? plusOneErrorLabel()
-                : plusOneLabel(label)
+        state === 'saving'
+          ? label
+          : state === 'done'
+            ? plusOneDoneLabel()
+            : state === 'gone'
+              ? plusOneGoneLabel()
+              : state === 'busy'
+                ? plusOneBusyLabel(MAP_BUSY)
+                : state === 'error'
+                  ? plusOneErrorLabel()
+                  : plusOneLabel(label)
       }
       style={styles.action}
     />
