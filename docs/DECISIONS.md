@@ -166,10 +166,10 @@
 
 ## 2026-12-11
 - **Get the repo ready to be public: Dhruv.** He told the coordinator "Yes, start it". The repo stays private until he changes its visibility himself. The lead's history scan found no secrets. #136 (`6ecfff7`) added the README for first-time readers, the license and the screenshots.
-- **MIT, with the original contributors' agreement: Dhruv.** He chose MIT, with the holder line "Copyright (c) 2026 Dhruv Sood and contributors" (`LICENSE`, #136). Nirvaan Somany and Krishang Khandelwal agreed to it. His words in the lead session: "I got theyre okay".
+- **MIT, with the original contributors' agreement: Dhruv.** He chose MIT. `LICENSE`'s holder line is "Copyright (c) 2026 Dhruv Sood and contributors" (#136). Nirvaan Somany and Krishang Khandelwal agreed to it. His words in the lead session: "I got theyre okay".
 - **Archive `PLAN.md`, the hackathon role briefs and `DEVPOST.md`, editing `CLAUDE.md` and `.claude/agents/` to do it: Dhruv** ("Yes, edit them (B)"). #137 (`8b323af`) moved them to `docs/archive/`. `CONTRIBUTING.md` stays at the root, because the merge guard names it.
 - **Keep the model weights in the `val-logits` release public, and leave the live map open: Dhruv**, relayed by the coordinator. The README's Known limits say the map's save endpoint has no sign-in.
-- **Turn the repo wiki off: Dhruv.** It had no pages.
+- **Turn the repo wiki off: Dhruv** ("do these", on a list that said to check the wiki or turn it off). Its git repository had never been created, so it had no pages.
 - **Replace the mock Result screenshot with a real one taken now in the Simulator: Dhruv** ("Simulator shot now"). It shows a validation-split pothole photo classified by the served model, with live DataSF data. The API had no Claude key, so no report was written.
 
 ## Open
