@@ -2,14 +2,12 @@ import { useMutation } from 'convex/react';
 import { router, useFocusEffect } from 'expo-router';
 import { ComponentRef, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   BackHandler,
   LayoutChangeEvent,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
-  findNodeHandle,
   useWindowDimensions,
 } from 'react-native';
 import {
@@ -29,9 +27,7 @@ import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport, isRateLimited } from '../live';
 import { labelWidth } from '../textScale';
 import { colors, fonts, type } from '../theme';
-import { Dot, Label, SecondaryButton } from './ui';
-
-const FOCUS_DELAY_MS = 250;
+import { Dot, FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
 
 const SOURCE_WHY = {
   photo: "From the photo's own GPS",
@@ -130,12 +126,7 @@ export function ClusterCard({
 }) {
   const focusTarget = useRef<ComponentRef<typeof Text>>(null);
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const node = findNodeHandle(focusTarget.current);
-      if (node) {
-        AccessibilityInfo.setAccessibilityFocus(node);
-      }
-    }, FOCUS_DELAY_MS);
+    const timer = setTimeout(() => moveFocus(focusTarget.current), FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [focusKey]);
   useFocusEffect(

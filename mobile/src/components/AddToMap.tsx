@@ -2,14 +2,12 @@ import { useConvexConnectionState, useMutation } from 'convex/react';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   type HostInstance,
   Text as NativeText,
   StyleProp,
   StyleSheet,
   View,
   ViewStyle,
-  findNodeHandle,
 } from 'react-native';
 import { mapRejectedText, mapSaveFailedText, mapSavedText, mapWaitingText } from '../a11yText';
 import { MAP_BUSY, NewReport, saveReport } from '../live';
@@ -18,9 +16,8 @@ import { OFFLINE_AFTER_MS } from '../mapStatus';
 import { colors, type } from '../theme';
 import { announce } from './announce';
 import { Text } from './Text';
-import { SecondaryButton } from './ui';
+import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from './ui';
 
-const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
 const WAIT_GRACE_MS = 1500;
 
@@ -99,10 +96,7 @@ export function AddToMap({
     }
     const target = state === 'saved' ? button : note;
     timer.current = setTimeout(() => {
-      const node = findNodeHandle(target.current);
-      if (node) {
-        AccessibilityInfo.setAccessibilityFocus(node);
-      }
+      moveFocus(target.current);
       if (state === 'saved') {
         timer.current = setTimeout(() => {
           announce(speech);
