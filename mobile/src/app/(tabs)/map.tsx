@@ -271,6 +271,7 @@ function LiveStatus({
   const active = useAppActive();
   const [said, setSaid] = useState<MapNews | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(clusters);
   const loaded = clusters !== undefined;
   const status = mapStatus({ loaded, waited, warned: said === 'offline' });
   const down = active && loaded && connection.hasEverConnected && !connection.isWebSocketConnected;
@@ -283,19 +284,21 @@ function LiveStatus({
     return () => clearTimeout(wait);
   }, [loaded]);
   useEffect(() => {
+    latest.current = clusters;
+  }, [clusters]);
+  useEffect(() => {
     const news = statusNews(said, status);
     if (!news || !shownTab) {
       return;
     }
-    const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText();
     if (timer.current) {
       clearTimeout(timer.current);
     }
     timer.current = setTimeout(() => {
       setSaid(news);
-      announce(message);
+      announce(news === 'loaded' ? mapLoadedText(latest.current ?? []) : mapOfflineText());
     }, SPEECH_AFTER_FOCUS_MS);
-  }, [status, said, shownTab, clusters]);
+  }, [status, said, shownTab]);
   useEffect(
     () => () => {
       if (timer.current) {

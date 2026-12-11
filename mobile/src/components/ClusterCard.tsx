@@ -28,7 +28,7 @@ import { ago, agoSpoken } from '../elapsed';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
 import { plusOneProblem } from '../mapSave';
-import { plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
+import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
 import { labelWidth } from '../textScale';
 import { colors, fonts, type } from '../theme';
 import { Dot, FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
@@ -60,7 +60,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
   const confirm = useMutation(confirmReport);
   const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
-    plusOned(reportId) ? 'done' : pending.current ? 'saving' : 'idle',
+    plusOned(reportId) ? 'done' : plusOneGone(reportId) ? 'gone' : pending.current ? 'saving' : 'idle',
   );
   const initial = useRef(state);
 
@@ -90,7 +90,11 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
       await request;
       setState('done');
     } catch (error) {
-      setState(plusOneProblem(error));
+      const problem = plusOneProblem(error);
+      if (problem === 'gone') {
+        markPlusOneGone(reportId);
+      }
+      setState(problem);
     }
   }
 
