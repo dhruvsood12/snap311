@@ -147,10 +147,27 @@
   - The clean fix is buttons with a selected state. On Android dev builds, though, the language overlay can't pass "selected" yet (gate nit 12), so switching now would drop the state there.
 - **The pin colour (1.4.1) is open with Dhruv.** The `9083088` review's item 1 finds that a pin's agency is shown by hue alone, and suggests a letter or a shape per agency.
   - He was asked and hasn't answered, so it is recorded as an open known limitation (`docs/STATUS.md`, Known accessibility gaps and Next 9).
+  - Update, Dec 10: the coordinator chose a letter per agency, under Dhruv's "you do all work" (2026-12-10).
+
+## 2026-12-10
+- **The follow-up round F: Dhruv.** His instruction to the coordinator, quoted as written: "you do all work loop and make other agents do".
+  - The coordinator routed the open follow-ups by file owner: the lead's F-L1 and this docs update (F-L2), App's F-A1 to F-A4, and design's F-D1 to F-D4. At the end, the App session ran `/code-review high` and `/security-review` over `a8d7679..0d72088`.
+  - Left out, because each needs Dhruv: anything that needs the Android dev build's Gradle download, a server-side `reports:save` dedupe (a Convex deploy), the `ws` override, `pip-audit`, Dependabot, react-native 0.88.2, a tag, and the phone run (`docs/STATUS.md`, Next).
+  - They merged as #122 to #133 on Dec 10 and 11 (PT). Then #134 (F-G1, `2ad1610`) fixed three of the end-of-round gate's findings (`docs/STATUS.md`, Done).
+- **Letters on the map pins (WCAG 1.4.1): the coordinator's call, under Dhruv's "you do all work".** Dhruv was asked on Dec 9 and hadn't decided (2026-12-09).
+  - The coordinator chose a letter per agency, D, M, P and O, that keeps the colours. It kept them after #125's review noted that "O" looks like a zero in this font, and that "P" is SFPUC while the card calls DPW "Public Works".
+  - #125 merged as `533cf72`. Dhruv can veto it (`docs/STATUS.md`, Next 9).
+- **The language chips stay ungrouped until the overlay keeps TalkBack's hover: App and the coordinator (#128).**
+  - #126 gave the chips' row a `radiogroup` that Android keeps. In native builds that took TalkBack focus away from #103's `LocaleA11yView` overlay, so touch exploration couldn't choose a language.
+  - #128 (`835e24e`) made the row a plain View again. Grouping the chips (1.3.1) waits on the overlay's hover handling, which is for Design and Dhruv (#128's description; `docs/STATUS.md`, Known accessibility gaps).
+- **A swipe onto a field without activating it stays a known gap: the coordinator's ruling** (#124's description). React Native 0.88 has no accessibility-focus event, so the Report tab can't tell. A later candidate is one location row that changes in place.
+- **A welcome close stays latched while the welcome is mounted: design and the coordinator** (#134). #133 had released the latch after 1 s in case `router.back()` was dropped. The end-of-round gate found that this let a slow close navigate twice. expo-router queues `router.back()`, and #134's review traced that in this app it never drops it: an action is dropped only if nothing handles it or removal is prevented. So #134 keeps the latch. By the same trace About's `router.push` isn't dropped either, so STATUS no longer lists About's guard without a timeout as a caveat. That last step is the coordinator's inference; #134 doesn't change About.
+- **Device checks move to the phone run when the host is overloaded: the coordinator's rule.** The host's load stayed above 15 for over an hour, so #132's and #133's TalkBack checks went to the phone run. #123's did too, after the emulator stopped responding (each PR's description).
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv:
-  - the pin colour (2026-12-09);
+  - keeping or vetoing the pin letters (2026-12-10);
   - the Gradle download for an Android dev build;
-  - whether to tag the release (`docs/STATUS.md`, Next).
+  - whether to tag the release;
+  - a server-side `reports:save` dedupe, and react-native 0.88.2 (`docs/STATUS.md`, Next).
