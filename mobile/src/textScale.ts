@@ -1,7 +1,13 @@
 export const MAX_TEXT_SCALE = 2;
 export const STACK_SCALE = 1.3;
 export const PIN_BOX = 48;
+export const PIN_LETTER = 10;
 const BADGE_DIGIT = 0.475 * 12;
+const LETTER_HALF = 0.27 * PIN_LETTER;
+
+function hundredths(value: number) {
+  return Math.round(value * 100) / 100;
+}
 
 function rounded(fontScale: number) {
   return Math.round(fontScale * 100) / 100;
@@ -17,17 +23,24 @@ export function labelWidth(fontScale: number, width: number): number | '100%' {
 }
 
 export function pinGeometry(count: number, fontScale: number, growBox = true) {
-  const scale = count > 1 ? textScale(fontScale) : 1;
-  const wider = Math.max(0, String(count).length - 2);
-  const box = growBox ? Math.round(PIN_BOX * scale) + 2 * Math.ceil(wider * BADGE_DIGIT * scale) : PIN_BOX;
+  const scale = textScale(fontScale);
+  const counted = count > 1;
+  const dot = Math.round((counted ? 24 : 18) * scale);
+  const clear = hundredths((LETTER_HALF + 1) * scale);
+  const minWidth = Math.round(20 * scale);
+  const paddingHorizontal = Math.round(4 * scale);
+  const width = Math.max(minWidth, String(count).length * BADGE_DIGIT * scale + 2 * paddingHorizontal + 3);
+  const box = growBox && counted ? Math.max(Math.round(PIN_BOX * scale), Math.ceil(2 * (clear + width))) : PIN_BOX;
   return {
     box,
+    dot,
+    ring: dot + 8,
     badge: {
-      left: box / 2 + 0.5,
+      left: hundredths(box / 2 + clear),
       bottom: box / 2 - 0.5,
-      minWidth: Math.round(20 * scale),
+      minWidth,
       minHeight: Math.round(20 * scale),
-      paddingHorizontal: Math.round(4 * scale),
+      paddingHorizontal,
     },
   };
 }

@@ -36,11 +36,11 @@ import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
 import { PlaceList } from '../../components/PlaceList';
-import { Dot, SecondaryButton } from '../../components/ui';
+import { SecondaryButton } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
-import { pinGeometry } from '../../textScale';
+import { PIN_LETTER, pinGeometry } from '../../textScale';
 import { colors, figures, fonts, palette, type } from '../../theme';
 
 const SAN_FRANCISCO = {
@@ -126,30 +126,31 @@ function AreaMark({ reports }: { reports: number }) {
   );
 }
 
+function PinDot({ color, letter, diameter }: { color: string; letter: string; diameter: number }) {
+  return (
+    <View style={[styles.dot, { width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: color }]}>
+      <Text style={styles.pinLetter} accessibilityElementsHidden importantForAccessibility="no">
+        {letter}
+      </Text>
+    </View>
+  );
+}
+
 function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean }) {
   const { fontScale } = useWindowDimensions();
   const geometry = pinGeometry(cluster.count, fontScale, GROW_PIN_BOX);
-  const color = authorityOf(cluster.latest.agency).color;
-  const multiple = cluster.count > 1;
-  const size = multiple ? 20 : 12;
-  const dot = (
-    <View
-      style={[
-        styles.dot,
-        { width: size + 4, height: size + 4, borderRadius: (size + 4) / 2, backgroundColor: color },
-      ]}
-    />
-  );
+  const authority = authorityOf(cluster.latest.agency);
+  const dot = <PinDot color={authority.color} letter={authority.letter} diameter={geometry.dot} />;
   return (
     <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
       {selected ? (
-        <View style={[styles.selected, { width: size + 8, height: size + 8, borderRadius: (size + 8) / 2 }]}>
+        <View style={[styles.selected, { width: geometry.ring, height: geometry.ring, borderRadius: geometry.ring / 2 }]}>
           {dot}
         </View>
       ) : (
         dot
       )}
-      {multiple ? (
+      {cluster.count > 1 ? (
         <View style={[styles.badge, geometry.badge]}>
           <Text style={styles.badgeText}>{cluster.count}</Text>
         </View>
@@ -187,6 +188,8 @@ function Summary({
   onToggle: () => void;
   onHeight: (height: number, compact: boolean) => void;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + cluster.count, 0);
   const counts = new Map<string, number>();
   for (const cluster of clusters) {
@@ -224,7 +227,7 @@ function Summary({
                 accessible
                 accessibilityLabel={legendLabel(authority.short, counts.get(authority.key) ?? 0)}
               >
-                <Dot color={authority.color} size={8} />
+                <PinDot color={authority.color} letter={authority.letter} diameter={legendDot} />
                 <Text style={styles.legendText}>
                   {authority.code} {counts.get(authority.key) ?? 0}
                 </Text>
@@ -584,7 +587,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dot: { borderWidth: 2, borderColor: palette.ground },
+  dot: { borderWidth: 2, borderColor: palette.ground, alignItems: 'center', justifyContent: 'center' },
+  pinLetter: { fontFamily: fonts.heading, fontSize: PIN_LETTER, lineHeight: PIN_LETTER + 2, color: palette.asphalt, textAlign: 'center', includeFontPadding: false },
   area: {
     borderWidth: 1.5,
     borderColor: colors.muted,
