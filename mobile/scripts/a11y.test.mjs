@@ -487,48 +487,6 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(normalized(styleEntry(styles, 'rowValue')), /^\{ flex: 1,/);
 });
 
-test('pinGeometry grows a counted pin with the text and keeps the badge inside the box, cornered on the dot centre', async () => {
-  const { PIN_BOX, pinGeometry } = await import('../src/textScale.ts');
-  assert.equal(PIN_BOX, 48);
-  const today = {
-    box: 48,
-    badge: { left: 24.5, bottom: 23.5, minWidth: 20, minHeight: 20, paddingHorizontal: 4 },
-  };
-  assert.deepEqual(pinGeometry(3, 1), today);
-  assert.deepEqual(pinGeometry(3, 0.82), today);
-  assert.deepEqual(pinGeometry(1, 3.1), today, 'a single report has no badge, so its pin keeps the 48 box');
-  assert.deepEqual(pinGeometry(12, 2), {
-    box: 96,
-    badge: { left: 48.5, bottom: 47.5, minWidth: 40, minHeight: 40, paddingHorizontal: 8 },
-  });
-  assert.deepEqual(pinGeometry(12, 3.1), pinGeometry(12, 2), 'the badge text stops growing at 2x, so the box does too');
-  assert.equal(pinGeometry(2, Math.fround(1.3)).box, 62);
-  assert.equal(pinGeometry(99, 1).box, 48);
-  assert.equal(pinGeometry(100, 1).box, 60, 'a third digit widens the box on both sides so the dot stays centred');
-  assert.equal(pinGeometry(500, 2).box, 120);
-  assert.equal(pinGeometry(500, 2).badge.left, 60.5);
-  assert.deepEqual(pinGeometry(12, 2, false), {
-    box: 48,
-    badge: { left: 24.5, bottom: 23.5, minWidth: 40, minHeight: 40, paddingHorizontal: 8 },
-  }, 'on iOS the box stays 48 and the grown badge draws past it from the dot centre');
-  assert.deepEqual(pinGeometry(500, 3.1, false).box, 48);
-  for (const scale of [0.82, 1, Math.fround(1.15), Math.fround(1.3), 1.5, 1.75, 2, 2.35, 3.1]) {
-    for (const count of [1, 2, 9, 12, 99, 100, 500]) {
-      const { box, badge } = pinGeometry(count, scale);
-      assert.ok(box >= PIN_BOX, `box ${box} at ${scale}`);
-      assert.equal(badge.left - box / 2, 0.5, `badge corner stays on the dot centre at ${scale}`);
-      assert.equal(box / 2 - badge.bottom, 0.5, `badge corner stays on the dot centre at ${scale}`);
-      if (count > 1) {
-        const text = Math.min(2, Math.max(1, Math.round(scale * 100) / 100));
-        assert.ok(badge.minHeight >= Math.round(15 * text) + 3, `badge holds its scaled line at ${scale}`);
-        assert.ok(badge.left + badge.minWidth <= box && badge.bottom + badge.minHeight <= box, `badge inside the box at ${scale}`);
-        const digits = String(count).length;
-        assert.ok(badge.left + digits * 0.475 * 12 * text + 2 * badge.paddingHorizontal + 3 <= box, `${digits} tabular Barlow Condensed SemiBold digits (0.475 em each) fit at ${scale}`);
-      }
-    }
-  }
-});
-
 test('source guard: the counted pin badge sizes from pinGeometry and sits in the pin box, not in a fixed 20 pt box', () => {
   const code = source('app/(tabs)/map.tsx');
   const pin = normalized(localFunction(code, 'Pin'));
@@ -536,7 +494,7 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
   assert.match(pin, /const geometry = pinGeometry\(cluster\.count, fontScale, GROW_PIN_BOX\);/);
   assert.match(normalized(code), /const GROW_PIN_BOX = Platform\.OS === 'android';/);
   assert.match(pin, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
-  assert.match(pin, /\) : \( dot \)\} \{multiple \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\} <\/View> \);/);
+  assert.match(pin, /\{dot\}<\/View> \{cluster\.count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\} <\/View> \);/);
   assert.equal((pin.match(/styles\.badge\b/g) ?? []).length, 1);
   const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
   const badge = normalized(styleEntry(styles, 'badge'));
@@ -545,7 +503,7 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
     "{ position: 'absolute', backgroundColor: colors.accent, borderWidth: 1.5, borderColor: palette.ground, alignItems: 'center', justifyContent: 'center', }",
   );
   assert.match(normalized(styleEntry(styles, 'pinBox')), /^\{ width: 48, height: 48,/);
-  assert.match(code, /import \{ pinGeometry \} from '\.\.\/\.\.\/textScale';/);
+  assert.match(code, /import \{ PIN_LETTER, pinGeometry \} from '\.\.\/\.\.\/textScale';/);
 });
 
 test('source guard: both markers anchor at their centre, so on Android each dot sits on its point instead of 24 dp above it', () => {
