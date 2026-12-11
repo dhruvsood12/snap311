@@ -453,8 +453,10 @@ function LiveMap() {
         showsPointsOfInterests={false}
         showsBuildings={false}
         onPress={(event) => {
-          if (event.nativeEvent.action !== 'marker-press') {
+          const action: string | undefined = event.nativeEvent.action;
+          if (action !== 'marker-press' && action !== 'callout-press' && opened) {
             setOpened(null);
+            focusBack(null);
           }
         }}
       >
