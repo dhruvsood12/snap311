@@ -2,25 +2,25 @@
 
 **Photograph a street problem in San Francisco. Fixline finds where it is, names the problem and the city agency that usually handles it, checks whether it is already reported nearby and how long it typically takes to fix, and writes the report in your language with an English copy for the city. You file it. Fixline never files for you.**
 
-Snap311 is the project and repository name; the app is called Fixline. The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany and Krishang Khandelwal. Everything since the hackathon is Dhruv Sood's work.
+Snap311 is the project and repository name; the app is called Fixline. The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany (model training and the first inference API) and Krishang Khandelwal (evaluation, calibration, city data and the first Claude report writer). Everything since the hackathon is Dhruv Sood's work, built with Claude Code.
 
 <p>
   <img src="docs/media/02-report.png" width="200" alt="The Report tab with a photo chosen, the location read as 400 Van Ness Ave from the phone, the report language set to English, and the Identify button ready.">
-  <img src="docs/media/03-result.png" width="200" alt="The result for a pothole, routed to SF Public Works, with one open city report within 75 m, the five signals behind the route, and the start of the written report (mock data).">
+  <img src="docs/media/03-result.png" width="200" alt="The result screen on mock data: the resident picked pothole, routed to SF Public Works, with an example open report within 75 m, the five signals behind the route, and the start of the mock report.">
   <img src="docs/media/04-map.png" width="200" alt="The live map of San Francisco with lettered pins colored by agency (D Public Works, M SFMTA, P SFPUC) and a legend counting 7 reports at 5 places.">
   <img src="docs/media/05-card.png" width="200" alt="A place card for a blocked sidewalk at City Hall, routed to SFMTA, with the issue, unit, reason, location and the +1 and Report it too actions.">
 </p>
 
-*iPhone 17 Pro Simulator. The Report and Result screens ran on the app's mock API, so no model or Claude call was made, and the Result screen says so ("MOCK DATA"). The map and the place card read the live demo map, whose reports are seeded.*
+*iPhone 17 Pro Simulator. The Report and Result screens ran on the app's mock API, so no model, city-data or Claude call was made: the category is the resident's pick, and the nearby report and fix time are example data. The Result screen says so ("MOCK DATA"). The map and the place card read the live demo map, whose reports are seeded.*
 
 ## Highlights
 - **A trained model, measured honestly.** A fine-tuned SigLIP 2 + DINOv2 ensemble names one of 17 categories ([contracts/categories.json](contracts/categories.json)). On the sealed test set (n = 4,372) it gets 78.0% top-1 (95% CI 76.3% to 79.3%) and 91.8% top-3 (`reports/final_eval.json`, `without_geo_prior`).
 - **It knows when it isn't sure.** It answers on its own for 68.6% of photos and is right on 89.5% of those; for the rest it says it isn't sure and the resident picks (`without_geo_prior.selective`).
-- **A sealed, pre-registered test.** Every model, threshold and calibration choice was frozen on the validation split first. The test set was then run once, with each command logged in [reports/TEST_LEDGER.md](reports/TEST_LEDGER.md) before it ran.
+- **A sealed, pre-registered test.** Every model, threshold and calibration choice was frozen on the validation split first. The model was then scored on the sealed test set once; that run and the Claude zero-shot runs were each logged in [reports/TEST_LEDGER.md](reports/TEST_LEDGER.md) before they ran.
 - **Claude where it adds the most.** On the same 1,020 test photos the model beat Claude zero-shot on picking the category, so the model picks and Claude writes the report, gives a second opinion and flags danger (below).
-- **Live city data.** The duplicate check and typical fix times come from DataSF's 311 data.
-- **Accessibility.** The app was reviewed against WCAG 2.1 AA, and the last full review found no AA blocker ([docs/evidence/a11y/review-final-9083088/report.md](docs/evidence/a11y/review-final-9083088/report.md)). Screen reader focus and announcements were checked with TalkBack on the Android emulator; VoiceOver hasn't been checked on a device yet ([docs/STATUS.md](docs/STATUS.md)).
-- **Security-reviewed backend.** A review of `serve/` and `convex/` found nothing at confidence 8 or more ([docs/evidence/security-review-2026-12-03.md](docs/evidence/security-review-2026-12-03.md)). Request bodies are capped at 11 MB even while they stream, and without a key `/report` answers 503 before it can spend anything ([serve/README.md](serve/README.md)).
+- **City data.** The duplicate check queries DataSF's 311 data live; typical fix times come from the same data, computed over the last 12 months and cached for a day (`serve/citydata.py`).
+- **Accessibility.** The app was reviewed against WCAG 2.1 AA. The last full review found no AA blocker in the source at `9083088` ([docs/evidence/a11y/review-final-9083088/report.md](docs/evidence/a11y/review-final-9083088/report.md)), though in Expo Go Android has no language tag on a translated report (Known limits). Screen reader focus and announcements were checked with TalkBack on the Android emulator; VoiceOver hasn't been checked on a device yet ([docs/STATUS.md](docs/STATUS.md)).
+- **Security-reviewed backend.** An automated security review of all of `serve/` and `convex/` on Dec 3 found nothing at confidence 8 or more ([docs/evidence/security-review-2026-12-03.md](docs/evidence/security-review-2026-12-03.md)), and so did the security passes on later changes ([docs/STATUS.md](docs/STATUS.md)). Request bodies are capped at 11 MB even while they stream, and without a key `/report` answers 503 before it can spend anything ([serve/README.md](serve/README.md)).
 
 ## How it works
 ```mermaid
@@ -71,7 +71,7 @@ The model card is [reports/MODEL_CARD.md](reports/MODEL_CARD.md), and every deci
 <p>
   <img src="docs/media/01-welcome.png" width="200" alt="Fixline's first welcome card, &quot;Snap a street problem&quot;, explaining that the app suggests the problem and the city department and writes a report in your language.">
   <img src="docs/media/06-about.png" width="200" alt="The About screen: what Fixline does in five steps, and what it does not do, such as filing for you.">
-  <img src="docs/media/07-large-text-card.png" width="200" alt="The same place card at the largest accessibility text size, with each label stacked above its value and nothing cut off.">
+  <img src="docs/media/07-large-text-card.png" width="200" alt="The same place card at the largest accessibility text size, with each label stacked above its value and no text truncated; the card scrolls.">
 </p>
 
 *The first-open welcome and About (mock API), and the place card at the largest accessibility text size.*
@@ -141,7 +141,7 @@ data/        frozen, leakage-audited splits (images not in git)
 reports/     every number we cite, the model card and the test-set ledger
 docs/        why this approach, evidence, status, decisions, runbooks; docs/archive/ keeps retired docs
 ```
-Process: [PLAN.md](PLAN.md), [CLAUDE.md](CLAUDE.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/RELEASE.md](docs/RELEASE.md). Developed with Claude Code under the rules in [CLAUDE.md](CLAUDE.md). The hackathon's demo script and Devpost draft are kept for the record: [DEMO.md](DEMO.md), [DEVPOST.md](DEVPOST.md).
+Process: [PLAN.md](PLAN.md), [CLAUDE.md](CLAUDE.md) (the working rules), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/RELEASE.md](docs/RELEASE.md). The hackathon's demo script and Devpost draft are kept for the record: [DEMO.md](DEMO.md), [DEVPOST.md](DEVPOST.md).
 
 ## License
 Code: [MIT](LICENSE). Data: [DataSF 311 Cases](https://data.sf.gov/City-Infrastructure/311-Cases/vw6y-z8j6). Not affiliated with the City and County of San Francisco.
