@@ -10,7 +10,6 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  findNodeHandle,
 } from 'react-native';
 import { Text } from '../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -62,7 +61,7 @@ import {
   useElapsed,
 } from '../components/ResultParts';
 import { clock } from '../elapsed';
-import { Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, TitleBar } from '../components/ui';
+import { FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, TitleBar, moveFocus } from '../components/ui';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
@@ -253,7 +252,6 @@ function OpenSf311() {
   );
 }
 
-const FOCUS_DELAY_MS = 250;
 const SPEECH_AFTER_FOCUS_MS = 500;
 
 type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry';
@@ -268,12 +266,7 @@ function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentP
   useEffect(() => {
     if (emergency) {
       announceUrgent(emergencyText());
-      const timer = setTimeout(() => {
-        const node = findNodeHandle(emergencyTitle.current);
-        if (node) {
-          AccessibilityInfo.setAccessibilityFocus(node);
-        }
-      }, FOCUS_DELAY_MS);
+      const timer = setTimeout(() => moveFocus(emergencyTitle.current), FOCUS_DELAY_MS);
       return () => clearTimeout(timer);
     }
   }, [emergency]);
@@ -398,10 +391,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     const { target } = focusRequest;
     focusTimer.current = setTimeout(() => {
       const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink }[target];
-      const node = findNodeHandle(ref.current);
-      if (node) {
-        AccessibilityInfo.setAccessibilityFocus(node);
-      }
+      moveFocus(ref.current);
       focusTimer.current = setTimeout(() => {
         const said = pendingSpeech.current ?? [];
         pendingSpeech.current = null;

@@ -565,14 +565,16 @@ test('the capture screen photo is an accessible image named Your photo', () => {
   assert.match(tag, /accessibilityLabel="Your photo"/);
 });
 
-test('language chips are radios inside the radiogroup', () => {
+test('language chips are radios, and their row is a plain View, since a kept radiogroup takes TalkBack focus from the locale overlay on native builds (F-A3 follow-up)', () => {
   const text = normalized(source('app/(tabs)/index.tsx'));
-  const group = text.indexOf('accessibilityRole="radiogroup"');
-  assert.ok(group >= 0, 'no radiogroup');
-  const start = text.indexOf('<SecondaryButton', group);
+  const row = text.indexOf('<View style={styles.languages}>');
+  assert.ok(row >= 0, 'the language row is a plain View');
+  assert.doesNotMatch(text, /\b(?:accessibilityRole|role)="radiogroup"/, 'no radiogroup on the Report tab');
+  const start = text.indexOf('<SecondaryButton', row);
   const tag = text.slice(start, text.indexOf('/>', start));
   assert.match(tag, /accessibilityRole="radio"/);
   assert.match(tag, /selected=\{option\.tag === language\}/);
+  assert.match(tag, /accessibilityLanguage=\{option\.tag\}/);
 });
 
 test('the Something else option is passed as an action', () => {
@@ -772,22 +774,22 @@ test('source guard: the summary comes first and the map starts below it, so scre
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId, size\.fontScale\]/);
   assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
   const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
-  assert.match(list, /\btop=\{layout\.mapTop\}/, 'the list and the map start at the same line');
+  assert.match(list, /\btop=\{layout\.mapTop \+ staleInset\}/, 'the list starts where the map does, below the stale panel when it shows');
 });
 
 test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {
   const text = source('app/(tabs)/map.tsx');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /import \{ useQuery \} from 'convex\/react';/);
+  assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
   assert.match(code, /import \{ type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
-  const head = 'function LiveStatus({ clusters, shownTab, top }: { clusters: ReportCluster[] | undefined; shownTab: boolean; top: number }) {';
-  const at = text.indexOf(head);
+  const at = text.indexOf('function LiveStatus(');
   assert.ok(at >= 0, 'the status lives in its own component, so connection changes do not re-render the map');
-  const body = braced(text, at + head.length - 1).replace(/\s+/g, ' ');
+  const body = braced(text, text.indexOf('}) {', at) + 3).replace(/\s+/g, ' ');
   const live = braced(text, text.indexOf('{', text.indexOf('function LiveMap()'))).replace(/\s+/g, ' ');
   assert.doesNotMatch(live, /useConvexConnectionState/, 'LiveMap must not subscribe to the connection state');
-  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} \/>/);
-  assert.doesNotMatch(text, /useConvexConnectionState/, 'the map decides offline by waiting, not by the socket, which can look open while dead');
+  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} covered=\{layout\.cover\} onInset=\{setStaleInset\} \/>/);
+  assert.equal((text.match(/useConvexConnectionState\(\)/g) ?? []).length, 2, 'only the stale panel after a load and Try again read the socket');
+  assert.doesNotMatch(body.slice(0, body.indexOf('const down =')), /connection\./, 'loading and offline before a load are still decided by waiting, not by the socket, which can look open while dead');
   assert.match(body, /const \[said, setSaid\] = useState<MapNews \| null>\(null\);/);
   assert.match(body, /const loaded = clusters !== undefined;/);
   assert.match(body, /const status = mapStatus\(\{ loaded, waited, warned: said === 'offline' \}\);/);
@@ -800,7 +802,7 @@ test('source guard: the map shows an offline state and says when it goes offline
   const effect = braced(text, text.indexOf('{', effectAt)).replace(/\s+/g, ' ');
   assert.equal(
     effect,
-    "{ const news = statusNews(said, status); if (!news) { return; } setSaid(news); if (!shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => announce(message), SPEECH_AFTER_FOCUS_MS); }",
+    "{ const news = statusNews(said, status); if (!news || !shownTab) { return; } const message = news === 'loaded' ? mapLoadedText(clusters ?? []) : mapOfflineText(); if (timer.current) { clearTimeout(timer.current); } timer.current = setTimeout(() => { setSaid(news); announce(message); }, SPEECH_AFTER_FOCUS_MS); }",
     'speak after TalkBack has settled focus on the new content, or the focus move cuts the message off',
   );
   assert.equal(text.slice(effectAt).match(/\n  \}, \[([^\]]*)\]\);/)?.[1], 'status, said, shownTab, clusters');
@@ -831,7 +833,7 @@ test('source guard: a map that fails to load shows a failure screen with Try aga
     body,
     /useEffect\(\(\) => \{ if \(!shownTab\) \{ return; \} const timer = setTimeout\(\(\) => announce\(mapFailedText\(\)\), SPEECH_AFTER_FOCUS_MS\); return \(\) => clearTimeout\(timer\); \}, \[shownTab\]\);/,
   );
-  assert.match(body, /<EmptyState icon="map" title=\{mapFailedTitle\(\)\} message=\{mapFailedMessage\(\)\}> <SecondaryButton label="Try again" onPress=\{\(\) => \{ void retry\(\); \}\} \/> <\/EmptyState>/);
+  assert.match(body, /<EmptyState icon="map" title=\{mapFailedTitle\(\)\} message=\{mapFailedMessage\(\)\}> <SecondaryButton label="Try again" onPress=\{tryAgain\} \/> \{waiting \? <Text style=\{type\.bodyMuted\}>\{mapStillOfflineText\(\)\}<\/Text> : null\} <\/EmptyState>/);
   const empty = source('components/EmptyState.tsx').replace(/\s+/g, ' ');
   assert.match(empty, /children\?: ReactNode;/);
   assert.match(empty, /<Text style=\{\[type\.bodyMuted, styles\.center\]\}>\{message\}<\/Text> \{children\} <\/View>/);
@@ -900,10 +902,9 @@ test('source guard: the 911 card takes screen reader focus on its title, after a
   assert.ok(effect, 'no emergency effect');
   assert.match(
     effect,
-    /const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(emergencyTitle\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\);/,
+    /const timer = setTimeout\(\(\) => moveFocus\(emergencyTitle\.current\), FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\);/,
   );
-  const delay = Number(code.match(/const FOCUS_DELAY_MS = (\d+);/)?.[1]);
-  assert.ok(delay >= 100 && delay <= 300, `delay ${delay}`);
+  assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/, 'the delay is the shared one from ui.tsx');
 });
 
 test('source guard: the result screen scrolls the 911 card into view, clamped to the content', () => {
@@ -1025,8 +1026,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     live: { current: true },
     FOCUS_DELAY_MS: 250,
     SPEECH_AFTER_FOCUS_MS: 500,
-    findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`${now} focus ${node}`) },
+    moveFocus: realMoveFocus((node) => log.push(`${now} focus ${node}`)),
     announce: (text) => log.push(`${now} say ${text}`),
     setTimeout: (fn, ms) => {
       const id = next++;
@@ -1097,7 +1097,8 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
-  assert.match(code, /const FOCUS_DELAY_MS = 250; const SPEECH_AFTER_FOCUS_MS = 500;/);
+  assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
+  assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
 });
 
@@ -1128,8 +1129,7 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     live: { current: true },
     FOCUS_DELAY_MS: 250,
     SPEECH_AFTER_FOCUS_MS: 500,
-    findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`focus ${node}`) },
+    moveFocus: realMoveFocus((node) => log.push(`focus ${node}`)),
     announce: (text) => log.push(`say ${text}`),
     setTimeout: (fn, ms) => {
       const id = next++;
@@ -1240,7 +1240,7 @@ test('every radiogroup keeps its own native view, since Fabric flattens a layout
   let groups = 0;
   for (const path of files) {
     const code = readFileSync(path, 'utf8').replace(/\s+/g, ' ');
-    for (const match of code.matchAll(/accessibilityRole="radiogroup"/g)) {
+    for (const match of code.matchAll(/\b(?:accessibilityRole|role)="radiogroup"/g)) {
       groups += 1;
       const start = code.lastIndexOf('<', match.index);
       const tag = code.slice(start, code.indexOf('>', match.index) + 1);
@@ -1248,7 +1248,7 @@ test('every radiogroup keeps its own native view, since Fabric flattens a layout
       assert.match(tag, /\bcollapsable=\{false\}/, `${path}: ${tag}`);
     }
   }
-  assert.equal(groups, 3, 'the categories, the duplicate choices and the language chips');
+  assert.equal(groups, 2, 'the categories and the duplicate choices');
 });
 
 test('the written report takes focus at its title, then says it is ready; writing and the duplicate check say when they start', () => {
@@ -2384,8 +2384,7 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
     live: { current: true },
     FOCUS_DELAY_MS: 250,
     SPEECH_AFTER_FOCUS_MS: 500,
-    findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`${now} focus ${node}`) },
+    moveFocus: realMoveFocus((node) => log.push(`${now} focus ${node}`)),
     announce: (text) => log.push(`${now} say ${text}`),
     setTimeout: (fn, ms) => {
       const id = next++;
