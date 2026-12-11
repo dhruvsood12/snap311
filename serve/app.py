@@ -147,8 +147,12 @@ class _BodyTooLarge(Exception):
 
 
 def _from_body_limit(error):
-    while error is not None:
+    seen = set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
         if isinstance(error, _BodyTooLarge):
+            return True
+        if isinstance(error, BaseExceptionGroup) and error.subgroup(_BodyTooLarge) is not None:
             return True
         error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
     return False

@@ -392,6 +392,26 @@ def test_an_unrelated_error_after_the_limit_is_not_swallowed():
         _run_limited(fails_for_another_reason, [b"x" * 6, b"x" * 6])
 
 
+def test_the_limit_check_ends_on_an_exception_chain_that_loops():
+    import threading
+    from serve.app import _from_body_limit
+
+    looped = RuntimeError("caused by itself")
+    looped.__cause__ = looped
+    answer = []
+    walker = threading.Thread(target=lambda: answer.append(_from_body_limit(looped)), daemon=True)
+    walker.start()
+    walker.join(2)
+    assert answer == [False]
+
+
+def test_the_limit_check_looks_inside_an_exception_group():
+    from serve.app import _BodyTooLarge, _from_body_limit
+
+    assert _from_body_limit(ExceptionGroup("read", [ValueError("other"), _BodyTooLarge()]))
+    assert not _from_body_limit(ExceptionGroup("read", [ValueError("other")]))
+
+
 def test_the_limit_never_starts_a_second_response_after_the_app_has_answered():
     async def answers_then_reads(scope, receive, send):
         await send({"type": "http.response.start", "status": 202, "headers": []})
