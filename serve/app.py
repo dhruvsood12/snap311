@@ -146,6 +146,14 @@ class _BodyTooLarge(Exception):
     pass
 
 
+def _from_body_limit(error):
+    while error is not None:
+        if isinstance(error, _BodyTooLarge):
+            return True
+        error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
+    return False
+
+
 class BodySizeLimit:
     """Answers 413 to a body over MAX_BODY_BYTES, by its Content-Length or, for a chunked upload, as it streams."""
 
@@ -157,7 +165,7 @@ class BodySizeLimit:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         declared = dict(scope.get("headers") or []).get(b"content-length", b"")
-        if declared.isdigit() and int(declared) > self.limit:
+        if declared.isdigit() and (len(declared) > 20 or int(declared) > self.limit):
             return await self._refuse(scope, send)
         received = 0
         over = False
@@ -183,15 +191,16 @@ class BodySizeLimit:
 
         try:
             await self.app(scope, counted_receive, guarded_send)
-        except Exception:
-            if not over:
+        except Exception as error:
+            if not (over and _from_body_limit(error)):
                 raise
         if over and not started:
             await self._refuse(scope, send)
 
     @staticmethod
     async def _refuse(scope, send):
-        response = JSONResponse(status_code=413, content={"error": "too_large", "detail": "request body is larger than 11 MB"})
+        response = JSONResponse(status_code=413, content={"error": "too_large", "detail": "request body is larger than 11 MB"},
+                                headers={"connection": "close"})
         await response(scope, None, send)
 
 
