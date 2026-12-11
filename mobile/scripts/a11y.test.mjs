@@ -565,14 +565,16 @@ test('the capture screen photo is an accessible image named Your photo', () => {
   assert.match(tag, /accessibilityLabel="Your photo"/);
 });
 
-test('language chips are radios inside the radiogroup', () => {
+test('language chips are radios, and their row is a plain View, since a kept radiogroup takes TalkBack focus from the locale overlay on native builds (F-A3 follow-up)', () => {
   const text = normalized(source('app/(tabs)/index.tsx'));
-  const group = text.indexOf('accessibilityRole="radiogroup"');
-  assert.ok(group >= 0, 'no radiogroup');
-  const start = text.indexOf('<SecondaryButton', group);
+  const row = text.indexOf('<View style={styles.languages}>');
+  assert.ok(row >= 0, 'the language row is a plain View');
+  assert.doesNotMatch(text, /\b(?:accessibilityRole|role)="radiogroup"/, 'no radiogroup on the Report tab');
+  const start = text.indexOf('<SecondaryButton', row);
   const tag = text.slice(start, text.indexOf('/>', start));
   assert.match(tag, /accessibilityRole="radio"/);
   assert.match(tag, /selected=\{option\.tag === language\}/);
+  assert.match(tag, /accessibilityLanguage=\{option\.tag\}/);
 });
 
 test('the Something else option is passed as an action', () => {
@@ -636,7 +638,11 @@ test('source guard: closing the card moves focus to its row when the list shows 
   const close = code.match(/onClose=\{([^}]*)\}/)?.[1] ?? '';
   assert.match(close, /closeCard/);
   const deselect = code.match(/onPress=\{\(event\) => \{.*?\}\}/)?.[0] ?? '';
-  assert.doesNotMatch(deselect, /closeCard|moveFocus/);
+  assert.match(
+    deselect,
+    /const action: string \| undefined = event\.nativeEvent\.action; if \(action !== 'marker-press' && action !== 'callout-press' && opened\) \{ setOpened\(null\); focusBack\(null\); \}/,
+    'a map tap closes the card and moves focus to the map header, not through closeCard, which would pick a list row',
+  );
 });
 
 test('source guard: the card takes screen reader focus after it mounts, with a delay cleared on unmount', () => {
@@ -896,10 +902,9 @@ test('source guard: the 911 card takes screen reader focus on its title, after a
   assert.ok(effect, 'no emergency effect');
   assert.match(
     effect,
-    /const timer = setTimeout\(\(\) => \{ const node = findNodeHandle\(emergencyTitle\.current\); if \(node\) \{ AccessibilityInfo\.setAccessibilityFocus\(node\); \} \}, FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\);/,
+    /const timer = setTimeout\(\(\) => moveFocus\(emergencyTitle\.current\), FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\);/,
   );
-  const delay = Number(code.match(/const FOCUS_DELAY_MS = (\d+);/)?.[1]);
-  assert.ok(delay >= 100 && delay <= 300, `delay ${delay}`);
+  assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/, 'the delay is the shared one from ui.tsx');
 });
 
 test('source guard: the result screen scrolls the 911 card into view, clamped to the content', () => {
@@ -1021,8 +1026,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     live: { current: true },
     FOCUS_DELAY_MS: 250,
     SPEECH_AFTER_FOCUS_MS: 500,
-    findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`${now} focus ${node}`) },
+    moveFocus: realMoveFocus((node) => log.push(`${now} focus ${node}`)),
     announce: (text) => log.push(`${now} say ${text}`),
     setTimeout: (fn, ms) => {
       const id = next++;
@@ -1093,7 +1097,8 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
-  assert.match(code, /const FOCUS_DELAY_MS = 250; const SPEECH_AFTER_FOCUS_MS = 500;/);
+  assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
+  assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
 });
 
@@ -1124,8 +1129,7 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     live: { current: true },
     FOCUS_DELAY_MS: 250,
     SPEECH_AFTER_FOCUS_MS: 500,
-    findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`focus ${node}`) },
+    moveFocus: realMoveFocus((node) => log.push(`focus ${node}`)),
     announce: (text) => log.push(`say ${text}`),
     setTimeout: (fn, ms) => {
       const id = next++;
@@ -1207,6 +1211,44 @@ test('"Something else" moves focus to the first new category, and the categories
   const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
   assert.match(parts, /optionRef\?: ComponentProps<typeof Pressable>\['ref'\];/);
   assert.match(parts, /<Pressable ref=\{optionRef\} onPress=\{onPress\}/);
+});
+
+test('the duplicate choices are one radio group of two radios, so a screen reader says which is chosen and that there are two (F-A3, 1.3.1)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.ok(
+    code.includes(
+      "{contextState === 'ready' && hasDuplicate ? ( <View style={styles.dupChoice} accessibilityRole=\"radiogroup\" collapsable={false}> <SecondaryButton label=\"Same issue · add mine\" accessibilityRole=\"radio\" selected={duplicate === 'confirm'} onPress={() => setDuplicate('confirm')} style={styles.cell} /> <SecondaryButton label=\"Different · file anyway\" accessibilityRole=\"radio\" selected={duplicate === 'file'} onPress={() => setDuplicate('file')} style={styles.cell} /> </View> ) : null}",
+    ),
+    'the two choices sit alone in a radiogroup and each is a radio checked by its own value',
+  );
+  assert.equal(code.split('accessibilityRole="radiogroup"').length - 1, 2, 'the categories and the duplicate choices');
+});
+
+test('every radiogroup keeps its own native view, since Fabric flattens a layout-only View and drops its role (F-A3 review)', () => {
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(path);
+      } else if (entry.name.endsWith('.tsx')) {
+        files.push(path);
+      }
+    }
+  };
+  walk(SRC);
+  let groups = 0;
+  for (const path of files) {
+    const code = readFileSync(path, 'utf8').replace(/\s+/g, ' ');
+    for (const match of code.matchAll(/\b(?:accessibilityRole|role)="radiogroup"/g)) {
+      groups += 1;
+      const start = code.lastIndexOf('<', match.index);
+      const tag = code.slice(start, code.indexOf('>', match.index) + 1);
+      assert.match(tag, /^<View\b/, `${path}: ${tag}`);
+      assert.match(tag, /\bcollapsable=\{false\}/, `${path}: ${tag}`);
+    }
+  }
+  assert.equal(groups, 2, 'the categories and the duplicate choices');
 });
 
 test('the written report takes focus at its title, then says it is ready; writing and the duplicate check say when they start', () => {
@@ -2342,8 +2384,7 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
     live: { current: true },
     FOCUS_DELAY_MS: 250,
     SPEECH_AFTER_FOCUS_MS: 500,
-    findNodeHandle: (ref) => ref,
-    AccessibilityInfo: { setAccessibilityFocus: (node) => log.push(`${now} focus ${node}`) },
+    moveFocus: realMoveFocus((node) => log.push(`${now} focus ${node}`)),
     announce: (text) => log.push(`${now} say ${text}`),
     setTimeout: (fn, ms) => {
       const id = next++;

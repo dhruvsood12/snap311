@@ -65,6 +65,14 @@ export function plusOneErrorLabel() {
   return 'Retry +1. Plus one failed.';
 }
 
+export function plusOneGoneText() {
+  return 'This report is no longer on the map.';
+}
+
+export function plusOneGoneLabel() {
+  return 'Report removed. This report is no longer on the map.';
+}
+
 export function plusOneBusyLabel(busyMessage: string) {
   return `Map busy \u00b7 retry. ${busyMessage}`;
 }

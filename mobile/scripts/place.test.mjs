@@ -313,15 +313,17 @@ test('leaving the address entry moves screen reader focus to the location row, a
   assert.match(entryFile, /<TextInput [^>]*\bautoFocus=\{autoFocus\}/);
 });
 
-test('the focus move waits for the new view, speaks what is queued only after the focus call, is cleared unless a newer move replaced it, and its timers stop on unmount', () => {
-  const code = capture();
-  assert.match(code, /type FocusTarget = 'language' \| 'location' \| 'locating' \| 'warning';/);
-  assert.match(code, /const \[focusAfter, setFocusAfter\] = useState<\{ target: FocusTarget; move: number \} \| null>\(null\);/);
-  assert.match(code, /const unsaid = useRef<\{ text: string; move: number \}\[\]>\(\[\]\);/);
-  assert.match(code, /function focusNext\(target: FocusTarget\) \{ moves\.current \+= 1; setFocusAfter\(\{ target, move: moves\.current \}\); return moves\.current; \}/);
-  assert.match(code, /const FOCUS_DELAY_MS = 250;/);
-  assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
+function realMoveFocus(onEvent) {
+  const ui = readFileSync(join(dirname(CAPTURE), '..', '..', 'components', 'ui.tsx'), 'utf8');
+  const file = ts.createSourceFile('ui.tsx', ui, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declaration = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'moveFocus');
+  assert.ok(declaration, 'no moveFocus in ui.tsx');
+  const js = ts.transpile(declaration.getText(file).replace(/^export /, ''), { target: ts.ScriptTarget.ES2022 });
+  return new Function('AccessibilityInfo', `${js}\nreturn moveFocus;`)({ sendAccessibilityEvent: onEvent });
+}
 
+function focusEffectHarness() {
   const source = readFileSync(CAPTURE, 'utf8');
   const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
@@ -353,24 +355,39 @@ test('the focus move waits for the new view, speaks what is queued only after th
       },
     };
   };
-  const run = (focusAfter, unsaid, shared = clock(), log = []) => {
+  const run = (focusAfter, unsaid, shared = clock(), log = [], focusTimer = { current: undefined }) => {
     const refs = { language: { current: 'L' }, location: { current: 'P' }, locating: { current: 'F' }, warning: { current: 'W' } };
     const effect = new Function(
       'focusAfter', 'languageSummary', 'locationSummary', 'locatingSummary', 'warningHead', 'unsaid',
-      'setTimeout', 'clearTimeout', 'findNodeHandle', 'AccessibilityInfo', 'announce', 'setFocusAfter',
-      'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
+      'setTimeout', 'clearTimeout', 'moveFocus', 'announce', 'setFocusAfter',
+      'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'focusTimer', `${js}; return effect;`,
     )(
       focusAfter, refs.language, refs.location, refs.locating, refs.warning, unsaid,
       shared.setTimeout, shared.clearTimeout,
-      (current) => (current ? `node:${current}` : null),
-      { setAccessibilityFocus: (node) => log.push(['focus', shared.now(), node]) },
+      realMoveFocus((target) => log.push(['focus', shared.now(), `node:${target}`])),
       (text) => log.push(['say', shared.now(), text]),
       (update) => log.push(['clear', shared.now(), update(focusAfter), update({ target: 'location' }).target]),
-      250, 500,
+      250, 500, focusTimer,
     );
     const cleanup = effect();
     return { log, advance: (ms) => shared.advance(ms), cleanup, unsaid };
   };
+  return { clock, run };
+}
+
+test('the focus move waits for the new view, speaks what is queued only after the focus call, is cleared unless a newer move replaced it, and its timers stop on unmount', () => {
+  const code = capture();
+  assert.match(code, /type FocusTarget = 'language' \| 'location' \| 'locating' \| 'warning';/);
+  assert.match(code, /const \[focusAfter, setFocusAfter\] = useState<\{ target: FocusTarget; move: number \} \| null>\(null\);/);
+  assert.match(code, /const unsaid = useRef<\{ text: string; move: number \}\[\]>\(\[\]\);/);
+  assert.match(code, /function focusNext\(target: FocusTarget\) \{ clearTimeout\(focusTimer\.current\); moves\.current \+= 1; setFocusAfter\(\{ target, move: moves\.current \}\); return moves\.current; \}/);
+  assert.match(code, /const focusTimer = useRef<ReturnType<typeof setTimeout> \| undefined>\(undefined\);/);
+  assert.match(code, /import \{[^}]*\bFOCUS_DELAY_MS\b[^}]*\bmoveFocus\b[^}]*\} from '\.\.\/\.\.\/components\/ui';/);
+  assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
+  assert.equal(code.match(/\bmoveFocus\b/g)?.length, 2, 'moveFocus is the shared helper only: its import and its one call');
+  assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
+
+  const { clock, run } = focusEffectHarness();
 
   const queued = (move, ...texts) => ({ current: texts.map((text) => ({ text, move })) });
   const spoken = run({ target: 'warning', move: 1 }, queued(1, 'Location access is off. Type the street address instead.'));
@@ -440,6 +457,65 @@ test('the focus move waits for the new view, speaks what is queued only after th
   assert.equal(run(null, { current: [] }).cleanup, undefined, 'no move, no timer');
 });
 
+test('a new focus move stops the older move\'s timers at once, so the older target never takes focus or speaks between the new move and the render that replaces it (F-A3)', () => {
+  const { clock, run } = focusEffectHarness();
+  const source = readFileSync(CAPTURE, 'utf8');
+  const file = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declaration = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'focusNext');
+  assert.ok(declaration, 'no focusNext()');
+  const js = ts.transpile(declaration.getText(file), { target: ts.ScriptTarget.ES2022 });
+  const screen = (shared) => {
+    const focusTimer = { current: undefined };
+    const asked = [];
+    const focusNext = new Function('clearTimeout', 'focusTimer', 'moves', 'setFocusAfter', `${js}; return focusNext;`)(
+      shared.clearTimeout,
+      focusTimer,
+      { current: 0 },
+      (next) => asked.push(next),
+    );
+    return { focusTimer, focusNext, asked };
+  };
+  const lines = (log) => log.filter(([kind]) => kind !== 'clear').map(([kind, at, value]) => `${kind} ${at} ${value}`);
+
+  const early = clock();
+  const log = [];
+  const app = screen(early);
+  const queue = { current: [{ text: 'Photo added.', move: 1 }] };
+  assert.equal(app.focusNext('locating'), 1);
+  const first = run(app.asked[0], queue, early, log, app.focusTimer);
+  early.advance(100);
+  assert.equal(app.focusNext('location'), 2);
+  early.advance(300);
+  assert.deepEqual(log, [], 'the older move neither focuses nor speaks once a newer move is asked for, even before React commits it');
+  first.cleanup();
+  run(app.asked[1], queue, early, log, app.focusTimer);
+  early.advance(1000);
+  assert.deepEqual(lines(log), ['focus 650 node:P', 'say 1150 Photo added.'], 'the newer move focuses its own target and says what the older one had queued');
+
+  const late = clock();
+  const heard = [];
+  const again = screen(late);
+  const said = { current: [{ text: 'Photo added.', move: 1 }] };
+  again.focusNext('locating');
+  const older = run(again.asked[0], said, late, heard, again.focusTimer);
+  late.advance(300);
+  const move = again.focusNext('warning');
+  said.current = [...said.current, { text: 'Location access is off. Type the street address instead.', move }];
+  late.advance(500);
+  assert.deepEqual(lines(heard), ['focus 250 node:F'], 'a newer move between the focus call and the speech holds the speech for the newer move');
+  older.cleanup();
+  run(again.asked[1], said, late, heard, again.focusTimer);
+  late.advance(1000);
+  assert.deepEqual(lines(heard), [
+    'focus 250 node:F',
+    'focus 1050 node:W',
+    'say 1550 Photo added.',
+    'say 1550 Location access is off. Type the street address instead.',
+  ]);
+  assert.deepEqual(said.current, []);
+});
+
 test('"Use my location instead" moves focus to "Finding the location…", then to the result, and speaks after the focus lands', () => {
   const code = capture();
   const entry = code.slice(code.indexOf('<AddressEntry'), code.indexOf('/>', code.indexOf('onCancel=', code.indexOf('<AddressEntry'))));
@@ -447,9 +523,9 @@ test('"Use my location instead" moves focus to "Finding the location…", then t
   assert.match(code, /<ActivityIndicator size="small" color=\{colors\.muted\} \/> <Text ref=\{locatingSummary\} style=\{\[type\.bodyMuted, styles\.grow\]\}>Finding the location…<\/Text>/);
   assert.match(code, /<View ref=\{warningHead\} style=\{styles\.kicker\} accessible accessibilityRole="header">/);
   const locate = code.slice(code.indexOf('async function locate('), code.indexOf('async function takePhoto('));
-  assert.match(locate, /^async function locate\(asset: ImagePicker\.ImagePickerAsset \| null, moveFocus = false, said\?: string\) \{/);
-  assert.match(locate, /const moved = userMoved\.current; const follows = \(\) => moveFocus && userMoved\.current === moved;/);
-  assert.match(locate, /setLocation\(\{ kind: 'locating' \}\); if \(moveFocus\) \{ const move = focusNext\('locating'\); unsaid\.current = said \? \[\{ text: said, move \}\] : \[\]; \}/);
+  assert.match(locate, /^async function locate\(asset: ImagePicker\.ImagePickerAsset \| null, takeFocus = false, said\?: string\) \{/);
+  assert.match(locate, /const moved = userMoved\.current; const follows = \(\) => takeFocus && userMoved\.current === moved;/);
+  assert.match(locate, /setLocation\(\{ kind: 'locating' \}\); if \(takeFocus\) \{ const move = focusNext\('locating'\); unsaid\.current = said \? \[\{ text: said, move \}\] : \[\]; \}/);
   assert.match(locate, /setLocation\(\{ kind: 'denied', chosenPhoto: asset !== null \}\); tell\(follows\(\), locationFailedText\(true\), 'warning', true\); return;/);
   assert.match(
     locate,
@@ -634,9 +710,9 @@ test('once the user has moved on to the note or the language, a late location is
   assert.match(code, /onPress=\{\(\) => \{ userMoved\.current \+= 1; setLanguageOpen\(\(open\) => !open\); \}\}/);
   assert.match(code, /onPress=\{\(\) => \{ userMoved\.current \+= 1; setLanguage\(option\.tag\);/);
   const locate = code.slice(code.indexOf('async function locate('), code.indexOf('async function takePhoto('));
-  assert.match(locate, /const moved = userMoved\.current; const follows = \(\) => moveFocus && userMoved\.current === moved;/);
+  assert.match(locate, /const moved = userMoved\.current; const follows = \(\) => takeFocus && userMoved\.current === moved;/);
   assert.equal((locate.match(/tell\(follows\(\),/g) ?? []).length, 4, 'every outcome checks whether the user moved on');
-  const follows = new Function('moveFocus', 'userMoved', 'moved', 'return () => moveFocus && userMoved.current === moved;');
+  const follows = new Function('takeFocus', 'userMoved', 'moved', 'return () => takeFocus && userMoved.current === moved;');
   const counter = { current: 3 };
   const check = follows(true, counter, 3);
   assert.equal(check(), true);
