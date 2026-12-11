@@ -981,6 +981,31 @@ const build = (code, names, deps) => {
   return new Function(...Object.keys(deps), `${js}\nreturn make();`)(...Object.values(deps));
 };
 
+const focusParts = (deps) => {
+  const file = ts.createSourceFile('result.tsx', source('app/result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let effect = null;
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === '[focusRequest]') {
+      effect = node.arguments[0].getText(file);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(effect, 'focus moves are scheduled by an effect on focusRequest, after React commits the new view');
+  const holder = {};
+  let cleanup;
+  const scope = {
+    ...deps,
+    setFocusRequest: (next) => {
+      cleanup?.();
+      cleanup = holder.runFocus(next);
+    },
+  };
+  const built = build(`${functionText('app/result.tsx', ['focusSoon', 'say'])}\nconst runFocus = (focusRequest) => (${effect})();`, ['focusSoon', 'say', 'runFocus'], scope);
+  holder.runFocus = built.runFocus;
+  return { focusSoon: built.focusSoon, say: built.say, unmountFocus: () => cleanup?.() };
+};
+
 const revealDeps = (emergency, top, scrolls) => ({
   report: { emergency },
   reveal: { current: { layout: false, size: false, done: false } },
@@ -1053,7 +1078,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     }
     now = until;
   };
-  const { focusSoon, say } = build(functionText('app/result.tsx', ['focusSoon', 'say']), ['focusSoon', 'say'], deps);
+  const { focusSoon, say } = focusParts(deps);
 
   focusSoon('heading', ['Pothole.']);
   say('Checking.');
@@ -1093,8 +1118,9 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
   log.length = 0;
   deps.live.current = false;
   focusSoon('report', ['Your report is ready.']);
+  say('Late.');
   advance(1000);
-  assert.deepEqual(log, [], 'once Result has unmounted, a late result neither moves focus nor speaks');
+  assert.deepEqual(log, [], 'once Result has unmounted, a late result neither moves focus nor speaks, and say() after an await is dropped too');
   assert.equal(timers.length, 0);
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
@@ -1155,8 +1181,8 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     }
     now = until;
   };
-  const code = `${functionText('app/result.tsx', ['focusSoon', 'say'])}\nconst mountEffect = ${mount};`;
-  const { focusSoon, say, mountEffect } = build(code, ['focusSoon', 'say', 'mountEffect'], deps);
+  const { mountEffect } = build(`const mountEffect = ${mount};`, ['mountEffect'], deps);
+  const { focusSoon, say } = focusParts(deps);
   let cleanup = mountEffect();
   focusSoon('heading', ['Pothole.']);
   advance(300);
@@ -1187,9 +1213,9 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.doesNotMatch(code, /announce\((abstainText|classificationText|classifyFailedText|reportWrittenText)\(/);
   assert.match(code, /function retryClassify\(\) \{ setError\(null\); setClassification\(null\); setClassifyAttempt\(\(n\) => n \+ 1\); focusSoon\('heading'\); \}/);
   assert.match(code, /function openPicker\(\) \{ setPending\(selected\); setShowAll\([^;]*\); setPicking\(true\); focusSoon\('heading'\); \}/);
-  assert.match(code, /if \(pending !== selected\) \{ setSelected\(pending\); \} closePicker\(\); \}/);
-  assert.match(code, /function closePicker\(\) \{ reveal\.current = \{ layout: false, size: false, done: false \}; setPicking\(false\); focusSoon\('heading'\); \}/);
-  assert.match(code, /<SecondaryButton label="Cancel" onPress=\{closePicker\} \/>/);
+  assert.match(code, /const changed = pending !== selected; if \(changed\) \{ setSelected\(pending\); \} closePicker\(changed\); \}/);
+  assert.match(code, /function closePicker\(changed = false\) \{ reveal\.current = \{ layout: false, size: false, done: false \}; setPicking\(false\);/);
+  assert.match(code, /<SecondaryButton label="Cancel" onPress=\{\(\) => closePicker\(\)\} \/>/, 'Cancel must not pass its press event as "changed"');
   assert.match(code, /function showMore\(\) \{ setShowAll\(true\); focusSoon\('more'\); \}/);
   assert.match(code, /<Text ref=\{heading\} style=\{type\.category\}>Identifying…<\/Text>/);
   assert.match(code, /<FaultCard titleRef=\{heading\} kicker=\{`\$\{timedOut/);
@@ -1218,7 +1244,10 @@ test('"Something else" moves focus to the first new category, and the categories
 test('the written report takes focus at its title, then says it is ready; writing and the duplicate check say when they start', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(code, /setReportState\('loading'\); setReportError\(null\); say\(writingReportText\(languageName\(input\.language\)\)\);/);
-  assert.match(code, /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ focusSoon\('report', \[reportWrittenText\(languageName\(written\.language\)\)\]\); \}/);
+  assert.match(
+    code,
+    /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ const news = reportWrittenText\(languageName\(written\.language\)\); if \(pickerOpen\.current\) \{ reportNews\.current = news; \} else \{ focusSoon\('report', \[news\]\); \} \}/,
+  );
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
   assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
   assert.match(code, /setContextState\('loading'\); tell\(checkNews\(\{ state: 'loading' \}, NEARBY_RADIUS_M, retry\)\);/);
@@ -2234,4 +2263,61 @@ test('"Open sf311.org" leaves the app, so it is announced as a link (a11y 9)', (
   const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
   assert.match(button, /accessibilityRole\?: 'button' \| 'radio' \| 'link';/);
   assert.match(button, /accessibilityRole=\{accessibilityRole \?\? 'button'\}/, 'the role reaches the Pressable');
+});
+
+test('focus moves are scheduled after React commits the new view, not from the handler (#110 follow-up)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /const \[focusRequest, setFocusRequest\] = useState<\{ target: FocusTarget \} \| null>\(null\);/);
+  const soon = functionText('app/result.tsx', ['focusSoon']).replace(/\s+/g, ' ');
+  assert.equal(
+    soon,
+    'function focusSoon(target: FocusTarget, speech: string[] = []) { if (!live.current) { return; } pendingSpeech.current = [...(pendingSpeech.current ?? []), ...speech]; setFocusRequest({ target }); }',
+    'the handler only records the move; the timer starts in the effect',
+  );
+  assert.match(code, /return \(\) => clearTimeout\(focusTimer\.current\); \}, \[focusRequest\]\);/);
+});
+
+test('a report that arrives while the category picker is open waits for it to close; closing focuses the kept report and says it is ready, a kept 911 report keeps its own single focus move, and otherwise the heading takes focus (#110 follow-ups)', () => {
+  const run = (report, news, changed) => {
+    const calls = [];
+    const deps = {
+      reveal: { current: {} },
+      setPicking: (value) => calls.push(['picking', value]),
+      reportNews: { current: news },
+      report,
+      focusSoon: (target, speech = []) => calls.push(['focus', target, speech]),
+    };
+    const { closePicker } = build(functionText('app/result.tsx', ['closePicker']), ['closePicker'], deps);
+    closePicker(changed);
+    return { calls, news: deps.reportNews.current };
+  };
+  const plain = { emergency: false };
+  const urgent = { emergency: true };
+  const closed = ['picking', false];
+  const heading = ['focus', 'heading', []];
+  assert.deepEqual(run(plain, 'Your report is ready.', false), { calls: [closed, ['focus', 'report', ['Your report is ready.']]], news: null });
+  assert.deepEqual(run(plain, null, false), { calls: [closed, heading], news: null }, 'a report already announced is not announced again');
+  assert.deepEqual(run(urgent, null, false), { calls: [closed], news: null }, 'the 911 card moves focus to its title when it mounts, so Cancel no longer moves focus twice');
+  assert.deepEqual(run(plain, 'Your report is ready.', true), { calls: [closed, heading], news: null }, 'a new category drops the old report and its news');
+  assert.deepEqual(run(urgent, null, true), { calls: [closed, heading], news: null });
+  assert.deepEqual(run(null, null, false), { calls: [closed, heading], news: null });
+
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /const pickerOpen = useRef\(false\);/);
+  assert.match(code, /const reportNews = useRef<string \| null>\(null\);/);
+  assert.match(code, /useEffect\(\(\) => \{ pickerOpen\.current = picking; \}, \[picking\]\);/);
+  assert.match(code, /const news = reportNews\.current; reportNews\.current = null; const kept = changed \? null : report;/, 'every close spends the news, so it never outlives the picker');
+});
+
+test('"Couldn\'t write the report" goes through the speech queue, so it is said after a pending focus move, not over it (#110 follow-up)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /useEffect\(\(\) => \{ if \(reportState === 'error'\) \{ say\(reportFailedText\(\)\); \} \}, \[reportState\]\);/);
+  assert.doesNotMatch(code, /announce\(reportFailedText\(\)\)/);
+});
+
+test('"Copied" is announced only on iOS; TalkBack already reads the focused button\'s new name, so Android hears it once (#110 follow-up)', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  const copy = code.slice(code.indexOf('function CopyButton('), code.indexOf('function OpenSf311('));
+  assert.match(copy, /await Clipboard\.setStringAsync\(text\); setCopied\(true\); if \(Platform\.OS === 'ios'\) \{ AccessibilityInfo\.announceForAccessibility\('Copied'\); \} \}/);
+  assert.equal(copy.split("announceForAccessibility('Copied')").length - 1, 1);
 });

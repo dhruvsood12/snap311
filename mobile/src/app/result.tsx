@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   type HostInstance,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -222,7 +223,9 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
   async function copy() {
     await Clipboard.setStringAsync(text);
     setCopied(true);
-    AccessibilityInfo.announceForAccessibility('Copied');
+    if (Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility('Copied');
+    }
   }
 
   const shown = copied ? 'Copied' : label;
@@ -370,6 +373,13 @@ function Result({ input }: { input: IdentifyRequest }) {
   const pendingSpeech = useRef<string[] | null>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const live = useRef(true);
+  const [focusRequest, setFocusRequest] = useState<{ target: FocusTarget } | null>(null);
+  const pickerOpen = useRef(false);
+  const reportNews = useRef<string | null>(null);
+
+  useEffect(() => {
+    pickerOpen.current = picking;
+  }, [picking]);
 
   useEffect(() => {
     live.current = true;
@@ -380,12 +390,11 @@ function Result({ input }: { input: IdentifyRequest }) {
     };
   }, []);
 
-  function focusSoon(target: FocusTarget, speech: string[] = []) {
-    if (!live.current) {
+  useEffect(() => {
+    if (!focusRequest) {
       return;
     }
-    clearTimeout(focusTimer.current);
-    pendingSpeech.current = [...(pendingSpeech.current ?? []), ...speech];
+    const { target } = focusRequest;
     focusTimer.current = setTimeout(() => {
       const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink }[target];
       const node = findNodeHandle(ref.current);
@@ -400,9 +409,21 @@ function Result({ input }: { input: IdentifyRequest }) {
         }
       }, SPEECH_AFTER_FOCUS_MS);
     }, FOCUS_DELAY_MS);
+    return () => clearTimeout(focusTimer.current);
+  }, [focusRequest]);
+
+  function focusSoon(target: FocusTarget, speech: string[] = []) {
+    if (!live.current) {
+      return;
+    }
+    pendingSpeech.current = [...(pendingSpeech.current ?? []), ...speech];
+    setFocusRequest({ target });
   }
 
   function say(text: string) {
+    if (!live.current) {
+      return;
+    }
     if (pendingSpeech.current) {
       pendingSpeech.current.push(text);
     } else {
@@ -477,7 +498,7 @@ function Result({ input }: { input: IdentifyRequest }) {
 
   useEffect(() => {
     if (reportState === 'error') {
-      announce(reportFailedText());
+      say(reportFailedText());
     }
   }, [reportState]);
 
@@ -568,7 +589,12 @@ function Result({ input }: { input: IdentifyRequest }) {
         setReport(written);
         setReportState('idle');
         if (!written.emergency) {
-          focusSoon('report', [reportWrittenText(languageName(written.language))]);
+          const news = reportWrittenText(languageName(written.language));
+          if (pickerOpen.current) {
+            reportNews.current = news;
+          } else {
+            focusSoon('report', [news]);
+          }
         }
       }
     } catch (e) {
@@ -602,15 +628,26 @@ function Result({ input }: { input: IdentifyRequest }) {
     if (!pending) {
       return;
     }
-    if (pending !== selected) {
+    const changed = pending !== selected;
+    if (changed) {
       setSelected(pending);
     }
-    closePicker();
+    closePicker(changed);
   }
 
-  function closePicker() {
+  function closePicker(changed = false) {
     reveal.current = { layout: false, size: false, done: false };
     setPicking(false);
+    const news = reportNews.current;
+    reportNews.current = null;
+    const kept = changed ? null : report;
+    if (kept?.emergency) {
+      return;
+    }
+    if (kept && news) {
+      focusSoon('report', [news]);
+      return;
+    }
     focusSoon('heading');
   }
 
@@ -802,7 +839,7 @@ function Result({ input }: { input: IdentifyRequest }) {
             disabled={!pending}
             accessibilityHint={pending ? undefined : 'Pick a category above first'}
           />
-          {selected ? <SecondaryButton label="Cancel" onPress={closePicker} /> : null}
+          {selected ? <SecondaryButton label="Cancel" onPress={() => closePicker()} /> : null}
           {!pending ? <Text style={[type.small, styles.center]}>Pick the closest category above.</Text> : null}
         </View>
       </ScrollView>,
