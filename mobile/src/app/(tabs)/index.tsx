@@ -76,8 +76,9 @@ export default function CaptureScreen() {
   const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
-  const [focusAfter, setFocusAfter] = useState<{ target: FocusTarget } | null>(null);
-  const unsaid = useRef<string[]>([]);
+  const [focusAfter, setFocusAfter] = useState<{ target: FocusTarget; move: number } | null>(null);
+  const unsaid = useRef<{ text: string; move: number }[]>([]);
+  const moves = useRef(0);
   const userMoved = useRef(0);
   const languageSummary = useRef<ComponentRef<typeof Text>>(null);
   const locationSummary = useRef<ComponentRef<typeof Text>>(null);
@@ -100,13 +101,13 @@ export default function CaptureScreen() {
         AccessibilityInfo.setAccessibilityFocus(node);
       }
       timer = setTimeout(() => {
-        const said = unsaid.current;
-        unsaid.current = [];
+        const said = unsaid.current.filter((line) => line.move <= focusAfter.move);
+        unsaid.current = unsaid.current.filter((line) => line.move > focusAfter.move);
         for (const line of said) {
-          announce(line);
+          announce(line.text);
         }
         setFocusAfter((current) => (current === focusAfter ? null : current));
-      }, unsaid.current.length ? SPEECH_AFTER_FOCUS_MS : 0);
+      }, unsaid.current.some((line) => line.move <= focusAfter.move) ? SPEECH_AFTER_FOCUS_MS : 0);
     }, FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [focusAfter]);
@@ -114,15 +115,21 @@ export default function CaptureScreen() {
   const [opening, setOpening] = useState<'camera' | 'library' | null>(null);
   const locateRequest = useRef(0);
 
+  function focusNext(target: FocusTarget) {
+    moves.current += 1;
+    setFocusAfter({ target, move: moves.current });
+    return moves.current;
+  }
+
   function tell(moveFocus: boolean, spoken: string, target: 'location' | 'warning', speak: boolean) {
     if (moveFocus) {
+      const move = focusNext(target);
       if (speak) {
-        unsaid.current = [...unsaid.current, spoken];
+        unsaid.current = [...unsaid.current, { text: spoken, move }];
       }
-      setFocusAfter({ target });
       return;
     }
-    const said = [...unsaid.current, spoken];
+    const said = [...unsaid.current.map((line) => line.text), spoken];
     unsaid.current = [];
     for (const line of said) {
       announce(line);
@@ -136,8 +143,8 @@ export default function CaptureScreen() {
     setEditing(false);
     setLocation({ kind: 'locating' });
     if (moveFocus) {
-      unsaid.current = said ? [said] : [];
-      setFocusAfter({ target: 'locating' });
+      const move = focusNext('locating');
+      unsaid.current = said ? [{ text: said, move }] : [];
     }
     try {
       const fromPhoto = asset ? await photoLocation(asset.exif) : null;
@@ -386,12 +393,12 @@ export default function CaptureScreen() {
               onResolved={(resolved) => {
                 setLocation({ kind: 'ready', fix: resolved });
                 setEditing(false);
-                setFocusAfter({ target: 'location' });
+                focusNext('location');
               }}
               onUseText={(address) => {
                 setLocation({ kind: 'address', address });
                 setEditing(false);
-                setFocusAfter({ target: 'location' });
+                focusNext('location');
               }}
               locationLinks={[
                 { label: 'Use my location instead', onPress: () => locate(null, true) },
@@ -403,7 +410,7 @@ export default function CaptureScreen() {
                 editing && located
                   ? () => {
                       setEditing(false);
-                      setFocusAfter({ target: 'location' });
+                      focusNext('location');
                     }
                   : undefined
               }
@@ -442,7 +449,7 @@ export default function CaptureScreen() {
                         userMoved.current += 1;
                         setLanguage(option.tag);
                         setLanguageOpen(false);
-                        setFocusAfter({ target: 'language' });
+                        focusNext('language');
                       }}
                       style={[styles.languageChip, chipWidth]}
                     />
