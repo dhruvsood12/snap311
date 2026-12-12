@@ -166,7 +166,7 @@ test('pin geometry at the sizes the evidence shows', async () => {
 
 test('the pin draws its agency letter in the dot, hidden from screen readers since the pin is labelled', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
-  assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry \} from '\.\.\/\.\.\/textScale';/);
+  assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry(?:, \w+)* \} from '\.\.\/\.\.\/textScale';/);
   const dot = code.slice(code.indexOf('function PinDot('), code.indexOf('function Pin('));
   assert.match(dot, /function PinDot\(\{ color, letter, diameter \}: \{ color: string; letter: string; diameter: number \}\)/);
   assert.match(dot, /<View style=\{\[styles\.dot, \{ width: diameter, height: diameter, borderRadius: diameter \/ 2, backgroundColor: color \}\]\}>/);
@@ -200,7 +200,7 @@ test('the legend shows the same lettered dot as the pins, at the single pin size
 test('the geometry rests on the badge style, the dot centring and the capped Text it was measured for', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
   const styles = code.slice(code.indexOf('StyleSheet.create('));
-  assert.match(code, /import \{ Text \} from '\.\.\/\.\.\/components\/Text';/, 'the shared Text caps the scale at 2, as pinGeometry does');
+  assert.match(code, /import \{ (?:\w+, )*Text(?:, \w+)* \} from '\.\.\/\.\.\/components\/Text';/, 'the shared Text caps the scale at 2, as pinGeometry does');
   assert.doesNotMatch(code, /import \{[^}]*\bText\b[^}]*\} from 'react-native';/);
   assert.match(styles, / badgeText: \{ fontWeight: '600', fontSize: 12, lineHeight: 15, color: colors\.onAccent, textAlign: 'center', fontVariant: figures, \},/, 'BADGE_DIGIT is 0.68 em of 12 pt semibold system digits, the widest SF Pro digit');
   assert.match(styles, / dot: \{ borderWidth: 2, borderColor: colors\.bg, alignItems: 'center', justifyContent: 'center' \},/, 'the letter sits in the middle of the dot');

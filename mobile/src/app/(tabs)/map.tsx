@@ -11,7 +11,8 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Text } from '../../components/Text';
+import { CHROME_FONT_SCALE, Text } from '../../components/Text';
+import { Icon } from '../../components/Icon';
 import MapView, { Callout, Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -44,8 +45,8 @@ import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui'
 import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
-import { PIN_LETTER, areaCell, areaGeometry, pinGeometry } from '../../textScale';
-import { type Colors, type Scheme, figures, themed, useTheme } from '../../theme';
+import { PIN_LETTER, areaCell, areaGeometry, pinGeometry, textScale } from '../../textScale';
+import { type Colors, type Scheme, figures, hairline, radius, themed, useTheme } from '../../theme';
 
 const SAN_FRANCISCO = {
   latitude: 37.7599,
@@ -220,19 +221,22 @@ function Summary({
           accessibilityLabel={list ? 'Show the map' : 'Show places as a list'}
           style={styles.toggle}
         >
-          <Text style={type.link}>{list ? 'Map' : 'List'}</Text>
+          {({ pressed }) => (
+            <View style={[styles.toggleFace, pressed && styles.togglePressed]}>
+              <Icon name={list ? 'map' : 'list'} size={Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE))} color={colors.text} />
+              <Text style={styles.toggleText} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{list ? 'Map' : 'List'}</Text>
+            </View>
+          )}
         </Pressable>
-        {compact ? null : (
+      </View>
+      {compact ? null : (
+        <>
           <Text style={styles.totals}>
             {reports}
             <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} · </Text>
             {clusters.length}
             <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
           </Text>
-        )}
-      </View>
-      {compact ? null : (
-        <>
           <View style={styles.legend}>
             {AUTHORITIES.map((authority) => (
               <View
@@ -243,7 +247,7 @@ function Summary({
               >
                 <PinDot color={colors[authority.tone]} letter={authority.letter} diameter={legendDot} />
                 <Text style={styles.legendText}>
-                  {authority.code} {counts.get(authority.key) ?? 0}
+                  {authority.code} <Text style={styles.legendCount}>{counts.get(authority.key) ?? 0}</Text>
                 </Text>
               </View>
             ))}
@@ -707,6 +711,7 @@ const useStyles = themed(({ colors }) =>
   areaText: { fontWeight: '600', fontSize: 15, lineHeight: 15, color: colors.text, fontVariant: figures },
   badge: {
     position: 'absolute',
+    borderRadius: 999,
     backgroundColor: colors.accent,
     borderWidth: 1.5,
     borderColor: colors.bg,
@@ -724,28 +729,55 @@ const useStyles = themed(({ colors }) =>
     position: 'absolute',
     left: 12,
     right: 12,
-    backgroundColor: colors.background,
-    borderWidth: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: hairline,
     borderColor: colors.border,
     paddingVertical: 10,
     paddingHorizontal: 12,
-    gap: 8,
+    gap: 10,
   },
   silent: { width: 1, height: 1 },
-  toggle: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
-  summaryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 8 },
+  toggle: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'flex-end' },
+  toggleFace: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bg,
+  },
+  togglePressed: { backgroundColor: colors.pressed },
+  toggleText: { fontWeight: '600', fontSize: 13, color: colors.text },
+  summaryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 8, marginVertical: -8 },
   totals: { fontWeight: '500', fontSize: 13, color: colors.text, fontVariant: figures },
-  totalsWord: { color: colors.faint },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 6 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  legendText: { fontWeight: '500', fontSize: 12, color: colors.muted, fontVariant: figures },
+  totalsWord: { color: colors.textMuted },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 28,
+    paddingLeft: 4,
+    paddingRight: 8,
+    borderRadius: radius.sm,
+    borderWidth: hairline,
+    borderColor: colors.border,
+    backgroundColor: colors.raised,
+  },
+  legendText: { fontWeight: '500', fontSize: 12, color: colors.textMuted, fontVariant: figures },
+  legendCount: { color: colors.text },
   stale: {
     position: 'absolute',
     left: 12,
     right: 12,
     gap: 2,
-    backgroundColor: colors.background,
-    borderWidth: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: hairline,
     borderColor: colors.border,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -755,8 +787,9 @@ const useStyles = themed(({ colors }) =>
     left: 12,
     right: 12,
     gap: 6,
-    backgroundColor: colors.background,
-    borderWidth: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: hairline,
     borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -768,8 +801,9 @@ const useStyles = themed(({ colors }) =>
     flexDirection: 'row',
     gap: 8,
     alignItems: 'center',
-    backgroundColor: colors.background,
-    borderWidth: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: hairline,
     borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 8,

@@ -159,9 +159,8 @@ test('a collapsed Summary keeps the heading and the toggle and drops the totals,
   const summary = code.slice(start, code.indexOf('function LiveStatus(', start));
   assert.match(summary, /onLayout=\{\(event\) => onHeight\(event\.nativeEvent\.layout\.height, compact\)\}/);
   assert.match(summary, /<Text ref=\{header\} accessibilityRole="header" style=\{type\.category\}>San Francisco<\/Text> <Pressable/);
-  assert.match(summary, /\{compact \? null : \( <Text style=\{styles\.totals\}>/);
-  assert.match(summary, /\{compact \? null : \( <> <View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
-  assert.equal(summary.split('compact ? null').length - 1, 2);
+  assert.match(summary, /\{compact \? null : \( <> <Text style=\{styles\.totals\}>.*<View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
+  assert.equal(summary.split('compact ? null').length - 1, 1, 'one switch drops the totals, legend and hint together');
 });
 
 test('the card takes the height and top it is given', () => {
