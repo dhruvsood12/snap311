@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { addressFoundLabel, addressFullText, addressLimitText, addressNotFoundLabel, matchesText } from '../a11yText';
 import { MAP_TEXT_LIMIT } from '../mapText';
-import { refusedKeyDue, type TextSelection } from '../typingLimit';
+import { LIMIT_SETTLE_MS, keyRefused, type TextSelection } from '../typingLimit';
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
@@ -38,8 +38,10 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const length = useRef(initial.length);
   const selection = useRef<TextSelection>({ start: 0, end: 0 });
-  const fullSaidAt = useRef<number | null>(null);
+  const fullTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const address = text.trim();
+
+  useEffect(() => () => clearTimeout(fullTimer.current), []);
 
   async function find(query: string) {
     const id = ++request.current;
@@ -63,19 +65,21 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
 
   function changeText(next: string) {
     if (next.length >= ADDRESS_LIMIT && text.length < ADDRESS_LIMIT) {
-      fullSaidAt.current = Date.now();
       announce(addressLimitText(ADDRESS_LIMIT));
+    }
+    if (next.length < ADDRESS_LIMIT) {
+      clearTimeout(fullTimer.current);
     }
     length.current = next.length;
     setText(next);
   }
 
   function keyOnAddress(key: string) {
-    const now = Date.now();
-    if (refusedKeyDue(key, length.current, ADDRESS_LIMIT, selection.current, now, fullSaidAt.current)) {
-      fullSaidAt.current = now;
-      announce(addressFullText(ADDRESS_LIMIT));
+    if (!keyRefused(key, length.current, ADDRESS_LIMIT, selection.current)) {
+      return;
     }
+    clearTimeout(fullTimer.current);
+    fullTimer.current = setTimeout(() => announce(addressFullText(ADDRESS_LIMIT)), LIMIT_SETTLE_MS);
   }
 
   function searchNow() {

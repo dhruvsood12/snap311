@@ -4,7 +4,9 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { addressFullText, addressLimitText } from '../src/a11yText.ts';
 import { revealOffset } from '../src/scroll.ts';
+import { LIMIT_SETTLE_MS, keyRefused } from '../src/typingLimit.ts';
 import { STACK_SCALE, stackedButton } from '../src/textScale.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
@@ -2616,17 +2618,19 @@ test('source guard: every About row, figure and the headline result is one scree
 
 test('source guard: the address field announces its limit and refused keys like the Report note, and shows the limit when full (3.3.1)', () => {
   const code = normalized(source('components/AddressEntry.tsx'));
-  assert.match(code, /import \{ refusedKeyDue, type TextSelection \} from '\.\.\/typingLimit';/);
-  assert.match(code, /const length = useRef\(initial\.length\); const selection = useRef<TextSelection>\(\{ start: 0, end: 0 \}\); const fullSaidAt = useRef<number \| null>\(null\);/);
+  assert.match(code, /import \{ LIMIT_SETTLE_MS, keyRefused, type TextSelection \} from '\.\.\/typingLimit';/);
+  assert.match(code, /const length = useRef\(initial\.length\); const selection = useRef<TextSelection>\(\{ start: 0, end: 0 \}\); const fullTimer = useRef<ReturnType<typeof setTimeout> \| undefined>\(undefined\);/);
+  assert.match(code, /useEffect\(\(\) => \(\) => clearTimeout\(fullTimer\.current\), \[\]\);/, 'a pending refusal line is dropped when the field goes away');
+  assert.doesNotMatch(code, /refusedKeyDue|fullSaidAt/, 'no shared pause with the limit line, which a key echo could have cut off');
   assert.match(
     code,
-    /function changeText\(next: string\) \{ if \(next\.length >= ADDRESS_LIMIT && text\.length < ADDRESS_LIMIT\) \{ fullSaidAt\.current = Date\.now\(\); announce\(addressLimitText\(ADDRESS_LIMIT\)\); \} length\.current = next\.length; setText\(next\); \}/,
-    'crossing the limit says so once, and starts the shared pause',
+    /function changeText\(next: string\) \{ if \(next\.length >= ADDRESS_LIMIT && text\.length < ADDRESS_LIMIT\) \{ announce\(addressLimitText\(ADDRESS_LIMIT\)\); \} if \(next\.length < ADDRESS_LIMIT\) \{ clearTimeout\(fullTimer\.current\); \} length\.current = next\.length; setText\(next\); \}/,
+    'crossing the limit says so once; dropping below it cancels a pending refusal line',
   );
   assert.match(
     code,
-    /function keyOnAddress\(key: string\) \{ const now = Date\.now\(\); if \(refusedKeyDue\(key, length\.current, ADDRESS_LIMIT, selection\.current, now, fullSaidAt\.current\)\) \{ fullSaidAt\.current = now; announce\(addressFullText\(ADDRESS_LIMIT\)\); \} \}/,
-    'a refused key at the limit says why typing stopped, at most once per pause',
+    /function keyOnAddress\(key: string\) \{ if \(!keyRefused\(key, length\.current, ADDRESS_LIMIT, selection\.current\)\) \{ return; \} clearTimeout\(fullTimer\.current\); fullTimer\.current = setTimeout\(\(\) => announce\(addressFullText\(ADDRESS_LIMIT\)\), LIMIT_SETTLE_MS\); \}/,
+    'a refused key at the limit says why typing stopped once the keys stop, like the note',
   );
   assert.match(code, /onChangeText=\{changeText\}/);
   assert.match(code, /onKeyPress=\{\(event\) => keyOnAddress\(event\.nativeEvent\.key\)\}/);
@@ -2635,4 +2639,90 @@ test('source guard: the address field announces its limit and refused keys like 
   const limitLine = code.indexOf('{text.length >= ADDRESS_LIMIT ?');
   assert.ok(limitLine > code.indexOf('<TextInput') && limitLine < code.indexOf('{current ? ('), 'the limit line sits right under the field, before the lookup result, which repeats the whole address');
   assert.match(code, /accessibilityHint=\{`Up to \$\{ADDRESS_LIMIT\} characters\.`\}/, 'screen reader users hear the limit before they reach it, as the note says its own');
+});
+
+test('the address field says refused keys 1.5 s after the last one, and drops the line once the address is below 200', () => {
+  const text = source('components/AddressEntry.tsx');
+  const file = ts.createSourceFile('AddressEntry.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, name) =>
+    ts.isFunctionDeclaration(node) && node.name?.text === name ? node : ts.forEachChild(node, (child) => find(child, name));
+  const js = ['changeText', 'keyOnAddress']
+    .map((name) => {
+      const node = find(file, name);
+      assert.ok(node, `no ${name} in AddressEntry.tsx`);
+      return ts.transpile(node.getText(file), { target: ts.ScriptTarget.ES2022 });
+    })
+    .join('\n');
+  let now = 10_000;
+  let timers = [];
+  let nextId = 1;
+  const setTimer = (fn, ms) => {
+    const id = nextId++;
+    timers.push({ id, at: now + ms, fn });
+    return id;
+  };
+  const clearTimer = (id) => {
+    timers = timers.filter((timer) => timer.id !== id);
+  };
+  const advance = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      timers = timers.filter((timer) => timer !== due);
+      now = due.at;
+      due.fn();
+    }
+    now = until;
+  };
+  let value = '';
+  const said = [];
+  const length = { current: 0 };
+  const selection = { current: { start: 0, end: 0 } };
+  const fullTimer = { current: undefined };
+  const render = () =>
+    new Function(
+      'ADDRESS_LIMIT', 'text', 'setText', 'announce', 'addressLimitText', 'addressFullText', 'keyRefused', 'LIMIT_SETTLE_MS',
+      'length', 'selection', 'fullTimer', 'setTimeout', 'clearTimeout',
+      `${js}; return { changeText, keyOnAddress };`,
+    )(
+      200, value, (next) => { value = next; }, (line) => said.push([now, line]), addressLimitText, addressFullText, keyRefused, LIMIT_SETTLE_MS,
+      length, selection, fullTimer, setTimer, clearTimer,
+    );
+  const LIMIT = 'Address is at the 200 character limit.';
+  const FULL = 'Address is full at 200 characters. Delete some text to type more.';
+
+  render().changeText('a'.repeat(199));
+  render().changeText('a'.repeat(200));
+  assert.deepEqual(said, [[10_000, LIMIT]], 'reaching the limit is said at once');
+  selection.current = { start: 200, end: 200 };
+  advance(18);
+  render().keyOnAddress('b');
+  advance(1_000);
+  render().keyOnAddress('c');
+  advance(1_499);
+  assert.deepEqual(said, [[10_000, LIMIT]], 'nothing while refused keys keep coming');
+  advance(1);
+  assert.deepEqual(said, [[10_000, LIMIT], [12_518, FULL]], 'said 1.5 s after the last refused key, even right after the limit line');
+
+  render().keyOnAddress('d');
+  advance(400);
+  render().keyOnAddress('Backspace');
+  selection.current = { start: 199, end: 199 };
+  render().changeText('a'.repeat(199));
+  advance(5_000);
+  assert.equal(said.length, 2, 'a delete before the line is due drops it, since the address is no longer full');
+
+  render().changeText('a'.repeat(200));
+  selection.current = { start: 200, end: 200 };
+  render().keyOnAddress('e');
+  render().changeText('b'.repeat(200));
+  advance(1_500);
+  assert.deepEqual(said.at(-1), [now, FULL], 'a change that keeps it at 200 keeps the line, since it is still full');
+
+  selection.current = { start: 0, end: 10 };
+  render().keyOnAddress('f');
+  selection.current = { start: 200, end: 200 };
+  render().keyOnAddress('Backspace');
+  assert.equal(timers.length, 0, 'typing over a selection and Backspace start nothing');
 });
