@@ -670,12 +670,17 @@ test('refused keys are said once the typing stops, 1.5 s after the last one, so 
   advance(1_500);
   assert.deepEqual(said.at(-1), [55_850, FULL], 'a key after the line, which may have cut it off, gets the line again after its own pause');
 
+  render().keyOnNote('x');
+  render().changeNote('b'.repeat(500));
+  advance(1_500);
+  assert.deepEqual(said.at(-1), [57_350, FULL], 'a change that keeps the note at 500, like typing over a selection, keeps the pending line, since the note is still full');
+
   render().keyOnNote('f');
   advance(1_000);
   noteSelection.current = { start: 499, end: 499 };
   render().changeNote('a'.repeat(499));
   advance(5_000);
-  assert.equal(said.length, 3, 'deleting text before the line is due drops it, since the note is no longer full');
+  assert.equal(said.length, 4, 'deleting text before the line is due drops it, since the note is no longer full');
 
   render().keyOnNote('Backspace');
   noteSelection.current = { start: 0, end: 10 };
