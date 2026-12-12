@@ -95,6 +95,12 @@ The keys were typed with `adb shell input tap` on Gboard's keys. These taps type
   - This isn't a regression. main before this PR had no refusal line for the address at all. This branch's earlier shared-pause version would also have muted it, judging from the code (the limit line started a 3 s pause).
   - The note uses the same mechanism. Whether it loses the line the same way with a Gboard composing word wasn't checked here.
 
+### Seen, not fixed
+
+After reaching 200, a refused key within a moment (run D) gets its "full" line requested on time but not spoken. With a Gboard composing word, the refused key produces TalkBack's "B replaced B. Maximum length reached", and TalkBack then re-reads the field. The user still hears "Address is at the 200 character limit." and TalkBack's own "Maximum length reached", so the limit is conveyed. It isn't a regression. A fix would mean working around Gboard's composing re-read, which can't be verified well on the emulator.
+
+The Report note uses the same mechanism but wasn't tested this way. These runs typed with `adb shell input tap`, which doesn't produce TalkBack's key-name echo, so the echo flush itself isn't reproduced here.
+
 Seen on the way:
 - Fast `adb shell input text` also loses characters on Android (55 of 200 landed in one burst), as it did on iOS on both main and this branch. The field was filled in short chunks instead.
 - Held injected presses (350 ms) opened Gboard's alternatives popup instead of TalkBack exploring the key. That run is at the end of the log, marked as an artifact.
