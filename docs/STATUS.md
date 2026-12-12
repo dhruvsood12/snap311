@@ -542,7 +542,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - `expo` 58.1.2's bundled list of module versions expects react-native 0.88.2, but `mobile/package.json` pins 0.88.1, the version Expo's online list gives for SDK 58 (#112's description).
   - So `EXPO_OFFLINE=1 npx expo install --check` fails on that one package, and Metro warns "1 package may need updating" when it starts.
   - Both Expo Go smoke runs passed on 0.88.1 (`docs/evidence/deps-112/README.md`).
-- Typing very fast into the address field can lose characters on iOS. In 3 runs per side, a 210-character burst from the Simulator tool landed 133, 141 and 200 characters on #146's branch, and 159, 200 and 140 on `main` at `5cb644c`, so #146 didn't cause it. Typing at human speed wasn't checked (#146's description).
+- Typing very fast into the address field can lose characters on iOS. #146's A/B typed a 210-character burst from the Simulator tool, 3 times on its branch and 3 times on `main` at `5cb644c`. In 4 of the 6 runs, characters were lost before the 200 cap: 77 and 69 of 210 on the branch, 51 and 70 on `main`. The other 2 runs reached the cap, which refused the last 10 as intended. So #146 didn't cause it. Typing at human speed wasn't checked (#146's description).
 
 ## Known accessibility gaps
 Sources:
