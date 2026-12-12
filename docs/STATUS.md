@@ -523,7 +523,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Nothing new is shown: the hint gives the limit, and the counter reads "500/500" in the full colour.
     - A paste that crosses the limit is cut to 500 and gets the "at the limit" line. The cases that still get no line are under Known accessibility gaps.
     - TalkBack on `fixline_pixel` and the iOS Simulator at `a14420e`, with the logs of the two earlier timings failing: `docs/evidence/a11y/note-limit/notes.md`. 17 of 17 mutations were caught, and check_all passed at `0959b2f`.
-    - Not checked: VoiceOver.
+    - Not checked: VoiceOver. The phone run covers it (`docs/PHONE_RUN.md`, §4 step 13).
   - #148 Add to map keeps its save's clock, settled mark and note across the category picker (`ea29141`, the App session's, with `AddToMap.tsx` reviewed by the design session). It fixes the four Add to map items from #132's review, one of them the end-of-round gate's nit 3.
     - The picker unmounts Add to map, and each button kept its own save bookkeeping. Now each save has one run, `SaveRun` (`started`, `settled`, `noted`), kept in Result's per-report `MapSave`, and every button that shows the save reads it.
     - So a button that comes back after Change and Cancel counts the 8 s waiting note from the tap, not from its own mount (gate nit 3). It doesn't say a note that was already said. It stays quiet once the save has settled, even if the button that left settled it. Offline, it says the note as well as showing it.
@@ -537,7 +537,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - The cases that still get no line, shared with the note, are under Known accessibility gaps.
     - iOS Simulator at `af6974e`, before the 1.5 s timer: each About row, the headline and each figure is one element, and the limit line shows under the field. The Simulator can't capture speech, so the spoken strings are pinned by tests (`docs/evidence/about-address-a11y/notes.md`).
     - Android emulator `fixline_pixel` at `c6b5466`: uiautomator lists each About row, the headline and each figure as one focusable element, and each row's content-desc reads its number as a number. With TalkBack on, in the address field, a refused burst at 200 gave one "full" line, requested 1.54 s after the last key and spoken to the end, and a refused key then Backspace to 199 gave none. The keys were typed with `adb shell input tap`, which makes no key-name echo, so the echo flush #147 measured on the note wasn't reproduced. check_all passed at `71ed103`.
-    - Not checked: VoiceOver.
+    - Not checked: VoiceOver. The phone run covers it (`docs/PHONE_RUN.md`, §4 step 13).
     - TalkBack found one case it doesn't fix, under Known accessibility gaps.
 
 ## In progress (other sessions, per the finish plan)
@@ -557,7 +557,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - `expo` 58.1.2's bundled list of module versions expects react-native 0.88.2, but `mobile/package.json` pins 0.88.1, the version Expo's online list gives for SDK 58 (#112's description).
   - So `EXPO_OFFLINE=1 npx expo install --check` fails on that one package, and Metro warns "1 package may need updating" when it starts.
   - Both Expo Go smoke runs passed on 0.88.1 (`docs/evidence/deps-112/README.md`).
-- Typing very fast into the address field can lose characters. #146's A/B typed a 210-character burst from the Simulator tool, 3 times on its branch and 3 times on `main` at `5cb644c`. In 4 of the 6 runs, characters were lost before the 200 cap: 77 and 69 of 210 on the branch, 51 and 70 on `main`. The other 2 runs reached the cap. So #146 didn't cause it. On the Android emulator, a fast `adb shell input text` burst on #146's branch landed 55 of 200. Both were injected input, and typing at human speed wasn't checked (#146's description; `docs/evidence/about-address-a11y/notes.md`).
+- Very fast injected typing into the address field can lose characters. #146's A/B typed a 210-character burst from the Simulator tool, 3 times on its branch and 3 times on `main` at `5cb644c`. In 4 of the 6 runs, characters were lost before the 200 cap: 77 and 69 of 210 on the branch, 51 and 70 on `main`. The other 2 runs reached the cap. So #146 didn't cause it. On the Android emulator, a fast `adb shell input text` burst on #146's branch landed 55 of 200. Both were injected input, and typing at human speed wasn't checked (#146's description; `docs/evidence/about-address-a11y/notes.md`).
 
 ## Known accessibility gaps
 Sources:
