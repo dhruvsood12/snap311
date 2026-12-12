@@ -1,0 +1,23 @@
+[probe] announce: Photo added.
+[probe] announce: Couldn't find your location. Type the street address instead.
+[probe] announce: Note is at the 500 character limit.
+[probe] key "X" length 500 selection 0-0
+[probe] announce: Note is full at 500 characters. Delete some text to type more.
+[probe] key "Y" length 500 selection 0-0
+[probe] key "z" length 500 selection 0-0
+[probe] key "Backspace" length 500 selection 0-0
+[probe] key "W" length 500 selection 0-0
+[probe] announce: Note is full at 500 characters. Delete some text to type more.
+[probe] key "Backspace" length 500 selection 0-0
+[probe] key "A" length 500 selection 0-0
+[probe] key "b" length 500 selection 0-0
+[probe] key "Q" length 500 selection 0-500
+[probe] announce: Note is at the 500 character limit.
+[probe] key "Backspace" length 500 selection 1-2
+[probe] key "e" length 499 selection 1-1
+[probe] announce: Note is at the 500 character limit.
+[probe] key "f" length 500 selection 2-2
+[probe] key "m" length 499 selection 2-2
+[probe] announce: Note is at the 500 character limit.
+[probe] key "n" length 500 selection 3-3
+[probe] announce: Note is full at 500 characters. Delete some text to type more.

@@ -150,6 +150,10 @@ export function noteLimitText(limit: number) {
   return `Note is at the ${limit} character limit.`;
 }
 
+export function noteFullText(limit: number) {
+  return `Note is full at ${limit} characters. Delete some text to type more.`;
+}
+
 export function duplicateCheckFailedText() {
   return 'Duplicate check failed. Retry the check, or tick the box to file without it.';
 }
@@ -259,4 +263,20 @@ export function placeGoneText() {
 
 export function optionLabel(option: { label: string; source: string; confidence: string }) {
   return [option.label, option.source, option.confidence].filter((part) => part !== '').join(', ');
+}
+
+export function aboutStepLabel(step: number, text: string) {
+  return `${step}. ${text}`;
+}
+
+export function aboutStatLabel(value: string, text: string) {
+  return `${value}: ${text}`;
+}
+
+export function addressLimitText(limit: number) {
+  return `Address is at the ${limit} character limit.`;
+}
+
+export function addressFullText(limit: number) {
+  return `Address is full at ${limit} characters. Delete some text to type more.`;
 }

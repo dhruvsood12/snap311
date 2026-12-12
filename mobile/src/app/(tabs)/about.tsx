@@ -4,12 +4,15 @@ import { useCallback, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { aboutStatLabel, aboutStepLabel } from '../../a11yText';
 import { ACCURACY, type Accuracy, count, percent } from '../../accuracy';
 import { AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
 import { BRAND, Label, SectionHead, Square, TextLink } from '../../components/ui';
 import { figures, hairline, themed, useTheme } from '../../theme';
 
 const NAME = BRAND.name;
+
+const HEADLINE = 'Its top guess matches the category the 311 report was filed under.';
 
 const DOES = [
   `Reads your photo and names the problem, one of ${CATEGORY_COUNT} categories, with a confidence score. When it isn't sure, it says so and shows its best guesses.`,
@@ -30,7 +33,7 @@ const DOES_NOT = [
 function Row({ marker, text, muted }: { marker: string | null; text: string; muted?: boolean }) {
   const styles = useStyles();
   return (
-    <View style={styles.row}>
+    <View style={styles.row} accessible accessibilityLabel={marker ? aboutStepLabel(Number(marker), text) : text}>
       {marker ? <Text style={styles.number}>{marker}</Text> : <View style={styles.dash} />}
       <Text style={[styles.rowText, muted && styles.mutedText]}>{text}</Text>
     </View>
@@ -40,7 +43,7 @@ function Row({ marker, text, muted }: { marker: string | null; text: string; mut
 function Stat({ value, text }: { value: string; text: string }) {
   const styles = useStyles();
   return (
-    <View style={styles.row}>
+    <View style={styles.row} accessible accessibilityLabel={aboutStatLabel(value, text)}>
       <Text style={styles.stat}>{value}</Text>
       <Text style={styles.rowText}>{text}</Text>
     </View>
@@ -57,10 +60,14 @@ function Measured({ accuracy }: { accuracy: Accuracy }) {
       : `${count(accuracy.per_class_min)} to ${count(accuracy.per_class_max)}`;
   return (
     <View>
-      <View style={[styles.headline, styles.rule]}>
+      <View
+        style={[styles.headline, styles.rule]}
+        accessible
+        accessibilityLabel={aboutStatLabel(percent(accuracy.top1), `${HEADLINE} 95% interval ${percent(low)} to ${percent(high)}`)}
+      >
         <Text style={type.display}>{percent(accuracy.top1)}</Text>
         <View style={styles.headlineText}>
-          <Text style={styles.rowText}>Its top guess matches the category the 311 report was filed under.</Text>
+          <Text style={styles.rowText}>{HEADLINE}</Text>
           <Text style={[styles.rowText, styles.mutedText]}>
             95% interval {percent(low)} to {percent(high)}
           </Text>
