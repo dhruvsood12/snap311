@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { revealOffset } from '../src/scroll.ts';
+import { STACK_SCALE, stackedButton } from '../src/textScale.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -288,7 +289,7 @@ test('source guard: the cluster card sheet is height capped and scrolls below a 
   const close = text.indexOf('accessibilityLabel="Close"');
   assert.ok(close >= 0 && close < scroll, 'the Close button must sit in the fixed header');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?> <View style=\{styles\.header\}>/);
+  assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?> <View style=\{styles\.header\} \{\.\.\.swipe\.panHandlers\}>/);
   assert.match(code, /<\/View> <ScrollView /, 'the ScrollView must follow the header directly, with no wrapper');
   assert.match(code, /<\/ScrollView> <\/View> \); \}/, 'the ScrollView must be the last child of the sheet');
 });
@@ -472,9 +473,9 @@ test('the evidence table key column uses labelWidth', () => {
   assert.match(code, /const EVIDENCE_KEY_WIDTH = 92;/);
   assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
   assert.doesNotMatch(code, /EVIDENCE_STACK_SCALE|Math\.round\(fontScale/);
-  const styles = normalized(code.slice(code.indexOf('const styles = StyleSheet.create(')));
+  const styles = normalized(code.slice(code.indexOf('StyleSheet.create(')));
   assert.match(styles, /evidence: \{ flexDirection: 'row', flexWrap: 'wrap',/);
-  assert.match(styles, /evidenceKey: \{ letterSpacing: 0\.88 \}/);
+  assert.match(styles, /evidenceKey: \{\},/, 'the key keeps its style slot, with no letter-spacing in sentence case');
   assert.match(styles, /evidenceMark: \{ minWidth: 16,/);
 });
 
@@ -486,8 +487,8 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(row, /<Text style=\{styles\.rowValue\}>\{children\}<\/Text>/);
   assert.match(code, /const ROW_LABEL_WIDTH = 72;/);
   assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
-  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
-  assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2 }");
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
+  assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border }");
   assert.equal(normalized(styleEntry(styles, 'rowLabel')), '{ lineHeight: 18 }');
   assert.match(normalized(styleEntry(styles, 'rowValue')), /^\{ flex: 1,/);
 });
@@ -501,14 +502,14 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
   assert.match(pin, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
   assert.match(pin, /\{dot\}<\/View> \{cluster\.count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\} <\/View> \);/);
   assert.equal((pin.match(/styles\.badge\b/g) ?? []).length, 1);
-  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
   const badge = normalized(styleEntry(styles, 'badge'));
   assert.equal(
     badge,
-    "{ position: 'absolute', backgroundColor: colors.accent, borderWidth: 1.5, borderColor: palette.ground, alignItems: 'center', justifyContent: 'center', }",
+    "{ position: 'absolute', borderRadius: 999, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center', }",
   );
   assert.match(normalized(styleEntry(styles, 'pinBox')), /^\{ width: 48, height: 48,/);
-  assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry \} from '\.\.\/\.\.\/textScale';/);
+  assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry(?:, \w+)* \} from '\.\.\/\.\.\/textScale';/);
 });
 
 test('source guard: both markers anchor at their centre, so on Android each dot sits on its point instead of 24 dp above it', () => {
@@ -523,9 +524,9 @@ test('source guard: both markers anchor at their centre, so on Android each dot 
   assert.match(markers[0], /<Pin cluster=\{mark\.cluster\}/);
   assert.match(markers[1], /<AreaMark reports=\{mark\.area\.reports\} \/>/);
   for (const name of ['pinBox', 'dot', 'area']) {
-    assert.doesNotMatch(normalized(styleEntry(code.slice(code.indexOf('const styles = StyleSheet.create(')), name)), /position|top|left|margin/, `${name} stays centred in its box`);
+    assert.doesNotMatch(normalized(styleEntry(code.slice(code.indexOf('StyleSheet.create(')), name)), /position|top|left|margin/, `${name} stays centred in its box`);
   }
-  assert.match(normalized(styleEntry(code.slice(code.indexOf('const styles = StyleSheet.create(')), 'pinBox')), /alignItems: 'center', justifyContent: 'center'/);
+  assert.match(normalized(styleEntry(code.slice(code.indexOf('StyleSheet.create(')), 'pinBox')), /alignItems: 'center', justifyContent: 'center'/);
 });
 
 test('the primary button icon grows with the label up to the chrome cap', () => {
@@ -539,9 +540,9 @@ test('the secondary button check mark and icon grow with the label up to the chr
   assert.match(body, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(
     body,
-    /\{mark \? <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accent : colors\.text\} \/> : null\}/,
+    /\{mark \? \( <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accentText : colors\.text\} \/> \) :/,
   );
-  assert.match(normalized(source('components/ui.tsx')), /import \{ textScale \} from '\.\.\/textScale';/);
+  assert.match(normalized(source('components/ui.tsx')), /import \{ (?:\w+, )*textScale(?:, \w+)* \} from '\.\.\/textScale';/);
 });
 
 test('Thumb is an accessible image named Your photo', () => {
@@ -678,7 +679,7 @@ test('source guard: the PlaceList row is a 48 high button named by pinLabel', ()
   assert.match(tag, /accessibilityState=\{\{ selected: item\.id === selectedId \}\}/);
   assert.match(tag, /item\.id === selectedId && styles\.selected/, 'the selected row looks selected');
   const listStyles = text.slice(text.indexOf('StyleSheet.create'));
-  assert.match(styleEntry(listStyles, 'selected'), /borderLeftColor:\s*colors\.accent/);
+  assert.match(styleEntry(listStyles, 'selected'), /borderLeftColor:\s*colors\.accentBorder\b/);
   assert.match(text.replace(/\s+/g, ' '), /\{item\.id === selectedId \? <Icon name="check"/, 'a check mark, not only colour');
   atLeast(sizesOf(tag, text.slice(text.indexOf('StyleSheet.create')), 'minHeight'), 'PlaceList row minHeight');
   assert.doesNotMatch(text, /numberOfLines/);
@@ -820,7 +821,7 @@ test('source guard: the map shows an offline state and says when it goes offline
     /useEffect\( \(\) => \(\) => \{ if \(timer\.current\) \{ clearTimeout\(timer\.current\); timer\.current = null; \} \}, \[shownTab\], \);/,
     'a message waiting to be spoken is dropped when the tab loses focus or the map unmounts',
   );
-  assert.match(body, /if \(status === 'loading'\) \{ return \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accent\} \/> <Text style=\{type\.data\}>Connecting to the live map…<\/Text> <\/View> \); \}/);
+  assert.match(body, /if \(status === 'loading'\) \{ return \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accentText\} \/> <Text style=\{type\.data\}>Connecting to the live map…<\/Text> <\/View> \); \}/);
   assert.match(
     body,
     /if \(status === 'offline'\) \{ return \( <View style=\{\[styles\.offline, \{ top: top \+ 4 \}\]\}> <Text accessibilityRole="header" style=\{type\.heading\}>\{mapOfflineTitle\(\)\}<\/Text> <Text style=\{type\.bodyMuted\}>\{mapOfflineMessage\(\)\}<\/Text> <\/View> \); \}/,
@@ -880,15 +881,15 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-test('secondary button borders reach 3:1 against the background', () => {
-  const theme = source('theme.ts');
-  const paletteOf = (name) => theme.match(new RegExp(`\\b${name}: palette\\.(\\w+)`))?.[1];
-  const hexOf = (name) => theme.match(new RegExp(`\\b${name}: '(#[0-9A-Fa-f]{6})'`))?.[1];
+test('secondary button borders reach 3:1 against the background, in both themes', async () => {
+  const { TOKENS } = await import('../src/tokens.ts');
   const ui = source('components/ui.tsx');
   const border = styleEntry(ui.slice(ui.indexOf('StyleSheet.create')), 'secondary').match(/borderColor:\s*colors\.(\w+)/)?.[1];
   assert.ok(border, 'secondary needs a theme border colour');
-  const ratio = contrast(hexOf(paletteOf(border)), hexOf(paletteOf('background')));
-  assert.ok(ratio >= 3, `secondary border ${border} is ${ratio.toFixed(2)}:1`);
+  for (const scheme of ['light', 'dark']) {
+    const ratio = contrast(TOKENS[scheme][border], TOKENS[scheme].background);
+    assert.ok(ratio >= 3, `${scheme}: secondary border ${border} is ${ratio.toFixed(2)}:1`);
+  }
 });
 
 test('revealOffset puts a target at the top of the viewport, clamped to the scrollable range', () => {
@@ -1204,7 +1205,7 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.match(code, /<CategoryHeader titleRef=\{heading\} uri=\{photoUri\}/);
   assert.equal(code.match(/\b(?:ref|titleRef)=\{heading\}/g)?.length, 4, 'one heading per view');
   const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
-  assert.match(parts, /titleRef\?: ComponentProps<typeof Text>\['ref'\]; \}\) \{ return \( <View style=\{styles\.categoryRow\}>/);
+  assert.match(parts, /titleRef\?: ComponentProps<typeof Text>\['ref'\]; \}\) \{ const styles = useStyles\(\); const \{ type \} = useTheme\(\); return \( <View style=\{styles\.categoryRow\}>/);
   assert.match(parts, /<Text ref=\{titleRef\} style=\{\[type\.category, styles\.grow\]\} accessibilityRole="header">/);
 });
 
@@ -1226,7 +1227,7 @@ test('the duplicate choices are one radio group of two radios, so a screen reade
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.ok(
     code.includes(
-      "{contextState === 'ready' && hasDuplicate ? ( <View style={styles.dupChoice} accessibilityRole=\"radiogroup\" collapsable={false}> <SecondaryButton label=\"Same issue · add mine\" accessibilityRole=\"radio\" selected={duplicate === 'confirm'} onPress={() => setDuplicate('confirm')} style={styles.cell} /> <SecondaryButton label=\"Different · file anyway\" accessibilityRole=\"radio\" selected={duplicate === 'file'} onPress={() => setDuplicate('file')} style={styles.cell} /> </View> ) : null}",
+      "{contextState === 'ready' && hasDuplicate ? ( <View style={styles.dupChoice} accessibilityRole=\"radiogroup\" collapsable={false}> <SecondaryButton label=\"Same issue, add mine\" accessibilityRole=\"radio\" selected={duplicate === 'confirm'} onPress={() => setDuplicate('confirm')} style={styles.cell} /> <SecondaryButton label=\"Different, file anyway\" accessibilityRole=\"radio\" selected={duplicate === 'file'} onPress={() => setDuplicate('file')} style={styles.cell} /> </View> ) : null}",
     ),
     'the two choices sit alone in a radiogroup and each is a radio checked by its own value',
   );
@@ -1427,6 +1428,46 @@ const jsxTags = (root, names) => {
   visit(root);
   return out;
 };
+
+test('the text copied for the city keeps the location when a fix has no street address', () => {
+  const text = source('app/result.tsx');
+  const file = ts.createSourceFile('result.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declared = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'placeText');
+  assert.ok(declared, 'result.tsx has placeText()');
+  const placeText = new Function(`${ts.transpile(declared.getText(file), { target: ts.ScriptTarget.ES2022 })} return placeText;`)();
+  const point = { lat: 37.774929, lng: -122.419416 };
+  assert.equal(placeText('', point), '37.77493, -122.41942', 'a GPS fix with an empty address still copies its coordinates');
+  assert.equal(placeText(undefined, point), '37.77493, -122.41942');
+  assert.equal(placeText('400 Van Ness Ave', point), '400 Van Ness Ave (37.77493, -122.41942)');
+  assert.equal(placeText('400 Van Ness Ave', null), '400 Van Ness Ave');
+  assert.equal(placeText(undefined, null), '');
+  assert.equal(placeText('', null), '');
+});
+
+test('the photo chip is one text, so a screen reader reads the source and the coordinates together', () => {
+  const code = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  assert.ok(code.includes('<Text style={styles.chipText}> <Text style={styles.chipTag}>{SOURCE_TAG[fix.source]}</Text>'), 'the source is a span inside the chip text');
+});
+
+test('the report heading names its language, so heading navigation says which language the report is in', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.ok(code.includes('<SectionHead left={`Your report in ${languageName(report.language)}`} />'));
+});
+
+test('the fix time is one element named with the full sentence, after the duplicate count and its choice', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.ok(
+    code.includes(
+      "accessible accessibilityLabel={`Similar issues are typically fixed in about ${days(context.fix_time.median_days)}, most within ${days(context.fix_time.p75_days)}. ${context.fix_time.scope}`}",
+    ),
+    'the fix-time row reads the whole sentence as one element',
+  );
+  const count = code.indexOf('<DuplicateRow rowRef={duplicateRow}');
+  const choice = code.indexOf('<View style={styles.dupChoice} accessibilityRole="radiogroup"');
+  const fix = code.indexOf('Similar issues are typically fixed');
+  assert.ok(count >= 0 && count < choice && choice < fix, 'swiping from the count reaches its Same issue or Different choice before the fix time');
+});
 
 test('a TextLink with an expanded state runs its own Expand or Collapse from the TalkBack actions menu (4.1.2)', () => {
   const text = source('components/ui.tsx');
@@ -1672,7 +1713,7 @@ test('source guard: each language chip is tagged with its own language, and on A
   const pressable = button.slice(button.indexOf('<Pressable onPress={onPress}'), button.indexOf('style={({ pressed })', button.indexOf('<Pressable onPress={onPress}')));
   assert.match(pressable, /\bimportantForAccessibility=\{tagged \? 'no' : 'auto'\}/, 'on Android the Pressable steps aside for the overlay');
   assert.match(pressable, /\baccessible=\{!tagged\} focusable=\{!tagged\}/, 'the overlay takes keyboard focus, so the Pressable gives up both flags; with only accessible={false}, Pressable sends focusable: true and the two race');
-  assert.match(button, /<View style=\{styles\.buttonRow\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
+  assert.match(button, /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow\]\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
   assert.match(
     button,
     /\{accessibilityLanguage && LocaleA11yView \? \( <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole === 'radio' \? 'radio' : 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> \) : null\}/,
@@ -1750,9 +1791,9 @@ test('source guard: at 2x the title bar title wraps beside the time, and button 
   assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
 });
 
-test('source guard: the step counters keep "2 / 2" on one line when the title wraps at 2x', () => {
-  assert.ok(source('app/result.tsx').includes("const TITLE = 'New report · 2\\u00A0/\\u00A02';"), 'Result title needs visible no-break-space escapes around the slash');
-  assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'New report · 1\\u00A0/\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
+test('source guard: the step counters keep "2 of 2" on one line when the title wraps at 2x', () => {
+  assert.ok(source('app/result.tsx').includes("const TITLE = 'Step 2\\u00A0of\\u00A02';"), 'Result title needs visible no-break-space escapes around "of"');
+  assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'Step 1\\u00A0of\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
 });
 
 test('source guard: at large text the language chips go two, then one, to a row, so names keep room as they grow', () => {
@@ -1767,9 +1808,24 @@ test('source guard: at large text the language chips go two, then one, to a row,
   assert.ok(start >= 0, 'the language chips moved');
   const chip = capture.slice(start, capture.indexOf('/>', start));
   assert.match(chip, /style=\{\[styles\.languageChip, chipWidth\]\}/, 'each chip takes the width for the text size');
-  assert.match(capture, /languageChip: \{ flexGrow: 1, flexBasis: '30%'/, 'three chips a row at default text');
-  assert.match(capture, /languageChipWide: \{ flexBasis: '45%' \}/, 'two chips a row at large text');
-  assert.match(capture, /languageChipFull: \{ flexBasis: '100%' \}/, 'one chip a row at accessibility sizes');
+  assert.match(capture, /languageChip: \{ flexGrow: 1, width: '30%'/, 'three chips a row at default text');
+  assert.match(capture, /languageChipWide: \{ width: '45%' \}/, 'two chips a row at large text');
+  assert.match(capture, /languageChipFull: \{ width: '100%' \}/, 'one chip a row at accessibility sizes');
+});
+
+test('source guard: every flexBasis is a fixed number of points, so a text size change while the app runs re-flows the language chips', () => {
+  const offenders = readdirSync(SRC, { recursive: true })
+    .filter((path) => /\.tsx?$/.test(path))
+    .flatMap((path) =>
+      [...source(path).matchAll(/['"`]?\bflexBasis['"`]?\s*:\s*([^,}\n]*)/g)]
+        .filter(([, value]) => !/^\d+$/.test(value.trim()))
+        .map(([hit]) => `${path}: ${hit.trim()}`),
+    );
+  assert.deepEqual(
+    offenders,
+    [],
+    'Fabric keeps a mounted view\'s cached flex basis when its style changes, so switching to AX5 left the chips three to a row and split names mid-word; size by width, which Yoga works out again on every layout',
+  );
 });
 
 test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a tabbar on iOS and tab in a tablist on Android', () => {
@@ -1791,9 +1847,48 @@ test('source guard: a selected SecondaryButton shows a check mark, so selection 
   assert.ok(start >= 0, 'SecondaryButton moved');
   const body = code.slice(start, code.indexOf('export function', start + 1));
   assert.match(body, /const mark = selected \? 'check' : icon;/, 'a selected button must show the check icon');
-  assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
+  assert.match(body, /\{mark \? \( <Icon name=\{mark\}/, 'the button must render the chosen mark');
   assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
   assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
+});
+
+test('source guard: at large text a button label moves under its icon instead of breaking inside a word (1.4.4)', () => {
+  const code = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const row = code.slice(code.indexOf('buttonRow: {'), code.indexOf('}', code.indexOf('buttonRow: {')));
+  assert.match(row, /flexDirection: 'row'/, 'buttonRow moved');
+  assert.match(row, /flexWrap: 'wrap'/, 'without wrap, a half-width button squeezes its label beside the icon, and at AX5 "Choose photo" breaks as "Choos / e"');
+  for (const name of ['PrimaryButton', 'SecondaryButton']) {
+    const start = code.indexOf(`export function ${name}(`);
+    assert.ok(start >= 0, `${name} moved`);
+    const body = code.slice(start, code.indexOf('export function', start + 1));
+    assert.match(body, /<View style=\{\[?styles\.buttonRow\b/, `${name} lays out its icon and label in buttonRow`);
+  }
+  const secondary = code.slice(code.indexOf('export function SecondaryButton('), code.indexOf('export function', code.indexOf('export function SecondaryButton(') + 1));
+  assert.match(
+    secondary,
+    /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow\]\}/,
+    'a half-width button decides by text size, not by width, so a Take and Choose pair always lays out the same way',
+  );
+  const markRow = code.slice(code.indexOf('markRow: {'), code.indexOf('}', code.indexOf('markRow: {')));
+  assert.match(markRow, /flexWrap: 'nowrap'/, 'below the stacking size the mark stays beside the label');
+  const stackRow = code.slice(code.indexOf('stackRow: {'), code.indexOf('}', code.indexOf('stackRow: {')));
+  assert.match(stackRow, /flexDirection: 'column'/, 'at large text the mark goes above the label, which gets the full width');
+});
+
+test('a secondary button stacks its mark above the label from the same text size that stacks card labels', () => {
+  assert.equal(stackedButton(1), false);
+  assert.equal(stackedButton(1.24), false, 'xxLarge keeps the icon beside the label');
+  assert.equal(stackedButton(STACK_SCALE), true);
+  assert.equal(stackedButton(2), true, 'AX2: a selected "Different, file anyway" gets the full width, so "Different" does not break');
+  assert.equal(stackedButton(3.12), true);
+});
+
+test('a selectable button keeps the space of its check while stacked, so selecting it does not push the screen down', () => {
+  const body = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
+  assert.match(
+    body,
+    /: stackedButton\(fontScale\) && selected !== undefined \? \( <View style=\{\{ width: Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\), height: Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\) \}\} \/> \) : null\}/,
+  );
 });
 
 test('source guard: CopyButton names start with what they show, so "Copied" comes first while copied (WCAG 2.5.3)', () => {
@@ -1865,7 +1960,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   const label = braced(text, text.indexOf('{', text.indexOf('function buttonLabel('))).replace(/\s+/g, ' ');
   assert.equal(
     label,
-    "{ if (state === 'saved') { return 'On the map · See it'; } if (state === 'saving') { return 'Saving…'; } return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map'; }",
+    "{ if (state === 'saved') { return 'On the map, see it'; } if (state === 'saving') { return 'Saving…'; } return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map'; }",
   );
   assert.match(
     code,
@@ -2176,11 +2271,11 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   queued.resolve('id');
   await saving;
   assert.equal(midSave.live(), 'saved', 'the save made before the picker reaches the button that replaced it');
-  assert.equal(label(midSave.live()), 'On the map · See it');
+  assert.equal(label(midSave.live()), 'On the map, see it');
   assert.deepEqual(midSave.speak(), [['say', 'text:saved']], 'a save started before the picker is spoken when it lands, without pulling focus from where Cancel left it');
   const afterSave = mount(first);
   assert.equal(heardOf(saves, first), true, 'the outcome is marked heard once spoken');
-  assert.deepEqual([afterSave.label, afterSave.restored.current], ['On the map · See it', true], 'after Change then Cancel the button is still the saved one, which only opens the map');
+  assert.deepEqual([afterSave.label, afterSave.restored.current], ['On the map, see it', true], 'after Change then Cancel the button is still the saved one, which only opens the map');
   assert.deepEqual(afterSave.speak(), [], 'a saved button that comes back after the picker stays silent');
 
   const away = { category: 'streetlight' };
@@ -2189,7 +2284,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   whileAway.resolve('id');
   await awaySave;
   const backFromPicker = mount(away);
-  assert.deepEqual([backFromPicker.label, backFromPicker.restored.current], ['On the map · See it', false], 'a save that lands while the picker is open has not been heard yet');
+  assert.deepEqual([backFromPicker.label, backFromPicker.restored.current], ['On the map, see it', false], 'a save that lands while the picker is open has not been heard yet');
   assert.deepEqual(backFromPicker.speak(), [['say', 'text:saved']], 'so the button that comes back says it, once, without moving focus');
   const thirdTrip = mount(away);
   assert.deepEqual([thirdTrip.restored.current, thirdTrip.speak()], [true, []], 'and after that it stays silent');
@@ -2367,7 +2462,7 @@ test('"Open sf311.org" leaves the app, so it is announced as a link (a11y 9)', (
   const code = normalized(source('app/result.tsx'));
   assert.match(
     code,
-    /function OpenSf311\(\) \{ return \( <SecondaryButton label="Open sf311\.org" accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\('https:\/\/sf311\.org'\)\} style=\{styles\.cell\} \/> \); \}/,
+    /function OpenSf311\(\) \{ const styles = useStyles\(\); return \( <SecondaryButton label="Open sf311\.org" accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\('https:\/\/sf311\.org'\)\} style=\{styles\.cell\} \/> \); \}/,
   );
   const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
   assert.match(button, /accessibilityRole\?: 'button' \| 'radio' \| 'link';/);

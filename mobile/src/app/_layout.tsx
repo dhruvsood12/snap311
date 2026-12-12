@@ -1,17 +1,14 @@
-import { Barlow_400Regular } from '@expo-google-fonts/barlow/400Regular';
-import { Barlow_500Medium } from '@expo-google-fonts/barlow/500Medium';
-import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed/600SemiBold';
 import { ConvexProvider } from 'convex/react';
-import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { convex } from '../live';
-import { colors } from '../theme';
+import { useTheme } from '../theme';
 
 function Screens() {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   return (
     <Stack
       screenOptions={{
@@ -33,19 +30,34 @@ function Screens() {
 }
 
 export default function RootLayout() {
-  const [loaded, failed] = useFonts({ Barlow_400Regular, Barlow_500Medium, BarlowCondensed_600SemiBold });
+  const { scheme, colors } = useTheme();
+  const navigation = scheme === 'dark' ? DarkTheme : DefaultTheme;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <StatusBar style="light" />
-      {loaded || failed ? (
-        convex ? (
+    <ThemeProvider
+      value={{
+        ...navigation,
+        dark: scheme === 'dark',
+        colors: {
+          ...navigation.colors,
+          primary: colors.accentText,
+          background: colors.background,
+          card: colors.surface,
+          text: colors.text,
+          border: colors.border,
+          notification: colors.dangerFill,
+        },
+      }}
+    >
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+        {convex ? (
           <ConvexProvider client={convex}>
             <Screens />
           </ConvexProvider>
         ) : (
           <Screens />
-        )
-      ) : null}
-    </View>
+        )}
+      </View>
+    </ThemeProvider>
   );
 }

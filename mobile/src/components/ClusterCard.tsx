@@ -4,6 +4,7 @@ import { ComponentRef, ReactNode, useCallback, useEffect, useRef, useState } fro
 import {
   BackHandler,
   LayoutChangeEvent,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -30,7 +31,8 @@ import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
 import { labelWidth } from '../textScale';
-import { colors, fonts, type } from '../theme';
+import { sheetDismissed, sheetPulled } from '../mapLayout';
+import { hairline, radius, themed, useTheme } from '../theme';
 import { Dot, FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
 
 const SOURCE_WHY = {
@@ -47,6 +49,7 @@ function reportItToo() {
 const ROW_LABEL_WIDTH = 72;
 
 function Row({ label, spoken, children }: { label: string; spoken: string; children: ReactNode }) {
+  const styles = useStyles();
   const { fontScale } = useWindowDimensions();
   return (
     <View style={styles.row} accessible accessibilityLabel={`${label}: ${spoken}`}>
@@ -57,6 +60,7 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
 }
 
 function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
+  const styles = useStyles();
   const confirm = useMutation(confirmReport);
   const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
@@ -111,7 +115,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
         : state === 'gone'
           ? 'Report removed'
           : state === 'busy'
-            ? 'Map busy · retry'
+            ? 'Map busy, retry'
             : state === 'error'
               ? 'Retry +1'
               : cluster.count > 1
@@ -160,7 +164,21 @@ export function ClusterCard({
   maxHeight?: number;
   top?: number;
 }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   const focusTarget = useRef<ComponentRef<typeof Text>>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const swipe = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_event, gesture) => sheetPulled(gesture.dy, gesture.dx),
+      onPanResponderRelease: (_event, gesture) => {
+        if (sheetDismissed(gesture.dy, gesture.vy)) {
+          close.current();
+        }
+      },
+    }),
+  ).current;
   useEffect(() => {
     const timer = setTimeout(() => moveFocus(focusTarget.current), FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
@@ -174,6 +192,7 @@ export function ClusterCard({
       return () => subscription.remove();
     }, [onClose]),
   );
+  const { colors } = useTheme();
   const report = cluster.latest;
   const confirmations = cluster.confirmations ?? 0;
   const authority = authorityOf(report.agency);
@@ -216,7 +235,8 @@ export function ClusterCard({
       onLayout={onLayout}
       onAccessibilityEscape={onClose}
     >
-      <View style={styles.header}>
+      <View style={styles.header} {...swipe.panHandlers}>
+        <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no" />
         <View style={styles.top}>
           <View style={styles.topLabels} accessible accessibilityLabel={countSpoken}>
             <Label>{cluster.count > 1 ? `${cluster.count} reports within 75 m` : '1 report'}</Label>
@@ -229,7 +249,7 @@ export function ClusterCard({
           </Pressable>
         </View>
         <View style={styles.agency}>
-          <Dot color={authority.color} size={14} />
+          <Dot color={colors[authority.tone]} size={14} />
           <Text ref={focusTarget} style={[type.title, styles.agencyName]}>
             {agencyTitle(report.agency)}
           </Text>
@@ -253,9 +273,9 @@ export function ClusterCard({
           {unit ? <Row label="Unit" spoken={unit}>{unit}</Row> : null}
           <Row label="Why" spoken={why}>{why}</Row>
           <Row label="Location" spoken={locationSpoken}>
-            {`${SOURCE_WHY[report.location_source]}${report.address ? ` · ${report.address}` : ''}`}
+            {`${SOURCE_WHY[report.location_source]}${report.address ? `, ${report.address}` : ''}`}
           </Row>
-          <Row label="Model" spoken={modelSpoken}>{`${source} · report in ${languageName(report.language)}`}</Row>
+          <Row label="Model" spoken={modelSpoken}>{`${source}, report in ${languageName(report.language)}`}</Row>
         </View>
         <View style={styles.actions}>
           <PlusOne key={reportId} reportId={reportId} cluster={cluster} />
@@ -267,42 +287,47 @@ export function ClusterCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
   sheet: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: colors.background,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    borderWidth: hairline,
+    borderBottomWidth: 0,
+    borderColor: colors.border,
     maxHeight: '60%',
-    paddingTop: 8,
+    paddingTop: 6,
     paddingHorizontal: 16,
     paddingBottom: 14,
     gap: 10,
   },
-  header: { gap: 10 },
+  header: { gap: 6 },
+  grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong },
   top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8 },
   topLabels: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
   close: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
-  closeText: { color: colors.muted },
+  closeText: { color: colors.text },
   body: { flexGrow: 0 },
   bodyContent: { gap: 10 },
   agency: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   agencyName: { flex: 1 },
-  grid: { gap: 6 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2 },
+  grid: { borderTopWidth: hairline, borderTopColor: colors.border },
+  row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border },
   rowLabel: { lineHeight: 18 },
   rowValue: {
     flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
-    color: colors.muted,
+    color: colors.textMuted,
     fontVariant: ['tabular-nums', 'lining-nums'],
   },
-  strong: { fontFamily: fonts.bodyMedium, color: colors.text },
-  actions: { flexDirection: 'row', gap: 6 },
+  strong: { fontWeight: '600', color: colors.text },
+  actions: { flexDirection: 'row', gap: 8 },
   action: { flex: 1 },
-});
+}),
+);

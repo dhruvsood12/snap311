@@ -4,7 +4,7 @@ import { addressFoundLabel, addressNotFoundLabel, matchesText } from '../a11yTex
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
-import { colors, fonts, type } from '../theme';
+import { hairline, radius, themed, useTheme } from '../theme';
 import { Label, TextLink } from './ui';
 
 type Props = {
@@ -26,6 +26,8 @@ const SEARCH_DELAY_MS = 700;
 const MIN_CHARS = 4;
 
 export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel, autoFocus }: Props) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const [text, setText] = useState(initial);
   const [focused, setFocused] = useState(false);
   const [search, setSearch] = useState<Search>({ kind: 'idle' });
@@ -82,8 +84,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           onBlur={() => setFocused(false)}
           placeholder="e.g. 3601 Lyon St"
           placeholderTextColor={colors.faint}
-          selectionColor={colors.accent}
-          keyboardAppearance="dark"
+          selectionColor={colors.accentText}
           autoCapitalize="words"
           autoCorrect={false}
           returnKeyType="search"
@@ -109,7 +110,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
               >
                 <Text style={type.body}>
                   <Text style={styles.strong}>{current.fix.address}</Text>
-                  <Text style={styles.muted}> · San Francisco</Text>
+                  <Text style={styles.muted}>, San Francisco</Text>
                 </Text>
               </Pressable>
             ) : null}
@@ -122,7 +123,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
               >
                 <Text style={type.body}>
                   <Text style={styles.strong}>{current.query}</Text>
-                  <Text style={styles.muted}> · not found in SF, send as text</Text>
+                  <Text style={styles.muted}>, not found in SF, send as text</Text>
                 </Text>
               </Pressable>
             ) : null}
@@ -141,27 +142,36 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
   box: { gap: 6 },
   input: {
     minHeight: 48,
-    paddingHorizontal: 11,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.faint,
-    backgroundColor: colors.surface,
-    fontFamily: fonts.body,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bg,
     fontSize: 15,
     color: colors.text,
   },
-  inputFocused: { borderColor: colors.accent },
-  results: { borderWidth: 1, borderTopWidth: 0, borderColor: colors.faint },
-  result: { minHeight: 48, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 11 },
+  inputFocused: { borderColor: colors.accentBorder },
+  results: {
+    marginTop: 4,
+    borderRadius: radius.md,
+    borderWidth: hairline,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+  },
+  result: { minHeight: 48, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 12 },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  resultTop: { backgroundColor: colors.fill },
-  resultPressed: { backgroundColor: colors.border },
-  strong: { fontFamily: fonts.bodyMedium, color: colors.text },
+  resultTop: { backgroundColor: colors.raised },
+  resultPressed: { backgroundColor: colors.pressed },
+  strong: { fontWeight: '500', color: colors.text },
   muted: { color: colors.muted },
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', columnGap: 16, rowGap: 4, paddingTop: 4 },
   linkStack: { gap: 10, flexShrink: 1 },
   cancel: { color: colors.muted },
-});
+}),
+);

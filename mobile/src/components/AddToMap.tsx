@@ -13,7 +13,7 @@ import { mapRejectedText, mapSaveFailedText, mapSavedText, mapWaitingText } from
 import { MAP_BUSY, NewReport, saveReport } from '../live';
 import { type SaveProblem, saveProblem } from '../mapSave';
 import { OFFLINE_AFTER_MS } from '../mapStatus';
-import { colors, type } from '../theme';
+import { themed, useTheme } from '../theme';
 import { announce } from './announce';
 import { Text } from './Text';
 import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from './ui';
@@ -35,7 +35,7 @@ function outcomeText(outcome: 'saved' | SaveProblem) {
 
 function buttonLabel(state: SaveState) {
   if (state === 'saved') {
-    return 'On the map · See it';
+    return 'On the map, see it';
   }
   if (state === 'saving') {
     return 'Saving…';
@@ -58,6 +58,8 @@ export function AddToMap({
   onHeard: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   const save = useMutation(saveReport);
   const connection = useConvexConnectionState();
   const restored = useRef(heard);
@@ -164,7 +166,9 @@ export function AddToMap({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors, type }) =>
+  StyleSheet.create({
   box: { gap: 4 },
   error: { ...type.small, color: colors.danger },
-});
+}),
+);

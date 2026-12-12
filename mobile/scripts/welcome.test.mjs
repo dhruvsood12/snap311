@@ -293,7 +293,7 @@ test('the heading is a header named with its position and the visible position i
   );
   assert.match(
     code,
-    /<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> <Label color=\{colors\.muted\}>\{welcomePosition\(index\)\}<\/Label> <\/View>/,
+    /<View style=\{styles\.progress\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> <View style=\{styles\.segments\}> \{WELCOME_CARDS\.map\(\(shown, step\) => \( <View key=\{shown\.title\} style=\{\[styles\.segment, step <= index && styles\.segmentDone\]\} \/> \)\)\} <\/View> <Label color=\{colors\.muted\}>\{welcomePosition\(index\)\}<\/Label> <\/View>/,
   );
   assert.match(code, /<ScrollView key=\{index\} contentContainerStyle=\{styles\.content\}>/);
 });
@@ -400,13 +400,13 @@ function tabsLayout(gate) {
   const React = { createElement: (type, props) => ({ type, props }) };
   const Tabs = { Screen: 'Tabs.Screen' };
   return () =>
-    new Function('React', 'useState', 'Redirect', 'Tabs', 'TabBar', 'colors', 'welcome', `${js}\nreturn TabsLayout;`)(
+    new Function('React', 'useState', 'Redirect', 'Tabs', 'TabBar', 'useTheme', 'welcome', `${js}\nreturn TabsLayout;`)(
       React,
       (init) => [typeof init === 'function' ? init() : init],
       'Redirect',
       Tabs,
       'TabBar',
-      { background: '#000' },
+      () => ({ colors: { background: '#000' } }),
       gate,
     )();
 }

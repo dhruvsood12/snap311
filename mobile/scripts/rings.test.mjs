@@ -23,7 +23,7 @@ test('an area ring keeps its size at default text, and grows to hold its count a
     for (const reports of REPORTS) {
       for (const grow of [true, false]) {
         const { size } = areaGeometry(reports, scale, grow);
-        const ink = Math.hypot(String(reports).length * 0.475 * 15 * s, 0.722 * 15 * s);
+        const ink = Math.hypot(String(reports).length * 0.68 * 15 * s, 0.741 * 15 * s);
         assert.ok(size >= ink + 3 + 2, `${reports} at ${scale}: ring ${size} vs digits ${ink.toFixed(1)} plus border`);
       }
     }
@@ -51,6 +51,19 @@ test('the grouping cell grows with an Android pin box, keeping the 1x ratio of b
   assert.equal(areaCell(2, false), 56, 'iOS boxes stay 48, so its cell stays 56');
   for (const scale of SCALES) {
     assert.ok(areaCell(scale) >= pinGeometry(9, scale).box, `cell ${areaCell(scale)} covers a 1-digit counted box at ${scale}`);
+  }
+});
+
+test('on Android the grouping cell covers the widest counted pin on the map, so a two-digit box never outgrows it', async () => {
+  const { areaCell, pinGeometry } = await import('../src/textScale.ts');
+  assert.equal(pinGeometry(12, 1).box, 68, 'SF Pro digits make a two-digit box 68 at 1x');
+  assert.equal(areaCell(1, true, 12), 68);
+  assert.equal(areaCell(1, true, 1), 56, 'with no counts above 9 the cell stays 56');
+  assert.equal(areaCell(1, false, 500), 56, 'iOS boxes stay 48, so its cell stays 56 whatever the counts');
+  for (const scale of SCALES) {
+    for (const most of [1, 9, 12, 100, 1000]) {
+      assert.ok(areaCell(scale, true, most) >= pinGeometry(most, scale).box, `cell covers a ${most} box at ${scale}`);
+    }
   }
 });
 
@@ -83,14 +96,14 @@ test('two counted pins 80 pt apart in one 112 pt cell stay separate at default t
 
 test('the ring geometry rests on the ring text style and border it was measured for', () => {
   const code = flat(source(MAP));
-  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
-  assert.match(styles, / areaText: \{ fontFamily: fonts\.heading, fontSize: 15, lineHeight: 15, color: colors\.text, fontVariant: figures \},/);
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
+  assert.match(styles, / areaText: \{ fontWeight: '600', fontSize: 15, lineHeight: 15, color: colors\.text, fontVariant: figures \},/);
   assert.match(styles, / area: \{ borderWidth: 1\.5,/);
 });
 
 test('the ring count has a line height equal to its size, so iOS draws the digit centred in the ring', () => {
   const code = flat(source(MAP));
-  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
   const areaText = styles.match(/ areaText: \{([^}]*)\}/);
   assert.ok(areaText, 'areaText style found');
   const fontSize = Number(areaText[1].match(/fontSize: ([\d.]+)/)?.[1]);
@@ -103,11 +116,25 @@ test('the map passes the scaled cell to the grouping and the scaled geometry to 
   assert.match(code, /function groupIntoAreas\( clusters: ReportCluster\[\], region: Region, size: \{ width: number; height: number \}, keep: string \| null, cell: number, \): Mark\[\] \{/);
   assert.match(code, /const cellLng = \(region\.longitudeDelta \/ size\.width\) \* cell;/);
   assert.match(code, /const cellLat = \(region\.latitudeDelta \/ size\.height\) \* cell;/);
-  assert.match(code, /groupIntoAreas\(clusters, region, area, activeId, areaCell\(size\.fontScale, GROW_PIN_BOX\)\)/);
+  assert.match(
+    code,
+    /groupIntoAreas\(clusters, region, area, activeId, areaCell\(size\.fontScale, GROW_PIN_BOX, clusters\.reduce\(\(most, cluster\) => Math\.max\(most, cluster\.count\), 1\)\)\)/,
+    'the cell must know the widest counted pin',
+  );
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId, size\.fontScale\]/);
   assert.doesNotMatch(code, /AREA_CELL_PT/);
   const ring = code.slice(code.indexOf('function AreaMark('), code.indexOf('function PinDot('));
   assert.match(ring, /const geometry = areaGeometry\(reports, fontScale, GROW_PIN_BOX\);/);
   assert.match(ring, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
   assert.match(ring, /\{ width: geometry\.size, height: geometry\.size, borderRadius: geometry\.size \/ 2 \}/);
+});
+
+test('on iOS the ring count is lowered by the measured rise of SF Pro digits, growing with the text', async () => {
+  const { areaGeometry } = await import('../src/textScale.ts');
+  assert.equal(areaGeometry(7, 1).inkDrop, 1.34, 'on the Simulator the digit ink sat 1.33 pt above the ring centre at 1x');
+  assert.equal(areaGeometry(7, 2).inkDrop, 2.67);
+  assert.equal(areaGeometry(7, 3.12).inkDrop, 2.67, 'the shared Text caps at 2, so the drop does too');
+  const code = flat(source(MAP));
+  const ring = code.slice(code.indexOf('function AreaMark('), code.indexOf('function PinDot('));
+  assert.match(ring, /<Text style=\{\[styles\.areaText, Platform\.OS === 'ios' && \{ transform: \[\{ translateY: geometry\.inkDrop \}\] \}\]\}>\{reports\}<\/Text>/);
 });

@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './Text';
-import { colors, type } from '../theme';
+import { themed, useTheme } from '../theme';
 import { Icon, IconName } from './Icon';
 
 type Props = {
@@ -12,6 +12,8 @@ type Props = {
 };
 
 export function EmptyState({ icon, title, message, children }: Props) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   return (
     <View style={styles.container}>
       <Icon name={icon} size={40} color={colors.faint} />
@@ -22,7 +24,8 @@ export function EmptyState({ icon, title, message, children }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
   container: {
     flex: 1,
     alignItems: 'center',
@@ -32,4 +35,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   center: { textAlign: 'center' },
-});
+}),
+);

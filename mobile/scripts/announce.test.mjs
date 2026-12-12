@@ -105,8 +105,8 @@ test('plus one labels start with the visible text', () => {
   assert.equal(plusOneErrorLabel(), 'Retry +1. Plus one failed.');
   assert.ok(plusOneErrorLabel().startsWith('Retry +1'));
   const busy = plusOneBusyLabel('The map is busy. Try again in a minute.');
-  assert.equal(busy, 'Map busy \u00b7 retry. The map is busy. Try again in a minute.');
-  assert.ok(busy.startsWith('Map busy \u00b7 retry'));
+  assert.equal(busy, 'Map busy, retry. The map is busy. Try again in a minute.');
+  assert.ok(busy.startsWith('Map busy, retry'));
 });
 
 test('no announcement text uses an em dash or the old product name', () => {
@@ -186,7 +186,7 @@ const PLUS_ONE_VISIBLE = {
   several: '+1 this report',
   done: '+1 added',
   error: 'Retry +1',
-  busy: 'Map busy · retry',
+  busy: 'Map busy, retry',
 };
 
 test('every +1 accessible name starts with its visible text', () => {
@@ -294,8 +294,8 @@ test('optionLabel skips an empty source', () => {
 });
 
 test('address result names start with the visible text and say what a tap does', () => {
-  assert.equal(texts.addressFoundLabel?.('2121 Mission St'), '2121 Mission St · San Francisco. Use this address');
-  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane · not found in SF, send as text');
+  assert.equal(texts.addressFoundLabel?.('2121 Mission St'), '2121 Mission St, San Francisco. Use this address');
+  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane, not found in SF, send as text');
 });
 
 test('source guard: each address result row is named by its a11yText builder and shows the same words', () => {
@@ -342,12 +342,12 @@ test('source guard: the duplicate row is named by duplicateRowLabel', () => {
 test('a pipeline step is named with its state, then its note or its final time', () => {
   const label = texts.pipelineStepLabel;
   assert.equal(label?.({ label: 'Photo prepared', state: 'done', ms: 1234 }), 'Photo prepared, done, 1.2 seconds');
-  assert.equal(label?.({ label: 'Image model · error', state: 'failed', ms: 30000 }), 'Image model · error, failed, 30.0 seconds');
-  assert.equal(label?.({ label: 'Image model · classifying', state: 'running', ms: 2400 }), 'Image model · classifying, running');
+  assert.equal(label?.({ label: 'Image model: error', state: 'failed', ms: 30000 }), 'Image model: error, failed, 30.0 seconds');
+  assert.equal(label?.({ label: 'Image model: classifying', state: 'running', ms: 2400 }), 'Image model: classifying, running');
   assert.equal(label?.({ label: 'Open city reports within 75 m', state: 'skipped', note: 'no map point' }), 'Open city reports within 75 m, skipped, no map point');
   assert.equal(label?.({ label: 'Claude writes the report', state: 'waiting', note: 'when you ask' }), 'Claude writes the report, waiting, when you ask');
   assert.equal(label?.({ label: 'Image model', state: 'skipped', ms: null }), 'Image model, skipped');
-  assert.equal(label?.({ label: 'Location · typed address, no map point', state: 'done' }), 'Location · typed address, no map point, done');
+  assert.equal(label?.({ label: 'Location: typed address, no map point', state: 'done' }), 'Location: typed address, no map point, done');
   assert.equal(label?.({ label: 'Photo prepared', state: 'done', ms: 1200, note: '' }), 'Photo prepared, done');
 });
 

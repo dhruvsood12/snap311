@@ -1,11 +1,12 @@
 import { Redirect, Tabs } from 'expo-router';
 import { useState } from 'react';
 import { TabBar } from '../../components/TabBar';
-import { colors } from '../../theme';
+import { useTheme } from '../../theme';
 import { welcome } from '../../welcomeStore';
 
 export default function TabsLayout() {
   const [first] = useState(() => welcome.shouldShow());
+  const { colors } = useTheme();
   if (first) {
     return <Redirect href="/welcome" />;
   }
