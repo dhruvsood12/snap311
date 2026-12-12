@@ -1226,7 +1226,7 @@ test('the duplicate choices are one radio group of two radios, so a screen reade
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.ok(
     code.includes(
-      "{contextState === 'ready' && hasDuplicate ? ( <View style={styles.dupChoice} accessibilityRole=\"radiogroup\" collapsable={false}> <SecondaryButton label=\"Same issue · add mine\" accessibilityRole=\"radio\" selected={duplicate === 'confirm'} onPress={() => setDuplicate('confirm')} style={styles.cell} /> <SecondaryButton label=\"Different · file anyway\" accessibilityRole=\"radio\" selected={duplicate === 'file'} onPress={() => setDuplicate('file')} style={styles.cell} /> </View> ) : null}",
+      "{contextState === 'ready' && hasDuplicate ? ( <View style={styles.dupChoice} accessibilityRole=\"radiogroup\" collapsable={false}> <SecondaryButton label=\"Same issue, add mine\" accessibilityRole=\"radio\" selected={duplicate === 'confirm'} onPress={() => setDuplicate('confirm')} style={styles.cell} /> <SecondaryButton label=\"Different, file anyway\" accessibilityRole=\"radio\" selected={duplicate === 'file'} onPress={() => setDuplicate('file')} style={styles.cell} /> </View> ) : null}",
     ),
     'the two choices sit alone in a radiogroup and each is a radio checked by its own value',
   );
@@ -1750,8 +1750,8 @@ test('source guard: at 2x the title bar title wraps beside the time, and button 
   assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
 });
 
-test('source guard: the step counters keep "2 / 2" on one line when the title wraps at 2x', () => {
-  assert.ok(source('app/result.tsx').includes("const TITLE = 'New report · 2\\u00A0/\\u00A02';"), 'Result title needs visible no-break-space escapes around the slash');
+test('source guard: the step counters keep "2 of 2" on one line when the title wraps at 2x', () => {
+  assert.ok(source('app/result.tsx').includes("const TITLE = 'Step 2\\u00A0of\\u00A02';"), 'Result title needs visible no-break-space escapes around "of"');
   assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'New report · 1\\u00A0/\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
 });
 
