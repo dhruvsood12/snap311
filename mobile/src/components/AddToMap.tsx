@@ -23,7 +23,7 @@ const WAIT_GRACE_MS = 1500;
 
 export type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
 
-export type SaveRun = { started: number; settled: boolean; noted: boolean };
+export type SaveRun = { readonly started: number; settled: boolean; noted: boolean };
 
 function outcomeText(outcome: 'saved' | SaveProblem) {
   if (outcome === 'saved') {
@@ -69,6 +69,7 @@ export function AddToMap({
   const restored = useRef(heard);
   const remounted = useRef(state !== 'idle');
   const [waiting, setWaiting] = useState(state === 'saving' && run !== null && run.noted);
+  const [mountedAt] = useState(() => Date.now());
   const button = useRef<HostInstance>(null);
   const note = useRef<ComponentRef<typeof NativeText>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -80,7 +81,8 @@ export function AddToMap({
     const now = Date.now();
     const stalled = run.started + OFFLINE_AFTER_MS;
     const offline = connection.hasEverConnected && !connection.isWebSocketConnected;
-    const due = offline ? Math.min(stalled, now + WAIT_GRACE_MS) : stalled;
+    const soonest = offline ? Math.min(stalled, now + WAIT_GRACE_MS) : stalled;
+    const due = remounted.current ? Math.max(soonest, mountedAt + WAIT_GRACE_MS) : soonest;
     const grace = setTimeout(() => {
       if (run.settled) {
         return;
@@ -90,7 +92,7 @@ export function AddToMap({
       announce(mapWaitingText());
     }, Math.max(0, due - now));
     return () => clearTimeout(grace);
-  }, [state, connection.isWebSocketConnected, connection.hasEverConnected, waiting, run]);
+  }, [state, connection.isWebSocketConnected, connection.hasEverConnected, waiting, run, mountedAt]);
 
   useEffect(() => {
     if (state === 'idle' || state === 'saving' || restored.current) {
