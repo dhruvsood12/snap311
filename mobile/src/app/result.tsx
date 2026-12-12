@@ -1099,6 +1099,7 @@ function Result({ input }: { input: IdentifyRequest }) {
                       return saved && !saved.heard ? new Map(saves).set(report, { ...saved, heard: true }) : saves;
                     })
                   }
+                  say={say}
                   style={styles.cell}
                 />
               ) : null}

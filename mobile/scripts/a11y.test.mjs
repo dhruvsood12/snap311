@@ -2053,11 +2053,12 @@ test('Add to map: a save the user waited on moves focus to the button and then s
     const heard = [];
     const effect = new Function(
       'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
-      'announce', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
+      'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
     )(
       state, waiting, { current: restored }, { current: remounted }, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
       realMoveFocus((target, type) => log.push([type, clock.now(), `node:${target}`])),
       (text) => log.push(['say', clock.now(), text]),
+      (text) => log.push(['queue', clock.now(), text]),
       (outcome) => `text:${outcome}`,
       () => heard.push(clock.now()),
       250, 500,
@@ -2093,14 +2094,18 @@ test('Add to map: a save the user waited on moves focus to the button and then s
   for (const waiting of [false, true]) {
     const returned = run('rejected', waiting, true, false, true);
     returned.clock.advance(5000);
-    assert.deepEqual(returned.log, [['say', 0, 'text:rejected']], 'a refusal that landed behind the picker is said, without pulling focus from where Cancel left it');
+    assert.deepEqual(
+      returned.log,
+      [['queue', 0, 'text:rejected']],
+      "a refusal that landed behind the picker goes through Result's speech queue, so it is said after the focus move that closing the picker makes, and focus stays where Cancel left it",
+    );
     assert.deepEqual(returned.heard, [0]);
   }
 
   for (const state of ['busy', 'failed']) {
     for (const waiting of [false, true]) {
       const retry = run(state, waiting);
-      assert.deepEqual(retry.log, [['say', 0, `text:${state}`]], `${state}: Retry keeps focus and hears the reason at once`);
+      assert.deepEqual(retry.log, [['queue', 0, `text:${state}`]], `${state}: Retry keeps focus and hears the reason through Result's queue, at once when no focus move is pending`);
       retry.clock.advance(5000);
       assert.equal(retry.log.length, 1);
       assert.deepEqual(retry.heard, [0]);
@@ -2108,7 +2113,7 @@ test('Add to map: a save the user waited on moves focus to the button and then s
   }
 
   const late = run('saved', true);
-  assert.deepEqual(late.log, [['say', 0, 'text:saved']], 'saved after "No connection": the button stayed in place and the user may have moved on, so it only speaks');
+  assert.deepEqual(late.log, [['queue', 0, 'text:saved']], 'saved after "No connection": the button stayed in place and the user may have moved on, so it only speaks, through the queue');
   late.clock.advance(5000);
   assert.equal(late.log.length, 1, 'focus never jumps after a save the user stopped waiting for');
   assert.equal(late.clock.pending(), 0);
@@ -2157,7 +2162,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.match(code, /export type SaveState = 'idle' \| 'saving' \| 'saved' \| SaveProblem;/);
   assert.match(
     code,
-    /export function AddToMap\(\{ draft, state, heard, run, onState, onHeard, style, \}: \{ draft: NewReport; state: SaveState; heard: boolean; run: SaveRun \| null; onState: \(next: SaveState, run: SaveRun\) => void; onHeard: \(\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
+    /export function AddToMap\(\{ draft, state, heard, run, onState, onHeard, say, style, \}: \{ draft: NewReport; state: SaveState; heard: boolean; run: SaveRun \| null; onState: \(next: SaveState, run: SaveRun\) => void; onHeard: \(\) => void; say: \(text: string\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
   );
   assert.doesNotMatch(code, /useState<SaveState>|setState\(/, 'a local copy of the save state is lost when the picker unmounts the button');
   const restoredInit = code.match(/const restored = useRef\(([^;]+)\);/);
@@ -2192,6 +2197,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   const runOf = new Function('mapSaves', 'report', `return ${attribute('run')}`);
   const onStateOf = new Function('setMapSaves', 'report', `return ${attribute('onState')}`);
   const onHeardOf = new Function('setMapSaves', 'report', `return ${attribute('onHeard')}`);
+  assert.equal(attribute('say').trim(), '(say);', "Add to map speaks through Result's say(), which waits behind a pending focus move");
 
   const file = ts.createSourceFile('AddToMap.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declared = (name) => {
@@ -2242,11 +2248,12 @@ test('Add to map keeps its state in Result, per report, so the category picker c
       const live = stateOf(saves, report);
       new Function(
         'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
-        'announce', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${effectJs}; return effect;`,
+        'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${effectJs}; return effect;`,
       )(
         live, waiting, restored, remounted, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
         realMoveFocus((target, type) => log.push([type, `node:${target}`])),
         (said) => log.push(['say', said]),
+        (said) => log.push(['queue', said]),
         (outcome) => `text:${outcome}`,
         onHeard,
         250, 500,
@@ -2283,7 +2290,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.equal(fresh.run(), run, 'the outcome keeps the run');
   assert.equal(midSave.live(), 'saved', 'the save made before the picker reaches the button that replaced it');
   assert.equal(label(midSave.live()), 'On the map, see it');
-  assert.deepEqual(midSave.speak(), [['say', 'text:saved']], 'a save started before the picker is spoken when it lands, without pulling focus from where Cancel left it');
+  assert.deepEqual(midSave.speak(), [['queue', 'text:saved']], 'a save started before the picker is spoken when it lands, without pulling focus from where Cancel left it');
   const afterSave = mount(first);
   assert.equal(heardOf(saves, first), true, 'the outcome is marked heard once spoken');
   assert.deepEqual([afterSave.label, afterSave.restored.current], ['On the map, see it', true], 'after Change then Cancel the button is still the saved one, which only opens the map');
@@ -2296,7 +2303,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   await awaySave;
   const backFromPicker = mount(away);
   assert.deepEqual([backFromPicker.label, backFromPicker.restored.current], ['On the map, see it', false], 'a save that lands while the picker is open has not been heard yet');
-  assert.deepEqual(backFromPicker.speak(), [['say', 'text:saved']], 'so the button that comes back says it, once, without moving focus');
+  assert.deepEqual(backFromPicker.speak(), [['queue', 'text:saved']], 'so the button that comes back says it, once, without moving focus');
   const thirdTrip = mount(away);
   assert.deepEqual([thirdTrip.restored.current, thirdTrip.speak()], [true, []], 'and after that it stays silent');
 
@@ -2306,7 +2313,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   const tried = firstTry.press(failing);
   failing.reject(problem('busy'));
   await tried;
-  assert.deepEqual(firstTry.speak(), [['say', 'text:busy']]);
+  assert.deepEqual(firstTry.speak(), [['queue', 'text:busy']]);
   const back = mount(busy);
   assert.deepEqual([back.label, back.restored.current], ['Retry add to map', true]);
   assert.deepEqual(back.speak(), [], 'a failure that comes back after the picker is not said again');
@@ -2318,7 +2325,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.equal(back.run().settled, false, 'so the settled first try cannot silence the waiting note of the Retry');
   again.reject(problem('failed'));
   await retried;
-  assert.deepEqual(back.speak(), [['say', 'text:failed']], 'and its outcome is spoken');
+  assert.deepEqual(back.speak(), [['queue', 'text:failed']], 'and its outcome is spoken');
 
   const refused = { category: 'other' };
   const refusing = deferred();
@@ -2337,7 +2344,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   refusingAway.reject(problem('rejected'));
   await sentAway;
   const refusedBack = mount(refusedAway);
-  assert.deepEqual(refusedBack.speak(), [['say', 'text:rejected']], 'a refusal that lands while the picker is open is said when the button comes back, without pulling focus');
+  assert.deepEqual(refusedBack.speak(), [['queue', 'text:rejected']], 'a refusal that lands while the picker is open is said when the button comes back, without pulling focus');
   assert.deepEqual(mount(refusedAway).speak(), [], 'and only once');
 
   const retryRefused = { category: 'sidewalk' };

@@ -52,6 +52,7 @@ export function AddToMap({
   run,
   onState,
   onHeard,
+  say,
   style,
 }: {
   draft: NewReport;
@@ -60,6 +61,7 @@ export function AddToMap({
   run: SaveRun | null;
   onState: (next: SaveState, run: SaveRun) => void;
   onHeard: () => void;
+  say: (text: string) => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles();
@@ -105,7 +107,7 @@ export function AddToMap({
       (state === 'saved' && (waiting || remounted.current)) ||
       (state === 'rejected' && remounted.current)
     ) {
-      announce(speech);
+      say(speech);
       onHeard();
       return;
     }
