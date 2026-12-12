@@ -132,7 +132,7 @@ def per_class_chart(report, names, theme):
     ax.set_xlim(0, 1.05)
     ax.set_ylim(-0.6, len(rows) - 0.4)
     ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
-    ax.set_title(f"F1 by category on the sealed test set (n = {g['n']:,})\nGold: above the macro-F1 of {g['macro_f1']:.3f}", loc="left", fontsize=12, color=t["fg"], pad=10)
+    ax.set_title(f"F1 by category on the sealed test set (n = {g['n']:,})\nHighlighted: above the macro-F1 of {g['macro_f1']:.3f}", loc="left", fontsize=12, color=t["fg"], pad=10)
     return save(fig, "per-category-f1", theme, t)
 
 

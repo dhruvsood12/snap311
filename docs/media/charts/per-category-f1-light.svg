@@ -391,7 +391,7 @@ L 574.15 386.836
    </g>
    <g id="text_40">
     <text style="font-size: 12px; font-family: 'Helvetica Neue', 'Helvetica', 'Arial', 'DejaVu Sans', sans-serif; fill: #1e1c19" transform="translate(172.39 18.792)">F1 by category on the sealed test set (n = 4,372)</text>
-    <text style="font-size: 12px; font-family: 'Helvetica Neue', 'Helvetica', 'Arial', 'DejaVu Sans', sans-serif; fill: #1e1c19" transform="translate(172.39 33.108)">Gold: above the macro-F1 of 0.778</text>
+    <text style="font-size: 12px; font-family: 'Helvetica Neue', 'Helvetica', 'Arial', 'DejaVu Sans', sans-serif; fill: #1e1c19" transform="translate(172.39 33.108)">Highlighted: above the macro-F1 of 0.778</text>
    </g>
   </g>
  </g>
