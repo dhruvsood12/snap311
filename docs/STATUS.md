@@ -388,7 +388,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - `/security-review` found nothing at confidence 8 or more. Its two notes on the privacy copy scored 4 and 6 (`docs/evidence/gate-b6e8db6-9083088/security-review.md`).
     - Fixed: important 1 and 3 in #117, and important 2 in #119 (below). Nit 7 is fixed in #118, nits 4, 5, 6, 8 and 11 in #121, and nits 9 and 10, the stale `docs/PHONE_RUN.md` and STATUS lines, in the Dec 9 docs update (#120). Nits 12 to 14 are under "Gate findings left open".
   - The final accessibility review of `9083088`, on Dec 9 (`docs/evidence/a11y/review-final-9083088/report.md`, the reviewer's report copied byte for byte). A fresh agent ran `design:accessibility-review` on the source and the committed screenshots. It found no WCAG 2.1 AA blocker.
-    - Of its 11 items, 2, 4 and 5 are fixed in #119, and 3, 7 and 9 in #118. Item 11 was already fixed by #106 (#118's description). Items 8 and 10 are fixed in #121. Item 6 is recorded under Known accessibility gaps. Item 1, the pin colour, is fixed in #125 with a letter per agency, which Dhruv can veto (Next 9).
+    - Of its 11 items, 2, 4 and 5 are fixed in #119, and 3, 7 and 9 in #118. Item 11 was already fixed by #106 (#118's description). Items 8 and 10 are fixed in #121. Item 6 is recorded under Known accessibility gaps. Item 1, the pin colour, is fixed in #125 with a letter per agency, which Dhruv can veto (Next 8).
     - It assumes VoiceOver behaves as the code intends: all the focus and speech evidence is TalkBack.
   - #117 Add to map can't add a report twice across the category picker, and "Also seen on" uses the San Francisco date (`7fb5544`, the App session's, gate important 1 and 3).
     - Result keeps each report's save outcome, so the button that comes back after the picker shows the real state, even mid-save while offline.
@@ -442,7 +442,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - 317 tests pass, 9 of 9 mutations were caught, and check_all passed at `2c4b778`.
     - Not checked on a device: its TalkBack run was stopped when the host's load average reached 28 and the emulator stopped responding. The phone run checks it.
   - #125 each map pin and legend dot shows its agency's letter as well as its colour, WCAG 1.4.1 (`533cf72`, the design session's, F-D1, the `9083088` review's item 1).
-    - The letters, D, M, P and O, were the coordinator's call under Dhruv's "you do all work", so he can veto them (`docs/DECISIONS.md`, 2026-12-10; Next 9). Each is the first letter of the code the legend already shows (DPW, MTA, PUC, OTH).
+    - The letters, D, M, P and O, were the coordinator's call under Dhruv's "you do all work", so he can veto them (`docs/DECISIONS.md`, 2026-12-10; Next 8). Each is the first letter of the code the legend already shows (DPW, MTA, PUC, OTH).
     - They are dark asphalt, at 6.6:1 to 7.5:1 on the unchanged colours, and hidden from screen readers, which already hear the agency in words.
     - The dots grow with the text up to 2x. On Android a counted pin's box grows just enough to hold its badge. On iOS a selected counted pin no longer draws its ring over the count.
     - 327 tests pass, 20 of 20 mutations were caught, and check_all passed at `3555bf6`. iOS Simulator at the default size and AX5, and Android at font scale 2.0: `docs/evidence/a11y/pin-letters/`.
@@ -513,6 +513,9 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - #143 the language chips re-flow when the text size changes while the app runs (`447ccbe`).
   - Not checked on a device, like everything else (Next, item 1).
 - A real Claude report in the app, Dec 11. Dhruv approved up to 3 real `/report` calls ("Yes, up to 3"), all used by the App session. The first got a 401 for an invalid key, so nothing was generated or billed, and Dhruv replaced the key. The other two wrote reports, one before the UI refresh and one after it. The second is the README's demo recording and its report-card screenshot (`docs/media/demo.gif`, `docs/media/08-report-card-light.png` and `-dark.png`). The call-by-call log is in the App session's notes, outside the repo.
+- v1.0 tagged on `5cb644c` (Dec 11), the merge of #145, and published as the latest release: https://github.com/dhruvsood12/snap311/releases/tag/v1.0.
+  - #144 the README for visitors: light and dark hero and screenshots, a model demo gallery, the results charts and the demo recording (`973b2f2`, the lead's).
+  - #145 the demo video in the README (`5cb644c`, the lead's).
 
 ## In progress (other sessions, per the finish plan)
 - Nothing. #143 (`447ccbe`) was the last code change of the UI refresh.
@@ -526,8 +529,8 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - The app session found this on `fixline_pixel` (Expo Go 58.0.5, main `50db239`). A JPEG with GPS EXIF at Dolores Park, picked from the library while the emulator's GPS was in Mendocino, got "Your phone is outside San Francisco", even with `ACCESS_MEDIA_LOCATION` granted (`docs/evidence/android/library-gps/`).
   - The cause is Android's system photo picker (expo-image-picker uses `PickVisualMedia`), which strips location. Reading the original needs a native `MediaStore.setRequireOriginal` call, and Expo Go can't make it.
   - #68 (`d625bff`) says so on screen, and #70 (`fb114ce`) says so in the README. The phone run checks whether a real phone's picker behaves the same (`docs/PHONE_RUN.md`, §4 step 4).
-- The `locale-a11y` module hasn't been built on the SDK 58 versions from #112, expo-modules-core 58.2.1 and expo-modules-autolinking 58.1.0. The rebuild needs a Gradle download that Dhruv hasn't approved (Next 8).
-- Expo Go runs its own native code, so the native side of react-native 0.88.1 and react-native-safe-area-context 5.11.1 from #112 hasn't run anywhere yet. Only a dev or store build would run it (#112's description; Next 8).
+- The `locale-a11y` module hasn't been built on the SDK 58 versions from #112, expo-modules-core 58.2.1 and expo-modules-autolinking 58.1.0. The rebuild needs a Gradle download that Dhruv hasn't approved (Next 7).
+- Expo Go runs its own native code, so the native side of react-native 0.88.1 and react-native-safe-area-context 5.11.1 from #112 hasn't run anywhere yet. Only a dev or store build would run it (#112's description; Next 7).
 - `expo` 58.1.2's bundled list of module versions expects react-native 0.88.2, but `mobile/package.json` pins 0.88.1, the version Expo's online list gives for SDK 58 (#112's description).
   - So `EXPO_OFFLINE=1 npx expo install --check` fails on that one package, and Metro warns "1 package may need updating" when it starts.
   - Both Expo Go smoke runs passed on 0.88.1 (`docs/evidence/deps-112/README.md`).
@@ -552,7 +555,7 @@ Sources:
   - whether VoiceOver reaches the react-native-maps pins, and where focus goes after a ring zoom.
 
   With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be. The phone run covers these (`docs/PHONE_RUN.md`, §4 step 13).
-- **Colour (1.4.1):** since #125 each pin and legend dot shows its agency's letter as well as its colour. Dhruv can veto the letters (Next 9). The List view's dots stay plain, since each row names the agency in words.
+- **Colour (1.4.1):** since #125 each pin and legend dot shows its agency's letter as well as its colour. Dhruv can veto the letters (Next 8). The List view's dots stay plain, since each row names the agency in words.
   - The note counter at its limit changes only colour. Since #108 the hint gives the limit and reaching it is announced once, but keystrokes past it are still dropped silently (3.3.1).
 - **Language chips (3.2.2, nit; the `9083088` review, item 6):** language chips are radios that commit and close on choice. Fix: make them buttons with a selected state once the Android language overlay passes selected (gate nit 12).
 - **Focus (2.4.3), follow-ups:**
@@ -655,11 +658,11 @@ Left open:
   - it cuts the tag at the first `>`, so a later prop with an arrow function would fail it on correct code;
   - it takes the first `accessibilityElementsHidden={list}` without checking there is only one, though the `MapView` check would still catch a wrong match.
 - From #86's review (design): the guard for the place list's bottom edge checks only that `mobile/src/components/TabBar.tsx` contains the text `paddingBottom: insets.bottom`. It would still pass if the tab bar became `position: 'absolute'` or its padding became conditional, and the list would then end behind the home indicator.
-- **Delta gate nits 12 to 14, with no caller today.** Each needs the Android dev build to check, so it waits on Dhruv's yes to the Gradle download (Next 8):
+- **Delta gate nits 12 to 14, with no caller today.** Each needs the Android dev build to check, so it waits on Dhruv's yes to the Gradle download (Next 7):
   - A language-tagged SecondaryButton gives the Android overlay only checked and disabled, so TalkBack would lose "selected" and "busy", and its spinner sits outside the hidden row (`mobile/src/components/ui.tsx`).
   - `LocaleA11yView` sends no click event after `ACTION_CLICK`, and `refresh()` sends no content-change event, so a tagged control that keeps focus wouldn't announce its new state (`LocaleA11yView.kt`). #103's review noted the same.
   - On Android, `LangText`'s layout styles land on the inner Text, not on the wrapper (`mobile/src/components/LangText.tsx`).
-- **Server, a possible follow-up:** `reports:save` doesn't dedupe. Gate important 1 is fixed in the app (#117). A server-side fix needs a Convex deploy, which waits on Dhruv (Next 11).
+- **Server, a possible follow-up:** `reports:save` doesn't dedupe. Gate important 1 is fixed in the app (#117). A server-side fix needs a Convex deploy, which waits on Dhruv (Next 9).
 
 ## Known limitations, security (below the review bar)
 - Fixed by #122 (`56311cd`): the body-size guard used to check only the `Content-Length` header, so a chunked upload skipped it, and `/classify` read the whole upload before its 10 MB check (Done, #122).
@@ -671,11 +674,11 @@ Left open:
     - convex also builds its own copy of `ws` 8.21.0 into its Node-only client, `dist/*/browser/simple_client-node.js`. npm audit can't see that copy, and an override wouldn't change it.
     - The app imports `convex/react`, which uses React Native's own WebSocket and never imports that Node client.
     - `convex/` has the same advisory: 2 high, or 3 counting its dev-only `convex-test`.
-    - The fix would be an npm `overrides` entry forcing `ws` 8.23.0 or newer, which is Dhruv's call (Next 6).
+    - The fix would be an npm `overrides` entry forcing `ws` 8.23.0 or newer, which is Dhruv's call (Next 5).
   - The 4 moderate are build tooling:
     - `minimatch` 7.0.0 to 11.0.7 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) is counted again under `@expo/fingerprint` and `expo`, and npm's only fix for it is expo 52.
     - `terser` below 5.51.3 (GHSA-6jpm-p5cq-9q44) is Metro's minifier. npm has an in-range fix for it, which #112's fixed scope didn't take.
-- `pip-audit` isn't installed on this Mac (Dec 8), so `serve/requirements.txt` wasn't audited again in this round. The last audit was #79's review, which found no known vulnerabilities (Done, #79). CI doesn't audit Python dependencies (Next 6).
+- `pip-audit` isn't installed on this Mac (Dec 8), so `serve/requirements.txt` wasn't audited again in this round. The last audit was #79's review, which found no known vulnerabilities (Done, #79). CI doesn't audit Python dependencies (Next 5).
 - The delta gate's `/security-review` of `b6e8db6..9083088` found nothing at confidence 8 or more. It cleared the welcome's file store, the `/welcome` and `/result` routes, the `Linking` targets, the native module and the 155 new lockfile entries (`docs/evidence/gate-b6e8db6-9083088/security-review.md`). Its two notes on the privacy copy were delta gate nit 11, fixed in #121.
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
@@ -686,19 +689,17 @@ Left open:
    - #101 (`720406e`) shows a spinner on Take photo, Choose photo and Retake until the picker returns. So the app no longer looks idle before the permission dialog, or between Allow and the camera.
    - Watch for it on the phone run.
 3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
-4. Done on Dec 11: a real Claude report in the app, under Dhruv's "Yes, up to 3" (Done, the last entry).
-5. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
-6. Decide whether dependencies get audited: turn on Dependabot alerts for `dhruvsood12/snap311` (a repo setting), or approve a `pip-audit` step in `.github/workflows/ci.yml`.
+4. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
+5. Decide whether dependencies get audited: turn on Dependabot alerts for `dhruvsood12/snap311` (a repo setting), or approve a `pip-audit` step in `.github/workflows/ci.yml`.
    - Nothing audits them now. So the exact pins in `serve/requirements.txt` won't pick up a security fix on their own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review).
    - The Dec 8 dependency audit (#112) adds two related choices: an npm `overrides` entry forcing `ws` 8.23.0 or newer under convex, and installing `pip-audit` to audit `serve/requirements.txt` again (Known limitations, security).
-7. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
-8. Say yes or no to the Gradle download for an Android dev build on #112's SDK 58 versions. It is the only way to check the `locale-a11y` module (#103) and the native side of react-native 0.88.1 and react-native-safe-area-context 5.11.1 (Known limitations; `docs/PHONE_RUN.md`, §6). Delta gate nits 12 to 14 and grouping the language chips also wait on that build (Gate findings left open; Known accessibility gaps).
-9. Keep or veto the pin letters (WCAG 1.4.1). #125 added D, M, P and O to the pins and the legend, keeping the colours. That was the coordinator's call under Dhruv's "you do all work" (`docs/DECISIONS.md`, 2026-12-10). Its review kept two quirks: "O" looks like a zero in this font, and "P" is SFPUC while the card calls DPW "Public Works".
-10. Decide whether to tag the release. `docs/RELEASE.md` names the release commit; no tag has been cut.
-11. Decide whether `reports:save` should refuse a duplicate on the server. The app already prevents its own double save (#117), and a server fix needs a Convex deploy (Gate findings left open).
-12. Decide whether to move react-native to 0.88.2, the version expo 58.1.2's bundled list expects (Known limitations). Expo Go runs its own native code, so only the dev build in item 8 would check it.
-13. Decide whether the map gets a merge pass for area rings that overlap at a grouping-cell edge. Zoomed out, places on either side of a cell edge can form two overlapping rings (`docs/evidence/ui-refresh/ios-ud2-rings-overlap.jpg`). `mobile/scripts/rings.test.mjs:94` asserts that such places stay apart, so a merge pass would reverse that decision.
-14. Decide whether to delete `describeFix` in `mobile/src/location.ts`. Nothing calls it, and it still joins its parts with a middle dot, the one #142 didn't reach.
+6. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
+7. Say yes or no to the Gradle download for an Android dev build on #112's SDK 58 versions. It is the only way to check the `locale-a11y` module (#103) and the native side of react-native 0.88.1 and react-native-safe-area-context 5.11.1 (Known limitations; `docs/PHONE_RUN.md`, §6). Delta gate nits 12 to 14 and grouping the language chips also wait on that build (Gate findings left open; Known accessibility gaps).
+8. Keep or veto the pin letters (WCAG 1.4.1). #125 added D, M, P and O to the pins and the legend, keeping the colours. That was the coordinator's call under Dhruv's "you do all work" (`docs/DECISIONS.md`, 2026-12-10). Its review kept two quirks: "O" looks like a zero in this font, and "P" is SFPUC while the card calls DPW "Public Works".
+9. Decide whether `reports:save` should refuse a duplicate on the server. The app already prevents its own double save (#117), and a server fix needs a Convex deploy (Gate findings left open).
+10. Decide whether to move react-native to 0.88.2, the version expo 58.1.2's bundled list expects (Known limitations). Expo Go runs its own native code, so only the dev build in item 7 would check it.
+11. Decide whether the map gets a merge pass for area rings that overlap at a grouping-cell edge. Zoomed out, places on either side of a cell edge can form two overlapping rings (`docs/evidence/ui-refresh/ios-ud2-rings-overlap.jpg`). `mobile/scripts/rings.test.mjs:94` asserts that such places stay apart, so a merge pass would reverse that decision.
+12. Decide whether to delete `describeFix` in `mobile/src/location.ts`. Nothing calls it, and it still joins its parts with a middle dot, the one #142 didn't reach.
 
 ## Blocked
 - Nothing.
