@@ -84,7 +84,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           onBlur={() => setFocused(false)}
           placeholder="e.g. 3601 Lyon St"
           placeholderTextColor={colors.faint}
-          selectionColor={colors.accent}
+          selectionColor={colors.accentText}
           keyboardAppearance="dark"
           autoCapitalize="words"
           autoCorrect={false}
@@ -155,7 +155,7 @@ const useStyles = themed(({ colors }) =>
     fontSize: 15,
     color: colors.text,
   },
-  inputFocused: { borderColor: colors.accent },
+  inputFocused: { borderColor: colors.accentBorder },
   results: { borderWidth: 1, borderTopWidth: 0, borderColor: colors.faint },
   result: { minHeight: 48, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 11 },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

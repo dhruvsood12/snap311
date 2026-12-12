@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -88,4 +88,41 @@ test('the theme follows the phone: app.json is automatic and the hook reads the 
   const theme = source('theme.ts').replace(/\s+/g, ' ');
   assert.match(theme, /export function useTheme\(\): Theme \{ return THEMES\[schemeOf\(useColorScheme\(\)\)\]; \}/);
   assert.match(theme, /export function schemeOf\(system: string \| null \| undefined\): Scheme \{ return system === 'light' \? 'light' : 'dark'; \}/);
+});
+
+function sourceFiles() {
+  return readdirSync(SRC, { recursive: true })
+    .filter((path) => /\.tsx?$/.test(path) && !['tokens.ts', 'theme.ts'].includes(path))
+    .map((path) => ({ path, text: source(path) }));
+}
+
+test('the accent yellow is only ever a fill; text, icons, borders and spinners use accentText or accentBorder', () => {
+  const misuses = [];
+  for (const { path, text } of sourceFiles()) {
+    for (const match of text.matchAll(/colors\.accent\b(?![A-Za-z])/g)) {
+      const before = text.slice(Math.max(0, match.index - 20), match.index);
+      if (!/backgroundColor(?::\s*|=\{\s*)$/.test(before)) {
+        const line = text.slice(0, match.index).split('\n').length;
+        misuses.push(`${path}:${line}`);
+      }
+    }
+  }
+  assert.deepEqual(misuses, [], 'light-mode accent is 1.6:1 on white, readable only as a fill under onAccent text');
+});
+
+test('no colour literals outside the tokens, except the Android dark map style', () => {
+  const literals = [];
+  for (const { path, text } of sourceFiles()) {
+    let scanned = text;
+    if (path === join('app', '(tabs)', 'map.tsx')) {
+      const start = scanned.indexOf('function androidMapStyle(');
+      assert.ok(start >= 0, 'map.tsx keeps its Android map style in one function');
+      scanned = scanned.slice(0, start) + scanned.slice(scanned.indexOf('\n}\n', start));
+    }
+    for (const match of scanned.matchAll(/['"]#[0-9A-Fa-f]{3,8}['"]|rgba?\(/g)) {
+      const line = scanned.slice(0, match.index).split('\n').length;
+      literals.push(`${path}:${line} ${match[0]}`);
+    }
+  }
+  assert.deepEqual(literals, [], 'a literal colour stays the same in both themes, so it is checked by nothing');
 });

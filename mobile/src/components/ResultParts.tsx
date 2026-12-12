@@ -392,7 +392,7 @@ const useStyles = themed(({ colors }) =>
   routedName: { marginTop: 6 },
   routedWhy: { marginTop: 4 },
   skeletonTitle: { width: '72%', height: 30, marginTop: 10, overflow: 'hidden' },
-  skeletonLine: { height: 10, backgroundColor: '#232120' },
+  skeletonLine: { height: 10, backgroundColor: colors.raised },
   dupRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -428,7 +428,7 @@ const useStyles = themed(({ colors }) =>
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  optionSelected: { backgroundColor: colors.surface },
+  optionSelected: { backgroundColor: colors.accentSoft },
   optionPressed: { backgroundColor: colors.pressed },
   radio: {
     width: 18,
@@ -439,9 +439,9 @@ const useStyles = themed(({ colors }) =>
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioOn: { borderColor: colors.accent },
+  radioOn: { borderColor: colors.accentBorder },
   more: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-90deg' }] },
-  radioDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.accent },
+  radioDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.accentBorder },
   optionLabel: { fontWeight: '500', fontSize: 15, lineHeight: 18, color: colors.text },
   optionConf: { fontWeight: '500', fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
   fault: { borderWidth: 1, borderColor: colors.danger, padding: 14, gap: 8 },
@@ -472,7 +472,7 @@ const useStyles = themed(({ colors }) =>
     alignItems: 'center',
     justifyContent: 'center',
   },
-  boxOn: { borderColor: colors.accent, backgroundColor: colors.accent },
+  boxOn: { borderColor: colors.accentBorder, backgroundColor: colors.accent },
   ackText: { flex: 1, color: colors.text },
 }),
 );

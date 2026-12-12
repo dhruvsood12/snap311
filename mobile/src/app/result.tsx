@@ -683,13 +683,13 @@ function Result({ input }: { input: IdentifyRequest }) {
     : error
       ? clock(failedAfter)
       : stamp(new Date(timing.started));
-  const headerColor = classifying ? colors.accent : error ? colors.danger : undefined;
+  const headerColor = classifying ? colors.accentText : error ? colors.danger : undefined;
 
   const shell = (body: ReactNode) => (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
       <TitleBar title={TITLE} right={headerRight} rightColor={headerColor} onBack={goBack} />
       {usingMock ? (
-        <Label color={colors.accent} style={styles.mock}>
+        <Label color={colors.accentText} style={styles.mock}>
           Mock data · no model or Claude call
         </Label>
       ) : null}
@@ -783,8 +783,8 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.pickHead}>
           {classification.abstain ? (
             <View style={styles.inline}>
-              <Icon name="info" size={16} color={colors.accent} />
-              <Label color={colors.accent}>Below {floor} · the model isn't sure</Label>
+              <Icon name="info" size={16} color={colors.accentText} />
+              <Label color={colors.accentText}>Below {floor} · the model isn't sure</Label>
             </View>
           ) : (
             <Label>Change category</Label>

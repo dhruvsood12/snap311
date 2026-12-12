@@ -374,7 +374,7 @@ function LiveStatus({
   if (status === 'loading') {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator color={colors.accent} />
+        <ActivityIndicator color={colors.accentText} />
         <Text style={type.data}>Connecting to the live map…</Text>
       </View>
     );
@@ -698,7 +698,7 @@ const useStyles = themed(({ colors }) =>
   area: {
     borderWidth: 1.5,
     borderColor: colors.muted,
-    backgroundColor: 'rgba(22,21,19,0.85)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },

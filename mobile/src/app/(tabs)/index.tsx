@@ -371,8 +371,8 @@ export default function CaptureScreen() {
           {noLocation ? (
             <View style={styles.warning}>
               <View ref={warningHead} style={styles.kicker} accessible accessibilityRole="header">
-                <Icon name="pin" size={16} color={colors.accent} />
-                <Label color={colors.accent}>{location.kind === 'outside' ? 'Outside San Francisco' : 'No location yet'}</Label>
+                <Icon name="pin" size={16} color={colors.accentText} />
+                <Label color={colors.accentText}>{location.kind === 'outside' ? 'Outside San Francisco' : 'No location yet'}</Label>
               </View>
               <Text style={type.note}>
                 {location.kind === 'outside'
@@ -480,7 +480,7 @@ export default function CaptureScreen() {
                 onBlur={() => setNoteFocused(false)}
                 placeholder="e.g. Deep pothole in the right lane, cars swerving into the bike lane."
                 placeholderTextColor={colors.faint}
-                selectionColor={colors.accent}
+                selectionColor={colors.accentText}
                 maxLength={NOTE_LIMIT}
                 multiline
                 accessibilityLabel="Note, optional"
@@ -549,7 +549,7 @@ const useStyles = themed(({ colors, type }) => {
     ...type.body,
     textAlignVertical: 'top',
   },
-  noteFocused: { borderColor: colors.accent },
+  noteFocused: { borderColor: colors.accentBorder },
   footer: { marginTop: 'auto', paddingTop: 8, paddingBottom: 12, gap: 8 },
 });
 });

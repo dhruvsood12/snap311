@@ -61,7 +61,7 @@ export function PlaceList({
             </Text>
             {item.latest.address ? <Text style={type.small}>{item.latest.address}</Text> : null}
           </View>
-          {item.id === selectedId ? <Icon name="check" size={18} color={colors.accent} /> : null}
+          {item.id === selectedId ? <Icon name="check" size={18} color={colors.accentText} /> : null}
         </Pressable>
       )}
     />
@@ -83,7 +83,7 @@ const useStyles = themed(({ colors }) =>
   },
   selected: {
     borderLeftWidth: 3,
-    borderLeftColor: colors.accent,
+    borderLeftColor: colors.accentBorder,
     paddingLeft: 13,
   },
   pressed: { opacity: 0.7 },

@@ -55,7 +55,7 @@ const useStyles = themed(({ colors }) =>
     tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 2, paddingTop: 6, paddingBottom: 4 },
     tabPressed: { backgroundColor: colors.pressed },
     indicator: { position: 'absolute', top: 0, height: 2, width: 24, borderRadius: 1, backgroundColor: 'transparent' },
-    indicatorActive: { backgroundColor: colors.accent },
+    indicatorActive: { backgroundColor: colors.accentBorder },
     text: { fontSize: 11, lineHeight: 14, fontWeight: '500', color: colors.textFaint },
     textActive: { color: colors.text, fontWeight: '600' },
   }),
