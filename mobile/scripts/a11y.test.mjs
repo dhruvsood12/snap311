@@ -1953,7 +1953,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   const add = braced(text, text.indexOf('{', text.indexOf('async function add()'))).replace(/\s+/g, ' ');
   assert.equal(
     add,
-    "{ restored.current = false; remounted.current = false; const current: SaveRun = { started: Date.now(), settled: false, noted: false }; setWaiting(false); onState('saving', current); let next: SaveState; try { await save(draft); next = 'saved'; } catch (error) { next = saveProblem(error); } current.settled = true; onState(next); }",
+    "{ restored.current = false; remounted.current = false; const current: SaveRun = { started: Date.now(), settled: false, noted: false }; setWaiting(false); onState('saving', current); let next: SaveState; try { await save(draft); next = 'saved'; } catch (error) { next = saveProblem(error); } current.settled = true; onState(next, current); }",
     "a save marks its run settled before Result hears the outcome, so the grace timer of any button showing that save stays quiet if it fires before the re-render",
   );
   assert.equal((code.match(/<SecondaryButton\b/g) ?? []).length, 1, 'one button that changes in place keeps keyboard and screen reader focus when the report is saved');
@@ -2157,7 +2157,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.match(code, /export type SaveState = 'idle' \| 'saving' \| 'saved' \| SaveProblem;/);
   assert.match(
     code,
-    /export function AddToMap\(\{ draft, state, heard, run, onState, onHeard, style, \}: \{ draft: NewReport; state: SaveState; heard: boolean; run: SaveRun \| null; onState: \(next: SaveState, run\?: SaveRun\) => void; onHeard: \(\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
+    /export function AddToMap\(\{ draft, state, heard, run, onState, onHeard, style, \}: \{ draft: NewReport; state: SaveState; heard: boolean; run: SaveRun \| null; onState: \(next: SaveState, run: SaveRun\) => void; onHeard: \(\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
   );
   assert.doesNotMatch(code, /useState<SaveState>|setState\(/, 'a local copy of the save state is lost when the picker unmounts the button');
   const restoredInit = code.match(/const restored = useRef\(([^;]+)\);/);
@@ -2266,12 +2266,6 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   const run = fresh.run();
   assert.deepEqual([typeof run?.started, run?.settled, run?.noted], ['number', false, false], 'Result keeps the save itself, with its start time, so a button that comes back can count from the tap');
   assert.equal(label('saving'), 'Saving…', 'while saving, the button says so in its name instead of only "disabled"');
-  const queuedOffline = mount(first);
-  assert.deepEqual(
-    [queuedOffline.state, queuedOffline.loading, queuedOffline.restored.current, queuedOffline.waiting(), queuedOffline.run()],
-    ['saving', true, false, false, run],
-    'Change then Cancel while the save is queued brings back a disabled spinner on the same save, not a second "Add to map"',
-  );
   run.noted = true;
   const afterNote = mount(first);
   assert.equal(afterNote.waiting(), true, 'once the waiting note was said, the button that comes back shows it without saying it again');
@@ -2280,8 +2274,9 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.deepEqual(
     [midSave.state, midSave.loading, midSave.restored.current, midSave.waiting()],
     ['saving', true, false, false],
-    'with no note said yet, a save still in flight after Change then Cancel shows no waiting note',
+    'Change then Cancel while the save is in flight brings back a disabled spinner, not a second "Add to map", and with no note said yet it shows none',
   );
+  assert.equal(midSave.run(), run, 'the button that comes back shows the same save');
   queued.resolve('id');
   await saving;
   assert.equal(run.settled, true, 'the save marks its own run settled, so every button showing it sees that');

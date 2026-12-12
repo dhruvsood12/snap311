@@ -58,7 +58,7 @@ export function AddToMap({
   state: SaveState;
   heard: boolean;
   run: SaveRun | null;
-  onState: (next: SaveState, run?: SaveRun) => void;
+  onState: (next: SaveState, run: SaveRun) => void;
   onHeard: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -143,7 +143,7 @@ export function AddToMap({
       next = saveProblem(error);
     }
     current.settled = true;
-    onState(next);
+    onState(next, current);
   }
 
   return (

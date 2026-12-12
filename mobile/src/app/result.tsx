@@ -1091,7 +1091,7 @@ function Result({ input }: { input: IdentifyRequest }) {
                   heard={mapSaves.get(report)?.heard ?? false}
                   run={mapSaves.get(report)?.run ?? null}
                   onState={(next, run) =>
-                    setMapSaves((saves) => new Map(saves).set(report, { state: next, heard: false, run: run ?? saves.get(report)?.run ?? null }))
+                    setMapSaves((saves) => new Map(saves).set(report, { state: next, heard: false, run }))
                   }
                   onHeard={() =>
                     setMapSaves((saves) => {
