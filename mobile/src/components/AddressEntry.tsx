@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { addressFoundLabel, addressNotFoundLabel, matchesText } from '../a11yText';
+import { addressFoundLabel, addressFullText, addressLimitText, addressNotFoundLabel, matchesText } from '../a11yText';
+import { MAP_TEXT_LIMIT } from '../mapText';
+import { refusedKeyDue, type TextSelection } from '../typingLimit';
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
@@ -24,6 +26,7 @@ type Search =
 
 const SEARCH_DELAY_MS = 700;
 const MIN_CHARS = 4;
+const ADDRESS_LIMIT = MAP_TEXT_LIMIT;
 
 export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel, autoFocus }: Props) {
   const styles = useStyles();
@@ -33,6 +36,9 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   const [search, setSearch] = useState<Search>({ kind: 'idle' });
   const request = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const length = useRef(initial.length);
+  const selection = useRef<TextSelection>({ start: 0, end: 0 });
+  const fullSaidAt = useRef<number | null>(null);
   const address = text.trim();
 
   async function find(query: string) {
@@ -54,6 +60,23 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     timer.current = pending;
     return () => clearTimeout(pending);
   }, [address]);
+
+  function changeText(next: string) {
+    if (next.length >= ADDRESS_LIMIT && text.length < ADDRESS_LIMIT) {
+      fullSaidAt.current = Date.now();
+      announce(addressLimitText(ADDRESS_LIMIT));
+    }
+    length.current = next.length;
+    setText(next);
+  }
+
+  function keyOnAddress(key: string) {
+    const now = Date.now();
+    if (refusedKeyDue(key, length.current, ADDRESS_LIMIT, selection.current, now, fullSaidAt.current)) {
+      fullSaidAt.current = now;
+      announce(addressFullText(ADDRESS_LIMIT));
+    }
+  }
 
   function searchNow() {
     if (timer.current) clearTimeout(timer.current);
@@ -79,7 +102,11 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           style={[styles.input, focused && styles.inputFocused]}
           value={text}
           autoFocus={autoFocus}
-          onChangeText={setText}
+          onChangeText={changeText}
+          onKeyPress={(event) => keyOnAddress(event.nativeEvent.key)}
+          onSelectionChange={(event) => {
+            selection.current = event.nativeEvent.selection;
+          }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder="e.g. 3601 Lyon St"
@@ -89,7 +116,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           autoCorrect={false}
           returnKeyType="search"
           onSubmitEditing={searchNow}
-          maxLength={200}
+          maxLength={ADDRESS_LIMIT}
           accessibilityLabel="Street address"
           accessibilityLabelledBy="address-label"
         />
@@ -130,6 +157,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           </View>
         ) : null}
       </View>
+      {text.length >= ADDRESS_LIMIT ? <Text style={type.small}>{addressLimitText(ADDRESS_LIMIT)}</Text> : null}
       <View style={styles.links}>
         <View style={styles.linkStack}>
           {locationLinks.map((link) => (

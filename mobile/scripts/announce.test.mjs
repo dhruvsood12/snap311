@@ -129,6 +129,10 @@ test('no announcement text uses an em dash or the old product name', () => {
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
     noteLimitText: [500],
+    addressLimitText: [200],
+    addressFullText: [200],
+    aboutStepLabel: [1, 'Reads your photo.'],
+    aboutStatLabel: ['91%', 'Among its top 3.'],
     mapLoadedText: [[{ count: 2 }]],
   };
   const skip = new Set(['sortPlaces', 'checkNews']);
@@ -420,4 +424,9 @@ test('About reads each numbered row as one stop that says the number as a number
 
 test('About reads each accuracy figure with its sentence as one stop', () => {
   assert.equal(texts.aboutStatLabel?.('91%', 'The filed category is among its top 3 guesses.'), '91%: The filed category is among its top 3 guesses.');
+});
+
+test('the address field says when it reaches its limit and when a key is refused there (3.3.1)', () => {
+  assert.equal(texts.addressLimitText?.(200), 'Address is at the 200 character limit.');
+  assert.equal(texts.addressFullText?.(200), 'Address is full at 200 characters. Delete some text to type more.');
 });

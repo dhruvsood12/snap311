@@ -268,3 +268,11 @@ export function aboutStepLabel(step: number, text: string) {
 export function aboutStatLabel(value: string, text: string) {
   return `${value}: ${text}`;
 }
+
+export function addressLimitText(limit: number) {
+  return `Address is at the ${limit} character limit.`;
+}
+
+export function addressFullText(limit: number) {
+  return `Address is full at ${limit} characters. Delete some text to type more.`;
+}

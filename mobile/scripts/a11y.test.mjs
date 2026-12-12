@@ -215,7 +215,9 @@ test('the address input is at least 48 high and takes at most 200 characters', (
   const input = text.slice(text.indexOf('<TextInput'), text.indexOf('/>', text.indexOf('<TextInput')));
   const styles = text.slice(text.indexOf('StyleSheet.create'));
   atLeast(sizesOf(input, styles, 'minHeight'), 'address input minHeight');
-  assert.match(input, /\bmaxLength=\{200\}/, 'an address needs no more than 200 characters');
+  assert.match(input, /\bmaxLength=\{ADDRESS_LIMIT\}/, 'an address needs no more than 200 characters');
+  assert.match(text, /const ADDRESS_LIMIT = MAP_TEXT_LIMIT;/, 'the field stops where the map would clip');
+  assert.match(source('mapText.ts'), /export const MAP_TEXT_LIMIT = 200;/);
 });
 
 test('the address links wrap instead of running into Cancel at large text (1.4.10, 1.4.4)', () => {
@@ -2610,4 +2612,24 @@ test('source guard: every About row, figure and the headline result is one scree
     'the headline figure, its sentence and the interval are one stop',
   );
   assert.match(code, /<Text style=\{styles\.rowText\}>\{HEADLINE\}<\/Text>/, 'the visible headline and the spoken one share one string');
+});
+
+test('source guard: the address field announces its limit and refused keys like the Report note, and shows the limit when full (3.3.1)', () => {
+  const code = normalized(source('components/AddressEntry.tsx'));
+  assert.match(code, /import \{ refusedKeyDue, type TextSelection \} from '\.\.\/typingLimit';/);
+  assert.match(code, /const length = useRef\(initial\.length\); const selection = useRef<TextSelection>\(\{ start: 0, end: 0 \}\); const fullSaidAt = useRef<number \| null>\(null\);/);
+  assert.match(
+    code,
+    /function changeText\(next: string\) \{ if \(next\.length >= ADDRESS_LIMIT && text\.length < ADDRESS_LIMIT\) \{ fullSaidAt\.current = Date\.now\(\); announce\(addressLimitText\(ADDRESS_LIMIT\)\); \} length\.current = next\.length; setText\(next\); \}/,
+    'crossing the limit says so once, and starts the shared pause',
+  );
+  assert.match(
+    code,
+    /function keyOnAddress\(key: string\) \{ const now = Date\.now\(\); if \(refusedKeyDue\(key, length\.current, ADDRESS_LIMIT, selection\.current, now, fullSaidAt\.current\)\) \{ fullSaidAt\.current = now; announce\(addressFullText\(ADDRESS_LIMIT\)\); \} \}/,
+    'a refused key at the limit says why typing stopped, at most once per pause',
+  );
+  assert.match(code, /onChangeText=\{changeText\}/);
+  assert.match(code, /onKeyPress=\{\(event\) => keyOnAddress\(event\.nativeEvent\.key\)\}/);
+  assert.match(code, /onSelectionChange=\{\(event\) => \{ selection\.current = event\.nativeEvent\.selection; \}\}/);
+  assert.match(code, /\{text\.length >= ADDRESS_LIMIT \? <Text style=\{type\.small\}>\{addressLimitText\(ADDRESS_LIMIT\)\}<\/Text> : null\}/, 'a sighted user sees why typing stopped');
 });
