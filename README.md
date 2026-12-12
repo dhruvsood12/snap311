@@ -21,6 +21,7 @@
 <p align="center"><i>The served model, live DataSF data and one real Claude report, recorded in the iOS Simulator. The photo picker is cut, and some waits play faster.</i></p>
 
 <!-- DEMO VIDEO: after this PR merges, the uploaded demo.mp4 URL goes on the line below this comment in a one-line follow-up PR, so GitHub plays it inline. -->
+https://github.com/user-attachments/assets/d6d9042e-17c9-4b95-b225-9d1b0d87c532
 
 ## What it does
 - **Photo in, category out.** A fine-tuned SigLIP 2 + DINOv2 image ensemble names one of 17 street problems from the pixels alone, and the agency that usually handles it, or says it isn't sure and lets the resident pick. Location never enters the prediction ([DECISIONS, 2026-11-01](docs/DECISIONS.md#2026-11-01)).
