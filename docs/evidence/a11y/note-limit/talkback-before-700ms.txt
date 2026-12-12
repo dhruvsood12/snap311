@@ -1,0 +1,20 @@
+11:41:45.528 END talkback_3 completed false
+11:41:45.984 SAY talkback_4 "z"
+11:41:46.056 REQ QUEUE ""
+11:41:46.056 REQ QUEUE ""
+11:41:46.057 REQ QUEUE ""
+11:41:46.585 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:41:46.586 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:41:46.586 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:41:46.729 END talkback_4 completed false
+11:41:46.969 SAY talkback_5 "c"
+11:41:47.110 REQ QUEUE ""
+11:41:47.110 REQ QUEUE ""
+11:41:47.111 REQ QUEUE ""
+11:41:47.697 END talkback_5 completed true
+11:41:47.699 SAY talkback_5 null
+11:41:47.699 SAY talkback_5 "charlie"
+11:41:48.488 END talkback_5 completed true
+12-12 11:41:45.864  6932  7038 I ReactNativeJS: [probe] key " " length 500 selection 500-500
+12-12 11:41:46.582  6932  7038 I ReactNativeJS: [probe] announce: Note is full at 500 characters. Delete some text to type more.
+12-12 11:41:46.913  6932  7038 I ReactNativeJS: [probe] key " " length 500 selection 500-500
