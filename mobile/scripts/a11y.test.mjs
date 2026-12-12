@@ -2599,3 +2599,15 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
   advance(750);
   assert.deepEqual(log, ['250 focus checking', '1005 focus row', '1505 say Choose Same issue or Different.']);
 });
+
+test('source guard: every About row, figure and the headline result is one screen reader stop (1.3.1)', () => {
+  const code = normalized(source('app/(tabs)/about.tsx'));
+  assert.match(code, /<View style=\{styles\.row\} accessible accessibilityLabel=\{marker \? aboutStepLabel\(Number\(marker\), text\) : text\}>/, 'a numbered row reads "1. …", not "zero one" then the text');
+  assert.match(code, /<View style=\{styles\.row\} accessible accessibilityLabel=\{aboutStatLabel\(value, text\)\}>/, 'a figure and its sentence are one stop');
+  assert.match(
+    code,
+    /<View style=\{\[styles\.headline, styles\.rule\]\} accessible accessibilityLabel=\{aboutStatLabel\(percent\(accuracy\.top1\), `\$\{HEADLINE\} 95% interval \$\{percent\(low\)\} to \$\{percent\(high\)\}`\)\} ?>/,
+    'the headline figure, its sentence and the interval are one stop',
+  );
+  assert.match(code, /<Text style=\{styles\.rowText\}>\{HEADLINE\}<\/Text>/, 'the visible headline and the spoken one share one string');
+});

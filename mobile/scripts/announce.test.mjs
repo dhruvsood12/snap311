@@ -412,3 +412,12 @@ test('a map that failed to load says so and points to Try again, starting with i
   assert.equal(texts.mapFailedMessage(), 'Something went wrong while loading it. Try again in a moment.');
   assert.equal(texts.mapFailedText(), `${texts.mapFailedTitle()}. ${texts.mapFailedMessage()}`);
 });
+
+test('About reads each numbered row as one stop that says the number as a number', () => {
+  assert.equal(texts.aboutStepLabel?.(1, 'Reads your photo.'), '1. Reads your photo.');
+  assert.equal(texts.aboutStepLabel?.(5, 'Adds it to the live map.'), '5. Adds it to the live map.');
+});
+
+test('About reads each accuracy figure with its sentence as one stop', () => {
+  assert.equal(texts.aboutStatLabel?.('91%', 'The filed category is among its top 3 guesses.'), '91%: The filed category is among its top 3 guesses.');
+});

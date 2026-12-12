@@ -260,3 +260,11 @@ export function placeGoneText() {
 export function optionLabel(option: { label: string; source: string; confidence: string }) {
   return [option.label, option.source, option.confidence].filter((part) => part !== '').join(', ');
 }
+
+export function aboutStepLabel(step: number, text: string) {
+  return `${step}. ${text}`;
+}
+
+export function aboutStatLabel(value: string, text: string) {
+  return `${value}: ${text}`;
+}
