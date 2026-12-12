@@ -27,7 +27,7 @@ For these runs only, `announce()` and `keyOnNote()` printed `[probe]` lines. Tho
 
 ## iOS Simulator, at `a14420e` (the final timing)
 
-iPhone 17 Pro, iOS 26.3, Expo Go, mock mode, hardware keyboard. `ios-probe-final.log` has the probe lines, each with a millisecond clock (the last 6 digits of `Date.now()`). Only the note area was captured: `ios-note-final.png`, "500/500" in the full colour.
+iPhone 17 Pro, iOS 26.3, Expo Go, mock mode, hardware keyboard. `ios-probe-final.txt` has the probe lines, each with a millisecond clock (the last 6 digits of `Date.now()`). Only the note area was captured: `ios-note-final.png`, "500/500" in the full colour.
 
 1. A 544-character paste was cut to 500: "at the limit" at once.
 2. "X" refused at 239609: the full line at 241111, 1.502 s later.
@@ -40,7 +40,7 @@ A different library photo was picked this time (one taken outside San Francisco)
 
 ## iOS Simulator, at `1f28a1a` (the earlier timing)
 
-iPhone 17 Pro, iOS 26.3, Expo Go, mock mode, hardware keyboard. `ios-probe.log` is the probe output in order. It has no timestamps, and edits that send no key (pastes, Select All) aren't in it; those, and the timing in steps 3, 4 and 9, are what I saw on screen.
+iPhone 17 Pro, iOS 26.3, Expo Go, mock mode, hardware keyboard. `ios-probe.txt` is the probe output in order. It has no timestamps, and edits that send no key (pastes, Select All) aren't in it; those, and the timing in steps 3, 4 and 9, are what I saw on screen.
 
 1. A 544-character paste into the empty note was cut to 500 by `maxLength`: "at the limit".
 2. "X" at 500: the full line, at once (the earlier timing).
