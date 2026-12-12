@@ -79,3 +79,7 @@ Same device and setup as above: iPhone 17 Pro, iOS 26.3, Expo Go, mock mode (API
 ## Seen, not fixed in U-D2
 
 `ios-ud2-rings-overlap` and `-2`: when zoomed out, places either side of a grouping-cell edge can form two rings that overlap. The grid logic predates the refresh; `rings.test.mjs` records that the grid "does not prevent every overlap". A merge pass for marks closer than a cell is proposed as a follow-up.
+
+# Copy pass: map totals (`ios-copy-*`)
+
+Same device, mock mode. `ios-copy-l-map-totals` and `ios-copy-d-map-totals` show the map summary reading "7 reports in 5 places" in light and dark, with no middle dot.

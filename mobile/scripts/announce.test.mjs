@@ -105,8 +105,8 @@ test('plus one labels start with the visible text', () => {
   assert.equal(plusOneErrorLabel(), 'Retry +1. Plus one failed.');
   assert.ok(plusOneErrorLabel().startsWith('Retry +1'));
   const busy = plusOneBusyLabel('The map is busy. Try again in a minute.');
-  assert.equal(busy, 'Map busy \u00b7 retry. The map is busy. Try again in a minute.');
-  assert.ok(busy.startsWith('Map busy \u00b7 retry'));
+  assert.equal(busy, 'Map busy, retry. The map is busy. Try again in a minute.');
+  assert.ok(busy.startsWith('Map busy, retry'));
 });
 
 test('no announcement text uses an em dash or the old product name', () => {
@@ -186,7 +186,7 @@ const PLUS_ONE_VISIBLE = {
   several: '+1 this report',
   done: '+1 added',
   error: 'Retry +1',
-  busy: 'Map busy · retry',
+  busy: 'Map busy, retry',
 };
 
 test('every +1 accessible name starts with its visible text', () => {
@@ -294,8 +294,8 @@ test('optionLabel skips an empty source', () => {
 });
 
 test('address result names start with the visible text and say what a tap does', () => {
-  assert.equal(texts.addressFoundLabel?.('2121 Mission St'), '2121 Mission St · San Francisco. Use this address');
-  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane · not found in SF, send as text');
+  assert.equal(texts.addressFoundLabel?.('2121 Mission St'), '2121 Mission St, San Francisco. Use this address');
+  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane, not found in SF, send as text');
 });
 
 test('source guard: each address result row is named by its a11yText builder and shows the same words', () => {

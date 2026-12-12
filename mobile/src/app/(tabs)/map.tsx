@@ -233,7 +233,7 @@ function Summary({
         <>
           <Text style={styles.totals}>
             {reports}
-            <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} · </Text>
+            <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} in </Text>
             {clusters.length}
             <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
           </Text>

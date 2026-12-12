@@ -110,7 +110,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
               >
                 <Text style={type.body}>
                   <Text style={styles.strong}>{current.fix.address}</Text>
-                  <Text style={styles.muted}> · San Francisco</Text>
+                  <Text style={styles.muted}>, San Francisco</Text>
                 </Text>
               </Pressable>
             ) : null}
@@ -123,7 +123,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
               >
                 <Text style={type.body}>
                   <Text style={styles.strong}>{current.query}</Text>
-                  <Text style={styles.muted}> · not found in SF, send as text</Text>
+                  <Text style={styles.muted}>, not found in SF, send as text</Text>
                 </Text>
               </Pressable>
             ) : null}

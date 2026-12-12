@@ -159,3 +159,33 @@ test('the selected tint keeps its bar and agency dots readable: 3:1 for accentBo
   }
   assert.deepEqual(failures, []);
 });
+
+test('the design lane files use plain punctuation, not a middle dot, between parts of a line', () => {
+  const files = [
+    join('app', '(tabs)', 'map.tsx'),
+    join('app', '(tabs)', 'about.tsx'),
+    join('app', 'welcome.tsx'),
+    join('components', 'AddressEntry.tsx'),
+    join('components', 'AddToMap.tsx'),
+    join('components', 'ClusterCard.tsx'),
+    join('components', 'PlaceList.tsx'),
+    join('components', 'ui.tsx'),
+    'a11yText.ts',
+  ];
+  const middleDot = String.fromCharCode(0xb7);
+  const escaped = String.fromCharCode(92) + 'u00b7';
+  const dots = [];
+  for (const path of files) {
+    const text = source(path);
+    for (const needle of [middleDot, escaped]) {
+      let at = text.indexOf(needle);
+      while (at >= 0) {
+        dots.push(`${path}:${text.slice(0, at).split('\n').length}`);
+        at = text.indexOf(needle, at + 1);
+      }
+    }
+  }
+  assert.deepEqual(dots, []);
+  const map = source(join('app', '(tabs)', 'map.tsx')).replace(/\s+/g, ' ');
+  assert.ok(map.includes("{plural(reports, 'report', 'reports')} in </Text>"), 'the totals read "7 reports in 5 places"');
+});

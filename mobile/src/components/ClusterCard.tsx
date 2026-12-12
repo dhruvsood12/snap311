@@ -115,7 +115,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
         : state === 'gone'
           ? 'Report removed'
           : state === 'busy'
-            ? 'Map busy · retry'
+            ? 'Map busy, retry'
             : state === 'error'
               ? 'Retry +1'
               : cluster.count > 1
@@ -273,9 +273,9 @@ export function ClusterCard({
           {unit ? <Row label="Unit" spoken={unit}>{unit}</Row> : null}
           <Row label="Why" spoken={why}>{why}</Row>
           <Row label="Location" spoken={locationSpoken}>
-            {`${SOURCE_WHY[report.location_source]}${report.address ? ` · ${report.address}` : ''}`}
+            {`${SOURCE_WHY[report.location_source]}${report.address ? `, ${report.address}` : ''}`}
           </Row>
-          <Row label="Model" spoken={modelSpoken}>{`${source} · report in ${languageName(report.language)}`}</Row>
+          <Row label="Model" spoken={modelSpoken}>{`${source}, report in ${languageName(report.language)}`}</Row>
         </View>
         <View style={styles.actions}>
           <PlusOne key={reportId} reportId={reportId} cluster={cluster} />

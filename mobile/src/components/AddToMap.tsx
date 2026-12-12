@@ -35,7 +35,7 @@ function outcomeText(outcome: 'saved' | SaveProblem) {
 
 function buttonLabel(state: SaveState) {
   if (state === 'saved') {
-    return 'On the map · See it';
+    return 'On the map, see it';
   }
   if (state === 'saving') {
     return 'Saving…';
