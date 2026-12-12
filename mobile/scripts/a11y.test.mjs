@@ -1226,7 +1226,7 @@ test('the duplicate choices are one radio group of two radios, so a screen reade
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.ok(
     code.includes(
-      "{contextState === 'ready' && hasDuplicate ? ( <View style={styles.dupChoice} accessibilityRole=\"radiogroup\" collapsable={false}> <SecondaryButton label=\"Same issue · add mine\" accessibilityRole=\"radio\" selected={duplicate === 'confirm'} onPress={() => setDuplicate('confirm')} style={styles.cell} /> <SecondaryButton label=\"Different · file anyway\" accessibilityRole=\"radio\" selected={duplicate === 'file'} onPress={() => setDuplicate('file')} style={styles.cell} /> </View> ) : null}",
+      "{contextState === 'ready' && hasDuplicate ? ( <View style={styles.dupChoice} accessibilityRole=\"radiogroup\" collapsable={false}> <SecondaryButton label=\"Same issue, add mine\" accessibilityRole=\"radio\" selected={duplicate === 'confirm'} onPress={() => setDuplicate('confirm')} style={styles.cell} /> <SecondaryButton label=\"Different, file anyway\" accessibilityRole=\"radio\" selected={duplicate === 'file'} onPress={() => setDuplicate('file')} style={styles.cell} /> </View> ) : null}",
     ),
     'the two choices sit alone in a radiogroup and each is a radio checked by its own value',
   );
@@ -1427,6 +1427,46 @@ const jsxTags = (root, names) => {
   visit(root);
   return out;
 };
+
+test('the text copied for the city keeps the location when a fix has no street address', () => {
+  const text = source('app/result.tsx');
+  const file = ts.createSourceFile('result.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declared = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'placeText');
+  assert.ok(declared, 'result.tsx has placeText()');
+  const placeText = new Function(`${ts.transpile(declared.getText(file), { target: ts.ScriptTarget.ES2022 })} return placeText;`)();
+  const point = { lat: 37.774929, lng: -122.419416 };
+  assert.equal(placeText('', point), '37.77493, -122.41942', 'a GPS fix with an empty address still copies its coordinates');
+  assert.equal(placeText(undefined, point), '37.77493, -122.41942');
+  assert.equal(placeText('400 Van Ness Ave', point), '400 Van Ness Ave (37.77493, -122.41942)');
+  assert.equal(placeText('400 Van Ness Ave', null), '400 Van Ness Ave');
+  assert.equal(placeText(undefined, null), '');
+  assert.equal(placeText('', null), '');
+});
+
+test('the photo chip is one text, so a screen reader reads the source and the coordinates together', () => {
+  const code = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  assert.ok(code.includes('<Text style={styles.chipText}> <Text style={styles.chipTag}>{SOURCE_TAG[fix.source]}</Text>'), 'the source is a span inside the chip text');
+});
+
+test('the report heading names its language, so heading navigation says which language the report is in', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.ok(code.includes('<SectionHead left={`Your report in ${languageName(report.language)}`} />'));
+});
+
+test('the fix time is one element named with the full sentence, after the duplicate count and its choice', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.ok(
+    code.includes(
+      "accessible accessibilityLabel={`Similar issues are typically fixed in about ${days(context.fix_time.median_days)}, most within ${days(context.fix_time.p75_days)}. ${context.fix_time.scope}`}",
+    ),
+    'the fix-time row reads the whole sentence as one element',
+  );
+  const count = code.indexOf('<DuplicateRow rowRef={duplicateRow}');
+  const choice = code.indexOf('<View style={styles.dupChoice} accessibilityRole="radiogroup"');
+  const fix = code.indexOf('Similar issues are typically fixed');
+  assert.ok(count >= 0 && count < choice && choice < fix, 'swiping from the count reaches its Same issue or Different choice before the fix time');
+});
 
 test('a TextLink with an expanded state runs its own Expand or Collapse from the TalkBack actions menu (4.1.2)', () => {
   const text = source('components/ui.tsx');
@@ -1750,9 +1790,9 @@ test('source guard: at 2x the title bar title wraps beside the time, and button 
   assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
 });
 
-test('source guard: the step counters keep "2 / 2" on one line when the title wraps at 2x', () => {
-  assert.ok(source('app/result.tsx').includes("const TITLE = 'New report · 2\\u00A0/\\u00A02';"), 'Result title needs visible no-break-space escapes around the slash');
-  assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'New report · 1\\u00A0/\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
+test('source guard: the step counters keep "2 of 2" on one line when the title wraps at 2x', () => {
+  assert.ok(source('app/result.tsx').includes("const TITLE = 'Step 2\\u00A0of\\u00A02';"), 'Result title needs visible no-break-space escapes around "of"');
+  assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'Step 1\\u00A0of\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
 });
 
 test('source guard: at large text the language chips go two, then one, to a row, so names keep room as they grow', () => {
