@@ -107,6 +107,10 @@ function clampNote(userNote: string, extras: string[]) {
   return [note, extra].filter(Boolean).join(' ').slice(0, NOTE_LIMIT);
 }
 
+function sentence(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function days(n: number) {
   const rounded = Math.max(1, Math.round(n));
   return `${rounded} ${rounded === 1 ? 'day' : 'days'}`;
@@ -1018,7 +1022,7 @@ function Result({ input }: { input: IdentifyRequest }) {
                 <Text style={styles.fixValue}>About {days(context.fix_time.median_days)}</Text>
               </View>
               <Text style={type.note}>
-                Most within {days(context.fix_time.p75_days)}. {context.fix_time.scope}
+                Most within {days(context.fix_time.p75_days)}. {sentence(context.fix_time.scope)}
               </Text>
             </View>
           ) : null}

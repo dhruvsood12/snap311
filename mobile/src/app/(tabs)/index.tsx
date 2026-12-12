@@ -348,7 +348,7 @@ export default function CaptureScreen() {
                 <Text style={styles.strong}>
                   {fix ? fix.address ?? `${coordinate(fix.lat)}, ${coordinate(fix.lng)}` : currentAddress}
                 </Text>
-                {'\n'}
+                {' \n'}
                 <Text style={styles.muted}>
                   {capitalized(`${fix?.accuracy ? `±${Math.round(fix.accuracy)} m, ` : ''}${SOURCE_LABEL[fix ? fix.source : 'typed']}`)}
                 </Text>
