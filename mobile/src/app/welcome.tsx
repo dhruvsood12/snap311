@@ -60,7 +60,12 @@ export default function WelcomeScreen() {
     >
       <View style={styles.body}>
         <View style={styles.top}>
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={styles.progress} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={styles.segments}>
+              {WELCOME_CARDS.map((shown, step) => (
+                <View key={shown.title} style={[styles.segment, step <= index && styles.segmentDone]} />
+              ))}
+            </View>
             <Label color={colors.muted}>{welcomePosition(index)}</Label>
           </View>
           <TextLink label={fromAbout ? 'Close' : 'Skip'} onPress={close} />
@@ -87,6 +92,10 @@ const useStyles = themed(({ colors }) =>
   screen: { flex: 1, backgroundColor: colors.background },
   body: { flex: 1, paddingHorizontal: 20, paddingBottom: 14 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  segments: { flexDirection: 'row', gap: 4 },
+  segment: { width: 20, height: 3, borderRadius: 2, backgroundColor: colors.border },
+  segmentDone: { backgroundColor: colors.accentBorder },
   content: { paddingTop: 16, paddingBottom: 24, gap: 14 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 12 },
   action: { flexGrow: 1, flexBasis: 140 },
