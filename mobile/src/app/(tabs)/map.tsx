@@ -45,7 +45,7 @@ import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { PIN_LETTER, areaCell, areaGeometry, pinGeometry } from '../../textScale';
-import { colors, figures, fonts, palette, type } from '../../theme';
+import { type Colors, type Scheme, figures, themed, useTheme } from '../../theme';
 
 const SAN_FRANCISCO = {
   latitude: 37.7599,
@@ -54,16 +54,24 @@ const SAN_FRANCISCO = {
   longitudeDelta: 0.1,
 };
 
-const ANDROID_DARK = [
-  { elementType: 'geometry', stylers: [{ color: palette.ground }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: palette.gravel }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: palette.asphalt }] },
+function androidMapStyle(scheme: Scheme, colors: Colors) {
+  if (scheme === 'light') {
+    return [
+      { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+      { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+    ];
+  }
+  return [
+  { elementType: 'geometry', stylers: [{ color: colors.bg }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: colors.textFaint }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: colors.bg }] },
   { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#34302A' }] },
   { featureType: 'road.local', elementType: 'geometry', stylers: [{ color: '#26241F' }] },
   { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0F0E0D' }] },
   { featureType: 'poi', stylers: [{ visibility: 'off' }] },
   { featureType: 'transit', stylers: [{ visibility: 'off' }] },
 ];
+}
 
 const MARKER_CENTER = { x: 0.5, y: 0.5 };
 const GROW_PIN_BOX = Platform.OS === 'android';
@@ -119,6 +127,7 @@ function groupIntoAreas(
 }
 
 function AreaMark({ reports }: { reports: number }) {
+  const styles = useStyles();
   const { fontScale } = useWindowDimensions();
   const geometry = areaGeometry(reports, fontScale, GROW_PIN_BOX);
   return (
@@ -131,6 +140,7 @@ function AreaMark({ reports }: { reports: number }) {
 }
 
 function PinDot({ color, letter, diameter }: { color: string; letter: string; diameter: number }) {
+  const styles = useStyles();
   return (
     <View style={[styles.dot, { width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: color }]}>
       <Text style={styles.pinLetter} accessibilityElementsHidden importantForAccessibility="no">
@@ -141,10 +151,12 @@ function PinDot({ color, letter, diameter }: { color: string; letter: string; di
 }
 
 function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const geometry = pinGeometry(cluster.count, fontScale, GROW_PIN_BOX);
   const authority = authorityOf(cluster.latest.agency);
-  const dot = <PinDot color={authority.color} letter={authority.letter} diameter={geometry.dot} />;
+  const dot = <PinDot color={colors[authority.tone]} letter={authority.letter} diameter={geometry.dot} />;
   const ring = { width: geometry.ring, height: geometry.ring, borderRadius: geometry.ring / 2 };
   return (
     <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
@@ -159,6 +171,7 @@ function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean 
 }
 
 function SilentCallout() {
+  const styles = useStyles();
   return (
     <Callout tooltip>
       <View collapsable={false} style={styles.silent} />
@@ -187,6 +200,8 @@ function Summary({
   onToggle: () => void;
   onHeight: (height: number, compact: boolean) => void;
 }) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const { fontScale } = useWindowDimensions();
   const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + cluster.count, 0);
@@ -226,7 +241,7 @@ function Summary({
                 accessible
                 accessibilityLabel={legendLabel(authority.short, counts.get(authority.key) ?? 0)}
               >
-                <PinDot color={authority.color} letter={authority.letter} diameter={legendDot} />
+                <PinDot color={colors[authority.tone]} letter={authority.letter} diameter={legendDot} />
                 <Text style={styles.legendText}>
                   {authority.code} {counts.get(authority.key) ?? 0}
                 </Text>
@@ -264,6 +279,8 @@ function LiveStatus({
   covered: boolean;
   onInset: (height: number) => void;
 }) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const [waited, setWaited] = useState(false);
   const [stale, setStale] = useState(false);
   const staleSaid = useRef(false);
@@ -357,7 +374,7 @@ function LiveStatus({
   if (status === 'loading') {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator color={colors.accent} />
+        <ActivityIndicator color={colors.accentText} />
         <Text style={type.data}>Connecting to the live map…</Text>
       </View>
     );
@@ -374,6 +391,8 @@ function LiveStatus({
 }
 
 function LiveMap() {
+  const styles = useStyles();
+  const { colors, scheme } = useTheme();
   const clusters = useQuery(listClusters, {});
   const shownTab = useIsFocused();
   const insets = useSafeAreaInsets();
@@ -532,9 +551,9 @@ function LiveMap() {
         style={StyleSheet.absoluteFill}
         initialRegion={SAN_FRANCISCO}
         onRegionChangeComplete={setRegion}
-        userInterfaceStyle="dark"
+        userInterfaceStyle={scheme}
         mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}
-        customMapStyle={Platform.OS === 'android' ? ANDROID_DARK : undefined}
+        customMapStyle={Platform.OS === 'android' ? androidMapStyle(scheme, colors) : undefined}
         showsPointsOfInterests={false}
         showsBuildings={false}
         onPress={(event) => {
@@ -620,6 +639,7 @@ function LiveMap() {
 }
 
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const { type } = useTheme();
   const shownTab = useIsFocused();
   const connection = useConvexConnectionState();
   const down = !connection.isWebSocketConnected;
@@ -667,32 +687,32 @@ export default function MapScreen() {
   return <LiveMap />;
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.ground },
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
   mapArea: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   pinBox: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   ring: { borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  dot: { borderWidth: 2, borderColor: palette.ground, alignItems: 'center', justifyContent: 'center' },
-  pinLetter: { fontFamily: fonts.heading, fontSize: PIN_LETTER, lineHeight: PIN_LETTER + 2, color: palette.asphalt, textAlign: 'center', includeFontPadding: false },
+  dot: { borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  pinLetter: { fontWeight: '600', fontSize: PIN_LETTER, lineHeight: PIN_LETTER + 2, color: colors.onAuthority, textAlign: 'center', includeFontPadding: false },
   area: {
     borderWidth: 1.5,
     borderColor: colors.muted,
-    backgroundColor: 'rgba(22,21,19,0.85)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  areaText: { fontFamily: fonts.heading, fontSize: 15, lineHeight: 15, color: colors.text, fontVariant: figures },
+  areaText: { fontWeight: '600', fontSize: 15, lineHeight: 15, color: colors.text, fontVariant: figures },
   badge: {
     position: 'absolute',
     backgroundColor: colors.accent,
     borderWidth: 1.5,
-    borderColor: palette.ground,
+    borderColor: colors.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   badgeText: {
-    fontFamily: fonts.heading,
-    fontSize: 12,
+    fontWeight: '600', fontSize: 12,
     lineHeight: 15,
     color: colors.onAccent,
     textAlign: 'center',
@@ -712,11 +732,11 @@ const styles = StyleSheet.create({
   silent: { width: 1, height: 1 },
   toggle: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
   summaryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 8 },
-  totals: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text, fontVariant: figures },
+  totals: { fontWeight: '500', fontSize: 13, color: colors.text, fontVariant: figures },
   totalsWord: { color: colors.faint },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  legendText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted, fontVariant: figures },
+  legendText: { fontWeight: '500', fontSize: 12, color: colors.muted, fontVariant: figures },
   stale: {
     position: 'absolute',
     left: 12,
@@ -752,4 +772,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-});
+}),
+);

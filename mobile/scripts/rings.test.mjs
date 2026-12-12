@@ -23,7 +23,7 @@ test('an area ring keeps its size at default text, and grows to hold its count a
     for (const reports of REPORTS) {
       for (const grow of [true, false]) {
         const { size } = areaGeometry(reports, scale, grow);
-        const ink = Math.hypot(String(reports).length * 0.475 * 15 * s, 0.722 * 15 * s);
+        const ink = Math.hypot(String(reports).length * 0.68 * 15 * s, 0.741 * 15 * s);
         assert.ok(size >= ink + 3 + 2, `${reports} at ${scale}: ring ${size} vs digits ${ink.toFixed(1)} plus border`);
       }
     }
@@ -83,14 +83,14 @@ test('two counted pins 80 pt apart in one 112 pt cell stay separate at default t
 
 test('the ring geometry rests on the ring text style and border it was measured for', () => {
   const code = flat(source(MAP));
-  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
-  assert.match(styles, / areaText: \{ fontFamily: fonts\.heading, fontSize: 15, lineHeight: 15, color: colors\.text, fontVariant: figures \},/);
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
+  assert.match(styles, / areaText: \{ fontWeight: '600', fontSize: 15, lineHeight: 15, color: colors\.text, fontVariant: figures \},/);
   assert.match(styles, / area: \{ borderWidth: 1\.5,/);
 });
 
 test('the ring count has a line height equal to its size, so iOS draws the digit centred in the ring', () => {
   const code = flat(source(MAP));
-  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
   const areaText = styles.match(/ areaText: \{([^}]*)\}/);
   assert.ok(areaText, 'areaText style found');
   const fontSize = Number(areaText[1].match(/fontSize: ([\d.]+)/)?.[1]);

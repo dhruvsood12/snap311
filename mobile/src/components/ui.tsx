@@ -16,7 +16,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { CHROME_FONT_SCALE, Text } from './Text';
-import { colors, fonts, palette, type } from '../theme';
+import { hairline, radius, themed, useTheme } from '../theme';
 import { Icon, IconName } from './Icon';
 import { LocaleA11yView } from '../../modules/locale-a11y';
 import { textScale } from '../textScale';
@@ -32,34 +32,12 @@ export function moveFocus(target: HostInstance | null | undefined) {
   }
 }
 
-function Corner({ at }: { at: 'tl' | 'tr' | 'bl' | 'br' }) {
-  return (
-    <View pointerEvents="none" style={[styles.corner, styles[at]]}>
-      <View style={styles.cornerUp} />
-      <View style={styles.cornerAcross} />
-    </View>
-  );
+export function Card({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const styles = useStyles();
+  return <View style={[styles.card, style]}>{children}</View>;
 }
 
-export function Corners() {
-  return (
-    <>
-      <Corner at="tl" />
-      <Corner at="tr" />
-      <Corner at="bl" />
-      <Corner at="br" />
-    </>
-  );
-}
-
-export function Blueprint({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
-  return (
-    <View style={[styles.blueprint, style]}>
-      {children}
-      <Corners />
-    </View>
-  );
-}
+export const Blueprint = Card;
 
 export function Label({
   children,
@@ -72,6 +50,7 @@ export function Label({
   style?: StyleProp<TextStyle>;
   nativeID?: string;
 }) {
+  const { type } = useTheme();
   return <Text nativeID={nativeID} style={[type.label, color ? { color } : null, style]}>{children}</Text>;
 }
 
@@ -94,7 +73,8 @@ export function PrimaryButton({
   accessibilityHint?: string;
   accessibilityLabel?: string;
 }) {
-  const size = height >= 52 ? 17 : 16;
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   return (
     <Pressable
@@ -116,12 +96,59 @@ export function PrimaryButton({
       ) : (
         <View style={styles.buttonRow}>
           {icon ? <Icon name={icon} size={Math.round(16 * textScale(fontScale, CHROME_FONT_SCALE))} color={colors.onAccent} /> : null}
-          <Text style={[styles.primaryText, { fontSize: size, letterSpacing: size * 0.08 }]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+          <Text style={styles.primaryText} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
             {label}
           </Text>
         </View>
       )}
-      <Corners />
+    </Pressable>
+  );
+}
+
+export function DestructiveButton({
+  label,
+  onPress,
+  disabled,
+  height = 48,
+  icon,
+  accessibilityHint,
+  accessibilityLabel,
+  ref,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  height?: number;
+  icon?: IconName;
+  accessibilityHint?: string;
+  accessibilityLabel?: string;
+  ref?: Ref<HostInstance>;
+}) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <Pressable
+      onPress={onPress}
+      ref={ref}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: !!disabled }}
+      accessibilityHint={accessibilityHint}
+      style={({ pressed }) => [
+        styles.destructive,
+        { minHeight: height, paddingVertical: 8 },
+        pressed && styles.destructivePressed,
+        disabled && styles.disabled,
+      ]}
+    >
+      <View style={styles.buttonRow}>
+        {icon ? <Icon name={icon} size={Math.round(16 * textScale(fontScale, CHROME_FONT_SCALE))} color={colors.onDanger} /> : null}
+        <Text style={styles.destructiveText} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+          {label}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -157,6 +184,8 @@ export function SecondaryButton({
   hitSlop?: number;
   ref?: Ref<HostInstance>;
 }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const mark = selected ? 'check' : icon;
   const tagged = !!accessibilityLanguage && !!LocaleA11yView;
   const { fontScale } = useWindowDimensions();
@@ -189,8 +218,8 @@ export function SecondaryButton({
       {loading ? (
         <ActivityIndicator color={colors.text} />
       ) : (
-        <View style={styles.buttonRow} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
-          {mark ? <Icon name={mark} size={Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE))} color={selected ? colors.accent : colors.text} /> : null}
+        <View style={[styles.buttonRow, selected && styles.markRow]} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
+          {mark ? <Icon name={mark} size={Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE))} color={selected ? colors.accentText : colors.text} /> : null}
           <Text
             style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
             maxFontSizeMultiplier={CHROME_FONT_SCALE}
@@ -239,6 +268,8 @@ export function TextLink({
   accessibilityState?: AccessibilityState;
   linkRef?: Ref<HostInstance>;
 }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   const toggle = toggleAction(accessibilityState?.expanded, Platform.OS);
   return (
     <Pressable
@@ -259,7 +290,7 @@ export function TextLink({
       }
       style={styles.textLink}
     >
-      {({ pressed }) => <Text style={[type.link, pressed && { color: palette.lane600 }, style]}>{label}</Text>}
+      {({ pressed }) => <Text style={[type.link, pressed && styles.linkPressed, style]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -269,10 +300,102 @@ export function Dot({ color, size = 10 }: { color: string; size?: number }) {
 }
 
 export function Square({ size = 10 }: { size?: number }) {
-  return <View style={{ width: size, height: size, backgroundColor: colors.accent }} />;
+  const { colors } = useTheme();
+  return <View style={{ width: size, height: size, borderRadius: Math.round(size / 4), backgroundColor: colors.accent }} />;
+}
+
+export function Chip({ label, selected, tone }: { label: string; selected?: boolean; tone?: string }) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.chip, selected && styles.chipSelected]}>
+      {tone ? <Dot color={tone} size={8} /> : null}
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'accent' | 'danger' }) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.badge, tone === 'accent' && styles.badgeAccent, tone === 'danger' && styles.badgeDanger]}>
+      <Text
+        style={[styles.badgeText, tone === 'accent' && styles.badgeTextAccent, tone === 'danger' && styles.badgeTextDanger]}
+        maxFontSizeMultiplier={CHROME_FONT_SCALE}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+export function PropertyRow({
+  label,
+  value,
+  detail,
+  mark,
+  last,
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+  mark?: ReactNode;
+  last?: boolean;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.property, last && styles.propertyLast]} accessible accessibilityLabel={[label, value, detail].filter(Boolean).join(': ')}>
+      <Text style={styles.propertyLabel}>{label}</Text>
+      <View style={styles.propertyValue}>
+        <Text style={styles.propertyText}>
+          {value}
+          {detail ? <Text style={styles.propertyDetail}>{`  ${detail}`}</Text> : null}
+        </Text>
+        {mark ?? null}
+      </View>
+    </View>
+  );
+}
+
+export function ListRow({
+  title,
+  subtitle,
+  onPress,
+  leading,
+  accessibilityLabel,
+  ref,
+}: {
+  title: string;
+  subtitle?: string;
+  onPress: () => void;
+  leading?: ReactNode;
+  accessibilityLabel?: string;
+  ref?: Ref<HostInstance>;
+}) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      ref={ref}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? [title, subtitle].filter(Boolean).join(', ')}
+      style={({ pressed }) => [styles.listRow, pressed && styles.listRowPressed]}
+    >
+      {leading ?? null}
+      <View style={styles.listRowText}>
+        <Text style={styles.listRowTitle}>{title}</Text>
+        {subtitle ? <Text style={styles.listRowSubtitle}>{subtitle}</Text> : null}
+      </View>
+      <Icon name="chevron" size={16} color={colors.textFaint} />
+    </Pressable>
+  );
 }
 
 export function BrandBar({ right }: { right?: string }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   const brand = useRef<HostInstance>(null);
   useFocusEffect(
     useCallback(() => {
@@ -317,6 +440,8 @@ export function TitleBar({
   rightColor?: string;
   onBack?: () => void;
 }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   return (
     <View style={[styles.titleBar, onBack ? styles.titleBarBack : null]}>
       <Pressable
@@ -342,6 +467,8 @@ export function TitleBar({
 }
 
 export function SectionHead({ left, right, nativeID }: { left: string; right?: ReactNode; nativeID?: string }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   return (
     <View style={styles.sectionHead}>
       <Text accessibilityRole="header" nativeID={nativeID} style={type.label}>{left}</Text>
@@ -350,86 +477,138 @@ export function SectionHead({ left, right, nativeID }: { left: string; right?: R
   );
 }
 
-const styles = StyleSheet.create({
-  blueprint: { position: 'relative', borderWidth: 1, borderColor: colors.border },
-  corner: { position: 'absolute', width: 11, height: 11 },
-  tl: { top: -6, left: -6 },
-  tr: { top: -6, right: -6 },
-  bl: { bottom: -6, left: -6 },
-  br: { bottom: -6, right: -6 },
-  cornerUp: { position: 'absolute', left: 5, top: 0, width: 1, height: 11, backgroundColor: palette.corner },
-  cornerAcross: { position: 'absolute', top: 5, left: 0, height: 1, width: 11, backgroundColor: palette.corner },
-  buttonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 8 },
-  primary: {
-    position: 'relative',
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.accent,
-    borderWidth: 1,
-    borderColor: colors.accent,
-  },
-  primaryPressed: { backgroundColor: palette.lane700, borderColor: palette.lane700 },
-  primaryText: { flexShrink: 1, textAlign: 'center', fontFamily: fonts.heading, textTransform: 'uppercase', color: colors.onAccent },
-  disabled: { opacity: 0.45 },
-  textLink: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'flex-start' },
-  secondary: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.faint,
-    backgroundColor: 'transparent',
-  },
-  secondarySelected: { borderColor: colors.accent, backgroundColor: colors.surface },
-  secondaryPressed: { backgroundColor: palette.pressed },
-  secondaryText: {
-    fontFamily: fonts.heading,
-    fontSize: 13,
-    lineHeight: 15,
-    letterSpacing: 0.78,
-    textTransform: 'uppercase',
-    color: colors.text,
-    textAlign: 'center',
-    flexShrink: 1,
-  },
-  secondaryTextSelected: { color: colors.accent },
-  brandBar: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 16,
-  },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  brandName: {
-    fontFamily: fonts.heading,
-    fontSize: 17,
-    letterSpacing: 1.02,
-    textTransform: 'uppercase',
-    color: colors.text,
-  },
-  brandSuffix: { fontFamily: fonts.heading, fontSize: 17, color: colors.faint },
-  barRight: { color: colors.muted, flexShrink: 1, textAlign: 'right' },
-  titleBar: {
-    minHeight: 40,
-    flexDirection: 'row',
-    columnGap: 12,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-  },
-  titleBarBack: { paddingLeft: 8 },
-  titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 1 },
-  titleLeftBack: { minHeight: 48, minWidth: 48 },
-  title: {
-    flexShrink: 1,
-    fontFamily: fonts.heading,
-    fontSize: 15,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    color: colors.text,
-  },
-  titleRight: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] },
-  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, paddingBottom: 6 },
-});
+const useStyles = themed(({ colors, type }) =>
+  StyleSheet.create({
+    card: {
+      borderWidth: hairline,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      backgroundColor: colors.surface,
+    },
+    buttonRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
+    markRow: { flexWrap: 'nowrap' },
+    primary: {
+      alignSelf: 'stretch',
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.md,
+      backgroundColor: colors.accent,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+    },
+    primaryPressed: { backgroundColor: colors.accentPressed },
+    primaryText: { flexShrink: 1, textAlign: 'center', fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.onAccent },
+    destructive: {
+      alignSelf: 'stretch',
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.md,
+      backgroundColor: colors.dangerFill,
+    },
+    destructivePressed: { backgroundColor: colors.dangerPressed },
+    destructiveText: { flexShrink: 1, textAlign: 'center', fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.onDanger },
+    disabled: { opacity: 0.45 },
+    textLink: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'flex-start' },
+    linkPressed: { opacity: 0.6 },
+    secondary: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: 'transparent',
+    },
+    secondarySelected: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
+    secondaryPressed: { backgroundColor: colors.pressed },
+    secondaryText: {
+      fontSize: 15,
+      lineHeight: 20,
+      fontWeight: '500',
+      color: colors.text,
+      textAlign: 'center',
+      flexShrink: 1,
+    },
+    secondaryTextSelected: { color: colors.text, fontWeight: '600' },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: 28,
+      paddingHorizontal: 10,
+      borderRadius: radius.sm,
+      borderWidth: hairline,
+      borderColor: colors.border,
+      backgroundColor: colors.raised,
+    },
+    chipSelected: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
+    chipText: { ...type.small, color: colors.text, fontWeight: '500' },
+    chipTextSelected: { fontWeight: '600' },
+    badge: {
+      alignSelf: 'flex-start',
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: radius.sm,
+      backgroundColor: colors.raised,
+    },
+    badgeAccent: { backgroundColor: colors.accentSoft },
+    badgeDanger: { backgroundColor: colors.dangerSoft },
+    badgeText: { ...type.small, fontWeight: '600', color: colors.textMuted },
+    badgeTextAccent: { color: colors.accentText },
+    badgeTextDanger: { color: colors.danger },
+    property: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'flex-start',
+      columnGap: 12,
+      rowGap: 2,
+      paddingVertical: 10,
+      borderBottomWidth: hairline,
+      borderBottomColor: colors.border,
+    },
+    propertyLast: { borderBottomWidth: 0 },
+    propertyLabel: { ...type.note, width: 108 },
+    propertyValue: { flex: 1, minWidth: 140, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+    propertyText: { ...type.data, flex: 1 },
+    propertyDetail: { ...type.note },
+    listRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 48,
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      borderBottomWidth: hairline,
+      borderBottomColor: colors.border,
+    },
+    listRowPressed: { backgroundColor: colors.pressed },
+    listRowText: { flex: 1, gap: 2 },
+    listRowTitle: { ...type.body, fontWeight: '500' },
+    listRowSubtitle: { ...type.note },
+    brandBar: {
+      minHeight: 44,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      paddingHorizontal: 16,
+    },
+    brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    brandName: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.text },
+    brandSuffix: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.textMuted },
+    barRight: { flexShrink: 1, textAlign: 'right' },
+    titleBar: {
+      minHeight: 44,
+      flexDirection: 'row',
+      columnGap: 12,
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+    },
+    titleBarBack: { paddingLeft: 8 },
+    titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 1 },
+    titleLeftBack: { minHeight: 48, minWidth: 48 },
+    title: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.text },
+    titleRight: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: colors.textMuted, fontVariant: ['tabular-nums'] },
+    sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, paddingBottom: 6 },
+  }),
+);

@@ -1,5 +1,5 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { colors } from '../theme';
+import { useTheme } from '../theme';
 
 const SHAPES = {
   pin: (
@@ -9,6 +9,7 @@ const SHAPES = {
     </>
   ),
   back: <Path d="m15 18-6-6 6-6" />,
+  chevron: <Path d="m9 18 6-6-6-6" />,
   alert: (
     <>
       <Path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
@@ -84,7 +85,7 @@ export type IconName = keyof typeof SHAPES;
 export function Icon({
   name,
   size = 18,
-  color = colors.muted,
+  color,
   strokeWidth = 1.5,
 }: {
   name: IconName;
@@ -92,13 +93,14 @@ export function Icon({
   color?: string;
   strokeWidth?: number;
 }) {
+  const { colors } = useTheme();
   return (
     <Svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={color}
+      stroke={color ?? colors.textMuted}
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"

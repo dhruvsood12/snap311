@@ -3,7 +3,7 @@ import { FlatList, type HostInstance, Pressable, StyleSheet, View } from 'react-
 import { pinLabel, sortPlaces } from '../a11yText';
 import { authorityOf } from '../categories';
 import { ReportCluster } from '../live';
-import { colors, type } from '../theme';
+import { themed, useTheme } from '../theme';
 import { Icon } from './Icon';
 import { Text } from './Text';
 import { Dot } from './ui';
@@ -25,6 +25,8 @@ export function PlaceList({
   bottom: number;
   hidden?: boolean;
 }) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const places = useMemo(() => sortPlaces(clusters), [clusters]);
   return (
     <FlatList
@@ -50,7 +52,7 @@ export function PlaceList({
           style={({ pressed }) => [styles.row, item.id === selectedId && styles.selected, pressed && styles.pressed]}
         >
           <View style={styles.dot}>
-            <Dot color={authorityOf(item.latest.agency).color} size={12} />
+            <Dot color={colors[authorityOf(item.latest.agency).tone]} size={12} />
           </View>
           <View style={styles.body}>
             <Text style={type.data}>{item.latest.display_name}</Text>
@@ -59,14 +61,15 @@ export function PlaceList({
             </Text>
             {item.latest.address ? <Text style={type.small}>{item.latest.address}</Text> : null}
           </View>
-          {item.id === selectedId ? <Icon name="check" size={18} color={colors.accent} /> : null}
+          {item.id === selectedId ? <Icon name="check" size={18} color={colors.accentText} /> : null}
         </Pressable>
       )}
     />
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
   list: { position: 'absolute', left: 0, right: 0, backgroundColor: colors.background },
   row: {
     minHeight: 48,
@@ -80,11 +83,12 @@ const styles = StyleSheet.create({
   },
   selected: {
     borderLeftWidth: 3,
-    borderLeftColor: colors.accent,
+    borderLeftColor: colors.accentBorder,
     paddingLeft: 13,
   },
   pressed: { opacity: 0.7 },
   dot: { width: 12, alignItems: 'center' },
   body: { flex: 1, gap: 2 },
   empty: { paddingHorizontal: 16 },
-});
+}),
+);

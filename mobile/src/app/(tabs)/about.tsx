@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ACCURACY, type Accuracy, count, percent } from '../../accuracy';
 import { AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
 import { BRAND, Label, SectionHead, Square, TextLink } from '../../components/ui';
-import { colors, figures, fonts, type } from '../../theme';
+import { figures, themed, useTheme } from '../../theme';
 
 const NAME = BRAND.name;
 
@@ -28,6 +28,7 @@ const DOES_NOT = [
 ];
 
 function Row({ marker, text, muted }: { marker: string | null; text: string; muted?: boolean }) {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       {marker ? <Text style={styles.number}>{marker}</Text> : <View style={styles.dash} />}
@@ -37,6 +38,7 @@ function Row({ marker, text, muted }: { marker: string | null; text: string; mut
 }
 
 function Stat({ value, text }: { value: string; text: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       <Text style={styles.stat}>{value}</Text>
@@ -46,6 +48,8 @@ function Stat({ value, text }: { value: string; text: string }) {
 }
 
 function Measured({ accuracy }: { accuracy: Accuracy }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   const [low, high] = accuracy.top1_ci95;
   const perClass =
     accuracy.per_class_min === accuracy.per_class_max
@@ -82,6 +86,8 @@ function Measured({ accuracy }: { accuracy: Accuracy }) {
 }
 
 export default function AboutScreen() {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const opening = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -146,7 +152,8 @@ export default function AboutScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors, type }) =>
+  StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { paddingTop: 16, paddingHorizontal: 20, paddingBottom: 14, gap: 18 },
   intro: { gap: 8 },
@@ -157,13 +164,14 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.rule,
   },
-  number: { minWidth: 28, paddingRight: 8, fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 18, color: colors.faint },
+  number: { minWidth: 28, paddingRight: 8, fontWeight: '500', fontSize: 13, lineHeight: 18, color: colors.faint },
   dash: { width: 10, height: 1, marginTop: 9, marginRight: 18, backgroundColor: colors.faint },
-  rowText: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.text },
+  rowText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.text },
   mutedText: { color: colors.muted },
   rule: { paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.rule },
   headline: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingBottom: 8 },
   headlineText: { flex: 1, gap: 2 },
-  stat: { minWidth: 56, paddingRight: 8, fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 18, color: colors.text, fontVariant: figures },
+  stat: { minWidth: 56, paddingRight: 8, fontWeight: '500', fontSize: 13, lineHeight: 18, color: colors.text, fontVariant: figures },
   footer: { ...type.small, color: colors.faint },
-});
+}),
+);

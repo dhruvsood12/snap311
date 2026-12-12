@@ -1,5 +1,5 @@
 import categories from '../../contracts/categories.json';
-import { colors } from './theme';
+import type { Colors } from './tokens';
 
 type Category = { label: string; display_name: string; primary_agency: string };
 
@@ -15,13 +15,13 @@ export function categoryInfo(label: string) {
   return byLabel.get(label) ?? null;
 }
 
-export type Authority = { key: string; code: string; letter: string; name: string; short: string; color: string };
+export type Authority = { key: string; code: string; letter: string; name: string; short: string; tone: keyof Colors & `authority${string}` };
 
 export const AUTHORITIES: Authority[] = [
-  { key: 'PW', code: 'DPW', letter: 'D', name: 'SF Public Works', short: 'Public Works', color: colors.authorityPW },
-  { key: 'MTA', code: 'MTA', letter: 'M', name: 'SFMTA', short: 'SFMTA', color: colors.authorityMTA },
-  { key: 'PUC', code: 'PUC', letter: 'P', name: 'SF Public Utilities', short: 'SFPUC', color: colors.authorityPUC },
-  { key: 'OTHER', code: 'OTH', letter: 'O', name: 'Other (incl. Healthy Streets)', short: 'Other', color: colors.authorityOther },
+  { key: 'PW', code: 'DPW', letter: 'D', name: 'SF Public Works', short: 'Public Works', tone: 'authorityPW' },
+  { key: 'MTA', code: 'MTA', letter: 'M', name: 'SFMTA', short: 'SFMTA', tone: 'authorityMTA' },
+  { key: 'PUC', code: 'PUC', letter: 'P', name: 'SF Public Utilities', short: 'SFPUC', tone: 'authorityPUC' },
+  { key: 'OTHER', code: 'OTH', letter: 'O', name: 'Other (incl. Healthy Streets)', short: 'Other', tone: 'authorityOther' },
 ];
 
 export const AUTHORITY_COUNT = AUTHORITIES.length;

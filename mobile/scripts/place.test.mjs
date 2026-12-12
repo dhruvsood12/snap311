@@ -726,7 +726,7 @@ test('the location warning takes focus on its kicker heading and speaks its note
   const code = source.replace(/\s+/g, ' ');
   assert.match(code, /warning: warningHead,/);
   assert.match(code, /const warningHead = useRef<ComponentRef<typeof View>>\(null\);/);
-  const kicker = code.match(/<View ref=\{warningHead\} style=\{styles\.kicker\} accessible accessibilityRole="header"> <Icon name="pin" size=\{16\} color=\{colors\.accent\} \/> <Label color=\{colors\.accent\}>\{location\.kind === 'outside' \? '([^']+)' : '([^']+)'\}<\/Label> <\/View> <Text style=\{type\.note\}>/);
+  const kicker = code.match(/<View ref=\{warningHead\} style=\{styles\.kicker\} accessible accessibilityRole="header"> <Icon name="pin" size=\{16\} color=\{colors\.accentText\} \/> <Label color=\{colors\.accentText\}>\{location\.kind === 'outside' \? '([^']+)' : '([^']+)'\}<\/Label> <\/View> <Text style=\{type\.note\}>/);
   assert.ok(kicker, 'the warning kicker is the focus target and the note has no ref');
   assert.doesNotMatch(code, /warningSummary/);
   const [, outsideHead, noneHead] = kicker;
