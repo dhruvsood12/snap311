@@ -505,9 +505,17 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - `plusOnes.ts` remembers a +1 that found its report gone, for the session, so a reopened card starts on "Report removed" and says nothing.
     - The new tests fail on the old code: the 1 s release, and the old effect deps, under which "loaded" never came during the stream. 363 tests pass, 8 of 8 mutations were caught plus the review's two, and check_all passed at `5bcb780`. A fresh review of `c6d091e` found nothing important, and its minors are fixed in `5bcb780`.
     - Not checked on a device: none of the three shows without a forced host load, a fast stream of places or a report deleted from the live map. The tests run the real effects and handlers.
+- The UI refresh, Dec 11, in the developer-tool style Dhruv picked (`docs/DECISIONS.md`, 2026-12-11). Light and dark follow the phone, on the system font. Simulator evidence is in `docs/evidence/ui-refresh/notes.md`.
+  - #139 (U-D1) the foundation: light and dark themes on system type (`d5e5038`).
+  - #140 (U-D2) the screens: map chips, the card as a bottom sheet, the list, the address field, the welcome and About (`69a513e`).
+  - #141 (U-A1) Report and Result in the same look (`7d35917`).
+  - #142 plain punctuation instead of middle dots on the map, card, list, address field, Add to map and About (`c900e19`).
+  - #143 the language chips re-flow when the text size changes while the app runs (`447ccbe`).
+  - Not checked on a device, like everything else (Next, item 1).
+- A real Claude report in the app, Dec 11. Dhruv approved up to 3 real `/report` calls ("Yes, up to 3"), all used by the App session. The first got a 401 for an invalid key, so nothing was generated or billed, and Dhruv replaced the key. The other two wrote reports, one before the UI refresh and one after it. The second is the README's demo recording and its report-card screenshot (`docs/media/demo.gif`, `docs/media/08-report-card-light.png` and `-dark.png`). The call-by-call log is in the App session's notes, outside the repo.
 
 ## In progress (other sessions, per the finish plan)
-- Nothing. #134 (F-G1) merged as `2ad1610`, the last code change of round F.
+- Nothing. #143 (`447ccbe`) was the last code change of the UI refresh.
 
 ## Known limitations
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
@@ -678,7 +686,7 @@ Left open:
    - #101 (`720406e`) shows a spinner on Take photo, Choose photo and Retake until the picker returns. So the app no longer looks idle before the permission dialog, or between Allow and the camera.
    - Watch for it on the phone run.
 3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
-4. Approve one real Claude report in the app. It spends credit.
+4. Done on Dec 11: a real Claude report in the app, under Dhruv's "Yes, up to 3" (Done, the last entry).
 5. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
 6. Decide whether dependencies get audited: turn on Dependabot alerts for `dhruvsood12/snap311` (a repo setting), or approve a `pip-audit` step in `.github/workflows/ci.yml`.
    - Nothing audits them now. So the exact pins in `serve/requirements.txt` won't pick up a security fix on their own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review).
@@ -689,6 +697,8 @@ Left open:
 10. Decide whether to tag the release. `docs/RELEASE.md` names the release commit; no tag has been cut.
 11. Decide whether `reports:save` should refuse a duplicate on the server. The app already prevents its own double save (#117), and a server fix needs a Convex deploy (Gate findings left open).
 12. Decide whether to move react-native to 0.88.2, the version expo 58.1.2's bundled list expects (Known limitations). Expo Go runs its own native code, so only the dev build in item 8 would check it.
+13. Decide whether the map gets a merge pass for area rings that overlap at a grouping-cell edge. Zoomed out, places on either side of a cell edge can form two overlapping rings (`docs/evidence/ui-refresh/ios-ud2-rings-overlap.jpg`). `mobile/scripts/rings.test.mjs:94` asserts that such places stay apart, so a merge pass would reverse that decision.
+14. Decide whether to delete `describeFix` in `mobile/src/location.ts`. Nothing calls it, and it still joins its parts with a middle dot, the one #142 didn't reach.
 
 ## Blocked
 - Nothing.
