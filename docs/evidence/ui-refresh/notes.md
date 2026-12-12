@@ -74,7 +74,7 @@ Same device and setup as above: iPhone 17 Pro, iOS 26.3, Expo Go, mock mode (API
 | d-01-map, d-02-sheet, d-03-welcome-2 | Dark: the map, the sheet, and welcome card 2 of 3. |
 | ax5-map-dark | AX5: the legend chips wrap, the List control fits, and the iOS count badge is fully visible beside its dot. |
 | ax5-about-dark | AX5: 01 and 02 line up, using tabular figures. |
-| ax5-language-dark | AX5: the selected chip stacks its check above "Tiếng Việt". The unselected chips keep the check's slot, so all share one height. The 3-column grid in index.tsx (App's) breaks unselected labels inside words. Main has the same grid; App has the note for U-A1. |
+| ax5-language-dark | AX5, switched while the app was running: the selected chip stacks its check above "Tiếng Việt", and the unselected chips keep the check's slot, so all share one height. The grid stayed at 3 columns and broke unselected labels inside words, although index.tsx (App's) makes chips full width from a font scale of 1.75. That points to a stale font scale in that screen after a runtime text-size change. App is checking a cold launch at AX5 against a runtime switch. |
 
 ## Seen, not fixed in U-D2
 
