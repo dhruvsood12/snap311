@@ -18,7 +18,7 @@ The cause is in React Native 0.88's layout code (`node_modules/react-native/Reac
 - `computeFlexBasisForChild` rebuilds a basis that came from `flexBasis` only when that cache is empty (the `WebFlexBasis` experiment is off).
 - A basis that comes from `width` takes the other branch, which is worked out again on every layout.
 
-So a mounted chip kept the flex basis it first got. The chips now size by a percentage `width` with the same 30%, 45% and 100% rules and the same 1.3 and 1.75 thresholds. The new guard in `mobile/scripts/a11y.test.mjs` fails on any percentage `flexBasis` under `mobile/src`, and fails on the old code.
+So a mounted chip kept its cached 30% basis while its text grew. The chips now size by a percentage `width` with the same 30%, 45% and 100% rules and the same 1.3 and 1.75 thresholds. The new guard in `mobile/scripts/a11y.test.mjs` fails on any `flexBasis` under `mobile/src` that isn't a fixed number of points (a percentage, a ternary or a variable), and fails on the old code.
 
 ## Shots
 
@@ -31,4 +31,6 @@ All four keep the list open and change the text size in place, with no remount.
 | after-ax5-switched-while-open.jpg | Default, then AX5 | 663 wide, one a row, 104 to 105 tall (one line each) |
 | after-xxxl-two-a-row.jpg | AX5, then XXXL | 326 wide, two a row, 86 tall |
 
-Also checked on the device with the fix, by the accessibility tree: default to XXXL (two a row), XXXL to AX1 (one a row), AX1 to AX5 (one a row), and closing and reopening the list at AX5 (one a row).
+Also checked in the Simulator with the fix, by the accessibility tree: default to XXXL (two a row), XXXL to AX1 (one a row), AX1 to AX5 (one a row), and closing and reopening the list at AX5 (one a row).
+
+Not tested: a physical iPhone, and Android. Android runs the same layout code, but Expo's default Android setup leaves `fontScale` out of `configChanges`, so a text size change there probably recreates the activity and remounts the screen, and this bug may not happen there. A percentage basis also went stale when the container width changed, such as on rotation; the width basis covers that too, but rotation wasn't tested.

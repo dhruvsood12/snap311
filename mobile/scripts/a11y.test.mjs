@@ -1813,14 +1813,18 @@ test('source guard: at large text the language chips go two, then one, to a row,
   assert.match(capture, /languageChipFull: \{ width: '100%' \}/, 'one chip a row at accessibility sizes');
 });
 
-test('source guard: no percentage flexBasis, so a text size change while the app runs re-flows the language chips', () => {
+test('source guard: every flexBasis is a fixed number of points, so a text size change while the app runs re-flows the language chips', () => {
   const offenders = readdirSync(SRC, { recursive: true })
     .filter((path) => /\.tsx?$/.test(path))
-    .flatMap((path) => (source(path).match(/flexBasis:\s*['"`][^'"`]*%/g) ?? []).map((hit) => `${path}: ${hit}`));
+    .flatMap((path) =>
+      [...source(path).matchAll(/['"`]?\bflexBasis['"`]?\s*:\s*([^,}\n]*)/g)]
+        .filter(([, value]) => !/^\d+$/.test(value.trim()))
+        .map(([hit]) => `${path}: ${hit.trim()}`),
+    );
   assert.deepEqual(
     offenders,
     [],
-    'Fabric keeps the flex basis a mounted view first got, so switching to AX5 left the chips three to a row and split names mid-word; size by a percentage width, which Yoga works out again on every layout',
+    'Fabric keeps a mounted view\'s cached flex basis when its style changes, so switching to AX5 left the chips three to a row and split names mid-word; size by width, which Yoga works out again on every layout',
   );
 });
 
