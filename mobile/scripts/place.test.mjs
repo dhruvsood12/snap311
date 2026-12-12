@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { locationFailedText, locationFoundText, photoAddedText } from '../src/a11yText.ts';
+import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../src/a11yText.ts';
 import { inSanFrancisco, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix, sanFranciscoDate } from '../src/place.ts';
 import { LIMIT_REPEAT_MS, refusedKeyDue } from '../src/typingLimit.ts';
 
@@ -593,7 +593,7 @@ test('a key the note limit refuses is said, at most once every few seconds, and 
   assert.equal(refusedKeyDue('a', 500, 500, caret, now, null), true);
   assert.equal(refusedKeyDue('a', 500, 500, caret, 1000, null), true, 'nothing said yet means no pause to wait out, whatever the clock reads');
   assert.equal(refusedKeyDue('Enter', 500, 500, caret, now, null), true, 'a new line is refused too');
-  assert.equal(refusedKeyDue(' ', 500, 500, { start: 0, end: 0 }, now, null), true, 'the caret can be anywhere');
+  assert.equal(refusedKeyDue(' ', 500, 500, { start: 0, end: 0 }, now, null), true, 'the rule ignores where the caret is');
   assert.equal(refusedKeyDue('Backspace', 500, 500, caret, now, null), false);
   assert.equal(refusedKeyDue('a', 499, 500, caret, now, null), false, 'below the limit the key goes in');
   assert.equal(refusedKeyDue('a', 500, 500, { start: 10, end: 20 }, now, null), false, 'typing over a selection replaces it');
@@ -602,7 +602,61 @@ test('a key the note limit refuses is said, at most once every few seconds, and 
   assert.equal(refusedKeyDue('a', 500, 500, caret, now, now - LIMIT_REPEAT_MS), true, 'again once the pause is over');
 });
 
-test('the note field says a refused key and keeps the native limit, so an insert in the middle never drops the end', () => {
+test('reaching the limit and the keys refused just after it share one pause, so the user hears one line, then the refusal once the pause is over', () => {
+  const text = readFileSync(CAPTURE, 'utf8');
+  const file = ts.createSourceFile('index.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, name) =>
+    ts.isFunctionDeclaration(node) && node.name?.text === name ? node : ts.forEachChild(node, (child) => find(child, name));
+  const js = ['changeNote', 'keyOnNote']
+    .map((name) => {
+      const node = find(file, name);
+      assert.ok(node, `no ${name} in index.tsx`);
+      return ts.transpile(node.getText(file), { target: ts.ScriptTarget.ES2022 });
+    })
+    .join('\n');
+  let now = 50_000;
+  let note = '';
+  const said = [];
+  const noteLength = { current: 0 };
+  const noteSelection = { current: { start: 0, end: 0 } };
+  const noteFullSaidAt = { current: null };
+  const render = () =>
+    new Function(
+      'NOTE_LIMIT', 'note', 'setNote', 'announce', 'noteLimitText', 'noteFullText', 'refusedKeyDue', 'noteLength', 'noteSelection', 'noteFullSaidAt', 'Date',
+      `${js}; return { changeNote, keyOnNote };`,
+    )(
+      500, note, (value) => { note = value; }, (line) => said.push([now, line]), noteLimitText, noteFullText, refusedKeyDue,
+      noteLength, noteSelection, noteFullSaidAt, { now: () => now },
+    );
+  render().changeNote('a'.repeat(499));
+  now += 100;
+  render().changeNote('a'.repeat(500));
+  noteSelection.current = { start: 500, end: 500 };
+  now += 50;
+  render().keyOnNote('b');
+  now += 2_949;
+  render().keyOnNote('c');
+  assert.deepEqual(said, [[50_100, 'Note is at the 500 character limit.']], 'the keys refused within 3 s of reaching the limit are covered by that line');
+  now += 1;
+  render().keyOnNote('d');
+  now += 1_000;
+  render().keyOnNote('e');
+  render().keyOnNote('Backspace');
+  now += 5_000;
+  noteSelection.current = { start: 0, end: 10 };
+  render().keyOnNote('f');
+  noteSelection.current = { start: 499, end: 499 };
+  render().changeNote('a'.repeat(499));
+  now += 5_000;
+  render().keyOnNote('g');
+  assert.deepEqual(said, [
+    [50_100, 'Note is at the 500 character limit.'],
+    [53_100, 'Note is full at 500 characters. Delete some text to type more.'],
+  ]);
+  assert.equal(note.length, 499);
+});
+
+test('the note field says a refused key and keeps the native limit, so the field refuses a key instead of trimming the end of the text', () => {
   const code = capture();
   const start = code.indexOf('<TextInput style={[styles.note');
   const input = code.slice(start, code.indexOf('/>', start));
