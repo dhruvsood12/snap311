@@ -14,7 +14,7 @@ import {
 import { Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
-import { locationFailedText, locationFoundText, noteLimitText, photoAddedText } from '../../a11yText';
+import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
 import { announce } from '../../components/announce';
 import { Icon } from '../../components/Icon';
@@ -22,6 +22,7 @@ import { BrandBar, FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, Sectio
 import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
+import { NoteSelection, noteFullDue } from '../../note';
 import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
 import { hairline, radius, themed, useTheme } from '../../theme';
 
@@ -65,6 +66,9 @@ export default function CaptureScreen() {
   const scale = Math.round(fontScale * 100) / 100;
   const chipWidth = scale >= 1.75 ? styles.languageChipFull : scale >= 1.3 ? styles.languageChipWide : null;
   const [note, setNote] = useState('');
+  const noteLength = useRef(0);
+  const noteSelection = useRef<NoteSelection>({ start: 0, end: 0 });
+  const noteFullSaidAt = useRef<number | null>(null);
   const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
@@ -220,9 +224,19 @@ export default function CaptureScreen() {
 
   function changeNote(text: string) {
     if (text.length >= NOTE_LIMIT && note.length < NOTE_LIMIT) {
+      noteFullSaidAt.current = Date.now();
       announce(noteLimitText(NOTE_LIMIT));
     }
+    noteLength.current = text.length;
     setNote(text);
+  }
+
+  function keyOnNote(key: string) {
+    const now = Date.now();
+    if (noteFullDue(key, noteLength.current, NOTE_LIMIT, noteSelection.current, now, noteFullSaidAt.current)) {
+      noteFullSaidAt.current = now;
+      announce(noteFullText(NOTE_LIMIT));
+    }
   }
 
   function identify() {
@@ -466,6 +480,10 @@ export default function CaptureScreen() {
                 style={[styles.note, noteFocused && styles.noteFocused]}
                 value={note}
                 onChangeText={changeNote}
+                onKeyPress={(event) => keyOnNote(event.nativeEvent.key)}
+                onSelectionChange={(event) => {
+                  noteSelection.current = event.nativeEvent.selection;
+                }}
                 onFocus={() => {
                   userMoved.current += 1;
                   setNoteFocused(true);

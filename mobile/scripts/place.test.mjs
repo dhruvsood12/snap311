@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { locationFailedText, locationFoundText, photoAddedText } from '../src/a11yText.ts';
 import { inSanFrancisco, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix, sanFranciscoDate } from '../src/place.ts';
+import { NOTE_FULL_REPEAT_MS, noteFullDue } from '../src/note.ts';
 
 const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', '(tabs)', 'index.tsx');
 
@@ -581,8 +582,40 @@ test('the note says its limit in its hint and announces when the limit is reache
   assert.match(input, /accessibilityHint=\{`Up to \$\{NOTE_LIMIT\} characters\.`\}/);
   assert.match(
     code,
-    /function changeNote\(text: string\) \{ if \(text\.length >= NOTE_LIMIT && note\.length < NOTE_LIMIT\) \{ announce\(noteLimitText\(NOTE_LIMIT\)\); \} setNote\(text\); \}/,
+    /function changeNote\(text: string\) \{ if \(text\.length >= NOTE_LIMIT && note\.length < NOTE_LIMIT\) \{ noteFullSaidAt\.current = Date\.now\(\); announce\(noteLimitText\(NOTE_LIMIT\)\); \} noteLength\.current = text\.length; setNote\(text\); \}/,
   );
+});
+
+test('a key the note limit refuses is said, at most once every few seconds, and never for Backspace or typing over a selection', () => {
+  const caret = { start: 500, end: 500 };
+  const now = 100_000;
+  assert.equal(NOTE_FULL_REPEAT_MS, 3000);
+  assert.equal(noteFullDue('a', 500, 500, caret, now, null), true);
+  assert.equal(noteFullDue('a', 500, 500, caret, 1000, null), true, 'nothing said yet means no pause to wait out, whatever the clock reads');
+  assert.equal(noteFullDue('Enter', 500, 500, caret, now, null), true, 'a new line is refused too');
+  assert.equal(noteFullDue(' ', 500, 500, { start: 0, end: 0 }, now, null), true, 'the caret can be anywhere');
+  assert.equal(noteFullDue('Backspace', 500, 500, caret, now, null), false);
+  assert.equal(noteFullDue('a', 499, 500, caret, now, null), false, 'below the limit the key goes in');
+  assert.equal(noteFullDue('a', 500, 500, { start: 10, end: 20 }, now, null), false, 'typing over a selection replaces it');
+  assert.equal(noteFullDue('a', 500, 500, { start: 20, end: 10 }, now, null), false, 'a selection made backwards too');
+  assert.equal(noteFullDue('a', 500, 500, caret, now, now - NOTE_FULL_REPEAT_MS + 1), false, 'not again so soon');
+  assert.equal(noteFullDue('a', 500, 500, caret, now, now - NOTE_FULL_REPEAT_MS), true, 'again once the pause is over');
+});
+
+test('the note field says a refused key and keeps the native limit, so an insert in the middle never drops the end', () => {
+  const code = capture();
+  const start = code.indexOf('<TextInput style={[styles.note');
+  const input = code.slice(start, code.indexOf('/>', start));
+  assert.match(input, /maxLength=\{NOTE_LIMIT\}/);
+  assert.match(input, /onKeyPress=\{\(event\) => keyOnNote\(event\.nativeEvent\.key\)\}/);
+  assert.match(input, /onSelectionChange=\{\(event\) => \{ noteSelection\.current = event\.nativeEvent\.selection; \}\}/);
+  assert.match(
+    code,
+    /function keyOnNote\(key: string\) \{ const now = Date\.now\(\); if \(noteFullDue\(key, noteLength\.current, NOTE_LIMIT, noteSelection\.current, now, noteFullSaidAt\.current\)\) \{ noteFullSaidAt\.current = now; announce\(noteFullText\(NOTE_LIMIT\)\); \} \}/,
+  );
+  assert.match(code, /const noteLength = useRef\(0\);/);
+  assert.match(code, /const noteSelection = useRef<NoteSelection>\(\{ start: 0, end: 0 \}\);/);
+  assert.match(code, /const noteFullSaidAt = useRef<number \| null>\(null\);/);
 });
 
 test('a phone fix is labelled as the phone location, not GPS', () => {
