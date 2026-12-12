@@ -1943,13 +1943,17 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.match(code, /const WAIT_GRACE_MS = 1500;/);
-  assert.match(code, /const started = useRef\(Date\.now\(\)\);/, 'a button that mounts mid-save counts its grace wait from its mount');
-  assert.match(code, /const settled = useRef\(false\);/);
+  assert.match(code, /export type SaveRun = \{ started: number; settled: boolean; noted: boolean \};/);
+  assert.doesNotMatch(
+    code,
+    /useRef\(Date\.now\(\)\)|const settled = useRef|const started = useRef/,
+    'a button that mounts mid-save takes the clock and the settled mark from the save itself, not from its own mount',
+  );
   const add = braced(text, text.indexOf('{', text.indexOf('async function add()'))).replace(/\s+/g, ' ');
   assert.equal(
     add,
-    "{ restored.current = false; remounted.current = false; settled.current = false; started.current = Date.now(); setWaiting(false); onState('saving'); let next: SaveState; try { await save(draft); next = 'saved'; } catch (error) { next = saveProblem(error); } settled.current = true; onState(next); }",
-    'a save marks itself settled before Result hears the outcome, so a grace timer that fires before the re-render stays quiet',
+    "{ restored.current = false; remounted.current = false; const current: SaveRun = { started: Date.now(), settled: false, noted: false }; setWaiting(false); onState('saving', current); let next: SaveState; try { await save(draft); next = 'saved'; } catch (error) { next = saveProblem(error); } current.settled = true; onState(next); }",
+    "a save marks its run settled before Result hears the outcome, so the grace timer of any button showing that save stays quiet if it fires before the re-render",
   );
   assert.equal((code.match(/<SecondaryButton\b/g) ?? []).length, 1, 'one button that changes in place keeps keyboard and screen reader focus when the report is saved');
   assert.match(
@@ -2152,7 +2156,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.match(code, /export type SaveState = 'idle' \| 'saving' \| 'saved' \| SaveProblem;/);
   assert.match(
     code,
-    /export function AddToMap\(\{ draft, state, heard, onState, onHeard, style, \}: \{ draft: NewReport; state: SaveState; heard: boolean; onState: \(next: SaveState\) => void; onHeard: \(\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
+    /export function AddToMap\(\{ draft, state, heard, run, onState, onHeard, style, \}: \{ draft: NewReport; state: SaveState; heard: boolean; run: SaveRun \| null; onState: \(next: SaveState, run\?: SaveRun\) => void; onHeard: \(\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
   );
   assert.doesNotMatch(code, /useState<SaveState>|setState\(/, 'a local copy of the save state is lost when the picker unmounts the button');
   const restoredInit = code.match(/const restored = useRef\(([^;]+)\);/);
@@ -2166,8 +2170,8 @@ test('Add to map keeps its state in Result, per report, so the category picker c
 
   const result = source('app/result.tsx');
   const flat = result.replace(/\s+/g, ' ');
-  assert.match(flat, /import \{ AddToMap, type SaveState \} from '\.\.\/components\/AddToMap';/);
-  assert.match(flat, /type MapSave = \{ state: SaveState; heard: boolean \};/);
+  assert.match(flat, /import \{ AddToMap, type SaveRun, type SaveState \} from '\.\.\/components\/AddToMap';/);
+  assert.match(flat, /type MapSave = \{ state: SaveState; heard: boolean; run: SaveRun \| null \};/);
   assert.match(flat, /const \[mapSaves, setMapSaves\] = useState<ReadonlyMap<Report, MapSave>>\(\(\) => new Map\(\)\);/);
   assert.match(flat, /<ScrollView key="pick"/, 'the picker still replaces the report, which is what unmounts Add to map');
 
@@ -2184,6 +2188,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   };
   const stateOf = new Function('mapSaves', 'report', `return ${attribute('state')}`);
   const heardOf = new Function('mapSaves', 'report', `return ${attribute('heard')}`);
+  const runOf = new Function('mapSaves', 'report', `return ${attribute('run')}`);
   const onStateOf = new Function('setMapSaves', 'report', `return ${attribute('onState')}`);
   const onHeardOf = new Function('setMapSaves', 'report', `return ${attribute('onHeard')}`);
 
@@ -2196,9 +2201,13 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   const label = new Function(`${declared('buttonLabel')}; return buttonLabel;`)();
   const addJs = declared('add');
   const restoredOf = new Function('state', 'heard', `return ${restoredInit[1]};`);
-  const waitingOf = new Function('state', 'heard', 'connection', `return ${waitingInit[1]};`);
-  const HEALTHY = { isWebSocketConnected: true, hasEverConnected: true };
-  const OFFLINE = { isWebSocketConnected: false, hasEverConnected: true };
+  const waitingOf = new Function('state', 'heard', 'run', `return ${waitingInit[1]};`);
+  const said = { started: 0, settled: false, noted: true };
+  const unsaid = { ...said, noted: false };
+  assert.equal(waitingOf('saving', false, said), true, 'a button that comes back to a save whose waiting note was already said shows the note at once and does not say it again');
+  assert.equal(waitingOf('saving', false, unsaid), false, 'a note that was never said is not shown unsaid, whatever the socket says, so the grace wait can show and say it');
+  assert.equal(waitingOf('saving', false, null), false);
+  assert.equal(waitingOf('saved', true, said), false, 'only a save still in flight shows the note');
   const remountedOf = new Function('state', 'heard', `return ${remountedInit[1]};`);
   const effectJs = addToMapEffect('[state, waiting]');
 
@@ -2212,19 +2221,17 @@ test('Add to map keeps its state in Result, per report, so the category picker c
     return handle;
   };
   const problem = (kind) => Object.assign(new Error(kind), { kind });
-  const mount = (report, connection = HEALTHY) => {
+  const mount = (report) => {
     const state = stateOf(saves, report);
     const heard = heardOf(saves, report);
     const restored = { current: restoredOf(state, heard) };
     const remounted = { current: remountedOf(state, heard) };
-    const settled = { current: false };
-    const started = { current: 0 };
-    let waiting = waitingOf(state, heard, connection);
+    let waiting = waitingOf(state, heard, runOf(saves, report));
     const onState = onStateOf(setMapSaves, report);
     const onHeard = onHeardOf(setMapSaves, report);
     const press = (pending) =>
-      new Function('restored', 'remounted', 'settled', 'started', 'setWaiting', 'onState', 'save', 'draft', 'saveProblem', `${addJs}; return add;`)(
-        restored, remounted, settled, started, (value) => {
+      new Function('restored', 'remounted', 'setWaiting', 'onState', 'save', 'draft', 'saveProblem', `${addJs}; return add;`)(
+        restored, remounted, (value) => {
           waiting = value;
         }, onState, () => pending.promise, {}, (error) => error.kind,
       )();
@@ -2246,7 +2253,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
       clock.advance(5000);
       return log;
     };
-    return { state, label: label(state), loading: state === 'saving', restored, waiting: () => waiting, press, speak, live: () => stateOf(saves, report) };
+    return { state, label: label(state), loading: state === 'saving', restored, waiting: () => waiting, press, speak, live: () => stateOf(saves, report), run: () => runOf(saves, report) };
   };
 
   const first = { category: 'graffiti' };
@@ -2255,21 +2262,29 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   const queued = deferred();
   const saving = fresh.press(queued);
   assert.equal(fresh.live(), 'saving', 'Result knows about the save before it settles');
+  const run = fresh.run();
+  assert.deepEqual([typeof run?.started, run?.settled, run?.noted], ['number', false, false], 'Result keeps the save itself, with its start time, so a button that comes back can count from the tap');
   assert.equal(label('saving'), 'Saving…', 'while saving, the button says so in its name instead of only "disabled"');
-  const queuedOffline = mount(first, OFFLINE);
+  const queuedOffline = mount(first);
   assert.deepEqual(
-    [queuedOffline.state, queuedOffline.loading, queuedOffline.restored.current, queuedOffline.waiting()],
-    ['saving', true, false, true],
-    'Change then Cancel while the save is queued offline brings back a disabled spinner, not a second "Add to map", and keeps "No connection" without saying it again',
+    [queuedOffline.state, queuedOffline.loading, queuedOffline.restored.current, queuedOffline.waiting(), queuedOffline.run()],
+    ['saving', true, false, false, run],
+    'Change then Cancel while the save is queued brings back a disabled spinner on the same save, not a second "Add to map"',
   );
+  run.noted = true;
+  const afterNote = mount(first);
+  assert.equal(afterNote.waiting(), true, 'once the waiting note was said, the button that comes back shows it without saying it again');
+  run.noted = false;
   const midSave = mount(first);
   assert.deepEqual(
     [midSave.state, midSave.loading, midSave.restored.current, midSave.waiting()],
     ['saving', true, false, false],
-    'with the socket up, a save still in flight after Change then Cancel shows no waiting note, and its grace wait starts again',
+    'with no note said yet, a save still in flight after Change then Cancel shows no waiting note',
   );
   queued.resolve('id');
   await saving;
+  assert.equal(run.settled, true, 'the save marks its own run settled, so every button showing it sees that');
+  assert.equal(fresh.run(), run, 'the outcome keeps the run');
   assert.equal(midSave.live(), 'saved', 'the save made before the picker reaches the button that replaced it');
   assert.equal(label(midSave.live()), 'On the map, see it');
   assert.deepEqual(midSave.speak(), [['say', 'text:saved']], 'a save started before the picker is spoken when it lands, without pulling focus from where Cancel left it');
@@ -2300,8 +2315,11 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.deepEqual([back.label, back.restored.current], ['Retry add to map', true]);
   assert.deepEqual(back.speak(), [], 'a failure that comes back after the picker is not said again');
   const again = deferred();
+  const firstRun = back.run();
   const retried = back.press(again);
   assert.equal(back.restored.current, false, 'Retry after the picker counts as a new save');
+  assert.notEqual(back.run(), firstRun, 'Retry starts its own save run');
+  assert.equal(back.run().settled, false, 'so the settled first try cannot silence the waiting note of the Retry');
   again.reject(problem('failed'));
   await retried;
   assert.deepEqual(back.speak(), [['say', 'text:failed']], 'and its outcome is spoken');
@@ -2356,15 +2374,15 @@ test('Add to map keeps its state in Result, per report, so the category picker c
 });
 
 test('Add to map: the waiting note appears and speaks once, after 1.5 s offline or after a save stalls with the socket looking open', () => {
-  const js = addToMapEffect('[state, connection.isWebSocketConnected, connection.hasEverConnected, waiting]');
+  const js = addToMapEffect('[state, connection.isWebSocketConnected, connection.hasEverConnected, waiting, run]');
   const run = (state, connected, everConnected, waiting, shared = {}) => {
-    const { clock = fakeClock(), log = [], started = { current: 0 }, settled = { current: false } } = shared;
+    const { clock = fakeClock(), log = [], save = { started: 0, settled: false, noted: false } } = shared;
     const effect = new Function(
-      'state', 'connection', 'waiting', 'started', 'settled', 'Date', 'setTimeout', 'clearTimeout', 'setWaiting', 'announce', 'mapWaitingText',
+      'state', 'connection', 'waiting', 'run', 'Date', 'setTimeout', 'clearTimeout', 'setWaiting', 'announce', 'mapWaitingText',
       'WAIT_GRACE_MS', 'OFFLINE_AFTER_MS',
       `${js}; return effect;`,
     )(
-      state, { isWebSocketConnected: connected, hasEverConnected: everConnected }, waiting, started, settled, { now: clock.now }, clock.setTimeout, clock.clearTimeout,
+      state, { isWebSocketConnected: connected, hasEverConnected: everConnected }, waiting, 'save' in shared ? shared.save : save, { now: clock.now }, clock.setTimeout, clock.clearTimeout,
       (value) => log.push(['waiting', clock.now(), value]),
       (text) => log.push(['say', clock.now(), text]),
       () => 'Waiting.',
@@ -2428,12 +2446,72 @@ test('Add to map: the waiting note appears and speaks once, after 1.5 s offline 
     'a socket that flaps every second no longer pushes the note back: it shows 8 s after the save started',
   );
 
-  const race = { clock: fakeClock(), log: [], settled: { current: false } };
+  const race = { clock: fakeClock(), log: [], save: { started: 0, settled: false, noted: false } };
   run('saving', false, true, false, race);
   race.clock.advance(1000);
-  race.settled.current = true;
+  race.save.settled = true;
   race.clock.advance(10000);
   assert.deepEqual(race.log, [], 'a grace timer that fires after the save settled, before the re-render, says nothing');
+  assert.equal(race.save.noted, false);
+
+  const said = { clock: fakeClock(), log: [], save: { started: 0, settled: false, noted: false } };
+  run('saving', true, true, false, said);
+  said.clock.advance(8000);
+  assert.deepEqual(said.log, [['waiting', 8000, true], ['say', 8000, 'Waiting.']]);
+  assert.equal(said.save.noted, true, 'the save remembers that its note was said');
+
+  const remount = { clock: fakeClock(), log: [], save: { started: 0, settled: false, noted: false } };
+  const beforePicker = run('saving', true, true, false, remount);
+  remount.clock.advance(3000);
+  beforePicker.cleanup();
+  run('saving', true, true, remount.save.noted, remount);
+  remount.clock.advance(4999);
+  assert.deepEqual(remount.log, [], 'Change then Cancel 3 s into a stalled save');
+  remount.clock.advance(1);
+  assert.deepEqual(
+    remount.log,
+    [['waiting', 8000, true], ['say', 8000, 'Waiting.']],
+    'the button that comes back counts from the tap, not from its own mount, so the note still comes 8 s after the tap (gate nit 3)',
+  );
+
+  const shown = { clock: fakeClock(), log: [], save: { started: 0, settled: false, noted: false } };
+  const first = run('saving', true, true, false, shown);
+  shown.clock.advance(9000);
+  first.cleanup();
+  run('saving', true, true, shown.save.noted, shown);
+  shown.clock.advance(20000);
+  assert.deepEqual(
+    shown.log,
+    [['waiting', 8000, true], ['say', 8000, 'Waiting.']],
+    'Change then Cancel after the note was said brings the note back shown, and it is not said a second time 8 s later',
+  );
+
+  const shared = { clock: fakeClock(), log: [], save: { started: 0, settled: false, noted: false } };
+  const gone = run('saving', true, true, false, shared);
+  shared.clock.advance(2000);
+  gone.cleanup();
+  run('saving', true, true, false, shared);
+  shared.clock.advance(5000);
+  shared.save.settled = true;
+  shared.clock.advance(10000);
+  assert.deepEqual(shared.log, [], 'the save settled by the button that went away also silences the grace timer of the button that came back');
+
+  const offlineBack = { clock: fakeClock(), log: [], save: { started: 0, settled: false, noted: false } };
+  const early = run('saving', true, true, false, offlineBack);
+  offlineBack.clock.advance(1000);
+  early.cleanup();
+  offlineBack.clock.advance(1000);
+  run('saving', false, true, offlineBack.save.noted, offlineBack);
+  offlineBack.clock.advance(1499);
+  assert.deepEqual(offlineBack.log, [], 'a button that comes back offline, before any note was said, still gets the grace period');
+  offlineBack.clock.advance(1);
+  assert.deepEqual(offlineBack.log, [['waiting', 3500, true], ['say', 3500, 'Waiting.']], 'and then shows the note and says it, instead of showing it unsaid');
+
+  const late = { clock: fakeClock(), log: [], save: { started: 0, settled: false, noted: false } };
+  late.clock.advance(12000);
+  run('saving', true, true, false, late);
+  late.clock.advance(0);
+  assert.deepEqual(late.log, [['waiting', 12000, true], ['say', 12000, 'Waiting.']], 'a button that comes back to a save stalled past 8 s, whose note was never said, says it at once');
 
   for (const [state, connected, everConnected, waiting] of [
     ['saving', false, true, true],
@@ -2447,6 +2525,12 @@ test('Add to map: the waiting note appears and speaks once, after 1.5 s offline 
     const quiet = run(state, connected, everConnected, waiting);
     quiet.clock.advance(10000);
     assert.deepEqual(quiet.log, [], `${state}, connected=${connected}, waiting=${waiting}`);
+    assert.equal(quiet.clock.pending(), 0);
+  }
+  for (const connected of [true, false]) {
+    const quiet = run('saving', connected, true, false, { save: null });
+    quiet.clock.advance(10000);
+    assert.deepEqual(quiet.log, [], `a save with no run says nothing, connected=${connected}`);
     assert.equal(quiet.clock.pending(), 0);
   }
 });
