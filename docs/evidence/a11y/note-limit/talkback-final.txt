@@ -1,0 +1,70 @@
+== burst: z then c, 1 s apart
+11:47:37.176 END talkback_4 completed false
+11:47:37.632 SAY talkback_5 "z"
+11:47:37.789 REQ QUEUE ""
+11:47:37.789 REQ QUEUE ""
+11:47:37.790 REQ QUEUE ""
+11:47:38.298 END talkback_5 completed false
+11:47:38.662 SAY talkback_6 "c"
+11:47:38.795 REQ QUEUE ""
+11:47:38.795 REQ QUEUE ""
+11:47:38.796 REQ QUEUE ""
+11:47:39.387 END talkback_6 completed true
+11:47:39.389 SAY talkback_6 null
+11:47:39.390 SAY talkback_6 "charlie"
+11:47:40.115 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:47:40.115 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:47:40.115 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:47:40.170 END talkback_6 completed true
+11:47:40.171 SAY talkback_7 "Note is full at 500 characters. Delete some text to type more."
+11:47:44.511 END talkback_7 completed true
+12-12 11:47:37.487  7472  7604 I ReactNativeJS: [probe] key " " length 500 selection 500-500
+12-12 11:47:38.597  7472  7604 I ReactNativeJS: [probe] key " " length 500 selection 500-500
+12-12 11:47:40.113  7472  7604 I ReactNativeJS: [probe] announce: Note is full at 500 characters. Delete some text to type more.
+== single key: v
+11:47:46.864 SAY talkback_8 "v"
+11:47:46.899 REQ QUEUE/UNINTERRUPTIBLE/CAN_IGNORE_INTERRUPTS "zc"
+11:47:46.900 REQ QUEUE/UNINTERRUPTIBLE/CAN_IGNORE_INTERRUPTS "zc"
+11:47:46.900 REQ QUEUE/UNINTERRUPTIBLE/CAN_IGNORE_INTERRUPTS "zc"
+11:47:47.049 REQ QUEUE ""
+11:47:47.049 REQ QUEUE ""
+11:47:47.054 REQ QUEUE ""
+11:47:47.535 END talkback_8 completed true
+11:47:47.537 SAY talkback_8 null
+11:47:47.537 SAY talkback_8 "victor"
+11:47:48.316 END talkback_8 completed true
+11:47:48.319 SAY talkback_9 "zc"
+11:47:48.351 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:47:48.351 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:47:48.351 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:47:49.336 END talkback_9 completed true
+11:47:49.338 SAY talkback_10 "Note is full at 500 characters. Delete some text to type more."
+11:47:53.673 END talkback_10 completed true
+12-12 11:47:46.830  7472  7604 I ReactNativeJS: [probe] key " " length 500 selection 500-500
+12-12 11:47:48.349  7472  7604 I ReactNativeJS: [probe] announce: Note is full at 500 characters. Delete some text to type more.
+== refused b, then Backspace 0.7 s later
+11:47:55.144 SAY talkback_11 "b"
+11:47:55.149 REQ QUEUE/UNINTERRUPTIBLE/CAN_IGNORE_INTERRUPTS "zc b"
+11:47:55.167 REQ QUEUE/UNINTERRUPTIBLE/CAN_IGNORE_INTERRUPTS "zc b"
+11:47:55.169 REQ QUEUE/UNINTERRUPTIBLE/CAN_IGNORE_INTERRUPTS "zc b"
+11:47:55.287 REQ QUEUE ""
+11:47:55.287 REQ QUEUE ""
+11:47:55.290 REQ QUEUE ""
+11:47:55.585 END talkback_11 completed false
+11:47:55.994 SAY talkback_12 "Delete"
+11:47:56.016 REQ QUEUE/UNINTERRUPTIBLE/CAN_IGNORE_INTERRUPTS "zc"
+11:47:56.016 REQ QUEUE/UNINTERRUPTIBLE/CAN_IGNORE_INTERRUPTS "zc"
+11:47:56.016 REQ QUEUE/UNINTERRUPTIBLE/CAN_IGNORE_INTERRUPTS "zc"
+11:47:56.159 REQ QUEUE ""
+11:47:56.159 REQ QUEUE ""
+11:47:56.160 REQ QUEUE ""
+11:47:56.758 END talkback_12 completed true
+11:47:56.760 SAY talkback_13 "zc"
+11:47:57.418 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:47:57.418 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:47:57.418 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:47:57.748 END talkback_13 completed true
+11:47:57.749 SAY talkback_14 "Note is full at 500 characters. Delete some text to type more."
+12-12 11:47:55.080  7472  7604 I ReactNativeJS: [probe] key " " length 500 selection 500-500
+12-12 11:47:55.897  7472  7604 I ReactNativeJS: [probe] key " " length 500 selection 500-500
+12-12 11:47:57.415  7472  7604 I ReactNativeJS: [probe] announce: Note is full at 500 characters. Delete some text to type more.

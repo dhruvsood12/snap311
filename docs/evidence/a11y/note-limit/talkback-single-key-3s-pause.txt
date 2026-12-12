@@ -1,0 +1,23 @@
+11:10:01.765 INT Pipeline( 4032): execute() feedback=Feedback{eventId=type:EVENT_TYPE_ACCESSIBILITY subtype:TYPE_VIEW_HOVER_ENTER displayId:0 time:224306, failovers=[Part= inter
+11:10:01.766 INT Actors( 4032): act() eventId=type:EVENT_TYPE_ACCESSIBILITY subtype:TYPE_VIEW_HOVER_ENTER displayId:0 time:224306 part=Part= interruptGentle  
+11:10:01.767 INT Pipeline( 4032): execute() success=true for part=Part= interruptGentle  
+11:10:01.950 REQ INTERRUPT/FLUSH_ALL "x. x-ray. Window English (US) (QWERTY)"
+11:10:01.950 REQ INTERRUPT/FLUSH_ALL "x. x-ray. Window English (US) (QWERTY)"
+11:10:01.971 SAY talkback_5 "x"
+11:10:01.972 REQ INTERRUPT/FLUSH_ALL "x. x-ray. Window English (US) (QWERTY)"
+11:10:01.980 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:10:01.980 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:10:01.980 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:10:02.139 REQ QUEUE ""
+11:10:02.139 REQ QUEUE ""
+11:10:02.140 REQ QUEUE ""
+11:10:02.653 END talkback_5 completed true
+11:10:02.654 SAY talkback_5 null
+11:10:02.654 SAY talkback_5 "x-ray"
+11:10:03.527 END talkback_5 completed true
+11:10:03.529 SAY talkback_5 "Window English (US) (QWERTY)"
+11:10:07.055 END talkback_5 completed true
+11:10:07.059 SAY talkback_6 "Note is full at 500 characters. Delete some text to type more."
+11:10:01.980 REQ QUEUE "Note is full at 500 characters. Delete some text to type more."
+11:10:07.059 SAY talkback_6 "Note is full at 500 characters. Delete some text to type more."
+11:10:11.424 END talkback_6 completed true

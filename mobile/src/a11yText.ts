@@ -150,6 +150,10 @@ export function noteLimitText(limit: number) {
   return `Note is at the ${limit} character limit.`;
 }
 
+export function noteFullText(limit: number) {
+  return `Note is full at ${limit} characters. Delete some text to type more.`;
+}
+
 export function duplicateCheckFailedText() {
   return 'Duplicate check failed. Retry the check, or tick the box to file without it.';
 }
