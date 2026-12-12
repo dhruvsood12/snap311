@@ -134,7 +134,7 @@ function AreaMark({ reports }: { reports: number }) {
   return (
     <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
       <View style={[styles.area, { width: geometry.size, height: geometry.size, borderRadius: geometry.size / 2 }]}>
-        <Text style={styles.areaText}>{reports}</Text>
+        <Text style={[styles.areaText, Platform.OS === 'ios' && { transform: [{ translateY: geometry.inkDrop }] }]}>{reports}</Text>
       </View>
     </View>
   );

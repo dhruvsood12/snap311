@@ -53,13 +53,14 @@ export function pinGeometry(count: number, fontScale: number, growBox = true) {
 const AREA_CELL = 56;
 const AREA_DIGIT = 0.68 * 15;
 const AREA_INK_HEIGHT = 0.741 * 15;
+const AREA_INK_RISE = 0.089 * 15;
 
 export function areaGeometry(reports: number, fontScale: number, growBox = true) {
   const scale = textScale(fontScale);
   const base = Math.round(26 + Math.min(18, reports * 0.45));
   const ink = Math.hypot(String(reports).length * AREA_DIGIT * scale, AREA_INK_HEIGHT * scale);
   const size = Math.max(base, Math.ceil(ink + 3 + 2));
-  return { size, box: growBox ? Math.max(PIN_BOX, size) : PIN_BOX };
+  return { size, box: growBox ? Math.max(PIN_BOX, size) : PIN_BOX, inkDrop: hundredths(AREA_INK_RISE * scale) };
 }
 
 export function areaCell(fontScale: number, growBox = true, most = 1) {

@@ -128,3 +128,13 @@ test('the map passes the scaled cell to the grouping and the scaled geometry to 
   assert.match(ring, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
   assert.match(ring, /\{ width: geometry\.size, height: geometry\.size, borderRadius: geometry\.size \/ 2 \}/);
 });
+
+test('on iOS the ring count is lowered by the measured rise of SF Pro digits, growing with the text', async () => {
+  const { areaGeometry } = await import('../src/textScale.ts');
+  assert.equal(areaGeometry(7, 1).inkDrop, 1.34, 'on the Simulator the digit ink sat 1.33 pt above the ring centre at 1x');
+  assert.equal(areaGeometry(7, 2).inkDrop, 2.67);
+  assert.equal(areaGeometry(7, 3.12).inkDrop, 2.67, 'the shared Text caps at 2, so the drop does too');
+  const code = flat(source(MAP));
+  const ring = code.slice(code.indexOf('function AreaMark('), code.indexOf('function PinDot('));
+  assert.match(ring, /<Text style=\{\[styles\.areaText, Platform\.OS === 'ios' && \{ transform: \[\{ translateY: geometry\.inkDrop \}\] \}\]\}>\{reports\}<\/Text>/);
+});
