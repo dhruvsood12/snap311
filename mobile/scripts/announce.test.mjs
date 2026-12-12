@@ -342,12 +342,12 @@ test('source guard: the duplicate row is named by duplicateRowLabel', () => {
 test('a pipeline step is named with its state, then its note or its final time', () => {
   const label = texts.pipelineStepLabel;
   assert.equal(label?.({ label: 'Photo prepared', state: 'done', ms: 1234 }), 'Photo prepared, done, 1.2 seconds');
-  assert.equal(label?.({ label: 'Image model · error', state: 'failed', ms: 30000 }), 'Image model · error, failed, 30.0 seconds');
-  assert.equal(label?.({ label: 'Image model · classifying', state: 'running', ms: 2400 }), 'Image model · classifying, running');
+  assert.equal(label?.({ label: 'Image model: error', state: 'failed', ms: 30000 }), 'Image model: error, failed, 30.0 seconds');
+  assert.equal(label?.({ label: 'Image model: classifying', state: 'running', ms: 2400 }), 'Image model: classifying, running');
   assert.equal(label?.({ label: 'Open city reports within 75 m', state: 'skipped', note: 'no map point' }), 'Open city reports within 75 m, skipped, no map point');
   assert.equal(label?.({ label: 'Claude writes the report', state: 'waiting', note: 'when you ask' }), 'Claude writes the report, waiting, when you ask');
   assert.equal(label?.({ label: 'Image model', state: 'skipped', ms: null }), 'Image model, skipped');
-  assert.equal(label?.({ label: 'Location · typed address, no map point', state: 'done' }), 'Location · typed address, no map point, done');
+  assert.equal(label?.({ label: 'Location: typed address, no map point', state: 'done' }), 'Location: typed address, no map point, done');
   assert.equal(label?.({ label: 'Photo prepared', state: 'done', ms: 1200, note: '' }), 'Photo prepared, done');
 });
 

@@ -23,7 +23,7 @@ import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
-import { themed, useTheme } from '../../theme';
+import { hairline, radius, themed, useTheme } from '../../theme';
 
 type LocationState =
   | { kind: 'idle' }
@@ -45,22 +45,14 @@ function coordinate(value: number) {
   return `${value < 0 ? '−' : ''}${Math.abs(value).toFixed(4)}`;
 }
 
+function capitalized(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function photoTime(exif: Record<string, unknown> | null | undefined) {
   const stamp = exif?.DateTimeOriginal ?? exif?.DateTime;
   const match = typeof stamp === 'string' ? stamp.match(/\s(\d{2}):(\d{2})/) : null;
   return match ? `${match[1]}:${match[2]}` : null;
-}
-
-function Brackets() {
-  const styles = useStyles();
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <View style={[styles.bracket, styles.bracketTL]} />
-      <View style={[styles.bracket, styles.bracketTR]} />
-      <View style={[styles.bracket, styles.bracketBL]} />
-      <View style={[styles.bracket, styles.bracketBR]} />
-    </View>
-  );
 }
 
 export default function CaptureScreen() {
@@ -280,7 +272,7 @@ export default function CaptureScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
-      <BrandBar right={'New report · 1\u00A0/\u00A02'} />
+      <BrandBar right={'Step 1\u00A0of\u00A02'} />
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
@@ -298,22 +290,23 @@ export default function CaptureScreen() {
                 accessibilityRole="image"
                 accessibilityLabel="Your photo"
               />
-              <Brackets />
               {fix ? (
-                <View style={styles.chip} pointerEvents="none">
-                  <Text style={styles.chipText}>
-                    {[SOURCE_TAG[fix.source], `${coordinate(fix.lat)}, ${coordinate(fix.lng)}`, time]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Text>
+                <View style={styles.chipWrap} pointerEvents="none">
+                  <View style={styles.chip}>
+                    <Text style={styles.chipText}>
+                      <Text style={styles.chipTag}>{SOURCE_TAG[fix.source]}</Text>
+                      {`  ${coordinate(fix.lat)}, ${coordinate(fix.lng)}${time ? `  ${time}` : ''}`}
+                    </Text>
+                  </View>
                 </View>
               ) : null}
               <SecondaryButton label="Retake" onPress={retake} loading={opening !== null} style={styles.retake} />
             </>
           ) : (
             <View style={styles.empty}>
-              <Brackets />
-              <Label>Step 1 · Photo</Label>
+              <View style={styles.emptyIcon}>
+                <Icon name="camera" size={22} color={colors.textMuted} />
+              </View>
               <Text accessibilityRole="header" style={[type.heading, styles.center]}>Photograph a street problem</Text>
               <Text style={[type.note, styles.center]}>
                 The location comes from the photo itself or your phone.
@@ -355,9 +348,9 @@ export default function CaptureScreen() {
                 <Text style={styles.strong}>
                   {fix ? fix.address ?? `${coordinate(fix.lat)}, ${coordinate(fix.lng)}` : currentAddress}
                 </Text>
+                {' \n'}
                 <Text style={styles.muted}>
-                  {fix?.accuracy ? ` (±${Math.round(fix.accuracy)} m)` : ''} ·{' '}
-                  {SOURCE_LABEL[fix ? fix.source : 'typed']}
+                  {capitalized(`${fix?.accuracy ? `±${Math.round(fix.accuracy)} m, ` : ''}${SOURCE_LABEL[fix ? fix.source : 'typed']}`)}
                 </Text>
               </Text>
               <TextLink label="Change" onPress={() => setEditing(true)} accessibilityLabel="Change the location" />
@@ -462,10 +455,10 @@ export default function CaptureScreen() {
             <View>
               <SectionHead
                 nativeID="note-label"
-                left="Note · optional"
+                left="Note (optional)"
                 right={
-                  <Text style={[type.label, note.length >= NOTE_LIMIT && styles.full]}>
-                    {note.length} / {NOTE_LIMIT}
+                  <Text style={[styles.count, note.length >= NOTE_LIMIT && styles.full]}>
+                    {note.length}/{NOTE_LIMIT}
                   </Text>
                 }
               />
@@ -506,50 +499,79 @@ export default function CaptureScreen() {
   );
 }
 
-const useStyles = themed(({ colors, type }) => {
-  const BRACKET = { position: 'absolute' as const, width: 18, height: 18, borderColor: colors.text };
-  return StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  scroll: { flex: 1 },
-  content: { flexGrow: 1 },
-  photo: { minHeight: 352, marginHorizontal: 8, backgroundColor: colors.surface, overflow: 'hidden' },
-  photoShort: { minHeight: 220 },
-  bracketTL: { ...BRACKET, left: 12, top: 12, borderLeftWidth: 1.5, borderTopWidth: 1.5 },
-  bracketTR: { ...BRACKET, right: 12, top: 12, borderRightWidth: 1.5, borderTopWidth: 1.5 },
-  bracketBL: { ...BRACKET, left: 12, bottom: 12, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },
-  bracketBR: { ...BRACKET, right: 12, bottom: 12, borderRightWidth: 1.5, borderBottomWidth: 1.5 },
-  bracket: {},
-  chip: { position: 'absolute', left: 12, bottom: 40, paddingVertical: 4, paddingHorizontal: 7, backgroundColor: colors.scrim },
-  chipText: { fontWeight: '500', fontSize: 11, lineHeight: 13, color: colors.text, fontVariant: ['tabular-nums'] },
-  retake: { position: 'absolute', right: 12, top: 12, paddingHorizontal: 4, backgroundColor: colors.scrim },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 28 },
-  center: { textAlign: 'center' },
-  pickRow: { flexDirection: 'row', gap: 6, marginTop: 8, alignSelf: 'stretch' },
-  pick: { flex: 1 },
-  body: { flex: 1, paddingTop: 12, paddingHorizontal: 16, gap: 12 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  grow: { flex: 1 },
-  strong: { fontWeight: '500', color: colors.text },
-  muted: { color: colors.muted },
-  warning: { gap: 3 },
-  kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  languageBox: { gap: 10 },
-  languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  languageChip: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8 },
-  languageChipWide: { flexBasis: '45%' },
-  languageChipFull: { flexBasis: '100%' },
-  full: { color: colors.danger },
-  note: {
-    minHeight: 74,
-    paddingVertical: 9,
-    paddingHorizontal: 11,
-    borderWidth: 1,
-    borderColor: colors.faint,
-    backgroundColor: colors.surface,
-    ...type.body,
-    textAlignVertical: 'top',
-  },
-  noteFocused: { borderColor: colors.accentBorder },
-  footer: { marginTop: 'auto', paddingTop: 8, paddingBottom: 12, gap: 8 },
-});
-});
+const useStyles = themed(({ colors, type }) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.bg },
+    scroll: { flex: 1 },
+    content: { flexGrow: 1 },
+    photo: {
+      minHeight: 340,
+      marginHorizontal: 16,
+      marginTop: 4,
+      borderRadius: radius.lg,
+      borderWidth: hairline,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      overflow: 'hidden',
+    },
+    photoShort: { minHeight: 220 },
+    chipWrap: { position: 'absolute', left: 12, right: 12, bottom: 12, alignItems: 'flex-start' },
+    chip: {
+      maxWidth: '100%',
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+      borderRadius: radius.sm,
+      backgroundColor: colors.scrim,
+    },
+    chipTag: { fontWeight: '600', color: colors.text },
+    chipText: { ...type.small, flexShrink: 1, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+    retake: { position: 'absolute', right: 12, top: 12, paddingHorizontal: 4, backgroundColor: colors.scrim },
+    empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 24, paddingVertical: 24 },
+    emptyIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.raised,
+      marginBottom: 4,
+    },
+    center: { textAlign: 'center' },
+    pickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, alignSelf: 'stretch' },
+    pick: { flexGrow: 1, flexBasis: 140 },
+    body: { flex: 1, paddingTop: 16, paddingHorizontal: 16, gap: 14 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    grow: { flex: 1 },
+    strong: { fontWeight: '600', color: colors.text },
+    muted: { color: colors.textMuted },
+    warning: {
+      gap: 4,
+      padding: 12,
+      borderRadius: radius.md,
+      borderWidth: hairline,
+      borderColor: colors.accentBorder,
+      backgroundColor: colors.accentSoft,
+    },
+    kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    languageBox: { gap: 10 },
+    languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    languageChip: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8 },
+    languageChipWide: { flexBasis: '45%' },
+    languageChipFull: { flexBasis: '100%' },
+    count: { ...type.small, fontVariant: ['tabular-nums'] },
+    full: { color: colors.danger },
+    note: {
+      minHeight: 80,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surface,
+      ...type.body,
+      textAlignVertical: 'top',
+    },
+    noteFocused: { borderColor: colors.accentBorder },
+    footer: { marginTop: 'auto', paddingTop: 12, paddingBottom: 12, gap: 8 },
+  }),
+);

@@ -61,7 +61,18 @@ import {
   useElapsed,
 } from '../components/ResultParts';
 import { clock } from '../elapsed';
-import { FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, TitleBar, moveFocus } from '../components/ui';
+import {
+  Card,
+  DestructiveButton,
+  FOCUS_DELAY_MS,
+  Label,
+  PrimaryButton,
+  SecondaryButton,
+  SectionHead,
+  TextLink,
+  TitleBar,
+  moveFocus,
+} from '../components/ui';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
@@ -70,7 +81,7 @@ import { clipForMap } from '../mapText';
 import { preparePhoto } from '../photo';
 import { sanFranciscoDate } from '../place';
 import { revealOffset } from '../scroll';
-import { themed, useTheme } from '../theme';
+import { hairline, radius, themed, useTheme } from '../theme';
 
 type Duplicate = 'confirm' | 'file' | null;
 
@@ -82,7 +93,7 @@ type Timing = { started: number; prepared: number | null; failed: number | null;
 
 const NEARBY_RADIUS_M = 75;
 const NEARBY_MAX = 5;
-const TITLE = 'New report · 2\u00A0/\u00A02';
+const TITLE = 'Step 2\u00A0of\u00A02';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
   gps: 'Phone location',
@@ -94,6 +105,10 @@ function clampNote(userNote: string, extras: string[]) {
   const room = NOTE_LIMIT - (extra ? extra.length + 1 : 0);
   const note = userNote.length > room ? `${userNote.slice(0, Math.max(0, room - 1))}…` : userNote;
   return [note, extra].filter(Boolean).join(' ').slice(0, NOTE_LIMIT);
+}
+
+function sentence(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function days(n: number) {
@@ -122,9 +137,8 @@ function routeWhy(agency: string) {
 }
 
 function placeText(address: string | undefined, location: GeoPoint | null) {
-  return [address, location ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}` : null]
-    .filter(Boolean)
-    .join(' · ');
+  const point = location ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}` : null;
+  return address && point ? `${address} (${point})` : address || point || '';
 }
 
 function reportText(report: Report, categoryName: string, address: string | undefined, location: GeoPoint | null) {
@@ -284,31 +298,33 @@ function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentP
         body={report.description}
         bodyLanguage={report.language}
       >
-        <PrimaryButton label="Call 911" onPress={() => Linking.openURL('tel:911')} />
+        <DestructiveButton label="Call 911" height={56} onPress={() => Linking.openURL('tel:911')} />
       </FaultCard>
     );
   }
 
   return (
     <View style={styles.report}>
-      <SectionHead left={`Your report · ${languageName(report.language)}`} />
-      <LangText ref={titleRef} lang={report.language} heading style={type.category}>{report.title}</LangText>
-      <LangText lang={report.language} style={type.body}>{report.description}</LangText>
-      <LangText lang={report.language} style={type.bodyMuted}>{report.next_steps}</LangText>
-      {translated ? (
-        <TextLink
-          label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}
-          onPress={() => setShowEnglish((value) => !value)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showEnglish }}
-        />
-      ) : null}
-      {translated && showEnglish ? (
-        <View style={styles.english}>
-          <Text style={[type.body, styles.strong]}>{report.title_en}</Text>
-          <Text style={type.body}>{report.description_en}</Text>
-        </View>
-      ) : null}
+      <SectionHead left={`Your report in ${languageName(report.language)}`} />
+      <Card style={styles.reportCard}>
+        <LangText ref={titleRef} lang={report.language} heading style={type.category}>{report.title}</LangText>
+        <LangText lang={report.language} style={type.body}>{report.description}</LangText>
+        <LangText lang={report.language} style={type.note}>{report.next_steps}</LangText>
+        {translated ? (
+          <TextLink
+            label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}
+            onPress={() => setShowEnglish((value) => !value)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showEnglish }}
+          />
+        ) : null}
+        {translated && showEnglish ? (
+          <View style={styles.english}>
+            <Text style={[type.body, styles.strong]}>{report.title_en}</Text>
+            <Text style={type.body}>{report.description_en}</Text>
+          </View>
+        ) : null}
+      </Card>
     </View>
   );
 }
@@ -674,7 +690,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const accuracy = input.accuracy ?? null;
   const where = input.address || (location ? placeText(undefined, location) : null);
   const placeLine = where
-    ? `${where}${accuracy ? ` (±${accuracy} m)` : ''} · ${SOURCE_LABEL[source]}`
+    ? `${where}${accuracy ? `, ±${accuracy} m` : ''}, ${SOURCE_LABEL[source]}`
     : 'No location';
   const failedAfter = timing.failed ? timing.failed - timing.started : 0;
   const timedOut = timing.timedOut;
@@ -690,7 +706,7 @@ function Result({ input }: { input: IdentifyRequest }) {
       <TitleBar title={TITLE} right={headerRight} rightColor={headerColor} onBack={goBack} />
       {usingMock ? (
         <Label color={colors.accentText} style={styles.mock}>
-          Mock data · no model or Claude call
+          Mock data: no model or Claude call
         </Label>
       ) : null}
       {body}
@@ -698,8 +714,8 @@ function Result({ input }: { input: IdentifyRequest }) {
   );
 
   const locationStep: Step = location
-    ? { label: `Location · ${SOURCE_LABEL[source]}${accuracy ? ` ±${accuracy} m` : ''}`, state: 'done' }
-    : { label: 'Location · typed address, no map point', state: 'done' };
+    ? { label: `Location: ${SOURCE_LABEL[source]}${accuracy ? `, ±${accuracy} m` : ''}`, state: 'done' }
+    : { label: 'Location: typed address, no map point', state: 'done' };
 
   if (classifying || error) {
     const prepMs = timing.prepared ? timing.prepared - timing.started : null;
@@ -713,9 +729,9 @@ function Result({ input }: { input: IdentifyRequest }) {
           ? 'Image model'
           : error
             ? timedOut
-              ? 'Image model · no response'
-              : 'Image model · error'
-            : 'Image model · classifying',
+              ? 'Image model: no response'
+              : 'Image model: error'
+            : 'Image model: classifying',
         state: !timing.prepared ? (error ? 'skipped' : 'waiting') : error ? 'failed' : 'running',
         ms: modelMs,
       },
@@ -732,7 +748,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <ScrollView key="classify-error" style={styles.grow} contentContainerStyle={styles.body}>
           <FaultCard
             titleRef={heading}
-            kicker={`${timedOut ? 'Timed out' : 'Failed'} · attempt ${classifyAttempt + 1}`}
+            kicker={`${timedOut ? 'Timed out' : 'Failed'}, attempt ${classifyAttempt + 1}`}
             title={timedOut ? 'Classification timed out' : "Couldn't identify this photo"}
             body={
               timedOut
@@ -784,7 +800,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           {classification.abstain ? (
             <View style={styles.inline}>
               <Icon name="info" size={16} color={colors.accentText} />
-              <Label color={colors.accentText}>Below {floor} · the model isn't sure</Label>
+              <Label color={colors.accentText}>Below {floor}: the model isn't sure</Label>
             </View>
           ) : (
             <Label>Change category</Label>
@@ -954,14 +970,16 @@ function Result({ input }: { input: IdentifyRequest }) {
       {chosen.agency ? <RoutedCard agency={chosen.agency} why={routeWhy(chosen.agency)} /> : null}
 
       {location && contextState === 'loading' ? (
-        <View style={[styles.dupLoading]}>
-          <ActivityIndicator color={colors.muted} />
-          <Text ref={checkingText} style={type.bodyMuted}>Checking open city reports within {NEARBY_RADIUS_M} m…</Text>
-        </View>
+        <Card style={styles.check}>
+          <View style={styles.dupLoading}>
+            <ActivityIndicator color={colors.textMuted} />
+            <Text ref={checkingText} style={type.bodyMuted}>Checking open city reports within {NEARBY_RADIUS_M} m…</Text>
+          </View>
+        </Card>
       ) : null}
 
-      {location && context ? (
-        <View>
+      {location && context && (contextState === 'ready' || context.fix_time) ? (
+        <Card style={styles.check}>
           {contextState === 'ready' ? (
             <DuplicateRow
               rowRef={duplicateRow}
@@ -970,7 +988,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               radius={NEARBY_RADIUS_M}
               detail={
                 nearest && newest
-                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${Math.round(nearest.distance_m)} m · newest filed ${days(newest.days_open)} ago · last 30 days`
+                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${Math.round(nearest.distance_m)} m, newest filed ${days(newest.days_open)} ago, last 30 days`
                   : 'None open of this kind in the last 30 days'
               }
             />
@@ -978,14 +996,14 @@ function Result({ input }: { input: IdentifyRequest }) {
           {contextState === 'ready' && hasDuplicate ? (
             <View style={styles.dupChoice} accessibilityRole="radiogroup" collapsable={false}>
               <SecondaryButton
-                label="Same issue · add mine"
+                label="Same issue, add mine"
                 accessibilityRole="radio"
                 selected={duplicate === 'confirm'}
                 onPress={() => setDuplicate('confirm')}
                 style={styles.cell}
               />
               <SecondaryButton
-                label="Different · file anyway"
+                label="Different, file anyway"
                 accessibilityRole="radio"
                 selected={duplicate === 'file'}
                 onPress={() => setDuplicate('file')}
@@ -994,12 +1012,21 @@ function Result({ input }: { input: IdentifyRequest }) {
             </View>
           ) : null}
           {context.fix_time ? (
-            <Text style={[type.small, styles.fixTime]}>
-              Similar issues are typically fixed in about {days(context.fix_time.median_days)}, most within{' '}
-              {days(context.fix_time.p75_days)}. {context.fix_time.scope}
-            </Text>
+            <View
+              style={[styles.fixRow, contextState === 'ready' && styles.fixRowDivided]}
+              accessible
+              accessibilityLabel={`Similar issues are typically fixed in about ${days(context.fix_time.median_days)}, most within ${days(context.fix_time.p75_days)}. ${context.fix_time.scope}`}
+            >
+              <View style={styles.fixLine}>
+                <Text style={styles.fixKey}>Typical fix</Text>
+                <Text style={styles.fixValue}>About {days(context.fix_time.median_days)}</Text>
+              </View>
+              <Text style={type.note}>
+                Most within {days(context.fix_time.p75_days)}. {sentence(context.fix_time.scope)}
+              </Text>
+            </View>
           ) : null}
-        </View>
+        </Card>
       ) : null}
 
       {location && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? (
@@ -1106,34 +1133,41 @@ function Result({ input }: { input: IdentifyRequest }) {
   );
 }
 
-const useStyles = themed(({ colors }) =>
+const useStyles = themed(({ colors, type }) =>
   StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  grow: { flex: 1 },
-  mock: { paddingHorizontal: 16, paddingBottom: 4 },
-  body: { flexGrow: 1, paddingTop: 6, paddingHorizontal: 16, gap: 16 },
-  scroll: { flexGrow: 1, paddingTop: 6, paddingHorizontal: 16 },
-  identRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pickHead: { gap: 6, paddingBottom: 12 },
-  options: { borderTopWidth: 1, borderTopColor: colors.border, marginBottom: 16 },
-  footer: { marginTop: 'auto', paddingTop: 10, paddingBottom: 14, gap: 8 },
-  center: { textAlign: 'center' },
-  section: { paddingTop: 12 },
-  dupLoading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  dupChoice: { flexDirection: 'row', gap: 6, paddingTop: 10 },
-  fixTime: { paddingTop: 8 },
-  grid: { flexDirection: 'row', gap: 6 },
-  cell: { flex: 1 },
-  report: { gap: 8 },
-  english: { borderTopWidth: 1, borderTopColor: colors.rule, paddingTop: 8, gap: 4 },
-  strong: { fontWeight: '500', },
-}),
+    screen: { flex: 1, backgroundColor: colors.bg },
+    grow: { flex: 1 },
+    mock: { paddingHorizontal: 16, paddingBottom: 4 },
+    body: { flexGrow: 1, paddingTop: 8, paddingHorizontal: 16, gap: 16 },
+    scroll: { flexGrow: 1, paddingTop: 8, paddingHorizontal: 16 },
+    identRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+    inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    pickHead: { gap: 6, paddingBottom: 14 },
+    options: {
+      borderWidth: hairline,
+      borderColor: colors.border,
+      borderBottomWidth: 0,
+      borderRadius: radius.md,
+      backgroundColor: colors.surface,
+      overflow: 'hidden',
+      marginBottom: 16,
+    },
+    footer: { marginTop: 'auto', paddingTop: 16, paddingBottom: 14, gap: 10 },
+    center: { textAlign: 'center' },
+    section: { paddingTop: 20 },
+    check: { marginTop: 12 },
+    dupLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 14 },
+    dupChoice: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 14, paddingBottom: 12 },
+    fixRow: { paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
+    fixRowDivided: { borderTopWidth: hairline, borderTopColor: colors.border },
+    fixLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
+    fixKey: { ...type.body, flexShrink: 1, fontWeight: '500' },
+    fixValue: { ...type.data, fontVariant: ['tabular-nums'] },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    cell: { flexGrow: 1, flexBasis: 140 },
+    report: { gap: 0 },
+    reportCard: { padding: 14, gap: 8 },
+    english: { borderTopWidth: hairline, borderTopColor: colors.border, paddingTop: 10, marginTop: 2, gap: 4 },
+    strong: { fontWeight: '600' },
+  }),
 );
