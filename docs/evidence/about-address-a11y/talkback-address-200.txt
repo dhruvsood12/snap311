@@ -1,0 +1,48 @@
+fixline_pixel emulator, Android 16, Gboard, TalkBack 16.0 with log output level VERBOSE for these runs only (restored to ERROR after).
+Expo Go, mock mode, branch head c6b5466. The address field was filled to exactly 200 characters before each run.
+KEY lines are markers logged just before each 'adb shell input tap' on a Gboard key. ANNOUNCEMENT is the app's announcement event
+reaching TalkBack. SAY is TalkBack starting an utterance, END is the utterance ending (completed false = cut off).
+Injected taps type the key without TalkBack's touch-exploration echo of the key name, so the key-echo flush that #147
+measured on the note is not reproduced here; #147's talkback-final.txt covers that on the same mechanism.
+
+== A3: refused burst at 200, z then c about 1 s apart
+12:27:32.039 KEY z
+12:27:33.136 KEY c
+12:27:34.679 ANNOUNCEMENT "Address is full at 200 characters. Delete some text to type more."
+12:27:34.682 SAY talkback_9 "Address is full at 200 characters. Delete some text to type more."
+12:27:39.087 END talkback_9 completed true
+
+== B: refused x, then Backspace 0.5 s later (takes the field to 199)
+12:27:51.127 KEY x
+12:27:51.683 KEY Backspace
+12:27:51.736 SAY talkback_5 "V deleted"
+12:27:51.772 END talkback_4 completed false
+12:27:51.871 END talkback_5 completed false
+12:27:51.871 SAY talkback_6 "Market Street near Van Ness Avenue Market Street near Van Ness Avenue Market Street Near V…"
+
+== D: b takes the field from 199 to 200, then a refused n 0.3 s later
+12:28:31.332 KEY b
+12:28:31.480 SAY talkback_6 "capital B. Maximum length reached"
+12:28:31.513 END talkback_5 completed false
+12:28:31.612 ANNOUNCEMENT "Address is at the 200 character limit."
+12:28:31.617 SAY talkback_7 "Address is at the 200 character limit."
+12:28:31.690 KEY n
+12:28:33.226 ANNOUNCEMENT "Address is full at 200 characters. Delete some text to type more."
+12:28:34.096 END talkback_6 completed true
+12:28:36.568 END talkback_7 completed true
+12:28:36.568 SAY talkback_8 "B replaced B. Maximum length reached"
+12:28:39.378 END talkback_8 completed true
+12:28:39.378 SAY talkback_9 "Market Street near Van Ness Avenue Market Street near Van Ness Avenue Market Street Near V…"
+
+== Artifact run, not a finding: held injected presses (350 ms) open Gboard's alternatives popup instead of TalkBack exploring the key
+12:25:56.387 KEY z down
+12:25:56.847 KEY z up
+12:25:57.497 KEY c down
+12:25:57.849 ANNOUNCEMENT "Alternatives are available"
+12:25:57.922 END talkback_4 completed false
+12:25:57.946 KEY c up
+12:25:57.959 ANNOUNCEMENT "Alternatives are dismissed"
+12:25:57.963 SAY talkback_5 "Alternatives are dismissed"
+12:25:59.446 ANNOUNCEMENT "Address is full at 200 characters. Delete some text to type more."
+12:25:59.691 END talkback_5 completed true
+12:25:59.693 SAY talkback_6 "Editing. Market Street near Van Ness Avenue Market Street near Van Ness Avenue Market Stre…"

@@ -1,0 +1,26 @@
+fixline_pixel emulator, Android 16, Expo Go, mock mode, branch head c6b5466.
+uiautomator dump of the About tab: every focusable element (F) with its content-desc, in screen order.
+Each row is one focusable ViewGroup; its "01" and sentence TextViews are not focusable, so TalkBack stops once per row.
+
+== top of About
+Button: How Fixline works
+ViewGroup: 1. Reads your photo and names the problem, one of 17 categories, with a confidence score. When it isn't sure, it says so and shows its best guesses.
+ViewGroup: 2. Names the agency that usually handles that kind of problem, from San Francisco's own 311 history.
+ViewGroup: 3. Checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.
+ViewGroup: 4. Claude writes the report in your language, with an English copy for the city, and flags anything dangerous.
+ViewGroup: 5. Adds it to the live map if you choose. Pins are colored by agency, 4 groups.
+ViewGroup: It never files for you. Copy the report into sf311.org or the SF311 app.
+ViewGroup: It is not a City service. Agencies decide what gets fixed and when.
+ViewGroup: It is not for emergencies. Call 911 if someone is in danger.
+ViewGroup: Routing can be wrong. Every result lists the signals behind it.
+ViewGroup: It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby. The live map never stores the photo. It keeps the category, agency, location, the report's language, an English title and how the decision was made.
+View: Report
+View: Map
+View: About
+
+== after scrolling to the accuracy figures
+ViewGroup: 78.0%: Its top guess matches the category the 311 report was filed under. 95% interval 76.3% to 79.3%
+ViewGroup: 91.8%: The filed category is among its top 3 guesses.
+ViewGroup: 75.1%: Top guess, weighted to the mix of problems San Francisco residents actually report.
+ViewGroup: 68.6%: Photos it answers on its own. For the rest it shows its best guesses and you choose.
+ViewGroup: 89.5%: Matches the filed category when it answers on its own.

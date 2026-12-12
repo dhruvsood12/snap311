@@ -67,3 +67,34 @@ During the first pass, a 210-character burst from the Simulator tool landed as 1
 | main, 5cb644c | 5.6 to 6.2 | 159, 200, 140 |
 
 Both sides drop characters, by similar amounts. So this is pre-existing and not caused by this change. The likely cause is the tool typing faster than the controlled field and its lookup re-render can keep up. Typing at human speed was not checked.
+
+## Android emulator, at c6b5466 (after merging main with #147)
+
+Setup:
+- Device: fixline_pixel, Android 16, Gboard, Expo Go, mock mode.
+- Location: Expo Go's location prompt was answered "Don't allow", so the address field shows. The answer was reset afterwards.
+- TalkBack: on for the address runs only. Its log output level was set to VERBOSE for them and set back to ERROR after. TalkBack was then turned off, the log buffer cleared, and the emulator shut down.
+
+### About (android-about-content-desc.txt, android-about-accuracy.jpg)
+
+uiautomator lists each row as one focusable ViewGroup whose content-desc reads the number as a number ("1. Reads your photo…"). The "01" and the sentence underneath are separate TextViews that aren't focusable. The headline ("78.0%: Its top guess… 95% interval 76.3% to 79.3%") and each figure are one focusable element too, figure first.
+
+### Address at 200 under TalkBack (talkback-address-200.txt, android-address-200.jpg)
+
+The screenshot is cropped to leave out the photo. It shows the field at 200 with "Address is at the 200 character limit." directly under it, above the lookup result.
+
+The keys were typed with `adb shell input tap` on Gboard's keys. These taps type a key without TalkBack's touch-exploration echo of the key name. So these runs show the timing and what TalkBack speaks, but not the key-echo flush. #147's talkback-final.txt measured that flush on the note, which uses the same mechanism.
+
+- **A3, a refused burst** (z, then c about 1 s later): one "full" line, requested 1.54 s after the c marker and spoken to the end (`completed true`).
+- **B, a refused key then Backspace 0.5 s later:** the field went to 199, the limit line disappeared, and no "full" line followed.
+- **D, reaching 200 then a refused key 0.3 s later:**
+  - "Address is at the 200 character limit." was spoken to the end.
+  - TalkBack added its own "capital B. Maximum length reached".
+  - The "full" line was requested on time, 1.54 s after the refused n, but it was never spoken. Gboard had a composing word, so the refused n produced "B replaced B. Maximum length reached", and then TalkBack re-read the whole field.
+  - So the user hears the limit line and TalkBack's "Maximum length reached" twice, but not the "full" line.
+  - This isn't a regression. main before this PR had no refusal line for the address at all. This branch's earlier shared-pause version would also have muted it, judging from the code (the limit line started a 3 s pause).
+  - The note uses the same mechanism. Whether it loses the line the same way with a Gboard composing word wasn't checked here.
+
+Seen on the way:
+- Fast `adb shell input text` also loses characters on Android (55 of 200 landed in one burst), as it did on iOS on both main and this branch. The field was filled in short chunks instead.
+- Held injected presses (350 ms) opened Gboard's alternatives popup instead of TalkBack exploring the key. That run is at the end of the log, marked as an artifact.
