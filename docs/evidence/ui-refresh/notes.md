@@ -54,3 +54,32 @@ On a fresh launch the map always follows the phone. react-native-maps 1.29.11 ap
 
 - Android (Google Maps dark style, Roboto metrics).
 - VoiceOver passes. The roles, labels and states are unchanged from main and pinned by the source guards.
+
+# U-D2: Simulator evidence (`ios-ud2-*`)
+
+Same device and setup as above: iPhone 17 Pro, iOS 26.3, Expo Go, mock mode (API base URL empty), live map read-only. No +1, Add to map, Open sf311.org or Write my report was tapped. The Report shots use the same val photo, case 101000929224.
+
+| Shot | What it shows |
+|---|---|
+| l-01-map | Summary card: legend chips with lettered dots, a List control, totals on their own line, a pill count badge. |
+| l-02-map-area-ring | Zoomed out, all places form one ring. Its count is centred: measured with Pillow from the full-size PNG, the digit ink is 0.0 pt off the ring centre on both axes. Before the iOS ink shift it sat 1.33 pt high. |
+| l-03-list | List view: hairline rows with chevrons. |
+| l-04-list-selected-sheet | A selected row (tint, bar, check) and the card as a bottom sheet with its grabber. |
+| l-05-list-after-pull | After a downward pull on the sheet's header, the card closed and the selection cleared. |
+| l-06-sheet | The sheet over the map in light, right after the phone switched from dark with the sheet open. The tiles followed. |
+| l-07-address-keyboard | Address field: 8 pt radius, focus border, and a light keyboard in light mode. |
+| l-08-address-suggestion | The suggestion in its own card. |
+| l-09-language-selected | A selected "Tiếng Việt" chip wraps between its words, beside the check, at default text. |
+| l-10-about, l-11-welcome | About, and the welcome with progress segments. |
+| d-01-map, d-02-sheet, d-03-welcome-2 | Dark: the map, the sheet, and welcome card 2 of 3. |
+| ax5-map-dark | AX5: the legend chips wrap, the List control fits, and the iOS count badge is fully visible beside its dot. |
+| ax5-about-dark | AX5: 01 and 02 line up, using tabular figures. |
+| ax5-language-dark | AX5, switched while the app was running: the selected chip stacks its check above "Tiếng Việt", and the unselected chips keep the check's slot, so all share one height. The grid stayed at 3 columns and broke unselected labels inside words, although index.tsx (App's) makes chips full width from a font scale of 1.75. That points to a stale font scale in that screen after a runtime text-size change. App is checking a cold launch at AX5 against a runtime switch. |
+
+## Seen, not fixed in U-D2
+
+`ios-ud2-rings-overlap` and `-2`: when zoomed out, places either side of a grouping-cell edge can form two rings that overlap. The grid logic predates the refresh; `rings.test.mjs` records that the grid "does not prevent every overlap". A merge pass for marks closer than a cell is proposed as a follow-up.
+
+# Copy pass: map totals (`ios-copy-*`)
+
+Same device, mock mode. `ios-copy-l-map-totals` and `ios-copy-d-map-totals` show the map summary reading "7 reports in 5 places" in light and dark, with no middle dot.

@@ -126,3 +126,66 @@ test('no colour literals outside the tokens, except the Android dark map style',
   }
   assert.deepEqual(literals, [], 'a literal colour stays the same in both themes, so it is checked by nothing');
 });
+
+test('the iOS map follows the phone through UIKit, not a prop update after mount', () => {
+  const map = source(join('app', '(tabs)', 'map.tsx')).replace(/\s+/g, ' ');
+  assert.doesNotMatch(map, /userInterfaceStyle=/, 'left out, react-native-maps sends "system" and MapKit follows the phone; a style prop updated while the map was off screen once left the tiles light in dark mode');
+  assert.match(map, /customMapStyle=\{Platform\.OS === 'android' \? androidMapStyle\(scheme, colors\) : undefined\}/, 'Android styles its map from the scheme');
+});
+
+test('no screen pins the keyboard to one appearance; the shared TextInput follows the scheme', () => {
+  const pinned = [];
+  for (const { path, text } of sourceFiles()) {
+    for (const match of text.matchAll(/keyboardAppearance=(?!\{scheme\})/g)) {
+      pinned.push(`${path}:${text.slice(0, match.index).split('\n').length}`);
+    }
+  }
+  assert.deepEqual(pinned, [], 'a dark keyboard under a light screen');
+  assert.match(source(join('components', 'Text.tsx')), /keyboardAppearance=\{scheme\}/);
+});
+
+test('the selected tint keeps its bar and agency dots readable: 3:1 for accentBorder and the agency tones on accentSoft and pressed', () => {
+  const failures = [];
+  for (const scheme of SCHEMES) {
+    const t = tokens.TOKENS[scheme];
+    const parts = ['accentBorder', 'authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther'];
+    for (const part of parts) {
+      for (const ground of ['accentSoft', 'pressed']) {
+        if (part === 'accentBorder' && ground === 'pressed') continue;
+        const ratio = contrast(t[part], t[ground]);
+        if (ratio < 3) failures.push(`${scheme} ${part} on ${ground} ${ratio.toFixed(2)}`);
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('the design lane files use plain punctuation, not a middle dot, between parts of a line', () => {
+  const files = [
+    join('app', '(tabs)', 'map.tsx'),
+    join('app', '(tabs)', 'about.tsx'),
+    join('app', 'welcome.tsx'),
+    join('components', 'AddressEntry.tsx'),
+    join('components', 'AddToMap.tsx'),
+    join('components', 'ClusterCard.tsx'),
+    join('components', 'PlaceList.tsx'),
+    join('components', 'ui.tsx'),
+    'a11yText.ts',
+  ];
+  const middleDot = String.fromCharCode(0xb7);
+  const escaped = String.fromCharCode(92) + 'u00b7';
+  const dots = [];
+  for (const path of files) {
+    const text = source(path);
+    for (const needle of [middleDot, escaped]) {
+      let at = text.indexOf(needle);
+      while (at >= 0) {
+        dots.push(`${path}:${text.slice(0, at).split('\n').length}`);
+        at = text.indexOf(needle, at + 1);
+      }
+    }
+  }
+  assert.deepEqual(dots, []);
+  const map = source(join('app', '(tabs)', 'map.tsx')).replace(/\s+/g, ' ');
+  assert.ok(map.includes("{plural(reports, 'report', 'reports')} in </Text>"), 'the totals read "7 reports in 5 places"');
+});

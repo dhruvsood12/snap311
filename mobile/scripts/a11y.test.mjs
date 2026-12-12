@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { revealOffset } from '../src/scroll.ts';
+import { STACK_SCALE, stackedButton } from '../src/textScale.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -288,7 +289,7 @@ test('source guard: the cluster card sheet is height capped and scrolls below a 
   const close = text.indexOf('accessibilityLabel="Close"');
   assert.ok(close >= 0 && close < scroll, 'the Close button must sit in the fixed header');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?> <View style=\{styles\.header\}>/);
+  assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?> <View style=\{styles\.header\} \{\.\.\.swipe\.panHandlers\}>/);
   assert.match(code, /<\/View> <ScrollView /, 'the ScrollView must follow the header directly, with no wrapper');
   assert.match(code, /<\/ScrollView> <\/View> \); \}/, 'the ScrollView must be the last child of the sheet');
 });
@@ -487,7 +488,7 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(code, /const ROW_LABEL_WIDTH = 72;/);
   assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
   const styles = code.slice(code.indexOf('StyleSheet.create('));
-  assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2 }");
+  assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border }");
   assert.equal(normalized(styleEntry(styles, 'rowLabel')), '{ lineHeight: 18 }');
   assert.match(normalized(styleEntry(styles, 'rowValue')), /^\{ flex: 1,/);
 });
@@ -505,10 +506,10 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
   const badge = normalized(styleEntry(styles, 'badge'));
   assert.equal(
     badge,
-    "{ position: 'absolute', backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center', }",
+    "{ position: 'absolute', borderRadius: 999, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center', }",
   );
   assert.match(normalized(styleEntry(styles, 'pinBox')), /^\{ width: 48, height: 48,/);
-  assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry \} from '\.\.\/\.\.\/textScale';/);
+  assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry(?:, \w+)* \} from '\.\.\/\.\.\/textScale';/);
 });
 
 test('source guard: both markers anchor at their centre, so on Android each dot sits on its point instead of 24 dp above it', () => {
@@ -539,9 +540,9 @@ test('the secondary button check mark and icon grow with the label up to the chr
   assert.match(body, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(
     body,
-    /\{mark \? <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accentText : colors\.text\} \/> : null\}/,
+    /\{mark \? \( <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accentText : colors\.text\} \/> \) :/,
   );
-  assert.match(normalized(source('components/ui.tsx')), /import \{ textScale \} from '\.\.\/textScale';/);
+  assert.match(normalized(source('components/ui.tsx')), /import \{ (?:\w+, )*textScale(?:, \w+)* \} from '\.\.\/textScale';/);
 });
 
 test('Thumb is an accessible image named Your photo', () => {
@@ -1712,7 +1713,7 @@ test('source guard: each language chip is tagged with its own language, and on A
   const pressable = button.slice(button.indexOf('<Pressable onPress={onPress}'), button.indexOf('style={({ pressed })', button.indexOf('<Pressable onPress={onPress}')));
   assert.match(pressable, /\bimportantForAccessibility=\{tagged \? 'no' : 'auto'\}/, 'on Android the Pressable steps aside for the overlay');
   assert.match(pressable, /\baccessible=\{!tagged\} focusable=\{!tagged\}/, 'the overlay takes keyboard focus, so the Pressable gives up both flags; with only accessible={false}, Pressable sends focusable: true and the two race');
-  assert.match(button, /<View style=\{\[styles\.buttonRow, selected && styles\.markRow\]\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
+  assert.match(button, /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow\]\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
   assert.match(
     button,
     /\{accessibilityLanguage && LocaleA11yView \? \( <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole === 'radio' \? 'radio' : 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> \) : null\}/,
@@ -1842,7 +1843,7 @@ test('source guard: a selected SecondaryButton shows a check mark, so selection 
   assert.ok(start >= 0, 'SecondaryButton moved');
   const body = code.slice(start, code.indexOf('export function', start + 1));
   assert.match(body, /const mark = selected \? 'check' : icon;/, 'a selected button must show the check icon');
-  assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
+  assert.match(body, /\{mark \? \( <Icon name=\{mark\}/, 'the button must render the chosen mark');
   assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
   assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
 });
@@ -1859,9 +1860,31 @@ test('source guard: at large text a button label moves under its icon instead of
     assert.match(body, /<View style=\{\[?styles\.buttonRow\b/, `${name} lays out its icon and label in buttonRow`);
   }
   const secondary = code.slice(code.indexOf('export function SecondaryButton('), code.indexOf('export function', code.indexOf('export function SecondaryButton(') + 1));
-  assert.match(secondary, /<View style=\{\[styles\.buttonRow, selected && styles\.markRow\]\}/, 'a selected button keeps its check beside the label, so selecting it does not grow the button');
+  assert.match(
+    secondary,
+    /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow\]\}/,
+    'a half-width button decides by text size, not by width, so a Take and Choose pair always lays out the same way',
+  );
   const markRow = code.slice(code.indexOf('markRow: {'), code.indexOf('}', code.indexOf('markRow: {')));
-  assert.match(markRow, /flexWrap: 'nowrap'/, 'markRow must undo the wrap');
+  assert.match(markRow, /flexWrap: 'nowrap'/, 'below the stacking size the mark stays beside the label');
+  const stackRow = code.slice(code.indexOf('stackRow: {'), code.indexOf('}', code.indexOf('stackRow: {')));
+  assert.match(stackRow, /flexDirection: 'column'/, 'at large text the mark goes above the label, which gets the full width');
+});
+
+test('a secondary button stacks its mark above the label from the same text size that stacks card labels', () => {
+  assert.equal(stackedButton(1), false);
+  assert.equal(stackedButton(1.24), false, 'xxLarge keeps the icon beside the label');
+  assert.equal(stackedButton(STACK_SCALE), true);
+  assert.equal(stackedButton(2), true, 'AX2: a selected "Different, file anyway" gets the full width, so "Different" does not break');
+  assert.equal(stackedButton(3.12), true);
+});
+
+test('a selectable button keeps the space of its check while stacked, so selecting it does not push the screen down', () => {
+  const body = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
+  assert.match(
+    body,
+    /: stackedButton\(fontScale\) && selected !== undefined \? \( <View style=\{\{ width: Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\), height: Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\) \}\} \/> \) : null\}/,
+  );
 });
 
 test('source guard: CopyButton names start with what they show, so "Copied" comes first while copied (WCAG 2.5.3)', () => {
@@ -1933,7 +1956,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   const label = braced(text, text.indexOf('{', text.indexOf('function buttonLabel('))).replace(/\s+/g, ' ');
   assert.equal(
     label,
-    "{ if (state === 'saved') { return 'On the map · See it'; } if (state === 'saving') { return 'Saving…'; } return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map'; }",
+    "{ if (state === 'saved') { return 'On the map, see it'; } if (state === 'saving') { return 'Saving…'; } return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map'; }",
   );
   assert.match(
     code,
@@ -2244,11 +2267,11 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   queued.resolve('id');
   await saving;
   assert.equal(midSave.live(), 'saved', 'the save made before the picker reaches the button that replaced it');
-  assert.equal(label(midSave.live()), 'On the map · See it');
+  assert.equal(label(midSave.live()), 'On the map, see it');
   assert.deepEqual(midSave.speak(), [['say', 'text:saved']], 'a save started before the picker is spoken when it lands, without pulling focus from where Cancel left it');
   const afterSave = mount(first);
   assert.equal(heardOf(saves, first), true, 'the outcome is marked heard once spoken');
-  assert.deepEqual([afterSave.label, afterSave.restored.current], ['On the map · See it', true], 'after Change then Cancel the button is still the saved one, which only opens the map');
+  assert.deepEqual([afterSave.label, afterSave.restored.current], ['On the map, see it', true], 'after Change then Cancel the button is still the saved one, which only opens the map');
   assert.deepEqual(afterSave.speak(), [], 'a saved button that comes back after the picker stays silent');
 
   const away = { category: 'streetlight' };
@@ -2257,7 +2280,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   whileAway.resolve('id');
   await awaySave;
   const backFromPicker = mount(away);
-  assert.deepEqual([backFromPicker.label, backFromPicker.restored.current], ['On the map · See it', false], 'a save that lands while the picker is open has not been heard yet');
+  assert.deepEqual([backFromPicker.label, backFromPicker.restored.current], ['On the map, see it', false], 'a save that lands while the picker is open has not been heard yet');
   assert.deepEqual(backFromPicker.speak(), [['say', 'text:saved']], 'so the button that comes back says it, once, without moving focus');
   const thirdTrip = mount(away);
   assert.deepEqual([thirdTrip.restored.current, thirdTrip.speak()], [true, []], 'and after that it stays silent');
