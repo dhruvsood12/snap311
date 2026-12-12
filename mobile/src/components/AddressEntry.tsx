@@ -4,7 +4,7 @@ import { addressFoundLabel, addressNotFoundLabel, matchesText } from '../a11yTex
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
-import { colors, fonts, type } from '../theme';
+import { themed, useTheme } from '../theme';
 import { Label, TextLink } from './ui';
 
 type Props = {
@@ -26,6 +26,8 @@ const SEARCH_DELAY_MS = 700;
 const MIN_CHARS = 4;
 
 export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel, autoFocus }: Props) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const [text, setText] = useState(initial);
   const [focused, setFocused] = useState(false);
   const [search, setSearch] = useState<Search>({ kind: 'idle' });
@@ -141,7 +143,8 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
   box: { gap: 6 },
   input: {
     minHeight: 48,
@@ -149,7 +152,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.faint,
     backgroundColor: colors.surface,
-    fontFamily: fonts.body,
     fontSize: 15,
     color: colors.text,
   },
@@ -159,9 +161,10 @@ const styles = StyleSheet.create({
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   resultTop: { backgroundColor: colors.fill },
   resultPressed: { backgroundColor: colors.border },
-  strong: { fontFamily: fonts.bodyMedium, color: colors.text },
+  strong: { fontWeight: '500', color: colors.text },
   muted: { color: colors.muted },
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', columnGap: 16, rowGap: 4, paddingTop: 4 },
   linkStack: { gap: 10, flexShrink: 1 },
   cancel: { color: colors.muted },
-});
+}),
+);

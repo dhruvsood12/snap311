@@ -1,11 +1,19 @@
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { CHROME_FONT_SCALE, Text } from './Text';
-import { colors, fonts } from '../theme';
+import { Icon, IconName } from './Icon';
+import { hairline, themed, useTheme } from '../theme';
+import { textScale } from '../textScale';
 
 const TAB_ROLES = Platform.select({ ios: { bar: 'tabbar', tab: 'button' }, default: { bar: 'tablist', tab: 'tab' } } as const);
 
+const TAB_ICONS: Record<string, IconName> = { index: 'camera', map: 'map', about: 'info' };
+
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const iconSize = Math.round(20 * textScale(fontScale, CHROME_FONT_SCALE));
   return (
     <View style={[styles.bar, { paddingBottom: insets.bottom }]} accessibilityRole={TAB_ROLES.bar}>
       {state.routes.map((route, index) => {
@@ -22,8 +30,10 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
                 navigateToTab(route.key);
               }
             }}
-            style={[styles.tab, focused && styles.tabActive]}
+            style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
           >
+            <View style={[styles.indicator, focused && styles.indicatorActive]} />
+            <Icon name={TAB_ICONS[route.name] ?? 'info'} size={iconSize} color={focused ? colors.text : colors.textFaint} strokeWidth={focused ? 2 : 1.5} />
             <Text style={[styles.text, focused && styles.textActive]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
               {label}
             </Text>
@@ -34,21 +44,19 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   );
 }
 
-const styles = StyleSheet.create({
-  bar: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.background,
-  },
-  tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
-  tabActive: { borderTopWidth: 2, borderTopColor: colors.accent, marginTop: -1 },
-  text: {
-    fontFamily: fonts.heading,
-    fontSize: 13,
-    letterSpacing: 1.3,
-    textTransform: 'uppercase',
-    color: colors.faint,
-  },
-  textActive: { color: colors.text },
-});
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
+    bar: {
+      flexDirection: 'row',
+      borderTopWidth: hairline,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 2, paddingTop: 6, paddingBottom: 4 },
+    tabPressed: { backgroundColor: colors.pressed },
+    indicator: { position: 'absolute', top: 0, height: 2, width: 24, borderRadius: 1, backgroundColor: 'transparent' },
+    indicatorActive: { backgroundColor: colors.accent },
+    text: { fontSize: 11, lineHeight: 14, fontWeight: '500', color: colors.textFaint },
+    textActive: { color: colors.text, fontWeight: '600' },
+  }),
+);

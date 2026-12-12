@@ -30,7 +30,7 @@ import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
 import { labelWidth } from '../textScale';
-import { colors, fonts, type } from '../theme';
+import { themed, useTheme } from '../theme';
 import { Dot, FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
 
 const SOURCE_WHY = {
@@ -47,6 +47,7 @@ function reportItToo() {
 const ROW_LABEL_WIDTH = 72;
 
 function Row({ label, spoken, children }: { label: string; spoken: string; children: ReactNode }) {
+  const styles = useStyles();
   const { fontScale } = useWindowDimensions();
   return (
     <View style={styles.row} accessible accessibilityLabel={`${label}: ${spoken}`}>
@@ -57,6 +58,7 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
 }
 
 function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
+  const styles = useStyles();
   const confirm = useMutation(confirmReport);
   const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
@@ -160,6 +162,8 @@ export function ClusterCard({
   maxHeight?: number;
   top?: number;
 }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   const focusTarget = useRef<ComponentRef<typeof Text>>(null);
   useEffect(() => {
     const timer = setTimeout(() => moveFocus(focusTarget.current), FOCUS_DELAY_MS);
@@ -174,6 +178,7 @@ export function ClusterCard({
       return () => subscription.remove();
     }, [onClose]),
   );
+  const { colors } = useTheme();
   const report = cluster.latest;
   const confirmations = cluster.confirmations ?? 0;
   const authority = authorityOf(report.agency);
@@ -229,7 +234,7 @@ export function ClusterCard({
           </Pressable>
         </View>
         <View style={styles.agency}>
-          <Dot color={authority.color} size={14} />
+          <Dot color={colors[authority.tone]} size={14} />
           <Text ref={focusTarget} style={[type.title, styles.agencyName]}>
             {agencyTitle(report.agency)}
           </Text>
@@ -267,7 +272,8 @@ export function ClusterCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
   sheet: {
     position: 'absolute',
     left: 0,
@@ -296,13 +302,13 @@ const styles = StyleSheet.create({
   rowLabel: { lineHeight: 18 },
   rowValue: {
     flex: 1,
-    fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 18,
     color: colors.muted,
     fontVariant: ['tabular-nums', 'lining-nums'],
   },
-  strong: { fontFamily: fonts.bodyMedium, color: colors.text },
+  strong: { fontWeight: '500', color: colors.text },
   actions: { flexDirection: 'row', gap: 6 },
   action: { flex: 1 },
-});
+}),
+);

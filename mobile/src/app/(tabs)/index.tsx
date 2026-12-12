@@ -23,7 +23,7 @@ import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
-import { colors, fonts, palette, type } from '../../theme';
+import { themed, useTheme } from '../../theme';
 
 type LocationState =
   | { kind: 'idle' }
@@ -52,6 +52,7 @@ function photoTime(exif: Record<string, unknown> | null | undefined) {
 }
 
 function Brackets() {
+  const styles = useStyles();
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View style={[styles.bracket, styles.bracketTL]} />
@@ -63,6 +64,8 @@ function Brackets() {
 }
 
 export default function CaptureScreen() {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [location, setLocation] = useState<LocationState>({ kind: 'idle' });
   const [language, setLanguage] = useState(deviceLanguage);
@@ -483,7 +486,6 @@ export default function CaptureScreen() {
                 accessibilityLabel="Note, optional"
                 accessibilityHint={`Up to ${NOTE_LIMIT} characters.`}
                 accessibilityLabelledBy="note-label"
-                keyboardAppearance="dark"
               />
             </View>
           ) : null}
@@ -504,9 +506,9 @@ export default function CaptureScreen() {
   );
 }
 
-const BRACKET = { position: 'absolute' as const, width: 18, height: 18, borderColor: colors.text };
-
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors, type }) => {
+  const BRACKET = { position: 'absolute' as const, width: 18, height: 18, borderColor: colors.text };
+  return StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1 },
   content: { flexGrow: 1 },
@@ -517,9 +519,9 @@ const styles = StyleSheet.create({
   bracketBL: { ...BRACKET, left: 12, bottom: 12, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },
   bracketBR: { ...BRACKET, right: 12, bottom: 12, borderRightWidth: 1.5, borderBottomWidth: 1.5 },
   bracket: {},
-  chip: { position: 'absolute', left: 12, bottom: 40, paddingVertical: 4, paddingHorizontal: 7, backgroundColor: palette.scrim },
-  chipText: { fontFamily: fonts.bodyMedium, fontSize: 11, lineHeight: 13, color: colors.text, fontVariant: ['tabular-nums'] },
-  retake: { position: 'absolute', right: 12, top: 12, paddingHorizontal: 4, backgroundColor: palette.scrim },
+  chip: { position: 'absolute', left: 12, bottom: 40, paddingVertical: 4, paddingHorizontal: 7, backgroundColor: colors.scrim },
+  chipText: { fontWeight: '500', fontSize: 11, lineHeight: 13, color: colors.text, fontVariant: ['tabular-nums'] },
+  retake: { position: 'absolute', right: 12, top: 12, paddingHorizontal: 4, backgroundColor: colors.scrim },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 28 },
   center: { textAlign: 'center' },
   pickRow: { flexDirection: 'row', gap: 6, marginTop: 8, alignSelf: 'stretch' },
@@ -527,7 +529,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, paddingTop: 12, paddingHorizontal: 16, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   grow: { flex: 1 },
-  strong: { fontFamily: fonts.bodyMedium, color: colors.text },
+  strong: { fontWeight: '500', color: colors.text },
   muted: { color: colors.muted },
   warning: { gap: 3 },
   kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -549,4 +551,5 @@ const styles = StyleSheet.create({
   },
   noteFocused: { borderColor: colors.accent },
   footer: { marginTop: 'auto', paddingTop: 8, paddingBottom: 12, gap: 8 },
+});
 });

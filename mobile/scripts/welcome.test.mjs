@@ -400,13 +400,13 @@ function tabsLayout(gate) {
   const React = { createElement: (type, props) => ({ type, props }) };
   const Tabs = { Screen: 'Tabs.Screen' };
   return () =>
-    new Function('React', 'useState', 'Redirect', 'Tabs', 'TabBar', 'colors', 'welcome', `${js}\nreturn TabsLayout;`)(
+    new Function('React', 'useState', 'Redirect', 'Tabs', 'TabBar', 'useTheme', 'welcome', `${js}\nreturn TabsLayout;`)(
       React,
       (init) => [typeof init === 'function' ? init() : init],
       'Redirect',
       Tabs,
       'TabBar',
-      { background: '#000' },
+      () => ({ colors: { background: '#000' } }),
       gate,
     )();
 }

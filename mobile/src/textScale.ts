@@ -2,8 +2,8 @@ export const MAX_TEXT_SCALE = 2;
 export const STACK_SCALE = 1.3;
 export const PIN_BOX = 48;
 export const PIN_LETTER = 10;
-const BADGE_DIGIT = 0.475 * 12;
-const LETTER_HALF = 0.27 * PIN_LETTER;
+const BADGE_DIGIT = 0.68 * 12;
+const LETTER_HALF = 0.45 * PIN_LETTER;
 const PIXEL_ROOM = 1;
 
 function hundredths(value: number) {
@@ -47,8 +47,8 @@ export function pinGeometry(count: number, fontScale: number, growBox = true) {
 }
 
 const AREA_CELL = 56;
-const AREA_DIGIT = 0.475 * 15;
-const AREA_INK_HEIGHT = 0.722 * 15;
+const AREA_DIGIT = 0.68 * 15;
+const AREA_INK_HEIGHT = 0.741 * 15;
 
 export function areaGeometry(reports: number, fontScale: number, growBox = true) {
   const scale = textScale(fontScale);

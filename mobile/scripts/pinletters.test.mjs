@@ -8,9 +8,9 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const flat = (text) => text.replace(/\s+/g, ' ');
 
-const ADVANCE_EM = { D: 0.472, M: 0.538, P: 0.457, O: 0.467 };
-const CAP_EM = 0.716;
-const BADGE_DIGIT_EM = 0.475;
+const ADVANCE_EM = { D: 0.74, M: 0.896, P: 0.66, O: 0.781 };
+const CAP_EM = 0.74;
+const BADGE_DIGIT_EM = 0.68;
 const SCALES = [0.82, 1, Math.fround(1.15), Math.fround(1.3), 1.5, 1.75, 2, 2.35, 3.1];
 const COUNTS = [1, 2, 9, 12, 99, 100, 500, 1000, 9999];
 const textScale = (scale) => Math.min(2, Math.max(1, Math.round(scale * 100) / 100));
@@ -18,8 +18,8 @@ const textScale = (scale) => Math.min(2, Math.max(1, Math.round(scale * 100) / 1
 function authorities() {
   const code = flat(source('categories.ts'));
   const block = code.slice(code.indexOf('export const AUTHORITIES'), code.indexOf('];', code.indexOf('export const AUTHORITIES')));
-  return [...block.matchAll(/\{ key: '(\w+)', code: '(\w+)', letter: '(\w)', name: '[^']+', short: '[^']+', color: colors\.(\w+) \}/g)].map(
-    ([, key, code, letter, color]) => ({ key, code, letter, color }),
+  return [...block.matchAll(/\{ key: '(\w+)', code: '(\w+)', letter: '(\w)', name: '[^']+', short: '[^']+', tone: '(\w+)' \}/g)].map(
+    ([, key, code, letter, tone]) => ({ key, code, letter, tone }),
   );
 }
 
@@ -41,24 +41,21 @@ test('each agency has its own letter, the first letter of the code the legend sh
   for (const a of list) {
     assert.equal(a.letter, a.code[0], a.key);
   }
-  assert.match(flat(source('categories.ts')), /export type Authority = \{ key: string; code: string; letter: string; name: string; short: string; color: string \};/);
+  assert.match(flat(source('categories.ts')), /export type Authority = \{ key: string; code: string; letter: string; name: string; short: string; tone: keyof Colors & `authority\$\{string\}` \};/);
+  assert.deepEqual(list.map((a) => a.tone), ['authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther'], 'each agency names its theme token, so pins follow the light or dark scheme');
 });
 
-test('the letter reads at 4.5:1 or better on every agency colour, which are unchanged', () => {
-  const theme = flat(source('theme.ts'));
-  const hex = (name) => theme.match(new RegExp(`${name}: '(#[0-9A-Fa-f]{6})'`))?.[1];
-  assert.deepEqual(
-    ['PW', 'MTA', 'PUC', 'OTHER'].map((key) => theme.match(new RegExp(`agencyColors = \\{[^}]*\\b${key}: '(#[0-9A-Fa-f]{6})'`))?.[1]),
-    ['#7FA6CC', '#D5849A', '#A795D4', '#62B5A3'],
-  );
-  const letter = hex('asphalt');
-  assert.equal(letter, '#161513');
-  for (const color of ['#7FA6CC', '#D5849A', '#A795D4', '#62B5A3']) {
-    assert.ok(contrast(letter, color) >= 4.5, `${color}: ${contrast(letter, color).toFixed(2)}`);
+test('the letter reads at 4.5:1 or better on every agency colour, in both themes', async () => {
+  const { TOKENS } = await import('../src/tokens.ts');
+  for (const scheme of ['light', 'dark']) {
+    const t = TOKENS[scheme];
+    for (const tone of ['authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther']) {
+      assert.ok(contrast(t.onAuthority, t[tone]) >= 4.5, `${scheme} ${tone}: ${contrast(t.onAuthority, t[tone]).toFixed(2)}`);
+    }
   }
   const map = flat(source('app/(tabs)/map.tsx'));
-  const styles = map.slice(map.indexOf('const styles = StyleSheet.create('));
-  assert.match(styles, /pinLetter: \{ fontFamily: fonts\.heading, fontSize: PIN_LETTER, lineHeight: PIN_LETTER \+ 2, color: palette\.asphalt, textAlign: 'center', includeFontPadding: false \}/);
+  const styles = map.slice(map.indexOf('StyleSheet.create('));
+  assert.match(styles, /pinLetter: \{ fontWeight: '600', fontSize: PIN_LETTER, lineHeight: PIN_LETTER \+ 2, color: colors\.onAuthority, textAlign: 'center', includeFontPadding: false \}/);
 });
 
 test('pin dots grow with the text up to 2x, single and counted', async () => {
@@ -139,31 +136,31 @@ test('pin geometry at the sizes the evidence shows', async () => {
     box: 48,
     dot: 18,
     ring: 26,
-    badge: { left: 27.7, bottom: 23.5, minWidth: 20, minHeight: 20, paddingHorizontal: 4 },
+    badge: { left: 29.5, bottom: 23.5, minWidth: 20, minHeight: 20, paddingHorizontal: 4 },
   });
   assert.deepEqual(pinGeometry(3, 1), {
-    box: 48,
+    box: 52,
     dot: 24,
     ring: 32,
-    badge: { left: 27.7, bottom: 23.5, minWidth: 20, minHeight: 20, paddingHorizontal: 4 },
+    badge: { left: 31.5, bottom: 25.5, minWidth: 20, minHeight: 20, paddingHorizontal: 4 },
   });
   assert.deepEqual(pinGeometry(3, 2), {
-    box: 96,
+    box: 102,
     dot: 48,
     ring: 56,
-    badge: { left: 55.4, bottom: 47.5, minWidth: 40, minHeight: 40, paddingHorizontal: 8 },
+    badge: { left: 62, bottom: 50.5, minWidth: 40, minHeight: 40, paddingHorizontal: 8 },
   });
-  assert.equal(pinGeometry(12, 1).box, 55, 'two digits need a little more room beside the letter');
-  assert.equal(pinGeometry(12, 2).box, 101);
-  assert.equal(pinGeometry(100, 1).box, 66);
-  assert.equal(pinGeometry(500, 2).box, 124);
-  assert.equal(pinGeometry(1000, 1).box, 77);
+  assert.equal(pinGeometry(12, 1).box, 68, 'system digits are wider than Barlow Condensed, so the Android box makes room for them');
+  assert.equal(pinGeometry(12, 2).box, 128);
+  assert.equal(pinGeometry(100, 1).box, 84);
+  assert.equal(pinGeometry(500, 2).box, 160);
+  assert.equal(pinGeometry(1000, 1).box, 101);
   assert.deepEqual(pinGeometry(3, 3.1), pinGeometry(3, 2), 'the text stops growing at 2x, so the pin does too');
   assert.deepEqual(pinGeometry(12, 2, false), {
     box: 48,
     dot: 48,
     ring: 56,
-    badge: { left: 31.4, bottom: 23.5, minWidth: 40, minHeight: 40, paddingHorizontal: 8 },
+    badge: { left: 35, bottom: 23.5, minWidth: 40, minHeight: 40, paddingHorizontal: 8 },
   });
 });
 
@@ -177,13 +174,13 @@ test('the pin draws its agency letter in the dot, hidden from screen readers sin
   const pin = code.slice(code.indexOf('function Pin('), code.indexOf('function SilentCallout('));
   assert.match(pin, /const geometry = pinGeometry\(cluster\.count, fontScale, GROW_PIN_BOX\);/);
   assert.match(pin, /const authority = authorityOf\(cluster\.latest\.agency\);/);
-  assert.match(pin, /const dot = <PinDot color=\{authority\.color\} letter=\{authority\.letter\} diameter=\{geometry\.dot\} \/>;/);
+  assert.match(pin, /const dot = <PinDot color=\{colors\[authority\.tone\]\} letter=\{authority\.letter\} diameter=\{geometry\.dot\} \/>;/);
   assert.match(
     pin,
     /const ring = \{ width: geometry\.ring, height: geometry\.ring, borderRadius: geometry\.ring \/ 2 \};.*<View style=\{\[styles\.ring, ring, \{ borderColor: selected \? colors\.text : 'transparent' \}\]\}>\{dot\}<\/View> \{cluster\.count > 1 \?/,
   );
   assert.doesNotMatch(pin, /selected \? \(/, 'the ring stays mounted, so selecting a pin never adds a marker child, which iOS would draw over the count');
-  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
   assert.match(styles, / ring: \{ borderWidth: 2, alignItems: 'center', justifyContent: 'center' \},/);
   assert.doesNotMatch(styles, / selected: \{/);
   assert.match(pin, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
@@ -196,15 +193,15 @@ test('the legend shows the same lettered dot as the pins, at the single pin size
   const summary = code.slice(code.indexOf('function Summary('), code.indexOf('function ', code.indexOf('function Summary(') + 10));
   assert.match(summary, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(summary, /const legendDot = pinGeometry\(1, fontScale, false\)\.dot;/);
-  assert.match(summary, /<PinDot color=\{authority\.color\} letter=\{authority\.letter\} diameter=\{legendDot\} \/>/);
-  assert.doesNotMatch(summary, /<Dot color=\{authority\.color\}/);
+  assert.match(summary, /<PinDot color=\{colors\[authority\.tone\]\} letter=\{authority\.letter\} diameter=\{legendDot\} \/>/);
+  assert.doesNotMatch(summary, /<Dot color=\{colors\[authority\.tone\]\}/);
 });
 
 test('the geometry rests on the badge style, the dot centring and the capped Text it was measured for', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
-  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
   assert.match(code, /import \{ Text \} from '\.\.\/\.\.\/components\/Text';/, 'the shared Text caps the scale at 2, as pinGeometry does');
   assert.doesNotMatch(code, /import \{[^}]*\bText\b[^}]*\} from 'react-native';/);
-  assert.match(styles, / badgeText: \{ fontFamily: fonts\.heading, fontSize: 12, lineHeight: 15, color: colors\.onAccent, textAlign: 'center', fontVariant: figures, \},/, 'BADGE_DIGIT is 0.475 em of 12 pt tabular Barlow Condensed');
-  assert.match(styles, / dot: \{ borderWidth: 2, borderColor: palette\.ground, alignItems: 'center', justifyContent: 'center' \},/, 'the letter sits in the middle of the dot');
+  assert.match(styles, / badgeText: \{ fontWeight: '600', fontSize: 12, lineHeight: 15, color: colors\.onAccent, textAlign: 'center', fontVariant: figures, \},/, 'BADGE_DIGIT is 0.68 em of 12 pt semibold system digits, the widest SF Pro digit');
+  assert.match(styles, / dot: \{ borderWidth: 2, borderColor: colors\.bg, alignItems: 'center', justifyContent: 'center' \},/, 'the letter sits in the middle of the dot');
 });

@@ -70,7 +70,7 @@ import { clipForMap } from '../mapText';
 import { preparePhoto } from '../photo';
 import { sanFranciscoDate } from '../place';
 import { revealOffset } from '../scroll';
-import { colors, fonts, type } from '../theme';
+import { themed, useTheme } from '../theme';
 
 type Duplicate = 'confirm' | 'file' | null;
 
@@ -209,6 +209,7 @@ function goBack() {
 }
 
 function CopyButton({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
+  const styles = useStyles();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -242,6 +243,7 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
 }
 
 function OpenSf311() {
+  const styles = useStyles();
   return (
     <SecondaryButton
       label="Open sf311.org"
@@ -257,6 +259,8 @@ const SPEECH_AFTER_FOCUS_MS = 500;
 type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry';
 
 function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentProps<typeof Text>['ref'] }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   const [showEnglish, setShowEnglish] = useState(false);
   const emergencyTitle = useRef<ComponentRef<typeof Text>>(null);
   const translated = report.language !== 'en';
@@ -315,6 +319,7 @@ export default function ResultScreen() {
 }
 
 function Loaded({ token }: { token: string | undefined }) {
+  const styles = useStyles();
   const [input] = useState(() => handedOff(token));
   if (!input) {
     return (
@@ -328,6 +333,8 @@ function Loaded({ token }: { token: string | undefined }) {
 }
 
 function Result({ input }: { input: IdentifyRequest }) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const photoUri = input.uri;
   const location: GeoPoint | null =
     input.lat !== undefined && input.lng !== undefined ? { lat: input.lat, lng: input.lng } : null;
@@ -1099,7 +1106,8 @@ function Result({ input }: { input: IdentifyRequest }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   grow: { flex: 1 },
   mock: { paddingHorizontal: 16, paddingBottom: 4 },
@@ -1126,5 +1134,6 @@ const styles = StyleSheet.create({
   cell: { flex: 1 },
   report: { gap: 8 },
   english: { borderTopWidth: 1, borderTopColor: colors.rule, paddingTop: 8, gap: 4 },
-  strong: { fontFamily: fonts.bodyMedium },
-});
+  strong: { fontWeight: '500', },
+}),
+);

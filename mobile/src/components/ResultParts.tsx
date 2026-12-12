@@ -6,7 +6,7 @@ import { duplicateRowLabel, optionLabel, pipelineStepLabel } from '../a11yText';
 import { stepTime } from '../elapsed';
 import { labelWidth } from '../textScale';
 import { agencyTitle, authorityOf } from '../categories';
-import { colors, fonts, palette, type } from '../theme';
+import { type Colors, themed, useTheme } from '../theme';
 import { Icon } from './Icon';
 import { LangText } from './LangText';
 import { Blueprint, Dot, Label, SectionHead, TextLink } from './ui';
@@ -36,12 +36,13 @@ const STRIPE_PERIOD = 17;
 const HATCH_SPAN = 480;
 
 export function Hatch({ width, height }: { width: number | `${number}%`; height: number }) {
+  const { colors } = useTheme();
   const offsets = Array.from({ length: Math.ceil((HATCH_SPAN + height) / STRIPE_PERIOD) }, (_, i) => i * STRIPE_PERIOD - height);
   return (
     <Svg width={width} height={height}>
-      <Rect width="100%" height="100%" fill={palette.tar} />
+      <Rect width="100%" height="100%" fill={colors.surface} />
       {offsets.map((x) => (
-        <Path key={x} d={`M${x - 6} ${height + 6}L${x + height + 6} -6`} stroke={palette.slab} strokeWidth={6} />
+        <Path key={x} d={`M${x - 6} ${height + 6}L${x + height + 6} -6`} stroke={colors.raised} strokeWidth={6} />
       ))}
     </Svg>
   );
@@ -53,15 +54,19 @@ export type Step = { label: string; state: StepState; ms?: number | null; note?:
 
 const MARK: Record<StepState, string> = { done: '✓', running: '▸', waiting: '○', failed: '✕', skipped: '○' };
 
-const MARK_COLOR: Record<StepState, string> = {
-  done: colors.muted,
-  running: colors.accent,
-  waiting: colors.faint,
-  failed: colors.danger,
-  skipped: colors.faint,
-};
+function markColor(colors: Colors): Record<StepState, string> {
+  return {
+    done: colors.muted,
+    running: colors.accentText,
+    waiting: colors.faint,
+    failed: colors.danger,
+    skipped: colors.faint,
+  };
+}
 
 export function PipelineLog({ steps, right }: { steps: Step[]; right?: string }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   return (
     <View>
       <SectionHead left="Pipeline" right={right} />
@@ -70,7 +75,7 @@ export function PipelineLog({ steps, right }: { steps: Step[]; right?: string })
         const time = stepTime(step);
         return (
           <View key={step.label} style={styles.step} accessible accessibilityLabel={pipelineStepLabel(step)}>
-            <Text style={[styles.mark, { color: MARK_COLOR[step.state] }]}>{MARK[step.state]}</Text>
+            <Text style={[styles.mark, { color: markColor(colors)[step.state] }]}>{MARK[step.state]}</Text>
             <Text style={[styles.stepText, quiet && styles.quiet]}>{step.label}</Text>
             <Text style={styles.stepTime}>{time}</Text>
           </View>
@@ -81,6 +86,7 @@ export function PipelineLog({ steps, right }: { steps: Step[]; right?: string })
 }
 
 export function Thumb({ uri }: { uri?: string | null }) {
+  const styles = useStyles();
   return uri ? (
     <Image source={{ uri }} style={styles.thumb} accessible accessibilityRole="image" accessibilityLabel="Your photo" />
   ) : (
@@ -91,6 +97,7 @@ export function Thumb({ uri }: { uri?: string | null }) {
 }
 
 export function ConfidenceBar({ value, threshold }: { value: number; threshold: number }) {
+  const styles = useStyles();
   const percent = Math.round(Math.min(1, value) * 100);
   return (
     <View
@@ -117,6 +124,8 @@ export function CategoryHeader({
   threshold: number;
   titleRef?: ComponentProps<typeof Text>['ref'];
 }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   return (
     <View style={styles.categoryRow}>
       <Thumb uri={uri} />
@@ -150,6 +159,8 @@ export function RoutedCard({
   label?: string;
   right?: string;
 }) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const authority = authorityOf(agency);
   return (
     <Blueprint style={right ? styles.routesTo : styles.routed}>
@@ -159,14 +170,14 @@ export function RoutedCard({
           <Label>{right}</Label>
         ) : (
           <View style={styles.code}>
-            <Dot color={authority.color} />
+            <Dot color={colors[authority.tone]} />
             <Label color={colors.muted}>{authority.code}</Label>
           </View>
         )}
       </View>
       {right ? (
         <View style={[styles.code, styles.routedName]}>
-          <Dot color={authority.color} size={12} />
+          <Dot color={colors[authority.tone]} size={12} />
           <Text style={[type.title, styles.grow]}>{agencyTitle(agency)}</Text>
         </View>
       ) : (
@@ -178,6 +189,7 @@ export function RoutedCard({
 }
 
 export function RoutedSkeleton() {
+  const styles = useStyles();
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Blueprint style={styles.routed}>
@@ -207,6 +219,8 @@ export function DuplicateRow({
   action?: ReactNode;
   rowRef?: ComponentProps<typeof View>['ref'];
 }) {
+  const styles = useStyles();
+  const { type } = useTheme();
   const shown = `${count}${capped ? '+' : ''}`;
   return (
     <View ref={rowRef} style={styles.dupRow} accessible accessibilityLabel={duplicateRowLabel(count, capped, radius, detail)}>
@@ -227,6 +241,8 @@ export type Evidence = { key: string; value: string; detail: string; mark: '✓'
 const EVIDENCE_KEY_WIDTH = 92;
 
 export function EvidenceTable({ rows, right }: { rows: Evidence[]; right?: ReactNode }) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const { fontScale } = useWindowDimensions();
   const keyWidth = labelWidth(fontScale, EVIDENCE_KEY_WIDTH);
   return (
@@ -260,6 +276,8 @@ export function CategoryOption({
   action?: boolean;
   optionRef?: ComponentProps<typeof Pressable>['ref'];
 }) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   return (
     <Pressable
       ref={optionRef}
@@ -308,6 +326,8 @@ export function FaultCard({
   children?: ReactNode;
   actionRef?: ComponentProps<typeof TextLink>['linkRef'];
 }) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   return (
     <View style={[styles.fault, compact && styles.faultCompact]}>
       <View style={styles.faultHead}>
@@ -325,6 +345,8 @@ export function FaultCard({
 }
 
 export function AckBox({ checked, onToggle, text }: { checked: boolean; onToggle: () => void; text: string }) {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   return (
     <Pressable
       onPress={onToggle}
@@ -340,7 +362,8 @@ export function AckBox({ checked, onToggle, text }: { checked: boolean; onToggle
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
   grow: { flex: 1 },
   step: {
     flexDirection: 'row',
@@ -350,15 +373,15 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.rule,
   },
-  mark: { width: 18, fontFamily: fonts.bodyMedium, fontSize: 13 },
-  stepText: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 17, color: colors.text },
+  mark: { width: 18, fontWeight: '500', fontSize: 13 },
+  stepText: { flex: 1, fontSize: 13, lineHeight: 17, color: colors.text },
   quiet: { color: colors.faint },
-  stepTime: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
+  stepTime: { fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
   thumb: { width: 48, height: 48, backgroundColor: colors.fill, overflow: 'hidden' },
   categoryRow: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingBottom: 12 },
   categoryLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 5 },
-  conf: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.text, fontVariant: ['tabular-nums'] },
-  confWord: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.faint },
+  conf: { fontWeight: '500', fontSize: 14, color: colors.text, fontVariant: ['tabular-nums'] },
+  confWord: { fontWeight: '500', fontSize: 14, color: colors.faint },
   track: { height: 4, backgroundColor: colors.fill, position: 'relative' },
   fill: { height: 4, backgroundColor: colors.muted },
   tick: { position: 'absolute', top: -3, width: 1, height: 10, backgroundColor: colors.text },
@@ -380,7 +403,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   countZero: { color: colors.muted },
-  dupTitle: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 19, color: colors.text },
+  dupTitle: { fontWeight: '500', fontSize: 15, lineHeight: 19, color: colors.text },
   evidence: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -391,10 +414,10 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.rule,
   },
-  evidenceKey: { letterSpacing: 0.88 },
-  evidenceValue: { fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 17, color: colors.text },
-  evidenceDetail: { fontFamily: fonts.body, color: colors.muted },
-  evidenceMark: { minWidth: 16, textAlign: 'right', fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted },
+  evidenceKey: {},
+  evidenceValue: { fontWeight: '500', fontSize: 13, lineHeight: 17, color: colors.text },
+  evidenceDetail: { color: colors.muted },
+  evidenceMark: { minWidth: 16, textAlign: 'right', fontWeight: '500', fontSize: 13, color: colors.muted },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -406,7 +429,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   optionSelected: { backgroundColor: colors.surface },
-  optionPressed: { backgroundColor: palette.pressed },
+  optionPressed: { backgroundColor: colors.pressed },
   radio: {
     width: 18,
     height: 18,
@@ -419,8 +442,8 @@ const styles = StyleSheet.create({
   radioOn: { borderColor: colors.accent },
   more: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-90deg' }] },
   radioDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.accent },
-  optionLabel: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 18, color: colors.text },
-  optionConf: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
+  optionLabel: { fontWeight: '500', fontSize: 15, lineHeight: 18, color: colors.text },
+  optionConf: { fontWeight: '500', fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
   fault: { borderWidth: 1, borderColor: colors.danger, padding: 14, gap: 8 },
   faultCompact: { padding: 12, gap: 10 },
   faultHead: {
@@ -451,4 +474,5 @@ const styles = StyleSheet.create({
   },
   boxOn: { borderColor: colors.accent, backgroundColor: colors.accent },
   ackText: { flex: 1, color: colors.text },
-});
+}),
+);

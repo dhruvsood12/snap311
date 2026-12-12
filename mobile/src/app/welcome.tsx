@@ -4,11 +4,13 @@ import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import { FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, TextLink, moveFocus } from '../components/ui';
-import { colors, type } from '../theme';
+import { themed, useTheme } from '../theme';
 import { WELCOME_CARDS, welcomeHeadingLabel, welcomePosition } from '../welcome';
 import { welcome } from '../welcomeStore';
 
 export default function WelcomeScreen() {
+  const styles = useStyles();
+  const { colors, type } = useTheme();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromAbout = from === 'about';
   const insets = useSafeAreaInsets();
@@ -80,11 +82,13 @@ export default function WelcomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) =>
+  StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   body: { flex: 1, paddingHorizontal: 20, paddingBottom: 14 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   content: { paddingTop: 16, paddingBottom: 24, gap: 14 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 12 },
   action: { flexGrow: 1, flexBasis: 140 },
-});
+}),
+);

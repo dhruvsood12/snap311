@@ -472,9 +472,9 @@ test('the evidence table key column uses labelWidth', () => {
   assert.match(code, /const EVIDENCE_KEY_WIDTH = 92;/);
   assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
   assert.doesNotMatch(code, /EVIDENCE_STACK_SCALE|Math\.round\(fontScale/);
-  const styles = normalized(code.slice(code.indexOf('const styles = StyleSheet.create(')));
+  const styles = normalized(code.slice(code.indexOf('StyleSheet.create(')));
   assert.match(styles, /evidence: \{ flexDirection: 'row', flexWrap: 'wrap',/);
-  assert.match(styles, /evidenceKey: \{ letterSpacing: 0\.88 \}/);
+  assert.match(styles, /evidenceKey: \{\},/, 'the key keeps its style slot, with no letter-spacing in sentence case');
   assert.match(styles, /evidenceMark: \{ minWidth: 16,/);
 });
 
@@ -486,7 +486,7 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(row, /<Text style=\{styles\.rowValue\}>\{children\}<\/Text>/);
   assert.match(code, /const ROW_LABEL_WIDTH = 72;/);
   assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
-  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
   assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2 }");
   assert.equal(normalized(styleEntry(styles, 'rowLabel')), '{ lineHeight: 18 }');
   assert.match(normalized(styleEntry(styles, 'rowValue')), /^\{ flex: 1,/);
@@ -501,11 +501,11 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
   assert.match(pin, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
   assert.match(pin, /\{dot\}<\/View> \{cluster\.count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\} <\/View> \);/);
   assert.equal((pin.match(/styles\.badge\b/g) ?? []).length, 1);
-  const styles = code.slice(code.indexOf('const styles = StyleSheet.create('));
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
   const badge = normalized(styleEntry(styles, 'badge'));
   assert.equal(
     badge,
-    "{ position: 'absolute', backgroundColor: colors.accent, borderWidth: 1.5, borderColor: palette.ground, alignItems: 'center', justifyContent: 'center', }",
+    "{ position: 'absolute', backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center', }",
   );
   assert.match(normalized(styleEntry(styles, 'pinBox')), /^\{ width: 48, height: 48,/);
   assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry \} from '\.\.\/\.\.\/textScale';/);
@@ -523,9 +523,9 @@ test('source guard: both markers anchor at their centre, so on Android each dot 
   assert.match(markers[0], /<Pin cluster=\{mark\.cluster\}/);
   assert.match(markers[1], /<AreaMark reports=\{mark\.area\.reports\} \/>/);
   for (const name of ['pinBox', 'dot', 'area']) {
-    assert.doesNotMatch(normalized(styleEntry(code.slice(code.indexOf('const styles = StyleSheet.create(')), name)), /position|top|left|margin/, `${name} stays centred in its box`);
+    assert.doesNotMatch(normalized(styleEntry(code.slice(code.indexOf('StyleSheet.create(')), name)), /position|top|left|margin/, `${name} stays centred in its box`);
   }
-  assert.match(normalized(styleEntry(code.slice(code.indexOf('const styles = StyleSheet.create(')), 'pinBox')), /alignItems: 'center', justifyContent: 'center'/);
+  assert.match(normalized(styleEntry(code.slice(code.indexOf('StyleSheet.create(')), 'pinBox')), /alignItems: 'center', justifyContent: 'center'/);
 });
 
 test('the primary button icon grows with the label up to the chrome cap', () => {
@@ -539,7 +539,7 @@ test('the secondary button check mark and icon grow with the label up to the chr
   assert.match(body, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(
     body,
-    /\{mark \? <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accent : colors\.text\} \/> : null\}/,
+    /\{mark \? <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accentText : colors\.text\} \/> : null\}/,
   );
   assert.match(normalized(source('components/ui.tsx')), /import \{ textScale \} from '\.\.\/textScale';/);
 });
@@ -880,15 +880,15 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-test('secondary button borders reach 3:1 against the background', () => {
-  const theme = source('theme.ts');
-  const paletteOf = (name) => theme.match(new RegExp(`\\b${name}: palette\\.(\\w+)`))?.[1];
-  const hexOf = (name) => theme.match(new RegExp(`\\b${name}: '(#[0-9A-Fa-f]{6})'`))?.[1];
+test('secondary button borders reach 3:1 against the background, in both themes', async () => {
+  const { TOKENS } = await import('../src/tokens.ts');
   const ui = source('components/ui.tsx');
   const border = styleEntry(ui.slice(ui.indexOf('StyleSheet.create')), 'secondary').match(/borderColor:\s*colors\.(\w+)/)?.[1];
   assert.ok(border, 'secondary needs a theme border colour');
-  const ratio = contrast(hexOf(paletteOf(border)), hexOf(paletteOf('background')));
-  assert.ok(ratio >= 3, `secondary border ${border} is ${ratio.toFixed(2)}:1`);
+  for (const scheme of ['light', 'dark']) {
+    const ratio = contrast(TOKENS[scheme][border], TOKENS[scheme].background);
+    assert.ok(ratio >= 3, `${scheme}: secondary border ${border} is ${ratio.toFixed(2)}:1`);
+  }
 });
 
 test('revealOffset puts a target at the top of the viewport, clamped to the scrollable range', () => {
@@ -1204,7 +1204,7 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.match(code, /<CategoryHeader titleRef=\{heading\} uri=\{photoUri\}/);
   assert.equal(code.match(/\b(?:ref|titleRef)=\{heading\}/g)?.length, 4, 'one heading per view');
   const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
-  assert.match(parts, /titleRef\?: ComponentProps<typeof Text>\['ref'\]; \}\) \{ return \( <View style=\{styles\.categoryRow\}>/);
+  assert.match(parts, /titleRef\?: ComponentProps<typeof Text>\['ref'\]; \}\) \{ const styles = useStyles\(\); const \{ type \} = useTheme\(\); return \( <View style=\{styles\.categoryRow\}>/);
   assert.match(parts, /<Text ref=\{titleRef\} style=\{\[type\.category, styles\.grow\]\} accessibilityRole="header">/);
 });
 
@@ -2367,7 +2367,7 @@ test('"Open sf311.org" leaves the app, so it is announced as a link (a11y 9)', (
   const code = normalized(source('app/result.tsx'));
   assert.match(
     code,
-    /function OpenSf311\(\) \{ return \( <SecondaryButton label="Open sf311\.org" accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\('https:\/\/sf311\.org'\)\} style=\{styles\.cell\} \/> \); \}/,
+    /function OpenSf311\(\) \{ const styles = useStyles\(\); return \( <SecondaryButton label="Open sf311\.org" accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\('https:\/\/sf311\.org'\)\} style=\{styles\.cell\} \/> \); \}/,
   );
   const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
   assert.match(button, /accessibilityRole\?: 'button' \| 'radio' \| 'link';/);
