@@ -516,6 +516,14 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - v1.0 tagged on `5cb644c` (Dec 11), the merge of #145, and published as the latest release: https://github.com/dhruvsood12/snap311/releases/tag/v1.0.
   - #144 the README for visitors: light and dark hero and screenshots, a model demo gallery, the results charts and the demo recording (`973b2f2`, the lead's).
   - #145 the demo video in the README (`5cb644c`, the lead's).
+- The final v1 accessibility round, Dec 12: gaps from Known accessibility gaps that needed no decision from Dhruv.
+  - #147 the Report note says when its 500-character limit refuses a key, WCAG 3.3.1 (`c079c27`, the App session's).
+    - A refused key used to be dropped with no sound. Now, 1.5 s after the last refused key, screen readers hear "Note is full at 500 characters. Delete some text to type more." Reaching the limit is still said at once. A refused key is any key but Backspace, at the limit, with nothing selected.
+    - The wait comes from TalkBack: touching the next key flushes whatever is queued, so a line said at once, or 700 ms after the last key, was lost when keys came a second apart.
+    - Nothing new is shown: the hint gives the limit, and the counter reads "500/500" in the full colour.
+    - Still silent (#147's description): pastes, Android hardware keyboards, and on iOS, after a refused paste, keys until the next real edit.
+    - TalkBack on `fixline_pixel` and the iOS Simulator at `a14420e`, with the logs of the two earlier timings failing: `docs/evidence/a11y/note-limit/notes.md`. 17 of 17 mutations were caught, and check_all passed at `0959b2f`.
+    - Not checked: VoiceOver. The phone run covers it (`docs/PHONE_RUN.md`, §4 step 13).
 
 ## In progress (other sessions, per the finish plan)
 - Nothing. #143 (`447ccbe`) was the last code change of the UI refresh.
@@ -534,6 +542,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - `expo` 58.1.2's bundled list of module versions expects react-native 0.88.2, but `mobile/package.json` pins 0.88.1, the version Expo's online list gives for SDK 58 (#112's description).
   - So `EXPO_OFFLINE=1 npx expo install --check` fails on that one package, and Metro warns "1 package may need updating" when it starts.
   - Both Expo Go smoke runs passed on 0.88.1 (`docs/evidence/deps-112/README.md`).
+- Typing very fast into the address field can lose characters on iOS. In 3 runs per side, a 210-character burst from the Simulator tool landed 133, 141 and 200 characters on #146's branch, and 159, 200 and 140 on `main` at `5cb644c`, so #146 didn't cause it. Typing at human speed wasn't checked (#146's description).
 
 ## Known accessibility gaps
 Sources:
@@ -556,7 +565,6 @@ Sources:
 
   With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be. The phone run covers these (`docs/PHONE_RUN.md`, §4 step 13).
 - **Colour (1.4.1):** since #125 each pin and legend dot shows its agency's letter as well as its colour. Dhruv can veto the letters (Next 8). The List view's dots stay plain, since each row names the agency in words.
-  - The note counter at its limit changes only colour. Since #108 the hint gives the limit and reaching it is announced once, but keystrokes past it are still dropped silently (3.3.1).
 - **Language chips (3.2.2, nit; the `9083088` review, item 6):** language chips are radios that commit and close on choice. Fix: make them buttons with a selected state once the Android language overlay passes selected (gate nit 12).
 - **Focus (2.4.3), follow-ups:**
   - From #110's reviews (#124 fixed the rest):
