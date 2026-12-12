@@ -264,3 +264,19 @@ export function placeGoneText() {
 export function optionLabel(option: { label: string; source: string; confidence: string }) {
   return [option.label, option.source, option.confidence].filter((part) => part !== '').join(', ');
 }
+
+export function aboutStepLabel(step: number, text: string) {
+  return `${step}. ${text}`;
+}
+
+export function aboutStatLabel(value: string, text: string) {
+  return `${value}: ${text}`;
+}
+
+export function addressLimitText(limit: number) {
+  return `Address is at the ${limit} character limit.`;
+}
+
+export function addressFullText(limit: number) {
+  return `Address is full at ${limit} characters. Delete some text to type more.`;
+}
