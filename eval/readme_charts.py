@@ -3,28 +3,21 @@
 Reads reports/final_eval.json and contracts/categories.json, and writes light and dark SVGs to
 docs/media/charts/. It never reads split files or image data.
 
-The SVGs keep their text as text and ask for the system font stack. On macOS the script lays text
-out with SF Pro metrics, from static instances of /System/Library/Fonts/SFNS.ttf built in a
-temporary folder that is deleted afterwards; elsewhere it falls back to Helvetica Neue, Arial or
-DejaVu Sans.
+Text is set in Inter 4.1 (SIL Open Font License 1.1, https://github.com/rsms/inter, release v4.1)
+and drawn as outlines, so the SVGs need no font to display. Pass the folder that holds
+Inter-Regular.ttf and Inter-SemiBold.ttf; without it the charts fall back to DejaVu Sans.
 
-    python eval/readme_charts.py
+    python eval/readme_charts.py --fonts <folder with the Inter 4.1 TTFs>
 """
+import argparse
 import json
-import logging
-import re
-import tempfile
 from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
 from matplotlib import font_manager
-
-logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "reports" / "final_eval.json"
@@ -50,26 +43,18 @@ THEMES = {
     },
 }
 
-SYSTEM_FONT = Path("/System/Library/Fonts/SFNS.ttf")
-METRICS_FAMILY = "Fixline Chart Metrics"
-FONT = [METRICS_FAMILY, "Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"]
-SVG_FONT = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"
+FONT = ["Inter", "DejaVu Sans"]
+INTER_FILES = ("Inter-Regular.ttf", "Inter-SemiBold.ttf")
 
 
-def register_metrics_font(folder):
-    if not SYSTEM_FONT.exists():
+def register_fonts(folder):
+    if folder is None:
+        print("no --fonts folder: falling back to DejaVu Sans")
         return
-    wanted = {"opsz": 17, "wdth": 100, "GRAD": 400}
-    for weight in (400, 600):
-        face = TTFont(SYSTEM_FONT)
-        present = {axis.axisTag for axis in face["fvar"].axes}
-        axes = {tag: value for tag, value in {**wanted, "wght": weight}.items() if tag in present}
-        face = instantiateVariableFont(face, axes)
-        for record in face["name"].names:
-            if record.nameID in (1, 16, 21):
-                record.string = METRICS_FAMILY
-        path = Path(folder) / f"metrics-{weight}.ttf"
-        face.save(path)
+    for name in INTER_FILES:
+        path = Path(folder) / name
+        if not path.exists():
+            raise SystemExit(f"missing {path}")
         font_manager.fontManager.addfont(str(path))
 
 
@@ -87,7 +72,7 @@ def style(theme):
             "font.family": "sans-serif",
             "font.sans-serif": FONT,
             "font.size": 11,
-            "svg.fonttype": "none",
+            "svg.fonttype": "path",
             "svg.hashsalt": "fixline-readme",
             "axes.edgecolor": t["baseline"],
             "axes.labelcolor": t["secondary"],
@@ -115,10 +100,6 @@ def save(fig, name, theme, t):
     path = OUT / f"{name}-{theme}.svg"
     fig.savefig(path, format="svg", facecolor=t["surface"], bbox_inches="tight", metadata={"Date": None})
     plt.close(fig)
-    svg, count = re.subn(r"font-family: [^;\"]*", f"font-family: {SVG_FONT}", path.read_text())
-    if not count:
-        raise SystemExit(f"no font-family in {path}")
-    path.write_text(svg)
     return path
 
 
@@ -211,14 +192,16 @@ def selective_chart(report, theme):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="README charts from reports/final_eval.json.")
+    parser.add_argument("--fonts", help="folder holding Inter-Regular.ttf and Inter-SemiBold.ttf (Inter 4.1)")
+    args = parser.parse_args()
+    register_fonts(args.fonts)
     report, names = load()
     written = []
-    with tempfile.TemporaryDirectory() as folder:
-        register_metrics_font(folder)
-        for theme in THEMES:
-            written.append(subset_chart(report, theme))
-            written.append(per_class_chart(report, names, theme))
-            written.append(selective_chart(report, theme))
+    for theme in THEMES:
+        written.append(subset_chart(report, theme))
+        written.append(per_class_chart(report, names, theme))
+        written.append(selective_chart(report, theme))
     for path in written:
         print(path.relative_to(ROOT))
 

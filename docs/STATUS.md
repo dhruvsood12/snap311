@@ -512,10 +512,10 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - #142 plain punctuation instead of middle dots on the map, card, list, address field, Add to map and About (`c900e19`).
   - #143 the language chips re-flow when the text size changes while the app runs (`447ccbe`).
   - Not checked on a device, like everything else (Next, item 1).
-- A real Claude report in the app, Dec 11. Dhruv approved up to 3 real `/report` calls ("Yes, up to 3"), all used by the App session. The first got a 401 for an invalid key, so nothing was generated or billed, and Dhruv replaced the key. The other two wrote reports, one before the UI refresh and one after it. The second is the README's demo recording and its report-card screenshot.
+- A real Claude report in the app, Dec 11. Dhruv approved up to 3 real `/report` calls ("Yes, up to 3"), all used by the App session. The first got a 401 for an invalid key, so nothing was generated or billed, and Dhruv replaced the key. The other two wrote reports, one before the UI refresh and one after it. The second is the README's demo recording and its report-card screenshot (`docs/media/demo.gif`, `docs/media/08-report-card-light.png` and `-dark.png`). The call-by-call log is in the App session's notes, outside the repo.
 
 ## In progress (other sessions, per the finish plan)
-- Nothing. #141 to #143 merged; main is `447ccbe`.
+- Nothing. #143 (`447ccbe`) was the last code change of the UI refresh.
 
 ## Known limitations
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
