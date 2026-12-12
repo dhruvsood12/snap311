@@ -2720,6 +2720,13 @@ test('the address field says refused keys 1.5 s after the last one, and drops th
   advance(1_500);
   assert.deepEqual(said.at(-1), [now, FULL], 'a change that keeps it at 200 keeps the line, since it is still full');
 
+  const before = said.length;
+  render().keyOnAddress('g');
+  advance(300);
+  render().keyOnAddress('Backspace');
+  advance(1_500);
+  assert.equal(said.length, before + 1, 'a Backspace that leaves the address at 200, as Gboard does while composing, keeps the pending line');
+
   selection.current = { start: 0, end: 10 };
   render().keyOnAddress('f');
   selection.current = { start: 200, end: 200 };
