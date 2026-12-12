@@ -231,7 +231,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - the legend says "1 reports" (fixed by #72);
     - "Something else" has an empty segment in its label (fixed by #71);
     - the progress bar reads its value first;
-    - some About text is split into extra stops.
+    - some About text is split into extra stops (fixed by #146).
   - Not exercised:
     - the 911 card;
     - add-to-map and the failed +1, which would write to the live map;
@@ -531,9 +531,15 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - iOS Simulator and Android emulator, on the mock API with a fake save that wrote nothing to the live map: `docs/evidence/a11y/add-to-map-remount/notes.md`. On iOS the note came 8001 ms after the tap when the button came back 1473 ms in, and a save that landed while the picker was open was said 518 ms after the focus move. 20 of 20 mutations were caught, and check_all passed at `88c1209`.
     - Not checked: VoiceOver and TalkBack speech, and a real save. The phone run's Add to map steps cover both.
     - If the React Compiler is ever turned on, its immutability rule will flag the two writes to `SaveRun` (#148's description).
+  - #146 About reads one stop per row with numbers as numbers, WCAG 1.3.1, and the address field says when it's full, WCAG 3.3.1 (`bb8c23a`, the design session's).
+    - About: each numbered row is one element that reads "1. Reads your photo…" instead of "zero one" and then the sentence as a second stop. Each "What it does not do" row, each accuracy figure with its sentence, and the headline result with its 95% interval are one stop each.
+    - The address field keeps its 200-character cap, the length the live map's copy of a report is clipped to. Its hint says "Up to 200 characters.", and reaching the cap says "Address is at the 200 character limit." and shows that line under the field. A refused key gets "Address is full at 200 characters. Delete some text to type more." 1.5 s after the last refused key, through #147's rule in `mobile/src/typingLimit.ts`, so the two fields behave alike.
+    - Still silent, as on the note: an emoji typed at 199 characters, a paste on iOS, Android hardware keyboards, and Gboard composing with the caret at 0.
+    - iOS Simulator, and TalkBack on `fixline_pixel` at `c6b5466`: `docs/evidence/about-address-a11y/`. On TalkBack a refused burst at 200 gave one "full" line, 1.54 s after the last key and spoken to the end, and a refused key then Backspace to 199 gave none. check_all passed at `71ed103`.
+    - TalkBack found one case it doesn't fix, under Known accessibility gaps.
 
 ## In progress (other sessions, per the finish plan)
-- Nothing. #143 (`447ccbe`) was the last code change of the UI refresh.
+- Nothing. #146 (`bb8c23a`) was the last code change of the final v1 round.
 
 ## Known limitations
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
@@ -562,7 +568,7 @@ Sources:
 - The end-of-round gate over `a8d7679..0d72088` (`docs/evidence/gate-a8d7679-0d72088/code-review.md`).
 - The PRs' own "Not tested" sections and their reviews.
 
-#103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of what this list held on Dec 8. Round F (#123 to #134) fixed most of what it held on Dec 9. Each fix is under Done, and this list is what is left. Line numbers are on `2ad1610`.
+#103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of what this list held on Dec 8. Round F (#123 to #134) fixed most of what it held on Dec 9. On Dec 12 the final v1 round (#146 to #148) fixed the note's and the address field's silent limits, About's digits and extra stops, and the four Add to map items. Each fix is under Done, and this list is what is left. Line numbers are on `2ad1610`.
 - **VoiceOver hasn't been checked on any device.** Every focus move and announcement added since #60 was heard on TalkBack only, or not at all. The `9083088` review assumes VoiceOver behaves as the code intends. It lists what it couldn't check:
   - where focus lands after the welcome's 250 ms delay and fade, and whether the escape gesture closes the welcome;
   - whether queued announcements survive screen changes;
@@ -597,6 +603,7 @@ Sources:
 - **Announcements and status (4.1.3, 3.3.1):**
   - React Native 0.88 ignores `queue: true` on Android. #110 queues speech that arrives during a focus move behind it. Whether TalkBack cuts the classification off with the duplicate check on a phone isn't checked (`docs/PHONE_RUN.md`, §4 step 13).
   - Add to map: #114 noted that after the first "No connection", the note showed and hid on each socket drop. #121 and #132 changed when the note shows, and this wasn't rechecked.
+  - The address field on TalkBack (#146's description): after reaching 200, a refused key straight after can lose its "Address is full…" line when Gboard has a composing word. TalkBack says "B replaced B. Maximum length reached" and re-reads the field. The limit line and TalkBack's own "Maximum length reached" are still heard, so it isn't a regression. The Report note uses the same mechanism and wasn't tested this way.
   - Add to map (#148's re-review, nit): an outcome queued just before the category picker reopens is spoken once, at the picker's heading, slightly late.
   - The place card's +1 (#127's deferred list): after a reseed while a card is open, its +1 can target the deleted report and read "Report removed" until the card is reopened.
   - The Map (#130's deferred list): with no Convex URL set there is no `ConvexProvider`, so the error screen's `useConvexConnectionState` would throw. That is reachable only if the empty state itself throws.
@@ -612,7 +619,6 @@ Sources:
     - The design session's sketch: after binning, join groups across each cell and its 8 neighbours (union-find) when any of their pins are within one `pinGeometry(count).box` on both axes, and keep the open pin out of every group. It costs O(n × 9).
     - It changes the counts people see, so it needs a design look first. Tests would cover pins 10 pt either side of an edge becoming one ring, pins farther apart than a box staying apart, and the open pin never grouping.
   - The ring's count line height (#131's deferred list): iOS draws a line height below the font's natural height through a React Native path that a feature flag, off today, would change. A React Native or Expo upgrade could move the digit again, and the tests wouldn't notice.
-  - #109's address field cap of 200 characters stops typing without a hint.
   - Cosmetic:
     - At AX5 in portrait, the photo frame's corner marks touch Take photo and Choose photo.
     - iOS doesn't scale letter spacing with the text size.
@@ -621,7 +627,6 @@ Sources:
   - Grouping the language chips (1.3.1) waits on the `LocaleA11yView` overlay's hover handling (Design and Dhruv). The chips are radios with their checked state, but aren't grouped (#128).
   - TalkBack reads the duplicate choices' state and role, but not "1 of 2" (#126).
   - The place card isn't modal. Since #119, a card in cover mode hides what it covers from screen readers; otherwise the pins behind it stay reachable.
-  - About's "01" to "05" are read as digits, and some About text is split into extra stops.
   - Whether VoiceOver adds "tab, 1 of 3" to each tab isn't verified. The bar keeps its TabBar trait only because Fabric doesn't flatten it, and `collapsable={false}` would make that explicit (#89's review, nit).
 - **Language of parts (3.1.2), lows:**
   - React Native builds a chip's state words, such as "radio button, unchecked", in the app language, and `accessibilityLanguage` applies to the label, value and hint. So a Русский chip may read those English words with a Russian voice. Not heard.
