@@ -289,7 +289,7 @@ test('source guard: the cluster card sheet is height capped and scrolls below a 
   const close = text.indexOf('accessibilityLabel="Close"');
   assert.ok(close >= 0 && close < scroll, 'the Close button must sit in the fixed header');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?> <View style=\{styles\.header\}>/);
+  assert.match(code, /<View style=\{\[styles\.sheet, maxHeight !== undefined && \{ maxHeight \}, top !== undefined && \{ top \}\]\} onLayout=\{onLayout\} onAccessibilityEscape=\{onClose\} ?> <View style=\{styles\.header\} \{\.\.\.swipe\.panHandlers\}>/);
   assert.match(code, /<\/View> <ScrollView /, 'the ScrollView must follow the header directly, with no wrapper');
   assert.match(code, /<\/ScrollView> <\/View> \); \}/, 'the ScrollView must be the last child of the sheet');
 });
@@ -488,7 +488,7 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(code, /const ROW_LABEL_WIDTH = 72;/);
   assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
   const styles = code.slice(code.indexOf('StyleSheet.create('));
-  assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2 }");
+  assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border }");
   assert.equal(normalized(styleEntry(styles, 'rowLabel')), '{ lineHeight: 18 }');
   assert.match(normalized(styleEntry(styles, 'rowValue')), /^\{ flex: 1,/);
 });

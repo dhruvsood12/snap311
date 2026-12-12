@@ -37,3 +37,15 @@ export function mapLayout(m: {
     cardMax: cover ? m.screen - below : null,
   };
 }
+
+const PULL_START_PT = 8;
+const PULL_CLOSE_PT = 48;
+const FLICK_SPEED = 0.6;
+
+export function sheetPulled(dy: number, dx: number) {
+  return dy > PULL_START_PT && Math.abs(dy) > Math.abs(dx);
+}
+
+export function sheetDismissed(dy: number, vy: number) {
+  return dy > PULL_CLOSE_PT || vy > FLICK_SPEED;
+}
