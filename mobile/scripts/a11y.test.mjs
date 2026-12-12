@@ -1807,9 +1807,20 @@ test('source guard: at large text the language chips go two, then one, to a row,
   assert.ok(start >= 0, 'the language chips moved');
   const chip = capture.slice(start, capture.indexOf('/>', start));
   assert.match(chip, /style=\{\[styles\.languageChip, chipWidth\]\}/, 'each chip takes the width for the text size');
-  assert.match(capture, /languageChip: \{ flexGrow: 1, flexBasis: '30%'/, 'three chips a row at default text');
-  assert.match(capture, /languageChipWide: \{ flexBasis: '45%' \}/, 'two chips a row at large text');
-  assert.match(capture, /languageChipFull: \{ flexBasis: '100%' \}/, 'one chip a row at accessibility sizes');
+  assert.match(capture, /languageChip: \{ flexGrow: 1, width: '30%'/, 'three chips a row at default text');
+  assert.match(capture, /languageChipWide: \{ width: '45%' \}/, 'two chips a row at large text');
+  assert.match(capture, /languageChipFull: \{ width: '100%' \}/, 'one chip a row at accessibility sizes');
+});
+
+test('source guard: no percentage flexBasis, so a text size change while the app runs re-flows the language chips', () => {
+  const offenders = readdirSync(SRC, { recursive: true })
+    .filter((path) => /\.tsx?$/.test(path))
+    .flatMap((path) => (source(path).match(/flexBasis:\s*['"`][^'"`]*%/g) ?? []).map((hit) => `${path}: ${hit}`));
+  assert.deepEqual(
+    offenders,
+    [],
+    'Fabric keeps the flex basis a mounted view first got, so switching to AX5 left the chips three to a row and split names mid-word; size by a percentage width, which Yoga works out again on every layout',
+  );
 });
 
 test('source guard: the tab bar exposes a role VoiceOver reads, button tabs in a tabbar on iOS and tab in a tablist on Android', () => {
