@@ -22,7 +22,7 @@ import { BrandBar, FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, Sectio
 import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
-import { NoteSelection, noteFullDue } from '../../note';
+import { TextSelection, refusedKeyDue } from '../../typingLimit';
 import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
 import { hairline, radius, themed, useTheme } from '../../theme';
 
@@ -67,7 +67,7 @@ export default function CaptureScreen() {
   const chipWidth = scale >= 1.75 ? styles.languageChipFull : scale >= 1.3 ? styles.languageChipWide : null;
   const [note, setNote] = useState('');
   const noteLength = useRef(0);
-  const noteSelection = useRef<NoteSelection>({ start: 0, end: 0 });
+  const noteSelection = useRef<TextSelection>({ start: 0, end: 0 });
   const noteFullSaidAt = useRef<number | null>(null);
   const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -233,7 +233,7 @@ export default function CaptureScreen() {
 
   function keyOnNote(key: string) {
     const now = Date.now();
-    if (noteFullDue(key, noteLength.current, NOTE_LIMIT, noteSelection.current, now, noteFullSaidAt.current)) {
+    if (refusedKeyDue(key, noteLength.current, NOTE_LIMIT, noteSelection.current, now, noteFullSaidAt.current)) {
       noteFullSaidAt.current = now;
       announce(noteFullText(NOTE_LIMIT));
     }
