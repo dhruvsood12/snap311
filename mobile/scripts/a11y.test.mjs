@@ -2632,4 +2632,7 @@ test('source guard: the address field announces its limit and refused keys like 
   assert.match(code, /onKeyPress=\{\(event\) => keyOnAddress\(event\.nativeEvent\.key\)\}/);
   assert.match(code, /onSelectionChange=\{\(event\) => \{ selection\.current = event\.nativeEvent\.selection; \}\}/);
   assert.match(code, /\{text\.length >= ADDRESS_LIMIT \? <Text style=\{type\.small\}>\{addressLimitText\(ADDRESS_LIMIT\)\}<\/Text> : null\}/, 'a sighted user sees why typing stopped');
+  const limitLine = code.indexOf('{text.length >= ADDRESS_LIMIT ?');
+  assert.ok(limitLine > code.indexOf('<TextInput') && limitLine < code.indexOf('{current ? ('), 'the limit line sits right under the field, before the lookup result, which repeats the whole address');
+  assert.match(code, /accessibilityHint=\{`Up to \$\{ADDRESS_LIMIT\} characters\.`\}/, 'screen reader users hear the limit before they reach it, as the note says its own');
 });

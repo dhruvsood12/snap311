@@ -119,7 +119,9 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           maxLength={ADDRESS_LIMIT}
           accessibilityLabel="Street address"
           accessibilityLabelledBy="address-label"
+          accessibilityHint={`Up to ${ADDRESS_LIMIT} characters.`}
         />
+        {text.length >= ADDRESS_LIMIT ? <Text style={type.small}>{addressLimitText(ADDRESS_LIMIT)}</Text> : null}
         {current ? (
           <View style={styles.results} accessibilityLiveRegion={current.kind === 'searching' ? 'none' : 'polite'}>
             {current.kind === 'searching' ? (
@@ -157,7 +159,6 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           </View>
         ) : null}
       </View>
-      {text.length >= ADDRESS_LIMIT ? <Text style={type.small}>{addressLimitText(ADDRESS_LIMIT)}</Text> : null}
       <View style={styles.links}>
         <View style={styles.linkStack}>
           {locationLinks.map((link) => (
