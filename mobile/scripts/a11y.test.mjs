@@ -1444,6 +1444,16 @@ test('the text copied for the city keeps the location when a fix has no street a
   assert.equal(placeText('', null), '');
 });
 
+test('the photo chip is one text, so a screen reader reads the source and the coordinates together', () => {
+  const code = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  assert.ok(code.includes('<Text style={styles.chipText}> <Text style={styles.chipTag}>{SOURCE_TAG[fix.source]}</Text>'), 'the source is a span inside the chip text');
+});
+
+test('the report heading names its language, so heading navigation says which language the report is in', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.ok(code.includes('<SectionHead left={`Your report in ${languageName(report.language)}`} />'));
+});
+
 test('the fix time is one element named with the full sentence, after the duplicate count and its choice', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.ok(
