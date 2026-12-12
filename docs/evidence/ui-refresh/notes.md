@@ -2,6 +2,14 @@
 
 iPhone 17 Pro Simulator, iOS 26.3, Expo Go, Dec 11 2026. The branch was feat/ui-refresh-foundation, run on its own Metro (port 8086). The API base URL was set empty, so the app ran in mock mode: no model call and no Claude call. The live map was read-only. No +1, Add to map or Open sf311.org was tapped.
 
+## The photo
+
+The Report and Result shots use one SF 311 case photo, val case 101000929224. It is a streetlight report; the graffiti is incidental.
+- The case is in `data/val.csv` (label streetlight) and not in `data/train.csv`. The sealed test split was not opened.
+- In the Simulator's photo library it is the copy imported as `gps_val_streetlight_101000929224.jpg`.
+- That copy matches `data/images/streetlight/101000929224.jpg` in size (373 × 768) and in pixels, to within JPEG re-encoding (mean difference 0.3 of 255).
+- Its GPS (37.7397, −122.4081) is the case's own location in `val.csv`. That is the address the shots show.
+
 ## Light, default text (`ios-l-*`)
 
 | Shot | What it shows |
