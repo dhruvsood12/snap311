@@ -1,8 +1,9 @@
-<!-- BANNER: design's banner goes here, as light and dark versions through <picture>, once readme-assets/brand/ is ready. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.png">
+  <img src="docs/media/hero-light.png" alt="Fixline SF. Photograph a street problem. Fixline works out who usually handles it. It writes the report in your language. You decide what gets sent. Beside the text, three iPhone screens: the Report tab with a pothole photo, the result naming Pothole or street pavement damage at 0.97 and routing it to SF Public Works, and the live map of San Francisco.">
+</picture>
 
-<h1 align="center">Fixline SF</h1>
-
-<p align="center"><b>Photograph a street problem in San Francisco. Fixline names it, finds the city agency that usually handles it, checks whether it's already reported, and writes the report in your language. You file it.</b></p>
+<p align="center"><b>Fixline names the problem in a street photo, finds the San Francisco agency that usually handles it, checks whether it's already reported, and writes the report in your language. You file it.</b></p>
 
 <p align="center">
   <a href="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml"><img src="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -35,13 +36,25 @@
 The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany (model training and the first inference API) and Krishang Khandelwal (evaluation, calibration, city data and the first Claude report writer). Everything since the hackathon is Dhruv Sood's work, built with Claude Code. Snap311 is the repository's name; the app is Fixline.
 
 <p>
-  <img src="docs/media/02-report.png" width="200" alt="The Report tab with a photo chosen, the location read as 400 Van Ness Ave from the phone, the report language set to English, and the Identify button ready.">
-  <img src="docs/media/03-result.png" width="200" alt="A real result: the image model names Pothole or street pavement damage at 0.96 confidence and routes it to SF Public Works, live city data finds no open reports of this kind within 75 m and a typical fix time of about 4 days, and the five signals behind the route are listed above Write my report.">
-  <img src="docs/media/04-map.png" width="200" alt="The live map of San Francisco with lettered pins colored by agency (D Public Works, M SFMTA, P SFPUC) and a legend counting 7 reports at 5 places.">
-  <img src="docs/media/05-card.png" width="200" alt="A place card for a blocked sidewalk at City Hall, routed to SFMTA, with the issue, unit, reason, location and the +1 and Report it too actions.">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/02-report-dark.png">
+    <img src="docs/media/02-report-light.png" width="200" alt="The Report tab with a pothole photo chosen. A chip on the photo reads Phone 37.7793, −122.4192. The location shows as 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English, and an optional note field follows.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/03-result-dark.png">
+    <img src="docs/media/03-result-light.png" width="200" alt="The result for the pothole photo: Pothole or street pavement damage at 0.97 confidence, routed to SF Public Works. It shows 0 open reports within 75 m and a typical fix of about 4 days (most within 10 days, District 5, last 12 months). The Why this route panel lists the category, confidence 0.97 above the 0.78 floor, a pending Claude cross-check, no override and the phone location, above Write my report.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/04-map-dark.png">
+    <img src="docs/media/04-map-light.png" width="200" alt="The live map of San Francisco with lettered pins colored by agency. The header reads 7 reports in 5 places, with DPW 4, MTA 2, PUC 1 and OTH 0, and explains that the number on a pin counts reports within 75 m.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/05-card-dark.png">
+    <img src="docs/media/05-card-light.png" width="200" alt="A place card at City Hall: 1 report, 48 days ago, routed to SFMTA. Issue Blocked sidewalk 0.72, the unit, why it went there (the usual agency for this category in SF's own 311 history, the model's top pick, and Claude agreed), the location from the photo's own GPS at 1 Dr Carlton B Goodlett Pl, and a seeded demo report in Filipino. Buttons for Same issue? +1 and Report it too, with a note that +1 counts on this map only.">
+  </picture>
 </p>
 
-*iPhone 17 Pro Simulator. The Report screen ran on the app's mock API with a placeholder photo. The Result screen is real: a pothole photo from the validation split (DataSF 311 media), classified by the served model, with the nearby reports and fix time from live DataSF data for the Simulator's location; the API had no Claude key, so no report was written. The map and the place card read the live demo map, whose reports are seeded.*
+*iPhone 17 Pro Simulator in Expo Go, in the phone's light or dark theme to match yours. The Result screen is real: a pothole photo from the validation split (DataSF 311 media), classified by the served model on a local API, with the nearby reports and fix time from live DataSF data for the Simulator's location at City Hall. That API had no Claude key, so the cross-check reads Pending and no report was written. The map and the place card read the live demo map, whose reports are seeded.*
 
 ## Model demo
 <picture>
@@ -111,12 +124,21 @@ To run all of it (the model API, live city data, Claude reports and the live map
 <details>
 <summary><b>More screens</b></summary>
 <p>
-  <img src="docs/media/01-welcome.png" width="200" alt="Fixline's first welcome card, &quot;Snap a street problem&quot;, explaining that the app suggests the problem and the city department and writes a report in your language.">
-  <img src="docs/media/06-about.png" width="200" alt="The About screen: what Fixline does in five steps, and what it does not do, such as filing for you.">
-  <img src="docs/media/07-large-text-card.png" width="200" alt="The same place card at the largest accessibility text size, with each label stacked above its value and no text truncated; the card scrolls.">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/01-welcome-dark.png">
+    <img src="docs/media/01-welcome-light.png" width="200" alt="Fixline's first welcome card, Snap a street problem, 1 of 3. It explains that you take or choose a photo of something broken on the street, and Fixline suggests the kind of problem and the city department that usually handles it, then writes a report in your language. A Next button sits at the bottom.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/06-about-dark.png">
+    <img src="docs/media/06-about-light.png" width="200" alt="The About screen: Photograph a street problem. Fixline works out who usually handles it. A How Fixline works link, then five numbered things it does and a list of what it does not do, such as filing for you or handling emergencies.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/07-large-text-card-dark.png">
+    <img src="docs/media/07-large-text-card-light.png" width="200" alt="The same City Hall card at the largest accessibility text size. Each label sits above its value (Issue, Unit, Why), and nothing is cut off.">
+  </picture>
 </p>
 
-*The first-open welcome and About (mock API), and the place card at the largest accessibility text size.*
+*The welcome card, opened from About's How Fixline works, then About, and the place card at the largest accessibility text size.*
 </details>
 
 <details>
