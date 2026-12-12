@@ -1,17 +1,7 @@
-export const LIMIT_REPEAT_MS = 3000;
+export const LIMIT_SETTLE_MS = 1500;
 
 export type TextSelection = { start: number; end: number };
 
-export function refusedKeyDue(
-  key: string,
-  length: number,
-  limit: number,
-  selection: TextSelection,
-  now: number,
-  lastSaid: number | null,
-) {
-  if (key === 'Backspace' || length < limit || selection.start !== selection.end) {
-    return false;
-  }
-  return lastSaid === null || now - lastSaid >= LIMIT_REPEAT_MS;
+export function keyRefused(key: string, length: number, limit: number, selection: TextSelection) {
+  return key !== 'Backspace' && length >= limit && selection.start === selection.end;
 }
