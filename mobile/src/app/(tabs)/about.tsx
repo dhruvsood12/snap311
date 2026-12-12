@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ACCURACY, type Accuracy, count, percent } from '../../accuracy';
 import { AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
 import { BRAND, Label, SectionHead, Square, TextLink } from '../../components/ui';
-import { figures, themed, useTheme } from '../../theme';
+import { figures, hairline, themed, useTheme } from '../../theme';
 
 const NAME = BRAND.name;
 
@@ -161,14 +161,14 @@ const useStyles = themed(({ colors, type }) =>
   row: {
     flexDirection: 'row',
     paddingVertical: 6,
-    borderTopWidth: 1,
+    borderTopWidth: hairline,
     borderTopColor: colors.rule,
   },
-  number: { minWidth: 28, paddingRight: 8, fontWeight: '500', fontSize: 13, lineHeight: 18, color: colors.faint },
+  number: { minWidth: 28, paddingRight: 8, fontWeight: '500', fontSize: 13, lineHeight: 18, color: colors.faint, fontVariant: figures },
   dash: { width: 10, height: 1, marginTop: 9, marginRight: 18, backgroundColor: colors.faint },
   rowText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.text },
   mutedText: { color: colors.muted },
-  rule: { paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.rule },
+  rule: { paddingTop: 6, borderTopWidth: hairline, borderTopColor: colors.rule },
   headline: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingBottom: 8 },
   headlineText: { flex: 1, gap: 2 },
   stat: { minWidth: 56, paddingRight: 8, fontWeight: '500', fontSize: 13, lineHeight: 18, color: colors.text, fontVariant: figures },

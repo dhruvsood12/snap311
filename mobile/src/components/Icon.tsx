@@ -78,6 +78,16 @@ const SHAPES = {
       <Path d="M9 3.236v15" />
     </>
   ),
+  list: (
+    <>
+      <Path d="M8 6h13" />
+      <Path d="M8 12h13" />
+      <Path d="M8 18h13" />
+      <Path d="M3 6h.01" />
+      <Path d="M3 12h.01" />
+      <Path d="M3 18h.01" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof SHAPES;

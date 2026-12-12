@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { CARD_SHARE, MIN_LIST_PT, mapLayout } from '../src/mapLayout.ts';
+import { CARD_SHARE, MIN_LIST_PT, mapLayout, sheetDismissed, sheetPulled } from '../src/mapLayout.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -159,9 +159,8 @@ test('a collapsed Summary keeps the heading and the toggle and drops the totals,
   const summary = code.slice(start, code.indexOf('function LiveStatus(', start));
   assert.match(summary, /onLayout=\{\(event\) => onHeight\(event\.nativeEvent\.layout\.height, compact\)\}/);
   assert.match(summary, /<Text ref=\{header\} accessibilityRole="header" style=\{type\.category\}>San Francisco<\/Text> <Pressable/);
-  assert.match(summary, /\{compact \? null : \( <Text style=\{styles\.totals\}>/);
-  assert.match(summary, /\{compact \? null : \( <> <View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
-  assert.equal(summary.split('compact ? null').length - 1, 2);
+  assert.match(summary, /\{compact \? null : \( <> <Text style=\{styles\.totals\}>.*<View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
+  assert.equal(summary.split('compact ? null').length - 1, 1, 'one switch drops the totals, legend and hint together');
 });
 
 test('the card takes the height and top it is given', () => {
@@ -177,4 +176,26 @@ test('a covered list is hidden from screen readers', () => {
   const code = flat(source('components/PlaceList.tsx'));
   assert.match(code, /hidden\?: boolean;/);
   assert.match(code, /accessibilityElementsHidden=\{hidden\} importantForAccessibility=\{hidden \? 'no-hide-descendants' : 'auto'\}/);
+});
+
+test('the sheet takes a mostly downward pull on its header and closes when it is pulled far or fast enough', () => {
+  assert.equal(sheetPulled(24, 2), true);
+  assert.equal(sheetPulled(12, 0), false, 'a tap on Close that drifts down is still a tap, inside Pressable\'s own retention');
+  assert.equal(sheetPulled(20, 0), false);
+  assert.equal(sheetPulled(-20, 0), false, 'pulling up does nothing');
+  assert.equal(sheetPulled(20, 30), false, 'a sideways drag is left alone');
+  assert.equal(sheetDismissed(60, 0.1), true);
+  assert.equal(sheetDismissed(20, 1), true, 'a flick closes it');
+  assert.equal(sheetDismissed(20, 0.2), false, 'a short slow pull snaps back');
+});
+
+test('the card is a bottom sheet whose grabber is decorative and whose header pull calls the same close as the Close button', () => {
+  const code = flat(source('components/ClusterCard.tsx'));
+  assert.match(code, /<View style=\{styles\.header\} \{\.\.\.swipe\.panHandlers\}>/);
+  assert.match(code, /<View style=\{styles\.grabber\} accessibilityElementsHidden importantForAccessibility="no" \/>/);
+  assert.match(code, /onMoveShouldSetPanResponder: \(_event, gesture\) => sheetPulled\(gesture\.dy, gesture\.dx\)/);
+  assert.match(code, /onPanResponderRelease: \(_event, gesture\) => \{ if \(sheetDismissed\(gesture\.dy, gesture\.vy\)\) \{ close\.current\(\); \} \}/);
+  assert.match(code, /close\.current = onClose;/);
+  assert.doesNotMatch(code, /onStartShouldSetPanResponder/, 'claiming the touch at the start would take every tap on Close');
+  assert.match(code, /onAccessibilityEscape=\{onClose\}/, 'VoiceOver escape still closes it');
 });
