@@ -1,0 +1,6 @@
+[probe] tap at 1797106435643
+[probe] focus move at 1797106436890
+[probe] mount state=saving remounted=true waiting=false run=+12502 ms after the tap
+[probe] focus move at 1797106448418
+[probe] note at +14010 ms from the tap, +1508 ms from this mount
+[probe] announce at 1797106449654: Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.

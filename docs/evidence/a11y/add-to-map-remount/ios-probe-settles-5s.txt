@@ -1,0 +1,8 @@
+[probe] mount state=idle remounted=false waiting=false run=none
+[probe] focus move at 1797106128930
+[probe] announce at 1797106129430: Your report is ready.
+[probe] tap at 1797106144218
+[probe] focus move at 1797106144681
+[probe] mount state=saved remounted=true waiting=false run=+7472 ms after the tap
+[probe] focus move at 1797106151963
+[probe] announce at 1797106152481: Added to the live map.

@@ -39,7 +39,7 @@ import {
   writingReportText,
 } from '../a11yText';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo } from '../categories';
-import { AddToMap, type SaveState } from '../components/AddToMap';
+import { AddToMap, type SaveRun, type SaveState } from '../components/AddToMap';
 import { announce, announceUrgent } from '../components/announce';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
@@ -85,7 +85,7 @@ import { hairline, radius, themed, useTheme } from '../theme';
 
 type Duplicate = 'confirm' | 'file' | null;
 
-type MapSave = { state: SaveState; heard: boolean };
+type MapSave = { state: SaveState; heard: boolean; run: SaveRun | null };
 
 type ContextState = 'idle' | 'loading' | 'ready' | 'error' | 'skipped';
 
@@ -1089,13 +1089,17 @@ function Result({ input }: { input: IdentifyRequest }) {
                   draft={mapDraft(report, classification, selected, location, input.address, source, context)}
                   state={mapSaves.get(report)?.state ?? 'idle'}
                   heard={mapSaves.get(report)?.heard ?? false}
-                  onState={(next) => setMapSaves((saves) => new Map(saves).set(report, { state: next, heard: false }))}
+                  run={mapSaves.get(report)?.run ?? null}
+                  onState={(next, run) =>
+                    setMapSaves((saves) => new Map(saves).set(report, { state: next, heard: false, run }))
+                  }
                   onHeard={() =>
                     setMapSaves((saves) => {
                       const saved = saves.get(report);
                       return saved && !saved.heard ? new Map(saves).set(report, { ...saved, heard: true }) : saves;
                     })
                   }
+                  say={say}
                   style={styles.cell}
                 />
               ) : null}
