@@ -66,4 +66,4 @@ During the first pass, a 210-character burst from the Simulator tool landed as 1
 | This branch, 31cfacf | 7 to 11 | 133, 141, 200 |
 | main, 5cb644c | 5.6 to 6.2 | 159, 200, 140 |
 
-Both sides drop characters, by similar amounts. So this is pre-existing and not caused by this change. The likely cause is the tool typing faster than the controlled field and its lookup re-render can keep up. Typing at human speed wasn't affected in any run here.
+Both sides drop characters, by similar amounts. So this is pre-existing and not caused by this change. The likely cause is the tool typing faster than the controlled field and its lookup re-render can keep up. Typing at human speed was not checked.
