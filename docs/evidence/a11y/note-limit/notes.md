@@ -25,6 +25,19 @@ Gboard reports a refused key as the character before the caret (a space here), a
 
 For these runs only, `announce()` and `keyOnNote()` printed `[probe]` lines. Those lines aren't committed. The note was filled to 500 with `adb shell input text`, which Gboard turns into real key events.
 
+## iOS Simulator, at `a14420e` (the final timing)
+
+iPhone 17 Pro, iOS 26.3, Expo Go, mock mode, hardware keyboard. `ios-probe-final.log` has the probe lines, each with a millisecond clock (the last 6 digits of `Date.now()`). Only the note area was captured: `ios-note-final.png`, "500/500" in the full colour.
+
+1. A 544-character paste was cut to 500: "at the limit" at once.
+2. "X" refused at 239609: the full line at 241111, 1.502 s later.
+3. "A" and "B" together (a burst): one full line at 245226, 1.502 s after "B".
+4. "C" refused, then a forward delete straight after (it logs as `Backspace`), taking the note to 499: no line.
+5. "D" took it back to 500: "at the limit" at once. "e" refused 18 ms later: the full line 1.503 s after "e". The limit line doesn't hold the refusal back.
+6. Select All, then "q": the key arrived with selection 0-500, the note became 1 character, and nothing was said.
+
+A different library photo was picked this time (one taken outside San Francisco). That doesn't affect the note.
+
 ## iOS Simulator, at `1f28a1a` (the earlier timing)
 
 iPhone 17 Pro, iOS 26.3, Expo Go, mock mode, hardware keyboard. `ios-probe.log` is the probe output in order. It has no timestamps, and edits that send no key (pastes, Select All) aren't in it; those, and the timing in steps 3, 4 and 9, are what I saw on screen.
@@ -43,7 +56,7 @@ iPhone 17 Pro, iOS 26.3, Expo Go, mock mode, hardware keyboard. `ios-probe.log` 
 
 Seen but not caused by this change: after a paste that `maxLength` cut short, iOS left the caret at the start of the text.
 
-A rerun of the key steps on the final timing is owed.
+The rerun on the final timing is above.
 
 ## Not checked
 
