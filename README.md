@@ -14,9 +14,13 @@
   <img src="https://img.shields.io/badge/Claude-Opus%205.5-D97757?logo=anthropic&logoColor=white" alt="Claude Opus 5.5">
 </p>
 
-<!-- DEMO GIF: App's demo GIF goes here (docs/media/demo/), once readme-assets/demo/ is ready. -->
+<p align="center">
+  <img src="docs/media/demo.gif" width="280" alt="A 33-second screen recording of Fixline in the iPhone Simulator. A pothole photo from the validation split is chosen, and the location reads 400 Van Ness Ave from the phone. The model names Pothole or street pavement damage at 0.97 and routes it to SF Public Works. The live check finds 0 open reports within 75 m and a typical fix of about 4 days. Claude writes the report, Pothole opening through patched asphalt, and the cross-check turns to Agree. The recording ends on the read-only map, 7 reports in 5 places.">
+</p>
 
-<!-- DEMO VIDEO: after this PR merges, Dhruv drags demo.mp4 into the GitHub web editor on the line below this comment, so GitHub plays it inline. -->
+<p align="center"><i>The served model, live DataSF data and one real Claude report, recorded in the iOS Simulator. The photo picker is cut, and some waits play faster.</i></p>
+
+<!-- DEMO VIDEO: after this PR merges, the uploaded demo.mp4 URL goes on the line below this comment in a one-line follow-up PR, so GitHub plays it inline. -->
 
 ## What it does
 - **Photo in, category out.** A fine-tuned SigLIP 2 + DINOv2 image ensemble names one of 17 street problems and the agency that usually handles it, or says it isn't sure and lets the resident pick.
@@ -45,16 +49,16 @@ The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany
     <img src="docs/media/03-result-light.png" width="200" alt="The result for the pothole photo: Pothole or street pavement damage at 0.97 confidence, routed to SF Public Works. It shows 0 open reports within 75 m and a typical fix of about 4 days (most within 10 days, District 5, last 12 months). The Why this route panel lists the category, confidence 0.97 above the 0.78 floor, a pending Claude cross-check, no override and the phone location, above Write my report.">
   </picture>
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/08-report-card-dark.png">
+    <img src="docs/media/08-report-card-light.png" width="200" alt="The end of the result after Claude wrote the report. The Why this route panel shows the cross-check as Agree (Claude: pothole or street pavement damage). Under Your report in English, the report is titled Pothole opening through patched asphalt: a pothole has opened in the middle of an older asphalt patch, with broken pavement at its edges, near 400 Van Ness Ave. A line says the report hasn't been sent and names Public Works, Street and Sewer Repair, usually fixed within about 4 days. Buttons: Copy report, Add to map and Open sf311.org, then We never file for you.">
+  </picture>
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/04-map-dark.png">
     <img src="docs/media/04-map-light.png" width="200" alt="The live map of San Francisco with lettered pins colored by agency. The header reads 7 reports in 5 places, with DPW 4, MTA 2, PUC 1 and OTH 0, and explains that the number on a pin counts reports within 75 m.">
   </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/05-card-dark.png">
-    <img src="docs/media/05-card-light.png" width="200" alt="A place card at City Hall: 1 report, 48 days ago, routed to SFMTA. Issue Blocked sidewalk 0.72, the unit, why it went there (the usual agency for this category in SF's own 311 history, the model's top pick, and Claude agreed), the location from the photo's own GPS at 1 Dr Carlton B Goodlett Pl, and a seeded demo report in Filipino. Buttons for Same issue? +1 and Report it too, with a note that +1 counts on this map only.">
-  </picture>
 </p>
 
-*iPhone 17 Pro Simulator in Expo Go, in the phone's light or dark theme to match yours. The Result screen is real: a pothole photo from the validation split (DataSF 311 media), classified by the served model on a local API, with the nearby reports and fix time from live DataSF data for the Simulator's location at City Hall. That API had no Claude key, so the cross-check reads Pending and no report was written. The map and the place card read the live demo map, whose reports are seeded.*
+*iPhone 17 Pro Simulator in Expo Go, in the phone's light or dark theme to match yours. The Result screen is real: a pothole photo from the validation split (DataSF 311 media), classified by the served model on a local API, with the nearby reports and fix time from live DataSF data for the Simulator's location at City Hall. That API had no Claude key, so its cross-check reads Pending. The written report is from the demo recording, where Claude wrote it in one real call and agreed with the category. The map reads the live demo map, whose reports are seeded.*
 
 ## Model demo
 <picture>
@@ -133,12 +137,16 @@ To run all of it (the model API, live city data, Claude reports and the live map
     <img src="docs/media/06-about-light.png" width="200" alt="The About screen: Photograph a street problem. Fixline works out who usually handles it. A How Fixline works link, then five numbered things it does and a list of what it does not do, such as filing for you or handling emergencies.">
   </picture>
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/05-card-dark.png">
+    <img src="docs/media/05-card-light.png" width="200" alt="A place card at City Hall: 1 report, 48 days ago, routed to SFMTA. Issue Blocked sidewalk 0.72, the unit, why it went there (the usual agency for this category in SF's own 311 history, the model's top pick, and Claude agreed), the location from the photo's own GPS at 1 Dr Carlton B Goodlett Pl, and a seeded demo report in Filipino. Buttons for Same issue? +1 and Report it too, with a note that +1 counts on this map only.">
+  </picture>
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/07-large-text-card-dark.png">
     <img src="docs/media/07-large-text-card-light.png" width="200" alt="The same City Hall card at the largest accessibility text size. Each label sits above its value (Issue, Unit, Why), and nothing is cut off.">
   </picture>
 </p>
 
-*The welcome card, opened from About's How Fixline works, then About, and the place card at the largest accessibility text size.*
+*The welcome card, opened from About's How Fixline works, then About, a place card on the live demo map (its reports are seeded), and the same card at the largest accessibility text size.*
 </details>
 
 <details>
