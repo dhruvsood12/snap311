@@ -44,7 +44,12 @@ The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany
 *iPhone 17 Pro Simulator. The Report screen ran on the app's mock API with a placeholder photo. The Result screen is real: a pothole photo from the validation split (DataSF 311 media), classified by the served model, with the nearby reports and fix time from live DataSF data for the Simulator's location; the API had no Claude key, so no report was written. The map and the place card read the live demo map, whose reports are seeded.*
 
 ## Model demo
-<!-- MODEL DEMO GALLERY: App's hand-picked validation photos with the model's answers go here, once readme-assets/model-demo/ is ready. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/model-gallery-dark.jpg">
+  <img src="docs/media/model-gallery-light.jpg" alt="Six validation photos, each with the image model's top three guesses. Five are above the 0.78 floor, so the app goes ahead: Pothole or street pavement damage 0.96, Streetlight out or damaged 0.96, Graffiti 0.92, Public trash can problem 0.93, and Missing or damaged sewer vent cover 0.94. The sixth, a signal box sign with a tag written on it, reads as Damaged or missing traffic sign at 0.70 with Graffiti at 0.21, so the app asks the resident to choose.">
+</picture>
+
+Six SF 311 photos from the validation split, never the sealed test set, sent to the served model as pixels only, with no location. They were picked by hand to show how the app behaves, so they say nothing about how often it is right; that is in [Headline numbers](#headline-numbers). The 0.78 floor is `abstain_threshold` in `reports/final_eval.json`.
 
 ## Results
 Every model, threshold and calibration choice was frozen on the validation split before the sealed test set was scored, once. The run and the Claude zero-shot runs were each logged in [reports/TEST_LEDGER.md](reports/TEST_LEDGER.md) before they ran.

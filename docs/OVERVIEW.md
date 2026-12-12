@@ -71,6 +71,7 @@ CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m 
 | Classifier | Trained in `ml/`. The live API serves the ensemble `ens2-siglip2-dinov2-s13` (from `/health`); without a model loaded the API serves a **stub** (`model_version: stub`) |
 | Duplicate check and fix times | DataSF queries in `serve/citydata.py`. Fix times may come from a cached evidence file |
 | Claude report | `serve/claude_report.py`. A schema-valid Spanish report was produced in the app during the hackathon. Since then `/report` has been called directly with the real key twice, on Nov 27 and 30 2026, and both replies were contract-valid (`docs/STATUS.md`); the current app has not yet shown a real Claude report. In mock mode the report is a labelled placeholder ("Mock data: no Claude call was made"), and map rows are marked `mock` |
+| Model demo in the README | Real: six validation photos sent as pixels, with no location, to the served ensemble's `POST /classify`. Hand-picked to show both outcomes, so not a measure of accuracy |
 | Screenshots in the README | Report, the welcome and About ran on the mock API. Result ran against the served model and live DataSF data, without a Claude key. The map and both place cards, including the large-text one, read the seeded live map |
 | Filing to SF 311 | Never. The app links to sf311.org; a person decides |
 
