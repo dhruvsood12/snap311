@@ -1752,7 +1752,7 @@ test('source guard: at 2x the title bar title wraps beside the time, and button 
 
 test('source guard: the step counters keep "2 of 2" on one line when the title wraps at 2x', () => {
   assert.ok(source('app/result.tsx').includes("const TITLE = 'Step 2\\u00A0of\\u00A02';"), 'Result title needs visible no-break-space escapes around "of"');
-  assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'New report · 1\\u00A0/\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
+  assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'Step 1\\u00A0of\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
 });
 
 test('source guard: at large text the language chips go two, then one, to a row, so names keep room as they grow', () => {
