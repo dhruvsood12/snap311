@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../src/a11yText.ts';
 import { inSanFrancisco, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix, sanFranciscoDate } from '../src/place.ts';
-import { LIMIT_REPEAT_MS, LIMIT_SETTLE_MS, keyRefused, refusalDue } from '../src/typingLimit.ts';
+import { LIMIT_SETTLE_MS, keyRefused } from '../src/typingLimit.ts';
 
 const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', '(tabs)', 'index.tsx');
 
@@ -582,14 +582,13 @@ test('the note says its limit in its hint and announces when the limit is reache
   assert.match(input, /accessibilityHint=\{`Up to \$\{NOTE_LIMIT\} characters\.`\}/);
   assert.match(
     code,
-    /function changeNote\(text: string\) \{ if \(text\.length >= NOTE_LIMIT && note\.length < NOTE_LIMIT\) \{ announce\(noteLimitText\(NOTE_LIMIT\)\); \} noteLength\.current = text\.length; setNote\(text\); \}/,
+    /function changeNote\(text: string\) \{ if \(text\.length >= NOTE_LIMIT && note\.length < NOTE_LIMIT\) \{ announce\(noteLimitText\(NOTE_LIMIT\)\); \} if \(text\.length < NOTE_LIMIT\) \{ clearTimeout\(noteFullTimer\.current\); \} noteLength\.current = text\.length; setNote\(text\); \}/,
   );
 });
 
-test('a refused key is any key but Backspace at the limit with nothing selected, and a refusal is said at most once every 3 s', () => {
+test('a refused key is any key but Backspace at the limit with nothing selected', () => {
   const caret = { start: 500, end: 500 };
-  assert.equal(LIMIT_SETTLE_MS, 700);
-  assert.equal(LIMIT_REPEAT_MS, 3000);
+  assert.equal(LIMIT_SETTLE_MS, 1500);
   assert.equal(keyRefused('a', 500, 500, caret), true);
   assert.equal(keyRefused('Enter', 500, 500, caret), true, 'a new line is refused too');
   assert.equal(keyRefused(' ', 500, 500, { start: 0, end: 0 }), true, 'the rule ignores where the caret is');
@@ -597,14 +596,9 @@ test('a refused key is any key but Backspace at the limit with nothing selected,
   assert.equal(keyRefused('a', 499, 500, caret), false, 'below the limit the key goes in');
   assert.equal(keyRefused('a', 500, 500, { start: 10, end: 20 }), false, 'typing over a selection replaces it');
   assert.equal(keyRefused('a', 500, 500, { start: 20, end: 10 }), false, 'a selection made backwards too');
-  const now = 100_000;
-  assert.equal(refusalDue(now, null), true);
-  assert.equal(refusalDue(1000, null), true, 'nothing said yet means no gap to wait out, whatever the clock reads');
-  assert.equal(refusalDue(now, now - LIMIT_REPEAT_MS + 1), false, 'not again so soon');
-  assert.equal(refusalDue(now, now - LIMIT_REPEAT_MS), true, 'again once the gap is over');
 });
 
-test('a burst of refused keys is said once, 700 ms after the last key, so the echo of a next key cannot cut it off, and not again within 3 s', () => {
+test('refused keys are said once the typing stops, 1.5 s after the last one, so the echo of a next key cannot cut the line off; a pause says it again', () => {
   const text = readFileSync(CAPTURE, 'utf8');
   const file = ts.createSourceFile('index.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const find = (node, name) =>
@@ -642,16 +636,15 @@ test('a burst of refused keys is said once, 700 ms after the last key, so the ec
   const said = [];
   const noteLength = { current: 0 };
   const noteSelection = { current: { start: 0, end: 0 } };
-  const noteFullSaidAt = { current: null };
   const noteFullTimer = { current: undefined };
   const render = () =>
     new Function(
-      'NOTE_LIMIT', 'note', 'setNote', 'announce', 'noteLimitText', 'noteFullText', 'keyRefused', 'refusalDue', 'LIMIT_SETTLE_MS',
-      'noteLength', 'noteSelection', 'noteFullSaidAt', 'noteFullTimer', 'setTimeout', 'clearTimeout', 'Date',
+      'NOTE_LIMIT', 'note', 'setNote', 'announce', 'noteLimitText', 'noteFullText', 'keyRefused', 'LIMIT_SETTLE_MS',
+      'noteLength', 'noteSelection', 'noteFullTimer', 'setTimeout', 'clearTimeout',
       `${js}; return { changeNote, keyOnNote };`,
     )(
-      500, note, (value) => { note = value; }, (line) => said.push([now, line]), noteLimitText, noteFullText, keyRefused, refusalDue, LIMIT_SETTLE_MS,
-      noteLength, noteSelection, noteFullSaidAt, noteFullTimer, setTimer, clearTimer, { now: () => now },
+      500, note, (value) => { note = value; }, (line) => said.push([now, line]), noteLimitText, noteFullText, keyRefused, LIMIT_SETTLE_MS,
+      noteLength, noteSelection, noteFullTimer, setTimer, clearTimer,
     );
   const LIMIT = 'Note is at the 500 character limit.';
   const FULL = 'Note is full at 500 characters. Delete some text to type more.';
@@ -663,31 +656,33 @@ test('a burst of refused keys is said once, 700 ms after the last key, so the ec
   noteSelection.current = { start: 500, end: 500 };
   advance(50);
   render().keyOnNote('b');
-  advance(600);
-  render().keyOnNote('c');
-  advance(699);
-  assert.deepEqual(said, [[50_100, LIMIT]], 'nothing while the burst goes on');
-  advance(1);
-  assert.deepEqual(said, [[50_100, LIMIT], [51_450, FULL]], 'said once, 700 ms after the last refused key, even soon after the limit line, which a key echo may have cut off');
-
   advance(1_000);
+  render().keyOnNote('c');
+  advance(1_200);
   render().keyOnNote('d');
-  advance(700);
-  assert.equal(said.length, 2, 'a burst within 3 s of the last refusal line stays quiet');
-  advance(2_000);
+  advance(1_499);
+  assert.deepEqual(said, [[50_100, LIMIT]], 'nothing while keys keep coming, a second or more apart, as touch typing with a screen reader does');
+  advance(1);
+  assert.deepEqual(said, [[50_100, LIMIT], [53_850, FULL]], 'said once, 1.5 s after the last refused key');
+
+  advance(500);
   render().keyOnNote('e');
-  advance(700);
-  assert.deepEqual(said.at(-1), [55_850, FULL], 'and once 3 s have passed it is said again');
+  advance(1_500);
+  assert.deepEqual(said.at(-1), [55_850, FULL], 'a key after the line, which may have cut it off, gets the line again after its own pause');
+
+  render().keyOnNote('f');
+  advance(1_000);
+  noteSelection.current = { start: 499, end: 499 };
+  render().changeNote('a'.repeat(499));
+  advance(5_000);
+  assert.equal(said.length, 3, 'deleting text before the line is due drops it, since the note is no longer full');
 
   render().keyOnNote('Backspace');
   noteSelection.current = { start: 0, end: 10 };
-  render().keyOnNote('f');
-  noteSelection.current = { start: 499, end: 499 };
-  render().changeNote('a'.repeat(499));
   render().keyOnNote('g');
+  noteSelection.current = { start: 499, end: 499 };
+  render().keyOnNote('h');
   assert.equal(timers.length, 0, 'Backspace, typing over a selection and a key under the limit start nothing');
-  advance(10_000);
-  assert.equal(said.length, 3);
   assert.equal(note.length, 499);
 });
 
@@ -700,13 +695,13 @@ test('the note field says a refused key and keeps the native limit, so the field
   assert.match(input, /onSelectionChange=\{\(event\) => \{ noteSelection\.current = event\.nativeEvent\.selection; \}\}/);
   assert.match(
     code,
-    /function keyOnNote\(key: string\) \{ if \(!keyRefused\(key, noteLength\.current, NOTE_LIMIT, noteSelection\.current\)\) \{ return; \} clearTimeout\(noteFullTimer\.current\); noteFullTimer\.current = setTimeout\(\(\) => \{ const now = Date\.now\(\); if \(refusalDue\(now, noteFullSaidAt\.current\)\) \{ noteFullSaidAt\.current = now; announce\(noteFullText\(NOTE_LIMIT\)\); \} \}, LIMIT_SETTLE_MS\); \}/,
+    /function keyOnNote\(key: string\) \{ if \(!keyRefused\(key, noteLength\.current, NOTE_LIMIT, noteSelection\.current\)\) \{ return; \} clearTimeout\(noteFullTimer\.current\); noteFullTimer\.current = setTimeout\(\(\) => announce\(noteFullText\(NOTE_LIMIT\)\), LIMIT_SETTLE_MS\); \}/,
   );
   assert.match(code, /const noteFullTimer = useRef<ReturnType<typeof setTimeout> \| undefined>\(undefined\);/);
   assert.match(code, /useEffect\(\(\) => \(\) => clearTimeout\(noteFullTimer\.current\), \[\]\);/, 'a pending refusal line is dropped when the Report tab goes away');
   assert.match(code, /const noteLength = useRef\(0\);/);
   assert.match(code, /const noteSelection = useRef<TextSelection>\(\{ start: 0, end: 0 \}\);/);
-  assert.match(code, /const noteFullSaidAt = useRef<number \| null>\(null\);/);
+  assert.doesNotMatch(code, /noteFullSaidAt/);
 });
 
 test('a phone fix is labelled as the phone location, not GPS', () => {

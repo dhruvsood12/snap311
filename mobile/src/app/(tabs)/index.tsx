@@ -22,7 +22,7 @@ import { BrandBar, FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, Sectio
 import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
-import { LIMIT_SETTLE_MS, TextSelection, keyRefused, refusalDue } from '../../typingLimit';
+import { LIMIT_SETTLE_MS, TextSelection, keyRefused } from '../../typingLimit';
 import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
 import { hairline, radius, themed, useTheme } from '../../theme';
 
@@ -68,7 +68,6 @@ export default function CaptureScreen() {
   const [note, setNote] = useState('');
   const noteLength = useRef(0);
   const noteSelection = useRef<TextSelection>({ start: 0, end: 0 });
-  const noteFullSaidAt = useRef<number | null>(null);
   const noteFullTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(noteFullTimer.current), []);
   const [noteFocused, setNoteFocused] = useState(false);
@@ -228,6 +227,9 @@ export default function CaptureScreen() {
     if (text.length >= NOTE_LIMIT && note.length < NOTE_LIMIT) {
       announce(noteLimitText(NOTE_LIMIT));
     }
+    if (text.length < NOTE_LIMIT) {
+      clearTimeout(noteFullTimer.current);
+    }
     noteLength.current = text.length;
     setNote(text);
   }
@@ -237,13 +239,7 @@ export default function CaptureScreen() {
       return;
     }
     clearTimeout(noteFullTimer.current);
-    noteFullTimer.current = setTimeout(() => {
-      const now = Date.now();
-      if (refusalDue(now, noteFullSaidAt.current)) {
-        noteFullSaidAt.current = now;
-        announce(noteFullText(NOTE_LIMIT));
-      }
-    }, LIMIT_SETTLE_MS);
+    noteFullTimer.current = setTimeout(() => announce(noteFullText(NOTE_LIMIT)), LIMIT_SETTLE_MS);
   }
 
   function identify() {
