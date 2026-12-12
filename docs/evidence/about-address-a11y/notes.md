@@ -55,4 +55,15 @@ Not shown here:
 - The field's accessibilityHint ("Up to 200 characters."): the Simulator's tree doesn't list hints. a11y.test.mjs pins it.
 - The spoken announcements: the Simulator can't capture speech. The exact strings are pinned in announce.test.mjs.
 
-Seen on the way: the first 210 characters typed by the Simulator tool arrived as 132. A second 77-character batch filled the field to 200 as expected. This looks like the tool typing faster than the controlled field re-renders with its lookup. It wasn't reproduced at human speed and isn't attributed to this change.
+## Fast typing loses characters, on main too (A/B)
+
+During the first pass, a 210-character burst from the Simulator tool landed as 132 characters. To find out whether this branch causes that, I typed the same burst 3 times on each side, clearing the field between runs:
+- one Metro at a time, both in mock mode;
+- main's code ran from a detached worktree at 5cb644c, whose AddressEntry has no onKeyPress.
+
+| Side | 1-minute load | Characters that landed (of 210, cap 200) |
+| --- | --- | --- |
+| This branch, 31cfacf | 7 to 11 | 133, 141, 200 |
+| main, 5cb644c | 5.6 to 6.2 | 159, 200, 140 |
+
+Both sides drop characters, by similar amounts. So this is pre-existing and not caused by this change. The likely cause is the tool typing faster than the controlled field and its lookup re-render can keep up. Typing at human speed wasn't affected in any run here.
