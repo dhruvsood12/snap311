@@ -521,7 +521,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - A refused key used to be dropped with no sound. Now, 1.5 s after the last refused key, screen readers hear "Note is full at 500 characters. Delete some text to type more." Reaching the limit is still said at once. A refused key is any key but Backspace, at the limit, with nothing selected.
     - The wait comes from TalkBack: touching the next key flushes whatever is queued, so a line said at once, or 700 ms after the last key, was lost when keys came a second apart.
     - Nothing new is shown: the hint gives the limit, and the counter reads "500/500" in the full colour.
-    - Still silent (#147's description): pastes, Android hardware keyboards, and on iOS, after a refused paste, keys until the next real edit.
+    - A paste that crosses the limit is cut to 500 and gets the "at the limit" line. The cases that still get no line are under Known accessibility gaps.
     - TalkBack on `fixline_pixel` and the iOS Simulator at `a14420e`, with the logs of the two earlier timings failing: `docs/evidence/a11y/note-limit/notes.md`. 17 of 17 mutations were caught, and check_all passed at `0959b2f`.
     - Not checked: VoiceOver. The phone run covers it (`docs/PHONE_RUN.md`, §4 step 13).
   - #148 Add to map keeps its save's clock, settled mark and note across the category picker (`ea29141`, the App session's, with `AddToMap.tsx` reviewed by the design session). It fixes the four Add to map items from #132's review, one of them the end-of-round gate's nit 3.
@@ -534,8 +534,10 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - #146 About reads one stop per row with numbers as numbers, WCAG 1.3.1, and the address field says when it's full, WCAG 3.3.1 (`bb8c23a`, the design session's).
     - About: each numbered row is one element that reads "1. Reads your photo…" instead of "zero one" and then the sentence as a second stop. Each "What it does not do" row, each accuracy figure with its sentence, and the headline result with its 95% interval are one stop each.
     - The address field keeps its 200-character cap, the length the live map's copy of a report is clipped to. Its hint says "Up to 200 characters.", and reaching the cap says "Address is at the 200 character limit." and shows that line under the field. A refused key gets "Address is full at 200 characters. Delete some text to type more." 1.5 s after the last refused key, through #147's rule in `mobile/src/typingLimit.ts`, so the two fields behave alike.
-    - Still silent, as on the note: an emoji typed at 199 characters, a paste on iOS, Android hardware keyboards, and Gboard composing with the caret at 0.
-    - iOS Simulator, and TalkBack on `fixline_pixel` at `c6b5466`: `docs/evidence/about-address-a11y/`. On TalkBack a refused burst at 200 gave one "full" line, 1.54 s after the last key and spoken to the end, and a refused key then Backspace to 199 gave none. check_all passed at `71ed103`.
+    - The cases that still get no line, shared with the note, are under Known accessibility gaps.
+    - iOS Simulator at `af6974e`, before the 1.5 s timer: each About row, the headline and each figure is one element, and the limit line shows under the field. The Simulator can't capture speech, so the spoken strings are pinned by tests (`docs/evidence/about-address-a11y/notes.md`).
+    - TalkBack on `fixline_pixel` at `c6b5466`: each About row reads its number as a number. A refused burst at 200 gave one "full" line, requested 1.54 s after the last key and spoken to the end, and a refused key then Backspace to 199 gave none. The keys were typed with `adb shell input tap`, which makes no key-name echo, so the echo flush #147 measured on the note wasn't reproduced. check_all passed at `71ed103`.
+    - Not checked: VoiceOver. The phone run covers it (`docs/PHONE_RUN.md`, §4 step 13).
     - TalkBack found one case it doesn't fix, under Known accessibility gaps.
 
 ## In progress (other sessions, per the finish plan)
@@ -555,7 +557,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
 - `expo` 58.1.2's bundled list of module versions expects react-native 0.88.2, but `mobile/package.json` pins 0.88.1, the version Expo's online list gives for SDK 58 (#112's description).
   - So `EXPO_OFFLINE=1 npx expo install --check` fails on that one package, and Metro warns "1 package may need updating" when it starts.
   - Both Expo Go smoke runs passed on 0.88.1 (`docs/evidence/deps-112/README.md`).
-- Typing very fast into the address field can lose characters on iOS. #146's A/B typed a 210-character burst from the Simulator tool, 3 times on its branch and 3 times on `main` at `5cb644c`. In 4 of the 6 runs, characters were lost before the 200 cap: 77 and 69 of 210 on the branch, 51 and 70 on `main`. The other 2 runs reached the cap, which refused the last 10 as intended. So #146 didn't cause it. Typing at human speed wasn't checked (#146's description).
+- Typing very fast into the address field can lose characters, on iOS and Android. #146's A/B typed a 210-character burst from the Simulator tool, 3 times on its branch and 3 times on `main` at `5cb644c`. In 4 of the 6 runs, characters were lost before the 200 cap: 77 and 69 of 210 on the branch, 51 and 70 on `main`. The other 2 runs reached the cap. So #146 didn't cause it. On the Android emulator, a fast `adb shell input text` burst landed 55 of 200. Typing at human speed wasn't checked (#146's description; `docs/evidence/about-address-a11y/notes.md`).
 
 ## Known accessibility gaps
 Sources:
@@ -568,7 +570,7 @@ Sources:
 - The end-of-round gate over `a8d7679..0d72088` (`docs/evidence/gate-a8d7679-0d72088/code-review.md`).
 - The PRs' own "Not tested" sections and their reviews.
 
-#103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of what this list held on Dec 8. Round F (#123 to #134) fixed most of what it held on Dec 9. On Dec 12 the final v1 round (#146 to #148) fixed the note's and the address field's silent limits, About's digits and extra stops, and the four Add to map items. Each fix is under Done, and this list is what is left. Line numbers are on `2ad1610`.
+#103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of what this list held on Dec 8. Round F (#123 to #134) fixed most of what it held on Dec 9. On Dec 12 the final v1 round (#146 to #148) fixed the note's and the address field's silently refused keys, About's digits and extra stops, and the four Add to map items. Each fix is under Done, and this list is what is left. Line numbers are on `2ad1610`.
 - **VoiceOver hasn't been checked on any device.** Every focus move and announcement added since #60 was heard on TalkBack only, or not at all. The `9083088` review assumes VoiceOver behaves as the code intends. It lists what it couldn't check:
   - where focus lands after the welcome's 250 ms delay and fade, and whether the escape gesture closes the welcome;
   - whether queued announcements survive screen changes;
@@ -602,7 +604,8 @@ Sources:
   - On a first install, a cold deep link to a tab, such as the Map, lands on Report after the welcome, not on that tab. Nothing in the app links to tabs (#121's deferred list).
 - **Announcements and status (4.1.3, 3.3.1):**
   - React Native 0.88 ignores `queue: true` on Android. #110 queues speech that arrives during a focus move behind it. Whether TalkBack cuts the classification off with the duplicate check on a phone isn't checked (`docs/PHONE_RUN.md`, §4 step 13).
-  - Add to map: #114 noted that after the first "No connection", the note showed and hid on each socket drop. #121 and #132 changed when the note shows, and this wasn't rechecked.
+  - Add to map: #114 noted that after the first "No connection", the note showed and hid on each socket drop. #121, #132 and #148 changed when the note shows, and this wasn't rechecked.
+  - The note's and the address field's limits (#147's and #146's descriptions): no "full" line comes for a paste made at the limit, for keys on an Android hardware keyboard, for keys on iOS after a refused paste until the next real edit, for an emoji typed one character before the limit, or for a Gboard key with the caret at 0, which is reported as Backspace. A key that lands while the line is playing cuts it off, and it gets the line again after its own pause.
   - The address field on TalkBack (#146's description): after reaching 200, a refused key straight after can lose its "Address is full…" line when Gboard has a composing word. TalkBack says "B replaced B. Maximum length reached" and re-reads the field. The limit line and TalkBack's own "Maximum length reached" are still heard, so it isn't a regression. The Report note uses the same mechanism and wasn't tested this way.
   - Add to map (#148's re-review, nit): an outcome queued just before the category picker reopens is spoken once, at the picker's heading, slightly late.
   - The place card's +1 (#127's deferred list): after a reseed while a card is open, its +1 can target the deleted report and read "Report removed" until the card is reopened.
