@@ -540,7 +540,7 @@ test('the secondary button check mark and icon grow with the label up to the chr
   assert.match(body, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(
     body,
-    /\{mark \? <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accentText : colors\.text\} \/> : null\}/,
+    /\{mark \? \( <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accentText : colors\.text\} \/> \) :/,
   );
   assert.match(normalized(source('components/ui.tsx')), /import \{ (?:\w+, )*textScale(?:, \w+)* \} from '\.\.\/textScale';/);
 });
@@ -1792,7 +1792,7 @@ test('source guard: a selected SecondaryButton shows a check mark, so selection 
   assert.ok(start >= 0, 'SecondaryButton moved');
   const body = code.slice(start, code.indexOf('export function', start + 1));
   assert.match(body, /const mark = selected \? 'check' : icon;/, 'a selected button must show the check icon');
-  assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
+  assert.match(body, /\{mark \? \( <Icon name=\{mark\}/, 'the button must render the chosen mark');
   assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
   assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
 });
@@ -1826,6 +1826,14 @@ test('a secondary button stacks its mark above the label from the same text size
   assert.equal(stackedButton(STACK_SCALE), true);
   assert.equal(stackedButton(2), true, 'AX2: a selected "Different · file anyway" gets the full width, so "Different" does not break');
   assert.equal(stackedButton(3.12), true);
+});
+
+test('a selectable button keeps the space of its check while stacked, so selecting it does not push the screen down', () => {
+  const body = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
+  assert.match(
+    body,
+    /: stackedButton\(fontScale\) && selected !== undefined \? \( <View style=\{\{ width: Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\), height: Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\) \}\} \/> \) : null\}/,
+  );
 });
 
 test('source guard: CopyButton names start with what they show, so "Copied" comes first while copied (WCAG 2.5.3)', () => {

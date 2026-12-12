@@ -38,7 +38,7 @@ export function mapLayout(m: {
   };
 }
 
-const PULL_START_PT = 8;
+const PULL_START_PT = 20;
 const PULL_CLOSE_PT = 48;
 const FLICK_SPEED = 0.6;
 

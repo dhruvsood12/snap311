@@ -219,7 +219,11 @@ export function SecondaryButton({
         <ActivityIndicator color={colors.text} />
       ) : (
         <View style={[styles.buttonRow, stackedButton(fontScale) ? styles.stackRow : styles.markRow]} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
-          {mark ? <Icon name={mark} size={Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE))} color={selected ? colors.accentText : colors.text} /> : null}
+          {mark ? (
+            <Icon name={mark} size={Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE))} color={selected ? colors.accentText : colors.text} />
+          ) : stackedButton(fontScale) && selected !== undefined ? (
+            <View style={{ width: Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE)), height: Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE)) }} />
+          ) : null}
           <Text
             style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
             maxFontSizeMultiplier={CHROME_FONT_SCALE}

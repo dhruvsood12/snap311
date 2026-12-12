@@ -179,8 +179,9 @@ test('a covered list is hidden from screen readers', () => {
 });
 
 test('the sheet takes a mostly downward pull on its header and closes when it is pulled far or fast enough', () => {
-  assert.equal(sheetPulled(12, 2), true);
-  assert.equal(sheetPulled(6, 0), false, 'a tap that wobbles is not a pull');
+  assert.equal(sheetPulled(24, 2), true);
+  assert.equal(sheetPulled(12, 0), false, 'a tap on Close that drifts down is still a tap, inside Pressable\'s own retention');
+  assert.equal(sheetPulled(20, 0), false);
   assert.equal(sheetPulled(-20, 0), false, 'pulling up does nothing');
   assert.equal(sheetPulled(20, 30), false, 'a sideways drag is left alone');
   assert.equal(sheetDismissed(60, 0.1), true);
@@ -195,5 +196,6 @@ test('the card is a bottom sheet whose grabber is decorative and whose header pu
   assert.match(code, /onMoveShouldSetPanResponder: \(_event, gesture\) => sheetPulled\(gesture\.dy, gesture\.dx\)/);
   assert.match(code, /onPanResponderRelease: \(_event, gesture\) => \{ if \(sheetDismissed\(gesture\.dy, gesture\.vy\)\) \{ close\.current\(\); \} \}/);
   assert.match(code, /close\.current = onClose;/);
+  assert.doesNotMatch(code, /onStartShouldSetPanResponder/, 'claiming the touch at the start would take every tap on Close');
   assert.match(code, /onAccessibilityEscape=\{onClose\}/, 'VoiceOver escape still closes it');
 });

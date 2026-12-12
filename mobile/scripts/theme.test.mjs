@@ -143,3 +143,19 @@ test('no screen pins the keyboard to one appearance; the shared TextInput follow
   assert.deepEqual(pinned, [], 'a dark keyboard under a light screen');
   assert.match(source(join('components', 'Text.tsx')), /keyboardAppearance=\{scheme\}/);
 });
+
+test('the selected tint keeps its bar and agency dots readable: 3:1 for accentBorder and the agency tones on accentSoft and pressed', () => {
+  const failures = [];
+  for (const scheme of SCHEMES) {
+    const t = tokens.TOKENS[scheme];
+    const parts = ['accentBorder', 'authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther'];
+    for (const part of parts) {
+      for (const ground of ['accentSoft', 'pressed']) {
+        if (part === 'accentBorder' && ground === 'pressed') continue;
+        const ratio = contrast(t[part], t[ground]);
+        if (ratio < 3) failures.push(`${scheme} ${part} on ${ground} ${ratio.toFixed(2)}`);
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
+});
