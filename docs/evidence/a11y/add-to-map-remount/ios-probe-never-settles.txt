@@ -1,0 +1,55 @@
+[probe] focus move at 1797105684213
+[probe] announce at 1797105684879: Photo added.
+[probe] focus move at 1797105685479
+[probe] announce at 1797105685996: This photo's location couldn't be read, so Fixline used your phone's. If you took the photo somewhere else, change the location.
+[probe] focus move at 1797105721329
+[probe] announce at 1797105721846: The model isn't sure. Choose the closest category.
+[probe] focus move at 1797105727396
+[probe] announce at 1797105727912: Checking open city reports within 75 m.
+[probe] announce at 1797105727913: 1 open report within 75 m. Choose Same issue or Different.
+[probe] announce at 1797105747003: Writing your report.
+[probe] mount state=idle remounted=false waiting=false run=none
+[probe] focus move at 1797105748513
+[probe] announce at 1797105749029: Your report is ready.
+[probe] tap at 1797105770603
+[probe] focus move at 1797105773313
+[probe] mount state=saving remounted=true waiting=false run=+9144 ms after the tap
+[probe] focus move at 1797105780013
+[probe] note at +10662 ms from the tap, +1518 ms from this mount
+[probe] announce at 1797105781266: Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.
+[probe] focus move at 1797105808546
+[probe] mount state=saving remounted=true waiting=true run=+38006 ms after the tap
+[probe] focus move at 1797105808880
+[probe] focus move at 1797105814963
+[probe] mount state=saving remounted=true waiting=true run=+54912 ms after the tap
+[probe] focus move at 1797105825780
+[probe] announce at 1797105826295: Checking open city reports within 75 m.
+[probe] announce at 1797105826296: 1 open report within 75 m. Choose Same issue or Different.
+[probe] announce at 1797105850925: Writing your report.
+[probe] mount state=idle remounted=false waiting=false run=none
+[probe] focus move at 1797105852396
+[probe] announce at 1797105852912: Your report is ready.
+[probe] tap at 1797105867353
+[probe] focus move at 1797105867763
+[probe] mount state=saving remounted=true waiting=false run=+25647 ms after the tap
+[probe] focus move at 1797105893280
+[probe] note at +27161 ms from the tap, +1514 ms from this mount
+[probe] announce at 1797105894519: Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.
+[probe] focus move at 1797105905663
+[probe] mount state=saving remounted=true waiting=true run=+47871 ms after the tap
+[probe] focus move at 1797105915497
+[probe] focus move at 1797105981431
+[probe] mount state=saving remounted=true waiting=true run=+122092 ms after the tap
+[probe] focus move at 1797105989729
+[probe] announce at 1797105990230: Checking open city reports within 75 m.
+[probe] announce at 1797105990233: 1 open report within 75 m. Choose Same issue or Different.
+[probe] announce at 1797106009365: Writing your report.
+[probe] mount state=idle remounted=false waiting=false run=none
+[probe] focus move at 1797106010864
+[probe] announce at 1797106011380: Your report is ready.
+[probe] tap at 1797106025897
+[probe] focus move at 1797106026347
+[probe] mount state=saving remounted=true waiting=false run=+1473 ms after the tap
+[probe] focus move at 1797106027647
+[probe] note at +8001 ms from the tap, +6528 ms from this mount
+[probe] announce at 1797106033899: Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.
