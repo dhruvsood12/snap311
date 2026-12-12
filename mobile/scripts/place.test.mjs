@@ -641,8 +641,8 @@ test('reaching the limit and the keys refused just after it share one pause, so 
   render().keyOnNote('d');
   now += 1_000;
   render().keyOnNote('e');
-  render().keyOnNote('Backspace');
   now += 5_000;
+  render().keyOnNote('Backspace');
   noteSelection.current = { start: 0, end: 10 };
   render().keyOnNote('f');
   noteSelection.current = { start: 499, end: 499 };
