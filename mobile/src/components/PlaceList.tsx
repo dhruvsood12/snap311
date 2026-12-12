@@ -57,7 +57,7 @@ export function PlaceList({
           <View style={styles.body}>
             <Text style={type.data}>{item.latest.display_name}</Text>
             <Text style={type.small}>
-              {item.count === 1 ? '1 report' : `${item.count} reports`} · {authorityOf(item.latest.agency).short}
+              {item.count === 1 ? '1 report' : `${item.count} reports`}, {authorityOf(item.latest.agency).short}
             </Text>
             {item.latest.address ? <Text style={type.small}>{item.latest.address}</Text> : null}
           </View>

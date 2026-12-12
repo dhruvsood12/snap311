@@ -1864,7 +1864,7 @@ test('a secondary button stacks its mark above the label from the same text size
   assert.equal(stackedButton(1), false);
   assert.equal(stackedButton(1.24), false, 'xxLarge keeps the icon beside the label');
   assert.equal(stackedButton(STACK_SCALE), true);
-  assert.equal(stackedButton(2), true, 'AX2: a selected "Different · file anyway" gets the full width, so "Different" does not break');
+  assert.equal(stackedButton(2), true, 'AX2: a selected "Different, file anyway" gets the full width, so "Different" does not break');
   assert.equal(stackedButton(3.12), true);
 });
 
@@ -1945,7 +1945,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   const label = braced(text, text.indexOf('{', text.indexOf('function buttonLabel('))).replace(/\s+/g, ' ');
   assert.equal(
     label,
-    "{ if (state === 'saved') { return 'On the map · See it'; } if (state === 'saving') { return 'Saving…'; } return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map'; }",
+    "{ if (state === 'saved') { return 'On the map, see it'; } if (state === 'saving') { return 'Saving…'; } return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map'; }",
   );
   assert.match(
     code,
@@ -2256,11 +2256,11 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   queued.resolve('id');
   await saving;
   assert.equal(midSave.live(), 'saved', 'the save made before the picker reaches the button that replaced it');
-  assert.equal(label(midSave.live()), 'On the map · See it');
+  assert.equal(label(midSave.live()), 'On the map, see it');
   assert.deepEqual(midSave.speak(), [['say', 'text:saved']], 'a save started before the picker is spoken when it lands, without pulling focus from where Cancel left it');
   const afterSave = mount(first);
   assert.equal(heardOf(saves, first), true, 'the outcome is marked heard once spoken');
-  assert.deepEqual([afterSave.label, afterSave.restored.current], ['On the map · See it', true], 'after Change then Cancel the button is still the saved one, which only opens the map');
+  assert.deepEqual([afterSave.label, afterSave.restored.current], ['On the map, see it', true], 'after Change then Cancel the button is still the saved one, which only opens the map');
   assert.deepEqual(afterSave.speak(), [], 'a saved button that comes back after the picker stays silent');
 
   const away = { category: 'streetlight' };
@@ -2269,7 +2269,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   whileAway.resolve('id');
   await awaySave;
   const backFromPicker = mount(away);
-  assert.deepEqual([backFromPicker.label, backFromPicker.restored.current], ['On the map · See it', false], 'a save that lands while the picker is open has not been heard yet');
+  assert.deepEqual([backFromPicker.label, backFromPicker.restored.current], ['On the map, see it', false], 'a save that lands while the picker is open has not been heard yet');
   assert.deepEqual(backFromPicker.speak(), [['say', 'text:saved']], 'so the button that comes back says it, once, without moving focus');
   const thirdTrip = mount(away);
   assert.deepEqual([thirdTrip.restored.current, thirdTrip.speak()], [true, []], 'and after that it stays silent');

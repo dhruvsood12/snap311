@@ -74,7 +74,7 @@ export function plusOneGoneLabel() {
 }
 
 export function plusOneBusyLabel(busyMessage: string) {
-  return `Map busy \u00b7 retry. ${busyMessage}`;
+  return `Map busy, retry. ${busyMessage}`;
 }
 
 export function photoAddedText() {
@@ -162,11 +162,11 @@ export function matchesText(count: number) {
 }
 
 export function addressFoundLabel(address: string | null) {
-  return `${address ?? ''} \u00b7 San Francisco. Use this address`;
+  return `${address ?? ''}, San Francisco. Use this address`;
 }
 
 export function addressNotFoundLabel(query: string) {
-  return `${query} \u00b7 not found in SF, send as text`;
+  return `${query}, not found in SF, send as text`;
 }
 
 export function pinLabel(name: string, count: number, place: string | null, agency: string, selected: boolean) {

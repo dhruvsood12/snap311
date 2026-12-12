@@ -132,7 +132,7 @@ export default function AboutScreen() {
         </View>
 
         <View>
-          <SectionHead left="How accurate is it?" right={ACCURACY ? 'Sealed test · one run' : undefined} />
+          <SectionHead left="How accurate is it?" right={ACCURACY ? 'Sealed test, one run' : undefined} />
           {ACCURACY ? (
             <Measured accuracy={ACCURACY} />
           ) : (
