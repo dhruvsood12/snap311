@@ -555,9 +555,9 @@ const useStyles = themed(({ colors, type }) =>
     kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     languageBox: { gap: 10 },
     languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    languageChip: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8 },
-    languageChipWide: { flexBasis: '45%' },
-    languageChipFull: { flexBasis: '100%' },
+    languageChip: { flexGrow: 1, width: '30%', paddingHorizontal: 8 },
+    languageChipWide: { width: '45%' },
+    languageChipFull: { width: '100%' },
     count: { ...type.small, fontVariant: ['tabular-nums'] },
     full: { color: colors.danger },
     note: {
