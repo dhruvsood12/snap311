@@ -23,6 +23,8 @@ const WAIT_GRACE_MS = 1500;
 
 export type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
 
+export type SaveRun = { readonly started: number; settled: boolean; noted: boolean };
+
 function outcomeText(outcome: 'saved' | SaveProblem) {
   if (outcome === 'saved') {
     return mapSavedText();
@@ -47,15 +49,19 @@ export function AddToMap({
   draft,
   state,
   heard,
+  run,
   onState,
   onHeard,
+  say,
   style,
 }: {
   draft: NewReport;
   state: SaveState;
   heard: boolean;
-  onState: (next: SaveState) => void;
+  run: SaveRun | null;
+  onState: (next: SaveState, run: SaveRun) => void;
   onHeard: () => void;
+  say: (text: string) => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles();
@@ -64,30 +70,31 @@ export function AddToMap({
   const connection = useConvexConnectionState();
   const restored = useRef(heard);
   const remounted = useRef(state !== 'idle');
-  const [waiting, setWaiting] = useState(state === 'saving' && connection.hasEverConnected && !connection.isWebSocketConnected);
-  const started = useRef(Date.now());
-  const settled = useRef(false);
+  const [waiting, setWaiting] = useState(state === 'saving' && run !== null && run.noted);
+  const [mountedAt] = useState(() => Date.now());
   const button = useRef<HostInstance>(null);
   const note = useRef<ComponentRef<typeof NativeText>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (state !== 'saving' || waiting) {
+    if (state !== 'saving' || waiting || !run) {
       return;
     }
     const now = Date.now();
-    const stalled = started.current + OFFLINE_AFTER_MS;
+    const stalled = run.started + OFFLINE_AFTER_MS;
     const offline = connection.hasEverConnected && !connection.isWebSocketConnected;
-    const due = offline ? Math.min(stalled, now + WAIT_GRACE_MS) : stalled;
+    const soonest = offline ? Math.min(stalled, now + WAIT_GRACE_MS) : stalled;
+    const due = remounted.current ? Math.max(soonest, mountedAt + WAIT_GRACE_MS) : soonest;
     const grace = setTimeout(() => {
-      if (settled.current) {
+      if (run.settled) {
         return;
       }
+      run.noted = true;
       setWaiting(true);
       announce(mapWaitingText());
     }, Math.max(0, due - now));
     return () => clearTimeout(grace);
-  }, [state, connection.isWebSocketConnected, connection.hasEverConnected, waiting]);
+  }, [state, connection.isWebSocketConnected, connection.hasEverConnected, waiting, run, mountedAt]);
 
   useEffect(() => {
     if (state === 'idle' || state === 'saving' || restored.current) {
@@ -100,7 +107,7 @@ export function AddToMap({
       (state === 'saved' && (waiting || remounted.current)) ||
       (state === 'rejected' && remounted.current)
     ) {
-      announce(speech);
+      say(speech);
       onHeard();
       return;
     }
@@ -127,10 +134,9 @@ export function AddToMap({
   async function add() {
     restored.current = false;
     remounted.current = false;
-    settled.current = false;
-    started.current = Date.now();
+    const current: SaveRun = { started: Date.now(), settled: false, noted: false };
     setWaiting(false);
-    onState('saving');
+    onState('saving', current);
     let next: SaveState;
     try {
       await save(draft);
@@ -138,8 +144,8 @@ export function AddToMap({
     } catch (error) {
       next = saveProblem(error);
     }
-    settled.current = true;
-    onState(next);
+    current.settled = true;
+    onState(next, current);
   }
 
   return (
