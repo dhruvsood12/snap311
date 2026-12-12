@@ -498,7 +498,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - `/code-review high` found 2 important findings and 2 nits, all in the design lane.
     - `/security-review` found no finding. It cleared `BodySizeLimit`, the `/classify` read cap and the app's new error handling.
     - #134 (F-G1) fixed important 1, the welcome's close latch letting go mid-navigation, important 2, the map's load and offline news being postponed by each cluster update, and nit 4, a "+1 gone" result not remembered across a reopen.
-    - Nit 3, a remounted Add to map restarting its waiting-note clock, is under Known accessibility gaps, with the other Add to map items.
+    - Nit 3, a remounted Add to map restarting its waiting-note clock, was fixed later in #148 (`ea29141`, below).
   - #134 the welcome closes once, the map's news isn't postponed by updates, and a +1 on a removed report is remembered (`2ad1610`, the design session's, F-G1, the end-of-round gate's important 1 and 2 and nit 4).
     - The welcome's close guard now holds for as long as the welcome is mounted, with no timer. Under load, a second Skip used to find nothing to go back to and send a user who came from About to the Report tab. expo-router queues `router.back()` and in this app never drops it (#134's review traced it), so a close that stays latched is intended. This reverses #133's 1 s release.
     - The map's load and offline news effect no longer depends on `clusters`, and a ref gives its timer the latest places. So the news is spoken 500 ms after it applies, however often places update.
@@ -524,6 +524,13 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Still silent (#147's description): pastes, Android hardware keyboards, and on iOS, after a refused paste, keys until the next real edit.
     - TalkBack on `fixline_pixel` and the iOS Simulator at `a14420e`, with the logs of the two earlier timings failing: `docs/evidence/a11y/note-limit/notes.md`. 17 of 17 mutations were caught, and check_all passed at `0959b2f`.
     - Not checked: VoiceOver. The phone run covers it (`docs/PHONE_RUN.md`, §4 step 13).
+  - #148 Add to map keeps its save's clock, settled mark and note across the category picker (`ea29141`, the App session's, with `AddToMap.tsx` reviewed by the design session). It fixes the four Add to map items from #132's review, one of them the end-of-round gate's nit 3.
+    - The picker unmounts Add to map, and each button kept its own save bookkeeping. Now each save has one run, `SaveRun` (`started`, `settled`, `noted`), kept in Result's per-report `MapSave`, and every button that shows the save reads it.
+    - So a button that comes back after Change and Cancel counts the 8 s waiting note from the tap, not from its own mount (gate nit 3). It doesn't say a note that was already said. It stays quiet once the save has settled, even if the button that left settled it. Offline, it says the note as well as showing it.
+    - It also fixes an older problem with the same cause, found by its review: a returning button said its saved, failed, busy or refused line at once, and the picker's focus move about 250 ms later cut it off. Those spoken-only lines now go through Result's `say()`, which plays them after the focus move, and a returning button speaks no sooner than 1.5 s after its mount.
+    - iOS Simulator and Android emulator, on the mock API with a fake save that wrote nothing to the live map: `docs/evidence/a11y/add-to-map-remount/notes.md`. On iOS the note came 8001 ms after the tap when the button came back 1473 ms in, and a save that landed while the picker was open was said 518 ms after the focus move. 20 of 20 mutations were caught, and check_all passed at `88c1209`.
+    - Not checked: VoiceOver and TalkBack speech, and a real save. The phone run's Add to map steps cover both.
+    - If the React Compiler is ever turned on, its immutability rule will flag the two writes to `SaveRun` (#148's description).
 
 ## In progress (other sessions, per the finish plan)
 - Nothing. #143 (`447ccbe`) was the last code change of the UI refresh.
@@ -584,19 +591,13 @@ Sources:
     - Holding Enter, pressing Tab and releasing selects the next chip.
     - Ctrl+Enter also selects.
     - A future `accessibilityLabel` on the view would be overwritten by `refresh()`.
-- **The welcome and Add to map, minors:**
-  - The welcome (#133 fixed #116's deferred list). Since #134 a close stays latched for as long as the welcome is mounted. That is intended, because expo-router queues `router.back()` and in this app never drops it (#134's review).
-    - `shouldShow()` changes the gate's state during render, in a `useState` initializer. React 19's StrictMode keeps the first result, so this is safe today. If React ever threw that first render away, the welcome would skip that one launch (#121's deferred list).
-    - On a first install, a cold deep link to a tab, such as the Map, lands on Report after the welcome, not on that tab. Nothing in the app links to tabs (#121's deferred list).
-  - Add to map, from #132's review and the end-of-round gate's nit 3. #132 fixed #121's two items: the note no longer flashes on a healthy remount, and a flapping socket no longer delays it.
-    - A remount during a save restarts the waiting-note clock, because `started` is set on mount (`mobile/src/components/AddToMap.tsx:66`). After Change and Cancel, a stalled save's note comes 8 s after the remount instead of 8 s after the tap (gate nit 3).
-    - Change then Cancel during a stalled save, with the socket looking open, hides the waiting note and says it again 8 s later.
-    - The settled guard belongs to one button, so after a remount the grace timer can again fire in the gap before the outcome renders.
-    - An offline remount shows the note without saying it. This is older than #132.
-    - The fix for all four is to keep the save's start time and the note in Result's per-report `MapSave` (`mobile/src/app/result.tsx`).
+- **The welcome, minors** (#133 fixed #116's deferred list, and #148 fixed the Add to map items that were listed here). Since #134 a close stays latched for as long as the welcome is mounted. That is intended, because expo-router queues `router.back()` and in this app never drops it (#134's review).
+  - `shouldShow()` changes the gate's state during render, in a `useState` initializer. React 19's StrictMode keeps the first result, so this is safe today. If React ever threw that first render away, the welcome would skip that one launch (#121's deferred list).
+  - On a first install, a cold deep link to a tab, such as the Map, lands on Report after the welcome, not on that tab. Nothing in the app links to tabs (#121's deferred list).
 - **Announcements and status (4.1.3, 3.3.1):**
   - React Native 0.88 ignores `queue: true` on Android. #110 queues speech that arrives during a focus move behind it. Whether TalkBack cuts the classification off with the duplicate check on a phone isn't checked (`docs/PHONE_RUN.md`, §4 step 13).
   - Add to map: #114 noted that after the first "No connection", the note showed and hid on each socket drop. #121 and #132 changed when the note shows, and this wasn't rechecked.
+  - Add to map (#148's re-review, nit): an outcome queued just before the category picker reopens is spoken once, at the picker's heading, slightly late.
   - The place card's +1 (#127's deferred list): after a reseed while a card is open, its +1 can target the deleted report and read "Report removed" until the card is reopened.
   - The Map (#130's deferred list): with no Convex URL set there is no `ConvexProvider`, so the error screen's `useConvexConnectionState` would throw. That is reachable only if the empty state itself throws.
   - TalkBack's Expand and Collapse (#133): `TextLink`'s listed action replaces React Native's own, so its entry has an empty label. TalkBack should name a standard action by its id, but no device has confirmed the menu's wording.
@@ -657,7 +658,7 @@ The coordinator recorded these rather than fixing them before release. The commi
   - nit 7 in #118;
   - nits 4, 5, 6, 8 and 11 in #121: when the map counts as unreachable, the waiting note's grace, the place-gone focus, the offline promise, and the data-use copy;
   - nits 9 and 10, the stale `docs/PHONE_RUN.md` and STATUS lines, in the Dec 9 docs update (#120).
-- **Fixed from the end-of-round gate:** important 1 and 2 and nit 4 in #134 (F-G1, `2ad1610`). Nit 3 is under Known accessibility gaps, with the other Add to map items.
+- **Fixed from the end-of-round gate:** important 1 and 2 and nit 4 in #134 (F-G1, `2ad1610`), and nit 3 in #148 (`ea29141`).
 
 Left open:
 - From #85's review (design): the map shows a clipped address with no mark that it was cut. Since #109 the address field takes at most 200 characters, the map's limit (`MAP_TEXT_LIMIT` in `mobile/src/mapText.ts`), so the case #85 found, a typed address over 200 characters, can't be typed any more.
