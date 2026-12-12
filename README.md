@@ -23,7 +23,7 @@
 <!-- DEMO VIDEO: after this PR merges, the uploaded demo.mp4 URL goes on the line below this comment in a one-line follow-up PR, so GitHub plays it inline. -->
 
 ## What it does
-- **Photo in, category out.** A fine-tuned SigLIP 2 + DINOv2 image ensemble names one of 17 street problems and the agency that usually handles it, or says it isn't sure and lets the resident pick.
+- **Photo in, category out.** A fine-tuned SigLIP 2 + DINOv2 image ensemble names one of 17 street problems from the pixels alone, and the agency that usually handles it, or says it isn't sure and lets the resident pick. Location never enters the prediction ([DECISIONS, 2026-11-01](docs/DECISIONS.md#2026-11-01)).
 - **Live city data.** It checks DataSF for open reports of the same kind within 75 m, and shows how long that kind of problem usually takes to fix.
 - **Claude writes the report** in the resident's language (six languages) with an English copy for the city, gives a second opinion on the category, and flags danger with a Call 911 card.
 - **You file it.** Fixline never files to SF 311; it hands you the report and a link to sf311.org.
