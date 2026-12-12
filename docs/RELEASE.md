@@ -2,7 +2,7 @@
 
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
-**Release:** `main` at `2ad1610`. · **Date:** 2026-12-11 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv · **Tag:** none cut. Whether to tag is Dhruv's call (`docs/STATUS.md`, Next 10).
+**Release:** `main` at `2ad1610`. · **Date:** 2026-12-11 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv · **Tag:** `v1.0` on `5cb644c` (Dec 11), which adds docs and the UI refresh (#135 to #145) to this release commit (`docs/STATUS.md`, Done).
 
 What changed since earlier release commits:
 - **Since `8c86333`** (the Dec 9 release commit), #120 and #122 to #134 merged:
@@ -81,10 +81,10 @@ What ships:
   - **The final accessibility review of `9083088`** (`docs/evidence/a11y/review-final-9083088/report.md`): no WCAG 2.1 AA blocker.
     - Items 2, 4 and 5 are fixed in #119, and 3, 7, 9 and 11 in #118 or earlier.
     - Items 8 and 10 are fixed in #121. Item 6 is recorded (`docs/STATUS.md`, Known accessibility gaps).
-    - Item 1, the pin colour, is fixed in #125 with a letter per agency. That was the coordinator's call under Dhruv's "you do all work", and he can veto it (`docs/STATUS.md`, Next 9).
+    - Item 1, the pin colour, is fixed in #125 with a letter per agency. That was the coordinator's call under Dhruv's "you do all work", and he can veto it (`docs/STATUS.md`, Next 8).
   - **The end-of-round gate over `a8d7679..0d72088`** (Dec 11, the App session): `/code-review high` found 2 important findings and 2 nits, all in the design lane (`docs/evidence/gate-a8d7679-0d72088/code-review.md`). `/security-review` found none (`security-review.md` beside it).
     - Fixed in #134 (F-G1, `2ad1610`): important 1, the welcome's close latch letting go mid-navigation; important 2, the map's load and offline news postponed by each cluster update; and nit 4, a "+1 gone" result not remembered across a reopen.
-    - Recorded in `docs/STATUS.md` (Known accessibility gaps): nit 3, a remounted Add to map restarting its waiting-note clock.
+    - Nit 3, a remounted Add to map restarting its waiting-note clock, was recorded as a known gap at this release and fixed after it in #148 (`ea29141`, `docs/STATUS.md`, Done).
 - [x] **Security review of all of `serve/` and `convex/`.**
   `docs/evidence/security-review-2026-12-03.md`: no finding at confidence 8 or more. Two observations below the bar were fixed in #58 and #59. The final gate's `/security-review` (above) found no finding at any severity.
   - #122 changed `serve/app.py` since then. The end-of-round `/security-review` cleared `BodySizeLimit` and the `/classify` read cap (`docs/evidence/gate-a8d7679-0d72088/security-review.md`).
