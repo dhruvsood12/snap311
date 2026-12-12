@@ -218,7 +218,7 @@ export function SecondaryButton({
       {loading ? (
         <ActivityIndicator color={colors.text} />
       ) : (
-        <View style={styles.buttonRow} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
+        <View style={[styles.buttonRow, selected && styles.markRow]} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
           {mark ? <Icon name={mark} size={Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE))} color={selected ? colors.accentText : colors.text} /> : null}
           <Text
             style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
@@ -485,7 +485,8 @@ const useStyles = themed(({ colors, type }) =>
       borderRadius: radius.md,
       backgroundColor: colors.surface,
     },
-    buttonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
+    buttonRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
+    markRow: { flexWrap: 'nowrap' },
     primary: {
       alignSelf: 'stretch',
       alignItems: 'center',

@@ -1672,7 +1672,7 @@ test('source guard: each language chip is tagged with its own language, and on A
   const pressable = button.slice(button.indexOf('<Pressable onPress={onPress}'), button.indexOf('style={({ pressed })', button.indexOf('<Pressable onPress={onPress}')));
   assert.match(pressable, /\bimportantForAccessibility=\{tagged \? 'no' : 'auto'\}/, 'on Android the Pressable steps aside for the overlay');
   assert.match(pressable, /\baccessible=\{!tagged\} focusable=\{!tagged\}/, 'the overlay takes keyboard focus, so the Pressable gives up both flags; with only accessible={false}, Pressable sends focusable: true and the two race');
-  assert.match(button, /<View style=\{styles\.buttonRow\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
+  assert.match(button, /<View style=\{\[styles\.buttonRow, selected && styles\.markRow\]\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
   assert.match(
     button,
     /\{accessibilityLanguage && LocaleA11yView \? \( <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole === 'radio' \? 'radio' : 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> \) : null\}/,
@@ -1794,6 +1794,23 @@ test('source guard: a selected SecondaryButton shows a check mark, so selection 
   assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
   assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
   assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
+});
+
+test('source guard: at large text a button label moves under its icon instead of breaking inside a word (1.4.4)', () => {
+  const code = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const row = code.slice(code.indexOf('buttonRow: {'), code.indexOf('}', code.indexOf('buttonRow: {')));
+  assert.match(row, /flexDirection: 'row'/, 'buttonRow moved');
+  assert.match(row, /flexWrap: 'wrap'/, 'without wrap, a half-width button squeezes its label beside the icon, and at AX5 "Choose photo" breaks as "Choos / e"');
+  for (const name of ['PrimaryButton', 'SecondaryButton']) {
+    const start = code.indexOf(`export function ${name}(`);
+    assert.ok(start >= 0, `${name} moved`);
+    const body = code.slice(start, code.indexOf('export function', start + 1));
+    assert.match(body, /<View style=\{\[?styles\.buttonRow\b/, `${name} lays out its icon and label in buttonRow`);
+  }
+  const secondary = code.slice(code.indexOf('export function SecondaryButton('), code.indexOf('export function', code.indexOf('export function SecondaryButton(') + 1));
+  assert.match(secondary, /<View style=\{\[styles\.buttonRow, selected && styles\.markRow\]\}/, 'a selected button keeps its check beside the label, so selecting it does not grow the button');
+  const markRow = code.slice(code.indexOf('markRow: {'), code.indexOf('}', code.indexOf('markRow: {')));
+  assert.match(markRow, /flexWrap: 'nowrap'/, 'markRow must undo the wrap');
 });
 
 test('source guard: CopyButton names start with what they show, so "Copied" comes first while copied (WCAG 2.5.3)', () => {
