@@ -27,7 +27,7 @@
 ## Headline numbers
 | | Result | Source (`reports/final_eval.json`) |
 |---|---|---|
-| Top-1 accuracy on 4,372 sealed test photos | **78.0%** (95% CI 76.3% to 79.3%) | `without_geo_prior.top1`, `.ci95.top1` |
+| Top-1 accuracy on 4,372 sealed test photos | **78.0%** (95% CI 76.3% to 79.3%) | `without_geo_prior.top1`, `.ci95.top1`, `.n` |
 | Right when it answers on its own (68.6% of photos) | **89.5%** | `without_geo_prior.selective` |
 | Against Claude zero-shot on the same 1,020 photos | **79.8%** vs 71.0% | `subset_1020.model.top1`, `subset_1020.claude_zeroshot.top1` |
 
@@ -59,7 +59,7 @@ The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany
 ## Model demo
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/model-gallery-dark.jpg">
-  <img src="docs/media/model-gallery-light.jpg" alt="Six validation photos, each with the image model's top three guesses. Five are above the 0.78 floor, so the app goes ahead: Pothole or street pavement damage 0.96, Streetlight out or damaged 0.96, Graffiti 0.92, Public trash can problem 0.93, and Missing or damaged sewer vent cover 0.94. The sixth, a signal box sign with a tag written on it, reads as Damaged or missing traffic sign at 0.70 with Graffiti at 0.21, so the app asks the resident to choose.">
+  <img src="docs/media/model-gallery-light.jpg" alt="Six validation photos, each with the image model's top three guesses. Five are above the 0.78 floor, so the app goes ahead: Pothole or street pavement damage 0.96, Streetlight out or damaged 0.96, Graffiti 0.92, Public trash can problem 0.93, and Missing or damaged sewer vent cover 0.94. The sixth, an accessible pedestrian signal sign with a tag written on the pole beside it, reads as Damaged or missing traffic sign at 0.70 with Graffiti at 0.21, so the app asks the resident to choose.">
 </picture>
 
 Six SF 311 photos from the validation split, never the sealed test set, sent to the served model as pixels only, with no location. They were picked by hand to show how the app behaves, so they say nothing about how often it is right; that is in [Headline numbers](#headline-numbers). The 0.78 floor is `abstain_threshold` in `reports/final_eval.json`.

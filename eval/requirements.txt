@@ -3,6 +3,7 @@ scipy>=1.11
 scikit-learn>=1.4
 pandas>=2.0
 matplotlib>=3.8
+fonttools>=4.22
 pillow>=10.0
 anthropic
 pydantic>=2.0
