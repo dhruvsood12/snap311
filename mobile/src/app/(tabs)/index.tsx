@@ -45,6 +45,10 @@ function coordinate(value: number) {
   return `${value < 0 ? '−' : ''}${Math.abs(value).toFixed(4)}`;
 }
 
+function capitalized(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function photoTime(exif: Record<string, unknown> | null | undefined) {
   const stamp = exif?.DateTimeOriginal ?? exif?.DateTime;
   const match = typeof stamp === 'string' ? stamp.match(/\s(\d{2}):(\d{2})/) : null;
@@ -287,11 +291,13 @@ export default function CaptureScreen() {
                 accessibilityLabel="Your photo"
               />
               {fix ? (
-                <View style={styles.chip} pointerEvents="none">
-                  <Text style={styles.chipTag}>{SOURCE_TAG[fix.source]}</Text>
-                  <Text style={styles.chipText}>
-                    {[`${coordinate(fix.lat)}, ${coordinate(fix.lng)}`, time].filter(Boolean).join('  ')}
-                  </Text>
+                <View style={styles.chipWrap} pointerEvents="none">
+                  <View style={styles.chip}>
+                    <Text style={styles.chipText}>
+                      <Text style={styles.chipTag}>{SOURCE_TAG[fix.source]}</Text>
+                      {`  ${coordinate(fix.lat)}, ${coordinate(fix.lng)}${time ? `  ${time}` : ''}`}
+                    </Text>
+                  </View>
                 </View>
               ) : null}
               <SecondaryButton label="Retake" onPress={retake} loading={opening !== null} style={styles.retake} />
@@ -344,8 +350,7 @@ export default function CaptureScreen() {
                 </Text>
                 {'\n'}
                 <Text style={styles.muted}>
-                  {fix?.accuracy ? `±${Math.round(fix.accuracy)} m, ` : ''}
-                  {SOURCE_LABEL[fix ? fix.source : 'typed']}
+                  {capitalized(`${fix?.accuracy ? `±${Math.round(fix.accuracy)} m, ` : ''}${SOURCE_LABEL[fix ? fix.source : 'typed']}`)}
                 </Text>
               </Text>
               <TextLink label="Change" onPress={() => setEditing(true)} accessibilityLabel="Change the location" />
@@ -510,20 +515,16 @@ const useStyles = themed(({ colors, type }) =>
       overflow: 'hidden',
     },
     photoShort: { minHeight: 220 },
+    chipWrap: { position: 'absolute', left: 12, right: 12, bottom: 12, alignItems: 'flex-start' },
     chip: {
-      position: 'absolute',
-      left: 12,
-      bottom: 12,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
+      maxWidth: '100%',
       paddingVertical: 4,
       paddingHorizontal: 8,
       borderRadius: radius.sm,
       backgroundColor: colors.scrim,
     },
-    chipTag: { ...type.small, fontWeight: '600', color: colors.text },
-    chipText: { ...type.small, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+    chipTag: { fontWeight: '600', color: colors.text },
+    chipText: { ...type.small, flexShrink: 1, color: colors.textMuted, fontVariant: ['tabular-nums'] },
     retake: { position: 'absolute', right: 12, top: 12, paddingHorizontal: 4, backgroundColor: colors.scrim },
     empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 24, paddingVertical: 24 },
     emptyIcon: {
@@ -542,7 +543,7 @@ const useStyles = themed(({ colors, type }) =>
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     grow: { flex: 1 },
     strong: { fontWeight: '600', color: colors.text },
-    muted: { ...type.note },
+    muted: { color: colors.textMuted },
     warning: {
       gap: 4,
       padding: 12,

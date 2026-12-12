@@ -62,7 +62,6 @@ import {
 } from '../components/ResultParts';
 import { clock } from '../elapsed';
 import {
-  Badge,
   Card,
   DestructiveButton,
   FOCUS_DELAY_MS,
@@ -135,7 +134,7 @@ function routeWhy(agency: string) {
 
 function placeText(address: string | undefined, location: GeoPoint | null) {
   const point = location ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}` : null;
-  return address && point ? `${address} (${point})` : (address ?? point ?? '');
+  return address && point ? `${address} (${point})` : address || point || '';
 }
 
 function reportText(report: Report, categoryName: string, address: string | undefined, location: GeoPoint | null) {
@@ -302,25 +301,25 @@ function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentP
 
   return (
     <View style={styles.report}>
-      <SectionHead left="Your report" right={<Badge label={languageName(report.language)} />} />
+      <SectionHead left={`Your report in ${languageName(report.language)}`} />
       <Card style={styles.reportCard}>
-      <LangText ref={titleRef} lang={report.language} heading style={type.category}>{report.title}</LangText>
-      <LangText lang={report.language} style={type.body}>{report.description}</LangText>
-      <LangText lang={report.language} style={type.note}>{report.next_steps}</LangText>
-      {translated ? (
-        <TextLink
-          label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}
-          onPress={() => setShowEnglish((value) => !value)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showEnglish }}
-        />
-      ) : null}
-      {translated && showEnglish ? (
-        <View style={styles.english}>
-          <Text style={[type.body, styles.strong]}>{report.title_en}</Text>
-          <Text style={type.body}>{report.description_en}</Text>
-        </View>
-      ) : null}
+        <LangText ref={titleRef} lang={report.language} heading style={type.category}>{report.title}</LangText>
+        <LangText lang={report.language} style={type.body}>{report.description}</LangText>
+        <LangText lang={report.language} style={type.note}>{report.next_steps}</LangText>
+        {translated ? (
+          <TextLink
+            label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}
+            onPress={() => setShowEnglish((value) => !value)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showEnglish }}
+          />
+        ) : null}
+        {translated && showEnglish ? (
+          <View style={styles.english}>
+            <Text style={[type.body, styles.strong]}>{report.title_en}</Text>
+            <Text style={type.body}>{report.description_en}</Text>
+          </View>
+        ) : null}
       </Card>
     </View>
   );
@@ -975,10 +974,8 @@ function Result({ input }: { input: IdentifyRequest }) {
         </Card>
       ) : null}
 
-      {location && context ? (
-        <View style={styles.check}>
-          {contextState === 'ready' || context.fix_time ? (
-            <Card>
+      {location && context && (contextState === 'ready' || context.fix_time) ? (
+        <Card style={styles.check}>
           {contextState === 'ready' ? (
             <DuplicateRow
               rowRef={duplicateRow}
@@ -991,23 +988,6 @@ function Result({ input }: { input: IdentifyRequest }) {
                   : 'None open of this kind in the last 30 days'
               }
             />
-          ) : null}
-          {context.fix_time ? (
-            <View
-              style={[styles.fixRow, contextState === 'ready' && styles.fixRowDivided]}
-              accessible
-              accessibilityLabel={`Similar issues are typically fixed in about ${days(context.fix_time.median_days)}, most within ${days(context.fix_time.p75_days)}. ${context.fix_time.scope}`}
-            >
-              <View style={styles.fixLine}>
-                <Text style={styles.fixKey}>Typical fix</Text>
-                <Text style={styles.fixValue}>About {days(context.fix_time.median_days)}</Text>
-              </View>
-              <Text style={type.note}>
-                Most within {days(context.fix_time.p75_days)}. {context.fix_time.scope}
-              </Text>
-            </View>
-          ) : null}
-            </Card>
           ) : null}
           {contextState === 'ready' && hasDuplicate ? (
             <View style={styles.dupChoice} accessibilityRole="radiogroup" collapsable={false}>
@@ -1027,7 +1007,22 @@ function Result({ input }: { input: IdentifyRequest }) {
               />
             </View>
           ) : null}
-        </View>
+          {context.fix_time ? (
+            <View
+              style={[styles.fixRow, contextState === 'ready' && styles.fixRowDivided]}
+              accessible
+              accessibilityLabel={`Similar issues are typically fixed in about ${days(context.fix_time.median_days)}, most within ${days(context.fix_time.p75_days)}. ${context.fix_time.scope}`}
+            >
+              <View style={styles.fixLine}>
+                <Text style={styles.fixKey}>Typical fix</Text>
+                <Text style={styles.fixValue}>About {days(context.fix_time.median_days)}</Text>
+              </View>
+              <Text style={type.note}>
+                Most within {days(context.fix_time.p75_days)}. {context.fix_time.scope}
+              </Text>
+            </View>
+          ) : null}
+        </Card>
       ) : null}
 
       {location && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? (
@@ -1147,6 +1142,7 @@ const useStyles = themed(({ colors, type }) =>
     options: {
       borderWidth: hairline,
       borderColor: colors.border,
+      borderBottomWidth: 0,
       borderRadius: radius.md,
       backgroundColor: colors.surface,
       overflow: 'hidden',
@@ -1157,14 +1153,14 @@ const useStyles = themed(({ colors, type }) =>
     section: { paddingTop: 20 },
     check: { marginTop: 12 },
     dupLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 14 },
-    dupChoice: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 10 },
+    dupChoice: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 14, paddingBottom: 12 },
     fixRow: { paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
     fixRowDivided: { borderTopWidth: hairline, borderTopColor: colors.border },
     fixLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
     fixKey: { ...type.body, flexShrink: 1, fontWeight: '500' },
     fixValue: { ...type.data, fontVariant: ['tabular-nums'] },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    cell: { flex: 1 },
+    cell: { flexGrow: 1, flexBasis: 140 },
     report: { gap: 0 },
     reportCard: { padding: 14, gap: 8 },
     english: { borderTopWidth: hairline, borderTopColor: colors.border, paddingTop: 10, marginTop: 2, gap: 4 },

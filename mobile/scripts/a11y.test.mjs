@@ -1428,6 +1428,36 @@ const jsxTags = (root, names) => {
   return out;
 };
 
+test('the text copied for the city keeps the location when a fix has no street address', () => {
+  const text = source('app/result.tsx');
+  const file = ts.createSourceFile('result.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
+  const declared = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'placeText');
+  assert.ok(declared, 'result.tsx has placeText()');
+  const placeText = new Function(`${ts.transpile(declared.getText(file), { target: ts.ScriptTarget.ES2022 })} return placeText;`)();
+  const point = { lat: 37.774929, lng: -122.419416 };
+  assert.equal(placeText('', point), '37.77493, -122.41942', 'a GPS fix with an empty address still copies its coordinates');
+  assert.equal(placeText(undefined, point), '37.77493, -122.41942');
+  assert.equal(placeText('400 Van Ness Ave', point), '400 Van Ness Ave (37.77493, -122.41942)');
+  assert.equal(placeText('400 Van Ness Ave', null), '400 Van Ness Ave');
+  assert.equal(placeText(undefined, null), '');
+  assert.equal(placeText('', null), '');
+});
+
+test('the fix time is one element named with the full sentence, after the duplicate count and its choice', () => {
+  const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.ok(
+    code.includes(
+      "accessible accessibilityLabel={`Similar issues are typically fixed in about ${days(context.fix_time.median_days)}, most within ${days(context.fix_time.p75_days)}. ${context.fix_time.scope}`}",
+    ),
+    'the fix-time row reads the whole sentence as one element',
+  );
+  const count = code.indexOf('<DuplicateRow rowRef={duplicateRow}');
+  const choice = code.indexOf('<View style={styles.dupChoice} accessibilityRole="radiogroup"');
+  const fix = code.indexOf('Similar issues are typically fixed');
+  assert.ok(count >= 0 && count < choice && choice < fix, 'swiping from the count reaches its Same issue or Different choice before the fix time');
+});
+
 test('a TextLink with an expanded state runs its own Expand or Collapse from the TalkBack actions menu (4.1.2)', () => {
   const text = source('components/ui.tsx');
   const file = ts.createSourceFile('ui.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
