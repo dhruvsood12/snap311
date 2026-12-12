@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { revealOffset } from '../src/scroll.ts';
+import { STACK_SCALE, stackedButton } from '../src/textScale.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -541,7 +542,7 @@ test('the secondary button check mark and icon grow with the label up to the chr
     body,
     /\{mark \? <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accentText : colors\.text\} \/> : null\}/,
   );
-  assert.match(normalized(source('components/ui.tsx')), /import \{ textScale \} from '\.\.\/textScale';/);
+  assert.match(normalized(source('components/ui.tsx')), /import \{ (?:\w+, )*textScale(?:, \w+)* \} from '\.\.\/textScale';/);
 });
 
 test('Thumb is an accessible image named Your photo', () => {
@@ -1672,7 +1673,7 @@ test('source guard: each language chip is tagged with its own language, and on A
   const pressable = button.slice(button.indexOf('<Pressable onPress={onPress}'), button.indexOf('style={({ pressed })', button.indexOf('<Pressable onPress={onPress}')));
   assert.match(pressable, /\bimportantForAccessibility=\{tagged \? 'no' : 'auto'\}/, 'on Android the Pressable steps aside for the overlay');
   assert.match(pressable, /\baccessible=\{!tagged\} focusable=\{!tagged\}/, 'the overlay takes keyboard focus, so the Pressable gives up both flags; with only accessible={false}, Pressable sends focusable: true and the two race');
-  assert.match(button, /<View style=\{\[styles\.buttonRow, selected && styles\.markRow\]\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
+  assert.match(button, /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow\]\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
   assert.match(
     button,
     /\{accessibilityLanguage && LocaleA11yView \? \( <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole === 'radio' \? 'radio' : 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> \) : null\}/,
@@ -1808,9 +1809,23 @@ test('source guard: at large text a button label moves under its icon instead of
     assert.match(body, /<View style=\{\[?styles\.buttonRow\b/, `${name} lays out its icon and label in buttonRow`);
   }
   const secondary = code.slice(code.indexOf('export function SecondaryButton('), code.indexOf('export function', code.indexOf('export function SecondaryButton(') + 1));
-  assert.match(secondary, /<View style=\{\[styles\.buttonRow, selected && styles\.markRow\]\}/, 'a selected button keeps its check beside the label, so selecting it does not grow the button');
+  assert.match(
+    secondary,
+    /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow\]\}/,
+    'a half-width button decides by text size, not by width, so a Take and Choose pair always lays out the same way',
+  );
   const markRow = code.slice(code.indexOf('markRow: {'), code.indexOf('}', code.indexOf('markRow: {')));
-  assert.match(markRow, /flexWrap: 'nowrap'/, 'markRow must undo the wrap');
+  assert.match(markRow, /flexWrap: 'nowrap'/, 'below the stacking size the mark stays beside the label');
+  const stackRow = code.slice(code.indexOf('stackRow: {'), code.indexOf('}', code.indexOf('stackRow: {')));
+  assert.match(stackRow, /flexDirection: 'column'/, 'at large text the mark goes above the label, which gets the full width');
+});
+
+test('a secondary button stacks its mark above the label from the same text size that stacks card labels', () => {
+  assert.equal(stackedButton(1), false);
+  assert.equal(stackedButton(1.24), false, 'xxLarge keeps the icon beside the label');
+  assert.equal(stackedButton(STACK_SCALE), true);
+  assert.equal(stackedButton(2), true, 'AX2: a selected "Different · file anyway" gets the full width, so "Different" does not break');
+  assert.equal(stackedButton(3.12), true);
 });
 
 test('source guard: CopyButton names start with what they show, so "Copied" comes first while copied (WCAG 2.5.3)', () => {

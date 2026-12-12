@@ -18,6 +18,10 @@ export function textScale(fontScale: number, cap = MAX_TEXT_SCALE) {
   return Math.min(cap, Math.max(1, rounded(fontScale)));
 }
 
+export function stackedButton(fontScale: number) {
+  return rounded(fontScale) >= STACK_SCALE;
+}
+
 export function labelWidth(fontScale: number, width: number): number | '100%' {
   const scale = rounded(fontScale);
   return scale >= STACK_SCALE ? '100%' : Math.round(width * Math.max(1, scale));
@@ -58,6 +62,7 @@ export function areaGeometry(reports: number, fontScale: number, growBox = true)
   return { size, box: growBox ? Math.max(PIN_BOX, size) : PIN_BOX };
 }
 
-export function areaCell(fontScale: number, growBox = true) {
-  return Math.round(AREA_CELL * (growBox ? textScale(fontScale) : 1));
+export function areaCell(fontScale: number, growBox = true, most = 1) {
+  const cell = Math.round(AREA_CELL * (growBox ? textScale(fontScale) : 1));
+  return growBox ? Math.max(cell, pinGeometry(most, fontScale, true).box) : cell;
 }

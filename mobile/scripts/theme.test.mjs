@@ -126,3 +126,20 @@ test('no colour literals outside the tokens, except the Android dark map style',
   }
   assert.deepEqual(literals, [], 'a literal colour stays the same in both themes, so it is checked by nothing');
 });
+
+test('the iOS map follows the phone through UIKit, not a prop update after mount', () => {
+  const map = source(join('app', '(tabs)', 'map.tsx')).replace(/\s+/g, ' ');
+  assert.doesNotMatch(map, /userInterfaceStyle=/, 'left out, react-native-maps sends "system" and MapKit follows the phone; a style prop updated while the map was off screen once left the tiles light in dark mode');
+  assert.match(map, /customMapStyle=\{Platform\.OS === 'android' \? androidMapStyle\(scheme, colors\) : undefined\}/, 'Android styles its map from the scheme');
+});
+
+test('no screen pins the keyboard to one appearance; the shared TextInput follows the scheme', () => {
+  const pinned = [];
+  for (const { path, text } of sourceFiles()) {
+    for (const match of text.matchAll(/keyboardAppearance=(?!\{scheme\})/g)) {
+      pinned.push(`${path}:${text.slice(0, match.index).split('\n').length}`);
+    }
+  }
+  assert.deepEqual(pinned, [], 'a dark keyboard under a light screen');
+  assert.match(source(join('components', 'Text.tsx')), /keyboardAppearance=\{scheme\}/);
+});

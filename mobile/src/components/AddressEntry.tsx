@@ -85,7 +85,6 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
           placeholder="e.g. 3601 Lyon St"
           placeholderTextColor={colors.faint}
           selectionColor={colors.accentText}
-          keyboardAppearance="dark"
           autoCapitalize="words"
           autoCorrect={false}
           returnKeyType="search"

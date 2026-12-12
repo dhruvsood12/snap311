@@ -54,6 +54,19 @@ test('the grouping cell grows with an Android pin box, keeping the 1x ratio of b
   }
 });
 
+test('on Android the grouping cell covers the widest counted pin on the map, so a two-digit box never outgrows it', async () => {
+  const { areaCell, pinGeometry } = await import('../src/textScale.ts');
+  assert.equal(pinGeometry(12, 1).box, 68, 'SF Pro digits make a two-digit box 68 at 1x');
+  assert.equal(areaCell(1, true, 12), 68);
+  assert.equal(areaCell(1, true, 1), 56, 'with no counts above 9 the cell stays 56');
+  assert.equal(areaCell(1, false, 500), 56, 'iOS boxes stay 48, so its cell stays 56 whatever the counts');
+  for (const scale of SCALES) {
+    for (const most of [1, 9, 12, 100, 1000]) {
+      assert.ok(areaCell(scale, true, most) >= pinGeometry(most, scale).box, `cell covers a ${most} box at ${scale}`);
+    }
+  }
+});
+
 function grouping() {
   const file = ts.createSourceFile('map.tsx', source(MAP), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const find = (node) => (ts.isFunctionDeclaration(node) && node.name?.text === 'groupIntoAreas' ? node : ts.forEachChild(node, find));
@@ -103,7 +116,11 @@ test('the map passes the scaled cell to the grouping and the scaled geometry to 
   assert.match(code, /function groupIntoAreas\( clusters: ReportCluster\[\], region: Region, size: \{ width: number; height: number \}, keep: string \| null, cell: number, \): Mark\[\] \{/);
   assert.match(code, /const cellLng = \(region\.longitudeDelta \/ size\.width\) \* cell;/);
   assert.match(code, /const cellLat = \(region\.latitudeDelta \/ size\.height\) \* cell;/);
-  assert.match(code, /groupIntoAreas\(clusters, region, area, activeId, areaCell\(size\.fontScale, GROW_PIN_BOX\)\)/);
+  assert.match(
+    code,
+    /groupIntoAreas\(clusters, region, area, activeId, areaCell\(size\.fontScale, GROW_PIN_BOX, clusters\.reduce\(\(most, cluster\) => Math\.max\(most, cluster\.count\), 1\)\)\)/,
+    'the cell must know the widest counted pin',
+  );
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId, size\.fontScale\]/);
   assert.doesNotMatch(code, /AREA_CELL_PT/);
   const ring = code.slice(code.indexOf('function AreaMark('), code.indexOf('function PinDot('));

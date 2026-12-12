@@ -19,7 +19,7 @@ import { CHROME_FONT_SCALE, Text } from './Text';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { Icon, IconName } from './Icon';
 import { LocaleA11yView } from '../../modules/locale-a11y';
-import { textScale } from '../textScale';
+import { stackedButton, textScale } from '../textScale';
 import { takeArrival } from '../arrival';
 
 export const BRAND = { name: 'Fixline', suffix: 'SF' };
@@ -218,7 +218,7 @@ export function SecondaryButton({
       {loading ? (
         <ActivityIndicator color={colors.text} />
       ) : (
-        <View style={[styles.buttonRow, selected && styles.markRow]} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
+        <View style={[styles.buttonRow, stackedButton(fontScale) ? styles.stackRow : styles.markRow]} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
           {mark ? <Icon name={mark} size={Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE))} color={selected ? colors.accentText : colors.text} /> : null}
           <Text
             style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
@@ -487,6 +487,7 @@ const useStyles = themed(({ colors, type }) =>
     },
     buttonRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
     markRow: { flexWrap: 'nowrap' },
+    stackRow: { flexDirection: 'column', gap: 4 },
     primary: {
       alignSelf: 'stretch',
       alignItems: 'center',

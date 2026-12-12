@@ -444,7 +444,10 @@ function LiveMap() {
   }, [opened, clusters, shownTab]);
   const area = mapSize && mapSize.width > 0 && mapSize.height > 0 ? mapSize : size;
   const marks = useMemo(
-    () => (clusters ? groupIntoAreas(clusters, region, area, activeId, areaCell(size.fontScale, GROW_PIN_BOX)) : []),
+    () =>
+      clusters
+        ? groupIntoAreas(clusters, region, area, activeId, areaCell(size.fontScale, GROW_PIN_BOX, clusters.reduce((most, cluster) => Math.max(most, cluster.count), 1)))
+        : [],
     [clusters, region, area.width, area.height, activeId, size.fontScale],
   );
 
@@ -551,7 +554,6 @@ function LiveMap() {
         style={StyleSheet.absoluteFill}
         initialRegion={SAN_FRANCISCO}
         onRegionChangeComplete={setRegion}
-        userInterfaceStyle={scheme}
         mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}
         customMapStyle={Platform.OS === 'android' ? androidMapStyle(scheme, colors) : undefined}
         showsPointsOfInterests={false}
