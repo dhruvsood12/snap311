@@ -1,0 +1,15 @@
+[probe] 205644 announce: Photo added.
+[probe] 205644 announce: The photo was taken outside San Francisco. Fixline routes San Francisco 311 reports only, so enter a San Francisco address.
+[probe] 236503 announce: Note is at the 500 character limit.
+[probe] 239609 key "X" length 500 selection 0-0
+[probe] 241111 announce: Note is full at 500 characters. Delete some text to type more.
+[probe] 243724 key "A" length 500 selection 0-0
+[probe] 243724 key "B" length 500 selection 0-0
+[probe] 245226 announce: Note is full at 500 characters. Delete some text to type more.
+[probe] 247872 key "C" length 500 selection 0-0
+[probe] 247872 key "Backspace" length 500 selection 0-1
+[probe] 251985 key "D" length 499 selection 0-0
+[probe] 252015 announce: Note is at the 500 character limit.
+[probe] 252033 key "e" length 500 selection 1-1
+[probe] 253536 announce: Note is full at 500 characters. Delete some text to type more.
+[probe] 274142 key "q" length 500 selection 0-500

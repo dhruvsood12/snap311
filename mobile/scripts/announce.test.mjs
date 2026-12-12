@@ -129,6 +129,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
     noteLimitText: [500],
+    noteFullText: [500],
     mapLoadedText: [[{ count: 2 }]],
   };
   const skip = new Set(['sortPlaces', 'checkNews']);
@@ -364,6 +365,10 @@ test('writing the report and starting the duplicate check are announced', () => 
 
 test('reaching the note limit is announced with the limit', () => {
   assert.equal(texts.noteLimitText?.(500), 'Note is at the 500 character limit.');
+});
+
+test('a key the full note refuses is announced with the limit and the way out', () => {
+  assert.equal(texts.noteFullText?.(500), 'Note is full at 500 characters. Delete some text to type more.');
 });
 
 test('a failed duplicate check is announced with its two ways forward', () => {
