@@ -201,7 +201,7 @@ V2 decisions. Dhruv gave these in the V2 session's question cards. A council of 
 
   The API stays on this Mac, with no new hosting spend.
 - **Los Angeles: look for a live source first: Dhruv** ("Hunt for a live feed first").
-  - The review found data.lacity.org "MyLA311 Cases 2026" (`2cy6-i7zn`), updated daily. On Dec 17 its newest case was 2026-12-17T09:59, with 44,786 cases with coordinates since Dec 10.
+  - The review found data.lacity.org "MyLA311 Cases 2026" (`2cy6-i7zn`), updated daily. Its measured counts go in the P1 city check's committed evidence, not here.
   - Its `location` column is empty, so V2 filters on `geolocation__latitude__s` and `geolocation__longitude__s` instead of `within_circle`.
 - **Encampments never go on the public map, and the rest of the map is rounded and stripped: Dhruv** ("Encampments off + rounding").
   - Saves stop storing the exact address and the free-text title.
