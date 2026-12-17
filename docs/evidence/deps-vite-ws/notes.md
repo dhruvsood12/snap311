@@ -11,13 +11,13 @@ From `gh api advisories/<id>`:
 ## The change
 
 - `convex/package-lock.json`: `vite` goes from 8.3.5 to 8.3.7, the patch release.
-  - 8.3.7 needs rolldown `~1.2.18`, so `rolldown` and its platform bindings move from 1.2.16 to 1.2.19, and `@rolldown/pluginutils` from 1.0.1 to 1.1.2.
+  - 8.3.7 needs rolldown `~1.2.18`, so `rolldown` and its platform bindings move from 1.2.16 to 1.2.19. npm also took `@rolldown/pluginutils` 1.1.2 instead of 1.0.1; rolldown accepts either (`^1.0.0`).
   - The lockfile also records rolldown's optional wasm32 binding and its helpers: `@emnapi/*`, `@napi-rs/wasm-runtime`, `@tybys/wasm-util` and `tslib`. They are optional, development-only and for the wasm32 CPU, so npm doesn't install them on macOS or Linux.
   - `npm update vite` would have taken 8.4.4 and rolldown 1.5.1 instead. So 8.3.7 was pinned in the lockfile, with no new direct dependency.
 - `ws` under convex, in both folders: an override scoped to convex's copy, `"overrides": {"convex": {"ws": "^8.23.0"}}`.
   - Both lockfiles now have `ws` 8.23.3 there.
   - `mobile/package-lock.json` changes in that one entry only.
-- Why not a convex bump: convex 1.51.2 and 1.52.0 pin `ws` 8.23.1 (`npm view convex@<version> dependencies.ws`). But moving off 1.48.0 changes both the app's client and the functions' server library. 1.50.0 changes auth and deprecates self-cancelling mutations (its changelog). And the functions would need a Convex deploy.
+- Why not a convex bump: convex 1.51.2 and 1.52.0 pin `ws` 8.23.1 (`npm view convex@<version> dependencies.ws`). But moving off 1.48.0 changes both the app's client and the functions' server library. From 1.50.0 a scheduled mutation that cancels itself throws, and `ctx.auth.signJwt`'s types are stricter (its changelog). And the functions would need a Convex deploy.
 
 ## What the override doesn't reach
 
