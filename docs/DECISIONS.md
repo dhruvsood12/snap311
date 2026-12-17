@@ -228,6 +228,29 @@ V2 decisions. Dhruv gave these in the V2 session (`local_3c801c9f`). One came in
   - Until then, a non-SF `/report` answers 503 and the app offers copy-details and the filing link. Real calls need Dhruv's OK.
 - **V2 work stops at 65 to 70% of weekly usage, under Dhruv's standing rule.** Revision 2 adds that each V2 phase ends either merged or not started.
 
+Gate 1 and the design round, also in session `local_4f13b12d-8816-4841-82f5-12edb110822d`.
+- **All three round 1 directions (Ledger, Flyer and Atlas) rejected, and the redesign rebuilt from real kits: Dhruv.** His words: "I HATE ALL THE DESIGNS THEY LOOK LIKE SLOP USE UI UX SKILLS AND DESIGN KITS AND PLUGINS". On the next card he chose:
+  - benchmark: "Apple-native (Recommended),Airbnb / Uber";
+  - method: "Kit-first, checked vs real apps (Recommended)".
+
+  Round 2 built two variants from Apple's iOS 26 kit, each rendered and checked by its designer before review.
+- **The V2 design is variant P, Premium native, with the raspberry tint: Dhruv** ("P: Premium native"; "Raspberry (from P)"). The tint is `#C81E5B` light and `#FF6B9D` dark. The primary buttons are black (white in dark mode). Fixes from the critique still apply:
+  - secondary text at 4.5:1 or more;
+  - 44 pt targets on the photo chip and the sheet close button;
+  - one Result template for every city.
+- **The name: a new naming round, because none of round 1's survivors (Patchra, Tarmend, Pavra) is strong enough: Dhruv** ("New naming round (Recommended)").
+- **The city tiers, accepted as measured: Dhruv** ("Accept as measured (Recommended)").
+  - Measured in `docs/evidence/v2/la_tiers.md` and `sd_tiers.md` (#155).
+  - Los Angeles: 10 categories have the live check and fix time, 3 have a filing link only, and 4 are not handled.
+  - San Diego: 13 have the live check and fix time, and 4 are not handled.
+  - A category with no city type shows "not handled by this city's 311" with the city's general link.
+  - P2 freezes these into `contracts/jurisdictions/`.
+- **The live map cleanup, after an export: Dhruv** ("Yes, after an export (Recommended)").
+  - The lead runs an `npx convex export` and checks that the file exists and its row count matches the table.
+  - Only then does the lead deploy and run the backfill once. The backfill rounds old pins, strips addresses and titles, and deletes encampment rows.
+  - The PR records the export's path and row count, never the deployment URL.
+- **At most 8 real `/report` calls for the device checks: Dhruv** ("8 calls (Recommended)"). That is one per city per platform. Each call's purpose and count is logged in the evidence. It is a hard cap.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the 8 medium Dependabot alerts (`docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.

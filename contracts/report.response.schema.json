@@ -16,6 +16,46 @@
     "next_steps": {"type": "string", "description": "In the user's language: what the user does / what the city does next"},
     "emergency": {"type": "boolean", "description": "Immediate danger (downed wire, gas, fire, injury): app shows 'Call 911' and no filing flow"},
     "language": {"type": "string"},
-    "claude_model": {"type": "string", "description": "Model id that served the response (response.model)"}
+    "claude_model": {"type": "string", "description": "Model id that served the response (response.model)"},
+    "jurisdiction": {
+      "type": "object",
+      "description": "Optional (V2). Where the point is and which jurisdiction pack answered",
+      "additionalProperties": false,
+      "required": ["id", "kind", "name", "county", "near_boundary"],
+      "properties": {
+        "id": {"type": "string", "description": "The answering pack id from contracts/jurisdictions/ (sf, la, sd or ca_generic), or outside_ca for a point outside California. caltrans never answers: it is a filing overlay for state highways"},
+        "kind": {"enum": ["adapter_city", "ca_city", "ca_unincorporated", "outside_ca"]},
+        "name": {"type": "string", "description": "City name, or the county name for an unincorporated point"},
+        "county": {"type": ["string", "null"]},
+        "near_boundary": {"type": "boolean", "description": "True within about 150 m of a city line"}
+      }
+    },
+    "request_type": {
+      "type": ["object", "null"],
+      "description": "Optional (V2). The jurisdiction's own request type for the label. null when it has none",
+      "additionalProperties": false,
+      "required": ["name", "department", "authority_group", "live_check"],
+      "properties": {
+        "name": {"type": "string"},
+        "department": {"type": ["string", "null"]},
+        "authority_group": {"enum": ["streets", "traffic", "water_sewer", "cleanliness", "other"],
+                            "description": "The label's group in contracts/work_groups.json"},
+        "live_check": {"type": "boolean", "description": "True when open reports nearby can be read for this type"}
+      }
+    },
+    "filing": {
+      "type": "object",
+      "description": "Optional (V2). Where the resident files. Copied from the pack, never written by a model. url is null where no link was confirmed",
+      "additionalProperties": false,
+      "required": ["name", "url", "phone", "app", "verified_on"],
+      "properties": {
+        "name": {"type": "string"},
+        "url": {"type": ["string", "null"], "pattern": "^https://"},
+        "phone": {"type": ["string", "null"]},
+        "app": {"type": ["string", "null"], "description": "App name"},
+        "verified_on": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+      }
+    },
+    "pack_version": {"type": "string", "description": "Optional (V2). pack_version of the jurisdiction pack used"}
   }
 }

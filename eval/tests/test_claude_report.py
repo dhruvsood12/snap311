@@ -72,7 +72,10 @@ def good_report(category="pavement_defect"):
 
 def test_pydantic_mirror_matches_contract_fields():
     fields = set(R.Report.model_fields)
-    assert fields | {"claude_model"} == set(SCHEMA["required"]) == set(SCHEMA["properties"])
+    assert fields | {"claude_model"} == set(SCHEMA["required"])
+    server_filled = {"jurisdiction", "request_type", "filing", "pack_version"}
+    assert not server_filled & fields
+    assert set(SCHEMA["properties"]) == set(SCHEMA["required"]) | server_filled
     schema = R.Report.model_json_schema()
     cat = schema["$defs"]["Category"]["enum"] if "$defs" in schema else None
     assert cat is not None and len(cat) == 18 and "not_a_311_issue" in cat and "garbage_debris" in cat

@@ -1,0 +1,24 @@
+{
+  "label": "pavement_defect",
+  "address": null,
+  "nearby_open": [],
+  "nearby_checked": false,
+  "fix_time": null,
+  "data_as_of": "2026-12-17T00:00:00",
+  "jurisdiction": {
+    "id": "ca_generic",
+    "kind": "ca_city",
+    "name": "Fontana",
+    "county": "San Bernardino",
+    "near_boundary": false
+  },
+  "request_type": null,
+  "filing": {
+    "name": "Fontana",
+    "url": "https://www.fontana311.org/s/",
+    "phone": "909-350-7600",
+    "app": "Fontana 311",
+    "verified_on": "2026-12-17"
+  },
+  "pack_version": "1.0.0"
+}

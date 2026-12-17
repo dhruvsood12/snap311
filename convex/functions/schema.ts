@@ -21,6 +21,13 @@ export const reportFields = {
 };
 
 export default defineSchema({
-  reports: defineTable({ ...reportFields, confirmations: v.optional(v.number()) }),
+  reports: defineTable({
+    ...reportFields,
+    confirmations: v.optional(v.number()),
+    jurisdiction: v.optional(v.string()),
+    authority_group: v.optional(
+      v.union(v.literal('streets'), v.literal('traffic'), v.literal('water_sewer'), v.literal('cleanliness'), v.literal('other')),
+    ),
+  }).index('by_jurisdiction', ['jurisdiction']),
   writeLimits: defineTable({ name: v.string(), windowStart: v.number(), count: v.number() }).index('by_name', ['name']),
 });

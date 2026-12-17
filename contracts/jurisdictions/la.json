@@ -1,0 +1,298 @@
+{
+  "schema_version": 1,
+  "pack_version": "1.0.0",
+  "id": "la",
+  "name": "Los Angeles",
+  "kind": "adapter_city",
+  "channels": {
+    "web": {
+      "name": "MyLA311",
+      "url": "https://myla311.lacity.gov"
+    },
+    "app_ios": {
+      "name": "MyLA311",
+      "url": "https://apps.apple.com/us/app/myla-3-1-1/id6740093512"
+    },
+    "app_android": {
+      "name": "MyLA311",
+      "url": "https://play.google.com/store/apps/details?id=com.mysalesforce.mycommunity.C00DKd000008HL07MAG.A0OTKd000000k9fWOAQ"
+    },
+    "phone": [
+      {
+        "label": "Inside Los Angeles",
+        "number": "311"
+      },
+      {
+        "label": "Outside Los Angeles",
+        "number": "213-473-3231"
+      },
+      {
+        "label": "TDD",
+        "number": "7-1-1"
+      }
+    ],
+    "hours": {
+      "phone": "Mon-Fri 7am-7pm; weekends and holidays 8am-5pm",
+      "online": "anytime"
+    },
+    "languages": []
+  },
+  "emergency": {
+    "number": "911",
+    "note": null
+  },
+  "live_check": {
+    "source": "socrata",
+    "dataset": "2cy6-i7zn",
+    "dataset_name": "MyLA311 Cases 2026",
+    "base_url": "https://data.lacity.org/resource/2cy6-i7zn.json",
+    "history_dataset": "73a2-6ar5",
+    "file": null,
+    "fields": {
+      "case_id": "casenumber",
+      "created": "createddate",
+      "closed": "closeddate",
+      "status": "status",
+      "type": "type",
+      "department": "department_name__c",
+      "address": "locator_gis_returned_address",
+      "lat": "geolocation__latitude__s",
+      "lng": "geolocation__longitude__s"
+    },
+    "open_statuses": [
+      "New",
+      "Reported",
+      "Workorder Created",
+      "In Progress"
+    ],
+    "fix_time_statuses": [
+      "Closed"
+    ],
+    "excluded_statuses": [
+      "Cancelled",
+      "Closed Ext-Referred",
+      "Potential Duplicate",
+      "Duplicate Confirm",
+      "Cannot Complete"
+    ],
+    "notes": "The location point column is empty, so within_circle finds nothing: filter a lat/lng box, then measure distance. The history dataset covers 2025-03-28 to 2025-12-31 and is used for fix-time history only. Fix times are whole days, floored."
+  },
+  "types": {
+    "blocked_sidewalk": {
+      "request_type": [
+        "Obstructions"
+      ],
+      "match": "type='Obstructions'",
+      "department": [
+        "BSS - IED"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": "Coarse: BSS Investigation and Enforcement right-of-way obstructions (construction material, vendors, objects). No sidewalk-only subtype."
+    },
+    "curb_ramp_defect": {
+      "request_type": [
+        "Report a Sidewalk Problem"
+      ],
+      "match": "type='Report a Sidewalk Problem'",
+      "department": [
+        "DPW"
+      ],
+      "live_check": false,
+      "fix_time": false,
+      "caveat": "Shares the sidewalk type with sidewalk_defect; no curb-ramp subtype. 'Curb Issues' is mostly LADOT curb marking, so it is not used. Every case stays in status Reported with closeddate set at referral, so there is no open/closed signal; live check and fix time are not offered."
+    },
+    "encampment": {
+      "request_type": [
+        "Homeless Encampment"
+      ],
+      "match": "type='Homeless Encampment'",
+      "department": [
+        "LSD",
+        "RAP - Homeless Related Services Team"
+      ],
+      "live_check": false,
+      "fix_time": false,
+      "caveat": "Reports are routed for outreach by City departments; sensitive, wording must stay neutral. Every case stays in status Reported with closeddate set at referral, so there is no open/closed signal; live check and fix time are not offered."
+    },
+    "garbage_debris": {
+      "request_type": [
+        "Illegal Dumping Item Pickup"
+      ],
+      "match": "type='Illegal Dumping Item Pickup'",
+      "department": [
+        "LASAN",
+        "LASAN - LSD"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": "'Item Pickups' is scheduled bulky-item pickup, not a problem report, and is excluded."
+    },
+    "graffiti": {
+      "request_type": [
+        "Graffiti Removal"
+      ],
+      "match": "type='Graffiti Removal'",
+      "department": [
+        "OCB - Normal Cases",
+        "RAP - Construction"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "illegal_posting": {
+      "request_type": [
+        "Illegal Sign Removal, News Rack Issues"
+      ],
+      "match": "type='Illegal Sign Removal, News Rack Issues'",
+      "department": [
+        "BSS - IED"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": "Also covers illegal signs and news racks."
+    },
+    "litter_receptacle": {
+      "request_type": [
+        "Public Street Receptacles"
+      ],
+      "match": "type='Public Street Receptacles'",
+      "department": [
+        "LASAN - LSD",
+        "BSS - UTA"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "pavement_defect": {
+      "request_type": [
+        "Street Pavement Issues"
+      ],
+      "match": "type='Street Pavement Issues'",
+      "department": [
+        "BSS - SMD",
+        "LADOT - District Operations"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": "Covers potholes and other pavement problems."
+    },
+    "sewer_flooding": {
+      "request_type": [
+        "Flooding"
+      ],
+      "match": "type='Flooding'",
+      "department": [
+        "LASAN - Conveyance",
+        "BSS - SMD",
+        "Department of Water and Power",
+        "County Storm Drain"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": "Flooding type also includes storm drain and water main issues; mostly LASAN Conveyance."
+    },
+    "sidewalk_defect": {
+      "request_type": [
+        "Report a Sidewalk Problem"
+      ],
+      "match": "type='Report a Sidewalk Problem'",
+      "department": [
+        "DPW"
+      ],
+      "live_check": false,
+      "fix_time": false,
+      "caveat": "Department DPW; repair is often via the Sidewalk Repair Program. Every case stays in status Reported with closeddate set at referral, so there is no open/closed signal; live check and fix time are not offered."
+    },
+    "streetlight": {
+      "request_type": [
+        "Streetlight Repair Services"
+      ],
+      "match": "type='Streetlight Repair Services'",
+      "department": [
+        "BSL"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": "ADA streetlight repair is a separate type with low volume. Closed-only fix time is biased low: 21,155 cases are still in Workorder Created in 2026 versus 17,666 Closed."
+    },
+    "traffic_sign": {
+      "request_type": [
+        "Traffic Sign Issues"
+      ],
+      "match": "type='Traffic Sign Issues'",
+      "department": [
+        "LADOT - District Operations",
+        "LADOT - Paint/Sign Field Operations",
+        "LADOT - ATSAC"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "tree_issue": {
+      "request_type": [
+        "Tree Emergency",
+        "Tree Obstruction",
+        "Street Tree Inspection"
+      ],
+      "match": "type in ('Tree Emergency', 'Tree Obstruction', 'Street Tree Inspection')",
+      "department": [
+        "BSS - UFD"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": "Three tree types combined; Tree Emergency is for hazards."
+    }
+  },
+  "not_handled": {
+    "abandoned_vehicle": {
+      "reason": "Not handled by this city's 311",
+      "detail": "No abandoned-vehicle request type in either dataset; vehicle complaints fall under the coarse 'Parking Issues' type with no subtype field, so they cannot be isolated.",
+      "redirect": {
+        "name": "MyLA311",
+        "url": "https://myla311.lacity.gov",
+        "phone": "311"
+      }
+    },
+    "blocking_driveway": {
+      "reason": "Not handled by this city's 311",
+      "detail": "No driveway-specific type; only the coarse 'Parking Issues' type exists and the dataset has no subtype, so a nearby-open check would match every parking complaint.",
+      "redirect": {
+        "name": "MyLA311",
+        "url": "https://myla311.lacity.gov",
+        "phone": "311"
+      }
+    },
+    "parked_on_sidewalk": {
+      "reason": "Not handled by this city's 311",
+      "detail": "No sidewalk-parking type; only the coarse 'Parking Issues' type, with no subtype field.",
+      "redirect": {
+        "name": "MyLA311",
+        "url": "https://myla311.lacity.gov",
+        "phone": "311"
+      }
+    },
+    "sewer_vent_cover": {
+      "reason": "Not handled by this city's 311",
+      "detail": "No sewer vent cover type in either dataset.",
+      "redirect": {
+        "name": "MyLA311",
+        "url": "https://myla311.lacity.gov",
+        "phone": "311"
+      }
+    }
+  },
+  "last_verified": "2026-12-17",
+  "sources": [
+    "https://data.lacity.org/d/2cy6-i7zn",
+    "https://data.lacity.org/d/73a2-6ar5",
+    "https://lacity.gov/myla311",
+    "https://myla311.lacity.gov",
+    "https://apps.apple.com/us/app/myla-3-1-1/id6740093512",
+    "https://play.google.com/store/apps/details?id=com.mysalesforce.mycommunity.C00DKd000008HL07MAG.A0OTKd000000k9fWOAQ",
+    "docs/evidence/v2/la_mapping_check.json"
+  ]
+}

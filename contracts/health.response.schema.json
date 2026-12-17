@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GET /health response",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "model_version", "num_classes"],
+  "properties": {
+    "status": {"const": "ok"},
+    "model_version": {"type": "string"},
+    "num_classes": {"type": "integer"},
+    "report_ready": {"type": "boolean", "description": "True when the report writer has its API key"},
+    "jurisdictions": {"type": "array", "items": {"type": "string"}, "uniqueItems": true,
+                      "description": "Optional (V2). Ids of the jurisdiction packs the API has loaded"},
+    "boundaries_version": {"type": ["string", "null"],
+                           "description": "Optional (V2). Version of the boundary file in use. null when it is missing"}
+  }
+}

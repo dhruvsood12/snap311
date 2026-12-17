@@ -65,6 +65,10 @@ def check_contracts():
         "report.response.json": "report.response.schema.json",
         "model_meta.json": "model_meta.schema.json",
         "context.response.json": "context.response.schema.json",
+        "context.response.la.json": "context.response.schema.json",
+        "context.response.ca_generic.json": "context.response.schema.json",
+        "report.response.la.json": "report.response.schema.json",
+        "health.response.json": "health.response.schema.json",
     }
     cats = json.loads((ROOT / "contracts" / "categories.json").read_text())["classes"]
     labels = {c["label"] for c in cats}

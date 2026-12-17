@@ -41,7 +41,50 @@ export type FixTime = {
   scope: string;
 };
 
-export type CityContext = {
+export type WorkGroup = 'streets' | 'traffic' | 'water_sewer' | 'cleanliness' | 'other';
+
+export type JurisdictionKind = 'adapter_city' | 'ca_city' | 'ca_unincorporated' | 'outside_ca';
+
+export type Jurisdiction = {
+  id: string;
+  kind: JurisdictionKind;
+  name: string;
+  county: string | null;
+  near_boundary: boolean;
+};
+
+export type RequestType = {
+  name: string;
+  department: string | null;
+  authority_group: WorkGroup;
+  live_check: boolean;
+};
+
+export type Filing = {
+  name: string;
+  url: string | null;
+  phone: string | null;
+  app: string | null;
+  verified_on: string | null;
+};
+
+export type JurisdictionFields = {
+  jurisdiction?: Jurisdiction;
+  request_type?: RequestType | null;
+  filing?: Filing;
+  pack_version?: string;
+};
+
+export type Health = {
+  status: 'ok';
+  model_version: string;
+  num_classes: number;
+  report_ready?: boolean;
+  jurisdictions?: string[];
+  boundaries_version?: string | null;
+};
+
+export type CityContext = JurisdictionFields & {
   label: string;
   address: string | null;
   nearby_open: NearbyReport[];
@@ -66,7 +109,7 @@ export type ReportRequest = {
   user_note: string | null;
 };
 
-export type Report = {
+export type Report = JurisdictionFields & {
   category: string;
   agrees_with_classifier: boolean;
   agency: string;

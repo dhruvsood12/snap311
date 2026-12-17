@@ -11,9 +11,61 @@ Everyone builds against these from the start. A's stub API and C's in-app `MockA
 | `report.response.schema.json` | B's report writer → A (API) → C | Claude's structured report: category check, text in the user's language + English, agency, next steps, `emergency` |
 | `model_meta.schema.json` | A → B | Artifact metadata: class order, and per-member backbone and preprocessing (a mixed ensemble has different input sizes and normalization). Temperature and abstain threshold are filled in by B on val. |
 | `predictor.md` | A → B | `val_logits.npz` format and the `ml/infer.py` `Predictor` interface: how B evaluates A's models without sharing a session |
+| `health.response.schema.json` | A (API) → C | `GET /health`: `status`, `model_version`, `num_classes`, and optionally `report_ready`, `jurisdictions` (the pack ids loaded) and `boundaries_version` |
+| `work_groups.json` | everyone | The 5 kind-of-work groups and the group of each of the 17 labels |
+| `jurisdiction.schema.json` | everyone | The shape of a jurisdiction pack |
+| `jurisdictions/*.json` | everyone | The packs: `sf`, `la`, `sd`, `ca_generic`, `caltrans` |
 | `examples/*.json` | everyone | Valid examples. CI validates them against the schemas. |
 
-`GET /health` → `{"status": "ok", "model_version": "<str>", "num_classes": 17}`
+`GET /health` → `{"status": "ok", "model_version": "<str>", "num_classes": 17}`, plus the optional fields in `health.response.schema.json`.
+
+## Work groups (V2)
+
+`work_groups.json` puts every label in one of five kind-of-work groups. The group belongs to the category, not to the city, so a pothole is `streets` everywhere. It replaces the per-city `authority_group` guesses in the P1 drafts under `docs/evidence/v2/drafts/`; the V2 head agent set it from the kind of work, and the city packs never override it.
+
+| Group | Labels |
+|---|---|
+| `streets` | `pavement_defect`, `sidewalk_defect`, `curb_ramp_defect`, `sewer_vent_cover` |
+| `traffic` | `traffic_sign`, `abandoned_vehicle`, `blocking_driveway`, `parked_on_sidewalk`, `blocked_sidewalk` |
+| `water_sewer` | `sewer_flooding` |
+| `cleanliness` | `garbage_debris`, `graffiti`, `illegal_posting`, `litter_receptacle` |
+| `other` | `tree_issue`, `streetlight`, `encampment` |
+
+## Jurisdiction packs (V2)
+
+A pack is static JSON that says how one jurisdiction takes street-problem reports. Every value was read from an official page or measured from the jurisdiction's open data; the evidence is in `docs/evidence/v2/`. No pack holds a link that was not confirmed.
+
+| Pack | `kind` | What it holds |
+|---|---|---|
+| `sf.json` | `adapter_city` | San Francisco. **Generated** by `scripts/build_sf_pack.py` from `categories.json` (`primary_agency`, `sf311_filter`), which stays the single source for SF departments. Never edit it by hand; run the script. |
+| `la.json` | `adapter_city` | Los Angeles (MyLA311). 10 labels have the live check and fix time, 3 have a filing link only, 4 are not handled. |
+| `sd.json` | `adapter_city` | San Diego (Get It Done). 13 labels have the live check and fix time, 4 are not handled. |
+| `ca_generic.json` | `generic` | The rest of California: `places` lists cities and counties. A place whose `web` is null is shown by name only. |
+| `caltrans.json` | `state` | Caltrans Customer Service Requests for state highways, with the CHP contact under `related`. |
+
+`caltrans` is never the answering jurisdiction in a response: a point on a state highway still resolves to its city or county, and Caltrans appears only as a filing overlay. A point outside California answers with `jurisdiction.id` `outside_ca` and kind `outside_ca`.
+
+What a pack contains:
+- `schema_version`, `pack_version` (bump it with every content change), `id` (the file name), `name`, `kind`.
+- `channels`: `web`, `app_ios`, `app_android` (each `{name, url}` or null), `phone` (a list, the general line first, empty when none was confirmed), `hours`, `languages`.
+- `emergency`: the number to call and any note from the source.
+- `live_check`: the open dataset or daily file behind "already reported?" and fix time, with its field names and open statuses. null when there is none.
+- `types`: per label, the jurisdiction's own `request_type` names, `department`, how the type is matched in the source, whether the `live_check` and `fix_time` are offered, and a `caveat`.
+- `not_handled`: per label the jurisdiction's 311 has no type for, the `reason` shown to the resident, the evidence `detail`, and a `redirect` to the general channel.
+- `last_verified` and `sources`.
+
+Rules for packs:
+- An `adapter_city` pack places each of the 17 labels in exactly one of `types` and `not_handled`.
+- Every URL is https and its host is on the per-pack allowlist in `serve/tests/test_jurisdictions.py`. Adding a link means adding its host there in the same PR.
+- Fix-time numbers are never stored in a pack. They are measured from the source when asked.
+
+## Response fields added for V2
+
+`context.response.schema.json` and `report.response.schema.json` gain four optional properties, the same in both. No request schema changed and every v1 response is still valid.
+- `jurisdiction`: `{id, kind, name, county, near_boundary}`. `kind` is `adapter_city`, `ca_city`, `ca_unincorporated` or `outside_ca`.
+- `request_type`: `{name, department, authority_group, live_check}`, or null when the jurisdiction has no type for the label. `authority_group` is the label's group in `work_groups.json`.
+- `filing`: `{name, url, phone, app, verified_on}`. `url` is null where no link was confirmed.
+- `pack_version`: the `pack_version` of the pack that answered.
 
 **Rules**
 - Labels are always the `label` strings from `categories.json` (snake_case). Display text comes from `display_name`.
