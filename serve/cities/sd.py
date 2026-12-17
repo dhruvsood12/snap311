@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import csv
 import json
+import logging
 import math
+import ssl
 import threading
 import urllib.error
 import urllib.request
@@ -11,6 +13,8 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 PACK_PATH = ROOT / "contracts" / "jurisdictions" / "sd.json"
@@ -26,6 +30,8 @@ CELL_M = 100
 REF_LAT = 32.7157
 TIMEOUT_S = 120
 USER_AGENT = "snap311-city-context"
+STALE_DAYS = 3
+TZ_NAME = "America/Los_Angeles"
 
 _PACK = json.loads(PACK_PATH.read_text(encoding="utf-8"))
 _LIVE = _PACK["live_check"]
@@ -56,13 +62,23 @@ def _load_fix_times() -> dict[str, Any]:
 FIX_TIMES = _load_fix_times()
 
 
-def _pacific_now() -> datetime:
-    try:
-        from zoneinfo import ZoneInfo
+def _tz():
+    from zoneinfo import ZoneInfo
 
-        return datetime.now(ZoneInfo("America/Los_Angeles")).replace(tzinfo=None)
-    except Exception:
-        return datetime.now()
+    return ZoneInfo(TZ_NAME)
+
+
+def _pacific_now() -> datetime:
+    return datetime.now(_tz()).replace(tzinfo=None)
+
+
+def _ssl_context():
+    try:
+        import certifi
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
 
 
 def _iso(dt: datetime) -> str:
@@ -109,12 +125,24 @@ def _to_pacific_naive(http_date: str) -> datetime | None:
         return None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
-    try:
-        from zoneinfo import ZoneInfo
+    return dt.astimezone(_tz()).replace(tzinfo=None)
 
-        return dt.astimezone(ZoneInfo("America/Los_Angeles")).replace(tzinfo=None)
-    except Exception:
-        return dt.astimezone().replace(tzinfo=None)
+
+def _validate(path: Path) -> None:
+    try:
+        with open(path, newline="", encoding="utf-8", errors="replace") as f:
+            reader = csv.reader(f)
+            header = next(reader, None)
+            first = next(reader, None)
+    except OSError:
+        header = first = None
+    if not header or not set(FIELDS.values()) <= set(header) or not first:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        log.warning("sd open file rejected: missing columns or no data rows; keeping the previous file")
+        raise ValueError("invalid open-requests file")
 
 
 def _download(url: str, dest: Path, etag: str | None, last_modified: str | None) -> dict[str, Any] | None:
@@ -125,7 +153,7 @@ def _download(url: str, dest: Path, etag: str | None, last_modified: str | None)
         headers["If-Modified-Since"] = last_modified
     req = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S, context=_ssl_context()) as r:
             tmp = dest.with_suffix(".part")
             with open(tmp, "wb") as f:
                 while True:
@@ -133,6 +161,7 @@ def _download(url: str, dest: Path, etag: str | None, last_modified: str | None)
                     if not block:
                         break
                     f.write(block)
+            _validate(tmp)
             tmp.replace(dest)
             return {"etag": r.headers.get("ETag"), "last_modified": r.headers.get("Last-Modified")}
     except urllib.error.HTTPError as e:
@@ -141,8 +170,8 @@ def _download(url: str, dest: Path, etag: str | None, last_modified: str | None)
         raise
 
 
-def build_index(path: Path) -> dict[tuple[int, int], list[tuple[str, float, float, datetime]]]:
-    grid: dict[tuple[int, int], list[tuple[str, float, float, datetime]]] = defaultdict(list)
+def build_index(path: Path) -> dict[tuple[int, int], list[tuple[str, float, float, datetime, str]]]:
+    grid: dict[tuple[int, int], list[tuple[str, float, float, datetime, str]]] = defaultdict(list)
     with open(path, newline="", encoding="utf-8", errors="replace") as f:
         for row in csv.DictReader(f):
             if row.get(FIELDS["status"]) not in OPEN_STATUSES:
@@ -161,7 +190,7 @@ def build_index(path: Path) -> dict[tuple[int, int], list[tuple[str, float, floa
                 continue
             key = _cell(lat, lng)
             for label in labels:
-                grid[key].append((label, lat, lng, when))
+                grid[key].append((label, lat, lng, when, str(row.get(FIELDS["id"]) or "")))
     return dict(grid)
 
 
@@ -172,7 +201,9 @@ class SDAdapter:
     def __init__(self, cache_dir: Path | None = None):
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR
         self._lock = threading.Lock()
-        self._index: dict[tuple[int, int], list[tuple[str, float, float, datetime]]] | None = None
+        self._warm_lock = threading.Lock()
+        self._as_of_dt: datetime | None = None
+        self._index: dict[tuple[int, int], list[tuple[str, float, float, datetime, str]]] | None = None
         self._data_as_of: str | None = None
 
     @property
@@ -193,12 +224,16 @@ class SDAdapter:
         when = _to_pacific_naive(meta["last_modified"]) if meta.get("last_modified") else None
         if when is None:
             try:
-                when = datetime.fromtimestamp(self.csv_path.stat().st_mtime)
+                when = datetime.fromtimestamp(self.csv_path.stat().st_mtime, _tz()).replace(tzinfo=None)
             except OSError:
                 when = _pacific_now()
         return _iso(when)
 
     def warm(self) -> None:
+        with self._warm_lock:
+            self._warm()
+
+    def _warm(self) -> None:
         try:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             meta = self._read_meta() if self.csv_path.exists() else {}
@@ -223,6 +258,7 @@ class SDAdapter:
             with self._lock:
                 self._index = index
                 self._data_as_of = as_of
+                self._as_of_dt = _parse_ts(as_of)
         except Exception:
             return
 
@@ -247,33 +283,35 @@ class SDAdapter:
     def context(self, label: str, lat: float, lng: float) -> dict[str, Any]:
         try:
             with self._lock:
-                index, as_of = self._index, self._data_as_of
+                index, as_of, as_of_dt = self._index, self._data_as_of, self._as_of_dt
             if label not in _RULES:
-                return {**self._unchecked(label), "nearby_checked": False}
+                return self._unchecked(label)
             if index is None:
                 return self._unchecked(label)
-            lat, lng = float(lat), float(lng)
             now = _pacific_now()
+            if as_of_dt is None or now - as_of_dt > timedelta(days=STALE_DAYS):
+                return self._unchecked(label)
+            lat, lng = float(lat), float(lng)
             since = now - timedelta(days=NEARBY_DAYS)
             gi, gj = _cell(lat, lng)
             hits = []
             for di in (-1, 0, 1):
                 for dj in (-1, 0, 1):
-                    for lb, rlat, rlng, when in index.get((gi + di, gj + dj), ()):
+                    for lb, rlat, rlng, when, rid in index.get((gi + di, gj + dj), ()):
                         if lb != label or when < since:
                             continue
                         d = _haversine_m(lat, lng, rlat, rlng)
                         if d <= RADIUS_M:
-                            hits.append((when, d))
+                            hits.append((when, d, rid))
             hits.sort(key=lambda h: h[0], reverse=True)
             items = [{
-                "service_request_id": "",
+                "service_request_id": rid,
                 "distance_m": round(d, 1),
                 "requested_at": _iso(when),
                 "days_open": round(max((now - when).total_seconds() / 86400, 0.0), 2),
                 "status": "Open",
                 "address": None,
-            } for when, d in hits[:NEARBY_MAX]]
+            } for when, d, rid in hits[:NEARBY_MAX]]
             return {
                 "label": label,
                 "address": None,
