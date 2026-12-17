@@ -1,0 +1,14 @@
+{
+  "status": "ok",
+  "model_version": "stub",
+  "num_classes": 17,
+  "report_ready": false,
+  "jurisdictions": [
+    "sf",
+    "la",
+    "sd",
+    "ca_generic",
+    "caltrans"
+  ],
+  "boundaries_version": "geo-boundaries-v1"
+}

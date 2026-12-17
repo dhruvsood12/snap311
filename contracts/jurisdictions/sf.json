@@ -1,0 +1,264 @@
+{
+  "schema_version": 1,
+  "pack_version": "1.0.0",
+  "id": "sf",
+  "name": "San Francisco",
+  "kind": "adapter_city",
+  "channels": {
+    "web": {
+      "name": "SF311",
+      "url": "https://sf311.org"
+    },
+    "app_ios": null,
+    "app_android": null,
+    "phone": [],
+    "hours": null,
+    "languages": []
+  },
+  "emergency": {
+    "number": "911",
+    "note": null
+  },
+  "live_check": {
+    "source": "socrata",
+    "dataset": "vw6y-z8j6",
+    "base_url": "https://data.sf.gov/resource/vw6y-z8j6.json",
+    "history_dataset": null,
+    "file": null,
+    "fields": {
+      "case_id": "service_request_id",
+      "created": "requested_datetime",
+      "closed": "closed_date",
+      "status": "status_description",
+      "type": "service_name",
+      "subtype": "service_subtype",
+      "address": "address",
+      "lat": "lat",
+      "lng": "long",
+      "point": "point"
+    },
+    "open_statuses": [
+      "Open"
+    ],
+    "fix_time_statuses": [],
+    "notes": "Read by serve/citydata.py. Fix time counts any case with a closed_date, whatever its status."
+  },
+  "types": {
+    "abandoned_vehicle": {
+      "request_type": [
+        "Parking Enforcement / abandoned_vehicle"
+      ],
+      "match": "service_name='Parking Enforcement' AND service_subtype='abandoned_vehicle'",
+      "department": [
+        "MTA - Abandoned Vehicles Work"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "blocked_sidewalk": {
+      "request_type": [
+        "Blocked Street and Sidewalk"
+      ],
+      "match": "service_name='Blocked Street and Sidewalk'",
+      "department": [
+        "MTA - Access/Mobility Services Received"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "blocking_driveway": {
+      "request_type": [
+        "Parking Enforcement / blocking_driveway_cite_only",
+        "Parking Enforcement / blocking_driveway_cite_tow"
+      ],
+      "match": "service_name='Parking Enforcement' AND service_subtype in ('blocking_driveway_cite_only','blocking_driveway_cite_tow')",
+      "department": [
+        "MTA - Parking Enforcement Dispatch"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "curb_ramp_defect": {
+      "request_type": [
+        "Sidewalk and Curb / curb_or_curb_ramp_defect"
+      ],
+      "match": "service_name='Sidewalk and Curb' AND service_subtype='curb_or_curb_ramp_defect'",
+      "department": [
+        "PW - Street Use and Mapping"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "encampment": {
+      "request_type": [
+        "Encampment"
+      ],
+      "match": "service_name='Encampment'",
+      "department": [
+        "Healthy Streets Operation Center"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "garbage_debris": {
+      "request_type": [
+        "Street and Sidewalk Cleaning / garbage_and_debris"
+      ],
+      "match": "service_name='Street and Sidewalk Cleaning' AND service_subtype='garbage_and_debris'",
+      "department": [
+        "PW - Street and Environmental Services"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "graffiti": {
+      "request_type": [
+        "Graffiti Public",
+        "Graffiti Private"
+      ],
+      "match": "service_name in ('Graffiti Public','Graffiti Private')",
+      "department": [
+        "PW - Street and Environmental Services"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "illegal_posting": {
+      "request_type": [
+        "Illegal Postings"
+      ],
+      "match": "service_name='Illegal Postings'",
+      "department": [
+        "PW - Street and Environmental Services"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "litter_receptacle": {
+      "request_type": [
+        "Litter Receptacle Maintenance"
+      ],
+      "match": "service_name='Litter Receptacle Maintenance'",
+      "department": [
+        "PW - Street and Environmental Services"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "parked_on_sidewalk": {
+      "request_type": [
+        "Parking Enforcement / parking_on_sidewalk"
+      ],
+      "match": "service_name='Parking Enforcement' AND service_subtype='parking_on_sidewalk'",
+      "department": [
+        "MTA - Parking Enforcement Dispatch"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "pavement_defect": {
+      "request_type": [
+        "Sidewalk and Curb / pavement_defect"
+      ],
+      "match": "service_name='Sidewalk and Curb' AND service_subtype='pavement_defect'",
+      "department": [
+        "PW - Street and Sewer Repair"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "sewer_flooding": {
+      "request_type": [
+        "Sewer"
+      ],
+      "match": "service_name='Sewer'",
+      "department": [
+        "PUC - Sewer Ops"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "sewer_vent_cover": {
+      "request_type": [
+        "Sidewalk and Curb / missing_side_sewer_vent_cover",
+        "Sidewalk and Curb / damaged_side_sewer_vent_cover"
+      ],
+      "match": "service_name='Sidewalk and Curb' AND service_subtype in ('missing_side_sewer_vent_cover','damaged_side_sewer_vent_cover')",
+      "department": [
+        "PW - Street Use and Mapping"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "sidewalk_defect": {
+      "request_type": [
+        "Sidewalk and Curb / sidewalk_defect"
+      ],
+      "match": "service_name='Sidewalk and Curb' AND service_subtype='sidewalk_defect'",
+      "department": [
+        "PW - Street Use and Mapping"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "streetlight": {
+      "request_type": [
+        "Streetlights"
+      ],
+      "match": "service_name='Streetlights'",
+      "department": [
+        "PUC - Streetlights"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "traffic_sign": {
+      "request_type": [
+        "MTA Parking Traffic Signs Normal Priority",
+        "MTA Parking Traffic Signs High Priority"
+      ],
+      "match": "service_name in ('MTA Parking Traffic Signs Normal Priority','MTA Parking Traffic Signs High Priority')",
+      "department": [
+        "MTA - Sign Shop"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    },
+    "tree_issue": {
+      "request_type": [
+        "Tree Maintenance"
+      ],
+      "match": "service_name='Tree Maintenance'",
+      "department": [
+        "PW - Street and Environmental Services"
+      ],
+      "live_check": true,
+      "fix_time": true,
+      "caveat": null
+    }
+  },
+  "not_handled": {},
+  "last_verified": "2026-12-17",
+  "sources": [
+    "contracts/categories.json",
+    "serve/citydata.py",
+    "https://data.sf.gov/resource/vw6y-z8j6.json",
+    "https://sf311.org"
+  ]
+}

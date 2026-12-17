@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "note": "Kind of work is a property of the category, not the city. Every label in categories.json has exactly one group.",
+  "groups": [
+    {"id": "streets", "display_name": "Streets and sidewalks"},
+    {"id": "traffic", "display_name": "Traffic and parking"},
+    {"id": "water_sewer", "display_name": "Water and sewer"},
+    {"id": "cleanliness", "display_name": "Cleanliness"},
+    {"id": "other", "display_name": "Other"}
+  ],
+  "labels": {
+    "abandoned_vehicle": "traffic",
+    "blocked_sidewalk": "traffic",
+    "blocking_driveway": "traffic",
+    "curb_ramp_defect": "streets",
+    "encampment": "other",
+    "garbage_debris": "cleanliness",
+    "graffiti": "cleanliness",
+    "illegal_posting": "cleanliness",
+    "litter_receptacle": "cleanliness",
+    "parked_on_sidewalk": "traffic",
+    "pavement_defect": "streets",
+    "sewer_flooding": "water_sewer",
+    "sewer_vent_cover": "streets",
+    "sidewalk_defect": "streets",
+    "streetlight": "other",
+    "traffic_sign": "traffic",
+    "tree_issue": "other"
+  }
+}

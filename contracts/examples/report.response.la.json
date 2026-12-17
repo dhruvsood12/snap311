@@ -1,0 +1,34 @@
+{
+  "category": "graffiti",
+  "agrees_with_classifier": true,
+  "agency": "OCB - Normal Cases",
+  "title": "Graffiti on a wall",
+  "description": "Spray-painted graffiti covers part of a wall facing the sidewalk.",
+  "title_en": "Graffiti on a wall",
+  "description_en": "Spray-painted graffiti covers part of a wall facing the sidewalk.",
+  "next_steps": "Copy this report into MyLA311 on the web or in the app, or call 311. Graffiti Removal requests go to OCB - Normal Cases.",
+  "emergency": false,
+  "language": "en",
+  "claude_model": "claude-opus-5-5",
+  "jurisdiction": {
+    "id": "la",
+    "kind": "adapter_city",
+    "name": "Los Angeles",
+    "county": "Los Angeles",
+    "near_boundary": false
+  },
+  "request_type": {
+    "name": "Graffiti Removal",
+    "department": "OCB - Normal Cases",
+    "authority_group": "cleanliness",
+    "live_check": true
+  },
+  "filing": {
+    "name": "MyLA311",
+    "url": "https://myla311.lacity.gov",
+    "phone": "311",
+    "app": "MyLA311",
+    "verified_on": "2026-12-17"
+  },
+  "pack_version": "1.0.0"
+}

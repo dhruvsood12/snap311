@@ -2,7 +2,15 @@ import abstainExample from '../../../contracts/examples/classify.response.abstai
 import classifyExample from '../../../contracts/examples/classify.response.json';
 import contextExample from '../../../contracts/examples/context.response.json';
 import { categoryInfo } from '../categories';
-import { Api, Classification, CityContext, Report } from './types';
+import { Api, Classification, CityContext, Jurisdiction, Report } from './types';
+
+const MOCK_JURISDICTION: Jurisdiction = {
+  id: 'sf',
+  kind: 'adapter_city',
+  name: 'San Francisco',
+  county: 'San Francisco',
+  near_boundary: false,
+};
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -24,7 +32,7 @@ export const mockApi: Api = {
   async context(label) {
     await wait(400);
     const example: CityContext = contextExample;
-    return { ...example, label };
+    return { ...example, label, jurisdiction: MOCK_JURISDICTION };
   },
 
   async report(request) {
@@ -46,6 +54,7 @@ export const mockApi: Api = {
       emergency: false,
       language: request.language,
       claude_model: 'mock',
+      jurisdiction: MOCK_JURISDICTION,
     };
     return report;
   },

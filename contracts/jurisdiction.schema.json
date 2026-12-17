@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Jurisdiction pack (contracts/jurisdictions/*.json): how one city, the rest of California, or a state agency takes street-problem reports",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "pack_version", "id", "name", "kind", "channels", "emergency", "live_check",
+               "types", "not_handled", "last_verified", "sources"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "pack_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+                     "description": "Bumped whenever the pack's content changes"},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "Equals the file name without .json"},
+    "name": {"type": "string", "minLength": 1},
+    "kind": {"enum": ["adapter_city", "generic", "state"],
+             "description": "adapter_city: a city with its own live data adapter. generic: filing links for the rest of California. state: a state agency"},
+    "scope": {"type": "string", "description": "What this channel covers, as the official page states it"},
+    "channels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["web", "app_ios", "app_android", "phone", "hours", "languages"],
+      "properties": {
+        "web": {"oneOf": [{"$ref": "#/$defs/link"}, {"type": "null"}]},
+        "web_alt": {"oneOf": [{"$ref": "#/$defs/link"}, {"type": "null"}]},
+        "app_ios": {"oneOf": [{"$ref": "#/$defs/link"}, {"type": "null"}]},
+        "app_android": {"oneOf": [{"$ref": "#/$defs/link"}, {"type": "null"}]},
+        "phone": {
+          "type": "array",
+          "description": "Phone lines read from an official page, the general line first. Empty when none was confirmed",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "number"],
+            "properties": {
+              "label": {"type": "string", "minLength": 1},
+              "number": {"type": "string", "minLength": 1}
+            }
+          }
+        },
+        "hours": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["phone", "online"],
+          "properties": {
+            "phone": {"type": ["string", "null"]},
+            "online": {"type": ["string", "null"]}
+          }
+        },
+        "languages": {"type": "array", "items": {"type": "string"},
+                      "description": "Languages the channel is confirmed to offer. Empty when none was confirmed"}
+      }
+    },
+    "emergency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "note"],
+      "properties": {
+        "number": {"type": "string", "minLength": 1},
+        "note": {"type": ["string", "null"]}
+      }
+    },
+    "live_check": {
+      "type": ["object", "null"],
+      "description": "The public dataset behind the open-reports check and fix time, or null when there is none",
+      "additionalProperties": false,
+      "required": ["source", "dataset", "file", "fields", "open_statuses", "fix_time_statuses"],
+      "properties": {
+        "source": {"enum": ["socrata", "daily_csv"]},
+        "dataset": {"type": ["string", "null"], "description": "Socrata dataset id"},
+        "dataset_name": {"type": "string"},
+        "base_url": {"$ref": "#/$defs/https_url"},
+        "history_dataset": {"type": ["string", "null"], "description": "Older dataset used for fix-time history only"},
+        "file": {"oneOf": [{"$ref": "#/$defs/https_url"}, {"type": "null"}], "description": "Daily CSV of open cases"},
+        "history_files": {"type": "array", "items": {"$ref": "#/$defs/https_url"}},
+        "fields": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string"},
+                   "description": "Our field name to the source's column name"},
+        "open_statuses": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "fix_time_statuses": {"type": "array", "items": {"type": "string"},
+                              "description": "Statuses that count as fixed when measuring fix time. Empty when fix time is read from the closed date alone"},
+        "excluded_statuses": {"type": "array", "items": {"type": "string"}},
+        "notes": {"type": ["string", "null"]}
+      }
+    },
+    "types": {
+      "type": "object",
+      "description": "Per categories.json label: the request type this jurisdiction files it under",
+      "propertyNames": {"pattern": "^[a-z_]+$"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["request_type", "department", "live_check", "fix_time", "caveat"],
+        "properties": {
+          "request_type": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1},
+                           "description": "The jurisdiction's own request type names"},
+          "match": {
+            "description": "How the type is selected in the live_check source: a SoQL clause, or CSV rules",
+            "oneOf": [
+              {"type": "string"},
+              {"type": "array", "minItems": 1, "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["service_name", "detail", "detail_prefix"],
+                "properties": {
+                  "service_name": {"type": "string"},
+                  "detail": {"type": ["string", "null"]},
+                  "detail_prefix": {"type": ["string", "null"]}
+                }
+              }},
+              {"type": "null"}
+            ]
+          },
+          "department": {"type": "array", "items": {"type": "string", "minLength": 1},
+                         "description": "Departments as the source names them. Empty when the source has no department field"},
+          "live_check": {"type": "boolean", "description": "True when open reports nearby can be read for this type"},
+          "fix_time": {"type": "boolean", "description": "True when a fix time can be measured for this type"},
+          "caveat": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "not_handled": {
+      "type": "object",
+      "description": "Per label this jurisdiction's 311 has no request type for",
+      "propertyNames": {"pattern": "^[a-z_]+$"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reason", "detail", "redirect"],
+        "properties": {
+          "reason": {"type": "string", "minLength": 1, "description": "Shown to the resident"},
+          "detail": {"type": ["string", "null"], "description": "The evidence behind the reason"},
+          "redirect": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "url", "phone"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "url": {"oneOf": [{"$ref": "#/$defs/https_url"}, {"type": "null"}]},
+              "phone": {"type": ["string", "null"]}
+            }
+          }
+        }
+      }
+    },
+    "places": {
+      "type": "array",
+      "description": "generic packs only: cities and counties with a filing link read from an official page. A null web means the name only",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "kind", "fips", "web", "phone", "app", "verified_on", "verification", "note"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "kind": {"enum": ["city", "county"]},
+          "fips": {"type": ["string", "null"], "pattern": "^06[0-9]{3}$", "description": "County FIPS code, counties only"},
+          "web": {"oneOf": [{"$ref": "#/$defs/https_url"}, {"type": "null"}]},
+          "phone": {"type": ["string", "null"]},
+          "app": {"type": ["string", "null"], "description": "App name, not a link"},
+          "verified_on": {"oneOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
+          "verification": {"enum": ["curl_ok", "read_from_official_page", null],
+                           "description": "curl_ok: the link answered our check. read_from_official_page: the link was read on the official site but refused our check. null: no link was confirmed"},
+          "note": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "related": {
+      "type": "array",
+      "description": "Other official contacts the pack's source names",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "url", "phone", "note"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "url": {"oneOf": [{"$ref": "#/$defs/https_url"}, {"type": "null"}]},
+          "phone": {"type": ["string", "null"]},
+          "note": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "last_verified": {"$ref": "#/$defs/date"},
+    "sources": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1},
+                "description": "Official pages, datasets and committed evidence files the values were read from"}
+  },
+  "allOf": [
+    {"if": {"properties": {"kind": {"const": "generic"}}}, "then": {"required": ["places"]},
+     "else": {"not": {"required": ["places"]}}},
+    {"if": {"properties": {"kind": {"const": "adapter_city"}}},
+     "then": {"properties": {"live_check": {"type": "object"}, "channels": {"properties": {"web": {"type": "object"}}}}},
+     "else": {"properties": {"live_check": {"type": "null"}, "types": {"maxProperties": 0},
+                             "not_handled": {"maxProperties": 0}}}}
+  ],
+  "$defs": {
+    "https_url": {"type": "string", "pattern": "^https://[^\\s]+$"},
+    "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "url"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "url": {"$ref": "#/$defs/https_url"}
+      }
+    }
+  }
+}
