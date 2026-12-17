@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -869,4 +869,20 @@ test('the location warning takes focus on its kicker heading and speaks its note
     }
     assert.ok(spoken.length > focused.length, 'the speech still carries the reason, in case TalkBack restores focus to the link');
   }
+});
+
+test('every function and constant that location.ts exports is used by the app, so no dead code ships (STATUS Next 12)', () => {
+  const src = join(dirname(CAPTURE), '..', '..');
+  const location = readFileSync(join(src, 'location.ts'), 'utf8');
+  const others = readdirSync(src, { recursive: true })
+    .filter((path) => /\.tsx?$/.test(path) && path !== 'location.ts')
+    .map((path) => readFileSync(join(src, path), 'utf8'))
+    .join('\n');
+  const names = [...location.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map((match) => match[1]);
+  assert.ok(names.length > 0);
+  const unused = names.filter((name) => {
+    const word = new RegExp(`\\b${name}\\b`, 'g');
+    return (location.match(word) ?? []).length < 2 && !word.test(others);
+  });
+  assert.deepEqual(unused, []);
 });
