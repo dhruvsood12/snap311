@@ -1,37 +1,43 @@
 diff --git a/.claude/hooks/guard-bash.sh b/.claude/hooks/guard-bash.sh
-index 526e546..0a92ae0 100755
+index 526e546..ee9f249 100755
 --- a/.claude/hooks/guard-bash.sh
 +++ b/.claude/hooks/guard-bash.sh
 @@ -50,6 +50,9 @@ fi
  if has_lc '(curl|wget|httpie|(^|[[:space:]])http[[:space:]]|(^|[[:space:]])nc[[:space:]]|requests|urllib|httpx|fetch\()' && has_lc 'open311|mobile311|311\.sfgov|sfgov\.org/311|sf311\.org/(api|service|request)'; then
    deny "Never call SF 311 endpoints. Use the DataSF read-only datasets."
  fi
-+if has_lc '(curl|wget|httpie|(^|[[:space:]])http[[:space:]]|requests|urllib|httpx|fetch\()' && has_lc 'myla311|lacity\.my\.salesforce|\.force\.com|salesforce\.com/services|getitdone\.sandiego|seeclickfix\.com|publicstuff|open311' && has_lc '(-x|--request)[[:space:]=]*(post|put|patch|delete)|--data|--form|(^|[[:space:]])-d[[:space:]]|(^|[[:space:]])-f[[:space:]]|\.(post|put|patch|delete)\(|method[[:space:]]*=[[:space:]]*.(post|put|patch|delete)'; then
++if has_lc '(curl|wget|httpie|(^|[[:space:]])http[[:space:]]|requests|urllib|httpx|fetch\()' && has_lc 'myla311|lacity\.my\.salesforce|\.force\.com|salesforce\.com/services|getitdone\.sandiego|seeclickfix\.com|publicstuff|open311' && has '(^|[[:space:]])-[a-zA-Z]*X[[:space:]=]*.?(POST|PUT|PATCH|DELETE|post|put|patch|delete)|--request[[:space:]=]*.?(POST|PUT|PATCH|DELETE|post|put|patch|delete)|--data|--form|--json|--upload-file|(^|[[:space:]])-[a-zA-Z]*d[[:space:]]*[^-[:space:]]|(^|[[:space:]])-[a-zA-Z]*F|(^|[[:space:]])-[a-zA-Z]*T[[:space:]]|\.(post|put|patch|delete)\(|[mM]ethod[[:space:]]*[:=][[:space:]]*.?(POST|PUT|PATCH|DELETE|post|put|patch|delete)|(^|[[:space:]])http[[:space:]]+(POST|PUT|PATCH|DELETE|post|put|patch|delete)[[:space:]]|data='; then
 +  deny "Never file to or write to any city 311 system. Read public open data only."
 +fi
  
  if has 'git[[:space:]].*(filter-branch|filter-repo|rebase|commit[[:space:]].*--amend|reset[[:space:]]+--hard|replace[[:space:]])'; then
    deny "No history rewrite: no rebase (including pull --rebase), amend, filter-branch, filter-repo, reset --hard. Use git pull --ff-only on main and git merge origin/main on branches."
 diff --git a/.claude/hooks/selftest.sh b/.claude/hooks/selftest.sh
-index b14c90e..0ffa227 100755
+index b14c90e..69ff082 100755
 --- a/.claude/hooks/selftest.sh
 +++ b/.claude/hooks/selftest.sh
-@@ -79,6 +79,13 @@ DENY|env | grep ANTHROPIC
+@@ -79,6 +79,19 @@ DENY|env | grep ANTHROPIC
  DENY|env
  DENY|printenv ANTHROPIC_API_KEY
  DENY|curl -s https://mobile311.sfgov.org/api/requests -X POST
 +DENY|curl -s -X POST https://myla311.lacity.gov/api/cases -d type=pothole
++DENY|curl -sXPOST https://myla311.lacity.gov/api/cases
 +DENY|curl https://lacity.my.salesforce.com/services/apexrest/cases --data x=1
 +DENY|curl -s --request PUT https://getitdone.sandiego.gov/api/requests/1
++DENY|curl --json {} https://getitdone.sandiego.gov/api/requests
++DENY|curl -T body.json https://myla311.lacity.gov/api/cases
++DENY|curl -F file=@x https://myla311.lacity.gov/api/cases
 +DENY|python3 -c "import requests; requests.post('https://getitdone.sandiego.gov/api', data={})"
 +allow|curl -sI -L --max-time 15 https://myla311.lacity.gov
++allow|curl -sI -D - https://myla311.lacity.gov
++allow|curl -fsSL https://getitdone.sandiego.gov
 +allow|curl -s "https://data.lacity.org/resource/2cy6-i7zn.json?$limit=1"
 +allow|curl -sI https://getitdone.sandiego.gov
  DENY|git push origin main
  DENY|git push origin HEAD:main
  DENY|git -C . push origin main
 diff --git a/CLAUDE.md b/CLAUDE.md
-index ca4ee33..4fca4aa 100644
+index ca4ee33..106211d 100644
 --- a/CLAUDE.md
 +++ b/CLAUDE.md
 @@ -29,7 +29,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
@@ -39,13 +45,16 @@ index ca4ee33..4fca4aa 100644
  5. **Numbers come from files.** Any number in the README, DEMO, the app, a slide or a PR comes from a committed `reports/*.json`, cited by path. Counts are measured by command, never remembered.
  6. **"Done" needs evidence:** the command and its output, a test result, or a screenshot path. Green tests are necessary, not sufficient, for anything user-facing. Say plainly what was not tested (a physical phone, Android, the camera, a real street photo).
 -7. **Never file to the real SF 311** and never call an SF write endpoint. DataSF reads only.
-+7. **Never file to any real 311** (SF311, MyLA311 and its Salesforce back end, San Diego's Get It Done, or any other city's), and never call a 311 write endpoint. City open data (DataSF, data.lacity.org, data.sandiego.gov) is read-only.
++7. **Never file to any real 311** (SF311, MyLA311 and its Salesforce back end, San Diego's Get It Done, or any other city's), and never call a 311 write endpoint. City open data (DataSF, data.lacity.org, data.sandiego.gov and seshat.datasd.org) is read-only.
  8. **Contracts change together.** A schema change in `contracts/` updates `contracts/examples/`, `mobile/src/api/types.ts` and `serve/tests/` in the same PR.
  9. **Keep the original contributors' history.** Nirvaan Somany (model training and API) and Krishang Khandelwal (evaluation, calibration, city data, Claude report writer) contributed code to the original version. Never squash or rewrite their commits, and keep the README's credit line accurate about what they contributed. Dhruv owns the wording.
  10. **Style.** No inline code comments. No em-dashes in prose or UI copy. The app is named Fixline (lockup "Fixline SF", `BRAND` in `mobile/src/components/ui.tsx`), per Dhruv on 2026-11-03; Snap311 stays the project, repository, Expo slug and deep-link scheme name.
-@@ -56,6 +56,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
+@@ -54,8 +54,9 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
+ - Zero-shot on val: `python eval/claude_zeroshot.py examples`, then `python eval/claude_zeroshot.py dev` (costs Anthropic credit; estimate first). The `test` subcommand and `eval/final_eval.py` are Dhruv's.
+ 
  ## Sessions
- - `snap311-lead`: main checkout. Owns `serve/`, `ml/`, `eval/`, `convex/`, `contracts/` and governance, prepares merges, and is the only session running `npx convex dev` and the API server.
+-- `snap311-lead`: main checkout. Owns `serve/`, `ml/`, `eval/`, `convex/`, `contracts/` and governance, prepares merges, and is the only session running `npx convex dev` and the API server.
++- `snap311-lead`: main checkout. Owns `serve/`, `ml/`, `eval/`, `convex/`, `contracts/` and governance, prepares merges, and is the only session running `npx convex dev` and the main API server (127.0.0.1:8000).
  - `snap311-review`: read-only reviewer and security auditor in its own worktree.
 +- `snap311-v2`: the V2 coordinator. Works only in worktrees under `/Users/dhruvsood/snap311-wt/v2-*`, may run one keyless API on 127.0.0.1:8020 from a V2 worktree for V2 checks, and never runs `npx convex dev` (the lead deploys Convex).
  - `snap311-app`: owns `mobile/` in its own worktree, and runs Metro and the simulator.

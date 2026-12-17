@@ -3,16 +3,30 @@
 Claude can't edit `.claude/hooks/**` and doesn't change governance on its own, so these V2 changes are a patch for Dhruv to apply.
 
 **What `claude-config-v2.patch` changes:**
-- **CLAUDE.md rule 7** now covers every city's 311: SF311, MyLA311 and its Salesforce back end, San Diego's Get It Done, and any other city's. City open data stays read-only.
-- **CLAUDE.md Sessions** gets a `snap311-v2` entry. It works only in worktrees under `/Users/dhruvsood/snap311-wt/v2-*`, may run one keyless API on 127.0.0.1:8020 for V2 checks, and never runs `npx convex dev`. The lead deploys Convex.
-- **`.claude/hooks/guard-bash.sh`** denies any HTTP client call that combines a 311 system host with a write method or body. The hosts are MyLA311, the Salesforce instance, `.force.com`, Get It Done, SeeClickFix, PublicStuff and Open311. Read-only GETs and `curl -I` stay allowed.
-- **`.claude/hooks/selftest.sh`** gets 7 cases for that rule: 4 that must be denied and 3 that must be allowed.
+- **CLAUDE.md rule 7** now covers every city's 311: SF311, MyLA311 and its Salesforce back end, San Diego's Get It Done, and any other city's. City open data stays read-only: DataSF, data.lacity.org, data.sandiego.gov and seshat.datasd.org.
+- **CLAUDE.md Sessions:**
+  - The lead entry now says the lead runs the main API server (127.0.0.1:8000).
+  - A new `snap311-v2` entry. That session works only in worktrees under `/Users/dhruvsood/snap311-wt/v2-*`, may run one keyless API on 127.0.0.1:8020 for V2 checks, and never runs `npx convex dev`. The lead deploys Convex.
+- **`.claude/hooks/guard-bash.sh`** denies the common write forms when a command combines an HTTP client with a 311 system host.
+  - The hosts are MyLA311, `lacity.my.salesforce`, `.force.com`, `salesforce.com/services`, Get It Done, SeeClickFix, PublicStuff and Open311.
+  - The write forms checked are:
+    - curl's `-X`/`--request` with POST, PUT, PATCH or DELETE (including `-sXPOST`);
+    - `-d`/`--data`, `-F`/`--form`, `--json`, `-T`/`--upload-file`;
+    - `.post(` and the like;
+    - `method:` or `method=` with a write verb;
+    - httpie's `http POST`;
+    - `data=`.
+  - Read-only calls stay allowed, including `curl -sI`, `curl -sI -D -` and `curl -fsSL`.
+  - The hook sees only the command line. A Python file that calls `requests.post` to a 311 host is not visible to it, and CLAUDE.md rule 7 still forbids it.
+- **`.claude/hooks/selftest.sh`** gets 13 cases for that rule: 8 that must be denied and 5 that must be allowed.
 
-**Checked.** The patch was applied to scratch copies of these files from main `c0e2cb3`, and `.claude/hooks/selftest.sh` printed `guard selftest: 188 passed, 0 failed`. `git apply --check` passes on this branch.
+**Checked.** The patch was applied to scratch copies of these files from main `c0e2cb3`. With it, `.claude/hooks/selftest.sh` printed `guard selftest: 194 passed, 0 failed`. `git apply --check` passes on this branch.
 
 **To apply:**
 ```bash
 git apply docs/proposals/claude-config-v2.patch && .claude/hooks/selftest.sh
 ```
 
-Not in the patch, by decision: no change to the `reports/*.json` deny rules. A committed script may already write those files, and the guard blocks only hand edits (`docs/DECISIONS.md`, 2026-12-17). Rule 10's rename to the new app name waits for Gate 1.
+Not in the patch, by decision:
+- No change to the `reports/*.json` deny rules. A committed script may already write those files, and the guard blocks only hand edits (`docs/DECISIONS.md`, 2026-12-17).
+- Rule 10's rename to the new app name waits for Gate 1.
