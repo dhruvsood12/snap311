@@ -156,9 +156,3 @@ export const SOURCE_LABEL: Record<LocationSource, string> = {
   photo: 'from the photo',
   typed: 'address you entered',
 };
-
-export function describeFix(fix: GeoFix) {
-  const where = fix.address ?? `${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}`;
-  const accuracy = fix.accuracy ? ` (±${Math.round(fix.accuracy)} m)` : '';
-  return `${where}${accuracy} · ${SOURCE_LABEL[fix.source]}`;
-}
