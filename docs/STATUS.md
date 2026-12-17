@@ -388,7 +388,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - `/security-review` found nothing at confidence 8 or more. Its two notes on the privacy copy scored 4 and 6 (`docs/evidence/gate-b6e8db6-9083088/security-review.md`).
     - Fixed: important 1 and 3 in #117, and important 2 in #119 (below). Nit 7 is fixed in #118, nits 4, 5, 6, 8 and 11 in #121, and nits 9 and 10, the stale `docs/PHONE_RUN.md` and STATUS lines, in the Dec 9 docs update (#120). Nits 12 to 14 are under "Gate findings left open".
   - The final accessibility review of `9083088`, on Dec 9 (`docs/evidence/a11y/review-final-9083088/report.md`, the reviewer's report copied byte for byte). A fresh agent ran `design:accessibility-review` on the source and the committed screenshots. It found no WCAG 2.1 AA blocker.
-    - Of its 11 items, 2, 4 and 5 are fixed in #119, and 3, 7 and 9 in #118. Item 11 was already fixed by #106 (#118's description). Items 8 and 10 are fixed in #121. Item 6 is recorded under Known accessibility gaps. Item 1, the pin colour, is fixed in #125 with a letter per agency, which Dhruv can veto (Next 8).
+    - Of its 11 items, 2, 4 and 5 are fixed in #119, and 3, 7 and 9 in #118. Item 11 was already fixed by #106 (#118's description). Items 8 and 10 are fixed in #121. Item 6 is recorded under Known accessibility gaps. Item 1, the pin colour, is fixed in #125 with a letter per agency. Dhruv kept the letters on Dec 17, and #151 made them clearer (Done).
     - It assumes VoiceOver behaves as the code intends: all the focus and speech evidence is TalkBack.
   - #117 Add to map can't add a report twice across the category picker, and "Also seen on" uses the San Francisco date (`7fb5544`, the App session's, gate important 1 and 3).
     - Result keeps each report's save outcome, so the button that comes back after the picker shows the real state, even mid-save while offline.
@@ -442,11 +442,11 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - 317 tests pass, 9 of 9 mutations were caught, and check_all passed at `2c4b778`.
     - Not checked on a device: its TalkBack run was stopped when the host's load average reached 28 and the emulator stopped responding. The phone run checks it.
   - #125 each map pin and legend dot shows its agency's letter as well as its colour, WCAG 1.4.1 (`533cf72`, the design session's, F-D1, the `9083088` review's item 1).
-    - The letters, D, M, P and O, were the coordinator's call under Dhruv's "you do all work", so he can veto them (`docs/DECISIONS.md`, 2026-12-10; Next 8). Each is the first letter of the code the legend already shows (DPW, MTA, PUC, OTH).
+    - The letters, D, M, P and O, were the coordinator's call under Dhruv's "you do all work" (`docs/DECISIONS.md`, 2026-12-10). Each is the first letter of the code the legend already shows (DPW, MTA, PUC, OTH). On Dec 17 Dhruv kept them and asked for the quirks to be fixed, and #151 changed P to U and O to H (Done).
     - They are dark asphalt, at 6.6:1 to 7.5:1 on the unchanged colours, and hidden from screen readers, which already hear the agency in words.
     - The dots grow with the text up to 2x. On Android a counted pin's box grows just enough to hold its badge. On iOS a selected counted pin no longer draws its ring over the count.
     - 327 tests pass, 20 of 20 mutations were caught, and check_all passed at `3555bf6`. iOS Simulator at the default size and AX5, and Android at font scale 2.0: `docs/evidence/a11y/pin-letters/`.
-    - Not checked: VoiceOver, and a badge of 2 or more digits on Android, since the live map has no place with 10 reports. Kept after the review: "O" looks like a zero in this font, and "P" is SFPUC while the card calls DPW "Public Works".
+    - Not checked: VoiceOver, and a badge of 2 or more digits on Android, since the live map has no place with 10 reports. Kept after the review, and fixed in #151: "O" looks like a zero in this font, and "P" is SFPUC while the card calls DPW "Public Works".
   - #126 the duplicate check's two choices are a radio group, WCAG 1.3.1, and a newer Report focus move stops the older one's timer (`a73aa76`, the App session's, F-A3).
     - "Same issue · add mine" and "Different · file anyway" are radios with their checked state, inside a `radiogroup`.
     - The language chips' `radiogroup` had never reached Android, because Fabric flattens a View that has only layout styles. #126 kept it with `collapsable={false}`, and #128 took it out again (below).
@@ -545,11 +545,15 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - A new test in `mobile/scripts/place.test.mjs` fails when `location.ts` exports a function or constant that nothing else under `mobile/src`, and nothing inside `location.ts`, uses. It failed first on the old file with `describeFix`, and a mutation with an unused export failed it too.
     - It matches whole words and looks only at `export function`, `export async function` and `export const`, so a name mentioned in a comment or string counts as used (#150's description).
     - check_all passed at `e39b33d`. No device evidence: nothing a user sees changed.
+  - #151 the pin letters are D, M, U and H, so none reads as a zero or as Public Works (`4f13873`, the design session's; Dhruv: "Keep, but fix the quirks").
+    - P became U for SF Public Utilities, the name the card shows. O became H for the Healthy Streets Operation Center, the only "other" agency the 17 categories route to. Each letter appears in the code the legend shows next to it, and W was ruled out because SFPUC also gets the streetlight reports.
+    - The colours, the legend codes and every accessibility label are unchanged, and the letters stay hidden from screen readers. U and H are narrower than M, so the dot and badge geometry doesn't move.
+    - The tests failed first on D, M, P and O. They check that each letter is in its legend code, isn't a digit look-alike, and doesn't start a word in another agency's name. check_all passed at `e02a3f1`.
+    - The README's map shots and hero were rebuilt in the same PR. iOS Simulator in light and dark, and the Android emulator in light only: `docs/evidence/a11y/pin-letters-uh/notes.md`. There is no Android dark shot, because the emulator was closed partway through the run. The notes record the settings that run left on `fixline_pixel`: night mode on and airplane mode off.
   - Four items are deferred past v1 (Deferred past v1).
 
 ## In progress (other sessions, per the finish plan)
-- Dhruv's Dec 17 answers to Next (`docs/DECISIONS.md`, 2026-12-17):
-  - the design session makes the pin letters clearer (Next 6).
+- Nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
@@ -587,7 +591,7 @@ Sources:
   - whether VoiceOver reaches the react-native-maps pins, and where focus goes after a ring zoom.
 
   With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be. The phone run covers these (`docs/PHONE_RUN.md`, §4 step 13).
-- **Colour (1.4.1):** since #125 each pin and legend dot shows its agency's letter as well as its colour. Dhruv can veto the letters (Next 8). The List view's dots stay plain, since each row names the agency in words.
+- **Colour (1.4.1):** since #125 each pin and legend dot shows its agency's letter as well as its colour, D, M, U or H since #151. Dhruv kept the letters on Dec 17. The List view's dots stay plain, since each row names the agency in words.
 - **Language chips (3.2.2, nit; the `9083088` review, item 6):** language chips are radios that commit and close on choice. Fix: make them buttons with a selected state once the Android language overlay passes selected (gate nit 12).
 - **Focus (2.4.3), follow-ups:**
   - From #110's reviews (#124 fixed the rest):
@@ -717,7 +721,6 @@ Left open:
 3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 4. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
 5. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
-6. Keep or veto the pin letters (WCAG 1.4.1): answered on Dec 17, "Keep, but fix the quirks". The design session's PR is in progress.
 
 ## Deferred past v1 (Dhruv, Dec 17)
 Dhruv answered "Leave all out of v1 (Recommended)" for these four (`docs/DECISIONS.md`, 2026-12-17). They are deferred, not dropped.

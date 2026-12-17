@@ -81,7 +81,7 @@ What ships:
   - **The final accessibility review of `9083088`** (`docs/evidence/a11y/review-final-9083088/report.md`): no WCAG 2.1 AA blocker.
     - Items 2, 4 and 5 are fixed in #119, and 3, 7, 9 and 11 in #118 or earlier.
     - Items 8 and 10 are fixed in #121. Item 6 is recorded (`docs/STATUS.md`, Known accessibility gaps).
-    - Item 1, the pin colour, is fixed in #125 with a letter per agency. That was the coordinator's call under Dhruv's "you do all work", and he can veto it (`docs/STATUS.md`, Next 8).
+    - Item 1, the pin colour, is fixed in #125 with a letter per agency. That was the coordinator's call under Dhruv's "you do all work". On Dec 17 he kept the letters, and #151 (`4f13873`) changed P and O to U and H (`docs/STATUS.md`, Done).
   - **The end-of-round gate over `a8d7679..0d72088`** (Dec 11, the App session): `/code-review high` found 2 important findings and 2 nits, all in the design lane (`docs/evidence/gate-a8d7679-0d72088/code-review.md`). `/security-review` found none (`security-review.md` beside it).
     - Fixed in #134 (F-G1, `2ad1610`): important 1, the welcome's close latch letting go mid-navigation; important 2, the map's load and offline news postponed by each cluster update; and nit 4, a "+1 gone" result not remembered across a reopen.
     - Nit 3, a remounted Add to map restarting its waiting-note clock, was recorded as a known gap at this release and fixed after it in #148 (`ea29141`, `docs/STATUS.md`, Done).

@@ -156,7 +156,7 @@
   - They merged as #122 to #133 on Dec 10 and 11 (PT). Then #134 (F-G1, `2ad1610`) fixed three of the end-of-round gate's findings (`docs/STATUS.md`, Done).
 - **Letters on the map pins (WCAG 1.4.1): the coordinator's call, under Dhruv's "you do all work".** Dhruv was asked on Dec 9 and hadn't decided (2026-12-09).
   - The coordinator chose a letter per agency, D, M, P and O, that keeps the colours. It kept them after #125's review noted that "O" looks like a zero in this font, and that "P" is SFPUC while the card calls DPW "Public Works".
-  - #125 merged as `533cf72`. On 2026-12-17 Dhruv kept the letters and asked for the quirks to be fixed.
+  - #125 merged as `533cf72`. On 2026-12-17 Dhruv kept the letters and asked for the quirks to be fixed, and #151 changed P and O to U and H.
 - **The language chips stay ungrouped until the overlay keeps TalkBack's hover: App and the coordinator (#128).**
   - #126 gave the chips' row a `radiogroup` that Android keeps. In native builds that took TalkBack focus away from #103's `LocaleA11yView` overlay, so touch exploration couldn't choose a language.
   - #128 (`835e24e`) made the row a plain View again. Grouping the chips (1.3.1) waits on the overlay's hover handling, which is for Design and Dhruv (#128's description; `docs/STATUS.md`, Known accessibility gaps).
@@ -180,7 +180,7 @@
 ## 2026-12-17
 Dhruv answered the open items in `docs/STATUS.md`, Next, on the App session's question card. The coordinator relayed each answer and checked its words in that session's transcript.
 - **Delete `describeFix` from `mobile/src/location.ts`: Dhruv** ("Delete it (Recommended)"). Nothing called it, and it still joined its parts with a middle dot. #150 deleted it (`e8354a5`).
-- **Keep the pin letters, and fix their two quirks: Dhruv** ("Keep, but fix the quirks"). The quirks, from #125's review: "O" looks like a zero in this font, and "P" is SFPUC while the card calls DPW "Public Works". The design session picks clearer letters.
+- **Keep the pin letters, and fix their two quirks: Dhruv** ("Keep, but fix the quirks"). The quirks, from #125's review: "O" looks like a zero in this font, and "P" is SFPUC while the card calls DPW "Public Works". The design session chose D, M, U and H, and #151 merged as `4f13873`. P became U for SF Public Utilities, the name the card shows, and U is in the legend's "PUC". Not W, because SFPUC also gets the streetlight reports. O became H for the Healthy Streets Operation Center, the only "other" agency the 17 categories route to, and H is in "OTH".
 - **Audit dependencies with Dependabot alerts: Dhruv** ("Dependabot alerts (Recommended)"). The App session turned on the repo's vulnerability alerts, and `gh api -i repos/dhruvsood12/snap311/vulnerability-alerts` returns 204 (`docs/STATUS.md`, Done). He didn't choose a `pip-audit` step in CI or an npm `overrides` entry for `ws`, so both stay open (`docs/STATUS.md`, Known limitations, security).
 - **Leave four items out of v1: Dhruv** ("Leave all out of v1 (Recommended)"). They are the Gradle download for an Android dev build, a server-side duplicate refusal in `reports:save`, react-native 0.88.2, and a merge pass for area rings at a grouping-cell edge. They are deferred past v1, not dropped (`docs/STATUS.md`, Deferred past v1).
 
