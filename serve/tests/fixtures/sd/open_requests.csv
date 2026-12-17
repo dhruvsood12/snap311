@@ -1,0 +1,13 @@
+service_request_id,service_name,service_name_detail,case_record_type,status,date_requested,date_closed,lat,lng,street_address
+S1,Pothole,,Street,New,2026-12-10 08:00:00,,32.715700,-117.161100,100 Synthetic St
+S2,Pothole,,Street,In Process,2026-12-15 09:30:00,,32.715900,-117.161100,102 Synthetic St
+S3,Pothole,,Street,New,2026-12-12 09:30:00,,32.716800,-117.161100,200 Synthetic St
+S4,Pothole,,Street,New,2026-10-01 09:30:00,,32.715750,-117.161100,100 Synthetic St
+S5,Pothole,,Street,Referred,2026-12-14 09:30:00,,32.715750,-117.161100,100 Synthetic St
+S6,Graffiti - Public,,Street,New,2026-12-14 09:30:00,,32.715750,-117.161100,100 Synthetic St
+S7,ROW Maintenance,SIGN - MAINT STOP,Street,New,2026-12-13 09:30:00,,32.715700,-117.161200,100 Synthetic St
+S8,ROW Maintenance,DRAIN,Street,New,2026-12-13 09:30:00,,32.715700,-117.161200,100 Synthetic St
+S9,Parking Violation,Sidewalk,Street,New,2026-12-13 09:30:00,,32.715700,-117.161200,100 Synthetic St
+S10,Pothole,,Street,New,2026-12-13 09:30:00,,,,100 Synthetic St
+S11,Pothole,,Street,New,not a date,,32.715700,-117.161200,100 Synthetic St
+S12,Parking Violation,Blocked Driveway,Street,New,2026-12-13 09:30:00,,32.715700,-117.161200,100 Synthetic St

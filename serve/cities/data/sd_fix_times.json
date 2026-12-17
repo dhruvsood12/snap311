@@ -1,0 +1,80 @@
+{
+ "abandoned_vehicle": {
+  "median_days": 15.22,
+  "p75_days": 30.56,
+  "n": 48418,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "blocking_driveway": {
+  "median_days": 0.39,
+  "p75_days": 1.15,
+  "n": 1339,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "curb_ramp_defect": {
+  "median_days": 18.43,
+  "p75_days": 62.95,
+  "n": 59,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "encampment": {
+  "median_days": 5.42,
+  "p75_days": 11.28,
+  "n": 44010,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "garbage_debris": {
+  "median_days": 2.4,
+  "p75_days": 4.47,
+  "n": 23538,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "graffiti": {
+  "median_days": 6.25,
+  "p75_days": 16.36,
+  "n": 12337,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "litter_receptacle": {
+  "median_days": 8.61,
+  "p75_days": 21.34,
+  "n": 219,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "parked_on_sidewalk": {
+  "median_days": 0.51,
+  "p75_days": 1.34,
+  "n": 3009,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "pavement_defect": {
+  "median_days": 3.48,
+  "p75_days": 9.54,
+  "n": 13026,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "sidewalk_defect": {
+  "median_days": 21.31,
+  "p75_days": 51.28,
+  "n": 1010,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "streetlight": {
+  "median_days": 57.29,
+  "p75_days": 139.37,
+  "n": 2938,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "traffic_sign": {
+  "median_days": 19.48,
+  "p75_days": 69.63,
+  "n": 1962,
+  "scope": "citywide, last 12 months, closed cases"
+ },
+ "tree_issue": {
+  "median_days": 4.59,
+  "p75_days": 29.22,
+  "n": 4679,
+  "scope": "citywide, last 12 months, closed cases"
+ }
+}
