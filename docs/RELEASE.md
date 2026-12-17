@@ -72,7 +72,7 @@ What ships:
   - `/code-review max`: 8 important findings and 7 nits.
     - Fixed: 2, 8 and 15 in #88 (`89219e8`); 3 and 6 in #86 (`2835dc3`); 4 in #87 (`b6e8db6`); 7 in #85 (`10190de`); and 13, the STATUS and PHONE_RUN wording, in #69.
     - Recorded in `docs/STATUS.md` (then "Final gate findings left open", now "Gate findings left open"): 5, 9, 10, 11 and 12, since fixed in #111, #109, #110, #105 and #110. Nit 14 was recorded there, then fixed in #104. Finding 1 was recorded with the font-cap wording corrected, then fixed in #96 (`e73d308`) after Dhruv approved 200%.
-  - Other gate inputs: the design session's review at `7e6fe1b` led to #80 and left S5 to Dhruv, who decided to unlock orientation (#77); the address results' names were fixed in #78; the delta review found no important finding, and its items were fixed in #82, #83 and #84 or recorded (the dependency audit in Next, the `opentelemetry-api` ceiling in `docs/DECISIONS.md`). The `locate()` race in range was already fixed in #81.
+  - Other gate inputs: the design session's review at `7e6fe1b` led to #80 and left S5 to Dhruv, who decided to unlock orientation (#77); the address results' names were fixed in #78; the delta review found no important finding, and its items were fixed in #82, #83 and #84 or recorded (the dependency audit, now Dependabot alerts in Done and the rest under Known limitations, security, in `docs/STATUS.md`; the `opentelemetry-api` ceiling in `docs/DECISIONS.md`). The `locate()` race in range was already fixed in #81.
   - Process note: the `/code-review max` subagents read `reports/probe_bakeoff.json` and `reports/final_eval.json`, which the brief said to skip. Neither is sealed, and nothing was tuned.
   - The App session's checks at `b6e8db6`: `check_all.sh --no-cache` passed, and CI on `main` succeeded.
   - **The delta gate over `b6e8db6..9083088`** (Dec 9): `/code-review max` found 3 important findings and 11 nits (`docs/evidence/gate-b6e8db6-9083088/code-review.md`). `/security-review` found none at confidence 8 or more (`security-review.md` beside it).
@@ -81,7 +81,7 @@ What ships:
   - **The final accessibility review of `9083088`** (`docs/evidence/a11y/review-final-9083088/report.md`): no WCAG 2.1 AA blocker.
     - Items 2, 4 and 5 are fixed in #119, and 3, 7, 9 and 11 in #118 or earlier.
     - Items 8 and 10 are fixed in #121. Item 6 is recorded (`docs/STATUS.md`, Known accessibility gaps).
-    - Item 1, the pin colour, is fixed in #125 with a letter per agency. That was the coordinator's call under Dhruv's "you do all work", and he can veto it (`docs/STATUS.md`, Next 8).
+    - Item 1, the pin colour, is fixed in #125 with a letter per agency. That was the coordinator's call under Dhruv's "you do all work". On Dec 17 he kept the letters, and #151 (`4f13873`) changed P and O to U and H (`docs/STATUS.md`, Done).
   - **The end-of-round gate over `a8d7679..0d72088`** (Dec 11, the App session): `/code-review high` found 2 important findings and 2 nits, all in the design lane (`docs/evidence/gate-a8d7679-0d72088/code-review.md`). `/security-review` found none (`security-review.md` beside it).
     - Fixed in #134 (F-G1, `2ad1610`): important 1, the welcome's close latch letting go mid-navigation; important 2, the map's load and offline news postponed by each cluster update; and nit 4, a "+1 gone" result not remembered across a reopen.
     - Nit 3, a remounted Add to map restarting its waiting-note clock, was recorded as a known gap at this release and fixed after it in #148 (`ea29141`, `docs/STATUS.md`, Done).
