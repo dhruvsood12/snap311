@@ -18,8 +18,8 @@ const textScale = (scale) => Math.min(2, Math.max(1, Math.round(scale * 100) / 1
 function authorities() {
   const code = flat(source('categories.ts'));
   const block = code.slice(code.indexOf('export const AUTHORITIES'), code.indexOf('];', code.indexOf('export const AUTHORITIES')));
-  return [...block.matchAll(/\{ key: '(\w+)', code: '(\w+)', letter: '(\w)', name: '[^']+', short: '[^']+', tone: '(\w+)' \}/g)].map(
-    ([, key, code, letter, tone]) => ({ key, code, letter, tone }),
+  return [...block.matchAll(/\{ key: '(\w+)', code: '(\w+)', letter: '(\w)', name: '([^']+)', short: '([^']+)', tone: '(\w+)' \}/g)].map(
+    ([, key, code, letter, name, short, tone]) => ({ key, code, letter, name, short, tone }),
   );
 }
 
@@ -40,14 +40,18 @@ test('each agency has its own letter, found in the code the legend shows, and no
   assert.deepEqual(list.map((a) => a.letter), ['D', 'M', 'U', 'H']);
   assert.equal(new Set(list.map((a) => a.letter)).size, list.length);
   for (const a of list) {
-    assert.ok(a.code.includes(a.letter), `${a.key}: ${a.letter} is in ${a.code}`);
+    assert.ok(a.code.includes(a.letter), `${a.key}: ${a.letter} should appear in ${a.code}`);
     assert.ok(!'OIQLSZBG'.includes(a.letter), `${a.key}: ${a.letter} could be read as a digit next to a count badge`);
-    assert.notEqual(a.letter, 'P', 'Public Works and Public Utilities both start with P, so P would point at either');
+    for (const other of list.filter((o) => o !== a)) {
+      const words = `${other.name} ${other.short}`.split(/[^A-Za-z]+/).filter(Boolean);
+      assert.ok(!words.some((word) => word[0] === a.letter), `${a.key}: ${a.letter} starts a word in ${other.key}'s name, so it could point there`);
+      assert.ok(!other.code.includes(a.letter), `${a.key}: ${a.letter} should not also be in ${other.code}`);
+    }
   }
   const names = flat(source('categories.ts'));
   assert.match(names, /letter: 'U', name: 'SF Public Utilities'/, 'U for Utilities, which covers both its sewer and its streetlight reports');
   assert.match(names, /letter: 'H', name: 'Other \(incl\. Healthy Streets\)'/, 'H for Healthy Streets, the only other agency the categories route to');
-  assert.match(flat(source('categories.ts')), /export type Authority = \{ key: string; code: string; letter: string; name: string; short: string; tone: keyof Colors & `authority\$\{string\}` \};/);
+  assert.match(names, /export type Authority = \{ key: string; code: string; letter: string; name: string; short: string; tone: keyof Colors & `authority\$\{string\}` \};/);
   assert.deepEqual(list.map((a) => a.tone), ['authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther'], 'each agency names its theme token, so pins follow the light or dark scheme');
 });
 
