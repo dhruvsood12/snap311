@@ -541,11 +541,14 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - TalkBack found one case it doesn't fix, under Known accessibility gaps.
 - Dhruv's answers to Next, Dec 17, on the App session's question card (`docs/DECISIONS.md`, 2026-12-17).
   - Dependabot vulnerability alerts are on for `dhruvsood12/snap311`, turned on by the App session. `gh api -i repos/dhruvsood12/snap311/vulnerability-alerts` returns "HTTP/2.0 204 No Content" (Dec 17). The repo's dependency graph lists both PyPI and npm packages (`gh api repos/dhruvsood12/snap311/dependency-graph/sbom`), so the alerts cover both. Dependabot security updates stay off, and nothing else changed.
+  - #150 deletes `describeFix` from `mobile/src/location.ts`, which nothing called (`e8354a5`, the App session's; Dhruv: "Delete it (Recommended)"). It also carried the only middle dot left in that file.
+    - A new test in `mobile/scripts/place.test.mjs` fails when `location.ts` exports a function or constant that nothing else under `mobile/src`, and nothing inside `location.ts`, uses. It failed first on the old file with `describeFix`, and a mutation with an unused export failed it too.
+    - It matches whole words and looks only at `export function`, `export async function` and `export const`, so a name mentioned in a comment or string counts as used (#150's description).
+    - check_all passed at `e39b33d`. No device evidence: nothing a user sees changed.
   - Four items are deferred past v1 (Deferred past v1).
 
 ## In progress (other sessions, per the finish plan)
 - Dhruv's Dec 17 answers to Next (`docs/DECISIONS.md`, 2026-12-17):
-  - the App session deletes `describeFix` (Next 7);
   - the design session makes the pin letters clearer (Next 6).
 
 ## Known limitations
@@ -715,7 +718,6 @@ Left open:
 4. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
 5. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
 6. Keep or veto the pin letters (WCAG 1.4.1): answered on Dec 17, "Keep, but fix the quirks". The design session's PR is in progress.
-7. Delete `describeFix`: answered on Dec 17, "Delete it (Recommended)". The App session's PR is in progress.
 
 ## Deferred past v1 (Dhruv, Dec 17)
 Dhruv answered "Leave all out of v1 (Recommended)" for these four (`docs/DECISIONS.md`, 2026-12-17). They are deferred, not dropped.
