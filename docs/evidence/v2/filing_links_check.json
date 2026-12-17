@@ -1,0 +1,1774 @@
+{
+ "checked_on": "2026-12-17",
+ "user_agent": "snap311-v2-research",
+ "total": 140,
+ "ok": 72,
+ "results": [
+  {
+   "url": "http://iframe.publicstuff.com/#?client_id=1000177",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "http://iframe.publicstuff.com/#?client_id=1000177",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[4].web_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "http://user.govoutreach.com/hayward/?caseType=Problem",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://user.govoutreach.com/hayward/support.php?caseType=Problem",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[34].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://311.sanjoseca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://311.sanjoseca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[2].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://aca-prod.accela.com/TORRANCE/Cap/CapHome.aspx?module=ServiceRequest&TabName=ServiceRequest",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://aca-prod.accela.com/TORRANCE/Cap/CapHome.aspx?module=ServiceRequest&TabName=ServiceRequest",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[40].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://acgov.org/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://acgov.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[0].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://alpinecountyca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://alpinecountyca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[1].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://alpinecountyca.gov/176/Road-Department",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://alpinecountyca.gov/176/Road-Department",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[1].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://amadorgov.org/",
+   "head_status": 404,
+   "final_status": 404,
+   "final_url": "https://amadorgov.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[2].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://berkeleyca.gov/city-services/report-pay",
+   "head_status": 403,
+   "final_status": 200,
+   "final_url": "https://berkeleyca.gov/city-services/report-pay",
+   "curl_exit": 0,
+   "method": "GET",
+   "get_status": 200,
+   "used_in": [
+    "ca_generic.json.cities[47].web_url",
+    "ca_generic.json.cities[47].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://buttecounty.net/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.buttecounty.net/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[3].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://contracosta.ca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.contracosta.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[6].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://cosb.us/",
+   "head_status": 404,
+   "final_status": 404,
+   "final_url": "https://cosb.us/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[34].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://countyofmerced.com/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.countyofmerced.com/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[23].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://countyofmonterey.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.countyofmonterey.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[26].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://countyofnapa.org/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.napacounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[27].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://countyofsb.org/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.countyofsb.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[41].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://csr.dot.ca.gov",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://csr.dot.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "caltrans.json.csr_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://dpw.sbcounty.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://dpw.sbcounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[35].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://elkgrove.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://elkgrove.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[24].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://escondidoca.citysourced.com/default.aspx",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://escondidoca.citysourced.com/default.aspx",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[38].web_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://fresnocountyca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.fresnocountyca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[9].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://ggcity.org/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://ggcity.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[30].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://ggcity.org/report-issue",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://ggcity.org/report-issue",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[30].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://humboldtgov.org/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://humboldtgov.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[11].web_url",
+    "ca_generic.json.counties[11].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://iframe.publicstuff.com/#/?client_id=806",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://iframe.publicstuff.com/#/?client_id=806",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[4].web_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://imperialcounty.org/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://imperialcounty.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[12].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://kerncounty.com/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.kerncounty.com/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[14].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://lacounty.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://lacounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[18].web_url",
+    "ca_generic.json.counties[18].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://lakecountyca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://lakecountyca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[16].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://main.sbcounty.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://main.sbcounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[35].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://marincounty.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://marincounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[20].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://mariposacounty.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://mariposacounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[21].web_url",
+    "ca_generic.json.counties[21].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://mendocinocounty.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.mendocinocounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[22].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://monocounty.ca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://monocounty.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[25].web_url",
+    "ca_generic.json.counties[25].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://moval.org/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://moval.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[20].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://moval.org/moval247/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://moval.org/moval247/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[20].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://myoceservices.ocgov.com/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://myoceservices.ocgov.com/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[29].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://nevadacountyca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://nevadacountyca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[28].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://ocgov.com/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://ocgov.com/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[29].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://placer.ca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.placer.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[30].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://plumascounty.us/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://plumascounty.us/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[31].web_url",
+    "ca_generic.json.counties[31].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://publicworks.imperialcounty.org/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://publicworks.imperialcounty.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[12].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://report.ontarioca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://report.ontarioca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[25].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://rivco.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://rivco.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[32].found_on"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://rivco.gov/public-works-and-community-services",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://rivco.gov/public-works-and-community-services",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[32].web_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://sacdot.saccounty.gov/us/en/roadway-maintenance.html",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://sacdot.saccounty.gov/us/en/roadway-maintenance.html",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[33].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://santa-ana.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://santa-ana.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[13].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://santa-ana.gov/report-issue",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://santa-ana.gov/report-issue",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[13].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://santaclarita.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://santaclarita.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[16].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://santaclarita.gov/rsc",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://user.govoutreach.com/santaclarita/faq.php?cmd=shell",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[16].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://santacruzcountyca.gov/",
+   "head_status": 0,
+   "final_status": 0,
+   "final_url": "https://santacruzcountyca.gov/",
+   "curl_exit": 28,
+   "method": "HEAD",
+   "get_status": 0,
+   "used_in": [
+    "ca_generic.json.counties[43].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://seeclickfix.com/vallejo",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://seeclickfix.com/vallejo",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[49].web_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://seeclickfix.com/web_portal/N89MY1v7V337dpoEWQSYNz2E/report/category",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://seeclickfix.com/web_portal/N89MY1v7V337dpoEWQSYNz2E/report/category",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[44].web_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://shastacounty.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.shastacounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[44].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://sierracounty.ca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://sierracounty.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[45].web_url",
+    "ca_generic.json.counties[45].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://slocounty.ca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.slocounty.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[39].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://sonomacounty.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://sonomacounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[48].web_url",
+    "ca_generic.json.counties[48].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://srcity.org/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.srcity.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[26].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://stancounty.com/",
+   "head_status": 0,
+   "final_status": 0,
+   "final_url": "https://stancounty.com/",
+   "curl_exit": 28,
+   "method": "HEAD",
+   "get_status": 0,
+   "used_in": [
+    "ca_generic.json.counties[49].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://suttercounty.org/",
+   "head_status": 404,
+   "final_status": 404,
+   "final_url": "https://suttercounty.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[50].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://tehamacounty.gov/",
+   "head_status": 0,
+   "final_status": 0,
+   "final_url": "https://tehamacounty.gov/",
+   "curl_exit": 6,
+   "method": "HEAD",
+   "get_status": 0,
+   "used_in": [
+    "ca_generic.json.counties[51].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://trinitycounty.org/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.trinitycounty.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[52].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://tularecounty.ca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://tularecounty.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[53].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://tuolumnecounty.ca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://tuolumnecounty.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[54].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://ventura.org/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://ventura.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[55].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.alamedacountyca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.alamedacountyca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[0].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.anaheim.net/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.anaheim.net/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[9].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.bakersfieldcity.us/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.bakersfieldcity.us/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[8].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.calaverascounty.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.calaverascounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[4].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.chp.ca.gov/notify-chp/1-800-tell-chp-1-800-835-5247/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.chp.ca.gov/notify-chp/1-800-tell-chp-1-800-835-5247/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "caltrans.json.chp.chp_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.chulavistaca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.chulavistaca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[14].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.ci.oceanside.ca.us/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.ci.oceanside.ca.us/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[29].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.cityofclovis.com/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.cityofclovis.com/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[46].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.cityofirvine.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.cityofirvine.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[12].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.cityofirvine.gov/public-works-sustainability-department/how-can-we-help",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.cityofirvine.gov/public-works-sustainability-department/how-can-we-help",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[12].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.cityoflancasterca.org/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.cityoflancasterca.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[27].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.cityoforange.org/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.cityoforange.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[42].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.cityofpalmdaleca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.cityofpalmdaleca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[31].tried_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.cityofpasadena.net/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.cityofpasadena.net/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[41].found_on"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.cityofpasadena.net/city-services/problem-or-complaint/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.cityofpasadena.net/city-services/problem-or-complaint/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[41].web_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.cityofrc.us/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.cityofrc.us/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[28].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.cityofrc.us/RC2GO",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://survey123.arcgis.com/share/2761edc4257f415397de4034dd3fd698",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[28].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.cityofsacramento.gov/information-technology/311",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.cityofsacramento.gov/information-technology/311",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[5].web_url",
+    "ca_generic.json.cities[5].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.cityofvallejo.net/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.cityofvallejo.net/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[49].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.co.del-norte.ca.us/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.co.del-norte.ca.us/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[7].web_url",
+    "ca_generic.json.counties[7].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.coronaca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.coronaca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[36].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.coronaca.gov/i-want-to/service-requests",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.coronaca.gov/i-want-to/service-requests",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[36].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.countyofcolusaca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.countyofcolusaca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[5].web_url",
+    "ca_generic.json.counties[5].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.countyofglenn.net/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.countyofglenn.net/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[10].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.countyofkingsca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.countyofkingsca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[15].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.countyofmodoc.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.countyofmodoc.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[24].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.eldoradocounty.ca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.eldoradocounty.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[8].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.escondido.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.escondido.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[38].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.fontana311.org/s/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.fontana311.org/s/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[19].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.fontanaca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.fontanaca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[19].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.fremont.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.fremont.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[15].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.fresno.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.fresno.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[4].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.glendaleca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.glendaleca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[22].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.hayward-ca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.hayward-ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[34].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.huntingtonbeachca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.huntingtonbeachca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[23].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.inyocounty.us/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.inyocounty.us/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[13].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.inyocounty.us/services/public-works/road-department",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.inyocounty.us/services/public-works/road-department",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[13].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.lassencounty.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.lassencounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[17].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.longbeach.gov/",
+   "head_status": 0,
+   "final_status": 0,
+   "final_url": "https://www.longbeach.gov/",
+   "curl_exit": 28,
+   "method": "HEAD",
+   "get_status": 0,
+   "used_in": [
+    "ca_generic.json.cities[6].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.maderacounty.com/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.maderacounty.com/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[19].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.modestogov.com/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.modestogov.com/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[18].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.modestogov.com/1954/Make-a-Request-GoModesto",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.modestogov.com/1954/Make-a-Request-GoModesto",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[18].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.oaklandca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.oaklandca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[7].found_on"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.oaklandca.gov/My-Household/Report-an-Issue-OAK-311",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.oaklandca.gov/My-Household/Report-an-Issue-OAK-311",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[7].web_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.ontarioca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.ontarioca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[25].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.oxnard.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.oxnard.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[21].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.pomonaca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.pomonaca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[37].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.riversideca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.riversideca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[11].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.riversideca.gov/311",
+   "head_status": 403,
+   "final_status": 301,
+   "final_url": "http://crmweb.riversideca.gov/",
+   "curl_exit": 28,
+   "method": "GET",
+   "get_status": 301,
+   "used_in": [
+    "ca_generic.json.cities[11].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.roseville.ca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.roseville.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[32].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.roseville.ca.gov/myrsvl/index.php",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.roseville.ca.gov/myrsvl/index.php",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[32].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.saccounty.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.saccounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[33].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.salinas.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.salinas.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[35].found_on"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.salinas.gov/Residents/Report-an-Issue",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.salinas.gov/Residents/Report-an-Issue",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[35].web_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.sanbernardino.gov/1610/Report-an-Issue",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.sanbernardino.gov/1610/Report-an-Issue",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[17].web_url",
+    "ca_generic.json.cities[17].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.sandiegocounty.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.sandiegocounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[36].web_url",
+    "ca_generic.json.counties[36].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.sanjoseca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.sanjoseca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[2].found_on"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.santaclaraca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.santaclaraca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[45].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.santaclaracounty.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.santaclaracounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[42].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.sf.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.sf.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[37].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.sf.gov/topics--problems-and-complaints",
+   "head_status": 202,
+   "final_status": 202,
+   "final_url": "https://www.sf.gov/topics--problems-and-complaints",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[37].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.simivalley.org/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.simivalley.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[48].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.siskiyoucounty.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.siskiyoucounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[46].web_url",
+    "ca_generic.json.counties[46].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.sjgov.org/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.sjgov.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[38].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.sjgov.org/department/pwk/request",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://sjcdpw.public.311service.com/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[38].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.smcgov.org/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.smcgov.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[40].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.smcgov.org/publicworks/road-surface-maintenance",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.smcgov.org/publicworks/road-surface-maintenance",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[40].web_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.solanocounty.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.solanocounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[47].web_url",
+    "ca_generic.json.counties[47].found_on"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.stocktonca.gov/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://www.stocktonca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.cities[10].tried_url"
+   ],
+   "ok": true
+  },
+  {
+   "url": "https://www.sunnyvale.ca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.sunnyvale.ca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[33].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.torranceca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.torranceca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[40].found_on"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.victorvilleca.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.victorvilleca.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[44].found_on"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://www.visalia.gov/",
+   "head_status": 403,
+   "final_status": 403,
+   "final_url": "https://www.visalia.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.cities[39].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://yolocounty.gov/",
+   "head_status": 404,
+   "final_status": 404,
+   "final_url": "https://yolocounty.gov/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "get_status": 403,
+   "used_in": [
+    "ca_generic.json.counties[56].tried_url"
+   ],
+   "ok": false
+  },
+  {
+   "url": "https://yuba.org/",
+   "head_status": 200,
+   "final_status": 200,
+   "final_url": "https://yuba.org/",
+   "curl_exit": 0,
+   "method": "HEAD",
+   "used_in": [
+    "ca_generic.json.counties[57].web_url",
+    "ca_generic.json.counties[57].found_on"
+   ],
+   "ok": true
+  }
+ ]
+}

@@ -1,0 +1,4191 @@
+{
+ "generated_utc": "2026-12-17T18:49:06+00:00",
+ "today_assumed": "2026-12-17",
+ "window_days": 365,
+ "load_1min_before_download": 9.84326171875,
+ "files": {
+  "get_it_done_requests_open_datasd.csv": {
+   "etag": "\"65228a04b4259c812a2236bfebd9a978\"",
+   "last_modified": "Thu, 17 Dec 2026 07:08:50 GMT",
+   "url": "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_open_datasd.csv",
+   "http_status": 304,
+   "bytes": 31762730,
+   "fetched_at_utc": "2026-12-17T18:50:06+00:00"
+  },
+  "get_it_done_requests_closed_2025_datasd.csv": {
+   "etag": "\"cb334c59854320e23c152319ac7124a1\"",
+   "last_modified": "Thu, 17 Dec 2026 07:08:48 GMT",
+   "url": "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_closed_2025_datasd.csv",
+   "http_status": 304,
+   "bytes": 128231140,
+   "fetched_at_utc": "2026-12-17T18:50:07+00:00"
+  },
+  "get_it_done_requests_closed_2026_datasd.csv": {
+   "etag": "\"70972157ddea9772aac51d930e1d0637\"",
+   "last_modified": "Thu, 17 Dec 2026 07:08:46 GMT",
+   "url": "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_closed_2026_datasd.csv",
+   "http_status": 304,
+   "bytes": 136589145,
+   "fetched_at_utc": "2026-12-17T18:50:08+00:00"
+  }
+ },
+ "columns": [
+  "service_request_id",
+  "service_request_parent_id",
+  "sap_notification_number",
+  "date_requested",
+  "case_age_days",
+  "case_record_type",
+  "service_name",
+  "service_name_detail",
+  "date_closed",
+  "status",
+  "lat",
+  "lng",
+  "street_address",
+  "zipcode",
+  "council_district",
+  "comm_plan_code",
+  "comm_plan_name",
+  "park_name",
+  "case_origin",
+  "referred",
+  "iamfloc",
+  "floc",
+  "public_description"
+ ],
+ "columns_match_across_files": true,
+ "row_counts": {
+  "get_it_done_requests_open_datasd.csv": 86046,
+  "get_it_done_requests_closed_2025_datasd.csv": 378672,
+  "get_it_done_requests_closed_2026_datasd.csv": 397975
+ },
+ "newest_date_requested": {
+  "get_it_done_requests_open_datasd.csv": "2026-12-16 22:58:28",
+  "get_it_done_requests_closed_2025_datasd.csv": "2026-03-01 11:14:00",
+  "get_it_done_requests_closed_2026_datasd.csv": "2026-12-16 21:16:49"
+ },
+ "newest_date_requested_overall": "2026-12-16 22:58:28",
+ "lag_days_vs_today": 0.0,
+ "closed_duplicate_ids_dropped": 15,
+ "closed_rows_in_365d_window": 375888,
+ "closed_files_date_requested_range": {
+  "get_it_done_requests_closed_2025_datasd.csv": [
+   "2016-05-31 14:29:00",
+   "2026-03-01 11:14:00"
+  ],
+  "get_it_done_requests_closed_2026_datasd.csv": [
+   "2016-06-20 13:40:00",
+   "2026-12-16 21:16:49"
+  ]
+ },
+ "status_open_file": [
+  [
+   "In Process",
+   75305
+  ],
+  [
+   "New",
+   10741
+  ]
+ ],
+ "status_closed_files": [
+  [
+   "Closed",
+   724827
+  ],
+  [
+   "Referred",
+   51805
+  ]
+ ],
+ "open_file_date_requested_range": [
+  "2016-05-22 19:52:39",
+  "2026-12-16 22:58:28"
+ ],
+ "case_record_type_counts_open": [
+  [
+   "TSW",
+   55538
+  ],
+  [
+   "TSW ROW",
+   6781
+  ],
+  [
+   "Parking",
+   6210
+  ],
+  [
+   "DSD",
+   4598
+  ],
+  [
+   "Parks & Recreation",
+   4574
+  ],
+  [
+   "ESD Complaint/Report",
+   4375
+  ],
+  [
+   "Traffic Engineering",
+   1961
+  ],
+  [
+   "Neighborhood Policing",
+   1466
+  ],
+  [
+   "Storm Water Code Enforcement",
+   543
+  ]
+ ],
+ "case_record_type_counts_closed_365d": [
+  [
+   "ESD Complaint/Report",
+   134398
+  ],
+  [
+   "Parking",
+   86411
+  ],
+  [
+   "TSW",
+   82572
+  ],
+  [
+   "Neighborhood Policing",
+   47669
+  ],
+  [
+   "Parks & Recreation",
+   10398
+  ],
+  [
+   "TSW ROW",
+   6561
+  ],
+  [
+   "DSD",
+   3334
+  ],
+  [
+   "Storm Water Code Enforcement",
+   2540
+  ],
+  [
+   "Traffic Engineering",
+   2005
+  ]
+ ],
+ "department_field": "none; closest is case_record_type",
+ "service_counts_open_file": [
+  [
+   "Sidewalk Repair Issue",
+   "CONCRETE SIDEWALK REPAIR ISSUE",
+   12789
+  ],
+  [
+   "Street Light Maintenance",
+   "STREET LIGHT OUT",
+   12210
+  ],
+  [
+   "Parking - 72-Hours",
+   "",
+   5813
+  ],
+  [
+   "ROW Maintenance",
+   "PAINT STRIPING - MAINTENANCE",
+   3700
+  ],
+  [
+   "Pavement Maintenance",
+   "DAMAGED CURB",
+   3198
+  ],
+  [
+   "Vegetation Encroachment",
+   "",
+   2682
+  ],
+  [
+   "Building and Land Use Enforcement",
+   "",
+   2135
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Commercial Property",
+   2060
+  ],
+  [
+   "ROW Maintenance",
+   "PAINT CURB - MAINTENANCE",
+   1895
+  ],
+  [
+   "Encampment",
+   "",
+   1793
+  ],
+  [
+   "Stormwater",
+   "DRAIN INLET",
+   1599
+  ],
+  [
+   "Parks Issue",
+   "Other",
+   1593
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "SIDEWALK MINOR REHAB CONTRACT",
+   1503
+  ],
+  [
+   "STRO Violation",
+   "",
+   1311
+  ],
+  [
+   "Pavement Maintenance",
+   "SURFACE FLOW ISSUE",
+   1189
+  ],
+  [
+   "",
+   "",
+   1111
+  ],
+  [
+   "Pothole",
+   "",
+   1099
+  ],
+  [
+   "Illegal Dumping",
+   "Illegal Dumping",
+   901
+  ],
+  [
+   "Graffiti - Private",
+   "",
+   887
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - OTHER",
+   880
+  ],
+  [
+   "Street Sweeping",
+   "",
+   850
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - STREET NAME",
+   828
+  ],
+  [
+   "Other",
+   "",
+   769
+  ],
+  [
+   "Graffiti - Public",
+   "",
+   737
+  ],
+  [
+   "Pavement Maintenance",
+   "CONCRETE PAVEMENT REPAIR ISSUE",
+   677
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Container Left Out",
+   636
+  ],
+  [
+   "Stormwater",
+   "CHANNEL",
+   635
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - TRAFFIC",
+   632
+  ],
+  [
+   "ROW Maintenance",
+   "TRAFFIC DEVICES",
+   603
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Utility Box",
+   603
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS TRAFFIC CALMING/SAFETY FEATURES",
+   558
+  ],
+  [
+   "Development Services - Code Enforcement",
+   "DSD BLUE",
+   544
+  ],
+  [
+   "Parks Issue",
+   "Graffiti",
+   532
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "SIDEWALK LIFTED",
+   513
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Other",
+   476
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS CURB DESIGNATION EVALUATIONS",
+   445
+  ],
+  [
+   "Street Light Maintenance",
+   "FLICKERING LIGHTS",
+   425
+  ],
+  [
+   "Street Light Maintenance",
+   "LIGHT ON DURING THE DAY",
+   409
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - PARKING",
+   392
+  ],
+  [
+   "ROW Maintenance",
+   "PAINT LEGEND - MAINTENANCE",
+   386
+  ],
+  [
+   "Tree Maintenance",
+   "INVESTIGATE",
+   383
+  ],
+  [
+   "Tree Maintenance",
+   "TRIM TREE FOR PEDS/VEHICLE CLEARANCE",
+   381
+  ],
+  [
+   "Traffic Sign Maintenance",
+   "",
+   364
+  ],
+  [
+   "ROW Maintenance",
+   "TRAFFIC MAINTENANCE - OTHER",
+   347
+  ],
+  [
+   "Tree Maintenance",
+   "EVALUATE TREE FOR REMOVAL",
+   343
+  ],
+  [
+   "Pavement Maintenance",
+   "ASPHALT PAVEMENT REPAIR ISSUE",
+   322
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS SIGNAGE EVALUATIONS",
+   312
+  ],
+  [
+   "Parks Issue",
+   "Drinking fountain",
+   301
+  ],
+  [
+   "Waste on Private Property",
+   "",
+   298
+  ],
+  [
+   "Tree Maintenance",
+   "CONTRACTUAL TRIMMING",
+   271
+  ],
+  [
+   "Stormwater Code Enforcement",
+   "SWPP - Storm Water Polution Prevention",
+   262
+  ],
+  [
+   "Development Services - Code Enforcement",
+   "Quality of Life Issues",
+   261
+  ],
+  [
+   "ROW Maintenance",
+   "MARKERS/DELINIATORS - MAINTENANCE",
+   252
+  ],
+  [
+   "Street Light Maintenance",
+   "DAMAGE",
+   248
+  ],
+  [
+   "Oversized Vehicle",
+   "",
+   242
+  ],
+  [
+   "Stormwater",
+   "DRAINAGE DITCH",
+   231
+  ],
+  [
+   "Parks Issue",
+   "Sprinkler/Irrigation",
+   226
+  ],
+  [
+   "Stormwater Code Enforcement",
+   "",
+   217
+  ],
+  [
+   "Parks Issue",
+   "Broken Playground Equipment",
+   207
+  ],
+  [
+   "Parks Issue",
+   "Restroom",
+   206
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Street or Sidewalk",
+   197
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "No Recycling",
+   192
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - PED",
+   191
+  ],
+  [
+   "ROW Maintenance",
+   "FLOODED",
+   189
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - SPEED",
+   185
+  ],
+  [
+   "Traffic Engineering",
+   "CURB RAMP EVAL FOR NEW ADA",
+   185
+  ],
+  [
+   "Parks Issue",
+   "Park Lighting Issue",
+   175
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS MARKINGS EVALUATIONS",
+   172
+  ],
+  [
+   "Street Light Maintenance",
+   "MISSING LIGHT",
+   165
+  ],
+  [
+   "Street Light Maintenance",
+   "POLE KNOCK OVER/DAMAGE",
+   155
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Community Cleanup",
+   154
+  ],
+  [
+   "Pavement Maintenance",
+   "DIRT ALLEY",
+   149
+  ],
+  [
+   "Right-of-Way Code Enforcement",
+   "Trenches",
+   146
+  ],
+  [
+   "Traffic Signal Timing",
+   "",
+   143
+  ],
+  [
+   "Stormwater",
+   "STREET",
+   133
+  ],
+  [
+   "Parks Issue",
+   "Potential Tree Hazard",
+   131
+  ],
+  [
+   "Street Light Maintenance",
+   "MISSING POLE",
+   126
+  ],
+  [
+   "Parks Issue",
+   "Park Sign",
+   126
+  ],
+  [
+   "Tree Maintenance",
+   "STUMP GRIND CONTRACT",
+   124
+  ],
+  [
+   "Street Light Maintenance",
+   "COVER MISSING",
+   121
+  ],
+  [
+   "Street Light Maintenance",
+   "EXPOSED WIRES",
+   118
+  ],
+  [
+   "Tree Maintenance",
+   "ILLEGAL TREE TRIM/REMOVAL",
+   109
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - STOP",
+   106
+  ],
+  [
+   "ROW Maintenance",
+   "GUARDRAILS/BARRIER METAL/WOODEN",
+   105
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "Sidewalk Deficiency",
+   105
+  ],
+  [
+   "Pavement Maintenance",
+   "MINOR ASPHALT REPAIR",
+   102
+  ],
+  [
+   "Traffic Signal Issue",
+   "LIGHTS OUT",
+   101
+  ],
+  [
+   "Dead Animal",
+   "",
+   100
+  ],
+  [
+   "Tree Maintenance",
+   "LIMB FALLEN",
+   95
+  ],
+  [
+   "Parking Violation",
+   "Parking Zone Violation",
+   89
+  ],
+  [
+   "Missed Collection",
+   "Missed Collection",
+   88
+  ],
+  [
+   "Street Flooded",
+   "",
+   85
+  ],
+  [
+   "Tree Maintenance",
+   "TREE FALLEN",
+   81
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Graffiti Removal - Commercial",
+   81
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Encroachment",
+   77
+  ],
+  [
+   "Tree Maintenance",
+   "TRIM TREE - BLOCKING TRAFFIC DEVICE",
+   76
+  ],
+  [
+   "Parking Violation",
+   "Sidewalk",
+   74
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Inadequate Recycling",
+   73
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "",
+   71
+  ],
+  [
+   "Parks Issue",
+   "Path/Walkway/Road Pavement/Pothole",
+   70
+  ],
+  [
+   "Weed Cleanup",
+   "",
+   69
+  ],
+  [
+   "Parks Issue",
+   "Brush Management/Weeds",
+   69
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Graffiti Removal",
+   68
+  ],
+  [
+   "Parks Issue",
+   "Trash/Litter",
+   67
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "EVALUATE FOR SIDEWALK CONTRACT",
+   67
+  ],
+  [
+   "Traffic Signal Issue",
+   "LIGHTS ON FLASH",
+   65
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "City Sign",
+   64
+  ],
+  [
+   "Parking Violation",
+   "Red Zone",
+   59
+  ],
+  [
+   "Parks Issue",
+   "Park Equipment",
+   59
+  ],
+  [
+   "Parks Issue",
+   "Fencing",
+   56
+  ],
+  [
+   "Parks Issue",
+   "Park Enforcement",
+   56
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS VISIBILITY EVALUATIONS",
+   55
+  ],
+  [
+   "ROW Maintenance",
+   "BRIDGE/RAILINGS/STAIRS REPAIR",
+   54
+  ],
+  [
+   "Pavement Maintenance",
+   "DEFINE SCOPE PCC RECONSTRUCT CONTRACT",
+   54
+  ],
+  [
+   "Stormwater",
+   "DRAINAGE CULVERT",
+   51
+  ],
+  [
+   "Traffic Signal Issue",
+   "DAMAGE",
+   49
+  ],
+  [
+   "ROW Maintenance",
+   "PONDING WATER IN GUTTER/STREET",
+   49
+  ],
+  [
+   "Parks Issue",
+   "Vegetation Maintenance",
+   48
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SIGNAL STRIPING/SIGNAGE REVIEW",
+   47
+  ],
+  [
+   "Parks Issue",
+   "Grass/Turf Issue",
+   47
+  ],
+  [
+   "Tree Maintenance",
+   "PALM FRONDS DOWN",
+   46
+  ],
+  [
+   "Development Services - Code Enforcement",
+   "",
+   46
+  ],
+  [
+   "ROW Maintenance",
+   "MUD DEBRIS REMOVAL",
+   43
+  ],
+  [
+   "Development Services - Code Enforcement",
+   "Illegal Use or Activity",
+   43
+  ],
+  [
+   "Parking Violation",
+   "Timed Zone Violation",
+   42
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - SCHOOL",
+   41
+  ],
+  [
+   "Pavement Maintenance",
+   "MUD DEBRIS REMOVAL",
+   39
+  ],
+  [
+   "Pavement Maintenance",
+   "CONCRETE CURB RAMPS REPAIR ISSUE",
+   39
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Dumpster Overflow",
+   38
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS STRIPING EVALUATIONS",
+   38
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "SIDEWALK EVALUATION",
+   37
+  ],
+  [
+   "Parks Issue",
+   "Tree hazard/Brush management",
+   36
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Damage to Private Property",
+   36
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Container Overflow",
+   35
+  ],
+  [
+   "ESD Collections",
+   "",
+   35
+  ],
+  [
+   "Illegal Dumping",
+   "Litter",
+   34
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS PARKING EVALUATIONS",
+   34
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Failed to Transfer to Private Hauler",
+   34
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Park",
+   33
+  ],
+  [
+   "ROW Maintenance",
+   "CHAIN LINK FENCE REPAIR",
+   32
+  ],
+  [
+   "Pavement Maintenance",
+   "OBJECTS IN TRAVEL PATH",
+   32
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "ASPHALT SIDEWALK REPAIR ISSUE",
+   31
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Utility Pole",
+   31
+  ],
+  [
+   "Street Light Maintenance",
+   "HANGING LIGHT",
+   30
+  ],
+  [
+   "Street Light Maintenance",
+   "BENT/LEANING POLE",
+   30
+  ],
+  [
+   "ROW Maintenance",
+   "",
+   30
+  ],
+  [
+   "Stormwater",
+   "PIPE",
+   30
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Damaged Container",
+   28
+  ],
+  [
+   "Pavement Maintenance",
+   "RESTORE WATER TRENCH ASPHALT",
+   28
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "Curb Maintenance",
+   28
+  ],
+  [
+   "Street Light Maintenance",
+   "EVALUATE FOR SHIELD",
+   27
+  ],
+  [
+   "Parking Violation",
+   "Lane of Traffic",
+   27
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SIGNAL AUDIBLE SIGNAL REVIEW",
+   26
+  ],
+  [
+   "Parks Issue",
+   "Electrical Issue",
+   24
+  ],
+  [
+   "Parks Issue",
+   "Feedback - Requested Park Improvement",
+   23
+  ],
+  [
+   "Traffic Signal Issue",
+   "COVER MISSING",
+   23
+  ],
+  [
+   "Stormwater",
+   "DRAIN OUTFALL",
+   23
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - YIELD",
+   22
+  ],
+  [
+   "Development Services - Code Enforcement",
+   "Illegal Construction",
+   22
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SAFETY LEGALITY CHECK",
+   21
+  ],
+  [
+   "Stormwater",
+   "DRAIN CLEANOUT",
+   21
+  ],
+  [
+   "Stormwater",
+   "CONVEYANCES",
+   21
+  ],
+  [
+   "Parks Issue",
+   "Park Furniture/Bench/Table",
+   20
+  ],
+  [
+   "Parking Violation",
+   "Parking Within 20 Feet of Crosswalk",
+   20
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - WRONG WAY",
+   19
+  ],
+  [
+   "Pavement Maintenance",
+   "MILL & PAVE TRENCH REPAIRS",
+   19
+  ],
+  [
+   "Development Services - Code Enforcement",
+   "Other Enforcement",
+   18
+  ],
+  [
+   "Tree Maintenance",
+   "LIMB HANGING",
+   17
+  ],
+  [
+   "Parking Violation",
+   "Alley",
+   17
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Collections Truck Spill",
+   17
+  ],
+  [
+   "Parking Violation",
+   "No Residential Permit",
+   16
+  ],
+  [
+   "Parks Issue",
+   "Sidewalk/Pathway",
+   16
+  ],
+  [
+   "Parking Violation",
+   "AVA",
+   16
+  ],
+  [
+   "Street Light Maintenance",
+   "POWER TAPPING",
+   16
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "USPS Mail box",
+   16
+  ],
+  [
+   "Parks Issue",
+   "Trash Can/Overflowing",
+   16
+  ],
+  [
+   "Parks Issue",
+   "Restroom - Urinal/Toilet",
+   15
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Street Lights",
+   15
+  ],
+  [
+   "Missed Collection",
+   "Potential Missed Collection",
+   15
+  ],
+  [
+   "Stormwater",
+   "DRAIN HEADWALL",
+   15
+  ],
+  [
+   "Parks Issue",
+   "Swing Set",
+   14
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - DO NOT ENTER",
+   14
+  ],
+  [
+   "ROW Maintenance",
+   "BICYCLE FACILITIES MAINTENANCE",
+   14
+  ],
+  [
+   "Parks Issue",
+   "Restroom/Comfort Station",
+   13
+  ],
+  [
+   "Pavement Maintenance",
+   "BIKE MAINT-PAVEMENT IRREGULARITY-ASPHALT",
+   13
+  ],
+  [
+   "Street Light Maintenance",
+   "LIGHT UPGRADE",
+   13
+  ],
+  [
+   "Parks Issue",
+   "Beach Shower Issue",
+   13
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - BIKE",
+   12
+  ],
+  [
+   "Traffic Engineering",
+   " BICYCLE FACILITIES EVALUATE FOR STRIPING",
+   12
+  ],
+  [
+   "Parks Issue",
+   "Weed Abatement",
+   12
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Street Litter Container",
+   12
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Out Late",
+   12
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Collections Truck Leak",
+   12
+  ],
+  [
+   "Parking Violation",
+   "Blocked Driveway",
+   12
+  ],
+  [
+   "Parks Issue",
+   "Brush Management",
+   11
+  ],
+  [
+   "Parks Issue",
+   "Pet Waste Bags",
+   10
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Franchise Encroachment",
+   10
+  ],
+  [
+   "Traffic Signal Issue",
+   "WALK SIGNAL PUSH BUTTON UPGRADE",
+   10
+  ],
+  [
+   "Stormwater",
+   "STORM WATER",
+   10
+  ],
+  [
+   "ROW Maintenance",
+   "BIKE MAINT-STRIPING/MARKINGS",
+   9
+  ],
+  [
+   "Parks Issue",
+   "Gate/Access Closure",
+   9
+  ],
+  [
+   "Parks Issue",
+   "Park Equipment (missing from recent change request)",
+   9
+  ],
+  [
+   "Stormwater",
+   "DRAINS - Drain Maintenance",
+   9
+  ],
+  [
+   "Tree Maintenance",
+   "LIMB FALLEN OR HANGING",
+   9
+  ],
+  [
+   "Traffic Signal Issue",
+   "CABINET DAMAGE",
+   9
+  ],
+  [
+   "Parking Violation",
+   "Passenger Zone (White)",
+   8
+  ],
+  [
+   "Parks Issue",
+   "Bee Hive",
+   8
+  ],
+  [
+   "Traffic Engineering",
+   " CIP EVALUATE FOR STREET WIDENING",
+   8
+  ],
+  [
+   "Pavement Maintenance",
+   "EVALUATE FOR RESURFACING/SLURRY",
+   8
+  ],
+  [
+   "Parks Issue",
+   "Beach/Sand Maintenance",
+   7
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SIGNAL PHASING REVIEW",
+   7
+  ],
+  [
+   "Parks Issue",
+   "Trail Maintenance",
+   7
+  ],
+  [
+   "Parks Issue",
+   "Pothole/Asphalt",
+   7
+  ],
+  [
+   "Street Light Maintenance",
+   "KNOCK OVER",
+   7
+  ],
+  [
+   "ROW Maintenance",
+   "CROSS GUTTER INSTALLATION/MAINTENANCE",
+   7
+  ],
+  [
+   "Parking Violation",
+   "Oversized Vehicle Complaints",
+   6
+  ],
+  [
+   "Traffic Signal Issue",
+   "SIGNAL FACING WRONG DIRECTION",
+   6
+  ],
+  [
+   "Traffic Engineering",
+   "TRAFFIC SIGN SIGN - MAINT - TRAFFIC",
+   6
+  ],
+  [
+   "Parks Issue",
+   "Restroom - Sink",
+   6
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Bus Shelter",
+   6
+  ],
+  [
+   "Traffic Engineering",
+   " TEO WO PAINT CURB - NEW",
+   6
+  ],
+  [
+   "ROW Maintenance",
+   "TRAFFIC SIGN - NEW AND MODIFICATIONS",
+   6
+  ],
+  [
+   "Parks Issue",
+   "Dog Off Leash",
+   6
+  ],
+  [
+   "ROW Maintenance",
+   "BRIDGE CLEANUP",
+   6
+  ],
+  [
+   "Traffic Engineering",
+   " BICYCLE FACILITIES EVALUATE FOR SIGNAGE",
+   5
+  ],
+  [
+   "Traffic Engineering",
+   "TRAFFIC SIGN SIGN - MAINT - STOP",
+   5
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Franchise Hauler Early Collection",
+   5
+  ],
+  [
+   "Street Light Maintenance",
+   "SMALL CELL NETWORK OUTAGE",
+   5
+  ],
+  [
+   "Traffic Signal Issue",
+   "POLE KNOCK OVER/DAMAGE",
+   5
+  ],
+  [
+   "Parks Issue",
+   "Building Maintenance - AC",
+   5
+  ],
+  [
+   "Stormwater",
+   "PAVEMENT",
+   5
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Stolen City Container",
+   5
+  ],
+  [
+   "Pavement Maintenance",
+   "BUS PAD INSTALLATION/MAINTENANCE CONTRAC",
+   5
+  ],
+  [
+   "Parks Issue",
+   "Building Maintenance - Other",
+   4
+  ],
+  [
+   "Parks Issue",
+   "Tree Maintenance (MAD/Gas Tax)",
+   4
+  ],
+  [
+   "Parking Violation",
+   "Blue Disabled Zone",
+   4
+  ],
+  [
+   "Traffic Signal Issue",
+   "DAMAGE_TS",
+   4
+  ],
+  [
+   "Traffic Engineering",
+   " BICYCLE FACILITIES EVALUATE FOR MARKINGS",
+   4
+  ],
+  [
+   "Stormwater Code Enforcement",
+   "Illegal Discharge",
+   4
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Dumpster",
+   4
+  ],
+  [
+   "Traffic Signal Issue",
+   "BENT/ LEANING POLE",
+   4
+  ],
+  [
+   "Stormwater",
+   "",
+   3
+  ],
+  [
+   "Traffic Engineering",
+   "Other",
+   3
+  ],
+  [
+   "Parking Violation",
+   "Parking",
+   3
+  ],
+  [
+   "Parks Issue",
+   "Active Court",
+   3
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SIGNAL PLAN CHECK",
+   3
+  ],
+  [
+   "Parking Violation",
+   "",
+   3
+  ],
+  [
+   "Parking Violation",
+   "EV Charger",
+   3
+  ],
+  [
+   "Traffic Engineering",
+   "TRAFFIC SIGN SIGN - MAINT - SPEED",
+   3
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "USPS Mail Box",
+   3
+  ],
+  [
+   "Parks Issue",
+   "Restroom - Litter/Cleanliness",
+   3
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Commercial Dumpster Condition",
+   3
+  ],
+  [
+   "Pavement Maintenance",
+   "DEFINE SCOPE PCC MJR REHAB CONTRACT",
+   3
+  ],
+  [
+   "Parks Issue",
+   "Pavement Striping",
+   3
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Major Contamination in Greens Container",
+   3
+  ],
+  [
+   "Traffic Signal Issue",
+   "EXPOSED WIRES",
+   3
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SIGNAL BIKE MAINT-SIGNAL LOOP DETECTION",
+   2
+  ],
+  [
+   "Traffic Engineering",
+   " BICYCLE FACILITIES EVALUATE FOR RACKS (OR OTHER)",
+   2
+  ],
+  [
+   "Parks Issue",
+   "Restroom - Supplies",
+   2
+  ],
+  [
+   "Missed Collection",
+   "Delayed Collection",
+   2
+  ],
+  [
+   "Stormwater",
+   "ENERGY DISSIPATOR",
+   2
+  ],
+  [
+   "Parks Issue",
+   "Portable Restroom",
+   2
+  ],
+  [
+   "Traffic Engineering",
+   "TRAFFIC SIGN SIGN - MAINT - PARKING",
+   2
+  ],
+  [
+   "Stormwater",
+   "Other",
+   2
+  ],
+  [
+   "Stormwater",
+   "SPILLWAY",
+   2
+  ],
+  [
+   "Pavement Maintenance",
+   "DEFINE SCOPE ASPH MJR REHAB CONTRACT",
+   2
+  ],
+  [
+   "Traffic Signal Issue",
+   "HANGING LIGHT",
+   2
+  ],
+  [
+   "Traffic Engineering",
+   " TEO WO PAINT LEGEND - NEW",
+   2
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "DEFINE SCOPE FOR SW MJR REHAB CONTRACT",
+   2
+  ],
+  [
+   "Traffic Engineering",
+   " BICYCLE FACILITIES RESURFACING IMPROVEMENTS",
+   2
+  ],
+  [
+   "Parks Issue",
+   "Feedback - General Feedback",
+   2
+  ],
+  [
+   "Traffic Engineering",
+   " TEO WO PAINT STRIPING - NEW",
+   2
+  ],
+  [
+   "Parks Issue",
+   "Unpermitted Activity/Event",
+   2
+  ],
+  [
+   "ROW Maintenance",
+   "GUARDRAILS/BARRIER METAL/WOODEN MAINT",
+   2
+  ],
+  [
+   "Parks Issue",
+   "Security Issue",
+   2
+  ],
+  [
+   "Tree Maintenance",
+   "BIKE MAINT-TREE/SHRUB ENCROACHMENT",
+   1
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Citizen Contact",
+   1
+  ],
+  [
+   "EV Charger",
+   "",
+   1
+  ],
+  [
+   "Tree Maintenance",
+   "TREE INFESTATION - BEES/PESTS",
+   1
+  ],
+  [
+   "Stormwater",
+   "DRAINAGE WEEP SUMP",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   "TRAFFIC SIGN SIGN - MAINT - PED",
+   1
+  ],
+  [
+   "Bicycle-Related Issue",
+   "",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Park Enforcement (missing from recent change request)",
+   1
+  ],
+  [
+   "Shared Mobility Device",
+   "",
+   1
+  ],
+  [
+   "Tree Maintenance",
+   "",
+   1
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "",
+   1
+  ],
+  [
+   "Parking Violation",
+   "Fire Hydrant",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Broken Storm Drain",
+   1
+  ],
+  [
+   "Tree Maintenance",
+   "Tree/Limb Fallen or Hanging",
+   1
+  ],
+  [
+   "Development Services - Code Enforcement",
+   "Safety Risk",
+   1
+  ],
+  [
+   "Stormwater",
+   "DEBRIS FENCE",
+   1
+  ],
+  [
+   "Tree Maintenance",
+   "Sidewalk Encroachment",
+   1
+  ],
+  [
+   "Pavement Maintenance",
+   "Concrete Street Maintenance",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Broken Park Fountain",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   " TEO WO GUARDRAILS/BARRIER METAL/WOODEN",
+   1
+  ],
+  [
+   "Pavement Maintenance",
+   "RESTORE CONCRETE UTILITY TRENCH",
+   1
+  ],
+  [
+   "Tree Maintenance",
+   "FREE TREE PLANTING REQUEST",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Grill/Hot Coal Container",
+   1
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Private Dumpster",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Unfunded Needs List",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Playground Surfacing",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Native Habitat Damage",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS PLAN CHECK",
+   1
+  ],
+  [
+   "Stormwater",
+   "DRAIN SYSTEM",
+   1
+  ],
+  [
+   "Street Light Maintenance",
+   "NEW STREET LIGHT",
+   1
+  ],
+  [
+   "Parking Violation",
+   "Citizen Contact",
+   1
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Knocked Over",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Building Maintenance - Lighting",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   " STREET LIGHT EVALUATE FOR SHIELD",
+   1
+  ],
+  [
+   "Container Request",
+   "",
+   1
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Major Contamination in Refuse Container",
+   1
+  ],
+  [
+   "Development Services - Code Enforcement",
+   "Off Street Parking",
+   1
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Major Contamination in Recycle Container",
+   1
+  ],
+  [
+   "Street Light Maintenance",
+   "",
+   1
+  ],
+  [
+   "Development Services - Code Enforcement",
+   "Facilities",
+   1
+  ],
+  [
+   "Parks Issue",
+   "",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Illegal Activity",
+   1
+  ],
+  [
+   "Parking Violation",
+   "Bike Lane",
+   1
+  ]
+ ],
+ "service_counts_closed_365d": [
+  [
+   "Illegal Dumping",
+   "Illegal Dumping",
+   64933
+  ],
+  [
+   "Parking - 72-Hours",
+   "",
+   49420
+  ],
+  [
+   "Encampment",
+   "",
+   47660
+  ],
+  [
+   "Missed Collection",
+   "Missed Collection",
+   32831
+  ],
+  [
+   "Graffiti - Public",
+   "",
+   17709
+  ],
+  [
+   "Pothole",
+   "",
+   15223
+  ],
+  [
+   "Other",
+   "",
+   12135
+  ],
+  [
+   "Parking Violation",
+   "Red Zone",
+   8478
+  ],
+  [
+   "Oversized Vehicle",
+   "",
+   8073
+  ],
+  [
+   "Parking Violation",
+   "Sidewalk",
+   5804
+  ],
+  [
+   "Traffic Signal Timing",
+   "",
+   4666
+  ],
+  [
+   "Dead Animal",
+   "",
+   4278
+  ],
+  [
+   "Parking Violation",
+   "Parking Within 20 Feet of Crosswalk",
+   3859
+  ],
+  [
+   "Graffiti - Private",
+   "",
+   3681
+  ],
+  [
+   "Parking Violation",
+   "Alley",
+   3625
+  ],
+  [
+   "Traffic Signal Issue",
+   "LIGHTS OUT",
+   3418
+  ],
+  [
+   "ESD Collections",
+   "",
+   3370
+  ],
+  [
+   "Parking Violation",
+   "Timed Zone Violation",
+   3326
+  ],
+  [
+   "Missed Collection",
+   "Potential Missed Collection",
+   3300
+  ],
+  [
+   "",
+   "",
+   3238
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Container Overflow",
+   2980
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Container Left Out",
+   2960
+  ],
+  [
+   "Parking Violation",
+   "Blocked Driveway",
+   2689
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "CONCRETE SIDEWALK REPAIR ISSUE",
+   2659
+  ],
+  [
+   "Traffic Sign Maintenance",
+   "",
+   2538
+  ],
+  [
+   "Vegetation Encroachment",
+   "",
+   2449
+  ],
+  [
+   "Parks Issue",
+   "Graffiti",
+   2354
+  ],
+  [
+   "Waste on Private Property",
+   "",
+   2309
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Commercial Property",
+   2233
+  ],
+  [
+   "Building and Land Use Enforcement",
+   "",
+   2117
+  ],
+  [
+   "Traffic Signal Issue",
+   "LIGHTS ON FLASH",
+   2003
+  ],
+  [
+   "Street Light Maintenance",
+   "STREET LIGHT OUT",
+   2000
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Encroachment",
+   1898
+  ],
+  [
+   "ROW Maintenance",
+   "FLOODED",
+   1885
+  ],
+  [
+   "Street Sweeping",
+   "",
+   1880
+  ],
+  [
+   "Parks Issue",
+   "Other",
+   1873
+  ],
+  [
+   "Parking Violation",
+   "Lane of Traffic",
+   1775
+  ],
+  [
+   "Stormwater",
+   "DRAIN INLET",
+   1773
+  ],
+  [
+   "Parking Violation",
+   "Parking Zone Violation",
+   1663
+  ],
+  [
+   "Stormwater Code Enforcement",
+   "SWPP - Storm Water Polution Prevention",
+   1568
+  ],
+  [
+   "Parking Violation",
+   "Fire Hydrant",
+   1464
+  ],
+  [
+   "Tree Maintenance",
+   "INVESTIGATE",
+   1316
+  ],
+  [
+   "STRO Violation",
+   "",
+   1195
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Failed to Transfer to Private Hauler",
+   1133
+  ],
+  [
+   "Tree Maintenance",
+   "TRIM TREE FOR PEDS/VEHICLE CLEARANCE",
+   1047
+  ],
+  [
+   "Parking Violation",
+   "Bike Lane",
+   1039
+  ],
+  [
+   "Tree Maintenance",
+   "LIMB FALLEN",
+   997
+  ],
+  [
+   "Parks Issue",
+   "Dog Off Leash",
+   992
+  ],
+  [
+   "Parking Violation",
+   "Blue Disabled Zone",
+   888
+  ],
+  [
+   "Tree Maintenance",
+   "EVALUATE TREE FOR REMOVAL",
+   846
+  ],
+  [
+   "Parking Violation",
+   "Passenger Zone (White)",
+   834
+  ],
+  [
+   "Illegal Dumping",
+   "Litter",
+   795
+  ],
+  [
+   "Stormwater Code Enforcement",
+   "",
+   792
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Utility Box",
+   786
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Dumpster Overflow",
+   760
+  ],
+  [
+   "Parking Violation",
+   "No Residential Permit",
+   704
+  ],
+  [
+   "Tree Maintenance",
+   "PALM FRONDS DOWN",
+   694
+  ],
+  [
+   "Tree Maintenance",
+   "TREE FALLEN",
+   671
+  ],
+  [
+   "Parking Violation",
+   "Yellow Commercial Zone",
+   666
+  ],
+  [
+   "Parks Issue",
+   "Sprinkler/Irrigation",
+   566
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS CURB DESIGNATION EVALUATIONS",
+   511
+  ],
+  [
+   "Parks Issue",
+   "Trash/Litter",
+   415
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Out Late",
+   409
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Graffiti Removal - Commercial",
+   391
+  ],
+  [
+   "Traffic Signal Issue",
+   "SIGNAL FACING WRONG DIRECTION",
+   355
+  ],
+  [
+   "ROW Maintenance",
+   "TRAFFIC DEVICES",
+   353
+  ],
+  [
+   "Weed Cleanup",
+   "",
+   330
+  ],
+  [
+   "Parks Issue",
+   "Potential Tree Hazard",
+   323
+  ],
+  [
+   "ROW Maintenance",
+   "GUARDRAILS/BARRIER METAL/WOODEN",
+   303
+  ],
+  [
+   "Tree Maintenance",
+   "TRIM TREE - BLOCKING TRAFFIC DEVICE",
+   299
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS TRAFFIC CALMING/SAFETY FEATURES",
+   299
+  ],
+  [
+   "Tree Maintenance",
+   "CONTRACTUAL TRIMMING",
+   285
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Franchise Encroachment",
+   281
+  ],
+  [
+   "Parks Issue",
+   "Sidewalk Vendor/Expressive Activity",
+   259
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Hazardous Waste",
+   259
+  ],
+  [
+   "Street Light Maintenance",
+   "EXPOSED WIRES",
+   256
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Other",
+   250
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Street Litter Container",
+   247
+  ],
+  [
+   "Parks Issue",
+   "Broken Playground Equipment",
+   225
+  ],
+  [
+   "ROW Maintenance",
+   "CHAIN LINK FENCE REPAIR",
+   224
+  ],
+  [
+   "Parks Issue",
+   "Drinking fountain",
+   202
+  ],
+  [
+   "Pavement Maintenance",
+   "DAMAGED CURB",
+   191
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS SIGNAGE EVALUATIONS",
+   187
+  ],
+  [
+   "Tree Maintenance",
+   "LIMB HANGING",
+   186
+  ],
+  [
+   "ROW Maintenance",
+   "PAINT CURB - MAINTENANCE",
+   184
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SIGNAL STRIPING/SIGNAGE REVIEW",
+   183
+  ],
+  [
+   "Traffic Signal Issue",
+   "DAMAGE",
+   182
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Collections Truck Spill",
+   181
+  ],
+  [
+   "Parks Issue",
+   "Restroom",
+   181
+  ],
+  [
+   "Pavement Maintenance",
+   "OBJECTS IN TRAVEL PATH",
+   164
+  ],
+  [
+   "ROW Maintenance",
+   "PAINT STRIPING - MAINTENANCE",
+   164
+  ],
+  [
+   "Street Light Maintenance",
+   "COVER MISSING",
+   159
+  ],
+  [
+   "Street Light Maintenance",
+   "DAMAGE",
+   157
+  ],
+  [
+   "Right-of-Way Code Enforcement",
+   "Trenches",
+   157
+  ],
+  [
+   "Street Light Maintenance",
+   "LIGHT ON DURING THE DAY",
+   156
+  ],
+  [
+   "Stormwater",
+   "CHANNEL",
+   153
+  ],
+  [
+   "ROW Maintenance",
+   "",
+   147
+  ],
+  [
+   "Street Light Maintenance",
+   "FLICKERING LIGHTS",
+   145
+  ],
+  [
+   "Parks Issue",
+   "Park Lighting Issue",
+   145
+  ],
+  [
+   "Parks Issue",
+   "Illegal Activity",
+   140
+  ],
+  [
+   "Tree Maintenance",
+   "TREE INFESTATION - BEES/PESTS",
+   137
+  ],
+  [
+   "Parks Issue",
+   "Grass/Turf Issue",
+   134
+  ],
+  [
+   "Parks Issue",
+   "Fencing",
+   127
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS MARKINGS EVALUATIONS",
+   127
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "No Recycling",
+   122
+  ],
+  [
+   "Parks Issue",
+   "Brush Management/Weeds",
+   116
+  ],
+  [
+   "Street Light Maintenance",
+   "POLE KNOCK OVER/DAMAGE",
+   115
+  ],
+  [
+   "Parks Issue",
+   "Trash Can/Overflowing",
+   110
+  ],
+  [
+   "Parks Issue",
+   "Park Enforcement",
+   105
+  ],
+  [
+   "Stormwater",
+   "DRAINAGE DITCH",
+   105
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Collections Truck Leak",
+   104
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Damaged Container",
+   101
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "",
+   101
+  ],
+  [
+   "Pavement Maintenance",
+   "MUD DEBRIS REMOVAL",
+   92
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Street or Sidewalk",
+   89
+  ],
+  [
+   "Parks Issue",
+   "Park Equipment",
+   88
+  ],
+  [
+   "Traffic Signal Issue",
+   "POLE KNOCK OVER/DAMAGE",
+   87
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SAFETY LEGALITY CHECK",
+   87
+  ],
+  [
+   "Parks Issue",
+   "Feedback - General Feedback",
+   83
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SIGNAL AUDIBLE SIGNAL REVIEW",
+   82
+  ],
+  [
+   "Traffic Signal Issue",
+   "COVER MISSING",
+   76
+  ],
+  [
+   "Traffic Signal Issue",
+   "WALK SIGNAL PUSH BUTTON UPGRADE",
+   72
+  ],
+  [
+   "Parks Issue",
+   "Tree hazard/Brush management",
+   72
+  ],
+  [
+   "Parks Issue",
+   "Park Sign",
+   70
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - STREET NAME",
+   68
+  ],
+  [
+   "Biohazard",
+   "",
+   64
+  ],
+  [
+   "Parking Violation",
+   "EV Charger",
+   63
+  ],
+  [
+   "Street Light Maintenance",
+   "MISSING LIGHT",
+   61
+  ],
+  [
+   "Street Light Maintenance",
+   "POWER TAPPING",
+   61
+  ],
+  [
+   "ROW Maintenance",
+   "MUD DEBRIS REMOVAL",
+   60
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - STOP",
+   60
+  ],
+  [
+   "Parks Issue",
+   "Bee Hive",
+   58
+  ],
+  [
+   "Parks Issue",
+   "Path/Walkway/Road Pavement/Pothole",
+   57
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS PARKING EVALUATIONS",
+   57
+  ],
+  [
+   "Parks Issue",
+   "Park Furniture/Bench/Table",
+   57
+  ],
+  [
+   "Traffic Signal Issue",
+   "CABINET DAMAGE",
+   55
+  ],
+  [
+   "Parks Issue",
+   "Feedback - Requested Park Improvement",
+   53
+  ],
+  [
+   "Street Light Maintenance",
+   "HANGING LIGHT",
+   52
+  ],
+  [
+   "Street Light Maintenance",
+   "NEW STREET LIGHT",
+   52
+  ],
+  [
+   "ROW Maintenance",
+   "BICYCLE FACILITIES MAINTENANCE",
+   52
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Damage to Private Property",
+   51
+  ],
+  [
+   "Parks Issue",
+   "Beach/Sand Maintenance",
+   50
+  ],
+  [
+   "Parking Violation",
+   "AVA",
+   50
+  ],
+  [
+   "Parking Violation",
+   "",
+   48
+  ],
+  [
+   "Parks Issue",
+   "Restroom/Comfort Station",
+   48
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Franchise Hauler Early Collection",
+   47
+  ],
+  [
+   "Pavement Maintenance",
+   "ASPHALT PAVEMENT REPAIR ISSUE",
+   46
+  ],
+  [
+   "Street Light Maintenance",
+   "BENT/LEANING POLE",
+   44
+  ],
+  [
+   "Pavement Maintenance",
+   "DIRT ALLEY",
+   44
+  ],
+  [
+   "Traffic Signal Issue",
+   "EXPOSED WIRES",
+   43
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Commercial Dumpster Encroachment",
+   40
+  ],
+  [
+   "Parks Issue",
+   "Beach Shower Issue",
+   39
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - OTHER",
+   38
+  ],
+  [
+   "Parks Issue",
+   "Unpermitted Activity/Event",
+   38
+  ],
+  [
+   "Parking Violation",
+   "Parking Meter",
+   37
+  ],
+  [
+   "Pavement Maintenance",
+   "SURFACE FLOW ISSUE",
+   37
+  ],
+  [
+   "Street Light Maintenance",
+   "MISSING POLE",
+   37
+  ],
+  [
+   "Parks Issue",
+   "Vegetation Maintenance",
+   35
+  ],
+  [
+   "Traffic Engineering",
+   " BICYCLE FACILITIES EVALUATE FOR STRIPING",
+   35
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "SIDEWALK LIFTED",
+   34
+  ],
+  [
+   "Tree Maintenance",
+   "STUMP GRIND CONTRACT",
+   34
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Inadequate Recycling",
+   31
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS STRIPING EVALUATIONS",
+   31
+  ],
+  [
+   "Parks Issue",
+   "Restroom - Urinal/Toilet",
+   31
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - TRAFFIC",
+   30
+  ],
+  [
+   "ROW Maintenance",
+   "MARKERS/DELINIATORS - MAINTENANCE",
+   29
+  ],
+  [
+   "Parks Issue",
+   "E-Bikes/Scooters/E-Boards",
+   29
+  ],
+  [
+   "Traffic Signal Issue",
+   "HANGING LIGHT",
+   28
+  ],
+  [
+   "Parks Issue",
+   "Brush Management",
+   28
+  ],
+  [
+   "Parks Issue",
+   "Illegal Fires",
+   28
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC OPERATIONS VISIBILITY EVALUATIONS",
+   27
+  ],
+  [
+   "Pavement Maintenance",
+   "CONCRETE PAVEMENT REPAIR ISSUE",
+   27
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "USPS Mail box",
+   25
+  ],
+  [
+   "Street Light Maintenance",
+   "KNOCK OVER",
+   23
+  ],
+  [
+   "Stormwater",
+   "",
+   23
+  ],
+  [
+   "ROW Maintenance",
+   "TRAFFIC MAINTENANCE - OTHER",
+   23
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Utility Pole",
+   23
+  ],
+  [
+   "Traffic Signal Issue",
+   "BENT/ LEANING POLE",
+   22
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Stolen City Container",
+   21
+  ],
+  [
+   "Parks Issue",
+   "Illegal Parking",
+   21
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "SIDEWALK EVALUATION",
+   20
+  ],
+  [
+   "Traffic Engineering",
+   " STREET LIGHT EVALUATE FOR SHIELD",
+   20
+  ],
+  [
+   "ROW Maintenance",
+   "PAINT LEGEND - MAINTENANCE",
+   19
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Commercial Dumpster Condition",
+   18
+  ],
+  [
+   "Parks Issue",
+   "Gate/Access Closure",
+   18
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Community Cleanup",
+   18
+  ],
+  [
+   "Parks Issue",
+   "Portable Restroom",
+   18
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - PARKING",
+   17
+  ],
+  [
+   "Pavement Maintenance",
+   "MINOR ASPHALT REPAIR",
+   16
+  ],
+  [
+   "ROW Maintenance",
+   "BIKE MAINT-STRIPING/MARKINGS",
+   16
+  ],
+  [
+   "Parks Issue",
+   "Trail Maintenance",
+   15
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Bus Shelter",
+   15
+  ],
+  [
+   "Tree Maintenance",
+   "ILLEGAL TREE TRIM/REMOVAL",
+   15
+  ],
+  [
+   "Pavement Maintenance",
+   "BIKE MAINT-PAVEMENT IRREGULARITY-ASPHALT",
+   15
+  ],
+  [
+   "ROW Maintenance",
+   "BRIDGE/RAILINGS/STAIRS REPAIR",
+   14
+  ],
+  [
+   "Stormwater",
+   "DRAIN CLEANOUT",
+   14
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SIGNAL PHASING REVIEW",
+   14
+  ],
+  [
+   "Parks Issue",
+   "Sidewalk/Pathway",
+   13
+  ],
+  [
+   "Traffic Signal Issue",
+   "DAMAGE_TS",
+   13
+  ],
+  [
+   "Parking Violation",
+   "Oversized Vehicle Complaints",
+   13
+  ],
+  [
+   "Parks Issue",
+   "Electrical Issue",
+   12
+  ],
+  [
+   "Tree Maintenance",
+   "FREE TREE PLANTING REQUEST",
+   12
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SIGNAL PLAN CHECK",
+   12
+  ],
+  [
+   "Parking Violation",
+   "Parking",
+   11
+  ],
+  [
+   "Traffic Engineering",
+   " TEO WO PAINT CURB - NEW",
+   11
+  ],
+  [
+   "Traffic Engineering",
+   " BICYCLE FACILITIES EVALUATE FOR SIGNAGE",
+   11
+  ],
+  [
+   "Parks Issue",
+   "Pet Waste Bags",
+   10
+  ],
+  [
+   "Traffic Engineering",
+   " BICYCLE FACILITIES EVALUATE FOR RACKS (OR OTHER)",
+   10
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Private Dumpster",
+   10
+  ],
+  [
+   "Tree Maintenance",
+   "BIKE MAINT-TREE/SHRUB ENCROACHMENT",
+   10
+  ],
+  [
+   "ROW Maintenance",
+   "BIKE MAINT-SIGNAL LOOP DETECTION",
+   10
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "City Sign",
+   10
+  ],
+  [
+   "Parks Issue",
+   "Restroom - Sink",
+   10
+  ],
+  [
+   "Street Light Maintenance",
+   "EVALUATE FOR SHIELD",
+   9
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Graffiti Removal",
+   9
+  ],
+  [
+   "Parks Issue",
+   "Swing Set",
+   9
+  ],
+  [
+   "Parks Issue",
+   "Active Court",
+   9
+  ],
+  [
+   "Traffic Signal Issue",
+   "KNOCK OVER",
+   8
+  ],
+  [
+   "Parks Issue",
+   "Park Equipment (missing from recent change request)",
+   8
+  ],
+  [
+   "Parks Issue",
+   "Restroom - Litter/Cleanliness",
+   7
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - SPEED",
+   7
+  ],
+  [
+   "Parks Issue",
+   "Restroom - Supplies",
+   7
+  ],
+  [
+   "Parks Issue",
+   "Security Issue",
+   6
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Street Lights",
+   6
+  ],
+  [
+   "Traffic Engineering",
+   "TRAFFIC SIGN SIGN - MAINT - STOP",
+   6
+  ],
+  [
+   "Traffic Engineering",
+   " BICYCLE FACILITIES EVALUATE FOR MARKINGS",
+   6
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Recycling Contamination",
+   6
+  ],
+  [
+   "Traffic Engineering",
+   "TRAFFIC SIGN SIGN - MAINT - OTHER",
+   5
+  ],
+  [
+   "Stormwater",
+   "SWPP - Storm Water Polution Prevention",
+   5
+  ],
+  [
+   "Parks Issue",
+   "Building Maintenance - Lighting",
+   5
+  ],
+  [
+   "Stormwater Code Enforcement",
+   "Illegal Discharge",
+   5
+  ],
+  [
+   "Traffic Engineering",
+   "CURB RAMP EVAL FOR NEW ADA",
+   5
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SIGNAL BIKE MAINT-SIGNAL LOOP DETECTION",
+   5
+  ],
+  [
+   "Parks Issue",
+   "Weed Abatement",
+   5
+  ],
+  [
+   "Stormwater",
+   "PIPE",
+   5
+  ],
+  [
+   "Stormwater",
+   "STREET",
+   4
+  ],
+  [
+   "Parks Issue",
+   "Building Maintenance - Other",
+   4
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - BIKE",
+   4
+  ],
+  [
+   "ADA Compliance",
+   "",
+   4
+  ],
+  [
+   "Parks Issue",
+   "Grill/Hot Coal Container",
+   4
+  ],
+  [
+   "Street Light Maintenance",
+   "SMALL CELL NETWORK OUTAGE",
+   4
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "ASPHALT SIDEWALK REPAIR ISSUE",
+   4
+  ],
+  [
+   "Stormwater",
+   "DRAIN HEADWALL",
+   4
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - SCHOOL",
+   3
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "USPS Mail Box",
+   3
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Park",
+   3
+  ],
+  [
+   "Pavement Maintenance",
+   "MILL & PAVE TRENCH REPAIRS",
+   3
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - YIELD",
+   3
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - PED",
+   3
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - WRONG WAY",
+   3
+  ],
+  [
+   "ROW Maintenance",
+   "BRIDGE CLEANUP",
+   3
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Dumpster",
+   3
+  ],
+  [
+   "ROW Maintenance",
+   "TRAFFIC SIGN - NEW AND MODIFICATIONS",
+   3
+  ],
+  [
+   "Parks Issue",
+   "Building Maintenance - AC",
+   3
+  ],
+  [
+   "Parks Issue",
+   "Broken Storm Drain",
+   2
+  ],
+  [
+   "ROW Maintenance",
+   "GUARDRAILS/BARRIER METAL/WOODEN MAINT",
+   2
+  ],
+  [
+   "Parks Issue",
+   "Park Enforcement (missing from recent change request)",
+   2
+  ],
+  [
+   "Stormwater",
+   "PAVEMENT",
+   2
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "Citizen Contact",
+   2
+  ],
+  [
+   "Traffic Engineering",
+   " TEO WO TRAFFIC SIGN - NEW AND MODIFICATIONS",
+   2
+  ],
+  [
+   "Stormwater",
+   "ENERGY DISSIPATOR",
+   2
+  ],
+  [
+   "ROW Maintenance",
+   "SIGN - MAINT - DO NOT ENTER",
+   2
+  ],
+  [
+   "Pavement Maintenance",
+   "",
+   2
+  ],
+  [
+   "Parks Issue",
+   "Broken Park Fountain",
+   2
+  ],
+  [
+   "Stormwater",
+   "DRAIN_STR",
+   2
+  ],
+  [
+   "ROW Maintenance",
+   "PONDING WATER IN GUTTER/STREET",
+   2
+  ],
+  [
+   "Parks Issue",
+   "Unfunded Needs List",
+   2
+  ],
+  [
+   "Pavement Maintenance",
+   "RESTORE WATER TRENCH ASPHALT",
+   2
+  ],
+  [
+   "Parks Issue",
+   "Pothole/Asphalt",
+   2
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "EVALUATE FOR SIDEWALK CONTRACT",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   "Other",
+   1
+  ],
+  [
+   "Missed Collection",
+   "Delayed Collection",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Tree Maintenance (MAD/Gas Tax)",
+   1
+  ],
+  [
+   "Stormwater",
+   "DESILTING BASIN",
+   1
+  ],
+  [
+   "Parking Violation",
+   "Green/Time Limited",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SAFETY PARKING REVIEW",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   "TRAFFIC SIGN SIGN - MAINT - TRAFFIC",
+   1
+  ],
+  [
+   "ROW Maintenance",
+   "CROSS GUTTER INSTALLATION/MAINTENANCE",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   "TRAFFIC SIGN SIGN - MAINT - DO NOT ENTER",
+   1
+  ],
+  [
+   "Street Light Maintenance",
+   "LIGHT UPGRADE",
+   1
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   "Private Residence/ Not private is commercial property",
+   1
+  ],
+  [
+   "ROW Maintenance",
+   "ODORS",
+   1
+  ],
+  [
+   "Stormwater",
+   "PUMP",
+   1
+  ],
+  [
+   "ROW Maintenance",
+   "MONITORING/ASSESSMENT",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   " TEO WO BICYCLE FACILITIES - STREET REQUEST",
+   1
+  ],
+  [
+   "Environmental Services Code Compliance",
+   "",
+   1
+  ],
+  [
+   "Pavement Maintenance",
+   "CONCRETE CURB RAMPS REPAIR ISSUE",
+   1
+  ],
+  [
+   "Stormwater",
+   "STORM WATER",
+   1
+  ],
+  [
+   "Trash/Recycling Collection",
+   "Uncovered Container",
+   1
+  ],
+  [
+   "Traffic Signal Issue",
+   "",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   "TRAFFIC SIGN SIGN - MAINT - SPEED",
+   1
+  ],
+  [
+   "Traffic Engineering",
+   " TRAFFIC SAFETY GUARD RAIL REVIEW",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Sprinkler/Irrigation problem",
+   1
+  ],
+  [
+   "Sidewalk Repair Issue",
+   "SIDEWALK MINOR REHAB CONTRACT",
+   1
+  ],
+  [
+   "Parks Issue",
+   "Pavement Striping",
+   1
+  ],
+  [
+   "Stormwater",
+   "Over Irrigation",
+   1
+  ]
+ ],
+ "service_name_counts_open_file": [
+  [
+   "Sidewalk Repair Issue",
+   15076
+  ],
+  [
+   "Street Light Maintenance",
+   14107
+  ],
+  [
+   "ROW Maintenance",
+   11051
+  ],
+  [
+   "Pavement Maintenance",
+   5881
+  ],
+  [
+   "Parking - 72-Hours",
+   5813
+  ],
+  [
+   "Parks Issue",
+   4293
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   3729
+  ],
+  [
+   "Stormwater",
+   2795
+  ],
+  [
+   "Vegetation Encroachment",
+   2682
+  ],
+  [
+   "Building and Land Use Enforcement",
+   2135
+  ],
+  [
+   "Traffic Engineering",
+   1971
+  ],
+  [
+   "Tree Maintenance",
+   1941
+  ],
+  [
+   "Encampment",
+   1793
+  ],
+  [
+   "STRO Violation",
+   1311
+  ],
+  [
+   "Environmental Services Code Compliance",
+   1224
+  ],
+  [
+   "",
+   1111
+  ],
+  [
+   "Pothole",
+   1099
+  ],
+  [
+   "Development Services - Code Enforcement",
+   937
+  ],
+  [
+   "Illegal Dumping",
+   935
+  ],
+  [
+   "Graffiti - Private",
+   887
+  ],
+  [
+   "Street Sweeping",
+   850
+  ],
+  [
+   "Other",
+   769
+  ],
+  [
+   "Graffiti - Public",
+   737
+  ],
+  [
+   "Stormwater Code Enforcement",
+   483
+  ],
+  [
+   "Parking Violation",
+   402
+  ],
+  [
+   "Traffic Sign Maintenance",
+   364
+  ],
+  [
+   "Waste on Private Property",
+   298
+  ],
+  [
+   "Traffic Signal Issue",
+   281
+  ],
+  [
+   "Oversized Vehicle",
+   242
+  ],
+  [
+   "Trash/Recycling Collection",
+   162
+  ],
+  [
+   "Right-of-Way Code Enforcement",
+   146
+  ],
+  [
+   "Traffic Signal Timing",
+   143
+  ],
+  [
+   "Missed Collection",
+   105
+  ],
+  [
+   "Dead Animal",
+   100
+  ],
+  [
+   "Street Flooded",
+   85
+  ],
+  [
+   "Weed Cleanup",
+   69
+  ],
+  [
+   "ESD Collections",
+   35
+  ],
+  [
+   "EV Charger",
+   1
+  ],
+  [
+   "Bicycle-Related Issue",
+   1
+  ],
+  [
+   "Shared Mobility Device",
+   1
+  ],
+  [
+   "Container Request",
+   1
+  ]
+ ],
+ "service_name_counts_closed_365d": [
+  [
+   "Illegal Dumping",
+   65728
+  ],
+  [
+   "Parking - 72-Hours",
+   49420
+  ],
+  [
+   "Encampment",
+   47660
+  ],
+  [
+   "Parking Violation",
+   37037
+  ],
+  [
+   "Missed Collection",
+   36132
+  ],
+  [
+   "Graffiti - Public",
+   17709
+  ],
+  [
+   "Pothole",
+   15223
+  ],
+  [
+   "Other",
+   12135
+  ],
+  [
+   "Parks Issue",
+   9328
+  ],
+  [
+   "Oversized Vehicle",
+   8073
+  ],
+  [
+   "Environmental Services Code Compliance",
+   7533
+  ],
+  [
+   "Tree Maintenance",
+   6549
+  ],
+  [
+   "Traffic Signal Issue",
+   6363
+  ],
+  [
+   "Traffic Signal Timing",
+   4666
+  ],
+  [
+   "Dead Animal",
+   4278
+  ],
+  [
+   "Trash/Recycling Collection",
+   4148
+  ],
+  [
+   "Graffiti - Code Enforcement",
+   3948
+  ],
+  [
+   "ROW Maintenance",
+   3734
+  ],
+  [
+   "Graffiti - Private",
+   3681
+  ],
+  [
+   "ESD Collections",
+   3370
+  ],
+  [
+   "Street Light Maintenance",
+   3332
+  ],
+  [
+   "",
+   3238
+  ],
+  [
+   "Sidewalk Repair Issue",
+   2719
+  ],
+  [
+   "Traffic Sign Maintenance",
+   2538
+  ],
+  [
+   "Vegetation Encroachment",
+   2449
+  ],
+  [
+   "Stormwater Code Enforcement",
+   2365
+  ],
+  [
+   "Waste on Private Property",
+   2309
+  ],
+  [
+   "Building and Land Use Enforcement",
+   2117
+  ],
+  [
+   "Stormwater",
+   2096
+  ],
+  [
+   "Street Sweeping",
+   1880
+  ],
+  [
+   "Traffic Engineering",
+   1740
+  ],
+  [
+   "STRO Violation",
+   1195
+  ],
+  [
+   "Pavement Maintenance",
+   640
+  ],
+  [
+   "Weed Cleanup",
+   330
+  ],
+  [
+   "Right-of-Way Code Enforcement",
+   157
+  ],
+  [
+   "Biohazard",
+   64
+  ],
+  [
+   "ADA Compliance",
+   4
+  ]
+ ],
+ "per_label": {
+  "abandoned_vehicle": {
+   "mapped": [
+    {
+     "service_name": "Parking - 72-Hours",
+     "detail": null,
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "ESD Complaint/Report",
+    "Parking"
+   ],
+   "counts": {
+    "open_file_rows": 5813,
+    "open_file_with_latlng": 5812,
+    "closed_365d": 49420,
+    "closed_365d_with_latlng": 49420
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 2493,
+     "open_file_30d_with_latlng": 2493,
+     "all_30d": 4299,
+     "all_30d_with_latlng": 4299
+    },
+    "newest_data": {
+     "open_file_30d": 2494,
+     "open_file_30d_with_latlng": 2494,
+     "all_30d": 4300,
+     "all_30d_with_latlng": 4300
+    }
+   },
+   "fix_time": {
+    "n": 48418,
+    "median_days": 15.22,
+    "p75_days": 30.56
+   }
+  },
+  "blocked_sidewalk": {
+   "mapped": null,
+   "reason": "no Get It Done type for objects blocking a sidewalk; nearest are Vegetation Encroachment (private plants) and Right-of-Way Code Enforcement/Trenches, neither the same issue"
+  },
+  "blocking_driveway": {
+   "mapped": [
+    {
+     "service_name": "Parking Violation",
+     "detail": "Blocked Driveway",
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "ESD Complaint/Report",
+    "Parking"
+   ],
+   "counts": {
+    "open_file_rows": 12,
+    "open_file_with_latlng": 12,
+    "closed_365d": 2689,
+    "closed_365d_with_latlng": 2689
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 8,
+     "open_file_30d_with_latlng": 8,
+     "all_30d": 219,
+     "all_30d_with_latlng": 219
+    },
+    "newest_data": {
+     "open_file_30d": 8,
+     "open_file_30d_with_latlng": 8,
+     "all_30d": 219,
+     "all_30d_with_latlng": 219
+    }
+   },
+   "fix_time": {
+    "n": 1339,
+    "median_days": 0.39,
+    "p75_days": 1.15
+   }
+  },
+  "curb_ramp_defect": {
+   "mapped": [
+    {
+     "service_name": "Pavement Maintenance",
+     "detail": "DAMAGED CURB",
+     "detail_prefix": null
+    },
+    {
+     "service_name": "Pavement Maintenance",
+     "detail": "CONCRETE CURB RAMPS REPAIR ISSUE",
+     "detail_prefix": null
+    },
+    {
+     "service_name": "Sidewalk Repair Issue",
+     "detail": "Curb Maintenance",
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "ESD Complaint/Report",
+    "Storm Water Code Enforcement",
+    "TSW",
+    "Traffic Engineering"
+   ],
+   "counts": {
+    "open_file_rows": 3265,
+    "open_file_with_latlng": 3265,
+    "closed_365d": 192,
+    "closed_365d_with_latlng": 192
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 25,
+     "open_file_30d_with_latlng": 25,
+     "all_30d": 39,
+     "all_30d_with_latlng": 39
+    },
+    "newest_data": {
+     "open_file_30d": 25,
+     "open_file_30d_with_latlng": 25,
+     "all_30d": 39,
+     "all_30d_with_latlng": 39
+    }
+   },
+   "fix_time": {
+    "n": 59,
+    "median_days": 18.43,
+    "p75_days": 62.95
+   }
+  },
+  "encampment": {
+   "mapped": [
+    {
+     "service_name": "Encampment",
+     "detail": null,
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "DSD",
+    "ESD Complaint/Report",
+    "Neighborhood Policing",
+    "Parks & Recreation",
+    "TSW",
+    "TSW ROW"
+   ],
+   "counts": {
+    "open_file_rows": 1793,
+    "open_file_with_latlng": 1793,
+    "closed_365d": 47660,
+    "closed_365d_with_latlng": 47659
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 854,
+     "open_file_30d_with_latlng": 854,
+     "all_30d": 3886,
+     "all_30d_with_latlng": 3886
+    },
+    "newest_data": {
+     "open_file_30d": 854,
+     "open_file_30d_with_latlng": 854,
+     "all_30d": 3887,
+     "all_30d_with_latlng": 3887
+    }
+   },
+   "fix_time": {
+    "n": 44010,
+    "median_days": 5.42,
+    "p75_days": 11.28
+   }
+  },
+  "garbage_debris": {
+   "mapped": [
+    {
+     "service_name": "Illegal Dumping",
+     "detail": "Illegal Dumping",
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "DSD",
+    "ESD Complaint/Report",
+    "Neighborhood Policing",
+    "Parks & Recreation",
+    "TSW",
+    "TSW ROW"
+   ],
+   "counts": {
+    "open_file_rows": 901,
+    "open_file_with_latlng": 901,
+    "closed_365d": 64933,
+    "closed_365d_with_latlng": 64916
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 413,
+     "open_file_30d_with_latlng": 413,
+     "all_30d": 4040,
+     "all_30d_with_latlng": 4040
+    },
+    "newest_data": {
+     "open_file_30d": 413,
+     "open_file_30d_with_latlng": 413,
+     "all_30d": 4040,
+     "all_30d_with_latlng": 4040
+    }
+   },
+   "fix_time": {
+    "n": 23538,
+    "median_days": 2.4,
+    "p75_days": 4.47
+   }
+  },
+  "graffiti": {
+   "mapped": [
+    {
+     "service_name": "Graffiti - Public",
+     "detail": null,
+     "detail_prefix": null
+    },
+    {
+     "service_name": "Graffiti - Private",
+     "detail": null,
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "DSD",
+    "ESD Complaint/Report",
+    "Parks & Recreation",
+    "TSW",
+    "TSW ROW",
+    "Traffic Engineering"
+   ],
+   "counts": {
+    "open_file_rows": 1624,
+    "open_file_with_latlng": 1624,
+    "closed_365d": 21390,
+    "closed_365d_with_latlng": 21390
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 156,
+     "open_file_30d_with_latlng": 156,
+     "all_30d": 1285,
+     "all_30d_with_latlng": 1285
+    },
+    "newest_data": {
+     "open_file_30d": 156,
+     "open_file_30d_with_latlng": 156,
+     "all_30d": 1285,
+     "all_30d_with_latlng": 1285
+    }
+   },
+   "fix_time": {
+    "n": 12337,
+    "median_days": 6.25,
+    "p75_days": 16.36
+   }
+  },
+  "illegal_posting": {
+   "mapped": null,
+   "reason": "no Get It Done type for illegal posters or flyers in the service-name list of the open file or the 365-day closed files"
+  },
+  "litter_receptacle": {
+   "mapped": [
+    {
+     "service_name": "Trash/Recycling Collection",
+     "detail": "Street Litter Container",
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "ESD Complaint/Report"
+   ],
+   "counts": {
+    "open_file_rows": 12,
+    "open_file_with_latlng": 12,
+    "closed_365d": 247,
+    "closed_365d_with_latlng": 246
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 4,
+     "open_file_30d_with_latlng": 4,
+     "all_30d": 11,
+     "all_30d_with_latlng": 11
+    },
+    "newest_data": {
+     "open_file_30d": 4,
+     "open_file_30d_with_latlng": 4,
+     "all_30d": 11,
+     "all_30d_with_latlng": 11
+    }
+   },
+   "fix_time": {
+    "n": 219,
+    "median_days": 8.61,
+    "p75_days": 21.34
+   }
+  },
+  "parked_on_sidewalk": {
+   "mapped": [
+    {
+     "service_name": "Parking Violation",
+     "detail": "Sidewalk",
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "ESD Complaint/Report",
+    "Parking"
+   ],
+   "counts": {
+    "open_file_rows": 74,
+    "open_file_with_latlng": 74,
+    "closed_365d": 5804,
+    "closed_365d_with_latlng": 5804
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 12,
+     "open_file_30d_with_latlng": 12,
+     "all_30d": 379,
+     "all_30d_with_latlng": 379
+    },
+    "newest_data": {
+     "open_file_30d": 12,
+     "open_file_30d_with_latlng": 12,
+     "all_30d": 381,
+     "all_30d_with_latlng": 381
+    }
+   },
+   "fix_time": {
+    "n": 3009,
+    "median_days": 0.51,
+    "p75_days": 1.34
+   }
+  },
+  "pavement_defect": {
+   "mapped": [
+    {
+     "service_name": "Pothole",
+     "detail": null,
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "Storm Water Code Enforcement",
+    "TSW",
+    "Traffic Engineering"
+   ],
+   "counts": {
+    "open_file_rows": 1099,
+    "open_file_with_latlng": 1099,
+    "closed_365d": 15223,
+    "closed_365d_with_latlng": 15223
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 852,
+     "open_file_30d_with_latlng": 852,
+     "all_30d": 2060,
+     "all_30d_with_latlng": 2060
+    },
+    "newest_data": {
+     "open_file_30d": 852,
+     "open_file_30d_with_latlng": 852,
+     "all_30d": 2060,
+     "all_30d_with_latlng": 2060
+    }
+   },
+   "fix_time": {
+    "n": 13026,
+    "median_days": 3.48,
+    "p75_days": 9.54
+   }
+  },
+  "sewer_flooding": {
+   "mapped": null,
+   "reason": "no sewer type in Get It Done; the nearest, Street Flooded and Stormwater, is storm water, not sanitary sewer"
+  },
+  "sewer_vent_cover": {
+   "mapped": null,
+   "reason": "no Get It Done type for sewer vent covers"
+  },
+  "sidewalk_defect": {
+   "mapped": [
+    {
+     "service_name": "Sidewalk Repair Issue",
+     "detail": null,
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "ESD Complaint/Report",
+    "Parks & Recreation",
+    "Storm Water Code Enforcement",
+    "TSW",
+    "Traffic Engineering"
+   ],
+   "counts": {
+    "open_file_rows": 15076,
+    "open_file_with_latlng": 15076,
+    "closed_365d": 2719,
+    "closed_365d_with_latlng": 2719
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 223,
+     "open_file_30d_with_latlng": 223,
+     "all_30d": 349,
+     "all_30d_with_latlng": 349
+    },
+    "newest_data": {
+     "open_file_30d": 223,
+     "open_file_30d_with_latlng": 223,
+     "all_30d": 350,
+     "all_30d_with_latlng": 350
+    }
+   },
+   "fix_time": {
+    "n": 1010,
+    "median_days": 21.31,
+    "p75_days": 51.28
+   }
+  },
+  "streetlight": {
+   "mapped": [
+    {
+     "service_name": "Street Light Maintenance",
+     "detail": null,
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "DSD",
+    "TSW",
+    "Traffic Engineering"
+   ],
+   "counts": {
+    "open_file_rows": 14107,
+    "open_file_with_latlng": 14107,
+    "closed_365d": 3332,
+    "closed_365d_with_latlng": 3332
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 856,
+     "open_file_30d_with_latlng": 856,
+     "all_30d": 999,
+     "all_30d_with_latlng": 999
+    },
+    "newest_data": {
+     "open_file_30d": 856,
+     "open_file_30d_with_latlng": 856,
+     "all_30d": 999,
+     "all_30d_with_latlng": 999
+    }
+   },
+   "fix_time": {
+    "n": 2938,
+    "median_days": 57.29,
+    "p75_days": 139.37
+   }
+  },
+  "traffic_sign": {
+   "mapped": [
+    {
+     "service_name": "Traffic Sign Maintenance",
+     "detail": null,
+     "detail_prefix": null
+    },
+    {
+     "service_name": "ROW Maintenance",
+     "detail": null,
+     "detail_prefix": "SIGN - MAINT"
+    }
+   ],
+   "case_record_types": [
+    "ESD Complaint/Report",
+    "Parks & Recreation",
+    "TSW",
+    "Traffic Engineering"
+   ],
+   "counts": {
+    "open_file_rows": 3686,
+    "open_file_with_latlng": 3685,
+    "closed_365d": 2776,
+    "closed_365d_with_latlng": 2776
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 261,
+     "open_file_30d_with_latlng": 261,
+     "all_30d": 403,
+     "all_30d_with_latlng": 403
+    },
+    "newest_data": {
+     "open_file_30d": 261,
+     "open_file_30d_with_latlng": 261,
+     "all_30d": 403,
+     "all_30d_with_latlng": 403
+    }
+   },
+   "fix_time": {
+    "n": 1962,
+    "median_days": 19.48,
+    "p75_days": 69.63
+   }
+  },
+  "tree_issue": {
+   "mapped": [
+    {
+     "service_name": "Tree Maintenance",
+     "detail": null,
+     "detail_prefix": null
+    }
+   ],
+   "case_record_types": [
+    "ESD Complaint/Report",
+    "Parks & Recreation",
+    "TSW",
+    "Traffic Engineering"
+   ],
+   "counts": {
+    "open_file_rows": 1941,
+    "open_file_with_latlng": 1941,
+    "closed_365d": 6549,
+    "closed_365d_with_latlng": 6549
+   },
+   "last_30_days": {
+    "today": {
+     "open_file_30d": 404,
+     "open_file_30d_with_latlng": 404,
+     "all_30d": 908,
+     "all_30d_with_latlng": 908
+    },
+    "newest_data": {
+     "open_file_30d": 404,
+     "open_file_30d_with_latlng": 404,
+     "all_30d": 908,
+     "all_30d_with_latlng": 908
+    }
+   },
+   "fix_time": {
+    "n": 4679,
+    "median_days": 4.59,
+    "p75_days": 29.22
+   }
+  }
+ },
+ "lookup": {
+  "point": [
+   32.7157,
+   -117.1611
+  ],
+  "radius_m": 75,
+  "cell_m": 100,
+  "labels": {
+   "pavement_defect": {
+    "anchor_today": {
+     "hits_within_75m_30d": 0,
+     "lookup_ms": 0.001,
+     "nearest": []
+    },
+    "anchor_newest_data": {
+     "hits_within_75m_30d": 0,
+     "lookup_ms": 0.001,
+     "nearest": []
+    },
+    "hits_within_75m_any_age_open": 0
+   },
+   "graffiti": {
+    "anchor_today": {
+     "hits_within_75m_30d": 1,
+     "lookup_ms": 0.002,
+     "nearest": [
+      [
+       37.1,
+       "2026-12-12"
+      ]
+     ]
+    },
+    "anchor_newest_data": {
+     "hits_within_75m_30d": 1,
+     "lookup_ms": 0.002,
+     "nearest": [
+      [
+       37.1,
+       "2026-12-12"
+      ]
+     ]
+    },
+    "hits_within_75m_any_age_open": 2
+   },
+   "garbage_debris": {
+    "anchor_today": {
+     "hits_within_75m_30d": 0,
+     "lookup_ms": 0.001,
+     "nearest": []
+    },
+    "anchor_newest_data": {
+     "hits_within_75m_30d": 0,
+     "lookup_ms": 0.001,
+     "nearest": []
+    },
+    "hits_within_75m_any_age_open": 0
+   }
+  },
+  "indexed_open_rows": 49401,
+  "index_build_ms": 196.9,
+  "index_memory_mb_tracemalloc": 6.66,
+  "index_cells": 25840
+ },
+ "peak_rss_mb": 722.0
+}

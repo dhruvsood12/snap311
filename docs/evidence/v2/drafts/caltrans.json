@@ -1,0 +1,18 @@
+{
+ "agency": "Caltrans",
+ "csr_url": "https://csr.dot.ca.gov",
+ "csr_found_on": "https://csr.dot.ca.gov",
+ "http_status": 200,
+ "verified_on": "2026-12-17",
+ "scope": "Customer Service Requests for state highway maintenance. Type list includes encampment, graffiti, landscaping, litter, pothole, rough pavement, guardrail, signs, traffic signal, drainage and flooding, illegal dumping. Location is reported to the nearest maintenance facility for evaluation.",
+ "hours": "Customer Service Requests are handled Monday through Friday, 8AM to 4PM (stated on the form page).",
+ "emergency": "The form states it should NOT be used to report any kind of highway emergency; report highway emergencies to 911 or the California Highway Patrol immediately.",
+ "chp": {
+  "chp_url": "https://www.chp.ca.gov/notify-chp/1-800-tell-chp-1-800-835-5247/",
+  "non_emergency_phone": "1-800-835-5247 (1-800-TELL-CHP)",
+  "guidance": "CHP page: call 1-800-TELL-CHP for non-emergency purposes like accident reports, tow questions, CHP office locations, vehicle theft tips, community outreach programs; answered 24 hours a day, 7 days a week. The CHP page does not name road hazards as a topic.",
+  "http_status": 200,
+  "verified_on": "2026-12-17"
+ },
+ "note": "Scope text was read from the live form page on 2026-12-17"
+}

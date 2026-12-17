@@ -1,0 +1,2942 @@
+{
+ "generated_at": "2026-12-17T10:37:25",
+ "timezone": "America/Los_Angeles (naive local timestamps)",
+ "window_365_start": "2025-12-17T10:37:25",
+ "window_30_start": "2026-11-17T10:37:25",
+ "open_statuses_counted": [
+  "New",
+  "Reported",
+  "Workorder Created",
+  "In Progress"
+ ],
+ "datasets": {
+  "2cy6-i7zn": {
+   "name": "MyLA311 Cases 2026",
+   "columns": [
+    {
+     "field": "casenumber",
+     "type": "text"
+    },
+    {
+     "field": "createddate",
+     "type": "calendar_date"
+    },
+    {
+     "field": "systemmodstamp",
+     "type": "calendar_date"
+    },
+    {
+     "field": "action_taken__c",
+     "type": "text"
+    },
+    {
+     "field": "department_name__c",
+     "type": "text"
+    },
+    {
+     "field": "type",
+     "type": "text"
+    },
+    {
+     "field": "status",
+     "type": "text"
+    },
+    {
+     "field": "origin",
+     "type": "text"
+    },
+    {
+     "field": "created_by_user_organization",
+     "type": "text"
+    },
+    {
+     "field": "reported_anonymously__c",
+     "type": "checkbox"
+    },
+    {
+     "field": "assigned_to__c",
+     "type": "text"
+    },
+    {
+     "field": "service_date__c",
+     "type": "calendar_date"
+    },
+    {
+     "field": "closeddate",
+     "type": "calendar_date"
+    },
+    {
+     "field": "date_service_was_rendered",
+     "type": "text"
+    },
+    {
+     "field": "reason_code__c",
+     "type": "text"
+    },
+    {
+     "field": "resolution_code__c",
+     "type": "text"
+    },
+    {
+     "field": "locator_gis_returned_address",
+     "type": "text"
+    },
+    {
+     "field": "locator_sr_house_number_",
+     "type": "text"
+    },
+    {
+     "field": "locator_direction_suffix",
+     "type": "text"
+    },
+    {
+     "field": "locator_sr_street_name__c",
+     "type": "text"
+    },
+    {
+     "field": "locator_service_request_suffix",
+     "type": "text"
+    },
+    {
+     "field": "zipcode__c",
+     "type": "number"
+    },
+    {
+     "field": "geolocation__latitude__s",
+     "type": "number"
+    },
+    {
+     "field": "geolocation__longitude__s",
+     "type": "number"
+    },
+    {
+     "field": "location",
+     "type": "point"
+    },
+    {
+     "field": "locator_sr_tb_map_grid_page",
+     "type": "number"
+    },
+    {
+     "field": "locator_sr_tb_column__c",
+     "type": "text"
+    },
+    {
+     "field": "locator_sr_tb_row__c",
+     "type": "number"
+    },
+    {
+     "field": "locator_sr_area_planning",
+     "type": "text"
+    },
+    {
+     "field": "locator_council_district",
+     "type": "number"
+    },
+    {
+     "field": "locator_sr_council_district",
+     "type": "text"
+    },
+    {
+     "field": "locator_sr_neigborhood_council",
+     "type": "number"
+    },
+    {
+     "field": "locator_sr_neigborhood_council_1",
+     "type": "text"
+    },
+    {
+     "field": "locator_sr_community_police",
+     "type": "number"
+    }
+   ],
+   "id": "2cy6-i7zn",
+   "oldest_createddate": "2026-01-01T00:00:31.000",
+   "newest_createddate": "2026-12-17T10:19:50.000",
+   "rows": 2280828
+  },
+  "73a2-6ar5": {
+   "name": "MyLA311 Cases March 2025 to December 2025",
+   "columns": [
+    {
+     "field": "casenumber",
+     "type": "text"
+    },
+    {
+     "field": "createddate",
+     "type": "calendar_date"
+    },
+    {
+     "field": "systemmodstamp",
+     "type": "calendar_date"
+    },
+    {
+     "field": "action_taken__c",
+     "type": "text"
+    },
+    {
+     "field": "department_name__c",
+     "type": "text"
+    },
+    {
+     "field": "type",
+     "type": "text"
+    },
+    {
+     "field": "status",
+     "type": "text"
+    },
+    {
+     "field": "origin",
+     "type": "text"
+    },
+    {
+     "field": "created_by_user_organization",
+     "type": "text"
+    },
+    {
+     "field": "reported_anonymously__c",
+     "type": "checkbox"
+    },
+    {
+     "field": "assigned_to__c",
+     "type": "text"
+    },
+    {
+     "field": "service_date__c",
+     "type": "calendar_date"
+    },
+    {
+     "field": "closeddate",
+     "type": "calendar_date"
+    },
+    {
+     "field": "date_service_was_rendered",
+     "type": "text"
+    },
+    {
+     "field": "reason_code__c",
+     "type": "text"
+    },
+    {
+     "field": "resolution_code__c",
+     "type": "text"
+    },
+    {
+     "field": "locator_gis_returned_address",
+     "type": "text"
+    },
+    {
+     "field": "locator_sr_house_number_",
+     "type": "text"
+    },
+    {
+     "field": "locator_direction_suffix",
+     "type": "text"
+    },
+    {
+     "field": "locator_sr_street_name__c",
+     "type": "text"
+    },
+    {
+     "field": "locator_service_request_suffix",
+     "type": "text"
+    },
+    {
+     "field": "zipcode__c",
+     "type": "number"
+    },
+    {
+     "field": "geolocation__latitude__s",
+     "type": "number"
+    },
+    {
+     "field": "geolocation__longitude__s",
+     "type": "number"
+    },
+    {
+     "field": "location",
+     "type": "point"
+    },
+    {
+     "field": "locator_sr_tb_map_grid_page",
+     "type": "number"
+    },
+    {
+     "field": "locator_sr_tb_column__c",
+     "type": "text"
+    },
+    {
+     "field": "locator_sr_tb_row__c",
+     "type": "number"
+    },
+    {
+     "field": "locator_sr_area_planning",
+     "type": "text"
+    },
+    {
+     "field": "locator_council_district",
+     "type": "number"
+    },
+    {
+     "field": "locator_sr_council_district",
+     "type": "text"
+    },
+    {
+     "field": "locator_sr_neigborhood_council",
+     "type": "number"
+    },
+    {
+     "field": "locator_sr_neigborhood_council_1",
+     "type": "text"
+    },
+    {
+     "field": "locator_sr_community_police",
+     "type": "number"
+    }
+   ],
+   "id": "73a2-6ar5",
+   "oldest_createddate": "2025-03-28T06:10:07.000",
+   "newest_createddate": "2025-12-31T12:59:54.000",
+   "rows": 1740712
+  }
+ },
+ "dataset_2025_used_for_365_window": true,
+ "dataset_2025_note": "73a2-6ar5 covers 2025-03-28T06:10:07.000 to 2025-12-31T12:59:54.000; 2cy6-i7zn starts 2026-01-01T00:00:31.000.",
+ "location_column_populated_check": [
+  {
+   "n": "0"
+  }
+ ],
+ "type_counts_2026": [
+  {
+   "type": "Information-Only",
+   "n": "532955"
+  },
+  {
+   "type": "Item Pickups",
+   "n": "465133"
+  },
+  {
+   "type": "Illegal Dumping Item Pickup",
+   "n": "462037"
+  },
+  {
+   "type": "Graffiti Removal",
+   "n": "234957"
+  },
+  {
+   "type": "Service Not Complete",
+   "n": "114701"
+  },
+  {
+   "type": "Homeless Encampment",
+   "n": "97659"
+  },
+  {
+   "type": "Street Pavement Issues",
+   "n": "46170"
+  },
+  {
+   "type": "Streetlight Repair Services",
+   "n": "39053"
+  },
+  {
+   "type": "Dead Animal Removal",
+   "n": "33280"
+  },
+  {
+   "type": "Landscape Maintenance",
+   "n": "23690"
+  },
+  {
+   "type": "Dockless Mobility Enforcement",
+   "n": "22771"
+  },
+  {
+   "type": "Obstructions",
+   "n": "18161"
+  },
+  {
+   "type": "Program Research",
+   "n": "14521"
+  },
+  {
+   "type": "Tree Emergency",
+   "n": "13988"
+  },
+  {
+   "type": "Traffic Safety",
+   "n": "12152"
+  },
+  {
+   "type": "Parking Issues",
+   "n": "11201"
+  },
+  {
+   "type": "Private Property Violation",
+   "n": "10729"
+  },
+  {
+   "type": "Report a Sidewalk Problem",
+   "n": "10371"
+  },
+  {
+   "type": "Street Sweeping",
+   "n": "8828"
+  },
+  {
+   "type": "Tree Obstruction",
+   "n": "8803"
+  },
+  {
+   "type": "Street Tree Inspection",
+   "n": "8676"
+  },
+  {
+   "type": "Illegal Auto Repair or Construction, and Leaf Blower Violations",
+   "n": "7872"
+  },
+  {
+   "type": "General Street Inspection",
+   "n": "7039"
+  },
+  {
+   "type": "Illegal Sign Removal, News Rack Issues",
+   "n": "6155"
+  },
+  {
+   "type": "Curb Issues",
+   "n": "6027"
+  },
+  {
+   "type": "Sidewalk Repair Access Request Program",
+   "n": "5527"
+  },
+  {
+   "type": "Traffic Sign Issues",
+   "n": "5475"
+  },
+  {
+   "type": "Other",
+   "n": "5347"
+  },
+  {
+   "type": "Flooding",
+   "n": "4961"
+  },
+  {
+   "type": "Public Street Receptacles",
+   "n": "4689"
+  },
+  {
+   "type": "Watershed Protection Division (WPD) Enforcement",
+   "n": "4452"
+  },
+  {
+   "type": "Barricade Removal",
+   "n": "3942"
+  },
+  {
+   "type": "Traffic Signal Issues",
+   "n": "3749"
+  },
+  {
+   "type": "Bus Stop Furniture",
+   "n": "3405"
+  },
+  {
+   "type": "Animal Complaint/Violation",
+   "n": "3142"
+  },
+  {
+   "type": "Animal Loose",
+   "n": "2966"
+  },
+  {
+   "type": "Street Tree Violations",
+   "n": "1661"
+  },
+  {
+   "type": "Park Amenity and Facilities Repair",
+   "n": "1334"
+  },
+  {
+   "type": "Animal Confined",
+   "n": "1236"
+  },
+  {
+   "type": "Report Water Wasting",
+   "n": "1150"
+  },
+  {
+   "type": "Feedback",
+   "n": "1113"
+  },
+  {
+   "type": "Park Cleanliness, Trash and Ground Maintenance",
+   "n": "1025"
+  },
+  {
+   "type": "Nuisance Barking Dogs",
+   "n": "1013"
+  },
+  {
+   "type": "Illegal Activities (Non-Emergency)",
+   "n": "942"
+  },
+  {
+   "type": "LADOT Council & Interagency Support",
+   "n": "818"
+  },
+  {
+   "type": "Bees or Beehive",
+   "n": "813"
+  },
+  {
+   "type": "Land/Mud Slide",
+   "n": "730"
+  },
+  {
+   "type": "Streetlight Non-Repair Services",
+   "n": "662"
+  },
+  {
+   "type": "Sewer or Sidewalk Rebates",
+   "n": "655"
+  },
+  {
+   "type": "Illegal Discharge of Water",
+   "n": "620"
+  },
+  {
+   "type": "Median Island Maintenance",
+   "n": "568"
+  },
+  {
+   "type": "Parking Meter Maintenance",
+   "n": "469"
+  },
+  {
+   "type": "Guard/Warning Rail Maintenance",
+   "n": "372"
+  },
+  {
+   "type": "Streetlight ADA Repair Services",
+   "n": "368"
+  },
+  {
+   "type": "Bus Stop Parking Sign & Markings",
+   "n": "323"
+  },
+  {
+   "type": "Trees or Pests in the Park",
+   "n": "150"
+  },
+  {
+   "type": "Taxi Complaints",
+   "n": "127"
+  },
+  {
+   "type": "Bicycle Facilities Issues",
+   "n": "114"
+  },
+  {
+   "type": "Accessible Bus Stop Issues",
+   "n": "100"
+  },
+  {
+   "type": "Illegal Dumping Food Waste",
+   "n": "11"
+  },
+  {
+   "type": "Searchlight & Generator Permits",
+   "n": "10"
+  },
+  {
+   "type": "Bus Pad/Landing",
+   "n": "7"
+  },
+  {
+   "type": "Public Right-of-Way Cleanup",
+   "n": "1"
+  }
+ ],
+ "department_counts_2026": [
+  {
+   "department_name__c": "LASAN",
+   "n": "1183164"
+  },
+  {
+   "department_name__c": "ITA",
+   "n": "302156"
+  },
+  {
+   "department_name__c": "OCB - Normal Cases",
+   "n": "158910"
+  },
+  {
+   "department_name__c": "LASAN - LSD",
+   "n": "93958"
+  },
+  {
+   "department_name__c": "LSD",
+   "n": "93644"
+  },
+  {
+   "department_name__c": "BSS - SMD",
+   "n": "76397"
+  },
+  {
+   "department_name__c": "RAP - Construction",
+   "n": "72831"
+  },
+  {
+   "department_name__c": "BSS - IED",
+   "n": "45299"
+  },
+  {
+   "department_name__c": "BSL",
+   "n": "40144"
+  },
+  {
+   "department_name__c": "recycLA",
+   "n": "37214"
+  },
+  {
+   "department_name__c": "LADOT - District Operations",
+   "n": "34931"
+  },
+  {
+   "department_name__c": "BSS - UFD",
+   "n": "34317"
+  },
+  {
+   "department_name__c": "LADOT - Dockless Mobility Enforcement",
+   "n": "22774"
+  },
+  {
+   "department_name__c": "LASAN - CCD Staff",
+   "n": "14491"
+  },
+  {
+   "department_name__c": "DPW",
+   "n": "12070"
+  },
+  {
+   "department_name__c": "LADBS",
+   "n": "10762"
+  },
+  {
+   "department_name__c": "LAAS",
+   "n": "8357"
+  },
+  {
+   "department_name__c": "BOE",
+   "n": "6078"
+  },
+  {
+   "department_name__c": "BSS - UTA",
+   "n": "5295"
+  },
+  {
+   "department_name__c": "OCB - Special Cases",
+   "n": "4228"
+  },
+  {
+   "department_name__c": "RAP - Homeless Related Services Team",
+   "n": "4023"
+  },
+  {
+   "department_name__c": "LASAN - WPD",
+   "n": "3898"
+  },
+  {
+   "department_name__c": "LASAN - Conveyance",
+   "n": "3442"
+  },
+  {
+   "department_name__c": "LADOT - ATSAC",
+   "n": "2532"
+  },
+  {
+   "department_name__c": "LADOT",
+   "n": "1164"
+  },
+  {
+   "department_name__c": "LADWP",
+   "n": "1152"
+  },
+  {
+   "department_name__c": "RAP - Maintenance",
+   "n": "1027"
+  },
+  {
+   "department_name__c": "RAP - Park Rangers",
+   "n": "943"
+  },
+  {
+   "department_name__c": "LADOT - Parking Meter Division",
+   "n": "911"
+  },
+  {
+   "department_name__c": "Street Services Bureau (Public Works)",
+   "n": "727"
+  },
+  {
+   "department_name__c": "Department of Water and Power",
+   "n": "616"
+  },
+  {
+   "department_name__c": "LADOT - PMZ",
+   "n": "381"
+  },
+  {
+   "department_name__c": "BSS - Design/Build",
+   "n": "372"
+  },
+  {
+   "department_name__c": "LADOT - Paint/Sign Field Operations",
+   "n": "324"
+  },
+  {
+   "department_name__c": "LASAN LSD",
+   "n": "203"
+  },
+  {
+   "department_name__c": "County Storm Drain",
+   "n": "167"
+  },
+  {
+   "department_name__c": "Sanitation Bureau (Public Works)",
+   "n": "167"
+  },
+  {
+   "department_name__c": "RAP - Forestry",
+   "n": "150"
+  },
+  {
+   "department_name__c": "ShelterClean",
+   "n": "130"
+  },
+  {
+   "department_name__c": "Sanitation / Solids",
+   "n": "130"
+  },
+  {
+   "department_name__c": "LADOT - For-Hire Vehicles",
+   "n": "127"
+  },
+  {
+   "department_name__c": "LADOT - Traffic Signal Field Operations",
+   "n": "121"
+  },
+  {
+   "department_name__c": "Watershed Protection Division",
+   "n": "119"
+  },
+  {
+   "department_name__c": "LASAN - Financial Management Division",
+   "n": "103"
+  },
+  {
+   "department_name__c": "Street Lighting Bureau (Public Works)",
+   "n": "97"
+  },
+  {
+   "department_name__c": "Caltrans",
+   "n": "90"
+  },
+  {
+   "department_name__c": "LACFCD",
+   "n": "80"
+  },
+  {
+   "department_name__c": "recycLA Staff",
+   "n": "62"
+  },
+  {
+   "department_name__c": "Solids",
+   "n": "56"
+  },
+  {
+   "department_name__c": "Insite Street Media",
+   "n": "55"
+  },
+  {
+   "department_name__c": "Recreation and Parks",
+   "n": "51"
+  },
+  {
+   "department_name__c": "Bicycle Externally Routed",
+   "n": "45"
+  },
+  {
+   "department_name__c": "LASAN - CWCD/Stormwater",
+   "n": "39"
+  },
+  {
+   "department_name__c": "OCB - Community Beautification",
+   "n": "36"
+  },
+  {
+   "department_name__c": "Street Services",
+   "n": "32"
+  },
+  {
+   "department_name__c": "Water & Power",
+   "n": "28"
+  },
+  {
+   "department_name__c": "Wilshire Center BID",
+   "n": "25"
+  },
+  {
+   "n": "21"
+  },
+  {
+   "department_name__c": "LA County MTA",
+   "n": "21"
+  },
+  {
+   "department_name__c": "LASAN - CWCD",
+   "n": "21"
+  },
+  {
+   "department_name__c": "RAP",
+   "n": "20"
+  },
+  {
+   "department_name__c": "BSS",
+   "n": "17"
+  },
+  {
+   "department_name__c": "LADOT Parking Citations",
+   "n": "16"
+  },
+  {
+   "department_name__c": "street service",
+   "n": "16"
+  },
+  {
+   "department_name__c": "CWCD",
+   "n": "14"
+  },
+  {
+   "department_name__c": "CD10 - Heather Hutt",
+   "n": "14"
+  },
+  {
+   "department_name__c": "STREETSLA",
+   "n": "14"
+  },
+  {
+   "department_name__c": "CWCD Stormwater Group",
+   "n": "13"
+  },
+  {
+   "department_name__c": "Bus Bench",
+   "n": "13"
+  },
+  {
+   "department_name__c": "Department on Disability",
+   "n": "10"
+  },
+  {
+   "department_name__c": "LAPD",
+   "n": "7"
+  },
+  {
+   "department_name__c": "PW county of Los angeles",
+   "n": "7"
+  },
+  {
+   "department_name__c": "WVA DWP High Voltage",
+   "n": "6"
+  },
+  {
+   "department_name__c": "Police",
+   "n": "6"
+  },
+  {
+   "department_name__c": "Dept of public health",
+   "n": "6"
+  },
+  {
+   "department_name__c": "Mayor's Office",
+   "n": "5"
+  },
+  {
+   "department_name__c": "LADOT Central District",
+   "n": "5"
+  },
+  {
+   "department_name__c": "Fire",
+   "n": "5"
+  },
+  {
+   "department_name__c": "CD13 - Hugo Soto-Martinez",
+   "n": "4"
+  },
+  {
+   "department_name__c": "Sanitation",
+   "n": "4"
+  },
+  {
+   "department_name__c": "Ryan Long",
+   "n": "4"
+  },
+  {
+   "department_name__c": "CD05 - Katy Yaroslavsky",
+   "n": "4"
+  },
+  {
+   "department_name__c": "CD08 - Marqueece Harris-Dawson",
+   "n": "3"
+  },
+  {
+   "department_name__c": "Western District Office",
+   "n": "3"
+  },
+  {
+   "department_name__c": "Transportation",
+   "n": "3"
+  },
+  {
+   "department_name__c": "Airports, LAWA",
+   "n": "3"
+  },
+  {
+   "department_name__c": "LADOT - Field Operations",
+   "n": "3"
+  },
+  {
+   "department_name__c": "CD04 - Nithya Raman",
+   "n": "3"
+  },
+  {
+   "department_name__c": "CD06 - Imelda Padilla",
+   "n": "3"
+  },
+  {
+   "department_name__c": "Contract Administration Bureau",
+   "n": "3"
+  },
+  {
+   "department_name__c": "South Coast Air Quality Management District - AQMD, SCAQMD 800-CUT-SMOG",
+   "n": "2"
+  },
+  {
+   "department_name__c": "LASAN - Solids - West LA",
+   "n": "2"
+  },
+  {
+   "department_name__c": "solids",
+   "n": "2"
+  },
+  {
+   "department_name__c": "SWCID",
+   "n": "2"
+  },
+  {
+   "department_name__c": "Animal Services",
+   "n": "2"
+  },
+  {
+   "department_name__c": "LADOT Parking Facilities",
+   "n": "2"
+  },
+  {
+   "department_name__c": "Clerk, Office of the City",
+   "n": "1"
+  },
+  {
+   "department_name__c": "Professional Standards Group (PSG)",
+   "n": "1"
+  },
+  {
+   "department_name__c": "CD07 - Monica Rodriguez",
+   "n": "1"
+  },
+  {
+   "department_name__c": "OCB",
+   "n": "1"
+  },
+  {
+   "department_name__c": "Laura Cornejo",
+   "n": "1"
+  },
+  {
+   "department_name__c": "lafd",
+   "n": "1"
+  },
+  {
+   "department_name__c": "LASAN - Solids - West Valley",
+   "n": "1"
+  },
+  {
+   "department_name__c": "East Valley District",
+   "n": "1"
+  },
+  {
+   "department_name__c": "CD02 - Adrin Nazarian",
+   "n": "1"
+  },
+  {
+   "department_name__c": "LASAN - HWRP - APC",
+   "n": "1"
+  },
+  {
+   "department_name__c": "CD01 - Eunisses Hernandez",
+   "n": "1"
+  },
+  {
+   "department_name__c": "GAP",
+   "n": "1"
+  },
+  {
+   "department_name__c": "GSD - Fleet Motor Pool",
+   "n": "1"
+  },
+  {
+   "department_name__c": "LADOT EAST VALLEY DISTRICT",
+   "n": "1"
+  },
+  {
+   "department_name__c": "TEST XX",
+   "n": "1"
+  },
+  {
+   "department_name__c": "Housing and Community Investment",
+   "n": "1"
+  },
+  {
+   "department_name__c": "LADOT - Bike Path",
+   "n": "1"
+  },
+  {
+   "department_name__c": "Attorney, Office of the City",
+   "n": "1"
+  },
+  {
+   "department_name__c": "CD14 - Ysabel J. Jurado",
+   "n": "1"
+  },
+  {
+   "department_name__c": "CD11 - Traci Park",
+   "n": "1"
+  },
+  {
+   "department_name__c": "CD15 - Tim McOsker",
+   "n": "1"
+  },
+  {
+   "department_name__c": "CD7",
+   "n": "1"
+  }
+ ],
+ "status_counts_2026": [
+  {
+   "status": "Closed",
+   "n": "1965950",
+   "with_closeddate": "1965950"
+  },
+  {
+   "status": "Reported",
+   "n": "121025",
+   "with_closeddate": "121025"
+  },
+  {
+   "status": "Cancelled",
+   "n": "76454",
+   "with_closeddate": "76454"
+  },
+  {
+   "status": "Workorder Created",
+   "n": "60293",
+   "with_closeddate": "0"
+  },
+  {
+   "status": "New",
+   "n": "25415",
+   "with_closeddate": "0"
+  },
+  {
+   "status": "In Progress",
+   "n": "16499",
+   "with_closeddate": "0"
+  },
+  {
+   "status": "Closed Ext-Referred",
+   "n": "11386",
+   "with_closeddate": "11386"
+  },
+  {
+   "status": "Potential Duplicate",
+   "n": "3696",
+   "with_closeddate": "0"
+  },
+  {
+   "status": "Duplicate Confirm",
+   "n": "252",
+   "with_closeddate": "0"
+  },
+  {
+   "status": "Cannot Complete",
+   "n": "6",
+   "with_closeddate": "0"
+  }
+ ],
+ "status_counts_2025_dataset": [
+  {
+   "status": "Closed",
+   "n": "1481021"
+  },
+  {
+   "status": "Reported",
+   "n": "83466"
+  },
+  {
+   "status": "Workorder Created",
+   "n": "68122"
+  },
+  {
+   "status": "Cancelled",
+   "n": "67449"
+  },
+  {
+   "status": "New",
+   "n": "14474"
+  },
+  {
+   "status": "In Progress",
+   "n": "12125"
+  },
+  {
+   "status": "Closed Ext-Referred",
+   "n": "8731"
+  },
+  {
+   "status": "Potential Duplicate",
+   "n": "5059"
+  },
+  {
+   "status": "Duplicate Confirm",
+   "n": "263"
+  },
+  {
+   "status": "Inspection Required",
+   "n": "2"
+  }
+ ],
+ "labels": {
+  "abandoned_vehicle": {
+   "display_name": "Abandoned vehicle",
+   "sf311_filter": "service_name='Parking Enforcement' AND service_subtype='abandoned_vehicle'",
+   "la_types": null,
+   "reason": "No abandoned-vehicle request type in either dataset; vehicle complaints fall under the coarse 'Parking Issues' type with no subtype field, so they cannot be isolated.",
+   "match_clause": null
+  },
+  "blocked_sidewalk": {
+   "display_name": "Blocked sidewalk",
+   "sf311_filter": "service_name='Blocked Street and Sidewalk'",
+   "la_types": [
+    "Obstructions"
+   ],
+   "match_clause": "type='Obstructions'",
+   "caveat": "Coarse: BSS Investigation and Enforcement right-of-way obstructions (construction material, vendors, objects). No sidewalk-only subtype.",
+   "departments_2026_top": [
+    {
+     "department_name__c": "BSS - IED",
+     "n": "18160"
+    },
+    {
+     "department_name__c": "Street Services Bureau (Public Works)",
+     "n": "1"
+    }
+   ],
+   "count_365d": 18698,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 18161,
+    "73a2-6ar5": 537
+   },
+   "count_30d_with_coordinates": 1249,
+   "count_30d_all": 1252,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 14143,
+    "median_days": 1.0,
+    "p75_days": 5.0
+   },
+   "status_counts_2026": [
+    {
+     "status": "Closed",
+     "n": "13801",
+     "with_closeddate": "13801"
+    },
+    {
+     "status": "Closed Ext-Referred",
+     "n": "2411",
+     "with_closeddate": "2411"
+    },
+    {
+     "status": "Workorder Created",
+     "n": "1508",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Cancelled",
+     "n": "435",
+     "with_closeddate": "435"
+    },
+    {
+     "status": "Potential Duplicate",
+     "n": "3",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "New",
+     "n": "2",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "In Progress",
+     "n": "1",
+     "with_closeddate": "0"
+    }
+   ]
+  },
+  "blocking_driveway": {
+   "display_name": "Car blocking a driveway",
+   "sf311_filter": "service_name='Parking Enforcement' AND service_subtype in ('blocking_driveway_cite_only','blocking_driveway_cite_tow')",
+   "la_types": null,
+   "reason": "No driveway-specific type; only the coarse 'Parking Issues' type exists and the dataset has no subtype, so a nearby-open check would match every parking complaint.",
+   "match_clause": null
+  },
+  "curb_ramp_defect": {
+   "display_name": "Damaged curb or curb ramp",
+   "sf311_filter": "service_name='Sidewalk and Curb' AND service_subtype='curb_or_curb_ramp_defect'",
+   "la_types": [
+    "Report a Sidewalk Problem"
+   ],
+   "match_clause": "type='Report a Sidewalk Problem'",
+   "caveat": "Shares the sidewalk type with sidewalk_defect; no curb-ramp subtype. 'Curb Issues' is mostly LADOT curb marking, so it is not used.",
+   "departments_2026_top": [
+    {
+     "department_name__c": "DPW",
+     "n": "10371"
+    }
+   ],
+   "count_365d": 10587,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 10371,
+    "73a2-6ar5": 216
+   },
+   "count_30d_with_coordinates": 769,
+   "count_30d_all": 769,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 0,
+    "median_days": null,
+    "p75_days": null,
+    "no_closed_status_note": "No case of this type has status Closed; all sit in Reported with closeddate set at referral, so closeddate is not a resolution time.",
+    "referral_closeddate_days": {
+     "n": 10371,
+     "median_days": 0.0,
+     "p75_days": 0.0
+    }
+   },
+   "status_counts_2026": [
+    {
+     "status": "Reported",
+     "n": "10371",
+     "with_closeddate": "10371"
+    }
+   ]
+  },
+  "encampment": {
+   "display_name": "Encampment (request outreach)",
+   "sf311_filter": "service_name='Encampment'",
+   "la_types": [
+    "Homeless Encampment"
+   ],
+   "match_clause": "type='Homeless Encampment'",
+   "caveat": "Reports are routed for outreach by City departments; sensitive, wording must stay neutral.",
+   "departments_2026_top": [
+    {
+     "department_name__c": "LSD",
+     "n": "93636"
+    },
+    {
+     "department_name__c": "RAP - Homeless Related Services Team",
+     "n": "4023"
+    }
+   ],
+   "count_365d": 100456,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 97659,
+    "73a2-6ar5": 2797
+   },
+   "count_30d_with_coordinates": 5934,
+   "count_30d_all": 5938,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 0,
+    "median_days": null,
+    "p75_days": null,
+    "no_closed_status_note": "No case of this type has status Closed; all sit in Reported with closeddate set at referral, so closeddate is not a resolution time.",
+    "referral_closeddate_days": {
+     "n": 97659,
+     "median_days": 0.0,
+     "p75_days": 0.0
+    }
+   },
+   "status_counts_2026": [
+    {
+     "status": "Reported",
+     "n": "97659",
+     "with_closeddate": "97659"
+    }
+   ]
+  },
+  "garbage_debris": {
+   "display_name": "Dumped garbage or debris",
+   "sf311_filter": "service_name='Street and Sidewalk Cleaning' AND service_subtype='garbage_and_debris'",
+   "la_types": [
+    "Illegal Dumping Item Pickup"
+   ],
+   "match_clause": "type='Illegal Dumping Item Pickup'",
+   "caveat": "'Item Pickups' is scheduled bulky-item pickup, not a problem report, and is excluded.",
+   "departments_2026_top": [
+    {
+     "department_name__c": "LASAN",
+     "n": "377499"
+    },
+    {
+     "department_name__c": "LASAN - LSD",
+     "n": "84154"
+    },
+    {
+     "department_name__c": "Street Services Bureau (Public Works)",
+     "n": "198"
+    },
+    {
+     "department_name__c": "Watershed Protection Division",
+     "n": "92"
+    },
+    {
+     "department_name__c": "Street Services",
+     "n": "27"
+    },
+    {
+     "department_name__c": "LADOT",
+     "n": "22"
+    },
+    {
+     "department_name__c": "LASAN - WPD",
+     "n": "21"
+    },
+    {
+     "department_name__c": "LADOT Parking Citations",
+     "n": "14"
+    }
+   ],
+   "count_365d": 476696,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 462037,
+    "73a2-6ar5": 14659
+   },
+   "count_30d_with_coordinates": 37715,
+   "count_30d_all": 37716,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 465468,
+    "median_days": 1.0,
+    "p75_days": 4.0
+   },
+   "status_counts_2026": [
+    {
+     "status": "Closed",
+     "n": "451046",
+     "with_closeddate": "451046"
+    },
+    {
+     "status": "Workorder Created",
+     "n": "4788",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Cancelled",
+     "n": "3653",
+     "with_closeddate": "3653"
+    },
+    {
+     "status": "In Progress",
+     "n": "1234",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "New",
+     "n": "752",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Closed Ext-Referred",
+     "n": "370",
+     "with_closeddate": "370"
+    },
+    {
+     "status": "Potential Duplicate",
+     "n": "174",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Duplicate Confirm",
+     "n": "14",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Cannot Complete",
+     "n": "6",
+     "with_closeddate": "0"
+    }
+   ]
+  },
+  "graffiti": {
+   "display_name": "Graffiti",
+   "sf311_filter": "service_name in ('Graffiti Public','Graffiti Private')",
+   "la_types": [
+    "Graffiti Removal"
+   ],
+   "match_clause": "type='Graffiti Removal'",
+   "caveat": null,
+   "departments_2026_top": [
+    {
+     "department_name__c": "OCB - Normal Cases",
+     "n": "158901"
+    },
+    {
+     "department_name__c": "RAP - Construction",
+     "n": "71497"
+    },
+    {
+     "department_name__c": "OCB - Special Cases",
+     "n": "4227"
+    },
+    {
+     "department_name__c": "ShelterClean",
+     "n": "130"
+    },
+    {
+     "department_name__c": "Caltrans",
+     "n": "63"
+    },
+    {
+     "department_name__c": "Insite Street Media",
+     "n": "26"
+    },
+    {
+     "department_name__c": "Recreation and Parks",
+     "n": "23"
+    },
+    {
+     "department_name__c": "RAP",
+     "n": "15"
+    }
+   ],
+   "count_365d": 250770,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 234957,
+    "73a2-6ar5": 15813
+   },
+   "count_30d_with_coordinates": 16131,
+   "count_30d_all": 17046,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 194481,
+    "median_days": 0.0,
+    "p75_days": 2.0
+   },
+   "status_counts_2026": [
+    {
+     "status": "Closed",
+     "n": "183657",
+     "with_closeddate": "183657"
+    },
+    {
+     "status": "Cancelled",
+     "n": "29116",
+     "with_closeddate": "29116"
+    },
+    {
+     "status": "Workorder Created",
+     "n": "11937",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "New",
+     "n": "7732",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Potential Duplicate",
+     "n": "1363",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "In Progress",
+     "n": "944",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Closed Ext-Referred",
+     "n": "200",
+     "with_closeddate": "200"
+    },
+    {
+     "status": "Duplicate Confirm",
+     "n": "8",
+     "with_closeddate": "0"
+    }
+   ]
+  },
+  "illegal_posting": {
+   "display_name": "Illegal posting or flyer",
+   "sf311_filter": "service_name='Illegal Postings'",
+   "la_types": [
+    "Illegal Sign Removal, News Rack Issues"
+   ],
+   "match_clause": "type='Illegal Sign Removal, News Rack Issues'",
+   "caveat": "Also covers illegal signs and news racks.",
+   "departments_2026_top": [
+    {
+     "department_name__c": "BSS - IED",
+     "n": "6155"
+    }
+   ],
+   "count_365d": 6253,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 6155,
+    "73a2-6ar5": 98
+   },
+   "count_30d_with_coordinates": 338,
+   "count_30d_all": 338,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 5267,
+    "median_days": 1.0,
+    "p75_days": 4.0
+   },
+   "status_counts_2026": [
+    {
+     "status": "Closed",
+     "n": "5184",
+     "with_closeddate": "5184"
+    },
+    {
+     "status": "Workorder Created",
+     "n": "801",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Closed Ext-Referred",
+     "n": "111",
+     "with_closeddate": "111"
+    },
+    {
+     "status": "Cancelled",
+     "n": "54",
+     "with_closeddate": "54"
+    },
+    {
+     "status": "Potential Duplicate",
+     "n": "2",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "New",
+     "n": "2",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "In Progress",
+     "n": "1",
+     "with_closeddate": "0"
+    }
+   ]
+  },
+  "litter_receptacle": {
+   "display_name": "Public trash can problem",
+   "sf311_filter": "service_name='Litter Receptacle Maintenance'",
+   "la_types": [
+    "Public Street Receptacles"
+   ],
+   "match_clause": "type='Public Street Receptacles'",
+   "caveat": null,
+   "departments_2026_top": [
+    {
+     "department_name__c": "LASAN - LSD",
+     "n": "2695"
+    },
+    {
+     "department_name__c": "BSS - UTA",
+     "n": "1882"
+    },
+    {
+     "department_name__c": "LASAN",
+     "n": "50"
+    },
+    {
+     "department_name__c": "Insite Street Media",
+     "n": "29"
+    },
+    {
+     "department_name__c": "Wilshire Center BID",
+     "n": "25"
+    },
+    {
+     "department_name__c": "Recreation and Parks",
+     "n": "5"
+    },
+    {
+     "department_name__c": "BSS",
+     "n": "1"
+    },
+    {
+     "department_name__c": "CD10 - Heather Hutt",
+     "n": "1"
+    }
+   ],
+   "count_365d": 4896,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 4689,
+    "73a2-6ar5": 207
+   },
+   "count_30d_with_coordinates": 311,
+   "count_30d_all": 312,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 3972,
+    "median_days": 1.0,
+    "p75_days": 3.0
+   },
+   "status_counts_2026": [
+    {
+     "status": "Closed",
+     "n": "3778",
+     "with_closeddate": "3778"
+    },
+    {
+     "status": "Cancelled",
+     "n": "299",
+     "with_closeddate": "299"
+    },
+    {
+     "status": "Workorder Created",
+     "n": "261",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "New",
+     "n": "170",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Closed Ext-Referred",
+     "n": "76",
+     "with_closeddate": "76"
+    },
+    {
+     "status": "In Progress",
+     "n": "74",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Potential Duplicate",
+     "n": "31",
+     "with_closeddate": "0"
+    }
+   ]
+  },
+  "parked_on_sidewalk": {
+   "display_name": "Car parked on the sidewalk",
+   "sf311_filter": "service_name='Parking Enforcement' AND service_subtype='parking_on_sidewalk'",
+   "la_types": null,
+   "reason": "No sidewalk-parking type; only the coarse 'Parking Issues' type, with no subtype field.",
+   "match_clause": null
+  },
+  "pavement_defect": {
+   "display_name": "Pothole or street pavement damage",
+   "sf311_filter": "service_name='Sidewalk and Curb' AND service_subtype='pavement_defect'",
+   "la_types": [
+    "Street Pavement Issues"
+   ],
+   "match_clause": "type='Street Pavement Issues'",
+   "caveat": "Covers potholes and other pavement problems.",
+   "departments_2026_top": [
+    {
+     "department_name__c": "BSS - SMD",
+     "n": "43595"
+    },
+    {
+     "department_name__c": "LADOT - District Operations",
+     "n": "1377"
+    },
+    {
+     "department_name__c": "DPW",
+     "n": "894"
+    },
+    {
+     "department_name__c": "LADOT - Paint/Sign Field Operations",
+     "n": "202"
+    },
+    {
+     "department_name__c": "Department of Water and Power",
+     "n": "23"
+    },
+    {
+     "department_name__c": "Street Services Bureau (Public Works)",
+     "n": "17"
+    },
+    {
+     "department_name__c": "Street Lighting Bureau (Public Works)",
+     "n": "14"
+    },
+    {
+     "department_name__c": "LADOT - PMZ",
+     "n": "9"
+    }
+   ],
+   "count_365d": 47856,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 46170,
+    "73a2-6ar5": 1686
+   },
+   "count_30d_with_coordinates": 4516,
+   "count_30d_all": 4521,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 37503,
+    "median_days": 4.0,
+    "p75_days": 10.0
+   },
+   "status_counts_2026": [
+    {
+     "status": "Closed",
+     "n": "36225",
+     "with_closeddate": "36225"
+    },
+    {
+     "status": "Cancelled",
+     "n": "2875",
+     "with_closeddate": "2875"
+    },
+    {
+     "status": "In Progress",
+     "n": "2700",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Closed Ext-Referred",
+     "n": "2451",
+     "with_closeddate": "2451"
+    },
+    {
+     "status": "New",
+     "n": "1226",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Workorder Created",
+     "n": "455",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Reported",
+     "n": "212",
+     "with_closeddate": "212"
+    },
+    {
+     "status": "Potential Duplicate",
+     "n": "19",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Duplicate Confirm",
+     "n": "7",
+     "with_closeddate": "0"
+    }
+   ]
+  },
+  "sewer_flooding": {
+   "display_name": "Sewer problem, leak or flooding",
+   "sf311_filter": "service_name='Sewer'",
+   "la_types": [
+    "Flooding"
+   ],
+   "match_clause": "type='Flooding'",
+   "caveat": "Flooding type also includes storm drain and water main issues; mostly LASAN Conveyance.",
+   "departments_2026_top": [
+    {
+     "department_name__c": "LASAN - Conveyance",
+     "n": "3439"
+    },
+    {
+     "department_name__c": "BSS - SMD",
+     "n": "845"
+    },
+    {
+     "department_name__c": "Department of Water and Power",
+     "n": "288"
+    },
+    {
+     "department_name__c": "County Storm Drain",
+     "n": "151"
+    },
+    {
+     "department_name__c": "LACFCD",
+     "n": "80"
+    },
+    {
+     "department_name__c": "Street Services Bureau (Public Works)",
+     "n": "41"
+    },
+    {
+     "department_name__c": "LASAN - CWCD/Stormwater",
+     "n": "36"
+    },
+    {
+     "n": "19"
+    }
+   ],
+   "count_365d": 5304,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 4961,
+    "73a2-6ar5": 343
+   },
+   "count_30d_with_coordinates": 1458,
+   "count_30d_all": 1458,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 3728,
+    "median_days": 0.0,
+    "p75_days": 5.0
+   },
+   "status_counts_2026": [
+    {
+     "status": "Closed",
+     "n": "3450",
+     "with_closeddate": "3450"
+    },
+    {
+     "status": "Closed Ext-Referred",
+     "n": "761",
+     "with_closeddate": "761"
+    },
+    {
+     "status": "In Progress",
+     "n": "523",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Workorder Created",
+     "n": "197",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "New",
+     "n": "19",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Duplicate Confirm",
+     "n": "10",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Potential Duplicate",
+     "n": "1",
+     "with_closeddate": "0"
+    }
+   ]
+  },
+  "sewer_vent_cover": {
+   "display_name": "Missing or damaged sewer vent cover",
+   "sf311_filter": "service_name='Sidewalk and Curb' AND service_subtype in ('missing_side_sewer_vent_cover','damaged_side_sewer_vent_cover')",
+   "la_types": null,
+   "reason": "No sewer vent cover type in either dataset.",
+   "match_clause": null
+  },
+  "sidewalk_defect": {
+   "display_name": "Damaged sidewalk",
+   "sf311_filter": "service_name='Sidewalk and Curb' AND service_subtype='sidewalk_defect'",
+   "la_types": [
+    "Report a Sidewalk Problem"
+   ],
+   "match_clause": "type='Report a Sidewalk Problem'",
+   "caveat": "Department DPW; repair is often via the Sidewalk Repair Program.",
+   "departments_2026_top": [
+    {
+     "department_name__c": "DPW",
+     "n": "10371"
+    }
+   ],
+   "count_365d": 10587,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 10371,
+    "73a2-6ar5": 216
+   },
+   "count_30d_with_coordinates": 769,
+   "count_30d_all": 769,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 0,
+    "median_days": null,
+    "p75_days": null,
+    "no_closed_status_note": "No case of this type has status Closed; all sit in Reported with closeddate set at referral, so closeddate is not a resolution time.",
+    "referral_closeddate_days": {
+     "n": 10371,
+     "median_days": 0.0,
+     "p75_days": 0.0
+    }
+   },
+   "status_counts_2026": [
+    {
+     "status": "Reported",
+     "n": "10371",
+     "with_closeddate": "10371"
+    }
+   ]
+  },
+  "streetlight": {
+   "display_name": "Streetlight out or damaged",
+   "sf311_filter": "service_name='Streetlights'",
+   "la_types": [
+    "Streetlight Repair Services"
+   ],
+   "match_clause": "type='Streetlight Repair Services'",
+   "caveat": "ADA streetlight repair is a separate type with low volume.",
+   "departments_2026_top": [
+    {
+     "department_name__c": "BSL",
+     "n": "39029"
+    },
+    {
+     "department_name__c": "Department of Water and Power",
+     "n": "13"
+    },
+    {
+     "department_name__c": "Recreation and Parks",
+     "n": "3"
+    },
+    {
+     "department_name__c": "LADOT Parking Facilities",
+     "n": "2"
+    },
+    {
+     "department_name__c": "LADOT - ATSAC",
+     "n": "2"
+    },
+    {
+     "department_name__c": "LAPD",
+     "n": "1"
+    },
+    {
+     "department_name__c": "Water & Power",
+     "n": "1"
+    },
+    {
+     "department_name__c": "Street Lighting Bureau (Public Works)",
+     "n": "1"
+    }
+   ],
+   "count_365d": 40431,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 39053,
+    "73a2-6ar5": 1378
+   },
+   "count_30d_with_coordinates": 2968,
+   "count_30d_all": 2974,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 18646,
+    "median_days": 77.0,
+    "p75_days": 145.0
+   },
+   "status_counts_2026": [
+    {
+     "status": "Workorder Created",
+     "n": "21156",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Closed",
+     "n": "17666",
+     "with_closeddate": "17666"
+    },
+    {
+     "status": "Cancelled",
+     "n": "163",
+     "with_closeddate": "163"
+    },
+    {
+     "status": "New",
+     "n": "37",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Closed Ext-Referred",
+     "n": "23",
+     "with_closeddate": "23"
+    },
+    {
+     "status": "In Progress",
+     "n": "8",
+     "with_closeddate": "0"
+    }
+   ]
+  },
+  "traffic_sign": {
+   "display_name": "Damaged or missing traffic sign",
+   "sf311_filter": "service_name in ('MTA Parking Traffic Signs Normal Priority','MTA Parking Traffic Signs High Priority')",
+   "la_types": [
+    "Traffic Sign Issues"
+   ],
+   "match_clause": "type='Traffic Sign Issues'",
+   "caveat": null,
+   "departments_2026_top": [
+    {
+     "department_name__c": "LADOT - District Operations",
+     "n": "5032"
+    },
+    {
+     "department_name__c": "LADOT - Paint/Sign Field Operations",
+     "n": "122"
+    },
+    {
+     "department_name__c": "LADOT - ATSAC",
+     "n": "117"
+    },
+    {
+     "department_name__c": "BSL",
+     "n": "79"
+    },
+    {
+     "department_name__c": "LADOT - PMZ",
+     "n": "63"
+    },
+    {
+     "department_name__c": "LADOT - Parking Meter Division",
+     "n": "18"
+    },
+    {
+     "department_name__c": "Street Services Bureau (Public Works)",
+     "n": "17"
+    },
+    {
+     "department_name__c": "OCB - Community Beautification",
+     "n": "6"
+    }
+   ],
+   "count_365d": 5633,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 5475,
+    "73a2-6ar5": 158
+   },
+   "count_30d_with_coordinates": 406,
+   "count_30d_all": 406,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 3159,
+    "median_days": 2.0,
+    "p75_days": 14.0
+   },
+   "status_counts_2026": [
+    {
+     "status": "Closed",
+     "n": "3053",
+     "with_closeddate": "3053"
+    },
+    {
+     "status": "New",
+     "n": "1472",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "In Progress",
+     "n": "777",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Workorder Created",
+     "n": "53",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Cancelled",
+     "n": "51",
+     "with_closeddate": "51"
+    },
+    {
+     "status": "Closed Ext-Referred",
+     "n": "41",
+     "with_closeddate": "41"
+    },
+    {
+     "status": "Potential Duplicate",
+     "n": "19",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Duplicate Confirm",
+     "n": "9",
+     "with_closeddate": "0"
+    }
+   ]
+  },
+  "tree_issue": {
+   "display_name": "Tree problem",
+   "sf311_filter": "service_name='Tree Maintenance'",
+   "la_types": [
+    "Tree Emergency",
+    "Tree Obstruction",
+    "Street Tree Inspection"
+   ],
+   "match_clause": "type in ('Tree Emergency', 'Tree Obstruction', 'Street Tree Inspection')",
+   "caveat": "Three tree types combined; Tree Emergency is for hazards.",
+   "departments_2026_top": [
+    {
+     "department_name__c": "BSS - UFD",
+     "n": "31466"
+    },
+    {
+     "department_name__c": "LADOT Central District",
+     "n": "1"
+    }
+   ],
+   "count_365d": 33533,
+   "count_365d_by_dataset": {
+    "2cy6-i7zn": 31467,
+    "73a2-6ar5": 2066
+   },
+   "count_30d_with_coordinates": 2870,
+   "count_30d_all": 2871,
+   "fix_time": {
+    "fields": "date_diff_d(closeddate, createddate), whole days (floored)",
+    "status_filter": "status='Closed'",
+    "n": 25575,
+    "median_days": 1.0,
+    "p75_days": 8.0
+   },
+   "status_counts_2026": [
+    {
+     "status": "Closed",
+     "n": "23745",
+     "with_closeddate": "23745"
+    },
+    {
+     "status": "Workorder Created",
+     "n": "4702",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "In Progress",
+     "n": "1524",
+     "with_closeddate": "0"
+    },
+    {
+     "status": "Cancelled",
+     "n": "1407",
+     "with_closeddate": "1407"
+    },
+    {
+     "status": "Closed Ext-Referred",
+     "n": "85",
+     "with_closeddate": "85"
+    },
+    {
+     "status": "New",
+     "n": "4",
+     "with_closeddate": "0"
+    }
+   ]
+  }
+ },
+ "sample_open_within_75m_city_hall": {
+  "point": [
+   34.0537,
+   -118.2428
+  ],
+  "radius_m": 75,
+  "window_days": 30,
+  "labels": {
+   "graffiti": {
+    "bbox_rows": 1,
+    "within_75m": 1,
+    "hits_nearest_first": [
+     {
+      "distance_m": 71.9,
+      "createddate": "2026-12-15T16:01:07.000",
+      "status": "Workorder Created",
+      "type": "Graffiti Removal",
+      "department": "OCB - Normal Cases"
+     }
+    ]
+   },
+   "garbage_debris": {
+    "bbox_rows": 1,
+    "within_75m": 1,
+    "hits_nearest_first": [
+     {
+      "distance_m": 74.3,
+      "createddate": "2026-12-15T10:58:11.000",
+      "status": "Workorder Created",
+      "type": "Illegal Dumping Item Pickup",
+      "department": "LASAN - LSD"
+     }
+    ]
+   },
+   "pavement_defect": {
+    "bbox_rows": 0,
+    "within_75m": 0,
+    "hits_nearest_first": []
+   }
+  }
+ },
+ "sample_nearest_address_40m": {
+  "rows_in_bbox": 100,
+  "nearest": null
+ },
+ "queries": [
+  {
+   "purpose": "column metadata 2cy6-i7zn",
+   "url": "https://data.lacity.org/api/views/2cy6-i7zn.json",
+   "fetched_at": "2026-12-17T10:37:26"
+  },
+  {
+   "purpose": "2cy6-i7zn range",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=min%28createddate%29+as+oldest%2Cmax%28createddate%29+as+newest%2Ccount%28%2A%29+as+n",
+   "fetched_at": "2026-12-17T10:38:52",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "column metadata 73a2-6ar5",
+   "url": "https://data.lacity.org/api/views/73a2-6ar5.json",
+   "fetched_at": "2026-12-17T10:38:53"
+  },
+  {
+   "purpose": "73a2-6ar5 range",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=min%28createddate%29+as+oldest%2Cmax%28createddate%29+as+newest%2Ccount%28%2A%29+as+n",
+   "fetched_at": "2026-12-17T10:38:55",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "rows with non-null location point",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=location+IS+NOT+NULL",
+   "fetched_at": "2026-12-17T10:38:56",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "request type counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=type%2Ccount%28%2A%29+as+n&%24where=createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=type&%24order=n+DESC&%24limit=500",
+   "fetched_at": "2026-12-17T10:40:34",
+   "rows_returned": 63
+  },
+  {
+   "purpose": "department counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=500",
+   "fetched_at": "2026-12-17T10:42:09",
+   "rows_returned": 118
+  },
+  {
+   "purpose": "status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=100",
+   "fetched_at": "2026-12-17T10:42:10",
+   "rows_returned": 10
+  },
+  {
+   "purpose": "status counts 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=status%2Ccount%28%2A%29+as+n&%24group=status&%24order=n+DESC&%24limit=100",
+   "fetched_at": "2026-12-17T10:42:15",
+   "rows_returned": 10
+  },
+  {
+   "purpose": "blocked_sidewalk departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Obstructions%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:42:57",
+   "rows_returned": 2
+  },
+  {
+   "purpose": "blocked_sidewalk count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Obstructions%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:42:57",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "blocked_sidewalk count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Obstructions%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:42:58",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "blocked_sidewalk count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Obstructions%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:42:59",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "blocked_sidewalk count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Obstructions%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:43:00",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "blocked_sidewalk closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Obstructions%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:43:01",
+   "rows_returned": 175
+  },
+  {
+   "purpose": "blocked_sidewalk closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Obstructions%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:43:02",
+   "rows_returned": 43
+  },
+  {
+   "purpose": "blocked_sidewalk status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Obstructions%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:43:03",
+   "rows_returned": 7
+  },
+  {
+   "purpose": "curb_ramp_defect departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:43:25",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "curb_ramp_defect count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:43:26",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "curb_ramp_defect count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:43:26",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "curb_ramp_defect count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:43:27",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "curb_ramp_defect count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:43:28",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "curb_ramp_defect closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:43:29",
+   "rows_returned": 0
+  },
+  {
+   "purpose": "curb_ramp_defect closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:43:30",
+   "rows_returned": 0
+  },
+  {
+   "purpose": "curb_ramp_defect status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:43:31",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "curb_ramp_defect days histogram any status with closeddate (no Closed rows)",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:43:31",
+   "rows_returned": 17
+  },
+  {
+   "purpose": "encampment departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Homeless+Encampment%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:43:33",
+   "rows_returned": 2
+  },
+  {
+   "purpose": "encampment count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Homeless+Encampment%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:02",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "encampment count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Homeless+Encampment%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:03",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "encampment count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Homeless+Encampment%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:44:05",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "encampment count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Homeless+Encampment%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:06",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "encampment closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Homeless+Encampment%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:44:06",
+   "rows_returned": 0
+  },
+  {
+   "purpose": "encampment closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Homeless+Encampment%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:44:07",
+   "rows_returned": 0
+  },
+  {
+   "purpose": "encampment status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Homeless+Encampment%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:44:08",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "encampment days histogram any status with closeddate (no Closed rows)",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Homeless+Encampment%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:44:10",
+   "rows_returned": 24
+  },
+  {
+   "purpose": "garbage_debris departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:44:19",
+   "rows_returned": 8
+  },
+  {
+   "purpose": "garbage_debris count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:21",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "garbage_debris count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:22",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "garbage_debris count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:44:23",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "garbage_debris count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:24",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "garbage_debris closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:44:28",
+   "rows_returned": 248
+  },
+  {
+   "purpose": "garbage_debris closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:44:29",
+   "rows_returned": 62
+  },
+  {
+   "purpose": "garbage_debris status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:44:32",
+   "rows_returned": 9
+  },
+  {
+   "purpose": "graffiti departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:44:37",
+   "rows_returned": 8
+  },
+  {
+   "purpose": "graffiti count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:42",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "graffiti count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:43",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "graffiti count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:44:44",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "graffiti count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:45",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "graffiti closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:44:53",
+   "rows_returned": 294
+  },
+  {
+   "purpose": "graffiti closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:44:53",
+   "rows_returned": 149
+  },
+  {
+   "purpose": "graffiti status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:44:55",
+   "rows_returned": 8
+  },
+  {
+   "purpose": "illegal_posting departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Illegal+Sign+Removal%2C+News+Rack+Issues%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:44:56",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "illegal_posting count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Sign+Removal%2C+News+Rack+Issues%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:57",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "illegal_posting count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Sign+Removal%2C+News+Rack+Issues%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:44:58",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "illegal_posting count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Sign+Removal%2C+News+Rack+Issues%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:44:59",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "illegal_posting count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Sign+Removal%2C+News+Rack+Issues%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:00",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "illegal_posting closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Illegal+Sign+Removal%2C+News+Rack+Issues%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:00",
+   "rows_returned": 133
+  },
+  {
+   "purpose": "illegal_posting closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Illegal+Sign+Removal%2C+News+Rack+Issues%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:01",
+   "rows_returned": 27
+  },
+  {
+   "purpose": "illegal_posting status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Illegal+Sign+Removal%2C+News+Rack+Issues%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:45:02",
+   "rows_returned": 7
+  },
+  {
+   "purpose": "litter_receptacle departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Public+Street+Receptacles%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:45:03",
+   "rows_returned": 8
+  },
+  {
+   "purpose": "litter_receptacle count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Public+Street+Receptacles%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:04",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "litter_receptacle count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Public+Street+Receptacles%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:04",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "litter_receptacle count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Public+Street+Receptacles%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:45:05",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "litter_receptacle count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Public+Street+Receptacles%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:06",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "litter_receptacle closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Public+Street+Receptacles%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:07",
+   "rows_returned": 92
+  },
+  {
+   "purpose": "litter_receptacle closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Public+Street+Receptacles%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:07",
+   "rows_returned": 24
+  },
+  {
+   "purpose": "litter_receptacle status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Public+Street+Receptacles%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:45:08",
+   "rows_returned": 7
+  },
+  {
+   "purpose": "pavement_defect departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:45:10",
+   "rows_returned": 8
+  },
+  {
+   "purpose": "pavement_defect count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:11",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "pavement_defect count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:12",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "pavement_defect count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:45:13",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "pavement_defect count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:13",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "pavement_defect closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:14",
+   "rows_returned": 240
+  },
+  {
+   "purpose": "pavement_defect closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:15",
+   "rows_returned": 107
+  },
+  {
+   "purpose": "pavement_defect status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:45:16",
+   "rows_returned": 9
+  },
+  {
+   "purpose": "sewer_flooding departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Flooding%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:45:17",
+   "rows_returned": 8
+  },
+  {
+   "purpose": "sewer_flooding count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Flooding%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:17",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "sewer_flooding count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Flooding%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:18",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "sewer_flooding count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Flooding%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:45:19",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "sewer_flooding count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Flooding%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:20",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "sewer_flooding closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Flooding%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:20",
+   "rows_returned": 109
+  },
+  {
+   "purpose": "sewer_flooding closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Flooding%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:21",
+   "rows_returned": 24
+  },
+  {
+   "purpose": "sewer_flooding status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Flooding%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:45:22",
+   "rows_returned": 7
+  },
+  {
+   "purpose": "sidewalk_defect departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:45:23",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "sidewalk_defect count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:24",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "sidewalk_defect count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:24",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "sidewalk_defect count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:45:25",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "sidewalk_defect count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:26",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "sidewalk_defect closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:27",
+   "rows_returned": 0
+  },
+  {
+   "purpose": "sidewalk_defect closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:27",
+   "rows_returned": 0
+  },
+  {
+   "purpose": "sidewalk_defect status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:45:28",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "sidewalk_defect days histogram any status with closeddate (no Closed rows)",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Report+a+Sidewalk+Problem%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:29",
+   "rows_returned": 17
+  },
+  {
+   "purpose": "streetlight departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Streetlight+Repair+Services%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:45:30",
+   "rows_returned": 8
+  },
+  {
+   "purpose": "streetlight count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Streetlight+Repair+Services%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:31",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "streetlight count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Streetlight+Repair+Services%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:32",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "streetlight count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Streetlight+Repair+Services%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:45:32",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "streetlight count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Streetlight+Repair+Services%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:33",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "streetlight closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Streetlight+Repair+Services%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:35",
+   "rows_returned": 339
+  },
+  {
+   "purpose": "streetlight closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Streetlight+Repair+Services%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:36",
+   "rows_returned": 316
+  },
+  {
+   "purpose": "streetlight status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Streetlight+Repair+Services%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:45:36",
+   "rows_returned": 6
+  },
+  {
+   "purpose": "traffic_sign departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Traffic+Sign+Issues%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:45:37",
+   "rows_returned": 8
+  },
+  {
+   "purpose": "traffic_sign count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Traffic+Sign+Issues%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:38",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "traffic_sign count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Traffic+Sign+Issues%27+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:39",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "traffic_sign count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Traffic+Sign+Issues%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:45:39",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "traffic_sign count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Traffic+Sign+Issues%27+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:40",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "traffic_sign closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Traffic+Sign+Issues%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:41",
+   "rows_returned": 195
+  },
+  {
+   "purpose": "traffic_sign closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Traffic+Sign+Issues%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:42",
+   "rows_returned": 36
+  },
+  {
+   "purpose": "traffic_sign status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Traffic+Sign+Issues%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:45:42",
+   "rows_returned": 8
+  },
+  {
+   "purpose": "tree_issue departments 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type+in+%28%27Tree+Emergency%27%2C+%27Tree+Obstruction%27%2C+%27Street+Tree+Inspection%27%29+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8",
+   "fetched_at": "2026-12-17T10:45:44",
+   "rows_returned": 2
+  },
+  {
+   "purpose": "tree_issue count 365d 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type+in+%28%27Tree+Emergency%27%2C+%27Tree+Obstruction%27%2C+%27Street+Tree+Inspection%27%29+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:45",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "tree_issue count 365d 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type+in+%28%27Tree+Emergency%27%2C+%27Tree+Obstruction%27%2C+%27Street+Tree+Inspection%27%29+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:46",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "tree_issue count 30d with coordinates",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type+in+%28%27Tree+Emergency%27%2C+%27Tree+Obstruction%27%2C+%27Street+Tree+Inspection%27%29+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0",
+   "fetched_at": "2026-12-17T10:45:47",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "tree_issue count 30d all",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type+in+%28%27Tree+Emergency%27%2C+%27Tree+Obstruction%27%2C+%27Street+Tree+Inspection%27%29+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27",
+   "fetched_at": "2026-12-17T10:45:47",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "tree_issue closed days histogram 2cy6-i7zn",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type+in+%28%27Tree+Emergency%27%2C+%27Tree+Obstruction%27%2C+%27Street+Tree+Inspection%27%29+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:48",
+   "rows_returned": 246
+  },
+  {
+   "purpose": "tree_issue closed days histogram 73a2-6ar5",
+   "url": "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type+in+%28%27Tree+Emergency%27%2C+%27Tree+Obstruction%27%2C+%27Street+Tree+Inspection%27%29+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-17T10%3A37%3A25%27&%24group=days&%24limit=5000",
+   "fetched_at": "2026-12-17T10:45:49",
+   "rows_returned": 71
+  },
+  {
+   "purpose": "tree_issue status counts 2026",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type+in+%28%27Tree+Emergency%27%2C+%27Tree+Obstruction%27%2C+%27Street+Tree+Inspection%27%29+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50",
+   "fetched_at": "2026-12-17T10:45:50",
+   "rows_returned": 6
+  },
+  {
+   "purpose": "graffiti sample open within bbox at City Hall",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=casenumber%2Ccreateddate%2Cstatus%2Ctype%2Cdepartment_name__c%2Clocator_gis_returned_address%2Cgeolocation__latitude__s%2Cgeolocation__longitude__s&%24where=type%3D%27Graffiti+Removal%27+AND+status+in+%28%27New%27%2C+%27Reported%27%2C+%27Workorder+Created%27%2C+%27In+Progress%27%29+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+between+34.052800+and+34.054600+AND+geolocation__longitude__s+between+-118.243886+and+-118.241714&%24order=createddate+DESC&%24limit=200",
+   "fetched_at": "2026-12-17T10:45:51",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "garbage_debris sample open within bbox at City Hall",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=casenumber%2Ccreateddate%2Cstatus%2Ctype%2Cdepartment_name__c%2Clocator_gis_returned_address%2Cgeolocation__latitude__s%2Cgeolocation__longitude__s&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+status+in+%28%27New%27%2C+%27Reported%27%2C+%27Workorder+Created%27%2C+%27In+Progress%27%29+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+between+34.052800+and+34.054600+AND+geolocation__longitude__s+between+-118.243886+and+-118.241714&%24order=createddate+DESC&%24limit=200",
+   "fetched_at": "2026-12-17T10:45:53",
+   "rows_returned": 1
+  },
+  {
+   "purpose": "pavement_defect sample open within bbox at City Hall",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=casenumber%2Ccreateddate%2Cstatus%2Ctype%2Cdepartment_name__c%2Clocator_gis_returned_address%2Cgeolocation__latitude__s%2Cgeolocation__longitude__s&%24where=type%3D%27Street+Pavement+Issues%27+AND+status+in+%28%27New%27%2C+%27Reported%27%2C+%27Workorder+Created%27%2C+%27In+Progress%27%29+AND+createddate+%3E%3D+%272026-11-17T10%3A37%3A25%27+AND+geolocation__latitude__s+between+34.052800+and+34.054600+AND+geolocation__longitude__s+between+-118.243886+and+-118.241714&%24order=createddate+DESC&%24limit=200",
+   "fetched_at": "2026-12-17T10:45:54",
+   "rows_returned": 0
+  },
+  {
+   "purpose": "nearest address sample within 40 m bbox at City Hall",
+   "url": "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=locator_gis_returned_address%2Cgeolocation__latitude__s%2Cgeolocation__longitude__s&%24where=locator_gis_returned_address+IS+NOT+NULL+AND+geolocation__latitude__s+between+34.053340+and+34.054060+AND+geolocation__longitude__s+between+-118.243250+and+-118.242350&%24order=createddate+DESC&%24limit=100",
+   "fetched_at": "2026-12-17T10:45:55",
+   "rows_returned": 100
+  }
+ ]
+}
