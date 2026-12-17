@@ -103,7 +103,7 @@
       "additionalProperties": false,
       "required": ["id", "kind", "name", "county", "near_boundary"],
       "properties": {
-        "id": {"type": "string", "description": "A pack id from contracts/jurisdictions/, e.g. sf, la, sd, ca_generic"},
+        "id": {"type": "string", "description": "The answering pack id from contracts/jurisdictions/ (sf, la, sd or ca_generic), or outside_ca for a point outside California. caltrans never answers: it is a filing overlay for state highways"},
         "kind": {"enum": ["adapter_city", "ca_city", "ca_unincorporated", "outside_ca"]},
         "name": {"type": "string", "description": "City name, or the county name for an unincorporated point"},
         "county": {"type": ["string", "null"]},

@@ -74,6 +74,7 @@ def test_pydantic_mirror_matches_contract_fields():
     fields = set(R.Report.model_fields)
     assert fields | {"claude_model"} == set(SCHEMA["required"])
     server_filled = {"jurisdiction", "request_type", "filing", "pack_version"}
+    assert not server_filled & fields
     assert set(SCHEMA["properties"]) == set(SCHEMA["required"]) | server_filled
     schema = R.Report.model_json_schema()
     cat = schema["$defs"]["Category"]["enum"] if "$defs" in schema else None

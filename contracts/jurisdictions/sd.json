@@ -247,7 +247,7 @@
       "department": [],
       "live_check": true,
       "fix_time": true,
-      "caveat": "Large backlog; closed-case fix times understate waits for the open backlog."
+      "caveat": "Large backlog; closed-case fix times understate waits for the open backlog. Overlaps curb_ramp_defect: Get It Done's Sidewalk Repair Issue also covers curb maintenance."
     },
     "streetlight": {
       "request_type": [

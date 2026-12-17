@@ -21,7 +21,7 @@ Everyone builds against these from the start. A's stub API and C's in-app `MockA
 
 ## Work groups (V2)
 
-`work_groups.json` puts every label in one of five kind-of-work groups. The group belongs to the category, not to the city, so a pothole is `streets` everywhere.
+`work_groups.json` puts every label in one of five kind-of-work groups. The group belongs to the category, not to the city, so a pothole is `streets` everywhere. It replaces the per-city `authority_group` guesses in the P1 drafts under `docs/evidence/v2/drafts/`; the V2 head agent set it from the kind of work, and the city packs never override it.
 
 | Group | Labels |
 |---|---|
@@ -42,6 +42,8 @@ A pack is static JSON that says how one jurisdiction takes street-problem report
 | `sd.json` | `adapter_city` | San Diego (Get It Done). 13 labels have the live check and fix time, 4 are not handled. |
 | `ca_generic.json` | `generic` | The rest of California: `places` lists cities and counties. A place whose `web` is null is shown by name only. |
 | `caltrans.json` | `state` | Caltrans Customer Service Requests for state highways, with the CHP contact under `related`. |
+
+`caltrans` is never the answering jurisdiction in a response: a point on a state highway still resolves to its city or county, and Caltrans appears only as a filing overlay. A point outside California answers with `jurisdiction.id` `outside_ca` and kind `outside_ca`.
 
 What a pack contains:
 - `schema_version`, `pack_version` (bump it with every content change), `id` (the file name), `name`, `kind`.
