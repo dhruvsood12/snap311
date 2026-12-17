@@ -1,6 +1,8 @@
 # Snap311 status
 
-Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
+Milestone: V2, California coverage and a full rebrand, started on Dec 17 2026 (`docs/DECISIONS.md`, 2026-12-17, V2 decisions). P0 setup and P1 research run first: the mockups, the name search, the Los Angeles, San Diego and statewide data checks, the boundary build and the policy drafts. Gate 1 is Dhruv's picks. v1.0 stays the latest release.
+
+v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.
@@ -554,7 +556,9 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
   - #153 fixes Dependabot's critical `vite` alert and both high `ws` alerts (Dhruv: "Fix vite and ws"). The 8 medium alerts stay open (Known limitations, security; `docs/evidence/deps-vite-ws/notes.md`).
 
 ## In progress (other sessions, per the finish plan)
-- Nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
+- V2 P0: this setup PR (DECISIONS and STATUS, plus `docs/proposals/claude-config-v2.patch` for Dhruv to apply).
+- V2 P1, nothing merged yet: three mockup directions on a private canvas, a name knockout search, the Los Angeles and San Diego data checks, the statewide filing-links table, the boundary build and the policy drafts. Each lands as its own PR or goes to Dhruv at Gate 1.
+- v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
