@@ -8,7 +8,7 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const flat = (text) => text.replace(/\s+/g, ' ');
 
-const ADVANCE_EM = { D: 0.74, M: 0.896, P: 0.66, O: 0.781 };
+const ADVANCE_EM = { D: 0.74, M: 0.896, U: 0.752, H: 0.77 };
 const CAP_EM = 0.74;
 const BADGE_DIGIT_EM = 0.68;
 const SCALES = [0.82, 1, Math.fround(1.15), Math.fround(1.3), 1.5, 1.75, 2, 2.35, 3.1];
@@ -18,8 +18,8 @@ const textScale = (scale) => Math.min(2, Math.max(1, Math.round(scale * 100) / 1
 function authorities() {
   const code = flat(source('categories.ts'));
   const block = code.slice(code.indexOf('export const AUTHORITIES'), code.indexOf('];', code.indexOf('export const AUTHORITIES')));
-  return [...block.matchAll(/\{ key: '(\w+)', code: '(\w+)', letter: '(\w)', name: '[^']+', short: '[^']+', tone: '(\w+)' \}/g)].map(
-    ([, key, code, letter, tone]) => ({ key, code, letter, tone }),
+  return [...block.matchAll(/\{ key: '(\w+)', code: '(\w+)', letter: '(\w)', name: '([^']+)', short: '([^']+)', tone: '(\w+)' \}/g)].map(
+    ([, key, code, letter, name, short, tone]) => ({ key, code, letter, name, short, tone }),
   );
 }
 
@@ -34,14 +34,24 @@ const contrast = (a, b) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-test('each agency has its own letter, the first letter of the code the legend shows', () => {
+test('each agency has its own letter, found in the code the legend shows, and none reads as a digit or as another agency', () => {
   const list = authorities();
   assert.deepEqual(list.map((a) => a.key), ['PW', 'MTA', 'PUC', 'OTHER']);
-  assert.deepEqual(list.map((a) => a.letter), ['D', 'M', 'P', 'O']);
+  assert.deepEqual(list.map((a) => a.letter), ['D', 'M', 'U', 'H']);
+  assert.equal(new Set(list.map((a) => a.letter)).size, list.length);
   for (const a of list) {
-    assert.equal(a.letter, a.code[0], a.key);
+    assert.ok(a.code.includes(a.letter), `${a.key}: ${a.letter} should appear in ${a.code}`);
+    assert.ok(!'OIQLSZBG'.includes(a.letter), `${a.key}: ${a.letter} could be read as a digit next to a count badge`);
+    for (const other of list.filter((o) => o !== a)) {
+      const words = `${other.name} ${other.short}`.split(/[^A-Za-z]+/).filter(Boolean);
+      assert.ok(!words.some((word) => word[0] === a.letter), `${a.key}: ${a.letter} starts a word in ${other.key}'s name, so it could point there`);
+      assert.ok(!other.code.includes(a.letter), `${a.key}: ${a.letter} should not also be in ${other.code}`);
+    }
   }
-  assert.match(flat(source('categories.ts')), /export type Authority = \{ key: string; code: string; letter: string; name: string; short: string; tone: keyof Colors & `authority\$\{string\}` \};/);
+  const names = flat(source('categories.ts'));
+  assert.match(names, /letter: 'U', name: 'SF Public Utilities'/, 'U for Utilities, which covers both its sewer and its streetlight reports');
+  assert.match(names, /letter: 'H', name: 'Other \(incl\. Healthy Streets\)'/, 'H for Healthy Streets, the only other agency the categories route to');
+  assert.match(names, /export type Authority = \{ key: string; code: string; letter: string; name: string; short: string; tone: keyof Colors & `authority\$\{string\}` \};/);
   assert.deepEqual(list.map((a) => a.tone), ['authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther'], 'each agency names its theme token, so pins follow the light or dark scheme');
 });
 
@@ -73,6 +83,7 @@ test('pin dots grow with the text up to 2x, single and counted', async () => {
 
 test('the letter fits inside the dot, inside its border, at every text size', async () => {
   const { PIN_LETTER, pinGeometry } = await import('../src/textScale.ts');
+  assert.deepEqual(Object.keys(ADVANCE_EM).sort(), authorities().map((a) => a.letter).sort(), 'the measured widths cover exactly the letters in use');
   const widest = Math.max(...Object.values(ADVANCE_EM));
   for (const scale of SCALES) {
     const size = PIN_LETTER * textScale(scale);

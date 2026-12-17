@@ -20,8 +20,8 @@ export type Authority = { key: string; code: string; letter: string; name: strin
 export const AUTHORITIES: Authority[] = [
   { key: 'PW', code: 'DPW', letter: 'D', name: 'SF Public Works', short: 'Public Works', tone: 'authorityPW' },
   { key: 'MTA', code: 'MTA', letter: 'M', name: 'SFMTA', short: 'SFMTA', tone: 'authorityMTA' },
-  { key: 'PUC', code: 'PUC', letter: 'P', name: 'SF Public Utilities', short: 'SFPUC', tone: 'authorityPUC' },
-  { key: 'OTHER', code: 'OTH', letter: 'O', name: 'Other (incl. Healthy Streets)', short: 'Other', tone: 'authorityOther' },
+  { key: 'PUC', code: 'PUC', letter: 'U', name: 'SF Public Utilities', short: 'SFPUC', tone: 'authorityPUC' },
+  { key: 'OTHER', code: 'OTH', letter: 'H', name: 'Other (incl. Healthy Streets)', short: 'Other', tone: 'authorityOther' },
 ];
 
 export const AUTHORITY_COUNT = AUTHORITIES.length;
