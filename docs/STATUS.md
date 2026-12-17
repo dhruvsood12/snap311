@@ -551,6 +551,7 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - The tests failed first on D, M, P and O. They check that each letter is in its legend code, isn't a digit look-alike, and doesn't start a word in another agency's name. check_all passed at `e02a3f1`.
     - The README's map shots and hero were rebuilt in the same PR. iOS Simulator in light and dark, and the Android emulator in light only: `docs/evidence/a11y/pin-letters-uh/notes.md`. There is no Android dark shot, because the emulator was closed partway through the run. The notes record the settings that run left on `fixline_pixel`: night mode on and airplane mode off.
   - Four items are deferred past v1 (Deferred past v1).
+  - #153 fixes Dependabot's critical `vite` alert and both high `ws` alerts (Dhruv: "Fix vite and ws"). The 8 medium alerts stay open (Known limitations, security; `docs/evidence/deps-vite-ws/notes.md`).
 
 ## In progress (other sessions, per the finish plan)
 - Nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
@@ -697,23 +698,24 @@ Left open:
 ## Known limitations, security (below the review bar)
 - Fixed by #122 (`56311cd`): the body-size guard used to check only the `Content-Length` header, so a chunked upload skipped it, and `/classify` read the whole upload before its 10 MB check (Done, #122).
   - What is left: parsed JSON can take much more memory than its 11 MB body (`serve/README.md`). That is a memory denial-of-service risk only, the kind `/security-review` leaves out, and the API listens on 127.0.0.1.
-- Dependabot's first scan, on Dec 17, opened 11 alerts, all in npm lockfiles and all transitive (`gh api 'repos/dhruvsood12/snap311/dependabot/alerts?state=open'`). None is fixed yet.
-  - Five are the advisories below: `ws` in `convex/` and `mobile/` (high), `minimatch` twice and `terser` (medium).
+- Dependabot's first scan, on Dec 17, opened 11 alerts, all in npm lockfiles and all transitive (`gh api 'repos/dhruvsood12/snap311/dependabot/alerts?state=open'`). #153 fixes three, at Dhruv's "Fix vite and ws": alert 2 (`vite`, critical) and alerts 1 and 5 (`ws`, high). The 8 medium stay open.
+  - Five are the advisories below: `ws` in `convex/` and `mobile/` (high, fixed by #153), `minimatch` twice and `terser` (medium).
   - Six aren't in the Dec 8 audit below:
-    - critical: `vite` in `convex/package-lock.json`, GHSA-p4f5-76q4-ffq7, a development-only dependency, fixed in 8.3.7;
+    - critical: `vite` in `convex/package-lock.json`, GHSA-p4f5-76q4-ffq7, a development-only dependency, fixed in 8.3.7. #153 moves it from 8.3.5 to 8.3.7;
     - medium: `css-what` in `mobile/package-lock.json`, three advisories (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff), fixed in 8.1.0;
     - medium: `semver` in `mobile/package-lock.json`, GHSA-rfgr-cjwv-66j6, in two copies, fixed in 6.3.2 and 7.8.6.
-- `npm audit` in `mobile/` after #112 shows 0 critical, 2 high and 4 moderate. On main at `99a3e95` it showed 1 critical, 5 high and 5 moderate. The same counts hold with `--omit=dev`.
-  - The 2 high are one advisory, counted under `ws` and under `convex`: `ws` below 8.23.0 can run out of memory answering a flood of pings (GHSA-37g9-w4hg-h9qr).
-    - Every convex release from 1.48.0 to 1.51.1 pins `ws` 8.21.0, so no newer convex fixes it. npm's suggested fix is a downgrade to convex 1.31.7, which has no `ws` dependency.
+- `npm audit` in `mobile/` after #112 shows 0 critical, 2 high and 4 moderate. On main at `99a3e95` it showed 1 critical, 5 high and 5 moderate. The same counts hold with `--omit=dev`. After #153 on Dec 17, it shows 8 moderate and nothing higher, and `convex/` shows nothing (`docs/evidence/deps-vite-ws/notes.md`). The sub-items below describe the Dec 8 counts.
+  - The 2 high on Dec 8 were one advisory, counted under `ws` and under `convex`: `ws` below 8.23.0 can run out of memory answering a flood of pings (GHSA-37g9-w4hg-h9qr).
+    - convex 1.48.0 to 1.51.1 pin `ws` 8.21.0. 1.51.2 and 1.52.0, released since, pin 8.23.1.
     - Only the `convex` command-line tool loads that copy: in the convex package, only `dist/cli.bundle.cjs` and `dist/*/cli/lib/` import `ws`.
-    - convex also builds its own copy of `ws` 8.21.0 into its Node-only client, `dist/*/browser/simple_client-node.js`. npm audit can't see that copy, and an override wouldn't change it.
+    - convex also builds its own copy of `ws` 8.21.0 into its Node-only client, `dist/*/browser/simple_client-node.js`. npm audit can't see that copy, and an override wouldn't change it. In 1.48.0 that copy lacks the fix, and in 1.51.2 it has it (`docs/evidence/deps-vite-ws/notes.md`).
     - The app imports `convex/react`, which uses React Native's own WebSocket and never imports that Node client.
-    - `convex/` has the same advisory: 2 high, or 3 counting its dev-only `convex-test`.
-    - The fix would be an npm `overrides` entry forcing `ws` 8.23.0 or newer, which Dhruv didn't choose on Dec 17, so it stays open (`docs/DECISIONS.md`, 2026-12-17).
-  - The 4 moderate are build tooling:
+    - On Dec 8 `convex/` had the same advisory: 2 high, or 3 counting its dev-only `convex-test`. After #153 it shows none.
+    - Fixed in #153, at Dhruv's "Fix vite and ws": an npm `overrides` entry scoped to convex's copy moves it to 8.23.3 in both folders. It can't reach the copy built into convex's Node-only client, which neither the app nor the functions load. Bumping convex to 1.51.2 or later would fix that copy too, but it needs a Convex deploy, and from 1.50.0 a scheduled mutation that cancels itself throws.
+  - The 4 moderate on Dec 8 are build tooling, and still open:
     - `minimatch` 7.0.0 to 11.0.7 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) is counted again under `@expo/fingerprint` and `expo`, and npm's only fix for it is expo 52.
     - `terser` below 5.51.3 (GHSA-6jpm-p5cq-9q44) is Metro's minifier. npm has an in-range fix for it, which #112's fixed scope didn't take.
+  - The other 4 moderate counted on Dec 17 are `css-what`, `css-select`, `react-native-svg` and `semver`, from the `css-what` and `semver` advisories that Dependabot's first scan listed above.
 - `pip-audit` isn't installed on this Mac (Dec 8), so `serve/requirements.txt` wasn't audited again in this round. The last audit was #79's review, which found no known vulnerabilities (Done, #79). CI doesn't audit Python dependencies either. On Dec 17 Dhruv chose Dependabot alerts (Done), not a `pip-audit` step in `.github/workflows/ci.yml`, so that stays open. The alerts only report: nothing updates the exact pins in `serve/requirements.txt` on its own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review).
 - The delta gate's `/security-review` of `b6e8db6..9083088` found nothing at confidence 8 or more. It cleared the welcome's file store, the `/welcome` and `/result` routes, the `Linking` targets, the native module and the 155 new lockfile entries (`docs/evidence/gate-b6e8db6-9083088/security-review.md`). Its two notes on the privacy copy were delta gate nit 11, fixed in #121.
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
