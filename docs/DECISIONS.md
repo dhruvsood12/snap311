@@ -181,7 +181,7 @@
 Dhruv answered the open items in `docs/STATUS.md`, Next, on the App session's question card. The coordinator relayed each answer and checked its words in that session's transcript.
 - **Delete `describeFix` from `mobile/src/location.ts`: Dhruv** ("Delete it (Recommended)"). Nothing called it, and it still joined its parts with a middle dot.
 - **Keep the pin letters, and fix their two quirks: Dhruv** ("Keep, but fix the quirks"). The quirks, from #125's review: "O" looks like a zero in this font, and "P" is SFPUC while the card calls DPW "Public Works". The design session picks clearer letters.
-- **Audit dependencies with Dependabot alerts: Dhruv** ("Dependabot alerts (Recommended)"). The App session turns on the repo's vulnerability alerts. He didn't choose a `pip-audit` step in CI or an npm `overrides` entry for `ws`, so both stay open (`docs/STATUS.md`, Next 5).
+- **Audit dependencies with Dependabot alerts: Dhruv** ("Dependabot alerts (Recommended)"). The App session turned on the repo's vulnerability alerts, and `gh api -i repos/dhruvsood12/snap311/vulnerability-alerts` returns 204 (`docs/STATUS.md`, Done). He didn't choose a `pip-audit` step in CI or an npm `overrides` entry for `ws`, so both stay open (`docs/STATUS.md`, Known limitations, security).
 - **Leave four items out of v1: Dhruv** ("Leave all out of v1 (Recommended)"). They are the Gradle download for an Android dev build, a server-side duplicate refusal in `reports:save`, react-native 0.88.2, and a merge pass for area rings at a grouping-cell edge. They are deferred past v1, not dropped (`docs/STATUS.md`, Deferred past v1).
 
 ## Open

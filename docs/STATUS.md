@@ -539,12 +539,14 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Android emulator `fixline_pixel` at `c6b5466`: uiautomator lists each About row, the headline and each figure as one focusable element, and each row's content-desc reads its number as a number. With TalkBack on, in the address field, a refused burst at 200 gave one "full" line, requested 1.54 s after the last key and spoken to the end, and a refused key then Backspace to 199 gave none. The keys were typed with `adb shell input tap`, which makes no key-name echo, so the echo flush #147 measured on the note wasn't reproduced. check_all passed at `71ed103`.
     - Not checked: VoiceOver. The phone run covers it (`docs/PHONE_RUN.md`, §4 step 13).
     - TalkBack found one case it doesn't fix, under Known accessibility gaps.
+- Dhruv's answers to Next, Dec 17, on the App session's question card (`docs/DECISIONS.md`, 2026-12-17).
+  - Dependabot vulnerability alerts are on for `dhruvsood12/snap311`, turned on by the App session. `gh api -i repos/dhruvsood12/snap311/vulnerability-alerts` returns "HTTP/2.0 204 No Content" (Dec 17). The repo's dependency graph lists both PyPI and npm packages (`gh api repos/dhruvsood12/snap311/dependency-graph/sbom`), so the alerts cover both. Dependabot security updates stay off, and nothing else changed.
+  - Four items are deferred past v1 (Deferred past v1).
 
 ## In progress (other sessions, per the finish plan)
 - Dhruv's Dec 17 answers to Next (`docs/DECISIONS.md`, 2026-12-17):
-  - the App session deletes `describeFix` (Next 8);
-  - the design session makes the pin letters clearer (Next 7);
-  - the App session turns on Dependabot alerts (Next 5).
+  - the App session deletes `describeFix` (Next 7);
+  - the design session makes the pin letters clearer (Next 6).
 
 ## Known limitations
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
@@ -695,11 +697,11 @@ Left open:
     - convex also builds its own copy of `ws` 8.21.0 into its Node-only client, `dist/*/browser/simple_client-node.js`. npm audit can't see that copy, and an override wouldn't change it.
     - The app imports `convex/react`, which uses React Native's own WebSocket and never imports that Node client.
     - `convex/` has the same advisory: 2 high, or 3 counting its dev-only `convex-test`.
-    - The fix would be an npm `overrides` entry forcing `ws` 8.23.0 or newer, which Dhruv didn't choose on Dec 17 (Next 5).
+    - The fix would be an npm `overrides` entry forcing `ws` 8.23.0 or newer, which Dhruv didn't choose on Dec 17, so it stays open (`docs/DECISIONS.md`, 2026-12-17).
   - The 4 moderate are build tooling:
     - `minimatch` 7.0.0 to 11.0.7 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) is counted again under `@expo/fingerprint` and `expo`, and npm's only fix for it is expo 52.
     - `terser` below 5.51.3 (GHSA-6jpm-p5cq-9q44) is Metro's minifier. npm has an in-range fix for it, which #112's fixed scope didn't take.
-- `pip-audit` isn't installed on this Mac (Dec 8), so `serve/requirements.txt` wasn't audited again in this round. The last audit was #79's review, which found no known vulnerabilities (Done, #79). CI doesn't audit Python dependencies: on Dec 17 Dhruv chose Dependabot alerts, not a `pip-audit` step (Next 5).
+- `pip-audit` isn't installed on this Mac (Dec 8), so `serve/requirements.txt` wasn't audited again in this round. The last audit was #79's review, which found no known vulnerabilities (Done, #79). CI doesn't audit Python dependencies either. On Dec 17 Dhruv chose Dependabot alerts (Done), not a `pip-audit` step in `.github/workflows/ci.yml`, so that stays open. The alerts only report: nothing updates the exact pins in `serve/requirements.txt` on its own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review).
 - The delta gate's `/security-review` of `b6e8db6..9083088` found nothing at confidence 8 or more. It cleared the welcome's file store, the `/welcome` and `/result` routes, the `Linking` targets, the native module and the 155 new lockfile entries (`docs/evidence/gate-b6e8db6-9083088/security-review.md`). Its two notes on the privacy copy were delta gate nit 11, fixed in #121.
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
@@ -711,14 +713,9 @@ Left open:
    - Watch for it on the phone run.
 3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 4. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
-5. Dependency audits beyond Dependabot alerts. On Dec 17 Dhruv chose the alerts ("Dependabot alerts (Recommended)"), and the App session turns them on (In progress). He didn't choose the other two, which stay open:
-   - a `pip-audit` step in `.github/workflows/ci.yml`, or installing `pip-audit` to audit `serve/requirements.txt` again;
-   - an npm `overrides` entry forcing `ws` 8.23.0 or newer under convex (Known limitations, security).
-
-   Alerts only report. Nothing updates the exact pins in `serve/requirements.txt` on its own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review).
-6. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
-7. Keep or veto the pin letters (WCAG 1.4.1): answered on Dec 17, "Keep, but fix the quirks". The design session's PR is in progress.
-8. Delete `describeFix`: answered on Dec 17, "Delete it (Recommended)". The App session's PR is in progress.
+5. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
+6. Keep or veto the pin letters (WCAG 1.4.1): answered on Dec 17, "Keep, but fix the quirks". The design session's PR is in progress.
+7. Delete `describeFix`: answered on Dec 17, "Delete it (Recommended)". The App session's PR is in progress.
 
 ## Deferred past v1 (Dhruv, Dec 17)
 Dhruv answered "Leave all out of v1 (Recommended)" for these four (`docs/DECISIONS.md`, 2026-12-17). They are deferred, not dropped.
