@@ -134,7 +134,7 @@
   - The first plan, option A, patched the advisories but left 8 packages misaligned with expo 58.0.26, so Expo's offline check failed.
   - Option C moves expo to 58.1.2 and passes Expo's online check and `expo-doctor`. Its one offline mismatch is react-native 0.88.1 against 0.88.2 (#112's description; `docs/STATUS.md`, Known limitations).
   - The fallback, option B (4 lockfile-only entries), would have been taken if either Expo Go smoke run had regressed. Neither did (`docs/evidence/deps-112/`).
-  - The Android dev-build check was skipped, because Dhruv gave no yes to the react-native 0.88.1 Gradle download. So the `locale-a11y` module and the native side of the new versions are unverified (`docs/STATUS.md`, Next 7).
+  - The Android dev-build check was skipped, because Dhruv gave no yes to the react-native 0.88.1 Gradle download. So the `locale-a11y` module and the native side of the new versions are unverified (`docs/STATUS.md`, Deferred past v1).
 - **A first-open welcome: Dhruv's request.** He asked the coordinator to "tell desgin to help with a smoother app on boarding and create a little info thing when first opening app" (quoted as written). #116 merged as `9083088`.
   - The welcome's and About's copy was corrected for accuracy, first by the coordinator, then after #116's final review (#116's description). Now it says the photo and location go to Fixline's server and to Claude, Fixline doesn't save the photo, and the map keeps the report's language.
   - #121 (`8c86333`) corrected it again, with the coordinator's approval, to name the note, the phone's geocoder and DataSF (the delta gate's nit 11).
@@ -146,7 +146,7 @@
 - **The language chips stay radios for now** (the `9083088` review's item 6, a 3.2.2 nit): agreed by App, design and the coordinator (#118's description).
   - The clean fix is buttons with a selected state. On Android dev builds, though, the language overlay can't pass "selected" yet (gate nit 12), so switching now would drop the state there.
 - **The pin colour (1.4.1) is open with Dhruv.** The `9083088` review's item 1 finds that a pin's agency is shown by hue alone, and suggests a letter or a shape per agency.
-  - He was asked and hasn't answered, so it is recorded as an open known limitation (`docs/STATUS.md`, Known accessibility gaps and Next 8).
+  - He was asked and hasn't answered, so it is recorded as an open known limitation (`docs/STATUS.md`, Known accessibility gaps). He answered on 2026-12-17.
   - Update, Dec 10: the coordinator chose a letter per agency, under Dhruv's "you do all work" (2026-12-10).
 
 ## 2026-12-10
@@ -156,7 +156,7 @@
   - They merged as #122 to #133 on Dec 10 and 11 (PT). Then #134 (F-G1, `2ad1610`) fixed three of the end-of-round gate's findings (`docs/STATUS.md`, Done).
 - **Letters on the map pins (WCAG 1.4.1): the coordinator's call, under Dhruv's "you do all work".** Dhruv was asked on Dec 9 and hadn't decided (2026-12-09).
   - The coordinator chose a letter per agency, D, M, P and O, that keeps the colours. It kept them after #125's review noted that "O" looks like a zero in this font, and that "P" is SFPUC while the card calls DPW "Public Works".
-  - #125 merged as `533cf72`. Dhruv can veto it (`docs/STATUS.md`, Next 8).
+  - #125 merged as `533cf72`. On 2026-12-17 Dhruv kept the letters and asked for the quirks to be fixed.
 - **The language chips stay ungrouped until the overlay keeps TalkBack's hover: App and the coordinator (#128).**
   - #126 gave the chips' row a `radiogroup` that Android keeps. In native builds that took TalkBack focus away from #103's `LocaleA11yView` overlay, so touch exploration couldn't choose a language.
   - #128 (`835e24e`) made the row a plain View again. Grouping the chips (1.3.1) waits on the overlay's hover handling, which is for Design and Dhruv (#128's description; `docs/STATUS.md`, Known accessibility gaps).
@@ -177,9 +177,14 @@
 - **A README that gets to the point for first-time readers, with model demos and a video: Dhruv**, relayed by the coordinator. His words: "make it polished very visible very get to the point show model demos maybe a video". The long sections moved to `docs/OVERVIEW.md`.
 - **Tag and publish v1.0 on `5cb644c`, the merge of #145: Dhruv** ("Yes, v1.0"), relayed by the coordinator, who published it as the latest release (`docs/STATUS.md`, Done).
 
+## 2026-12-17
+Dhruv answered the open items in `docs/STATUS.md`, Next, on the App session's question card. The coordinator relayed each answer and checked its words in that session's transcript.
+- **Delete `describeFix` from `mobile/src/location.ts`: Dhruv** ("Delete it (Recommended)"). Nothing called it, and it still joined its parts with a middle dot.
+- **Keep the pin letters, and fix their two quirks: Dhruv** ("Keep, but fix the quirks"). The quirks, from #125's review: "O" looks like a zero in this font, and "P" is SFPUC while the card calls DPW "Public Works". The design session picks clearer letters.
+- **Audit dependencies with Dependabot alerts: Dhruv** ("Dependabot alerts (Recommended)"). The App session turns on the repo's vulnerability alerts. He didn't choose a `pip-audit` step in CI or an npm `overrides` entry for `ws`, so both stay open (`docs/STATUS.md`, Next 5).
+- **Leave four items out of v1: Dhruv** ("Leave all out of v1 (Recommended)"). They are the Gradle download for an Android dev build, a server-side duplicate refusal in `reports:save`, react-native 0.88.2, and a merge pass for area rings at a grouping-cell edge. They are deferred past v1, not dropped (`docs/STATUS.md`, Deferred past v1).
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
-- Open with Dhruv:
-  - keeping or vetoing the pin letters (2026-12-10);
-  - the Gradle download for an Android dev build;
-  - a server-side `reports:save` dedupe, and react-native 0.88.2 (`docs/STATUS.md`, Next).
+- Open with Dhruv: a `pip-audit` step in CI and an npm `overrides` entry for `ws`, which he didn't choose on 2026-12-17, and the rest of `docs/STATUS.md`, Next.
+- Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).

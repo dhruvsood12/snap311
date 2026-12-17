@@ -119,12 +119,12 @@ That keyed report is also the only way to reach *Add to map*, because the keyles
 - Stop the §2 or §3b API and Expo with Ctrl-C. For §3b, also run `~/Library/Android/sdk/platform-tools/adb reverse --remove-all`.
 - Send Claude the phone model, OS version, the checklist results and anything that looked wrong. Claude records them in `docs/STATUS.md` and the known limits in `docs/OVERVIEW.md`, and opens fix PRs.
 
-## 6. Later, only after Dhruv's yes: an Android development build
+## 6. After v1: an Android development build
 Expo Go doesn't include the `locale-a11y` module (#103), and it runs its own native code. So two things haven't been checked on the SDK 58 versions from #112 (`docs/STATUS.md`, Known limitations):
 - the Android language tags with TalkBack;
 - the native side of react-native 0.88.1 and react-native-safe-area-context 5.11.1.
 
-Checking them needs a development build, which downloads Gradle and React Native's Android build files. Ask Claude to build it only after Dhruv has said yes to that download (`docs/STATUS.md`, Next 7). Then, with TalkBack on:
+Checking them needs a development build, which downloads Gradle and React Native's Android build files. On Dec 17 Dhruv deferred that download past v1 (`docs/STATUS.md`, Deferred past v1), so ask Claude to build it only once he says yes in a later version. Then, with TalkBack on:
 - Swipe through the language chips. Each is read once, with its role and state.
 - Double-tap a chip. It is selected, and focus moves to the "Report in" row.
 - In a report in another language, read the description word by word. Each word is spoken in the report's language. A whole-item read stays in the phone's language on Android 14 and later; that is known (#103's description).
