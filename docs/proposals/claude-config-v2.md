@@ -7,20 +7,20 @@ Claude can't edit `.claude/hooks/**` and doesn't change governance on its own, s
 - **CLAUDE.md Sessions:**
   - The lead entry now says the lead runs the main API server (127.0.0.1:8000).
   - A new `snap311-v2` entry. That session works only in worktrees under `/Users/dhruvsood/snap311-wt/v2-*`, may run one keyless API on 127.0.0.1:8020 for V2 checks, and never runs `npx convex dev`. The lead deploys Convex.
-- **`.claude/hooks/guard-bash.sh`** denies the common write forms when a command combines an HTTP client with a 311 system host.
+- **`.claude/hooks/guard-bash.sh`** denies the common write forms when a command combines an HTTP client (curl, wget, httpie, requests, urllib, httpx, axios, XMLHttpRequest or fetch) with a 311 system host.
   - The hosts are MyLA311, `lacity.my.salesforce`, `.force.com`, `salesforce.com/services`, Get It Done, SeeClickFix, PublicStuff and Open311.
   - The write forms checked are:
     - curl's `-X`/`--request` with POST, PUT, PATCH or DELETE (including `-sXPOST`);
-    - `-d`/`--data`, `-F`/`--form`, `--json`, `-T`/`--upload-file`;
+    - `-d`/`--data`, `-F`/`--form`, `--json`, `-T`/`--upload-file` (attached or spaced);
     - `.post(` and the like;
     - `method:` or `method=` with a write verb;
     - httpie's `http POST`;
     - `data=`.
   - Read-only calls stay allowed, including `curl -sI`, `curl -sI -D -` and `curl -fsSL`.
-  - The hook sees only the command line. A Python file that calls `requests.post` to a 311 host is not visible to it, and CLAUDE.md rule 7 still forbids it.
-- **`.claude/hooks/selftest.sh`** gets 13 cases for that rule: 8 that must be denied and 5 that must be allowed.
+  - The hook sees only the command line. A script file that posts to a 311 host, or a client the rule doesn't name, is not visible to it, and CLAUDE.md rule 7 still forbids both.
+- **`.claude/hooks/selftest.sh`** gets 15 cases for that rule: 10 that must be denied and 5 that must be allowed.
 
-**Checked.** The patch was applied to scratch copies of these files from main `c0e2cb3`. With it, `.claude/hooks/selftest.sh` printed `guard selftest: 194 passed, 0 failed`. `git apply --check` passes on this branch.
+**Checked.** The patch was applied to scratch copies of these files from main `c0e2cb3`. With it, `.claude/hooks/selftest.sh` printed `guard selftest: 196 passed, 0 failed`. `git apply --check` passes on this branch.
 
 **To apply:**
 ```bash

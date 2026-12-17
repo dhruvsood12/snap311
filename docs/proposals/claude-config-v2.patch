@@ -1,22 +1,22 @@
 diff --git a/.claude/hooks/guard-bash.sh b/.claude/hooks/guard-bash.sh
-index 526e546..ee9f249 100755
+index 526e546..9a22039 100755
 --- a/.claude/hooks/guard-bash.sh
 +++ b/.claude/hooks/guard-bash.sh
 @@ -50,6 +50,9 @@ fi
  if has_lc '(curl|wget|httpie|(^|[[:space:]])http[[:space:]]|(^|[[:space:]])nc[[:space:]]|requests|urllib|httpx|fetch\()' && has_lc 'open311|mobile311|311\.sfgov|sfgov\.org/311|sf311\.org/(api|service|request)'; then
    deny "Never call SF 311 endpoints. Use the DataSF read-only datasets."
  fi
-+if has_lc '(curl|wget|httpie|(^|[[:space:]])http[[:space:]]|requests|urllib|httpx|fetch\()' && has_lc 'myla311|lacity\.my\.salesforce|\.force\.com|salesforce\.com/services|getitdone\.sandiego|seeclickfix\.com|publicstuff|open311' && has '(^|[[:space:]])-[a-zA-Z]*X[[:space:]=]*.?(POST|PUT|PATCH|DELETE|post|put|patch|delete)|--request[[:space:]=]*.?(POST|PUT|PATCH|DELETE|post|put|patch|delete)|--data|--form|--json|--upload-file|(^|[[:space:]])-[a-zA-Z]*d[[:space:]]*[^-[:space:]]|(^|[[:space:]])-[a-zA-Z]*F|(^|[[:space:]])-[a-zA-Z]*T[[:space:]]|\.(post|put|patch|delete)\(|[mM]ethod[[:space:]]*[:=][[:space:]]*.?(POST|PUT|PATCH|DELETE|post|put|patch|delete)|(^|[[:space:]])http[[:space:]]+(POST|PUT|PATCH|DELETE|post|put|patch|delete)[[:space:]]|data='; then
++if has_lc '(curl|wget|httpie|(^|[[:space:]])http[[:space:]]|requests|urllib|httpx|axios|xmlhttprequest|fetch\()' && has_lc 'myla311|lacity\.my\.salesforce|\.force\.com|salesforce\.com/services|getitdone\.sandiego|seeclickfix\.com|publicstuff|open311' && has '(^|[[:space:]])-[a-zA-Z]*X[[:space:]=]*.?(POST|PUT|PATCH|DELETE|post|put|patch|delete)|--request[[:space:]=]*.?(POST|PUT|PATCH|DELETE|post|put|patch|delete)|--data|--form|--json|--upload-file|(^|[[:space:]])-[a-zA-Z]*d[[:space:]]*[^-[:space:]]|(^|[[:space:]])-[a-zA-Z]*F|(^|[[:space:]])-[a-zA-Z]*T|\.(post|put|patch|delete)\(|[mM]ethod[[:space:]]*[:=][[:space:]]*.?(POST|PUT|PATCH|DELETE|post|put|patch|delete)|(^|[[:space:]])http[[:space:]]+(POST|PUT|PATCH|DELETE|post|put|patch|delete)[[:space:]]|data='; then
 +  deny "Never file to or write to any city 311 system. Read public open data only."
 +fi
  
  if has 'git[[:space:]].*(filter-branch|filter-repo|rebase|commit[[:space:]].*--amend|reset[[:space:]]+--hard|replace[[:space:]])'; then
    deny "No history rewrite: no rebase (including pull --rebase), amend, filter-branch, filter-repo, reset --hard. Use git pull --ff-only on main and git merge origin/main on branches."
 diff --git a/.claude/hooks/selftest.sh b/.claude/hooks/selftest.sh
-index b14c90e..69ff082 100755
+index b14c90e..1c2d590 100755
 --- a/.claude/hooks/selftest.sh
 +++ b/.claude/hooks/selftest.sh
-@@ -79,6 +79,19 @@ DENY|env | grep ANTHROPIC
+@@ -79,6 +79,21 @@ DENY|env | grep ANTHROPIC
  DENY|env
  DENY|printenv ANTHROPIC_API_KEY
  DENY|curl -s https://mobile311.sfgov.org/api/requests -X POST
@@ -26,6 +26,8 @@ index b14c90e..69ff082 100755
 +DENY|curl -s --request PUT https://getitdone.sandiego.gov/api/requests/1
 +DENY|curl --json {} https://getitdone.sandiego.gov/api/requests
 +DENY|curl -T body.json https://myla311.lacity.gov/api/cases
++DENY|curl -Tbody.json https://myla311.lacity.gov/api/cases
++DENY|node -e "axios.post('https://myla311.lacity.gov/api', {})"
 +DENY|curl -F file=@x https://myla311.lacity.gov/api/cases
 +DENY|python3 -c "import requests; requests.post('https://getitdone.sandiego.gov/api', data={})"
 +allow|curl -sI -L --max-time 15 https://myla311.lacity.gov
