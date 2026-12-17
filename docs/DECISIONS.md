@@ -184,7 +184,57 @@ Dhruv answered the open items in `docs/STATUS.md`, Next, on the App session's qu
 - **Audit dependencies with Dependabot alerts: Dhruv** ("Dependabot alerts (Recommended)"). The App session turned on the repo's vulnerability alerts, and `gh api -i repos/dhruvsood12/snap311/vulnerability-alerts` returns 204 (`docs/STATUS.md`, Done). He didn't choose a `pip-audit` step in CI or an npm `overrides` entry for `ws`, so both stay open (`docs/STATUS.md`, Known limitations, security).
 - **Leave four items out of v1: Dhruv** ("Leave all out of v1 (Recommended)"). They are the Gradle download for an Android dev build, a server-side duplicate refusal in `reports:save`, react-native 0.88.2, and a merge pass for area rings at a grouping-cell edge. They are deferred past v1, not dropped (`docs/STATUS.md`, Deferred past v1).
 
+V2 decisions. Dhruv gave these in the V2 session's question cards. A council of nine agents planned the work, the CalHacks review session reviewed it, and revision 2 of the plan took every blocker from that review.
+- **Start V2: California coverage and a full rebrand: Dhruv.** His words: "finish V2 with california state full possibility integration as well as a full UI rebrand".
+- **First-class San Francisco, Los Angeles and San Diego: Dhruv** ("La and San Diego"). First-class means:
+  - a live open-report check;
+  - the typical fix time;
+  - the exact request type and department;
+  - the filing link.
+
+  Every other California address gets a written report and the right place to file it.
+- **A new name, which the council proposes and Dhruv picks, and a look picked from 3 rendered mockup directions before any app code changes: Dhruv** ("New name, council proposes"; "3 rendered mockups first").
+- **V2 is done when all of this is true: Dhruv** ("Merged + verified + v2.0 tag").
+  - It is merged through the merge checklist.
+  - It is verified on the iOS Simulator and the Android emulator in SF, LA, SD, Fresno, a small city off the filing list, and unincorporated East LA.
+  - The README and STATUS are updated, and v2.0 is tagged.
+
+  The API stays on this Mac, with no new hosting spend.
+- **Los Angeles: look for a live source first: Dhruv** ("Hunt for a live feed first").
+  - The review found data.lacity.org "MyLA311 Cases 2026" (`2cy6-i7zn`), updated daily. On Dec 17 its newest case was 2026-12-17T09:59, with 44,786 cases with coordinates since Dec 10.
+  - Its `location` column is empty, so V2 filters on `geolocation__latitude__s` and `geolocation__longitude__s` instead of `within_circle`.
+- **Encampments never go on the public map, and the rest of the map is rounded and stripped: Dhruv** ("Encampments off + rounding").
+  - Saves stop storing the exact address and the free-text title.
+  - Lat/lng is rounded to about 100 m.
+  - Public queries return only the fields the map needs, dates show by day, and rows expire after 90 days.
+  - The backfill and deletions on the live deployment wait for Dhruv's yes and an `npx convex export`.
+- **Agent count: about 12 at once, no more than 8 writing code, about 60 in total: Dhruv** ("~12 at once, ~60 total").
+- **The California boundary file ships as a release asset, not in git: Dhruv** ("Release asset"). A committed script builds it, and `gh release download` fetches it into the gitignored `serve/cache/`.
+- **Retraining is a separate Model v2 track that V2 never waits on, at the minimum scope, with a $35 GPU cap: Dhruv** ("Minimum track (Recommended)", "$35 cap (Recommended)").
+  - The track:
+    - R0 is sealed-set guards and the scraper fix, with no compute.
+    - R1 is the phone-photo stress test, fp16 and a learning curve, in one quiet window on this Mac.
+    - R2 is a retrain on a rented GPU, only if the curve is still rising.
+    - R3 is one paired run on a new sealed set when enough new photos arrive.
+  - Nothing trains on this Mac beside V2.
+- **New `reports/*.json` files come from committed scripts that Claude runs and commits, never from hand edits, `cp` or `mv`: Dhruv** ("Claude runs it, commits output"). `.claude/hooks/guard-files.sh` already denies only hand edits ("reports/*.json must be produced by committed scripts"), so no settings change is needed.
+- **The non-SF report prompt, pre-registered with the plan Dhruv approved.**
+  - SF keeps the v1 prompt and builder.
+  - Los Angeles, San Diego and the fallback get prompt v2 only once it passes all of these on val photos:
+    - every response is schema-valid;
+    - no SF text appears outside SF;
+    - no URL or phone number appears that isn't in the city's pack;
+    - the department named in `next_steps` matches the pack;
+    - every emergency val photo is flagged;
+    - refusals stay at 5% or below.
+  - Until then a non-SF `/report` answers 503 and the app offers copy-details and the filing link. Real calls need Dhruv's OK.
+- **Work stops at 65 to 70% of weekly usage, Dhruv's standing rule.** Each V2 phase ends either merged or not started.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI and an npm `overrides` entry for `ws`, which he didn't choose on 2026-12-17 (`docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
 - Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).
+- V2, open with Dhruv:
+  - the governance patch in `docs/proposals/claude-config-v2.patch` (he applies it);
+  - a check of the CI minutes billing before the backend PRs;
+  - Gate 1, after the mockups and the city research: the name, the direction, the city tiers, the `/report` cap for the device checks, the Convex export and backfill, and the operator name and contact for the privacy policy.
