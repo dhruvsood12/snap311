@@ -1,0 +1,203 @@
+{
+ "id": "sd",
+ "name": "San Diego, CA",
+ "last_verified": "2026-12-17",
+ "channels": {
+  "web": "https://www.sandiego.gov/get-it-done",
+  "web_alt": "https://getitdone.sandiego.gov/",
+  "app_ios": "https://apps.apple.com/us/app/get-it-done-san-diego/id1065050595",
+  "app_android": "https://play.google.com/store/apps/details?id=com.connectedbits.sd311",
+  "phones": [
+   {
+    "label": "Public Works Dispatch Center, urgent street issues",
+    "number": "619-527-7500",
+    "source": "https://www.sandiego.gov/get-it-done"
+   },
+   {
+    "label": "Police non-emergency",
+    "number": "619-531-2000",
+    "source": "https://www.sandiego.gov/get-it-done"
+   }
+  ]
+ },
+ "emergency": "911",
+ "live_check": {
+  "kind": "daily CSV",
+  "open_file": "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_open_datasd.csv",
+  "closed_files": [
+   "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_closed_2025_datasd.csv",
+   "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_closed_2026_datasd.csv"
+  ],
+  "fields": {
+   "id": "service_request_id",
+   "requested": "date_requested",
+   "closed": "date_closed",
+   "type": "service_name",
+   "detail": "service_name_detail",
+   "status": "status",
+   "lat": "lat",
+   "lng": "lng",
+   "address": "street_address",
+   "record_type": "case_record_type"
+  },
+  "open_statuses": [
+   "New",
+   "In Process"
+  ],
+  "closed_statuses": [
+   "Closed",
+   "Referred"
+  ],
+  "notes": "Open file is about 86,000 rows and 32 MB; it holds cases back to 2016, so filter date_requested to the last 30 days. Fix time uses status Closed only. Supports ETag and Last-Modified conditional GET. Timestamps are local San Diego time."
+ },
+ "types": {
+  "abandoned_vehicle": {
+   "supported": true,
+   "request_type": "Parking - 72-Hours",
+   "department": null,
+   "authority_group": "traffic",
+   "caveat": "Closest type is the 72-hour parking violation, which also covers parked RVs and cars that are not abandoned. Fix time includes enforcement closures.",
+   "department_note": "no department field in the dataset; case_record_type values: ESD Complaint/Report, Parking"
+  },
+  "blocked_sidewalk": {
+   "supported": false,
+   "request_type": null,
+   "department": null,
+   "authority_group": "streets",
+   "caveat": "no Get It Done type for objects blocking a sidewalk; nearest are Vegetation Encroachment (private plants) and Right-of-Way Code Enforcement/Trenches, neither the same issue"
+  },
+  "blocking_driveway": {
+   "supported": true,
+   "request_type": "Parking Violation / Blocked Driveway",
+   "department": null,
+   "authority_group": "traffic",
+   "caveat": "Few stay open because cases close within about a day.",
+   "department_note": "no department field in the dataset; case_record_type values: ESD Complaint/Report, Parking"
+  },
+  "curb_ramp_defect": {
+   "supported": true,
+   "request_type": "Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE; Sidewalk Repair Issue / Curb Maintenance",
+   "department": null,
+   "authority_group": "streets",
+   "caveat": "Only 59 closed cases in the fix-time sample; most requests stay open for a long time.",
+   "department_note": "no department field in the dataset; case_record_type values: ESD Complaint/Report, Storm Water Code Enforcement, TSW, Traffic Engineering"
+  },
+  "encampment": {
+   "supported": true,
+   "request_type": "Encampment",
+   "department": null,
+   "authority_group": "other",
+   "caveat": "Referred cases are excluded from fix time.",
+   "department_note": "no department field in the dataset; case_record_type values: DSD, ESD Complaint/Report, Neighborhood Policing, Parks & Recreation, TSW, TSW ROW"
+  },
+  "garbage_debris": {
+   "supported": true,
+   "request_type": "Illegal Dumping / Illegal Dumping",
+   "department": null,
+   "authority_group": "cleanliness",
+   "caveat": "Fix time uses Closed status only; many cases close as Referred and are excluded.",
+   "department_note": "no department field in the dataset; case_record_type values: DSD, ESD Complaint/Report, Neighborhood Policing, Parks & Recreation, TSW, TSW ROW"
+  },
+  "graffiti": {
+   "supported": true,
+   "request_type": "Graffiti - Public; Graffiti - Private",
+   "department": null,
+   "authority_group": "cleanliness",
+   "caveat": "Graffiti - Code Enforcement (private property enforcement) is not included.",
+   "department_note": "no department field in the dataset; case_record_type values: DSD, ESD Complaint/Report, Parks & Recreation, TSW, TSW ROW, Traffic Engineering"
+  },
+  "illegal_posting": {
+   "supported": false,
+   "request_type": null,
+   "department": null,
+   "authority_group": "cleanliness",
+   "caveat": "no Get It Done type for illegal posters or flyers in the service-name list of the open file or the 365-day closed files"
+  },
+  "litter_receptacle": {
+   "supported": true,
+   "request_type": "Trash/Recycling Collection / Street Litter Container",
+   "department": null,
+   "authority_group": "cleanliness",
+   "caveat": "Low volume: 12 rows in the open file.",
+   "department_note": "no department field in the dataset; case_record_type values: ESD Complaint/Report"
+  },
+  "parked_on_sidewalk": {
+   "supported": true,
+   "request_type": "Parking Violation / Sidewalk",
+   "department": null,
+   "authority_group": "traffic",
+   "caveat": "Cases close within about a day.",
+   "department_note": "no department field in the dataset; case_record_type values: ESD Complaint/Report, Parking"
+  },
+  "pavement_defect": {
+   "supported": true,
+   "request_type": "Pothole",
+   "department": null,
+   "authority_group": "streets",
+   "caveat": null,
+   "department_note": "no department field in the dataset; case_record_type values: Storm Water Code Enforcement, TSW, Traffic Engineering"
+  },
+  "sewer_flooding": {
+   "supported": false,
+   "request_type": null,
+   "department": null,
+   "authority_group": "water_sewer",
+   "caveat": "no sewer type in Get It Done; the nearest, Street Flooded and Stormwater, is storm water, not sanitary sewer"
+  },
+  "sewer_vent_cover": {
+   "supported": false,
+   "request_type": null,
+   "department": null,
+   "authority_group": "water_sewer",
+   "caveat": "no Get It Done type for sewer vent covers"
+  },
+  "sidewalk_defect": {
+   "supported": true,
+   "request_type": "Sidewalk Repair Issue (all details)",
+   "department": null,
+   "authority_group": "streets",
+   "caveat": "Large backlog; closed-case fix times understate waits for the open backlog.",
+   "department_note": "no department field in the dataset; case_record_type values: ESD Complaint/Report, Parks & Recreation, Storm Water Code Enforcement, TSW, Traffic Engineering"
+  },
+  "streetlight": {
+   "supported": true,
+   "request_type": "Street Light Maintenance (all details)",
+   "department": null,
+   "authority_group": "streets",
+   "caveat": "14,107 rows in the open file against 3,332 closed in 365 days; the median reflects only cases already closed.",
+   "department_note": "no department field in the dataset; case_record_type values: DSD, TSW, Traffic Engineering"
+  },
+  "traffic_sign": {
+   "supported": true,
+   "request_type": "Traffic Sign Maintenance; ROW Maintenance / SIGN - MAINT *",
+   "department": null,
+   "authority_group": "traffic",
+   "caveat": null,
+   "department_note": "no department field in the dataset; case_record_type values: ESD Complaint/Report, Parks & Recreation, TSW, Traffic Engineering"
+  },
+  "tree_issue": {
+   "supported": true,
+   "request_type": "Tree Maintenance (all details)",
+   "department": null,
+   "authority_group": "streets",
+   "caveat": "Includes trimming, fallen limbs and tree evaluation.",
+   "department_note": "no department field in the dataset; case_record_type values: ESD Complaint/Report, Parks & Recreation, TSW, Traffic Engineering"
+  }
+ },
+ "not_handled": [
+  "blocked_sidewalk",
+  "illegal_posting",
+  "sewer_flooding",
+  "sewer_vent_cover"
+ ],
+ "sources": [
+  "https://www.sandiego.gov/get-it-done",
+  "https://data.sandiego.gov/datasets/get-it-done-reports/",
+  "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_open_datasd.csv",
+  "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_closed_2025_datasd.csv",
+  "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_closed_2026_datasd.csv",
+  "https://itunes.apple.com/us/app/san-diego-311/id1065050595?ls=1&mt=8",
+  "https://play.google.com/store/apps/details?id=com.connectedbits.sd311",
+  "docs/evidence/v2/sd_mapping_check.json"
+ ]
+}

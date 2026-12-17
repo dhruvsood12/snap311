@@ -1,0 +1,723 @@
+{
+  "generated_by": "scripts/resolver_prototype.py",
+  "python": "3.12.13",
+  "stdlib_only": true,
+  "geojson": {
+    "file": "ca_boundaries.v1.geojson",
+    "bytes": 5582716,
+    "megabytes": 5.58,
+    "sha256": "944c67588b1feba2e4540afb2d568a828ea3efaf1b8ef766f909091a8bea63a5",
+    "sha256_sidecar": "944c67588b1feba2e4540afb2d568a828ea3efaf1b8ef766f909091a8bea63a5",
+    "sha256_matches_sidecar": true,
+    "features": {
+      "county": 58,
+      "place": 483
+    },
+    "edges": 227367,
+    "land_border_segments": 2765,
+    "grid_cells": 32382
+  },
+  "load_ms": {
+    "read": 0.6,
+    "json_parse": 40.7,
+    "index": 302.7,
+    "total": 344.1
+  },
+  "peak_rss_mb": 130.6,
+  "params": {
+    "near_boundary_m": 150.0,
+    "coastal_buffer_m": 300.0,
+    "band_deg": 0.01,
+    "cell_deg": 0.01,
+    "repeats_per_point": 200
+  },
+  "lookup_ms": {
+    "mean": 0.06,
+    "median": 0.047,
+    "max": 0.186
+  },
+  "summary": {
+    "passed": 17,
+    "total": 17,
+    "derived_probes_passed": 2,
+    "derived_probes_total": 2
+  },
+  "points": [
+    {
+      "id": "sf_city_hall",
+      "label": "SF City Hall",
+      "lat": 37.7793,
+      "lon": -122.4193,
+      "expect": {
+        "kind": "place",
+        "name": "San Francisco"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0667000",
+        "name": "San Francisco",
+        "county": "San Francisco",
+        "county_fips": "06075",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.041,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "la_city_hall",
+      "label": "LA City Hall",
+      "lat": 34.0537,
+      "lon": -118.2428,
+      "expect": {
+        "kind": "place",
+        "name": "Los Angeles"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0644000",
+        "name": "Los Angeles",
+        "county": "Los Angeles",
+        "county_fips": "06037",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.04,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "sd_city_admin",
+      "label": "SD City Admin",
+      "lat": 32.7157,
+      "lon": -117.1611,
+      "expect": {
+        "kind": "place",
+        "name": "San Diego"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0666000",
+        "name": "San Diego",
+        "county": "San Diego",
+        "county_fips": "06073",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.044,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "van_nuys",
+      "label": "Van Nuys",
+      "lat": 34.1866,
+      "lon": -118.4487,
+      "expect": {
+        "kind": "place",
+        "name": "Los Angeles"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0644000",
+        "name": "Los Angeles",
+        "county": "Los Angeles",
+        "county_fips": "06037",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.038,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "east_la",
+      "label": "East LA",
+      "lat": 34.0239,
+      "lon": -118.172,
+      "expect": {
+        "kind": "county",
+        "county": "Los Angeles"
+      },
+      "result": {
+        "kind": "county",
+        "id": "06037",
+        "name": "Los Angeles",
+        "county": "Los Angeles",
+        "county_fips": "06037",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 0,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.047,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "beverly_hills",
+      "label": "Beverly Hills",
+      "lat": 34.0736,
+      "lon": -118.4004,
+      "expect": {
+        "kind": "place",
+        "name": "Beverly Hills"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0606308",
+        "name": "Beverly Hills",
+        "county": "Los Angeles",
+        "county_fips": "06037",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.069,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "west_hollywood",
+      "label": "West Hollywood",
+      "lat": 34.09,
+      "lon": -118.3617,
+      "expect": {
+        "kind": "place",
+        "name": "West Hollywood"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0684410",
+        "name": "West Hollywood",
+        "county": "Los Angeles",
+        "county_fips": "06037",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.091,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "culver_city",
+      "label": "Culver City",
+      "lat": 34.0211,
+      "lon": -118.3965,
+      "expect": {
+        "kind": "place",
+        "name": "Culver City"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0617568",
+        "name": "Culver City",
+        "county": "Los Angeles",
+        "county_fips": "06037",
+        "near_boundary": true,
+        "nearest_line_m": 107.9,
+        "nearest_line_feature": "place:Los Angeles",
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.078,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "santa_monica",
+      "label": "Santa Monica",
+      "lat": 34.0195,
+      "lon": -118.4912,
+      "expect": {
+        "kind": "place",
+        "name": "Santa Monica"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0670000",
+        "name": "Santa Monica",
+        "county": "Los Angeles",
+        "county_fips": "06037",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.05,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "sf_daly_city_line",
+      "label": "SF/Daly City line",
+      "lat": 37.7083,
+      "lon": -122.46,
+      "expect": {
+        "near_boundary": true
+      },
+      "result": {
+        "kind": "place",
+        "id": "0617918",
+        "name": "Daly City",
+        "county": "San Mateo",
+        "county_fips": "06081",
+        "near_boundary": true,
+        "nearest_line_m": 0.4,
+        "nearest_line_feature": "place:Daly City",
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.186,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "yerba_buena_island",
+      "label": "Yerba Buena Island",
+      "lat": 37.81,
+      "lon": -122.364,
+      "expect": {
+        "kind": "place",
+        "name": "San Francisco"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0667000",
+        "name": "San Francisco",
+        "county": "San Francisco",
+        "county_fips": "06075",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.042,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "santa_monica_pier",
+      "label": "Santa Monica Pier",
+      "lat": 34.0094,
+      "lon": -118.4973,
+      "expect": {
+        "county": "Los Angeles"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0670000",
+        "name": "Santa Monica",
+        "county": "Los Angeles",
+        "county_fips": "06037",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.049,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "avalon",
+      "label": "Avalon",
+      "lat": 33.3428,
+      "lon": -118.3282,
+      "expect": {
+        "kind": "place",
+        "name": "Avalon"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0603274",
+        "name": "Avalon",
+        "county": "Los Angeles",
+        "county_fips": "06037",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.048,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "fresno_city_hall",
+      "label": "Fresno City Hall",
+      "lat": 36.7378,
+      "lon": -119.7871,
+      "expect": {
+        "kind": "place",
+        "name": "Fresno"
+      },
+      "result": {
+        "kind": "place",
+        "id": "0627000",
+        "name": "Fresno",
+        "county": "Fresno",
+        "county_fips": "06019",
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "polygon",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 1,
+          "county": 1
+        }
+      },
+      "ms_per_lookup": 0.042,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "stateline_nv",
+      "label": "Stateline NV",
+      "lat": 38.9616,
+      "lon": -119.9406,
+      "expect": {
+        "kind": "outside"
+      },
+      "result": {
+        "kind": "outside",
+        "id": null,
+        "name": null,
+        "county": null,
+        "county_fips": null,
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": null,
+        "coastal_buffer_refused": "land border 278.5 m from El Dorado County",
+        "hits": {
+          "place": 0,
+          "county": 0
+        }
+      },
+      "ms_per_lookup": 0.073,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "tijuana",
+      "label": "Tijuana",
+      "lat": 32.5149,
+      "lon": -117.0382,
+      "expect": {
+        "kind": "outside"
+      },
+      "result": {
+        "kind": "outside",
+        "id": null,
+        "name": null,
+        "county": null,
+        "county_fips": null,
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": null,
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 0,
+          "county": 0
+        }
+      },
+      "ms_per_lookup": 0.037,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "open_ocean",
+      "label": "Open ocean",
+      "lat": 33.5,
+      "lon": -120.5,
+      "expect": {
+        "kind": "outside"
+      },
+      "result": {
+        "kind": "outside",
+        "id": null,
+        "name": null,
+        "county": null,
+        "county_fips": null,
+        "near_boundary": false,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": null,
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 0,
+          "county": 0
+        }
+      },
+      "ms_per_lookup": 0.043,
+      "pass": true,
+      "misses": {}
+    }
+  ],
+  "derived_probes_note": "Not from the brief: points the script finds by walking from brief coordinates, to show the coastal buffer working offshore and being refused at a land border.",
+  "derived_probes": [
+    {
+      "id": "offshore_sf_150m",
+      "label": "Due west of SF City Hall, 150 m past the first county edge (TIGER's offshore line)",
+      "lat": 37.7793,
+      "lon": -122.586562,
+      "expect": {
+        "kind": "county",
+        "county": "San Francisco",
+        "resolved_by": "coastal_buffer"
+      },
+      "result": {
+        "kind": "county",
+        "id": "06075",
+        "name": "San Francisco",
+        "county": "San Francisco",
+        "county_fips": "06075",
+        "near_boundary": true,
+        "nearest_line_m": null,
+        "nearest_line_feature": null,
+        "resolved_by": "coastal_buffer",
+        "coastal_buffer_refused": null,
+        "hits": {
+          "place": 0,
+          "county": 0
+        }
+      },
+      "ms_per_lookup": 0.046,
+      "pass": true,
+      "misses": {}
+    },
+    {
+      "id": "nevada_100m",
+      "label": "Stateline NV latitude, 100 m east of the CA line",
+      "lat": 38.9616,
+      "lon": -119.943665,
+      "expect": {
+        "kind": "outside",
+        "near_boundary": true
+      },
+      "result": {
+        "kind": "outside",
+        "id": null,
+        "name": null,
+        "county": null,
+        "county_fips": null,
+        "near_boundary": true,
+        "nearest_line_m": 103.3,
+        "nearest_line_feature": "place:South Lake Tahoe",
+        "resolved_by": null,
+        "coastal_buffer_refused": "land border 103.3 m from El Dorado County",
+        "hits": {
+          "place": 0,
+          "county": 0
+        }
+      },
+      "ms_per_lookup": 0.07,
+      "pass": true,
+      "misses": {}
+    }
+  ],
+  "build": {
+    "year": 2026,
+    "tolerance_m": 15.0,
+    "sources": [
+      {
+        "url": "https://www2.census.gov/geo/tiger/TIGER2026/PLACE/tl_2026_06_place.zip",
+        "final_url": "https://www2.census.gov/geo/tiger/TIGER2026/PLACE/tl_2026_06_place.zip",
+        "http_status": 304,
+        "bytes": 9914946,
+        "last_modified": "Tue, 06 Oct 2026 23:34:23 GMT",
+        "sha256": "4f1475be8db892b1d4894011846c5c857fe445bf876e470003170cd333d68032"
+      },
+      {
+        "url": "https://www2.census.gov/geo/tiger/TIGER2026/COUNTY/tl_2026_us_county.zip",
+        "final_url": "https://www2.census.gov/geo/tiger/TIGER2026/COUNTY/tl_2026_us_county.zip",
+        "http_status": 304,
+        "bytes": 83378454,
+        "last_modified": "Wed, 07 Oct 2026 01:45:57 GMT",
+        "sha256": "b527c9ba7aeb8f17ef118f026eae5e5a938aa1d00b873bc32342d0dce59321c0"
+      }
+    ],
+    "place_records_total": 1622,
+    "place_class_counts": [
+      {
+        "MTFCC": "G4110",
+        "CLASSFP": "C1",
+        "LSAD": "25",
+        "FUNCSTAT": "A",
+        "count": 462,
+        "kept": true
+      },
+      {
+        "MTFCC": "G4110",
+        "CLASSFP": "C1",
+        "LSAD": "43",
+        "FUNCSTAT": "A",
+        "count": 21,
+        "kept": true
+      },
+      {
+        "MTFCC": "G4210",
+        "CLASSFP": "M2",
+        "LSAD": "57",
+        "FUNCSTAT": "S",
+        "count": 13,
+        "kept": false
+      },
+      {
+        "MTFCC": "G4210",
+        "CLASSFP": "U1",
+        "LSAD": "57",
+        "FUNCSTAT": "S",
+        "count": 1062,
+        "kept": false
+      },
+      {
+        "MTFCC": "G4210",
+        "CLASSFP": "U2",
+        "LSAD": "57",
+        "FUNCSTAT": "S",
+        "count": 64,
+        "kept": false
+      }
+    ],
+    "features": {
+      "county": 58,
+      "place": 483,
+      "total": 541
+    },
+    "coverage_valid_before_simplify": true,
+    "coverage_valid_after_simplify": true,
+    "vertices": {
+      "before": 682696,
+      "after": 228587
+    },
+    "deviation_m": {
+      "what": "distance from each original TIGER boundary vertex to the simplified boundary of the same feature, metres in a sinusoidal projection",
+      "p50": 0.07,
+      "p99": 5.98,
+      "p999": 11.81,
+      "max": 57.58,
+      "share_within_15m": 0.99958,
+      "share_within_30m": 0.99996,
+      "worst_features": [
+        {
+          "max_m": 57.6,
+          "kind": "place",
+          "geoid": "0668252",
+          "name": "San Mateo"
+        },
+        {
+          "max_m": 48.6,
+          "kind": "place",
+          "geoid": "0603162",
+          "name": "Atwater"
+        },
+        {
+          "max_m": 43.3,
+          "kind": "place",
+          "geoid": "0603526",
+          "name": "Bakersfield"
+        },
+        {
+          "max_m": 42.0,
+          "kind": "place",
+          "geoid": "0613014",
+          "name": "Chico"
+        },
+        {
+          "max_m": 40.5,
+          "kind": "place",
+          "geoid": "0670098",
+          "name": "Santa Rosa"
+        }
+      ]
+    },
+    "multi_county_places": [],
+    "land_border_km": {
+      "AZ": 382.4,
+      "NV": 992.6,
+      "OR": 358.4,
+      "MX": 225.6,
+      "outline_total": 4203.9,
+      "land_border_total": 1958.5
+    }
+  }
+}
