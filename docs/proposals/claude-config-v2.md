@@ -20,7 +20,7 @@ Claude can't edit `.claude/hooks/**` and doesn't change governance on its own, s
   - The hook sees only the command line. A script file that posts to a 311 host, or a client the rule doesn't name, is not visible to it, and CLAUDE.md rule 7 still forbids both.
 - **`.claude/hooks/selftest.sh`** gets 15 cases for that rule: 10 that must be denied and 5 that must be allowed.
 
-**Checked.** The patch was applied to scratch copies of these files from main `c0e2cb3`. With it, `.claude/hooks/selftest.sh` printed `guard selftest: 196 passed, 0 failed`. `git apply --check` passes on this branch.
+**Checked.** The patch was applied to scratch copies of these files from main `c0e2cb3`, and they are unchanged on main `9500df9`. With it, `.claude/hooks/selftest.sh` printed `guard selftest: 196 passed, 0 failed`. `git apply --check` passes on this branch.
 
 **To apply:**
 ```bash
