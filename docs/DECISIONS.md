@@ -146,7 +146,7 @@
 - **The language chips stay radios for now** (the `9083088` review's item 6, a 3.2.2 nit): agreed by App, design and the coordinator (#118's description).
   - The clean fix is buttons with a selected state. On Android dev builds, though, the language overlay can't pass "selected" yet (gate nit 12), so switching now would drop the state there.
 - **The pin colour (1.4.1) is open with Dhruv.** The `9083088` review's item 1 finds that a pin's agency is shown by hue alone, and suggests a letter or a shape per agency.
-  - He was asked and hasn't answered, so it is recorded as an open known limitation (`docs/STATUS.md`, Known accessibility gaps). He answered on 2026-12-17.
+  - He was asked and hadn't answered by then, so it was recorded as an open known limitation (`docs/STATUS.md`, Known accessibility gaps). Update: he answered on 2026-12-17 (that date, below).
   - Update, Dec 10: the coordinator chose a letter per agency, under Dhruv's "you do all work" (2026-12-10).
 
 ## 2026-12-10
@@ -180,11 +180,11 @@
 ## 2026-12-17
 Dhruv answered the open items in `docs/STATUS.md`, Next, on the App session's question card. The coordinator relayed each answer and checked its words in that session's transcript.
 - **Delete `describeFix` from `mobile/src/location.ts`: Dhruv** ("Delete it (Recommended)"). Nothing called it, and it still joined its parts with a middle dot. #150 deleted it (`e8354a5`).
-- **Keep the pin letters, and fix their two quirks: Dhruv** ("Keep, but fix the quirks"). The quirks, from #125's review: "O" looks like a zero in this font, and "P" is SFPUC while the card calls DPW "Public Works". The design session chose D, M, U and H, and #151 merged as `4f13873`. P became U for SF Public Utilities, the name the card shows, and U is in the legend's "PUC". Not W, because SFPUC also gets the streetlight reports. O became H for the Healthy Streets Operation Center, the only "other" agency the 17 categories route to, and H is in "OTH".
+- **Keep the pin letters, and fix their two quirks: Dhruv** ("Keep, but fix the quirks"). The quirks, from #125's review: "O" looks like a zero in this font, and "P" is SFPUC while the card calls DPW "Public Works". The design session chose D, M, U and H, and #151 merged as `4f13873`. P became U for SF Public Utilities, the name the card shows, and U is in the legend's "PUC". Not W, Dhruv's own example, for water: SFPUC also gets the streetlight reports, so every streetlight pin would read W, and W is the widest capital, so it would crowd the dot and the count badge (#151's description). O became H for the Healthy Streets Operation Center, the only "other" agency the 17 categories route to, and H is in "OTH".
 - **Audit dependencies with Dependabot alerts: Dhruv** ("Dependabot alerts (Recommended)"). The App session turned on the repo's vulnerability alerts, and `gh api -i repos/dhruvsood12/snap311/vulnerability-alerts` returns 204 (`docs/STATUS.md`, Done). He didn't choose a `pip-audit` step in CI or an npm `overrides` entry for `ws`, so both stay open (`docs/STATUS.md`, Known limitations, security).
 - **Leave four items out of v1: Dhruv** ("Leave all out of v1 (Recommended)"). They are the Gradle download for an Android dev build, a server-side duplicate refusal in `reports:save`, react-native 0.88.2, and a merge pass for area rings at a grouping-cell edge. They are deferred past v1, not dropped (`docs/STATUS.md`, Deferred past v1).
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
-- Open with Dhruv: a `pip-audit` step in CI and an npm `overrides` entry for `ws`, which he didn't choose on 2026-12-17, and the rest of `docs/STATUS.md`, Next.
+- Open with Dhruv: a `pip-audit` step in CI and an npm `overrides` entry for `ws`, which he didn't choose on 2026-12-17 (`docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
 - Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).

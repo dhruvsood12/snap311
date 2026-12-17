@@ -540,13 +540,13 @@ Milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M
     - Not checked: VoiceOver. The phone run covers it (`docs/PHONE_RUN.md`, §4 step 13).
     - TalkBack found one case it doesn't fix, under Known accessibility gaps.
 - Dhruv's answers to Next, Dec 17, on the App session's question card (`docs/DECISIONS.md`, 2026-12-17).
-  - Dependabot vulnerability alerts are on for `dhruvsood12/snap311`, turned on by the App session. `gh api -i repos/dhruvsood12/snap311/vulnerability-alerts` returns "HTTP/2.0 204 No Content" (Dec 17). The repo's dependency graph lists both PyPI and npm packages (`gh api repos/dhruvsood12/snap311/dependency-graph/sbom`), so the alerts cover both. Dependabot security updates stay off, and nothing else changed.
+  - Dependabot vulnerability alerts are on for `dhruvsood12/snap311`, turned on by the App session. `gh api -i repos/dhruvsood12/snap311/vulnerability-alerts` returns "HTTP/2.0 204 No Content" (Dec 17). The repo's dependency graph lists both PyPI and npm packages (`gh api repos/dhruvsood12/snap311/dependency-graph/sbom`), so the alerts cover both. Dependabot security updates stay off, and nothing else changed. Its first scan opened 11 alerts, all npm (Known limitations, security).
   - #150 deletes `describeFix` from `mobile/src/location.ts`, which nothing called (`e8354a5`, the App session's; Dhruv: "Delete it (Recommended)"). It also carried the only middle dot left in that file.
     - A new test in `mobile/scripts/place.test.mjs` fails when `location.ts` exports a function or constant that nothing else under `mobile/src`, and nothing inside `location.ts`, uses. It failed first on the old file with `describeFix`, and a mutation with an unused export failed it too.
     - It matches whole words and looks only at `export function`, `export async function` and `export const`, so a name mentioned in a comment or string counts as used (#150's description).
     - check_all passed at `e39b33d`. No device evidence: nothing a user sees changed.
   - #151 the pin letters are D, M, U and H, so none reads as a zero or as Public Works (`4f13873`, the design session's; Dhruv: "Keep, but fix the quirks").
-    - P became U for SF Public Utilities, the name the card shows. O became H for the Healthy Streets Operation Center, the only "other" agency the 17 categories route to. Each letter appears in the code the legend shows next to it, and W was ruled out because SFPUC also gets the streetlight reports.
+    - P became U for SF Public Utilities, the name the card shows. O became H for the Healthy Streets Operation Center, the only "other" agency the 17 categories route to. Each letter appears in the code the legend shows next to it. W, Dhruv's example for water, was ruled out: SFPUC also gets the streetlight reports, so every streetlight pin would read W, and W is the widest capital, so it would crowd the dot and the count badge.
     - The colours, the legend codes and every accessibility label are unchanged, and the letters stay hidden from screen readers. U and H are narrower than M, so the dot and badge geometry doesn't move.
     - The tests failed first on D, M, P and O. They check that each letter is in its legend code, isn't a digit look-alike, and doesn't start a word in another agency's name. check_all passed at `e02a3f1`.
     - The README's map shots and hero were rebuilt in the same PR. iOS Simulator in light and dark, and the Android emulator in light only: `docs/evidence/a11y/pin-letters-uh/notes.md`. There is no Android dark shot, because the emulator was closed partway through the run. The notes record the settings that run left on `fixline_pixel`: night mode on and airplane mode off.
@@ -697,6 +697,12 @@ Left open:
 ## Known limitations, security (below the review bar)
 - Fixed by #122 (`56311cd`): the body-size guard used to check only the `Content-Length` header, so a chunked upload skipped it, and `/classify` read the whole upload before its 10 MB check (Done, #122).
   - What is left: parsed JSON can take much more memory than its 11 MB body (`serve/README.md`). That is a memory denial-of-service risk only, the kind `/security-review` leaves out, and the API listens on 127.0.0.1.
+- Dependabot's first scan, on Dec 17, opened 11 alerts, all in npm lockfiles and all transitive (`gh api 'repos/dhruvsood12/snap311/dependabot/alerts?state=open'`). None is fixed yet.
+  - Five are the advisories below: `ws` in `convex/` and `mobile/` (high), `minimatch` twice and `terser` (medium).
+  - Six aren't in the Dec 8 audit below:
+    - critical: `vite` in `convex/package-lock.json`, GHSA-p4f5-76q4-ffq7, a development-only dependency, fixed in 8.3.7;
+    - medium: `css-what` in `mobile/package-lock.json`, three advisories (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff), fixed in 8.1.0;
+    - medium: `semver` in `mobile/package-lock.json`, GHSA-rfgr-cjwv-66j6, in two copies, fixed in 6.3.2 and 7.8.6.
 - `npm audit` in `mobile/` after #112 shows 0 critical, 2 high and 4 moderate. On main at `99a3e95` it showed 1 critical, 5 high and 5 moderate. The same counts hold with `--omit=dev`.
   - The 2 high are one advisory, counted under `ws` and under `convex`: `ws` below 8.23.0 can run out of memory answering a flood of pings (GHSA-37g9-w4hg-h9qr).
     - Every convex release from 1.48.0 to 1.51.1 pins `ws` 8.21.0, so no newer convex fixes it. npm's suggested fix is a downgrade to convex 1.31.7, which has no `ws` dependency.
