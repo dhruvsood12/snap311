@@ -1,8 +1,8 @@
 {
- "generated_utc": "2026-12-17T18:23:43+00:00",
+ "generated_utc": "2026-12-17T18:49:06+00:00",
  "today_assumed": "2026-12-17",
  "window_days": 365,
- "load_1min_before_download": 8.6962890625,
+ "load_1min_before_download": 9.84326171875,
  "files": {
   "get_it_done_requests_open_datasd.csv": {
    "etag": "\"65228a04b4259c812a2236bfebd9a978\"",
@@ -10,7 +10,7 @@
    "url": "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_open_datasd.csv",
    "http_status": 304,
    "bytes": 31762730,
-   "fetched_at_utc": "2026-12-17T18:28:44+00:00"
+   "fetched_at_utc": "2026-12-17T18:50:06+00:00"
   },
   "get_it_done_requests_closed_2025_datasd.csv": {
    "etag": "\"cb334c59854320e23c152319ac7124a1\"",
@@ -18,7 +18,7 @@
    "url": "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_closed_2025_datasd.csv",
    "http_status": 304,
    "bytes": 128231140,
-   "fetched_at_utc": "2026-12-17T18:28:45+00:00"
+   "fetched_at_utc": "2026-12-17T18:50:07+00:00"
   },
   "get_it_done_requests_closed_2026_datasd.csv": {
    "etag": "\"70972157ddea9772aac51d930e1d0637\"",
@@ -26,7 +26,7 @@
    "url": "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_closed_2026_datasd.csv",
    "http_status": 304,
    "bytes": 136589145,
-   "fetched_at_utc": "2026-12-17T18:28:46+00:00"
+   "fetched_at_utc": "2026-12-17T18:50:08+00:00"
   }
  },
  "columns": [
@@ -4148,13 +4148,11 @@
    "graffiti": {
     "anchor_today": {
      "hits_within_75m_30d": 1,
-     "lookup_ms": 0.003,
+     "lookup_ms": 0.002,
      "nearest": [
       [
        37.1,
-       "2026-12-12 18:16:25",
-       "6222519",
-       "326 Broadway, San Diego"
+       "2026-12-12"
       ]
      ]
     },
@@ -4164,9 +4162,7 @@
      "nearest": [
       [
        37.1,
-       "2026-12-12 18:16:25",
-       "6222519",
-       "326 Broadway, San Diego"
+       "2026-12-12"
       ]
      ]
     },
@@ -4187,9 +4183,9 @@
    }
   },
   "indexed_open_rows": 49401,
-  "index_build_ms": 197.9,
+  "index_build_ms": 196.9,
   "index_memory_mb_tracemalloc": 6.66,
   "index_cells": 25840
  },
- "peak_rss_mb": 719.5
+ "peak_rss_mb": 722.0
 }

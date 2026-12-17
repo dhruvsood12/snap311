@@ -281,7 +281,7 @@ def lookup_test(open_rows, anchor):
         except (TypeError, ValueError):
             continue
         for lb in label_of(MAPPING, r[0], r[1]):
-            items.append((lb, lat, lng, r[4], r[9], r[8]))
+            items.append((lb, lat, lng, r[4]))
     out["indexed_open_rows"] = len(items)
     tracemalloc.start()
     t0 = time.perf_counter()
@@ -304,7 +304,7 @@ def lookup_test(open_rows, anchor):
                     if it[3] and it[3] >= since:
                         d = hav(TEST_POINT[0], TEST_POINT[1], it[1], it[2])
                         if d <= RADIUS_M:
-                            hits.append((round(d, 1), it[3].isoformat(sep=" "), it[4], it[5]))
+                            hits.append((round(d, 1), it[3].date().isoformat()))
         return sorted(hits)
 
     for lb in SAMPLE_LABELS:
