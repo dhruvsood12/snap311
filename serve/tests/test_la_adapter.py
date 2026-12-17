@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -13,11 +14,35 @@ LAT, LNG = 34.0, -118.0
 def _isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(la, "CACHE_PATH", tmp_path / "la_fix_times.json")
     monkeypatch.setattr(la, "_now", lambda: la.datetime(2026, 5, 10, 12, 0, 0))
+    monkeypatch.setattr(la, "_inflight", set())
+    spawned = []
+    monkeypatch.setattr(la, "_spawn", spawned.append)
+
+    def no_network(*args, **kwargs):
+        raise OSError("network disabled in tests")
+
+    monkeypatch.setattr(la, "_soql", no_network)
+    return spawned
+
+
+@pytest.fixture
+def spawned(_isolate):
+    return _isolate
+
+
+def write_cache(entries):
+    la.CACHE_PATH.write_text(json.dumps(entries), encoding="utf-8")
+
+
+FRESH = "2026-05-10T08:00:00"
+OLD = "2026-05-01T08:00:00"
 
 
 def fake(calls, rows=None, hist=None):
     def _soql(dataset, params, timeout):
         calls.append((dataset, params, timeout))
+        if "max(" in params.get("$select", ""):
+            return [{"newest": "2026-05-09T23:00:00.000"}]
         if "$group" in params:
             return hist if hist is not None else FIX["histogram"]
         return rows if rows is not None else FIX["nearby"]
@@ -52,11 +77,18 @@ def test_open_check_bbox_haversine_and_shape(monkeypatch):
     assert "type='Graffiti Removal'" in where
     assert "status in ('New', 'Reported', 'Workorder Created', 'In Progress')" in where
     assert "createddate >= '2026-04-10T12:00:00'" in where
+    assert "locator_gis_returned_address" not in params["$select"]
+    assert "lat" in params["$select"]
+    dlat = 75 / 111320.0
+    dlng = dlat / la.math.cos(la.math.radians(LAT))
+    assert f"geolocation__latitude__s between {LAT - dlat:.6f} and {LAT + dlat:.6f}" in where
+    assert f"geolocation__longitude__s between {LNG - dlng:.6f} and {LNG + dlng:.6f}" in where
     assert body["nearby_checked"] is True
     ids = [i["service_request_id"] for i in body["nearby_open"]]
     assert ids == ["SYN-0002", "SYN-0001"]
     assert all(i["distance_m"] <= 75 for i in body["nearby_open"])
     assert set(body) == {"label", "address", "nearby_open", "nearby_checked", "fix_time", "data_as_of"}
+    assert all(i["address"] is None for i in body["nearby_open"])
     assert set(body["nearby_open"][0]) == {"service_request_id", "distance_m", "requested_at", "days_open", "status", "address"}
 
 
@@ -81,12 +113,91 @@ def test_failure_means_unchecked(monkeypatch):
     assert body["nearby_checked"] is False and body["nearby_open"] == []
 
 
-def test_fix_time_never_fetched_in_request(monkeypatch):
+def test_fix_time_never_fetched_in_request(monkeypatch, spawned):
     calls = []
     monkeypatch.setattr(la, "_soql", fake(calls))
     body = la.ADAPTER.context("graffiti", LAT, LNG)
     assert body["fix_time"] is None
-    assert all("$group" not in p for _, p, _ in calls)
+    assert all("$group" not in p and "max(" not in p["$select"] for _, p, _ in calls)
+    assert spawned
+
+
+def test_stale_entry_triggers_exactly_one_refresh(spawned):
+    entry = {"computed": "2026-05-01T00:00:00", "median_days": 3.0, "p75_days": 6.0, "n": 40, "scope": "s"}
+    write_cache({"graffiti": entry, la.META_KEY: {"computed": FRESH, "newest": FRESH}})
+    first = la.ADAPTER.context("graffiti", LAT, LNG)
+    second = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert len(spawned) == 1
+    assert first["fix_time"] == {"median_days": 3.0, "p75_days": 6.0, "n": 40, "scope": "s"} == second["fix_time"]
+
+
+def test_fresh_entry_triggers_no_refresh(spawned):
+    entry = {"computed": FRESH, "median_days": 3.0, "p75_days": 6.0, "n": 40, "scope": "s"}
+    write_cache({"graffiti": entry, la.META_KEY: {"computed": FRESH, "newest": FRESH}})
+    la.ADAPTER.context("graffiti", LAT, LNG)
+    assert spawned == []
+
+
+def test_refresh_runs_then_releases_guard(monkeypatch, spawned):
+    monkeypatch.setattr(la, "_soql", fake([]))
+    la._refresh_async("graffiti", lambda: la._refresh_label("graffiti"))
+    la._refresh_async("graffiti", lambda: None)
+    assert len(spawned) == 1
+    spawned[0]()
+    assert la._cached_fix_time("graffiti")["n"] == 20
+    la._refresh_async("graffiti", lambda: None)
+    assert len(spawned) == 2
+
+
+def test_hard_deadline_returns_unchecked(monkeypatch):
+    release = threading.Event()
+
+    def slow(*a, **k):
+        release.wait(5)
+        return FIX["nearby"]
+
+    monkeypatch.setattr(la, "_soql", slow)
+    monkeypatch.setattr(la, "TIMEOUT_LIVE_S", -0.9)
+    try:
+        body = la.ADAPTER.context("graffiti", LAT, LNG)
+    finally:
+        release.set()
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
+
+
+def test_stale_dataset_is_unchecked_and_data_as_of_from_newest(monkeypatch):
+    calls = []
+    monkeypatch.setattr(la, "_soql", fake(calls))
+    write_cache({la.META_KEY: {"computed": FRESH, "newest": OLD}})
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
+    assert body["data_as_of"] == OLD
+    assert calls == []
+
+
+def test_recent_dataset_is_checked_and_data_as_of_from_newest(monkeypatch):
+    monkeypatch.setattr(la, "_soql", fake([]))
+    write_cache({la.META_KEY: {"computed": FRESH, "newest": "2026-05-08T12:00:00"}})
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is True
+    assert body["data_as_of"] == "2026-05-08T12:00:00"
+
+
+def test_warm_records_newest_record(monkeypatch):
+    monkeypatch.setattr(la, "_soql", fake([]))
+    out = la.warm_cache(["graffiti"])
+    assert out[la.META_KEY]["newest"] == "2026-05-09T23:00:00"
+
+
+def test_bad_input_never_raises():
+    body = la.ADAPTER.context("graffiti", "north", None)
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
+
+
+def test_quote_escaping_and_multi_type_clause():
+    assert la._sq("O'Brien") == "'O''Brien'"
+    assert la._type_clause(["Tree Emergency", "Tree Obstruction", "Street Tree Inspection"]) == (
+        "type in ('Tree Emergency', 'Tree Obstruction', 'Street Tree Inspection')")
 
 
 def test_warm_cache_then_context_reads_it(monkeypatch):
@@ -95,7 +206,7 @@ def test_warm_cache_then_context_reads_it(monkeypatch):
     out = la.warm_cache(["graffiti"])
     assert out["graffiti"]["n"] == 20
     assert {c[0] for c in calls} == {"2cy6-i7zn", "73a2-6ar5"}
-    assert all("status in ('Closed')" in c[1]["$where"] for c in calls)
+    assert all("status in ('Closed')" in c[1]["$where"] for c in calls if "$where" in c[1])
     calls.clear()
     body = la.ADAPTER.context("graffiti", LAT, LNG)
     assert body["fix_time"] == {"median_days": 1.5, "p75_days": 2.0, "n": 20, "scope": "citywide, last 12 months, whole days"}

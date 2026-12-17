@@ -20,6 +20,8 @@ NEARBY_DAYS = 30
 NEARBY_MAX = 5
 FIX_WINDOW_DAYS = 365
 CACHE_TTL_S = 24 * 3600
+STALE_DATA_DAYS = 3
+META_KEY = "_meta"
 TIMEOUT_LIVE_S = 5
 TIMEOUT_STATS_S = 120
 
@@ -27,6 +29,7 @@ _PACK = json.loads(PACK_PATH.read_text(encoding="utf-8"))
 _LIVE = _PACK["live_check"]
 _F = _LIVE["fields"]
 _lock = threading.Lock()
+_inflight: set[str] = set()
 
 
 def _ssl_context():
@@ -113,7 +116,7 @@ def nearby_open(label: str, lat: float, lng: float, timeout: float = TIMEOUT_LIV
              f"AND {la} between {lat - dlat:.6f} and {lat + dlat:.6f} "
              f"AND {ln} between {lng - dlng:.6f} and {lng + dlng:.6f}")
     rows = _soql(_LIVE["dataset"], {
-        "$select": ",".join([_F["case_id"], _F["created"], _F["status"], _F["address"], la, ln]),
+        "$select": ",".join([_F["case_id"], _F["created"], _F["status"], la, ln]),
         "$where": where, "$order": f"{_F['created']} DESC", "$limit": 200}, timeout)
     items = []
     for r in rows:
@@ -130,7 +133,7 @@ def nearby_open(label: str, lat: float, lng: float, timeout: float = TIMEOUT_LIV
             "requested_at": _iso(ts),
             "days_open": round(max((now - ts).total_seconds() / 86400, 0.0), 2),
             "status": str(r.get(_F["status"]) or "Open"),
-            "address": r.get(_F["address"]) or None,
+            "address": None,
         })
     items.sort(key=lambda x: x["requested_at"], reverse=True)
     return items[:NEARBY_MAX]
@@ -191,17 +194,86 @@ def _save_cache(cache: dict[str, Any]) -> None:
         pass
 
 
+def _spawn(fn) -> None:
+    threading.Thread(target=fn, name="la-refresh", daemon=True).start()
+
+
+def _refresh_async(key: str, fn) -> None:
+    with _lock:
+        if key in _inflight:
+            return
+        _inflight.add(key)
+
+    def run():
+        try:
+            fn()
+        except Exception:
+            pass
+        finally:
+            with _lock:
+                _inflight.discard(key)
+
+    _spawn(run)
+
+
+def _is_fresh(entry: dict[str, Any] | None) -> bool:
+    computed = _parse_ts(entry.get("computed")) if entry else None
+    return bool(computed) and (_now() - computed).total_seconds() < CACHE_TTL_S
+
+
+def _refresh_label(label: str) -> None:
+    entry = compute_fix_time(label)
+    if entry:
+        with _lock:
+            cache = _load_cache()
+            cache[label] = entry
+            _save_cache(cache)
+
+
+def _fetch_newest(timeout: float = TIMEOUT_STATS_S) -> str | None:
+    rows = _soql(_LIVE["dataset"], {"$select": f"max({_F['created']}) as newest"}, timeout)
+    return str(rows[0]["newest"])[:19] if rows and rows[0].get("newest") else None
+
+
+def _refresh_meta() -> None:
+    newest = _fetch_newest()
+    if newest:
+        with _lock:
+            cache = _load_cache()
+            cache[META_KEY] = {"computed": _iso(_now()), "newest": newest}
+            _save_cache(cache)
+
+
+def _newest_record() -> datetime | None:
+    with _lock:
+        meta = _load_cache().get(META_KEY)
+    if not _is_fresh(meta):
+        _refresh_async(META_KEY, _refresh_meta)
+    return _parse_ts(meta.get("newest")) if meta else None
+
+
 def _cached_fix_time(label: str) -> dict[str, Any] | None:
+    spec = _spec(label)
+    if not spec or not spec.get("fix_time"):
+        return None
     with _lock:
         entry = _load_cache().get(label)
-    if not entry:
+    if not _is_fresh(entry):
+        _refresh_async(label, lambda: _refresh_label(label))
+    if not entry or "median_days" not in entry:
         return None
-    return {k: entry[k] for k in ("median_days", "p75_days", "n", "scope") if k in entry} if "median_days" in entry else None
+    return {k: entry[k] for k in ("median_days", "p75_days", "n", "scope") if k in entry}
 
 
 def warm_cache(labels: list[str] | None = None) -> dict[str, Any]:
     labels = labels or [l for l, s in _PACK["types"].items() if s.get("fix_time")]
     out: dict[str, Any] = {}
+    try:
+        newest = _fetch_newest()
+    except Exception:
+        newest = None
+    if newest:
+        out[META_KEY] = {"computed": _iso(_now()), "newest": newest}
     for label in labels:
         try:
             entry = compute_fix_time(label)
@@ -222,14 +294,29 @@ class LAAdapter:
     source_name = "MyLA311 open data"
 
     def context(self, label: str, lat: float, lng: float) -> dict[str, Any]:
-        lat, lng = float(lat), float(lng)
         nearby: list[dict[str, Any]] = []
         checked = False
+        newest: datetime | None = None
         try:
-            nearby = nearby_open(label, lat, lng)
-            checked = True
+            lat, lng = float(lat), float(lng)
+            newest = _newest_record()
+            stale = newest is not None and (_now() - newest) > timedelta(days=STALE_DATA_DAYS)
+            if not stale:
+                result: list[list[dict[str, Any]]] = []
+
+                def run():
+                    try:
+                        result.append(nearby_open(label, lat, lng))
+                    except Exception:
+                        pass
+
+                t = threading.Thread(target=run, daemon=True)
+                t.start()
+                t.join(TIMEOUT_LIVE_S + 1)
+                if result:
+                    nearby, checked = result[0], True
         except Exception:
-            nearby = []
+            nearby, checked = [], False
         try:
             ft = _cached_fix_time(label)
         except Exception:
@@ -240,7 +327,7 @@ class LAAdapter:
             "nearby_open": nearby if checked else [],
             "nearby_checked": checked,
             "fix_time": ft,
-            "data_as_of": _iso(_now()),
+            "data_as_of": _iso(newest if newest else _now()),
         }
 
     def warm(self) -> None:
