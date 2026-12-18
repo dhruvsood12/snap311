@@ -250,6 +250,10 @@ Gate 1 and the design round, also in session `local_4f13b12d-8816-4841-82f5-12ed
   - Only then does the lead deploy and run the backfill once. The backfill rounds old pins, strips addresses and titles, and deletes encampment rows.
   - The PR records the export's path and row count, never the deployment URL.
 - **At most 8 real `/report` calls for the device checks: Dhruv** ("8 calls (Recommended)"). That is one per city per platform. Each call's purpose and count is logged in the evidence. It is a hard cap.
+- **The app icon is the Lupa cone, street-first: Dhruv.** He chose the direction ("Street-first glyph") and then the glyph ("Cone") on 2026-12-18.
+  - The assets are in `mobile/assets/` and `docs/evidence/v2/brand/README.md` lists them.
+  - The app name stays "Fixline SF" until his own edit of CLAUDE.md rule 10. This change doesn't touch the name, the slug or the scheme.
+  - The native splash comes later, with the `expo-splash-screen` package, which isn't installed.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
