@@ -49,6 +49,7 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import os
 import re
@@ -70,6 +71,18 @@ PROMPT_V2_PATH = Path(__file__).resolve().parent / "prompts" / "report_v2.txt"
 PACKS_DIR = ROOT / "contracts" / "jurisdictions"
 WORK_GROUPS_PATH = ROOT / "contracts" / "work_groups.json"
 TLDS_PATH = Path(__file__).resolve().parent / "iana_tlds.txt"
+TLDS_SHA256 = "b47f1cb8be2818a6cc60d7c65f52625530eb5054ca3f2502dd594f149c8e24f8"
+TLDS_MIN = 1000
+SPECIAL_USE = frozenset({"onion", "local", "test", "localhost", "invalid", "example"})
+IMITATED = frozenset({"com", "net", "org", "info", "biz", "gov", "edu"})
+CONFUSABLES = str.maketrans({
+    "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0443": "y", "\u0445": "x", "\u043a": "k",
+    "\u043c": "m", "\u0456": "i", "\u0458": "j", "\u0455": "s", "\u04bb": "h", "\u0501": "d", "\u051b": "q", "\u051d": "w",
+    "\u0410": "A", "\u0412": "B", "\u0415": "E", "\u041a": "K", "\u041c": "M", "\u041d": "H", "\u041e": "O", "\u0420": "P",
+    "\u0421": "C", "\u0422": "T", "\u0425": "X", "\u0423": "Y", "\u0406": "I", "\u0408": "J", "\u0405": "S",
+    "\u03b1": "a", "\u03b5": "e", "\u03b9": "i", "\u03ba": "k", "\u03bd": "v", "\u03bf": "o", "\u03c1": "p", "\u03c5": "u",
+    "\u03c7": "x", "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0396": "Z", "\u0397": "H", "\u0399": "I", "\u039a": "K",
+    "\u039c": "M", "\u039d": "N", "\u039f": "O", "\u03a1": "P", "\u03a4": "T", "\u03a5": "Y", "\u03a7": "X"})
 SF_ID = "sf"
 GENERIC_ID = "ca_generic"
 V2_PACK_KINDS = ("adapter_city", "generic")
@@ -568,6 +581,9 @@ JOINERS = r"[\s.\-/()+_,Oo]"
 DIGIT_RUN_RE = re.compile(r"\d(?:" + JOINERS + r"{0,3}\d){6,}")
 VANITY_RE = re.compile(r"(?<![^\W_])(\+?1[-. ]?)?\(?(\d{3})\)?([-. ]?)((?:\d{3}[-. ]?)?)([^\W\d_](?:[^\W_]|-){2,13})(?![^\W_])")
 TOLL_FREE = ("800", "833", "844", "855", "866", "877", "888")
+MEASURE_RE = re.compile(r"(?:year|month|week|day|hour|minute|second|foot|feet|inch|yard|mile|meter|metre|kilometer|kilometre"
+                        r"|acre|square|pound|ton|gallon|liter|litre|page|seat|room|bed|unit|person|people|member|strong"
+                        r"|degree|story|storey|block)s?(?![^\W\d_])", re.IGNORECASE)
 STREET_AFTER_RE = re.compile(r"[ \t]+(?:ST|STREET|AVE?|AVENUE|BLVD|BOULEVARD|RD|ROAD|DR|DRIVE|LN|LANE|CT|COURT|PL|PLACE|WAY"
                              r"|HWY|HIGHWAY|PKWY|PARKWAY|TER|TERRACE|CIR|CIRCLE)\b")
 ORDINAL_RE = re.compile(r"(?:st|nd|rd|th)\b")
@@ -729,8 +745,9 @@ def _url_spans(text: str) -> list[tuple[int, int, bool]]:
 def _is_vanity(m: re.Match) -> bool:
     """Three digits, perhaps three more, then letters where a phone number has its last digits:
     1-800-FLOWERS, 1-800-Got-Junk, 555-HELP, (213) 555 HELP. After a country code and a toll-free
-    prefix the letters may be in any case ("1-800-flowers"); otherwise they need a capital, so
-    "800-year-old" is not one. With a capital, in any case after a toll-free prefix that is joined on;
+    prefix the letters may be in any case ("1-800-flowers"), and so after a toll-free prefix joined by
+    "-" or "." or followed by an exchange ("800-flowers", "888-got-junk"), unless the first word is a
+    measure (MEASURE_RE: "800-year-old", "800-gallon", "855-unit"). Otherwise they need a capital. With a capital, in any case after a toll-free prefix that is joined on;
     in capitals of any script otherwise. Digits set apart by spaces alone and
     followed by a street type in capitals (STREET_AFTER_RE) are an address: "Unit 213 555 MAIN ST"."""
     country, area, gap, exchange, tail = m.groups()
@@ -738,6 +755,8 @@ def _is_vanity(m: re.Match) -> bool:
     if len(letters) < 4:
         return False
     if country and area in TOLL_FREE:
+        return True
+    if area in TOLL_FREE and (exchange or gap in ("-", ".")) and not MEASURE_RE.match(tail):
         return True
     if not any(c.isupper() for c in letters):
         return False
@@ -798,22 +817,56 @@ def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, addres
 @functools.lru_cache(maxsize=1)
 def tlds() -> frozenset[str]:
     """Every top-level domain in the IANA root zone list committed at TLDS_PATH, in lower case as
-    listed: an internationalised one in its xn-- form ("xn--fiqs8s" for 中国)."""
-    lines = (line.strip().lower() for line in TLDS_PATH.read_text(encoding="ascii").splitlines())
-    return frozenset(name for name in lines if name and not name.startswith("#"))
+    listed (an internationalised one in its xn-- form: "xn--fiqs8s" for 中国), and the special-use names
+    of RFC 6761 and RFC 7686 (SPECIAL_USE). Read when this module is imported, which the API does at
+    startup. It raises RuntimeError unless the file reads, its sha256 is TLDS_SHA256, it has IANA's
+    "# Version" line and it lists at least TLDS_MIN names: the TLD rule is never silently off."""
+    try:
+        raw = TLDS_PATH.read_bytes()
+    except OSError as e:
+        raise RuntimeError(f"the TLD list cannot be read: {e}") from e
+    if hashlib.sha256(raw).hexdigest() != TLDS_SHA256:
+        raise RuntimeError("the TLD list does not match TLDS_SHA256")
+    lines = [line.strip() for line in raw.decode("ascii").splitlines()]
+    if not any(line.startswith("# Version ") for line in lines):
+        raise RuntimeError("the TLD list has no IANA version line")
+    names = {line.lower() for line in lines if line and not line.startswith("#")}
+    if len(names) < TLDS_MIN:
+        raise RuntimeError(f"the TLD list has {len(names)} names, fewer than {TLDS_MIN}")
+    return frozenset(names | SPECIAL_USE)
+
+
+tlds()
 
 
 @functools.lru_cache(maxsize=4096)
 def _is_tld(label: str) -> bool:
-    """Whether label, as _label_key gives it, is in tlds: as it stands when it is ASCII, otherwise in
-    its IDNA (xn--) form. Case never matters ("CoM", "中国"). A label IDNA cannot encode is not one."""
+    """Whether label is a top-level domain. As _label_key gives it, it must be in tlds: as it stands
+    when it is ASCII, otherwise in its IDNA (xn--) form. Case never matters ("CoM", "中国"); a label IDNA
+    cannot encode is not one. A label that only imitates one also counts: with Cyrillic and Greek
+    look-alikes read as Latin (CONFUSABLES) and every mark dropped, it is one of the most imitated
+    endings (IMITATED: "сом", "ćom", "cöm"). Only those, so "dây", "có" and "со" stay words."""
     key = _label_key(label)
     if key.isascii():
-        return key in tlds()
-    try:
-        return key.encode("idna").decode("ascii") in tlds()
-    except UnicodeError:
-        return False
+        if key in tlds():
+            return True
+    else:
+        try:
+            if key.encode("idna").decode("ascii") in tlds():
+                return True
+        except UnicodeError:
+            pass
+    bare = "".join(c for c in unicodedata.normalize("NFKD", _label_key(label.translate(CONFUSABLES)))
+                   if not unicodedata.combining(c))
+    return bare in IMITATED
+
+
+def _sentence_word(text: str, start: int, end: int) -> bool:
+    """Whether the top-level domain text[start:end] reads as the first word of a sentence: Titlecase,
+    then a space and a small letter ("gas.Fire near the pole", "газом.Дети рядом")."""
+    letters = [c for c in text[start:end] if c.isalpha()]
+    return (letters[0].isupper() and all(c.islower() for c in letters[1:])
+            and end + 1 < len(text) and text[end].isspace() and text[end + 1].islower())
 
 
 @functools.lru_cache(maxsize=1)
@@ -866,8 +919,9 @@ def _tld_after(text: str, start: int) -> int:
 def _ends_sentence(blank: str, a: int, tld: bool) -> bool:
     """Whether the plain dot at blank[a] ends a sentence rather than joins a web address.
     - Whatever the case after it: no when a top-level domain follows the dot (tld, from _tld_after,
-      which ignores case: "evil.CoM", "gas.Live") or a "/" or ":" follows before the next space
-      ("Evil.Com:8080"). That look-ahead stops at CJK (Hangul included) and Thai text.
+      which ignores case: "evil.CoM", "gas.live"; a Titlecase one before a space and a small letter is
+      a sentence's first word instead, _sentence_word: "gas.Fire near") or a "/" or ":" follows before
+      the next space ("Evil.Com:8080"). That look-ahead stops at CJK (Hangul included) and Thai text.
     - Otherwise yes after a small or caseless letter, or after a capital and then a small letter
       (Titlecase: "gas.Wires"); no after other capitals ("FIXLA.ROADS")."""
     if tld or PATH_AHEAD_RE.match(blank, a + 1):
@@ -913,7 +967,7 @@ def redact_contacts(text: str, address: bool = False) -> str:
                 continue
         elif kind == "dot" and text[source(a)] in JOIN_DOTS:
             tld = _tld_after(text, source(a) + 1)
-            if _ends_sentence(blank, a, tld != -1):
+            if _ends_sentence(blank, a, tld != -1 and not _sentence_word(text, source(a) + 1, tld)):
                 out.append(text[at:source(a) + 1] + " ")
                 at, done = source(a) + 1, a + 1
                 continue

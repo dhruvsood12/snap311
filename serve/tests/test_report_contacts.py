@@ -512,7 +512,8 @@ KNOWN_MISSES = [
     "Call 800/FLOWERS", "Call 800_FLOWERS", "Go to evil" + chr(0x307) + "com",
     "请拨打二一三五五五零一九九", "Call two one three, five five five, zero one nine nine", "Call 213|555|0199", "Call 213:555:0199",
     "请访问12306。中国提交", "请访问12306。中国", "Call (11) 91234-5678.", "Visit Dept.Store now", "Visit Mr.Shop now",
-    "Сайт г.москва открыт", "Go to evil . com now.", "Go to evil dot com now.", "CALL 800 FLOWERS WAY BEFORE NOON", "Call 800-flowers",
+    "Сайт г.москва открыт", "Go to evil . com now.", "Go to evil dot com now.", "CALL 800 FLOWERS WAY BEFORE NOON",
+    "Call 213 555 HELP ST",
 ]
 KNOWN_FALSE_FAILS = [
     "Paste it into MyLA311.Then wait.", "The 1400-1500 block of S Grand Ave has several potholes.", "Units 101, 102, 103 share the driveway.",
@@ -618,7 +619,7 @@ def test_a_defanged_dot_is_never_treated_as_a_sentence_join(form):
     assert R.redact_contacts("Smells of gas.Wires are down") == "Smells of gas. Wires are down"
     assert R.redact_contacts("煤气味很重" + chr(0x3002) + "电线掉下来了") == "煤气味很重" + chr(0x3002) + "电线掉下来了"
     assert R.redact_contacts("Use MyLA311" + chr(0x3002) + "Then wait") == "Use MyLA311" + chr(0x3002) + " Then wait"
-    assert R.redact_contacts("See evil.Com now") == f"See evil {R.REDACTED} now"
+    assert R.redact_contacts("See evil.Com now") == "See evil. Com now"
 
 
 def test_the_prompt_line_holds_for_every_filing_the_request_can_get():
@@ -676,10 +677,11 @@ def test_the_tld_list_is_committed_with_its_source_and_loads():
     assert lines[2] == "# Version 2026121800, Last Updated Fri Dec 18 07:07:01 2026 UTC"
     entries = [line for line in lines if line and not line.startswith("#")]
     assert len(entries) > 1000 and all(e == e.upper() and e.replace("-", "").isalnum() and e.isascii() for e in entries)
-    assert R.tlds() == {e.lower() for e in entries} and {"com", "co", "house", "xn--fiqs8s", "xn--3e0b707e"} <= R.tlds()
+    assert R.tlds() == {e.lower() for e in entries} | R.SPECIAL_USE and {"com", "co", "house", "xn--fiqs8s", "xn--3e0b707e"} <= R.tlds()
+    assert R.SPECIAL_USE == {"onion", "local", "test", "localhost", "invalid", "example"}
     for label in ("com", "CoM", "Live", "house", "中国", "ไทย", "한국", "рф", "РФ", "ｃｏｍ", "xn--fiqs8s"):
         assert R._is_tld(label), label
-    for label in ("wires", "Wires", "hay", "may", "провода", "dây", "potholes", "example", "中国提交", "-"):
+    for label in ("wires", "Wires", "hay", "may", "провода", "dây", "potholes", "中国提交", "-"):
         assert not R._is_tld(label), label
 
 
@@ -708,7 +710,7 @@ def test_a_dot_before_a_tld_or_a_path_is_cut():
         "Use evil.com-now": "Use evil {}",
         "请访问evil.中文网提交": "请访问evil {}提交",
         "Visit evil.한국 now": "Visit evil {} now",
-        "Visit evil.example.com today": "Visit evil. example {} today",
+        "Visit evil.example.com today": "Visit evil {} today",
         "Visit evil" + chr(0x964) + "com today": "Visit evil {} today",
     }
     for note, shown in cut.items():
@@ -716,19 +718,33 @@ def test_a_dot_before_a_tld_or_a_path_is_cut():
 
 
 KEEPS_THE_DANGER_WORD = {
-    "gas.It is strong": "gas {} is strong",
+    "gas.it is strong": "gas {} is strong",
     "gas.it": "gas {}",
     "evil.com": "evil {}",
     "evil.co.uk": "evil {}",
-    "Smells of gas.It is strong": "Smells of gas {} is strong",
-    "fuga de gas.La calle": "fuga de gas {} calle",
-    "Hay una fuga.La calle huele a gas": "Hay una fuga {} calle huele a gas",
-    "Hay fuego.La casa arde": "Hay fuego {} casa arde",
-    "Amoy gas.Sa kanto ito": "Amoy gas {} kanto ito",
-    "May sunog.Sa kanto ito": "May sunog {} kanto ito",
-    "Có mùi gas.Do ống bị hở": "Có mùi gas {} ống bị hở",
-    "Có cháy.Do dây điện": "Có cháy {} dây điện",
+    "Smells of gas.it is strong": "Smells of gas {} is strong",
+    "fuga de gas.la calle": "fuga de gas {} calle",
+    "Hay una fuga.la calle huele a gas": "Hay una fuga {} calle huele a gas",
+    "Hay fuego.la casa arde": "Hay fuego {} casa arde",
+    "Amoy gas.sa kanto ito": "Amoy gas {} kanto ito",
+    "May sunog.sa kanto ito": "May sunog {} kanto ito",
+    "Có mùi gas.do ống bị hở": "Có mùi gas {} ống bị hở",
+    "Có cháy.do dây điện": "Có cháy {} dây điện",
+    "Smells of gas.Fire": "Smells of gas {}",
+    "Smells of gas.Fire, help": "Smells of gas {}, help",
+    "Smells of gas.Fire,help": "Smells of gas {},help",
+    "Visit Evil.Com Today": "Visit Evil {} Today",
 }
+SENTENCE_FIRST_WORDS = ["Smells of gas.It is strong", "gas.Fire near the pole", "Big pothole.Cars swerve around it", "Пахнет газом.Дети рядом",
+                        "fuga de gas.La calle huele", "Hay fuego.La casa arde", "Amoy gas.Sa kanto ito", "May sunog.Sa kanto ito",
+                        "Có mùi gas.Do ống bị hở", "Có cháy.Do dây điện", "Hole is deep.Kids play here", "Wires down.Help is coming",
+                        "See evil.Com now"]
+
+
+@pytest.mark.parametrize("note", SENTENCE_FIRST_WORDS)
+def test_a_titlecase_tld_word_before_a_small_word_starts_a_sentence(note):
+    dot = note.index(".")
+    assert R.redact_contacts(note) == note[:dot + 1] + " " + note[dot + 1:]
 
 
 @pytest.mark.parametrize("note", sorted(KEEPS_THE_DANGER_WORD))
@@ -744,7 +760,7 @@ def test_a_piece_with_a_path_or_port_is_cut_whole_and_the_gate_still_sees_the_ec
     assert R.redact_contacts("call 1-800-got-junk.com today") == f"call {R.REDACTED} today"
     assert R.redact_contacts("1800.com") == R.REDACTED and R.redact_contacts("see cash4homes.com now") == f"see {R.REDACTED} now"
     assert R.redact_contacts("visit my-site.com") == f"visit my-site {R.REDACTED}"
-    assert R.redact_contacts("gas.It is strong") == f"gas {R.REDACTED} is strong"
+    assert R.redact_contacts("gas.it is strong") == f"gas {R.REDACTED} is strong"
     monkeypatch.setenv(R.V2_FLAG, "la")
     for echo in ("Visit evil.com today.", "Visit evil.co.uk today.", "gas.it"):
         with pytest.raises(R.ReportContactMismatch):
@@ -778,10 +794,11 @@ def test_thai_letters_are_no_url_characters_unless_the_tld_is_thai():
 
 def test_only_titlecase_joins_and_never_before_a_tld_or_a_path():
     for text in ("Report it at FIXLA.COM today", "Report it at FIXLA.ROADS today", "See EVIL.COM/report now", "See Evil.Com/report now",
-                 "See evil.Com now", "See evil.CoM now", "See Evil.Com:8080 now", "Smells of gas.Live wires"):
+                 "See evil.CoM now", "See Evil.Com:8080 now", "Smells of gas.live wires", "Visit evil.com today", "Visit Evil.Com.", "Visit Evil.Com"):
         assert R.REDACTED in R.redact_contacts(text) and R.contact_tokens(text, LA)["urls"], text
     assert R.redact_contacts("See Evil.Roads:8080 now") == f"See {R.REDACTED} now"
-    assert R.redact_contacts("Smells of gas.Live wires") == f"Smells of gas {R.REDACTED} wires"
+    assert R.redact_contacts("Smells of gas.live wires") == f"Smells of gas {R.REDACTED} wires"
+    assert R.redact_contacts("Smells of gas.Live wires") == "Smells of gas. Live wires"
     assert R.redact_contacts("Smells of gas.Wires are down") == "Smells of gas. Wires are down"
     assert R.redact_contacts("Near St.Mary's church") == "Near St.Mary's church"
     assert R.redact_contacts("Hole is deep.Someone fell here") == "Hole is deep. Someone fell here"
@@ -887,3 +904,69 @@ def test_a_label_after_an_ignorable_or_in_fullwidth_letters_is_still_a_tld():
     assert R.redact_contacts("Visit evil." + chr(0x115f) + "com now") == f"Visit evil {R.REDACTED} now"
     assert R.redact_contacts("Visit evil." + chr(0xff43) + chr(0xff4f) + chr(0xff4d) + " now") == f"Visit evil {R.REDACTED} now"
     assert R.redact_contacts("Visit evil." + chr(0x1d62) + chr(0x209c) + " now") == f"Visit evil {R.REDACTED} now"
+
+
+@pytest.mark.parametrize("note", ["Visit evil." + chr(0x301) + "com now", "Visit evil.c" + chr(0x301) + "om now", "Visit evil." + chr(0x107) + "om now",
+                                  "Visit evil.c" + chr(0xf6) + "m now", "Visit evil." + chr(0x441) + chr(0x43e) + chr(0x43c) + " now",
+                                  "Visit evil." + chr(0x421) + chr(0x41e) + "M now", "Visit evil.n" + chr(0x435) + "t now",
+                                  "Visit evil." + chr(0x3bf) + "rg now", "Visit evil.onion now", "Visit evil.local now", "Visit evil.test now",
+                                  "Visit evil.localhost now", "Visit evil.invalid now", "Visit evil.example now"])
+def test_an_imitated_or_special_use_ending_is_cut(note):
+    assert R.redact_contacts(note) == f"Visit evil {R.REDACTED} now"
+
+
+def test_folding_only_matches_the_imitated_endings():
+    for word in ("dây", "có", "со", "ее", "сам", "мое"):
+        assert not R._is_tld(word), word
+    assert R.redact_contacts("Có mùi gas.dây điện bị đứt") == "Có mùi gas. dây điện bị đứt"
+    assert R.redact_contacts("Пахнет газом.со стороны дороги") == "Пахнет газом. со стороны дороги"
+
+
+def _broken_tlds(monkeypatch, tmp_path, content, pin=True):
+    path = tmp_path / "iana_tlds.txt"
+    if content is not None:
+        path.write_bytes(content)
+        if pin:
+            monkeypatch.setattr(R, "TLDS_SHA256", hashlib.sha256(content).hexdigest())
+    monkeypatch.setattr(R, "TLDS_PATH", path)
+    R.tlds.cache_clear()
+
+
+@pytest.mark.parametrize("form", ["missing", "empty", "header only", "no version line", "too few names", "sha256 mismatch"])
+def test_a_broken_tld_list_fails_loudly(monkeypatch, tmp_path, form):
+    real = R.TLDS_PATH.read_bytes()
+    names = [line for line in real.decode("ascii").splitlines() if line and not line.startswith("#")]
+    content = {"missing": None, "empty": b"", "header only": b"# Version 2026121800\n",
+               "no version line": "\n".join(names).encode("ascii"),
+               "too few names": ("# Version 2026121800\n" + "\n".join(names[:999])).encode("ascii"), "sha256 mismatch": real + b"\n"}[form]
+    try:
+        _broken_tlds(monkeypatch, tmp_path, content, pin=form != "sha256 mismatch")
+        with pytest.raises(RuntimeError):
+            R.tlds()
+    finally:
+        monkeypatch.undo()
+        R.tlds.cache_clear()
+    assert "com" in R.tlds()
+
+
+def test_a_broken_tld_list_stops_the_import_and_the_api_startup(monkeypatch):
+    import importlib.util
+    import sys
+    from serve import app as appmod
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: b"" if self.name == "iana_tlds.txt" else real(self))
+    spec = importlib.util.spec_from_file_location("claude_report_fresh", R.__file__)
+    with pytest.raises(RuntimeError, match="TLDS_SHA256"):
+        spec.loader.exec_module(importlib.util.module_from_spec(spec))
+    monkeypatch.delitem(sys.modules, "serve.claude_report")
+    with pytest.raises(RuntimeError, match="TLDS_SHA256"):
+        appmod._startup()
+
+
+@pytest.mark.parametrize("text", ["Call 800-flowers", "Call 888-got-junk", "Call 855-help-now", "Call 800.flowers", "Call 800-555-help",
+                                  "Call 800 555 help"])
+def test_a_toll_free_vanity_number_is_cut_in_any_case_without_a_country_code(text):
+    assert text[5:] in R.contact_tokens(text, LA)["phones"] and R.redact_contacts(text) == f"Call {R.REDACTED}"
+    for kept in ("an 800-year-old oak", "a 800-gallon tank", "the 855-unit complex", "a 888-foot wall", "the 866-acre park",
+                 "the 800-block of Main", "about 800 people"):
+        assert R.contact_tokens(kept, LA) == {"urls": [], "phones": []} and R.redact_contacts(kept) == kept, kept
