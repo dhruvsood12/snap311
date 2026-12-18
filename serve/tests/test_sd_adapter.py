@@ -767,8 +767,8 @@ print("ok")
     "packs.PACKS['sd']['types'] = []",
     "packs.PACKS['sd']['live_check']['file'] = 'http://seshat.datasd.org/open.csv'",
 ])
-@pytest.mark.usefixtures("allow_subprocess")
-def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage):
+def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage, allow_subprocess):
+    allow_subprocess([sys.executable])
     r = subprocess.run(guarded_child(BROKEN_PACK.format(breakage=breakage)), cwd=ROOT,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr

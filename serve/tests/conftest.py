@@ -5,8 +5,12 @@ test never loads a developer's secrets or spends their credit.
 No test reaches the network or starts a process: the audit-hook guard in serve/tests/netguard.py, registered
 here, refuses both and fails the test that tried. City adapters are offline by default: a test that wants a fake city API
 monkeypatches the adapter's own network function itself. The session-scoped stubs stay in place underneath
-the per-test ones, so a background thread that outlives its test still finds them."""
+the per-test ones, so a background thread that outlives its test still finds them.
+
+Tests call /classify, /context and /jurisdiction far more often a minute than a phone does, so the per-client rate
+limit is lifted for every test; serve/tests/test_rate_limit.py sets the limits it tests."""
 import os
+import sys
 
 import pytest
 
@@ -54,3 +58,13 @@ def _la_offline_session(tmp_path_factory):
 @pytest.fixture(autouse=True)
 def la_offline(_la_offline_session, monkeypatch, tmp_path):
     _stub_la(monkeypatch, tmp_path / "la_fix_times.json")
+
+
+@pytest.fixture(autouse=True)
+def api_rate_limits_lifted(monkeypatch):
+    for name in ("RATE_LIMIT_CLASSIFY", "RATE_LIMIT_CONTEXT", "RATE_LIMIT_JURISDICTION"):
+        monkeypatch.setenv(name, "1000000")
+    app = sys.modules.get("serve.app")
+    if app is not None:
+        app._rate_buckets.clear()
+        app._rate_swept_at = app._report_swept_at = float("-inf")
