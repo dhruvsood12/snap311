@@ -1054,23 +1054,25 @@ test('every pin label names the place through mapPlace, and each pin marker sits
 
 test('the card header keeps its lettered dot on the first line of a wrapping agency name, as the Result card does; list rows stay centred', () => {
   const card = readFileSync(join(dirname(CLIENT), 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(card, /const markTop = Math\.max\(0, \(type\.title\.lineHeight \* textScale\(fontScale\) - markSize\) \/ 2\);/);
+  assert.match(card, /const markTop = Math\.max\(0, \(type\.title\.lineHeight \* Math\.min\(fontScale, MAX_TEXT_SCALE\) - markSize\) \/ 2\);/, 'the title shrinks below 1x while the dot does not, so the margin follows the real font scale, capped where the shared Text caps');
+  assert.doesNotMatch(card, /const MAX_TEXT_SCALE|\* 2\b/, 'the cap comes from textScale.ts, not a copy');
   assert.match(card, /<View style=\{styles\.agency\}> <View style=\{\{ marginTop: markTop \}\}> <PinDot mark=\{mark\} diameter=\{markSize\} \/> <\/View> <Text ref=\{focusTarget\} style=\{\[type\.title, styles\.agencyName\]\}>/);
   assert.match(card, / agency: \{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 \},/);
   const list = readFileSync(join(dirname(CLIENT), 'components', 'PlaceList.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(list, / row: \{ minHeight: 48, flexDirection: 'row', alignItems: 'center',/);
 });
 
-test('render at 1x and 2x on a 360 pt phone: the card header dot is top-aligned and centred on the first title line, 5 pt then 10 pt down', async () => {
+test('render below 1x, at 1x and at 2x on a 360 pt phone: the card header dot is top-aligned and centred on the first title line, 2.52 pt, 5 pt then 10 pt down', async () => {
   const { readPlaces } = await appModule('mapPlace.ts');
   const { screen } = await import('./renderApp.mjs');
   const header = /<div data-align="flex-start"><div data-mt="([\d.]+)"><div data-align="center" data-w="(\d+)"><span data-hidden="true">([A-Z])<\/span><\/div><\/div><span>([^<]*)<\/span><\/div>/;
   const saved = { ...screen };
   try {
     for (const [fontScale, top, size] of [
-      [1, '5', '18'],
-      [2, '10', '36'],
-      [3.1, '10', '36'],
+      [0.823, 2.522, '18'],
+      [1, 5, '18'],
+      [2, 10, '36'],
+      [3.1, 10, '36'],
     ]) {
       Object.assign(screen, { width: 360, height: 780, fontScale });
       for (const [data, ids] of [
@@ -1082,12 +1084,14 @@ test('render at 1x and 2x on a 360 pt phone: the card header dot is top-aligned 
           const html = await rendered('components/ClusterCard.tsx', 'ClusterCard', { cluster: place, reportId: place.id, focusKey: 1, onClose() {} }, undefined);
           const found = html.match(header);
           assert.ok(found, `${place.id} at ${fontScale}x: no top-aligned lettered header`);
-          shown.push(found.slice(1));
+          const [margin, ...rest] = found.slice(1);
+          assert.ok(Math.abs(Number(margin) - top) < 0.01, `${place.id} at ${fontScale}x: the dot sits ${margin} pt down, not ${top}`);
+          shown.push(rest);
         }
         assert.deepEqual(shown, [
-          [top, size, 'D', 'SF Public Works'],
-          [top, size, 'M', 'SFMTA'],
-          [top, size, 'U', 'SF Public Utilities'],
+          [size, 'D', 'SF Public Works'],
+          [size, 'M', 'SFMTA'],
+          [size, 'U', 'SF Public Utilities'],
         ], `${fontScale}x`);
       }
     }

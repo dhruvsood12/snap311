@@ -490,7 +490,7 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(row, /<Label style=\{\[styles\.rowLabel, \{ width: labelWidth\(fontScale, ROW_LABEL_WIDTH\) \}\]\}>\{label\}<\/Label>/);
   assert.match(row, /<Text style=\{styles\.rowValue\}>\{children\}<\/Text>/);
   assert.match(code, /const ROW_LABEL_WIDTH = 72;/);
-  assert.match(code, /import \{ labelWidth, pinGeometry, textScale \} from '\.\.\/textScale';/);
+  assert.match(code, /import \{ MAX_TEXT_SCALE, labelWidth, pinGeometry \} from '\.\.\/textScale';/);
   const styles = code.slice(code.indexOf('StyleSheet.create('));
   assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border }");
   assert.equal(normalized(styleEntry(styles, 'rowLabel')), '{ lineHeight: 18 }');

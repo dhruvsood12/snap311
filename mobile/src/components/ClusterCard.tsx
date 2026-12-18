@@ -30,7 +30,7 @@ import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
 import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCount, placeInSF, placeName, shapeOf } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
-import { labelWidth, pinGeometry, textScale } from '../textScale';
+import { MAX_TEXT_SCALE, labelWidth, pinGeometry } from '../textScale';
 import { sheetDismissed, sheetPulled } from '../mapLayout';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { PinDot } from './PinDot';
@@ -245,7 +245,7 @@ export function ClusterCard({
       : `${place ? `${place}, pin` : 'Pin'} rounded to about 100 meters`;
   const modelSpoken = source && typeof report.language === 'string' ? `${source}, report in ${languageName(report.language)}` : null;
   const markSize = pinGeometry(1, fontScale, false).dot;
-  const markTop = Math.max(0, (type.title.lineHeight * textScale(fontScale) - markSize) / 2);
+  const markTop = Math.max(0, (type.title.lineHeight * Math.min(fontScale, MAX_TEXT_SCALE) - markSize) / 2);
 
   return (
     <View

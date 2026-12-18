@@ -102,7 +102,7 @@ function cardRows(cluster) {
   const js = ts.transpile(`${body}\nreturn [${out}];`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React });
   const React = { Fragment: 'Fragment', createElement: (type, props, ...kids) => kids.flat().join('') };
   const flat = (value) => (typeof value === 'string' ? value : String(value));
-  const names = ['categoryName', 'pinMarkOf', 'placeAddress', 'placeAgency', 'placeCount', 'placeInSF', 'placeName', 'shapeOf', 'agencyTitle', 'agencyUnit', 'pinGeometry', 'textScale'];
+  const names = ['categoryName', 'pinMarkOf', 'placeAddress', 'placeAgency', 'placeCount', 'placeInSF', 'placeName', 'shapeOf', 'agencyTitle', 'agencyUnit', 'pinGeometry', 'MAX_TEXT_SCALE'];
   return new Function('cluster', 'React', 'flat', 'styles', 'Text', 'fontScale', 'type', 'languageName', ...names, js)(
     cluster,
     React,
