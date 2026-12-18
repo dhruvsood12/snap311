@@ -1625,6 +1625,54 @@ def pub(body, n):
     return (body, f'"p{n}"', LAST_MODIFIED)
 
 
+def shrunk_variant(extra):
+    lines = GOOD.splitlines(keepends=True)
+    return b"".join(lines[:5]) + extra
+
+
+NEARLY = shrunk_variant(b"4100009,Pothole,,Street,New,2026-12-16 09:30:00,,32.7,-117.1,x\n")
+
+
+def test_the_variants_are_under_the_floor(tmp_path):
+    for name, body in (("a", SMALL), ("b", NEARLY)):
+        (tmp_path / name).write_bytes(body)
+        assert sd.build_index(tmp_path / name)[1] == 5 < 12 * sd.MIN_ROWS_VS_LAST
+
+
+HEADER_FLIPS = {
+    "etag regenerated each response": [('"a"', LAST_MODIFIED), ('"b"', LAST_MODIFIED), ('"c"', LAST_MODIFIED)],
+    "last modified going backwards": [('"a"', "Fri, 18 Dec 2026 10:00:00 GMT"), ('"a"', LAST_MODIFIED),
+                                      ('"a"', "Thu, 10 Dec 2026 10:00:00 GMT")],
+    "etag dropped, last modified kept": [('"a"', LAST_MODIFIED), (None, LAST_MODIFIED), (None, LAST_MODIFIED)],
+    "weak against strong": [('W/"b"', LAST_MODIFIED), ('"b"', LAST_MODIFIED), ('W/"b"', LAST_MODIFIED)],
+    "no validators at all": [(None, None), (None, None), (None, None)],
+}
+
+
+@pytest.mark.parametrize("flips", list(HEADER_FLIPS.values()), ids=list(HEADER_FLIPS))
+def test_the_same_bytes_under_any_headers_are_one_publication_and_never_installed(flips, tmp_path, monkeypatch,
+                                                                                  clock):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0)] + [(SMALL, e, lm) for e, lm in flips])
+    for hour in (1, 3, 9):
+        clock.t += 3600 * hour
+        clock.slept += 3600 * hour
+        with pytest.raises(RuntimeError, match="12"):
+            a.warm()
+        assert a.csv_path.read_bytes() == GOOD, hour
+    assert len(a._shrunk) == 1
+
+
+@pytest.mark.parametrize("jump", [-25 * 3600, 23 * 3600, 25 * 3600, 400 * 24 * 3600])
+def test_a_wall_clock_jump_does_not_make_the_same_bytes_a_new_publication(jump, tmp_path, monkeypatch, clock):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), (SMALL, None, None)])
+    with pytest.raises(RuntimeError):
+        a.warm()
+    clock.slept += jump
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+
+
 def test_the_same_shrunken_file_served_again_and_again_is_never_installed(tmp_path, monkeypatch, clock):
     a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1)])
     for hours in (1, 2, 4, 8, 16, 24):
@@ -1638,25 +1686,25 @@ def test_the_same_shrunken_file_served_again_and_again_is_never_installed(tmp_pa
 
 
 def test_two_distinct_agreeing_publications_are_installed_on_the_second(tmp_path, monkeypatch):
-    nearly = b"".join(GOOD.splitlines(keepends=True)[:6]) + b"4100009,Pothole,,Street,New,2026-12-16 09:30:00,,32.7,-117.1,x\n"
     assert sd.ACCEPT_SHRINK_PUBLICATIONS == 2
-    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(nearly, 2)])
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(NEARLY, 2)])
     with pytest.raises(RuntimeError, match="12"):
         a.warm()
     assert a.csv_path.read_bytes() == GOOD
     a.warm()
-    assert a.csv_path.read_bytes() == nearly
-    assert json.loads(a.meta_path.read_text())["rows"] == 6
+    assert a.csv_path.read_bytes() == NEARLY
+    assert json.loads(a.meta_path.read_text())["rows"] == 5
     assert a._rejections == 0 and a._shrunk == []
 
 
-def test_a_new_last_modified_alone_is_a_new_publication(tmp_path, monkeypatch):
-    other = "Fri, 18 Dec 2026 10:00:00 GMT"
-    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), (SMALL, None, LAST_MODIFIED), (SMALL, None, other)])
+def test_distinct_bytes_count_even_when_the_headers_never_change(tmp_path, monkeypatch):
+    same = '"same"'
+    a = shrink_adapter(tmp_path, monkeypatch, [(GOOD, same, LAST_MODIFIED), (SMALL, same, LAST_MODIFIED),
+                                               (NEARLY, same, LAST_MODIFIED)])
     with pytest.raises(RuntimeError):
         a.warm()
     a.warm()
-    assert a.csv_path.read_bytes() == SMALL
+    assert a.csv_path.read_bytes() == NEARLY
 
 
 def test_two_distinct_publications_more_than_ten_percent_apart_are_not_installed(tmp_path, monkeypatch):
@@ -1667,21 +1715,7 @@ def test_two_distinct_publications_more_than_ten_percent_apart_are_not_installed
         with pytest.raises(RuntimeError):
             a.warm()
         assert a.csv_path.read_bytes() == GOOD
-    assert [r for r, _, _ in a._shrunk] == [2]
-
-
-def test_with_no_validators_downloads_under_a_day_apart_are_one_publication(tmp_path, monkeypatch, clock):
-    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), (SMALL, None, None)])
-    with pytest.raises(RuntimeError):
-        a.warm()
-    for gap in (3600, 3 * 3600, 19 * 3600 - 60):
-        clock.slept += gap
-        with pytest.raises(RuntimeError):
-            a.warm()
-        assert a.csv_path.read_bytes() == GOOD
-    clock.slept += 3700
-    a.warm()
-    assert a.csv_path.read_bytes() == SMALL
+    assert [r for r, _ in a._shrunk] == [2]
 
 
 def test_a_parse_failure_in_between_restarts_the_count(tmp_path, monkeypatch):
@@ -1691,7 +1725,7 @@ def test_a_parse_failure_in_between_restarts_the_count(tmp_path, monkeypatch):
         with pytest.raises(RuntimeError):
             a.warm()
     assert a.csv_path.read_bytes() == GOOD
-    assert [r for r, _, _ in a._shrunk] == [5]
+    assert [r for r, _ in a._shrunk] == [5]
 
 
 def test_the_accept_rule_does_not_apply_to_a_file_that_fails_to_parse(tmp_path, monkeypatch):
@@ -1711,3 +1745,27 @@ def test_a_valid_cache_survives_a_broken_pack(tmp_path, monkeypatch):
         a.warm()
     assert (tmp_path / sd.CSV_NAME).read_bytes() == GOOD
     assert json.loads((tmp_path / sd.META_NAME).read_text())["etag"] == '"k"'
+
+
+def test_a_cache_that_does_not_fit_the_pack_is_kept_and_a_download_replaces_it(tmp_path, monkeypatch):
+    renamed = GOOD.replace(b"lat,", b"latitude,", 1)
+    assert renamed != GOOD
+    (tmp_path / sd.CSV_NAME).write_bytes(renamed)
+    (tmp_path / sd.META_NAME).write_text(json.dumps({"etag": '"k"', "last_modified": LAST_MODIFIED, "rows": 12}))
+    calls = []
+
+    def down(url, dest, etag, last_modified):
+        calls.append((etag, last_modified))
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(sd, "_download", down)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert (tmp_path / sd.CSV_NAME).read_bytes() == renamed
+    assert json.loads((tmp_path / sd.META_NAME).read_text())["etag"] == '"k"'
+    assert calls == [(None, None)]
+    assert a.context("pavement_defect", *POINT)["nearby_checked"] is False
+    monkeypatch.setattr(sd, "_download", fake_download())
+    a.warm()
+    assert ids(a) == ["4100002", "4100001"]

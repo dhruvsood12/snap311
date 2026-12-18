@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import hashlib
 import http.client
 import json
 import logging
@@ -66,7 +67,6 @@ CLOCK_BACK_SLACK_S = 300
 MIN_ROWS_PER_LINE = 0.5
 MIN_ROWS_VS_LAST = 0.5
 ACCEPT_SHRINK_PUBLICATIONS = 2
-NO_VALIDATOR_GAP_S = 24 * 3600
 SHRINK_SAME_TOL = 0.1
 MAX_MISSHAPEN = 0.01
 TZ_NAME = "America/Los_Angeles"
@@ -386,6 +386,17 @@ def _unlink(path: Path) -> None:
         pass
 
 
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            block = f.read(CHUNK)
+            if not block:
+                break
+            h.update(block)
+    return h.hexdigest()
+
+
 def _iso(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -571,7 +582,7 @@ def build_index(path: Path) -> tuple[dict[tuple[int, int], list[Entry]], int]:
             reader = csv.reader(f)
             header = next(reader, None)
             if not header or not set(cfg.fields.values()) <= set(header):
-                raise ValueError("missing columns")
+                raise _Schema("missing columns")
             col = {k: header.index(v) for k, v in cfg.fields.items()}
             width = len(header)
             for row in reader:
@@ -614,6 +625,10 @@ class _Shrunk(ValueError):
     pass
 
 
+class _Schema(ValueError):
+    """The file parses but lacks a column the pack names: a config mismatch, not a corrupt file."""
+
+
 class SDAdapter:
     id = "sd"
     source_name = "Get It Done open data"
@@ -630,7 +645,7 @@ class SDAdapter:
         self._ok_wall: float | None = None
         self._retry_at: float | None = None
         self._rejections = 0
-        self._shrunk: list[tuple[int, tuple[Any, Any], float]] = []
+        self._shrunk: list[tuple[int, str]] = []
         self._refreshing = False
         self._refresher: threading.Thread | None = None
         self._last_error: str | None = None
@@ -738,6 +753,9 @@ class SDAdapter:
             return False
         try:
             index, rows = build_index(self.csv_path)
+        except _Schema as e:
+            log.warning("sd cached open-requests file does not fit the pack (%s); kept it, answering unchecked", e)
+            return False
         except Exception as e:
             log.warning("sd cached open-requests file rejected (%s); removed it and its ETag", e)
             _unlink(self.csv_path)
@@ -759,22 +777,18 @@ class SDAdapter:
         kept = _parse_ts(self._data_as_of_from(meta))
         return kept is not None and _pacific_now() - kept <= timedelta(days=STALE_DAYS)
 
-    def _shrink_persists(self, rows: int, fresh: dict[str, Any]) -> bool:
+    def _shrink_persists(self, rows: int, digest: str) -> bool:
         """Records a file rejected only for its row count. True when it is the ACCEPT_SHRINK_PUBLICATIONS-th
-        distinct publication in a row whose row counts are within SHRINK_SAME_TOL of the first, so the drop is
-        the new normal. A publication is a new ETag or Last-Modified; with neither, a download at least
-        NO_VALIDATOR_GAP_S of wall-clock time after the last one. The same file served again counts once."""
-        etag, last_modified = fresh.get("etag"), fresh.get("last_modified")
-        key, now = (etag, last_modified), _wall()
+        publication in a row whose row counts are within SHRINK_SAME_TOL of the first. A publication is a body
+        with a sha256 not seen in the run, whatever its ETag or Last-Modified say: the same bytes served again
+        count once."""
+        if any(digest == d for _, d in self._shrunk):
+            return False
         if self._shrunk:
-            _, prev_key, prev_wall = self._shrunk[-1]
-            same = key == prev_key if (etag or last_modified) else abs(now - prev_wall) < NO_VALIDATOR_GAP_S
-            if same:
-                return False
             first = self._shrunk[0][0]
             if abs(rows - first) > SHRINK_SAME_TOL * first:
                 self._shrunk = []
-        self._shrunk.append((rows, key, now))
+        self._shrunk.append((rows, digest))
         if len(self._shrunk) >= ACCEPT_SHRINK_PUBLICATIONS:
             self._shrunk = []
             return True
@@ -819,8 +833,9 @@ class SDAdapter:
             _unlink(part)
 
     def _fetch(self, cfg: _Pack, part: Path, meta: dict[str, Any]) -> str:
+        hint = meta if self._index is not None else {}
         try:
-            fresh = _download(cfg.file_url, part, meta.get("etag"), meta.get("last_modified"))
+            fresh = _download(cfg.file_url, part, hint.get("etag"), hint.get("last_modified"))
         except Exception as e:
             _unlink(part)
             self._load_cached(meta)
@@ -834,7 +849,7 @@ class SDAdapter:
         try:
             index, rows = build_index(part)
             if last is not None and rows < last * MIN_ROWS_VS_LAST:
-                if not self._shrink_persists(rows, fresh):
+                if not self._shrink_persists(rows, _sha256(part)):
                     raise _Shrunk(f"{rows} rows, under {MIN_ROWS_VS_LAST:.0%} of the {last} in the last good "
                                   f"file; the same shrink in a second, different publication is accepted, or "
                                   f"once the kept file is over {STALE_DAYS} days old, or after {CSV_NAME} and "
