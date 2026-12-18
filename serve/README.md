@@ -12,6 +12,7 @@ API shapes: [contracts/](../contracts/README.md). Runs on the Mac (MPS) at `127.
 - The server binds `127.0.0.1`, so only this Mac can reach it until a tunnel is started.
 
 Behind a Cloudflare tunnel, set `TRUST_CF_CONNECTING_IP=1` so the `/report` rate limit counts each client by the `cf-connecting-ip` header Cloudflare sets.
+- Set it only behind Cloudflare. Never set it on a server that can be reached directly, such as one bound to the Mac's LAN address on `:8001` for a phone run. `_client_ip` in `serve/app.py` then trusts the `CF-Connecting-IP` header with no check of who sent it, so anyone on the network can send a new value with each request and get a fresh per-IP `/report` budget every time. Only the global hourly and daily caps would still hold.
 - Without it, the limit uses the client address uvicorn reports.
 - uvicorn's proxy-header handling is on by default and trusts the addresses in `FORWARDED_ALLOW_IPS`. The default is `127.0.0.1,::1` in uvicorn 0.54, the version in the `.venv` the API runs from, and `127.0.0.1` only in older releases. The local tunnel connects from a trusted address, so the client address is the last untrusted `X-Forwarded-For` entry. Cloudflare appends that entry itself.
 - A tunnel that passes a client's own `X-Forwarded-For` through unchanged would let that client choose its per-IP key. The hourly and daily limits are global either way, so total spend stays bounded.
@@ -35,7 +36,8 @@ Start the API with uvicorn's access log off:
 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 - Add `CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13` in front for the real model.
-- `/context` and `/jurisdiction` are GETs, so the photo's `lat` and `lng` are in the query string. With the access log on, uvicorn prints every resident's location to the terminal.
+- `/context` and `/jurisdiction` are GETs, so the photo's `lat` and `lng` are in the query string. With the access log on, uvicorn would print every resident's location to the terminal.
+- `serve/logfilter.py` is the second line of defence. `app.py` attaches it to the `uvicorn.access` logger, and it replaces the query string of `/context`, `/jurisdiction` and `/classify` with `?<redacted>`, so a server started without `--no-access-log` still logs the method, path and status but no location (`tests/test_access_log.py`). Any other path keeps its query string. A proxy or tunnel in front of the API keeps its own logs, which this filter can't reach.
 
 **The boundary file.** Run `scripts/fetch_boundaries.sh` once from any folder.
 - It downloads `ca_boundaries.v1.geojson` from this repo's `geo-boundaries-v1` release with `gh release download`, into the gitignored `serve/cache/`. The release is private, so `gh` must be signed in.
