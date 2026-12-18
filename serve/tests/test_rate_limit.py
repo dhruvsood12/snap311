@@ -655,7 +655,8 @@ def report_clock(monkeypatch):
     """/report's limits at their defaults, empty counters, and a clock the test moves."""
     import serve.app as appmod
 
-    for name in ("REPORT_LIMIT_PER_IP", "REPORT_LIMIT_GLOBAL", "REPORT_LIMIT_DAILY", "REPORT_LIMIT_PER_IP_HOURLY"):
+    for name in ("REPORT_LIMIT_PER_IP", "REPORT_LIMIT_GLOBAL", "REPORT_LIMIT_DAILY", "REPORT_LIMIT_PER_IP_HOURLY",
+                 "REPORT_LIMIT_PER_IP_DAILY"):
         monkeypatch.delenv(name, raising=False)
     now = [50_000.0]
     monkeypatch.setattr(appmod, "time", types.SimpleNamespace(time=lambda: now[0], monotonic=time.monotonic))
@@ -819,7 +820,8 @@ def test_how_long(seconds, words):
 @pytest.mark.parametrize("name, retry_after, words", [("REPORT_LIMIT_PER_IP", "601", "11 minutes"),
                                                       ("REPORT_LIMIT_PER_IP_HOURLY", "3601", "61 minutes"),
                                                       ("REPORT_LIMIT_GLOBAL", "3601", "61 minutes"),
-                                                      ("REPORT_LIMIT_DAILY", "86401", "25 hours")])
+                                                      ("REPORT_LIMIT_DAILY", "86401", "25 hours"),
+                                                      ("REPORT_LIMIT_PER_IP_DAILY", "86401", "25 hours")])
 def test_report_429_says_how_long_and_sends_retry_after(client, report_clock, monkeypatch, name, retry_after, words):
     monkeypatch.setenv(name, "1")
     cls = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
@@ -828,3 +830,197 @@ def test_report_429_says_how_long_and_sends_retry_after(client, report_clock, mo
     assert first.status_code == 200 and "retry-after" not in first.headers
     assert second.status_code == 429 and second.headers["retry-after"] == retry_after
     assert second.json() == {"error": "rate_limited", "detail": f"too many reports, try again in {words}"}
+
+
+def _spaced(clock, hosts, every=361.0):
+    """hosts[i] asks for a report every seconds after hosts[i - 1], from the clock's time now; the Retry-After of each,
+    0 when it was allowed. At one report every 361 s a client stays under its 10-minute and hourly caps (at most 2 and
+    9 earlier reports in their windows), so only a daily limit can refuse it."""
+    start = clock[0]
+    waits = []
+    for i, host in enumerate(hosts):
+        clock[0] = start + i * every
+        waits.append(_wait(host))
+    return waits
+
+
+def test_one_client_alone_cannot_use_up_the_daily_report_budget(report_clock):
+    import serve.app as appmod
+
+    assert appmod._report_limits()[2] == (100, 86400) and appmod._report_per_ip_daily(100) == 33
+    waits = _spaced(report_clock, ["203.0.113.50"] * 34)
+    assert waits[:33] == [0] * 33 and waits[33] == 74488
+    assert len(appmod._report_hits["day"]) == 33 and len(appmod._report_hits["ip:203.0.113.50"]) == 33
+    assert _wait("198.51.100.50") == 0 and len(appmod._report_hits["day"]) == 34
+
+
+def test_retry_after_is_when_the_per_client_daily_share_frees(report_clock, monkeypatch):
+    import serve.app as appmod
+
+    monkeypatch.setenv("REPORT_LIMIT_DAILY", "6")
+    assert appmod._report_per_ip_daily(6) == 2
+    start = report_clock[0]
+    assert _wait("203.0.113.60") == 0
+    report_clock[0] = start + 100.25
+    assert _wait("203.0.113.60") == 0
+    report_clock[0] = start + 3700
+    assert _wait("203.0.113.60") == 82701
+    assert _wait("198.51.100.60") == 0
+    report_clock[0] = start + 3700 + 82701 - 1
+    assert _wait("203.0.113.60") == 1
+    report_clock[0] = start + 3700 + 82701
+    assert _wait("203.0.113.60") == 0
+    assert _wait("203.0.113.60") == 100
+
+
+def test_addresses_rotated_within_one_64_share_one_daily_report_share(report_clock):
+    import serve.app as appmod
+
+    waits = _spaced(report_clock, [f"2001:db8:a:b:{i:x}::1" for i in range(34)])
+    assert waits[:33] == [0] * 33 and waits[33] == 74488
+    assert [k for k in appmod._report_hits if k.startswith("ip:")] == ["ip:2001:db8:a:b::/64"]
+    assert _wait("2001:db8:a:c::1") == 0
+
+
+def test_an_ipv4_mapped_address_shares_its_ipv4_daily_report_share(report_clock):
+    import serve.app as appmod
+
+    spellings = ["203.0.113.90", "::ffff:203.0.113.90", "::ffff:cb00:715a", "0:0:0:0:0:ffff:cb00:715a"]
+    waits = _spaced(report_clock, [spellings[i % 4] for i in range(34)])
+    assert waits[:33] == [0] * 33 and waits[33] == 74488
+    assert [_wait(s) for s in spellings] == [74488] * 4
+    assert [k for k in appmod._report_hits if k.startswith("ip:")] == ["ip:203.0.113.90"]
+
+
+def test_the_daily_report_share_is_keyed_on_the_peer_and_never_on_a_header(report_clock, monkeypatch):
+    import serve.app as appmod
+
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    monkeypatch.setenv("REPORT_LIMIT_DAILY", "6")
+
+    def from_peer(i):
+        headers = {"cf-connecting-ip": f"10.9.0.{i}", "x-forwarded-for": f"10.8.0.{i}", "x-real-ip": f"10.7.0.{i}",
+                   "forwarded": f"for=10.6.0.{i}"}
+        return types.SimpleNamespace(client=types.SimpleNamespace(host="203.0.113.70"), headers=headers)
+
+    assert [appmod._report_retry_after(from_peer(i)) for i in range(3)] == [0, 0, 86401]
+    assert [k for k in appmod._report_hits if k.startswith("ip:")] == ["ip:203.0.113.70"]
+
+
+def test_the_global_daily_cap_still_holds_across_clients(report_clock):
+    """Three clients take their 33 each, round robin one request every 121 s (under the global hourly cap), and each
+    is refused its 34th. A fourth client takes the 100th report, and a fifth, which has used nothing, is refused by
+    the global daily cap until the first report of the day is more than a day old."""
+    import serve.app as appmod
+
+    hosts = ["203.0.113.81", "2001:db8:81::1", "198.51.100.81"] * 34 + ["192.0.2.81", "192.0.2.82"]
+    waits = _spaced(report_clock, hosts, every=121.0)
+    assert waits == [0] * 99 + [74422] * 3 + [0, 73938]
+    assert len(appmod._report_hits["day"]) == 100
+
+
+@pytest.mark.parametrize("global_daily, expected", [(100, 33), (101, 33), (99, 33), (10, 3), (3, 1), (2, 1), (1, 1),
+                                                    (0, 1)])
+def test_the_per_client_daily_report_share_is_a_third_of_the_global_daily_cap(monkeypatch, global_daily, expected):
+    import serve.app as appmod
+
+    monkeypatch.delenv("REPORT_LIMIT_PER_IP_DAILY", raising=False)
+    assert appmod._report_per_ip_daily(global_daily) == expected
+
+
+def test_the_per_client_daily_report_share_follows_the_environment(monkeypatch, caplog):
+    import serve.app as appmod
+
+    monkeypatch.setattr(appmod, "_rate_env_warned", set())
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_DAILY", "50")
+    assert appmod._report_per_ip_daily(100) == 50
+    bad = ("0", "-3", "ten", "2.5", str(appmod.RATE_LIMIT_MAX + 1), "9" * 400)
+    with caplog.at_level("WARNING", logger="snap311"):
+        for raw in bad:
+            monkeypatch.setenv("REPORT_LIMIT_PER_IP_DAILY", raw)
+            assert [appmod._report_per_ip_daily(100) for _ in range(2)] == [33, 33]
+    warned = [r.getMessage() for r in caplog.records if "REPORT_LIMIT_PER_IP_DAILY" in r.getMessage()]
+    assert len(warned) == len(bad) and all("using 33" in m for m in warned)
+
+
+def test_a_client_counter_keeps_only_its_last_day(report_clock):
+    """A client that keeps asking, one request every 361 s for three days, so the idle sweep never drops its counter:
+    the counter holds exactly its reports of the last day, never more than its share. One that comes back after a
+    day idle starts from one."""
+    import serve.app as appmod
+
+    start, allowed = report_clock[0], []
+    for i in range(3 * 240):
+        report_clock[0] = start + i * 361
+        if _wait("203.0.113.95") == 0:
+            allowed.append(report_clock[0])
+        hits = appmod._report_hits["ip:203.0.113.95"]
+        assert list(hits) == [t for t in allowed if report_clock[0] - t <= 86400], i
+        assert len(hits) <= 33
+    assert len(allowed) > 66
+    report_clock[0] = allowed[-1] + 86401
+    assert _wait("203.0.113.95") == 0
+    assert len(appmod._report_hits["ip:203.0.113.95"]) == 1
+
+
+def _until_refused(clock, host, allowed):
+    """host asks for reports, waiting out each Retry-After, until it has had allowed of them; the seconds that took."""
+    start, had = clock[0], 0
+    while had < allowed:
+        wait = _wait(host)
+        if wait:
+            clock[0] += wait
+        else:
+            had += 1
+    return clock[0] - start
+
+
+def test_without_the_daily_share_one_client_takes_the_whole_day_in_about_9_2_hours(report_clock, monkeypatch):
+    """serve/README.md's figure: at the defaults a client that waits out each Retry-After gets 10 reports an hour,
+    5 at a time, so its 100th comes 9 x 3601 + 601 s (9.17 h) after its first. With the share it stops at its 33rd,
+    3 x 3601 s after its first."""
+    import serve.app as appmod
+
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_DAILY", str(10 ** 6))
+    assert _until_refused(report_clock, "203.0.113.96", 100) == 9 * 3601 + 601
+    assert _wait("198.51.100.96") > 0
+    monkeypatch.delenv("REPORT_LIMIT_PER_IP_DAILY")
+    appmod._report_hits.clear()
+    assert _until_refused(report_clock, "203.0.113.97", 33) == 3 * 3601
+    assert _wait("203.0.113.97") > 0 and _wait("198.51.100.97") == 0
+
+
+def test_concurrent_requests_at_the_last_slot_of_a_share_let_exactly_one_through(report_clock, monkeypatch):
+    """The check and the count are one step under _report_lock. Eight threads ask at once for the 33rd report of one
+    client, with the lock's work slowed down, and exactly one gets it."""
+    import serve.app as appmod
+
+    for name in ("REPORT_LIMIT_PER_IP", "REPORT_LIMIT_PER_IP_HOURLY", "REPORT_LIMIT_GLOBAL"):
+        monkeypatch.setenv(name, str(10 ** 6))
+    assert [_wait("203.0.113.98") for _ in range(32)] == [0] * 32
+    hits_since = appmod._hits_since
+
+    def slow_hits_since(*args):
+        time.sleep(0.02)
+        return hits_since(*args)
+
+    monkeypatch.setattr(appmod, "_hits_since", slow_hits_since)
+    threads_n = 8
+    barrier = threading.Barrier(threads_n)
+    results, errors = [], []
+
+    def ask():
+        try:
+            barrier.wait(5)
+            results.append(_wait("203.0.113.98"))
+        except Exception as e:
+            errors.append(e)
+
+    threads = [threading.Thread(target=ask) for _ in range(threads_n)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert not errors and len(results) == threads_n
+    assert sorted(results) == [0] + [86401] * (threads_n - 1)
+    assert len(appmod._report_hits["ip:203.0.113.98"]) == 33 and len(appmod._report_hits["day"]) == 33

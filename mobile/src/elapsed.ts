@@ -39,3 +39,35 @@ export function agoSpoken(timestamp: number, now = Date.now()) {
   const span = since(timestamp, now);
   return span ? `${span.n} ${span.long}${span.n === 1 ? '' : 's'} ago` : 'just now';
 }
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+function nthSunday(year: number, month: number, n: number) {
+  const weekday = new Date(Date.UTC(year, month, 1)).getUTCDay();
+  return 1 + ((7 - weekday) % 7) + 7 * (n - 1);
+}
+
+export function pacificDay(ms: number) {
+  const year = new Date(ms).getUTCFullYear();
+  const summerStart = Date.UTC(year, 2, nthSunday(year, 2, 2), 10);
+  const summerEnd = Date.UTC(year, 10, nthSunday(year, 10, 1), 9);
+  const offsetHours = ms >= summerStart && ms < summerEnd ? -7 : -8;
+  return new Date(ms + offsetHours * HOUR_MS).toISOString().slice(0, 10);
+}
+
+function daysBefore(day: string, now: number) {
+  const then = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(day) : NaN;
+  const today = Date.parse(pacificDay(now));
+  return Number.isFinite(then) ? Math.max(0, Math.round((today - then) / DAY_MS)) : null;
+}
+
+export function dayAgo(day: string, now = Date.now()) {
+  const days = daysBefore(day, now);
+  return days === null ? null : days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} d ago`;
+}
+
+export function dayAgoSpoken(day: string, now = Date.now()) {
+  const days = daysBefore(day, now);
+  return days === null ? null : days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+}

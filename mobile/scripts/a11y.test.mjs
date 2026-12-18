@@ -490,7 +490,7 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(row, /<Label style=\{\[styles\.rowLabel, \{ width: labelWidth\(fontScale, ROW_LABEL_WIDTH\) \}\]\}>\{label\}<\/Label>/);
   assert.match(row, /<Text style=\{styles\.rowValue\}>\{children\}<\/Text>/);
   assert.match(code, /const ROW_LABEL_WIDTH = 72;/);
-  assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
+  assert.match(code, /import \{ MAX_TEXT_SCALE, labelWidth, pinGeometry \} from '\.\.\/textScale';/);
   const styles = code.slice(code.indexOf('StyleSheet.create('));
   assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border }");
   assert.equal(normalized(styleEntry(styles, 'rowLabel')), '{ lineHeight: 18 }');
@@ -513,7 +513,8 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
     "{ position: 'absolute', borderRadius: 999, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center', }",
   );
   assert.match(normalized(styleEntry(styles, 'pinBox')), /^\{ width: 48, height: 48,/);
-  assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry(?:, \w+)* \} from '\.\.\/\.\.\/textScale';/);
+  assert.match(code, /import \{ areaCell, areaGeometry, pinGeometry(?:, \w+)* \} from '\.\.\/\.\.\/textScale';/);
+  assert.match(source('components/PinDot.tsx'), /import \{ PIN_LETTER \} from '\.\.\/textScale';/);
 });
 
 test('source guard: both markers anchor at their centre, so on Android each dot sits on its point instead of 24 dp above it', () => {
@@ -527,9 +528,13 @@ test('source guard: both markers anchor at their centre, so on Android each dot 
   }
   assert.match(markers[0], /<Pin cluster=\{mark\.cluster\}/);
   assert.match(markers[1], /<AreaMark reports=\{mark\.area\.reports\} \/>/);
-  for (const name of ['pinBox', 'dot', 'area']) {
+  for (const name of ['pinBox', 'area']) {
     assert.doesNotMatch(normalized(styleEntry(code.slice(code.indexOf('StyleSheet.create(')), name)), /position|top|left|margin/, `${name} stays centred in its box`);
   }
+  const dot = normalized(source('components/PinDot.tsx'));
+  const dotStyle = normalized(styleEntry(dot.slice(dot.indexOf('StyleSheet.create(')), 'dot'));
+  assert.match(dotStyle, /alignItems: 'center', justifyContent: 'center'/);
+  assert.doesNotMatch(dotStyle, /position|top|left|margin/, 'dot stays centred in its box');
   assert.match(normalized(styleEntry(code.slice(code.indexOf('StyleSheet.create(')), 'pinBox')), /alignItems: 'center', justifyContent: 'center'/);
 });
 
@@ -614,8 +619,9 @@ test('source guard: map markers are buttons, the label carries selected and the 
     assert.doesNotMatch(tag, /accessibilityState/, tag);
     assert.doesNotMatch(tag, /accessibilityLabel=\{`/);
   }
-  assert.match(markers[0], /pinLabel\([\s\S]*?mark\.cluster\.latest\.address,[\s\S]*?authorityOf\(mark\.cluster\.latest\.agency\)\.short,[\s\S]*?mark\.cluster\.id === activeId,? \)/);
-  assert.doesNotMatch(code, /agencyTitle/);
+  assert.match(markers[0], /pinLabel\( placeName\(mark\.cluster\.latest\), mark\.cluster\.count, placeAddress\(mark\.cluster\.latest\), placeOrAgency\(mark\.cluster\.latest\), mark\.cluster\.id === activeId,? \)/);
+  assert.equal((markers[0].match(/pinLabel\(/g) ?? []).length, 2, 'the label and the Android title');
+  assert.doesNotMatch(code, /agencyTitle|authorityOf|latest\.(?:display_name|address|agency)\b/, 'the pin reads the place through mapPlace, which fills what the privacy projection drops');
 });
 
 test('source guard: closing the card moves focus to its row when the list shows it, else the map header', () => {
@@ -679,7 +685,7 @@ test('source guard: the PlaceList row is a 48 high button named by pinLabel', ()
   const tag = pressableTag(text, text.indexOf('<Pressable')).replace(/\s+/g, ' ');
   assert.match(tag, /accessibilityRole\s*=\s*["']button["']/);
   assert.match(tag, /accessibilityLabel\s*=\s*\{\s*pinLabel\(/);
-  assert.match(tag, /\.short,\s*false,?\s*\)/, 'the selection is in accessibilityState, not the label');
+  assert.match(tag, /\btail,\s*false,?\s*\)/, 'the selection is in accessibilityState, not the label');
   assert.match(tag, /accessibilityState=\{\{ selected: item\.id === selectedId \}\}/);
   assert.match(tag, /item\.id === selectedId && styles\.selected/, 'the selected row looks selected');
   const listStyles = text.slice(text.indexOf('StyleSheet.create'));
@@ -722,7 +728,7 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
 
 test('source guard: an open card follows its place when a new report regroups it', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /import \{ followOpened, openCluster \} from '\.\.\/\.\.\/clusterMatch';/);
+  assert.match(code, /import \{ followOpened, openCluster, roundCoord \} from '\.\.\/\.\.\/clusterMatch';/);
   assert.match(code, /import \{ (type ErrorBoundaryProps, )?useIsFocused \} from 'expo-router';/);
   assert.match(code, /const shownTab = useIsFocused\(\);/);
   assert.match(code, /const selected = openCluster\(opened, clusters\);/, 'the card shows the place the user opened');

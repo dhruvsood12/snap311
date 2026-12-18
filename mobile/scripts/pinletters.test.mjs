@@ -63,9 +63,10 @@ test('the letter reads at 4.5:1 or better on every agency colour, in both themes
       assert.ok(contrast(t.onAuthority, t[tone]) >= 4.5, `${scheme} ${tone}: ${contrast(t.onAuthority, t[tone]).toFixed(2)}`);
     }
   }
-  const map = flat(source('app/(tabs)/map.tsx'));
-  const styles = map.slice(map.indexOf('StyleSheet.create('));
+  const dot = flat(source('components/PinDot.tsx'));
+  const styles = dot.slice(dot.indexOf('StyleSheet.create('));
   assert.match(styles, /pinLetter: \{ fontWeight: '600', fontSize: PIN_LETTER, lineHeight: PIN_LETTER \+ 2, color: colors\.onAuthority, textAlign: 'center', includeFontPadding: false \}/);
+  assert.doesNotMatch(flat(source('app/(tabs)/map.tsx')), /pinLetter|function PinDot\(/, 'the map draws its dots only through the shared PinDot');
 });
 
 test('the glyph or letter reads at 4.5:1 or better on every kind-of-work colour: white in light mode, black on lighter tones in dark mode', async () => {
@@ -191,15 +192,21 @@ test('pin geometry at the sizes the evidence shows', async () => {
 
 test('the pin draws its agency letter in the dot, hidden from screen readers since the pin is labelled', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
-  assert.match(code, /import \{ PIN_LETTER, areaCell, areaGeometry, pinGeometry(?:, \w+)* \} from '\.\.\/\.\.\/textScale';/);
-  const dot = code.slice(code.indexOf('function PinDot('), code.indexOf('function Pin('));
-  assert.match(dot, /function PinDot\(\{ color, letter, diameter \}: \{ color: string; letter: string; diameter: number \}\)/);
-  assert.match(dot, /<View style=\{\[styles\.dot, \{ width: diameter, height: diameter, borderRadius: diameter \/ 2, backgroundColor: color \}\]\}>/);
-  assert.match(dot, /<Text style=\{styles\.pinLetter\} accessibilityElementsHidden importantForAccessibility="no"> \{letter\} <\/Text>/);
+  assert.match(code, /import \{ areaCell, areaGeometry, pinGeometry(?:, \w+)* \} from '\.\.\/\.\.\/textScale';/);
+  assert.match(code, /import \{ PinDot \} from '\.\.\/\.\.\/components\/PinDot';/);
+  const shared = flat(source('components/PinDot.tsx'));
+  assert.match(shared, /import \{ PIN_LETTER \} from '\.\.\/textScale';/);
+  assert.match(shared, /import \{ Text \} from '\.\/Text';/, 'the shared Text caps the letter at 2x, as pinGeometry does');
+  const dot = shared.slice(shared.indexOf('export function PinDot('), shared.indexOf('const useStyles'));
+  assert.match(dot, /export function PinDot\(\{ mark, diameter \}: \{ mark: PinMark; diameter: number \}\)/);
+  assert.match(dot, /<View style=\{\[styles\.dot, \{ width: diameter, height: diameter, borderRadius: diameter \/ 2, backgroundColor: colors\[mark\.tone\] \}\]\}>/);
+  assert.match(dot, /<Text style=\{styles\.pinLetter\} accessibilityElementsHidden importantForAccessibility="no"> \{mark\.letter\} <\/Text>/);
+  assert.match(dot, /\{mark\.glyph \? \( <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> <Icon name=\{mark\.glyph\} size=\{Math\.round\(diameter \* GLYPH_SHARE\)\} color=\{colors\.onGroup\} \/> <\/View> \) : \(/, 'a work-group dot draws its glyph in onGroup, the ink its contrast is checked with');
   const pin = code.slice(code.indexOf('function Pin('), code.indexOf('function SilentCallout('));
   assert.match(pin, /const geometry = pinGeometry\(cluster\.count, fontScale, GROW_PIN_BOX\);/);
-  assert.match(pin, /const authority = authorityOf\(cluster\.latest\.agency\);/);
-  assert.match(pin, /const dot = <PinDot color=\{colors\[authority\.tone\]\} letter=\{authority\.letter\} diameter=\{geometry\.dot\} \/>;/);
+  assert.match(pin, /const mark = pinMarkOf\(cluster\.latest\);/);
+  assert.match(pin, /const dot = <PinDot mark=\{mark\} diameter=\{geometry\.dot\} \/>;/);
+  assert.doesNotMatch(pin, /authorityOf|\.agency\b/, 'the pin reads its mark from pinMarkOf, never straight from the saved agency, which the privacy projection drops');
   assert.match(
     pin,
     /const ring = \{ width: geometry\.ring, height: geometry\.ring, borderRadius: geometry\.ring \/ 2 \};.*<View style=\{\[styles\.ring, ring, \{ borderColor: selected \? colors\.text : 'transparent' \}\]\}>\{dot\}<\/View> \{cluster\.count > 1 \?/,
@@ -207,6 +214,7 @@ test('the pin draws its agency letter in the dot, hidden from screen readers sin
   assert.doesNotMatch(pin, /selected \? \(/, 'the ring stays mounted, so selecting a pin never adds a marker child, which iOS would draw over the count');
   const styles = code.slice(code.indexOf('StyleSheet.create('));
   assert.match(styles, / ring: \{ borderWidth: 2, alignItems: 'center', justifyContent: 'center' \},/);
+  assert.doesNotMatch(styles, / dot: \{| pinLetter: \{/, 'one dot style, in PinDot');
   assert.doesNotMatch(styles, / selected: \{/);
   assert.match(pin, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
   assert.match(pin, /\{cluster\.count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\}/);
@@ -218,8 +226,22 @@ test('the legend shows the same lettered dot as the pins, at the single pin size
   const summary = code.slice(code.indexOf('function Summary('), code.indexOf('function ', code.indexOf('function Summary(') + 10));
   assert.match(summary, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(summary, /const legendDot = pinGeometry\(1, fontScale, false\)\.dot;/);
-  assert.match(summary, /<PinDot color=\{colors\[authority\.tone\]\} letter=\{authority\.letter\} diameter=\{legendDot\} \/>/);
-  assert.doesNotMatch(summary, /<Dot color=\{colors\[authority\.tone\]\}/);
+  assert.match(summary, /\{PIN_MARKS\.map\(\(mark\) => \(/);
+  assert.match(summary, /<PinDot mark=\{mark\} diameter=\{legendDot\} \/>/);
+  assert.match(summary, /const key = pinMarkOf\(cluster\.latest\)\.key;/, 'the legend counts each place under the mark its pin wears');
+  assert.doesNotMatch(summary, /<Dot\b|AUTHORITIES|authorityOf/);
+});
+
+test('the list rows and the card header wear the same lettered dot as the pins, at the single pin size', () => {
+  for (const path of ['components/PlaceList.tsx', 'components/ClusterCard.tsx']) {
+    const code = flat(source(path));
+    assert.match(code, /import \{ PinDot \} from '\.\/PinDot';/, path);
+    assert.match(code, /const \{ fontScale \} = useWindowDimensions\(\);/, path);
+    assert.match(code, /const markSize = pinGeometry\(1, fontScale, false\)\.dot;/, path);
+    assert.match(code, /const mark = pinMarkOf\((?:item|cluster)\.latest\);|const mark = pinMarkOf\(report\);/, path);
+    assert.match(code, /<PinDot mark=\{mark\} diameter=\{markSize\} \/>/, path);
+    assert.doesNotMatch(code, /<Dot\b|authorityOf|\.tone\]/, `${path}: no plain colour dot, so colour never carries the agency alone (row 3)`);
+  }
 });
 
 test('the geometry rests on the badge style, the dot centring and the capped Text it was measured for', () => {
@@ -228,5 +250,7 @@ test('the geometry rests on the badge style, the dot centring and the capped Tex
   assert.match(code, /import \{ (?:\w+, )*Text(?:, \w+)* \} from '\.\.\/\.\.\/components\/Text';/, 'the shared Text caps the scale at 2, as pinGeometry does');
   assert.doesNotMatch(code, /import \{[^}]*\bText\b[^}]*\} from 'react-native';/);
   assert.match(styles, / badgeText: \{ fontWeight: '600', fontSize: 12, lineHeight: 15, color: colors\.onAccent, textAlign: 'center', fontVariant: figures, \},/, 'BADGE_DIGIT is 0.68 em of 12 pt semibold system digits, the widest SF Pro digit');
-  assert.match(styles, / dot: \{ borderWidth: 2, borderColor: colors\.bg, alignItems: 'center', justifyContent: 'center' \},/, 'the letter sits in the middle of the dot');
+  const dot = flat(source('components/PinDot.tsx'));
+  assert.doesNotMatch(dot, /import \{[^}]*\bText\b[^}]*\} from 'react-native';/);
+  assert.match(dot.slice(dot.indexOf('StyleSheet.create(')), / dot: \{ borderWidth: 2, borderColor: colors\.bg, alignItems: 'center', justifyContent: 'center' \},/, 'the letter sits in the middle of the dot');
 });

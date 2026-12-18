@@ -28,18 +28,22 @@ export const AUTHORITIES: Authority[] = [
 
 export const AUTHORITY_COUNT = AUTHORITIES.length;
 
-export function authorityOf(agency: string): Authority {
-  const prefix = agency.split(' - ')[0];
+function agencyText(agency: unknown) {
+  return typeof agency === 'string' ? agency : '';
+}
+
+export function authorityOf(agency: unknown): Authority {
+  const prefix = agencyText(agency).split(' - ')[0];
   return AUTHORITIES.find((authority) => authority.key === prefix) ?? AUTHORITIES[AUTHORITIES.length - 1];
 }
 
-export function agencyTitle(agency: string) {
+export function agencyTitle(agency: unknown) {
   const authority = authorityOf(agency);
-  return authority.key === 'OTHER' ? agency : authority.name;
+  return authority.key === 'OTHER' ? agencyText(agency) || authority.name : authority.name;
 }
 
-export function agencyUnit(agency: string) {
-  const [, unit] = agency.split(' - ');
+export function agencyUnit(agency: unknown) {
+  const [, unit] = agencyText(agency).split(' - ');
   return unit?.trim() || null;
 }
 
