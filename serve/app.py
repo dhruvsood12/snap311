@@ -213,6 +213,68 @@ class BodySizeLimit:
 
 app.add_middleware(BodySizeLimit)
 
+RATE_LIMIT_DEFAULTS = {"/classify": ("RATE_LIMIT_CLASSIFY", 30), "/context": ("RATE_LIMIT_CONTEXT", 30),
+                       "/jurisdiction": ("RATE_LIMIT_JURISDICTION", 60)}
+RATE_LIMITED = {"error": "rate_limited", "detail": "too many requests, try again shortly"}
+_rate_buckets = {}
+_rate_lock = threading.Lock()
+_clock = time.monotonic
+
+
+def _per_minute(path):
+    """The per-client limit a minute for path, from its RATE_LIMIT_* variable at request time; a missing, non-integer
+    or non-positive value is the default."""
+    name, default = RATE_LIMIT_DEFAULTS[path]
+    try:
+        value = int(os.environ.get(name) or "")
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def _rate_wait(path, host):
+    """0 after taking a token from host's bucket for path, else the seconds until one is back. A bucket holds the
+    per-minute limit and refills at that rate, so a client can spend a minute's budget at once and then one call
+    every 60/limit seconds. A bucket idle for a minute is full, so it is dropped once there are many."""
+    per_minute = _per_minute(path)
+    rate = per_minute / 60.0
+    now = _clock()
+    key = (path, host)
+    with _rate_lock:
+        if len(_rate_buckets) > IDLE_CLIENTS_SWEEP_AT:
+            for idle in [k for k, (_, last) in _rate_buckets.items() if now - last >= 60]:
+                del _rate_buckets[idle]
+        tokens, last = _rate_buckets.get(key, (float(per_minute), now))
+        tokens = min(float(per_minute), tokens + (now - last) * rate)
+        if tokens < 1:
+            _rate_buckets[key] = (tokens, now)
+            return (1 - tokens) / rate
+        _rate_buckets[key] = (tokens - 1, now)
+        return 0.0
+
+
+class ClientRateLimit:
+    """Answers 429 when a client has used up its budget for /classify, /context or /jurisdiction, before the request
+    body is read or the endpoint runs. The client is request.client.host, the address uvicorn reports for the
+    socket peer; no request header is read here. Each endpoint has its own token bucket per client."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path")
+        if scope["type"] == "http" and path in RATE_LIMIT_DEFAULTS and scope.get("method") != "OPTIONS":
+            client = Request(scope).client
+            wait = _rate_wait(path, client.host if client else "?")
+            if wait:
+                response = JSONResponse(status_code=429, content=RATE_LIMITED,
+                                        headers={"retry-after": str(max(1, math.ceil(wait)))})
+                return await response(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
+app.add_middleware(ClientRateLimit)
+
 
 @app.exception_handler(RequestValidationError)
 async def _short_validation_error(request: Request, exc: RequestValidationError):

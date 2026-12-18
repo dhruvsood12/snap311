@@ -16,6 +16,13 @@ Behind a Cloudflare tunnel, set `TRUST_CF_CONNECTING_IP=1` so the `/report` rate
 - uvicorn's proxy-header handling is on by default and trusts the addresses in `FORWARDED_ALLOW_IPS`. The default is `127.0.0.1,::1` in uvicorn 0.54, the version in the `.venv` the API runs from, and `127.0.0.1` only in older releases. The local tunnel connects from a trusted address, so the client address is the last untrusted `X-Forwarded-For` entry. Cloudflare appends that entry itself.
 - A tunnel that passes a client's own `X-Forwarded-For` through unchanged would let that client choose its per-IP key. The hourly and daily limits are global either way, so total spend stays bounded.
 
+**Per-client rate limit on `/classify`, `/context` and `/jurisdiction`** (`ClientRateLimit` in `serve/app.py`).
+- Each endpoint has a token bucket per client. The client is `request.client.host`, the address uvicorn reports for the socket peer. The limiter reads no header itself, so `TRUST_CF_CONNECTING_IP` doesn't apply to it. Behind the local tunnel, uvicorn's proxy-header handling (above) supplies that address.
+- The defaults are 30 `/classify`, 30 `/context` and 60 `/jurisdiction` calls a minute per client. `RATE_LIMIT_CLASSIFY`, `RATE_LIMIT_CONTEXT` and `RATE_LIMIT_JURISDICTION` in `.env` change them; a missing, non-integer or non-positive value means the default. A client can spend a minute's budget at once, then gets one call back every 60/limit seconds.
+- One full capture, result, map and report run uses 1 `/classify`, 1 `/jurisdiction` and up to 4 `/context` calls (the map reads Convex), so three runs in a minute stay well under the defaults (`test_three_full_phone_runs_in_a_minute_never_see_a_429_with_the_defaults`).
+- Past the limit the answer is 429 `{"error": "rate_limited", "detail": "too many requests, try again shortly"}`, the same shape as `/report`'s, with `Retry-After` in seconds. It is sent before the request body is read or the endpoint runs. CORS preflights, `/health` and `/report` (which has its own limits) are not counted.
+- The buckets live in memory and reset when the server restarts. A bucket idle for a minute is full, and is dropped once more than 256 clients are tracked.
+
 `/classify` decodes uploads only as JPEG, PNG or WebP (`UPLOAD_FORMATS` in `classifier.py`). Any other format is a 400, and no other Pillow decoder runs.
 
 ## Running it (V2: jurisdictions)
