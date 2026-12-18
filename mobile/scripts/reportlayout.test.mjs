@@ -5,7 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { identifyBlockedReason } from '../src/blockedReason.ts';
 import { MAX_TEXT_SCALE, STACK_SCALE } from '../src/textScale.ts';
-import { COMPACT_STEP_SCALE, FONT_SCALE_CAP, SMALLEST_SCALE, TARGET, compactHeader, estimatedWidth, inlineHeaderFits, rowMetrics } from '../src/reportLayout.ts';
+import { COMPACT_STEP_SCALE, FONT_SCALE_CAP, TARGET, compactHeader, estimatedWidth, inlineHeaderFits, rowMetrics } from '../src/reportLayout.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const report = readFileSync(join(SRC, 'app', '(tabs)', 'index.tsx'), 'utf8').replace(/\s+/g, ' ');
@@ -32,7 +32,7 @@ test('in the compact header "Step 1 of 2" has a full-width line of its own and f
   assert.match(report, /\{compactHeader\(scale\) \? \( <Text style=\{type\.label\} maxFontSizeMultiplier=\{CHROME_FONT_SCALE\}> \{'Step 1\\u00A0of\\u00A02'\} <\/Text>/);
 });
 
-test('the icon slot, the unrounded text line box and the Change link target share a centre line within a quarter point from 0.8x to the cap', () => {
+test('the icon slot, the unrounded text line box and the Change link target share a centre line within a quarter point from 0.8x to the cap, and exactly at the sampled steps below 0.96', () => {
   const ROW_TOP = 4;
   const LINE = 20;
   const steps = [0.8, 0.823, 0.85, 0.882, 0.9, 0.941, 0.95, 0.97, 1, 1.0245, 1.05, 1.118, 1.15, 1.235, 1.3, 1.353, 1.5, 1.786, 2, 3];
@@ -41,7 +41,8 @@ test('the icon slot, the unrounded text line box and the Change link target shar
     const m = rowMetrics(LINE, scale);
     const lineTop = ROW_TOP + m.pad;
     const iconCentre = lineTop + m.slot / 2;
-    const lineBox = LINE * Math.min(Math.max(scale, SMALLEST_SCALE), FONT_SCALE_CAP);
+    const lineBox = LINE * Math.min(scale, FONT_SCALE_CAP);
+    assert.ok(m.textInset >= 0, `inset is never negative at ${scale}`);
     const textCentre = lineTop + m.textInset + lineBox / 2;
     const linkCentre = ROW_TOP + TARGET / 2;
     const tolerance = scale < 0.96 ? 0.001 : 0.26;
