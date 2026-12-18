@@ -569,7 +569,6 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
     },
     stat: {
       flexDirection: 'row',
-      flexWrap: 'wrap',
       alignItems: 'center',
       columnGap: space.md,
       rowGap: space.xs,
@@ -578,8 +577,8 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
       paddingHorizontal: space.roomy,
     },
     statRule: { position: 'absolute', top: 0, left: space.roomy, right: 0, height: hairline, backgroundColor: colors.border },
-    statStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
-    statText: { flex: 1, minWidth: 140, gap: 2 },
+    statStacked: { flexDirection: 'column', alignItems: 'flex-start' },
+    statText: { flex: 1, gap: 2 },
     statTextStacked: { alignSelf: 'stretch', gap: 2 },
     statLabel: { ...type.subhead },
     statDetail: { ...type.footnote },

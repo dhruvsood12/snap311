@@ -711,14 +711,16 @@ function renderStatRow(fontScale, deps) {
   );
 }
 
-test('StatRow keeps the figure beside its sentence below 1.3x and stacks the sentence above the figure from 1.3x, the threshold labelWidth uses', async () => {
+test('StatRow keeps the figure beside its sentence below 1.3x and stacks the sentence above the figure from 1.3x, the threshold labelWidth uses, and never wraps a flex block', async () => {
   const { STACK_SCALE, labelWidth, stackedButton } = await import('../src/textScale.ts');
   const { inScreenOrder } = await import('../src/a11yText.ts');
   const ui = flat(source('components/ui.tsx'));
   const style = (name) => ui.match(new RegExp(`\\b${name}: \\{ ([^}]*?),? \\}`))?.[1];
-  assert.match(style('stat'), /^flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',/);
-  assert.equal(style('statStacked'), "flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start'");
-  assert.equal(style('statText'), 'flex: 1, minWidth: 140, gap: 2');
+  assert.match(style('stat'), /^flexDirection: 'row', alignItems: 'center',/);
+  assert.equal(style('statStacked'), "flexDirection: 'column', alignItems: 'flex-start'");
+  assert.equal(style('statText'), 'flex: 1, gap: 2');
+  const resolved = (names) => [names].flat().filter(Boolean).map(style).join(', ');
+  const direction = (text) => [...text.matchAll(/flexDirection: '(\w+)'/g)].at(-1)?.[1];
   assert.equal(style('statTextStacked'), "alignSelf: 'stretch', gap: 2");
   const label = 'Matches the filed category when it answers on its own.';
   for (const fontScale of [0.823, 1, 1.29, STACK_SCALE, 2, 3.1]) {
@@ -730,6 +732,15 @@ test('StatRow keeps the figure beside its sentence below 1.3x and stacks the sen
     const [rule, text, value] = row.children;
     assert.equal(rule.props.style, 'statRule');
     assert.equal(text.props.style, stacked ? 'statTextStacked' : 'statText', `sentence style at ${fontScale}x`);
+    const box = resolved(row.props.style);
+    const words = resolved(text.props.style);
+    assert.equal(direction(box), stacked ? 'column' : 'row', `at ${fontScale}x the StatRow is a ${stacked ? 'column' : 'row'}`);
+    assert.doesNotMatch(`${box}, ${words}`, /flexWrap/, `at ${fontScale}x a wrapped row would measure the flex: 1 sentence on a zero basis, as the headline did`);
+    assert.doesNotMatch(words, /minWidth/, `at ${fontScale}x the sentence has no minimum width`);
+    assert.match(words, stacked ? /alignSelf: 'stretch'/ : /^flex: 1,/, `at ${fontScale}x the sentence ${stacked ? 'takes the full row' : 'fills the row beside the figure'}`);
+    if (stacked) {
+      assert.doesNotMatch(words, /\bflex: /, `at ${fontScale}x the stacked sentence has no flex basis`);
+    }
     assert.deepEqual(text.children[0].children, [label], 'the sentence comes first');
     assert.deepEqual(value.children, ['89.5%'], 'the figure comes after it, below it when stacked');
   }
