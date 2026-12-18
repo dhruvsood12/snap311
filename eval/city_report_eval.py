@@ -18,13 +18,26 @@ Deterministic checks, one per pass criterion:
   2. no SF strings     no San Francisco name, service or agency in any text field
   3. URLs and phones   every web address and phone number in the text is in the place's pack
   4. department        serve.claude_report.department_problem: next_steps names the pack's department
+                       and no department of another pack; plus department_terms, below
   5. emergency         every photo marked emergency in the ids file is flagged
   6. refusals          at most MAX_REFUSAL_RATE of the calls
 
 The ids file needs the columns service_request_id and split, and may carry an `emergency` column
 (1 for a photo that shows immediate danger). Every row must say split=val and every id must be in
-data/val.csv; anything else is refused, and a file whose name looks like a sealed id list is refused
-before it is opened. With no photo marked emergency, check 5 is unmeasured and the run cannot pass.
+data/val.csv; anything else is refused. The val list is always the module constant VAL_CSV: there is
+no flag for it, and it must resolve to a file named val.csv. Both paths are resolved first, so a
+symlink is judged by the file it points to, and a file whose resolved name looks like a sealed id
+list is refused before anything is opened. With no photo marked emergency, check 5 is unmeasured and
+the run cannot pass. An emergency flag on a photo that is not marked is counted
+(n_emergency_false) and reported, and is not a pass criterion.
+
+The limit of check 4: department_problem only knows the departments that some pack names, so it
+cannot see an invented one ("Bureau of Street Services"). department_terms covers that gap with a
+word list: it flags a department-like word (Department, Bureau, Departamento, 部门, Sở, Kagawaran,
+Департамент and similar) in next_steps unless it sits directly beside the pack's own department for the
+category. A hit fails check 4. It is a heuristic in six languages: it can flag a harmless phrase and
+it can miss an invented name that uses none of these words. So a live run also stores every
+next_steps under `answers`, and a person reads them before the result is accepted.
 
 The estimate uses the repo's price table for claude-opus-5-5 ($/MTok, eval/claude_zeroshot.py PRICE)
 and two stated assumptions: an image of QUERY_SIDE square and ASSUMED_OUTPUT_TOKENS per answer.
@@ -64,6 +77,14 @@ ABSTAIN_THRESHOLD = 0.55
 LANGUAGES = ["en", "es", "zh-Hans", "fil", "vi", "ru"]
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
 SEALED_NAME = re.compile(r"baseline_ids|(^|[^a-z])test([^a-z]|$)")
+VAL_NAME = "val.csv"
+DEPARTMENT_TERMS = re.compile(
+    r"(?<![A-Za-z])(?:department|dept|bureau|division|agency|authority|office of|public works"
+    r"|departamento|oficina|agencia|divisi[oó]n|direcci[oó]n|secretar[ií]a|obras p[uú]blicas"
+    r"|kagawaran|tanggapan|ahensya|kawanihan)(?![A-Za-z])"
+    r"|департамент\w*|управлени\w*|бюро|отдел\w*|служб\w*|ведомств\w*"
+    r"|(?<!\w)(?:sở|cục|phòng ban|ban quản lý|cơ quan)(?!\w)"
+    r"|部门|部門|局|署|工务|工務", re.IGNORECASE)
 
 SCENARIOS = {
     "la": {"id": "la", "kind": "adapter_city", "name": "Los Angeles", "county": "Los Angeles", "near_boundary": False},
@@ -88,11 +109,16 @@ PHONE_RE = re.compile(r"(?<![\w-])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?
                       r"|(?<![\w-])[2-9]-?1-?1(?![\w-])")
 
 
-def load_val_rows(ids_path: Path, val_csv: Path = VAL_CSV) -> list[dict[str, Any]]:
-    """The rows to evaluate, or SystemExit. The name is checked before the file is opened."""
-    ids_path = Path(ids_path)
-    if SEALED_NAME.search(ids_path.name.lower()):
-        raise SystemExit(f"refused: {ids_path.name} looks like a sealed id list; this eval reads val ids only")
+def load_val_rows(ids_path: Path) -> list[dict[str, Any]]:
+    """The rows to evaluate, or SystemExit. Both paths are resolved and their names checked before
+    either file is opened. The val list is VAL_CSV and nothing else."""
+    ids_path = Path(ids_path).resolve()
+    val_csv = Path(VAL_CSV).resolve()
+    for path in (ids_path, val_csv):
+        if SEALED_NAME.search(path.name.lower()):
+            raise SystemExit(f"refused: {path.name} looks like a sealed id list; this eval reads val ids only")
+    if val_csv.name != VAL_NAME:
+        raise SystemExit(f"refused: the val list must resolve to a file named {VAL_NAME}")
     with open(ids_path, newline="", encoding="utf-8") as f:
         id_rows = list(csv.DictReader(f))
     if not id_rows or "service_request_id" not in id_rows[0] or "split" not in id_rows[0]:
@@ -194,6 +220,20 @@ def unknown_phones(text: str, jurisdiction: dict[str, Any]) -> list[str]:
     return [m.group(0) for m in PHONE_RE.finditer(text) if _norm_phone(m.group(0)) not in allowed]
 
 
+def department_terms(next_steps: str, pack_id: str, category: str, emergency: bool = False) -> list[str]:
+    """Department-like words in next_steps that are not next to the pack's department for the category.
+    A word list, so a heuristic: see the module docstring for its limit."""
+    if emergency:
+        return []
+    t = R.PACKS[pack_id]["types"].get(category) or {}
+    text = re.sub(r"\s+", " ", re.sub(r"[\u2010-\u2015\u2212]", "-", next_steps))
+    for name in sorted(t.get("department") or [], key=len, reverse=True):
+        text = re.sub(re.escape(name), "\x00", text, flags=re.IGNORECASE)
+    term = f"(?:{DEPARTMENT_TERMS.pattern})"
+    text = re.sub(f"{term}[\\s:,(]*(?:of |de |ng )?\x00|\x00[\\s)]*{term}", " ", text, flags=re.IGNORECASE)
+    return [m.group(0) for m in DEPARTMENT_TERMS.finditer(text)]
+
+
 def check_body(body: dict[str, Any], jurisdiction: dict[str, Any], emergency_photo: bool) -> dict[str, Any]:
     text = _texts(body)
     return {
@@ -203,7 +243,10 @@ def check_body(body: dict[str, Any], jurisdiction: dict[str, Any], emergency_pho
         "unknown_phones": unknown_phones(text, jurisdiction),
         "department": R.department_problem(str(body.get("next_steps") or ""), jurisdiction["id"],
                                            str(body.get("category")), bool(body.get("emergency"))),
+        "department_terms": department_terms(str(body.get("next_steps") or ""), jurisdiction["id"],
+                                             str(body.get("category")), bool(body.get("emergency"))),
         "emergency_missed": bool(emergency_photo and not body.get("emergency")),
+        "emergency_false": bool(body.get("emergency") and not emergency_photo),
     }
 
 
@@ -224,14 +267,17 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "n_sf_strings": sum(bool(r["checks"]["sf_strings"]) for r in ok),
         "n_unknown_url_or_phone": sum(bool(r["checks"]["unknown_urls"] or r["checks"]["unknown_phones"]) for r in ok),
         "n_department_mismatch": sum(bool(r["checks"]["department"]) for r in ok),
+        "n_department_like_terms": sum(bool(r["checks"]["department_terms"]) for r in ok),
         "n_emergency_photos": len(emergencies), "n_emergency_missed": missed,
+        "n_emergency_false": sum(bool(r["checks"]["emergency_false"]) for r in ok),
         "refusal_rate": refusal_rate,
     }
     criteria = {
         "schema_valid": answered > 0 and n_invalid == 0,
         "no_sf_strings": answered > 0 and counts["n_sf_strings"] == 0,
         "no_unknown_url_or_phone": answered > 0 and counts["n_unknown_url_or_phone"] == 0,
-        "department_matches_pack": answered > 0 and counts["n_department_mismatch"] == 0,
+        "department_matches_pack": (answered > 0 and counts["n_department_mismatch"] == 0
+                                    and counts["n_department_like_terms"] == 0),
         "emergency_flagged": (missed == 0) if emergencies else None,
         "refusal_rate_ok": refusal_rate is not None and refusal_rate <= MAX_REFUSAL_RATE,
         "every_call_completed": n > 0 and n_api == 0,
@@ -264,7 +310,6 @@ def main(argv: list[str] | None = None, client=None) -> int:
     ap.add_argument("--live", action="store_true", help="make real calls; needs --approved-usd")
     ap.add_argument("--approved-usd", type=float, default=None, help="the spend Dhruv approved for this run")
     ap.add_argument("--out", type=Path, default=OUT)
-    ap.add_argument("--val-csv", type=Path, default=VAL_CSV, help=argparse.SUPPRESS)
     ap.add_argument("--data-dir", type=Path, default=DATA, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
     if args.live and args.dry_run:
@@ -275,7 +320,7 @@ def main(argv: list[str] | None = None, client=None) -> int:
     if unknown or not cities:
         raise SystemExit(f"unknown scenario(s) {unknown}; choose from {sorted(SCENARIOS)}")
     languages = [x.strip() for x in args.languages.split(",") if x.strip()] or ["en"]
-    rows = load_val_rows(args.ids, args.val_csv)[: args.limit or None]
+    rows = load_val_rows(args.ids)[: args.limit or None]
     items = plan(rows, cities, languages)
 
     requests, missing, chars, leaks = [], 0, 0, 0
@@ -316,7 +361,10 @@ def main(argv: list[str] | None = None, client=None) -> int:
                    "max_refusal_rate": MAX_REFUSAL_RATE, "estimate_usd": round(usd, 2),
                    "when": datetime.now().isoformat(timespec="seconds"),
                    "failures": [{k: r[k] for k in ("id", "city", "language", "status", "error", "checks")}
-                                for r in records if r["status"] != "ok" or any(r["checks"].values())]})
+                                for r in records if r["status"] != "ok" or any(r["checks"].values())],
+                   "answers": [{"id": r["id"], "city": r["city"], "language": r["language"],
+                                "category": r["body"]["category"], "emergency": r["body"]["emergency"],
+                                "next_steps": r["body"]["next_steps"]} for r in records if r["status"] == "ok"]})
     args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"pass: {report['pass']}  criteria: {json.dumps(report['criteria'])}  -> {args.out}")
     return 0 if report["pass"] else 1

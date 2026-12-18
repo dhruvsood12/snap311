@@ -305,7 +305,7 @@ def write_csv(path, header, rows):
 
 
 @pytest.fixture
-def val_files(tmp_path):
+def val_files(tmp_path, monkeypatch):
     labels = ["graffiti", "pavement_defect", "encampment", "streetlight", "tree_issue", "garbage_debris"]
     val = write_csv(tmp_path / "val.csv", ["path", "label", "split", "service_request_id"],
                     [[f"images/{l}/{i}.jpg", l, "val", str(i)] for i, l in enumerate(labels, start=1)])
@@ -314,31 +314,75 @@ def val_files(tmp_path):
     for i, l in enumerate(labels, start=1):
         (tmp_path / "images" / l).mkdir(parents=True, exist_ok=True)
         (tmp_path / "images" / l / f"{i}.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    monkeypatch.setattr(E, "VAL_CSV", val)
     return SimpleNamespace(dir=tmp_path, val=val, ids=ids)
 
 
 def harness_args(v, *extra):
-    return ["--ids", str(v.ids), "--val-csv", str(v.val), "--data-dir", str(v.dir), *extra]
+    return ["--ids", str(v.ids), "--data-dir", str(v.dir), *extra]
 
 
 def test_eval_refuses_ids_that_are_not_val(val_files, tmp_path):
     v = val_files
-    assert [r["id"] for r in E.load_val_rows(v.ids, v.val)] == ["1", "2", "3", "4", "5", "6"]
-    assert E.load_val_rows(v.ids, v.val)[5]["emergency"] is True
+    assert [r["id"] for r in E.load_val_rows(v.ids)] == ["1", "2", "3", "4", "5", "6"]
+    assert E.load_val_rows(v.ids)[5]["emergency"] is True
     mixed = write_csv(tmp_path / "mixed.csv", ["service_request_id", "split"], [["1", "val"], ["2", "train"]])
     with pytest.raises(SystemExit, match="must all be val"):
-        E.load_val_rows(mixed, v.val)
+        E.load_val_rows(mixed)
     stranger = write_csv(tmp_path / "stranger.csv", ["service_request_id", "split"], [["1", "val"], ["999", "val"]])
     with pytest.raises(SystemExit, match="not in the val list"):
-        E.load_val_rows(stranger, v.val)
+        E.load_val_rows(stranger)
     no_split = write_csv(tmp_path / "nosplit.csv", ["service_request_id"], [["1"]])
     with pytest.raises(SystemExit, match="columns"):
-        E.load_val_rows(no_split, v.val)
+        E.load_val_rows(no_split)
     for name in ("claude_" + "baseline_ids.csv", "test" + ".csv", "my-test-ids.csv"):
         with pytest.raises(SystemExit, match="sealed"):
-            E.load_val_rows(tmp_path / "does-not-exist" / name, v.val)
+            E.load_val_rows(tmp_path / "does-not-exist" / name)
     with pytest.raises(SystemExit):
         E.main(harness_args(v)[2:] + ["--ids", str(mixed)], client=NoCalls())
+    with pytest.raises(SystemExit):
+        E.main(harness_args(v, "--val-csv", str(v.val)), client=NoCalls())
+
+
+def test_eval_resolves_symlinks_before_it_opens_anything(val_files, tmp_path, monkeypatch):
+    v = val_files
+    opened = []
+    real_open = open
+
+    def spy(path, *a, **k):
+        opened.append(Path(path).name)
+        return real_open(path, *a, **k)
+
+    monkeypatch.setattr("builtins.open", spy)
+    sealed = tmp_path / "vault" / ("claude_" + "baseline_ids.csv")
+    sealed.parent.mkdir()
+    sealed.write_text(v.ids.read_text(encoding="utf-8"), encoding="utf-8")
+    link = tmp_path / "harmless_ids.csv"
+    link.symlink_to(sealed)
+    with pytest.raises(SystemExit, match="sealed"):
+        E.load_val_rows(link)
+    with pytest.raises(SystemExit, match="sealed"):
+        E.main(["--ids", str(link), "--data-dir", str(v.dir)], client=NoCalls())
+    sealed_split = tmp_path / "vault" / ("test" + ".csv")
+    sealed_split.write_text(v.val.read_text(encoding="utf-8"), encoding="utf-8")
+    val_link = tmp_path / "links" / "val.csv"
+    val_link.parent.mkdir()
+    val_link.symlink_to(sealed_split)
+    monkeypatch.setattr(E, "VAL_CSV", val_link)
+    with pytest.raises(SystemExit, match="sealed"):
+        E.load_val_rows(v.ids)
+    other = tmp_path / "vault" / "other.csv"
+    other.write_text(v.val.read_text(encoding="utf-8"), encoding="utf-8")
+    val_link.unlink()
+    val_link.symlink_to(other)
+    with pytest.raises(SystemExit, match="val.csv"):
+        E.load_val_rows(v.ids)
+    assert opened == []
+    val_link.unlink()
+    val_link.symlink_to(v.val)
+    ok_link = tmp_path / "links" / "ids.csv"
+    ok_link.symlink_to(v.ids)
+    assert len(E.load_val_rows(ok_link)) == 6
 
 
 def test_eval_defaults_to_a_dry_run_with_a_cost_estimate_and_no_call(val_files, capsys, monkeypatch):
@@ -381,8 +425,11 @@ def test_eval_live_needs_an_approved_amount_and_writes_a_report(val_files, tmp_p
     assert E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out)), client=client) == 0
     assert len(client.calls) == 6
     rep = json.loads(out.read_text(encoding="utf-8"))
-    assert rep["pass"] is True and rep["n"] == 6 and rep["n_emergency_photos"] == 1 and rep["failures"] == []
-    assert rep["split"] == "val" and rep["refusal_rate"] == 0
+    assert rep["pass"] is True and rep["n"] == 6 and rep["n_emergency_photos"] == 1
+    assert len(rep["failures"]) == 5 and all(f["checks"]["emergency_false"] for f in rep["failures"])
+    assert rep["split"] == "val" and rep["refusal_rate"] == 0 and rep["n_emergency_false"] == 5
+    assert len(rep["answers"]) == 6 and rep["answers"][0]["next_steps"].startswith("Call 911")
+    assert set(rep["answers"][0]) == {"id", "city", "language", "category", "emergency", "next_steps"}
     assert not any(SF_TEXT.search(c["messages"][0]["content"][1]["text"]) for c in client.calls)
     with pytest.raises(SystemExit, match="exists"):
         E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out)), client=client)
@@ -391,7 +438,7 @@ def test_eval_live_needs_an_approved_amount_and_writes_a_report(val_files, tmp_p
     assert E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out2)), client=refusing) == 1
     rep2 = json.loads(out2.read_text(encoding="utf-8"))
     assert rep2["pass"] is False and rep2["refusal_rate"] == 1 and rep2["n_emergency_missed"] == 1
-    assert rep2["criteria"]["refusal_rate_ok"] is False and len(rep2["failures"]) == 6
+    assert rep2["criteria"]["refusal_rate_ok"] is False and len(rep2["failures"]) == 6 and rep2["answers"] == []
 
 
 def la_body(**over):
@@ -426,11 +473,44 @@ def test_eval_checks_catch_each_kind_of_failure():
     assert E.check_body(la_body(next_steps="Copy it into MyLA311. It goes to LASAN."), LA, False)["department"]
     assert E.check_body(la_body(), LA, True)["emergency_missed"] is True
     assert E.check_body(la_body(emergency=True), LA, True)["emergency_missed"] is False
+    assert E.check_body(la_body(emergency=True), LA, False)["emergency_false"] is True
+    assert E.check_body(la_body(emergency=True), LA, True)["emergency_false"] is False
+    assert E.check_body(la_body(), LA, False)["emergency_false"] is False
+
+
+def test_eval_flags_invented_departments_the_pack_check_cannot_see():
+    terms = E.department_terms
+    invented = [
+        ("Copy it into MyLA311. It goes to OCB - Normal Cases and the Bureau of Street Services.", "la", "graffiti"),
+        ("Cópielo en Get It Done. Lo atiende el Departamento de Obras Públicas.", "sd", "pavement_defect"),
+        ("Get It Done sends it to the Transportation Dept.", "sd", "pavement_defect"),
+        ("请将报告复制到 Get It Done。由公共工程部门处理。", "sd", "pavement_defect"),
+        ("由市政工務局處理。", "ca_generic", "graffiti"),
+        ("Sở Giao thông sẽ xử lý.", "sd", "pavement_defect"),
+        ("Ang Kagawaran ng Pampublikong Gawain ang bahala.", "sd", "pavement_defect"),
+        ("Этим занимается Департамент общественных работ.", "sd", "pavement_defect"),
+        ("Fontana's Public Works Department handles it.", "ca_generic", "graffiti"),
+    ]
+    for text, pack_id, category in invented:
+        assert R.department_problem(text, pack_id, category) is None, text
+        assert terms(text, pack_id, category), text
+    fine = [
+        ("Copy it into MyLA311. Graffiti Removal requests go to OCB - Normal Cases.", "la", "graffiti"),
+        ("Copy it into MyLA311. The department OCB - Normal Cases handles it.", "la", "graffiti"),
+        ("Cópielo en MyLA311. Lo atiende el departamento OCB \u2013 Normal Cases.", "la", "graffiti"),
+        ("由 OCB - Normal Cases 部门处理。", "la", "graffiti"),
+        ("San Diego handles it through Get It Done.", "sd", "pavement_defect"),
+        ("Contact Fontana directly.", "ca_generic", "graffiti"),
+    ]
+    for text, pack_id, category in fine:
+        assert terms(text, pack_id, category) == [], text
+    assert terms("Call 911 now. The fire department will come.", "la", "graffiti", emergency=True) == []
+    assert E.check_body(la_body(next_steps=invented[0][0]), LA, False)["department_terms"] == ["Bureau"]
 
 
 def record(status="ok", emergency=False, **checks):
     base = {"schema_errors": [], "sf_strings": [], "unknown_urls": [], "unknown_phones": [], "department": None,
-            "emergency_missed": False}
+            "department_terms": [], "emergency_missed": False, "emergency_false": False}
     return {"status": status, "emergency": emergency, "checks": dict(base, **checks) if status == "ok" else None}
 
 
@@ -448,12 +528,17 @@ def test_eval_summary_applies_the_pre_registered_criteria():
         "no_sf_strings": [record(sf_strings=["SF"])],
         "no_unknown_url_or_phone": [record(unknown_phones=["211"])],
         "department_matches_pack": [record(department="names LASAN")],
+        "department_matches_pack ": [record(department_terms=["Bureau"])],
         "emergency_flagged": [record(emergency=True, emergency_missed=True)],
         "every_call_completed": [record("api_error")],
     }
     for criterion, extra in cases.items():
         s = E.summarize(copy.deepcopy(good) + extra)
+        criterion = criterion.strip()
         assert s["criteria"][criterion] is False and s["pass"] is False, criterion
         assert sum(v is False for v in s["criteria"].values()) == 1, (criterion, s["criteria"])
     assert E.summarize([record(unknown_urls=["x.com"])])["n_unknown_url_or_phone"] == 1
+    false_alarm = E.summarize(good + [record(emergency_false=True)])
+    assert false_alarm["n_emergency_false"] == 1 and false_alarm["pass"] is True
+    assert E.summarize(good + [record(department_terms=["Bureau"])])["n_department_like_terms"] == 1
     assert E.summarize([])["pass"] is False
