@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import { mapRejectedText, mapSaveFailedText } from '../src/a11yText.ts';
+import {
+  callFilingLabel,
+  fileHintText,
+  filingPlan,
+  openFilingLabel,
+  reportFailedHintText,
+  routeWhyText,
+} from '../src/filing.ts';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const RESULT = readFileSync(join(ROOT, 'mobile', 'src', 'app', 'result.tsx'), 'utf8');
+const pack = (id) => JSON.parse(readFileSync(join(ROOT, 'contracts', 'jurisdictions', `${id}.json`), 'utf8'));
+
+const SF_STRINGS = /San Francisco|sf311|SF311|DPW|MTA|PUC/;
+
+const CITIES = [
+  { id: 'la', place: 'Los Angeles', service: 'MyLA311' },
+  { id: 'sd', place: 'San Diego', service: 'Get It Done' },
+];
+
+function declaration(code, name) {
+  const from = code.search(new RegExp(`^function ${name}\\b`, 'm'));
+  assert.notEqual(from, -1, name);
+  return code.slice(from, code.indexOf('\n}\n', from) + 3);
+}
+
+function between(code, start, end) {
+  const from = code.indexOf(start);
+  const to = code.indexOf(end, from);
+  assert.notEqual(from, -1, start);
+  assert.notEqual(to, -1, end);
+  return code.slice(from, to);
+}
+
+function build() {
+  const parts = ['OpenSf311', 'OpenFiling', 'CallFiling'].map((name) => declaration(RESULT, name)).join('\n');
+  const expressions = between(RESULT, 'const filingLink = plan ?', 'const evidence');
+  const body = `${parts}\nfunction links(plan) {\n${expressions}\nreturn { filingLink, callLink };\n}\nreturn links;`;
+  const js = ts.transpile(body, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'links.tsx');
+  const opened = [];
+  const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
+  const make = new Function(
+    'React',
+    'SecondaryButton',
+    'TextLink',
+    'View',
+    'Linking',
+    'useStyles',
+    'openFilingLabel',
+    'callFilingLabel',
+    js,
+  );
+  const links = make(
+    React,
+    SecondaryButton,
+    TextLink,
+    'View',
+    { openURL: (url) => opened.push(url) },
+    () => ({}),
+    openFilingLabel,
+    callFilingLabel,
+  );
+  return { links, opened };
+}
+
+function SecondaryButton(props) {
+  return { type: 'SecondaryButton', props };
+}
+function TextLink(props) {
+  return { type: 'TextLink', props };
+}
+
+function expand(node) {
+  if (!node || typeof node !== 'object') {
+    return node;
+  }
+  if (typeof node.type === 'function') {
+    return expand(node.type(node.props));
+  }
+  return node;
+}
+
+const nameOf = (element) => element.props.accessibilityLabel ?? element.props.label;
+
+function strings(value, out = []) {
+  if (typeof value === 'string') {
+    out.push(value);
+  } else if (Array.isArray(value)) {
+    value.forEach((item) => strings(item, out));
+  } else if (value && typeof value === 'object') {
+    Object.entries(value).forEach(([key, item]) => key !== 'onPress' && strings(item, out));
+  }
+  return out;
+}
+
+function filingFor(id, redirect) {
+  const data = pack(id);
+  const { web, app_ios, app_android, phone } = data.channels;
+  if (redirect) {
+    return { name: redirect.name, url: redirect.url, phone: redirect.phone, app: null, verified_on: data.last_verified };
+  }
+  return {
+    name: web.name,
+    url: web.url,
+    phone: phone[0]?.number ?? null,
+    app: (app_ios ?? app_android)?.name ?? null,
+    verified_on: data.last_verified,
+  };
+}
+
+function plansFor(city) {
+  const data = pack(city.id);
+  const where = { id: city.id, kind: data.kind, name: data.name, county: null, near_boundary: false };
+  const redirects = Object.values(data.not_handled).map((entry) => entry.redirect);
+  const withPhone = redirects.find((redirect) => redirect.phone);
+  const withoutPhone = redirects.find((redirect) => !redirect.phone && redirect.url);
+  return { where, data, general: filingFor(city.id), withPhone, withoutPhone };
+}
+
+const requestType = { name: 'Request', department: null, authority_group: 'streets', live_check: false };
+
+for (const city of CITIES) {
+  test(`${city.place} Result: the filing is the pack's own name, with a link role and a name that says ${city.service}`, () => {
+    const { where, data, general } = plansFor(city);
+    assert.equal(data.id, city.id);
+    assert.equal(general.name, city.service);
+    const plan = filingPlan(where, general, requestType);
+    assert.equal(plan.name, city.service);
+    const { links } = build();
+    const open = expand(links(plan).filingLink);
+    assert.ok(open, 'the Open button renders');
+    assert.equal(open.props.accessibilityRole, 'link');
+    assert.equal(nameOf(open), `Open ${city.service}`);
+    assert.match(nameOf(open), new RegExp(city.service));
+    assert.equal(open.props.label, `Open ${city.service}`);
+  });
+
+  test(`${city.place} Result: the Open link opens the pack's own address`, () => {
+    const { where, general } = plansFor(city);
+    const plan = filingPlan(where, general, requestType);
+    const { links, opened } = build();
+    expand(links(plan).filingLink).props.onPress();
+    assert.deepEqual(opened, [pack(city.id).channels.web.url]);
+  });
+
+  test(`${city.place} Result: the tel: action shows when the filing has a phone and not when it has none`, () => {
+    const { where, general, withPhone, withoutPhone } = plansFor(city);
+    const { links, opened } = build();
+
+    if (general.phone) {
+      const call = expand(links(filingPlan(where, general, requestType)).callLink);
+      assert.ok(call, 'a phone in the pack gives a call action');
+      assert.equal(call.props.accessibilityRole, 'link');
+      call.props.onPress();
+      assert.match(opened.at(-1), /^tel:\+?[0-9]+$/);
+      assert.equal(opened.at(-1), `tel:${general.phone.replace(/[^0-9]/g, '')}`);
+    }
+    if (withPhone) {
+      const call = expand(links(filingPlan(where, { ...general, ...withPhone, app: null }, requestType)).callLink);
+      assert.ok(call, 'a redirect with a phone gives a call action');
+    }
+
+    const noPhone = withoutPhone ? { ...general, ...withoutPhone, app: null } : { ...general, phone: null };
+    assert.equal(noPhone.phone, null);
+    assert.equal(links(filingPlan(where, noPhone, requestType)).callLink, null, 'no phone, no call action');
+    assert.equal(links(filingPlan(where, { ...general, phone: null }, requestType)).callLink, null);
+  });
+
+  test(`${city.place} Result: no San Francisco string reaches the resident`, () => {
+    const { where, general, withPhone, withoutPhone } = plansFor(city);
+    const { links } = build();
+    const filings = [general, withPhone && { ...general, ...withPhone }, withoutPhone && { ...general, ...withoutPhone }].filter(Boolean);
+    for (const filing of filings) {
+      for (const type of [requestType, null]) {
+        const plan = filingPlan(where, filing, type);
+        const shown = links(plan);
+        const seen = [
+          ...strings(expand(shown.filingLink)),
+          ...strings(expand(shown.callLink)),
+          fileHintText(plan),
+          reportFailedHintText(plan),
+          routeWhyText(plan, type) ?? '',
+          mapRejectedText(plan.name),
+          mapSaveFailedText(plan.name),
+          openFilingLabel(plan),
+          plan.phone ? callFilingLabel(plan) : '',
+          plan.place,
+          plan.name,
+        ];
+        assert.ok(seen.length > 8);
+        for (const text of seen) {
+          assert.doesNotMatch(text, SF_STRINGS, text);
+          assert.doesNotMatch(text, /sf311/i, text);
+        }
+      }
+    }
+    const open = expand(links(filingPlan(where, general, requestType)).filingLink);
+    assert.notEqual(open.props.label, 'Open sf311.org');
+  });
+}
+
+test('the Result screen falls back to the SF button only when there is no city plan', () => {
+  const { links } = build();
+  const sf = expand(links(null).filingLink);
+  assert.equal(sf.props.label, 'Open sf311.org');
+  assert.equal(links(null).callLink, null);
+});
