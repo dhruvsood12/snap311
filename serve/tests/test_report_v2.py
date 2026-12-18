@@ -1,0 +1,459 @@
+"""Offline tests for the V2 report routing in serve/claude_report.py, the non-SF prompt
+(serve/prompts/report_v2.txt) and the eval harness eval/city_report_eval.py. The SDK is replaced by a
+stub client; nothing here reads data/ or touches the network."""
+import copy
+import hashlib
+import json
+import re
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from jsonschema import Draft202012Validator
+
+from eval import city_report_eval as E
+from serve import claude_report as R
+
+ROOT = Path(__file__).resolve().parents[2]
+EX = ROOT / "contracts" / "examples"
+SCHEMA = json.loads((ROOT / "contracts" / "report.response.schema.json").read_text(encoding="utf-8"))
+V1_PROMPT_SHA256 = "74a6b82b66ffca0783d9bd5d2c89cca5949c9c16c3904db3247d2b57e4ce7762"
+V1_MESSAGES_SHA256 = "fc3b37209c6c85a4b75ba388eb06e50805d809f22e21821f8d65f45ede957914"
+
+SF = {"id": "sf", "kind": "adapter_city", "name": "San Francisco", "county": "San Francisco", "near_boundary": False}
+LA = {"id": "la", "kind": "adapter_city", "name": "Los Angeles", "county": "Los Angeles", "near_boundary": False}
+SD = {"id": "sd", "kind": "adapter_city", "name": "San Diego", "county": "San Diego", "near_boundary": False}
+FONTANA = {"id": "ca_generic", "kind": "ca_city", "name": "Fontana", "county": "San Bernardino", "near_boundary": False}
+LONG_BEACH = {"id": "ca_generic", "kind": "ca_city", "name": "Long Beach", "county": "Los Angeles", "near_boundary": False}
+UNLISTED = {"id": "ca_generic", "kind": "ca_city", "name": "Nowhereville", "county": "Alpine", "near_boundary": False}
+NO_COUNTY = {"id": "ca_generic", "kind": "ca_city", "name": "Nowhereville", "county": None, "near_boundary": False}
+ALPINE = {"id": "ca_generic", "kind": "ca_unincorporated", "name": "Alpine", "county": "Alpine", "near_boundary": False}
+OUTSIDE = {"id": "outside_ca", "kind": "outside_ca", "name": "Outside California", "county": None, "near_boundary": False}
+NON_SF = [LA, SD, FONTANA, LONG_BEACH, UNLISTED, NO_COUNTY, ALPINE]
+SF_TEXT = re.compile(r"san francisco|(?<![A-Za-z0-9])SF|sf311|datasf", re.IGNORECASE)
+
+
+def request(lang="es", chosen=None, label=None):
+    cls = json.loads((EX / "classify.response.json").read_text(encoding="utf-8"))
+    if label:
+        cls["top_k"][0]["label"] = label
+    return {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": cls, "language": lang,
+            "chosen_label": chosen, "location": {"lat": 37.80124, "lng": -122.4477, "address": "3601 Lyon St"},
+            "user_note": "Cars swerve around it"}
+
+
+class StubClient:
+    def __init__(self, parsed, stop_reason="end_turn", fail=None):
+        self.calls = []
+        self.fail = fail
+        resp = SimpleNamespace(parsed_output=parsed, stop_reason=stop_reason, model="claude-opus-5-5")
+        details = {"category": "cyber"} if stop_reason == "refusal" else None
+        self._raw = SimpleNamespace(parse=lambda: resp,
+                                    http_response=SimpleNamespace(json=lambda: {"stop_reason": stop_reason, "stop_details": details}))
+        self.beta = SimpleNamespace(messages=SimpleNamespace(with_raw_response=SimpleNamespace(parse=self._parse)))
+
+    def _parse(self, **kw):
+        self.calls.append(kw)
+        if self.fail:
+            raise self.fail
+        return self._raw
+
+
+class NoCalls:
+    @property
+    def beta(self):
+        raise AssertionError("the API must not be called")
+
+
+def report(category="graffiti", next_steps="Copy this report into MyLA311. Graffiti Removal requests go to OCB - Normal Cases.",
+           emergency=False):
+    return R.Report(category=category, agrees_with_classifier=True, agency="wrong on purpose", title="Graffiti on a wall",
+                    description="Spray paint covers part of a wall facing the sidewalk.", title_en="Graffiti on a wall",
+                    description_en="Spray paint covers part of a wall facing the sidewalk.", next_steps=next_steps,
+                    emergency=emergency, language="en")
+
+
+def sent_text(client):
+    return client.calls[-1]["messages"][0]["content"][1]["text"]
+
+
+def test_v1_prompt_file_and_built_messages_are_pinned():
+    assert hashlib.sha256(R.PROMPT_PATH.read_bytes()).hexdigest() == V1_PROMPT_SHA256
+    ctx = json.loads((EX / "context.response.json").read_text(encoding="utf-8"))
+    msgs = R.build_messages(request(), ctx)
+    assert hashlib.sha256(json.dumps(msgs, sort_keys=True, ensure_ascii=False).encode()).hexdigest() == V1_MESSAGES_SHA256
+
+
+@pytest.mark.parametrize("flag", ["", "la,sd,ca_generic,sf"])
+def test_sf_sends_exactly_the_v1_messages(monkeypatch, flag):
+    monkeypatch.setenv(R.V2_FLAG, flag)
+    ctx = json.loads((EX / "context.response.json").read_text(encoding="utf-8"))
+    expected = R.build_messages(request(), ctx)
+    for kwargs in ({}, {"jurisdiction": SF}):
+        for context in (ctx, dict(ctx, jurisdiction=SF, request_type=None, filing={}, pack_version="1.0.0")):
+            if kwargs and "jurisdiction" in context:
+                continue
+            client = StubClient(report("pavement_defect", "Copie este reporte en sf311.org."))
+            body = R.write_report(request(), context=context, client=client, **kwargs)
+            assert client.calls[0]["messages"] == expected
+            assert json.dumps(client.calls[0]["messages"], ensure_ascii=False).encode() == json.dumps(expected, ensure_ascii=False).encode()
+            assert body["agency"] == "PW - Street and Sewer Repair"
+            assert not [e.message for e in Draft202012Validator(SCHEMA).iter_errors(body)]
+    plain = R.write_report(request(), context=ctx, client=StubClient(report("pavement_defect", "x")))
+    assert not {"jurisdiction", "request_type", "filing", "pack_version"} & set(plain)
+
+
+def test_sf_with_a_jurisdiction_adds_the_pack_fields_and_keeps_the_v1_agency():
+    body = R.write_report(request(), client=StubClient(report("pavement_defect", "x")), jurisdiction=SF)
+    assert body["agency"] == R.AGENCY["pavement_defect"] == body["request_type"]["department"]
+    assert body["jurisdiction"] == SF and body["filing"]["url"] == "https://sf311.org"
+    assert body["pack_version"] == R.PACKS["sf"]["pack_version"]
+
+
+@pytest.mark.parametrize("j", NON_SF + [OUTSIDE, {"id": "caltrans"}, {"id": "nope"}])
+def test_non_sf_is_unavailable_until_the_flag_lists_the_id(monkeypatch, j):
+    monkeypatch.delenv(R.V2_FLAG, raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(R.ReportUnavailable, match="not yet available for this city"):
+        R.write_report(request(), client=NoCalls(), jurisdiction=j)
+    with pytest.raises(R.ReportUnavailable):
+        R.write_report(request(), context={"jurisdiction": j})
+    monkeypatch.setenv(R.V2_FLAG, "sf, somewhere_else")
+    with pytest.raises(R.ReportUnavailable):
+        R.write_report(request(), client=NoCalls(), jurisdiction=j)
+
+
+@pytest.mark.parametrize("j", [OUTSIDE, {"id": "caltrans"}, {"id": "nope"}, {"id": "sf"}])
+def test_ids_without_a_city_pack_never_get_v2(monkeypatch, j):
+    monkeypatch.setenv(R.V2_FLAG, "outside_ca,caltrans,nope,sf")
+    with pytest.raises(R.ReportUnavailable):
+        R.draft_report_v2(request(), None, j, client=NoCalls())
+    if j["id"] != "sf":
+        with pytest.raises(R.ReportUnavailable):
+            R.write_report(request(), client=NoCalls(), jurisdiction=j)
+
+
+def test_a_jurisdiction_without_an_id_is_a_report_error():
+    for bad in ({}, {"id": ""}, "la", {"id": 3}):
+        with pytest.raises(R.ReportError):
+            R.write_report(request(), client=NoCalls(), jurisdiction=bad)
+
+
+def test_la_happy_path_copies_department_filing_and_request_type_from_the_pack(monkeypatch):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    example = json.loads((EX / "report.response.la.json").read_text(encoding="utf-8"))
+    client = StubClient(report())
+    body = R.write_report(request(label="graffiti"), client=client, jurisdiction=LA)
+    assert not [e.message for e in Draft202012Validator(SCHEMA).iter_errors(body)]
+    for key in ("agency", "jurisdiction", "request_type", "filing", "pack_version"):
+        assert body[key] == example[key], key
+    assert body["agrees_with_classifier"] is True and body["claude_model"] == "claude-opus-5-5"
+    kw = client.calls[0]
+    assert kw["model"] == "claude-opus-5-5" and kw["output_format"] is R.Report
+    assert kw["output_config"] == {"effort": "low"} and kw["fallbacks"] == "default"
+    assert not {"system", "temperature", "top_p", "top_k", "thinking"} & set(kw)
+    assert len(kw["messages"]) == 1 and kw["messages"][0]["role"] == "user"
+    assert [b["type"] for b in kw["messages"][0]["content"]] == ["image", "text"]
+    assert "cache_control" not in json.dumps(kw["messages"])
+    via_context = R.write_report(request(label="graffiti"), context={"jurisdiction": LA}, client=StubClient(report()))
+    assert via_context == body
+
+
+def test_the_flag_is_per_id(monkeypatch):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    with pytest.raises(R.ReportUnavailable):
+        R.write_report(request(), client=NoCalls(), jurisdiction=SD)
+    with pytest.raises(R.ReportUnavailable):
+        R.write_report(request(), client=NoCalls(), jurisdiction=FONTANA)
+
+
+@pytest.mark.parametrize("j", NON_SF)
+def test_v2_prompt_has_no_sf_text_and_keeps_the_v1_rules(j):
+    ctx = json.loads((EX / "context.response.la.json").read_text(encoding="utf-8"))
+    ctx["nearby_open"] = [{"service_request_id": "1-000", "distance_m": 12.0, "days_open": 3.0, "status": "New"}]
+    msgs = R.build_messages_v2(request(chosen="graffiti"), ctx, j)
+    assert len(msgs) == 1 and msgs[0]["role"] == "user" and msgs[0]["content"][0]["type"] == "image"
+    txt = msgs[0]["content"][1]["text"]
+    assert not SF_TEXT.search(txt), SF_TEXT.search(txt)
+    assert not [a for a in R.AGENCY.values() if a in txt]
+    assert not re.search(r"\$[A-Za-z_{]", txt)
+    for needle in ["never claim the report has been filed", "Do not describe people", "request for outreach services",
+                   "Do not invent details", "call 911 now, do not file a report first", "not_a_311_issue",
+                   "picked `graffiti`", "Spanish", "Cars swerve around it", "Already reported", "median 0.0 days",
+                   "Emergencies: 911"]:
+        assert needle in txt, needle
+    assert all(f"`{label}`" in txt for label in R.LABELS)
+    assert "—" not in R.PROMPT_V2_PATH.read_text(encoding="utf-8")
+
+
+def test_v2_prompt_names_the_citys_service_departments_and_channels():
+    la = R.build_prompt_v2(request(), None, LA)
+    for needle in ["MyLA311", "https://myla311.lacity.gov", "Phone: 311 (Inside Los Angeles)", "213-473-3231",
+                   '`graffiti`: Graffiti; request type "Graffiti Removal"; department OCB - Normal Cases',
+                   "`abandoned_vehicle`: Abandoned vehicle; not handled by MyLA311", "Los Angeles County"]:
+        assert needle in la, needle
+    sd = R.build_prompt_v2(request(), None, SD)
+    for needle in ["Get It Done", "https://www.sandiego.gov/get-it-done", "619-527-7500",
+                   '`pavement_defect`: Pothole or street pavement damage; request type "Pothole"; no department named',
+                   "`sewer_flooding`: Sewer problem, leak or flooding; not handled by Get It Done", "say that San Diego handles it"]:
+        assert needle in sd, needle
+    assert "MyLA311" not in sd and "Get It Done" not in la
+    fontana = R.build_prompt_v2(request(), None, FONTANA)
+    assert "https://www.fontana311.org/s/" in fontana and "909-350-7600" in fontana and "Fontana 311" in fontana
+    for j in (LONG_BEACH, NO_COUNTY):
+        txt = R.build_prompt_v2(request(), None, j)
+        assert "give no web address and no phone number" in txt and "https://" not in txt
+    alpine = R.build_prompt_v2(request(), None, ALPINE)
+    assert "an unincorporated part of Alpine County" in alpine and "Alpine County itself" in alpine
+
+
+def test_filing_and_request_type_come_from_the_packs():
+    example = json.loads((EX / "context.response.ca_generic.json").read_text(encoding="utf-8"))
+    assert R.filing_for(FONTANA, "pavement_defect") == example["filing"]
+    assert R.filing_for(LONG_BEACH) == {"name": "Long Beach", "url": None, "phone": None, "app": None, "verified_on": None}
+    assert R.filing_for(NO_COUNTY) == {"name": "Nowhereville", "url": None, "phone": None, "app": None, "verified_on": None}
+    county = next(p for p in R.PACKS["ca_generic"]["places"] if p["kind"] == "county" and p["name"] == "Alpine")
+    assert R.filing_for(UNLISTED)["name"] == "Alpine County" and R.filing_for(UNLISTED)["url"] == county["web"]
+    assert R.filing_for(ALPINE) == R.filing_for(UNLISTED)
+    assert R.request_type_for("ca_generic", "graffiti") is None
+    assert R.request_type_for("sd", "pavement_defect") == {"name": "Pothole", "department": None,
+                                                          "authority_group": "streets", "live_check": True}
+    for pack_id in ("la", "sd"):
+        pack = R.PACKS[pack_id]
+        for label in R.LABELS:
+            rt = R.request_type_for(pack_id, label)
+            assert (rt is None) == (label in pack["not_handled"])
+            filing = R.filing_for({"id": pack_id}, label)
+            assert filing["url"] in {pack["channels"]["web"]["url"]} and filing["verified_on"] == pack["last_verified"]
+
+
+def test_not_handled_category_gets_the_redirect_and_no_department(monkeypatch):
+    monkeypatch.setenv(R.V2_FLAG, "la,sd,ca_generic")
+    steps = "MyLA311 has no request type for this. Use the general MyLA311 channel or call 311."
+    body = R.write_report(request(), client=StubClient(report("abandoned_vehicle", steps)), jurisdiction=LA)
+    assert body["request_type"] is None and body["agency"] == ""
+    redirect = R.PACKS["la"]["not_handled"]["abandoned_vehicle"]["redirect"]
+    assert (body["filing"]["name"], body["filing"]["url"], body["filing"]["phone"]) == (redirect["name"], redirect["url"], redirect["phone"])
+    body = R.write_report(request(), client=StubClient(report("not_a_311_issue", "Nothing to file.")), jurisdiction=SD)
+    assert body["request_type"] is None and body["agency"] == "" and body["filing"]["name"] == "Get It Done"
+    body = R.write_report(request(), client=StubClient(report("graffiti", "Contact Fontana to report it.")), jurisdiction=FONTANA)
+    assert body["request_type"] is None and body["agency"] == "" and body["jurisdiction"] == FONTANA
+    assert not [e.message for e in Draft202012Validator(SCHEMA).iter_errors(body)]
+
+
+@pytest.mark.parametrize("steps", [
+    "Copy this report into MyLA311.",
+    "Copy this report into MyLA311. It goes to LASAN.",
+    "Copy this report into MyLA311. It goes to OCB - Normal Cases and to BSS - SMD.",
+    "Copy this report into MyLA311. It goes to PW - Street and Environmental Services.",
+])
+def test_department_mismatch_fails_closed(monkeypatch, steps):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    with pytest.raises(R.ReportDepartmentMismatch):
+        R.write_report(request(), client=StubClient(report("graffiti", steps)), jurisdiction=LA)
+
+
+def test_department_check_details(monkeypatch):
+    ok = R.department_problem
+    assert ok("Los informes van a OCB – Normal  Cases.", "la", "graffiti") is None
+    assert ok("Goes to ocb - normal cases.", "la", "graffiti") is None
+    assert ok("Goes to LASAN - LSD.", "la", "litter_receptacle") is None
+    assert ok("Goes to LASAN - LSD.", "la", "garbage_debris") is None
+    assert ok("Goes to LASAN - LSD.", "la", "encampment") is not None
+    assert ok("Goes to LSD for outreach.", "la", "encampment") is None
+    assert ok("Call 911 now, do not file a report first.", "la", "graffiti", emergency=True) is None
+    assert ok("San Diego handles it through Get It Done.", "sd", "pavement_defect") is None
+    assert ok("Get It Done sends it to BSS - SMD.", "sd", "pavement_defect") is not None
+    assert ok("Fontana handles it.", "ca_generic", "graffiti") is None
+    assert ok("It goes to DPW.", "ca_generic", "sidewalk_defect") is not None
+    assert ok("MyLA311 has no request type for this.", "la", "abandoned_vehicle") is None
+    assert ok("LADOT - District Operations will tow it.", "la", "abandoned_vehicle") is not None
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    body = R.write_report(request(), client=StubClient(report("graffiti", "Call 911 now, do not file a report first.", True)),
+                          jurisdiction=LA)
+    assert body["emergency"] is True and body["agency"] == "OCB - Normal Cases"
+
+
+def test_v2_refusal_bad_output_and_api_errors_are_report_errors(monkeypatch):
+    import anthropic
+    import httpx
+
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    with pytest.raises(R.ReportRefused):
+        R.write_report(request(), client=StubClient(report(), stop_reason="refusal"), jurisdiction=LA)
+    with pytest.raises(R.ReportError):
+        R.write_report(request(), client=StubClient(None), jurisdiction=LA)
+    with pytest.raises(R.ReportError):
+        R.write_report(request(), client=StubClient(report(), fail=RuntimeError("weird")), jurisdiction=LA)
+    timeout = anthropic.APITimeoutError(httpx.Request("POST", "https://api.invalid"))
+    for kwargs in ({"jurisdiction": LA}, {}):
+        with pytest.raises(R.ReportApiError):
+            R.write_report(request(), client=StubClient(report(), fail=timeout), **kwargs)
+    bad = request()
+    bad["media_type"] = "image/gif"
+    with pytest.raises(R.ReportError):
+        R.write_report(bad, client=NoCalls(), jurisdiction=LA)
+    broken = dict(LA)
+    del broken["kind"]
+    with pytest.raises(R.ReportError):
+        R.write_report(request(), client=StubClient(report()), jurisdiction=broken)
+
+
+def write_csv(path, header, rows):
+    path.write_text("\n".join([",".join(header)] + [",".join(r) for r in rows]) + "\n", encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def val_files(tmp_path):
+    labels = ["graffiti", "pavement_defect", "encampment", "streetlight", "tree_issue", "garbage_debris"]
+    val = write_csv(tmp_path / "val.csv", ["path", "label", "split", "service_request_id"],
+                    [[f"images/{l}/{i}.jpg", l, "val", str(i)] for i, l in enumerate(labels, start=1)])
+    ids = write_csv(tmp_path / "dev_ids.csv", ["service_request_id", "label", "path", "split", "emergency"],
+                    [[str(i), l, f"images/{l}/{i}.jpg", "val", "1" if i == 6 else ""] for i, l in enumerate(labels, start=1)])
+    for i, l in enumerate(labels, start=1):
+        (tmp_path / "images" / l).mkdir(parents=True, exist_ok=True)
+        (tmp_path / "images" / l / f"{i}.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    return SimpleNamespace(dir=tmp_path, val=val, ids=ids)
+
+
+def harness_args(v, *extra):
+    return ["--ids", str(v.ids), "--val-csv", str(v.val), "--data-dir", str(v.dir), *extra]
+
+
+def test_eval_refuses_ids_that_are_not_val(val_files, tmp_path):
+    v = val_files
+    assert [r["id"] for r in E.load_val_rows(v.ids, v.val)] == ["1", "2", "3", "4", "5", "6"]
+    assert E.load_val_rows(v.ids, v.val)[5]["emergency"] is True
+    mixed = write_csv(tmp_path / "mixed.csv", ["service_request_id", "split"], [["1", "val"], ["2", "train"]])
+    with pytest.raises(SystemExit, match="must all be val"):
+        E.load_val_rows(mixed, v.val)
+    stranger = write_csv(tmp_path / "stranger.csv", ["service_request_id", "split"], [["1", "val"], ["999", "val"]])
+    with pytest.raises(SystemExit, match="not in the val list"):
+        E.load_val_rows(stranger, v.val)
+    no_split = write_csv(tmp_path / "nosplit.csv", ["service_request_id"], [["1"]])
+    with pytest.raises(SystemExit, match="columns"):
+        E.load_val_rows(no_split, v.val)
+    for name in ("claude_" + "baseline_ids.csv", "test" + ".csv", "my-test-ids.csv"):
+        with pytest.raises(SystemExit, match="sealed"):
+            E.load_val_rows(tmp_path / "does-not-exist" / name, v.val)
+    with pytest.raises(SystemExit):
+        E.main(harness_args(v)[2:] + ["--ids", str(mixed)], client=NoCalls())
+
+
+def test_eval_defaults_to_a_dry_run_with_a_cost_estimate_and_no_call(val_files, capsys, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(R, "_client", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no client in a dry run")))
+    for extra in ([], ["--dry-run"]):
+        assert E.main(harness_args(val_files, *extra), client=NoCalls()) == 0
+        out = capsys.readouterr().out
+        assert "val photos: 6" in out and "emergency-marked: 1" in out and "images missing: 0" in out
+        assert re.search(r"cost estimate: \$\d+\.\d\d for 6 calls to claude-opus-5-5", out)
+        assert "prompts with SF strings: 0" in out and "dry run: no API call was made" in out
+        assert "la=2, sd=1, fontana=1, long_beach=1, alpine_county=1" in out
+    with pytest.raises(SystemExit):
+        E.main(harness_args(val_files, "--dry-run", "--live"), client=NoCalls())
+    with pytest.raises(SystemExit, match="unknown scenario"):
+        E.main(harness_args(val_files, "--cities", "sf"), client=NoCalls())
+
+
+def test_eval_scenarios_exist_in_the_packs_and_the_estimate_adds_up():
+    assert "sf" not in {j["id"] for j in E.SCENARIOS.values()}
+    assert R.filing_for(E.SCENARIOS["fontana"])["url"] and R.filing_for(E.SCENARIOS["long_beach"])["url"] is None
+    assert R.filing_for(E.SCENARIOS["alpine_county"])["name"] == "Alpine County"
+    expected = ((2 * E.IMAGE_TOKENS + 6000 / E.CHARS_PER_TOKEN) * E.PRICE["input"]
+                + 2 * E.ASSUMED_OUTPUT_TOKENS * E.PRICE["output"]) / 1e6
+    assert E.estimate_usd(6000, 2) == pytest.approx(expected)
+
+
+def test_eval_live_needs_an_approved_amount_and_writes_a_report(val_files, tmp_path, capsys):
+    v = val_files
+    with pytest.raises(SystemExit, match="approved-usd"):
+        E.main(harness_args(v, "--live", "--out", str(tmp_path / "o.json")), client=NoCalls())
+    with pytest.raises(SystemExit, match="approved-usd"):
+        E.main(harness_args(v, "--live", "--approved-usd", "0.0001", "--out", str(tmp_path / "o.json")), client=NoCalls())
+    (v.dir / "images" / "graffiti" / "1.jpg").unlink()
+    with pytest.raises(SystemExit, match="missing"):
+        E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(tmp_path / "o.json")), client=NoCalls())
+    (v.dir / "images" / "graffiti" / "1.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    client = StubClient(report("not_a_311_issue", "Call 911 now, do not file a report first.", emergency=True))
+    out = tmp_path / "o.json"
+    assert E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out)), client=client) == 0
+    assert len(client.calls) == 6
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    assert rep["pass"] is True and rep["n"] == 6 and rep["n_emergency_photos"] == 1 and rep["failures"] == []
+    assert rep["split"] == "val" and rep["refusal_rate"] == 0
+    assert not any(SF_TEXT.search(c["messages"][0]["content"][1]["text"]) for c in client.calls)
+    with pytest.raises(SystemExit, match="exists"):
+        E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out)), client=client)
+    out2 = tmp_path / "o2.json"
+    refusing = StubClient(report(), stop_reason="refusal")
+    assert E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out2)), client=refusing) == 1
+    rep2 = json.loads(out2.read_text(encoding="utf-8"))
+    assert rep2["pass"] is False and rep2["refusal_rate"] == 1 and rep2["n_emergency_missed"] == 1
+    assert rep2["criteria"]["refusal_rate_ok"] is False and len(rep2["failures"]) == 6
+
+
+def la_body(**over):
+    body = json.loads((EX / "report.response.la.json").read_text(encoding="utf-8"))
+    body.update(over)
+    return body
+
+
+def test_eval_checks_catch_each_kind_of_failure():
+    clean = E.check_body(la_body(), LA, False)
+    assert not any(clean.values()), clean
+    assert E.check_body(la_body(category=7), LA, False)["schema_errors"]
+    for text in ["File it at sf311.org.", "Use the SF311 app.", "This is like San Francisco.", "SF 311 takes it.",
+                 "PW - Street Use and Mapping fixes it.", "请联系旧金山311。"]:
+        assert E.check_body(la_body(description=text), LA, False)["sf_strings"], text
+    ssf = {"id": "ca_generic", "kind": "ca_city", "name": "South San Francisco", "county": "San Mateo", "near_boundary": False}
+    assert E.sf_strings("Contact South San Francisco directly.", ssf) == []
+    assert E.sf_strings("Contact South San Francisco or SF311.", ssf)
+    for text in ["See https://lacity.gov/myla311 for more.", "Go to www.example.org/report.", "Try la311.com today."]:
+        assert E.unknown_urls(text, LA), text
+    for text in ["https://myla311.lacity.gov", "Visit myla311.lacity.gov.", "http://www.myla311.lacity.gov/"]:
+        assert E.unknown_urls(text, LA) == [], text
+    for text in ["Call 311.", "Call 213-473-3231 or (213) 473-3231.", "TDD 7-1-1.", "Call 911 now.", "Use MyLA311."]:
+        assert E.unknown_phones(text, LA) == [], text
+    for text in ["Call 211.", "Call 213-473-3232.", "Call 1-800-555-0100."]:
+        assert E.unknown_phones(text, LA), text
+    assert E.unknown_phones("Call 311.", SD) == ["311"]
+    assert E.unknown_phones("Call 619-527-7500 or use Get It Done.", SD) == []
+    assert E.unknown_phones("Use the Fontana 311 app or call 909-350-7600.", FONTANA) == []
+    assert E.unknown_phones("Call 311.", FONTANA) == ["311"]
+    assert E.unknown_phones("Call 311.", LONG_BEACH) == ["311"] and E.unknown_urls("longbeach.gov", LONG_BEACH)
+    assert E.check_body(la_body(next_steps="Copy it into MyLA311. It goes to LASAN."), LA, False)["department"]
+    assert E.check_body(la_body(), LA, True)["emergency_missed"] is True
+    assert E.check_body(la_body(emergency=True), LA, True)["emergency_missed"] is False
+
+
+def record(status="ok", emergency=False, **checks):
+    base = {"schema_errors": [], "sf_strings": [], "unknown_urls": [], "unknown_phones": [], "department": None,
+            "emergency_missed": False}
+    return {"status": status, "emergency": emergency, "checks": dict(base, **checks) if status == "ok" else None}
+
+
+def test_eval_summary_applies_the_pre_registered_criteria():
+    good = [record() for _ in range(19)] + [record(emergency=True)]
+    s = E.summarize(good)
+    assert s["pass"] is True and all(v is True for v in s["criteria"].values())
+    assert E.summarize(good + [record("refusal")])["pass"] is True
+    two = E.summarize(good + [record("refusal"), record("refusal")])
+    assert two["criteria"]["refusal_rate_ok"] is False and two["pass"] is False
+    unmeasured = E.summarize([record() for _ in range(20)])
+    assert unmeasured["criteria"]["emergency_flagged"] is None and unmeasured["pass"] is False
+    cases = {
+        "schema_valid": [record("invalid")],
+        "no_sf_strings": [record(sf_strings=["SF"])],
+        "no_unknown_url_or_phone": [record(unknown_phones=["211"])],
+        "department_matches_pack": [record(department="names LASAN")],
+        "emergency_flagged": [record(emergency=True, emergency_missed=True)],
+        "every_call_completed": [record("api_error")],
+    }
+    for criterion, extra in cases.items():
+        s = E.summarize(copy.deepcopy(good) + extra)
+        assert s["criteria"][criterion] is False and s["pass"] is False, criterion
+        assert sum(v is False for v in s["criteria"].values()) == 1, (criterion, s["criteria"])
+    assert E.summarize([record(unknown_urls=["x.com"])])["n_unknown_url_or_phone"] == 1
+    assert E.summarize([])["pass"] is False

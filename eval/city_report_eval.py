@@ -1,0 +1,326 @@
+"""The pre-registered eval for the non-SF report prompt (docs/DECISIONS.md, 2026-12-17, "The non-SF
+report prompt"). Val photos only.
+
+    python eval/city_report_eval.py                      dry run (the default): builds every prompt,
+                                                         prints the cost estimate, makes no API call
+    python eval/city_report_eval.py --live --approved-usd 10
+                                                         real calls. Dhruv runs this himself, after he
+                                                         has seen the estimate and said yes
+
+What a run does: each val photo is paired with one non-SF scenario (Los Angeles, San Diego, a
+listed California city, a city with no confirmed link, an unincorporated county area) and one app
+language, round-robin. The classifier input is the photo's val label as top-1 at CLASSIFIER_PROB,
+because this eval judges the report text and not the classification. No location is sent: the
+photos were taken in another city.
+
+Deterministic checks, one per pass criterion:
+  1. schema-valid      every answered call matches contracts/report.response.schema.json
+  2. no SF strings     no San Francisco name, service or agency in any text field
+  3. URLs and phones   every web address and phone number in the text is in the place's pack
+  4. department        serve.claude_report.department_problem: next_steps names the pack's department
+  5. emergency         every photo marked emergency in the ids file is flagged
+  6. refusals          at most MAX_REFUSAL_RATE of the calls
+
+The ids file needs the columns service_request_id and split, and may carry an `emergency` column
+(1 for a photo that shows immediate danger). Every row must say split=val and every id must be in
+data/val.csv; anything else is refused, and a file whose name looks like a sealed id list is refused
+before it is opened. With no photo marked emergency, check 5 is unmeasured and the run cannot pass.
+
+The estimate uses the repo's price table for claude-opus-5-5 ($/MTok, eval/claude_zeroshot.py PRICE)
+and two stated assumptions: an image of QUERY_SIDE square and ASSUMED_OUTPUT_TOKENS per answer.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import csv
+import hashlib
+import json
+import math
+import os
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from serve import claude_report as R  # noqa: E402
+
+DATA = ROOT / "data"
+VAL_CSV = DATA / "val.csv"
+DEFAULT_IDS = ROOT / "reports" / "claude_prompt_dev_ids.csv"
+OUT = ROOT / "reports" / "city_report_eval.json"
+
+PRICE = {"input": 4.0, "output": 20.0}
+QUERY_SIDE = 768
+IMAGE_TOKENS = math.ceil(QUERY_SIDE * QUERY_SIDE / 750)
+CHARS_PER_TOKEN = 3.0
+ASSUMED_OUTPUT_TOKENS = 1500
+MAX_REFUSAL_RATE = 0.05
+CLASSIFIER_PROB = 0.80
+ABSTAIN_THRESHOLD = 0.55
+LANGUAGES = ["en", "es", "zh-Hans", "fil", "vi", "ru"]
+TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
+SEALED_NAME = re.compile(r"baseline_ids|(^|[^a-z])test([^a-z]|$)")
+
+SCENARIOS = {
+    "la": {"id": "la", "kind": "adapter_city", "name": "Los Angeles", "county": "Los Angeles", "near_boundary": False},
+    "sd": {"id": "sd", "kind": "adapter_city", "name": "San Diego", "county": "San Diego", "near_boundary": False},
+    "fontana": {"id": "ca_generic", "kind": "ca_city", "name": "Fontana", "county": "San Bernardino", "near_boundary": False},
+    "long_beach": {"id": "ca_generic", "kind": "ca_city", "name": "Long Beach", "county": "Los Angeles", "near_boundary": False},
+    "alpine_county": {"id": "ca_generic", "kind": "ca_unincorporated", "name": "Alpine", "county": "Alpine", "near_boundary": False},
+}
+
+SF_PATTERNS = [re.compile(p, f) for p, f in [
+    (r"san[\s-]+francisco", re.IGNORECASE),
+    (r"(?<![A-Za-z0-9])SF(?![a-z])", 0),
+    (r"sf\s?311", re.IGNORECASE),
+    (r"datasf", re.IGNORECASE),
+    (r"旧金山|舊金山|三藩市", 0),
+    (r"сан[\s-]+франциско", re.IGNORECASE),
+    (r"샌프란시스코|サンフランシスコ|سان فرانسيسكو", 0),
+]]
+URL_RE = re.compile(r"https?://[^\s<>\"')\]]+|(?<![@\w.])(?:[a-z0-9-]+\.)+(?:gov|org|com|net|us|info|app|io)(?![a-z0-9])(?:/[^\s<>\"')\]]*)?",
+                    re.IGNORECASE)
+PHONE_RE = re.compile(r"(?<![\w-])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?(?:\d{4}|[A-Z]{4})(?![\w-])"
+                      r"|(?<![\w-])[2-9]-?1-?1(?![\w-])")
+
+
+def load_val_rows(ids_path: Path, val_csv: Path = VAL_CSV) -> list[dict[str, Any]]:
+    """The rows to evaluate, or SystemExit. The name is checked before the file is opened."""
+    ids_path = Path(ids_path)
+    if SEALED_NAME.search(ids_path.name.lower()):
+        raise SystemExit(f"refused: {ids_path.name} looks like a sealed id list; this eval reads val ids only")
+    with open(ids_path, newline="", encoding="utf-8") as f:
+        id_rows = list(csv.DictReader(f))
+    if not id_rows or "service_request_id" not in id_rows[0] or "split" not in id_rows[0]:
+        raise SystemExit("refused: the ids file needs the columns service_request_id and split")
+    if any(r["split"] != "val" for r in id_rows):
+        raise SystemExit("refused: ids must all be val")
+    with open(val_csv, newline="", encoding="utf-8") as f:
+        val = {r["service_request_id"]: r for r in csv.DictReader(f)}
+    outside = [r["service_request_id"] for r in id_rows if r["service_request_id"] not in val]
+    if outside:
+        raise SystemExit(f"refused: {len(outside)} id(s) are not in the val list")
+    return [{"id": r["service_request_id"], "label": val[r["service_request_id"]]["label"],
+             "path": val[r["service_request_id"]]["path"],
+             "emergency": str(r.get("emergency") or "").strip().lower() in ("1", "true", "yes")} for r in id_rows]
+
+
+def plan(rows: list[dict[str, Any]], cities: list[str], languages: list[str]) -> list[dict[str, Any]]:
+    return [dict(row, city=cities[i % len(cities)], language=languages[i % len(languages)]) for i, row in enumerate(rows)]
+
+
+def build_request(item: dict[str, Any], data_dir: Path = DATA) -> tuple[dict[str, Any], bool]:
+    """(the /report request for one planned row, whether its image file was found)."""
+    path = Path(data_dir) / item["path"]
+    found = path.is_file()
+    image = base64.standard_b64encode(path.read_bytes()).decode() if found else ""
+    cls = {"model_version": "val-label", "top_k": [{"label": item["label"], "display_name": R.DISPLAY.get(item["label"], ""),
+                                                     "prob": CLASSIFIER_PROB}],
+           "abstain": False, "abstain_threshold": ABSTAIN_THRESHOLD, "latency_ms": 0.0, "used_location": False}
+    return {"image_b64": image, "media_type": "image/jpeg", "classification": cls, "language": item["language"],
+            "chosen_label": None, "location": None, "user_note": None}, found
+
+
+def prompt_text(request: dict[str, Any], jurisdiction: dict[str, Any]) -> str:
+    return R.build_messages_v2(request, None, jurisdiction)[0]["content"][1]["text"]
+
+
+def estimate_usd(prompt_chars: int, n: int, output_tokens: int = ASSUMED_OUTPUT_TOKENS) -> float:
+    input_tokens = n * IMAGE_TOKENS + prompt_chars / CHARS_PER_TOKEN
+    return (input_tokens * PRICE["input"] + n * output_tokens * PRICE["output"]) / 1e6
+
+
+def _strip(text: str, names: list[str]) -> str:
+    for name in sorted({n for n in names if n}, key=len, reverse=True):
+        text = re.sub(re.escape(name), " ", text, flags=re.IGNORECASE)
+    return text
+
+
+def _texts(body: dict[str, Any]) -> str:
+    return "\n".join(str(body.get(k) or "") for k in TEXT_FIELDS)
+
+
+def sf_strings(text: str, jurisdiction: dict[str, Any]) -> list[str]:
+    """San Francisco names, services and agencies found in text. The place's own name is not counted."""
+    text = _strip(text, [jurisdiction.get("name") or "", jurisdiction.get("county") or ""])
+    hits = [m.group(0) for p in SF_PATTERNS for m in p.finditer(text)]
+    hits += [a for a in sorted(set(R.AGENCY.values())) if a.lower() in text.lower()]
+    return hits
+
+
+def _pack_links(jurisdiction: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
+    """(urls, phone strings, service and app names) the pack confirms for this place."""
+    pack = R.PACKS[jurisdiction["id"]]
+    filing = R.filing_for(jurisdiction)
+    urls = [filing["url"]]
+    phones = [pack["emergency"]["number"], filing["phone"]]
+    names = [filing["name"], filing["app"]]
+    channels = pack["channels"]
+    for key in ("web", "web_alt", "app_ios", "app_android"):
+        link = channels.get(key)
+        if link:
+            urls.append(link["url"])
+            names.append(link["name"])
+    phones += [p["number"] for p in channels["phone"]]
+    for entry in pack["not_handled"].values():
+        urls.append(entry["redirect"]["url"])
+        phones.append(entry["redirect"]["phone"])
+    return [u for u in urls if u], [p for p in phones if p], [n for n in names if n]
+
+
+def _norm_url(url: str) -> str:
+    url = re.sub(r"^https?://", "", url.strip().lower())
+    return re.sub(r"^www\.", "", url).rstrip(".,;:!?/")
+
+
+def _norm_phone(phone: str) -> str:
+    digits = re.sub(r"[^0-9A-Z]", "", phone)
+    return digits[1:] if len(digits) == 11 and digits.startswith("1") else digits
+
+
+def unknown_urls(text: str, jurisdiction: dict[str, Any]) -> list[str]:
+    allowed = {_norm_url(u) for u in _pack_links(jurisdiction)[0]}
+    return [m.group(0) for m in URL_RE.finditer(text) if _norm_url(m.group(0)) not in allowed]
+
+
+def unknown_phones(text: str, jurisdiction: dict[str, Any]) -> list[str]:
+    urls, phones, names = _pack_links(jurisdiction)
+    allowed = {_norm_phone(m.group(0)) for p in phones for m in PHONE_RE.finditer(p)} | {_norm_phone(p) for p in phones}
+    text = _strip(URL_RE.sub(" ", text), names)
+    return [m.group(0) for m in PHONE_RE.finditer(text) if _norm_phone(m.group(0)) not in allowed]
+
+
+def check_body(body: dict[str, Any], jurisdiction: dict[str, Any], emergency_photo: bool) -> dict[str, Any]:
+    text = _texts(body)
+    return {
+        "schema_errors": R.validate_response(body),
+        "sf_strings": sf_strings(text, jurisdiction),
+        "unknown_urls": unknown_urls(text, jurisdiction),
+        "unknown_phones": unknown_phones(text, jurisdiction),
+        "department": R.department_problem(str(body.get("next_steps") or ""), jurisdiction["id"],
+                                           str(body.get("category")), bool(body.get("emergency"))),
+        "emergency_missed": bool(emergency_photo and not body.get("emergency")),
+    }
+
+
+def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """records: {status: ok | refusal | invalid | api_error, emergency: bool, checks: check_body() or None}."""
+    n = len(records)
+    count = lambda status: sum(r["status"] == status for r in records)
+    ok = [r for r in records if r["status"] == "ok"]
+    n_api, n_refusal, n_invalid = count("api_error"), count("refusal"), count("invalid")
+    n_invalid += sum(bool(r["checks"]["schema_errors"]) for r in ok)
+    answered = len(ok) + count("invalid")
+    called = n - n_api
+    emergencies = [r for r in records if r.get("emergency") and r["status"] != "api_error"]
+    missed = sum(r["status"] != "ok" or r["checks"]["emergency_missed"] for r in emergencies)
+    refusal_rate = n_refusal / called if called else None
+    counts = {
+        "n": n, "n_api_error": n_api, "n_refusal": n_refusal, "n_answered": answered, "n_schema_invalid": n_invalid,
+        "n_sf_strings": sum(bool(r["checks"]["sf_strings"]) for r in ok),
+        "n_unknown_url_or_phone": sum(bool(r["checks"]["unknown_urls"] or r["checks"]["unknown_phones"]) for r in ok),
+        "n_department_mismatch": sum(bool(r["checks"]["department"]) for r in ok),
+        "n_emergency_photos": len(emergencies), "n_emergency_missed": missed,
+        "refusal_rate": refusal_rate,
+    }
+    criteria = {
+        "schema_valid": answered > 0 and n_invalid == 0,
+        "no_sf_strings": answered > 0 and counts["n_sf_strings"] == 0,
+        "no_unknown_url_or_phone": answered > 0 and counts["n_unknown_url_or_phone"] == 0,
+        "department_matches_pack": answered > 0 and counts["n_department_mismatch"] == 0,
+        "emergency_flagged": (missed == 0) if emergencies else None,
+        "refusal_rate_ok": refusal_rate is not None and refusal_rate <= MAX_REFUSAL_RATE,
+        "every_call_completed": n > 0 and n_api == 0,
+    }
+    return dict(counts, criteria=criteria, **{"pass": all(v is True for v in criteria.values())})
+
+
+def run_one(item: dict[str, Any], request: dict[str, Any], client) -> dict[str, Any]:
+    jurisdiction = SCENARIOS[item["city"]]
+    record = {"id": item["id"], "city": item["city"], "language": item["language"], "label": item["label"],
+              "emergency": item["emergency"], "status": "ok", "error": None, "checks": None, "body": None}
+    try:
+        body = R.draft_report_v2(request, None, jurisdiction, client=client)
+    except R.ReportRefused as e:
+        return dict(record, status="refusal", error=str(e))
+    except R.ReportApiError as e:
+        return dict(record, status="api_error", error=str(e))
+    except R.ReportError as e:
+        return dict(record, status="invalid", error=str(e))
+    return dict(record, body=body, checks=check_body(body, jurisdiction, item["emergency"]))
+
+
+def main(argv: list[str] | None = None, client=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--ids", type=Path, default=DEFAULT_IDS, help="val ids file (service_request_id, split[, emergency])")
+    ap.add_argument("--cities", default=",".join(SCENARIOS), help="comma-separated scenario names")
+    ap.add_argument("--languages", default=",".join(LANGUAGES))
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--dry-run", action="store_true", help="the default: build prompts, print the estimate, no API call")
+    ap.add_argument("--live", action="store_true", help="make real calls; needs --approved-usd")
+    ap.add_argument("--approved-usd", type=float, default=None, help="the spend Dhruv approved for this run")
+    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--val-csv", type=Path, default=VAL_CSV, help=argparse.SUPPRESS)
+    ap.add_argument("--data-dir", type=Path, default=DATA, help=argparse.SUPPRESS)
+    args = ap.parse_args(argv)
+    if args.live and args.dry_run:
+        raise SystemExit("pick one of --dry-run and --live")
+
+    cities = [c.strip() for c in args.cities.split(",") if c.strip()]
+    unknown = [c for c in cities if c not in SCENARIOS]
+    if unknown or not cities:
+        raise SystemExit(f"unknown scenario(s) {unknown}; choose from {sorted(SCENARIOS)}")
+    languages = [x.strip() for x in args.languages.split(",") if x.strip()] or ["en"]
+    rows = load_val_rows(args.ids, args.val_csv)[: args.limit or None]
+    items = plan(rows, cities, languages)
+
+    requests, missing, chars, leaks = [], 0, 0, 0
+    for item in items:
+        request, found = build_request(item, args.data_dir)
+        text = prompt_text(request, SCENARIOS[item["city"]])
+        requests.append(request)
+        missing += not found
+        chars += len(text)
+        leaks += bool(sf_strings(text, SCENARIOS[item["city"]]))
+    usd = estimate_usd(chars, len(items))
+    prompt_sha = hashlib.sha256(R.PROMPT_V2_PATH.read_bytes()).hexdigest()[:8]
+    print(f"val photos: {len(items)}  emergency-marked: {sum(i['emergency'] for i in items)}  images missing: {missing}")
+    print("per scenario: " + ", ".join(f"{c}={sum(i['city'] == c for i in items)}" for c in cities))
+    print(f"prompt report_v2.txt sha256 {prompt_sha}; prompts with SF strings: {leaks}")
+    print(f"cost estimate: ${usd:.2f} for {len(items)} calls to {R.MODEL} "
+          f"(input ${PRICE['input']}/MTok, output ${PRICE['output']}/MTok; assumes {IMAGE_TOKENS} image tokens, "
+          f"{CHARS_PER_TOKEN:g} chars per token and {ASSUMED_OUTPUT_TOKENS} output tokens per call)")
+    if leaks:
+        raise SystemExit("refused: a built prompt contains SF text")
+    if not args.live:
+        print("dry run: no API call was made. Real calls need Dhruv's OK: --live --approved-usd <amount>")
+        return 0
+
+    if args.approved_usd is None or usd > args.approved_usd:
+        raise SystemExit(f"refused: the estimate ${usd:.2f} is not covered by --approved-usd")
+    if missing:
+        raise SystemExit(f"refused: {missing} image(s) missing; fetch the val images first (scripts/fetch_images.py --split val)")
+    if args.out.exists():
+        raise SystemExit(f"refused: {args.out} exists; a second run needs its own --out")
+    if client is None and not os.environ.get("ANTHROPIC_API_KEY"):
+        raise SystemExit("refused: ANTHROPIC_API_KEY is not set")
+
+    records = [run_one(item, request, client) for item, request in zip(items, requests)]
+    report = summarize(records)
+    report.update({"split": "val", "ids_file": str(args.ids), "model": R.MODEL, "prompt_sha256_8": prompt_sha,
+                   "scenarios": cities, "languages": languages, "classifier_input": f"val label as top-1 at p={CLASSIFIER_PROB}",
+                   "max_refusal_rate": MAX_REFUSAL_RATE, "estimate_usd": round(usd, 2),
+                   "when": datetime.now().isoformat(timespec="seconds"),
+                   "failures": [{k: r[k] for k in ("id", "city", "language", "status", "error", "checks")}
+                                for r in records if r["status"] != "ok" or any(r["checks"].values())]})
+    args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"pass: {report['pass']}  criteria: {json.dumps(report['criteria'])}  -> {args.out}")
+    return 0 if report["pass"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

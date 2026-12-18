@@ -20,11 +20,22 @@
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
 - Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, Pydantic
   validation inside parse, contract validation. The app never sees a 500 from this module.
+
+V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, contract shape
+{id, kind, name, county, near_boundary}):
+- No jurisdiction, or `sf`: the v1 builder (`build_messages`, prompts/report_v1.txt), unchanged.
+- Any other id: prompts/report_v2.txt through `build_messages_v2`, and only when the env var
+  REPORT_V2_CITIES (comma-separated pack ids, default empty) lists that id. Otherwise
+  ReportUnavailable, "not yet available for this city", raised before any client is built.
+- After parsing, `agency`, `request_type`, `filing` and `pack_version` are copied from
+  contracts/jurisdictions/. `department_problem` then checks that next_steps names the pack's
+  department and no other known one; a mismatch is a ReportDepartmentMismatch (fail closed).
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 from enum import Enum
 from pathlib import Path
 from string import Template
@@ -36,6 +47,14 @@ ROOT = Path(__file__).resolve().parent.parent
 PROMPT_PATH = Path(__file__).resolve().parent / "prompts" / "report_v1.txt"
 CATEGORIES_PATH = ROOT / "contracts" / "categories.json"
 RESPONSE_SCHEMA_PATH = ROOT / "contracts" / "report.response.schema.json"
+PROMPT_V2_PATH = Path(__file__).resolve().parent / "prompts" / "report_v2.txt"
+PACKS_DIR = ROOT / "contracts" / "jurisdictions"
+WORK_GROUPS_PATH = ROOT / "contracts" / "work_groups.json"
+SF_ID = "sf"
+GENERIC_ID = "ca_generic"
+V2_PACK_KINDS = ("adapter_city", "generic")
+V2_FLAG = "REPORT_V2_CITIES"
+JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
 TIMEOUT_S = 30.0
@@ -55,6 +74,18 @@ class ReportError(RuntimeError):
 
 class ReportRefused(ReportError):
     """Claude declined (stop_reason == 'refusal')."""
+
+
+class ReportApiError(ReportError):
+    """The API call itself failed: a timeout, a status error or a connection error."""
+
+
+class ReportUnavailable(ReportError):
+    """The report writer is not enabled for this jurisdiction yet (the API answers 503)."""
+
+
+class ReportDepartmentMismatch(ReportError):
+    """next_steps names a department that is not the pack's department for the category."""
 
 
 # ----------------------------------------------------------------------------
@@ -161,6 +192,218 @@ def build_messages(request: dict[str, Any], context: dict[str, Any] | None = Non
 
 
 # ----------------------------------------------------------------------------
+# V2: jurisdiction packs, the non-SF prompt, server-filled fields
+# ----------------------------------------------------------------------------
+PACKS = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(PACKS_DIR.glob("*.json"))}
+WORK_GROUPS = json.loads(WORK_GROUPS_PATH.read_text(encoding="utf-8"))["labels"]
+KNOWN_DEPARTMENTS = sorted({d for pack in PACKS.values() for t in pack["types"].values() for d in t["department"]}
+                           | set(AGENCY.values()), key=len, reverse=True)
+
+
+def v2_enabled() -> set[str]:
+    return {x.strip() for x in os.environ.get(V2_FLAG, "").split(",") if x.strip()}
+
+
+def v2_pack(pack_id: Any) -> dict[str, Any] | None:
+    pack = PACKS.get(pack_id) if isinstance(pack_id, str) else None
+    return pack if pack and pack_id != SF_ID and pack["kind"] in V2_PACK_KINDS else None
+
+
+def resolve_jurisdiction(jurisdiction: dict[str, Any] | None, context: dict[str, Any] | None) -> dict[str, Any] | None:
+    j = jurisdiction if jurisdiction is not None else (context or {}).get("jurisdiction")
+    if j is None:
+        return None
+    if not isinstance(j, dict) or not isinstance(j.get("id"), str) or not j["id"]:
+        raise ReportError("jurisdiction needs an id")
+    return j
+
+
+def generic_place(j: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    """(the ca_generic place entry or None, the name to show). City by name, then the county."""
+    places = {(p["kind"], p["name"].casefold()): p for p in PACKS[GENERIC_ID]["places"]}
+    name = str(j.get("name") or "")
+    county = str(j.get("county") or "")
+    if j.get("kind") == "ca_city":
+        hit = places.get(("city", name.casefold()))
+        if hit:
+            return hit, hit["name"]
+    hit = places.get(("county", (county or name).casefold()))
+    if hit:
+        return hit, f"{hit['name']} County"
+    return None, name or (f"{county} County" if county else "this place")
+
+
+def request_type_for(pack_id: str, label: str) -> dict[str, Any] | None:
+    t = PACKS[pack_id]["types"].get(label)
+    if not t or label not in WORK_GROUPS:
+        return None
+    return {"name": t["request_type"][0], "department": t["department"][0] if t["department"] else None,
+            "authority_group": WORK_GROUPS[label], "live_check": bool(t["live_check"])}
+
+
+def filing_for(j: dict[str, Any], label: str | None = None) -> dict[str, Any]:
+    pack = PACKS[j["id"]]
+    if pack["kind"] == "generic":
+        place, shown = generic_place(j)
+        if not place:
+            return {"name": shown, "url": None, "phone": None, "app": None, "verified_on": None}
+        return {"name": shown, "url": place["web"], "phone": place["phone"], "app": place["app"],
+                "verified_on": place["verified_on"]}
+    ch = pack["channels"]
+    web = ch.get("web") or {}
+    app = ch.get("app_ios") or ch.get("app_android") or {}
+    out = {"name": web.get("name") or pack["name"], "url": web.get("url"),
+           "phone": ch["phone"][0]["number"] if ch["phone"] else None, "app": app.get("name"),
+           "verified_on": pack["last_verified"]}
+    redirect = (pack["not_handled"].get(label) or {}).get("redirect") if label else None
+    if redirect:
+        out.update(name=redirect["name"], url=redirect["url"], phone=redirect["phone"])
+    return out
+
+
+def pack_version_for(pack_id: str) -> str:
+    return PACKS[pack_id]["pack_version"]
+
+
+def _place_line(j: dict[str, Any]) -> str:
+    county = j.get("county")
+    if j.get("kind") == "ca_unincorporated":
+        return f"- Place: an unincorporated part of {county or j.get('name')} County, California."
+    return f"- Place: {j.get('name')}, California" + (f" ({county} County)." if county else ".")
+
+
+def _jurisdiction_block(j: dict[str, Any]) -> tuple[str, str]:
+    """(block for the prompt, the place name used in the instructions)."""
+    pack = PACKS[j["id"]]
+    lines = [_place_line(j)]
+    if pack["kind"] == "generic":
+        place, shown = generic_place(j)
+        f = filing_for(j)
+        if f["url"] or f["phone"] or f["app"]:
+            lines.append(f"- Reports here go to {shown} itself. Its confirmed channels:")
+            if f["url"]:
+                lines.append(f"  - Web: {f['url']}")
+            if f["app"]:
+                lines.append(f"  - App: {f['app']}")
+            if f["phone"]:
+                lines.append(f"  - Phone: {f['phone']}")
+        else:
+            lines.append(f"- Reports here go to {shown} itself. No filing link or phone number is confirmed for it: "
+                         f"tell the resident to contact {shown} directly, and give no web address and no phone number.")
+        lines.append("- No department is named for this place.")
+        lines.append(f"- Emergencies: {pack['emergency']['number']}.")
+        return "\n".join(lines), shown
+    ch = pack["channels"]
+    service = (ch.get("web") or {}).get("name") or pack["name"]
+    lines.append(f"- The city's own service for street problems: {service}. Its confirmed channels:")
+    if ch.get("web"):
+        lines.append(f"  - Web: {ch['web']['name']}, {ch['web']['url']}")
+    if ch.get("app_ios"):
+        lines.append(f"  - iPhone app: {ch['app_ios']['name']}")
+    if ch.get("app_android"):
+        lines.append(f"  - Android app: {ch['app_android']['name']}")
+    for phone in ch["phone"]:
+        lines.append(f"  - Phone: {phone['number']} ({phone['label']})")
+    hours = ch.get("hours") or {}
+    if hours.get("phone"):
+        lines.append(f"  - Phone hours: {hours['phone']}")
+    lines.append(f"- Emergencies: {pack['emergency']['number']}."
+                 + (f" {pack['emergency']['note']}" if pack["emergency"].get("note") else ""))
+    return "\n".join(lines), pack["name"]
+
+
+def _categories_v2(pack: dict[str, Any]) -> str:
+    rows = []
+    service = ((pack["channels"].get("web") or {}).get("name")) or pack["name"]
+    for c in CATEGORIES:
+        label = c["label"]
+        row = f"- `{label}`: {c['display_name']}"
+        t = pack["types"].get(label)
+        if t:
+            dept = t["department"][0] if t["department"] else None
+            row += f"; request type \"{t['request_type'][0]}\"; " + (f"department {dept}" if dept else "no department named")
+        elif label in pack["not_handled"]:
+            row += f"; not handled by {service}"
+        rows.append(row)
+    return "\n".join(rows)
+
+
+def build_prompt_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any]) -> str:
+    pack = PACKS[jurisdiction["id"]]
+    cls = request["classification"]
+    top1 = cls["top_k"][0]["label"] if cls.get("top_k") else "(none)"
+    chosen = request.get("chosen_label")
+    loc = request.get("location") or {}
+    loc_txt = ", ".join(x for x in [loc.get("address"),
+                                     f"({loc['lat']:.5f}, {loc['lng']:.5f})" if "lat" in loc and "lng" in loc else None] if x) or "not provided"
+    lang = request.get("language", "en")
+    block, place_name = _jurisdiction_block(jurisdiction)
+    ctx_block, ctx_sentence = _fmt_context(context)
+    ctx_block = ctx_block.replace("(from SF open data)", f"(from {place_name} open data)")
+    return Template(PROMPT_V2_PATH.read_text(encoding="utf-8")).substitute(
+        place_name=place_name,
+        jurisdiction_block=block,
+        categories=_categories_v2(pack),
+        top1_label=top1,
+        chosen_sentence=(f"The resident picked `{chosen}` from the suggestions; use it unless the photo clearly contradicts it."
+                         if chosen else ""),
+        language=lang,
+        language_name=LANGUAGE_NAMES.get(lang, LANGUAGE_NAMES.get(lang.split("-")[0], lang)),
+        classification=_fmt_classification(cls),
+        location=loc_txt,
+        note=(request.get("user_note") or "none").strip(),
+        context_block=ctx_block,
+        context_sentence=ctx_sentence,
+        emergency_number=pack["emergency"]["number"],
+    )
+
+
+def build_messages_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any]) -> list[dict[str, Any]]:
+    """The same single user turn as v1: the image block, then the instructions. No system prompt, no caching."""
+    return [{
+        "role": "user",
+        "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": request["media_type"], "data": request["image_b64"]}},
+            {"type": "text", "text": build_prompt_v2(request, context, jurisdiction)},
+        ],
+    }]
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[\u2010-\u2015\u2212]", "-", text)).strip()
+
+
+def _named(name: str, text: str, flags: int = 0) -> bool:
+    return re.search(r"(?<![A-Za-z0-9])" + re.escape(_norm(name)) + r"(?![A-Za-z0-9])", text, flags) is not None
+
+
+def department_problem(next_steps: str, pack_id: str, category: str, emergency: bool = False) -> str | None:
+    """None when next_steps agrees with the pack, else what is wrong. An emergency names no department."""
+    if emergency:
+        return None
+    t = PACKS[pack_id]["types"].get(category) or {}
+    allowed = list(t.get("department") or [])
+    text = _norm(next_steps)
+    if allowed and not _named(allowed[0], text, re.IGNORECASE):
+        return f"next_steps does not name the pack's department ({allowed[0]})"
+    for name in sorted(allowed, key=len, reverse=True):
+        text = re.sub(re.escape(_norm(name)), " ", text, flags=re.IGNORECASE)
+    for name in KNOWN_DEPARTMENTS:
+        if name not in allowed and _named(name, text):
+            return f"next_steps names {name}, which is not the pack's department for {category}"
+    return None
+
+
+def v2_fields(jurisdiction: dict[str, Any], category: str) -> dict[str, Any]:
+    pack_id = jurisdiction["id"]
+    label = category if category != NOT_311 else None
+    return {"jurisdiction": {k: jurisdiction.get(k) for k in JURISDICTION_KEYS},
+            "request_type": request_type_for(pack_id, label) if label else None,
+            "filing": filing_for(jurisdiction, label),
+            "pack_version": pack_version_for(pack_id)}
+
+
+# ----------------------------------------------------------------------------
 # the call
 # ----------------------------------------------------------------------------
 def _validate_request(request: dict[str, Any]) -> None:
@@ -208,34 +451,47 @@ def _call(client, messages: list[dict[str, Any]]):
 
 
 def write_report(request: dict[str, Any], context: dict[str, Any] | None = None, client=None,
-                 timeout: float = TIMEOUT_S) -> dict[str, Any]:
+                 timeout: float = TIMEOUT_S, jurisdiction: dict[str, Any] | None = None) -> dict[str, Any]:
     """Return a dict matching contracts/report.response.schema.json, or raise ReportError.
 
     Every failure mode becomes a ReportError (A's app maps it to 503): bad input, SDK/API errors,
     timeouts, a refusal, a structured output that fails Pydantic validation inside `parse`, or a
     body that fails the contract schema. Nothing else escapes."""
     try:
-        return _write_report(request, context, client, timeout)
+        return _write_report(request, context, client, timeout, jurisdiction)
     except ReportError:
         raise
     except Exception as e:  # pydantic.ValidationError, KeyError, TypeError, anything unexpected
         raise ReportError(f"{type(e).__name__}: {str(e)[:200]}") from e
 
 
-def _write_report(request: dict[str, Any], context: dict[str, Any] | None, client, timeout: float) -> dict[str, Any]:
+def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any],
+                    client=None, timeout: float = TIMEOUT_S) -> dict[str, Any]:
+    """The v2 body with the pack's fields, before the department check. For eval/city_report_eval.py,
+    which measures that check; the API path is write_report, which also applies REPORT_V2_CITIES."""
+    try:
+        _validate_request(request)
+        if not isinstance(jurisdiction, dict) or v2_pack(jurisdiction.get("id")) is None:
+            raise ReportUnavailable("the report writer is not yet available for this city")
+        return _draft_v2(request, context, jurisdiction, client, timeout)
+    except ReportError:
+        raise
+    except Exception as e:
+        raise ReportError(f"{type(e).__name__}: {str(e)[:200]}") from e
+
+
+def _ask(client, messages: list[dict[str, Any]], timeout: float):
+    """(parsed Report, response). A refusal is read from the raw response before the output is validated."""
     import anthropic
 
-    _validate_request(request)
-    client = client or _client(timeout)
-    messages = build_messages(request, context)
     try:
         raw = _call(client, messages)
     except anthropic.APITimeoutError as e:
-        raise ReportError(f"claude timeout after {timeout}s") from e
+        raise ReportApiError(f"claude timeout after {timeout}s") from e
     except anthropic.APIStatusError as e:
-        raise ReportError(f"claude api error {e.status_code}: {e.message}") from e
+        raise ReportApiError(f"claude api error {e.status_code}: {e.message}") from e
     except anthropic.APIConnectionError as e:
-        raise ReportError(f"claude connection error: {e}") from e
+        raise ReportApiError(f"claude connection error: {e}") from e
 
     payload = raw.http_response.json()
     if payload.get("stop_reason") == "refusal":
@@ -244,13 +500,20 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
     parsed = getattr(resp, "parsed_output", None)
     if parsed is None:
         raise ReportError(f"no structured output (stop_reason={getattr(resp, 'stop_reason', None)})")
+    return parsed, resp
 
-    category = parsed.category.value if isinstance(parsed.category, Enum) else str(parsed.category)
+
+def _category(parsed) -> str:
+    return parsed.category.value if isinstance(parsed.category, Enum) else str(parsed.category)
+
+
+def _body(request: dict[str, Any], parsed, resp, agency: str) -> dict[str, Any]:
+    category = _category(parsed)
     top1 = request["classification"]["top_k"][0]["label"]
-    out = {
+    return {
         "category": category,
         "agrees_with_classifier": category == top1,
-        "agency": AGENCY.get(category, "") if category != NOT_311 else "",
+        "agency": agency,
         "title": parsed.title[:80],
         "description": parsed.description,
         "title_en": parsed.title_en,
@@ -260,10 +523,45 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
         "language": request.get("language", "en"),
         "claude_model": getattr(resp, "model", MODEL),
     }
+
+
+def _checked(out: dict[str, Any]) -> dict[str, Any]:
     errors = validate_response(out)
     if errors:
         raise ReportError("report does not match contract: " + "; ".join(errors))
     return out
+
+
+def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any], client,
+              timeout: float) -> dict[str, Any]:
+    client = client or _client(timeout)
+    parsed, resp = _ask(client, build_messages_v2(request, context, jurisdiction), timeout)
+    fields = v2_fields(jurisdiction, _category(parsed))
+    out = _body(request, parsed, resp, (fields["request_type"] or {}).get("department") or "")
+    out.update(fields)
+    return _checked(out)
+
+
+def _write_report(request: dict[str, Any], context: dict[str, Any] | None, client, timeout: float,
+                  jurisdiction: dict[str, Any] | None = None) -> dict[str, Any]:
+    _validate_request(request)
+    j = resolve_jurisdiction(jurisdiction, context)
+    if j is not None and j["id"] != SF_ID:
+        if v2_pack(j["id"]) is None or j["id"] not in v2_enabled():
+            raise ReportUnavailable("the report writer is not yet available for this city")
+        out = _draft_v2(request, context, j, client, timeout)
+        problem = department_problem(out["next_steps"], j["id"], out["category"], out["emergency"])
+        if problem:
+            raise ReportDepartmentMismatch(problem)
+        return out
+
+    client = client or _client(timeout)
+    parsed, resp = _ask(client, build_messages(request, context), timeout)
+    category = _category(parsed)
+    out = _body(request, parsed, resp, AGENCY.get(category, "") if category != NOT_311 else "")
+    if j is not None:
+        out.update(v2_fields(j, category))
+    return _checked(out)
 
 
 def validate_response(body: dict[str, Any]) -> list[str]:
