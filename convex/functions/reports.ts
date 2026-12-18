@@ -3,9 +3,11 @@ import categories from '../../contracts/categories.json';
 import workGroups from '../../contracts/work_groups.json';
 import { internal } from './_generated/api';
 import { Doc, Id } from './_generated/dataModel';
-import { QueryCtx, internalMutation, mutation, query } from './_generated/server';
+import { QueryCtx, internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { AuthorityGroup, reportFields } from './schema';
 import { takeWrite } from './writeLimits';
+
+declare const process: { env: Record<string, string | undefined> };
 
 const CATEGORY_LABELS = new Set(categories.classes.map((c) => c.label));
 const WORK_GROUPS = workGroups.labels as Record<string, AuthorityGroup>;
@@ -46,6 +48,18 @@ export function storedPoint(lat: number, lng: number) {
     cluster_lat: roundClusterCoord(lat),
     cluster_lng: roundClusterCoord(lng),
   };
+}
+
+function retentionCutoff() {
+  return Date.now() - RETENTION_MS;
+}
+
+function retentionEnabled() {
+  return process.env.RETENTION_ENABLED === 'true';
+}
+
+function hidden(doc: Doc<'reports'>) {
+  return NOT_MAPPED.has(doc.category) || doc._creationTime < retentionCutoff();
 }
 
 function clusterPoint(doc: Doc<'reports'>): Point {
@@ -127,7 +141,7 @@ export const confirm = mutation({
   handler: async (ctx, { id }) => {
     await takeWrite(ctx, 'confirm');
     const doc = await ctx.db.get(id);
-    if (!doc) {
+    if (!doc || hidden(doc)) {
       throw new ConvexError('report not found');
     }
     const confirmations = (doc.confirmations ?? 0) + 1;
@@ -161,12 +175,15 @@ function publicReport(doc: Doc<'reports'>): PublicReport {
 }
 
 function newestMapped(ctx: QueryCtx, jurisdiction: string | undefined) {
+  const cutoff = Date.now() - RETENTION_MS;
   const reports = ctx.db.query('reports');
   const ordered =
     jurisdiction === undefined
-      ? reports.order('desc')
-      : reports.withIndex('by_jurisdiction', (q) => q.eq('jurisdiction', jurisdiction)).order('desc');
-  return ordered.filter((q) => q.neq(q.field('category'), 'encampment'));
+      ? reports.withIndex('by_creation_time', (q) => q.gte('_creationTime', cutoff)).order('desc')
+      : reports
+          .withIndex('by_jurisdiction', (q) => q.eq('jurisdiction', jurisdiction).gte('_creationTime', cutoff))
+          .order('desc');
+  return ordered.filter((q) => q.and(...[...NOT_MAPPED].map((category) => q.neq(q.field('category'), category))));
 }
 
 export const listRecent = query({
@@ -228,7 +245,10 @@ export const clusters = query({
 export const expireOld = internalMutation({
   args: {},
   handler: async (ctx): Promise<{ deleted: number }> => {
-    const cutoff = Date.now() - RETENTION_MS;
+    if (!retentionEnabled()) {
+      return { deleted: 0 };
+    }
+    const cutoff = retentionCutoff();
     const old = await ctx.db
       .query('reports')
       .withIndex('by_creation_time', (q) => q.lt('_creationTime', cutoff))
@@ -240,5 +260,17 @@ export const expireOld = internalMutation({
       await ctx.scheduler.runAfter(0, internal.reports.expireOld, {});
     }
     return { deleted: old.length };
+  },
+});
+
+export const countExpired = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<{ expired: number; cutoff: number; enabled: boolean }> => {
+    const cutoff = retentionCutoff();
+    const old = await ctx.db
+      .query('reports')
+      .withIndex('by_creation_time', (q) => q.lt('_creationTime', cutoff))
+      .collect();
+    return { expired: old.length, cutoff, enabled: retentionEnabled() };
   },
 });

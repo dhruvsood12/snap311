@@ -464,3 +464,66 @@ test('rows without a private point cluster on their stored lat and lng', async (
   ]);
   expect(JSON.stringify(clusters)).not.toMatch(/37\.7654|37\.7655/);
 });
+
+const DAY = 86_400_000;
+
+async function insertAgo(t: ReturnType<typeof convexTest>, days: number, fields: Record<string, unknown> = {}) {
+  const now = Date.now();
+  vi.setSystemTime(new Date(now - days * DAY));
+  const id = await insertRaw(t, fields);
+  vi.setSystemTime(new Date(now));
+  return id;
+}
+
+test.each([
+  ['an encampment row', 0, { category: 'encampment', model_label: 'encampment' }],
+  ['a row older than 90 days', 91, {}],
+])('confirm refuses %s as not found and changes nothing', async (_, days, fields) => {
+  const t = convexTest(schema, modules);
+  const id = await insertAgo(t, days, fields);
+  await expect(t.mutation(api.reports.confirm, { id })).rejects.toThrow(/report not found/);
+  const doc = await t.run(async (ctx) => await ctx.db.get(id));
+  expect(doc?.confirmations).toBeUndefined();
+});
+
+test('confirm still counts a report 89 days old', async () => {
+  const t = convexTest(schema, modules);
+  const id = await insertAgo(t, 89);
+  expect(await t.mutation(api.reports.confirm, { id })).toBe(1);
+});
+
+test('public queries leave out reports older than 90 days before expireOld deletes them', async () => {
+  const t = convexTest(schema, modules);
+  await insertAgo(t, 91, { jurisdiction: 'sf' });
+  await insertAgo(t, 90, { jurisdiction: 'sf', category: 'graffiti', model_label: 'graffiti' });
+  await insertAgo(t, 1, { jurisdiction: 'sf', category: 'streetlight', model_label: 'streetlight' });
+  for (const args of [{}, { jurisdiction: 'sf' }]) {
+    const rows = await t.query(api.reports.listRecent, args);
+    expect(rows.map((row) => row.category)).toEqual(['streetlight', 'graffiti']);
+    const clusters = await t.query(api.reports.clusters, args);
+    expect(clusters.map((cluster) => [cluster.latest.category, cluster.count])).toEqual([
+      ['streetlight', 1],
+      ['graffiti', 1],
+    ]);
+  }
+  expect(await storedRows(t)).toHaveLength(3);
+});
+
+test('an old report beside a fresh one adds nothing to its cluster', async () => {
+  const t = convexTest(schema, modules);
+  await insertAgo(t, 120);
+  await insertAgo(t, 2);
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters.map((cluster) => [cluster.count, cluster.first_day])).toEqual([[1, '2026-12-15']]);
+});
+
+test('a jurisdiction filter leaves out an encampment row in that jurisdiction, before the limit', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, jurisdiction: 'la', lat: 34.05, lng: -118.24 });
+  await insertRaw(t, { category: 'encampment', model_label: 'encampment', jurisdiction: 'la', lat: 34.06, lng: -118.25 });
+  const rows = await t.query(api.reports.listRecent, { jurisdiction: 'la', limit: 1 });
+  expect(rows.map((row) => [row.category, row.jurisdiction])).toEqual([['pavement_defect', 'la']]);
+  const clusters = await t.query(api.reports.clusters, { jurisdiction: 'la' });
+  expect(clusters.map((cluster) => cluster.latest.category)).toEqual(['pavement_defect']);
+  expect(JSON.stringify([rows, clusters])).not.toMatch(/encampment/);
+});

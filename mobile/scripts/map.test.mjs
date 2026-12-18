@@ -75,9 +75,17 @@ test('the grouping copied here matches the server: newest first, first match, sa
   const handler = body(server, 'export const clusters = query(');
   assert.match(handler, /const recent = await newestMapped\(ctx, jurisdiction\)\.take\(MAX_LIST\);/);
   const newest = body(server, 'function newestMapped(');
+  assert.match(newest, /const cutoff = Date\.now\(\) - RETENTION_MS;/, 'a report older than 90 days is hidden on read');
   assert.match(newest, /const reports = ctx\.db\.query\('reports'\);/);
-  assert.match(newest, /\? reports\.order\('desc'\) : reports\.withIndex\('by_jurisdiction', \(q\) => q\.eq\('jurisdiction', jurisdiction\)\)\.order\('desc'\);/);
-  assert.match(newest, /return ordered\.filter\(\(q\) => q\.neq\(q\.field\('category'\), 'encampment'\)\);/);
+  assert.match(
+    newest,
+    /\? reports\.withIndex\('by_creation_time', \(q\) => q\.gte\('_creationTime', cutoff\)\)\.order\('desc'\) : reports \.withIndex\('by_jurisdiction', \(q\) => q\.eq\('jurisdiction', jurisdiction\)\.gte\('_creationTime', cutoff\)\) \.order\('desc'\);/,
+  );
+  assert.match(
+    newest,
+    /return ordered\.filter\(\(q\) => q\.and\(\.\.\.\[\.\.\.NOT_MAPPED\]\.map\(\(category\) => q\.neq\(q\.field\('category'\), category\)\)\)\);/,
+  );
+  assert.deepEqual(server.match(/'encampment'/g), ["'encampment'"], 'the hidden categories are named once, in NOT_MAPPED');
   assert.doesNotMatch(newest, /\.take\(|\.order\('asc'\)/, 'newest first, and the caller sets the bound');
   assert.match(handler, /const report = publicReport\(doc\); const at = clusterPoint\(doc\);/);
   assert.match(

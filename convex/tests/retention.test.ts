@@ -29,10 +29,12 @@ const row = {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(START));
+  vi.stubEnv('RETENTION_ENABLED', 'true');
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 async function insertAt(t: ReturnType<typeof convexTest>, at: number, count = 1, fields: Record<string, unknown> = {}) {
@@ -105,4 +107,31 @@ test('crons.ts runs expireOld once a day and nothing else', () => {
       schedule: { type: 'daily', hourUTC: expect.any(Number), minuteUTC: expect.any(Number) },
     },
   ]);
+});
+
+test.each([undefined, '', 'false', 'TRUE', '1', 'yes'])(
+  'expireOld deletes nothing and schedules nothing while RETENTION_ENABLED is %j',
+  async (flag) => {
+    vi.stubEnv('RETENTION_ENABLED', flag);
+    const t = convexTest(schema, modules);
+    await insertAt(t, START, EXPIRE_BATCH + 3);
+    vi.setSystemTime(new Date(START + 100 * DAY));
+    expect(await t.mutation(internal.reports.expireOld, {})).toEqual({ deleted: 0 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await remaining(t)).toHaveLength(EXPIRE_BATCH + 3);
+  },
+);
+
+test('countExpired counts the rows older than 90 days, says whether retention is on, and deletes nothing', async () => {
+  vi.stubEnv('RETENTION_ENABLED', undefined);
+  const t = convexTest(schema, modules);
+  await insertAt(t, START, 3);
+  await insertAt(t, START + DAY, 2);
+  await insertAt(t, START + 30 * DAY, 4);
+  vi.setSystemTime(new Date(START + DAY + 90 * DAY));
+  const cutoff = START + DAY;
+  expect(await t.query(internal.reports.countExpired, {})).toEqual({ expired: 3, cutoff, enabled: false });
+  vi.stubEnv('RETENTION_ENABLED', 'true');
+  expect(await t.query(internal.reports.countExpired, {})).toEqual({ expired: 3, cutoff, enabled: true });
+  expect(await remaining(t)).toHaveLength(9);
 });
