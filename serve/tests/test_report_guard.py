@@ -1,6 +1,8 @@
 """Offline tests for the shared URL and phone gate in serve/claude_report.py (extract_hosts,
 extract_phones, unknown_contacts). eval/city_report_eval.py and the v2 production path run the same
 code, so each case is asserted through both entry points. No network, no data/."""
+import hashlib
+
 import pytest
 
 from eval import city_report_eval as E
@@ -232,6 +234,13 @@ def test_host_details():
     tlds = R.tlds()
     assert {"com", "gov", "ly", "ca", "museum", "xyz"} <= tlds and not {"then", "graffiti", "louis", "hcm", "ej", "uu"} & tlds
     assert len(tlds) > 1000 and all(t == t.lower() and t.isascii() for t in tlds)
+
+
+TLDS_SHA256 = "6b0e8a166e359874cce0de4d8454d751963137f7542b610237ccf21ea7f30a4d"
+
+
+def test_tld_list_is_pinned():
+    assert hashlib.sha256(R.TLDS_PATH.read_bytes()).hexdigest() == TLDS_SHA256
 
 
 @pytest.mark.parametrize("text,found", [
