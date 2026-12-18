@@ -97,23 +97,160 @@ test('clipForMap keeps text within the live map limit and never splits a charact
   }
 });
 
-test('the live map draft sends title_en and address through clipForMap', () => {
+const CONVEX = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'convex', 'functions');
+
+function mapDraftNode() {
   const file = ts.createSourceFile('result.tsx', source('result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
   const draft = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'mapDraft');
   assert.ok(draft, 'no mapDraft');
-  const returned = draft.body.statements.find(ts.isReturnStatement)?.expression;
-  assert.ok(returned && ts.isObjectLiteralExpression(returned), 'mapDraft returns no object literal');
-  const clipped = (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'clipForMap';
-  for (const field of ['title_en', 'address']) {
-    const props = returned.properties.filter((prop) => prop.name?.getText(file) === field);
-    assert.equal(props.length, 1, `mapDraft sets ${field} once`);
-    const value = props[0].initializer;
+  return { file, draft };
+}
+
+async function buildMapDraft({ mock = false } = {}) {
+  const { file, draft } = mapDraftNode();
+  const { mapJurisdiction } = await import('../src/mapSave.ts');
+  const js = ts.transpile(`${draft.getText(file)}\nreturn mapDraft;`, { target: ts.ScriptTarget.ES2022 });
+  const categoryInfo = (label) => (label === 'pavement_defect' ? { display_name: 'Pothole or street pavement damage' } : null);
+  return new Function('categoryInfo', 'usingMock', 'mapJurisdiction', js)(categoryInfo, mock, mapJurisdiction);
+}
+
+function convexFields(block) {
+  const schema = readFileSync(join(CONVEX, 'schema.ts'), 'utf8');
+  const start = schema.indexOf(`const ${block} = {`);
+  assert.ok(start >= 0, `convex/functions/schema.ts has no ${block}`);
+  const body = schema.slice(start, schema.indexOf('\n};', start));
+  return [...body.matchAll(/^ {2}(\w+): (v\.optional\()?/gm)].map(([, name, optional]) => ({ name, optional: !!optional }));
+}
+
+const CLASSIFICATION = {
+  model_version: 'convnext-v3',
+  top_k: [{ label: 'pavement_defect', display_name: 'Pothole', agency: 'PW - Street and Sewer Repair', prob: 0.97 }],
+  abstain: false,
+  abstain_threshold: 0.78,
+  latency_ms: 120,
+  used_location: true,
+};
+
+function writtenReport(overrides = {}) {
+  return {
+    category: 'pavement_defect',
+    agrees_with_classifier: true,
+    agency: 'PW - Street and Sewer Repair',
+    title: 'Bache grande',
+    description: 'Hay un bache.',
+    title_en: 'Large pothole at 3601 Lyon St',
+    description_en: 'Deep pothole in front of 3601 Lyon St.',
+    next_steps: 'Copy it into sf311.org.',
+    emergency: false,
+    language: 'es',
+    claude_model: 'claude-opus-5-5',
+    ...overrides,
+  };
+}
+
+function valid(spec, payload) {
+  const problems = [];
+  for (const key of Object.keys(payload)) {
+    if (!(key in spec)) {
+      problems.push(`unknown field ${key}`);
+    }
+  }
+  for (const [name, rule] of Object.entries(spec)) {
+    if (!(name in payload)) {
+      if (!rule.optional) {
+        problems.push(`missing ${name}`);
+      }
+      continue;
+    }
+    const value = payload[name];
     const ok =
-      clipped(value) ||
-      (ts.isConditionalExpression(value) && clipped(value.whenTrue) && value.whenFalse.kind === ts.SyntaxKind.NullKeyword);
-    assert.ok(ok, `mapDraft sends ${field} without clipForMap: ${value.getText(file)}`);
-    const spreads = returned.properties.filter((prop) => ts.isSpreadAssignment(prop) && prop.getText(file).includes(field));
-    assert.deepEqual(spreads, [], `a spread may override ${field}`);
+      rule.type === 'string' ? typeof value === 'string'
+      : rule.type === 'number' ? typeof value === 'number'
+      : rule.type === 'boolean' ? typeof value === 'boolean'
+      : rule.type === 'string|null' ? typeof value === 'string' || value === null
+      : rule.type === 'literal' ? rule.values.includes(value)
+      : true;
+    if (!ok) {
+      problems.push(`bad ${name}`);
+    }
+  }
+  return problems;
+}
+
+function convexSpec() {
+  const v1 = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'v1ReportFields.json'), 'utf8')).fields;
+  const spec = {};
+  for (const block of ['commonFields', 'legacyFields']) {
+    for (const { name, optional } of convexFields(block)) {
+      spec[name] = { ...(v1[name] ?? { type: 'any' }), optional };
+    }
+  }
+  return spec;
+}
+
+async function payloadsForSave() {
+  const mapDraft = await buildMapDraft();
+  const at = { lat: 37.78588, lng: -122.42106 };
+  const context = {
+    label: 'pavement_defect',
+    address: '3601 LYON ST',
+    nearby_open: [{ service_request_id: '1', distance_m: 38, requested_at: '2026-10-22T09:14:00', days_open: 2.4, status: 'Open', address: '3599 LYON ST' }],
+    nearby_checked: true,
+    fix_time: null,
+    data_as_of: '2026-10-24T01:01:00',
+    jurisdiction: { id: 'sf', kind: 'adapter_city', name: 'San Francisco', county: 'San Francisco', near_boundary: false },
+  };
+  return [
+    mapDraft(writtenReport(), CLASSIFICATION, 'pavement_defect', at, 'gps', null),
+    mapDraft(writtenReport(), CLASSIFICATION, 'pavement_defect', at, 'photo', context),
+    mapDraft(writtenReport({ jurisdiction: { ...context.jurisdiction, id: 'la', name: 'Los Angeles' } }), CLASSIFICATION, 'pavement_defect', at, 'typed', null),
+  ];
+}
+
+test('the save payload passes the LIVE v1 validator (9500df9): address null, title_en empty, no jurisdiction', async () => {
+  const v1 = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'v1ReportFields.json'), 'utf8')).fields;
+  for (const payload of await payloadsForSave()) {
+    assert.deepEqual(valid(v1, payload), [], JSON.stringify(Object.keys(payload)));
+    assert.equal(payload.address, null);
+    assert.equal(payload.title_en, '');
+    assert.ok(!('jurisdiction' in payload), 'v1 rejects an unknown jurisdiction field, so none is sent until #160 is deployed');
+  }
+});
+
+test('the save payload also passes the validator on main (#160)', async () => {
+  const spec = convexSpec();
+  assert.ok('jurisdiction' in spec && spec.jurisdiction.optional, 'main accepts an optional jurisdiction');
+  for (const payload of await payloadsForSave()) {
+    assert.deepEqual(valid(spec, payload), [], JSON.stringify(Object.keys(payload)));
+  }
+});
+
+test('the save payload carries no street address and no report title', async () => {
+  for (const payload of await payloadsForSave()) {
+    assert.ok(!JSON.stringify(payload).includes('3601'), 'no street address reaches the map, from the report text or the city data');
+    assert.ok(!JSON.stringify(payload).includes('Large pothole'), 'no report title reaches the map');
+  }
+  const { file, draft } = mapDraftNode();
+  assert.doesNotMatch(draft.getText(file), /clipForMap|report\.title_en|context\??\.address|jurisdiction/);
+  const payloads = await payloadsForSave();
+  assert.equal(payloads[1].city_open_nearby, 1);
+  assert.equal(payloads[0].model_version, 'convnext-v3');
+  const at = { lat: 37.78588, lng: -122.42106 };
+  assert.equal((await buildMapDraft({ mock: true }))(writtenReport(), CLASSIFICATION, 'pavement_defect', at, 'gps', null).model_version, 'mock');
+});
+
+test('the save sends a jurisdiction only when the Convex save knows it, so a new pack id cannot make the map refuse a report', async () => {
+  const { MAP_JURISDICTIONS, mapJurisdiction } = await import('../src/mapSave.ts');
+  const server = readFileSync(join(CONVEX, 'reports.ts'), 'utf8');
+  const listed = server.match(/export const JURISDICTIONS = new Set\(\[([^\]]*)\]\);/);
+  assert.ok(listed, 'convex/functions/reports.ts lists its JURISDICTIONS');
+  const ids = [...listed[1].matchAll(/'([a-z_]+)'/g)].map(([, id]) => id);
+  assert.deepEqual([...MAP_JURISDICTIONS].sort(), ids.sort());
+  for (const id of ids) {
+    assert.equal(mapJurisdiction(id), id);
+  }
+  for (const id of ['caltrans', 'SF', '', null, undefined]) {
+    assert.equal(mapJurisdiction(id), null, String(id));
   }
 });

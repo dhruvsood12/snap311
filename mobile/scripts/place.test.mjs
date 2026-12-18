@@ -299,7 +299,7 @@ const capture = () => readFileSync(CAPTURE, 'utf8').replace(/\s+/g, ' ');
 test('choosing a report language moves screen reader focus to the new "Report in" summary', () => {
   const code = capture();
   assert.match(code, /onPress=\{\(\) => \{ userMoved\.current \+= 1; setLanguage\(option\.tag\); setLanguageOpen\(false\); focusNext\('language'\); \}\}/);
-  assert.match(code, /<Text ref=\{languageSummary\} style=\{\[type\.body, styles\.grow\]\}> <Text style=\{styles\.muted\}>Report in <\/Text>/);
+  assert.match(code, /<Text ref=\{languageSummary\} style=\{\[type\.body, styles\.grow, \{ paddingTop: rowFit\.textInset \}\]\}> <Text style=\{styles\.muted\}>Report in <\/Text>/);
 });
 
 test('leaving the address entry moves screen reader focus to the location row, and Change focuses the address field', () => {
@@ -309,7 +309,7 @@ test('leaving the address entry moves screen reader focus to the location row, a
   assert.match(entry, /onResolved=\{\(resolved\) => \{ setLocation\(\{ kind: 'ready', fix: resolved \}\); setEditing\(false\); focusNext\('location'\); \}\}/);
   assert.match(entry, /onUseText=\{\(address\) => \{ setLocation\(\{ kind: 'address', address \}\); setEditing\(false\); focusNext\('location'\); \}\}/);
   assert.match(entry, /onCancel=\{ ?editing && located \? \(\) => \{ setEditing\(false\); focusNext\('location'\); \} : undefined ?\}/);
-  assert.match(code, /<Icon name="pin" size=\{18\} \/>(?: <\/View>)? <Text ref=\{locationSummary\} style=\{\[type\.body, styles\.grow\]\}>/);
+  assert.match(code, /<Icon name="pin" size=\{18\} \/>(?: <\/View>)? <Text ref=\{locationSummary\} style=\{\[type\.body, styles\.grow, \{ paddingTop: rowFit\.textInset \}\]\}>/);
   const entryFile = readFileSync(join(dirname(CAPTURE), '..', '..', 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(entryFile, /autoFocus\?: boolean;/);
   assert.match(entryFile, /<TextInput [^>]*\bautoFocus=\{autoFocus\}/);
@@ -1307,3 +1307,193 @@ test('the mock /jurisdiction is honest: San Francisco inside the SF box, outside
     assert.deepEqual(await mockApi.jurisdiction({ lat, lng }), BAD_REQUEST(), `${lat}, ${lng}`);
   }
 });
+
+const PACK = (id) => JSON.parse(readFileSync(join(ROOT, 'contracts', 'jurisdictions', `${id}.json`), 'utf8'));
+const LA_CITY_HALL = { lat: 34.0537, lng: -118.2428 };
+const SD_CITY_HALL = { lat: 32.7157, lng: -117.1611 };
+const SF_POINT = { lat: 37.7614, lng: -122.4313 };
+const LA = { id: 'la', kind: 'adapter_city', name: 'Los Angeles', county: 'Los Angeles', near_boundary: false };
+
+test('filing: San Francisco and an unknown jurisdiction keep the v1 SF path, so SF reads exactly as before', async () => {
+  const { filingPlan } = await import('../src/filing.ts');
+  const sf = contractExample('context.response.la.json');
+  assert.equal(filingPlan({ ...LA, id: 'sf', name: 'San Francisco' }, { ...sf.filing, name: 'SF311', url: 'https://sf311.org' }, null), null);
+  assert.equal(filingPlan(undefined, sf.filing, sf.request_type), null, 'a v1 /context has no jurisdiction');
+  assert.equal(filingPlan(null, undefined, undefined), null);
+});
+
+test('filing: Los Angeles shows its own name, link, phone and app, copied from /context', async () => {
+  const { filingPlan, openFilingLabel, callFilingLabel, fileHintText, reportFailedHintText, routeWhyText, routeDetailText } = await import('../src/filing.ts');
+  const la = contractExample('context.response.la.json');
+  const plan = filingPlan(la.jurisdiction, la.filing, la.request_type);
+  assert.deepEqual(plan, {
+    place: 'Los Angeles',
+    name: 'MyLA311',
+    url: 'https://myla311.lacity.gov',
+    phone: '311',
+    tel: 'tel:311',
+    app: 'MyLA311',
+    general: false,
+    outside: false,
+  });
+  assert.equal(openFilingLabel(plan), 'Open MyLA311');
+  assert.equal(callFilingLabel(plan), 'Call 311');
+  assert.equal(fileHintText(plan), 'We never file for you. Paste the report into MyLA311 on the web or in the MyLA311 app.');
+  assert.equal(reportFailedHintText(plan), 'Try again, or copy the details and file them with MyLA311 yourself.');
+  assert.equal(routeWhyText(plan, la.request_type), 'MyLA311 files this as Graffiti Removal.');
+  assert.equal(routeDetailText(la.request_type), 'Graffiti Removal, OCB - Normal Cases');
+  for (const text of [fileHintText(plan), reportFailedHintText(plan), routeWhyText(plan, la.request_type)]) {
+    assert.doesNotMatch(text, /sf311|SF311|San Francisco|\u2014/, text);
+  }
+  const report = contractExample('report.response.la.json');
+  assert.deepEqual(filingPlan(report.jurisdiction, report.filing, report.request_type), plan, '/report carries the same filing');
+});
+
+test('filing: a label the city 311 does not handle goes to its general channel, with no app named', async () => {
+  const { filingPlan, fileHintText, openFilingLabel, routeWhyText } = await import('../src/filing.ts');
+  const redirect = PACK('la').not_handled.abandoned_vehicle.redirect;
+  const plan = filingPlan(LA, { ...redirect, app: null, verified_on: '2026-12-17' }, null);
+  assert.equal(plan.general, true);
+  assert.equal(plan.app, null);
+  assert.equal(openFilingLabel(plan), 'Open MyLA311');
+  assert.equal(
+    fileHintText(plan),
+    'MyLA311 has no request type for this, so it goes in as a general request. We never file for you. Paste the report into MyLA311 on the web.',
+  );
+  assert.equal(routeWhyText(plan, null), 'MyLA311 has no request type for this, so it goes in as a general request.');
+  assert.equal(filingPlan(LA, { ...redirect, app: null, verified_on: null }, undefined).general, false, 'a body without request_type says nothing about handling');
+  const generic = contractExample('context.response.ca_generic.json');
+  assert.equal(filingPlan(generic.jurisdiction, generic.filing, generic.request_type).general, false, 'a generic city has no request types at all');
+});
+
+test('filing: other California places and points outside it get honest text when a link or phone is missing', async () => {
+  const { filingPlan, fileHintText, reportFailedHintText, routeWhyText } = await import('../src/filing.ts');
+  const generic = contractExample('context.response.ca_generic.json');
+  const fontana = filingPlan(generic.jurisdiction, generic.filing, generic.request_type);
+  assert.equal(fontana.tel, 'tel:9093507600');
+  assert.equal(fileHintText(fontana), 'We never file for you. Paste the report into Fontana on the web or in the Fontana 311 app.');
+  assert.equal(routeWhyText(fontana, null), null);
+  const nameOnly = { name: 'Needles', url: null, phone: null, app: null, verified_on: null };
+  const needles = filingPlan({ ...generic.jurisdiction, name: 'Needles' }, nameOnly, null);
+  assert.equal(needles.url, null);
+  assert.equal(fileHintText(needles), 'We never file for you. Report it to Needles directly.');
+  const phoneOnly = filingPlan({ ...generic.jurisdiction, name: 'Needles' }, { ...nameOnly, phone: '760-326-2113' }, null);
+  assert.equal(fileHintText(phoneOnly), 'We never file for you. Call 760-326-2113 to report it.');
+  const outside = filingPlan(
+    { id: 'outside_ca', kind: 'outside_ca', name: 'Outside California', county: null, near_boundary: false },
+    { name: 'Outside California', url: null, phone: null, app: null, verified_on: null },
+    null,
+  );
+  assert.equal(fileHintText(outside), 'We never file for you. There is no filing link outside California.');
+  assert.equal(reportFailedHintText(outside), 'Try again, or copy the details and file them yourself.');
+});
+
+test('filing: only an https link is opened and only a plain number is dialled, whatever the server sends', async () => {
+  const { filingPlan, safeUrl, telUrl } = await import('../src/filing.ts');
+  for (const url of ['https://myla311.lacity.gov', 'https://www.sandiego.gov/get-it-done', 'https://www.fontana311.org/s/', 'https://example.gov:8443/a?b=c#d']) {
+    assert.equal(safeUrl(url), url);
+  }
+  for (const url of [
+    'http://myla311.lacity.gov',
+    'javascript:alert(1)',
+    'intent://scan/#Intent;scheme=zxing;end',
+    'tel:311',
+    'https://user@evil.example',
+    'https://evil.example\\@myla311.lacity.gov',
+    'https://myla 311.gov',
+    'https://',
+    'HTTPS://MYLA311.LACITY.GOV',
+    '',
+    null,
+    42,
+    { url: 'https://x.gov' },
+  ]) {
+    assert.equal(safeUrl(url), null, String(url));
+  }
+  assert.equal(telUrl('311'), 'tel:311');
+  assert.equal(telUrl('7-1-1'), 'tel:711');
+  assert.equal(telUrl('(909) 350-7600'), 'tel:9093507600');
+  assert.equal(telUrl('+1 619.527.7500'), 'tel:+16195277500');
+  for (const phone of ['1-800-FIXLINE', '911;ext', '31', '1234567890123456', 'tel:311', '311,1234', '', null, 311]) {
+    assert.equal(telUrl(phone), null, String(phone));
+  }
+  const odd = filingPlan(LA, { name: '  ', url: 'javascript:alert(1)', phone: '1-800-FIXLINE', app: '', verified_on: null }, null);
+  assert.deepEqual(
+    { name: odd.name, url: odd.url, phone: odd.phone, tel: odd.tel, app: odd.app },
+    { name: 'Los Angeles', url: null, phone: '1-800-FIXLINE', tel: null, app: null },
+    'a blank name falls back to the place, a bad link opens nothing, and a vanity number is shown but not dialled',
+  );
+});
+
+test('the mock gives LA and SD points their own filing, request type and jurisdiction, as serve/packs.py builds them', async () => {
+  const { mockApi } = await appModule('api/mock.ts');
+  const expected = (id) => {
+    const pack = PACK(id);
+    const { web, app_ios, app_android, phone } = pack.channels;
+    return { name: web.name, url: web.url, phone: phone[0]?.number ?? null, app: (app_ios ?? app_android)?.name ?? null, verified_on: pack.last_verified };
+  };
+  const la = await mockApi.context('pavement_defect', LA_CITY_HALL);
+  assert.deepEqual(la.jurisdiction, LA);
+  assert.deepEqual(la.filing, expected('la'));
+  assert.deepEqual(la.filing, contractExample('context.response.la.json').filing, 'the same filing as the LA contract example');
+  assert.deepEqual(la.request_type, { name: 'Street Pavement Issues', department: 'BSS - SMD', authority_group: 'streets', live_check: true });
+  assert.equal(la.pack_version, PACK('la').pack_version);
+  assert.equal(la.nearby_checked, true);
+  assert.deepEqual(la.nearby_open, []);
+  const sd = await mockApi.context('graffiti', SD_CITY_HALL);
+  assert.equal(sd.jurisdiction.id, 'sd');
+  assert.equal(sd.jurisdiction.name, 'San Diego');
+  assert.deepEqual(sd.filing, expected('sd'));
+  assert.equal(sd.filing.name, 'Get It Done');
+  assert.equal(sd.filing.app, 'Get It Done San Diego');
+  assert.equal(sd.request_type.authority_group, 'cleanliness');
+  for (const [where, point] of [['LA', LA_CITY_HALL], ['SD', SD_CITY_HALL]]) {
+    const { boundaries_version: version, ...resolved } = await mockApi.jurisdiction(point);
+    assert.equal(version, 'mock');
+    assert.deepEqual((await mockApi.context('graffiti', point)).jurisdiction, resolved, `${where}: the mock /context and /jurisdiction agree`);
+  }
+});
+
+test('the mock sends a label LA does not handle to MyLA311\'s general channel, with no request type and no live check', async () => {
+  const { mockApi } = await appModule('api/mock.ts');
+  const { filingPlan, fileHintText } = await import('../src/filing.ts');
+  const redirect = PACK('la').not_handled.abandoned_vehicle.redirect;
+  const context = await mockApi.context('abandoned_vehicle', LA_CITY_HALL);
+  assert.equal(context.request_type, null);
+  assert.deepEqual(context.filing, { ...redirect, app: null, verified_on: PACK('la').last_verified });
+  assert.equal(context.nearby_checked, false, 'as serve/cities/base.py unchecked()');
+  assert.equal(context.fix_time, null);
+  assert.match(fileHintText(filingPlan(context.jurisdiction, context.filing, context.request_type)), /^MyLA311 has no request type for this/);
+  const sdRedirect = await mockApi.context('sewer_flooding', SD_CITY_HALL);
+  assert.equal(sdRedirect.request_type, null);
+  assert.equal(sdRedirect.filing.name, PACK('sd').not_handled.sewer_flooding.redirect.name);
+});
+
+test('the mock report carries the same jurisdiction fields, and SF stays SF with sf311.org', async () => {
+  const { mockApi } = await appModule('api/mock.ts');
+  const classification = contractExample('classify.response.json');
+  const request = (location) => ({
+    image_b64: '',
+    media_type: 'image/jpeg',
+    classification,
+    chosen_label: 'graffiti',
+    language: 'en',
+    location,
+    user_note: null,
+  });
+  const la = await mockApi.report(request({ ...LA_CITY_HALL, address: '200 N Spring St' }));
+  assert.equal(la.jurisdiction.id, 'la');
+  assert.equal(la.filing.name, 'MyLA311');
+  assert.equal(la.agency, 'OCB - Normal Cases');
+  const sf = await mockApi.report(request({ ...SF_POINT, address: '400 Van Ness Ave' }));
+  assert.equal(sf.jurisdiction.id, 'sf');
+  assert.equal(sf.filing.url, 'https://sf311.org');
+  const categories = JSON.parse(readFileSync(join(ROOT, 'contracts', 'categories.json'), 'utf8'));
+  assert.equal(sf.agency, categories.classes.find((item) => item.label === 'graffiti').primary_agency);
+  const typed = await mockApi.report(request(null));
+  assert.equal(typed.jurisdiction.id, 'sf', 'a typed address without a map point is SF, as in v1');
+  const sfContext = await mockApi.context('pavement_defect', SF_POINT);
+  assert.equal(sfContext.filing.name, 'SF311');
+  assert.equal(sfContext.address, contractExample('context.response.json').address, 'the SF mock is still the SF example');
+});
+

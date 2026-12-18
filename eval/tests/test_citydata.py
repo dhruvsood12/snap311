@@ -169,6 +169,12 @@ def test_cold_cache_never_blocks_the_request(monkeypatch, tmp_path):
     assert "cached evidence" in body["fix_time"]["scope"]
     _t.sleep(0.2)
     assert started, "background refresh was not started"
+    import threading
+    for t in threading.enumerate():
+        if t.name.startswith("fixtime-"):
+            t.join(10)
+            assert not t.is_alive()
+    assert not [t.name for t in threading.enumerate() if t.name.startswith("fixtime-")]
 
 
 def test_now_is_pacific():

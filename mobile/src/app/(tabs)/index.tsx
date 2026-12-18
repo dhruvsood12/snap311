@@ -74,7 +74,12 @@ export default function CaptureScreen() {
   const noteFullTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(noteFullTimer.current), []);
   const [noteFocused, setNoteFocused] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditingState] = useState(false);
+  const editingRef = useRef(false);
+  function setEditing(next: boolean) {
+    editingRef.current = next;
+    setEditingState(next);
+  }
   const [languageOpen, setLanguageOpen] = useState(false);
   const [focusAfter, setFocusAfter] = useState<{ target: FocusTarget; move: number } | null>(null);
   const unsaid = useRef<{ text: string; move: number }[]>([]);
@@ -246,7 +251,7 @@ export default function CaptureScreen() {
   }
 
   function identify() {
-    if (!photo || blockedReason) {
+    if (!photo || blockedReason || editingRef.current) {
       return;
     }
     const fix = location.kind === 'ready' ? location.fix : null;
@@ -369,7 +374,7 @@ export default function CaptureScreen() {
               <View style={[styles.iconSlot, { height: rowFit.slot }]}>
                 <Icon name="pin" size={18} />
               </View>
-              <Text ref={locationSummary} style={[type.body, styles.grow]}>
+              <Text ref={locationSummary} style={[type.body, styles.grow, { paddingTop: rowFit.textInset }]}>
                 <Text style={styles.strong}>
                   {fix ? fix.address ?? `${coordinate(fix.lat)}, ${coordinate(fix.lng)}` : currentAddress}
                 </Text>
@@ -443,7 +448,7 @@ export default function CaptureScreen() {
                 <View style={[styles.iconSlot, { height: rowFit.slot }]}>
                   <Icon name="language" size={18} />
                 </View>
-                <Text ref={languageSummary} style={[type.body, styles.grow]}>
+                <Text ref={languageSummary} style={[type.body, styles.grow, { paddingTop: rowFit.textInset }]}>
                   <Text style={styles.muted}>Report in </Text>
                   <Text style={styles.strong}>{languageName(language)}</Text>
                 </Text>

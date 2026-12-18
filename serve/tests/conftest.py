@@ -60,3 +60,21 @@ def api_rate_limits_lifted(monkeypatch):
     if app is not None:
         app._rate_buckets.clear()
         app._rate_swept_at = app._report_swept_at = float("-inf")
+
+
+@pytest.fixture(autouse=True)
+def citydata_cache_in_tmp(monkeypatch, tmp_path):
+    """serve.citydata caches fix times under serve/cache/ in the checkout. A test writes them to tmp_path."""
+    from serve import citydata
+
+    monkeypatch.setattr(citydata, "CACHE_PATH", tmp_path / "citydata_fix_times.json")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _citydata_cache_session(tmp_path_factory):
+    """Underneath the per-test one, so a background thread that outlives its test never reaches serve/cache/."""
+    from serve import citydata
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(citydata, "CACHE_PATH", tmp_path_factory.mktemp("citydata-session") / "fix_times.json")
+        yield

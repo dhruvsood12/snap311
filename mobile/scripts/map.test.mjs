@@ -472,3 +472,30 @@ test('the map says it is busy only from the write limit, and refuses a bad repor
   assert.deepEqual([...limits.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement), ["throw new ConvexError('rate_limited');"]);
   assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
 });
+
+test('an encampment the map refuses is refused for good, with no Retry, like any other refusal (#160)', () => {
+  const server = readFileSync(SERVER, 'utf8');
+  const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
+  assert.match(save, /if \(NOT_MAPPED\.has\(args\.category\)\) \{\s*throw new ConvexError\('encampment_not_mapped'\);/);
+  assert.equal(saveProblem(new ConvexError('encampment_not_mapped')), 'rejected');
+});
+
+test('the app keeps the same categories off the map as the server, so it never offers to add one', async () => {
+  const { NOT_MAPPED, onMap } = await import('../src/mapSave.ts');
+  const server = readFileSync(SERVER, 'utf8');
+  const listed = server.match(/export const NOT_MAPPED = new Set\(\[([^\]]*)\]\);/);
+  assert.ok(listed, 'convex/functions/reports.ts lists NOT_MAPPED');
+  assert.deepEqual([...NOT_MAPPED].sort(), [...listed[1].matchAll(/'([a-z_]+)'/g)].map(([, label]) => label).sort());
+  assert.equal(onMap('encampment'), false);
+  for (const label of ['pavement_defect', 'graffiti', 'abandoned_vehicle', 'not_a_311_issue']) {
+    assert.equal(onMap(label), true, label);
+  }
+});
+
+test('Result offers Add to map only for a report the map takes, and says why an encampment is not on it', () => {
+  const code = readFileSync(join(dirname(MAP), '..', 'result.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(code, /const mapped = !!report && onMap\(report\.category\);/);
+  assert.ok(code.includes('{convex && location && !notCityIssue && mapped ? ( <View style={styles.grid}> <AddToMap'), 'Add to map is gated on the report category');
+  assert.equal(code.split('<AddToMap').length - 1, 1, 'one Add to map');
+  assert.ok(code.includes(': convex && !mapped ? `${offMapText()} ${fileHint}`'), 'an encampment says it stays off the map, then where to file');
+});
