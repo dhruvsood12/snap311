@@ -19,9 +19,11 @@ computed off the request path and cached in CACHE_PATH. A request only reads the
 dataset for, history_dataset alone answers, and the scope says so.
 
 Known limits:
-- data_as_of is the newest record's createddate (LA local time) in this year's dataset, or last year's when the
-  pack has none for this year. On a cold start, until the first newest-record lookup lands, the body is unchecked
-  and data_as_of is the server's clock.
+- data_as_of is the newest record's createddate (LA local time) in this year's dataset or, when the pack has none
+  for this year, in the newest dataset it has for an earlier year. On a cold start, until the first newest-record
+  lookup lands, the body is unchecked and data_as_of is the server's clock.
+- Behind an HTTPS proxy (from the environment, or the macOS system settings, read when this module loads), the
+  connection goes through a CONNECT tunnel to the proxy, inside the same deadline.
 - Cases without coordinates cannot be found by the open check: 915 of 17,046 graffiti cases (about 5%) in the
   30 days to 2026-12-17, and at most 6 per type for the other live types (docs/evidence/v2/la_mapping_check.json).
 - The box is sized at 111,320 m per degree, haversine at R = 6,371 km, so the box reaches about 74.92 m north,
@@ -190,7 +192,8 @@ class _DeadlineSocket:
 
 
 class _DeadlineHTTPSConnection(http.client.HTTPSConnection):
-    """An HTTPS connection whose DNS lookup, connect, TLS handshake and every read and write end by deadline."""
+    """An HTTPS connection whose DNS lookup, connect, proxy CONNECT tunnel, TLS handshake and every read and write
+    end by deadline. Through a proxy, self.host is the proxy and _tunnel_host the city's host, which TLS names."""
 
     def __init__(self, host, *, deadline: float, **kwargs):
         super().__init__(host, **kwargs)
@@ -199,9 +202,13 @@ class _DeadlineHTTPSConnection(http.client.HTTPSConnection):
     def connect(self):
         sock = _connect(self.host, self.port, self._deadline)
         try:
+            if self._tunnel_host:
+                self.sock = _DeadlineSocket(sock, self._deadline)
+                self._tunnel()
             sock.settimeout(_left(self._deadline))
-            tls = self._context.wrap_socket(sock, server_hostname=self.host)
+            tls = self._context.wrap_socket(sock, server_hostname=self._tunnel_host or self.host)
         except BaseException:
+            self.sock = None
             sock.close()
             raise
         self.sock = _DeadlineSocket(tls, self._deadline)
@@ -340,8 +347,18 @@ def _open_check_datasets(now: datetime) -> list[str]:
 
 
 def _meta_dataset(now: datetime) -> str:
-    """The dataset whose newest record dates the body: this year's, or last year's when the pack has none."""
-    return _year_dataset(now) or _LIVE.get("history_dataset") or _LIVE["dataset"]
+    """The dataset whose newest record dates the body: this year's, else the newest the pack has for an earlier
+    year."""
+    earlier = _LIVE.get("next_year_dataset") if now.year > _LIVE["dataset_year"] + 1 else None
+    return _year_dataset(now) or earlier or _LIVE.get("history_dataset") or _LIVE["dataset"]
+
+
+def _no_dataset_reason(year: int) -> str:
+    first, nxt = _LIVE["dataset_year"], _LIVE.get("next_year_dataset")
+    if year == first + 1 and not nxt:
+        return f"next_year_dataset is null; {_LIVE['dataset']} is {_LIVE['dataset_name']}, dataset_year {first}"
+    covered = f"{first} ({_LIVE['dataset']})" + (f" and {first + 1} ({nxt})" if nxt else "")
+    return f"the pack covers {covered} only"
 
 
 def _status_clause(statuses: list[str]) -> str:
@@ -627,9 +644,8 @@ def _live_data_ok(dataset: str | None, newest: datetime | None) -> bool:
     now = _now()
     if dataset is None:
         _warn_once(f"no-dataset:{now.year}",
-                   "la: the pack has no MyLA311 cases dataset for %d (next_year_dataset is null; %s is %s, "
-                   "dataset_year %d): open checks answer unchecked until a pack update names it",
-                   now.year, _LIVE["dataset"], _LIVE["dataset_name"], _LIVE["dataset_year"])
+                   "la: the pack has no MyLA311 cases dataset for %d (%s): open checks answer unchecked until a "
+                   "pack update names it", now.year, _no_dataset_reason(now.year))
         return False
     if newest is None:
         return False

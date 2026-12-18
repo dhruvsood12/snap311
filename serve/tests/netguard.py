@@ -20,6 +20,7 @@ Known gaps: the hook does not see a call made through ctypes, or a multiprocessi
 forkserver (multiprocessing starts it without subprocess.Popen). A child that is not Python, such as the
 boundary-fetch tests' bash, is outside the hook; those tests give it a fake gh.
 """
+import contextlib
 import ipaddress
 import os
 import socket
@@ -136,12 +137,22 @@ def no_network():
         pytest.fail(f"the test tried to reach the network or start a process {len(tried)} time(s): {tried[:3]}")
 
 
+@contextlib.contextmanager
+def subprocesses_allowed():
+    """Lets the code inside the with block start processes, so a fixture can allow one step rather than a whole
+    test. The rules are those of allow_subprocess."""
+    with _lock:
+        _allowances[0] += 1
+    try:
+        yield
+    finally:
+        with _lock:
+            _allowances[0] -= 1
+
+
 @pytest.fixture
 def allow_subprocess():
     """Lets this test start processes. Start a Python child with guarded_child so it runs under this guard; give
     any other child fakes for what it would reach, as the boundary-fetch tests give their script a fake gh."""
-    with _lock:
-        _allowances[0] += 1
-    yield
-    with _lock:
-        _allowances[0] -= 1
+    with subprocesses_allowed():
+        yield
