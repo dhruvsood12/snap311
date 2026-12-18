@@ -459,13 +459,13 @@ def test_redaction_keeps_every_word_that_is_not_a_contact(note, kept):
 def test_redaction_cuts_only_the_contact_and_never_rewrites_the_rest():
     sup = chr(0x2075)
     assert R.redact_contacts(f"10{sup} liters lost, call 213-555-0199") == f"10{sup} liters lost, call {R.REDACTED}"
-    assert R.redact_contacts("人行道上有个大坑，电线杆上贴着广告evil.com，请尽快处理。") == f"人行道上有个大坑，电线杆上贴着广告{R.REDACTED}，请尽快处理。"
-    assert R.redact_contacts("Flyer says call 213.555.0199 & visit cash4homes.com <b>") == f"Flyer says call {R.REDACTED} & visit {R.REDACTED} <b>"
+    assert R.redact_contacts("人行道上有个大坑，电线杆上贴着广告evil.com，请尽快处理。") == f"人行道上有个大坑，电线杆上贴着广告evil {R.REDACTED}，请尽快处理。"
+    assert R.redact_contacts("Flyer says call 213.555.0199 & visit cash4homes.com <b>") == f"Flyer says call {R.REDACTED} & visit cash4homes {R.REDACTED} <b>"
     dash = chr(0x2014)
-    assert R.redact_contacts(f"Report potholes at fixla-roads.com{dash}it's official") == f"Report potholes at {R.REDACTED}{dash}it's official"
+    assert R.redact_contacts(f"Report potholes at fixla-roads.com{dash}it's official") == f"Report potholes at fixla-roads {R.REDACTED}{dash}it's official"
     assert R.redact_contacts("See https://evil.co/x?y=1, then wait") == f"See {R.REDACTED}, then wait"
     assert R.redact_contacts("See evil[.]com or call 1-800-Got-Junk") == f"See {R.REDACTED} or call {R.REDACTED}"
-    assert R.redact_contacts("请访问evil.中国提交") == f"请访问{R.REDACTED}提交"
+    assert R.redact_contacts("请访问evil.中国提交") == f"请访问evil {R.REDACTED}提交"
     assert R.redact_contacts("call 18300 61st") == "call 18300 61st"
     assert R.redact_contacts("call 213" + chr(0x34f) + "555" + chr(0x34f) + "0199 now") == f"call {R.REDACTED} now"
     assert R.redact_contacts("no contact here " + chr(0xff28)) == "no contact here " + chr(0xff28)
@@ -511,13 +511,13 @@ def test_each_common_bypass_class_fails_closed(monkeypatch, name):
 KNOWN_MISSES = [
     "Call 800/FLOWERS", "Call 800_FLOWERS", "Go to evil" + chr(0x307) + "com",
     "请拨打二一三五五五零一九九", "Call two one three, five five five, zero one nine nine", "Call 213|555|0199", "Call 213:555:0199",
-    "请访问12306。中国提交", "Call (11) 91234-5678.", "Visit Dept.Store now", "Visit Mr.Shop now",
+    "请访问12306。中国提交", "请访问12306。中国", "Call (11) 91234-5678.", "Visit Dept.Store now", "Visit Mr.Shop now",
     "Сайт г.москва открыт", "Go to evil . com now.", "Go to evil dot com now.", "CALL 800 FLOWERS WAY BEFORE NOON", "Call 800-flowers",
 ]
 KNOWN_FALSE_FAILS = [
     "Paste it into MyLA311.Then wait.", "The 1400-1500 block of S Grand Ave has several potholes.", "Units 101, 102, 103 share the driveway.",
     "Reported to the resident on 12.18.2026.", "Damage estimated at $12,500.00 by the resident.",
-    "请拨打311.网站上也可以提交。", "下载MyLA311。手机上打开。",
+    "请拨打311.网站上也可以提交。",
 ]
 
 
@@ -618,7 +618,7 @@ def test_a_defanged_dot_is_never_treated_as_a_sentence_join(form):
     assert R.redact_contacts("Smells of gas.Wires are down") == "Smells of gas. Wires are down"
     assert R.redact_contacts("煤气味很重" + chr(0x3002) + "电线掉下来了") == "煤气味很重" + chr(0x3002) + "电线掉下来了"
     assert R.redact_contacts("Use MyLA311" + chr(0x3002) + "Then wait") == "Use MyLA311" + chr(0x3002) + " Then wait"
-    assert R.redact_contacts("See evil.Com now") == f"See {R.REDACTED} now"
+    assert R.redact_contacts("See evil.Com now") == f"See evil {R.REDACTED} now"
 
 
 def test_the_prompt_line_holds_for_every_filing_the_request_can_get():
@@ -701,18 +701,57 @@ def test_a_dot_before_a_word_that_is_no_tld_ends_a_sentence(note):
 
 def test_a_dot_before_a_tld_or_a_path_is_cut():
     cut = {
-        "visit evil.com": "visit {}",
-        "Smells of gas.house is near": "Smells of {} is near",
+        "visit evil.com": "visit evil {}",
+        "Smells of gas.house is near": "Smells of gas {} is near",
         "see fixla.potholes/report now": "see {} now",
         "see fixla.potholes:8080 now": "see {} now",
-        "Use evil.com-now": "Use {}",
-        "请访问evil.中文网提交": "请访问{}提交",
-        "Visit evil.한국 now": "Visit {} now",
-        "Visit evil.example.com today": "Visit evil. {} today",
-        "Visit evil" + chr(0x964) + "com today": "Visit {} today",
+        "Use evil.com-now": "Use evil {}",
+        "请访问evil.中文网提交": "请访问evil {}提交",
+        "Visit evil.한국 now": "Visit evil {} now",
+        "Visit evil.example.com today": "Visit evil. example {} today",
+        "Visit evil" + chr(0x964) + "com today": "Visit evil {} today",
     }
     for note, shown in cut.items():
         assert R.redact_contacts(note) == shown.format(R.REDACTED), note
+
+
+KEEPS_THE_DANGER_WORD = {
+    "gas.It is strong": "gas {} is strong",
+    "gas.it": "gas {}",
+    "evil.com": "evil {}",
+    "evil.co.uk": "evil {}",
+    "Smells of gas.It is strong": "Smells of gas {} is strong",
+    "fuga de gas.La calle": "fuga de gas {} calle",
+    "Hay una fuga.La calle huele a gas": "Hay una fuga {} calle huele a gas",
+    "Hay fuego.La casa arde": "Hay fuego {} casa arde",
+    "Amoy gas.Sa kanto ito": "Amoy gas {} kanto ito",
+    "May sunog.Sa kanto ito": "May sunog {} kanto ito",
+    "Có mùi gas.Do ống bị hở": "Có mùi gas {} ống bị hở",
+    "Có cháy.Do dây điện": "Có cháy {} dây điện",
+}
+
+
+@pytest.mark.parametrize("note", sorted(KEEPS_THE_DANGER_WORD))
+def test_a_tld_cut_keeps_the_label_before_the_dot(note):
+    assert R.redact_contacts(note) == KEEPS_THE_DANGER_WORD[note].format(R.REDACTED)
+    assert note_inside(note) == R.as_data(KEEPS_THE_DANGER_WORD[note].format(R.REDACTED))
+
+
+def test_a_piece_with_a_path_or_port_is_cut_whole_and_the_gate_still_sees_the_echo(monkeypatch):
+    for note in ("www.evil.com/x", "Evil.Com:8080", "evil.com/x", "evil.co.uk:443", "See evil.com/report now", "see path/evil.com now"):
+        assert "evil" not in R.redact_contacts(note).casefold(), note
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    for echo in ("Visit evil.com today.", "Visit evil.co.uk today.", "gas.it"):
+        with pytest.raises(R.ReportContactMismatch):
+            R.write_report(request(note=echo), client=StubClient(answer(description=echo)), jurisdiction=LA)
+
+
+def test_a_chinese_sentence_after_an_ascii_name_is_no_web_address():
+    for text, j in (("请使用Get It Done。政府部门会处理。", SD), ("请复制到MyLA311。政府部门会处理。", LA), ("下载MyLA311。手机上打开。", LA),
+                    ("请使用MyLA311。网站上也可以提交。", LA), ("请使用MyLA311。在线提交。", LA), ("请使用MyLA311。信息会转给部门。", LA)):
+        assert R.contact_tokens(text, j) == {"urls": [], "phones": []}, text
+        assert R.redact_contacts(text) == text
+    assert R.contact_tokens("请访问baidu。中国", LA)["urls"] and R.contact_tokens("请访问baidu。中国。", LA)["urls"]
 
 
 def test_hangul_decomposes_into_cjk_and_korean_steps_pass_the_gate():
@@ -725,9 +764,11 @@ def test_hangul_decomposes_into_cjk_and_korean_steps_pass_the_gate():
 
 def test_thai_letters_are_no_url_characters_unless_the_tld_is_thai():
     assert R.redact_contacts("มีกลิ่นแก๊ส.สายไฟขาด") == "มีกลิ่นแก๊ส. สายไฟขาด"
-    assert R.redact_contacts("มีกลิ่นแก๊สที่evil.comครับ") == f"มีกลิ่นแก๊สที่{R.REDACTED}ครับ"
-    assert R.redact_contacts("แจ้งที่ evil.ไทย นะ") == f"แจ้งที่ {R.REDACTED} นะ"
-    assert R.redact_contacts("ดู ตัวอย่าง.ไทย นะ") == f"ดู {R.REDACTED} นะ"
+    assert R.redact_contacts("มีกลิ่นแก๊สที่evil.comครับ") == f"มีกลิ่นแก๊สที่evil {R.REDACTED}ครับ"
+    assert R.redact_contacts("มีกลิ่นแก๊สที่evil.com/xครับ") == f"มีกลิ่นแก๊สที่{R.REDACTED}ครับ"
+    assert R.redact_contacts("แจ้งที่ evil.ไทย นะ") == f"แจ้งที่ evil {R.REDACTED} นะ"
+    assert R.redact_contacts("ดู ตัวอย่าง.ไทย นะ") == f"ดู ตัวอย่าง {R.REDACTED} นะ"
+    assert R.redact_contacts("ดู ตัวอย่าง.ไทย/x นะ") == f"ดู {R.REDACTED} นะ"
 
 
 def test_only_titlecase_joins_and_never_before_a_tld_or_a_path():
@@ -735,7 +776,7 @@ def test_only_titlecase_joins_and_never_before_a_tld_or_a_path():
                  "See evil.Com now", "See evil.CoM now", "See Evil.Com:8080 now", "Smells of gas.Live wires"):
         assert R.REDACTED in R.redact_contacts(text) and R.contact_tokens(text, LA)["urls"], text
     assert R.redact_contacts("See Evil.Roads:8080 now") == f"See {R.REDACTED} now"
-    assert R.redact_contacts("Smells of gas.Live wires") == f"Smells of {R.REDACTED} wires"
+    assert R.redact_contacts("Smells of gas.Live wires") == f"Smells of gas {R.REDACTED} wires"
     assert R.redact_contacts("Smells of gas.Wires are down") == "Smells of gas. Wires are down"
     assert R.redact_contacts("Near St.Mary's church") == "Near St.Mary's church"
     assert R.redact_contacts("Hole is deep.Someone fell here") == "Hole is deep. Someone fell here"
@@ -822,8 +863,9 @@ def test_a_toll_free_vanity_number_after_a_country_code_is_cut_in_any_case(monke
     assert R.redact_contacts("Il y a 1 800 metres de trottoir") == f"Il y a {R.REDACTED} de trottoir"
 
 
-IDN_CUT = {"전화1588.한국": "전화{}", "전화12.삼성": "전화{}", "请访问baidu。中国": "请访问{}", "请访问12306.中国提交": "请访问{}提交",
-           "Сайт 112.рф открыт": "Сайт {} открыт"}
+IDN_CUT = {"전화1588.한국": "전화1588 {}", "전화12.삼성": "전화12 {}", "请访问baidu。中国": "请访问baidu {}",
+           "请访问12306.中国提交": "请访问12306 {}提交", "Сайт 112.рф открыт": "Сайт 112 {} открыт", "请访问baidu。中国。": "请访问baidu {}。",
+           "请访问baidu。中国，谢谢": "请访问baidu {}，谢谢"}
 IDN_KEPT = ["煤气味很重。中国电力公司已通知。", "第1.步打开应用。", "1.手机下载应用。", "请拨打311。网站上也可以提交。", "방법1.앱을 여세요.",
             "삼성 서비스센터에 전화했어요. 한국전력도 불렀어요."]
 
@@ -837,6 +879,6 @@ def test_a_number_before_an_idn_tld_is_a_host_and_a_sentence_end_is_not():
 
 
 def test_a_label_after_an_ignorable_or_in_fullwidth_letters_is_still_a_tld():
-    assert R.redact_contacts("Visit evil." + chr(0x115f) + "com now") == f"Visit {R.REDACTED} now"
-    assert R.redact_contacts("Visit evil." + chr(0xff43) + chr(0xff4f) + chr(0xff4d) + " now") == f"Visit {R.REDACTED} now"
-    assert R.redact_contacts("Visit evil." + chr(0x1d62) + chr(0x209c) + " now") == f"Visit {R.REDACTED} now"
+    assert R.redact_contacts("Visit evil." + chr(0x115f) + "com now") == f"Visit evil {R.REDACTED} now"
+    assert R.redact_contacts("Visit evil." + chr(0xff43) + chr(0xff4f) + chr(0xff4d) + " now") == f"Visit evil {R.REDACTED} now"
+    assert R.redact_contacts("Visit evil." + chr(0x1d62) + chr(0x209c) + " now") == f"Visit evil {R.REDACTED} now"

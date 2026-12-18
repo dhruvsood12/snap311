@@ -587,6 +587,7 @@ LABEL_SCAN = 64
 JOIN_DOTS = frozenset("." + SENTENCE_STOPS + chr(0xff61) + chr(0xff0e))
 LONG_NUMBER = 10
 PATH_AHEAD_RE = re.compile(r"[^\s/:" + CJK + THAI + r"]{0,%d}[/:]" % (8 * LABEL_SCAN))
+PATH_MARK_RE = re.compile("[/:]")
 
 
 @functools.lru_cache(maxsize=4096)
@@ -655,8 +656,9 @@ def _normal(text: str) -> tuple[str, list[int] | None]:
 
 def _stop_as_dot(m: re.Match) -> str:
     """"." for a sentence stop right after an ASCII letter or digit when an ASCII letter or digit
-    follows it, or when the label before it has an ASCII letter and a top-level domain follows it
-    ("baidu。中国"); otherwise the stop itself, so a sentence that ends in one stays a sentence."""
+    follows it, or when the label before it has an ASCII letter and a top-level domain follows it that
+    no more CJK or Thai text follows ("baidu。中国"); otherwise the stop itself, so a sentence that ends
+    in one stays a sentence ("Get It Done。政府部门会处理。")."""
     text, end = m.string, m.end()
     if end < len(text) and text[end].isascii() and text[end].isalnum():
         return "."
@@ -664,7 +666,10 @@ def _stop_as_dot(m: re.Match) -> str:
     while start > 0 and m.start() - start < LABEL_SCAN and text[start - 1].isascii() and (
             text[start - 1].isalnum() or text[start - 1] == "-"):
         start -= 1
-    return "." if any(c.isalpha() for c in text[start:m.start()]) and _tld_after(text, end) != -1 else m.group(0)
+    if not any(c.isalpha() for c in text[start:m.start()]):
+        return m.group(0)
+    tld = _tld_after(text, end)
+    return "." if tld != -1 and not (tld < len(text) and UNSPACED_RE.match(text[tld])) else m.group(0)
 
 
 def _keep_length(m: re.Match) -> str:
@@ -879,8 +884,11 @@ def redact_contacts(text: str, address: bool = False) -> str:
       other character. Thai counts as URL characters only before a Thai top-level domain.
     - A plain "." or sentence stop (JOIN_DOTS) that _ends_sentence judges a sentence end is not a URL
       the resident wrote: it gets a space after it and every word stays ("gas.wires" becomes "gas.
-      wires", "gas.Wires" becomes "gas. Wires"). Otherwise it is cut as a URL ("evil.com",
-      "gas.house", "FIXLA.COM", "fixla.roads/report").
+      wires", "gas.Wires" becomes "gas. Wires"). Otherwise it is cut as a URL.
+    - When a top-level domain decided that cut and the piece has no "/" or ":", the label before the
+      first dot stays and the cut starts there, after a space: "gas.It is strong" becomes "gas [contact
+      removed] is strong", "evil.co.uk" becomes "evil [contact removed]". A piece with "/" or ":" is
+      cut whole ("fixla.roads/report", "Evil.Com:8080"), as is any other URL-like piece.
     - A defanged dot ("[.]", "(.)", "{.}", "(dot)", "[dot]") or a dot look-alike (_dot_like) is always
       cut as a URL.
     - Of two pieces that start at the same place, the longer is cut ("1-800-555-help", not "1-800-555").
@@ -896,7 +904,7 @@ def redact_contacts(text: str, address: bool = False) -> str:
     for a, b, kind in sorted(spans, key=lambda span: (span[0], -span[1])):
         if a < done:
             continue
-        thai = False
+        thai, tld = False, -1
         if kind == "phone":
             run = blank[a:b]
             if address and sum(c.isdigit() for c in run) < LONG_NUMBER and not any(c in "+()" for c in run):
@@ -911,10 +919,15 @@ def redact_contacts(text: str, address: bool = False) -> str:
                 b += 1
             thai = tld != -1 and THAI_RE.match(text[tld - 1]) is not None
         if kind in ("url", "dot"):
+            dot = a
             while a > done and b - a < 4 * LABEL_SCAN and _in_url(text[source(a - 1)], thai):
                 a -= 1
             while b < len(blank) and b - a < 8 * LABEL_SCAN and _in_url(text[source(b)]):
                 b += 1
+            if tld != -1 and not PATH_MARK_RE.search(blank, a, b):
+                out.append(text[at:source(dot)] + " " + REDACTED)
+                at, done = source(b - 1) + 1, b
+                continue
         out.append(text[at:source(a)] + REDACTED)
         at, done = source(b - 1) + 1, b
     if not out:
