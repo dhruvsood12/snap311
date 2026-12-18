@@ -1143,6 +1143,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               <View style={styles.grid}>
                 <AddToMap
                   draft={mapDraft(report, classification, selected, location, source, context)}
+                  filingName={plan?.name}
                   state={mapSaves.get(report)?.state ?? 'idle'}
                   heard={mapSaves.get(report)?.heard ?? false}
                   run={mapSaves.get(report)?.run ?? null}
@@ -1156,7 +1157,6 @@ function Result({ input }: { input: IdentifyRequest }) {
                     })
                   }
                   say={say}
-                  filingName={plan?.name}
                   style={styles.cell}
                 />
               </View>
