@@ -298,13 +298,14 @@ test('random maps: an open place is always found in the cluster that holds its r
 
 test('the map reads the places through readPlaces, which hands them to readClusters, and asks the server nothing else about them', () => {
   const code = readFileSync(MAP, 'utf8').replace(/\s+/g, ' ');
-  assert.match(code, /const listed = useQuery\(listClusters, \{\}\); const clusters = useMemo\(\(\) => readPlaces\(listed\), \[listed\]\);/);
+  assert.match(code, /const listed = useQuery\(listClusters, \{\}\); const places = useMemo\(\(\) => readPlaces\(listed\), \[listed\]\); const clusters = places \?\? undefined;/);
+  assert.match(code, /if \(places === null\) \{ return <MapUnavailable \/>; \} return \(/, 'a malformed answer shows the not-available state');
   assert.equal((code.match(/useQuery\(/g) ?? []).length, 1, 'one subscription, to the places');
   assert.doesNotMatch(code, /holderOf|readClusters/);
   const place = readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8').replace(/\s+/g, ' ');
   assert.match(
     place,
-    /return readClusters\( \(Array\.isArray\(listed\) \? listed : \[\]\) \.filter\(readable\) \.filter\(\(cluster\) => onMap\(cluster\.latest\.category\)\) \.map\(\(cluster\) => \(\{ \.\.\.\(detectShape\(cluster\) === 'public' \? publicOnly\(cluster\) : v1Display\(cluster\)\), count: reportCount\(cluster\.count\), \}\)\), \);/,
+    /if \(!Array\.isArray\(listed\)\) \{ return null; \} return readClusters\( listed \.filter\(readable\) \.filter\(\(cluster\) => onMap\(cluster\.latest\.category\)\) \.map\(\(cluster\) => \(\{ \.\.\.\(detectShape\(cluster\) === 'public' \? publicOnly\(cluster\) : v1Display\(cluster\)\), count: reportCount\(cluster\.count\), \}\)\), \);/,
   );
 });
 
@@ -720,11 +721,11 @@ test('flipping the switch to work groups gives every dot the Result card glyph a
 
 test('with no live map configured, the Map tab speaks to a resident, not a developer', () => {
   const code = readFileSync(MAP, 'utf8');
-  const at = code.indexOf('export default function MapScreen()');
+  const at = code.indexOf('function MapUnavailable()');
   const screen = code.slice(at).replace(/\s+/g, ' ');
   assert.match(
     screen,
-    /if \(!convex\) \{ return \( <EmptyState icon="map" title="The live map isn't available" message="This version of Fixline can't show the live map\. You can still make a report on the Report tab and file it with the city\." \/> \); \}/,
+    /^function MapUnavailable\(\) \{ return \( <EmptyState icon="map" title="The live map isn't available" message="This version of Fixline can't show the live map\. You can still make a report on the Report tab and file it with the city\." \/> \); \} export default function MapScreen\(\) \{ if \(!convex\) \{ return <MapUnavailable \/>; \}/,
   );
   const shown = [...screen.matchAll(/(?:title|message)="([^"]*)"/g)].map(([, text]) => text);
   assert.equal(shown.length, 2);
@@ -1393,7 +1394,7 @@ test('a v1-like row whose last_reported_at is missing, null or a string reads as
   }
 });
 
-test('readPlaces skips a row it cannot read and reads a result that is not an array as no places, so the map never shows its error screen', async () => {
+test('readPlaces skips a row it cannot read, so the map never shows its error screen for one bad row', async () => {
   const { readPlaces } = await appModule('mapPlace.ts');
   const { shownText } = await import('./renderApp.mjs');
   const good = V1.clusters[0];
@@ -1413,6 +1414,11 @@ test('readPlaces skips a row it cannot read and reads a result that is not an ar
     'an Infinity lng': { ...good, lng: Infinity },
     'a string lat': { ...good, lat: '37.781' },
     'no lng': { ...good, lng: undefined },
+    'a bigint lat': { ...good, lat: 37n },
+    'a lat past the pole': { ...good, lat: 90.0001 },
+    'a lat past the south pole': { ...good, lat: -91 },
+    'a lng past the antimeridian': { ...good, lng: 180.5 },
+    'a lng past the other side': { ...good, lng: -181 },
   };
   for (const [name, row] of Object.entries(bad)) {
     assert.deepEqual(readPlaces([row]), [], name);
@@ -1421,25 +1427,85 @@ test('readPlaces skips a row it cannot read and reads a result that is not an ar
     assert.match(shownText(html), /^San Francisco List 3 reports in 1 place /, name);
     assert.deepEqual(markerPoints(html), [[37.781, -122.421]], name);
   }
-  for (const result of [null, {}, { clusters: V1.clusters }, 'clusters', 42, true]) {
-    assert.deepEqual(readPlaces(result), [], JSON.stringify(result));
-    const html = await rendered('app/(tabs)/map.tsx', 'default', {}, result);
-    assert.match(shownText(html), /^San Francisco List 0 reports in 0 places /, JSON.stringify(result));
-    assert.deepEqual(markerPoints(html), []);
+  for (const [lat, lng] of [[90, 180], [-90, -180], [0, 0]]) {
+    assert.deepEqual(readPlaces([{ ...good, lat, lng }]).map((place) => [place.lat, place.lng]), [[lat, lng]], `${lat}, ${lng} is a real point`);
   }
-  assert.equal(readPlaces(undefined), undefined, 'undefined still means the map is loading');
 });
 
-test('a count that is not a finite non-negative integer is unknown: the place shows without it, and nothing says NaN or Infinity', async () => {
-  const { readPlaces, reportCount, placeCount } = await appModule('mapPlace.ts');
+test('a query result that is not an array shows the map as not available, not as an empty map; undefined still means loading', async () => {
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const { shownText } = await import('./renderApp.mjs');
+  const unavailable = "The live map isn't available This version of Fixline can't show the live map. You can still make a report on the Report tab and file it with the city.";
+  for (const result of [null, {}, { clusters: V1.clusters }, 'clusters', 42, true]) {
+    const name = JSON.stringify(result);
+    assert.equal(readPlaces(result), null, name);
+    const html = await rendered('app/(tabs)/map.tsx', 'default', {}, result);
+    assert.equal(shownText(html), unavailable, `${name}: a malformed answer is not "no reports here"`);
+    assert.deepEqual(markerPoints(html), [], name);
+  }
+  assert.equal(readPlaces(undefined), undefined);
+  assert.equal(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, undefined)), 'Connecting to the live map…');
+  assert.deepEqual(readPlaces([]), []);
+  assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, [])), /^San Francisco List 0 reports in 0 places /, 'an empty list is an empty map');
+});
+
+test('a bigint point on the latest report never throws on either shape: the report takes its place\'s rounded point', async () => {
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const { shownText } = await import('./renderApp.mjs');
+  for (const [shape, base] of [['v1', V1.clusters[0]], ['#160', PUBLIC.clusters[0]]]) {
+    for (const odd of [{ lat: 37n }, { lng: -122n }, { lat: 37n, lng: -122n }, { lat: 91 }, { lng: '-122.4' }, { lat: NaN, lng: Infinity }]) {
+      const row = { ...base, latest: { ...base.latest, ...odd } };
+      const [place] = readPlaces([row]);
+      assert.deepEqual([place.lat, place.lng, place.latest.lat, place.latest.lng], [37.781, -122.421, 37.781, -122.421], `${shape} ${Object.keys(odd)}`);
+      const shown = await renderAll([row]);
+      assert.match(shownText(shown.map), /^San Francisco List 3 reports in 1 place /, shape);
+      assert.deepEqual(markerPoints(shown.map), [[37.781, -122.421]], shape);
+    }
+  }
+});
+
+test('a v1 count of open city reports nearby shows only when it is a whole number; anything else shows nothing and never throws', async () => {
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const { shownText } = await import('./renderApp.mjs');
+  const base = V1.clusters[0];
+  for (const [value, line] of [
+    [2, 'Plus 2 open city reports nearby'],
+    [1, 'Plus 1 open city report nearby'],
+    [0, null],
+    [{}, null],
+    [[], null],
+    [{ count: 2 }, null],
+    [NaN, null],
+    [Infinity, null],
+    [-1, null],
+    [1.5, null],
+    ['2', null],
+    [null, null],
+  ]) {
+    const name = JSON.stringify(value) ?? String(value);
+    const row = { ...base, city_open_nearby: value };
+    const [place] = readPlaces([row]);
+    assert.equal(place.city_open_nearby, typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined, name);
+    const card = shownText((await renderAll([row])).cards[0]);
+    if (line) {
+      assert.ok(card.includes(line), `${name}: ${card}`);
+    } else {
+      assert.doesNotMatch(card, /open city report|\[object|NaN|Infinity/, name);
+    }
+  }
+});
+
+test('a count that is not a whole number from 1 to the server list size is unknown: the place shows without it, and nothing says 0, NaN or Infinity', async () => {
+  const { MAX_PLACE_REPORTS, readPlaces, reportCount, placeCount } = await appModule('mapPlace.ts');
   const { labels, shownText } = await import('./renderApp.mjs');
-  for (const bad of [NaN, Infinity, -Infinity, -1, 1.5, '3', null, undefined, true, {}, 2 ** 53, 1e21]) {
+  assert.match(readFileSync(SERVER, 'utf8'), new RegExp(`^const MAX_LIST = ${MAX_PLACE_REPORTS};$`, 'm'), 'a place never holds more reports than the server lists');
+  for (const bad of [0, -0, NaN, Infinity, -Infinity, -1, 1.5, '3', null, undefined, true, {}, 3n, MAX_PLACE_REPORTS + 1, 2 ** 53, 1e21]) {
     assert.equal(reportCount(bad), null, String(bad));
   }
-  for (const good of [0, 1, 3, 2 ** 53 - 1]) {
+  for (const good of [1, 3, MAX_PLACE_REPORTS]) {
     assert.equal(reportCount(good), good);
   }
-  for (const bad of [NaN, Infinity, -Infinity, -1, 2.5, '3', null]) {
+  for (const bad of [0, NaN, Infinity, -Infinity, -1, 2.5, '3', null, MAX_PLACE_REPORTS + 1]) {
     for (const [shape, base, tail] of [['v1', V1.clusters[0], 'near 400 Van Ness Ave, Public Works'], ['#160', PUBLIC.clusters[0], 'Public Works']]) {
       const where = `${shape} ${String(bad)}`;
       const row = { ...base, count: bad };
@@ -1448,7 +1514,8 @@ test('a count that is not a finite non-negative integer is unknown: the place sh
       assert.deepEqual(placeCount(place, NOW), { count: null, time: 'today', spoken: 'today' }, `${where}: the card keeps the time and drops the count`);
       assert.deepEqual(placeCount(row, NOW), placeCount(place, NOW), `${where}: the raw row reads the same`);
       const shown = await renderAll([row]);
-      assert.doesNotMatch(shown.all, /NaN|Infinity|undefined|null|-\d+ reports?|\d\.\d+ reports?|\b3 reports?\b/, where);
+      assert.doesNotMatch(shown.all, /NaN|Infinity|undefined|null|-\d+ reports?|\d\.\d+ reports?|\b3 reports?\b|\b501\b/, where);
+      assert.doesNotMatch([shownText(shown.list), shownText(shown.cards[0]), ...labels(shown.list), ...labels(shown.cards[0])].join(' | '), /\b0 reports?\b/, `${where}: no place says 0 reports`);
       assert.deepEqual(labels(shown.list).filter((l) => l.startsWith('Pothole')), [`Pothole or street pavement damage, ${tail}`], where);
       assert.equal(shownText(shown.list), shape === 'v1' ? 'D Pothole or street pavement damage Public Works 400 Van Ness Ave' : 'D Pothole or street pavement damage Public Works', where);
       assert.equal(labels(shown.cards[0])[0], 'today', `${where}: the card header speaks only the time`);
@@ -1461,8 +1528,9 @@ test('a count that is not a finite non-negative integer is unknown: the place sh
   assert.deepEqual(sortPlaces([{ id: 'a', count: null }, { id: 'b', count: 2 }, { id: 'c', count: 1 }]).map((place) => place.id), ['b', 'a', 'c'], 'an unknown count sorts as one report');
   assert.equal(mapLoadedText([{ count: null }, { count: 2 }]), 'Live map loaded. 3 reports at 2 places.');
   const zero = { ...PUBLIC.clusters[0], count: 0 };
-  assert.equal(readPlaces([zero])[0].count, 0);
-  assert.deepEqual(placeCount(zero, NOW), { count: '0 reports', time: 'today', spoken: '0 reports, today' });
+  assert.equal(readPlaces([zero])[0].count, null, 'a place with no reports is a broken count');
+  assert.deepEqual(placeCount(zero, NOW), { count: null, time: 'today', spoken: 'today' });
+  assert.equal(mapLoadedText(readPlaces([zero])), 'Live map loaded. 1 report at 1 place.', 'never "No reports yet" over a pin');
 });
 
 test('with no places the map hint names no radius, since there is no row to read the grouping from; v1 places keep 75 m and #160 places 160 m', async () => {

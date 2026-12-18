@@ -116,13 +116,12 @@ function groupIntoAreas(
         continue;
       }
       const reports = members.reduce((total, member) => total + (member.count ?? 1), 0);
-      const weight = members.reduce((total, member) => total + (member.count || 1), 0);
       marks.push({
         kind: 'area',
         area: {
           id: `area-${key}`,
-          lat: members.reduce((total, member) => total + member.lat * (member.count || 1), 0) / weight,
-          lng: members.reduce((total, member) => total + member.lng * (member.count || 1), 0) / weight,
+          lat: members.reduce((total, member) => total + member.lat * (member.count ?? 1), 0) / reports,
+          lng: members.reduce((total, member) => total + member.lng * (member.count ?? 1), 0) / reports,
           reports,
           places: members.length,
         },
@@ -149,9 +148,9 @@ function groupIntoAreas(
     });
   }
   const open = marks.find((mark): mark is Extract<Mark, { kind: 'pin' }> => mark.kind === 'pin' && mark.cluster.id === keep);
-  if (open) {
-    const perLat = region.latitudeDelta / size.height;
-    const perLng = region.longitudeDelta / size.width;
+  const perLat = region.latitudeDelta / size.height;
+  const perLng = region.longitudeDelta / size.width;
+  if (open && Number.isFinite(perLat) && Number.isFinite(perLng) && perLat > 0 && perLng > 0) {
     let pair: { area: Area; east: number; north: number; apart: number } | null = null;
     for (const mark of marks) {
       if (mark.kind !== 'area') {
@@ -441,7 +440,8 @@ function LiveMap() {
   const styles = useStyles();
   const { colors, scheme } = useTheme();
   const listed = useQuery(listClusters, {});
-  const clusters = useMemo(() => readPlaces(listed), [listed]);
+  const places = useMemo(() => readPlaces(listed), [listed]);
+  const clusters = places ?? undefined;
   const shownTab = useIsFocused();
   const insets = useSafeAreaInsets();
   const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
@@ -575,6 +575,10 @@ function LiveMap() {
       reduceMotion ? 0 : 350,
     );
     focusBack(null, zoomedText(area.places));
+  }
+
+  if (places === null) {
+    return <MapUnavailable />;
   }
 
   return (
@@ -725,15 +729,19 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   );
 }
 
+function MapUnavailable() {
+  return (
+    <EmptyState
+      icon="map"
+      title="The live map isn't available"
+      message="This version of Fixline can't show the live map. You can still make a report on the Report tab and file it with the city."
+    />
+  );
+}
+
 export default function MapScreen() {
   if (!convex) {
-    return (
-      <EmptyState
-        icon="map"
-        title="The live map isn't available"
-        message="This version of Fixline can't show the live map. You can still make a report on the Report tab and file it with the city."
-      />
-    );
+    return <MapUnavailable />;
   }
   return <LiveMap />;
 }

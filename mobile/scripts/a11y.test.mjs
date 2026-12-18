@@ -3210,7 +3210,113 @@ test('Reduce Motion reaches all three motions: the ring zoom, the 911 scroll and
   assert.equal(pushes(true).welcome({ route: {} }).animation, 'fade');
 });
 
-test('source guard: no map move, scroll or screen push animates without the Reduce Motion switch', () => {
+const MAP_MOVES = ['animateToRegion', 'animateCamera', 'animateToCoordinate', 'fitToCoordinates', 'fitToElements', 'fitToSuppliedMarkers'];
+const SCROLLS = ['scrollTo', 'scrollToEnd', 'scrollToIndex', 'scrollToOffset', 'scrollToLocation'];
+const STILL = ["'none'", "'fade'", '"none"', '"fade"'];
+
+function motionProblems(path, text) {
+  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const said = (node) => node.getText(file).replace(/\s+/g, ' ');
+  const switched = (node) => /\breduceMotion\b/.test(node.getText(file));
+  const guarded = (node) => {
+    for (let at = node; at && !ts.isSourceFile(at); at = at.parent) {
+      if (switched(at) && at !== node && (ts.isIfStatement(at) || ts.isConditionalExpression(at) || ts.isBinaryExpression(at))) {
+        const test = ts.isIfStatement(at) ? at.expression : ts.isConditionalExpression(at) ? at.condition : at.left;
+        if (switched(test)) {
+          return true;
+        }
+      }
+      if (ts.isFunctionLike(at)) {
+        break;
+      }
+    }
+    return switched(node);
+  };
+  const problems = [];
+  const found = { moves: 0, scrolls: 0, animations: 0 };
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const name = node.expression.name.text;
+      const owner = node.expression.expression.getText(file);
+      if (MAP_MOVES.includes(name)) {
+        found.moves += 1;
+        const duration = node.arguments[1];
+        if (name !== 'animateToRegion') {
+          problems.push(`${path}: ${name} needs a Reduce Motion check before it is used: ${said(node)}`);
+        } else if (!duration || !(duration.getText(file) === '0' || switched(duration))) {
+          problems.push(`${path}: animateToRegion passes a fixed duration: ${said(node)}`);
+        }
+      }
+      if (SCROLLS.includes(name)) {
+        found.scrolls += 1;
+        const options = node.arguments[0];
+        const animated = options && ts.isObjectLiteralExpression(options) ? options.properties.find((property) => property.name?.getText(file) === 'animated') : null;
+        if (!animated || !ts.isPropertyAssignment(animated)) {
+          problems.push(`${path}: ${name} animates by default, so it must say animated: ${said(node)}`);
+        } else if (!(animated.initializer.getText(file) === 'false' || switched(animated.initializer))) {
+          problems.push(`${path}: ${name} animates without the switch: ${said(node)}`);
+        }
+      }
+      if ((owner === 'Animated' || owner === 'LayoutAnimation') && !guarded(node)) {
+        problems.push(`${path}: ${owner}.${name} runs without the Reduce Motion switch: ${said(node)}`);
+      }
+    }
+    const named = (ts.isPropertyAssignment(node) || ts.isJsxAttribute(node)) && ['animation', 'animationType'].includes(node.name.getText(file));
+    if (named) {
+      found.animations += 1;
+      const value = ts.isJsxAttribute(node) ? node.initializer : node.initializer;
+      const shown = value ? (ts.isJsxExpression(value) && value.expression ? value.expression : value) : null;
+      if (!shown || !(STILL.includes(shown.getText(file)) || switched(shown))) {
+        problems.push(`${path}: ${node.name.getText(file)} moves without the Reduce Motion switch: ${said(node)}`);
+      }
+    }
+    if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && /^(?:Stack|Tabs)\.Screen$/.test(node.tagName.getText(file))) {
+      const options = node.attributes.properties.find((attr) => ts.isJsxAttribute(attr) && attr.name.getText(file) === 'options');
+      if (node.tagName.getText(file) === 'Stack.Screen' && !(options && /\banimation:/.test(options.getText(file)))) {
+        problems.push(`${path}: a Stack.Screen with no animation option slides in: ${said(node)}`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return { problems, found };
+}
+
+test('the Reduce Motion guard catches each kind of motion, and passes each switched or still form', () => {
+  const bad = {
+    'a fixed map move': "map.current?.animateToRegion(region, 350);",
+    'a map move with no duration': 'map.current?.animateToRegion(region);',
+    'an unchecked camera move': 'map.current?.animateCamera(camera, { duration: 0 });',
+    'a scroll that animates by default': 'scroller.current?.scrollTo({ y: 10 });',
+    'an animated scroll': 'list.current?.scrollToIndex({ index: 2, animated: true });',
+    'a sliding Tabs scene': "const options = { headerShown: false, animation: 'shift' };",
+    'a default Stack push': '<Stack.Screen name="result" />',
+    'a sliding Stack push': "<Stack.Screen name=\"result\" options={{ animation: 'slide_from_right' }} />",
+    'a sliding modal': '<Modal visible animationType="slide" />',
+    'a timed animation': 'Animated.timing(value, { toValue: 1, useNativeDriver: true }).start();',
+    'a layout animation': 'LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
+  };
+  for (const [name, text] of Object.entries(bad)) {
+    assert.ok(motionProblems('bad.tsx', text).problems.length > 0, name);
+  }
+  const good = {
+    'a switched map move': 'map.current?.animateToRegion(region, reduceMotion ? 0 : 350);',
+    'a jump': 'map.current?.animateToRegion(region, 0);',
+    'a switched scroll': 'scroller.current?.scrollTo({ y: 10, animated: !reduceMotion });',
+    'a still scroll': 'list.current?.scrollToEnd({ animated: false });',
+    'a fading Tabs scene': "const options = { animation: 'fade' };",
+    'a switched push': "<Stack.Screen name=\"result\" options={{ animation: reduceMotion ? 'fade' : 'default' }} />",
+    'a still modal': '<Modal visible animationType="none" />',
+    'a switched modal': "<Modal visible animationType={reduceMotion ? 'none' : 'slide'} />",
+    'a guarded animation': 'if (!reduceMotion) { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
+    'a guarded layout animation': '!reduceMotion && LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
+  };
+  for (const [name, text] of Object.entries(good)) {
+    assert.deepEqual(motionProblems('good.tsx', text).problems, [], name);
+  }
+});
+
+test('source guard: no map move, scroll, scene change or animation in the app moves without the Reduce Motion switch', () => {
   const files = [];
   const walk = (dir) => {
     for (const entry of readdirSync(join(SRC, dir), { withFileTypes: true })) {
@@ -3223,39 +3329,13 @@ test('source guard: no map move, scroll or screen push animates without the Redu
     }
   };
   walk('');
-  const switched = (node, file) => /\breduceMotion\b/.test(node.getText(file));
-  const found = { animateToRegion: [], scrollTo: [], screens: [] };
+  const total = { moves: 0, scrolls: 0, animations: 0 };
   for (const path of files) {
-    const file = ts.createSourceFile(path, source(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-    const visit = (node) => {
-      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-        const name = node.expression.name.text;
-        if (['animateToRegion', 'animateCamera', 'animateToCoordinate', 'fitToCoordinates', 'fitToElements', 'fitToSuppliedMarkers'].includes(name)) {
-          const duration = node.arguments[1];
-          found.animateToRegion.push(`${path}: ${node.getText(file).replace(/\s+/g, ' ')}`);
-          assert.ok(name === 'animateToRegion', `${path}: ${name} needs a Reduce Motion check before it is used`);
-          assert.ok(duration && (duration.getText(file) === '0' || switched(duration, file)), `${path}: animateToRegion passes a fixed duration: ${node.getText(file)}`);
-        }
-        if (['scrollTo', 'scrollToEnd', 'scrollToIndex', 'scrollToOffset', 'scrollToLocation'].includes(name)) {
-          const options = node.arguments[0];
-          const animated = options && ts.isObjectLiteralExpression(options) ? options.properties.find((property) => property.name?.getText(file) === 'animated') : null;
-          found.scrollTo.push(`${path}: ${node.getText(file).replace(/\s+/g, ' ')}`);
-          assert.ok(animated && ts.isPropertyAssignment(animated), `${path}: ${name} animates by default, so it must say animated: ${node.getText(file)}`);
-          assert.ok(animated.initializer.getText(file) === 'false' || switched(animated.initializer, file), `${path}: ${name} animates without the switch: ${node.getText(file)}`);
-        }
-      }
-      if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText(file) === 'Stack.Screen') {
-        const options = node.attributes.properties.find((attr) => ts.isJsxAttribute(attr) && attr.name.getText(file) === 'options');
-        found.screens.push(`${path}: ${node.getText(file).replace(/\s+/g, ' ')}`);
-        assert.ok(options, `${path}: a Stack.Screen with no options slides in: ${node.getText(file)}`);
-        const animation = options.initializer.getText(file).match(/animation: ([^,}]+)/)?.[1]?.trim();
-        assert.ok(animation === "'fade'" || animation === "'none'" || /\breduceMotion\b/.test(animation ?? ''), `${path}: the push animates without the switch: ${node.getText(file)}`);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(file);
+    const { problems, found } = motionProblems(path, source(path));
+    assert.deepEqual(problems, [], path);
+    for (const key of Object.keys(total)) {
+      total[key] += found[key];
+    }
   }
-  assert.equal(found.animateToRegion.length, 2, found.animateToRegion.join('\n'));
-  assert.equal(found.scrollTo.length, 1, found.scrollTo.join('\n'));
-  assert.equal(found.screens.length, 3, found.screens.join('\n'));
+  assert.deepEqual(total, { moves: 2, scrolls: 1, animations: 3 }, 'two map moves, one scroll and three Stack animations are checked');
 });
