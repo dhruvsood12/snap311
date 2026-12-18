@@ -88,7 +88,7 @@ import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
-import { mapJurisdiction, onMap } from '../mapSave';
+import { onMap } from '../mapSave';
 import { preparePhoto } from '../photo';
 import { sanFranciscoDate } from '../place';
 import { revealOffset } from '../scroll';
@@ -206,15 +206,16 @@ function mapDraft(
 ): NewReport {
   const top = classification.top_k[0];
   const reported = classification.top_k.find((candidate) => candidate.label === report.category);
-  const jurisdiction = mapJurisdiction(report.jurisdiction?.id ?? context?.jurisdiction?.id);
   return {
     category: report.category,
     display_name: categoryInfo(report.category)?.display_name ?? reported?.display_name ?? report.category,
     agency: report.agency,
     lat: location.lat,
     lng: location.lng,
+    address: null,
     location_source: source,
     language: report.language,
+    title_en: '',
     model_label: top.label,
     submitted_label: selected,
     confidence: top.prob,
@@ -222,7 +223,6 @@ function mapDraft(
     agrees_with_classifier: report.category === selected,
     model_version: usingMock ? 'mock' : classification.model_version,
     ...(context?.nearby_checked ? { city_open_nearby: context.nearby_open.length } : {}),
-    ...(jurisdiction ? { jurisdiction } : {}),
   };
 }
 

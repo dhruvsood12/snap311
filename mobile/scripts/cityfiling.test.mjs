@@ -261,3 +261,50 @@ test('the RoutedCard group tile centres at default size and leads from the top o
   assert.equal(align(STACK_SCALE), 'flex-start');
   assert.equal(align(3), 'flex-start');
 });
+
+test('filing links and phone text are capped, and NUL is refused', async () => {
+  const { safeUrl, telUrl } = await import('../src/filing.ts');
+  const host = 'https://myla311.lacity.gov/';
+  assert.equal(safeUrl(`${host}${'a'.repeat(2048 - host.length)}`)?.length, 2048);
+  assert.equal(safeUrl(`${host}${'a'.repeat(2049 - host.length)}`), null);
+  assert.equal(safeUrl('https://myla311.lacity.gov/\0x'), null);
+  assert.equal(telUrl('311\0'), null);
+  const where = { id: 'la', kind: 'adapter_city', name: 'Los Angeles', county: null, near_boundary: false };
+  const filing = (patch) => ({ name: 'MyLA311', url: 'https://myla311.lacity.gov', phone: '311', app: null, verified_on: null, ...patch });
+  assert.equal(filingPlan(where, filing({}), null).phone, '311');
+  const long = `(213) 473-3231 ${' '.repeat(10)}${'ext 1'.repeat(10)}`;
+  assert.ok(long.length > 64);
+  assert.equal(filingPlan(where, filing({ phone: long }), null).phone, null);
+  assert.equal(filingPlan(where, filing({ phone: long }), null).tel, null);
+  assert.equal(filingPlan(where, filing({ phone: '3\0' }), null).phone, null);
+  assert.equal(filingPlan(where, filing({ name: 'My\0LA' }), null).name, 'Los Angeles');
+});
+
+function groupTile(group) {
+  const marks = between(PARTS, 'const GROUP_MARKS', '\n};\n') + '\n};\n';
+  const js = ts.transpile(
+    `${marks}\n${declaration(PARTS.replace(/^export function/gm, 'function'), 'GroupTile')}\nreturn GroupTile;`,
+    { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
+    'GroupTile.tsx',
+  );
+  const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
+  const colors = { groupStreets: '#s', groupTraffic: '#t', groupWater: '#w', groupCleanliness: '#c', groupOther: '#o', onGroup: '#f' };
+  const tile = new Function('React', 'useStyles', 'useTheme', 'View', 'Icon', js)(
+    React,
+    () => ({ groupTile: {} }),
+    () => ({ colors }),
+    'View',
+    'Icon',
+  );
+  return tile({ group });
+}
+
+test('the group tile falls back to the neutral tile for a group it does not know', () => {
+  const known = groupTile('streets');
+  assert.equal(known.props.style[1].backgroundColor, '#s');
+  for (const group of ['future_group', '', undefined, null]) {
+    const tile = groupTile(group);
+    assert.equal(tile.props.style[1].backgroundColor, '#o', String(group));
+    assert.equal(tile.children[0].props.name, 'groupOther');
+  }
+});

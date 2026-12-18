@@ -1,0 +1,21 @@
+{
+  "source": "git show 9500df9:convex/functions/schema.ts, reportFields",
+  "fields": {
+    "category": { "type": "string" },
+    "display_name": { "type": "string" },
+    "agency": { "type": "string" },
+    "lat": { "type": "number" },
+    "lng": { "type": "number" },
+    "address": { "type": "string|null" },
+    "location_source": { "type": "literal", "values": ["photo", "gps", "typed"] },
+    "language": { "type": "string" },
+    "title_en": { "type": "string" },
+    "model_label": { "type": "string" },
+    "submitted_label": { "type": "string", "optional": true },
+    "confidence": { "type": "number" },
+    "chosen_by": { "type": "literal", "values": ["model", "resident"] },
+    "agrees_with_classifier": { "type": "boolean" },
+    "model_version": { "type": "string" },
+    "city_open_nearby": { "type": "number", "optional": true }
+  }
+}

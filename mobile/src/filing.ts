@@ -15,18 +15,28 @@ const HTTPS_URL = /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[/?#][^\s]*)?$/;
 const PHONE = /^\+?[0-9(][0-9 ().-]*$/;
 const MIN_DIGITS = 3;
 const MAX_DIGITS = 15;
+const MAX_URL = 2048;
+const MAX_PHONE = 64;
 
 function text(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
+  if (typeof value !== 'string' || value.includes('\0')) {
+    return null;
+  }
+  return value.trim() ? value.trim() : null;
+}
+
+function phoneText(value: unknown): string | null {
+  const phone = text(value);
+  return phone && phone.length <= MAX_PHONE ? phone : null;
 }
 
 export function safeUrl(value: unknown): string | null {
   const url = text(value);
-  return url && HTTPS_URL.test(url) ? url : null;
+  return url && url.length <= MAX_URL && HTTPS_URL.test(url) ? url : null;
 }
 
 export function telUrl(value: unknown): string | null {
-  const phone = text(value);
+  const phone = phoneText(value);
   if (!phone || !PHONE.test(phone)) {
     return null;
   }
@@ -50,7 +60,7 @@ export function filingPlan(
     place,
     name: text(filing?.name) ?? place,
     url: safeUrl(filing?.url),
-    phone: text(filing?.phone),
+    phone: phoneText(filing?.phone),
     tel: telUrl(filing?.phone),
     app: text(filing?.app),
     general: where.kind === 'adapter_city' && requestType === null,

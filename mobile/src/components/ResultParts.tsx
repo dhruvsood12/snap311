@@ -178,7 +178,7 @@ export function groupName(group: WorkGroup) {
 export function GroupTile({ group }: { group: WorkGroup }) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const mark = GROUP_MARKS[group];
+  const mark = GROUP_MARKS[group] ?? GROUP_MARKS.other;
   return (
     <View
       style={[styles.groupTile, { backgroundColor: colors[mark.tone] }]}
