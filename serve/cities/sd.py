@@ -1,12 +1,13 @@
 """San Diego: Get It Done open requests (seshat.datasd.org daily file), read from a local cache.
 
 warm() downloads the file with a conditional GET into serve/cache/, checks the whole file and builds the index
-from it before it replaces the cached copy or its ETag, so a cut-off or malformed download, or one with under
-half the rows of the last good file, never becomes the cache. The body read has a wall-clock deadline that
-bounds every socket read. context() reads only the in-memory index; a day of wall-clock time after the last
-success it starts one background refresh and answers from the current index meanwhile. A failed refresh is
-retried after an hour of monotonic time, doubling up to a day while new files keep being rejected. A broken SD
-pack turns this adapter off (every answer unchecked) without touching the other cities.
+from it before it replaces the cached copy or its ETag, so a cut-off or malformed download never becomes the
+cache, nor does one with under half the rows of the kept file while that file is still fresh enough to serve.
+The body read has a wall-clock deadline (see _save for its limits). context() reads only the in-memory index;
+a day of wall-clock time after the last success it starts one background refresh and answers from the current
+index meanwhile. A failed refresh is retried after an hour of monotonic time; while an index is loaded and new
+files keep being rejected, the wait doubles up to a day. A broken SD pack turns this adapter off (every answer
+unchecked) without touching the other cities.
 """
 from __future__ import annotations
 
@@ -56,6 +57,7 @@ REFRESH_S = 24 * 3600
 RETRY_S = 3600
 MAX_BACKOFF_S = 24 * 3600
 PART_MAX_AGE_S = 24 * 3600
+CLOCK_BACK_SLACK_S = 300
 MIN_ROWS_PER_LINE = 0.5
 MIN_ROWS_VS_LAST = 0.5
 MAX_MISSHAPEN = 0.01
@@ -296,8 +298,12 @@ def _set_read_timeout(r, seconds: float) -> None:
 
 
 def _save(r, dest: Path) -> dict[str, Any]:
-    """Reads the body with at most one socket read per step, each allowed only the time left before the
-    deadline, so a stalled or trickling server cannot hold the download past DEADLINE_S."""
+    """Reads the body with read1 and, before each call, caps the socket timeout at the time left before
+    DEADLINE_S. A body sent with a Content-Length or to EOF therefore ends by about DEADLINE_S however it
+    trickles or stalls. In a chunked body http.client reads each chunk-size line and the trailer inside one
+    read1 call, line by line, so a server that trickles one of them can hold that call past DEADLINE_S while
+    each byte arrives within the time that was left, and a trickled trailer can still end in success. The
+    status line and headers, read by _open before this, are bounded only by TIMEOUT_S per socket read."""
     status = getattr(r, "status", 200)
     if status != 200:
         raise ValueError(f"unexpected HTTP status {status}")
@@ -524,7 +530,7 @@ class SDAdapter:
         with self._lock:
             if outcome == _OK:
                 self._ok_wall, self._retry_at, self._rejections = _wall(), None, 0
-            elif outcome == _REJECTED:
+            elif outcome == _REJECTED and self._index is not None:
                 self._rejections += 1
                 self._retry_at = _monotonic() + min(RETRY_S * 2 ** (self._rejections - 1), MAX_BACKOFF_S)
             else:
@@ -537,7 +543,7 @@ class SDAdapter:
         if self._ok_wall is None:
             return False
         elapsed = _wall() - self._ok_wall
-        return elapsed < 0 or elapsed >= REFRESH_S
+        return elapsed < -CLOCK_BACK_SLACK_S or elapsed >= REFRESH_S
 
     def _fail(self, reason: str, outcome: str = _FAILED) -> str:
         with self._lock:
@@ -567,6 +573,12 @@ class SDAdapter:
             return rows
         with self._lock:
             return self._rows
+
+    def _floor_applies(self, meta: dict[str, Any]) -> bool:
+        if not self.csv_path.exists():
+            return False
+        kept = _parse_ts(self._data_as_of_from(meta))
+        return kept is not None and _pacific_now() - kept <= timedelta(days=STALE_DAYS)
 
     def _sweep(self) -> None:
         cutoff = _wall() - PART_MAX_AGE_S
@@ -603,12 +615,14 @@ class SDAdapter:
                 self._last_error = None
                 return _OK
             return self._fail("not modified, but the cached file is missing or invalid")
-        last = self._last_rows(meta)
+        last = self._last_rows(meta) if self._floor_applies(meta) else None
         try:
             index, rows = build_index(part)
             if last is not None and rows < last * MIN_ROWS_VS_LAST:
                 raise ValueError(f"{rows} rows, under {MIN_ROWS_VS_LAST:.0%} of the {last} in the last good file; "
-                                 f"if the drop is real, delete {CSV_NAME} and {META_NAME} from the cache")
+                                 f"a real drop is accepted at the next refresh once the kept file is over "
+                                 f"{STALE_DAYS} days old, or after {CSV_NAME} and {META_NAME} are deleted "
+                                 f"from the cache")
         except Exception as e:
             _unlink(part)
             self._load_cached(meta)

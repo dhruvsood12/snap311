@@ -1168,3 +1168,90 @@ def test_a_missing_or_malformed_fix_times_file_means_no_fix_times_and_is_logged(
     body = adapter.context("pavement_defect", *POINT)
     assert body["fix_time"] is None and body["nearby_checked"] is True
     assert adapter.context("graffiti", *POINT)["fix_time"] is None
+
+
+SMALL = b"".join(GOOD.splitlines(keepends=True)[:6])
+
+
+def test_deleting_the_kept_files_lets_the_next_download_through_without_a_restart(tmp_path, monkeypatch):
+    patch_open(monkeypatch, full(GOOD, '"e1"'), FakeResponse(SMALL, {"ETag": '"e2"'}),
+               FakeResponse(SMALL, {"ETag": '"e2"'}))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    a.csv_path.unlink()
+    a.meta_path.unlink()
+    a.warm()
+    assert a.csv_path.read_bytes() == SMALL
+    assert json.loads(a.meta_path.read_text())["rows"] == 5
+
+
+def http_date(pacific_naive):
+    from email.utils import format_datetime
+
+    return format_datetime((pacific_naive + timedelta(hours=8)).replace(tzinfo=timezone.utc), usegmt=True)
+
+
+def test_a_real_shrink_is_accepted_once_the_kept_file_is_too_old_to_serve(tmp_path, monkeypatch, clock):
+    now, body = [NOW], [GOOD]
+    monkeypatch.setattr(sd, "_pacific_now", lambda: now[0])
+
+    def download(url, dest, etag, last_modified):
+        Path(dest).write_bytes(body[0])
+        return {"etag": None, "last_modified": http_date(now[0])}
+
+    monkeypatch.setattr(sd, "_download", download)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    body[0] = SMALL
+    accepted = None
+    for hour in range(1, 24 * 10 + 1):
+        clock.t += 3600
+        now[0] += timedelta(hours=1)
+        poll(a)
+        if accepted is None and a.csv_path.read_bytes() == SMALL:
+            accepted = hour
+    assert accepted is not None
+    assert 24 * sd.STALE_DAYS < accepted <= 24 * (sd.STALE_DAYS + 1)
+    assert a._rejections == 0
+    assert a.context("pavement_defect", *POINT)["nearby_checked"] is True
+
+
+def test_a_corrupt_huge_row_count_stops_blocking_once_the_kept_file_is_stale(tmp_path, monkeypatch):
+    (tmp_path / sd.CSV_NAME).write_bytes(GOOD)
+    meta = {"etag": '"x"', "last_modified": LAST_MODIFIED, "rows": 10 ** 12}
+    (tmp_path / sd.META_NAME).write_text(json.dumps(meta))
+    monkeypatch.setattr(sd, "_download", fake_download(etag='"e2"'))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="rows"):
+        a.warm()
+    monkeypatch.setattr(sd, "_pacific_now", lambda: NOW + timedelta(days=sd.STALE_DAYS, hours=1))
+    a.warm()
+    assert json.loads(a.meta_path.read_text())["rows"] == 12
+    assert a._rejections == 0
+
+
+def test_with_nothing_cached_a_rejected_file_is_retried_hourly(tmp_path, monkeypatch, clock):
+    calls = []
+    monkeypatch.setattr(sd, "_download", fake_download(calls, body=BAD_BODIES["html"]))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    for n in range(2, 7):
+        clock.t += sd.RETRY_S
+        poll(a)
+        assert len(calls) == n
+    assert a._index is None
+
+
+def test_a_wall_clock_stepped_back_under_five_minutes_is_ignored(tmp_path, monkeypatch, clock):
+    calls = []
+    monkeypatch.setattr(sd, "_download", fake_download(calls))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    for back in (0.05, 299):
+        clock.slept -= back
+        poll(a)
+        assert len(calls) == 1, back
+        clock.slept += back
