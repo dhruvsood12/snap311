@@ -35,7 +35,7 @@ import {
   placeGoneText,
   zoomedText,
 } from '../../a11yText';
-import { followOpened, openCluster } from '../../clusterMatch';
+import { followOpened, openCluster, roundCoord } from '../../clusterMatch';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
@@ -130,7 +130,7 @@ function groupIntoAreas(
   const spots = new Map<string, Extract<Mark, { kind: 'pin' }>[]>();
   for (const mark of marks) {
     if (mark.kind === 'pin') {
-      const spot = `${mark.lat}:${mark.lng}`;
+      const spot = `${roundCoord(mark.cluster.lat)}:${roundCoord(mark.cluster.lng)}`;
       spots.set(spot, [...(spots.get(spot) ?? []), mark]);
     }
   }
@@ -139,11 +139,11 @@ function groupIntoAreas(
       continue;
     }
     const reach = cell / 2 / Math.sin(Math.PI / shared.length);
-    shared.sort((a, b) => a.cluster.latest.category.localeCompare(b.cluster.latest.category) || a.cluster.id.localeCompare(b.cluster.id));
+    shared.sort((a, b) => (a.cluster.id < b.cluster.id ? -1 : a.cluster.id > b.cluster.id ? 1 : 0));
     shared.forEach((mark, index) => {
       const turn = (2 * Math.PI * index) / shared.length;
-      mark.lat += Math.cos(turn) * reach * (region.latitudeDelta / size.height);
-      mark.lng += Math.sin(turn) * reach * (region.longitudeDelta / size.width);
+      mark.lat = roundCoord(mark.cluster.lat) + Math.cos(turn) * reach * (region.latitudeDelta / size.height);
+      mark.lng = roundCoord(mark.cluster.lng) + Math.sin(turn) * reach * (region.longitudeDelta / size.width);
     });
   }
   return marks;

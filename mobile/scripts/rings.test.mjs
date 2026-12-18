@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { roundCoord } from '../src/clusterMatch.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -73,7 +74,7 @@ function grouping() {
   const fn = find(file);
   assert.ok(fn, 'no groupIntoAreas');
   const js = ts.transpile(fn.getText(file), { target: ts.ScriptTarget.ES2022 });
-  return new Function('AREA_MIN_LNG_DELTA', `${js}\nreturn groupIntoAreas;`)(0.015);
+  return new Function('AREA_MIN_LNG_DELTA', 'roundCoord', `${js}\nreturn groupIntoAreas;`)(0.015, roundCoord);
 }
 
 test('two counted pins 80 pt apart in one 112 pt cell stay separate at default text and group into one ring at 2x on Android', () => {
@@ -116,6 +117,10 @@ test('#160 places that share a rounded point fan out around it, so no pin hides 
       assert.ok(Math.hypot(pt(shared[i]).x - centre.x, pt(shared[i]).y - centre.y) <= cell, 'and stay within a cell of the point');
       assert.equal(shared[i].cluster, pins[i], 'the pin still opens its own place');
     }
+    const order = shared.map((m) => m.cluster.id).sort();
+    const turns = shared.map((m) => Math.atan2((m.lng - -122.421) / zoomedIn.longitudeDelta * size.width, (m.lat - 37.781) / zoomedIn.latitudeDelta * size.height));
+    assert.deepEqual(order, ['p1', 'p2', 'p3']);
+    assert.ok(Math.abs(turns[0]) < 1e-9, 'the first id sits due north, the rest follow round by id');
     const again = group([...pins].reverse(), zoomedIn, size, null, cell);
     const spot = (marks, id) => marks.find((m) => m.cluster.id === id);
     for (const id of ['p1', 'p2', 'p3']) {
@@ -129,6 +134,30 @@ test('#160 places that share a rounded point fan out around it, so no pin hides 
   const two = group(pins.slice(0, 2), zoomedOut, size, 'p2', 56);
   assert.deepEqual(two.map((m) => m.kind), ['pin', 'pin']);
   assert.notDeepEqual([two[0].lat, two[0].lng], [two[1].lat, two[1].lng], 'the open pin and the one left beside it still fan out');
+});
+
+test('a fanned-out pin sits by its rounded cell and its cluster id only: raw points, categories and other fields never move it', () => {
+  const group = grouping();
+  const size = { width: 400, height: 800 };
+  const region = { latitude: 37.78, longitude: -122.42, latitudeDelta: 0.02, longitudeDelta: 0.01 };
+  const place = (id, lat, lng, latest = {}) => ({ id, lat, lng, count: 1, latest: { category: 'graffiti', lat, lng, ...latest } });
+  const spots = (pins) => Object.fromEntries(group(pins, region, size, null, 56).map((m) => [m.cluster.id, [m.lat, m.lng]]));
+  const rounded = spots([place('a', 37.781, -122.421), place('b', 37.781, -122.421)]);
+  const raw = spots([place('a', 37.78112, -122.42071), place('b', 37.78094, -122.42129)]);
+  const rawAgain = spots([place('a', 37.78096, -122.42104, { category: 'pavement_defect', address: '1 Main St', confidence: 0.2 }), place('b', 37.7809, -122.4206)]);
+  assert.deepEqual(raw, rounded, 'two rows in the same rounded cell with the same ids land on the same spots, whatever their raw points');
+  assert.deepEqual(rawAgain, rounded, 'and whatever their other fields');
+  assert.notDeepEqual(rounded.a, rounded.b);
+  const swapped = spots([place('b', 37.781, -122.421), place('a', 37.781, -122.421)]);
+  assert.deepEqual(swapped, rounded, 'the server order does not move them');
+  const renamed = spots([place('c', 37.781, -122.421), place('b', 37.781, -122.421)]);
+  assert.deepEqual(renamed.b, rounded.a, 'the spot follows the id order: b now sorts first');
+  for (const [lat, lng] of Object.values(raw)) {
+    assert.ok(Math.abs(lat - 37.781) < 0.001 && Math.abs(lng - -122.421) < 0.001, 'each spot is within a cell of the rounded point');
+  }
+  const code = flat(source(MAP));
+  const fan = code.slice(code.indexOf('const spots = new Map'), code.indexOf('return marks; }'));
+  assert.doesNotMatch(fan.replace(/roundCoord\(mark\.cluster\.(?:lat|lng)\)/g, ''), /mark\.cluster\.(?:lat|lng|latest)|\.category|\+= /, 'only the rounded cell and the cluster id place a fanned-out pin');
 });
 
 test('the ring geometry rests on the ring text style and border it was measured for', () => {

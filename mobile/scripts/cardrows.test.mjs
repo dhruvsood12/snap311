@@ -44,7 +44,7 @@ test('the spoken and short times round the same way', () => {
 
 test('ClusterCard takes its times from elapsed.ts, through placeCount, and keeps no copy of its own', () => {
   const code = card();
-  assert.match(code, /import \{ pinMarkOf, placeAddress, placeAgency, placeCount, placeName \} from '\.\.\/mapPlace';/);
+  assert.match(code, /import \{ pinMarkOf, placeAddress, placeAgency, placeCount, placeName, shapeOf \} from '\.\.\/mapPlace';/);
   assert.doesNotMatch(code, /function (?:ago|dayAgo)\w*\(|from '\.\.\/elapsed'/);
   const place = readFileSync(join(SRC, 'mapPlace.ts'), 'utf8');
   assert.match(place, /import \{ ago, agoSpoken, dayAgo, dayAgoSpoken \} from '\.\/elapsed';/);
@@ -102,14 +102,15 @@ function cardRows(cluster) {
   const js = ts.transpile(`${body}\nreturn [${out}];`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React });
   const React = { Fragment: 'Fragment', createElement: (type, props, ...kids) => kids.flat().join('') };
   const flat = (value) => (typeof value === 'string' ? value : String(value));
-  const names = ['pinMarkOf', 'placeAddress', 'placeAgency', 'placeCount', 'placeName', 'agencyUnit', 'categoryInfo', 'pinGeometry'];
-  return new Function('cluster', 'React', 'flat', 'styles', 'Text', 'fontScale', 'languageName', ...names, js)(
+  const names = ['pinMarkOf', 'placeAddress', 'placeAgency', 'placeCount', 'placeName', 'shapeOf', 'agencyUnit', 'categoryInfo', 'pinGeometry', 'textScale'];
+  return new Function('cluster', 'React', 'flat', 'styles', 'Text', 'fontScale', 'type', 'languageName', ...names, js)(
     cluster,
     React,
     flat,
     {},
     'Text',
     1,
+    { title: { lineHeight: 28 } },
     (code) => ({ en: 'English', es: 'Spanish', zh: 'Chinese' })[code],
     ...names.map((name) => helpers[name]),
   );

@@ -84,34 +84,55 @@ export function pinMarkOf(report: MapReport) {
   return markFor(PIN_COLOURS, report);
 }
 
-export function readPlaces(listed: readonly ListedCluster[] | undefined): ReportCluster[] | undefined {
-  return readClusters(listed?.filter((cluster) => onMap(cluster.latest.category)));
-}
-
 type Dated = Pick<ListedCluster, 'first_reported_at' | 'last_reported_at' | 'first_day' | 'last_day'>;
 
-function fromV1(cluster: Dated) {
-  return typeof cluster.last_reported_at === 'number';
+export type ClusterShape = 'v1' | 'public';
+
+export function shapeOf(cluster: Dated): ClusterShape {
+  return typeof cluster.last_day === 'string' || typeof cluster.last_reported_at !== 'number' ? 'public' : 'v1';
+}
+
+function publicOnly({ id, lat, lng, count, confirmations, first_day, last_day, latest }: ListedCluster): ListedCluster {
+  const { category, authority_group, jurisdiction, place, day } = latest;
+  return {
+    id,
+    lat,
+    lng,
+    count,
+    confirmations,
+    first_day,
+    last_day,
+    latest: { category, authority_group, jurisdiction, lat: latest.lat, lng: latest.lng, place, day, confirmations: latest.confirmations },
+  };
+}
+
+export function readPlaces(listed: readonly ListedCluster[] | undefined): ReportCluster[] | undefined {
+  return readClusters(
+    listed
+      ?.filter((cluster) => onMap(cluster.latest.category))
+      .map((cluster) => (shapeOf(cluster) === 'public' ? publicOnly(cluster) : cluster)),
+  );
 }
 
 export function placeRadius(cluster: Dated) {
-  return fromV1(cluster) ? V1_CLUSTER_RADIUS_M : CLUSTER_RADIUS_M;
+  return shapeOf(cluster) === 'v1' ? V1_CLUSTER_RADIUS_M : CLUSTER_RADIUS_M;
 }
 
 export function mapRadius(clusters: readonly Dated[]) {
-  return clusters.some(fromV1) ? V1_CLUSTER_RADIUS_M : CLUSTER_RADIUS_M;
+  return clusters.some((cluster) => shapeOf(cluster) === 'v1') ? V1_CLUSTER_RADIUS_M : CLUSTER_RADIUS_M;
 }
 
 export type PlaceWhen = { first: string; last: string; firstSpoken: string; lastSpoken: string };
 
 export function placeWhen(cluster: Dated, now = Date.now()): PlaceWhen | null {
-  if (typeof cluster.last_reported_at === 'number') {
-    const first = cluster.first_reported_at ?? cluster.last_reported_at;
+  const lastAt = cluster.last_reported_at;
+  if (shapeOf(cluster) === 'v1' && typeof lastAt === 'number') {
+    const first = cluster.first_reported_at ?? lastAt;
     return {
       first: ago(first, now),
-      last: ago(cluster.last_reported_at, now),
+      last: ago(lastAt, now),
       firstSpoken: agoSpoken(first, now),
-      lastSpoken: agoSpoken(cluster.last_reported_at, now),
+      lastSpoken: agoSpoken(lastAt, now),
     };
   }
   if (typeof cluster.last_day !== 'string') {

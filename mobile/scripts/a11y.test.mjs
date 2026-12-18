@@ -490,7 +490,7 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(row, /<Label style=\{\[styles\.rowLabel, \{ width: labelWidth\(fontScale, ROW_LABEL_WIDTH\) \}\]\}>\{label\}<\/Label>/);
   assert.match(row, /<Text style=\{styles\.rowValue\}>\{children\}<\/Text>/);
   assert.match(code, /const ROW_LABEL_WIDTH = 72;/);
-  assert.match(code, /import \{ labelWidth, pinGeometry \} from '\.\.\/textScale';/);
+  assert.match(code, /import \{ labelWidth, pinGeometry, textScale \} from '\.\.\/textScale';/);
   const styles = code.slice(code.indexOf('StyleSheet.create('));
   assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border }");
   assert.equal(normalized(styleEntry(styles, 'rowLabel')), '{ lineHeight: 18 }');
@@ -728,7 +728,7 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
 
 test('source guard: an open card follows its place when a new report regroups it', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /import \{ followOpened, openCluster \} from '\.\.\/\.\.\/clusterMatch';/);
+  assert.match(code, /import \{ followOpened, openCluster, roundCoord \} from '\.\.\/\.\.\/clusterMatch';/);
   assert.match(code, /import \{ (type ErrorBoundaryProps, )?useIsFocused \} from 'expo-router';/);
   assert.match(code, /const shownTab = useIsFocused\(\);/);
   assert.match(code, /const selected = openCluster\(opened, clusters\);/, 'the card shows the place the user opened');

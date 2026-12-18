@@ -27,10 +27,10 @@ import { agencyTitle, agencyUnit, categoryInfo } from '../categories';
 import { arriveAt } from '../arrival';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
-import { pinMarkOf, placeAddress, placeAgency, placeCount, placeName } from '../mapPlace';
+import { pinMarkOf, placeAddress, placeAgency, placeCount, placeName, shapeOf } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
-import { labelWidth, pinGeometry } from '../textScale';
+import { labelWidth, pinGeometry, textScale } from '../textScale';
 import { sheetDismissed, sheetPulled } from '../mapLayout';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { PinDot } from './PinDot';
@@ -237,11 +237,13 @@ export function ClusterCard({
       : report.model_version === 'demo-seed'
         ? 'Seeded demo report'
         : report.model_version;
-  const locationSpoken = report.location_source
-    ? `${SOURCE_WHY[report.location_source]}${address ? `, ${address}` : ''}`
-    : `${report.place ? `${report.place}, pin` : 'Pin'} rounded to about 100 meters`;
+  const locationSpoken =
+    shapeOf(cluster) === 'v1'
+      ? [report.location_source ? SOURCE_WHY[report.location_source] : null, address].filter(Boolean).join(', ') || 'Not recorded'
+      : `${report.place ? `${report.place}, pin` : 'Pin'} rounded to about 100 meters`;
   const modelSpoken = source && report.language ? `${source}, report in ${languageName(report.language)}` : null;
   const markSize = pinGeometry(1, fontScale, false).dot;
+  const markTop = Math.max(0, (type.title.lineHeight * textScale(fontScale) - markSize) / 2);
 
   return (
     <View
@@ -261,7 +263,9 @@ export function ClusterCard({
           </Pressable>
         </View>
         <View style={styles.agency}>
-          <PinDot mark={mark} diameter={markSize} />
+          <View style={{ marginTop: markTop }}>
+            <PinDot mark={mark} diameter={markSize} />
+          </View>
           <Text ref={focusTarget} style={[type.title, styles.agencyName]}>
             {agencyTitle(agency)}
           </Text>
@@ -326,7 +330,7 @@ const useStyles = themed(({ colors }) =>
   closeText: { color: colors.text },
   body: { flexGrow: 0 },
   bodyContent: { gap: 10 },
-  agency: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  agency: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   agencyName: { flex: 1 },
   grid: { borderTopWidth: hairline, borderTopColor: colors.border },
   row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border },
