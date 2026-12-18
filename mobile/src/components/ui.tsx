@@ -21,6 +21,7 @@ import { Icon, IconName } from './Icon';
 import { LocaleA11yView } from '../../modules/locale-a11y';
 import { stackedButton, textScale } from '../textScale';
 import { takeArrival } from '../arrival';
+import { inScreenOrder } from '../a11yText';
 
 export const BRAND = { name: 'Fixline', suffix: 'SF' };
 
@@ -73,10 +74,12 @@ export function StatRow({
   first?: boolean;
 }) {
   const styles = useStyles();
+  const { fontScale } = useWindowDimensions();
+  const stacked = stackedButton(fontScale);
   return (
-    <View style={styles.stat} accessible accessibilityLabel={[label, value, detail].filter(Boolean).join(', ')}>
+    <View style={[styles.stat, stacked && styles.statStacked]} accessible accessibilityLabel={inScreenOrder(label, detail, value)}>
       {first ? null : <View style={styles.statRule} />}
-      <View style={styles.statText}>
+      <View style={stacked ? styles.statTextStacked : styles.statText}>
         <Text style={styles.statLabel}>{label}</Text>
         {detail ? <Text style={styles.statDetail}>{detail}</Text> : null}
       </View>
@@ -566,7 +569,6 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
     },
     stat: {
       flexDirection: 'row',
-      flexWrap: 'wrap',
       alignItems: 'center',
       columnGap: space.md,
       rowGap: space.xs,
@@ -575,7 +577,9 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
       paddingHorizontal: space.roomy,
     },
     statRule: { position: 'absolute', top: 0, left: space.roomy, right: 0, height: hairline, backgroundColor: colors.border },
-    statText: { flex: 1, minWidth: 140, gap: 2 },
+    statStacked: { flexDirection: 'column', alignItems: 'flex-start' },
+    statText: { flex: 1, gap: 2 },
+    statTextStacked: { alignSelf: 'stretch', gap: 2 },
     statLabel: { ...type.subhead },
     statDetail: { ...type.footnote },
     statValue: { ...type.numeral },

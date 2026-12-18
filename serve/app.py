@@ -35,10 +35,24 @@ from serve.geo import resolver
 
 log = logging.getLogger("snap311")
 ENV_PATH = Path(os.environ.get("SNAP311_ENV", Path(__file__).resolve().parent.parent / ".env"))
-REPORT_LIMIT_DEFAULTS = (("REPORT_LIMIT_PER_IP", 5, 600), ("REPORT_LIMIT_GLOBAL", 30, 3600), ("REPORT_LIMIT_DAILY", 100, 86400))
+REPORT_DAY_S = 86400
+REPORT_LIMIT_DEFAULTS = (("REPORT_LIMIT_PER_IP", 5, 600), ("REPORT_LIMIT_GLOBAL", 30, 3600),
+                         ("REPORT_LIMIT_DAILY", 100, REPORT_DAY_S))
 REPORT_LIMIT_PER_IP_HOURLY = "REPORT_LIMIT_PER_IP_HOURLY"
+REPORT_LIMIT_PER_IP_DAILY = "REPORT_LIMIT_PER_IP_DAILY"
 REPORT_PER_IP_SHARE_OF_HOUR = 3
-REPORT_PER_IP_KEEP_S = 3600
+REPORT_PER_IP_SHARE_OF_DAY = 3
+REPORT_PER_IP_KEEP_S = REPORT_DAY_S
+REPORT_FAILURE_REASONS = {
+    "ReportRefused": "Claude declined to write it",
+    "ReportApiError": "the Claude API call failed",
+    "ReportUnavailable": "the report writer is not enabled for this city",
+    "ReportDepartmentMismatch": "next_steps named another department",
+    "ReportContactMismatch": "the text carried something URL-like or phone-like",
+}
+REPORT_FAILURE_DEFAULT = "the report writer failed"
+REPORT_FAILURE_UNPRINTABLE = "<unprintable error>"
+REPORT_FAILURE_CHAIN_MAX = 4
 REPORT_IMAGE_B64_MAX = 7_000_000
 REPORT_FIELDS_MAX = 8_000
 MAX_BODY_BYTES = 11 * 1024 * 1024
@@ -101,6 +115,14 @@ def _report_per_ip_hourly(global_hourly):
     return _env_limit(REPORT_LIMIT_PER_IP_HOURLY, max(1, global_hourly // REPORT_PER_IP_SHARE_OF_HOUR))
 
 
+def _report_per_ip_daily(global_daily):
+    """The most reports one client may have in a day: REPORT_LIMIT_PER_IP_DAILY when it is a whole number from 1 to
+    RATE_LIMIT_MAX, else a third of the global daily cap, rounded down and at least 1 (33 of the default 100), so no
+    one client can use up the day's budget for everyone. An invalid value is the default, with a warning logged once,
+    as for the RATE_LIMIT_* variables."""
+    return _env_limit(REPORT_LIMIT_PER_IP_DAILY, max(1, global_daily // REPORT_PER_IP_SHARE_OF_DAY))
+
+
 def _hits_since(hits, since, enough):
     """How many of hits (oldest first) are at or after since, counted from the newest and stopping at enough."""
     count = 0
@@ -145,17 +167,19 @@ def _report_retry_after(request):
     than the window old.
 
     /report spends the host's Anthropic credit, so it is capped per IP per 10 minutes, per IP per hour
-    (_report_per_ip_hourly), overall per hour and overall per day. Each IP's counter holds its last hour of reports
-    (REPORT_PER_IP_KEEP_S) and serves both of its limits. The per-IP counters are kept least recently used first:
-    past CLIENTS_MAX the oldest is dropped, and at most once every IDLE_SWEEP_EVERY_S the ones idle for an hour at
-    the old end are, so no request scans them all. A dropped IP starts again from zero; the hourly and daily caps
-    are never dropped. The IP is keyed as the other limits key it (_client_key), so an IPv6 client counts once for
-    its whole /64."""
+    (_report_per_ip_hourly), per IP per day (_report_per_ip_daily), overall per hour and overall per day. Every
+    window rolls: a report counts against it until it is more than the window old, as the overall daily cap has
+    always counted. Each IP's counter holds its last day of reports (REPORT_PER_IP_KEEP_S) and serves its three
+    limits. The per-IP counters are kept least recently used first: past CLIENTS_MAX the oldest is dropped, and at
+    most once every IDLE_SWEEP_EVERY_S the ones idle for a day at the old end are, so no request scans them all. A
+    dropped IP starts again from zero; the hourly and daily caps are never dropped. The IP is keyed as the other
+    limits key it (_client_key), so an IPv6 client counts once for its whole /64."""
     global _report_swept_at
     ip_key = f"ip:{_client_key(_client_ip(request))}"
     keys = (ip_key, "hour", "day")
     (per_ip, per_ip_window), hour, day = _report_limits()
     per_ip_hourly = _report_per_ip_hourly(hour[0])
+    per_ip_daily = _report_per_ip_daily(day[0])
     with _report_lock:
         now = time.time()
         if now - _report_swept_at >= IDLE_SWEEP_EVERY_S:
@@ -169,14 +193,16 @@ def _report_retry_after(request):
             _report_hits[key] = _report_hits.pop(key, None) or deque()
         _trim_report_hits()
         waits = []
-        for key, (limit, window) in zip(keys, ((per_ip_hourly, REPORT_PER_IP_KEEP_S), hour, day)):
+        for key, (limit, window) in zip(keys, ((per_ip_daily, day[1]), hour, day)):
             hits = _report_hits[key]
             while hits and now - hits[0] > window:
                 hits.popleft()
             if len(hits) >= limit:
                 waits.append(_until_free(hits, limit, window, now))
-        if _hits_since(_report_hits[ip_key], now - per_ip_window, per_ip) >= per_ip:
-            waits.append(_until_free(_report_hits[ip_key], per_ip, per_ip_window, now))
+        ip_hits = _report_hits[ip_key]
+        for limit, window in ((per_ip, per_ip_window), (per_ip_hourly, hour[1])):
+            if _hits_since(ip_hits, now - window, limit) >= limit:
+                waits.append(_until_free(ip_hits, limit, window, now))
         if waits:
             return math.floor(max(waits)) + 1
         for key in keys:
@@ -240,6 +266,15 @@ class _BodyTooLarge(Exception):
     pass
 
 
+def _raised_from(error):
+    """The exception error was raised from, as a traceback shows it: __cause__ when it is set, else __context__ unless
+    it was suppressed (raise ... from None). Compared with None, never by truth value, so a falsy exception is still
+    followed and one whose __bool__ raises is never asked."""
+    if error.__cause__ is not None:
+        return error.__cause__
+    return None if error.__suppress_context__ else error.__context__
+
+
 def _from_body_limit(error):
     seen = set()
     while error is not None and id(error) not in seen:
@@ -248,7 +283,7 @@ def _from_body_limit(error):
             return True
         if isinstance(error, BaseExceptionGroup) and error.subgroup(_BodyTooLarge) is not None:
             return True
-        error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
+        error = _raised_from(error)
     return False
 
 
@@ -599,6 +634,44 @@ def jurisdiction(lat: float = Query(...), lng: float = Query(...)):
     return {**resolver.resolve(lat, lng).to_contract(), "boundaries_version": resolver.BOUNDARIES_VERSION}
 
 
+def _failure_line(error, reason=None):
+    """What a /report failure log line says about error: its class and the classes it was raised from, an HTTP status
+    when one of them holds an int status_code (an Anthropic API status error), and reason, which by default is the
+    class's entry in REPORT_FAILURE_REASONS. Never a message or a traceback: write_report's errors can carry Claude's
+    output (a validation error echoes the model's text, up to 200 characters of it) and request data, so their text
+    is not logged at all. An error that can't be described this way is REPORT_FAILURE_UNPRINTABLE: this runs in the
+    handler's except clauses, and raising there would turn the 503 into a 500 whose traceback uvicorn logs."""
+    try:
+        if reason is None:
+            reason = REPORT_FAILURE_REASONS.get(type(error).__name__, REPORT_FAILURE_DEFAULT)
+        names, status, seen = [], None, set()
+        while error is not None and id(error) not in seen and len(names) < REPORT_FAILURE_CHAIN_MAX:
+            seen.add(id(error))
+            names.append(type(error).__name__)
+            code = vars(error).get("status_code")
+            if status is None and type(code) is int:
+                status = code
+            error = _raised_from(error)
+        return f"{' from '.join(names)}{f' (HTTP {status})' if status is not None else ''}: {reason}"
+    except Exception:
+        return REPORT_FAILURE_UNPRINTABLE
+
+
+def _raised_at(error):
+    """Where error was raised, as file name, line and function, from its traceback's last frame, or
+    REPORT_FAILURE_UNPRINTABLE when that can't be read."""
+    try:
+        tb = error.__traceback__
+        if tb is None:
+            return "an unknown line"
+        while tb.tb_next is not None:
+            tb = tb.tb_next
+        code = tb.tb_frame.f_code
+        return f"{Path(code.co_filename).name}:{tb.tb_lineno} in {code.co_name}"
+    except Exception:
+        return REPORT_FAILURE_UNPRINTABLE
+
+
 @app.post("/report")
 def report(body: dict, request: Request):
     problem = _report_request_problem(body)
@@ -621,12 +694,12 @@ def report(body: dict, request: Request):
         try:
             ctx = _context_or_fallback(label, loc["lat"], loc["lng"], v2=False)
         except Exception as e:  # context is a nice-to-have for the report text
-            log.warning("context for report failed: %s", e)
+            log.warning("context for report failed: %s", _failure_line(e, "writing the report without city data"))
     try:
         return write_report(body, context=ctx)
     except ReportError as e:
-        log.warning("report failed: %s", e)
+        log.warning("report failed: %s", _failure_line(e))
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
     except Exception as e:  # e.g. a structured-output validation error: still a clean 503, never a 500
-        log.exception("report crashed")
+        log.error("report crashed at %s: %s", _raised_at(e), _failure_line(e, "unexpected error, traceback not logged"))
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})

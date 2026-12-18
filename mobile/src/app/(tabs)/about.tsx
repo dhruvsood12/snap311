@@ -1,22 +1,25 @@
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { aboutStatLabel, aboutStepLabel } from '../../a11yText';
+import { aboutStepLabel, inScreenOrder } from '../../a11yText';
 import { ACCURACY, type Accuracy, count, percent } from '../../accuracy';
 import { AUTHORITIES, AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
 import { BRAND, GroupedList, SectionHead, StatRow, TextLink } from '../../components/ui';
 import { coverageRows } from '../../coverage';
 import { PLACE_CITIES } from '../../place';
 import { figures, hairline, space, themed, useTheme } from '../../theme';
+import { dashMark, stackedButton } from '../../textScale';
 
 const NAME = BRAND.name;
 
 const PIN_LETTERS = `${AUTHORITIES.slice(0, -1).map((authority) => authority.letter).join(', ')} or ${AUTHORITIES[AUTHORITIES.length - 1].letter}`;
 
 const HEADLINE = 'Its top guess matches the category the 311 report was filed under.';
+
+const MARKER = 32;
 
 const DOES = [
   `Reads your photo and names the problem, one of ${CATEGORY_COUNT} categories, with a confidence score. When it isn't sure, it says so and shows its best guesses.`,
@@ -31,15 +34,17 @@ const DOES_NOT = [
   'It is not a City service. Agencies decide what gets fixed and when.',
   'It is not for emergencies. Call 911 if someone is in danger.',
   'Routing can be wrong. Every result lists the signals behind it.',
-  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby. The live map never stores the photo. It keeps the category, agency, location, the report's language and how the decision was made. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
+  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby. The live map never stores the photo. It keeps the category, agency and location, and how the location was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
 ];
 
 function Row({ marker, text, muted, first }: { marker: string | null; text: string; muted?: boolean; first?: boolean }) {
   const styles = useStyles();
+  const { type } = useTheme();
+  const { fontScale } = useWindowDimensions();
   return (
     <View style={styles.row} accessible accessibilityLabel={marker ? aboutStepLabel(Number(marker), text) : text}>
       {first ? null : <View style={styles.separator} />}
-      {marker ? <Text style={styles.number}>{marker}</Text> : <View style={styles.dash} />}
+      {marker ? <Text style={styles.number}>{marker}</Text> : <View style={[styles.dash, dashMark(type.subhead.lineHeight, fontScale, MARKER)]} />}
       <Text style={[styles.rowText, muted && styles.mutedText]}>{text}</Text>
     </View>
   );
@@ -58,29 +63,26 @@ function Note({ text, first }: { text: string; first?: boolean }) {
 function Measured({ accuracy }: { accuracy: Accuracy }) {
   const styles = useStyles();
   const { type } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stacked = stackedButton(fontScale);
   const [low, high] = accuracy.top1_ci95;
   const perClass =
     accuracy.per_class_min === accuracy.per_class_max
       ? count(accuracy.per_class_min)
       : `${count(accuracy.per_class_min)} to ${count(accuracy.per_class_max)}`;
+  const interval = `95% interval ${percent(low)} to ${percent(high)}`;
   return (
     <GroupedList>
-      <View
-        style={styles.headline}
-        accessible
-        accessibilityLabel={aboutStatLabel(percent(accuracy.top1), `${HEADLINE} 95% interval ${percent(low)} to ${percent(high)}`)}
-      >
+      <View style={[styles.headline, stacked && styles.headlineStacked]} accessible accessibilityLabel={inScreenOrder(percent(accuracy.top1), HEADLINE, interval)}>
         <Text style={type.count}>{percent(accuracy.top1)}</Text>
-        <View style={styles.headlineText}>
+        <View style={stacked ? styles.headlineTextStacked : styles.headlineText}>
           <Text style={styles.rowText}>{HEADLINE}</Text>
-          <Text style={[styles.rowText, styles.mutedText]}>
-            95% interval {percent(low)} to {percent(high)}
-          </Text>
+          <Text style={[styles.rowText, styles.mutedText]}>{interval}</Text>
         </View>
       </View>
       <StatRow value={percent(accuracy.top3)} label="The filed category is among its top 3 guesses." />
       <StatRow value={percent(accuracy.prior_weighted_top1)} label="Top guess, weighted to the mix of problems San Francisco residents actually report." />
-      <StatRow value={percent(accuracy.coverage)} label="Photos it answers on its own. For the rest it shows its best guesses and you choose." />
+      <StatRow value={percent(accuracy.coverage)} label="Photos it answers on its own." />
       <StatRow value={percent(accuracy.selective_accuracy)} label="Matches the filed category when it answers on its own." />
       <Note
         text={`Measured once on ${count(accuracy.n_test)} San Francisco 311 photos kept out of training and tuning, ${perClass} of each category. Filed categories are sometimes wrong, so these compare it with what was filed, not with a perfect answer. Read from ${accuracy.source} (${accuracy.model_version}, ${accuracy.run_on}).`}
@@ -177,12 +179,14 @@ const useStyles = themed(({ colors, type }) =>
     group: { gap: space.sm },
     row: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: space.md, paddingHorizontal: space.roomy },
     separator: { position: 'absolute', top: 0, left: space.roomy, right: 0, height: hairline, backgroundColor: colors.border },
-    number: { ...type.subhead, minWidth: 32, paddingRight: 8, fontWeight: '600', color: colors.accentText, fontVariant: figures },
-    dash: { width: 10, height: 1, marginTop: 10, marginRight: 22, backgroundColor: colors.textFaint },
+    number: { ...type.subhead, minWidth: MARKER, paddingRight: 8, fontWeight: '600', color: colors.accentText, fontVariant: figures },
+    dash: { backgroundColor: colors.textFaint },
     rowText: { ...type.subhead, flex: 1 },
     mutedText: { color: colors.textMuted },
-    headline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, paddingVertical: space.margin, paddingHorizontal: space.roomy },
-    headlineText: { flex: 1, minWidth: 160, gap: 2 },
+    headline: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: space.margin, paddingHorizontal: space.roomy },
+    headlineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+    headlineText: { flex: 1, gap: 2 },
+    headlineTextStacked: { alignSelf: 'stretch', gap: 2 },
     footer: { ...type.small, color: colors.textMuted, paddingHorizontal: 4 },
   }),
 );
