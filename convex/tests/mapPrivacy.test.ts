@@ -527,3 +527,78 @@ test('a jurisdiction filter leaves out an encampment row in that jurisdiction, b
   expect(clusters.map((cluster) => cluster.latest.category)).toEqual(['pavement_defect']);
   expect(JSON.stringify([rows, clusters])).not.toMatch(/encampment/);
 });
+
+test('holderOf returns the id of the place a report leads', async () => {
+  const t = convexTest(schema, modules);
+  const id = await t.mutation(api.reports.save, report);
+  expect(await t.query(api.reports.holderOf, { id })).toBe(id);
+});
+
+test('holderOf returns the newer report\'s place for a report 2 m away that it absorbed', async () => {
+  const t = convexTest(schema, modules);
+  const older = await t.mutation(api.reports.save, { ...report, lat: 37.76549 });
+  const newer = await t.mutation(api.reports.save, { ...report, lat: 37.76551 });
+  expect(await t.query(api.reports.holderOf, { id: older })).toBe(newer);
+  expect(await t.query(api.reports.holderOf, { id: newer })).toBe(newer);
+});
+
+test.each([
+  ['an encampment row', async (t: ReturnType<typeof convexTest>) => await insertRaw(t, { category: 'encampment', model_label: 'encampment' })],
+  ['a row 91 days old', async (t: ReturnType<typeof convexTest>) => await insertAgo(t, 91)],
+  [
+    'a deleted row',
+    async (t: ReturnType<typeof convexTest>) => {
+      const id = await insertRaw(t, {});
+      await t.run(async (ctx) => await ctx.db.delete(id));
+      return id;
+    },
+  ],
+])('holderOf returns null for %s', async (_, make) => {
+  const t = convexTest(schema, modules);
+  const id = await make(t);
+  await t.mutation(api.reports.save, report);
+  expect(await t.query(api.reports.holderOf, { id })).toBeNull();
+  expect(await t.query(api.reports.clusters, {})).toHaveLength(1);
+});
+
+test('holderOf follows the jurisdiction filter, as clusters does', async () => {
+  const t = convexTest(schema, modules);
+  const id = await t.mutation(api.reports.save, { ...report, jurisdiction: 'la', lat: 34.05, lng: -118.24 });
+  expect(await t.query(api.reports.holderOf, { id, jurisdiction: 'la' })).toBe(id);
+  expect(await t.query(api.reports.holderOf, { id, jurisdiction: 'sf' })).toBeNull();
+  expect(await t.query(api.reports.holderOf, { id })).toBe(id);
+});
+
+test('on a random map, holderOf puts every report in a place of its own category, as many as each place counts', async () => {
+  const t = convexTest(schema, modules);
+  let seed = 3;
+  const next = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const labels = ['pavement_defect', 'graffiti', 'streetlight'];
+  const saved: Array<{ id: string; category: string }> = [];
+  for (let i = 0; i < 18; i++) {
+    const category = labels[Math.floor(next() * labels.length)];
+    const id = await t.mutation(api.reports.save, {
+      ...report,
+      category,
+      model_label: category,
+      lat: 37.76 + (next() - 0.5) * 0.003,
+      lng: -122.43 + (next() - 0.5) * 0.003,
+    });
+    saved.push({ id, category });
+  }
+  const clusters = await t.query(api.reports.clusters, {});
+  const byId = new Map(clusters.map((cluster) => [cluster.id as string, cluster]));
+  const counts = new Map<string, number>();
+  for (const { id, category } of saved) {
+    const holder = await t.query(api.reports.holderOf, { id: id as never });
+    expect(holder).not.toBeNull();
+    const cluster = byId.get(holder as string);
+    expect(cluster?.latest.category).toBe(category);
+    counts.set(holder as string, (counts.get(holder as string) ?? 0) + 1);
+  }
+  expect(Object.fromEntries(counts)).toEqual(Object.fromEntries(clusters.map((cluster) => [cluster.id, cluster.count])));
+  expect(clusters.some((cluster) => cluster.count > 1)).toBe(true);
+});
