@@ -2,7 +2,7 @@ import io
 import json
 import shutil
 import urllib.error
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -322,3 +322,86 @@ def test_concurrent_warm_is_serialized(tmp_path, monkeypatch):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert max(peak) == 1
+
+
+REAL_PACIFIC_NOW = sd._pacific_now
+
+
+def test_registry_holds_the_sd_adapter_under_its_id():
+    from serve.cities import ADAPTERS
+
+    assert isinstance(ADAPTERS["sd"], sd.SDAdapter)
+    assert ADAPTERS["sd"].id == "sd" and "sd" in sd.packs.PACKS
+
+
+def test_the_pack_comes_from_serve_packs():
+    assert sd._PACK is sd.packs.PACKS["sd"]
+
+
+def test_missing_tz_database_falls_back_to_the_us_pacific_rule(monkeypatch, tmp_path):
+    import zoneinfo
+
+    def missing(name):
+        raise zoneinfo.ZoneInfoNotFoundError(name)
+
+    monkeypatch.setattr(zoneinfo, "ZoneInfo", missing)
+    monkeypatch.setattr(sd, "_pacific_now", REAL_PACIFIC_NOW)
+    monkeypatch.setattr(sd, "_download", fake_download())
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    body = a.context("pavement_defect", *POINT)
+    assert body["label"] == "pavement_defect"
+    assert set(body) == {"label", "address", "nearby_open", "nearby_checked", "fix_time", "data_as_of"}
+    assert isinstance(sd._tz(), sd._UsPacific)
+
+
+@pytest.mark.parametrize("utc,wall", [
+    ("2026-12-17 10:00", "2026-12-17T02:00:00"),
+    ("2026-07-01 10:00", "2026-07-01T03:00:00"),
+    ("2026-03-08 09:59", "2026-03-08T01:59:00"),
+    ("2026-03-08 10:00", "2026-03-08T03:00:00"),
+    ("2026-11-01 08:59", "2026-11-01T01:59:00"),
+    ("2026-11-01 09:00", "2026-11-01T01:00:00"),
+    ("2026-11-01 10:00", "2026-11-01T02:00:00"),
+])
+def test_us_pacific_fallback_matches_the_dst_rule(utc, wall):
+    dt = datetime.strptime(utc, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+    got = dt.astimezone(sd._UsPacific()).replace(tzinfo=None)
+    assert got.strftime("%Y-%m-%dT%H:%M:%S") == wall
+
+
+def test_us_pacific_fallback_agrees_with_zoneinfo_through_the_year():
+    zoneinfo = pytest.importorskip("zoneinfo")
+    try:
+        real = zoneinfo.ZoneInfo(sd.TZ_NAME)
+    except zoneinfo.ZoneInfoNotFoundError:
+        pytest.skip("no tz database")
+    fallback = sd._UsPacific()
+    step = timedelta(hours=7)
+    t = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    while t < datetime(2028, 1, 1, tzinfo=timezone.utc):
+        assert t.astimezone(fallback).utcoffset() == t.astimezone(real).utcoffset()
+        t += step
+
+
+def test_tls_context_uses_certifi_when_importable(monkeypatch):
+    import sys
+    import types
+
+    seen = {}
+    fake = types.ModuleType("certifi")
+    fake.where = lambda: "/certifi/cacert.pem"
+    monkeypatch.setitem(sys.modules, "certifi", fake)
+    monkeypatch.setattr(sd.ssl, "create_default_context", lambda **kw: seen.update(kw) or "ctx")
+    assert sd._ssl_context() == "ctx"
+    assert seen == {"cafile": "/certifi/cacert.pem"}
+
+
+def test_tls_context_falls_back_to_the_default_without_certifi(monkeypatch):
+    import sys
+
+    seen = []
+    monkeypatch.setitem(sys.modules, "certifi", None)
+    monkeypatch.setattr(sd.ssl, "create_default_context", lambda **kw: seen.append(kw) or "default")
+    assert sd._ssl_context() == "default"
+    assert seen == [{}]

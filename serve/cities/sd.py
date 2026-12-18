@@ -9,15 +9,16 @@ import threading
 import urllib.error
 import urllib.request
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
+from serve import packs
+
 log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-PACK_PATH = ROOT / "contracts" / "jurisdictions" / "sd.json"
 FIX_TIMES_PATH = Path(__file__).resolve().parent / "data" / "sd_fix_times.json"
 CACHE_DIR = ROOT / "serve" / "cache"
 CSV_NAME = "sd_open_requests.csv"
@@ -33,7 +34,7 @@ USER_AGENT = "snap311-city-context"
 STALE_DAYS = 3
 TZ_NAME = "America/Los_Angeles"
 
-_PACK = json.loads(PACK_PATH.read_text(encoding="utf-8"))
+_PACK = packs.PACKS["sd"]
 _LIVE = _PACK["live_check"]
 FILE_URL = _LIVE["file"]
 FIELDS = _LIVE["fields"]
@@ -62,10 +63,43 @@ def _load_fix_times() -> dict[str, Any]:
 FIX_TIMES = _load_fix_times()
 
 
-def _tz():
-    from zoneinfo import ZoneInfo
+def _nth_sunday(year: int, month: int, n: int) -> datetime:
+    first = datetime(year, month, 1)
+    return first + timedelta(days=(6 - first.weekday()) % 7 + 7 * (n - 1))
 
-    return ZoneInfo(TZ_NAME)
+
+class _UsPacific(tzinfo):
+    def _in_dst_utc(self, utc: datetime) -> bool:
+        start = _nth_sunday(utc.year, 3, 2) + timedelta(hours=10)
+        end = _nth_sunday(utc.year, 11, 1) + timedelta(hours=9)
+        return start <= utc < end
+
+    def fromutc(self, dt: datetime) -> datetime:
+        naive = dt.replace(tzinfo=None)
+        return (naive + timedelta(hours=-7 if self._in_dst_utc(naive) else -8)).replace(tzinfo=self)
+
+    def utcoffset(self, dt: datetime | None) -> timedelta:
+        return timedelta(hours=-7) if self.dst(dt) else timedelta(hours=-8)
+
+    def dst(self, dt: datetime | None) -> timedelta:
+        if dt is None:
+            return timedelta(0)
+        wall = dt.replace(tzinfo=None)
+        start = _nth_sunday(wall.year, 3, 2) + timedelta(hours=2)
+        end = _nth_sunday(wall.year, 11, 1) + timedelta(hours=2)
+        return timedelta(hours=1) if start <= wall < end else timedelta(0)
+
+    def tzname(self, dt: datetime | None) -> str:
+        return "PDT" if self.dst(dt) else "PST"
+
+
+def _tz():
+    try:
+        from zoneinfo import ZoneInfo
+
+        return ZoneInfo(TZ_NAME)
+    except Exception:
+        return _UsPacific()
 
 
 def _pacific_now() -> datetime:
@@ -322,6 +356,3 @@ class SDAdapter:
             }
         except Exception:
             return self._unchecked(label)
-
-
-ADAPTER = SDAdapter()
