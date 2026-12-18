@@ -251,6 +251,21 @@ Gate 1 and the design round, also in session `local_4f13b12d-8816-4841-82f5-12ed
   - The PR records the export's path and row count, never the deployment URL.
 - **At most 8 real `/report` calls for the device checks: Dhruv** ("8 calls (Recommended)"). That is one per city per platform. Each call's purpose and count is logged in the evidence. It is a hard cap.
 
+## 2026-12-18
+V2 report prompt (#159), in the coordinator session.
+- **Contacts in a non-SF report are structured, not written by the model: Dhruv** ("go with the structured contacts redesign for #159").
+  - Why: three review rounds of patching a free-text URL and phone allow-list each opened new holes (text after CJK, look-alike hosts, accented and hidden characters, vanity numbers).
+  - How: realised through the existing server-filled `filing` field (name, url, phone, app), which `serve/claude_report.py` copies from the jurisdiction pack. No contract change.
+  - The v2 prompt shows the model no web address and no phone number and tells it to write none. It points the resident to "the filing details shown below the report".
+  - A deny-all check (`contact_tokens`) fails a v2 report closed, with a 503, on anything URL-like or phone-like in the model's text. It looks nothing up and allows no value.
+  - A URL or phone in the resident's note is replaced by "[contact removed]" before the v2 prompt is built (the head's ruling, for the coordinator to review). The address keeps its street number and ZIP; only a URL is removed from it.
+  - SF keeps the v1 prompt, the v1 output model and the v1 behaviour, and runs no check.
+- **Three criteria added to the pre-registered eval for the non-SF prompt, before any run** (2026-12-17, "The non-SF report prompt"):
+  - false emergencies are at most 5% of the answered val photos that are not marked emergency;
+  - `not_a_311_issue` is at most 5% of the answers;
+  - the answer's category equals the val label at least as often as the served classifier's val top-1 minus 5 points (`reports/val_metrics.json: top1`).
+  - The eval also calls with server-side fallbacks off and fails a run that another model served.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the 8 medium Dependabot alerts (`docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
