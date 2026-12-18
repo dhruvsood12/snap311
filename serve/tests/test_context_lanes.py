@@ -99,6 +99,29 @@ class CountingSlots:
         return self.slots.release(*args)
 
 
+class CountingPool:
+    """Stands in for a lane's thread pool: records every submit and passes each call through."""
+
+    def __init__(self, pool):
+        self.pool, self.submits = pool, []
+
+    def submit(self, fn, *args, **kwargs):
+        self.submits.append(getattr(fn, "__name__", repr(fn)))
+        return self.pool.submit(fn, *args, **kwargs)
+
+    def shutdown(self, *args, **kwargs):
+        return self.pool.shutdown(*args, **kwargs)
+
+
+def watch_sf_lane(monkeypatch, appmod):
+    """(slots, pool) of SF's lane, each now counting what asks it for anything."""
+    lane = appmod._lanes["sf"]
+    slots, pool = CountingSlots(lane._slots), CountingPool(lane._pool)
+    monkeypatch.setattr(lane, "_slots", slots)
+    monkeypatch.setattr(lane, "_pool", pool)
+    return slots, pool
+
+
 def wait_until(done, within_s):
     deadline = time.monotonic() + within_s
     while not done() and time.monotonic() < deadline:
@@ -109,11 +132,11 @@ def wait_until(done, within_s):
 def test_a_burst_of_slow_sf_calls_leaves_other_cities_and_jurisdiction_fast(client, synthetic, monkeypatch):
     """Decided by order, not by a stopwatch. Every SF slot is taken by a call that returns only when the test
     releases it (or after HOLD_S), and the rest of the burst has had SF's busy answer. Then each other city and
-    /jurisdiction must answer with its own body while no SF call has returned, and without asking SF's lane for a
-    slot even once. An answer that goes through SF's lane gets SF's busy body or shows in the count; one that waits
-    for SF, even for a bounded time, shows in the count, or cannot come before the release, and GIVE_UP_S turns that
-    wait into a failure. HOLD_S is over the most the test can wait (2 + 5 checks, GIVE_UP_S each). A loaded machine
-    makes the answers slower, not wrong."""
+    /jurisdiction must answer with its own body while no SF call has returned, without asking SF's lane for a slot
+    and without putting any work on SF's threads. An answer that goes through SF's lane gets SF's busy body or shows
+    in the counts; one that waits for SF, even for a bounded time, shows in the counts, or cannot come before the
+    release, and GIVE_UP_S turns that wait into a failure. HOLD_S is over the most the test can wait (2 + 5 checks,
+    GIVE_UP_S each). A loaded machine makes the answers slower, not wrong."""
     import serve.app as appmod
     from serve.cities import ADAPTERS
 
@@ -140,18 +163,18 @@ def test_a_burst_of_slow_sf_calls_leaves_other_cities_and_jurisdiction_fast(clie
             assert sf.wait_for(slots, within_s=GIVE_UP_S) == slots
             assert wait_until(lambda: len(busy) == BURST - slots, GIVE_UP_S), f"{len(busy)} busy answers"
             early = list(busy)
-            lane = CountingSlots(appmod._lanes["sf"]._slots)
-            monkeypatch.setattr(appmod._lanes["sf"], "_slots", lane)
+            lane, pool = watch_sf_lane(monkeypatch, appmod)
             answers = {name: timed(lambda path=path, p=p: c.get(path, params=p), give_up_s=GIVE_UP_S)[0]
                        for name, path, p in checks}
             held = (len(sf.started), len(sf.finished), sf.gate.is_set())
-            asked_sf = list(lane.acquires)
+            asked_sf, sent_to_sf = list(lane.acquires), list(pool.submits)
         finally:
             sf.release_and_drain()
             for t in burst:
                 t.join(15)
     assert held == (slots, 0, False), f"(SF calls started, returned, released) when the others had answered: {held}"
     assert asked_sf == [], f"the other cities and /jurisdiction asked SF's lane for a slot: {asked_sf}"
+    assert sent_to_sf == [], f"the other cities and /jurisdiction put work on SF's threads: {sent_to_sf}"
     assert len(early) == BURST - slots and all(r.status_code == 200 and r.json()["nearby_checked"] is False
                                                and r.json()["jurisdiction"]["id"] == "sf" for r in early)
     for name, r in answers.items():
@@ -179,16 +202,15 @@ def test_sf_calls_past_its_slots_answer_unchecked_at_once(client, synthetic, mon
         for t in held:
             t.start()
         assert sf.wait_for(slots, within_s=GIVE_UP_S) == slots
-        lane = CountingSlots(appmod._lanes["sf"]._slots)
-        monkeypatch.setattr(appmod._lanes["sf"], "_slots", lane)
+        lane, pool = watch_sf_lane(monkeypatch, appmod)
         r, _ = timed(lambda: client.get("/context", params=params("sf")), give_up_s=GIVE_UP_S)
-        entered, returned, asked = len(sf.started), len(sf.finished), list(lane.acquires)
+        entered, returned, asked, sent = len(sf.started), len(sf.finished), list(lane.acquires), list(pool.submits)
     finally:
         sf.release_and_drain()
         for t in held:
             t.join(15)
     assert (entered, returned) == (slots, 0)
-    assert asked == [((), {"blocking": False})], asked
+    assert asked == [((), {"blocking": False})] and sent == [], (asked, sent)
     assert r.status_code == 200
     v2.validate(r.json(), "context.response.schema.json")
     assert r.json()["nearby_checked"] is False and r.json()["nearby_open"] == []

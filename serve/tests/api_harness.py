@@ -34,7 +34,8 @@ serve/tests/test_api_scan.py scans the tests and scripts and fails for any start
 these, and netguard refuses a process whose command line starts the API without a loopback environment.
 
 For a probe outside pytest:  python -m serve.tests.api_harness PORT
-It serves until Ctrl-C, then removes its cache directory.
+It serves until Ctrl-C, SIGTERM or SIGHUP, which it passes on to the API child; it never leaves the child running,
+and it removes its cache directory. cli_process(port) starts that command line for a test.
 """
 import importlib
 import os
@@ -205,8 +206,24 @@ def in_process(monkeypatch) -> None:
     assert_in_process_loopback()
 
 
+FORWARDED = (signal.SIGTERM, signal.SIGHUP)
+
+
+def _stop(child) -> None:
+    """Ends the API child, gracefully first, and reaps it."""
+    if child.poll() is None:
+        child.terminate()
+        try:
+            child.wait(30)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+
+
 def main(argv=None) -> int:
-    """Serves the API on 127.0.0.1:PORT until it is stopped (Ctrl-C), then removes its cache directory."""
+    """Serves the API on 127.0.0.1:PORT until it is stopped, then removes its cache directory. Ctrl-C, SIGTERM and
+    SIGHUP to this process are passed on to the API child as SIGTERM, which ends uvicorn gracefully, and the child is
+    stopped and reaped whatever ends the wait, so it never outlives this process."""
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1 or not args[0].isdigit():
         raise SystemExit("usage: python -m serve.tests.api_harness PORT")
@@ -216,11 +233,25 @@ def main(argv=None) -> int:
         print(f"serving on http://127.0.0.1:{port}, every outbound host {DEAD}, caches in {cache}", file=sys.stderr)
         with subprocesses_allowed([sys.executable]):
             child = subprocess.Popen(**process)
+        previous = {sig: signal.signal(sig, lambda signum, frame: child.send_signal(signal.SIGTERM))
+                    for sig in FORWARDED}
         try:
-            return child.wait()
-        except KeyboardInterrupt:
-            child.send_signal(signal.SIGINT)
-            return child.wait()
+            while True:
+                try:
+                    return child.wait()
+                except KeyboardInterrupt:
+                    child.send_signal(signal.SIGTERM)
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+            _stop(child)
+
+
+def cli_process(port, **overrides) -> dict:
+    """args, env and cwd for subprocess.Popen: python -m serve.tests.api_harness PORT, as a reviewer would start it,
+    with the loopback environment."""
+    return {"args": [sys.executable, "-m", "serve.tests.api_harness", str(int(port))], "env": loopback_env(**overrides),
+            "cwd": str(Path(__file__).resolve().parents[2])}
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@
   stopped and removes its cache directory."""
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -27,7 +28,7 @@ import pytest
 
 from serve.tests import api_harness, netguard
 from serve.tests.api_harness import NotLoopback
-from serve.tests.netguard import NetworkBlocked, guarded_child
+from serve.tests.netguard import guarded_child
 
 ROOT = Path(__file__).resolve().parents[2]
 REAL = {"SNAP311_SF_API_URL": "https://data.sf.gov/resource/vw6y-z8j6.json",
@@ -241,20 +242,6 @@ def test_api_process_is_uvicorn_on_loopback_under_the_guard(tmp_path):
         api_harness.api_process(8765, tmp_path, SNAP311_SF_API_URL=REAL["SNAP311_SF_API_URL"])
 
 
-@pytest.mark.parametrize("env", ["real", "none"])
-def test_the_guard_refuses_a_process_that_starts_the_api_without_a_loopback_env(env, allow_subprocess, no_network):
-    allow_subprocess([sys.executable])
-    argv = api_harness.api_process(8765, "/nonexistent/snap311-none")["args"]
-    start = len(no_network)
-    with pytest.raises(NetworkBlocked):
-        if env == "real":
-            subprocess.Popen(argv, env=api_harness.Environment({**api_harness.FIXED, **REAL}))
-        else:
-            subprocess.Popen(argv)
-    assert [event for event, _ in no_network[start:]] == ["subprocess.Popen"]
-    del no_network[start:]
-
-
 def test_the_guard_lets_a_child_that_is_not_the_api_start_with_any_env(allow_subprocess):
     allow_subprocess([sys.executable])
     done = subprocess.run(guarded_child("print('hello')"), env=api_harness.Environment(REAL), capture_output=True,
@@ -264,21 +251,29 @@ def test_the_guard_lets_a_child_that_is_not_the_api_start_with_any_env(allow_sub
 
 class FakeChild:
     def __init__(self, interrupted):
-        self.interrupted, self.signals = interrupted, []
+        self.interrupted, self.signals, self.returncode = interrupted, [], None
 
-    def wait(self):
+    def wait(self, timeout=None):
         if self.interrupted:
             self.interrupted = False
             raise KeyboardInterrupt
+        self.returncode = 0
         return 0
+
+    def poll(self):
+        return self.returncode
 
     def send_signal(self, sig):
         self.signals.append(sig)
+
+    def terminate(self):
+        self.signals.append("terminate")
 
 
 @pytest.mark.parametrize("interrupted", [False, True])
 def test_main_serves_the_guarded_api_with_the_loopback_env_and_removes_its_cache(monkeypatch, interrupted):
     real, caches, started, child = api_harness.api_process, [], [], FakeChild(interrupted)
+    handlers = {sig: signal.getsignal(sig) for sig in api_harness.FORWARDED}
 
     def recording(port, cache_dir, **overrides):
         caches.append(Path(cache_dir))
@@ -296,10 +291,54 @@ def test_main_serves_the_guarded_api_with_the_loopback_env_and_removes_its_cache
     assert args[:2] == [sys.executable, "-c"] and "port=8765," in args[2] and str(cache.resolve()) in args[2]
     api_harness.assert_loopback(env)
     assert not cache.exists()
-    assert child.signals == ([signal.SIGINT] if interrupted else [])
+    assert child.signals == ([signal.SIGTERM] if interrupted else [])
+    assert all(signal.getsignal(sig) == handler for sig, handler in handlers.items())
     for bad in ([], ["0.0.0.0:80"], ["8765", "8766"]):
         with pytest.raises(SystemExit):
             api_harness.main(bad)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGHUP], ids=["SIGTERM", "SIGHUP"])
+def test_a_signal_to_the_harness_stops_its_api_child_and_removes_the_cache(sig, tmp_path, allow_subprocess):
+    allow_subprocess([sys.executable])
+    port, log, pid = free_port(), tmp_path / "harness.log", None
+    with open(log, "w", encoding="utf-8") as sink:
+        parent = subprocess.Popen(**api_harness.cli_process(port), stdout=sink, stderr=subprocess.STDOUT)
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=5) as http:
+            deadline = time.monotonic() + 60
+            while True:
+                assert parent.poll() is None and time.monotonic() < deadline, "the harness did not start the API"
+                try:
+                    assert http.get("/health").status_code == 200
+                    break
+                except httpx.TransportError:
+                    time.sleep(0.1)
+            text = log.read_text(encoding="utf-8")
+            pid = int(re.search(r"Started server process \[(\d+)\]", text).group(1))
+            cache = Path(re.search(r"caches in (\S+)", text).group(1))
+            assert cache.is_dir() and alive(pid)
+            parent.send_signal(sig)
+            assert parent.wait(60) == 0
+            with pytest.raises(httpx.TransportError):
+                http.get("/health")
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+            parent.wait()
+        if pid is not None and alive(pid):
+            os.kill(pid, signal.SIGKILL)
+    assert not alive(pid) and not cache.exists()
 
 
 def test_in_process_points_the_modules_and_the_env_at_loopback(monkeypatch):

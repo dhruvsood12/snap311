@@ -7,9 +7,11 @@ serve/tests/api_harness.py.
 - As a child: a process start (subprocess, os.exec*, os.spawn*, os.posix_spawn*, os.system, os.popen, asyncio
   subprocesses, pty.spawn) in a file that names the API anywhere outside a docstring (uvicorn, serve.app: or python
   -m serve, in any string, or an argv list with -m uvicorn or -m serve...), or one whose arguments come from
-  api_process. Its environment must come from api_harness.api_process: loopback_env alone is not enough, since the
-  child must also run under the guard. A shell script in those directories may not start the API at all.
-- DELIBERATE lists the one start that skips the harness on purpose, to show netguard refusing it at run time.
+  api_process. Its environment must come from api_harness.api_process (or cli_process, the harness's own command
+  line, which starts its child through api_process): loopback_env alone is not enough, since the child must also run
+  under the guard. A shell script in those directories may not start the API at all.
+- DELIBERATE lists the starts that skip the harness on purpose, in test_api_guard.py, to show netguard refusing them
+  at run time.
 
 netguard's own check (API_START on the command line of every process it lets start) backs this up at run time for
 anything the scan cannot see, such as getattr."""
@@ -29,9 +31,10 @@ PROCESS_STARTS = ({f"subprocess.{n}" for n in ("run", "Popen", "call", "check_ca
                                          "spawnlpe", "spawnvp", "spawnvpe", "posix_spawn", "posix_spawnp")}
                   | {"asyncio.create_subprocess_exec", "asyncio.create_subprocess_shell", "pty.spawn"})
 IN_PROCESS_HELPERS = {"assert_in_process_loopback", "in_process"}
-CHILD_HELPER = "api_process"
-DELIBERATE = {("serve/tests/test_api_harness.py",
-               "test_the_guard_refuses_a_process_that_starts_the_api_without_a_loopback_env")}
+CHILD_HELPERS = {"api_process", "cli_process"}
+DELIBERATE = {("serve/tests/test_api_guard.py", name) for name in (
+    "test_the_guard_refuses_each_spelling_of_an_api_start_without_a_loopback_env",
+    "test_the_guard_refuses_a_process_that_starts_the_api_without_a_loopback_env")}
 
 
 def _aliases(tree):
@@ -74,8 +77,8 @@ def _names_the_api(tree):
             return True
         if isinstance(n, (ast.List, ast.Tuple)):
             items = [e.value if isinstance(e, ast.Constant) else None for e in n.elts]
-            if any(a == "-m" and isinstance(b, str) and (b == "uvicorn" or b.startswith(("uvicorn.", "serve")))
-                   for a, b in zip(items, items[1:])):
+            if any(a in ("-m", "--app-dir") and isinstance(b, str)
+                   and (b == "uvicorn" or b.startswith(("uvicorn.", "serve"))) for a, b in zip(items, items[1:])):
                 return True
     return False
 
@@ -87,7 +90,7 @@ def _called(call):
 
 def _from_harness(expr, names):
     if isinstance(expr, ast.Call):
-        return _called(expr) == CHILD_HELPER
+        return _called(expr) in CHILD_HELPERS
     if isinstance(expr, ast.Name):
         return expr.id in names
     if isinstance(expr, ast.Subscript):
@@ -199,6 +202,10 @@ UNGUARDED = [
     "import subprocess, os\ndef f():\n    subprocess.run(['uvicorn', 'serve.app:app'], env=dict(os.environ))\n",
     "import subprocess, sys\nfrom serve.tests.api_harness import loopback_env\n"
     "def f():\n    subprocess.run([sys.executable, '-m', 'uvicorn', 'serve.app:app'], env=loopback_env())\n",
+    "import subprocess, sys\ndef f():\n"
+    "    subprocess.Popen([sys.executable, '-muvicorn', '--app-dir', 'serve', 'app:app'])\n",
+    "import subprocess, sys\ndef f():\n    subprocess.run([sys.executable, '-mserve.citydata', '--warm'])\n",
+    "import subprocess\ndef f(py):\n    subprocess.run([py, '-m', 'x', '--app-dir', 'serve', 'app:app'])\n",
 ]
 GUARDED = [
     "import uvicorn\nfrom serve.tests import api_harness\n"
