@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from serve.cities import sd
+from serve.tests.netguard import guarded_child
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "sd" / "open_requests.csv"
@@ -772,8 +773,9 @@ print("ok")
     "packs.PACKS['sd']['types'] = []",
     "packs.PACKS['sd']['live_check']['file'] = 'http://seshat.datasd.org/open.csv'",
 ])
+@pytest.mark.usefixtures("allow_subprocess")
 def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage):
-    r = subprocess.run([sys.executable, "-c", BROKEN_PACK.format(breakage=breakage)], cwd=ROOT,
+    r = subprocess.run(guarded_child(BROKEN_PACK.format(breakage=breakage)), cwd=ROOT,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "ok"
