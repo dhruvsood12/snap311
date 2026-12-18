@@ -276,7 +276,14 @@ class _Watchdog:
         self._timer.join()
 
 
+_dns_lock = threading.Lock()
+_dns_helper: threading.Thread | None = None
+
+
 def _resolve(host: str, port: int, dog: _Watchdog) -> list:
+    """Looks the host up in one daemon helper. A lookup cannot be cancelled, so while an earlier helper is
+    still stuck a new attempt starts no second one and fails at once as a name lookup failure."""
+    global _dns_helper
     box: dict[str, Any] = {}
     done = threading.Event()
 
@@ -288,7 +295,11 @@ def _resolve(host: str, port: int, dog: _Watchdog) -> list:
         finally:
             done.set()
 
-    threading.Thread(target=run, name="sd-dns", daemon=True).start()
+    with _dns_lock:
+        if _dns_helper is not None and _dns_helper.is_alive():
+            raise socket.gaierror(socket.EAI_AGAIN, "an earlier name lookup is still stuck")
+        helper = _dns_helper = threading.Thread(target=run, name="sd-dns", daemon=True)
+        helper.start()
     if not done.wait(max(min(TIMEOUT_S, dog.left()), 0)):
         raise TimeoutError(f"looking up {host} took too long")
     if "error" in box:
@@ -324,16 +335,23 @@ class _TrackedHTTPS(http.client.HTTPSConnection):
     def connect(self) -> None:
         dog = self._dog
         sock = _connect(self.host, self.port, dog)
+        dog.track(sock)
         try:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         except OSError:
             pass
         try:
-            tls = self._context.wrap_socket(sock, server_hostname=self.host, do_handshake_on_connect=False)
+            if self._tunnel_host:
+                self.sock = sock
+                self._tunnel()
+            tls = self._context.wrap_socket(sock, server_hostname=self._tunnel_host or self.host,
+                                            do_handshake_on_connect=False)
         except BaseException:
+            dog.untrack(sock)
             sock.close()
             raise
         dog.track(tls)
+        dog.untrack(sock)
         self.sock = tls
         tls.settimeout(dog.budget())
         tls.do_handshake()
@@ -499,7 +517,8 @@ def _download(url: str, dest: Path, etag: str | None, last_modified: str | None)
         return result
     except BaseException as e:
         _unlink(dest)
-        if (dog.expired.is_set() or dog.left() <= 0) and not isinstance(e, TimeoutError):
+        if isinstance(e, Exception) and (dog.expired.is_set() or dog.left() <= 0) \
+                and not isinstance(e, TimeoutError):
             raise TimeoutError(f"download took longer than {DEADLINE_S} s") from e
         raise
     finally:

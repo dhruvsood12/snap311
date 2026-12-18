@@ -1264,12 +1264,14 @@ def test_a_wall_clock_stepped_back_under_five_minutes_is_ignored(tmp_path, monke
         clock.slept += back
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def tls_cert(tmp_path_factory):
+    if shutil.which("openssl") is None:
+        pytest.skip("needs the openssl binary to make a self-signed certificate")
     d = tmp_path_factory.mktemp("tls")
     cert, key = d / "c.pem", d / "k.pem"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out",
-                    str(cert), "-days", "2", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"],
+                    str(cert), "-days", "2", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1,DNS:fake-sd.test"],
                    check=True, capture_output=True)
     return cert, key
 
@@ -1279,6 +1281,8 @@ class TlsServer:
         cert, key = tls_cert
         self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.ctx.load_cert_chain(cert, key)
+        self.sni = None
+        self.ctx.sni_callback = self._on_sni
         self.client_ctx = ssl.create_default_context(cafile=str(cert))
         self.behaviour = behaviour
         self.stop = threading.Event()
@@ -1288,6 +1292,9 @@ class TlsServer:
         self.hits = 0
         self.threads = [threading.Thread(target=self._accept, name="fake-sd-accept", daemon=True)]
         self.threads[0].start()
+
+    def _on_sni(self, ssl_sock, name, ctx):
+        self.sni = name
 
     @property
     def url(self):
@@ -1318,6 +1325,9 @@ class TlsServer:
             if self.behaviour == "handshake_drip":
                 self._drip(conn, b"\x16\x03\x03\x40\x00" + b"\x00" * 200)
                 return
+            if self.behaviour == "proxy_ok":
+                self.seen = conn.recv(65536)
+                conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
             conn = self.ctx.wrap_socket(conn, server_side=True)
             conn.recv(65536)
             if self.behaviour == "headers":
@@ -1337,7 +1347,7 @@ class TlsServer:
                     self.stop.wait(5)
                 else:
                     self._drip(conn, b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n" + b"x" * 10)
-            elif self.behaviour == "ok":
+            elif self.behaviour in ("ok", "proxy_ok"):
                 conn.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\nETag: "w"\r\n\r\n' % len(GOOD) + GOOD)
         except (OSError, ssl.SSLError):
             pass
@@ -1412,6 +1422,49 @@ def test_the_watchdog_download_still_succeeds_over_tls(tls_server, tmp_path):
     dest = tmp_path / "f.part"
     out = sd._download(server.url, dest, None, None)
     assert dest.read_bytes() == GOOD and out["etag"] == '"w"'
+    assert lingering() == []
+
+
+def test_an_https_proxy_tunnel_is_kept(tls_server, tmp_path, monkeypatch):
+    server = tls_server("proxy_ok")
+    monkeypatch.setenv("https_proxy", f"http://127.0.0.1:{server.port}")
+    monkeypatch.setenv("no_proxy", "")
+    out = sd._download(f"https://fake-sd.test:{server.port}/open.csv", tmp_path / "f.part", None, None)
+    assert out["etag"] == '"w"' and (tmp_path / "f.part").read_bytes() == GOOD
+    assert server.seen.startswith(b"CONNECT fake-sd.test:")
+    assert server.sni == "fake-sd.test"
+
+
+@pytest.mark.parametrize("exc", [KeyboardInterrupt, SystemExit])
+def test_an_interrupt_after_the_deadline_is_not_turned_into_a_timeout(exc, tmp_path, monkeypatch):
+    def interrupted(r, dest, end):
+        sd._ambient.dog.expired.set()
+        raise exc()
+
+    patch_open(monkeypatch, full(GOOD))
+    monkeypatch.setattr(sd, "_save", interrupted)
+    with pytest.raises(exc):
+        sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
+
+
+def test_stuck_name_lookups_leave_at_most_one_helper_thread(tmp_path, monkeypatch, real_open):
+    release = threading.Event()
+    monkeypatch.setattr(sd, "DEADLINE_S", 0.2)
+    monkeypatch.setattr(sd, "_getaddrinfo", lambda *a: release.wait(30) and [])
+    try:
+        errors = []
+        for _ in range(6):
+            with pytest.raises(OSError) as e:
+                sd._download("https://dns.invalid/f", tmp_path / "f.part", None, None)
+            errors.append(getattr(e.value, "reason", e.value))
+        assert sum(t.name == "sd-dns" for t in threading.enumerate()) == 1
+        assert all(isinstance(e, (TimeoutError, socket.gaierror)) for e in errors)
+        assert any(isinstance(e, socket.gaierror) for e in errors[1:])
+    finally:
+        release.set()
+        for t in threading.enumerate():
+            if t.name == "sd-dns":
+                t.join(5)
     assert lingering() == []
 
 
