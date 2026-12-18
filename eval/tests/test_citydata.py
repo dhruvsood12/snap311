@@ -8,6 +8,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from serve import citydata as C
+from serve.tests.sf_isolation import sf_isolated
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = json.loads((ROOT / "contracts" / "context.response.schema.json").read_text(encoding="utf-8"))
@@ -17,12 +18,6 @@ LAT, LNG = 37.80124, -122.44770
 def _validate(body):
     errs = [e.message for e in Draft202012Validator(SCHEMA).iter_errors(body)]
     assert not errs, errs
-
-
-@pytest.fixture(autouse=True)
-def _no_refresh_in_flight_or_backing_off(monkeypatch):
-    monkeypatch.setattr(C, "_inflight", set())
-    monkeypatch.setattr(C, "_backoff", {})
 
 
 def _rows(now):

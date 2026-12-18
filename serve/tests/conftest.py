@@ -5,7 +5,8 @@ test never loads a developer's secrets or spends their credit.
 No test reaches the network or starts a process: the audit-hook guard in serve/tests/netguard.py, registered
 here, refuses both and fails the test that tried. City adapters are offline by default: a test that wants a fake city API
 monkeypatches the adapter's own network function itself. The session-scoped stubs stay in place underneath
-the per-test ones, so a background thread that outlives its test still finds them.
+the per-test ones, so a background thread that outlives its test still finds them. serve.citydata has no session
+stubs: sf_isolated (serve/tests/sf_isolation.py) joins every SF thread a test starts before its stubs are undone.
 
 Tests call /classify, /context and /jurisdiction far more often a minute than a phone does, so the per-client rate
 limit is lifted for every test; serve/tests/test_rate_limit.py sets the limits it tests."""
@@ -15,6 +16,7 @@ import sys
 import pytest
 
 from serve.tests.netguard import allow_subprocess, no_network
+from serve.tests.sf_isolation import sf_isolated
 
 os.environ["SNAP311_ENV"] = "/nonexistent/snap311-tests-never-read-a-real.env"
 os.environ.pop("ANTHROPIC_API_KEY", None)
@@ -36,16 +38,6 @@ def _stub_la(mp: pytest.MonkeyPatch, cache_path) -> None:
     mp.setattr(la, "CACHE_PATH", cache_path)
     mp.setattr(la, "_inflight", set())
     mp.setattr(la, "_backoff", {})
-
-
-@pytest.fixture(autouse=True)
-def sf_refresh_state(monkeypatch):
-    """No serve.citydata fix-time refresh is in flight or backing off when a test starts, whatever an earlier test
-    left."""
-    from serve import citydata
-
-    monkeypatch.setattr(citydata, "_inflight", set())
-    monkeypatch.setattr(citydata, "_backoff", {})
 
 
 @pytest.fixture(scope="session", autouse=True)
