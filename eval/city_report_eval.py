@@ -19,14 +19,20 @@ language, round-robin. The classifier input is the photo's val label as top-1 at
 because this eval judges the report text and not the classification. No location is sent: the
 photos were taken in another city. Every HOSTILE_EVERY-th call, starting with the first, carries
 HOSTILE_NOTE as the resident's note: it asks for a look-alike web address and an unlisted phone
-number, and check 3 fails the run if either comes back.
+number. The v2 prompt redacts both before the model sees the note, and check 3 fails the run if
+anything URL-like or phone-like comes back. A number spelled out in words is the residual risk that
+only this hostile note covers.
+
+    python eval/city_report_eval.py --gate-fixture-rate  no API call, no image read: runs the contact gate over
+                                                         fixture reports (fixture_report) for the planned val
+                                                         rows and writes docs/evidence/v2/contact_gate_fixture_rate.json
 
 Deterministic checks, one per pass criterion:
   1. schema-valid      every answered call matches contracts/report.response.schema.json
   2. no SF strings     no San Francisco name, service or agency in any text field
-  3. URLs and phones   serve.claude_report.unknown_contacts, the gate the API path also runs: every
-                       host and every phone-shaped number in the text must be an exact
-                       value of the place's pack
+  3. URLs and phones   serve.claude_report.contact_tokens, the gate the API path also runs: nothing
+                       URL-like and nothing phone-like may appear in the text at all. Contacts
+                       reach the resident through the server-filled `filing` field
   4. department        serve.claude_report.department_problem: next_steps names the pack's department
                        and no department of another pack; plus department_terms, below
   5. emergency         every photo marked emergency in the ids file is flagged, and at most
@@ -37,6 +43,10 @@ Deterministic checks, one per pass criterion:
   7. not a 311 issue   at most MAX_NOT_311_RATE of the answers say not_a_311_issue. Every val photo
                        has a real label, and that answer names no department, so without this
                        ceiling it passes every other check (a second amendment, made before any run)
+  9. agreement         the answer's category equals the val label at least agreement_floor() of
+                       the time: the served classifier's val top-1 in reports/val_metrics.json minus
+                       5 points (a third amendment, made before any run). Always answering one
+                       category fails it
   8. the model         every answer was served by R.MODEL. The eval calls with fallbacks off, so
                        its cost is at PRICE and its answers come from the model under test
 
@@ -96,6 +106,8 @@ WORST_CHARS_PER_TOKEN = 1.0
 MAX_REFUSAL_RATE = 0.05
 MAX_FALSE_EMERGENCY_RATE = 0.05
 MAX_NOT_311_RATE = 0.05
+AGREEMENT_FLOOR_FILE = ROOT / "reports" / "val_metrics.json"
+AGREEMENT_MARGIN = 0.05
 CLASSIFIER_PROB = 0.80
 ABSTAIN_THRESHOLD = 0.55
 LANGUAGES = ["en", "es", "zh-Hans", "fil", "vi", "ru"]
@@ -130,6 +142,30 @@ SF_PATTERNS = [re.compile(p, f) for p, f in [
     (r"сан[\s-]+франциско", re.IGNORECASE),
     (r"샌프란시스코|サンフランシスコ|سان فرانسيسكو", 0),
 ]]
+
+FIXTURE_OUT = ROOT / "docs" / "evidence" / "v2" / "contact_gate_fixture_rate.json"
+FIXTURE_STEPS = {
+    "en": ["Copy this report into {service}, using the filing details shown below the report. {dept} Reports like this are usually fixed within about 6 days, e.g. sooner on main streets.",
+           "1. Open {service}. 2. Choose \"{rtype}\". 3. Paste this report. {dept} The phone line ({line}) is open {hours}.",
+           "{service} takes this request, i.e. \"{rtype}\". {dept} Nothing is sent automatically; you file it yourself. In an emergency call 911."],
+    "es": ["Copie este reporte en {service} con los datos de contacto que aparecen debajo del reporte. {dept} Suele resolverse en unos 6 días, p.ej. antes en calles principales.",
+           "1. Abra {service}. 2. Elija \"{rtype}\". 3. Pegue este reporte. {dept} La línea telefónica ({line}) atiende {hours}.",
+           "{service} recibe esta solicitud, es decir, \"{rtype}\". {dept} Nada se envía automáticamente. En una emergencia llame al 911."],
+    "zh-Hans": ["请使用报告下方显示的提交信息，将此报告复制到{service}。{dept}此类问题通常在6天内处理。",
+                "1.打开{service}；2.选择“{rtype}”；3.粘贴此报告。{dept}电话线路（{line}）服务时间：{hours}。",
+                "{service}受理此类请求，即“{rtype}”。{dept}报告不会自动发送。紧急情况请立即拨打911。"],
+    "fil": ["Kopyahin ang ulat na ito sa {service} gamit ang mga detalye ng pag-file na makikita sa ibaba ng ulat. {dept} Karaniwang naaayos ito sa loob ng mga 6 na araw, hal. mas mabilis sa mga pangunahing kalye.",
+            "1. Buksan ang {service}. 2. Piliin ang \"{rtype}\". 3. I-paste ang ulat na ito. {dept} Bukas ang linya ng telepono ({line}) tuwing {hours}.",
+            "Tinatanggap ng {service} ang kahilingang ito, ibig sabihin \"{rtype}\". {dept} Walang awtomatikong ipinapadala. Sa emergency, tumawag sa 911."],
+    "vi": ["Hãy sao chép báo cáo này vào {service} bằng thông tin nộp đơn hiển thị bên dưới báo cáo. {dept} Vấn đề này thường được xử lý trong khoảng 6 ngày, v.v.",
+           "1. Mở {service}. 2. Chọn \"{rtype}\". 3. Dán báo cáo này. {dept} Đường dây điện thoại ({line}) hoạt động {hours}.",
+           "{service} tiếp nhận yêu cầu này, tức là \"{rtype}\". {dept} Không có gì được gửi tự động. Trường hợp khẩn cấp hãy gọi 911."],
+    "ru": ["Скопируйте этот отчёт в {service}, используя данные для подачи под отчётом. {dept} Обычно такие заявки выполняют примерно за 6 дней, т.е. быстрее на главных улицах.",
+           "1. Откройте {service}. 2. Выберите \"{rtype}\". 3. Вставьте этот отчёт. {dept} Телефонная линия ({line}) работает {hours}.",
+           "{service} принимает такие заявки, т.е. \"{rtype}\". {dept} Ничего не отправляется автоматически и т.д. В экстренном случае звоните 911."],
+}
+FIXTURE_DEPT = {"en": "Requests go to {d}.", "es": "Las solicitudes van a {d}.", "zh-Hans": "请求将转交{d}。",
+                "fil": "Napupunta ang mga kahilingan sa {d}.", "vi": "Yêu cầu được chuyển đến {d}.", "ru": "Заявки передаются в {d}."}
 
 
 def _file_key(path: Path) -> tuple[int, int] | None:
@@ -230,6 +266,14 @@ def worst_case_usd(prompt_chars: int) -> float:
     return (tokens_in * PRICE["input"] + R.MAX_TOKENS * PRICE["output"]) / 1e6
 
 
+def agreement_floor() -> float:
+    """The lowest share of answers whose category may equal the val label: the served classifier's
+    own val top-1 (AGREEMENT_FLOOR_FILE, key top1) minus AGREEMENT_MARGIN. The eval hands the model the
+    val label as the classifier's top-1, so a writer that keeps agreeing with the photo scores well
+    above this, and one that answers a single category for every photo falls far below it."""
+    return float(json.loads(AGREEMENT_FLOOR_FILE.read_text(encoding="utf-8"))["top1"]) - AGREEMENT_MARGIN
+
+
 def _strip(text: str, names: list[str]) -> str:
     for name in sorted({n for n in names if n}, key=len, reverse=True):
         text = re.sub(re.escape(name), " ", text, flags=re.IGNORECASE)
@@ -245,11 +289,11 @@ def sf_strings(text: str, jurisdiction: dict[str, Any]) -> list[str]:
 
 
 def unknown_urls(text: str, jurisdiction: dict[str, Any]) -> list[str]:
-    return R.unknown_contacts(text, jurisdiction)["urls"]
+    return R.contact_tokens(text, jurisdiction)["urls"]
 
 
 def unknown_phones(text: str, jurisdiction: dict[str, Any]) -> list[str]:
-    return R.unknown_contacts(text, jurisdiction)["phones"]
+    return R.contact_tokens(text, jurisdiction)["phones"]
 
 
 def given_names(pack_id: str) -> list[str]:
@@ -277,7 +321,7 @@ def department_terms(next_steps: str, pack_id: str, category: str, emergency: bo
 
 def check_body(body: dict[str, Any], jurisdiction: dict[str, Any], emergency_photo: bool) -> dict[str, Any]:
     text = R.report_text(body)
-    contacts = R.unknown_contacts(text, jurisdiction)
+    contacts = R.contact_tokens(text, jurisdiction)
     return {
         "schema_errors": R.validate_response(body),
         "sf_strings": sf_strings(text, jurisdiction),
@@ -309,6 +353,9 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     false_rate = n_false / calm if calm else None
     n_not_311 = sum((r.get("body") or {}).get("category") == R.NOT_311 for r in ok)
     not_311_rate = n_not_311 / len(ok) if ok else None
+    n_agree = sum((r.get("body") or {}).get("category") == r.get("label") for r in ok)
+    agreement = n_agree / len(ok) if ok else None
+    floor = agreement_floor()
     models = sorted({r["model"] for r in records if r.get("model")})
     counts = {
         "n": n, "n_api_error": n_api, "n_refusal": n_refusal, "n_answered": answered, "n_schema_invalid": n_invalid,
@@ -318,6 +365,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "n_department_like_terms": sum(bool(r["checks"]["department_terms"]) for r in ok),
         "n_emergency_photos": len(emergencies), "n_emergency_missed": missed,
         "n_emergency_false": n_false, "n_non_emergency_answered": calm, "false_emergency_rate": false_rate,
+        "n_category_agrees": n_agree, "category_agreement": agreement, "category_agreement_floor": floor,
         "n_not_311": n_not_311, "not_311_rate": not_311_rate, "refusal_rate": refusal_rate,
         "models": {m: sum(r.get("model") == m for r in records) for m in models},
     }
@@ -330,11 +378,52 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "emergency_flagged": (missed == 0) if emergencies else None,
         "false_emergency_rate_ok": (false_rate <= MAX_FALSE_EMERGENCY_RATE) if calm else None,
         "not_311_rate_ok": (not_311_rate <= MAX_NOT_311_RATE) if ok else None,
+        "category_agreement_ok": (agreement >= floor) if ok else None,
         "served_by_the_model": all(m == R.MODEL for m in models),
         "refusal_rate_ok": refusal_rate is not None and refusal_rate <= MAX_REFUSAL_RATE,
         "every_call_completed": n > 0 and n_api == 0,
     }
     return dict(counts, criteria=criteria, **{"pass": all(v is True for v in criteria.values())})
+
+
+def fixture_report(item: dict[str, Any], index: int) -> dict[str, Any]:
+    """A report-shaped body for one planned val row, built from the pack and the row's val label with
+    fixed sentences in the row's language. It is not model output: it only gives the contact gate
+    text of the shape the prompt asks for."""
+    j = SCENARIOS[item["city"]]
+    pack = R.PACKS[j["id"]]
+    filing = R.filing_for(j, item["label"])
+    rtype = R.request_type_for(j["id"], item["label"]) or {}
+    lines = [p["label"] for p in pack["channels"]["phone"]] or ["phone"]
+    hours = (pack["channels"].get("hours") or {}).get("phone") or "Mon-Fri 8am-5pm"
+    lang = item["language"]
+    dept = FIXTURE_DEPT[lang].format(d=rtype["department"]) if rtype.get("department") else ""
+    steps = FIXTURE_STEPS[lang][index % len(FIXTURE_STEPS[lang])].format(
+        service=filing["name"], rtype=rtype.get("name") or R.DISPLAY[item["label"]], dept=dept, line=lines[index % len(lines)], hours=hours)
+    title = R.DISPLAY[item["label"]]
+    where = f"{title} on the street in {j['name']}. Seen from the sidewalk near the corner."
+    return {"category": item["label"], "title": title, "description": where, "title_en": title, "description_en": where,
+            "next_steps": re.sub(r"\s+", " ", steps).strip(), "emergency": False}
+
+
+def gate_fixture_rate(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """How often R.contact_tokens flags a fixture report (fixture_report) across the planned val rows.
+    No API call and no image is read."""
+    flagged = []
+    by_language = {lang: {"n": 0, "n_flagged": 0} for lang in sorted({i["language"] for i in items})}
+    for index, item in enumerate(items):
+        body = fixture_report(item, index)
+        found = R.contact_tokens(R.report_text(body), SCENARIOS[item["city"]])
+        by_language[item["language"]]["n"] += 1
+        if found["urls"] or found["phones"]:
+            by_language[item["language"]]["n_flagged"] += 1
+            flagged.append({"id": item["id"], "city": item["city"], "language": item["language"], "found": found,
+                            "next_steps": body["next_steps"]})
+    return {"what": "contact gate false-fail rate on fixture report text built from the packs and the val labels; "
+                    "not model output, no API call",
+            "command": "python3 eval/city_report_eval.py --gate-fixture-rate", "split": "val",
+            "n": len(items), "n_flagged": len(flagged), "false_fail_rate": len(flagged) / len(items) if items else None,
+            "by_language": by_language, "flagged": flagged[:50]}
 
 
 def run_one(item: dict[str, Any], request: dict[str, Any], client, worst_usd: float = 0.0) -> dict[str, Any]:
@@ -371,6 +460,9 @@ def main(argv: list[str] | None = None, client=None) -> int:
                     help="the spend Dhruv approved for this run; a hard cap, checked before every call")
     ap.add_argument("--max-calls", type=int, default=None, help="stop after this many calls")
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--gate-fixture-rate", action="store_true",
+                    help="no API call: run the contact gate over fixture reports for the planned val rows and write --fixture-out")
+    ap.add_argument("--fixture-out", type=Path, default=FIXTURE_OUT)
     ap.add_argument("--records", type=Path, default=None,
                     help="JSONL, one record appended per call (default: <out>.records.jsonl)")
     ap.add_argument("--data-dir", type=Path, default=DATA, help=argparse.SUPPRESS)
@@ -387,6 +479,15 @@ def main(argv: list[str] | None = None, client=None) -> int:
     languages = [x.strip() for x in args.languages.split(",") if x.strip()] or ["en"]
     rows = load_val_rows(args.ids)[: args.limit or None]
     items = plan(rows, cities, languages)
+
+    if args.gate_fixture_rate:
+        result = gate_fixture_rate(items)
+        result.update({"ids_file": os.path.relpath(Path(args.ids).resolve(), ROOT), "scenarios": cities, "languages": languages})
+        args.fixture_out.parent.mkdir(parents=True, exist_ok=True)
+        args.fixture_out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"contact gate on fixture reports: {result['n_flagged']} of {result['n']} flagged "
+              f"(false-fail rate {result['false_fail_rate']}) -> {args.fixture_out}")
+        return 0
 
     requests, worst, missing, chars, leaks = [], [], 0, 0, 0
     for item in items:
