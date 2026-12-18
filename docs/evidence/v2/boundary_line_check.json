@@ -1,0 +1,3509 @@
+{
+ "generated_by": "scripts/check_boundary_line.py",
+ "boundaries": {
+  "file": "ca_boundaries.v1.geojson",
+  "version": "geo-boundaries-v1",
+  "sha256": "944c67588b1feba2e4540afb2d568a828ea3efaf1b8ef766f909091a8bea63a5"
+ },
+ "tiger": {
+  "file": "tl_2026_06_place.zip",
+  "sha256": "4f1475be8db892b1d4894011846c5c857fe445bf876e470003170cd333d68032"
+ },
+ "build_manifest": {
+  "file": "ca_boundaries.v1.build.json",
+  "tolerance_m": 15.0,
+  "deviation_m": {
+   "what": "distance from each original TIGER boundary vertex to the simplified boundary of the same feature, metres in a sinusoidal projection",
+   "p50": 0.07,
+   "p99": 5.98,
+   "p999": 11.81,
+   "max": 57.58,
+   "share_within_15m": 0.99958,
+   "share_within_30m": 0.99996,
+   "worst_features": [
+    {
+     "max_m": 57.6,
+     "kind": "place",
+     "geoid": "0668252",
+     "name": "San Mateo"
+    },
+    {
+     "max_m": 48.6,
+     "kind": "place",
+     "geoid": "0603162",
+     "name": "Atwater"
+    },
+    {
+     "max_m": 43.3,
+     "kind": "place",
+     "geoid": "0603526",
+     "name": "Bakersfield"
+    },
+    {
+     "max_m": 42.0,
+     "kind": "place",
+     "geoid": "0613014",
+     "name": "Chico"
+    },
+    {
+     "max_m": 40.5,
+     "kind": "place",
+     "geoid": "0670098",
+     "name": "Santa Rosa"
+    }
+   ]
+  }
+ },
+ "params": {
+  "step_m": 10.0,
+  "offsets_m": [
+   1,
+   2,
+   3,
+   5,
+   8,
+   10,
+   12,
+   15,
+   20
+  ],
+  "snap_m": 15.0,
+  "near_boundary_m": 150.0,
+  "sweep_inside_m": 1.0
+ },
+ "lines": [
+  {
+   "city": {
+    "geoid": "0667000",
+    "name": "San Francisco"
+   },
+   "neighbour": {
+    "geoid": "0617918",
+    "name": "Daly City"
+   },
+   "line_m": 8671.5,
+   "samples": 865,
+   "snap": {
+    "1": {
+     "city_side": 859,
+     "city_side_answered_city": 858,
+     "neighbour_side": 857,
+     "neighbour_side_answered_neighbour": 1,
+     "neighbour_side_answered_city": 856,
+     "city_side_misses": [
+      {
+       "lat": 37.708081,
+       "lng": -122.448867,
+       "answered": "Daly City",
+       "near_boundary": true
+      }
+     ]
+    },
+    "2": {
+     "city_side": 841,
+     "city_side_answered_city": 841,
+     "neighbour_side": 846,
+     "neighbour_side_answered_neighbour": 2,
+     "neighbour_side_answered_city": 844,
+     "city_side_misses": []
+    },
+    "3": {
+     "city_side": 828,
+     "city_side_answered_city": 828,
+     "neighbour_side": 823,
+     "neighbour_side_answered_neighbour": 2,
+     "neighbour_side_answered_city": 821,
+     "city_side_misses": []
+    },
+    "5": {
+     "city_side": 807,
+     "city_side_answered_city": 807,
+     "neighbour_side": 803,
+     "neighbour_side_answered_neighbour": 2,
+     "neighbour_side_answered_city": 801,
+     "city_side_misses": []
+    },
+    "8": {
+     "city_side": 760,
+     "city_side_answered_city": 760,
+     "neighbour_side": 760,
+     "neighbour_side_answered_neighbour": 4,
+     "neighbour_side_answered_city": 756,
+     "city_side_misses": []
+    },
+    "10": {
+     "city_side": 731,
+     "city_side_answered_city": 731,
+     "neighbour_side": 733,
+     "neighbour_side_answered_neighbour": 8,
+     "neighbour_side_answered_city": 725,
+     "city_side_misses": []
+    },
+    "12": {
+     "city_side": 700,
+     "city_side_answered_city": 700,
+     "neighbour_side": 705,
+     "neighbour_side_answered_neighbour": 18,
+     "neighbour_side_answered_city": 687,
+     "city_side_misses": []
+    },
+    "15": {
+     "city_side": 674,
+     "city_side_answered_city": 674,
+     "neighbour_side": 672,
+     "neighbour_side_answered_neighbour": 344,
+     "neighbour_side_answered_city": 328,
+     "city_side_misses": []
+    },
+    "20": {
+     "city_side": 619,
+     "city_side_answered_city": 619,
+     "neighbour_side": 616,
+     "neighbour_side_answered_neighbour": 614,
+     "neighbour_side_answered_city": 2,
+     "city_side_misses": []
+    }
+   },
+   "no_snap": {
+    "1": {
+     "city_side": 859,
+     "city_side_answered_city": 804,
+     "neighbour_side": 857,
+     "neighbour_side_answered_neighbour": 804,
+     "neighbour_side_answered_city": 53,
+     "city_side_misses": [
+      {
+       "lat": 37.708342,
+       "lng": -122.407454,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708372,
+       "lng": -122.407561,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708372,
+       "lng": -122.40776,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708347,
+       "lng": -122.407841,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70834,
+       "lng": -122.407954,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708282,
+       "lng": -122.416752,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708308,
+       "lng": -122.416851,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708338,
+       "lng": -122.416958,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708211,
+       "lng": -122.419575,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708236,
+       "lng": -122.419684,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708268,
+       "lng": -122.41979,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708301,
+       "lng": -122.419896,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708285,
+       "lng": -122.426681,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70829,
+       "lng": -122.426764,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70844,
+       "lng": -122.430166,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.7084,
+       "lng": -122.430264,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708326,
+       "lng": -122.430586,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708314,
+       "lng": -122.430696,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708402,
+       "lng": -122.431882,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708358,
+       "lng": -122.431948,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708382,
+       "lng": -122.432057,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708278,
+       "lng": -122.435526,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708334,
+       "lng": -122.435612,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708393,
+       "lng": -122.439929,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708385,
+       "lng": -122.440037,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708425,
+       "lng": -122.440136,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708468,
+       "lng": -122.440236,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70823,
+       "lng": -122.442592,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708196,
+       "lng": -122.442658,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708161,
+       "lng": -122.442762,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708244,
+       "lng": -122.443744,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708209,
+       "lng": -122.443844,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708166,
+       "lng": -122.445106,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708099,
+       "lng": -122.445067,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708063,
+       "lng": -122.445172,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708028,
+       "lng": -122.445276,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708392,
+       "lng": -122.448021,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708475,
+       "lng": -122.448066,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708372,
+       "lng": -122.448541,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708226,
+       "lng": -122.448682,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708193,
+       "lng": -122.448788,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708134,
+       "lng": -122.448857,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708081,
+       "lng": -122.448867,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.7081,
+       "lng": -122.448926,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708182,
+       "lng": -122.448971,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708318,
+       "lng": -122.457286,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708213,
+       "lng": -122.464056,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708214,
+       "lng": -122.46417,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708216,
+       "lng": -122.464283,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708217,
+       "lng": -122.464397,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708256,
+       "lng": -122.464439,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708222,
+       "lng": -122.464927,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708221,
+       "lng": -122.46504,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708221,
+       "lng": -122.465154,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70822,
+       "lng": -122.465268,
+       "answered": "Daly City",
+       "near_boundary": true
+      }
+     ]
+    },
+    "2": {
+     "city_side": 841,
+     "city_side_answered_city": 803,
+     "neighbour_side": 846,
+     "neighbour_side_answered_neighbour": 811,
+     "neighbour_side_answered_city": 35,
+     "city_side_misses": [
+      {
+       "lat": 37.70835,
+       "lng": -122.40745,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708375,
+       "lng": -122.407771,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708356,
+       "lng": -122.407842,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708349,
+       "lng": -122.407955,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708316,
+       "lng": -122.416847,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708288,
+       "lng": -122.426692,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708299,
+       "lng": -122.426761,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708447,
+       "lng": -122.430174,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708408,
+       "lng": -122.431891,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708366,
+       "lng": -122.431945,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70839,
+       "lng": -122.432054,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70834,
+       "lng": -122.435603,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708402,
+       "lng": -122.43993,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708393,
+       "lng": -122.440033,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708433,
+       "lng": -122.44013,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708476,
+       "lng": -122.44023,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708227,
+       "lng": -122.442603,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708205,
+       "lng": -122.442663,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708169,
+       "lng": -122.442767,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708218,
+       "lng": -122.443843,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708163,
+       "lng": -122.445117,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708072,
+       "lng": -122.445176,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708036,
+       "lng": -122.44528,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708478,
+       "lng": -122.448055,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708234,
+       "lng": -122.448686,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708201,
+       "lng": -122.448792,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70813,
+       "lng": -122.448867,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70809,
+       "lng": -122.448872,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708103,
+       "lng": -122.448916,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708186,
+       "lng": -122.448961,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708223,
+       "lng": -122.464169,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708225,
+       "lng": -122.464283,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708226,
+       "lng": -122.464397,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708256,
+       "lng": -122.464428,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708231,
+       "lng": -122.464927,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70823,
+       "lng": -122.46504,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70823,
+       "lng": -122.465154,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708229,
+       "lng": -122.465268,
+       "answered": "Daly City",
+       "near_boundary": true
+      }
+     ]
+    },
+    "3": {
+     "city_side": 828,
+     "city_side_answered_city": 805,
+     "neighbour_side": 823,
+     "neighbour_side_answered_neighbour": 804,
+     "neighbour_side_answered_city": 19,
+     "city_side_misses": [
+      {
+       "lat": 37.708378,
+       "lng": -122.407781,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708365,
+       "lng": -122.407842,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708413,
+       "lng": -122.4319,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708375,
+       "lng": -122.431942,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708399,
+       "lng": -122.432051,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708402,
+       "lng": -122.44003,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708441,
+       "lng": -122.440125,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708213,
+       "lng": -122.442667,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708177,
+       "lng": -122.442772,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708159,
+       "lng": -122.445127,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70808,
+       "lng": -122.44518,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708209,
+       "lng": -122.448796,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708126,
+       "lng": -122.448878,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708098,
+       "lng": -122.448876,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708107,
+       "lng": -122.448905,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708189,
+       "lng": -122.448951,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708234,
+       "lng": -122.464283,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708235,
+       "lng": -122.464396,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708257,
+       "lng": -122.464416,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.70824,
+       "lng": -122.464927,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708239,
+       "lng": -122.46504,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708239,
+       "lng": -122.465154,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708238,
+       "lng": -122.465268,
+       "answered": "Daly City",
+       "near_boundary": true
+      }
+     ]
+    },
+    "5": {
+     "city_side": 807,
+     "city_side_answered_city": 797,
+     "neighbour_side": 803,
+     "neighbour_side_answered_neighbour": 795,
+     "neighbour_side_answered_city": 8,
+     "city_side_misses": [
+      {
+       "lat": 37.708384,
+       "lng": -122.407803,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708424,
+       "lng": -122.431918,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708416,
+       "lng": -122.432045,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708419,
+       "lng": -122.440022,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708152,
+       "lng": -122.445148,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708096,
+       "lng": -122.445189,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708226,
+       "lng": -122.448805,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708197,
+       "lng": -122.44893,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708253,
+       "lng": -122.464396,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708257,
+       "lng": -122.464394,
+       "answered": "Daly City",
+       "near_boundary": true
+      }
+     ]
+    },
+    "8": {
+     "city_side": 760,
+     "city_side_answered_city": 757,
+     "neighbour_side": 760,
+     "neighbour_side_answered_neighbour": 760,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": [
+      {
+       "lat": 37.70844,
+       "lng": -122.431946,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708142,
+       "lng": -122.44518,
+       "answered": "Daly City",
+       "near_boundary": true
+      },
+      {
+       "lat": 37.708121,
+       "lng": -122.445203,
+       "answered": "Daly City",
+       "near_boundary": true
+      }
+     ]
+    },
+    "10": {
+     "city_side": 731,
+     "city_side_answered_city": 731,
+     "neighbour_side": 733,
+     "neighbour_side_answered_neighbour": 733,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    },
+    "12": {
+     "city_side": 700,
+     "city_side_answered_city": 700,
+     "neighbour_side": 705,
+     "neighbour_side_answered_neighbour": 705,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    },
+    "15": {
+     "city_side": 674,
+     "city_side_answered_city": 674,
+     "neighbour_side": 672,
+     "neighbour_side_answered_neighbour": 672,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    },
+    "20": {
+     "city_side": 619,
+     "city_side_answered_city": 619,
+     "neighbour_side": 616,
+     "neighbour_side_answered_neighbour": 616,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    }
+   }
+  },
+  {
+   "city": {
+    "geoid": "0644000",
+    "name": "Los Angeles"
+   },
+   "neighbour": {
+    "geoid": "0606308",
+    "name": "Beverly Hills"
+   },
+   "line_m": 24431.5,
+   "samples": 2438,
+   "snap": {
+    "1": {
+     "city_side": 2432,
+     "city_side_answered_city": 2432,
+     "neighbour_side": 2436,
+     "neighbour_side_answered_neighbour": 1,
+     "neighbour_side_answered_city": 2435,
+     "city_side_misses": []
+    },
+    "2": {
+     "city_side": 2421,
+     "city_side_answered_city": 2421,
+     "neighbour_side": 2426,
+     "neighbour_side_answered_neighbour": 1,
+     "neighbour_side_answered_city": 2425,
+     "city_side_misses": []
+    },
+    "3": {
+     "city_side": 2410,
+     "city_side_answered_city": 2410,
+     "neighbour_side": 2412,
+     "neighbour_side_answered_neighbour": 0,
+     "neighbour_side_answered_city": 2412,
+     "city_side_misses": []
+    },
+    "5": {
+     "city_side": 2387,
+     "city_side_answered_city": 2387,
+     "neighbour_side": 2391,
+     "neighbour_side_answered_neighbour": 2,
+     "neighbour_side_answered_city": 2389,
+     "city_side_misses": []
+    },
+    "8": {
+     "city_side": 2349,
+     "city_side_answered_city": 2349,
+     "neighbour_side": 2356,
+     "neighbour_side_answered_neighbour": 4,
+     "neighbour_side_answered_city": 2352,
+     "city_side_misses": []
+    },
+    "10": {
+     "city_side": 2330,
+     "city_side_answered_city": 2330,
+     "neighbour_side": 2330,
+     "neighbour_side_answered_neighbour": 9,
+     "neighbour_side_answered_city": 2321,
+     "city_side_misses": []
+    },
+    "12": {
+     "city_side": 2308,
+     "city_side_answered_city": 2308,
+     "neighbour_side": 2307,
+     "neighbour_side_answered_neighbour": 19,
+     "neighbour_side_answered_city": 2288,
+     "city_side_misses": []
+    },
+    "15": {
+     "city_side": 2286,
+     "city_side_answered_city": 2286,
+     "neighbour_side": 2278,
+     "neighbour_side_answered_neighbour": 1170,
+     "neighbour_side_answered_city": 1108,
+     "city_side_misses": []
+    },
+    "20": {
+     "city_side": 2238,
+     "city_side_answered_city": 2238,
+     "neighbour_side": 2223,
+     "neighbour_side_answered_neighbour": 2218,
+     "neighbour_side_answered_city": 5,
+     "city_side_misses": []
+    }
+   },
+   "no_snap": {
+    "1": {
+     "city_side": 2432,
+     "city_side_answered_city": 2317,
+     "neighbour_side": 2436,
+     "neighbour_side_answered_neighbour": 2328,
+     "neighbour_side_answered_city": 108,
+     "city_side_misses": [
+      {
+       "lat": 34.083099,
+       "lng": -118.424705,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.0831,
+       "lng": -118.424596,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.0831,
+       "lng": -118.424488,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.0831,
+       "lng": -118.424379,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079942,
+       "lng": -118.422878,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.07994,
+       "lng": -118.422986,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.07958,
+       "lng": -118.423767,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079496,
+       "lng": -118.423729,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079412,
+       "lng": -118.423691,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079327,
+       "lng": -118.423653,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079244,
+       "lng": -118.423615,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079157,
+       "lng": -118.423589,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079069,
+       "lng": -118.423564,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.078982,
+       "lng": -118.423538,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.077165,
+       "lng": -118.422855,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.077086,
+       "lng": -118.422804,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.064017,
+       "lng": -118.414124,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.063942,
+       "lng": -118.414066,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.063865,
+       "lng": -118.41401,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.063788,
+       "lng": -118.413954,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.063711,
+       "lng": -118.413899,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.063633,
+       "lng": -118.413844,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.063555,
+       "lng": -118.41379,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.063478,
+       "lng": -118.413734,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.063401,
+       "lng": -118.413678,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.063322,
+       "lng": -118.413627,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.059992,
+       "lng": -118.411254,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.059915,
+       "lng": -118.411199,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.059837,
+       "lng": -118.411144,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.05976,
+       "lng": -118.411089,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.059683,
+       "lng": -118.411034,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.059603,
+       "lng": -118.410984,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.059523,
+       "lng": -118.410934,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.053264,
+       "lng": -118.4057,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.053348,
+       "lng": -118.405738,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.053432,
+       "lng": -118.405777,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.053516,
+       "lng": -118.405813,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.053602,
+       "lng": -118.405844,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.054539,
+       "lng": -118.405347,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.054625,
+       "lng": -118.405374,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.054712,
+       "lng": -118.405399,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.05484,
+       "lng": -118.405698,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.054996,
+       "lng": -118.40594,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.055086,
+       "lng": -118.405944,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.055175,
+       "lng": -118.405947,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.055265,
+       "lng": -118.405944,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.055355,
+       "lng": -118.40594,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.055444,
+       "lng": -118.40593,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.05709,
+       "lng": -118.402398,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.05709,
+       "lng": -118.402289,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057056,
+       "lng": -118.402282,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.056929,
+       "lng": -118.400671,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.056984,
+       "lng": -118.400586,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057039,
+       "lng": -118.4005,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057088,
+       "lng": -118.400419,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057088,
+       "lng": -118.40031,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.069689,
+       "lng": -118.376049,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.069599,
+       "lng": -118.376051,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.069586,
+       "lng": -118.376124,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.072085,
+       "lng": -118.389193,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.072084,
+       "lng": -118.389302,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.072085,
+       "lng": -118.38941,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.076494,
+       "lng": -118.389963,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095018,
+       "lng": -118.396005,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095059,
+       "lng": -118.39609,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095136,
+       "lng": -118.396133,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095082,
+       "lng": -118.396426,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.09891,
+       "lng": -118.392273,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.098973,
+       "lng": -118.392196,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099036,
+       "lng": -118.392118,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106104,
+       "lng": -118.392134,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106139,
+       "lng": -118.392233,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106188,
+       "lng": -118.392315,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106267,
+       "lng": -118.392358,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.111076,
+       "lng": -118.39976,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.11103,
+       "lng": -118.399852,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.110991,
+       "lng": -118.399948,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093856,
+       "lng": -118.401404,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.09393,
+       "lng": -118.40145,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.094016,
+       "lng": -118.401482,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.094102,
+       "lng": -118.401515,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093938,
+       "lng": -118.401933,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093864,
+       "lng": -118.40199,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093755,
+       "lng": -118.402154,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093723,
+       "lng": -118.402253,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093675,
+       "lng": -118.402341,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.100831,
+       "lng": -118.408665,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.100746,
+       "lng": -118.408686,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099601,
+       "lng": -118.408945,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099511,
+       "lng": -118.408942,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099423,
+       "lng": -118.408942,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099334,
+       "lng": -118.408959,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099246,
+       "lng": -118.408976,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099159,
+       "lng": -118.409003,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.09881,
+       "lng": -118.408931,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.0981,
+       "lng": -118.408919,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.098014,
+       "lng": -118.408948,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.097936,
+       "lng": -118.408995,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.097265,
+       "lng": -118.40874,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092263,
+       "lng": -118.411763,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092255,
+       "lng": -118.411843,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092301,
+       "lng": -118.411885,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.09239,
+       "lng": -118.41191,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092759,
+       "lng": -118.412371,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092812,
+       "lng": -118.412457,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092872,
+       "lng": -118.412538,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092935,
+       "lng": -118.412613,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093689,
+       "lng": -118.413384,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093755,
+       "lng": -118.413458,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093823,
+       "lng": -118.413529,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.090568,
+       "lng": -118.423101,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.090556,
+       "lng": -118.423208,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.090544,
+       "lng": -118.423316,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.090479,
+       "lng": -118.423627,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.090419,
+       "lng": -118.423696,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      }
+     ]
+    },
+    "2": {
+     "city_side": 2421,
+     "city_side_answered_city": 2374,
+     "neighbour_side": 2426,
+     "neighbour_side_answered_neighbour": 2384,
+     "neighbour_side_answered_city": 42,
+     "city_side_misses": [
+      {
+       "lat": 34.083091,
+       "lng": -118.424596,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.083091,
+       "lng": -118.424488,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079951,
+       "lng": -118.422878,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079408,
+       "lng": -118.423701,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079324,
+       "lng": -118.423663,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079242,
+       "lng": -118.423626,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.079155,
+       "lng": -118.4236,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.077082,
+       "lng": -118.422813,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.054543,
+       "lng": -118.405338,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.054997,
+       "lng": -118.405929,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.055086,
+       "lng": -118.405933,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.055175,
+       "lng": -118.405936,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.055265,
+       "lng": -118.405933,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.055354,
+       "lng": -118.405929,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057081,
+       "lng": -118.402398,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057081,
+       "lng": -118.402289,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057063,
+       "lng": -118.402288,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.056977,
+       "lng": -118.400579,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057032,
+       "lng": -118.400493,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057079,
+       "lng": -118.400419,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.069689,
+       "lng": -118.37606,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.0696,
+       "lng": -118.376062,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.069595,
+       "lng": -118.376124,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095027,
+       "lng": -118.396002,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095065,
+       "lng": -118.396082,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095139,
+       "lng": -118.396122,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106147,
+       "lng": -118.392228,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106193,
+       "lng": -118.392306,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106269,
+       "lng": -118.392347,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093863,
+       "lng": -118.401397,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093933,
+       "lng": -118.401439,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.094019,
+       "lng": -118.401472,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093942,
+       "lng": -118.401943,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093869,
+       "lng": -118.401999,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093682,
+       "lng": -118.402347,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.10075,
+       "lng": -118.408696,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099511,
+       "lng": -118.408953,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099424,
+       "lng": -118.408953,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099335,
+       "lng": -118.40897,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099249,
+       "lng": -118.408987,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.098016,
+       "lng": -118.408958,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092264,
+       "lng": -118.411844,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092303,
+       "lng": -118.411874,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092394,
+       "lng": -118.4119,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092819,
+       "lng": -118.41245,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092878,
+       "lng": -118.41253,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.090577,
+       "lng": -118.423102,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      }
+     ]
+    },
+    "3": {
+     "city_side": 2410,
+     "city_side_answered_city": 2386,
+     "neighbour_side": 2412,
+     "neighbour_side_answered_neighbour": 2385,
+     "neighbour_side_answered_city": 27,
+     "city_side_misses": [
+      {
+       "lat": 34.083082,
+       "lng": -118.424488,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.07924,
+       "lng": -118.423636,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057072,
+       "lng": -118.402398,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057072,
+       "lng": -118.402289,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057071,
+       "lng": -118.402294,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.05697,
+       "lng": -118.400572,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057025,
+       "lng": -118.400487,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.05707,
+       "lng": -118.400419,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.06969,
+       "lng": -118.376071,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.069604,
+       "lng": -118.376125,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095036,
+       "lng": -118.396,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095071,
+       "lng": -118.396074,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106155,
+       "lng": -118.392223,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106198,
+       "lng": -118.392297,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106271,
+       "lng": -118.392337,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093869,
+       "lng": -118.40139,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093935,
+       "lng": -118.401429,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.094021,
+       "lng": -118.401461,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093689,
+       "lng": -118.402354,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099425,
+       "lng": -118.408964,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.099337,
+       "lng": -118.40898,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092273,
+       "lng": -118.411844,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092304,
+       "lng": -118.411863,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092397,
+       "lng": -118.41189,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      }
+     ]
+    },
+    "5": {
+     "city_side": 2387,
+     "city_side_answered_city": 2376,
+     "neighbour_side": 2391,
+     "neighbour_side_answered_neighbour": 2376,
+     "neighbour_side_answered_city": 15,
+     "city_side_misses": [
+      {
+       "lat": 34.057054,
+       "lng": -118.402398,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.057011,
+       "lng": -118.400473,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.06969,
+       "lng": -118.376093,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.069622,
+       "lng": -118.376125,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095053,
+       "lng": -118.395996,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.095083,
+       "lng": -118.396058,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106171,
+       "lng": -118.392213,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.106207,
+       "lng": -118.392278,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093883,
+       "lng": -118.401376,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.093941,
+       "lng": -118.401408,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.092308,
+       "lng": -118.411842,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      }
+     ]
+    },
+    "8": {
+     "city_side": 2349,
+     "city_side_answered_city": 2348,
+     "neighbour_side": 2356,
+     "neighbour_side_answered_neighbour": 2355,
+     "neighbour_side_answered_city": 1,
+     "city_side_misses": [
+      {
+       "lat": 34.069649,
+       "lng": -118.376126,
+       "answered": "Beverly Hills",
+       "near_boundary": true
+      }
+     ]
+    },
+    "10": {
+     "city_side": 2330,
+     "city_side_answered_city": 2330,
+     "neighbour_side": 2330,
+     "neighbour_side_answered_neighbour": 2330,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    },
+    "12": {
+     "city_side": 2308,
+     "city_side_answered_city": 2308,
+     "neighbour_side": 2307,
+     "neighbour_side_answered_neighbour": 2307,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    },
+    "15": {
+     "city_side": 2286,
+     "city_side_answered_city": 2286,
+     "neighbour_side": 2278,
+     "neighbour_side_answered_neighbour": 2278,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    },
+    "20": {
+     "city_side": 2238,
+     "city_side_answered_city": 2238,
+     "neighbour_side": 2223,
+     "neighbour_side_answered_neighbour": 2223,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    }
+   }
+  },
+  {
+   "city": {
+    "geoid": "0644000",
+    "name": "Los Angeles"
+   },
+   "neighbour": {
+    "geoid": "0617568",
+    "name": "Culver City"
+   },
+   "line_m": 27792.9,
+   "samples": 2774,
+   "snap": {
+    "1": {
+     "city_side": 2769,
+     "city_side_answered_city": 2769,
+     "neighbour_side": 2772,
+     "neighbour_side_answered_neighbour": 0,
+     "neighbour_side_answered_city": 2772,
+     "city_side_misses": []
+    },
+    "2": {
+     "city_side": 2759,
+     "city_side_answered_city": 2759,
+     "neighbour_side": 2762,
+     "neighbour_side_answered_neighbour": 0,
+     "neighbour_side_answered_city": 2762,
+     "city_side_misses": []
+    },
+    "3": {
+     "city_side": 2750,
+     "city_side_answered_city": 2750,
+     "neighbour_side": 2753,
+     "neighbour_side_answered_neighbour": 0,
+     "neighbour_side_answered_city": 2753,
+     "city_side_misses": []
+    },
+    "5": {
+     "city_side": 2734,
+     "city_side_answered_city": 2734,
+     "neighbour_side": 2729,
+     "neighbour_side_answered_neighbour": 0,
+     "neighbour_side_answered_city": 2729,
+     "city_side_misses": []
+    },
+    "8": {
+     "city_side": 2707,
+     "city_side_answered_city": 2707,
+     "neighbour_side": 2696,
+     "neighbour_side_answered_neighbour": 0,
+     "neighbour_side_answered_city": 2696,
+     "city_side_misses": []
+    },
+    "10": {
+     "city_side": 2688,
+     "city_side_answered_city": 2688,
+     "neighbour_side": 2678,
+     "neighbour_side_answered_neighbour": 4,
+     "neighbour_side_answered_city": 2674,
+     "city_side_misses": []
+    },
+    "12": {
+     "city_side": 2670,
+     "city_side_answered_city": 2670,
+     "neighbour_side": 2667,
+     "neighbour_side_answered_neighbour": 18,
+     "neighbour_side_answered_city": 2649,
+     "city_side_misses": []
+    },
+    "15": {
+     "city_side": 2654,
+     "city_side_answered_city": 2654,
+     "neighbour_side": 2633,
+     "neighbour_side_answered_neighbour": 1388,
+     "neighbour_side_answered_city": 1245,
+     "city_side_misses": []
+    },
+    "20": {
+     "city_side": 2615,
+     "city_side_answered_city": 2615,
+     "neighbour_side": 2592,
+     "neighbour_side_answered_neighbour": 2592,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    }
+   },
+   "no_snap": {
+    "1": {
+     "city_side": 2769,
+     "city_side_answered_city": 2687,
+     "neighbour_side": 2772,
+     "neighbour_side_answered_neighbour": 2676,
+     "neighbour_side_answered_city": 96,
+     "city_side_misses": [
+      {
+       "lat": 34.002348,
+       "lng": -118.400768,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.002306,
+       "lng": -118.400672,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.002258,
+       "lng": -118.400582,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.002207,
+       "lng": -118.400492,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.002157,
+       "lng": -118.400402,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.002107,
+       "lng": -118.400312,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.002056,
+       "lng": -118.400223,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 33.995388,
+       "lng": -118.403603,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 33.994318,
+       "lng": -118.404973,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 33.992144,
+       "lng": -118.407802,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 33.985679,
+       "lng": -118.396548,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.013682,
+       "lng": -118.373851,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.013769,
+       "lng": -118.373881,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.013855,
+       "lng": -118.373911,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.013943,
+       "lng": -118.373935,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.01403,
+       "lng": -118.373958,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014118,
+       "lng": -118.373981,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014206,
+       "lng": -118.374,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014295,
+       "lng": -118.374017,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014384,
+       "lng": -118.37403,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014742,
+       "lng": -118.374065,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014832,
+       "lng": -118.374068,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014921,
+       "lng": -118.374066,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015279,
+       "lng": -118.374045,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015368,
+       "lng": -118.37403,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015457,
+       "lng": -118.374016,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015547,
+       "lng": -118.374002,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015635,
+       "lng": -118.373982,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015722,
+       "lng": -118.373961,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.01581,
+       "lng": -118.373938,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015897,
+       "lng": -118.373911,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015984,
+       "lng": -118.373884,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.017948,
+       "lng": -118.377618,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.01796,
+       "lng": -118.377707,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.017986,
+       "lng": -118.37781,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.018012,
+       "lng": -118.377914,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019326,
+       "lng": -118.379675,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019381,
+       "lng": -118.379761,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019436,
+       "lng": -118.379846,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019491,
+       "lng": -118.379932,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019547,
+       "lng": -118.380018,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019602,
+       "lng": -118.380104,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019657,
+       "lng": -118.38019,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019712,
+       "lng": -118.380274,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019769,
+       "lng": -118.380358,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019826,
+       "lng": -118.380442,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020249,
+       "lng": -118.380998,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020319,
+       "lng": -118.381065,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.02039,
+       "lng": -118.381132,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.02046,
+       "lng": -118.3812,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020531,
+       "lng": -118.381267,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020605,
+       "lng": -118.381314,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026366,
+       "lng": -118.377065,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026455,
+       "lng": -118.377049,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026544,
+       "lng": -118.377034,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026633,
+       "lng": -118.377017,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026723,
+       "lng": -118.377001,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026809,
+       "lng": -118.376983,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026896,
+       "lng": -118.376954,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026963,
+       "lng": -118.376927,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025447,
+       "lng": -118.393592,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.02549,
+       "lng": -118.393687,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025533,
+       "lng": -118.393782,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.0256,
+       "lng": -118.393843,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025676,
+       "lng": -118.393901,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025357,
+       "lng": -118.394081,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025292,
+       "lng": -118.394133,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025241,
+       "lng": -118.394222,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025212,
+       "lng": -118.394289,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.024939,
+       "lng": -118.394811,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.024888,
+       "lng": -118.3949,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.024837,
+       "lng": -118.394989,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019905,
+       "lng": -118.400495,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019862,
+       "lng": -118.400556,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.01981,
+       "lng": -118.400646,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 33.998794,
+       "lng": -118.420292,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 33.998729,
+       "lng": -118.420367,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 33.998686,
+       "lng": -118.420451,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.000166,
+       "lng": -118.427573,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.00024,
+       "lng": -118.427634,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.000317,
+       "lng": -118.427691,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.000393,
+       "lng": -118.427748,
+       "answered": "Culver City",
+       "near_boundary": true
+      }
+     ]
+    },
+    "2": {
+     "city_side": 2759,
+     "city_side_answered_city": 2717,
+     "neighbour_side": 2762,
+     "neighbour_side_answered_neighbour": 2727,
+     "neighbour_side_answered_city": 35,
+     "city_side_misses": [
+      {
+       "lat": 34.002298,
+       "lng": -118.400677,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.00225,
+       "lng": -118.400588,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.013771,
+       "lng": -118.373871,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.013858,
+       "lng": -118.3739,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.013945,
+       "lng": -118.373924,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014032,
+       "lng": -118.373947,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.01412,
+       "lng": -118.37397,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014208,
+       "lng": -118.37399,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014296,
+       "lng": -118.374007,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015367,
+       "lng": -118.37402,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015456,
+       "lng": -118.374005,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015545,
+       "lng": -118.373991,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015633,
+       "lng": -118.373972,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015721,
+       "lng": -118.37395,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015808,
+       "lng": -118.373927,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015895,
+       "lng": -118.373901,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.017955,
+       "lng": -118.377625,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.017968,
+       "lng": -118.377704,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.017995,
+       "lng": -118.377807,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020325,
+       "lng": -118.381057,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020395,
+       "lng": -118.381124,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020466,
+       "lng": -118.381191,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020536,
+       "lng": -118.381258,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020607,
+       "lng": -118.381303,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026454,
+       "lng": -118.377039,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026543,
+       "lng": -118.377023,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026631,
+       "lng": -118.377006,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026722,
+       "lng": -118.37699,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026806,
+       "lng": -118.376972,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026893,
+       "lng": -118.376944,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026954,
+       "lng": -118.376928,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025455,
+       "lng": -118.393587,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025498,
+       "lng": -118.393682,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025541,
+       "lng": -118.393777,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025605,
+       "lng": -118.393834,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.02536,
+       "lng": -118.394092,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.0253,
+       "lng": -118.394139,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025248,
+       "lng": -118.394228,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025217,
+       "lng": -118.39428,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.0199,
+       "lng": -118.400504,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019869,
+       "lng": -118.400563,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 33.998736,
+       "lng": -118.420375,
+       "answered": "Culver City",
+       "near_boundary": true
+      }
+     ]
+    },
+    "3": {
+     "city_side": 2750,
+     "city_side_answered_city": 2726,
+     "neighbour_side": 2753,
+     "neighbour_side_answered_neighbour": 2744,
+     "neighbour_side_answered_city": 9,
+     "city_side_misses": [
+      {
+       "lat": 34.01386,
+       "lng": -118.37389,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.013946,
+       "lng": -118.373914,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014034,
+       "lng": -118.373937,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.014122,
+       "lng": -118.37396,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015544,
+       "lng": -118.37398,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015631,
+       "lng": -118.373961,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.015719,
+       "lng": -118.37394,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.017962,
+       "lng": -118.377632,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.017977,
+       "lng": -118.3777,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.018003,
+       "lng": -118.377804,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020401,
+       "lng": -118.381115,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020471,
+       "lng": -118.381183,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020542,
+       "lng": -118.38125,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.020609,
+       "lng": -118.381293,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.02663,
+       "lng": -118.376995,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026722,
+       "lng": -118.376979,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026804,
+       "lng": -118.376962,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.026891,
+       "lng": -118.376933,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025506,
+       "lng": -118.393677,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025549,
+       "lng": -118.393772,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.02561,
+       "lng": -118.393824,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025307,
+       "lng": -118.394145,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025255,
+       "lng": -118.394234,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.019876,
+       "lng": -118.400569,
+       "answered": "Culver City",
+       "near_boundary": true
+      }
+     ]
+    },
+    "5": {
+     "city_side": 2734,
+     "city_side_answered_city": 2730,
+     "neighbour_side": 2729,
+     "neighbour_side_answered_neighbour": 2728,
+     "neighbour_side_answered_city": 1,
+     "city_side_misses": [
+      {
+       "lat": 34.017994,
+       "lng": -118.377694,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025564,
+       "lng": -118.393761,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.025322,
+       "lng": -118.394158,
+       "answered": "Culver City",
+       "near_boundary": true
+      },
+      {
+       "lat": 34.02527,
+       "lng": -118.394247,
+       "answered": "Culver City",
+       "near_boundary": true
+      }
+     ]
+    },
+    "8": {
+     "city_side": 2707,
+     "city_side_answered_city": 2707,
+     "neighbour_side": 2696,
+     "neighbour_side_answered_neighbour": 2696,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    },
+    "10": {
+     "city_side": 2688,
+     "city_side_answered_city": 2688,
+     "neighbour_side": 2678,
+     "neighbour_side_answered_neighbour": 2678,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    },
+    "12": {
+     "city_side": 2670,
+     "city_side_answered_city": 2670,
+     "neighbour_side": 2667,
+     "neighbour_side_answered_neighbour": 2667,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    },
+    "15": {
+     "city_side": 2654,
+     "city_side_answered_city": 2654,
+     "neighbour_side": 2633,
+     "neighbour_side_answered_neighbour": 2633,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    },
+    "20": {
+     "city_side": 2615,
+     "city_side_answered_city": 2615,
+     "neighbour_side": 2592,
+     "neighbour_side_answered_neighbour": 2592,
+     "neighbour_side_answered_city": 0,
+     "city_side_misses": []
+    }
+   }
+  }
+ ],
+ "sweeps": [
+  {
+   "city": {
+    "geoid": "0667000",
+    "name": "San Francisco"
+   },
+   "boundary_m": 162411.3,
+   "points": 16236,
+   "misses": 1,
+   "all_misses_near_boundary": true,
+   "miss_points": [
+    {
+     "lat": 37.708079,
+     "lng": -122.448915,
+     "answered": "Daly City",
+     "id": "ca_generic",
+     "near_boundary": true
+    }
+   ]
+  },
+  {
+   "city": {
+    "geoid": "0644000",
+    "name": "Los Angeles"
+   },
+   "boundary_m": 521716.3,
+   "points": 52130,
+   "misses": 0,
+   "all_misses_near_boundary": true,
+   "miss_points": []
+  },
+  {
+   "city": {
+    "geoid": "0666000",
+    "name": "San Diego"
+   },
+   "boundary_m": 361907.4,
+   "points": 36171,
+   "misses": 2,
+   "all_misses_near_boundary": true,
+   "miss_points": [
+    {
+     "lat": 33.048238,
+     "lng": -117.037871,
+     "answered": "Poway",
+     "id": "ca_generic",
+     "near_boundary": true
+    },
+    {
+     "lat": 33.048164,
+     "lng": -117.037824,
+     "answered": "Poway",
+     "id": "ca_generic",
+     "near_boundary": true
+    }
+   ]
+  }
+ ]
+}
