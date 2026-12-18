@@ -11,7 +11,7 @@ import { BRAND, GroupedList, SectionHead, StatRow, TextLink } from '../../compon
 import { coverageRows } from '../../coverage';
 import { PLACE_CITIES } from '../../place';
 import { figures, hairline, space, themed, useTheme } from '../../theme';
-import { dashMark } from '../../textScale';
+import { dashMark, stackedButton } from '../../textScale';
 
 const NAME = BRAND.name;
 
@@ -63,6 +63,8 @@ function Note({ text, first }: { text: string; first?: boolean }) {
 function Measured({ accuracy }: { accuracy: Accuracy }) {
   const styles = useStyles();
   const { type } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stacked = stackedButton(fontScale);
   const [low, high] = accuracy.top1_ci95;
   const perClass =
     accuracy.per_class_min === accuracy.per_class_max
@@ -71,9 +73,9 @@ function Measured({ accuracy }: { accuracy: Accuracy }) {
   const interval = `95% interval ${percent(low)} to ${percent(high)}`;
   return (
     <GroupedList>
-      <View style={styles.headline} accessible accessibilityLabel={inScreenOrder(percent(accuracy.top1), HEADLINE, interval)}>
+      <View style={[styles.headline, stacked && styles.headlineStacked]} accessible accessibilityLabel={inScreenOrder(percent(accuracy.top1), HEADLINE, interval)}>
         <Text style={type.count}>{percent(accuracy.top1)}</Text>
-        <View style={styles.headlineText}>
+        <View style={stacked ? styles.headlineTextStacked : styles.headlineText}>
           <Text style={styles.rowText}>{HEADLINE}</Text>
           <Text style={[styles.rowText, styles.mutedText]}>{interval}</Text>
         </View>
@@ -181,8 +183,10 @@ const useStyles = themed(({ colors, type }) =>
     dash: { backgroundColor: colors.textFaint },
     rowText: { ...type.subhead, flex: 1 },
     mutedText: { color: colors.textMuted },
-    headline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, paddingVertical: space.margin, paddingHorizontal: space.roomy },
-    headlineText: { flex: 1, minWidth: 160, gap: 2 },
+    headline: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: space.margin, paddingHorizontal: space.roomy },
+    headlineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+    headlineText: { flex: 1, gap: 2 },
+    headlineTextStacked: { alignSelf: 'stretch', gap: 2 },
     footer: { ...type.small, color: colors.textMuted, paddingHorizontal: 4 },
   }),
 );

@@ -25,8 +25,10 @@ export function firstLineTop(lineHeight: number, fontScale: number, mark = 1) {
 }
 
 export function dashMark(lineHeight: number, fontScale: number, edge: number) {
-  const width = Math.round(DASH * textScale(fontScale));
-  return { width, height: 1, marginTop: firstLineTop(lineHeight, fontScale), marginRight: edge - width };
+  const scale = textScale(fontScale);
+  const width = Math.round(DASH * scale);
+  const height = Math.max(1, Math.round(scale));
+  return { width, height, marginTop: firstLineTop(lineHeight, fontScale, height), marginRight: edge - width };
 }
 
 export function stackedButton(fontScale: number) {

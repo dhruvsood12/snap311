@@ -547,10 +547,15 @@ test('the welcome and About screens use no em dash and no inline comment', () =>
   }
 });
 
-test('the About accuracy headline wraps its sentence under the figure at large text instead of breaking words', () => {
+test('the About accuracy headline stacks its sentence under the figure from 1.3x, the StatRow rule, and never wraps a flex block', () => {
   const code = flat(source('app/(tabs)/about.tsx'));
-  assert.match(code, /headline: \{ flexDirection: 'row', flexWrap: 'wrap',/);
-  assert.match(code, /headlineText: \{ flex: 1, minWidth: 160,/);
+  const measured = code.slice(code.indexOf('function Measured'), code.indexOf('export default function AboutScreen'));
+  assert.match(measured, /const \{ fontScale \} = useWindowDimensions\(\); const stacked = stackedButton\(fontScale\);/);
+  assert.match(measured, /<View style=\{\[styles\.headline, stacked && styles\.headlineStacked\]\} accessible /);
+  assert.match(measured, /<View style=\{stacked \? styles\.headlineTextStacked : styles\.headlineText\}>/);
+  const headline = code.match(/\bheadline: \{[^}]*\}/)?.[0];
+  assert.ok(headline, 'no headline style');
+  assert.doesNotMatch(headline, /flexWrap/, 'a wrapped row measures the flex: 1 text on a zero basis, so the interval draws over the next row at AX5');
 });
 
 test('About renders every coverage row from the coverage function, so no city note can vanish', () => {
@@ -567,7 +572,8 @@ test('About and the welcome say the live map gets no address or report text, and
   }
 });
 
-test('About rows at the 2x text cap: the figure fits a 360 dp row and the sentence wraps under it, never mid-word', () => {
+test('About rows at the 2x text cap: the figure fits a 360 dp row and the sentence stacks under it, never mid-word, and just below 1.3x the sentence still fits beside the figure', async () => {
+  const { STACK_SCALE, stackedButton } = await import('../src/textScale.ts');
   const GLYPH_EM = (char) => ('ijlI.,\'()'.includes(char) ? 0.3 : 'frt'.includes(char) ? 0.4 : 'mwMW'.includes(char) ? 0.9 : 0.6);
   const theme = flat(source('theme.ts'));
   const fontSize = (name) => Number(theme.match(new RegExp(`\\b${name}: \\{ fontSize: (\\d+)`))?.[1]);
@@ -581,11 +587,18 @@ test('About rows at the 2x text cap: the figure fits a 360 dp row and the senten
   const row = inset('headline');
   assert.ok(screen > 0 && row > 0, 'the screen margin and the row inset are read from the space tokens');
   const card = 360 - 2 * screen - 2 * row;
-  const figure = [...'100.0%'].reduce((sum, char) => sum + GLYPH_EM(char), 0) * count * 2;
+  const em = (text) => [...text].reduce((sum, char) => sum + GLYPH_EM(char), 0);
+  const figure = em('100.0%') * count * 2;
   assert.ok(figure <= card, `the figure needs ${figure.toFixed(0)} pt, over the ${card} pt of the card row`);
-  const minText = Number(code.match(/headlineText: \{ flex: 1, minWidth: (\d+)/)?.[1]);
-  assert.ok(figure + 14 + minText > card, 'at 2x the sentence cannot share the row with the figure, so it must wrap under it');
-  assert.match(code, /headline: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+  assert.equal(stackedButton(2), true, 'at 2x the headline stacks, so the sentence gets the whole row under the figure');
+  const below = Math.round((STACK_SCALE - 0.01) * 100) / 100;
+  assert.equal(stackedButton(below), false);
+  const gap = Number(code.match(/\bheadline: \{[^}]*\bgap: (\d+)/)?.[1]);
+  assert.ok(gap > 0);
+  const beside = card - em('100.0%') * count * below - gap;
+  const headlineWords = `${code.match(/const HEADLINE = '([^']*)';/)?.[1]} 95% interval 100.0% to 100.0%`.split(/\s+/);
+  const widestBeside = Math.max(...headlineWords.map((word) => em(word) * subhead * below));
+  assert.ok(widestBeside <= beside, `at ${below}x the widest headline word needs ${widestBeside.toFixed(0)} pt, over the ${beside.toFixed(0)} pt beside the figure`);
   const sentences = [...source('app/(tabs)/about.tsx').matchAll(/(?:HEADLINE = |label=)'([^']*)'|label="([^"]*)"/g)].map((match) => match[1] ?? match[2]);
   const words = sentences.flatMap((text) => text.split(/\s+/));
   const widest = Math.max(...words.map((word) => [...word].reduce((sum, char) => sum + GLYPH_EM(char), 0) * subhead * 2));
@@ -648,18 +661,20 @@ test('the About dash sits on the middle of the first line at every text size and
   const edge = Number(about.match(/const MARKER = (\d+);/)?.[1]);
   assert.equal(edge, 32, 'the row text starts 32 pt in, after the number or the dash');
   assert.match(about, /number: \{ \.\.\.type\.subhead, minWidth: MARKER,/, 'the numbered rows use the same edge');
-  for (const [fontScale, top, width, gap] of [
-    [0.823, 7.73, 10, 22],
-    [1, 9.5, 10, 22],
-    [STACK_SCALE, 12.5, 13, 19],
-    [2, 19.5, 20, 12],
-    [3.1, 19.5, 20, 12],
+  for (const [fontScale, top, width, gap, height] of [
+    [0.823, 7.73, 10, 22, 1],
+    [1, 9.5, 10, 22, 1],
+    [STACK_SCALE, 12.5, 13, 19, 1],
+    [1.49, 14.4, 15, 17, 1],
+    [1.5, 14, 15, 17, 2],
+    [2, 19, 20, 12, 2],
+    [3.1, 19, 20, 12, 2],
   ]) {
     const dash = dashMark(lineHeight, fontScale, edge);
     assert.ok(Math.abs(dash.marginTop - top) < 1e-9, `at ${fontScale}x the dash top is ${dash.marginTop}, not ${top}`);
     assert.ok(Math.abs(dash.marginTop + dash.height / 2 - (lineHeight * Math.min(fontScale, MAX_TEXT_SCALE)) / 2) < 1e-9, `at ${fontScale}x the dash is centred on the first line`);
     assert.equal(dash.width, width, `at ${fontScale}x the dash is ${width} wide`);
-    assert.equal(dash.height, 1);
+    assert.equal(dash.height, height, `at ${fontScale}x the dash is ${height} pt thick`);
     assert.equal(dash.marginRight, gap, `at ${fontScale}x the gap after the dash is ${gap}`);
     assert.equal(dash.width + dash.marginRight, edge, `at ${fontScale}x the text starts at the same edge as the numbered rows`);
   }
@@ -728,7 +743,7 @@ test('the About headline and every StatRow speak through one join, in the order 
   assert.match(row, /accessibilityLabel=\{inScreenOrder\(label, detail, value\)\}/, 'a StatRow shows its sentence, then any detail, then the figure');
   assert.match(about, /import \{ aboutStepLabel, inScreenOrder \} from '\.\.\/\.\.\/a11yText';/);
   assert.match(about, /const interval = `95% interval \$\{percent\(low\)\} to \$\{percent\(high\)\}`;/);
-  assert.match(about, /<View style=\{styles\.headline\} accessible accessibilityLabel=\{inScreenOrder\(percent\(accuracy\.top1\), HEADLINE, interval\)\}>/, 'the headline shows the figure first');
+  assert.match(about, /<View style=\{\[styles\.headline, stacked && styles\.headlineStacked\]\} accessible accessibilityLabel=\{inScreenOrder\(percent\(accuracy\.top1\), HEADLINE, interval\)\}>/, 'the headline shows the figure first');
   assert.match(about, /<Text style=\{\[styles\.rowText, styles\.mutedText\]\}>\{interval\}<\/Text>/, 'the visible interval and the spoken one share one string');
   const measured = about.slice(about.indexOf('function Measured'), about.indexOf('export default function AboutScreen'));
   assert.doesNotMatch(`${measured} ${row}`, /\.join\(|aboutStatLabel|statLabel\(/, 'no second join for a figure');
@@ -746,7 +761,7 @@ test('the About headline and every StatRow speak through one join, in the order 
   assert.equal(coverage.props.accessibilityLabel, `Photos it answers on its own, ${percent(accuracy.coverage)}`);
 });
 
-function renderMeasured(accuracy, inScreenOrder) {
+function renderMeasured(accuracy, { inScreenOrder, stackedButton }, fontScale = 1) {
   const code = source('app/(tabs)/about.tsx');
   const file = ts.createSourceFile('about.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const node = find(file, (child) => ts.isFunctionDeclaration(child) && child.name?.text === 'Measured');
@@ -756,7 +771,7 @@ function renderMeasured(accuracy, inScreenOrder) {
   const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat() }) };
   const named = new Proxy({}, { get: (_, name) => name });
   const { percent, count } = accuracyFormat();
-  const deps = { React, View: 'View', Text: 'Text', GroupedList: 'GroupedList', StatRow: 'StatRow', Note: 'Note', useStyles: () => named, useTheme: () => ({ type: named }), percent, count, inScreenOrder, HEADLINE: headline };
+  const deps = { React, View: 'View', Text: 'Text', GroupedList: 'GroupedList', StatRow: 'StatRow', Note: 'Note', useStyles: () => named, useTheme: () => ({ type: named }), useWindowDimensions: () => ({ fontScale }), stackedButton, percent, count, inScreenOrder, HEADLINE: headline };
   return new Function(...Object.keys(deps), `${js}\nreturn Measured;`)(...Object.values(deps))({ accuracy });
 }
 
@@ -770,21 +785,55 @@ function shownTexts(element) {
   return element.children.flatMap(shownTexts);
 }
 
-test('the About headline is spoken in the order it is shown', async () => {
+const headlineOf = (tree) => tree.children.find((child) => [child?.props?.style].flat().includes('headline'));
+
+test('the About headline is spoken in the order it is shown, beside or stacked', async () => {
   const { inScreenOrder } = await import('../src/a11yText.ts');
-  const tree = renderMeasured(JSON.parse(source('accuracy.json')), inScreenOrder);
-  const headline = tree.children.find((child) => child?.props?.style === 'headline');
-  assert.ok(headline, 'no headline row in Measured');
-  const spoken = headline.props.accessibilityLabel;
-  const shown = shownTexts(headline);
-  assert.equal(shown.length, 3, 'the figure, the sentence and the interval');
-  const at = shown.map((text) => spoken.indexOf(text.replace(/\.$/, '')));
-  assert.ok(at.every((index) => index >= 0), `every shown text is spoken: ${JSON.stringify(shown)} in "${spoken}"`);
-  assert.deepEqual(
-    at,
-    [...at].sort((a, b) => a - b),
-    `shown as ${JSON.stringify(shown)} but spoken as "${spoken}"`,
-  );
+  const { STACK_SCALE, stackedButton } = await import('../src/textScale.ts');
+  for (const fontScale of [1, STACK_SCALE, 3.1]) {
+    const headline = headlineOf(renderMeasured(JSON.parse(source('accuracy.json')), { inScreenOrder, stackedButton }, fontScale));
+    assert.ok(headline, 'no headline row in Measured');
+    const spoken = headline.props.accessibilityLabel;
+    const shown = shownTexts(headline);
+    assert.equal(shown.length, 3, 'the figure, the sentence and the interval');
+    const at = shown.map((text) => spoken.indexOf(text.replace(/\.$/, '')));
+    assert.ok(at.every((index) => index >= 0), `every shown text is spoken: ${JSON.stringify(shown)} in "${spoken}"`);
+    assert.deepEqual(
+      at,
+      [...at].sort((a, b) => a - b),
+      `at ${fontScale}x shown as ${JSON.stringify(shown)} but spoken as "${spoken}"`,
+    );
+  }
+});
+
+test('the About headline is a row below 1.3x and a column from 1.3x, with no wrap and no flex: 1 once stacked', async () => {
+  const { inScreenOrder } = await import('../src/a11yText.ts');
+  const { STACK_SCALE, stackedButton } = await import('../src/textScale.ts');
+  const about = flat(source('app/(tabs)/about.tsx'));
+  const style = (name) => about.match(new RegExp(`\\b${name}: \\{ ([^}]*?),? \\}`))?.[1];
+  assert.equal(style('headline'), "flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: space.margin, paddingHorizontal: space.roomy");
+  assert.equal(style('headlineStacked'), "flexDirection: 'column', alignItems: 'flex-start', gap: 4");
+  assert.equal(style('headlineText'), 'flex: 1, gap: 2');
+  assert.equal(style('headlineTextStacked'), "alignSelf: 'stretch', gap: 2");
+  const resolved = (names) => [names].flat().filter(Boolean).map(style).join(', ');
+  const direction = (text) => [...text.matchAll(/flexDirection: '(\w+)'/g)].at(-1)?.[1];
+  for (const fontScale of [1, STACK_SCALE, 3.1]) {
+    const stacked = fontScale >= STACK_SCALE;
+    const headline = headlineOf(renderMeasured(JSON.parse(source('accuracy.json')), { inScreenOrder, stackedButton }, fontScale));
+    const [figure, text] = headline.children;
+    assert.equal(figure.type, 'Text', 'the figure comes first');
+    const box = resolved(headline.props.style);
+    const words = resolved(text.props.style);
+    assert.equal(direction(box), stacked ? 'column' : 'row', `at ${fontScale}x the headline is a ${stacked ? 'column' : 'row'}`);
+    assert.doesNotMatch(box, /flexWrap/, `at ${fontScale}x the headline never wraps`);
+    assert.doesNotMatch(words, /minWidth/, `at ${fontScale}x the text block has no minimum width`);
+    if (stacked) {
+      assert.doesNotMatch(words, /\bflex: /, `at ${fontScale}x the stacked text block has no flex basis`);
+      assert.match(words, /alignSelf: 'stretch'/, `at ${fontScale}x the stacked text block takes the full row`);
+    } else {
+      assert.match(words, /^flex: 1,/, `at ${fontScale}x the text block fills the row beside the figure`);
+    }
+  }
 });
 
 const ROOT = join(SRC, '..', '..');
