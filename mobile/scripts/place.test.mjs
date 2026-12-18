@@ -299,7 +299,7 @@ const capture = () => readFileSync(CAPTURE, 'utf8').replace(/\s+/g, ' ');
 test('choosing a report language moves screen reader focus to the new "Report in" summary', () => {
   const code = capture();
   assert.match(code, /onPress=\{\(\) => \{ userMoved\.current \+= 1; setLanguage\(option\.tag\); setLanguageOpen\(false\); focusNext\('language'\); \}\}/);
-  assert.match(code, /<Text ref=\{languageSummary\} style=\{\[type\.body, styles\.grow, \{ paddingTop: textInset \}\]\}> <Text style=\{styles\.muted\}>Report in <\/Text>/);
+  assert.match(code, /<Text ref=\{languageSummary\} style=\{\[type\.body, styles\.grow, \{ paddingTop: rowFit\.textInset \}\]\}> <Text style=\{styles\.muted\}>Report in <\/Text>/);
 });
 
 test('leaving the address entry moves screen reader focus to the location row, and Change focuses the address field', () => {
@@ -309,7 +309,7 @@ test('leaving the address entry moves screen reader focus to the location row, a
   assert.match(entry, /onResolved=\{\(resolved\) => \{ setLocation\(\{ kind: 'ready', fix: resolved \}\); setEditing\(false\); focusNext\('location'\); \}\}/);
   assert.match(entry, /onUseText=\{\(address\) => \{ setLocation\(\{ kind: 'address', address \}\); setEditing\(false\); focusNext\('location'\); \}\}/);
   assert.match(entry, /onCancel=\{ ?editing && located \? \(\) => \{ setEditing\(false\); focusNext\('location'\); \} : undefined ?\}/);
-  assert.match(code, /<Icon name="pin" size=\{18\} \/>(?: <\/View>)? <Text ref=\{locationSummary\} style=\{\[type\.body, styles\.grow, \{ paddingTop: textInset \}\]\}>/);
+  assert.match(code, /<Icon name="pin" size=\{18\} \/>(?: <\/View>)? <Text ref=\{locationSummary\} style=\{\[type\.body, styles\.grow, \{ paddingTop: rowFit\.textInset \}\]\}>/);
   const entryFile = readFileSync(join(dirname(CAPTURE), '..', '..', 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(entryFile, /autoFocus\?: boolean;/);
   assert.match(entryFile, /<TextInput [^>]*\bautoFocus=\{autoFocus\}/);

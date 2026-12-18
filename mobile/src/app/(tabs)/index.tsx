@@ -67,7 +67,6 @@ export default function CaptureScreen() {
   const { fontScale } = useWindowDimensions();
   const scale = Math.round(fontScale * 100) / 100;
   const rowFit = rowMetrics(type.body.lineHeight, fontScale);
-  const textInset = Math.max(0, rowFit.slot - type.body.lineHeight * Math.min(Math.max(fontScale, 0.5), 2)) / 2;
   const chipWidth = scale >= 1.75 ? styles.languageChipFull : scale >= 1.3 ? styles.languageChipWide : null;
   const [note, setNote] = useState('');
   const noteLength = useRef(0);
@@ -375,7 +374,7 @@ export default function CaptureScreen() {
               <View style={[styles.iconSlot, { height: rowFit.slot }]}>
                 <Icon name="pin" size={18} />
               </View>
-              <Text ref={locationSummary} style={[type.body, styles.grow, { paddingTop: textInset }]}>
+              <Text ref={locationSummary} style={[type.body, styles.grow, { paddingTop: rowFit.textInset }]}>
                 <Text style={styles.strong}>
                   {fix ? fix.address ?? `${coordinate(fix.lat)}, ${coordinate(fix.lng)}` : currentAddress}
                 </Text>
@@ -449,7 +448,7 @@ export default function CaptureScreen() {
                 <View style={[styles.iconSlot, { height: rowFit.slot }]}>
                   <Icon name="language" size={18} />
                 </View>
-                <Text ref={languageSummary} style={[type.body, styles.grow, { paddingTop: textInset }]}>
+                <Text ref={languageSummary} style={[type.body, styles.grow, { paddingTop: rowFit.textInset }]}>
                   <Text style={styles.muted}>Report in </Text>
                   <Text style={styles.strong}>{languageName(language)}</Text>
                 </Text>
