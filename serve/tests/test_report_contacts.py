@@ -970,3 +970,13 @@ def test_a_toll_free_vanity_number_is_cut_in_any_case_without_a_country_code(tex
     for kept in ("an 800-year-old oak", "a 800-gallon tank", "the 855-unit complex", "a 888-foot wall", "the 866-acre park",
                  "the 800-block of Main", "about 800 people"):
         assert R.contact_tokens(kept, LA) == {"urls": [], "phones": []} and R.redact_contacts(kept) == kept, kept
+
+
+def test_a_number_before_a_unit_or_quantity_word_is_no_vanity_number():
+    note = "an 800-volt line is down"
+    assert R.redact_contacts(note) == note and R.contact_tokens(note, LA) == {"urls": [], "phones": []}
+    for kept in ("the 800-word letter", "an 800-plus crowd", "an 866-home tract", "800-volts", "an 800-hour job", "800-something people",
+                 "800-metros de cable", "800-" + chr(0x43c) + chr(0x435) + chr(0x442) + chr(0x440) + chr(0x43e) + chr(0x432)):
+        assert R.contact_tokens(kept, LA) == {"urls": [], "phones": []} and R.redact_contacts(kept) == kept, kept
+    for flagged in ("Call 800-FLOWERS", "Call 800-flowers", "Call 800-got-junk", "Call 855-help-now"):
+        assert flagged[5:] in R.contact_tokens(flagged, LA)["phones"] and R.redact_contacts(flagged) == f"Call {R.REDACTED}", flagged

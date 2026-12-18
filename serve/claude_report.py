@@ -581,9 +581,10 @@ JOINERS = r"[\s.\-/()+_,Oo]"
 DIGIT_RUN_RE = re.compile(r"\d(?:" + JOINERS + r"{0,3}\d){6,}")
 VANITY_RE = re.compile(r"(?<![^\W_])(\+?1[-. ]?)?\(?(\d{3})\)?([-. ]?)((?:\d{3}[-. ]?)?)([^\W\d_](?:[^\W_]|-){2,13})(?![^\W_])")
 TOLL_FREE = ("800", "833", "844", "855", "866", "877", "888")
-MEASURE_RE = re.compile(r"(?:year|month|week|day|hour|minute|second|foot|feet|inch|yard|mile|meter|metre|kilometer|kilometre"
-                        r"|acre|square|pound|ton|gallon|liter|litre|page|seat|room|bed|unit|person|people|member|strong"
-                        r"|degree|story|storey|block)s?(?![^\W\d_])", re.IGNORECASE)
+MEASURE_RE = re.compile(r"(?:year|month|week|day|hour|minute|second|foot|feet|ft|inch|yard|mile|meter|metre|metro|kilometer"
+                        r"|kilometre|\u043c\u0435\u0442\u0440\u043e\u0432|acre|square|pound|lb|ton|gallon|liter|litre|volt|watt"
+                        r"|kilowatt|amp|horsepower|page|word|seat|room|bed|home|unit|person|people|student|member|strong|degree"
+                        r"|story|storey|block|series|plus|something)s?(?![^\W\d_])", re.IGNORECASE)
 STREET_AFTER_RE = re.compile(r"[ \t]+(?:ST|STREET|AVE?|AVENUE|BLVD|BOULEVARD|RD|ROAD|DR|DRIVE|LN|LANE|CT|COURT|PL|PLACE|WAY"
                              r"|HWY|HIGHWAY|PKWY|PARKWAY|TER|TERRACE|CIR|CIRCLE)\b")
 ORDINAL_RE = re.compile(r"(?:st|nd|rd|th)\b")
