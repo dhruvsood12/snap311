@@ -95,6 +95,16 @@ def _from_harness(expr, names):
     return False
 
 
+def _pairs(assign):
+    """(target, value) for each name an assignment binds, a, b = x, y included."""
+    for target in assign.targets:
+        if isinstance(target, ast.Tuple) and isinstance(assign.value, ast.Tuple) \
+                and len(target.elts) == len(assign.value.elts):
+            yield from zip(target.elts, assign.value.elts)
+        else:
+            yield target, assign.value
+
+
 def scan_source(source, path):
     """(starts, violations) of one Python file. A start is (path, unit, kind); a unit is a top-level function or
     class, or <module>."""
@@ -110,8 +120,8 @@ def scan_source(source, path):
     for unit, name in [(d, d.name) for d in defs] + [(rest, "<module>")]:
         nodes = list(ast.walk(unit))
         helpers = {_called(c) for c in nodes if isinstance(c, ast.Call)}
-        names = {t.id for n in nodes if isinstance(n, ast.Assign) and _from_harness(n.value, set())
-                 for t in n.targets if isinstance(t, ast.Name)}
+        names = {target.id for n in nodes if isinstance(n, ast.Assign) for target, value in _pairs(n)
+                 if isinstance(target, ast.Name) and _from_harness(value, set())}
         for n in nodes:
             if isinstance(n, (ast.Name, ast.Attribute)) and isinstance(n.ctx, ast.Load) \
                     and not isinstance(getattr(n, "parent", None), ast.Attribute):
@@ -199,6 +209,8 @@ GUARDED = [
     "def f(d):\n    subprocess.Popen(**api_process(1, d))\n",
     "import os, sys\nfrom serve.tests import api_harness\nNOTE = 'uvicorn'\n"
     "def f(d):\n    p = api_harness.api_process(1, d)\n    os.execve(sys.executable, p['args'], p['env'])\n",
+    "import subprocess\nfrom serve.tests import api_harness\nNOTE = 'uvicorn'\n"
+    "def f(d):\n    log, p = d / 'log', api_harness.api_process(1, d)\n    subprocess.Popen(**p)\n",
     "import subprocess, sys\ndef f():\n    subprocess.run([sys.executable, '-c', 'import serve.citydata'])\n",
     '"""Starts nothing, though this docstring says uvicorn and serve.app:app."""\nimport subprocess\n'
     "def f():\n    subprocess.run(['git', 'status'])\n",

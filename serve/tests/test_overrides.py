@@ -86,7 +86,8 @@ CITY_VARS = {"sf": "SNAP311_SF_API_URL", "la": "SNAP311_LA_API_URL", "sd": "SNAP
 
 
 def run_imports(values, tmp_path):
-    env = {k: v for k, v in api_harness.loopback_env().items() if k not in api_harness.OUTBOUND}
+    env = api_harness.Environment({k: v for k, v in api_harness.loopback_env().items()
+                                   if k not in api_harness.OUTBOUND})
     env.update({CITY_VARS[city]: value for city, value in values.items()})
     r = subprocess.run(guarded_child(IMPORTS), env=env, capture_output=True, text=True, cwd=tmp_path, timeout=120)
     assert r.returncode == 0, r.stderr[-3000:]

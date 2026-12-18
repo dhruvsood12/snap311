@@ -163,7 +163,8 @@ def test_env_loader_never_overrides(tmp_path, monkeypatch):
     monkeypatch.delenv("SNAP311_TEST_A", raising=False)
     appmod.load_env()
     import os
-    assert os.environ["SNAP311_TEST_A"] == "from file" and os.environ["SNAP311_TEST_B"] == "from env"
+    a, b = os.environ["SNAP311_TEST_A"], os.environ["SNAP311_TEST_B"]
+    assert (a, b) == ("from file", "from env")
 
 
 def test_classify_does_not_block_other_requests(client, monkeypatch):

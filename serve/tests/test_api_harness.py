@@ -1,7 +1,9 @@
 """serve/tests/api_harness.py: an API that a test or a probe starts reaches only loopback.
 
-- loopback_env puts every outbound setting on loopback, https for the three cities, and refuses an override that is
-  not; assert_loopback refuses an environment with a setting missing, a proxy, or a dotenv file serve.app could read.
+- loopback_env takes only an allowlist from the parent: a canary set there reaches neither loopback_env() nor the
+  API child, which logs its variables' names. It puts every outbound setting on loopback, https for the three
+  cities, refuses an override that is not, and hides its values from repr. assert_loopback refuses an environment
+  with a setting missing, a proxy, or a dotenv file serve.app could read, and names variables, never values.
 - A guarded child with that environment sees only loopback in every module that calls out, and calling each one
   makes the guard refuse nothing. A guarded child without it keeps the real hosts, and the guard refuses its first
   DataSF call: the production defaults are unchanged, and the environment is what keeps a child local.
@@ -49,20 +51,40 @@ def test_loopback_env_moves_every_outbound_setting_to_loopback_and_drops_proxies
             "ANTHROPIC_SOME_NEW_SETTING": "x", "GITHUB_TOKEN": "x", "SOME_API_KEY": "x", "DB_PASSWORD": "x",
             "SNAP311_ENV": str(dotenv)}
     env = api_harness.loopback_env(base)
-    assert {k: env[k] for k in api_harness.OUTBOUND} == api_harness.OUTBOUND
+    for name, value in api_harness.OUTBOUND.items():
+        assert env[name] == value, name
     assert env["PATH"] == "/usr/bin" and env["NO_PROXY"] == env["no_proxy"] == "*"
-    assert not [k for k in env if k.lower() in ("https_proxy", "all_proxy")]
-    assert [k for k in env if k.startswith("ANTHROPIC_")] == ["ANTHROPIC_BASE_URL"]
-    assert not {"SODA_APP_TOKEN", "GITHUB_TOKEN", "SOME_API_KEY", "DB_PASSWORD"} & set(env)
-    assert env["SNAP311_ENV"] == api_harness.NO_DOTENV and not Path(env["SNAP311_ENV"]).exists()
+    assert env["SNAP311_ENV"] == api_harness.NO_DOTENV and not Path(api_harness.NO_DOTENV).exists()
+    names = set(env)
+    assert names == {"PATH", "NO_PROXY", "no_proxy", "SNAP311_ENV"} | set(api_harness.OUTBOUND)
     api_harness.assert_loopback(env)
+    shown = (repr(env), str(env))
+    assert all("values hidden" in text and "/usr/bin" not in text for text in shown)
+
+
+ADDED_BY_THE_SYSTEM = {"__CF_USER_TEXT_ENCODING", "LC_CTYPE"}
+
+
+def parent_names_beyond_the_allowlist():
+    return {k for k in os.environ if not api_harness._passed(k)} - set(api_harness.OUTBOUND) - set(api_harness.FIXED)
+
+
+def test_loopback_env_takes_only_the_allowlist_from_the_parent(monkeypatch):
+    monkeypatch.setenv("SNAP311_DECOY_VALUE", "canary")
+    names = set(api_harness.loopback_env())
+    assert "SNAP311_DECOY_VALUE" not in names
+    assert not names & parent_names_beyond_the_allowlist()
+    assert all(api_harness._passed(k) or k in api_harness.OUTBOUND or k in api_harness.FIXED for k in names)
+    named = set(api_harness.loopback_env(SNAP311_DECOY_VALUE="named on purpose"))
+    assert "SNAP311_DECOY_VALUE" in named
 
 
 @pytest.mark.parametrize("name", list(api_harness.OUTBOUND))
 @pytest.mark.parametrize("value", NOT_LOOPBACK)
 def test_an_override_that_is_not_a_loopback_address_is_refused(name, value):
-    with pytest.raises(NotLoopback, match=name):
+    with pytest.raises(NotLoopback, match=name) as refused:
         api_harness.loopback_env({}, **{name: value})
+    assert not value or value not in str(refused.value)
 
 
 @pytest.mark.parametrize("name", CITIES)
@@ -141,7 +163,8 @@ def test_a_child_with_the_loopback_env_calls_every_host_on_loopback_and_the_guar
 def test_a_child_without_it_keeps_the_real_hosts_and_the_guard_refuses_its_first_datasf_call(tmp_path,
                                                                                            allow_subprocess):
     allow_subprocess([sys.executable])
-    env = {k: v for k, v in api_harness.loopback_env().items() if k not in api_harness.OUTBOUND}
+    env = api_harness.Environment({k: v for k, v in api_harness.loopback_env().items()
+                                   if k not in api_harness.OUTBOUND})
     r, out = run_child(env, tmp_path, "sf")
     assert out is not None, r.stderr[-3000:]
     assert {k: out["seen"][k] for k in api_harness.OUTBOUND} == REAL
@@ -162,13 +185,15 @@ def checkout_cache():
 
 
 def test_the_api_started_by_api_process_answers_refuses_nothing_and_keeps_its_caches_out_of_the_checkout(
-        tmp_path, allow_subprocess):
+        tmp_path, allow_subprocess, monkeypatch):
     allow_subprocess([sys.executable])
+    monkeypatch.setenv("SNAP311_DECOY_VALUE", "canary")
     before, port = checkout_cache(), free_port()
     log = tmp_path / "api.log"
+    process = api_harness.api_process(port, tmp_path)
+    passed = set(process["env"])
     with open(log, "w", encoding="utf-8") as sink:
-        proc = subprocess.Popen(**api_harness.api_process(port, tmp_path), cwd=tmp_path, stdout=sink,
-                                stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(**process, cwd=tmp_path, stdout=sink, stderr=subprocess.STDOUT)
     try:
         with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=10) as http:
             deadline = time.monotonic() + 60
@@ -194,6 +219,11 @@ def test_the_api_started_by_api_process_answers_refuses_nothing_and_keeps_its_ca
     assert proc.returncode == 0 and "guarded child: refused" not in err, err[-3000:]
     assert [line.split(":", 1)[0] for line in err.splitlines() if "loopback test override active" in line] == \
         ["sf", "la", "sd"], err[-3000:]
+    [listed] = [line.split(": ", 1)[1].split() for line in err.splitlines()
+                if line.startswith("api child environment:")]
+    child_names = set(listed)
+    assert "SNAP311_DECOY_VALUE" not in child_names and "SNAP311_SF_API_URL" in child_names
+    assert child_names - passed - ADDED_BY_THE_SYSTEM == set()
     assert checkout_cache() == before
 
 
@@ -218,7 +248,7 @@ def test_the_guard_refuses_a_process_that_starts_the_api_without_a_loopback_env(
     start = len(no_network)
     with pytest.raises(NetworkBlocked):
         if env == "real":
-            subprocess.Popen(argv, env={**os.environ, **REAL})
+            subprocess.Popen(argv, env=api_harness.Environment({**api_harness.FIXED, **REAL}))
         else:
             subprocess.Popen(argv)
     assert [event for event, _ in no_network[start:]] == ["subprocess.Popen"]
@@ -227,8 +257,9 @@ def test_the_guard_refuses_a_process_that_starts_the_api_without_a_loopback_env(
 
 def test_the_guard_lets_a_child_that_is_not_the_api_start_with_any_env(allow_subprocess):
     allow_subprocess([sys.executable])
-    assert subprocess.run(guarded_child("print('hello')"), env={**os.environ, **REAL}, capture_output=True,
-                          timeout=60).returncode == 0
+    done = subprocess.run(guarded_child("print('hello')"), env=api_harness.Environment(REAL), capture_output=True,
+                          timeout=60)
+    assert done.returncode == 0
 
 
 class FakeChild:
@@ -281,7 +312,8 @@ def test_in_process_points_the_modules_and_the_env_at_loopback(monkeypatch):
     with monkeypatch.context() as mp:
         api_harness.in_process(mp)
         api_harness.assert_in_process_loopback()
-        assert "serve.app" in sys.modules and os.environ["SNAP311_ENV"] == dotenv
+        current = os.environ.get("SNAP311_ENV")
+        assert "serve.app" in sys.modules and current == dotenv
         assert (citydata.API, la.HOST, sd._CFG.file_url) == (api_harness.OUTBOUND["SNAP311_SF_API_URL"],
                                                              api_harness.OUTBOUND["SNAP311_LA_API_URL"],
                                                              api_harness.OUTBOUND["SNAP311_SD_FILE_URL"])

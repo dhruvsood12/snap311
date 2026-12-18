@@ -406,8 +406,9 @@ def httpx_get(url):
 
 
 def test_proxies_are_stripped_when_the_guard_loads():
-    assert sorted(k for k in os.environ if k.lower().endswith("_proxy")) == ["NO_PROXY", "no_proxy"]
-    assert os.environ["NO_PROXY"] == os.environ["no_proxy"] == "*"
+    proxies = sorted(k for k in os.environ if k.lower().endswith("_proxy"))
+    no_proxy = (os.environ["NO_PROXY"], os.environ["no_proxy"])
+    assert proxies == ["NO_PROXY", "no_proxy"] and no_proxy == ("*", "*")
     assert urllib.request.getproxies() == {"no": "*"}
 
 

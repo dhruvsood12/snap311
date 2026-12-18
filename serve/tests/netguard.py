@@ -194,7 +194,7 @@ def _audit(event: str, args: tuple) -> None:
     try:
         allowed, what = _verdict(event, args)
     except Exception:
-        allowed, what = False, args
+        allowed, what = False, args[_PROCESS_ARG[event]] if event in _PROCESS_ARG else args
     if not allowed:
         _refuse(event, what)
 
