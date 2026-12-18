@@ -324,15 +324,16 @@ test('the design nits: a firmer light border, a dark destructive fill that holds
   assert.ok(values.length >= 3 && Math.min(...values) >= 48, `control sizes ${values.join(', ')}`);
 });
 
-test('the grouped card has a visible edge: borderStrong in light at 3:1 on the card and the screen, border in dark, and GroupedList applies it', () => {
+test('the grouped card has a visible hairline edge in the separator colour, lighter than a control outline', () => {
   const ui = source(join('components', 'ui.tsx')).replace(/\s+/g, ' ');
   assert.match(ui, /<View style=\{\[styles\.card, styles\.groupedEdge, style\]\}>/);
-  assert.match(ui, /groupedEdge: \{ borderWidth: hairline, borderColor: scheme === 'light' \? colors\.borderStrong : colors\.border \},/);
-  const light = tokens.TOKENS.light;
-  for (const ground of ['bg', 'surface', 'grouped']) {
-    const edge = contrast(light.borderStrong, light[ground]);
-    assert.ok(edge >= 3, `light: borderStrong on ${ground} ${edge.toFixed(2)}`);
+  assert.match(ui, /groupedEdge: \{ borderWidth: hairline, borderColor: colors\.border \},/);
+  const { light, dark } = tokens.TOKENS;
+  assert.ok(contrast(light.border, light.surface) >= 1.5, 'light border on surface');
+  assert.ok(contrast(light.border, light.bg) >= 1.5, 'light border on bg');
+  assert.ok(contrast(dark.border, dark.surface) >= 1.4, 'dark border on surface');
+  for (const t of [light, dark]) {
+    assert.ok(contrast(t.border, t.surface) < contrast(t.borderStrong, t.surface), 'lighter than a control outline');
   }
-  const dark = tokens.TOKENS.dark;
   assert.ok(contrast(dark.surface, dark.bg) >= 1.2, 'dark card stays distinct from the screen');
 });

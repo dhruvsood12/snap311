@@ -542,14 +542,14 @@ export function SectionHead({ left, right, nativeID }: { left: string; right?: R
   );
 }
 
-const useStyles = themed(({ scheme, colors, type, shadow, glassOpacity }) =>
+const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
   StyleSheet.create({
     card: {
       borderRadius: radius.lg,
       backgroundColor: colors.surface,
       ...shadow.card,
     },
-    groupedEdge: { borderWidth: hairline, borderColor: scheme === 'light' ? colors.borderStrong : colors.border },
+    groupedEdge: { borderWidth: hairline, borderColor: colors.border },
     groupedClip: { borderRadius: radius.lg, overflow: 'hidden' },
     glass: { borderRadius: radius.lg, ...shadow.float },
     glassFill: {
