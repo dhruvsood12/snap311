@@ -44,10 +44,10 @@ test('the spoken and short times round the same way', () => {
 
 test('ClusterCard takes its times from elapsed.ts, through placeCount, and keeps no copy of its own', () => {
   const code = card();
-  assert.match(code, /import \{ pinMarkOf, placeAddress, placeAgency, placeCount, placeName, shapeOf \} from '\.\.\/mapPlace';/);
+  assert.match(code, /import \{ categoryName, pinMarkOf, placeAddress, placeAgency, placeCount, placeInSF, placeName, shapeOf \} from '\.\.\/mapPlace';/);
   assert.doesNotMatch(code, /function (?:ago|dayAgo)\w*\(|from '\.\.\/elapsed'/);
   const place = readFileSync(join(SRC, 'mapPlace.ts'), 'utf8');
-  assert.match(place, /import \{ ago, agoSpoken, dayAgo, dayAgoSpoken \} from '\.\/elapsed';/);
+  assert.match(place, /import \{ dayAgo, dayAgoSpoken, pacificDay \} from '\.\/elapsed';/, 'the map shows days, never clock times');
   assert.doesNotMatch(place, /function (?:ago|dayAgo)\w*\(/);
 });
 
@@ -102,7 +102,7 @@ function cardRows(cluster) {
   const js = ts.transpile(`${body}\nreturn [${out}];`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React });
   const React = { Fragment: 'Fragment', createElement: (type, props, ...kids) => kids.flat().join('') };
   const flat = (value) => (typeof value === 'string' ? value : String(value));
-  const names = ['pinMarkOf', 'placeAddress', 'placeAgency', 'placeCount', 'placeName', 'shapeOf', 'agencyUnit', 'categoryInfo', 'pinGeometry', 'textScale'];
+  const names = ['categoryName', 'pinMarkOf', 'placeAddress', 'placeAgency', 'placeCount', 'placeInSF', 'placeName', 'shapeOf', 'agencyTitle', 'agencyUnit', 'pinGeometry', 'textScale'];
   return new Function('cluster', 'React', 'flat', 'styles', 'Text', 'fontScale', 'type', 'languageName', ...names, js)(
     cluster,
     React,
@@ -124,12 +124,12 @@ async function loadHelpers() {
 
 const canon = (s) => s.replace(/\bconfidence /g, '').replace(/ · |, /g, ' ').replace(/\s+/g, ' ').trim();
 
-function checkRows(rows, where) {
+function checkRows(rows, where, hideable = ['Unit', 'Model']) {
   assert.ok(rows.length >= 4, `${where}: only ${rows.length} rows`);
   const shown = [];
   for (const row of rows) {
     if (row.spoken === null) {
-      assert.ok(['Unit', 'Model'].includes(row.label), `${where}: ${row.label} must always show`);
+      assert.ok(hideable.includes(row.label), `${where}: ${row.label} must always show`);
       continue;
     }
     shown.push(row.label);
@@ -224,12 +224,13 @@ test('the count and time at the top are one stop with meters and the time spelle
     time: 'first 46 d ago',
     spoken: '3 reports within 75 meters, first 46 days ago',
   });
-  assert.deepEqual(placeCount({ count: 1, first_reported_at: NOW - 5 * MIN, last_reported_at: NOW - 5 * MIN }, NOW), {
-    count: '1 report',
-    time: '5 min ago',
-    spoken: '1 report, 5 minutes ago',
-  });
   const day = Date.parse('2026-12-18T20:00:00Z');
+  assert.deepEqual(placeCount({ count: 1, first_reported_at: day - 5 * MIN, last_reported_at: day - 5 * MIN }, day), {
+    count: '1 report',
+    time: 'today',
+    spoken: '1 report, today',
+  }, 'a v1 time is shown as its Pacific day, by the coordinator\'s ruling, not as minutes');
+  assert.deepEqual(placeCount({ count: 1, first_reported_at: NOW - 5 * MIN, last_reported_at: NOW - 5 * MIN }, NOW).time, 'yesterday', 'five minutes before midnight in San Francisco is the day before');
   assert.deepEqual(placeCount({ count: 3, first_day: '2026-11-02', last_day: '2026-12-18' }, day), {
     count: '3 reports within 160 m',
     time: 'first 46 d ago',

@@ -48,6 +48,7 @@ export type ListedCluster = {
   city_open_nearby?: number;
   first_day?: string;
   last_day?: string;
+  shape?: 'v1' | 'public';
   latest: MapReport;
 };
 

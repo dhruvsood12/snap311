@@ -304,7 +304,7 @@ test('the map reads the places through readPlaces, which hands them to readClust
   const place = readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8').replace(/\s+/g, ' ');
   assert.match(
     place,
-    /return readClusters\( listed \?\.filter\(\(cluster\) => onMap\(cluster\.latest\.category\)\) \.map\(\(cluster\) => \(shapeOf\(cluster\) === 'public' \? publicOnly\(cluster\) : cluster\)\), \);/,
+    /return readClusters\( listed \?\.filter\(\(cluster\) => onMap\(cluster\.latest\.category\)\) \.map\(\(cluster\) => \(detectShape\(cluster\) === 'public' \? publicOnly\(cluster\) : v1Display\(cluster\)\)\), \);/,
   );
 });
 
@@ -767,7 +767,7 @@ test('the card says a #160 pin is rounded to about 100 m, which is what 0.001 de
     assert.ok(d > 80 && d < 120, `${d}`);
   }
   const card = readFileSync(join(dirname(CLIENT), 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(card, /: `\$\{report\.place \? `\$\{report\.place\}, pin` : 'Pin'\} rounded to about 100 meters`;/);
+  assert.match(card, /: `\$\{place \? `\$\{place\}, pin` : 'Pin'\} rounded to about 100 meters`;/);
 });
 
 const PUBLIC_KEYS = ['_id', 'authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place'];
@@ -799,6 +799,10 @@ function v1EdgeRows() {
         authority_group: null,
       },
     },
+    "a v1 row with address null, title_en '' and no first_reported_at": (() => {
+      const { first_reported_at: _first, ...rest } = base;
+      return { ...rest, latest: { ...base.latest, address: null, title_en: '' } };
+    })(),
   };
 }
 
@@ -824,6 +828,11 @@ function publicEdgeRows() {
   }
   rows['a #160 row with an extra legacy city_open_nearby'] = { ...base, city_open_nearby: 2 };
   rows['a #160 row with extra legacy timestamps'] = { ...base, first_reported_at: V1.clusters[0].first_reported_at, last_reported_at: V1.clusters[0].last_reported_at };
+  rows['a #160 row with legacy latest fields and a cluster-level first_reported_at'] = {
+    ...base,
+    first_reported_at: V1.clusters[0].first_reported_at,
+    latest: { ...base.latest, address: legacy.address, title_en: legacy.title_en, agency: legacy.agency, display_name: legacy.display_name },
+  };
   rows['a #160 row with every legacy field at once'] = {
     ...base,
     city_open_nearby: 2,
@@ -834,7 +843,7 @@ function publicEdgeRows() {
   return rows;
 }
 
-test('v1 rows are never read as #160: 75 m, clock times and the saved fields, even with no address or with null fields', async () => {
+test('v1 rows are never read as #160: 75 m and the saved fields, shown by Pacific day, even with no address or with null fields', async () => {
   const { shapeOf, placeRadius, mapRadius, placeCount, readPlaces, placeName, placeAddress, pinMarkOf } = await appModule('mapPlace.ts');
   for (const [name, row] of Object.entries(v1EdgeRows())) {
     assert.equal(shapeOf(row), 'v1', name);
@@ -845,12 +854,14 @@ test('v1 rows are never read as #160: 75 m, clock times and the saved fields, ev
     assert.equal(placeName(place.latest), 'Pothole or street pavement damage', name);
     assert.equal(placeAddress(place.latest), row.latest.address ?? null, name);
     assert.equal(pinMarkOf(place.latest).letter, 'D', name);
-    const first = row.first_reported_at === null ? '5 min ago' : '3 d ago';
+    const first = typeof row.first_reported_at === 'number' ? ['3 d ago', '3 days ago'] : ['today', 'today'];
     assert.deepEqual(
       placeCount(place, NOW),
-      { count: '3 reports within 75 m', time: `first ${first}`, spoken: `3 reports within 75 meters, first ${first.replace('min', 'minutes').replace(' d ', ' days ')}` },
+      { count: '3 reports within 75 m', time: `first ${first[0]}`, spoken: `3 reports within 75 meters, first ${first[1]}` },
       name,
     );
+    assert.equal(place.shape, 'v1', name);
+    assert.deepEqual([place.lat, place.lng, place.latest.lat, place.latest.lng], [37.781, -122.421, 37.781, -122.421], `${name}: shown at the rounded point`);
   }
 });
 
@@ -990,7 +1001,7 @@ test('render: the map summary, legend and pins for both shapes, with letters, la
   const { shownText, labels, letters } = await import('./renderApp.mjs');
   const map = async (data) => {
     const html = await rendered('app/(tabs)/map.tsx', 'default', {}, data);
-    const markers = [...html.matchAll(/<div data-label="([^"]*)" data-role="button" data-marker="true">(.*?)(?=<div data-label="[^"]*" data-role="button" data-marker="true">|$)/g)].map(([, label, inner]) => ({ label: labels(`<div data-label="${label}">`)[0], letters: letters(inner) }));
+    const markers = [...html.matchAll(/<div data-label="([^"]*)" data-role="button" data-marker="true" data-lat="([^"]*)" data-lng="([^"]*)">(.*?)(?=<div data-label="[^"]*" data-role="button" data-marker="true"|$)/g)].map(([, label, lat, lng, inner]) => ({ label: labels(`<div data-label="${label}">`)[0], lat: Number(lat), lng: Number(lng), letters: letters(inner) }));
     return { html, text: shownText(html), labels: labels(html), markers };
   };
   const v1 = await map(V1.clusters);
@@ -1081,4 +1092,152 @@ test('render at 1x and 2x on a 360 pt phone: the card header dot is top-aligned 
   } finally {
     Object.assign(screen, saved);
   }
+});
+
+async function renderAll(data) {
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const places = readPlaces(data);
+  const list = await rendered('components/PlaceList.tsx', 'PlaceList', { clusters: places, selectedId: null, onSelect() {}, top: 0, bottom: 0 }, data);
+  const cards = [];
+  for (const place of places) {
+    cards.push(await rendered('components/ClusterCard.tsx', 'ClusterCard', { cluster: place, reportId: place.id, focusKey: 1, onClose() {} }, undefined));
+  }
+  const map = await rendered('app/(tabs)/map.tsx', 'default', {}, data);
+  return { places, list, cards, map, all: [list, ...cards, map].join('\n') };
+}
+
+const RAW_LABELS = ['not_a_category', 'encampments', 'Encampment', 'pothole_v2', 'mystery_label', 'another_label'];
+
+function oddRows() {
+  const [, , vehicle, light, sewer] = PUBLIC.clusters;
+  const v1 = V1.clusters[1];
+  return [
+    { ...vehicle, id: 'odd1', latest: { ...vehicle.latest, category: 'not_a_category', authority_group: null } },
+    { ...light, id: 'odd2', latest: { ...light.latest, category: 'encampments' } },
+    { ...sewer, id: 'odd3', latest: { ...sewer.latest, category: ' Encampment ' } },
+    {
+      ...v1,
+      id: 'odd4',
+      latest: { ...v1.latest, _id: 'odd4', category: 'pothole_v2', display_name: '', model_label: 'mystery_label', submitted_label: 'another_label', chosen_by: 'resident', agrees_with_classifier: false },
+    },
+  ];
+}
+
+test('render: an unknown category shows a neutral name, never its raw label, in pin labels, list rows, the Issue row or the Claude text', async () => {
+  const { shownText, labels } = await import('./renderApp.mjs');
+  const shown = await renderAll(oddRows());
+  assert.deepEqual(shown.places.map((p) => p.id), ['odd1', 'odd2', 'odd4'], 'an encampment in any case or spacing stays off the map');
+  for (const raw of RAW_LABELS) {
+    assert.ok(!shown.all.includes(raw), `${raw} reached the screen`);
+  }
+  assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Other, 2 reports, Other', 'Other, 1 report, SFMTA', 'Other, 1 report, Other']);
+  const odd4 = labels(shown.cards[2]);
+  assert.ok(odd4.includes("Issue: Other, Claude's pick"), odd4.join(' | '));
+  assert.ok(odd4.includes("Why: The usual agency for this category in SF's own 311 history. Picked by the resident. The model's top guess was Other, 0.41. Claude changed it from Other to Other"), odd4.join(' | '));
+  const markers = labels(shown.map).filter((l) => l.includes(" report") && !/^[^,]+, \d+ reports?$/.test(l));
+  assert.ok(markers.length >= 2 && markers.every((l) => /^Other, \d+ reports?, (?:Other|SFMTA)$|places nearby\. Zoom in$/.test(l)), markers.join(" | "));
+});
+
+test('a wrong-typed agency, name or address never throws on either shape; an empty v1 agency stays H, as main drew it', async () => {
+  const { authorityOf, agencyTitle, agencyUnit } = await appModule('categories.ts');
+  const { placeAgency, placeName, placeAddress, pinMarkOf } = await appModule('mapPlace.ts');
+  const { labels, letters } = await import('./renderApp.mjs');
+  for (const odd of [42, {}, [], true]) {
+    assert.equal(authorityOf(odd).key, 'OTHER');
+    assert.equal(agencyTitle(odd), 'Other (incl. Healthy Streets)');
+    assert.equal(agencyUnit(odd), null);
+    assert.equal(placeAgency({ category: 'graffiti', lat: 0, lng: 0, agency: odd }), 'PW - Street and Environmental Services');
+    assert.equal(placeName({ category: 'graffiti', lat: 0, lng: 0, display_name: odd }), 'Graffiti');
+    assert.equal(placeAddress({ category: 'graffiti', lat: 0, lng: 0, address: odd }), null);
+  }
+  for (const agency of [42, {}]) {
+    const v1 = { ...V1.clusters[0], latest: { ...V1.clusters[0].latest, agency, display_name: agency, address: agency } };
+    const pub = { ...PUBLIC.clusters[0], latest: { ...PUBLIC.clusters[0].latest, agency } };
+    for (const [shape, row] of [['v1', v1], ['#160', pub]]) {
+      const shown = await renderAll([row]);
+      assert.deepEqual(letters(shown.list), ['D'], `${shape} ${JSON.stringify(agency)}: the letter comes from the category`);
+      assert.match(shown.cards[0], /<span>SF Public Works<\/span>/, shape);
+      assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Pothole or street pavement damage, 3 reports, Public Works'], shape);
+      assert.doesNotMatch(shown.all, /\[object Object\]|undefined|NaN|>42</, shape);
+    }
+  }
+  const empty = { ...V1.clusters[0].latest, agency: '' };
+  assert.equal(pinMarkOf(empty).letter, 'H', 'main took an empty saved agency as Other');
+  assert.equal(pinMarkOf(empty).short, authorityOf('').short);
+});
+
+test('encampments stay off the map whatever their case or spacing', async () => {
+  const { onMap } = await appModule('mapSave.ts');
+  for (const label of ['encampment', 'Encampment', ' encampment ', 'ENCAMPMENT\t', '\nEncampment']) {
+    assert.equal(onMap(label), false, JSON.stringify(label));
+  }
+  for (const label of ['graffiti', 'encampments', 'not_a_category', 42, undefined]) {
+    assert.equal(onMap(label), true, String(label));
+  }
+});
+
+test('render: a place outside San Francisco shows only its category and place, with no SF agency, Unit or Why; SF is unchanged', async () => {
+  const { labels, letters, shownText } = await import('./renderApp.mjs');
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const base = PUBLIC.clusters[0];
+  const at = (jurisdiction, place) => ({ ...base, id: `in-${jurisdiction}`, latest: { ...base.latest, jurisdiction, place } });
+  const card = async (row) => rendered('components/ClusterCard.tsx', 'ClusterCard', { cluster: readPlaces([row])[0], reportId: row.id, focusKey: 1, onClose() {} }, undefined);
+  for (const [jurisdiction, place, where] of [
+    ['la', 'Los Angeles', 'Los Angeles, pin'],
+    ['sd', 'San Diego', 'San Diego, pin'],
+    ['ca_generic', null, 'Pin'],
+    ['outside_ca', null, 'Pin'],
+  ]) {
+    const html = await card(at(jurisdiction, place));
+    assert.deepEqual(labels(html), [
+      '3 reports within 160 meters, first 3 days ago',
+      'Close',
+      `Location: ${where} rounded to about 100 meters`,
+      '+1 this report. Plus one: I see the same issue here',
+      'Report it too',
+    ], jurisdiction);
+    assert.match(html, /<span>Pothole or street pavement damage<\/span>/, `${jurisdiction}: the title is the category`);
+    assert.deepEqual(letters(html), ['D'], `${jurisdiction}: the pin letter stays, as part of Dhruv's pin decision`);
+    assert.doesNotMatch(shownText(html), /\bSF\b|SF's own 311 history|Public Works|SFMTA|SFPUC|Utilities|sf311|Street and Sewer Repair/, jurisdiction);
+    assert.ok(!labels(html).some((l) => /^(?:Issue|Unit|Why|Model):/.test(l)), jurisdiction);
+  }
+  for (const jurisdiction of ['sf', null]) {
+    const html = await card(at(jurisdiction, jurisdiction ? 'San Francisco' : null));
+    assert.match(html, /<span>SF Public Works<\/span>/, String(jurisdiction));
+    assert.ok(labels(html).includes('Unit: Street and Sewer Repair'), String(jurisdiction));
+    assert.ok(labels(html).includes("Why: The usual agency for this category in SF's own 311 history"), String(jurisdiction));
+    assert.match(shownText(html), /To tell the city, file on sf311\.org\./);
+  }
+});
+
+test('render: a v1 row with a minute-level time and an exact point shows its Pacific day and its rounded point', async () => {
+  const { readPlaces, placeCount } = await appModule('mapPlace.ts');
+  const { labels } = await import('./renderApp.mjs');
+  const fresh = {
+    ...V1.clusters[1],
+    id: 'j57v1fresh',
+    lat: 37.77123,
+    lng: -122.44671,
+    last_reported_at: NOW - 5 * 60_000,
+    first_reported_at: NOW - 5 * 60_000,
+    latest: { ...V1.clusters[1].latest, _id: 'j57v1fresh', lat: 37.77123, lng: -122.44671, _creationTime: NOW - 5 * 60_000 },
+  };
+  const [place] = readPlaces([fresh]);
+  assert.deepEqual([place.lat, place.lng, place.latest.lat, place.latest.lng], [37.771, -122.447, 37.771, -122.447]);
+  assert.deepEqual([place.first_day, place.last_day], ['2026-12-18', '2026-12-18']);
+  for (const field of ['first_reported_at', 'last_reported_at']) {
+    assert.ok(!Object.hasOwn(place, field), field);
+  }
+  assert.ok(!Object.hasOwn(place.latest, '_creationTime'));
+  const shown = await renderAll([...V1.clusters, fresh]);
+  assert.doesNotMatch(shown.all, /\b\d+ (?:min|h|minutes?|hours?) ago\b|just now/, 'no clock time on the map');
+  assert.ok(labels(shown.cards.at(-1)).includes('1 report, today'));
+  const pins = [...shown.map.matchAll(/data-label="([^"]*)" data-role="button" data-marker="true" data-lat="([^"]*)" data-lng="([^"]*)"/g)].filter(([, label]) => !label.includes('Zoom in'));
+  assert.ok(pins.length >= 3);
+  for (const [, label, lat, lng] of pins) {
+    assert.equal(roundCoord(Number(lat)), Number(lat), `${label}: a v1 pin sits on its rounded point`);
+    assert.equal(roundCoord(Number(lng)), Number(lng), label);
+  }
+  assert.ok(pins.some(([, label, lat, lng]) => label.startsWith('Pothole') && Number(lat) === 37.781 && Number(lng) === -122.421), 'the pothole saved at 37.78116, -122.42067 shows at 37.781, -122.421');
+  assert.equal(placeCount({ ...V1.clusters[0], last_reported_at: V1.clusters[0].last_reported_at }, NOW).count, '3 reports within 75 m', 'grouping on v1 is still 75 m');
 });

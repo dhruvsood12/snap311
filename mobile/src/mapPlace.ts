@@ -1,9 +1,9 @@
 import workGroups from '../../contracts/work_groups.json';
 import type { WorkGroup } from './api/types';
 import { AUTHORITIES, authorityOf, categoryInfo, groupOf } from './categories';
-import { CLUSTER_RADIUS_M, readClusters } from './clusterMatch';
+import { CLUSTER_RADIUS_M, readClusters, roundCoord } from './clusterMatch';
 import type { IconName } from './components/Icon';
-import { ago, agoSpoken, dayAgo, dayAgoSpoken } from './elapsed';
+import { dayAgo, dayAgoSpoken, pacificDay } from './elapsed';
 import type { ListedCluster, MapReport, ReportCluster } from './live';
 import { onMap } from './mapSave';
 import type { Colors } from './tokens';
@@ -52,20 +52,41 @@ const GROUP_MARKS: readonly PinMark[] = (Object.keys(GROUP_GLYPHS) as WorkGroup[
   }),
 );
 
+function text(value: unknown) {
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+function groupName(group: unknown) {
+  return (typeof group === 'string' && GROUP_NAMES.get(group)) || GROUP_NAMES.get('other') || 'Other';
+}
+
+export function categoryName(label: unknown, group?: unknown) {
+  const info = typeof label === 'string' ? categoryInfo(label) : null;
+  return info?.display_name ?? groupName(group ?? (typeof label === 'string' ? groupOf(label) : 'other'));
+}
+
 export function placeName(report: MapReport) {
-  return report.display_name || categoryInfo(report.category)?.display_name || report.category;
+  return text(report.display_name) ?? categoryName(report.category, report.authority_group);
 }
 
 export function placeAgency(report: MapReport) {
-  return report.agency || categoryInfo(report.category)?.primary_agency || '';
+  if (typeof report.agency === 'string') {
+    return report.agency;
+  }
+  return (typeof report.category === 'string' && categoryInfo(report.category)?.primary_agency) || '';
 }
 
 export function placeGroup(report: MapReport): WorkGroup {
-  return report.authority_group ?? groupOf(report.category);
+  const group = report.authority_group;
+  return typeof group === 'string' && Object.keys(GROUP_GLYPHS).includes(group) ? group : groupOf(report.category);
 }
 
 export function placeAddress(report: MapReport) {
-  return report.address || null;
+  return text(report.address);
+}
+
+export function placeInSF(report: MapReport) {
+  return report.jurisdiction === undefined || report.jurisdiction === null || report.jurisdiction === 'sf';
 }
 
 export function pinMarks(scheme: PinColours): readonly PinMark[] {
@@ -84,12 +105,16 @@ export function pinMarkOf(report: MapReport) {
   return markFor(PIN_COLOURS, report);
 }
 
-type Dated = Pick<ListedCluster, 'first_reported_at' | 'last_reported_at' | 'first_day' | 'last_day'>;
+type Dated = Pick<ListedCluster, 'first_reported_at' | 'last_reported_at' | 'first_day' | 'last_day' | 'shape'>;
 
 export type ClusterShape = 'v1' | 'public';
 
-export function shapeOf(cluster: Dated): ClusterShape {
+function detectShape(cluster: Dated): ClusterShape {
   return typeof cluster.last_day === 'string' || typeof cluster.last_reported_at !== 'number' ? 'public' : 'v1';
+}
+
+export function shapeOf(cluster: Dated): ClusterShape {
+  return cluster.shape ?? detectShape(cluster);
 }
 
 function publicOnly({ id, lat, lng, count, confirmations, first_day, last_day, latest }: ListedCluster): ListedCluster {
@@ -102,7 +127,23 @@ function publicOnly({ id, lat, lng, count, confirmations, first_day, last_day, l
     confirmations,
     first_day,
     last_day,
+    shape: 'public',
     latest: { category, authority_group, jurisdiction, lat: latest.lat, lng: latest.lng, place, day, confirmations: latest.confirmations },
+  };
+}
+
+function v1Display(cluster: ListedCluster): ListedCluster {
+  const { first_reported_at: firstAt, last_reported_at: lastAt, ...kept } = cluster;
+  const { _creationTime: _made, ...latest } = cluster.latest;
+  const lastDay = typeof lastAt === 'number' ? pacificDay(lastAt) : undefined;
+  return {
+    ...kept,
+    shape: 'v1',
+    lat: roundCoord(cluster.lat),
+    lng: roundCoord(cluster.lng),
+    first_day: typeof firstAt === 'number' ? pacificDay(firstAt) : lastDay,
+    last_day: lastDay,
+    latest: { ...latest, lat: roundCoord(latest.lat), lng: roundCoord(latest.lng) },
   };
 }
 
@@ -110,7 +151,7 @@ export function readPlaces(listed: readonly ListedCluster[] | undefined): Report
   return readClusters(
     listed
       ?.filter((cluster) => onMap(cluster.latest.category))
-      .map((cluster) => (shapeOf(cluster) === 'public' ? publicOnly(cluster) : cluster)),
+      .map((cluster) => (detectShape(cluster) === 'public' ? publicOnly(cluster) : v1Display(cluster))),
   );
 }
 
@@ -124,25 +165,20 @@ export function mapRadius(clusters: readonly Dated[]) {
 
 export type PlaceWhen = { first: string; last: string; firstSpoken: string; lastSpoken: string };
 
+function dayOf(day: unknown, at: unknown) {
+  return typeof day === 'string' ? day : typeof at === 'number' && Number.isFinite(at) ? pacificDay(at) : null;
+}
+
 export function placeWhen(cluster: Dated, now = Date.now()): PlaceWhen | null {
-  const lastAt = cluster.last_reported_at;
-  if (shapeOf(cluster) === 'v1' && typeof lastAt === 'number') {
-    const first = cluster.first_reported_at ?? lastAt;
-    return {
-      first: ago(first, now),
-      last: ago(lastAt, now),
-      firstSpoken: agoSpoken(first, now),
-      lastSpoken: agoSpoken(lastAt, now),
-    };
-  }
-  if (typeof cluster.last_day !== 'string') {
+  const lastDay = dayOf(cluster.last_day, cluster.last_reported_at);
+  if (!lastDay) {
     return null;
   }
-  const firstDay = cluster.first_day ?? cluster.last_day;
+  const firstDay = dayOf(cluster.first_day, cluster.first_reported_at) ?? lastDay;
   const first = dayAgo(firstDay, now);
-  const last = dayAgo(cluster.last_day, now);
+  const last = dayAgo(lastDay, now);
   const firstSpoken = dayAgoSpoken(firstDay, now);
-  const lastSpoken = dayAgoSpoken(cluster.last_day, now);
+  const lastSpoken = dayAgoSpoken(lastDay, now);
   return first && last && firstSpoken && lastSpoken ? { first, last, firstSpoken, lastSpoken } : null;
 }
 

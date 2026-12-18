@@ -23,11 +23,11 @@ import {
 } from '../a11yText';
 import { announce } from './announce';
 import { Text } from './Text';
-import { agencyTitle, agencyUnit, categoryInfo } from '../categories';
+import { agencyTitle, agencyUnit } from '../categories';
 import { arriveAt } from '../arrival';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
-import { pinMarkOf, placeAddress, placeAgency, placeCount, placeName, shapeOf } from '../mapPlace';
+import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCount, placeInSF, placeName, shapeOf } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
 import { labelWidth, pinGeometry, textScale } from '../textScale';
@@ -197,15 +197,17 @@ export function ClusterCard({
   const report = cluster.latest;
   const confirmations = cluster.confirmations ?? 0;
   const mark = pinMarkOf(report);
+  const sf = placeInSF(report);
   const agency = placeAgency(report);
-  const unit = agencyUnit(agency);
+  const unit = sf ? agencyUnit(agency) : null;
   const name = placeName(report);
+  const title = sf ? agencyTitle(agency) : name;
   const address = placeAddress(report);
+  const place = typeof report.place === 'string' && report.place ? report.place : null;
   const confidence = typeof report.confidence === 'number' ? report.confidence.toFixed(2) : null;
   const modelLabel = report.model_label ?? report.category;
-  const modelName = categoryInfo(modelLabel)?.display_name ?? modelLabel;
-  const submitted = report.submitted_label ?? modelLabel;
-  const submittedName = categoryInfo(submitted)?.display_name ?? submitted;
+  const modelName = categoryName(modelLabel);
+  const submittedName = categoryName(report.submitted_label ?? modelLabel);
   const decided = report.chosen_by !== undefined && report.agrees_with_classifier !== undefined;
 
   const category = !decided
@@ -220,7 +222,7 @@ export function ClusterCard({
       : report.agrees_with_classifier
         ? 'Claude agreed with the category'
         : `Claude changed it from ${submittedName} to ${name}`;
-  const why = ["The usual agency for this category in SF's own 311 history", category, claude].filter(Boolean).join('. ');
+  const why = sf ? ["The usual agency for this category in SF's own 311 history", category, claude].filter(Boolean).join('. ') : null;
   const issueNote = !decided
     ? null
     : !report.agrees_with_classifier
@@ -228,9 +230,9 @@ export function ClusterCard({
       : report.chosen_by === 'model'
         ? confidence
         : "resident's pick";
-  const issueSpoken = issueNote ? `${name}, ${report.agrees_with_classifier && report.chosen_by === 'model' ? `confidence ${confidence}` : issueNote}` : name;
+  const issueSpoken = !sf ? null : issueNote ? `${name}, ${report.agrees_with_classifier && report.chosen_by === 'model' ? `confidence ${confidence}` : issueNote}` : name;
   const count = placeCount(cluster);
-  const source = !report.model_version
+  const source = typeof report.model_version !== 'string' || !report.model_version
     ? null
     : report.model_version === 'mock'
       ? 'Mock data: no model or Claude call was made'
@@ -239,9 +241,9 @@ export function ClusterCard({
         : report.model_version;
   const locationSpoken =
     shapeOf(cluster) === 'v1'
-      ? [report.location_source ? SOURCE_WHY[report.location_source] : null, address].filter(Boolean).join(', ') || 'Not recorded'
-      : `${report.place ? `${report.place}, pin` : 'Pin'} rounded to about 100 meters`;
-  const modelSpoken = source && report.language ? `${source}, report in ${languageName(report.language)}` : null;
+      ? [report.location_source && Object.keys(SOURCE_WHY).includes(report.location_source) ? SOURCE_WHY[report.location_source] : null, address].filter(Boolean).join(', ') || 'Not recorded'
+      : `${place ? `${place}, pin` : 'Pin'} rounded to about 100 meters`;
+  const modelSpoken = source && typeof report.language === 'string' ? `${source}, report in ${languageName(report.language)}` : null;
   const markSize = pinGeometry(1, fontScale, false).dot;
   const markTop = Math.max(0, (type.title.lineHeight * textScale(fontScale) - markSize) / 2);
 
@@ -267,7 +269,7 @@ export function ClusterCard({
             <PinDot mark={mark} diameter={markSize} />
           </View>
           <Text ref={focusTarget} style={[type.title, styles.agencyName]}>
-            {agencyTitle(agency)}
+            {title}
           </Text>
         </View>
         {mark.kind === 'group' ? <Text style={type.footnote}>{mark.short}</Text> : null}
@@ -284,12 +286,14 @@ export function ClusterCard({
           </Text>
         ) : null}
         <View style={styles.grid}>
-          <Row label="Issue" spoken={issueSpoken}>
-            <Text style={styles.strong}>{name}</Text>
-            {issueNote ? ` ${issueNote}` : null}
-          </Row>
+          {issueSpoken ? (
+            <Row label="Issue" spoken={issueSpoken}>
+              <Text style={styles.strong}>{name}</Text>
+              {issueNote ? ` ${issueNote}` : null}
+            </Row>
+          ) : null}
           {unit ? <Row label="Unit" spoken={unit}>{unit}</Row> : null}
-          <Row label="Why" spoken={why}>{why}</Row>
+          {why ? <Row label="Why" spoken={why}>{why}</Row> : null}
           <Row label="Location" spoken={locationSpoken}>{locationSpoken}</Row>
           {modelSpoken ? <Row label="Model" spoken={modelSpoken}>{modelSpoken}</Row> : null}
         </View>
@@ -297,7 +301,7 @@ export function ClusterCard({
           <PlusOne key={reportId} reportId={reportId} cluster={cluster} />
           <SecondaryButton label="Report it too" onPress={reportItToo} style={styles.action} />
         </View>
-        <Text style={type.small}>+1 counts on this map only. To tell the city, file on sf311.org.</Text>
+        <Text style={type.small}>{sf ? '+1 counts on this map only. To tell the city, file on sf311.org.' : '+1 counts on this map only.'}</Text>
       </ScrollView>
     </View>
   );

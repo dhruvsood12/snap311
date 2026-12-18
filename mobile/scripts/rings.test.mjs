@@ -142,9 +142,12 @@ test('a fanned-out pin sits by its rounded cell and its cluster id only: raw poi
   const region = { latitude: 37.78, longitude: -122.42, latitudeDelta: 0.02, longitudeDelta: 0.01 };
   const place = (id, lat, lng, latest = {}) => ({ id, lat, lng, count: 1, latest: { category: 'graffiti', lat, lng, ...latest } });
   const spots = (pins) => Object.fromEntries(group(pins, region, size, null, 56).map((m) => [m.cluster.id, [m.lat, m.lng]]));
-  const rounded = spots([place('a', 37.781, -122.421), place('b', 37.781, -122.421)]);
-  const raw = spots([place('a', 37.78112, -122.42071), place('b', 37.78094, -122.42129)]);
-  const rawAgain = spots([place('a', 37.78096, -122.42104, { category: 'pavement_defect', address: '1 Main St', confidence: 0.2 }), place('b', 37.7809, -122.4206)]);
+  const rounded = spots([place('a', 37.781, -122.421, { _creationTime: 1 }), place('b', 37.781, -122.421, { _creationTime: 2 })]);
+  const raw = spots([place('a', 37.78112, -122.42071, { _creationTime: 1797623700000 }), place('b', 37.78094, -122.42129, { _creationTime: 1797357600000 })]);
+  const rawAgain = spots([place('a', 37.78096, -122.42104, { category: 'pavement_defect', address: '1 Main St', confidence: 0.2, _creationTime: 7 }), place('b', 37.7809, -122.4206)]);
+  for (const [lat, lng] of [...Object.values(rounded), ...Object.values(raw), ...Object.values(rawAgain)]) {
+    assert.ok(Number.isFinite(lat) && Number.isFinite(lng), 'every spot is a real point');
+  }
   assert.deepEqual(raw, rounded, 'two rows in the same rounded cell with the same ids land on the same spots, whatever their raw points');
   assert.deepEqual(rawAgain, rounded, 'and whatever their other fields');
   assert.notDeepEqual(rounded.a, rounded.b);
@@ -157,7 +160,7 @@ test('a fanned-out pin sits by its rounded cell and its cluster id only: raw poi
   }
   const code = flat(source(MAP));
   const fan = code.slice(code.indexOf('const spots = new Map'), code.indexOf('return marks; }'));
-  assert.doesNotMatch(fan.replace(/roundCoord\(mark\.cluster\.(?:lat|lng)\)/g, ''), /mark\.cluster\.(?:lat|lng|latest)|\.category|\+= /, 'only the rounded cell and the cluster id place a fanned-out pin');
+  assert.doesNotMatch(fan.replace(/roundCoord\(mark\.cluster\.(?:lat|lng)\)/g, ''), /\.cluster\.(?:lat|lng|latest)\b|\.category|_creationTime|\+= /, 'only the rounded cell and the cluster id place a fanned-out pin');
 });
 
 test('the ring geometry rests on the ring text style and border it was measured for', () => {

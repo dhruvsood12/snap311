@@ -57,7 +57,7 @@ stubModule('react-native', {
 stubModule('react-native-svg', { default: (props) => createElement('svg', null, props.children), Circle: none, Path: none, Rect: none });
 stubModule('react-native-maps', {
   default: (props) => createElement('div', attrs(props, { 'data-map': 'true' }), props.children),
-  Marker: (props) => createElement('div', attrs(props, { 'data-marker': 'true' }), props.children),
+  Marker: (props) => createElement('div', attrs(props, { 'data-marker': 'true', 'data-lat': props.coordinate?.latitude, 'data-lng': props.coordinate?.longitude }), props.children),
   Callout: none,
 });
 stubModule('react-native-safe-area-context', { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) });

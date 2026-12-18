@@ -27,8 +27,8 @@ export const NOT_MAPPED: ReadonlySet<string> = new Set(['encampment']);
 
 export const MAP_JURISDICTIONS: ReadonlySet<string> = new Set(['sf', 'la', 'sd', 'ca_generic', 'outside_ca']);
 
-export function onMap(category: string) {
-  return !NOT_MAPPED.has(category);
+export function onMap(category: unknown) {
+  return !NOT_MAPPED.has(typeof category === 'string' ? category.trim().toLowerCase() : '');
 }
 
 export function mapJurisdiction(id: string | null | undefined): string | null {
