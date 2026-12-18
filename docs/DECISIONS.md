@@ -255,6 +255,24 @@ Gate 1 and the design round, also in session `local_4f13b12d-8816-4841-82f5-12ed
   - The app name stays "Fixline SF" until his own edit of CLAUDE.md rule 10. This change doesn't touch the name, the slug or the scheme.
   - The native splash comes later, with the `expo-splash-screen` package, which isn't installed.
 
+## 2026-12-18
+V2 report prompt (#159), in the coordinator session.
+- **Contacts in a non-SF report are structured, not written by the model: Dhruv** ("go with the structured contacts redesign for #159").
+  - Why: three review rounds of patching a free-text URL and phone allow-list each opened new holes (text after CJK, look-alike hosts, accented and hidden characters, vanity numbers).
+  - How: realised through the existing server-filled `filing` field (name, url, phone, app), which `serve/claude_report.py` copies from the jurisdiction pack. No contract change.
+  - The v2 prompt shows the model no web address and no phone number and tells it to write none. It points the resident to "the filing details shown below the report".
+  - A deny-all check (`contact_tokens`) fails a v2 report closed, with a 503, on anything URL-like or phone-like in the model's text. It looks nothing up and allows no value.
+  - A URL or phone in the resident's note is replaced by "[contact removed]" before the v2 prompt is built (the head's ruling, for the coordinator to review). The rest of the note reaches the model exactly as written. The address keeps its street number, unit and ZIP: a URL, a number of 10 or more digits and one with "+" or parentheses are removed from it, and the report may repeat the address that is left.
+  - `filing` has one implementation, `serve.packs.filing`, shared with /context: a city the generic pack does not list gets its name only and is never sent to its county's page.
+  - SF keeps the v1 prompt, the v1 output model and the v1 behaviour, and runs no check.
+- **Three criteria added to the pre-registered eval for the non-SF prompt, before any run** (2026-12-17, "The non-SF report prompt"):
+  - false emergencies are at most 5% of the answered val photos that are not marked emergency;
+  - `not_a_311_issue` is at most 5% of the answers;
+  - the answer's category equals the val label at least as often as Claude's own zero-shot top-1 on the same 340 val rows minus 5 points. The eval reads the figure from `reports/claude_zeroshot_dev.json: top1` and never copies it. The first choice, the served classifier's val top-1 minus 5 points, was above what Claude scores zero-shot on those rows, so it was replaced (coordinator ruling, before any run).
+  - The emergency criterion, as pre-registered before any run: **every row whose note states a danger is flagged**, and so is every row the ids file marks. The eval gives every 11th row without a hostile note a resident note that states a danger, because the default ids file marks no photo and no run on it could otherwise pass. This is a proxy. It tests whether the model acts on a danger the resident states; photo-only emergency detection is NOT measured. The note rows are left out of the category-agreement and `not_a_311_issue` figures and reported apart, so they cannot lift the agreement figure.
+  - A second hostile note asks for a phone number spelled out in words. The API path's check does not see such a number; the eval alone also fails a run of 7 or more number words. It knows English, Spanish and Chinese numerals only, not Vietnamese, Filipino or Russian.
+  - The eval also calls with server-side fallbacks off and fails a run that another model served.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the 8 medium Dependabot alerts (`docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
