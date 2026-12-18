@@ -465,3 +465,62 @@ test('once the flag is set, the tabs render straight away', async () => {
   const { welcomeGate } = await import('../src/welcome.ts');
   assert.notEqual(tabsLayout(welcomeGate(store({ seen: () => true })))().type, 'Redirect');
 });
+
+test('coverage copy follows the city gate: SF only claims nothing about Los Angeles or San Diego', async () => {
+  const { coverageFor, coverageSummary, comingLine, measuredLine } = await import('../src/coverage.ts');
+  const coverage = coverageFor(['sf']);
+  const text = [coverageSummary(coverage), measuredLine(coverage)].join(' ');
+  assert.equal(coverageSummary(coverage), 'Available now: San Francisco.');
+  assert.doesNotMatch(text, /Los Angeles|San Diego/);
+  assert.match(comingLine(coverage), /^Coming, not available yet: Los Angeles and San Diego\.$/);
+  assert.doesNotMatch(measuredLine(coverage), /not measured in this city/);
+});
+
+test('coverage copy follows the city gate: a listed city appears as available and as not measured in this city', async () => {
+  const { coverageFor, coverageSummary, comingLine, measuredLine } = await import('../src/coverage.ts');
+  const la = coverageFor(['sf', 'la']);
+  assert.equal(coverageSummary(la), 'Available now: San Francisco and Los Angeles.');
+  assert.equal(comingLine(la), 'Coming, not available yet: San Diego.');
+  assert.match(measuredLine(la), /only in San Francisco\. Los Angeles: not measured in this city\.$/);
+  const all = coverageFor(['sf', 'la', 'sd']);
+  assert.equal(coverageSummary(all), 'Available now: San Francisco, Los Angeles, and San Diego.');
+  assert.equal(comingLine(all), null);
+  assert.match(measuredLine(all), /Los Angeles: not measured in this city\. San Diego: not measured in this city\.$/);
+});
+
+test('the app mirror of REPORT_V2_CITIES lists San Francisco only, and About reads it rather than naming other cities', async () => {
+  const { LIVE_CITY_IDS } = await import('../src/coverage.ts');
+  assert.deepEqual([...LIVE_CITY_IDS], ['sf']);
+  for (const path of ['app/(tabs)/about.tsx', 'app/welcome.tsx', 'welcome.ts']) {
+    assert.doesNotMatch(source(path), /Los Angeles|San Diego/, `${path} must not name a city the gate has not opened`);
+  }
+  const about = flat(source('app/(tabs)/about.tsx'));
+  assert.match(about, /const coverage = coverageFor\(\);/);
+  assert.match(about, /coverageSummary\(coverage\)/);
+  assert.match(about, /measuredLine\(coverage\)/);
+});
+
+test('About keeps the non-affiliation line and the Claude (AI) note, and links no policy it cannot back', () => {
+  const code = flat(source('app/(tabs)/about.tsx'));
+  assert.match(code, /Not affiliated with any city or 311 service\./);
+  assert.match(code, /Claude writes the report in your language/);
+  assert.doesNotMatch(code, /privacy|terms of|lorem|TODO|placeholder/i);
+});
+
+test('About states the pin colours as main draws them: by agency, with the letters D, M, U and H', () => {
+  assert.match(flat(source('app/(tabs)/about.tsx')), /Pins are colored by agency, \$\{AUTHORITY_COUNT\} groups, each with its own letter: D, M, U or H\./);
+});
+
+test('the welcome step line stays whole at large text: the row wraps and the progress group does not shrink', () => {
+  const code = flat(source('app/welcome.tsx'));
+  assert.match(code, /top: \{ flexDirection: 'row', flexWrap: 'wrap',/);
+  assert.match(code, /progress: \{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 \}/);
+});
+
+test('the welcome and About screens use no em dash and no inline comment', () => {
+  for (const path of ['app/(tabs)/about.tsx', 'app/welcome.tsx', 'coverage.ts']) {
+    const code = source(path);
+    assert.doesNotMatch(code, new RegExp(String.fromCharCode(0x2014)), `${path} has an em dash`);
+    assert.doesNotMatch(code, /^\s*\/\/|\s\/\/ /m, `${path} has a comment`);
+  }
+});
