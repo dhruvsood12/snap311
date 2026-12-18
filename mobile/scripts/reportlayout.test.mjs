@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COMPACT_STEP_SCALE, TARGET, compactHeader, estimatedWidth, inlineHeaderFits, rowMetrics } from '../src/reportLayout.ts';
+import { MAX_TEXT_SCALE, STACK_SCALE } from '../src/textScale.ts';
+import { COMPACT_STEP_SCALE, FONT_SCALE_CAP, TARGET, compactHeader, estimatedWidth, inlineHeaderFits, rowMetrics } from '../src/reportLayout.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const report = readFileSync(join(SRC, 'app', '(tabs)', 'index.tsx'), 'utf8').replace(/\s+/g, ' ');
@@ -66,4 +67,25 @@ test('Report applies the metrics: icon slot with no extra margin, row top padded
 test('Report rows are at least 48 pt tall', () => {
   const row = report.match(/listRow: \{[^}]*minHeight: (\d+)/);
   assert.ok(row && Number(row[1]) >= 48);
+});
+
+test('the compact header starts exactly at 1.3', () => {
+  assert.equal(compactHeader(1.3), true);
+  assert.equal(compactHeader(1.29), false);
+});
+
+test('the language icon sits in the icon slot', () => {
+  assert.match(report, /<View style=\{\[styles\.iconSlot, \{ height: rowFit\.slot \}\]\}> <Icon name="language" size=\{18\} \/> <\/View>/);
+});
+
+test('the Report heading is a header in the large title style', () => {
+  assert.match(report, /<Text accessibilityRole="header" style=\{type\.largeTitle\}[^>]*> Report <\/Text>/);
+});
+
+test('reportLayout scales match textScale.ts and the Text cap, so they cannot drift', () => {
+  assert.equal(COMPACT_STEP_SCALE, STACK_SCALE);
+  assert.equal(FONT_SCALE_CAP, MAX_TEXT_SCALE);
+  const text = readFileSync(join(SRC, 'components', 'Text.tsx'), 'utf8');
+  assert.match(text, new RegExp(`const DEFAULT_MAX_FONT_SCALE = ${FONT_SCALE_CAP};`));
+  assert.match(text, new RegExp(`export const CHROME_FONT_SCALE = ${FONT_SCALE_CAP};`));
 });
