@@ -1,17 +1,22 @@
-"""No test can print an environment's values in pytest's report.
+"""Keeps an environment's values out of pytest's report, for the two ways it can show them. It cannot prove that
+no test prints one (a test can still print a value it reads, or pass a plain dict built by hand), but it closes the
+ways that printed a parent environment before.
 
-A failed assert is explained with the repr of each value in it, a call's arguments included, and a traceback shows
-each failed frame's arguments. So a whole environment in an assert prints every value, a credential included: a
-fake Popen that took env as an argument once printed the parent's environment this way. A scan of serve/tests,
+pytest explains a failed assert with the repr of each value in it, call arguments included, and a traceback shows
+each failed frame's arguments, the frames of subprocess and netguard among them. So a scan of serve/tests,
 eval/tests and tests fails on:
 - os.environ (or environ, environb) anywhere in an assert;
 - a whole environment in an assert: a name that is env or environ or ends in _env or _environ, an ["env"] item, or
   a call to loopback_env or api_process. It may appear only indexed by a name (env["PATH"], env[name]), which pytest
   shows as that one value, or as the source a comprehension iterates over, whose result holds keys. Inside any other
   comprehension, dict, list, set or tuple, or as a call's argument, it is refused. Compare key sets or single named
-  values, worked out before the assert.
-The harness's environments are api_harness.Environment, whose repr hides the values, for the frames a traceback
-shows. pytest's -l (showlocals) is not turned on by any config file or conftest."""
+  values, worked out before the assert;
+- a copy of os.environ ({**os.environ, ...}, dict(os.environ), os.environ.copy(), or a dict comprehension over it)
+  that is not wrapped in api_harness.Environment, whose repr hides the values, and os.environ itself passed to a
+  process start (env=os.environ, or os.posix_spawn's or os.execve's env argument). A frame that holds the wrapped
+  copy shows only the variables' names.
+netguard's _audit and _refuse hide their own frames from tracebacks, since they hold the audit event's arguments.
+pytest's -l (showlocals) is not turned on by any config file or conftest."""
 import ast
 import re
 from pathlib import Path
@@ -79,11 +84,89 @@ def leaks(source, path):
     return found
 
 
-def test_no_assert_in_the_tests_can_print_an_environment():
+SPAWNS = {"Popen", "run", "call", "check_call", "check_output", "posix_spawn", "posix_spawnp", "execve", "execvpe",
+          "spawnve", "spawnvpe", "create_subprocess_exec", "create_subprocess_shell"}
+
+
+def _copies_environ(node):
+    if isinstance(node, ast.Dict):
+        return any(k is None and _is_environ(v) for k, v in zip(node.keys, node.values))
+    if isinstance(node, ast.DictComp):
+        return any(_is_environ(n) for g in node.generators for n in ast.walk(g.iter))
+    if isinstance(node, ast.Call):
+        if _called(node) == "dict" and node.args and _is_environ(node.args[0]):
+            return True
+        return isinstance(node.func, ast.Attribute) and node.func.attr == "copy" and _is_environ(node.func.value)
+    return False
+
+
+def _passed_to_a_spawn(node, parents):
+    parent = parents.get(id(node))
+    if isinstance(parent, ast.keyword):
+        return parent.arg == "env"
+    return isinstance(parent, ast.Call) and node in parent.args and _called(parent) in SPAWNS
+
+
+def bare_copies(source, path):
+    """Copies of os.environ, and os.environ passed to a process start, outside api_harness.Environment(...)."""
+    tree = ast.parse(source)
+    parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
     found = []
+    for n in ast.walk(tree):
+        if not (_copies_environ(n) or (_is_environ(n) and _passed_to_a_spawn(n, parents))):
+            continue
+        parent = parents.get(id(n))
+        if not (isinstance(parent, ast.Call) and _called(parent) == "Environment"):
+            found.append(f"{path}:{n.lineno} a copy of os.environ outside api_harness.Environment")
+    return found
+
+
+def scanned():
     for top in SCANNED:
         for path in sorted((ROOT / top).rglob("*.py")):
-            found += leaks(path.read_text(encoding="utf-8"), path.relative_to(ROOT).as_posix())
+            yield path.read_text(encoding="utf-8"), path.relative_to(ROOT).as_posix()
+
+
+def test_every_copy_of_os_environ_in_the_tests_hides_its_values():
+    found = []
+    for source, path in scanned():
+        found += bare_copies(source, path)
+    assert found == []
+
+
+BARE = [
+    "import os, subprocess\ndef f():\n    env = {**os.environ, 'PATH': '/x'}\n    subprocess.run(['x'], env=env)\n",
+    "import os, subprocess\ndef f():\n    subprocess.run(['x'], env={**os.environ, 'PYTHONPATH': '/r'})\n",
+    "import os\ndef f():\n    return dict(os.environ)\n",
+    "import os\ndef f():\n    return os.environ.copy()\n",
+    "import os\ndef f():\n    return {k: v for k, v in os.environ.items() if k != 'no_proxy'}\n",
+    "import os, sys\ndef f():\n    os.posix_spawn(sys.executable, [sys.executable], os.environ)\n",
+    "import os, subprocess\ndef f():\n    subprocess.run(['x'], env=os.environ)\n",
+]
+WRAPPED = [
+    "import os, subprocess\nfrom serve.tests.api_harness import Environment\n"
+    "def f():\n    env = Environment({**os.environ, 'PATH': '/x'})\n    subprocess.run(['x'], env=env)\n",
+    "import os\nfrom serve.tests.api_harness import Environment\ndef f():\n    return Environment(dict(os.environ))\n",
+    "import os, sys\nfrom serve.tests.api_harness import Environment\n"
+    "def f():\n    os.posix_spawn(sys.executable, [sys.executable], Environment(os.environ))\n",
+    "import os\ndef f():\n    return os.environ['PATH'], sorted(k for k in os.environ if k.endswith('_proxy'))\n",
+]
+
+
+@pytest.mark.parametrize("source", BARE)
+def test_the_scan_flags_a_copy_of_os_environ_that_shows_its_values(source):
+    assert len(bare_copies(source, "x.py")) == 1
+
+
+@pytest.mark.parametrize("source", WRAPPED)
+def test_the_scan_passes_a_wrapped_copy_and_single_values(source):
+    assert bare_copies(source, "x.py") == []
+
+
+def test_no_assert_in_the_tests_can_print_an_environment():
+    found = []
+    for source, path in scanned():
+        found += leaks(source, path)
     assert found == []
 
 

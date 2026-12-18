@@ -16,6 +16,7 @@
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -311,7 +312,7 @@ def alive(pid):
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGHUP], ids=["SIGTERM", "SIGHUP"])
 def test_a_signal_to_the_harness_stops_its_api_child_and_removes_the_cache(sig, tmp_path, allow_subprocess):
     allow_subprocess([sys.executable])
-    port, log, pid = free_port(), tmp_path / "harness.log", None
+    port, log, pid, cache, left = free_port(), tmp_path / "harness.log", None, None, None
     with open(log, "w", encoding="utf-8") as sink:
         parent = subprocess.Popen(**api_harness.cli_process(port), stdout=sink, stderr=subprocess.STDOUT)
     try:
@@ -330,6 +331,7 @@ def test_a_signal_to_the_harness_stops_its_api_child_and_removes_the_cache(sig, 
             assert cache.is_dir() and alive(pid)
             parent.send_signal(sig)
             assert parent.wait(60) == 0
+            left = cache.exists()
             with pytest.raises(httpx.TransportError):
                 http.get("/health")
     finally:
@@ -338,7 +340,9 @@ def test_a_signal_to_the_harness_stops_its_api_child_and_removes_the_cache(sig, 
             parent.wait()
         if pid is not None and alive(pid):
             os.kill(pid, signal.SIGKILL)
-    assert not alive(pid) and not cache.exists()
+        if cache is not None and cache.name.startswith("snap311-api-harness-") and cache.is_dir():
+            shutil.rmtree(cache)
+    assert not alive(pid) and left is False
 
 
 def test_in_process_points_the_modules_and_the_env_at_loopback(monkeypatch):

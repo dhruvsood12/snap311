@@ -121,6 +121,7 @@ _grants: list[_Grant] = []
 
 
 def _refuse(event: str, what) -> None:
+    __tracebackhide__ = True
     BLOCKED.append((event, what))
     raise NetworkBlocked(f"tests never reach the network or start a process: {event} {what!r}")
 
@@ -191,6 +192,7 @@ def _verdict(event: str, args: tuple) -> tuple[bool, object]:
 
 
 def _audit(event: str, args: tuple) -> None:
+    __tracebackhide__ = True
     if event not in _WATCHED:
         return
     try:

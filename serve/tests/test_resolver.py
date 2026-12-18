@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from serve.geo import resolver
+from serve.tests.api_harness import Environment
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "fetch_boundaries.sh"
@@ -286,8 +287,8 @@ def run_fetch(tmp_path, source):
         (bin_dir / "gh").chmod(0o755)
     log = tmp_path / "gh.log"
     log.write_text("")
-    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "FAKE_GH_SOURCE": str(source),
-           "FAKE_GH_LOG": str(log)}
+    env = Environment({**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "FAKE_GH_SOURCE": str(source),
+           "FAKE_GH_LOG": str(log)})
     done = subprocess.run(["/bin/bash", str(tree / "scripts" / SCRIPT.name)], env=env, capture_output=True,
                           text=True, timeout=60)
     return done, tree / "serve" / "cache", log.read_text().splitlines()
