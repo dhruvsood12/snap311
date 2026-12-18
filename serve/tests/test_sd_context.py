@@ -1,5 +1,6 @@
 """/context for San Diego through serve.context and serve/app.py, on the recorded Get It Done fixture: no network."""
 import shutil
+import threading
 
 import pytest
 
@@ -65,6 +66,43 @@ def test_an_sd_failure_keeps_the_four_fields(client, sd_city_hall, monkeypatch):
     assert body["nearby_checked"] is False and body["nearby_open"] == []
     assert body["jurisdiction"]["id"] == "sd"
     assert all(body[k] is not None for k in ("jurisdiction", "request_type", "filing", "pack_version"))
+
+
+def test_an_sd_value_error_keeps_the_four_fields_and_is_not_a_400(client, sd_city_hall, monkeypatch):
+    def bad(*a, **k):
+        raise ValueError("not json")
+
+    monkeypatch.setattr(sd_city_hall, "context", bad)
+    r = client.get("/context", params={"label": "pavement_defect", "lat": POINT[0], "lng": POINT[1]})
+    assert r.status_code == 200
+    body = r.json()
+    validate(body, "context.response.schema.json")
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
+    assert body["jurisdiction"]["id"] == "sd" and body["pack_version"] == pack("sd")["pack_version"]
+    assert all(body[k] is not None for k in V2_FIELDS)
+
+
+def test_an_sd_timeout_keeps_the_four_fields(client, sd_city_hall, monkeypatch):
+    import serve.app as appmod
+
+    release = threading.Event()
+
+    def stuck(*a, **k):
+        release.wait(30)
+        return {}
+
+    monkeypatch.setattr(sd_city_hall, "context", stuck)
+    monkeypatch.setattr(appmod, "CONTEXT_TIMEOUT_S", 0.2)
+    try:
+        r = client.get("/context", params={"label": "pavement_defect", "lat": POINT[0], "lng": POINT[1]})
+    finally:
+        release.set()
+    assert r.status_code == 200
+    body = r.json()
+    validate(body, "context.response.schema.json")
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
+    assert body["jurisdiction"]["id"] == "sd" and body["pack_version"] == pack("sd")["pack_version"]
+    assert all(body[k] is not None for k in V2_FIELDS)
 
 
 def test_a_cold_sd_adapter_is_unchecked_with_the_four_fields(synthetic, fake_v1, monkeypatch, tmp_path):
