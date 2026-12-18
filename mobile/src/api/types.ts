@@ -159,4 +159,5 @@ export interface Api {
   classify(photo: PreparedPhoto, location: GeoPoint | null): Promise<Classification>;
   context(label: string, location: GeoPoint): Promise<CityContext>;
   report(request: ReportRequest): Promise<Report>;
+  jurisdiction(location: GeoPoint): Promise<JurisdictionResponse | JurisdictionBadRequest>;
 }
