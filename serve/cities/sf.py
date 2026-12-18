@@ -21,6 +21,11 @@ class SFAdapter:
             log.warning("sf context failed for %s: %s", label, e)
             return unchecked(label)
 
+    def unchecked(self, label: str) -> dict:
+        from serve.citydata import unchecked_context
+
+        return unchecked_context(label)
+
     def warm(self) -> None:
         from serve.citydata import warm_cache
 

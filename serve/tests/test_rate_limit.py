@@ -3,6 +3,8 @@ address, refused with 429 before the request is read. conftest.py lifts the limi
 set them, or use the defaults."""
 import asyncio
 import json
+import sys
+import threading
 import time
 import types
 
@@ -151,6 +153,45 @@ def test_a_limited_request_is_refused_before_its_body_is_read_or_the_app_runs(mo
     asyncio.run(limiter(dict(scope), receive, send))
     assert reached == ["/classify"] and received == []
     assert sent[2]["status"] == 429 and json.loads(sent[3]["body"]) == RATE_LIMITED
+
+
+def test_a_rate_limited_context_call_never_takes_a_city_slot(client, monkeypatch):
+    """The limiter answers before /context resolves the point, so a client past its budget never asks for its city's
+    lane or holds one of its slots, and those slots stay free for everyone else."""
+    import serve.app as appmod
+
+    monkeypatch.setenv("RATE_LIMIT_CONTEXT", "2")
+    gate, started = threading.Event(), []
+
+    def held(label, lat, lng):
+        started.append(label)
+        gate.wait(10)
+        return {**json.loads((EXAMPLES / "context.response.json").read_text()), "label": label}
+
+    citydata = types.ModuleType("serve.citydata")
+    citydata.get_context = held
+    citydata.warm_cache = lambda: None
+    monkeypatch.setitem(sys.modules, "serve.citydata", citydata)
+    asked, lane = [], appmod._lane
+    monkeypatch.setattr(appmod, "_lane", lambda pack_id: asked.append(pack_id) or lane(pack_id))
+    slots = appmod._lanes["sf"]._slots
+    free = slots._value
+    codes = []
+    burst = [threading.Thread(target=lambda: codes.append(call(client, "/context").status_code)) for _ in range(8)]
+    try:
+        for t in burst:
+            t.start()
+        deadline = time.monotonic() + 5
+        while (len(started) < 2 or len(codes) < 6) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        refused, in_use = sorted(codes), free - slots._value
+    finally:
+        gate.set()
+        for t in burst:
+            t.join(15)
+    assert refused == [429] * 6 and in_use == 2 and len(started) == 2
+    assert asked == ["sf", "sf"]
+    assert sorted(codes) == [200, 200] + [429] * 6 and slots._value == free
 
 
 def test_preflights_and_other_paths_are_not_counted(client, monkeypatch):

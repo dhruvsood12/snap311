@@ -2,8 +2,11 @@
 
 warm() downloads the file with a conditional GET into serve/cache/, checks the whole file and builds the index
 from it before it replaces the cached copy or its ETag, so a cut-off or malformed download never becomes the
-cache. context() reads only the in-memory index; when the index is a day old it starts one background
-refresh and answers from the current index meanwhile. A broken SD pack turns this adapter off (every answer
+cache, nor does one with under half the rows of the kept file while that file is still fresh enough to serve.
+The body read has a wall-clock deadline (see _save for its limits). context() reads only the in-memory index;
+a day of wall-clock time after the last success it starts one background refresh and answers from the current
+index meanwhile. A failed refresh is retried after an hour of monotonic time; while an index is loaded and new
+files keep being rejected, the wait doubles up to a day. A broken SD pack turns this adapter off (every answer
 unchecked) without touching the other cities.
 """
 from __future__ import annotations
@@ -52,13 +55,19 @@ USER_AGENT = "snap311-city-context"
 STALE_DAYS = 3
 REFRESH_S = 24 * 3600
 RETRY_S = 3600
+MAX_BACKOFF_S = 24 * 3600
+PART_MAX_AGE_S = 24 * 3600
+CLOCK_BACK_SLACK_S = 300
 MIN_ROWS_PER_LINE = 0.5
+MIN_ROWS_VS_LAST = 0.5
 MAX_MISSHAPEN = 0.01
 TZ_NAME = "America/Los_Angeles"
 _ID = re.compile(r"[0-9]{1,32}")
 _NEEDED_FIELDS = ("id", "requested", "type", "detail", "status", "lat", "lng")
+_OK, _FAILED, _REJECTED = "ok", "failed", "rejected"
 
 _monotonic = time.monotonic
+_wall = time.time
 
 Entry = tuple[str, float, float, datetime, str]
 
@@ -101,10 +110,21 @@ _DLAT = CELL_M / 111320.0
 _DLNG = CELL_M / (111320.0 * math.cos(math.radians(REF_LAT)))
 
 
-def _load_fix_times() -> dict[str, Any]:
+def _fix_entry(ft: Any) -> dict[str, Any]:
+    entry = {"median_days": float(ft["median_days"]), "p75_days": float(ft["p75_days"]), "n": int(ft["n"]),
+             "scope": str(ft["scope"])}
+    if not (math.isfinite(entry["median_days"]) and math.isfinite(entry["p75_days"])):
+        raise ValueError("a fix time is not a finite number")
+    return entry
+
+
+def _load_fix_times() -> dict[str, dict[str, Any]]:
+    """The committed per-label fix times. A missing or malformed file means no fix times, logged once."""
     try:
-        return json.loads(FIX_TIMES_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = json.loads(FIX_TIMES_PATH.read_text(encoding="utf-8"))
+        return {str(label): _fix_entry(ft) for label, ft in raw.items()}
+    except Exception as e:
+        log.warning("sd fix times unusable (%s: %s); answering without fix times", type(e).__name__, e)
         return {}
 
 
@@ -271,7 +291,19 @@ def _content_length(headers) -> int | None:
     return n
 
 
+def _set_read_timeout(r, seconds: float) -> None:
+    sock = getattr(getattr(getattr(r, "fp", None), "raw", None), "_sock", None)
+    if sock is not None:
+        sock.settimeout(seconds)
+
+
 def _save(r, dest: Path) -> dict[str, Any]:
+    """Reads the body with read1 and, before each call, caps the socket timeout at the time left before
+    DEADLINE_S. A body sent with a Content-Length or to EOF therefore ends by about DEADLINE_S however it
+    trickles or stalls. In a chunked body http.client reads each chunk-size line and the trailer inside one
+    read1 call, line by line, so a server that trickles one of them can hold that call past DEADLINE_S while
+    each byte arrives within the time that was left, and a trickled trailer can still end in success. The
+    status line and headers, read by _open before this, are bounded only by TIMEOUT_S per socket read."""
     status = getattr(r, "status", 200)
     if status != 200:
         raise ValueError(f"unexpected HTTP status {status}")
@@ -279,18 +311,21 @@ def _save(r, dest: Path) -> dict[str, Any]:
     if expected is not None and expected > MAX_BYTES:
         raise ValueError(f"Content-Length {expected} is over the {MAX_BYTES} byte cap")
     deadline = _monotonic() + DEADLINE_S
+    read = getattr(r, "read1", r.read)
     got = 0
     with open(dest, "wb") as f:
         while True:
-            block = r.read(CHUNK)
+            left = deadline - _monotonic()
+            if left <= 0:
+                raise TimeoutError(f"download took longer than {DEADLINE_S} s")
+            _set_read_timeout(r, min(TIMEOUT_S, left))
+            block = read(CHUNK)
             if not block:
                 break
             got += len(block)
             if got > MAX_BYTES:
                 raise ValueError(f"download is over the {MAX_BYTES} byte cap")
             f.write(block)
-            if _monotonic() > deadline:
-                raise TimeoutError(f"download took longer than {DEADLINE_S} s")
     if expected is not None and got != expected:
         raise ValueError(f"short read: {got} of {expected} bytes" if got < expected
                          else f"read {got} bytes, Content-Length {expected}")
@@ -311,6 +346,7 @@ def _download(url: str, dest: Path, etag: str | None, last_modified: str | None)
     try:
         r = _open(req, TIMEOUT_S)
     except urllib.error.HTTPError as e:
+        e.close()
         if e.code == 304:
             return None
         raise
@@ -349,9 +385,10 @@ def _newlines(path: Path) -> tuple[int, bool]:
     return count, last == b"\n"
 
 
-def build_index(path: Path) -> dict[tuple[int, int], list[Entry]]:
-    """Index of open, mapped rows by 100 m cell. Raises ValueError when the file is not a whole, well-formed
-    open-requests file: missing columns, no rows, cut off, a csv error, or far fewer rows than lines."""
+def build_index(path: Path) -> tuple[dict[tuple[int, int], list[Entry]], int]:
+    """Index of open, mapped rows by 100 m cell, and the number of data rows. Raises ValueError when the file is
+    not a whole, well-formed open-requests file: missing columns, no rows, cut off, a csv error, or far fewer
+    rows than lines."""
     cfg = _CFG
     if cfg is None:
         raise ValueError("the sd pack has no usable live_check")
@@ -401,12 +438,13 @@ def build_index(path: Path) -> dict[tuple[int, int], list[Entry]]:
         raise ValueError(f"{misshapen} of {records} rows have the wrong number of columns")
     if records < (lines - 1) * MIN_ROWS_PER_LINE:
         raise ValueError(f"only {records} rows parsed from {lines - 1} lines")
-    return dict(grid)
+    return dict(grid), records
 
 
 class SDAdapter:
     id = "sd"
     source_name = "Get It Done open data"
+    offline = True
 
     def __init__(self, cache_dir: Path | None = None):
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR
@@ -415,7 +453,10 @@ class SDAdapter:
         self._as_of_dt: datetime | None = None
         self._index: dict[tuple[int, int], list[Entry]] | None = None
         self._data_as_of: str | None = None
-        self._next_check: float | None = None
+        self._rows: int | None = None
+        self._ok_wall: float | None = None
+        self._retry_at: float | None = None
+        self._rejections = 0
         self._refreshing = False
         self._refresher: threading.Thread | None = None
         self._last_error: str | None = None
@@ -465,10 +506,11 @@ class SDAdapter:
                 when = _pacific_now()
         return _iso(when)
 
-    def _install(self, index: dict[tuple[int, int], list[Entry]], meta: dict[str, Any]) -> None:
+    def _install(self, index: dict[tuple[int, int], list[Entry]], meta: dict[str, Any], rows: int) -> None:
         as_of = self._data_as_of_from(meta)
         with self._lock:
             self._index = index
+            self._rows = rows
             self._data_as_of = as_of
             self._as_of_dt = _parse_ts(as_of)
 
@@ -483,19 +525,33 @@ class SDAdapter:
 
     def _warm(self) -> bool:
         try:
-            ok = self._refresh()
+            outcome = self._refresh()
         except Exception as e:
-            ok = self._fail(f"refresh failed: {type(e).__name__}: {e}")
+            outcome = self._fail(f"refresh failed: {type(e).__name__}: {e}")
         with self._lock:
-            self._next_check = _monotonic() + (REFRESH_S if ok else RETRY_S)
-        return ok
+            if outcome == _OK:
+                self._ok_wall, self._retry_at, self._rejections = _wall(), None, 0
+            elif outcome == _REJECTED and self._index is not None:
+                self._rejections += 1
+                self._retry_at = _monotonic() + min(RETRY_S * 2 ** (self._rejections - 1), MAX_BACKOFF_S)
+            else:
+                self._retry_at = _monotonic() + RETRY_S
+        return outcome == _OK
 
-    def _fail(self, reason: str) -> bool:
+    def _due(self) -> bool:
+        if self._retry_at is not None:
+            return _monotonic() >= self._retry_at
+        if self._ok_wall is None:
+            return False
+        elapsed = _wall() - self._ok_wall
+        return elapsed < -CLOCK_BACK_SLACK_S or elapsed >= REFRESH_S
+
+    def _fail(self, reason: str, outcome: str = _FAILED) -> str:
         with self._lock:
             as_of = self._data_as_of if self._index is not None else None
         self._last_error = f"{reason}; " + (f"serving the cached file as of {as_of}" if as_of else "no SD data loaded")
         log.warning("sd open-requests %s", self._last_error)
-        return False
+        return outcome
 
     def _load_cached(self, meta: dict[str, Any]) -> bool:
         if self._index is not None:
@@ -503,20 +559,43 @@ class SDAdapter:
         if not self.csv_path.exists():
             return False
         try:
-            index = build_index(self.csv_path)
+            index, rows = build_index(self.csv_path)
         except Exception as e:
             log.warning("sd cached open-requests file rejected (%s); removed it and its ETag", e)
             _unlink(self.csv_path)
             _unlink(self.meta_path)
             return False
-        self._install(index, meta)
+        self._install(index, meta, rows)
         return True
 
-    def _refresh(self) -> bool:
+    def _last_rows(self, meta: dict[str, Any]) -> int | None:
+        rows = meta.get("rows")
+        if isinstance(rows, int) and rows > 0:
+            return rows
+        with self._lock:
+            return self._rows
+
+    def _floor_applies(self, meta: dict[str, Any]) -> bool:
+        if not self.csv_path.exists():
+            return False
+        kept = _parse_ts(self._data_as_of_from(meta))
+        return kept is not None and _pacific_now() - kept <= timedelta(days=STALE_DAYS)
+
+    def _sweep(self) -> None:
+        cutoff = _wall() - PART_MAX_AGE_S
+        for p in self.cache_dir.glob("sd.*.part"):
+            try:
+                if p.stat().st_mtime < cutoff:
+                    p.unlink()
+            except OSError:
+                pass
+
+    def _refresh(self) -> str:
         cfg = _CFG
         if cfg is None:
             return self._fail("refresh skipped: the sd pack has no usable live_check")
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self._sweep()
         meta = self._read_meta() if self.csv_path.exists() else {}
         fd, part = self._temp(".part")
         os.close(fd)
@@ -525,7 +604,7 @@ class SDAdapter:
         finally:
             _unlink(part)
 
-    def _fetch(self, cfg: _Pack, part: Path, meta: dict[str, Any]) -> bool:
+    def _fetch(self, cfg: _Pack, part: Path, meta: dict[str, Any]) -> str:
         try:
             fresh = _download(cfg.file_url, part, meta.get("etag"), meta.get("last_modified"))
         except Exception as e:
@@ -535,28 +614,33 @@ class SDAdapter:
         if fresh is None:
             if self._load_cached(meta):
                 self._last_error = None
-                return True
+                return _OK
             return self._fail("not modified, but the cached file is missing or invalid")
+        last = self._last_rows(meta) if self._floor_applies(meta) else None
         try:
-            index = build_index(part)
+            index, rows = build_index(part)
+            if last is not None and rows < last * MIN_ROWS_VS_LAST:
+                raise ValueError(f"{rows} rows, under {MIN_ROWS_VS_LAST:.0%} of the {last} in the last good file; "
+                                 f"a real drop is accepted at the next refresh once the kept file is over "
+                                 f"{STALE_DAYS} days old, or after {CSV_NAME} and {META_NAME} are deleted "
+                                 f"from the cache")
         except Exception as e:
             _unlink(part)
             self._load_cached(meta)
-            return self._fail(f"new file rejected ({e}); kept the previous file")
-        meta = {"etag": fresh.get("etag"), "last_modified": fresh.get("last_modified")}
+            return self._fail(f"new file rejected ({e}); kept the previous file", _REJECTED)
+        meta = {"etag": fresh.get("etag"), "last_modified": fresh.get("last_modified"), "rows": rows}
         with _locked(self.lock_path):
             os.replace(part, self.csv_path)
             self._write_meta(meta)
-        self._install(index, meta)
+        self._install(index, meta, rows)
         self._last_error = None
-        return True
+        return _OK
 
     def _maybe_refresh(self) -> None:
         if _CFG is None:
             return
         with self._lock:
-            due = self._next_check is not None and _monotonic() >= self._next_check
-            if not due or self._refreshing:
+            if self._refreshing or not self._due():
                 return
             self._refreshing = True
         try:
@@ -572,7 +656,7 @@ class SDAdapter:
         try:
             with self._warm_lock:
                 with self._lock:
-                    due = self._next_check is not None and _monotonic() >= self._next_check
+                    due = self._due()
                 if due:
                     self._warm()
         except Exception as e:
@@ -594,10 +678,7 @@ class SDAdapter:
     @staticmethod
     def _fix_time(label: str) -> dict[str, Any] | None:
         ft = FIX_TIMES.get(label)
-        if not ft:
-            return None
-        return {"median_days": float(ft["median_days"]), "p75_days": float(ft["p75_days"]),
-                "n": int(ft["n"]), "scope": str(ft["scope"])}
+        return dict(ft) if ft else None
 
     def context(self, label: str, lat: float, lng: float) -> dict[str, Any]:
         try:

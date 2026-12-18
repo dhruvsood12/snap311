@@ -14,6 +14,25 @@ if [ -z "$CHECK_ALL_LOCKED" ]; then
 fi
 ROOT="$(git rev-parse --show-toplevel)" || exit 2
 cd "$ROOT" || exit 2
+REALROOT="$(pwd -P)"
+for d in mobile convex; do
+  nm="$ROOT/$d/node_modules"
+  [ -e "$nm" ] || [ -L "$nm" ] || continue
+  real="$(cd "$nm" 2>/dev/null && pwd -P)"
+  bad=0
+  if [ -L "$nm" ] || [ -z "$real" ]; then
+    bad=1
+  else
+    case "$real" in
+      "$REALROOT"/*) ;;
+      *) bad=1 ;;
+    esac
+  fi
+  if [ "$bad" = 1 ]; then
+    echo "check_all: $d/node_modules is a symlink or resolves outside this worktree ($REALROOT); npm ci would rewrite the directory it points to. Remove it and run a real 'npm ci --offline' in $ROOT/$d, then re-run." >&2
+    exit 2
+  fi
+done
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 PY="$PYTHON"
 if [ -z "$PY" ]; then

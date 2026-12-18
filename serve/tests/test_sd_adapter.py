@@ -2,11 +2,15 @@ import http.client
 import io
 import json
 import logging
+import math
+import os
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 import time
+import types
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -15,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from serve.cities import sd
+from serve.tests.netguard import guarded_child
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "sd" / "open_requests.csv"
@@ -43,15 +48,21 @@ def sd_offline(monkeypatch):
 class Clock:
     def __init__(self):
         self.t = 1000.0
+        self.slept = 0.0
+        self.base = time.time()
 
     def __call__(self):
         return self.t
+
+    def wall(self):
+        return self.base + self.t - 1000.0 + self.slept
 
 
 @pytest.fixture
 def clock(monkeypatch):
     c = Clock()
     monkeypatch.setattr(sd, "_monotonic", c)
+    monkeypatch.setattr(sd, "_wall", c.wall)
     return c
 
 
@@ -756,8 +767,9 @@ print("ok")
     "packs.PACKS['sd']['types'] = []",
     "packs.PACKS['sd']['live_check']['file'] = 'http://seshat.datasd.org/open.csv'",
 ])
+@pytest.mark.usefixtures("allow_subprocess")
 def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage):
-    r = subprocess.run([sys.executable, "-c", BROKEN_PACK.format(breakage=breakage)], cwd=ROOT,
+    r = subprocess.run(guarded_child(BROKEN_PACK.format(breakage=breakage)), cwd=ROOT,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "ok"
@@ -852,3 +864,396 @@ def test_tls_context_falls_back_to_the_default_without_certifi(monkeypatch):
     monkeypatch.setattr(sd.ssl, "create_default_context", lambda **kw: seen.append(kw) or "default")
     assert sd._ssl_context() == "default"
     assert seen == [{}]
+
+
+def poll(a):
+    a.context("pavement_defect", *POINT)
+    join_refresh(a)
+
+
+def test_the_daily_refresh_runs_on_wall_clock_time_and_backoff_on_the_monotonic_clock(tmp_path, monkeypatch, clock):
+    calls = []
+    monkeypatch.setattr(sd, "_download", fake_download(calls))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    clock.slept += sd.REFRESH_S - 120
+    clock.t += 60
+    poll(a)
+    assert len(calls) == 1
+    clock.slept += 3 * 86400
+    poll(a)
+    assert len(calls) == 2
+
+    def boom(url, dest, etag, last_modified):
+        calls.append(etag)
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(sd, "_download", boom)
+    clock.slept += sd.REFRESH_S
+    poll(a)
+    assert len(calls) == 3
+    clock.slept += 10 * sd.REFRESH_S
+    poll(a)
+    assert len(calls) == 3
+    clock.t += sd.RETRY_S
+    poll(a)
+    assert len(calls) == 4
+
+
+def test_a_wall_clock_set_back_after_a_success_makes_the_refresh_due_once(tmp_path, monkeypatch, clock):
+    calls = []
+    monkeypatch.setattr(sd, "_download", fake_download(calls))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    clock.slept -= 3600
+    poll(a)
+    assert len(calls) == 2
+    clock.t += 60
+    poll(a)
+    assert len(calls) == 2
+
+
+class FakeSocket:
+    def __init__(self):
+        self.timeout = sd.TIMEOUT_S
+        self.set = []
+
+    def settimeout(self, seconds):
+        self.timeout = seconds
+        self.set.append(seconds)
+
+
+class Trickle:
+    def __init__(self, clock, gaps, stall):
+        self.clock, self.gaps, self.stall = clock, list(gaps), stall
+        self.headers = http.client.HTTPMessage()
+        self.status = 200
+        self.sock = FakeSocket()
+        self.fp = types.SimpleNamespace(raw=types.SimpleNamespace(_sock=self.sock))
+
+    def read1(self, n=-1):
+        if not self.gaps and not self.stall:
+            return b""
+        gap = self.gaps[0] if self.gaps else math.inf
+        if gap > self.sock.timeout:
+            self.clock.t += self.sock.timeout
+            raise TimeoutError("timed out")
+        self.gaps.pop(0)
+        self.clock.t += gap
+        return b"x"
+
+    def read(self, n=-1):
+        out = b""
+        while n < 0 or len(out) < n:
+            block = self.read1(1)
+            if not block:
+                break
+            out += block
+        return out
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+@pytest.mark.parametrize("stall", [False, True])
+def test_a_slow_stream_is_cut_at_the_deadline(stall, tmp_path, monkeypatch, clock):
+    monkeypatch.setattr(sd, "DEADLINE_S", 600)
+    r = Trickle(clock, [59] * 10 if stall else [1] * 2000, stall)
+    patch_open(monkeypatch, r)
+    dest = tmp_path / "f.part"
+    start = clock.t
+    with pytest.raises(TimeoutError):
+        sd._download("https://example.invalid/f", dest, None, None)
+    assert clock.t - start <= sd.DEADLINE_S + 1
+    assert r.sock.set and max(r.sock.set) <= sd.TIMEOUT_S
+    assert not dest.exists()
+
+
+@pytest.mark.parametrize("trickle", [True, False])
+def test_a_real_socket_that_trickles_or_stalls_is_cut_at_the_deadline(trickle, tmp_path, monkeypatch):
+    monkeypatch.setattr(sd, "DEADLINE_S", 0.5)
+    srv = socket.create_server(("127.0.0.1", 0))
+    done = threading.Event()
+
+    def serve():
+        conn, _ = srv.accept()
+        with conn:
+            conn.recv(65536)
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n")
+            stop = time.monotonic() + 3
+            while trickle and time.monotonic() < stop and not done.wait(0.02):
+                try:
+                    conn.sendall(b"x")
+                except OSError:
+                    return
+            done.wait(3)
+
+    server = threading.Thread(target=serve, daemon=True)
+    server.start()
+    conn = http.client.HTTPConnection("127.0.0.1", srv.getsockname()[1], timeout=5)
+    try:
+        conn.request("GET", "/")
+        r = conn.getresponse()
+        t0 = time.monotonic()
+        with pytest.raises(TimeoutError):
+            sd._save(r, tmp_path / "f.part")
+        took = time.monotonic() - t0
+    finally:
+        done.set()
+        conn.close()
+        srv.close()
+        server.join(5)
+    assert took < 2
+
+
+def test_a_file_far_shorter_than_the_last_good_one_is_rejected_and_the_cache_kept(tmp_path, monkeypatch):
+    lines = GOOD.splitlines(keepends=True)
+    assert len(lines) == 13
+    small, half = b"".join(lines[:6]), b"".join(lines[:7])
+    patch_open(monkeypatch, full(GOOD, '"e1"'), FakeResponse(small, {"ETag": '"e2"'}),
+               FakeResponse(half, {"ETag": '"e3"'}))
+    sd.SDAdapter(cache_dir=tmp_path).warm()
+    before, meta_before = (tmp_path / sd.CSV_NAME).read_bytes(), (tmp_path / sd.META_NAME).read_bytes()
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    assert a.csv_path.read_bytes() == before and a.meta_path.read_bytes() == meta_before
+    assert ids(a) == ["4100002", "4100001"]
+    a.warm()
+    assert a.csv_path.read_bytes() == half
+    assert json.loads(a.meta_path.read_text())["etag"] == '"e3"'
+
+
+def test_the_last_good_row_count_survives_a_lost_meta_file(tmp_path, monkeypatch):
+    small = b"".join(GOOD.splitlines(keepends=True)[:6])
+    patch_open(monkeypatch, full(GOOD, '"e1"'), FakeResponse(small, {"ETag": '"e2"'}))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    a.meta_path.unlink()
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+    assert ids(a) == ["4100002", "4100001"]
+
+
+def test_warm_sweeps_part_files_older_than_a_day(tmp_path, monkeypatch):
+    monkeypatch.setattr(sd, "_download", fake_download())
+    old, fresh, other = (tmp_path / n for n in ("sd.abc.part", "sd.def.part", "la.abc.part"))
+    for p in (old, fresh, other):
+        p.write_bytes(b"x")
+    day_ago = time.time() - 86400 - 600
+    for p in (old, other):
+        os.utime(p, (day_ago, day_ago))
+    sd.SDAdapter(cache_dir=tmp_path).warm()
+    assert not old.exists()
+    assert fresh.exists() and other.exists()
+
+
+def test_a_rejected_file_backs_off_exponentially_up_to_a_day(tmp_path, monkeypatch, clock):
+    monkeypatch.setattr(sd, "_download", fake_download())
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    calls = []
+    bad = fake_download(calls, body=BAD_BODIES["html"])
+    monkeypatch.setattr(sd, "_download", bad)
+    clock.t += sd.REFRESH_S
+    poll(a)
+    assert len(calls) == 1
+    for hours in (1, 2, 4, 8, 16, 24, 24):
+        n = len(calls)
+        clock.t += hours * 3600 - 60
+        poll(a)
+        assert len(calls) == n, hours
+        clock.t += 60
+        poll(a)
+        assert len(calls) == n + 1, hours
+
+    def boom(url, dest, etag, last_modified):
+        calls.append(etag)
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(sd, "_download", boom)
+    clock.t += 24 * 3600
+    poll(a)
+    n = len(calls)
+    clock.t += sd.RETRY_S
+    poll(a)
+    assert len(calls) == n + 1
+    monkeypatch.setattr(sd, "_download", fake_download(calls))
+    clock.t += sd.RETRY_S
+    poll(a)
+    assert a._last_error is None
+    monkeypatch.setattr(sd, "_download", bad)
+    clock.t += sd.REFRESH_S
+    poll(a)
+    n = len(calls)
+    clock.t += sd.RETRY_S
+    poll(a)
+    assert len(calls) == n + 1
+
+
+def test_context_starts_no_second_background_refresh_while_one_runs(tmp_path, monkeypatch, clock):
+    monkeypatch.setattr(sd, "_download", fake_download())
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    gate, started, calls = threading.Event(), threading.Event(), []
+
+    def slow(url, dest, etag, last_modified):
+        calls.append(etag)
+        started.set()
+        gate.wait(5)
+        Path(dest).write_bytes(GOOD)
+        return {"etag": '"e2"', "last_modified": LAST_MODIFIED}
+
+    monkeypatch.setattr(sd, "_download", slow)
+    clock.t += sd.REFRESH_S + 1
+    a.context("pavement_defect", *POINT)
+    first = a._refresher
+    assert first is not None and started.wait(5)
+    for _ in range(5):
+        a.context("pavement_defect", *POINT)
+        assert a._refresher is first
+    gate.set()
+    join_refresh(a)
+    assert len(calls) == 1
+
+
+def test_a_first_download_cut_inside_its_last_field_is_rejected(tmp_path, monkeypatch):
+    cut = GOOD[:-4]
+    assert cut.endswith(b"100 Synthetic")
+    patch_open(monkeypatch, FakeResponse(cut, {"ETag": '"e1"'}))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="newline"):
+        a.warm()
+    assert list(tmp_path.iterdir()) == []
+    assert a.context("pavement_defect", *POINT)["nearby_checked"] is False
+
+
+@pytest.mark.parametrize("code", [304, 500])
+def test_download_closes_an_http_error_response(code, tmp_path, monkeypatch):
+    body = io.BytesIO(b"error page")
+    patch_open(monkeypatch, urllib.error.HTTPError(sd.FILE_URL, code, "x", http.client.HTTPMessage(), body))
+    if code == 304:
+        assert sd._download("https://example.invalid/f", tmp_path / "f.part", '"e"', None) is None
+    else:
+        with pytest.raises(urllib.error.HTTPError):
+            sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
+    assert body.closed
+
+
+FIX_REST = '"p75_days": 1, "n": 1, "scope": "s"'
+
+
+@pytest.mark.parametrize("text", [
+    None,
+    "{",
+    "[]",
+    '"pavement_defect"',
+    '{"pavement_defect": null}',
+    '{"pavement_defect": {"median_days": 1}}',
+    '{"pavement_defect": {"median_days": "x", ' + FIX_REST + "}}",
+    '{"pavement_defect": {"median_days": NaN, ' + FIX_REST + "}}",
+])
+def test_a_missing_or_malformed_fix_times_file_means_no_fix_times_and_is_logged(text, adapter, tmp_path,
+                                                                                 monkeypatch, caplog):
+    path = tmp_path / "fix" / "sd_fix_times.json"
+    if text is not None:
+        path.parent.mkdir()
+        path.write_text(text)
+    monkeypatch.setattr(sd, "FIX_TIMES_PATH", path)
+    with caplog.at_level(logging.WARNING, logger="serve.cities.sd"):
+        monkeypatch.setattr(sd, "FIX_TIMES", sd._load_fix_times())
+    assert any("fix times" in r.getMessage() for r in caplog.records)
+    body = adapter.context("pavement_defect", *POINT)
+    assert body["fix_time"] is None and body["nearby_checked"] is True
+    assert adapter.context("graffiti", *POINT)["fix_time"] is None
+
+
+SMALL = b"".join(GOOD.splitlines(keepends=True)[:6])
+
+
+def test_deleting_the_kept_files_lets_the_next_download_through_without_a_restart(tmp_path, monkeypatch):
+    patch_open(monkeypatch, full(GOOD, '"e1"'), FakeResponse(SMALL, {"ETag": '"e2"'}),
+               FakeResponse(SMALL, {"ETag": '"e2"'}))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    a.csv_path.unlink()
+    a.meta_path.unlink()
+    a.warm()
+    assert a.csv_path.read_bytes() == SMALL
+    assert json.loads(a.meta_path.read_text())["rows"] == 5
+
+
+def http_date(pacific_naive):
+    from email.utils import format_datetime
+
+    return format_datetime((pacific_naive + timedelta(hours=8)).replace(tzinfo=timezone.utc), usegmt=True)
+
+
+def test_a_real_shrink_is_accepted_once_the_kept_file_is_too_old_to_serve(tmp_path, monkeypatch, clock):
+    now, body = [NOW], [GOOD]
+    monkeypatch.setattr(sd, "_pacific_now", lambda: now[0])
+
+    def download(url, dest, etag, last_modified):
+        Path(dest).write_bytes(body[0])
+        return {"etag": None, "last_modified": http_date(now[0])}
+
+    monkeypatch.setattr(sd, "_download", download)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    body[0] = SMALL
+    accepted = None
+    for hour in range(1, 24 * 10 + 1):
+        clock.t += 3600
+        now[0] += timedelta(hours=1)
+        poll(a)
+        if accepted is None and a.csv_path.read_bytes() == SMALL:
+            accepted = hour
+    assert accepted is not None
+    assert 24 * sd.STALE_DAYS < accepted <= 24 * (sd.STALE_DAYS + 1)
+    assert a._rejections == 0
+    assert a.context("pavement_defect", *POINT)["nearby_checked"] is True
+
+
+def test_a_corrupt_huge_row_count_stops_blocking_once_the_kept_file_is_stale(tmp_path, monkeypatch):
+    (tmp_path / sd.CSV_NAME).write_bytes(GOOD)
+    meta = {"etag": '"x"', "last_modified": LAST_MODIFIED, "rows": 10 ** 12}
+    (tmp_path / sd.META_NAME).write_text(json.dumps(meta))
+    monkeypatch.setattr(sd, "_download", fake_download(etag='"e2"'))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="rows"):
+        a.warm()
+    monkeypatch.setattr(sd, "_pacific_now", lambda: NOW + timedelta(days=sd.STALE_DAYS, hours=1))
+    a.warm()
+    assert json.loads(a.meta_path.read_text())["rows"] == 12
+    assert a._rejections == 0
+
+
+def test_with_nothing_cached_a_rejected_file_is_retried_hourly(tmp_path, monkeypatch, clock):
+    calls = []
+    monkeypatch.setattr(sd, "_download", fake_download(calls, body=BAD_BODIES["html"]))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    for n in range(2, 7):
+        clock.t += sd.RETRY_S
+        poll(a)
+        assert len(calls) == n
+    assert a._index is None
+
+
+def test_a_wall_clock_stepped_back_under_five_minutes_is_ignored(tmp_path, monkeypatch, clock):
+    calls = []
+    monkeypatch.setattr(sd, "_download", fake_download(calls))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    for back in (0.05, 299):
+        clock.slept -= back
+        poll(a)
+        assert len(calls) == 1, back
+        clock.slept += back

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "id": "la",
   "name": "Los Angeles",
   "kind": "adapter_city",
@@ -45,8 +45,11 @@
     "source": "socrata",
     "dataset": "2cy6-i7zn",
     "dataset_name": "MyLA311 Cases 2026",
+    "dataset_year": 2026,
     "base_url": "https://data.lacity.org/resource/2cy6-i7zn.json",
-    "history_dataset": "73a2-6ar5",
+    "next_year_dataset": null,
+    "next_year_dataset_name": null,
+    "history_dataset": "2cy6-i7zn",
     "file": null,
     "fields": {
       "case_id": "casenumber",
@@ -75,7 +78,7 @@
       "Duplicate Confirm",
       "Cannot Complete"
     ],
-    "notes": "The location point column is empty, so within_circle finds nothing: filter a lat/lng box, then measure distance. The history dataset covers 2025-03-28 to 2025-12-31 and is used for fix-time history only. Fix times are whole days, floored."
+    "notes": "The location point column is empty, so within_circle finds nothing: filter a lat/lng box, then measure distance. MyLA311 publishes one cases dataset per calendar year: dataset holds dataset_year, next_year_dataset the year after, and history_dataset last year. next_year_dataset is null until its id is in committed evidence, and LA open checks answer unchecked in that year until it is filled in. history_dataset is read for fix-time history and, from Jan 1 until the 30-day window leaves last year, for cases still open from December. 73a2-6ar5 (2025-03-28 to 2025-12-31) is no longer read. Fix times are whole days, floored."
   },
   "types": {
     "blocked_sidewalk": {

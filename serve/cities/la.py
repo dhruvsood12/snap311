@@ -1,31 +1,49 @@
 """Los Angeles: MyLA311 open data through SODA, per contracts/jurisdictions/la.json (live_check).
 
+Datasets: MyLA311 publishes one cases dataset per calendar year. The pack names `dataset`, the dataset of
+`dataset_year`; `next_year_dataset`, the year after's, null until its id is known; and `history_dataset`, last
+year's. The year comes from the clock and the pack, never from the data. In a year the pack has no dataset for,
+the open check answers unchecked.
+
 Open check: a lat/lng box on the geolocation columns (the point column is empty, so never within_circle), then
 haversine within RADIUS_M, last NEARBY_DAYS days, the pack's open statuses. "Reported" counts as open only while
-closeddate is null: the city sets closeddate on a case it refers on. It runs only when the dataset's newest record
-is known, from this calendar year and less than STALE_DATA_DAYS old; at most LIVE_SLOTS checks are in flight, and
-a request waits at most LIVE_JOIN_S for one. Otherwise, or on any failure, the body is unchecked.
+closeddate is null: the city sets closeddate on a case it refers on. It reads this year's dataset, and also
+history_dataset while the NEARBY_DAYS window starts before Jan 1 (Jan 1 to Jan 30), merged by case id; either
+failing answers unchecked. It runs only when this year's dataset's newest record is known, not after now and less
+than STALE_DATA_DAYS old; at most LIVE_SLOTS checks are in flight, and a request waits at most LIVE_JOIN_S for one.
+The whole lookup, DNS, connect, TLS and every read of both queries included, ends within TIMEOUT_LIVE_S of wall
+time, so a slot is free again by then. Otherwise, or on any failure, the body is unchecked.
 
-Fix time: whole-day histograms of Closed cases from the live and history datasets, last 12 months, computed off
-the request path and cached in CACHE_PATH. A request only reads the cache.
+Fix time: whole-day histograms of Closed cases from this year's dataset and history_dataset, last 12 months,
+computed off the request path and cached in CACHE_PATH. A request only reads the cache. In a year the pack has no
+dataset for, history_dataset alone answers, and the scope says so.
 
 Known limits:
-- data_as_of is the newest record's createddate (LA local time). On a cold start, until the first newest-record
-  lookup lands, the body is unchecked and data_as_of is the server's clock.
+- data_as_of is the newest record's createddate (LA local time) in this year's dataset, or last year's when the
+  pack has none for this year. On a cold start, until the first newest-record lookup lands, the body is unchecked
+  and data_as_of is the server's clock.
 - Cases without coordinates cannot be found by the open check: 915 of 17,046 graffiti cases (about 5%) in the
   30 days to 2026-12-17, and at most 6 per type for the other live types (docs/evidence/v2/la_mapping_check.json).
 - The box is sized at 111,320 m per degree, haversine at R = 6,371 km, so the box reaches about 74.92 m north,
   south, east and west of the point: a case between 74.92 m and 75 m along those lines is missed.
-- The pack's live dataset is year-scoped (MyLA311 Cases 2026). From Jan 1 its newest record is from last year,
-  and the open check answers unchecked, with a warning in the log, until the pack points at the new year's dataset.
+- In January the open check trusts that the city still updates last year's dataset: a December case closed in
+  January is only right there if it does. This is not measured.
+- A hung DNS lookup cannot be cancelled: its thread runs on, holding one of DNS_SLOTS, and a lookup that finds
+  every DNS slot held fails at once.
 """
 from __future__ import annotations
 
+import functools
+import http.client
+import io
 import json
 import logging
 import math
 import os
+import socket
 import threading
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
@@ -51,6 +69,7 @@ META_KEY = "_meta"
 TIMEOUT_LIVE_S = 4
 LIVE_JOIN_S = 4.5
 LIVE_SLOTS = 3
+DNS_SLOTS = 3
 TIMEOUT_STATS_S = 120
 MAX_RESPONSE_BYTES = 1_000_000
 OPEN_ONLY_WITHOUT_CLOSEDDATE = ("Reported",)
@@ -64,6 +83,7 @@ _HOSTNAME = urllib.parse.urlsplit(HOST).hostname
 _lock = threading.Lock()
 _inflight: set[str] = set()
 _live_slots = threading.BoundedSemaphore(LIVE_SLOTS)
+_dns_slots = threading.BoundedSemaphore(DNS_SLOTS)
 _warned: set[str] = set()
 
 
@@ -79,8 +99,124 @@ def _ssl_context():
 _SSL = _ssl_context()
 
 
+def _left(deadline: float) -> float:
+    """Seconds until deadline (time.monotonic); TimeoutError once it has passed."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise TimeoutError("la: the lookup ran out of time")
+    return left
+
+
+def _resolve(host: str, port: int, deadline: float) -> list[tuple]:
+    """getaddrinfo in its own thread, waited on until deadline. A lookup that outlives it keeps its thread and one of
+    DNS_SLOTS until it ends; a lookup that finds every DNS slot held fails at once."""
+    slots = _dns_slots
+    if not slots.acquire(blocking=False):
+        raise TimeoutError(f"la: {DNS_SLOTS} DNS lookups of {host} already in flight")
+    done = threading.Event()
+    box: list[Any] = []
+
+    def run():
+        try:
+            box.append(socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM))
+        except BaseException as e:
+            box.append(e)
+        finally:
+            slots.release()
+            done.set()
+
+    try:
+        threading.Thread(target=run, name="la-dns", daemon=True).start()
+    except BaseException:
+        slots.release()
+        raise
+    if not done.wait(_left(deadline)):
+        raise TimeoutError(f"la: the DNS lookup of {host} ran out of time")
+    if isinstance(box[0], BaseException):
+        raise box[0]
+    return box[0]
+
+
+def _connect(host: str, port: int, deadline: float) -> socket.socket:
+    """A TCP connection to host, its DNS lookup and each connect attempt inside deadline."""
+    last: OSError | None = None
+    for _, _, _, _, sockaddr in _resolve(host, port, deadline):
+        try:
+            return socket.create_connection(sockaddr[:2], timeout=_left(deadline))
+        except TimeoutError:
+            raise
+        except OSError as e:
+            last = e
+    raise last or OSError(f"la: no address for {host}")
+
+
+class _DeadlineSocket:
+    """A connected socket whose every read and write may wait only what is left until deadline."""
+
+    def __init__(self, sock, deadline: float):
+        self._sock = sock
+        self._deadline = deadline
+
+    def _arm(self) -> None:
+        self._sock.settimeout(_left(self._deadline))
+
+    def recv_into(self, buffer, nbytes=0, flags=0):
+        self._arm()
+        return self._sock.recv_into(buffer, nbytes, flags)
+
+    def recv(self, bufsize, flags=0):
+        self._arm()
+        return self._sock.recv(bufsize, flags)
+
+    def sendall(self, data, flags=0):
+        self._arm()
+        return self._sock.sendall(data, flags)
+
+    def makefile(self, mode="rb", buffering=None, **kwargs):
+        if mode != "rb":
+            raise ValueError(f"la: only binary reads are supported, not {mode!r}")
+        self._sock._io_refs += 1
+        return io.BufferedReader(socket.SocketIO(self, "rb"), io.DEFAULT_BUFFER_SIZE)
+
+    def close(self):
+        self._sock.close()
+
+    def __getattr__(self, name):
+        return getattr(self._sock, name)
+
+
+class _DeadlineHTTPSConnection(http.client.HTTPSConnection):
+    """An HTTPS connection whose DNS lookup, connect, TLS handshake and every read and write end by deadline."""
+
+    def __init__(self, host, *, deadline: float, **kwargs):
+        super().__init__(host, **kwargs)
+        self._deadline = deadline
+
+    def connect(self):
+        sock = _connect(self.host, self.port, self._deadline)
+        try:
+            sock.settimeout(_left(self._deadline))
+            tls = self._context.wrap_socket(sock, server_hostname=self.host)
+        except BaseException:
+            sock.close()
+            raise
+        self.sock = _DeadlineSocket(tls, self._deadline)
+
+
+class _DeadlineHTTPSHandler(urllib.request.HTTPSHandler):
+    """Opens each request with the wall-clock deadline _soql set on it; a request without one is refused."""
+
+    def https_open(self, req):
+        deadline = getattr(req, "deadline", None)
+        if deadline is None:
+            raise ValueError("la: every request to the city carries a deadline")
+        return self.do_open(functools.partial(_DeadlineHTTPSConnection, deadline=deadline), req,
+                            context=self._context)
+
+
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to https on the city's own host; any other is refused, and urllib raises HTTPError."""
+    """Follows a redirect only to https on the city's own host, inside the same deadline; any other is refused,
+    and urllib raises HTTPError."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
@@ -88,10 +224,13 @@ class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
         if parts.scheme != "https" or parts.hostname != _HOSTNAME:
             log.warning("la: refused a redirect from %s to %s://%s", _HOSTNAME, parts.scheme, parts.hostname)
             return None
-        return super().redirect_request(req, fp, code, msg, headers, target)
+        new = super().redirect_request(req, fp, code, msg, headers, target)
+        if new is not None:
+            new.deadline = getattr(req, "deadline", None)
+        return new
 
 
-_OPENER = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_SSL), _SameHostRedirect())
+_OPENER = urllib.request.build_opener(_DeadlineHTTPSHandler(context=_SSL), _SameHostRedirect())
 
 
 def _urlopen(req: urllib.request.Request, timeout: float):
@@ -99,12 +238,21 @@ def _urlopen(req: urllib.request.Request, timeout: float):
 
 
 def _soql(dataset: str, params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
+    """Rows from one SODA query. timeout is wall-clock seconds for the whole call: DNS, connect, TLS and reads."""
+    deadline = time.monotonic() + timeout
     headers = {"User-Agent": "snap311-la-context"}
     token = os.environ.get("SODA_APP_TOKEN")
     if token:
         headers["X-App-Token"] = token
     req = urllib.request.Request(f"{HOST}/{dataset}.json?{urllib.parse.urlencode(params)}", headers=headers)
-    with _urlopen(req, timeout) as r:
+    req.deadline = deadline
+    try:
+        r = _urlopen(req, timeout)
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, TimeoutError):
+            raise e.reason from None
+        raise
+    with r:
         body = r.read(MAX_RESPONSE_BYTES + 1)
     if len(body) > MAX_RESPONSE_BYTES:
         raise ValueError(f"SODA response is larger than {MAX_RESPONSE_BYTES} bytes")
@@ -155,6 +303,40 @@ def _spec(label: str) -> dict[str, Any] | None:
     return _PACK["types"].get(label)
 
 
+def _year_dataset(now: datetime) -> str | None:
+    """The pack's cases dataset for now's calendar year, or None when it has none."""
+    year = _LIVE["dataset_year"]
+    if now.year == year:
+        return _LIVE["dataset"]
+    if now.year == year + 1:
+        return _LIVE.get("next_year_dataset")
+    return None
+
+
+def _dataset_name(dataset: str) -> str:
+    if dataset == _LIVE["dataset"]:
+        return _LIVE["dataset_name"]
+    if dataset == _LIVE.get("next_year_dataset"):
+        return _LIVE.get("next_year_dataset_name") or dataset
+    return dataset
+
+
+def _open_check_datasets(now: datetime) -> list[str]:
+    """This year's dataset, then history_dataset while the NEARBY_DAYS window starts before Jan 1."""
+    current = _year_dataset(now)
+    if not current:
+        raise LookupError(f"the pack has no MyLA311 cases dataset for {now.year}")
+    history = _LIVE.get("history_dataset")
+    if history and history != current and now - timedelta(days=NEARBY_DAYS) < datetime(now.year, 1, 1):
+        return [current, history]
+    return [current]
+
+
+def _meta_dataset(now: datetime) -> str:
+    """The dataset whose newest record dates the body: this year's, or last year's when the pack has none."""
+    return _year_dataset(now) or _LIVE.get("history_dataset") or _LIVE["dataset"]
+
+
 def _status_clause(statuses: list[str]) -> str:
     return f"{_F['status']} in (" + ", ".join(_sq(s) for s in statuses) + ")"
 
@@ -169,10 +351,14 @@ def _open_clause() -> str:
 
 
 def nearby_open(label: str, lat: float, lng: float, timeout: float | None = None) -> list[dict[str, Any]]:
+    """Open cases near the point, newest first. timeout (TIMEOUT_LIVE_S by default) is wall-clock seconds for every
+    query together."""
     spec = _spec(label)
     if not spec or not spec.get("live_check"):
         raise LookupError(f"no live check for {label}")
     now = _now()
+    deadline = time.monotonic() + (TIMEOUT_LIVE_S if timeout is None else timeout)
+    datasets = _open_check_datasets(now)
     since = _iso(now - timedelta(days=NEARBY_DAYS))
     dlat = RADIUS_M / 111_320.0
     dlng = dlat / max(math.cos(math.radians(lat)), 0.01)
@@ -181,10 +367,18 @@ def nearby_open(label: str, lat: float, lng: float, timeout: float | None = None
              f"AND {_F['created']} >= '{since}' "
              f"AND {la} between {lat - dlat:.6f} and {lat + dlat:.6f} "
              f"AND {ln} between {lng - dlng:.6f} and {lng + dlng:.6f}")
-    rows = _soql(_LIVE["dataset"], {
-        "$select": ",".join([_F["case_id"], _F["created"], _F["status"], _F["closed"], la, ln]),
-        "$where": where, "$order": f"{_F['created']} DESC", "$limit": 200},
-        TIMEOUT_LIVE_S if timeout is None else timeout)
+    params = {"$select": ",".join([_F["case_id"], _F["created"], _F["status"], _F["closed"], la, ln]),
+              "$where": where, "$order": f"{_F['created']} DESC", "$limit": 200}
+    found: dict[str, dict[str, Any]] = {}
+    for dataset in datasets:
+        for item in _open_items(_soql(dataset, params, _left(deadline)), lat, lng, now):
+            found.setdefault(item["service_request_id"], item)
+    items = sorted(found.values(), key=lambda x: x["requested_at"], reverse=True)
+    return items[:NEARBY_MAX]
+
+
+def _open_items(rows: list[Any], lat: float, lng: float, now: datetime) -> list[dict[str, Any]]:
+    la, ln = _F["lat"], _F["lng"]
     items = []
     for r in rows:
         if not isinstance(r, dict):
@@ -206,8 +400,7 @@ def nearby_open(label: str, lat: float, lng: float, timeout: float | None = None
             "status": str(r.get(_F["status"]) or "Open"),
             "address": None,
         })
-    items.sort(key=lambda x: x["requested_at"], reverse=True)
-    return items[:NEARBY_MAX]
+    return items
 
 
 def _pct(hist: dict[int, int], p: float) -> float:
@@ -238,26 +431,31 @@ def _add_rows(hist: dict[int, int], rows: list[Any]) -> None:
 
 
 def compute_fix_time(label: str, timeout: float = TIMEOUT_STATS_S) -> dict[str, Any] | None:
-    """The live dataset must answer. A failing history dataset is logged and skipped, and the scope says so."""
+    """This year's dataset must answer, or history_dataset when the pack has none for this year. A failing history
+    dataset is logged and skipped. The scope names the one dataset when only one answered."""
     spec = _spec(label)
     if not spec or not spec.get("fix_time"):
         return None
-    since = _iso(_now() - timedelta(days=FIX_WINDOW_DAYS))
+    now = _now()
+    history = _LIVE.get("history_dataset")
+    primary = _year_dataset(now) or history
+    if not primary:
+        return None
+    since = _iso(now - timedelta(days=FIX_WINDOW_DAYS))
     where = (f"{_type_clause(spec['request_type'])} AND {_status_clause(_LIVE['fix_time_statuses'])} "
              f"AND {_F['closed']} IS NOT NULL AND {_F['created']} >= '{since}'")
     params = {"$select": f"date_diff_d({_F['closed']}, {_F['created']}) as days,count(*) as n",
               "$where": where, "$group": "days", "$limit": 5000}
     hist: dict[int, int] = {}
-    _add_rows(hist, _soql(_LIVE["dataset"], params, timeout))
-    scope = SCOPE
-    history = _LIVE.get("history_dataset")
-    if history:
+    _add_rows(hist, _soql(primary, params, timeout))
+    scope = f"citywide, {_dataset_name(primary)} only, whole days"
+    if history and history != primary:
         try:
             _add_rows(hist, _soql(history, params, timeout))
+            scope = SCOPE
         except Exception as e:
             log.warning("la: fix time for %s: history dataset %s failed, using %s only: %s",
-                        label, history, _LIVE["dataset"], e)
-            scope = f"citywide, {_LIVE['dataset_name']} only, whole days"
+                        label, history, primary, e)
     n = sum(hist.values())
     if not n:
         return None
@@ -337,24 +535,38 @@ def _refresh_label(label: str) -> None:
         _store({label: entry})
 
 
-def _fetch_newest(timeout: float = TIMEOUT_STATS_S) -> str | None:
-    rows = _soql(_LIVE["dataset"], {"$select": f"max({_F['created']}) as newest"}, timeout)
+def _fetch_newest(dataset: str, timeout: float = TIMEOUT_STATS_S) -> str | None:
+    """The newest createddate in dataset that is not after now, so a record dated in the future never counts."""
+    rows = _soql(dataset, {"$select": f"max({_F['created']}) as newest",
+                           "$where": f"{_F['created']} <= '{_iso(_now())}'"}, timeout)
     newest = _parse_ts(rows[0].get("newest")) if rows and isinstance(rows[0], dict) else None
     return _iso(newest) if newest else None
 
 
-def _refresh_meta() -> None:
-    newest = _fetch_newest()
-    if newest:
-        _store({META_KEY: {"computed": _iso(_now()), "newest": newest}})
+def _meta_entry(dataset: str) -> dict[str, Any] | None:
+    newest = _fetch_newest(dataset)
+    return {"computed": _iso(_now()), "newest": newest, "dataset": dataset} if newest else None
 
 
-def _newest_record() -> datetime | None:
+def _refresh_meta(dataset: str) -> None:
+    entry = _meta_entry(dataset)
+    if entry:
+        _store({META_KEY: entry})
+
+
+def _newest_record(dataset: str) -> datetime | None:
+    """The cached newest record of dataset, refreshed off the request path when it is missing, an hour old, for
+    another dataset or after now. None until a usable one is cached. An entry without a dataset is the pack's
+    `dataset`'s."""
     with _lock:
         meta = _load_cache().get(META_KEY)
-    newest = _parse_ts(meta.get("newest")) if isinstance(meta, dict) else None
+    newest = None
+    if isinstance(meta, dict) and meta.get("dataset", _LIVE["dataset"]) == dataset:
+        newest = _parse_ts(meta.get("newest"))
+    if newest is not None and newest > _now():
+        newest = None
     if newest is None or not _is_fresh(meta, META_TTL_S):
-        _refresh_async(META_KEY, _refresh_meta)
+        _refresh_async(META_KEY, lambda: _refresh_meta(dataset))
     return newest
 
 
@@ -380,29 +592,36 @@ def _warn_once(key: str, msg: str, *args: Any) -> None:
     log.warning(msg, *args)
 
 
-def _live_data_ok(newest: datetime | None) -> bool:
-    """False until the newest record is known, when it is from an earlier year (the dataset is year-scoped and has
-    rolled over), or when it is more than STALE_DATA_DAYS old. The last two are logged once per newest record."""
+def _live_data_ok(dataset: str | None, newest: datetime | None) -> bool:
+    """False when the pack has no dataset for this year, until that dataset's newest record is known, when the
+    record is from an earlier year, or when it is more than STALE_DATA_DAYS old. All but the second are logged
+    once."""
+    now = _now()
+    if dataset is None:
+        _warn_once(f"no-dataset:{now.year}",
+                   "la: the pack has no MyLA311 cases dataset for %d (next_year_dataset is null; %s is %s, "
+                   "dataset_year %d): open checks answer unchecked until a pack update names it",
+                   now.year, _LIVE["dataset"], _LIVE["dataset_name"], _LIVE["dataset_year"])
+        return False
     if newest is None:
         return False
-    now = _now()
     if newest.year < now.year:
         _warn_once(f"rollover:{_iso(newest)}",
-                   "la: newest record in %s (%s) is %s, but it is %d now: the dataset has rolled over, so open "
-                   "checks answer unchecked until the pack points at the %d cases dataset",
-                   _LIVE["dataset"], _LIVE["dataset_name"], _iso(newest), now.year, now.year)
+                   "la: newest record in %s (%s) is %s, but it is %d now: the pack's dataset for %d holds "
+                   "an earlier year, so open checks answer unchecked",
+                   dataset, _dataset_name(dataset), _iso(newest), now.year, now.year)
         return False
     if now - newest > timedelta(days=STALE_DATA_DAYS):
-        _warn_once(f"stale:{_iso(newest)}",
+        _warn_once(f"stale:{dataset}:{_iso(newest)}",
                    "la: newest record in %s is %s, more than %d day(s) old: open checks answer unchecked",
-                   _LIVE["dataset"], _iso(newest), STALE_DATA_DAYS)
+                   dataset, _iso(newest), STALE_DATA_DAYS)
         return False
     return True
 
 
 def _live_check(label: str, lat: float, lng: float) -> list[dict[str, Any]] | None:
-    """The open check in its own thread, holding one of LIVE_SLOTS until the query ends. None, at once, when every
-    slot is taken; None after LIVE_JOIN_S, or on failure."""
+    """The open check in its own thread, holding one of LIVE_SLOTS until the lookup ends, which it does within
+    TIMEOUT_LIVE_S. None, at once, when every slot is taken; None after LIVE_JOIN_S, or on failure."""
     if not (math.isfinite(lat) and math.isfinite(lng)):
         return None
     slots = _live_slots
@@ -434,13 +653,13 @@ def warm_cache(labels: list[str] | None = None) -> dict[str, Any]:
     labels = labels or [l for l, s in _PACK["types"].items() if s.get("fix_time")]
     out: dict[str, Any] = {}
     try:
-        newest = _fetch_newest()
+        meta = _meta_entry(_meta_dataset(_now()))
     except Exception as e:
         log.warning("la: newest record lookup failed: %s", e)
-        newest = None
-    if newest:
-        out[META_KEY] = {"computed": _iso(_now()), "newest": newest}
-        _store({META_KEY: out[META_KEY]})
+        meta = None
+    if meta:
+        out[META_KEY] = meta
+        _store({META_KEY: meta})
     for label in labels:
         try:
             entry = compute_fix_time(label)
@@ -458,6 +677,13 @@ class LAAdapter:
     source_name = "MyLA311 open data"
 
     def context(self, label: str, lat: float, lng: float) -> dict[str, Any]:
+        return self._body(label, lat, lng, live=True)
+
+    def unchecked(self, label: str) -> dict[str, Any]:
+        """The body without the open check: the cached fix time and the newest record's time, no network."""
+        return self._body(label, None, None, live=False)
+
+    def _body(self, label: str, lat: Any, lng: Any, live: bool) -> dict[str, Any]:
         try:
             ft = _cached_fix_time(label)
         except Exception:
@@ -466,9 +692,11 @@ class LAAdapter:
         checked = False
         newest: datetime | None = None
         try:
-            newest = _newest_record()
+            now = _now()
+            current = _year_dataset(now)
+            newest = _newest_record(_meta_dataset(now))
             spec = _spec(label)
-            if spec and spec.get("live_check") and _live_data_ok(newest):
+            if live and spec and spec.get("live_check") and _live_data_ok(current, newest):
                 found = _live_check(label, float(lat), float(lng))
                 if found is not None:
                     nearby, checked = found, True
