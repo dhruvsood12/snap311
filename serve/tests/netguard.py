@@ -31,8 +31,8 @@ A child Python that a test starts runs under the same guard when it is started w
 hook is installed and checked before code runs, and the child exits non-zero if anything was refused.
 
 Deprecated: allow_subprocess requested but never called lets the test start any executable, and warns with a
-DeprecationWarning when the test ends. It stays until #176 has moved its openssl fixture to the list form, and
-then goes (docs/V2-MUST-LAND.md, row 13).
+DeprecationWarning when the test ends. It stays until #176 and #178 have moved their openssl fixtures to the list
+form, and then goes (docs/V2-MUST-LAND.md, row 13).
 
 Known limits:
 - The hook does not see a call made through ctypes, or a multiprocessing child started with spawn or forkserver
