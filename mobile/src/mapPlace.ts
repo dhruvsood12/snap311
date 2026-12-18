@@ -14,6 +14,8 @@ export const PIN_COLOURS: PinColours = 'agency';
 
 export const V1_CLUSTER_RADIUS_M = 75;
 
+const DATE_LIMIT_MS = 8.64e15 - 24 * 3_600_000;
+
 type PinTone = keyof Colors & (`authority${string}` | `group${string}`);
 
 export type PinMark = { kind: PinColours; key: string; code: string; short: string; tone: PinTone } & (
@@ -136,16 +138,22 @@ function publicOnly({ id, lat, lng, count, confirmations, first_day, last_day, l
   };
 }
 
+function timeOf(at: unknown) {
+  return typeof at === 'number' && Number.isFinite(at) && Math.abs(at) <= DATE_LIMIT_MS ? at : null;
+}
+
 function v1Display(cluster: ListedCluster): ListedCluster {
   const { first_reported_at: firstAt, last_reported_at: lastAt, ...kept } = cluster;
   const { _creationTime: _made, ...latest } = cluster.latest;
-  const lastDay = typeof lastAt === 'number' ? pacificDay(lastAt) : undefined;
+  const last = timeOf(lastAt);
+  const first = timeOf(firstAt);
+  const lastDay = last === null ? undefined : pacificDay(last);
   return {
     ...kept,
     shape: 'v1',
     lat: roundCoord(cluster.lat),
     lng: roundCoord(cluster.lng),
-    first_day: typeof firstAt === 'number' ? pacificDay(firstAt) : lastDay,
+    first_day: first === null ? lastDay : pacificDay(first),
     last_day: lastDay,
     latest: { ...latest, lat: roundCoord(latest.lat), lng: roundCoord(latest.lng) },
   };
@@ -170,7 +178,8 @@ export function mapRadius(clusters: readonly Dated[]) {
 export type PlaceWhen = { first: string; last: string; firstSpoken: string; lastSpoken: string };
 
 function dayOf(day: unknown, at: unknown) {
-  return typeof day === 'string' ? day : typeof at === 'number' && Number.isFinite(at) ? pacificDay(at) : null;
+  const time = timeOf(at);
+  return typeof day === 'string' ? day : time === null ? null : pacificDay(time);
 }
 
 export function placeWhen(cluster: Dated, now = Date.now()): PlaceWhen | null {

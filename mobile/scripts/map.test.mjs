@@ -1326,3 +1326,43 @@ test('render: outside San Francisco no list row, pin label or card says an SF ag
   ], 'SF rows keep their agency');
   assert.match(shownText(sf.list), /3 reports, Public Works/);
 });
+
+test('a v1 row with a broken time never throws: NaN, Infinity or a time past the Date range hides the time and shows the rest', async () => {
+  const { readPlaces, placeCount } = await appModule('mapPlace.ts');
+  const { labels } = await import('./renderApp.mjs');
+  const hidden = { count: '3 reports within 75 m', time: null, spoken: '3 reports within 75 meters' };
+  for (const bad of [NaN, Infinity, -Infinity, 1e20, -1e20, 8.64e15]) {
+    const row = { ...V1.clusters[0], first_reported_at: bad, last_reported_at: bad, latest: { ...V1.clusters[0].latest, _creationTime: bad } };
+    const [place] = readPlaces([row]);
+    assert.equal(place.shape, 'v1', String(bad));
+    assert.deepEqual([place.first_day, place.last_day], [undefined, undefined], String(bad));
+    assert.deepEqual(placeCount(place, NOW), hidden, String(bad));
+    assert.deepEqual(placeCount(row, NOW), hidden, `${bad}: the raw row reads the same`);
+    const shown = await renderAll([row]);
+    assert.equal(labels(shown.cards[0])[0], '3 reports within 75 meters', String(bad));
+    assert.ok(labels(shown.list).includes('Pothole or street pavement damage, 3 reports, near 400 Van Ness Ave, Public Works'), String(bad));
+    assert.doesNotMatch(shown.all, /NaN|Infinity|undefined|Invalid/, String(bad));
+  }
+  const firstBroken = { ...V1.clusters[0], first_reported_at: NaN };
+  assert.equal(placeCount(readPlaces([firstBroken])[0], NOW).time, 'first today', 'a broken first time falls back to the last one');
+});
+
+test('the v1 Location row names only a known location source; anything else leaves just the address, or Not recorded', async () => {
+  const { labels } = await import('./renderApp.mjs');
+  for (const [source, address, expected] of [
+    ['photo', '1 Grant Ave', "Location: From the photo's own GPS, 1 Grant Ave"],
+    ['gps', null, "Location: Phone's location when the report was made"],
+    ['typed', '1 Grant Ave', 'Location: Address the resident typed, 1 Grant Ave'],
+    ['satellite', '400 Van Ness Ave', 'Location: 400 Van Ness Ave'],
+    ['constructor', null, 'Location: Not recorded'],
+    ['toString', '', 'Location: Not recorded'],
+    ['__proto__', '1 Grant Ave', 'Location: 1 Grant Ave'],
+    [42, '1 Grant Ave', 'Location: 1 Grant Ave'],
+    [null, null, 'Location: Not recorded'],
+  ]) {
+    const row = { ...V1.clusters[0], latest: { ...V1.clusters[0].latest, location_source: source, address } };
+    const shown = await renderAll([row]);
+    assert.deepEqual(labels(shown.cards[0]).filter((label) => label.startsWith('Location:')), [expected], String(source));
+    assert.doesNotMatch(shown.cards[0], /undefined|function|native code|\[object/, String(source));
+  }
+});
