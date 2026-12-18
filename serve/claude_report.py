@@ -609,22 +609,23 @@ def write_report(request: dict[str, Any], context: dict[str, Any] | None = None,
 
 
 def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any],
-                    client=None, timeout: float = TIMEOUT_S) -> dict[str, Any]:
-    """The v2 body with the pack's fields, before the department check. For eval/city_report_eval.py,
-    which measures that check; the API path is write_report, which also applies REPORT_V2_CITIES."""
+                    client=None, timeout: float = TIMEOUT_S, meter: list | None = None) -> dict[str, Any]:
+    """The v2 body with the pack's fields, before the contact and department checks. For
+    eval/city_report_eval.py, which measures those checks; the API path is write_report, which also
+    applies REPORT_V2_CITIES. `meter`, when given, receives the `usage` object of each answered call."""
     try:
         _validate_request(request)
         if not isinstance(jurisdiction, dict) or v2_pack(jurisdiction.get("id")) is None:
             raise ReportUnavailable("the report writer is not yet available for this city")
         require_jurisdiction(jurisdiction)
-        return _draft_v2(request, context, jurisdiction, client, timeout)
+        return _draft_v2(request, context, jurisdiction, client, timeout, meter)
     except ReportError:
         raise
     except Exception as e:
         raise ReportError(f"{type(e).__name__}: {str(e)[:200]}") from e
 
 
-def _ask(client, messages: list[dict[str, Any]], timeout: float):
+def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None):
     """(parsed Report, response). A refusal is read from the raw response before the output is validated."""
     import anthropic
 
@@ -638,6 +639,8 @@ def _ask(client, messages: list[dict[str, Any]], timeout: float):
         raise ReportApiError(f"claude connection error: {e}") from e
 
     payload = raw.http_response.json()
+    if meter is not None and isinstance(payload.get("usage"), dict):
+        meter.append(payload["usage"])
     if payload.get("stop_reason") == "refusal":
         raise ReportRefused(f"claude refused ({(payload.get('stop_details') or {}).get('category')})")
     resp = raw.parse()
@@ -677,9 +680,9 @@ def _checked(out: dict[str, Any]) -> dict[str, Any]:
 
 
 def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any], client,
-              timeout: float) -> dict[str, Any]:
+              timeout: float, meter: list | None = None) -> dict[str, Any]:
     client = client or _client(timeout)
-    parsed, resp = _ask(client, build_messages_v2(request, context, jurisdiction), timeout)
+    parsed, resp = _ask(client, build_messages_v2(request, context, jurisdiction), timeout, meter)
     fields = v2_fields(jurisdiction, _category(parsed))
     out = _body(request, parsed, resp, (fields["request_type"] or {}).get("department") or "")
     out.update(fields)

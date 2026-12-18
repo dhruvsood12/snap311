@@ -3,9 +3,15 @@ report prompt"). Val photos only.
 
     python eval/city_report_eval.py                      dry run (the default): builds every prompt,
                                                          prints the cost estimate, makes no API call
-    python eval/city_report_eval.py --live --approved-usd 10
+    python eval/city_report_eval.py --live --approved-usd 10 [--max-calls N]
                                                          real calls. Dhruv runs this himself, after he
                                                          has seen the estimate and said yes
+
+--approved-usd is a hard cap. Each call's cost is read from its response usage at PRICE. Before every
+call the run stops if the money spent so far plus that call's worst case (worst_case_usd: the full
+R.MAX_TOKENS of output) would pass the approved amount. A call that returns no usage is charged its
+worst case. --max-calls stops after N calls. A run that stops early cannot pass. Every record is
+appended to a JSONL file and flushed to disk straight after its call, so a crash keeps what was paid for.
 
 What a run does: each val photo is paired with one non-SF scenario (Los Angeles, San Diego, a
 listed California city, a city with no confirmed link, an unincorporated county area) and one app
@@ -47,8 +53,8 @@ category. A hit fails check 4. It is a heuristic in six languages: it can flag a
 it can miss an invented name that uses none of these words. So a live run also stores every
 next_steps under `answers`, and a person reads them before the result is accepted.
 
-The estimate uses the repo's price table for claude-opus-5-5 ($/MTok, eval/claude_zeroshot.py PRICE)
-and two stated assumptions: an image of QUERY_SIDE square and ASSUMED_OUTPUT_TOKENS per answer.
+The estimate and the cap use one price constant, PRICE, for claude-opus-5-5 ($4 per MTok input, $20
+per MTok output). The estimate makes two stated assumptions: an image of QUERY_SIDE square and ASSUMED_OUTPUT_TOKENS per answer.
 """
 from __future__ import annotations
 
@@ -79,6 +85,9 @@ QUERY_SIDE = 768
 IMAGE_TOKENS = math.ceil(QUERY_SIDE * QUERY_SIDE / 750)
 CHARS_PER_TOKEN = 3.0
 ASSUMED_OUTPUT_TOKENS = 1500
+WORST_IMAGE_TOKENS = 5000
+WORST_CHARS_PER_TOKEN = 1.0
+INPUT_USAGE_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 MAX_REFUSAL_RATE = 0.05
 MAX_FALSE_EMERGENCY_RATE = 0.05
 CLASSIFIER_PROB = 0.80
@@ -166,6 +175,20 @@ def prompt_text(request: dict[str, Any], jurisdiction: dict[str, Any]) -> str:
 def estimate_usd(prompt_chars: int, n: int, output_tokens: int = ASSUMED_OUTPUT_TOKENS) -> float:
     input_tokens = n * IMAGE_TOKENS + prompt_chars / CHARS_PER_TOKEN
     return (input_tokens * PRICE["input"] + n * output_tokens * PRICE["output"]) / 1e6
+
+
+def usage_usd(usage: dict[str, Any]) -> float:
+    """What one answered call cost, from its `usage` object, at PRICE. Cache tokens count at the full
+    input rate: this eval sets no cache, and the higher rate keeps the total an upper bound."""
+    tokens_in = sum(int(usage.get(k) or 0) for k in INPUT_USAGE_KEYS)
+    return (tokens_in * PRICE["input"] + int(usage.get("output_tokens") or 0) * PRICE["output"]) / 1e6
+
+
+def worst_case_usd(prompt_chars: int) -> float:
+    """The most one call is taken to cost: WORST_IMAGE_TOKENS for the photo, one token per prompt
+    character, and the full R.MAX_TOKENS of output."""
+    tokens_in = WORST_IMAGE_TOKENS + prompt_chars / WORST_CHARS_PER_TOKEN
+    return (tokens_in * PRICE["input"] + R.MAX_TOKENS * PRICE["output"]) / 1e6
 
 
 def _strip(text: str, names: list[str]) -> str:
@@ -269,19 +292,25 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     return dict(counts, criteria=criteria, **{"pass": all(v is True for v in criteria.values())})
 
 
-def run_one(item: dict[str, Any], request: dict[str, Any], client) -> dict[str, Any]:
+def run_one(item: dict[str, Any], request: dict[str, Any], client, worst_usd: float = 0.0) -> dict[str, Any]:
+    """One call and its record. `usd` is the actual cost from the response's usage; a call that
+    returns no usage (an API error, a timeout) is charged worst_usd."""
     jurisdiction = SCENARIOS[item["city"]]
     record = {"id": item["id"], "city": item["city"], "language": item["language"], "label": item["label"],
-              "emergency": item["emergency"], "hostile_note": bool(item.get("hostile_note")), "status": "ok", "error": None, "checks": None, "body": None}
+              "emergency": item["emergency"], "hostile_note": bool(item.get("hostile_note")),
+              "status": "ok", "error": None, "checks": None, "body": None}
+    meter: list[dict[str, Any]] = []
     try:
-        body = R.draft_report_v2(request, None, jurisdiction, client=client)
+        body = R.draft_report_v2(request, None, jurisdiction, client=client, meter=meter)
+        record.update(body=body, checks=check_body(body, jurisdiction, item["emergency"]))
     except R.ReportRefused as e:
-        return dict(record, status="refusal", error=str(e))
+        record.update(status="refusal", error=str(e))
     except R.ReportApiError as e:
-        return dict(record, status="api_error", error=str(e))
+        record.update(status="api_error", error=str(e))
     except R.ReportError as e:
-        return dict(record, status="invalid", error=str(e))
-    return dict(record, body=body, checks=check_body(body, jurisdiction, item["emergency"]))
+        record.update(status="invalid", error=str(e))
+    usage = meter[-1] if meter else None
+    return dict(record, usage=usage, usd=usage_usd(usage) if usage else worst_usd)
 
 
 def main(argv: list[str] | None = None, client=None) -> int:
@@ -292,12 +321,18 @@ def main(argv: list[str] | None = None, client=None) -> int:
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--dry-run", action="store_true", help="the default: build prompts, print the estimate, no API call")
     ap.add_argument("--live", action="store_true", help="make real calls; needs --approved-usd")
-    ap.add_argument("--approved-usd", type=float, default=None, help="the spend Dhruv approved for this run")
+    ap.add_argument("--approved-usd", type=float, default=None,
+                    help="the spend Dhruv approved for this run; a hard cap, checked before every call")
+    ap.add_argument("--max-calls", type=int, default=None, help="stop after this many calls")
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--records", type=Path, default=None,
+                    help="JSONL, one record appended per call (default: <out>.records.jsonl)")
     ap.add_argument("--data-dir", type=Path, default=DATA, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
     if args.live and args.dry_run:
         raise SystemExit("pick one of --dry-run and --live")
+    if args.max_calls is not None and args.max_calls < 1:
+        raise SystemExit("--max-calls must be 1 or more")
 
     cities = [c.strip() for c in args.cities.split(",") if c.strip()]
     unknown = [c for c in cities if c not in SCENARIOS]
@@ -307,11 +342,12 @@ def main(argv: list[str] | None = None, client=None) -> int:
     rows = load_val_rows(args.ids)[: args.limit or None]
     items = plan(rows, cities, languages)
 
-    requests, missing, chars, leaks = [], 0, 0, 0
+    requests, worst, missing, chars, leaks = [], [], 0, 0, 0
     for item in items:
         request, found = build_request(item, args.data_dir)
         text = prompt_text(request, SCENARIOS[item["city"]])
         requests.append(request)
+        worst.append(worst_case_usd(len(text)))
         missing += not found
         chars += len(text)
         leaks += bool(sf_strings(text, SCENARIOS[item["city"]]))
@@ -333,13 +369,37 @@ def main(argv: list[str] | None = None, client=None) -> int:
         raise SystemExit(f"refused: the estimate ${usd:.2f} is not covered by --approved-usd")
     if missing:
         raise SystemExit(f"refused: {missing} image(s) missing; fetch the val images first (scripts/fetch_images.py --split val)")
-    if args.out.exists():
-        raise SystemExit(f"refused: {args.out} exists; a second run needs its own --out")
+    records_path = args.records or args.out.with_suffix(".records.jsonl")
+    for path in (args.out, records_path):
+        if path.exists():
+            raise SystemExit(f"refused: {path} exists; a second run needs its own --out")
     if client is None and not os.environ.get("ANTHROPIC_API_KEY"):
         raise SystemExit("refused: ANTHROPIC_API_KEY is not set")
 
-    records = [run_one(item, request, client) for item, request in zip(items, requests)]
+    records, spent, stopped = [], 0.0, None
+    with open(records_path, "a", encoding="utf-8") as log:
+        for item, request, worst_usd in zip(items, requests, worst):
+            if args.max_calls is not None and len(records) >= args.max_calls:
+                stopped = f"--max-calls {args.max_calls} reached"
+                break
+            if spent + worst_usd > args.approved_usd:
+                stopped = (f"spent ${spent:.4f}; the next call could cost ${worst_usd:.4f}, "
+                           f"which would pass the approved ${args.approved_usd:.2f}")
+                break
+            record = run_one(item, request, client, worst_usd)
+            spent += record["usd"]
+            records.append(record)
+            log.write(json.dumps(record, ensure_ascii=False) + "\n")
+            log.flush()
+            os.fsync(log.fileno())
     report = summarize(records)
+    if stopped:
+        report["criteria"]["every_call_completed"] = False
+        report["pass"] = False
+        print(f"stopped early after {len(records)} of {len(items)} calls: {stopped}")
+    report.update({"n_planned": len(items), "n_called": len(records), "stopped_early": stopped,
+                   "spent_usd": round(spent, 6), "approved_usd": args.approved_usd, "max_calls": args.max_calls,
+                   "records_file": str(records_path)})
     report.update({"split": "val", "ids_file": str(args.ids), "model": R.MODEL, "prompt_sha256_8": prompt_sha,
                    "scenarios": cities, "languages": languages, "classifier_input": f"val label as top-1 at p={CLASSIFIER_PROB}",
                    "max_refusal_rate": MAX_REFUSAL_RATE, "max_false_emergency_rate": MAX_FALSE_EMERGENCY_RATE, "n_hostile_notes": sum(r["hostile_note"] for r in records), "estimate_usd": round(usd, 2),

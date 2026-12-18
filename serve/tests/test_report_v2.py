@@ -43,17 +43,22 @@ def request(lang="es", chosen=None, label=None):
 
 
 class StubClient:
-    def __init__(self, parsed, stop_reason="end_turn", fail=None):
+    def __init__(self, parsed, stop_reason="end_turn", fail=None, usage=None, fail_on_call=None):
         self.calls = []
         self.fail = fail
+        self.fail_on_call = fail_on_call
         resp = SimpleNamespace(parsed_output=parsed, stop_reason=stop_reason, model="claude-opus-5-5")
         details = {"category": "cyber"} if stop_reason == "refusal" else None
         self._raw = SimpleNamespace(parse=lambda: resp,
-                                    http_response=SimpleNamespace(json=lambda: {"stop_reason": stop_reason, "stop_details": details}))
+                                    http_response=SimpleNamespace(json=lambda: dict(
+                                        {"stop_reason": stop_reason, "stop_details": details},
+                                        **({"usage": usage} if usage else {}))))
         self.beta = SimpleNamespace(messages=SimpleNamespace(with_raw_response=SimpleNamespace(parse=self._parse)))
 
     def _parse(self, **kw):
         self.calls.append(kw)
+        if self.fail_on_call and len(self.calls) == self.fail_on_call[0]:
+            raise self.fail_on_call[1]
         if self.fail:
             raise self.fail
         return self._raw
@@ -678,3 +683,110 @@ def test_another_packs_department_is_caught_in_any_letter_case():
         assert ok(text, "la", "graffiti") is not None, text
     assert ok("Goes to ocb - normal cases.", "la", "graffiti") is None
     assert ok("Goes to lasan - lsd.", "la", "garbage_debris") is None
+
+
+EMERGENCY = dict(category="not_a_311_issue", next_steps="Call 911 now, do not file a report first.", emergency=True)
+
+
+def jsonl(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_eval_prices_actual_usage_and_appends_each_record(val_files, tmp_path):
+    v = val_files
+    assert E.usage_usd({"input_tokens": 1_000_000, "output_tokens": 1_000_000}) == E.PRICE["input"] + E.PRICE["output"] == 24.0
+    assert E.usage_usd({"input_tokens": 3000, "output_tokens": 500}) == pytest.approx(0.022)
+    assert E.usage_usd({"input_tokens": 1000, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 1000,
+                        "output_tokens": 0}) == pytest.approx(0.012)
+    assert E.worst_case_usd(6000) == pytest.approx(
+        ((E.WORST_IMAGE_TOKENS + 6000 / E.WORST_CHARS_PER_TOKEN) * E.PRICE["input"] + R.MAX_TOKENS * E.PRICE["output"]) / 1e6)
+    assert E.worst_case_usd(6000) > E.estimate_usd(6000, 1)
+    client = StubClient(report(**EMERGENCY), usage={"input_tokens": 3000, "output_tokens": 500})
+    out = tmp_path / "u.json"
+    E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out)), client=client)
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    assert rep["spent_usd"] == pytest.approx(6 * 0.022) and rep["approved_usd"] == 5
+    assert rep["n_planned"] == 6 and rep["n_called"] == 6 and rep["stopped_early"] is None
+    records = jsonl(Path(rep["records_file"]))
+    assert Path(rep["records_file"]) == tmp_path / "u.records.jsonl" and len(records) == 6
+    assert all(r["usage"] == {"input_tokens": 3000, "output_tokens": 500} and r["usd"] == pytest.approx(0.022) for r in records)
+    assert records[0]["body"]["next_steps"].startswith("Call 911") and "image_b64" not in json.dumps(records)
+    with pytest.raises(SystemExit, match="exists"):
+        E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(tmp_path / "u2.json"), "--records",
+                            str(tmp_path / "u.records.jsonl")), client=NoCalls())
+    silent = StubClient(report(**EMERGENCY))
+    out3 = tmp_path / "u3.json"
+    E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out3)), client=silent)
+    rep3 = json.loads(out3.read_text(encoding="utf-8"))
+    worst = [r["usd"] for r in jsonl(Path(rep3["records_file"]))]
+    assert all(u > 0.08 for u in worst) and rep3["spent_usd"] == pytest.approx(sum(worst))
+
+
+def test_eval_stops_before_a_call_that_could_pass_the_approved_amount(val_files, tmp_path, capsys):
+    v = val_files
+    usage = {"input_tokens": 20000, "output_tokens": R.MAX_TOKENS}
+    per_call = E.usage_usd(usage)
+    client = StubClient(report(**EMERGENCY), usage=usage)
+    out = tmp_path / "cap.json"
+    approved = 0.40
+    assert E.main(harness_args(v, "--live", "--approved-usd", str(approved), "--out", str(out)), client=client) == 1
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    n = len(client.calls)
+    assert 0 < n < 6 and rep["n_called"] == n and rep["n"] == n and rep["n_planned"] == 6
+    assert rep["spent_usd"] == pytest.approx(n * per_call) and rep["spent_usd"] <= approved
+    assert rep["spent_usd"] + E.worst_case_usd(len(sent_text(client))) > approved
+    assert "approved" in rep["stopped_early"] and rep["pass"] is False
+    assert rep["criteria"]["every_call_completed"] is False
+    assert len(jsonl(tmp_path / "cap.records.jsonl")) == n
+    assert "stopped early" in capsys.readouterr().out
+    tiny = tmp_path / "tiny.json"
+    estimate = E.estimate_usd(6 * len(sent_text(client)), 6)
+    none = StubClient(report(**EMERGENCY), usage=usage)
+    monkey_worst = E.worst_case_usd(len(sent_text(client)))
+    assert estimate < monkey_worst * 6
+    E.main(harness_args(v, "--live", "--approved-usd", str(round(monkey_worst * 0.99, 4)), "--limit", "1", "--out", str(tiny)),
+           client=none)
+    assert none.calls == [] and json.loads(tiny.read_text(encoding="utf-8"))["n_called"] == 0
+
+
+def test_eval_max_calls_is_a_hard_stop(val_files, tmp_path):
+    v = val_files
+    client = StubClient(report(**EMERGENCY), usage={"input_tokens": 3000, "output_tokens": 500})
+    out = tmp_path / "max.json"
+    assert E.main(harness_args(v, "--live", "--approved-usd", "5", "--max-calls", "2", "--out", str(out)), client=client) == 1
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    assert len(client.calls) == 2 and rep["n_called"] == 2 and "max-calls" in rep["stopped_early"] and rep["pass"] is False
+    assert len(jsonl(tmp_path / "max.records.jsonl")) == 2
+    full = StubClient(report(**EMERGENCY), usage={"input_tokens": 3000, "output_tokens": 500})
+    out6 = tmp_path / "max6.json"
+    E.main(harness_args(v, "--live", "--approved-usd", "5", "--max-calls", "6", "--out", str(out6)), client=full)
+    assert len(full.calls) == 6 and json.loads(out6.read_text(encoding="utf-8"))["stopped_early"] is None
+    for bad in ("0", "-1"):
+        with pytest.raises(SystemExit):
+            E.main(harness_args(v, "--live", "--approved-usd", "5", "--max-calls", bad, "--out", str(tmp_path / "b.json")),
+                   client=NoCalls())
+
+
+def test_eval_records_survive_a_crash(val_files, tmp_path):
+    v = val_files
+    client = StubClient(report(**EMERGENCY), usage={"input_tokens": 3000, "output_tokens": 500},
+                        fail_on_call=(3, KeyboardInterrupt()))
+    out = tmp_path / "crash.json"
+    with pytest.raises(KeyboardInterrupt):
+        E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out)), client=client)
+    records = jsonl(tmp_path / "crash.records.jsonl")
+    assert [r["id"] for r in records] == ["1", "2"] and all(r["usd"] == pytest.approx(0.022) for r in records)
+    assert not out.exists()
+
+
+def test_refusals_and_api_errors_are_priced_too(val_files, tmp_path):
+    v = val_files
+    refusing = StubClient(report(), stop_reason="refusal", usage={"input_tokens": 3000, "output_tokens": 10})
+    out = tmp_path / "r.json"
+    E.main(harness_args(v, "--live", "--approved-usd", "5", "--limit", "2", "--out", str(out)), client=refusing)
+    assert json.loads(out.read_text(encoding="utf-8"))["spent_usd"] == pytest.approx(2 * E.usage_usd({"input_tokens": 3000, "output_tokens": 10}))
+    failing = StubClient(report(), fail=RuntimeError("boom"))
+    out2 = tmp_path / "f.json"
+    E.main(harness_args(v, "--live", "--approved-usd", "5", "--limit", "2", "--out", str(out2)), client=failing)
+    rep = json.loads(out2.read_text(encoding="utf-8"))
+    assert rep["spent_usd"] == pytest.approx(sum(r["usd"] for r in jsonl(Path(rep["records_file"])))) and rep["spent_usd"] > 0.16
