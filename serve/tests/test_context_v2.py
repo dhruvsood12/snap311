@@ -569,3 +569,17 @@ def test_real_jurisdiction_responses_follow_the_schema_and_the_example(client):
     la = REAL_POINTS["la_city_hall"]
     r = client.get("/jurisdiction", params={"lat": la[0], "lng": la[1]})
     assert r.json() == json.loads((EXAMPLES / "jurisdiction.response.json").read_text())
+
+
+def test_the_app_types_spell_the_schema_literals():
+    import re
+
+    types_ts = (ROOT / "mobile" / "src" / "api" / "types.ts").read_text()
+    schema = json.loads((CONTRACTS / JURISDICTION_SCHEMA).read_text())["$defs"]
+    kinds = re.search(r"^export type JurisdictionKind = (.+);$", types_ts, flags=re.M).group(1)
+    assert re.findall(r"'([a-z_]+)'", kinds) == schema["resolved"]["properties"]["kind"]["enum"]
+    for name, branch in (("JurisdictionUnavailable", "unavailable"), ("JurisdictionBadRequest", "bad_request")):
+        body = re.search(rf"^export type {name} = \{{(.+?)\}};$", types_ts, flags=re.M | re.S).group(1)
+        assert re.search(r"error: '([a-z_]+)';", body).group(1) == schema[branch]["properties"]["error"]["const"]
+    resolved = re.search(r"^export type JurisdictionResolved = \{(.+?)\};$", types_ts, flags=re.M | re.S).group(1)
+    assert re.findall(r"^\s+([a-z_]+):", resolved, flags=re.M) == schema["resolved"]["required"]
