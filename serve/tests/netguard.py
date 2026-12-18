@@ -32,12 +32,9 @@ running. Audit hooks cannot be removed.
 A child Python that a test starts runs under the same guard when it is started with guarded_child(code): the
 hook is installed and checked before code runs, and the child exits non-zero if anything was refused.
 
-Deprecated: until a test calls allow_subprocess with a list, its grant is the old form, which lets it start any
-executable. Each process the old form lets start raises a DeprecationWarning at that moment, so under -W error it
-does not start, and listing executables later does not clear the warning. Every old-form grant also warns when
-the test ends: one never called, and one that started anything before its list. So a test that catches the
-spawn-time warning, with pytest.deprecated_call() or catch_warnings(), still warns. The old form stays until #176
-has moved its openssl fixture to the list form; then it becomes a hard error (docs/V2-MUST-LAND.md, row 16).
+A grant with no executable list, the old allow_subprocess form, is an error: a test that requests allow_subprocess
+and starts a process before calling it with a list is refused, and one that never calls it with a list fails at
+teardown with OldFormError.
 
 Known limits:
 - The hook does not see a call made through ctypes, or a multiprocessing child started with spawn or forkserver
@@ -56,8 +53,9 @@ Known limits:
   it starts; those tests give it a fake gh.
 - A Python child is guarded only when guarded_child starts it. A plain [sys.executable, ...] child that the
   allowlist lets start runs without the hook.
-- A test body that calls warnings.simplefilter("ignore") outside catch_warnings silences the old form's warnings,
-  the end-of-test one too, because pytest restores the filters only after teardown. The old form is temporary.
+- An explicit proxy set in code still reaches a loopback proxy: httpx Client(proxy=...), HTTPTransport(proxy=...),
+  or a urllib ProxyHandler after a test deletes NO_PROXY.
+- A listed executable name allows any file with that basename. This is intended, for fakes.
 - The guard is state in the test's own process: a test can monkeypatch _verdict, _grants or the wrappers and
   turn it off. It catches accidents, not a test written to get around it.
 """
@@ -67,7 +65,6 @@ import os
 import socket
 import sys
 import threading
-import warnings
 from pathlib import Path
 
 import pytest
@@ -81,21 +78,24 @@ _PROCESS_ARG = {"subprocess.Popen": 1, "os.system": 0, "os.posix_spawn": 1, "os.
 _PROCESS_EXECUTABLE = {"subprocess.Popen": 0, "os.posix_spawn": 0, "os.exec": 0, "os.spawn": 1}
 _WATCHED = _SOCKET_EVENTS | _NAME_EVENTS | {"socket.getaddrinfo", "socket.getnameinfo"} | set(_PROCESS_ARG)
 _lock = threading.Lock()
-_OLD_FORM = ("allow_subprocess without a list of executables lets the test start any executable and is "
-             "deprecated: call allow_subprocess([...]) with the executables the test starts")
+_OLD_FORM = ("allow_subprocess without a list of executables is no longer allowed: "
+             "call allow_subprocess([...]) with the executables the test starts")
 
 
 class NetworkBlocked(OSError):
     pass
 
 
+class OldFormError(RuntimeError):
+    pass
+
+
 class _Grant:
-    """What one allow_subprocess fixture lets its test start. names is None until the test lists executables;
-    warned is set once the old form has warned for it."""
+    """What one allow_subprocess fixture lets its test start. names is None until the test lists executables,
+    and a grant with no names allows nothing."""
 
     def __init__(self) -> None:
         self.names: frozenset[str] | None = None
-        self.warned = False
 
     def __call__(self, executables) -> None:
         if isinstance(executables, (str, bytes, os.PathLike)):
@@ -142,17 +142,7 @@ def _listed(executable: str) -> bool:
 
 def _may_start(executable: str) -> bool:
     with _lock:
-        return _listed(executable) or any(grant.names is None for grant in _grants)
-
-
-def _started_by_old_form(executable: str) -> bool:
-    with _lock:
-        if _listed(executable):
-            return False
-        for grant in _grants:
-            if grant.names is None:
-                grant.warned = True
-        return True
+        return _listed(executable)
 
 
 def _verdict(event: str, args: tuple) -> tuple[bool, object]:
@@ -176,8 +166,6 @@ def _audit(event: str, args: tuple) -> None:
         allowed, what = False, args
     if not allowed:
         _refuse(event, what)
-    if event in _PROCESS_ARG and _started_by_old_form(_executable(event, args)):
-        warnings.warn(_OLD_FORM, DeprecationWarning, stacklevel=1)
 
 
 def _before_c(event: str, address) -> None:
@@ -295,8 +283,8 @@ def _granted():
         with _active(grant):
             yield grant
     finally:
-        if grant.names is None or grant.warned:
-            warnings.warn(_OLD_FORM, DeprecationWarning, stacklevel=1)
+        if grant.names is None:
+            raise OldFormError(_OLD_FORM)
 
 
 @contextlib.contextmanager
@@ -314,7 +302,7 @@ def subprocesses_allowed(executables):
 def allow_subprocess():
     """Lets this test start the executables it lists: allow_subprocess(["bash", "git"]). Start a Python child
     with guarded_child and list sys.executable, so it runs under this guard; give any other child fakes for what
-    it would reach, as the boundary-fetch tests give their script a fake gh. Until the test calls it, the grant
-    is the deprecated old form: it allows any executable and warns."""
+    it would reach, as the boundary-fetch tests give their script a fake gh. A test that requests it and
+    never calls it with a list fails with OldFormError."""
     with _granted() as grant:
         yield grant

@@ -32,22 +32,26 @@ test('in the compact header "Step 1 of 2" has a full-width line of its own and f
   assert.match(report, /\{compactHeader\(scale\) \? \( <Text style=\{type\.label\} maxFontSizeMultiplier=\{CHROME_FONT_SCALE\}> \{'Step 1\\u00A0of\\u00A02'\} <\/Text>/);
 });
 
-test('the icon slot, the unrounded text line box and the Change link target share one centre line from 1x to the cap', () => {
+test('the icon slot, the unrounded text line box and the Change link target share a centre line within a quarter point from 0.8x to the cap, and exactly at the sampled steps below 0.96', () => {
   const ROW_TOP = 4;
   const LINE = 20;
-  for (const scale of [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.15, 1.3, 1.5, 2, 3]) {
+  const steps = [0.8, 0.823, 0.85, 0.882, 0.9, 0.941, 0.95, 0.97, 1, 1.0245, 1.05, 1.118, 1.15, 1.235, 1.3, 1.353, 1.5, 1.786, 2, 3];
+  let worst = 0;
+  for (const scale of steps) {
     const m = rowMetrics(LINE, scale);
     const lineTop = ROW_TOP + m.pad;
     const iconCentre = lineTop + m.slot / 2;
-    const lineBox = LINE * Math.min(Math.max(scale, 0.5), 2);
-    const inset = Math.max(0, m.slot - lineBox) / 2;
-    const textCentre = lineTop + inset + lineBox / 2;
-    const linkCentre = ROW_TOP + m.pad - m.pad + TARGET / 2;
-    const tolerance = scale < 1 ? 0.001 : 0.51;
+    const lineBox = LINE * Math.min(scale, FONT_SCALE_CAP);
+    assert.ok(m.textInset >= 0, `inset is never negative at ${scale}`);
+    const textCentre = lineTop + m.textInset + lineBox / 2;
+    const linkCentre = ROW_TOP + TARGET / 2;
+    const tolerance = scale < 0.96 ? 0.001 : 0.26;
+    worst = Math.max(worst, Math.abs(iconCentre - textCentre), Math.abs(textCentre - linkCentre));
     assert.ok(Math.abs(iconCentre - textCentre) < tolerance, `icon vs text at ${scale}`);
     assert.ok(Math.abs(textCentre - linkCentre) < tolerance, `text vs link at ${scale}`);
     assert.ok(m.rowHeight >= TARGET, `row is a 48 pt target at ${scale}`);
   }
+  assert.ok(worst > 0.24 && worst < 0.26, `the sampled worst case ${worst} pins the bound to a quarter point`);
   assert.ok(rowMetrics(20, 0.8).slot >= 18, 'icon stays visible when text shrinks');
 });
 
@@ -92,8 +96,8 @@ test('identifyBlockedReason gives each reason, with editing winning over a ready
   const gate = (over) => identifyBlockedReason({ hasPhoto: true, editing: false, locationKind: 'ready', ...over });
   assert.equal(gate({}), null);
   assert.equal(gate({ locationKind: 'address' }), null);
-  assert.equal(gate({ editing: true }), 'Use this address or cancel the change first.');
-  assert.equal(gate({ editing: true, locationKind: 'address' }), 'Use this address or cancel the change first.');
+  assert.equal(gate({ editing: true }), 'Choose an address above or cancel the change first.');
+  assert.equal(gate({ editing: true, locationKind: 'address' }), 'Choose an address above or cancel the change first.');
   assert.equal(gate({ hasPhoto: false, editing: true }), 'Take or choose a photo first.');
   assert.equal(gate({ locationKind: 'locating' }), 'Finding the location…');
   assert.equal(gate({ locationKind: 'outside' }), 'Needs a San Francisco location. Enter an address above.');
@@ -131,9 +135,9 @@ test('reportLayout scales match textScale.ts and the Text cap, so they cannot dr
   assert.match(text, new RegExp(`export const CHROME_FONT_SCALE = ${FONT_SCALE_CAP};`));
 });
 
-test('the summary text is inset by the slot minus the line box, so rows stay aligned below 1x', () => {
-  assert.match(report, /const textInset = Math\.max\(0, rowFit\.slot - type\.body\.lineHeight \* Math\.min\(Math\.max\(fontScale, 0\.5\), 2\)\) \/ 2;/);
-  assert.equal(report.match(/styles\.grow, \{ paddingTop: textInset \}\]\}>/g)?.length, 2);
+test('the summary text is inset by rowMetrics, so rows stay aligned below 1x', () => {
+  assert.doesNotMatch(report, /const textInset/);
+  assert.equal(report.match(/styles\.grow, \{ paddingTop: rowFit\.textInset \}\]\}>/g)?.length, 2);
 });
 
 test('identify() returns early on the live editing ref, so a stale closure cannot send while editing', () => {
@@ -168,13 +172,13 @@ const TABLE = [
   [true, false, 'denied', 'Needs a location to route. Enter an address above.'],
   [true, false, 'failed', 'Needs a location to route. Enter an address above.'],
   [true, false, 'outside', 'Needs a San Francisco location. Enter an address above.'],
-  [true, true, 'idle', 'Use this address or cancel the change first.'],
-  [true, true, 'locating', 'Use this address or cancel the change first.'],
-  [true, true, 'ready', 'Use this address or cancel the change first.'],
-  [true, true, 'address', 'Use this address or cancel the change first.'],
-  [true, true, 'denied', 'Use this address or cancel the change first.'],
-  [true, true, 'failed', 'Use this address or cancel the change first.'],
-  [true, true, 'outside', 'Use this address or cancel the change first.'],
+  [true, true, 'idle', 'Choose an address above or cancel the change first.'],
+  [true, true, 'locating', 'Choose an address above or cancel the change first.'],
+  [true, true, 'ready', 'Choose an address above or cancel the change first.'],
+  [true, true, 'address', 'Choose an address above or cancel the change first.'],
+  [true, true, 'denied', 'Choose an address above or cancel the change first.'],
+  [true, true, 'failed', 'Choose an address above or cancel the change first.'],
+  [true, true, 'outside', 'Choose an address above or cancel the change first.'],
 ];
 
 test('regression table: 28 rows of photo x editing x location state give the expected reason', () => {
