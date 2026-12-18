@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -113,3 +114,68 @@ def test_a_worktree_path_with_spaces_still_passes_a_real_directory(tmp_path):
     done = subprocess.run(["/bin/bash", "-c", 'ROOT="$1"; cd "$ROOT"; ' + guard_source() + "\necho guard-ok", "x", str(repo)],
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and "guard-ok" in done.stdout and done.stderr == ""
+
+
+NPM_COMMAND = re.compile(r"\bnpm\s+(ci|install|i|add|update)\b")
+
+
+def command_lines():
+    lines = [line.strip() for line in SCRIPT.read_text().splitlines()]
+    return [line for line in lines if not line.startswith(("echo ", "printf ", "#"))]
+
+
+def test_the_install_is_offline_only_and_no_online_npm_install_remains():
+    installs = [line for line in command_lines() if NPM_COMMAND.search(line)]
+    assert installs == ['npm ci --offline --no-audit --no-fund >"$npmlog" 2>&1']
+    assert all("--offline" in line for line in installs)
+
+
+def install_source():
+    text = SCRIPT.read_text()
+    start = text.index("npm_ci_offline() {")
+    return text[start:text.index("\n}\n", start) + len("\n}\n")]
+
+
+ENOTCACHED = (
+    "npm error code ENOTCACHED\n"
+    "npm error request to https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz failed: cache mode is "
+    "'only-if-cached' but no cached response is available.\n"
+    "npm error A complete log of this run can be found in: /nonexistent/npm-debug.log\n"
+)
+
+
+def run_install(tmp_path, npm_output, npm_rc):
+    root = tmp_path / "root"
+    (root / "mobile").mkdir(parents=True)
+    out = tmp_path / "logs"
+    out.mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (tmp_path / "npm.out").write_text(npm_output)
+    stub = bin_dir / "npm"
+    stub.write_text(f'#!/bin/bash\necho "$@" >> "$NPM_LOG"\ncat "$NPM_OUT" >&2\nexit {npm_rc}\n')
+    stub.chmod(0o755)
+    log = tmp_path / "npm.log"
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPM_LOG": str(log),
+           "NPM_OUT": str(tmp_path / "npm.out"), "ROOT": str(root), "OUT": str(out)}
+    done = subprocess.run(["/bin/bash", "-c", install_source() + 'cd "$ROOT/mobile" || exit 9\nnpm_ci_offline mobile'],
+                          env=env, capture_output=True, text=True, timeout=60)
+    return done, npm_calls(log), out
+
+
+def test_a_failed_offline_install_names_the_package_and_leaves_the_online_install_to_the_owner(tmp_path):
+    done, calls, out = run_install(tmp_path, ENOTCACHED, 1)
+    assert done.returncode == 1
+    assert calls == ["ci --offline --no-audit --no-fund"]
+    assert "left-pad/-/left-pad-1.3.0.tgz" in done.stderr and "ENOTCACHED" in done.stderr
+    assert "one-time online 'npm ci'" in done.stderr and "manual step for Dhruv, the owner" in done.stderr
+    assert "never downloads" in done.stderr
+    assert "ENOTCACHED" in done.stdout
+    assert len(list(out.glob("npm-ci-mobile.*"))) == 1
+
+
+def test_a_successful_offline_install_returns_0_quietly(tmp_path):
+    done, calls, _ = run_install(tmp_path, "added 3 packages\n", 0)
+    assert done.returncode == 0
+    assert calls == ["ci --offline --no-audit --no-fund"]
+    assert done.stderr == "" and "added 3 packages" in done.stdout
