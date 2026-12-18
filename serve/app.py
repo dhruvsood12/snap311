@@ -9,6 +9,7 @@ GET  /health                                                     -> health.respo
 B's modules are imported on first use, so the stub API runs before they exist.
 Never files anything to SF 311.
 """
+import ipaddress
 import json
 import logging
 import math
@@ -244,21 +245,53 @@ app.add_middleware(BodySizeLimit)
 RATE_LIMIT_DEFAULTS = {"/classify": ("RATE_LIMIT_CLASSIFY", 30), "/context": ("RATE_LIMIT_CONTEXT", 30),
                        "/jurisdiction": ("RATE_LIMIT_JURISDICTION", 60)}
 RATE_LIMITED = {"error": "rate_limited", "detail": "too many requests, try again shortly"}
+RATE_LIMIT_MAX = 1_000_000
 _rate_buckets = OrderedDict()
+_rate_env_warned = set()
 _rate_lock = threading.Lock()
 _rate_swept_at = float("-inf")
 _clock = time.monotonic
 
 
 def _per_minute(path):
-    """The per-client limit a minute for path, from its RATE_LIMIT_* variable at request time; a missing, non-integer
-    or non-positive value is the default."""
+    """The per-client limit a minute for path, from its RATE_LIMIT_* variable at request time. A missing value is the
+    default, and so is one that is not a whole number from 1 to RATE_LIMIT_MAX, with a warning logged once for it."""
     name, default = RATE_LIMIT_DEFAULTS[path]
+    raw = os.environ.get(name) or ""
     try:
-        value = int(os.environ.get(name) or "")
+        value = int(raw)
     except ValueError:
-        return default
-    return value if value > 0 else default
+        value = 0
+    if 0 < value <= RATE_LIMIT_MAX:
+        return value
+    if raw and (name, raw) not in _rate_env_warned:
+        _rate_env_warned.add((name, raw))
+        log.warning("%s=%.24r is not a whole number from 1 to %d; using %d", name, raw, RATE_LIMIT_MAX, default)
+    return default
+
+
+def _client_key(host):
+    """The bucket key for a socket peer address: an IPv4 address as itself, an IPv4-mapped IPv6 address as its IPv4,
+    and any other IPv6 address as its /64, so a client can't get a fresh bucket by rotating through its /64 or by
+    spelling its address another way. A peer that isn't an IP address is keyed on the string as given."""
+    try:
+        ip = ipaddress.ip_address(host.split("%", 1)[0])
+    except (AttributeError, ValueError):
+        return str(host)
+    if ip.version == 6:
+        if ip.ipv4_mapped:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.IPv6Network((ip, 64), strict=False))
+    return str(ip)
+
+
+def _route_path(scope):
+    """The path the router matches: scope's path without root_path when the server put it in front, as uvicorn's
+    --root-path does, so a server behind a path prefix is still limited."""
+    path, root = scope.get("path") or "", scope.get("root_path") or ""
+    if root and path.startswith(root) and path[len(root):len(root) + 1] == "/":
+        return path[len(root):]
+    return path
 
 
 def _rate_wait(path, host):
@@ -289,16 +322,17 @@ def _rate_wait(path, host):
 class ClientRateLimit:
     """Answers 429 when a client has used up its budget for /classify, /context or /jurisdiction, before the request
     body is read or the endpoint runs. The client is request.client.host, the address uvicorn reports for the
-    socket peer; no request header is read here. Each endpoint has its own token bucket per client."""
+    socket peer, keyed by _client_key (an IPv6 peer on its /64); no request header is read here. Each endpoint has
+    its own token bucket per client."""
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        path = scope.get("path")
+        path = _route_path(scope)
         if scope["type"] == "http" and path in RATE_LIMIT_DEFAULTS and scope.get("method") != "OPTIONS":
             client = Request(scope).client
-            wait = _rate_wait(path, client.host if client else "?")
+            wait = _rate_wait(path, _client_key(client.host) if client else "?")
             if wait:
                 response = JSONResponse(status_code=429, content=RATE_LIMITED,
                                         headers={"retry-after": str(max(1, math.ceil(wait)))})

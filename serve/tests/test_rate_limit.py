@@ -112,6 +112,73 @@ def test_the_limit_is_keyed_on_the_socket_peer_and_never_on_a_header(client, mon
     assert client.get("/jurisdiction", params=SF).status_code == 429
 
 
+def jurisdiction_from(host, c=None):
+    import serve.app as appmod
+
+    return (c or TestClient(appmod.app, client=(host, 50000))).get("/jurisdiction", params=SF).status_code
+
+
+def test_ipv6_addresses_rotated_within_one_64_share_a_bucket(monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_JURISDICTION", "2")
+    rotated = [jurisdiction_from(f"2001:db8:1:2::{i:x}") for i in range(1, 9)]
+    assert rotated == [200, 200] + [429] * 6
+    assert jurisdiction_from("2001:db8:1:2:ffff:ffff:ffff:ffff") == 429
+
+
+def test_one_address_spelled_any_way_shares_a_bucket(monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_JURISDICTION", "2")
+    assert [jurisdiction_from(h) for h in ("203.0.113.7", "::ffff:203.0.113.7", "::ffff:cb00:7107")] == [200, 200, 429]
+    spellings = ("2001:db8::7", "2001:DB8::7", "2001:db8:0:0:0:0:0:7", "2001:0db8::0007")
+    assert [jurisdiction_from(h) for h in spellings] == [200, 200, 429, 429]
+
+
+def test_different_64s_and_different_ipv4_addresses_do_not_share(monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_JURISDICTION", "1")
+    hosts = ("2001:db8:1:2::1", "2001:db8:1:3::1", "2001:db8:2:2::1", "203.0.113.7", "203.0.113.8")
+    assert [jurisdiction_from(h) for h in hosts] == [200] * len(hosts)
+    assert [jurisdiction_from(h) for h in hosts] == [429] * len(hosts)
+
+
+@pytest.mark.parametrize("host", ["not-an-ip", "", "[2001:db8::7]:443", "203.0.113.7:443", "999.1.1.1", "testclient"])
+def test_a_peer_that_is_not_an_ip_address_is_keyed_on_the_string_as_given(monkeypatch, host):
+    import serve.app as appmod
+
+    assert appmod._client_key(host) == host
+    monkeypatch.setenv("RATE_LIMIT_JURISDICTION", "2")
+    c = TestClient(appmod.app, client=(host, 50000))
+    assert [jurisdiction_from(host, c) for _ in range(3)] == [200, 200, 429]
+    assert jurisdiction_from("203.0.113.200") == 200
+
+
+def test_a_server_behind_a_root_path_is_still_limited(client, monkeypatch):
+    import serve.app as appmod
+
+    monkeypatch.setenv("RATE_LIMIT_JURISDICTION", "2")
+    monkeypatch.setenv("RATE_LIMIT_CONTEXT", "1")
+    c = TestClient(appmod.app, root_path="/api")
+    assert [c.get("/api/jurisdiction", params=SF).status_code for _ in range(3)] == [200, 200, 429]
+    assert [c.get("/api/context", params={"label": "graffiti", **SF}).status_code for _ in range(2)] == [200, 429]
+    assert appmod._route_path({"path": "/apix/context", "root_path": "/api"}) == "/apix/context"
+    assert appmod._route_path({"path": "/context", "root_path": "/api"}) == "/context"
+
+
+@pytest.mark.parametrize("digits", [309, 400, 4000])
+def test_a_huge_limit_in_the_environment_falls_back_to_the_default_with_a_warning(client, monkeypatch, caplog, digits):
+    import serve.app as appmod
+
+    monkeypatch.setattr(appmod, "_rate_env_warned", set())
+    monkeypatch.setenv("RATE_LIMIT_CONTEXT", "9" * digits)
+    with caplog.at_level("WARNING", logger="snap311"):
+        assert appmod._per_minute("/context") == 30
+        assert [call(client, "/context").status_code for _ in range(3)] == [200] * 3
+    warned = [r for r in caplog.records if "RATE_LIMIT_CONTEXT" in r.getMessage()]
+    assert len(warned) == 1 and "using 30" in warned[0].getMessage()
+    monkeypatch.setenv("RATE_LIMIT_CONTEXT", str(appmod.RATE_LIMIT_MAX + 1))
+    assert appmod._per_minute("/context") == 30
+    monkeypatch.setenv("RATE_LIMIT_CONTEXT", str(appmod.RATE_LIMIT_MAX))
+    assert appmod._per_minute("/context") == appmod.RATE_LIMIT_MAX
+
+
 def test_the_bucket_refills_at_the_per_minute_rate(client, monkeypatch):
     import serve.app as appmod
 
@@ -153,6 +220,43 @@ def test_a_limited_request_is_refused_before_its_body_is_read_or_the_app_runs(mo
     asyncio.run(limiter(dict(scope), receive, send))
     assert reached == ["/classify"] and received == []
     assert sent[2]["status"] == 429 and json.loads(sent[3]["body"]) == RATE_LIMITED
+
+
+def test_the_limiter_runs_before_the_body_cap_so_a_limited_client_is_refused_unread(monkeypatch):
+    import serve.app as appmod
+
+    order = [m.cls for m in appmod.app.user_middleware]
+    assert order.index(appmod.ClientRateLimit) < order.index(appmod.BodySizeLimit)
+    monkeypatch.setenv("RATE_LIMIT_CLASSIFY", "1")
+    host = "203.0.113.11"
+    appmod._rate_buckets[("/classify", host)] = (0.0, appmod._clock())
+    sent = []
+
+    async def receive():
+        raise AssertionError("a limited request's body was read")
+
+    async def send(message):
+        sent.append(message)
+
+    too_big = str(appmod.MAX_BODY_BYTES + 1).encode()
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+             "path": "/classify", "raw_path": b"/classify", "root_path": "", "query_string": b"",
+             "headers": [(b"host", b"t"), (b"content-length", too_big),
+                         (b"content-type", b"multipart/form-data; boundary=x")],
+             "client": (host, 4321), "server": ("t", 80)}
+    asyncio.run(appmod.app(scope, receive, send))
+    assert sent[0]["status"] == 429 and json.loads(sent[1]["body"]) == RATE_LIMITED
+
+
+@pytest.mark.parametrize("per_minute, retry_after", [(120, "1"), (600, "1"), (40, "2"), (30, "2"), (7, "9")])
+def test_retry_after_is_the_wait_rounded_up_to_whole_seconds(client, monkeypatch, per_minute, retry_after):
+    import serve.app as appmod
+
+    monkeypatch.setattr(appmod, "_clock", lambda: 3000.0)
+    monkeypatch.setenv("RATE_LIMIT_JURISDICTION", str(per_minute))
+    appmod._rate_buckets[("/jurisdiction", "testclient")] = (0.0, 3000.0)
+    r = call(client, "/jurisdiction")
+    assert r.status_code == 429 and r.headers["retry-after"] == retry_after
 
 
 def test_a_rate_limited_context_call_never_takes_a_city_slot(client, monkeypatch):
@@ -346,3 +450,34 @@ def test_the_idle_sweep_runs_at_most_once_every_few_seconds(monkeypatch):
     now[0] += appmod.IDLE_SWEEP_EVERY_S
     appmod._rate_wait("/context", "203.0.113.1")
     assert left("10.2") == 0
+
+
+def test_the_report_idle_sweep_runs_at_most_once_every_few_seconds(reports_unlimited_overall, monkeypatch):
+    import serve.app as appmod
+
+    now = [20_000.0]
+    monkeypatch.setattr(appmod, "time", types.SimpleNamespace(time=lambda: now[0], monotonic=time.monotonic))
+    window = appmod._report_limits()[0][1]
+
+    def idle(prefix):
+        for i in range(50):
+            appmod._report_hits[f"ip:{prefix}.{i}"] = appmod.deque([now[0] - window - 1])
+        appmod._report_hits.move_to_end("ip:203.0.113.1", last=False)
+        for key in (f"ip:{prefix}.{i}" for i in reversed(range(50))):
+            appmod._report_hits.move_to_end(key, last=False)
+
+    def left(prefix):
+        return sum(1 for key in appmod._report_hits if key.startswith(f"ip:{prefix}."))
+
+    appmod._rate_limited(_report_request("203.0.113.1"))
+    idle("10.1")
+    now[0] += appmod.IDLE_SWEEP_EVERY_S
+    appmod._rate_limited(_report_request("203.0.113.1"))
+    assert left("10.1") == 0
+    idle("10.2")
+    now[0] += appmod.IDLE_SWEEP_EVERY_S / 2
+    appmod._rate_limited(_report_request("203.0.113.1"))
+    assert left("10.2") == 50
+    now[0] += appmod.IDLE_SWEEP_EVERY_S
+    appmod._rate_limited(_report_request("203.0.113.1"))
+    assert left("10.2") == 0 and {"hour", "day", "ip:203.0.113.1"} <= set(appmod._report_hits)
