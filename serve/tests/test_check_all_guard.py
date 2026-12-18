@@ -133,8 +133,131 @@ def test_the_install_is_offline_only_and_no_online_npm_install_remains():
 def test_every_npx_line_refuses_to_download_a_missing_package():
     npx_lines = [line for line in command_lines() if re.search(r"\bnpx\b", line)]
     assert npx_lines
-    assert all(re.search(r"\bnpx\s+--no\s", line) for line in npx_lines)
+    assert all(re.search(r"\bnpx\s+--no\s+--offline\s+--\s+\S", line) for line in npx_lines)
     assert not re.search(r"\bnpx\s+tsc\b", SCRIPT.read_text())
+
+
+EXPORT_LINE = "export npm_config_offline=true"
+OPENERS = re.compile(r"^\s*(if|case|while|until|for|select)\b")
+CLOSERS = re.compile(r"^\s*(fi|esac|done)\b")
+
+
+def export_is_top_level(lines):
+    found = [i for i, line in enumerate(lines) if line.strip() == EXPORT_LINE]
+    if len(found) != 1:
+        return False
+    i = found[0]
+    if i >= 10 or lines[i] != EXPORT_LINE:
+        return False
+    depth = parens = 0
+    for line in lines[:i]:
+        code = line.split("#", 1)[0] if line.lstrip().startswith("#") else line
+        code = re.sub(r"^\s*[\w*|\"'$-]+\)", "", code)
+        depth += bool(OPENERS.match(code)) - bool(CLOSERS.match(code))
+        depth += code.rstrip().endswith("{") - bool(re.match(r"^\s*\}", code))
+        parens += code.count("(") - code.count(")")
+    return depth == 0 and parens == 0
+
+
+def registry_commands(lines):
+    kept = [line.strip() for line in lines if not line.strip().startswith(("echo ", "printf ", "#"))]
+    return [line for line in kept if re.search(r"npm_config_registry|--registry|\bconfig\s+set\s+registry|\bnpm\s+set\s+registry", line)]
+
+
+def export_before_first_npm_command(lines):
+    skipped = ("echo ", "printf ", "#")
+    first = [i for i, line in enumerate(lines)
+             if not line.strip().startswith(skipped) and re.search(r"\b(npm|npx)\s+\S", line)]
+    exports = [i for i, line in enumerate(lines) if line.strip() == EXPORT_LINE]
+    return bool(first) and len(exports) == 1 and exports[0] < first[0]
+
+
+def script_lines():
+    return SCRIPT.read_text().splitlines()
+
+
+def test_npm_is_made_offline_by_a_top_level_export_before_any_npm_or_npx_command():
+    lines = script_lines()
+    assert export_is_top_level(lines)
+    assert export_before_first_npm_command(lines)
+    assert lines.index(EXPORT_LINE) < 10
+    assert registry_commands(lines) == []
+
+
+def test_a_comment_about_the_registry_is_allowed():
+    assert registry_commands(["# never changes the npm registry", 'echo "no --registry here"',
+                              'printf "npm config set registry\\n"']) == []
+
+
+def test_an_npm_command_before_the_export_is_rejected():
+    lines = script_lines()
+    rest = [line for line in lines if line != EXPORT_LINE]
+    bad = rest[:1] + ["npm --version", EXPORT_LINE] + rest[1:]
+    assert export_is_top_level(bad)
+    assert not export_before_first_npm_command(bad)
+    bad = rest[:1] + ["npx --no -- tsc", EXPORT_LINE] + rest[1:]
+    assert not export_before_first_npm_command(bad)
+
+
+def test_a_closed_case_before_the_export_is_allowed():
+    lines = script_lines()
+    rest = [line for line in lines if line != EXPORT_LINE]
+    ok = rest[:1] + ['case "$1" in', "  x) ;;", "esac", EXPORT_LINE] + rest[1:]
+    assert export_is_top_level(ok) and export_before_first_npm_command(ok)
+
+
+@pytest.mark.parametrize("mutant", ["removed", "if_false_multiline", "if_false_oneline", "indented_in_function",
+                                    "after_line_ten", "in_subshell"])
+def test_a_mutated_export_is_rejected(mutant):
+    lines = script_lines()
+    assert export_is_top_level(lines)
+    rest = [line for line in lines if line != EXPORT_LINE]
+    if mutant == "removed":
+        bad = rest
+    elif mutant == "if_false_multiline":
+        bad = rest[:1] + ["if false; then", EXPORT_LINE, "fi"] + rest[1:]
+    elif mutant == "if_false_oneline":
+        bad = rest[:1] + ["if false; then " + EXPORT_LINE + "; fi"] + rest[1:]
+    elif mutant == "indented_in_function":
+        bad = rest[:1] + ["setup() {", "  " + EXPORT_LINE, "}"] + rest[1:]
+    elif mutant == "after_line_ten":
+        bad = rest[:11] + [EXPORT_LINE] + rest[11:]
+    else:
+        bad = rest[:1] + ["(", EXPORT_LINE, ")"] + rest[1:]
+    assert not export_is_top_level(bad)
+
+
+@pytest.mark.parametrize("flag", ["npm ci --offline --registry=x --no-audit", "export npm_config_registry=x",
+                                  "npm config set registry http://x", "npm set registry http://x"])
+def test_a_registry_override_on_a_command_line_is_rejected(flag):
+    assert registry_commands(script_lines() + [flag]) == [flag]
+
+
+def tsc_in_source():
+    text = SCRIPT.read_text()
+    start = text.index("tsc_in() {")
+    return text[start:text.index("\n}\n", start) + len("\n}\n")]
+
+
+def test_the_tsc_line_passes_noemit_after_the_double_dash(tmp_path):
+    line = next(line for line in command_lines() if re.search(r"\bnpx\b", line))
+    assert re.search(r"\bnpx\s+--no\s+--offline\s+--\s+tsc\s+--noEmit\b", line)
+    root = tmp_path / "root"
+    (root / "mobile" / "node_modules").mkdir(parents=True)
+    (root / "mobile" / "package.json").write_text("{}")
+    (root / "mobile" / "package-lock.json").write_text("{}")
+    (root / "mobile" / "node_modules" / ".package-lock.json").write_text("{}")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "npx"
+    stub.write_text('#!/bin/bash\necho "$@" >> "$NPX_LOG"\nexit 0\n')
+    stub.chmod(0o755)
+    log = tmp_path / "npx.log"
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPX_LOG": str(log), "ROOT": str(root)}
+    done = subprocess.run(["/bin/bash", "-c", tsc_in_source() + "tsc_in mobile"], env=env,
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0
+    assert log.read_text().splitlines() == ["--no --offline -- tsc --noEmit"]
 
 
 def install_source():

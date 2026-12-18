@@ -9,6 +9,10 @@ type Anchor = Report & { _id: string };
 
 type Cluster = Point & { id: string; latest: Report };
 
+export function roundCoord(value: number) {
+  return Math.round(value * 1000) / 1000 || 0;
+}
+
 export function distanceM(a: Point, b: Point) {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);

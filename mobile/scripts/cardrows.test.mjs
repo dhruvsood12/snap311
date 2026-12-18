@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { ago, agoSpoken } from '../src/elapsed.ts';
+import { appModule, fixture } from './appModules.mjs';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const card = () => readFileSync(join(SRC, 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
@@ -41,10 +42,13 @@ test('the spoken and short times round the same way', () => {
   }
 });
 
-test('ClusterCard takes both times from elapsed.ts and keeps no copy of its own', () => {
+test('ClusterCard takes its times from elapsed.ts, through placeCount, and keeps no copy of its own', () => {
   const code = card();
-  assert.match(code, /import \{ ago, agoSpoken \} from '\.\.\/elapsed';/);
-  assert.doesNotMatch(code, /function ago\(/);
+  assert.match(code, /import \{ categoryName, pinMarkOf, placeAddress, placeAgency, placeCount, placeInSF, placeName, shapeOf \} from '\.\.\/mapPlace';/);
+  assert.doesNotMatch(code, /function (?:ago|dayAgo)\w*\(|from '\.\.\/elapsed'/);
+  const place = readFileSync(join(SRC, 'mapPlace.ts'), 'utf8');
+  assert.match(place, /import \{ dayAgo, dayAgoSpoken, pacificDay \} from '\.\/elapsed';/, 'the map shows days, never clock times');
+  assert.doesNotMatch(place, /function (?:ago|dayAgo)\w*\(/);
 });
 
 test('each card row is one screen reader stop, named "label: value"', () => {
@@ -98,31 +102,52 @@ function cardRows(cluster) {
   const js = ts.transpile(`${body}\nreturn [${out}];`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React });
   const React = { Fragment: 'Fragment', createElement: (type, props, ...kids) => kids.flat().join('') };
   const flat = (value) => (typeof value === 'string' ? value : String(value));
-  return new Function(
-    'cluster', 'React', 'flat', 'styles', 'Text', 'authorityOf', 'agencyUnit', 'categoryInfo', 'languageName', 'ago', 'agoSpoken',
-    js,
-  )(
+  const names = ['categoryName', 'pinMarkOf', 'placeAddress', 'placeAgency', 'placeCount', 'placeInSF', 'placeName', 'shapeOf', 'agencyTitle', 'agencyUnit', 'pinGeometry', 'MAX_TEXT_SCALE'];
+  return new Function('cluster', 'React', 'flat', 'styles', 'Text', 'fontScale', 'type', 'languageName', ...names, js)(
     cluster,
     React,
     flat,
     {},
     'Text',
-    () => ({ short: 'DPW' }),
-    (agency) => (agency === 'DPW' ? 'Street and Environmental Services' : null),
-    (key) => ({ pothole: { display_name: 'Pothole' }, graffiti: { display_name: 'Graffiti' } })[key],
-    (code) => ({ en: 'English', es: 'Spanish' })[code],
-    ago,
-    agoSpoken,
+    1,
+    { title: { lineHeight: 28 } },
+    (code) => ({ en: 'English', es: 'Spanish', zh: 'Chinese' })[code],
+    ...names.map((name) => helpers[name]),
   );
 }
 
-test("each row's spoken value says what the row shows, with its separators read as pauses", () => {
-  const canon = (s) => s.replace(/\bconfidence /g, '').replace(/ · |, /g, ' ').replace(/\s+/g, ' ').trim();
+let helpers;
+
+async function loadHelpers() {
+  helpers ??= { ...(await appModule('mapPlace.ts')), ...(await appModule('categories.ts')), ...(await appModule('textScale.ts')) };
+}
+
+const canon = (s) => s.replace(/\bconfidence /g, '').replace(/ · |, /g, ' ').replace(/\s+/g, ' ').trim();
+
+function checkRows(rows, where, hideable = ['Unit', 'Model']) {
+  assert.ok(rows.length >= 4, `${where}: only ${rows.length} rows`);
+  const shown = [];
+  for (const row of rows) {
+    if (row.spoken === null) {
+      assert.ok(hideable.includes(row.label), `${where}: ${row.label} must always show`);
+      continue;
+    }
+    shown.push(row.label);
+    assert.ok(row.spoken.length > 0, `${where}: ${row.label} speaks nothing`);
+    assert.doesNotMatch(`${row.spoken} ${row.visible}`, /undefined|NaN|null/, `${where}: ${row.label}`);
+    assert.equal(canon(row.spoken), canon(row.visible), `${where}: ${row.label}: "${row.spoken}" vs "${row.visible}"`);
+  }
+  return shown;
+}
+
+test("each row's spoken value says what the row shows, with its separators read as pauses", async () => {
+  await loadHelpers();
   const report = {
-    agency: 'DPW',
+    category: 'pavement_defect',
+    agency: 'PW - Street and Sewer Repair',
     confidence: 0.812,
-    model_label: 'pothole',
-    submitted_label: 'pothole',
+    model_label: 'pavement_defect',
+    submitted_label: 'pavement_defect',
     display_name: 'Pothole',
     chosen_by: 'model',
     agrees_with_classifier: true,
@@ -140,23 +165,75 @@ test("each row's spoken value says what the row shows, with its separators read 
   ];
   for (const latest of variants) {
     const rows = cardRows({ latest, count: 2, confirmations: 0, first_reported_at: NOW, last_reported_at: NOW });
-    assert.ok(rows.length >= 4, `only ${rows.length} rows`);
-    for (const row of rows) {
-      if (row.label === 'Unit' && !latest.agency.startsWith('DPW')) {
-        assert.equal(row.spoken, null, 'only shown when the agency has a unit');
-        continue;
-      }
-      assert.ok(row.spoken.length > 0, `${row.label} speaks nothing`);
-      assert.equal(canon(row.spoken), canon(row.visible), `${row.label}: "${row.spoken}" vs "${row.visible}"`);
-    }
+    const shown = checkRows(rows, latest.agency);
+    assert.deepEqual(shown, latest.agency === 'MUNI' ? ['Issue', 'Why', 'Location', 'Model'] : ['Issue', 'Unit', 'Why', 'Location', 'Model'], 'Unit shows only when the agency has one');
   }
 });
 
-test('the count and time at the top are one stop with meters and the time spelled out', () => {
+test('the card reads every place in both fixtures: v1 rows as main showed them, #160 rows from the category with no Model row', async () => {
+  await loadHelpers();
+  const { readPlaces } = helpers;
+  const v1 = fixture('mapClusters.v1.json');
+  const pub = fixture('mapClusters.public.json');
+  const values = (rows) => Object.fromEntries(rows.filter((row) => row.spoken !== null).map((row) => [row.label, row.visible]));
+  const v1Rows = Object.fromEntries(readPlaces(v1.clusters).map((place) => [place.id, cardRows(place)]));
+  for (const [id, rows] of Object.entries(v1Rows)) {
+    assert.deepEqual(checkRows(rows, id), ['Issue', 'Unit', 'Why', 'Location', 'Model'], id);
+  }
+  assert.deepEqual(values(v1Rows.j57v1pothole), {
+    Issue: 'Pothole or street pavement damage 0.97',
+    Unit: 'Street and Sewer Repair',
+    Why: "The usual agency for this category in SF's own 311 history. The model's top pick. Claude agreed with the category",
+    Location: "Phone's location when the report was made, 400 Van Ness Ave",
+    Model: 'ens2-siglip2-dinov2-s13, report in Spanish',
+  });
+  assert.deepEqual(values(v1Rows.j57v1vehicle).Why, "The usual agency for this category in SF's own 311 history. Picked by the resident. The model's top guess was Car blocking a driveway, 0.41. Claude agreed with the category");
+  assert.deepEqual(values(v1Rows.j57v1vehicle).Issue, "Abandoned vehicle resident's pick");
+  assert.deepEqual(values(v1Rows.j57v1graffiti).Why, "The usual agency for this category in SF's own 311 history. The model's top pick. Claude changed it from Illegal posting or flyer to Graffiti");
+  assert.deepEqual(values(v1Rows.j57v1light).Model, 'Mock data: no model or Claude call was made, report in English');
+  const pubRows = Object.fromEntries(readPlaces(pub.clusters).map((place) => [place.id, cardRows(place)]));
+  for (const [id, rows] of Object.entries(pubRows)) {
+    assert.deepEqual(checkRows(rows, id), ['Issue', 'Unit', 'Why', 'Location'], id);
+  }
+  assert.deepEqual(values(pubRows.k97pubpothole), {
+    Issue: 'Pothole or street pavement damage',
+    Unit: 'Street and Sewer Repair',
+    Why: "The usual agency for this category in SF's own 311 history",
+    Location: 'San Francisco, pin rounded to about 100 meters',
+  });
+  assert.equal(values(pubRows.k97pubvehicle).Location, 'Pin rounded to about 100 meters', 'a report with no place still says where the pin is');
+  assert.equal(values(pubRows.k97pubvehicle).Unit, 'Abandoned Vehicles Work');
+});
+
+test('the card hides a row only when it has nothing to say, and guards the confidence the projection drops', () => {
   const code = card();
-  assert.match(code, /<View style=\{styles\.topLabels\} accessible accessibilityLabel=\{countSpoken\}>/);
-  assert.match(
-    code,
-    /const countSpoken = cluster\.count > 1 \? `\$\{cluster\.count\} reports within 75 meters, first \$\{agoSpoken\(cluster\.first_reported_at\)\}` : `1 report, \$\{agoSpoken\(cluster\.last_reported_at\)\}`;/,
-  );
+  assert.match(code, /\{unit \? <Row label="Unit" spoken=\{unit\}>\{unit\}<\/Row> : null\}/);
+  assert.match(code, /\{modelSpoken \? <Row label="Model" spoken=\{modelSpoken\}>\{modelSpoken\}<\/Row> : null\}/);
+  assert.match(code, /const confidence = typeof report\.confidence === 'number' \? report\.confidence\.toFixed\(2\) : null;/, 'main threw here on #160 data');
+  assert.doesNotMatch(code, /report\.(?:display_name|agency|address)\b/, 'the card reads those through mapPlace');
+  assert.equal((code.match(/\.toFixed\(/g) ?? []).length, 1);
+});
+
+test('the count and time at the top are one stop with meters and the time spelled out', async () => {
+  await loadHelpers();
+  const code = card();
+  assert.match(code, /<View style=\{styles\.topLabels\} accessible accessibilityLabel=\{count\.spoken\}>/);
+  const { placeCount } = helpers;
+  assert.deepEqual(placeCount({ count: 3, first_reported_at: NOW - 46 * 24 * 60 * MIN, last_reported_at: NOW }, NOW), {
+    count: '3 reports within 75 m',
+    time: 'first 46 d ago',
+    spoken: '3 reports within 75 meters, first 46 days ago',
+  });
+  const day = Date.parse('2026-12-18T20:00:00Z');
+  assert.deepEqual(placeCount({ count: 1, first_reported_at: day - 5 * MIN, last_reported_at: day - 5 * MIN }, day), {
+    count: '1 report',
+    time: 'today',
+    spoken: '1 report, today',
+  }, 'a v1 time is shown as its Pacific day, by the coordinator\'s ruling, not as minutes');
+  assert.deepEqual(placeCount({ count: 1, first_reported_at: NOW - 5 * MIN, last_reported_at: NOW - 5 * MIN }, NOW).time, 'yesterday', 'five minutes before midnight in San Francisco is the day before');
+  assert.deepEqual(placeCount({ count: 3, first_day: '2026-11-02', last_day: '2026-12-18' }, day), {
+    count: '3 reports within 160 m',
+    time: 'first 46 d ago',
+    spoken: '3 reports within 160 meters, first 46 days ago',
+  });
 });
