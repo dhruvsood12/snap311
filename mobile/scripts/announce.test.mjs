@@ -435,3 +435,11 @@ test('the address field says when it reaches its limit and when a key is refused
   assert.equal(texts.addressLimitText?.(200), 'Address is at the 200 character limit.');
   assert.equal(texts.addressFullText?.(200), 'Address is full at 200 characters. Delete some text to type more.');
 });
+
+test('the map save messages name the city\'s own 311 when given one, and keep sf311.org otherwise', () => {
+  assert.equal(mapRejectedText('MyLA311'), "The live map can't take this report. You can still copy it and file it with MyLA311.");
+  assert.equal(mapSaveFailedText('Get It Done'), "Couldn't add this to the live map. Try again, or copy it and file it with Get It Done.");
+  assert.equal(mapRejectedText(), "The live map can't take this report. You can still copy it and file it on sf311.org.");
+  assert.equal(mapSaveFailedText(undefined), "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org.");
+  assert.equal(texts.offMapText(), 'Encampment reports stay off the live map.');
+});

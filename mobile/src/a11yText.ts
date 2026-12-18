@@ -33,12 +33,20 @@ export function mapSavedText() {
   return 'Added to the live map.';
 }
 
-export function mapRejectedText() {
-  return "The live map can't take this report. You can still copy it and file it on sf311.org.";
+function fileItText(filingName?: string) {
+  return filingName ? `file it with ${filingName}` : 'file it on sf311.org';
 }
 
-export function mapSaveFailedText() {
-  return "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org.";
+export function mapRejectedText(filingName?: string) {
+  return `The live map can't take this report. You can still copy it and ${fileItText(filingName)}.`;
+}
+
+export function mapSaveFailedText(filingName?: string) {
+  return `Couldn't add this to the live map. Try again, or copy it and ${fileItText(filingName)}.`;
+}
+
+export function offMapText() {
+  return 'Encampment reports stay off the live map.';
 }
 
 export function mapWaitingText() {

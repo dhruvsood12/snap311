@@ -22,3 +22,15 @@ export function saveProblem(error: unknown): SaveProblem {
   }
   return 'failed';
 }
+
+export const NOT_MAPPED: ReadonlySet<string> = new Set(['encampment']);
+
+export const MAP_JURISDICTIONS: ReadonlySet<string> = new Set(['sf', 'la', 'sd', 'ca_generic', 'outside_ca']);
+
+export function onMap(category: string) {
+  return !NOT_MAPPED.has(category);
+}
+
+export function mapJurisdiction(id: string | null | undefined): string | null {
+  return id && MAP_JURISDICTIONS.has(id) ? id : null;
+}
