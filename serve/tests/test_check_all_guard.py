@@ -133,8 +133,35 @@ def test_the_install_is_offline_only_and_no_online_npm_install_remains():
 def test_every_npx_line_refuses_to_download_a_missing_package():
     npx_lines = [line for line in command_lines() if re.search(r"\bnpx\b", line)]
     assert npx_lines
-    assert all(re.search(r"\bnpx\s+--no\s", line) for line in npx_lines)
+    assert all(re.search(r"\bnpx\s+--no\s+--\s+\S", line) for line in npx_lines)
     assert not re.search(r"\bnpx\s+tsc\b", SCRIPT.read_text())
+
+
+def tsc_in_source():
+    text = SCRIPT.read_text()
+    start = text.index("tsc_in() {")
+    return text[start:text.index("\n}\n", start) + len("\n}\n")]
+
+
+def test_the_tsc_line_passes_noemit_after_the_double_dash(tmp_path):
+    line = next(line for line in command_lines() if re.search(r"\bnpx\b", line))
+    assert re.search(r"\bnpx\s+--no\s+--\s+tsc\s+--noEmit\b", line)
+    root = tmp_path / "root"
+    (root / "mobile" / "node_modules").mkdir(parents=True)
+    (root / "mobile" / "package.json").write_text("{}")
+    (root / "mobile" / "package-lock.json").write_text("{}")
+    (root / "mobile" / "node_modules" / ".package-lock.json").write_text("{}")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "npx"
+    stub.write_text('#!/bin/bash\necho "$@" >> "$NPX_LOG"\nexit 0\n')
+    stub.chmod(0o755)
+    log = tmp_path / "npx.log"
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPX_LOG": str(log), "ROOT": str(root)}
+    done = subprocess.run(["/bin/bash", "-c", tsc_in_source() + "tsc_in mobile"], env=env,
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0
+    assert log.read_text().splitlines() == ["--no -- tsc --noEmit"]
 
 
 def install_source():
