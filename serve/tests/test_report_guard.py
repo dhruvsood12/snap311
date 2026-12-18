@@ -52,6 +52,11 @@ BAD_PHONES = [
     ("Позвоните 213–555–0199.", "2135550199"),
     ("Gọi số 213.555.0199 nhé.", "2135550199"),
     ("Call 213   555   0199.", "2135550199"),
+    ("请拨打2135550199举报", "2135550199"),
+    ("Tumawag sa 2135550199.", "2135550199"),
+    ("Call 12135550199.", "2135550199"),
+    ("Llame al 555 0199.", "5550199"),
+    ("请拨打555 0199举报", "5550199"),
     ("Call 213\n555\n0199.", "2135550199"),
     ("Call 213,555,0199.", "2135550199"),
     ("Call 213, 555, 0199.", "2135550199"),
@@ -293,7 +298,7 @@ def test_abbreviations_and_numbered_steps_in_other_scripts_are_not_hosts(text):
     assert R.unknown_contacts(text, LA) == {"urls": [], "phones": []}, R.unknown_contacts(text, LA)
 
 
-@pytest.mark.parametrize("text", ["Apt 302 1450 Sunset Blvd", "case 2512345678", "I-405 SOUTH", "near 411 S Main St",
+@pytest.mark.parametrize("text", ["Apt 302, 1450 Sunset Blvd", "case 101002859368", "I-405 SOUTH", "near 411 S Main St",
                                   "at 211 Main Street", "511 N. Figueroa St", "Take I-405 SOUTH to exit 311 Main Ave"])
 def test_addresses_case_numbers_and_highways_are_not_phones(text):
     assert R.unknown_contacts(text, SD) == {"urls": [], "phones": []}, R.unknown_contacts(text, SD)
@@ -302,5 +307,7 @@ def test_addresses_case_numbers_and_highways_are_not_phones(text):
 def test_documented_limits_of_the_gate():
     assert R.unknown_contacts("the photo.It shows", LA)["urls"] == ["photo.it"]
     assert R.unknown_contacts("the 300-4000 block", LA)["phones"] == ["3004000"]
-    assert R.unknown_contacts("call 5550199 or 2135550199 or 555 0199", LA) == {"urls": [], "phones": []}
+    assert R.unknown_contacts("call 5550199", LA) == {"urls": [], "phones": []}
+    assert R.unknown_contacts("Apt 302 1450 Sunset Blvd", LA)["phones"] == ["3021450"]
+    assert R.unknown_contacts("case 2512345678", LA)["phones"] == ["2512345678"]
     assert R.unknown_contacts("call 411 now", SD)["phones"] == ["411"]

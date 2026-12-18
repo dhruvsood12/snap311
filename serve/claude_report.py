@@ -525,7 +525,7 @@ HOST_TAIL_RE = re.compile(r"(?::\d+)?(?:[/?#]" + URL_TAIL + r"*)?")
 CJK_RUN_RE = re.compile(r"[" + CJK + r"]+")
 TO_SPACE_RE = re.compile(r"[^\s<>\"')\]]*")
 PHONE_GAP = r"(?:\s{0,4}[.\-/,_\u00b7\u2022\u30fb]\s{0,4}|\s{1,4})"
-LOCAL_GAP = r"[ \t]{0,2}[.\-/_\u00b7\u2022\u30fb][ \t]{0,2}"
+LOCAL_GAP = r"(?:[ \t]{0,2}[.\-/_\u00b7\u2022\u30fb][ \t]{0,2}|[ \t]{1,2})"
 PHONE_RE = re.compile(
     r"(?<!\d)(?:(?:\+?1" + PHONE_GAP + r"?)?\(?[2-9]\d\d\)?" + PHONE_GAP + r"?[2-9]\d\d" + PHONE_GAP + r"?"
     r"(?:(?P<line>[\dOo]{4})(?!\d)|(?P<pairs>\d\d[ .\-]\d\d)(?!\d)|[A-Z]{4,7}(?![A-Za-z0-9]))"
@@ -649,8 +649,6 @@ def _phones(text: str) -> tuple[list[str], str]:
 
     def take(m: re.Match) -> str:
         raw = m.group(0)
-        if raw.isdigit():
-            return raw
         if m.group("line"):
             raw = raw[:m.start("line") - m.start()] + m.group("line").replace("O", "0").replace("o", "0")
         found.append(normalize_phone(raw))
@@ -660,12 +658,12 @@ def _phones(text: str) -> tuple[list[str], str]:
 
 
 def extract_phones(text: str) -> list[str]:
-    """Phone-shaped text only, normalized: a North American number as 3-3-4 with at least one
-    separator, a "+" or parentheses (spaces, a line break, dots, dashes, slashes, commas, underscores
+    """Phone-shaped text only, normalized: a North American number as 3-3-4, with or without
+    separators, a leading 1 or +1 and parentheses (spaces, a line break, dots, dashes, slashes, commas, underscores
     or middle dots between the groups; the last group also as 2-2, or with a letter O for a zero);
-    a local 3-4 joined by a dash, dot, slash, underscore or middle dot; a "+" followed by 7 or more
-    digits; and every N-1-1 code that is not a house number before a street name. A run of digits
-    with no separator, a date, a decimal coordinate, a ZIP or ZIP+4 and a house number are not phones."""
+    a local 3-4 joined by a space, dash, dot, slash, underscore or middle dot; a "+" followed by 7 or more
+    digits; and every N-1-1 code that is not a house number before a street name. A run of 7
+    digits with no separator, a date, a decimal coordinate, a ZIP or ZIP+4 and a house number are not phones."""
     phones, rest = _phones(_plain(text))
     return phones + [normalize_phone(m.group(0)) for m in SHORT_CODE_RE.finditer(rest)]
 
