@@ -85,18 +85,20 @@ test('every string argument of save is found by the bound check below', () => {
     'agency',
     'category',
     'display_name',
+    'jurisdiction',
     'language',
     'model_label',
     'model_version',
+    'place',
     'submitted_label',
     'title_en',
   ]);
 });
 
-test.each(stringFields)('save refuses a 100 kB %s and stores nothing', async (field) => {
+test.each(stringFields.filter((field) => field !== 'place'))('save refuses a 100 kB %s and stores nothing', async (field) => {
   const t = convexTest(schema, modules);
   await expect(t.mutation(api.reports.save, { ...report, [field]: 'x'.repeat(100_000) })).rejects.toThrow(
-    /is too long|unknown category/,
+    /is too long|unknown category|unknown jurisdiction/,
   );
   expect(await countReports(t)).toBe(0);
 });
@@ -113,14 +115,14 @@ test.each([
   expect(await countReports(t)).toBe(0);
 });
 
-test('save stores a report for each of the 17 contract categories', async () => {
+test('save stores a report for each of the 16 contract categories other than encampment', async () => {
   const t = convexTest(schema, modules);
   const labels = categories.classes.map((c) => c.label);
   expect(labels).toHaveLength(17);
-  for (const label of labels) {
+  for (const label of labels.filter((label) => label !== 'encampment')) {
     await t.mutation(api.reports.save, { ...report, category: label, model_label: label, submitted_label: label });
   }
-  expect(await countReports(t)).toBe(17);
+  expect(await countReports(t)).toBe(16);
 });
 
 const DEFAULT_ENSEMBLE_VERSION = `ens-${['siglip2', 'dinov2', 'convnext']
@@ -130,7 +132,7 @@ const DEFAULT_ENSEMBLE_VERSION = `ens-${['siglip2', 'dinov2', 'convnext']
 test('save stores what the app sends for each category, with the longest language and a default ensemble name', async () => {
   const t = convexTest(schema, modules);
   expect(DEFAULT_ENSEMBLE_VERSION.length).toBeGreaterThan(64);
-  for (const c of categories.classes) {
+  for (const c of categories.classes.filter((c) => c.label !== 'encampment')) {
     await t.mutation(api.reports.save, {
       ...report,
       category: c.label,
@@ -142,7 +144,7 @@ test('save stores what the app sends for each category, with the longest languag
       model_version: DEFAULT_ENSEMBLE_VERSION,
     });
   }
-  expect(await countReports(t)).toBe(17);
+  expect(await countReports(t)).toBe(16);
 });
 
 test('save stores a report with every text field exactly at its cap, counted in UTF-16 code units', async () => {

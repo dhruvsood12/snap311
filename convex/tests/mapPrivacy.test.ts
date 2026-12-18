@@ -1,0 +1,409 @@
+import { convexTest } from 'convex-test';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import categories from '../../contracts/categories.json';
+import workGroups from '../../contracts/work_groups.json';
+import { api } from '../functions/_generated/api';
+import schema, { authorityGroup } from '../functions/schema';
+
+const modules = import.meta.glob('../functions/**/*.*s');
+const packs = import.meta.glob('../../contracts/jurisdictions/*.json', { eager: true, import: 'default' }) as Record<
+  string,
+  { id: string }
+>;
+
+const GROUP_OF = workGroups.labels as Record<string, string>;
+const PUBLIC_KEYS = ['authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place'];
+const CLUSTER_KEYS = ['confirmations', 'count', 'first_day', 'id', 'last_day', 'lat', 'latest', 'lng'];
+
+const report = {
+  category: 'pavement_defect',
+  display_name: 'Pothole or street pavement damage',
+  agency: 'PW - Street and Sewer Repair',
+  lat: 37.76512,
+  lng: -122.41948,
+  address: '2001 Mission St',
+  location_source: 'gps' as const,
+  language: 'en',
+  title_en: 'Large pothole outside 2001 Mission St',
+  model_label: 'pavement_defect',
+  confidence: 0.9,
+  chosen_by: 'model' as const,
+  agrees_with_classifier: true,
+  model_version: 'test',
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-17T20:00:00Z'));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function storedRows(t: ReturnType<typeof convexTest>) {
+  return await t.run(async (ctx) => await ctx.db.query('reports').collect());
+}
+
+async function insertRaw(t: ReturnType<typeof convexTest>, fields: Record<string, unknown>) {
+  return await t.run(async (ctx) => await ctx.db.insert('reports', { ...report, ...fields } as never));
+}
+
+test('save refuses an encampment report and stores nothing', async () => {
+  const t = convexTest(schema, modules);
+  await expect(
+    t.mutation(api.reports.save, { ...report, category: 'encampment', model_label: 'encampment' }),
+  ).rejects.toThrow(/encampment_not_mapped/);
+  expect(await storedRows(t)).toHaveLength(0);
+});
+
+test('save never stores the address or the English title', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, report);
+  const [row] = await storedRows(t);
+  expect(row.address).toBeUndefined();
+  expect(row.title_en).toBeUndefined();
+  expect(JSON.stringify(row)).not.toMatch(/Mission|pothole outside/);
+});
+
+test('save accepts a v1 app call that leaves out the address and title', async () => {
+  const t = convexTest(schema, modules);
+  const { address: _address, title_en: _title, ...v2 } = report;
+  await t.mutation(api.reports.save, v2);
+  expect(await storedRows(t)).toHaveLength(1);
+});
+
+test.each([
+  [37.76512, -122.41948, 37.765, -122.419],
+  [34.05349, -118.24532, 34.053, -118.245],
+  [32.71571, -117.16109, 32.716, -117.161],
+  [36.7378, -119.7871, 36.738, -119.787],
+  [0.0004, -0.0004, 0, 0],
+  [90, -180, 90, -180],
+])('save stores %f, %f rounded to %f, %f', async (lat, lng, roundedLat, roundedLng) => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, lat, lng });
+  const [row] = await storedRows(t);
+  expect(row.lat).toBe(roundedLat);
+  expect(row.lng).toBe(roundedLng);
+});
+
+test('every saved point is on the 0.001 degree grid and within half a step of what was sent', async () => {
+  const t = convexTest(schema, modules);
+  let seed = 7;
+  const next = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const sent: Array<[number, number]> = [];
+  for (let i = 0; i < 19; i++) {
+    const point: [number, number] = [32.5 + next() * 9.5, -124.4 + next() * 10.3];
+    sent.push(point);
+    await t.mutation(api.reports.save, { ...report, lat: point[0], lng: point[1] });
+  }
+  const rows = await storedRows(t);
+  rows.forEach((row, i) => {
+    for (const [value, raw] of [
+      [row.lat, sent[i][0]],
+      [row.lng, sent[i][1]],
+    ]) {
+      expect(Number(value.toFixed(3))).toBe(value);
+      expect(Math.abs(value - raw)).toBeLessThanOrEqual(0.0005 + 1e-9);
+    }
+  });
+});
+
+test.each([
+  'Los Angeles',
+  'Riverside County (unincorporated)',
+  'San Francisco',
+  'La Cañada Flintridge',
+  'St. Helena',
+  "Coeur d'Alene",
+  'Los Angeles County (unincorporated)',
+  'A'.repeat(60),
+])('save stores the place %j', async (place) => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, place });
+  const [row] = await storedRows(t);
+  expect(row.place).toBe(place);
+});
+
+test.each([
+  ['a block number', '600 block of Market St'],
+  ['a house number', '2001 Mission St'],
+  ['a zip code', 'Los Angeles 90012'],
+  ['a single digit', 'District 9'],
+  ['a numbered street', 'Market St and 24th St'],
+  ['fullwidth digits', 'Los Angeles ２'],
+  ['a superscript digit', 'Los Angeles²'],
+  ['a roman numeral sign', 'Los Angeles Ⅻ'],
+  ['a comma', 'Los Angeles, CA'],
+  ['an exclamation mark', 'Los Angeles!'],
+  ['angle brackets', '<b>Los Angeles</b>'],
+  ['a slash', 'Los Angeles/Long Beach'],
+  ['a trailing newline', 'Los Angeles\n'],
+  ['a leading space', ' Los Angeles'],
+  ['a trailing space', 'Los Angeles '],
+  ['a double space', 'Los  Angeles'],
+  ['61 characters', 'A'.repeat(61)],
+  ['100 kB', 'A'.repeat(100_000)],
+  ['only punctuation', "().-'"],
+  ['an empty string', ''],
+  ['null', null],
+])('save stores a null place for %s', async (_, place) => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, place });
+  const [row] = await storedRows(t);
+  expect(row.place).toBeNull();
+});
+
+test('save stores a null place when none is sent', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, report);
+  const [row] = await storedRows(t);
+  expect(row.place).toBeNull();
+});
+
+test('save stores the jurisdiction and authority group when given', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, jurisdiction: 'la', authority_group: 'streets' });
+  const [row] = await storedRows(t);
+  expect(row.jurisdiction).toBe('la');
+  expect(row.authority_group).toBe('streets');
+});
+
+test('save leaves the jurisdiction and authority group out when not given', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, report);
+  const [row] = await storedRows(t);
+  expect(row).not.toHaveProperty('jurisdiction');
+  expect(row).not.toHaveProperty('authority_group');
+});
+
+const ANSWERING = [
+  ...Object.values(packs)
+    .map((pack) => pack.id)
+    .filter((id) => id !== 'caltrans'),
+  'outside_ca',
+];
+
+test('the answering jurisdictions are the contract packs other than caltrans, plus outside_ca', () => {
+  expect([...ANSWERING].sort()).toEqual(['ca_generic', 'la', 'outside_ca', 'sd', 'sf']);
+});
+
+test.each(ANSWERING)('save stores the jurisdiction %s', async (jurisdiction) => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, jurisdiction });
+  const [row] = await storedRows(t);
+  expect(row.jurisdiction).toBe(jurisdiction);
+});
+
+test.each(['caltrans', 'SF', 'oakland', ''])('save refuses the jurisdiction %j and stores nothing', async (jurisdiction) => {
+  const t = convexTest(schema, modules);
+  await expect(t.mutation(api.reports.save, { ...report, jurisdiction })).rejects.toThrow(/unknown jurisdiction/);
+  expect(await storedRows(t)).toHaveLength(0);
+});
+
+test('the schema has exactly the five work groups', () => {
+  const ids = workGroups.groups.map((group) => group.id).sort();
+  expect(ids).toHaveLength(5);
+  expect(authorityGroup.members.map((member) => member.value).sort()).toEqual(ids);
+});
+
+test('save stores each mappable category with its own work group', async () => {
+  const t = convexTest(schema, modules);
+  const mappable = categories.classes.map((c) => c.label).filter((label) => label !== 'encampment');
+  for (const label of mappable) {
+    await t.mutation(api.reports.save, {
+      ...report,
+      category: label,
+      model_label: label,
+      authority_group: GROUP_OF[label] as never,
+    });
+  }
+  expect(await storedRows(t)).toHaveLength(16);
+});
+
+test('save refuses an authority group that is not the category group and stores nothing', async () => {
+  const t = convexTest(schema, modules);
+  await expect(t.mutation(api.reports.save, { ...report, authority_group: 'traffic' })).rejects.toThrow(
+    /authority_group does not match the category/,
+  );
+  expect(await storedRows(t)).toHaveLength(0);
+});
+
+test('save refuses an authority group outside the five', async () => {
+  const t = convexTest(schema, modules);
+  await expect(t.mutation(api.reports.save, { ...report, authority_group: 'parks' as never })).rejects.toThrow();
+  expect(await storedRows(t)).toHaveLength(0);
+});
+
+test('listRecent returns only the public fields', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, {
+    ...report,
+    place: 'San Francisco',
+    jurisdiction: 'sf',
+    authority_group: 'streets',
+    city_open_nearby: 2,
+  });
+  const rows = await t.query(api.reports.listRecent, {});
+  expect(rows).toEqual([
+    {
+      category: 'pavement_defect',
+      authority_group: 'streets',
+      jurisdiction: 'sf',
+      lat: 37.765,
+      lng: -122.419,
+      place: 'San Francisco',
+      day: '2026-12-17',
+      confirmations: 0,
+    },
+  ]);
+  expect(Object.keys(rows[0]).sort()).toEqual(PUBLIC_KEYS);
+});
+
+test('clusters returns only the public fields', async () => {
+  const t = convexTest(schema, modules);
+  const id = await t.mutation(api.reports.save, { ...report, jurisdiction: 'sf', authority_group: 'streets' });
+  await t.mutation(api.reports.confirm, { id });
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters).toEqual([
+    {
+      id,
+      lat: 37.765,
+      lng: -122.419,
+      count: 1,
+      confirmations: 1,
+      first_day: '2026-12-17',
+      last_day: '2026-12-17',
+      latest: {
+        category: 'pavement_defect',
+        authority_group: 'streets',
+        jurisdiction: 'sf',
+        lat: 37.765,
+        lng: -122.419,
+        place: null,
+        day: '2026-12-17',
+        confirmations: 1,
+      },
+    },
+  ]);
+  expect(Object.keys(clusters[0]).sort()).toEqual(CLUSTER_KEYS);
+  expect(Object.keys(clusters[0].latest).sort()).toEqual(PUBLIC_KEYS);
+});
+
+test('public queries round and strip a v1 row the backfill has not reached', async () => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { city_open_nearby: 4 });
+  const rows = await t.query(api.reports.listRecent, {});
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(rows).toEqual([
+    {
+      category: 'pavement_defect',
+      authority_group: 'streets',
+      jurisdiction: null,
+      lat: 37.765,
+      lng: -122.419,
+      place: null,
+      day: '2026-12-17',
+      confirmations: 0,
+    },
+  ]);
+  expect(clusters[0].latest).toEqual(rows[0]);
+  for (const text of [JSON.stringify(rows), JSON.stringify(clusters)]) {
+    expect(text).not.toMatch(/Mission|pothole|37\.76512|122\.41948|_creationTime|agency|model_version|city_open_nearby/);
+  }
+});
+
+test('public queries never return an encampment row', async () => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { category: 'graffiti', model_label: 'graffiti' });
+  await insertRaw(t, { category: 'encampment', model_label: 'encampment' });
+  await insertRaw(t, { category: 'streetlight', model_label: 'streetlight' });
+  await insertRaw(t, { category: 'encampment', model_label: 'encampment', lat: 37.77 });
+  const rows = await t.query(api.reports.listRecent, { limit: 2 });
+  expect(rows.map((row) => row.category)).toEqual(['streetlight', 'graffiti']);
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters.map((cluster) => cluster.latest.category).sort()).toEqual(['graffiti', 'streetlight']);
+});
+
+test.each([
+  ['2026-12-18T05:30:00Z', '2026-12-17'],
+  ['2026-12-18T08:00:00Z', '2026-12-18'],
+  ['2026-07-04T06:59:59Z', '2026-07-03'],
+  ['2026-07-04T07:00:00Z', '2026-07-04'],
+  ['2027-01-01T07:59:59Z', '2026-12-31'],
+  ['2027-01-01T08:00:00Z', '2027-01-01'],
+])('a report saved at %s is dated %s', async (at, day) => {
+  vi.setSystemTime(new Date(at));
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, report);
+  const [row] = await t.query(api.reports.listRecent, {});
+  expect(row.day).toBe(day);
+});
+
+test('listRecent and clusters filter by jurisdiction, newest first', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, jurisdiction: 'la', lat: 34.05 });
+  await t.mutation(api.reports.save, { ...report, jurisdiction: 'sd', lat: 32.72 });
+  await t.mutation(api.reports.save, { ...report, jurisdiction: 'sf', lat: 37.76 });
+  await insertRaw(t, { lat: 37.78 });
+  vi.setSystemTime(new Date('2026-12-18T20:00:00Z'));
+  await t.mutation(api.reports.save, { ...report, jurisdiction: 'la', lat: 34.1, category: 'graffiti', model_label: 'graffiti' });
+  const la = await t.query(api.reports.listRecent, { jurisdiction: 'la' });
+  expect(la.map((row) => [row.jurisdiction, row.category, row.day])).toEqual([
+    ['la', 'graffiti', '2026-12-18'],
+    ['la', 'pavement_defect', '2026-12-17'],
+  ]);
+  expect(await t.query(api.reports.listRecent, {})).toHaveLength(5);
+  const sd = await t.query(api.reports.clusters, { jurisdiction: 'sd' });
+  expect(sd.map((cluster) => cluster.latest.jurisdiction)).toEqual(['sd']);
+  const sf = await t.query(api.reports.clusters, { jurisdiction: 'sf' });
+  expect(sf.map((cluster) => cluster.lat)).toEqual([37.76]);
+  expect(await t.query(api.reports.listRecent, { jurisdiction: 'oakland' })).toEqual([]);
+});
+
+test('the authority group falls back to the category group for a row saved without one', async () => {
+  const t = convexTest(schema, modules);
+  for (const label of ['graffiti', 'traffic_sign', 'sewer_flooding', 'tree_issue', 'sidewalk_defect']) {
+    await t.mutation(api.reports.save, { ...report, category: label, model_label: label });
+  }
+  const rows = await t.query(api.reports.listRecent, {});
+  for (const row of rows) {
+    expect(row.authority_group).toBe(GROUP_OF[row.category]);
+  }
+});
+
+test('reports in the same rounded cell join one cluster dated by its first and last day', async () => {
+  const t = convexTest(schema, modules);
+  vi.setSystemTime(new Date('2026-12-10T20:00:00Z'));
+  const first = await t.mutation(api.reports.save, { ...report, lat: 37.76512, lng: -122.41948 });
+  await t.mutation(api.reports.confirm, { id: first });
+  vi.setSystemTime(new Date('2026-12-17T20:00:00Z'));
+  const second = await t.mutation(api.reports.save, { ...report, lat: 37.76531, lng: -122.41931 });
+  await t.mutation(api.reports.save, { ...report, category: 'graffiti', model_label: 'graffiti' });
+  const clusters = await t.query(api.reports.clusters, {});
+  const pothole = clusters.find((cluster) => cluster.latest.category === 'pavement_defect');
+  expect(pothole).toEqual({
+    id: second,
+    lat: 37.765,
+    lng: -122.419,
+    count: 2,
+    confirmations: 1,
+    first_day: '2026-12-10',
+    last_day: '2026-12-17',
+    latest: expect.objectContaining({ day: '2026-12-17', confirmations: 0 }),
+  });
+  expect(clusters).toHaveLength(2);
+});
+
+test('public queries serve a null place for a stored place that fails the place rule', async () => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { place: '2001 Mission St' });
+  const [row] = await t.query(api.reports.listRecent, {});
+  expect(row.place).toBeNull();
+  const [cluster] = await t.query(api.reports.clusters, {});
+  expect(cluster.latest.place).toBeNull();
+});
