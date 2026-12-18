@@ -13,7 +13,7 @@ Items that one V2 PR deferred to a later one. Each row names the PR that must ca
 | 7 | The P3b Map PR | The D/M/U/H agency letters stay exactly as #151 left them, per Dhruv's Dec 17 answer "Keep, but fix the quirks". They change only if Dhruv decides otherwise (see the open questions). | #162 review |
 | 8 | The lead's docs (`docs/OVERVIEW.md`, `docs/PHONE_RUN.md`) and Dhruv's CLAUDE.md | uvicorn runs with `--no-access-log`, because the access log would record `/jurisdiction?lat&lng`. | #161 review |
 | 9 | Dhruv, before about Jan 23 2027 | The map retention cron stays off (`RETENTION_ENABLED` unset) until an export, a dry-run count and his yes. The first live rows date from about Oct 24, so they reach 90 days around Jan 23. | #160 review |
-| 10 | The app PR that reads the new map shape, before any Convex deploy of #160 | The live app handles the privacy projection (no confidence, display_name, first_reported_at, address or title_en; place derived; rounded points). Convex is not deployed with #160's functions until that app build is on Dhruv's phone, then an export, a dry-run backfill count and Dhruv's yes. | #160 review |
+| 10 | The app PR that reads the new map shape, before any Convex deploy of #160 | The live app handles the privacy projection (no confidence, display_name, first_reported_at, address or title_en; place derived; rounded points). Convex is not deployed with #160's functions until that app build is on Dhruv's phone, then an export, a dry-run backfill count and Dhruv's yes. Re-check About's and welcome's privacy copy against the deployed functions. | #160 review |
 | 11 | Before Jan 1 2027 | LA's pack points at the 2027 MyLA311 cases dataset, or the adapter answers unchecked | #157 review |
 
 ## Open questions for Dhruv

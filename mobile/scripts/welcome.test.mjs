@@ -78,7 +78,7 @@ const APPROVED = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo, location and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone. Your phone's map service, Apple or Google, turns it into an address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department, place, the report's language, an English title and how the decision was made, never the photo.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone. Your phone's map service, Apple or Google, turns it into an address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department, place, the report's language and how the decision was made, never the photo. The app sends no title and no address; reports saved before this change keep theirs until they expire.",
   },
 ];
 
@@ -374,7 +374,7 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency, location, the report's language, an English title and how the decision was made\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency, location, the report's language and how the decision was made\. The app sends no title and no address; reports saved before this change keep theirs until they expire\.",/,
   );
 });
 
@@ -540,5 +540,65 @@ test('the welcome and About screens use no em dash and no inline comment', () =>
     const code = source(path);
     assert.doesNotMatch(code, new RegExp(String.fromCharCode(0x2014)), `${path} has an em dash`);
     assert.doesNotMatch(code, /^\s*\/\/|\s\/\/ /m, `${path} has a comment`);
+  }
+});
+
+test('the About accuracy headline wraps its sentence under the figure at large text instead of breaking words', () => {
+  const code = flat(source('app/(tabs)/about.tsx'));
+  assert.match(code, /headline: \{ flexDirection: 'row', flexWrap: 'wrap',/);
+  assert.match(code, /headlineText: \{ flex: 1, minWidth: 160,/);
+});
+
+test('About renders every coverage row from the coverage function, so no city note can vanish', () => {
+  const code = flat(source('app/(tabs)/about.tsx'));
+  assert.match(code, /<SectionHead left="Where it works" \/> <GroupedList> \{rows\.map\(\(text, index\) => \( <Note key=\{text\} first=\{index === 0\} text=\{text\} \/> \)\)\} <\/GroupedList>/);
+  assert.match(code, /const rows = coverageRows\(PLACE_CITIES\.map\(\(city\) => city\.id\)\);/);
+});
+
+test('About and the welcome say the app sends no title and no address, and that older reports keep theirs', () => {
+  for (const text of [source('app/(tabs)/about.tsx'), source('welcome.ts')]) {
+    assert.doesNotMatch(text, /English title/);
+    assert.match(text, /The app sends no title and no address; reports saved before this change keep theirs until they expire\./);
+  }
+});
+
+test('About rows at the 2x text cap: the figure fits a 360 dp row and the sentence wraps under it, never mid-word', () => {
+  const GLYPH_EM = (char) => ('ijlI.,\'()'.includes(char) ? 0.3 : 'frt'.includes(char) ? 0.4 : 'mwMW'.includes(char) ? 0.9 : 0.6);
+  const theme = flat(source('theme.ts'));
+  const fontSize = (name) => Number(theme.match(new RegExp(`\\b${name}: \\{ fontSize: (\\d+)`))?.[1]);
+  const count = fontSize('count');
+  const subhead = fontSize('subhead');
+  assert.ok(count > 0 && subhead > 0);
+  const card = 360 - 2 * 16 - 2 * 16;
+  const figure = [...'100.0%'].reduce((sum, char) => sum + GLYPH_EM(char), 0) * count * 2;
+  assert.ok(figure <= card, `the figure needs ${figure.toFixed(0)} pt, over the ${card} pt of the card row`);
+  const code = flat(source('app/(tabs)/about.tsx'));
+  const minText = Number(code.match(/headlineText: \{ flex: 1, minWidth: (\d+)/)?.[1]);
+  assert.ok(figure + 14 + minText > card, 'at 2x the sentence cannot share the row with the figure, so it must wrap under it');
+  assert.match(code, /headline: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+  const sentences = [...source('app/(tabs)/about.tsx').matchAll(/(?:HEADLINE = |label=)'([^']*)'|label="([^"]*)"/g)].map((match) => match[1] ?? match[2]);
+  const words = sentences.flatMap((text) => text.split(/\s+/));
+  const widest = Math.max(...words.map((word) => [...word].reduce((sum, char) => sum + GLYPH_EM(char), 0) * subhead * 2));
+  assert.ok(sentences.length >= 4, 'the sentences were found');
+  assert.ok(widest <= card, `the widest word needs ${widest.toFixed(0)} pt, over ${card} pt`);
+});
+
+test('About render: the only absolutely positioned style is the separator, and it is drawn as its own View', () => {
+  const code = source('app/(tabs)/about.tsx');
+  const at = code.indexOf('StyleSheet.create');
+  const absolute = [...code.slice(at).matchAll(/^\s{4}(\w+): \{[^\n]*position: 'absolute'/gm)].map((match) => match[1]);
+  assert.deepEqual(absolute, ['separator']);
+  const used = (code.slice(0, at).match(/styles\.separator/g) ?? []).length;
+  assert.equal(used, (code.match(/<View style=\{styles\.separator\} \/>/g) ?? []).length);
+});
+
+test('every city the gate has not opened has a not available row, and every city but San Francisco says not measured in this city', async () => {
+  const { coverageRows } = await import('../src/coverage.ts');
+  for (const live of [['sf'], ['sf', 'la'], ['sf', 'la', 'sd']]) {
+    const rows = coverageRows(live);
+    assert.equal(rows.length, 3);
+    assert.equal(rows.filter((row) => /not available in this version/.test(row)).length, 3 - live.length);
+    assert.equal(rows.filter((row) => /not measured in this city/.test(row)).length, 2);
+    assert.doesNotMatch(rows[0], /not measured/);
   }
 });

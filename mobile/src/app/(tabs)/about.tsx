@@ -31,7 +31,7 @@ const DOES_NOT = [
   'It is not a City service. Agencies decide what gets fixed and when.',
   'It is not for emergencies. Call 911 if someone is in danger.',
   'Routing can be wrong. Every result lists the signals behind it.',
-  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby. The live map never stores the photo. It keeps the category, agency, location, the report's language, an English title and how the decision was made.",
+  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby. The live map never stores the photo. It keeps the category, agency, location, the report's language and how the decision was made. The app sends no title and no address; reports saved before this change keep theirs until they expire.",
 ];
 
 function Row({ marker, text, muted, first }: { marker: string | null; text: string; muted?: boolean; first?: boolean }) {
@@ -181,8 +181,8 @@ const useStyles = themed(({ colors, type }) =>
     dash: { width: 10, height: 1, marginTop: 10, marginRight: 22, backgroundColor: colors.textFaint },
     rowText: { ...type.subhead, flex: 1 },
     mutedText: { color: colors.textMuted },
-    headline: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: space.margin, paddingHorizontal: space.margin },
-    headlineText: { flex: 1, gap: 2 },
+    headline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, paddingVertical: space.margin, paddingHorizontal: space.margin },
+    headlineText: { flex: 1, minWidth: 160, gap: 2 },
     footer: { ...type.small, color: colors.textMuted, paddingHorizontal: 4 },
   }),
 );
