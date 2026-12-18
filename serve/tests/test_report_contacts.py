@@ -176,6 +176,7 @@ ANY_CONTACT = [
     "case 2512345678", "Case 101002859368 is open nearby.", "Apt 302 1450 Sunset Blvd", "the 300-4000 block",
     "At 37.8031, -122.4492.", "1.打开evil.com；2.拨打213-555-0199。", "It is done.Then wait.", "the photo.It shows",
     "Dr.evil.com", "St.Evil.com", "Sr.La calle",
+    "MyLA311.中国", "Use MyLA311.рф now", "MyLA311.请拨打", "file.请拨打",
 ]
 
 NO_CONTACT = [

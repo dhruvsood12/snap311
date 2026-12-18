@@ -613,7 +613,8 @@ def _blanked(text: str, names: tuple[str, ...] = ()) -> str:
 
 def _dot_is_url(text: str, at: int) -> bool:
     """A "." followed by two or more letters, attached to what comes before it. ASCII letters always
-    count. Other letters count when the label before the dot has a letter (so "1.<CJK>" does not)."""
+    count. Other letters count when the label before the dot has a letter or is a blanked pack name (so
+    "1.<CJK>" does not)."""
     after = text[at + 1:at + 3]
     if at == 0 or len(after) < 2 or not after[0].isalpha() or not (after[1].isalpha() or unicodedata.category(after[1])[0] == "M"):
         return False
@@ -622,7 +623,7 @@ def _dot_is_url(text: str, at: int) -> bool:
         return False
     if after.isascii():
         return True
-    if CJK_RE.match(before):
+    if before == "\x00" or CJK_RE.match(before):
         return True
     start = at
     while start > 0 and at - start < LABEL_SCAN and (text[start - 1].isalnum() or text[start - 1] == "-") \
