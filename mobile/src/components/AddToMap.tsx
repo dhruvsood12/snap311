@@ -25,14 +25,14 @@ export type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
 
 export type SaveRun = { readonly started: number; settled: boolean; noted: boolean };
 
-function outcomeText(outcome: 'saved' | SaveProblem) {
+function outcomeText(outcome: 'saved' | SaveProblem, filingName?: string) {
   if (outcome === 'saved') {
     return mapSavedText();
   }
   if (outcome === 'busy') {
     return MAP_BUSY;
   }
-  return outcome === 'rejected' ? mapRejectedText() : mapSaveFailedText();
+  return outcome === 'rejected' ? mapRejectedText(filingName) : mapSaveFailedText(filingName);
 }
 
 function buttonLabel(state: SaveState) {
@@ -53,6 +53,7 @@ export function AddToMap({
   onState,
   onHeard,
   say,
+  filingName,
   style,
 }: {
   draft: NewReport;
@@ -62,6 +63,7 @@ export function AddToMap({
   onState: (next: SaveState, run: SaveRun) => void;
   onHeard: () => void;
   say: (text: string) => void;
+  filingName?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles();
@@ -100,7 +102,7 @@ export function AddToMap({
     if (state === 'idle' || state === 'saving' || restored.current) {
       return;
     }
-    const speech = outcomeText(state);
+    const speech = outcomeText(state, filingName);
     if (
       state === 'busy' ||
       state === 'failed' ||
@@ -165,7 +167,7 @@ export function AddToMap({
       ) : null}
       {state === 'busy' || state === 'failed' || state === 'rejected' ? (
         <Text ref={note} style={styles.error}>
-          {outcomeText(state)}
+          {outcomeText(state, filingName)}
         </Text>
       ) : null}
     </View>

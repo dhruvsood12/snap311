@@ -1973,7 +1973,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   );
   assert.match(
     code,
-    /\{state === 'busy' \|\| state === 'failed' \|\| state === 'rejected' \? \( <Text ref=\{note\} style=\{styles\.error\}> \{outcomeText\(state\)\} <\/Text> \) : null\}/,
+    /\{state === 'busy' \|\| state === 'failed' \|\| state === 'rejected' \? \( <Text ref=\{note\} style=\{styles\.error\}> \{outcomeText\(state, filingName\)\} <\/Text> \) : null\}/,
   );
   assert.match(
     code,
@@ -1983,7 +1983,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   const outcome = braced(text, text.indexOf('{', text.indexOf('function outcomeText('))).replace(/\s+/g, ' ');
   assert.equal(
     outcome,
-    "{ if (outcome === 'saved') { return mapSavedText(); } if (outcome === 'busy') { return MAP_BUSY; } return outcome === 'rejected' ? mapRejectedText() : mapSaveFailedText(); }",
+    "{ if (outcome === 'saved') { return mapSavedText(); } if (outcome === 'busy') { return MAP_BUSY; } return outcome === 'rejected' ? mapRejectedText(filingName) : mapSaveFailedText(filingName); }",
   );
   const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
   assert.match(button, /\bref\?: Ref<HostInstance>;/, 'SecondaryButton takes a ref so focus can move to it');
@@ -2057,7 +2057,7 @@ test('Add to map: a save the user waited on moves focus to the button and then s
     const heard = [];
     const effect = new Function(
       'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
-      'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
+      'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', `${js}; return effect;`,
     )(
       state, waiting, { current: restored }, { current: remounted }, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
       realMoveFocus((target, type) => log.push([type, clock.now(), `node:${target}`])),
@@ -2065,7 +2065,7 @@ test('Add to map: a save the user waited on moves focus to the button and then s
       (text) => log.push(['queue', clock.now(), text]),
       (outcome) => `text:${outcome}`,
       () => heard.push(clock.now()),
-      250, 500,
+      250, 500, undefined,
     );
     const cleanup = effect();
     return { log, clock, cleanup, timer, heard };
@@ -2166,7 +2166,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.match(code, /export type SaveState = 'idle' \| 'saving' \| 'saved' \| SaveProblem;/);
   assert.match(
     code,
-    /export function AddToMap\(\{ draft, state, heard, run, onState, onHeard, say, style, \}: \{ draft: NewReport; state: SaveState; heard: boolean; run: SaveRun \| null; onState: \(next: SaveState, run: SaveRun\) => void; onHeard: \(\) => void; say: \(text: string\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
+    /export function AddToMap\(\{ draft, state, heard, run, onState, onHeard, say, filingName, style, \}: \{ draft: NewReport; state: SaveState; heard: boolean; run: SaveRun \| null; onState: \(next: SaveState, run: SaveRun\) => void; onHeard: \(\) => void; say: \(text: string\) => void; filingName\?: string; style\?: StyleProp<ViewStyle>; \}\) \{/,
   );
   assert.doesNotMatch(code, /useState<SaveState>|setState\(/, 'a local copy of the save state is lost when the picker unmounts the button');
   const restoredInit = code.match(/const restored = useRef\(([^;]+)\);/);
@@ -2252,7 +2252,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
       const live = stateOf(saves, report);
       new Function(
         'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
-        'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${effectJs}; return effect;`,
+        'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', `${effectJs}; return effect;`,
       )(
         live, waiting, restored, remounted, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
         realMoveFocus((target, type) => log.push([type, `node:${target}`])),
@@ -2260,7 +2260,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
         (said) => log.push(['queue', said]),
         (outcome) => `text:${outcome}`,
         onHeard,
-        250, 500,
+        250, 500, undefined,
       )();
       clock.advance(5000);
       return log;
@@ -2978,4 +2978,31 @@ test('the category heading is a title2 that keeps its longest word on one line a
   const widest = words.map((word) => ({ word, pt: [...word].reduce((sum, char) => sum + GLYPH_EM(char), 0) * fontSize * 2 })).sort((a, b) => b.pt - a.pt)[0];
   assert.ok(widest.pt <= 320 - 2 * 16, `"${widest.word}" needs ${widest.pt.toFixed(0)} pt at 2x, over the 288 pt a 320 dp screen leaves inside its margins`);
   assert.equal(widest.word, 'Encampment', 'the widest word is the one the design measured');
+});
+
+test('Add to map names the city\'s own 311 in its failure notes, and SF keeps sf311.org (design ruling 3 on #169)', async () => {
+  const result = normalized(source('app/result.tsx'));
+  assert.match(result, /<AddToMap [^>]*filingName=\{plan\?\.name\}/, 'Result passes the filing name, undefined for SF');
+  const texts = await import('../src/a11yText.ts');
+  assert.match(texts.mapRejectedText(), /file it on sf311\.org\.$/);
+  assert.match(texts.mapSaveFailedText(), /file it on sf311\.org\.$/);
+  for (const text of [texts.mapRejectedText('MyLA311'), texts.mapSaveFailedText('MyLA311')]) {
+    assert.match(text, /file it with MyLA311\.$/);
+    assert.doesNotMatch(text, /sf311/i);
+  }
+  const code = normalized(source('components/AddToMap.tsx'));
+  assert.match(code, /function outcomeText\(outcome: 'saved' \| SaveProblem, filingName\?: string\) \{/);
+  assert.equal(code.split('outcomeText(state, filingName)').length - 1, 2, 'the spoken and the shown note both name the city');
+  assert.doesNotMatch(code, /outcomeText\(state\)/);
+  const js = addToMapEffect('[state, waiting]');
+  const clock = fakeClock();
+  const said = [];
+  new Function(
+    'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
+    'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', `${js}; return effect;`,
+  )(
+    'busy', false, { current: false }, { current: false }, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
+    () => {}, () => {}, (text) => said.push(text), (outcome, name) => `${outcome}:${name}`, () => {}, 250, 500, 'MyLA311',
+  )();
+  assert.deepEqual(said, ['busy:MyLA311'], 'the effect speaks the outcome with the filing name');
 });

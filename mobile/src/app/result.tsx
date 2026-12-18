@@ -1156,6 +1156,7 @@ function Result({ input }: { input: IdentifyRequest }) {
                     })
                   }
                   say={say}
+                  filingName={plan?.name}
                   style={styles.cell}
                 />
               </View>
