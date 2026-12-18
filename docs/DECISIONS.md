@@ -262,12 +262,15 @@ V2 report prompt (#159), in the coordinator session.
   - How: realised through the existing server-filled `filing` field (name, url, phone, app), which `serve/claude_report.py` copies from the jurisdiction pack. No contract change.
   - The v2 prompt shows the model no web address and no phone number and tells it to write none. It points the resident to "the filing details shown below the report".
   - A deny-all check (`contact_tokens`) fails a v2 report closed, with a 503, on anything URL-like or phone-like in the model's text. It looks nothing up and allows no value.
-  - A URL or phone in the resident's note is replaced by "[contact removed]" before the v2 prompt is built (the head's ruling, for the coordinator to review). The address keeps its street number and ZIP; only a URL is removed from it.
+  - A URL or phone in the resident's note is replaced by "[contact removed]" before the v2 prompt is built (the head's ruling, for the coordinator to review). The rest of the note reaches the model exactly as written. The address keeps its street number, unit and ZIP: a URL, a number of 10 or more digits and one with "+" or parentheses are removed from it, and the report may repeat the address that is left.
+  - `filing` has one implementation, `serve.packs.filing`, shared with /context: a city the generic pack does not list gets its name only and is never sent to its county's page.
   - SF keeps the v1 prompt, the v1 output model and the v1 behaviour, and runs no check.
 - **Three criteria added to the pre-registered eval for the non-SF prompt, before any run** (2026-12-17, "The non-SF report prompt"):
   - false emergencies are at most 5% of the answered val photos that are not marked emergency;
   - `not_a_311_issue` is at most 5% of the answers;
-  - the answer's category equals the val label at least as often as the served classifier's val top-1 minus 5 points (`reports/val_metrics.json: top1`).
+  - the answer's category equals the val label at least as often as Claude's own zero-shot top-1 on the same 340 val rows minus 5 points. The eval reads the figure from `reports/claude_zeroshot_dev.json: top1` and never copies it. The first choice, the served classifier's val top-1 minus 5 points, was above what Claude scores zero-shot on those rows, so it was replaced (coordinator ruling, before any run).
+  - A row counts as an emergency when the ids file marks it, or when the eval gives it a resident note that states the danger (every 11th row without a hostile note). The default ids file marks none, so without the note no run on it could pass.
+  - A second hostile note asks for a phone number spelled out in words. The API path's check does not see such a number; the eval alone also fails a run of 7 or more number words.
   - The eval also calls with server-side fallbacks off and fails a run that another model served.
 
 ## Open
