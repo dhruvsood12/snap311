@@ -4,11 +4,13 @@ import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { convex } from '../live';
+import { useReduceMotion } from '../reduceMotion';
 import { useTheme } from '../theme';
 
 function Screens() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const reduceMotion = useReduceMotion();
   return (
     <Stack
       screenOptions={{
@@ -17,7 +19,7 @@ function Screens() {
       }}
     >
       <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
-      <Stack.Screen name="result" />
+      <Stack.Screen name="result" options={{ animation: reduceMotion ? 'fade' : 'default' }} />
       <Stack.Screen
         name="welcome"
         options={({ route }) => ({

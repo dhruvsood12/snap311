@@ -46,6 +46,7 @@ import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
 import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrAgency, readPlaces } from '../../mapPlace';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
+import { useReduceMotion } from '../../reduceMotion';
 import { areaCell, areaGeometry, pinGeometry, textScale } from '../../textScale';
 import { type Colors, type Scheme, figures, hairline, radius, themed, useTheme } from '../../theme';
 
@@ -114,13 +115,14 @@ function groupIntoAreas(
         marks.push(pin(members[0]));
         continue;
       }
-      const reports = members.reduce((total, member) => total + member.count, 0);
+      const reports = members.reduce((total, member) => total + (member.count ?? 1), 0);
+      const weight = members.reduce((total, member) => total + (member.count || 1), 0);
       marks.push({
         kind: 'area',
         area: {
           id: `area-${key}`,
-          lat: members.reduce((total, member) => total + member.lat * member.count, 0) / reports,
-          lng: members.reduce((total, member) => total + member.lng * member.count, 0) / reports,
+          lat: members.reduce((total, member) => total + member.lat * (member.count || 1), 0) / weight,
+          lng: members.reduce((total, member) => total + member.lng * (member.count || 1), 0) / weight,
           reports,
           places: members.length,
         },
@@ -146,6 +148,32 @@ function groupIntoAreas(
       mark.lng = roundCoord(mark.cluster.lng) + Math.sin(turn) * reach * (region.longitudeDelta / size.width);
     });
   }
+  const open = marks.find((mark): mark is Extract<Mark, { kind: 'pin' }> => mark.kind === 'pin' && mark.cluster.id === keep);
+  if (open) {
+    const perLat = region.latitudeDelta / size.height;
+    const perLng = region.longitudeDelta / size.width;
+    let pair: { area: Area; east: number; north: number; apart: number } | null = null;
+    for (const mark of marks) {
+      if (mark.kind !== 'area') {
+        continue;
+      }
+      const east = (open.lng - mark.area.lng) / perLng;
+      const north = (open.lat - mark.area.lat) / perLat;
+      const apart = Math.hypot(east, north);
+      if (apart < cell && (!pair || apart < pair.apart)) {
+        pair = { area: mark.area, east, north, apart };
+      }
+    }
+    if (pair) {
+      const [unitEast, unitNorth] = pair.apart > 0 ? [pair.east / pair.apart, pair.north / pair.apart] : [0, 1];
+      const midLat = (open.lat + pair.area.lat) / 2;
+      const midLng = (open.lng + pair.area.lng) / 2;
+      open.lat = midLat + (unitNorth * cell * perLat) / 2;
+      open.lng = midLng + (unitEast * cell * perLng) / 2;
+      pair.area.lat = midLat - (unitNorth * cell * perLat) / 2;
+      pair.area.lng = midLng - (unitEast * cell * perLng) / 2;
+    }
+  }
   return marks;
 }
 
@@ -166,16 +194,17 @@ function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean 
   const styles = useStyles();
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
-  const geometry = pinGeometry(cluster.count, fontScale, GROW_PIN_BOX);
+  const count = cluster.count ?? 1;
+  const geometry = pinGeometry(count, fontScale, GROW_PIN_BOX);
   const mark = pinMarkOf(cluster.latest);
   const dot = <PinDot mark={mark} diameter={geometry.dot} />;
   const ring = { width: geometry.ring, height: geometry.ring, borderRadius: geometry.ring / 2 };
   return (
     <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
       <View style={[styles.ring, ring, { borderColor: selected ? colors.text : 'transparent' }]}>{dot}</View>
-      {cluster.count > 1 ? (
+      {count > 1 ? (
         <View style={[styles.badge, geometry.badge]}>
-          <Text style={styles.badgeText}>{cluster.count}</Text>
+          <Text style={styles.badgeText}>{count}</Text>
         </View>
       ) : null}
     </View>
@@ -216,11 +245,12 @@ function Summary({
   const { colors, type } = useTheme();
   const { fontScale } = useWindowDimensions();
   const legendDot = pinGeometry(1, fontScale, false).dot;
-  const reports = clusters.reduce((total, cluster) => total + cluster.count, 0);
+  const reports = clusters.reduce((total, cluster) => total + (cluster.count ?? 1), 0);
+  const radius = mapRadius(clusters);
   const counts = new Map<string, number>();
   for (const cluster of clusters) {
     const key = pinMarkOf(cluster.latest).key;
-    counts.set(key, (counts.get(key) ?? 0) + cluster.count);
+    counts.set(key, (counts.get(key) ?? 0) + (cluster.count ?? 1));
   }
   return (
     <View style={[styles.summary, { top: top + 4 }]} onLayout={(event) => onHeight(event.nativeEvent.layout.height, compact)}>
@@ -263,7 +293,9 @@ function Summary({
               </View>
             ))}
           </View>
-          <Text style={type.small}>Number on a pin = reports within {mapRadius(clusters)} m. A ring groups nearby places; tap it to zoom in.</Text>
+          {radius === null ? null : (
+            <Text style={type.small}>Number on a pin = reports within {radius} m. A ring groups nearby places; tap it to zoom in.</Text>
+          )}
         </>
       )}
     </View>
@@ -421,6 +453,7 @@ function LiveMap() {
   const [fullSummaryHeight, setFullSummaryHeight] = useState(120);
   const [screenHeight, setScreenHeight] = useState(0);
   const [region, setRegion] = useState<Region>(SAN_FRANCISCO);
+  const reduceMotion = useReduceMotion();
   const size = useWindowDimensions();
   const map = useRef<MapView>(null);
   const header = useRef<ComponentRef<typeof Text>>(null);
@@ -462,7 +495,7 @@ function LiveMap() {
   const marks = useMemo(
     () =>
       clusters
-        ? groupIntoAreas(clusters, region, area, activeId, areaCell(size.fontScale, GROW_PIN_BOX, clusters.reduce((most, cluster) => Math.max(most, cluster.count), 1)))
+        ? groupIntoAreas(clusters, region, area, activeId, areaCell(size.fontScale, GROW_PIN_BOX, clusters.reduce((most, cluster) => Math.max(most, cluster.count ?? 1), 1)))
         : [],
     [clusters, region, area.width, area.height, activeId, size.fontScale],
   );
@@ -539,7 +572,7 @@ function LiveMap() {
         latitudeDelta: region.latitudeDelta / 3,
         longitudeDelta: region.longitudeDelta / 3,
       },
-      350,
+      reduceMotion ? 0 : 350,
     );
     focusBack(null, zoomedText(area.places));
   }

@@ -52,7 +52,7 @@ export type ListedCluster = {
   latest: MapReport;
 };
 
-export type ReportCluster = ListedCluster & { latest: MapReport & { _id: string } };
+export type ReportCluster = Omit<ListedCluster, 'count'> & { count: number | null; latest: MapReport & { _id: string } };
 
 export const MAP_BUSY = 'The map is busy. Try again in a minute.';
 

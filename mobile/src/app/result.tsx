@@ -91,6 +91,7 @@ import { LocationSource, SOURCE_LABEL } from '../location';
 import { onMap } from '../mapSave';
 import { preparePhoto } from '../photo';
 import { sanFranciscoDate } from '../place';
+import { useReduceMotion } from '../reduceMotion';
 import { revealOffset } from '../scroll';
 import { hairline, radius, space, themed, useTheme } from '../theme';
 
@@ -402,6 +403,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const contentHeight = useRef(0);
   const emergencyTop = useRef<number | null>(null);
   const reveal = useRef({ layout: false, size: false, done: false });
+  const reduceMotion = useReduceMotion();
   const heading = useRef<ComponentRef<typeof Text>>(null);
   const reportTitle = useRef<ComponentRef<typeof Text>>(null);
   const firstMore = useRef<ComponentRef<typeof View>>(null);
@@ -485,7 +487,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     if (emergencyTop.current === null) {
       return;
     }
-    scroller.current?.scrollTo({ y: revealOffset(emergencyTop.current, contentHeight.current, viewportHeight.current), animated: true });
+    scroller.current?.scrollTo({ y: revealOffset(emergencyTop.current, contentHeight.current, viewportHeight.current), animated: !reduceMotion });
     reveal.current.done = reveal.current.layout && reveal.current.size;
   }
 

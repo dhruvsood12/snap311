@@ -217,7 +217,7 @@ test('the card hides a row only when it has nothing to say, and guards the confi
 test('the count and time at the top are one stop with meters and the time spelled out', async () => {
   await loadHelpers();
   const code = card();
-  assert.match(code, /<View style=\{styles\.topLabels\} accessible accessibilityLabel=\{count\.spoken\}>/);
+  assert.match(code, /<View style=\{styles\.topLabels\} accessible=\{count\.spoken !== null\} accessibilityLabel=\{count\.spoken \?\? undefined\}>/);
   const { placeCount } = helpers;
   assert.deepEqual(placeCount({ count: 3, first_reported_at: NOW - 46 * 24 * 60 * MIN, last_reported_at: NOW }, NOW), {
     count: '3 reports within 75 m',

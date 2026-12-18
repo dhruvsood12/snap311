@@ -501,10 +501,10 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
   const code = source('app/(tabs)/map.tsx');
   const pin = normalized(localFunction(code, 'Pin'));
   assert.match(pin, /const \{ fontScale \} = useWindowDimensions\(\);/);
-  assert.match(pin, /const geometry = pinGeometry\(cluster\.count, fontScale, GROW_PIN_BOX\);/);
+  assert.match(pin, /const count = cluster\.count \?\? 1; const geometry = pinGeometry\(count, fontScale, GROW_PIN_BOX\);/, 'an unknown count draws a plain dot');
   assert.match(normalized(code), /const GROW_PIN_BOX = Platform\.OS === 'android';/);
   assert.match(pin, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
-  assert.match(pin, /\{dot\}<\/View> \{cluster\.count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\} <\/View> \);/);
+  assert.match(pin, /\{dot\}<\/View> \{count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{count\}<\/Text> <\/View> \) : null\} <\/View> \);/);
   assert.equal((pin.match(/styles\.badge\b/g) ?? []).length, 1);
   const styles = code.slice(code.indexOf('StyleSheet.create('));
   const badge = normalized(styleEntry(styles, 'badge'));
@@ -943,7 +943,7 @@ test('source guard: the result screen scrolls the 911 card into view, clamped to
   const at = code.indexOf('function revealEmergency(');
   assert.ok(at >= 0, 'no revealEmergency');
   const reveal = code.slice(at, code.indexOf('const classifying', at));
-  assert.match(reveal, /scroller\.current\?\.scrollTo\(\{ y: revealOffset\(emergencyTop\.current, contentHeight\.current, viewportHeight\.current\), animated: true \}\)/);
+  assert.match(reveal, /scroller\.current\?\.scrollTo\(\{ y: revealOffset\(emergencyTop\.current, contentHeight\.current, viewportHeight\.current\), animated: !reduceMotion \}\)/);
 });
 
 const functionText = (path, names) => {
@@ -999,13 +999,21 @@ const focusParts = (deps, { deferred = false } = {}) => {
   return { focusSoon: built.focusSoon, say: built.say, commit, unmountFocus: () => cleanup?.() };
 };
 
-const revealDeps = (emergency, top, scrolls) => ({
+const revealDeps = (emergency, top, scrolls, reduceMotion = false, animated = []) => ({
+  reduceMotion,
   report: { emergency },
   reveal: { current: { layout: false, size: false, done: false } },
   emergencyTop: { current: top },
   contentHeight: { current: 2000 },
   viewportHeight: { current: 700 },
-  scroller: { current: { scrollTo: ({ y }) => scrolls.push(y) } },
+  scroller: {
+    current: {
+      scrollTo: (to) => {
+        scrolls.push(to.y);
+        animated.push(to.animated);
+      },
+    },
+  },
   revealOffset,
 });
 
@@ -3056,4 +3064,198 @@ test('SF\'s route card keeps its agency code chip (DPW, MTA, PUC or OTH) as on m
   for (const code of ["code: 'DPW'", "code: 'MTA'", "code: 'PUC'", "code: 'OTH'"]) {
     assert.ok(categories.includes(code), `${code} is the map legend's code`);
   }
+});
+
+function fakeMotionInfo() {
+  const listeners = new Set();
+  let answer;
+  const info = {
+    listeners,
+    reads: 0,
+    isReduceMotionEnabled: () => {
+      info.reads += 1;
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    },
+    addEventListener: (name, listener) => {
+      assert.equal(name, 'reduceMotionChanged');
+      listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    },
+    answer: async (enabled) => {
+      answer(enabled);
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+    flip: (enabled) => listeners.forEach((listener) => listener(enabled)),
+  };
+  return info;
+}
+
+function mountReduceMotion(info) {
+  const text = functionText('reduceMotion.ts', ['useReduceMotion']).replace(/^export /, '');
+  let state = null;
+  let effect = null;
+  let cleanup = null;
+  const useState = (initial) => {
+    state ??= { value: initial };
+    return [state.value, (next) => {
+      state.value = next;
+    }];
+  };
+  const useEffect = (run, deps) => {
+    assert.deepEqual(deps, [], 'the hook subscribes once, on mount');
+    effect ??= run;
+  };
+  const { useReduceMotion } = build(text, ['useReduceMotion'], { useState, useEffect, AccessibilityInfo: info });
+  const first = useReduceMotion();
+  return {
+    first,
+    mount: () => {
+      cleanup = effect();
+    },
+    value: () => useReduceMotion(),
+    unmount: () => cleanup(),
+  };
+}
+
+test('useReduceMotion starts off, reads the setting once, follows reduceMotionChanged, and drops its listener on unmount', async () => {
+  const info = fakeMotionInfo();
+  const hook = mountReduceMotion(info);
+  assert.equal(hook.first, false, 'motion stays on until the setting is read');
+  hook.mount();
+  assert.equal(info.reads, 1);
+  assert.equal(info.listeners.size, 1);
+  await info.answer(true);
+  assert.equal(hook.value(), true, 'Reduce Motion was on at launch');
+  info.flip(false);
+  assert.equal(hook.value(), false, 'turned off in Settings');
+  info.flip(true);
+  assert.equal(hook.value(), true, 'turned on again');
+  hook.unmount();
+  assert.equal(info.listeners.size, 0, 'the listener is removed on unmount');
+  info.flip(false);
+  assert.equal(hook.value(), true, 'a change after unmount reaches nothing');
+  assert.equal(info.reads, 1, 'the setting is read once');
+});
+
+test('useReduceMotion keeps a change heard before the first read lands, and sets nothing once unmounted', async () => {
+  const early = fakeMotionInfo();
+  const hook = mountReduceMotion(early);
+  hook.mount();
+  early.flip(true);
+  await early.answer(false);
+  assert.equal(hook.value(), true, 'the stale first read does not undo the newer change');
+  hook.unmount();
+  const late = fakeMotionInfo();
+  const gone = mountReduceMotion(late);
+  gone.mount();
+  gone.unmount();
+  await late.answer(true);
+  assert.equal(gone.value(), false, 'a read that lands after unmount is dropped');
+  assert.equal(late.listeners.size, 0);
+  assert.match(normalized(source('reduceMotion.ts')), /import \{ AccessibilityInfo \} from 'react-native';/);
+});
+
+test('Reduce Motion reaches all three motions: the ring zoom, the 911 scroll and the Result push', () => {
+  const map = normalized(source('app/(tabs)/map.tsx'));
+  assert.match(map, /import \{ useReduceMotion \} from '\.\.\/\.\.\/reduceMotion';/);
+  assert.match(map.slice(map.indexOf('function LiveMap()')), /const reduceMotion = useReduceMotion\(\);/);
+  const zooms = (reduceMotion) => {
+    const calls = [];
+    const { zoomInto } = build(functionText('app/(tabs)/map.tsx', ['zoomInto']), ['zoomInto'], {
+      reduceMotion,
+      map: { current: { animateToRegion: (to, duration) => calls.push([to, duration]) } },
+      region: { latitude: 37.77, longitude: -122.43, latitudeDelta: 0.12, longitudeDelta: 0.09 },
+      focusBack() {},
+      zoomedText: (places) => `Zoomed in on ${places} places.`,
+    });
+    zoomInto({ id: 'area-1', lat: 37.781, lng: -122.421, reports: 4, places: 2 });
+    return calls;
+  };
+  assert.deepEqual(zooms(false).map(([, duration]) => duration), [350]);
+  assert.deepEqual(zooms(true).map(([, duration]) => duration), [0], 'with Reduce Motion the ring tap jumps');
+  assert.deepEqual(zooms(true)[0][0], zooms(false)[0][0], 'to the same region');
+  const result = normalized(source('app/result.tsx'));
+  assert.match(result, /import \{ useReduceMotion \} from '\.\.\/reduceMotion';/);
+  assert.match(result.slice(result.indexOf('function Result(')), /const reduceMotion = useReduceMotion\(\);/);
+  for (const [reduceMotion, expected] of [[false, true], [true, false]]) {
+    const scrolls = [];
+    const animated = [];
+    const deps = revealDeps(true, 600, scrolls, reduceMotion, animated);
+    const { revealEmergency } = build(functionText('app/result.tsx', ['revealEmergency']), ['revealEmergency'], deps);
+    revealEmergency('layout');
+    assert.deepEqual([scrolls, animated], [[600], [expected]], `Reduce Motion ${reduceMotion}`);
+  }
+  const layout = normalized(source('app/_layout.tsx'));
+  assert.match(layout, /import \{ useReduceMotion \} from '\.\.\/reduceMotion';/);
+  const pushes = (reduceMotion) => {
+    const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat() }) };
+    const Stack = (props) => props;
+    Stack.Screen = (props) => props;
+    const text = functionText('app/_layout.tsx', ['Screens']);
+    const js = ts.transpile(`${text}\nreturn Screens;`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React });
+    const Screens = new Function('React', 'Stack', 'useSafeAreaInsets', 'useTheme', 'useReduceMotion', js)(
+      React,
+      Stack,
+      () => ({ left: 0, right: 0 }),
+      () => ({ colors: { background: '#fff' } }),
+      () => reduceMotion,
+    );
+    return Object.fromEntries(Screens().children.map((screen) => [screen.props.name, screen.props.options]));
+  };
+  assert.deepEqual(pushes(false).result, { animation: 'default' });
+  assert.deepEqual(pushes(true).result, { animation: 'fade' }, 'with Reduce Motion the Result screen fades in instead of sliding');
+  assert.deepEqual(pushes(true)['(tabs)'], { animation: 'fade' });
+  assert.equal(pushes(true).welcome({ route: {} }).animation, 'fade');
+});
+
+test('source guard: no map move, scroll or screen push animates without the Reduce Motion switch', () => {
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(join(SRC, dir), { withFileTypes: true })) {
+      const path = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(path);
+      } else if (/\.tsx?$/.test(entry.name)) {
+        files.push(path);
+      }
+    }
+  };
+  walk('');
+  const switched = (node, file) => /\breduceMotion\b/.test(node.getText(file));
+  const found = { animateToRegion: [], scrollTo: [], screens: [] };
+  for (const path of files) {
+    const file = ts.createSourceFile(path, source(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const visit = (node) => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+        const name = node.expression.name.text;
+        if (['animateToRegion', 'animateCamera', 'animateToCoordinate', 'fitToCoordinates', 'fitToElements', 'fitToSuppliedMarkers'].includes(name)) {
+          const duration = node.arguments[1];
+          found.animateToRegion.push(`${path}: ${node.getText(file).replace(/\s+/g, ' ')}`);
+          assert.ok(name === 'animateToRegion', `${path}: ${name} needs a Reduce Motion check before it is used`);
+          assert.ok(duration && (duration.getText(file) === '0' || switched(duration, file)), `${path}: animateToRegion passes a fixed duration: ${node.getText(file)}`);
+        }
+        if (['scrollTo', 'scrollToEnd', 'scrollToIndex', 'scrollToOffset', 'scrollToLocation'].includes(name)) {
+          const options = node.arguments[0];
+          const animated = options && ts.isObjectLiteralExpression(options) ? options.properties.find((property) => property.name?.getText(file) === 'animated') : null;
+          found.scrollTo.push(`${path}: ${node.getText(file).replace(/\s+/g, ' ')}`);
+          assert.ok(animated && ts.isPropertyAssignment(animated), `${path}: ${name} animates by default, so it must say animated: ${node.getText(file)}`);
+          assert.ok(animated.initializer.getText(file) === 'false' || switched(animated.initializer, file), `${path}: ${name} animates without the switch: ${node.getText(file)}`);
+        }
+      }
+      if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText(file) === 'Stack.Screen') {
+        const options = node.attributes.properties.find((attr) => ts.isJsxAttribute(attr) && attr.name.getText(file) === 'options');
+        found.screens.push(`${path}: ${node.getText(file).replace(/\s+/g, ' ')}`);
+        assert.ok(options, `${path}: a Stack.Screen with no options slides in: ${node.getText(file)}`);
+        const animation = options.initializer.getText(file).match(/animation: ([^,}]+)/)?.[1]?.trim();
+        assert.ok(animation === "'fade'" || animation === "'none'" || /\breduceMotion\b/.test(animation ?? ''), `${path}: the push animates without the switch: ${node.getText(file)}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+  }
+  assert.equal(found.animateToRegion.length, 2, found.animateToRegion.join('\n'));
+  assert.equal(found.scrollTo.length, 1, found.scrollTo.join('\n'));
+  assert.equal(found.screens.length, 3, found.screens.join('\n'));
 });

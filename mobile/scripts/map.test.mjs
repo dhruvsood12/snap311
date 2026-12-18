@@ -304,7 +304,7 @@ test('the map reads the places through readPlaces, which hands them to readClust
   const place = readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8').replace(/\s+/g, ' ');
   assert.match(
     place,
-    /return readClusters\( listed \?\.filter\(\(cluster\) => onMap\(cluster\.latest\.category\)\) \.map\(\(cluster\) => \(detectShape\(cluster\) === 'public' \? publicOnly\(cluster\) : v1Display\(cluster\)\)\), \);/,
+    /return readClusters\( \(Array\.isArray\(listed\) \? listed : \[\]\) \.filter\(readable\) \.filter\(\(cluster\) => onMap\(cluster\.latest\.category\)\) \.map\(\(cluster\) => \(\{ \.\.\.\(detectShape\(cluster\) === 'public' \? publicOnly\(cluster\) : v1Display\(cluster\)\), count: reportCount\(cluster\.count\), \}\)\), \);/,
   );
 });
 
@@ -647,7 +647,7 @@ test('the card count names the grouping radius of the data it reads: 160 m on #1
   assert.equal(V1_CLUSTER_RADIUS_M, V1.grouping_radius_m);
   assert.equal(mapRadius(readPlaces(PUBLIC.clusters)), 160);
   assert.equal(mapRadius(readPlaces(V1.clusters)), 75);
-  assert.equal(mapRadius([]), CLUSTER_RADIUS_M, 'with no places yet the hint names the radius #160 groups by');
+  assert.equal(mapRadius([]), null, 'with no places there is no row to read the grouping radius from');
   const counts = (data) => Object.fromEntries(readPlaces(data.clusters).map((place) => [place.id, placeCount(place, NOW)]));
   assert.deepEqual(counts(PUBLIC), {
     k97pubpothole: { count: '3 reports within 160 m', time: 'first 3 d ago', spoken: '3 reports within 160 meters, first 3 days ago' },
@@ -663,11 +663,12 @@ test('the card count names the grouping radius of the data it reads: 160 m on #1
     j57v1light: { count: '1 report', time: '46 d ago', spoken: '1 report, 46 days ago' },
   });
   const code = readFileSync(MAP, 'utf8').replace(/\s+/g, ' ');
-  assert.match(code, /<Text style=\{type\.small\}>Number on a pin = reports within \{mapRadius\(clusters\)\} m\. A ring groups nearby places; tap it to zoom in\.<\/Text>/);
+  assert.match(code, /const radius = mapRadius\(clusters\);/);
+  assert.match(code, /\{radius === null \? null : \( <Text style=\{type\.small\}>Number on a pin = reports within \{radius\} m\. A ring groups nearby places; tap it to zoom in\.<\/Text> \)\}/);
   assert.doesNotMatch(code, /within 75 m/);
   const card = readFileSync(join(dirname(CLIENT), 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(card, /const count = placeCount\(cluster\);/);
-  assert.match(card, /<View style=\{styles\.topLabels\} accessible accessibilityLabel=\{count\.spoken\}> <Label>\{count\.count\}<\/Label> \{count\.time \? <Label>\{count\.time\}<\/Label> : null\} <\/View>/);
+  assert.match(card, /<View style=\{styles\.topLabels\} accessible=\{count\.spoken !== null\} accessibilityLabel=\{count\.spoken \?\? undefined\}> \{count\.count \? <Label>\{count\.count\}<\/Label> : null\} \{count\.time \? <Label>\{count\.time\}<\/Label> : null\} <\/View>/);
   assert.doesNotMatch(card, /\b75\b|\b160\b/, 'the card takes its radius from placeCount');
 });
 
@@ -1046,7 +1047,8 @@ test('every pin label names the place through mapPlace, and each pin marker sits
   const list = readFileSync(join(dirname(CLIENT), 'components', 'PlaceList.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.deepEqual([...list.matchAll(/pinLabel\(((?:[^()]|\([^()]*\))*)\)/g)].map(([, args]) => args.trim()), ['name, item.count, address, tail, false']);
   assert.match(list, /const mark = pinMarkOf\(item\.latest\); const name = placeName\(item\.latest\); const address = placeAddress\(item\.latest\); const tail = placeOrAgency\(item\.latest\);/);
-  assert.match(list, /\{item\.count === 1 \? '1 report' : `\$\{item\.count\} reports`\} \{tail \? `, \$\{tail\}` : null\}/, 'the row text names the same agency or place as its label');
+  assert.match(list, /const reports = item\.count === null \? null : item\.count === 1 \? '1 report' : `\$\{item\.count\} reports`; const line = \[reports, tail\]\.filter\(Boolean\)\.join\(', '\);/, 'the row text names the same count and agency or place as its label');
+  assert.match(list, /\{line \? <Text style=\{type\.small\}>\{line\}<\/Text> : null\}/);
   assert.match(readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8'), /export function placeOrAgency\(report: MapReport\) \{\n {2}return placeInSF\(report\) \? pinMarkOf\(report\)\.short : text\(report\.place\);\n\}/);
   assert.match(list, /<Text style=\{type\.data\}>\{name\}<\/Text>/);
   assert.doesNotMatch(list, /latest\.(?:display_name|address|agency)\b/, 'a #160 row has none of these, so a screen reader would hear no category');
@@ -1365,4 +1367,112 @@ test('the v1 Location row names only a known location source; anything else leav
     assert.deepEqual(labels(shown.cards[0]).filter((label) => label.startsWith('Location:')), [expected], String(source));
     assert.doesNotMatch(shown.cards[0], /undefined|function|native code|\[object/, String(source));
   }
+});
+
+const markerPoints = (html) => [...html.matchAll(/data-marker="true" data-lat="([^"]*)" data-lng="([^"]*)"/g)].map(([, lat, lng]) => [Number(lat), Number(lng)]);
+
+test('a v1-like row whose last_reported_at is missing, null or a string reads as public, and is still pinned at its rounded point', async () => {
+  const { readPlaces, shapeOf } = await appModule('mapPlace.ts');
+  const base = V1.clusters[0];
+  assert.deepEqual([base.lat, base.lng, base.latest.lat, base.latest.lng], [37.78116, -122.42067, 37.78116, -122.42067], 'the fixture holds an exact point');
+  const { last_reported_at: _last, ...missing } = base;
+  const exact = { lat: 37.77349, lng: -122.41873 };
+  const rows = {
+    'missing last_reported_at': [missing, 37.781, -122.421],
+    'null last_reported_at': [{ ...base, last_reported_at: null }, 37.781, -122.421],
+    'a string last_reported_at': [{ ...base, last_reported_at: '2026-12-18T10:15:00Z' }, 37.781, -122.421],
+    'a #160 row at an exact point': [{ ...PUBLIC.clusters[0], ...exact, latest: { ...PUBLIC.clusters[0].latest, ...exact } }, 37.773, -122.419],
+  };
+  for (const [name, [row, lat, lng]] of Object.entries(rows)) {
+    assert.equal(shapeOf(row), 'public', name);
+    const [place] = readPlaces([row]);
+    assert.deepEqual([place.lat, place.lng, place.latest.lat, place.latest.lng], [lat, lng, lat, lng], `${name}: the place and its report are rounded`);
+    const html = await rendered('app/(tabs)/map.tsx', 'default', {}, [row]);
+    assert.deepEqual(markerPoints(html), [[lat, lng]], `${name}: the pin is drawn at the rounded point`);
+    assert.doesNotMatch(html, /37\.78116|-122\.42067|37\.77349|-122\.41873/, name);
+  }
+});
+
+test('readPlaces skips a row it cannot read and reads a result that is not an array as no places, so the map never shows its error screen', async () => {
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const { shownText } = await import('./renderApp.mjs');
+  const good = V1.clusters[0];
+  const { latest: _latest, ...noLatest } = good;
+  const bad = {
+    null: null,
+    undefined,
+    'a number': 42,
+    'a string': 'row',
+    'an array': [],
+    'no latest': noLatest,
+    'a null latest': { ...good, latest: null },
+    'a string latest': { ...good, latest: 'pothole' },
+    'no id': { ...good, id: undefined },
+    'a number id': { ...good, id: 7 },
+    'a NaN lat': { ...good, lat: NaN },
+    'an Infinity lng': { ...good, lng: Infinity },
+    'a string lat': { ...good, lat: '37.781' },
+    'no lng': { ...good, lng: undefined },
+  };
+  for (const [name, row] of Object.entries(bad)) {
+    assert.deepEqual(readPlaces([row]), [], name);
+    assert.deepEqual(readPlaces([row, good, row]).map((place) => place.id), [good.id], `${name}: the good row still shows`);
+    const html = await rendered('app/(tabs)/map.tsx', 'default', {}, [row, good]);
+    assert.match(shownText(html), /^San Francisco List 3 reports in 1 place /, name);
+    assert.deepEqual(markerPoints(html), [[37.781, -122.421]], name);
+  }
+  for (const result of [null, {}, { clusters: V1.clusters }, 'clusters', 42, true]) {
+    assert.deepEqual(readPlaces(result), [], JSON.stringify(result));
+    const html = await rendered('app/(tabs)/map.tsx', 'default', {}, result);
+    assert.match(shownText(html), /^San Francisco List 0 reports in 0 places /, JSON.stringify(result));
+    assert.deepEqual(markerPoints(html), []);
+  }
+  assert.equal(readPlaces(undefined), undefined, 'undefined still means the map is loading');
+});
+
+test('a count that is not a finite non-negative integer is unknown: the place shows without it, and nothing says NaN or Infinity', async () => {
+  const { readPlaces, reportCount, placeCount } = await appModule('mapPlace.ts');
+  const { labels, shownText } = await import('./renderApp.mjs');
+  for (const bad of [NaN, Infinity, -Infinity, -1, 1.5, '3', null, undefined, true, {}, 2 ** 53, 1e21]) {
+    assert.equal(reportCount(bad), null, String(bad));
+  }
+  for (const good of [0, 1, 3, 2 ** 53 - 1]) {
+    assert.equal(reportCount(good), good);
+  }
+  for (const bad of [NaN, Infinity, -Infinity, -1, 2.5, '3', null]) {
+    for (const [shape, base, tail] of [['v1', V1.clusters[0], 'near 400 Van Ness Ave, Public Works'], ['#160', PUBLIC.clusters[0], 'Public Works']]) {
+      const where = `${shape} ${String(bad)}`;
+      const row = { ...base, count: bad };
+      const [place] = readPlaces([row]);
+      assert.equal(place.count, null, where);
+      assert.deepEqual(placeCount(place, NOW), { count: null, time: 'today', spoken: 'today' }, `${where}: the card keeps the time and drops the count`);
+      assert.deepEqual(placeCount(row, NOW), placeCount(place, NOW), `${where}: the raw row reads the same`);
+      const shown = await renderAll([row]);
+      assert.doesNotMatch(shown.all, /NaN|Infinity|undefined|null|-\d+ reports?|\d\.\d+ reports?|\b3 reports?\b/, where);
+      assert.deepEqual(labels(shown.list).filter((l) => l.startsWith('Pothole')), [`Pothole or street pavement damage, ${tail}`], where);
+      assert.equal(shownText(shown.list), shape === 'v1' ? 'D Pothole or street pavement damage Public Works 400 Van Ness Ave' : 'D Pothole or street pavement damage Public Works', where);
+      assert.equal(labels(shown.cards[0])[0], 'today', `${where}: the card header speaks only the time`);
+      assert.ok(labels(shown.map).includes(`Pothole or street pavement damage, ${tail}`), `${where}: the pin label leaves the count out`);
+      assert.match(shownText(shown.map), /^San Francisco List 1 report in 1 place D DPW 1 /, `${where}: in the totals a place holds at least one report`);
+      assert.equal(shownText(shown.map.slice(shown.map.indexOf('>', shown.map.indexOf('data-marker="true"')) + 1)), 'D', `${where}: the pin shows its letter and no count badge`);
+    }
+  }
+  const { mapLoadedText, sortPlaces } = await appModule('a11yText.ts');
+  assert.deepEqual(sortPlaces([{ id: 'a', count: null }, { id: 'b', count: 2 }, { id: 'c', count: 1 }]).map((place) => place.id), ['b', 'a', 'c'], 'an unknown count sorts as one report');
+  assert.equal(mapLoadedText([{ count: null }, { count: 2 }]), 'Live map loaded. 3 reports at 2 places.');
+  const zero = { ...PUBLIC.clusters[0], count: 0 };
+  assert.equal(readPlaces([zero])[0].count, 0);
+  assert.deepEqual(placeCount(zero, NOW), { count: '0 reports', time: 'today', spoken: '0 reports, today' });
+});
+
+test('with no places the map hint names no radius, since there is no row to read the grouping from; v1 places keep 75 m and #160 places 160 m', async () => {
+  const { mapRadius } = await appModule('mapPlace.ts');
+  const { shownText } = await import('./renderApp.mjs');
+  assert.equal(mapRadius([]), null);
+  for (const data of [[], [V1.clusters.at(-1)]]) {
+    const text = shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, data));
+    assert.equal(text, 'San Francisco List 0 reports in 0 places D DPW 0 M MTA 0 U PUC 0 H OTH 0', 'an empty map, or one holding only an encampment');
+  }
+  assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, V1.clusters)), /Number on a pin = reports within 75 m\. A ring groups nearby places; tap it to zoom in\./);
+  assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, PUBLIC.clusters)), /Number on a pin = reports within 160 m\. A ring groups nearby places; tap it to zoom in\./);
 });

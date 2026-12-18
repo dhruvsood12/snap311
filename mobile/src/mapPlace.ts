@@ -127,14 +127,23 @@ function publicOnly({ id, lat, lng, count, confirmations, first_day, last_day, l
   const { category, authority_group, jurisdiction, place, day } = latest;
   return {
     id,
-    lat,
-    lng,
+    lat: roundCoord(lat),
+    lng: roundCoord(lng),
     count,
     confirmations,
     first_day,
     last_day,
     shape: 'public',
-    latest: { category, authority_group, jurisdiction, lat: latest.lat, lng: latest.lng, place, day, confirmations: latest.confirmations },
+    latest: {
+      category,
+      authority_group,
+      jurisdiction,
+      lat: roundCoord(latest.lat),
+      lng: roundCoord(latest.lng),
+      place,
+      day,
+      confirmations: latest.confirmations,
+    },
   };
 }
 
@@ -159,11 +168,30 @@ function v1Display(cluster: ListedCluster): ListedCluster {
   };
 }
 
-export function readPlaces(listed: readonly ListedCluster[] | undefined): ReportCluster[] | undefined {
+export function reportCount(count: unknown) {
+  return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : null;
+}
+
+function readable(row: unknown): row is ListedCluster {
+  if (!row || typeof row !== 'object') {
+    return false;
+  }
+  const { id, lat, lng, latest } = row as Partial<ListedCluster>;
+  return typeof id === 'string' && Number.isFinite(lat) && Number.isFinite(lng) && !!latest && typeof latest === 'object';
+}
+
+export function readPlaces(listed: unknown): ReportCluster[] | undefined {
+  if (listed === undefined) {
+    return undefined;
+  }
   return readClusters(
-    listed
-      ?.filter((cluster) => onMap(cluster.latest.category))
-      .map((cluster) => (detectShape(cluster) === 'public' ? publicOnly(cluster) : v1Display(cluster))),
+    (Array.isArray(listed) ? listed : [])
+      .filter(readable)
+      .filter((cluster) => onMap(cluster.latest.category))
+      .map((cluster) => ({
+        ...(detectShape(cluster) === 'public' ? publicOnly(cluster) : v1Display(cluster)),
+        count: reportCount(cluster.count),
+      })),
   );
 }
 
@@ -172,6 +200,9 @@ export function placeRadius(cluster: Dated) {
 }
 
 export function mapRadius(clusters: readonly Dated[]) {
+  if (clusters.length === 0) {
+    return null;
+  }
   return clusters.some((cluster) => shapeOf(cluster) === 'v1') ? V1_CLUSTER_RADIUS_M : CLUSTER_RADIUS_M;
 }
 
@@ -195,13 +226,15 @@ export function placeWhen(cluster: Dated, now = Date.now()): PlaceWhen | null {
   return first && last && firstSpoken && lastSpoken ? { first, last, firstSpoken, lastSpoken } : null;
 }
 
-export function placeCount(cluster: Dated & { count: number }, now = Date.now()) {
+export function placeCount(cluster: Dated & { count: unknown }, now = Date.now()) {
   const when = placeWhen(cluster, now);
   const radius = placeRadius(cluster);
-  const several = cluster.count > 1;
-  const count = several ? `${cluster.count} reports within ${radius} m` : '1 report';
+  const reports = reportCount(cluster.count);
+  const several = reports !== null && reports > 1;
+  const plain = reports === null ? null : reports === 1 ? '1 report' : `${reports} reports`;
+  const count = several ? `${reports} reports within ${radius} m` : plain;
   const time = when ? (several ? `first ${when.first}` : when.last) : null;
-  const spokenCount = several ? `${cluster.count} reports within ${radius} meters` : '1 report';
+  const spokenCount = several ? `${reports} reports within ${radius} meters` : plain;
   const spokenTime = when ? (several ? `first ${when.firstSpoken}` : when.lastSpoken) : null;
-  return { count, time, spoken: spokenTime ? `${spokenCount}, ${spokenTime}` : spokenCount };
+  return { count, time, spoken: [spokenCount, spokenTime].filter(Boolean).join(', ') || null };
 }

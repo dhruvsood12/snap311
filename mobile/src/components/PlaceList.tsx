@@ -44,6 +44,8 @@ export function PlaceList({
         const name = placeName(item.latest);
         const address = placeAddress(item.latest);
         const tail = placeOrAgency(item.latest);
+        const reports = item.count === null ? null : item.count === 1 ? '1 report' : `${item.count} reports`;
+        const line = [reports, tail].filter(Boolean).join(', ');
         return (
           <Pressable
             ref={(node) => rowRef?.(item.id, node)}
@@ -56,10 +58,7 @@ export function PlaceList({
             <PinDot mark={mark} diameter={markSize} />
             <View style={styles.body}>
               <Text style={type.data}>{name}</Text>
-              <Text style={type.small}>
-                {item.count === 1 ? '1 report' : `${item.count} reports`}
-                {tail ? `, ${tail}` : null}
-              </Text>
+              {line ? <Text style={type.small}>{line}</Text> : null}
               {address ? <Text style={type.small}>{address}</Text> : null}
             </View>
             {item.id === selectedId ? <Icon name="check" size={18} color={colors.accentText} /> : <Icon name="chevron" size={16} color={colors.textFaint} />}

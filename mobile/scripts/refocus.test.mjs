@@ -380,6 +380,7 @@ test('a ring zoom says how many places the ring held, not how many the screen sh
 test('tapping a ring zooms in, moves focus to San Francisco and then says what is shown', () => {
   const calls = [];
   const zoomInto = namedFunction('app/(tabs)/map.tsx', 'zoomInto', {
+    reduceMotion: false,
     map: { current: { animateToRegion: (region, ms) => calls.push(['zoom', region, ms]) } },
     region: { latitude: 37.7, longitude: -122.4, latitudeDelta: 0.09, longitudeDelta: 0.06 },
     focusBack: (row, speech) => calls.push(['focus', row, speech]),

@@ -203,13 +203,13 @@ test('the pin draws its agency letter in the dot, hidden from screen readers sin
   assert.match(dot, /<Text style=\{styles\.pinLetter\} accessibilityElementsHidden importantForAccessibility="no"> \{mark\.letter\} <\/Text>/);
   assert.match(dot, /\{mark\.glyph \? \( <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> <Icon name=\{mark\.glyph\} size=\{Math\.round\(diameter \* GLYPH_SHARE\)\} color=\{colors\.onGroup\} \/> <\/View> \) : \(/, 'a work-group dot draws its glyph in onGroup, the ink its contrast is checked with');
   const pin = code.slice(code.indexOf('function Pin('), code.indexOf('function SilentCallout('));
-  assert.match(pin, /const geometry = pinGeometry\(cluster\.count, fontScale, GROW_PIN_BOX\);/);
+  assert.match(pin, /const count = cluster\.count \?\? 1; const geometry = pinGeometry\(count, fontScale, GROW_PIN_BOX\);/);
   assert.match(pin, /const mark = pinMarkOf\(cluster\.latest\);/);
   assert.match(pin, /const dot = <PinDot mark=\{mark\} diameter=\{geometry\.dot\} \/>;/);
   assert.doesNotMatch(pin, /authorityOf|\.agency\b/, 'the pin reads its mark from pinMarkOf, never straight from the saved agency, which the privacy projection drops');
   assert.match(
     pin,
-    /const ring = \{ width: geometry\.ring, height: geometry\.ring, borderRadius: geometry\.ring \/ 2 \};.*<View style=\{\[styles\.ring, ring, \{ borderColor: selected \? colors\.text : 'transparent' \}\]\}>\{dot\}<\/View> \{cluster\.count > 1 \?/,
+    /const ring = \{ width: geometry\.ring, height: geometry\.ring, borderRadius: geometry\.ring \/ 2 \};.*<View style=\{\[styles\.ring, ring, \{ borderColor: selected \? colors\.text : 'transparent' \}\]\}>\{dot\}<\/View> \{count > 1 \?/,
   );
   assert.doesNotMatch(pin, /selected \? \(/, 'the ring stays mounted, so selecting a pin never adds a marker child, which iOS would draw over the count');
   const styles = code.slice(code.indexOf('StyleSheet.create('));
@@ -217,7 +217,7 @@ test('the pin draws its agency letter in the dot, hidden from screen readers sin
   assert.doesNotMatch(styles, / dot: \{| pinLetter: \{/, 'one dot style, in PinDot');
   assert.doesNotMatch(styles, / selected: \{/);
   assert.match(pin, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
-  assert.match(pin, /\{cluster\.count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{cluster\.count\}<\/Text> <\/View> \) : null\}/);
+  assert.match(pin, /\{count > 1 \? \( <View style=\{\[styles\.badge, geometry\.badge\]\}> <Text style=\{styles\.badgeText\}>\{count\}<\/Text> <\/View> \) : null\}/);
   assert.doesNotMatch(pin, /size \+ 4|size \+ 8|backgroundColor: color \}/);
 });
 
