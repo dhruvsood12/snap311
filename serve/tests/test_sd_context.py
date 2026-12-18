@@ -1,6 +1,8 @@
 """/context for San Diego through serve.context and serve/app.py, on the recorded Get It Done fixture: no network."""
+import logging
 import shutil
 import threading
+import urllib.error
 
 import pytest
 
@@ -16,6 +18,14 @@ __all__ = ["client", "fake_v1", "fresh_resolver", "synthetic"]
 @pytest.fixture(autouse=True)
 def fixed_now(monkeypatch):
     monkeypatch.setattr(sd, "_pacific_now", lambda: NOW)
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def refuse(*a, **k):
+        raise AssertionError("an SD test reached the network")
+
+    monkeypatch.setattr(sd, "_open", refuse)
 
 
 @pytest.fixture()
@@ -122,3 +132,23 @@ def test_sf_is_unchanged(client, synthetic):
     body = r.json()
     assert {k: body[k] for k in V2_FIELDS} == sf_fields("pavement_defect")
     assert body["label"] == "pavement_defect"
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_startup_logs_sd_warmed_only_when_the_warm_works(synthetic, fake_v1, monkeypatch, tmp_path, caplog, works):
+    import serve.app as appmod
+    import serve.cities as cities
+
+    def download(url, dest, etag, last_modified):
+        if not works:
+            raise urllib.error.URLError("down")
+        shutil.copy(FIXTURE, dest)
+        return {"etag": None, "last_modified": LAST_MODIFIED}
+
+    monkeypatch.setattr(sd, "_download", download)
+    monkeypatch.setattr(cities, "ADAPTERS", {"sd": sd.SDAdapter(cache_dir=tmp_path)})
+    with caplog.at_level(logging.INFO, logger="snap311"):
+        appmod._warm_city_cache()
+    said = [r.getMessage() for r in caplog.records if r.name == "snap311"]
+    assert ("sd city cache warmed" in said) is works
+    assert any(m.startswith("sd city cache warm-up skipped") for m in said) is (not works)

@@ -1,7 +1,14 @@
+import http.client
 import io
 import json
+import logging
 import shutil
+import subprocess
+import sys
+import threading
+import time
 import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -9,10 +16,15 @@ import pytest
 
 from serve.cities import sd
 
+ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "sd" / "open_requests.csv"
 NOW = datetime(2026, 12, 17, 12, 0, 0)
 POINT = (32.7157, -117.1611)
 LAST_MODIFIED = "Thu, 17 Dec 2026 10:00:00 GMT"
+GOOD = FIXTURE.read_bytes()
+HEADER = GOOD.splitlines(keepends=True)[0]
+NEWER = GOOD + b"4100013,Pothole,,Street,New,2026-12-16 09:30:00,,32.715750,-117.161100,100 Synthetic St\n"
+NEWER_IDS = ["4100013", "4100002", "4100001"]
 
 
 @pytest.fixture(autouse=True)
@@ -20,16 +32,46 @@ def fixed_now(monkeypatch):
     monkeypatch.setattr(sd, "_pacific_now", lambda: NOW)
 
 
-def fake_download(calls=None, status=200):
-    def _dl(url, dest, etag, last_modified):
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def refuse(*a, **k):
+        raise AssertionError("an SD test reached the network")
+
+    monkeypatch.setattr(sd, "_open", refuse)
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    c = Clock()
+    monkeypatch.setattr(sd, "_monotonic", c)
+    return c
+
+
+def fake_download(calls=None, status=200, body=GOOD, etag='"abc"'):
+    def _dl(url, dest, etag_in, last_modified):
         if calls is not None:
-            calls.append((url, etag, last_modified))
+            calls.append((url, etag_in, last_modified))
         if status == 304:
             return None
-        shutil.copy(FIXTURE, dest)
-        return {"etag": '"abc"', "last_modified": LAST_MODIFIED}
+        Path(dest).write_bytes(body)
+        return {"etag": etag, "last_modified": LAST_MODIFIED}
 
     return _dl
+
+
+def join_refresh(a):
+    t = a._refresher
+    if t is not None:
+        t.join(5)
+        assert not t.is_alive()
 
 
 @pytest.fixture
@@ -38,6 +80,10 @@ def adapter(tmp_path, monkeypatch):
     a = sd.SDAdapter(cache_dir=tmp_path)
     a.warm()
     return a
+
+
+def ids(a):
+    return [i["service_request_id"] for i in a.context("pavement_defect", *POINT)["nearby_open"]]
 
 
 def test_identity():
@@ -61,7 +107,8 @@ def test_failed_download_without_cache_stays_unchecked(tmp_path, monkeypatch):
 
     monkeypatch.setattr(sd, "_download", boom)
     a = sd.SDAdapter(cache_dir=tmp_path)
-    a.warm()
+    with pytest.raises(RuntimeError):
+        a.warm()
     assert a.context("pavement_defect", *POINT)["nearby_checked"] is False
 
 
@@ -73,7 +120,8 @@ def test_failed_download_uses_existing_cache(tmp_path, monkeypatch):
 
     monkeypatch.setattr(sd, "_download", boom)
     a = sd.SDAdapter(cache_dir=tmp_path)
-    a.warm()
+    with pytest.raises(RuntimeError, match="cached file"):
+        a.warm()
     assert a.context("pavement_defect", *POINT)["nearby_checked"] is True
 
 
@@ -109,16 +157,8 @@ def test_no_hits_far_away(adapter):
 
 
 def test_max_five(tmp_path, monkeypatch):
-    header = FIXTURE.read_text().splitlines()[0]
-    rows = [f"X{i},Pothole,,Street,New,2026-12-{10 + i:02d} 08:00:00,,32.7157,-117.1611,a" for i in range(7)]
-    src = tmp_path / "many_rows.txt"
-    src.write_text("\n".join([header] + rows) + "\n")
-
-    def dl(url, dest, etag, lm):
-        shutil.copy(src, dest)
-        return {"etag": None, "last_modified": LAST_MODIFIED}
-
-    monkeypatch.setattr(sd, "_download", dl)
+    rows = [f"{4200000 + i},Pothole,,Street,New,2026-12-{10 + i:02d} 08:00:00,,32.7157,-117.1611,a\n" for i in range(7)]
+    monkeypatch.setattr(sd, "_download", fake_download(body=HEADER + "".join(rows).encode()))
     a = sd.SDAdapter(cache_dir=tmp_path / "c")
     a.warm()
     items = a.context("pavement_defect", *POINT)["nearby_open"]
@@ -170,7 +210,7 @@ def test_never_raises(adapter):
 
 def test_response_matches_contract(adapter):
     jsonschema = pytest.importorskip("jsonschema")
-    schema = json.loads((Path(__file__).parents[2] / "contracts" / "context.response.schema.json").read_text())
+    schema = json.loads((ROOT / "contracts" / "context.response.schema.json").read_text())
     jsonschema.validate(adapter.context("pavement_defect", *POINT), schema)
 
 
@@ -187,7 +227,7 @@ def test_fix_times_file_has_aggregates_only():
 def test_fix_time_script_matches_committed_file():
     import importlib.util
 
-    path = Path(__file__).parents[2] / "scripts" / "gen_sd_fix_times.py"
+    path = ROOT / "scripts" / "gen_sd_fix_times.py"
     spec = importlib.util.spec_from_file_location("gen_sd_fix_times", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -197,8 +237,18 @@ def test_fix_time_script_matches_committed_file():
 
 def test_items_carry_public_id_and_no_address(adapter):
     items = adapter.context("pavement_defect", *POINT)["nearby_open"]
-    assert [i["service_request_id"] for i in items] == ["S2", "S1"]
+    assert [i["service_request_id"] for i in items] == ["4100002", "4100001"]
     assert all(i["address"] is None for i in items)
+
+
+@pytest.mark.parametrize("bad_id", ["ABC123", "", "1" * 33, "12 34", "S1", "<b>1</b>", "-1", "1.0", "１２"])
+def test_rows_with_a_malformed_id_are_dropped(bad_id, tmp_path, monkeypatch):
+    rows = [f'"{bad_id}",Pothole,,Street,New,2026-12-15 08:00:00,,32.7157,-117.1611,a\n',
+            f"{'9' * 32},Pothole,,Street,New,2026-12-14 08:00:00,,32.7157,-117.1611,a\n"]
+    monkeypatch.setattr(sd, "_download", fake_download(body=HEADER + "".join(rows).encode()))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    assert ids(a) == ["9" * 32]
 
 
 def test_stale_file_is_unchecked(tmp_path, monkeypatch):
@@ -213,13 +263,108 @@ def test_stale_file_is_unchecked(tmp_path, monkeypatch):
     assert a.context("pavement_defect", *POINT)["nearby_checked"] is True
 
 
+def test_context_rewarms_in_the_background_after_a_day(tmp_path, monkeypatch, clock):
+    calls = []
+    monkeypatch.setattr(sd, "_download", fake_download(calls, etag='"e1"'))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    clock.t += sd.REFRESH_S - 60
+    a.context("pavement_defect", *POINT)
+    join_refresh(a)
+    assert len(calls) == 1
+
+    gate, started, ran_on = threading.Event(), threading.Event(), []
+
+    def slow(url, dest, etag, last_modified):
+        ran_on.append((threading.current_thread(), etag))
+        started.set()
+        gate.wait(5)
+        Path(dest).write_bytes(NEWER)
+        return {"etag": '"e2"', "last_modified": LAST_MODIFIED}
+
+    monkeypatch.setattr(sd, "_download", slow)
+    clock.t += 120
+    t0 = time.perf_counter()
+    body = a.context("pavement_defect", *POINT)
+    waited = time.perf_counter() - t0
+    assert waited < 0.5 and body["nearby_checked"] is True and len(body["nearby_open"]) == 2
+    assert started.wait(5)
+    for _ in range(5):
+        assert len(a.context("pavement_defect", *POINT)["nearby_open"]) == 2
+    gate.set()
+    join_refresh(a)
+    assert len(ran_on) == 1
+    assert ran_on[0][0] is not threading.current_thread() and ran_on[0][1] == '"e1"'
+    assert ids(a) == NEWER_IDS
+    assert json.loads(a.meta_path.read_text())["etag"] == '"e2"'
+
+
+def test_a_failed_background_refresh_keeps_the_index_and_retries_after_an_hour(tmp_path, monkeypatch, clock):
+    monkeypatch.setattr(sd, "_download", fake_download())
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    calls = []
+
+    def boom(url, dest, etag, last_modified):
+        calls.append(etag)
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(sd, "_download", boom)
+    clock.t += sd.REFRESH_S + 1
+    a.context("pavement_defect", *POINT)
+    join_refresh(a)
+    assert len(calls) == 1
+    clock.t += sd.RETRY_S - 60
+    assert a.context("pavement_defect", *POINT)["nearby_checked"] is True
+    join_refresh(a)
+    assert len(calls) == 1
+    clock.t += 120
+    a.context("pavement_defect", *POINT)
+    join_refresh(a)
+    assert len(calls) == 2
+
+
+def test_a_never_warmed_adapter_does_not_download_from_context(tmp_path, monkeypatch, clock):
+    calls = []
+    monkeypatch.setattr(sd, "_download", fake_download(calls))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    clock.t += 10 * sd.REFRESH_S
+    assert a.context("pavement_defect", *POINT)["nearby_checked"] is False
+    assert a._refresher is None and calls == []
+
+
+def test_a_failed_startup_warm_is_retried_from_context(tmp_path, monkeypatch, clock):
+    def boom(*a):
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(sd, "_download", boom)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    monkeypatch.setattr(sd, "_download", fake_download())
+    clock.t += sd.RETRY_S + 1
+    assert a.context("pavement_defect", *POINT)["nearby_checked"] is False
+    join_refresh(a)
+    assert a.context("pavement_defect", *POINT)["nearby_checked"] is True
+
+
 class FakeResponse:
-    def __init__(self, body, headers=None, status=200):
+    def __init__(self, body, headers=None, status=200, fail_after=None, on_read=None):
         self._io = io.BytesIO(body)
-        self.headers = headers or {}
+        self.headers = http.client.HTTPMessage()
+        for k, v in (headers or {}).items():
+            self.headers[k] = v
         self.status = status
+        self._reads = 0
+        self._fail_after = fail_after
+        self._on_read = on_read
 
     def read(self, n=-1):
+        self._reads += 1
+        if self._fail_after is not None and self._reads > self._fail_after:
+            raise OSError("connection reset")
+        if self._on_read:
+            self._on_read()
         return self._io.read(n)
 
     def __enter__(self):
@@ -229,82 +374,247 @@ class FakeResponse:
         return False
 
 
-GOOD = FIXTURE.read_bytes()
+def full(body, etag='"e1"'):
+    return FakeResponse(body, {"ETag": etag, "Last-Modified": LAST_MODIFIED, "Content-Length": str(len(body))})
 
 
-def patch_urlopen(monkeypatch, response=None, error=None, seen=None):
-    def fake(req, timeout=None, context=None):
+def not_modified():
+    return urllib.error.HTTPError(sd.FILE_URL, 304, "Not Modified", http.client.HTTPMessage(), None)
+
+
+def patch_open(monkeypatch, *responses, seen=None):
+    queue = list(responses)
+
+    def fake(req, timeout=None):
         if seen is not None:
-            seen.append((req, timeout, context))
-        if error:
-            raise error
-        return response
+            seen.append((req, timeout))
+        nxt = queue.pop(0)
+        if callable(nxt) and not isinstance(nxt, (FakeResponse, BaseException)):
+            nxt = nxt(req)
+        if isinstance(nxt, BaseException):
+            raise nxt
+        return nxt
 
-    monkeypatch.setattr(sd.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(sd, "_open", fake)
 
 
 def test_download_sends_conditional_headers(tmp_path, monkeypatch):
     seen = []
-    patch_urlopen(monkeypatch, FakeResponse(GOOD, {"ETag": '"e1"', "Last-Modified": LAST_MODIFIED}), seen=seen)
-    dest = tmp_path / "f.dat"
+    patch_open(monkeypatch, full(GOOD), seen=seen)
+    dest = tmp_path / "f.part"
     info = sd._download("https://example.invalid/f", dest, '"old"', "Wed, 16 Dec 2026 10:00:00 GMT")
-    req = seen[0][0]
+    req, timeout = seen[0]
     assert req.get_header("If-none-match") == '"old"'
     assert req.get_header("If-modified-since") == "Wed, 16 Dec 2026 10:00:00 GMT"
-    assert seen[0][2] is not None
+    assert timeout == sd.TIMEOUT_S
     assert info == {"etag": '"e1"', "last_modified": LAST_MODIFIED}
     assert dest.read_bytes() == GOOD
-    assert not dest.with_suffix(".part").exists()
 
 
 def test_download_no_headers_when_unknown(tmp_path, monkeypatch):
     seen = []
-    patch_urlopen(monkeypatch, FakeResponse(GOOD), seen=seen)
-    sd._download("https://example.invalid/f", tmp_path / "f.dat", None, None)
+    patch_open(monkeypatch, FakeResponse(GOOD), seen=seen)
+    sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
     assert seen[0][0].get_header("If-none-match") is None
     assert seen[0][0].get_header("If-modified-since") is None
 
 
-def test_download_304_returns_none_and_keeps_file(tmp_path, monkeypatch):
-    dest = tmp_path / "f.dat"
-    dest.write_bytes(GOOD)
-    err = urllib.error.HTTPError("https://example.invalid/f", 304, "Not Modified", {}, None)
-    patch_urlopen(monkeypatch, error=err)
+def test_download_304_returns_none_and_writes_nothing(tmp_path, monkeypatch):
+    patch_open(monkeypatch, not_modified())
+    dest = tmp_path / "f.part"
     assert sd._download("https://example.invalid/f", dest, '"e"', None) is None
-    assert dest.read_bytes() == GOOD
+    assert not dest.exists()
 
 
 def test_download_other_http_error_raises(tmp_path, monkeypatch):
-    err = urllib.error.HTTPError("https://example.invalid/f", 500, "boom", {}, None)
-    patch_urlopen(monkeypatch, error=err)
+    err = urllib.error.HTTPError("https://example.invalid/f", 500, "boom", http.client.HTTPMessage(), None)
+    patch_open(monkeypatch, err)
     with pytest.raises(urllib.error.HTTPError):
-        sd._download("https://example.invalid/f", tmp_path / "f.dat", None, None)
+        sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
+
+
+def test_download_refuses_plain_http(tmp_path, monkeypatch):
+    seen = []
+    patch_open(monkeypatch, full(GOOD), seen=seen)
+    with pytest.raises(ValueError):
+        sd._download("http://example.invalid/f", tmp_path / "f.part", None, None)
+    assert seen == []
+
+
+def test_download_rejects_a_status_other_than_200(tmp_path, monkeypatch):
+    patch_open(monkeypatch, FakeResponse(GOOD, {"Content-Length": str(len(GOOD))}, status=206))
+    dest = tmp_path / "f.part"
+    with pytest.raises(ValueError):
+        sd._download("https://example.invalid/f", dest, None, None)
+    assert not dest.exists()
+
+
+def test_download_rejects_a_body_shorter_than_its_content_length(tmp_path, monkeypatch):
+    patch_open(monkeypatch, FakeResponse(GOOD[:-40], {"Content-Length": str(len(GOOD))}))
+    dest = tmp_path / "f.part"
+    with pytest.raises(ValueError, match="short"):
+        sd._download("https://example.invalid/f", dest, None, None)
+    assert not dest.exists()
+
+
+def test_download_rejects_a_content_length_over_the_cap(tmp_path, monkeypatch):
+    patch_open(monkeypatch, FakeResponse(GOOD, {"Content-Length": str(sd.MAX_BYTES + 1)}))
+    dest = tmp_path / "f.part"
+    with pytest.raises(ValueError):
+        sd._download("https://example.invalid/f", dest, None, None)
+    assert not dest.exists()
+
+
+def test_download_stops_at_the_cap_without_a_content_length(tmp_path, monkeypatch):
+    monkeypatch.setattr(sd, "MAX_BYTES", 100)
+    monkeypatch.setattr(sd, "CHUNK", 64)
+    patch_open(monkeypatch, FakeResponse(GOOD))
+    dest = tmp_path / "f.part"
+    with pytest.raises(ValueError):
+        sd._download("https://example.invalid/f", dest, None, None)
+    assert not dest.exists()
+
+
+def test_the_cap_is_128_mb_and_the_deadline_is_set():
+    assert sd.MAX_BYTES == 128 * 1024 * 1024
+    assert 0 < sd.DEADLINE_S <= 900
+
+
+def test_download_has_a_wall_clock_deadline(tmp_path, monkeypatch, clock):
+    monkeypatch.setattr(sd, "CHUNK", 64)
+    monkeypatch.setattr(sd, "DEADLINE_S", 250)
+
+    def tick():
+        clock.t += 100
+
+    patch_open(monkeypatch, FakeResponse(GOOD, on_read=tick))
+    dest = tmp_path / "f.part"
+    with pytest.raises(TimeoutError):
+        sd._download("https://example.invalid/f", dest, None, None)
+    assert not dest.exists()
+
+
+def test_download_deletes_the_part_on_a_read_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(sd, "CHUNK", 64)
+    patch_open(monkeypatch, FakeResponse(GOOD, fail_after=1))
+    dest = tmp_path / "f.part"
+    with pytest.raises(OSError):
+        sd._download("https://example.invalid/f", dest, None, None)
+    assert not dest.exists()
+
+
+def test_redirects_only_to_the_same_https_host():
+    handler = sd._SameHostRedirect()
+    req = urllib.request.Request("https://seshat.datasd.org/a/open.csv")
+    ok = handler.redirect_request(req, io.BytesIO(), 302, "Found", http.client.HTTPMessage(),
+                                  "https://seshat.datasd.org/b/open.csv")
+    assert ok.full_url == "https://seshat.datasd.org/b/open.csv"
+    for bad in ("http://seshat.datasd.org/b/open.csv", "https://evil.example/open.csv",
+                "https://seshat.datasd.org:8443/open.csv", "ftp://seshat.datasd.org/open.csv",
+                "https://seshat.datasd.org.evil.example/open.csv"):
+        with pytest.raises(urllib.error.HTTPError):
+            handler.redirect_request(req, io.BytesIO(), 302, "Found", http.client.HTTPMessage(), bad)
+
+
+def test_the_opener_verifies_tls_and_uses_the_redirect_guard(monkeypatch):
+    import ssl
+
+    ctx = sd._ssl_context()
+    assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname is True
+    monkeypatch.setattr(sd, "_ssl_context", lambda: ctx)
+    opener = sd._opener()
+    https = [h for h in opener.handlers if isinstance(h, urllib.request.HTTPSHandler)]
+    redirects = [h for h in opener.handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]
+    assert len(https) == 1 and https[0]._context is ctx
+    assert len(redirects) == 1 and isinstance(redirects[0], sd._SameHostRedirect)
+
+
+def stray_quote_rows():
+    rows = []
+    for i in range(8):
+        address = '"a' if i == 2 else "a"
+        rows.append(f"{4300000 + i},Pothole,,Street,New,2026-12-1{i} 08:00:00,,32.7157,-117.1611,{address}\n")
+    return HEADER + "".join(rows).encode()
 
 
 BAD_BODIES = {
-    "html": b"<html><body>maintenance</body></html>",
+    "html": b"<html><body>maintenance</body></html>\n",
     "empty": b"",
     "renamed_column": GOOD.replace(b"date_requested", b"requested_on", 1),
-    "header_only": GOOD.splitlines(keepends=True)[0],
+    "header_only": HEADER,
+    "cut_mid_row": GOOD[:-30],
+    "field_over_the_csv_limit": GOOD + b'4100099,Pothole,,Street,New,2026-12-16 09:30:00,,32.7157,-117.1611,"'
+                                + b"x" * 140000 + b'"\n',
+    "unbalanced_quote": stray_quote_rows(),
+    "misshapen_rows": HEADER + b"".join(f"{4300000 + i},Pothole,New\n".encode() for i in range(8)),
 }
 
 
 @pytest.mark.parametrize("name", sorted(BAD_BODIES))
-def test_invalid_download_keeps_old_file_and_index(name, adapter, monkeypatch):
-    before = adapter.csv_path.read_bytes()
-    monkeypatch.undo()
-    monkeypatch.setattr(sd, "_pacific_now", lambda: NOW)
-    patch_urlopen(monkeypatch, FakeResponse(BAD_BODIES[name], {"ETag": '"new"'}))
-    adapter.warm()
-    assert adapter.csv_path.read_bytes() == before
-    assert not adapter.csv_path.with_suffix(".part").exists()
-    assert adapter.context("pavement_defect", *POINT)["nearby_checked"] is True
+def test_invalid_download_keeps_old_file_meta_and_index(name, tmp_path, monkeypatch):
+    patch_open(monkeypatch, full(GOOD, '"e1"'), full(BAD_BODIES[name], '"new"'))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    before, meta_before = a.csv_path.read_bytes(), a.meta_path.read_bytes()
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert a.csv_path.read_bytes() == before
+    assert a.meta_path.read_bytes() == meta_before
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([sd.CSV_NAME, sd.META_NAME])
+    assert ids(a) == ["4100002", "4100001"]
+
+
+def test_a_truncated_download_is_rejected_and_a_later_304_cannot_pin_it(tmp_path, monkeypatch):
+    seen = []
+    cut = NEWER[:len(GOOD) - len(GOOD.splitlines(keepends=True)[-1])]
+    truncated = FakeResponse(cut, {"ETag": '"e2"', "Last-Modified": LAST_MODIFIED, "Content-Length": str(len(NEWER))})
+
+    def server(req):
+        return not_modified() if req.get_header("If-none-match") == '"e2"' else full(NEWER, '"e2"')
+
+    patch_open(monkeypatch, full(GOOD, '"e1"'), truncated, server, seen=seen)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+    assert json.loads(a.meta_path.read_text())["etag"] == '"e1"'
+    assert ids(a) == ["4100002", "4100001"]
+    a.warm()
+    assert seen[2][0].get_header("If-none-match") == '"e1"'
+    assert a.csv_path.read_bytes() == NEWER
+    assert json.loads(a.meta_path.read_text())["etag"] == '"e2"'
+    assert ids(a) == NEWER_IDS
+
+
+def test_a_truncated_first_download_leaves_no_cache(tmp_path, monkeypatch):
+    patch_open(monkeypatch, FakeResponse(GOOD[:300], {"ETag": '"e1"', "Content-Length": str(len(GOOD))}))
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert list(tmp_path.iterdir()) == []
+    assert a.context("pavement_defect", *POINT)["nearby_checked"] is False
+
+
+def test_a_bad_cached_file_is_dropped_so_a_304_cannot_pin_it(tmp_path, monkeypatch):
+    (tmp_path / sd.CSV_NAME).write_bytes(HEADER)
+    (tmp_path / sd.META_NAME).write_text(json.dumps({"etag": '"bad"', "last_modified": LAST_MODIFIED}))
+    seen = []
+
+    def server(req):
+        return not_modified() if req.get_header("If-none-match") == '"bad"' else full(GOOD, '"e1"')
+
+    patch_open(monkeypatch, server, server, seen=seen)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert not a.csv_path.exists() and not a.meta_path.exists()
+    a.warm()
+    assert seen[1][0].get_header("If-none-match") is None
+    assert ids(a) == ["4100002", "4100001"]
 
 
 def test_concurrent_warm_is_serialized(tmp_path, monkeypatch):
-    import threading
-    import time
-
     active = []
     peak = []
 
@@ -324,6 +634,23 @@ def test_concurrent_warm_is_serialized(tmp_path, monkeypatch):
     assert max(peak) == 1
 
 
+def test_warm_logs_failures_and_succeeds_quietly(tmp_path, monkeypatch, caplog):
+    def boom(*a):
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(sd, "_download", boom)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with caplog.at_level(logging.WARNING, logger="serve.cities.sd"):
+        with pytest.raises(RuntimeError):
+            a.warm()
+    assert any("download failed" in r.getMessage() for r in caplog.records)
+    caplog.clear()
+    monkeypatch.setattr(sd, "_download", fake_download())
+    with caplog.at_level(logging.WARNING, logger="serve.cities.sd"):
+        a.warm()
+    assert caplog.records == []
+
+
 REAL_PACIFIC_NOW = sd._pacific_now
 
 
@@ -336,6 +663,61 @@ def test_registry_holds_the_sd_adapter_under_its_id():
 
 def test_the_pack_comes_from_serve_packs():
     assert sd._PACK is sd.packs.PACKS["sd"]
+
+
+def test_an_unusable_pack_fails_closed(adapter, monkeypatch):
+    calls = []
+    monkeypatch.setattr(sd, "_CFG", None)
+    monkeypatch.setattr(sd, "_download", fake_download(calls))
+    body = adapter.context("pavement_defect", *POINT)
+    assert body["nearby_checked"] is False and body["nearby_open"] == [] and body["address"] is None
+    with pytest.raises(RuntimeError, match="pack"):
+        adapter.warm()
+    assert calls == []
+
+
+BROKEN_PACK = """
+import sys, types
+from serve import packs
+{breakage}
+fake = types.ModuleType("serve.citydata")
+fake.get_context = lambda label, lat, lng: {{"label": label, "from": "v1"}}
+sys.modules["serve.citydata"] = fake
+import serve.context
+from serve.cities import ADAPTERS, sd
+
+def refuse(*a, **k):
+    raise AssertionError("network")
+
+sd._open = refuse
+sd._download = refuse
+assert sd._CFG is None
+body = ADAPTERS["sd"].context("pavement_defect", 32.7157, -117.1611)
+assert body["nearby_checked"] is False and body["nearby_open"] == [] and body["address"] is None, body
+try:
+    ADAPTERS["sd"].warm()
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("warm did not fail")
+assert ADAPTERS["sf"].context("graffiti", 37.77, -122.42) == {{"label": "graffiti", "from": "v1"}}
+assert callable(serve.context.prepare)
+print("ok")
+"""
+
+
+@pytest.mark.parametrize("breakage", [
+    "del packs.PACKS['sd']['live_check']",
+    "packs.PACKS.pop('sd')",
+    "packs.PACKS['sd']['live_check']['fields'] = None",
+    "packs.PACKS['sd']['types'] = []",
+    "packs.PACKS['sd']['live_check']['file'] = 'http://seshat.datasd.org/open.csv'",
+])
+def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage):
+    r = subprocess.run([sys.executable, "-c", BROKEN_PACK.format(breakage=breakage)], cwd=ROOT,
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "ok"
 
 
 def test_missing_tz_database_falls_back_to_the_us_pacific_rule(monkeypatch, tmp_path):
@@ -370,12 +752,16 @@ def test_us_pacific_fallback_matches_the_dst_rule(utc, wall):
     assert got.strftime("%Y-%m-%dT%H:%M:%S") == wall
 
 
-def test_us_pacific_fallback_agrees_with_zoneinfo_through_the_year():
+def real_pacific():
     zoneinfo = pytest.importorskip("zoneinfo")
     try:
-        real = zoneinfo.ZoneInfo(sd.TZ_NAME)
+        return zoneinfo.ZoneInfo(sd.TZ_NAME)
     except zoneinfo.ZoneInfoNotFoundError:
         pytest.skip("no tz database")
+
+
+def test_us_pacific_fallback_agrees_with_zoneinfo_through_the_year():
+    real = real_pacific()
     fallback = sd._UsPacific()
     step = timedelta(hours=7)
     t = datetime(2024, 1, 1, tzinfo=timezone.utc)
@@ -384,8 +770,28 @@ def test_us_pacific_fallback_agrees_with_zoneinfo_through_the_year():
         t += step
 
 
+TRANSITION_DAYS = ["2024-03-10", "2024-11-03", "2025-03-09", "2025-11-02",
+                   "2026-03-08", "2026-11-01", "2027-03-14", "2027-11-07"]
+
+
+@pytest.mark.parametrize("day", TRANSITION_DAYS)
+def test_us_pacific_fallback_matches_zoneinfo_per_minute_and_fold_around_each_transition(day):
+    real = real_pacific()
+    fallback = sd._UsPacific()
+    midnight = datetime.strptime(day, "%Y-%m-%d")
+    for minute in range(5 * 60):
+        wall = midnight + timedelta(minutes=minute)
+        for fold in (0, 1):
+            a, b = wall.replace(tzinfo=fallback, fold=fold), wall.replace(tzinfo=real, fold=fold)
+            assert (a.utcoffset(), a.dst(), a.tzname()) == (b.utcoffset(), b.dst(), b.tzname()), (wall, fold)
+    for minute in range(6 * 60):
+        t = (midnight + timedelta(hours=6, minutes=minute)).replace(tzinfo=timezone.utc)
+        a, b = t.astimezone(fallback), t.astimezone(real)
+        assert (a.replace(tzinfo=None), a.fold, a.utcoffset()) == (b.replace(tzinfo=None), b.fold, b.utcoffset()), t
+        assert a.astimezone(timezone.utc) == t
+
+
 def test_tls_context_uses_certifi_when_importable(monkeypatch):
-    import sys
     import types
 
     seen = {}
@@ -398,8 +804,6 @@ def test_tls_context_uses_certifi_when_importable(monkeypatch):
 
 
 def test_tls_context_falls_back_to_the_default_without_certifi(monkeypatch):
-    import sys
-
     seen = []
     monkeypatch.setitem(sys.modules, "certifi", None)
     monkeypatch.setattr(sd.ssl, "create_default_context", lambda **kw: seen.append(kw) or "default")
