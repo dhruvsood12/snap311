@@ -9,8 +9,10 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.request
+import warnings
 from pathlib import Path
 
 import pytest
@@ -109,6 +111,50 @@ def test_a_name_is_refused_before_it_is_resolved(no_network, monkeypatch, kind, 
     assert lookups == []
 
 
+SCOPED_UNENCODABLE = "127.0.0.1%b\u00fccher..example"
+SCOPED_LONG = b"127.0.0.1%" + b"a" * 300
+
+
+def scoped_connect():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.connect((SCOPED_UNENCODABLE, 443))
+
+
+def scoped_sendto():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.sendto(b"x", (SCOPED_UNENCODABLE, 443))
+
+
+@pytest.mark.parametrize("attempt, expected", [
+    (scoped_connect, ("socket.connect", (SCOPED_UNENCODABLE, 443))),
+    (scoped_sendto, ("socket.sendto", (SCOPED_UNENCODABLE, 443))),
+    (lambda: socket.getaddrinfo(SCOPED_LONG, 443), ("socket.getaddrinfo", (SCOPED_LONG, 443))),
+    (lambda: socket.create_connection((SCOPED_LONG, 443), timeout=0.5), ("socket.getaddrinfo", (SCOPED_LONG, 443))),
+], ids=["connect", "sendto", "getaddrinfo", "create_connection"])
+def test_a_scope_id_never_makes_a_name_loopback(no_network, attempt, expected):
+    """libc would resolve the part after the "%". If the guard let these through, C would fail on its own without a
+    lookup: SCOPED_UNENCODABLE cannot be encoded, and SCOPED_LONG's 300-byte label cannot be put in a DNS query."""
+    assert refused(no_network, attempt) == [expected]
+
+
+@pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="needs AF_UNIX")
+def test_a_unix_socket_path_is_local_whatever_its_type(no_network):
+    start = len(no_network)
+    with tempfile.TemporaryDirectory() as d, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+        path = Path(d) / "s"
+        server.bind(str(path))
+        server.listen(3)
+        for address in (str(path), os.fsencode(path), path):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                try:
+                    client.connect(address)
+                except TypeError:
+                    assert isinstance(address, Path)
+                else:
+                    server.accept()[0].close()
+    assert no_network[start:] == []
+
+
 def test_a_background_thread_is_refused_too(no_network):
     errors = []
 
@@ -171,8 +217,13 @@ import pytest
 
 
 @pytest.mark.usefixtures("allow_subprocess")
-def test_old_form():
+def test_old_form_spawns():
     assert subprocess.run(["/bin/sh", "-c", "true"]).returncode == 0
+
+
+@pytest.mark.usefixtures("allow_subprocess")
+def test_old_form_idle():
+    pass
 
 
 def test_new_form(allow_subprocess):
@@ -191,10 +242,29 @@ def test_the_old_form_still_allows_any_executable_and_warns(allow_subprocess, tm
                        cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True,
                        timeout=120)
     out = r.stdout + r.stderr
-    assert r.returncode == 0 and "2 passed, 1 warning" in r.stdout, out
+    assert r.returncode == 0 and "3 passed" in r.stdout, out
     summary = r.stdout.split("warnings summary", 1)[1]
-    assert "test_forms.py::test_old_form" in summary and "test_new_form" not in summary, out
+    assert "::test_old_form_spawns" in summary and "::test_old_form_idle" in summary, out
+    assert "::test_new_form" not in summary, out
     assert "DeprecationWarning: allow_subprocess without a list of executables" in summary, out
+
+
+def test_a_spawn_before_the_list_warns_and_the_list_does_not_clear_it(allow_subprocess):
+    with pytest.warns(DeprecationWarning, match="allow_subprocess without a list"):
+        assert subprocess.run([sys.executable, "-c", "pass"]).returncode == 0
+    allow_subprocess([sys.executable])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert subprocess.run([sys.executable, "-c", "pass"]).returncode == 0
+
+
+def test_under_w_error_a_spawn_before_the_list_never_starts(allow_subprocess, tmp_path):
+    ran = tmp_path / "ran"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        with pytest.raises(DeprecationWarning, match="allow_subprocess without a list"):
+            subprocess.run([sys.executable, "-c", f"open({str(ran)!r}, 'w').close()"])
+    assert not ran.exists()
 
 
 def test_loopback_and_local_sockets_are_allowed():

@@ -12,7 +12,8 @@ later is bypassed too, and urllib on macOS does not fall back to the system prox
 Names: socket.socket.connect, connect_ex, sendto and sendmsg are wrapped, and an address whose host is not
 loopback (127.0.0.0/8, ::1 or "localhost") is refused before the call reaches C. The C methods resolve a name
 before they raise their audit event, so without the wrappers a name would be looked up in DNS and only then
-refused.
+refused. A host with a scope ID ("%") is never loopback here, even "127.0.0.1%name": libc would resolve the
+part after the "%".
 
 An audit hook (sys.addaudithook) sees these events in every thread, whether they come through socket, _socket,
 urllib, http.client or a C extension that audits them, and refuses each one that would leave this machine:
@@ -30,23 +31,29 @@ running. Audit hooks cannot be removed.
 A child Python that a test starts runs under the same guard when it is started with guarded_child(code): the
 hook is installed and checked before code runs, and the child exits non-zero if anything was refused.
 
-Deprecated: allow_subprocess requested but never called lets the test start any executable, and warns with a
-DeprecationWarning when the test ends. It stays until #176 and #178 have moved their openssl fixtures to the list
-form, and then goes (docs/V2-MUST-LAND.md, row 16).
+Deprecated: until a test calls allow_subprocess with a list, its grant is the old form, which lets it start any
+executable. Each process the old form lets start raises a DeprecationWarning at that moment, so under -W error it
+does not start, and listing executables later does not clear the warning. A grant never called that started
+nothing warns when the test ends. The old form stays until #176 and #178 have moved their openssl fixtures to the
+list form, and then goes (docs/V2-MUST-LAND.md, row 16).
 
 Known limits:
 - The hook does not see a call made through ctypes, or a multiprocessing child started with spawn or forkserver
   (multiprocessing starts it without subprocess.Popen).
 - uvloop raises no audit events: its sockets and lookups run in libuv, so neither the wrappers nor the hook see
   them. No test uses it.
-- A name given to _socket.socket directly, or to a C extension's own socket, is resolved before the hook refuses
-  the connect. bind is not watched, so binding to a name resolves it.
+- The wrappers sit on socket.socket only. A name that reaches _socket.socket's own connect, connect_ex, sendto or
+  sendmsg is resolved before the hook refuses it: a raw _socket.socket, a class that subclasses _socket.socket
+  directly, a call such as super(socket.socket, s).connect(address), or a C extension's own socket. bind is not
+  watched, so binding to a name resolves it.
 - _posixsubprocess.fork_exec called directly is not refused. subprocess raises subprocess.Popen before it calls
   fork_exec, and that event is the check.
 - os._exit in a guarded child skips exit_if_blocked, so a child that swallows a refusal and calls os._exit(0)
   exits 0.
 - A child that is not Python, such as the boundary-fetch tests' bash, is outside the hook, and so is everything
   it starts; those tests give it a fake gh.
+- A Python child is guarded only when guarded_child starts it. A plain [sys.executable, ...] child that the
+  allowlist lets start runs without the hook.
 - The guard is state in the test's own process: a test can monkeypatch _verdict, _grants or the wrappers and
   turn it off. It catches accidents, not a test written to get around it.
 """
@@ -79,10 +86,12 @@ class NetworkBlocked(OSError):
 
 
 class _Grant:
-    """What one allow_subprocess fixture lets its test start. names is None until the test lists executables."""
+    """What one allow_subprocess fixture lets its test start. names is None until the test lists executables;
+    warned is set once the old form has warned for it."""
 
     def __init__(self) -> None:
         self.names: frozenset[str] | None = None
+        self.warned = False
 
     def __call__(self, executables) -> None:
         if isinstance(executables, (str, bytes, os.PathLike)):
@@ -106,7 +115,7 @@ def _local_host(host) -> bool:
     if host is None or host in ("", "localhost"):
         return True
     try:
-        return ipaddress.ip_address(str(host).split("%")[0]).is_loopback
+        return "%" not in str(host) and ipaddress.ip_address(str(host)).is_loopback
     except ValueError:
         return False
 
@@ -123,9 +132,23 @@ def _executable(event: str, args: tuple) -> str:
     return os.path.basename(os.fsdecode(args[_PROCESS_EXECUTABLE[event]]))
 
 
+def _listed(executable: str) -> bool:
+    return any(grant.names is not None and executable in grant.names for grant in _grants)
+
+
 def _may_start(executable: str) -> bool:
     with _lock:
-        return any(grant.names is None or executable in grant.names for grant in _grants)
+        return _listed(executable) or any(grant.names is None for grant in _grants)
+
+
+def _started_by_old_form(executable: str) -> bool:
+    with _lock:
+        if _listed(executable):
+            return False
+        for grant in _grants:
+            if grant.names is None:
+                grant.warned = True
+        return True
 
 
 def _verdict(event: str, args: tuple) -> tuple[bool, object]:
@@ -149,6 +172,8 @@ def _audit(event: str, args: tuple) -> None:
         allowed, what = False, args
     if not allowed:
         _refuse(event, what)
+    if event in _PROCESS_ARG and _started_by_old_form(_executable(event, args)):
+        warnings.warn(_OLD_FORM, DeprecationWarning, stacklevel=1)
 
 
 def _before_c(event: str, address) -> None:
@@ -258,7 +283,7 @@ def _granted():
     finally:
         with _lock:
             _grants.remove(grant)
-        if grant.names is None:
+        if grant.names is None and not grant.warned:
             warnings.warn(_OLD_FORM, DeprecationWarning, stacklevel=1)
 
 
@@ -266,7 +291,7 @@ def _granted():
 def allow_subprocess():
     """Lets this test start the executables it lists: allow_subprocess(["bash", "git"]). Start a Python child
     with guarded_child and list sys.executable, so it runs under this guard; give any other child fakes for what
-    it would reach, as the boundary-fetch tests give their script a fake gh. Requesting the fixture without
-    calling it is deprecated: it allows any executable and warns."""
+    it would reach, as the boundary-fetch tests give their script a fake gh. Until the test calls it, the grant
+    is the deprecated old form: it allows any executable and warns."""
     with _granted() as grant:
         yield grant
