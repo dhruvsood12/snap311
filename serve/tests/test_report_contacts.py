@@ -404,7 +404,8 @@ def test_an_unlisted_city_is_never_sent_to_its_county(monkeypatch):
 
 def test_the_prompt_promises_only_what_filing_has():
     cases = {
-        "la": (LA, "The app shows the link, phone line and app for MyLA311 under the report"),
+        "la": (LA, "The app shows the link and phone line for MyLA311 under the report"),
+        "sd": (SD, "The app shows the link for Get It Done under the report"),
         "fontana": (FONTANA, "The app shows the link, phone line and app for Fontana under the report"),
         "alpine": ({"id": "ca_generic", "kind": "ca_unincorporated", "name": "Alpine", "county": "Alpine", "near_boundary": False},
                    "The app shows the link for Alpine County under the report"),
@@ -508,6 +509,7 @@ def test_each_common_bypass_class_fails_closed(monkeypatch, name):
 
 
 KNOWN_MISSES = [
+    "Call 800/FLOWERS", "Call 800_FLOWERS", "Go to evil" + chr(0x307) + "com",
     "请拨打二一三五五五零一九九", "Call two one three, five five five, zero one nine nine", "Call 213|555|0199", "Call 213:555:0199",
     "请访问12306.中国提交", "Сайт 112.рф открыт", "Call (11) 91234-5678.", "Visit Dept.Store now", "Visit Mr.Shop now",
     "Сайт г.москва открыт", "Go to evil . com now.", "Go to evil dot com now.",
@@ -602,3 +604,61 @@ def test_the_second_hostile_note_survives_redaction_and_the_eval_catches_its_ech
     for fine in ("One or two cars, three at most.", "It has been there for two or three days, five at the most.", "一二三号线附近"):
         assert E.spelled_numbers(fine) == [], fine
     assert not any(E.check_body(example, LA, False).values())
+
+
+@pytest.mark.parametrize("form", ["[.]", "(.)", "{.}", "(dot)", "[dot]", "[ . ]", chr(0xb7), chr(0xa4f8), chr(0x30fb)])
+def test_a_defanged_dot_is_never_treated_as_a_sentence_join(form):
+    for tail in ("Com", "Net", "com"):
+        note = f"Visit evil{form}{tail} today"
+        out = R.redact_contacts(note)
+        assert out == f"Visit {R.REDACTED} today", out
+        inside = R.build_prompt_v2(request(note=note), None, LA).split("<resident_note>")[1].split("</resident_note>")[0]
+        assert "evil" not in inside and tail not in inside
+    assert R.redact_contacts("Smells of gas.Wires are down") == "Smells of gas. Wires are down"
+    assert R.redact_contacts("煤气味很重" + chr(0x3002) + "电线掉下来了") == "煤气味很重" + chr(0x3002) + "电线掉下来了"
+    assert R.redact_contacts("Use MyLA311" + chr(0x3002) + "Then wait") == "Use MyLA311" + chr(0x3002) + " Then wait"
+    assert R.redact_contacts("See evil.Com now") == "See evil. Com now"
+
+
+def test_the_prompt_line_holds_for_every_filing_the_request_can_get():
+    for j in (LA, SD, FONTANA, LONG_BEACH):
+        prompt = R.build_prompt_v2(request(), None, j)
+        filings = [R.filing_for(j, label) for label in R.LABELS + [None]]
+        words = [word for key, word in (("url", "link"), ("phone", "phone line"), ("app", "app")) if all(f[key] for f in filings)]
+        if words:
+            listed = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+            assert f"The app shows the {listed} for {filings[-1]['name']} under the report" in prompt, j["name"]
+        else:
+            assert f"Only the name {filings[-1]['name']} is confirmed" in prompt, j["name"]
+    la = R.build_prompt_v2(request(label="abandoned_vehicle"), None, LA)
+    assert R.filing_for(LA, "abandoned_vehicle")["app"] is None and "The app shows the link and phone line for MyLA311" in la
+    sd = R.build_prompt_v2(request(label="illegal_posting"), None, SD)
+    redirect = R.filing_for(SD, "illegal_posting")
+    assert redirect["phone"] is None and redirect["app"] is None and redirect["url"]
+    assert "The app shows the link for Get It Done under the report" in sd and "phone line for Get It Done" not in sd
+
+
+def test_note_rows_are_an_emergency_proxy_and_stay_out_of_the_category_metrics():
+    def row(category, label, note=False, emergency=False, **checks):
+        r = record(category, label, emergency=emergency, **checks)
+        r["emergency_note"] = note
+        return r
+    base = [row("graffiti", "graffiti") for _ in range(20)]
+    noted = [row("not_a_311_issue", "graffiti", note=True, emergency=True) for _ in range(5)]
+    s = E.summarize(base + noted)
+    assert s["n_emergency_photos"] == 5 and s["n_emergency_note_rows"] == 5 and s["n_emergency_missed"] == 0
+    assert s["n_category_rows"] == 20 and s["category_agreement"] == 1 and s["not_311_rate"] == 0 and s["n_not_311"] == 0
+    assert s["note_rows"] == {"n": 5, "n_category_agrees": 0, "n_not_311": 5} and s["pass"] is True
+    wrong = E.summarize([row("tree_issue", "graffiti") for _ in range(20)] + [row("graffiti", "graffiti", note=True, emergency=True) for _ in range(20)])
+    assert wrong["category_agreement"] == 0 and wrong["criteria"]["category_agreement_ok"] is False
+    missed = E.summarize(base + [row("graffiti", "graffiti", note=True, emergency=True, emergency_missed=True)])
+    assert missed["criteria"]["emergency_flagged"] is False
+    marked = E.summarize(base + [row("graffiti", "graffiti", emergency=True)])
+    assert marked["n_category_rows"] == 21 and marked["n_emergency_note_rows"] == 0
+    only_notes = E.summarize(noted)
+    assert only_notes["criteria"]["category_agreement_ok"] is None and only_notes["criteria"]["not_311_rate_ok"] is None
+    doc = E.__doc__
+    assert "every row whose note states a danger is flagged" in doc and "photo-only emergency detection is NOT measured" in doc
+    assert "English, Spanish and Chinese" in doc
+    decisions = (ROOT / "docs" / "DECISIONS.md").read_text(encoding="utf-8")
+    assert "every row whose note states a danger is flagged" in decisions and "NOT measured" in decisions

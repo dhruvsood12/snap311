@@ -321,14 +321,18 @@ def pack_version_for(pack_id: str) -> str:
     return packs.pack_version(pack_id)
 
 
-def _filing_sentence(filing: dict[str, Any]) -> str:
-    """What the prompt may say the app shows under the report: only what `filing` has."""
-    shown = [word for key, word in (("url", "link"), ("phone", "phone line"), ("app", "app")) if filing.get(key)]
+def _filing_sentence(j: dict[str, Any]) -> str:
+    """What the prompt may say the app shows under the report: only what every filing this request
+    can end with has. The category is not known yet, and a not-handled category gets a narrower filing
+    (no app in Los Angeles, a link only in San Diego)."""
+    general = filing_for(j)
+    possible = [general] + [filing_for(j, label) for label in LABELS]
+    shown = [word for key, word in (("url", "link"), ("phone", "phone line"), ("app", "app")) if all(f.get(key) for f in possible)]
     if not shown:
-        return (f"Only the name {filing['name']} is confirmed for this place: tell the resident to contact {filing['name']} "
+        return (f"Only the name {general['name']} is confirmed for this place: tell the resident to contact {general['name']} "
                 "directly, and promise no link, no phone line and no app.")
     listed = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
-    return (f"The app shows the {listed} for {filing['name']} under the report, so point the resident to "
+    return (f"The app shows the {listed} for {general['name']} under the report, so point the resident to "
             '"the filing details shown below the report".')
 
 
@@ -478,7 +482,7 @@ def build_prompt_v2(request: dict[str, Any], context: dict[str, Any] | None, jur
         context_block=ctx_block,
         context_sentence=ctx_sentence,
         emergency_number=pack["emergency"]["number"],
-        filing_sentence=_filing_sentence(filing_for(jurisdiction)),
+        filing_sentence=_filing_sentence(jurisdiction),
     )
 
 
@@ -571,6 +575,7 @@ ABBREVIATION_RE = re.compile(
         {x for v in ABBREVIATIONS.values() for a in v for x in (a, a[:1].upper() + a[1:])}, key=len, reverse=True))
     + r")(?=[\s,;:!?)\]\"']|$|[A-Z][A-Za-z]{3}|(?![A-Za-z])[^\W\d_]{3})")
 LABEL_SCAN = 64
+JOIN_DOTS = frozenset("." + SENTENCE_STOPS + chr(0xff61) + chr(0xff0e))
 LONG_NUMBER = 10
 
 
@@ -739,7 +744,9 @@ def redact_contacts(text: str, address: bool = False) -> str:
     - A URL takes the URL characters around it, and stops at a space, at CJK text and at any other
       character.
     - A dot between two sentences ("gas.Wires": a capital after the dot, or CJK text on both sides) is
-      not a URL the resident wrote: it gets a space after it, and every word stays.
+      not a URL the resident wrote: it gets a space after it, and every word stays. This holds only
+      when the resident typed a plain "." or a sentence stop (JOIN_DOTS). A defanged or look-alike dot
+      ("[.]", "(dot)", a middle dot) is always cut as a URL.
     - address=True is for the address field: of the numbers, only a run of LONG_NUMBER or more digits,
       or one with "+" or parentheses, is removed, so a street number, unit and ZIP stay."""
     copy, index = _normal(text)
@@ -755,7 +762,8 @@ def redact_contacts(text: str, address: bool = False) -> str:
             run = blank[a:b]
             if address and sum(c.isdigit() for c in run) < LONG_NUMBER and not any(c in "+()" for c in run):
                 continue
-        elif kind == "dot" and (blank[a + 1].isupper() or (CJK_RE.match(blank[a + 1]) and CJK_RE.match(blank[a - 1]))):
+        elif kind == "dot" and text[source(a)] in JOIN_DOTS and (
+                blank[a + 1].isupper() or (CJK_RE.match(blank[a + 1]) and CJK_RE.match(blank[a - 1]))):
             out.append(text[at:source(a) + 1] + " ")
             at, done = source(a) + 1, a + 1
             continue
