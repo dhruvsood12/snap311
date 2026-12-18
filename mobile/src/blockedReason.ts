@@ -9,7 +9,7 @@ export function identifyBlockedReason({ hasPhoto, editing, locationKind }: Ident
     return 'Take or choose a photo first.';
   }
   if (editing) {
-    return 'Choose an address or cancel the change first.';
+    return 'Use this address or cancel the change first.';
   }
   if (locationKind === 'locating') {
     return 'Finding the location…';

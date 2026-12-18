@@ -35,14 +35,17 @@ test('in the compact header "Step 1 of 2" has a full-width line of its own and f
 test('the icon slot, the unrounded text line box and the Change link target share one centre line from 1x to the cap', () => {
   const ROW_TOP = 4;
   const LINE = 20;
-  for (const scale of [1, 1.15, 1.3, 1.5, 2, 3]) {
+  for (const scale of [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.15, 1.3, 1.5, 2, 3]) {
     const m = rowMetrics(LINE, scale);
     const lineTop = ROW_TOP + m.pad;
     const iconCentre = lineTop + m.slot / 2;
-    const textCentre = lineTop + (LINE * Math.min(scale, 2)) / 2;
+    const lineBox = LINE * Math.min(Math.max(scale, 0.5), 2);
+    const inset = Math.max(0, m.slot - lineBox) / 2;
+    const textCentre = lineTop + inset + lineBox / 2;
     const linkCentre = ROW_TOP + m.pad - m.pad + TARGET / 2;
-    assert.ok(Math.abs(iconCentre - textCentre) < 0.51, `icon vs text at ${scale}`);
-    assert.ok(Math.abs(textCentre - linkCentre) < 0.51, `text vs link at ${scale}`);
+    const tolerance = scale < 1 ? 0.001 : 0.51;
+    assert.ok(Math.abs(iconCentre - textCentre) < tolerance, `icon vs text at ${scale}`);
+    assert.ok(Math.abs(textCentre - linkCentre) < tolerance, `text vs link at ${scale}`);
     assert.ok(m.rowHeight >= TARGET, `row is a 48 pt target at ${scale}`);
   }
   assert.ok(rowMetrics(20, 0.8).slot >= 18, 'icon stays visible when text shrinks');
@@ -82,15 +85,15 @@ test('the language row is aligned like the address row: top padded by the pad, l
 test('Identify is blocked with a spoken reason while the address is being edited', () => {
   assert.match(report, /const blockedReason = identifyBlockedReason\(\{ hasPhoto: !!photo, editing, locationKind: location\.kind \}\);/);
   assert.match(report, /disabled=\{!!blockedReason\} accessibilityHint=\{blockedReason \?\? undefined\}/);
-  assert.match(report, /function identify\(\) \{ if \(!photo \|\| blockedReason\) \{ return; \}/);
+  assert.match(report, /function identify\(\) \{ if \(!photo \|\| blockedReason \|\| editingRef\.current\) \{ return; \}/);
 });
 
 test('identifyBlockedReason gives each reason, with editing winning over a ready location', () => {
   const gate = (over) => identifyBlockedReason({ hasPhoto: true, editing: false, locationKind: 'ready', ...over });
   assert.equal(gate({}), null);
   assert.equal(gate({ locationKind: 'address' }), null);
-  assert.equal(gate({ editing: true }), 'Choose an address or cancel the change first.');
-  assert.equal(gate({ editing: true, locationKind: 'address' }), 'Choose an address or cancel the change first.');
+  assert.equal(gate({ editing: true }), 'Use this address or cancel the change first.');
+  assert.equal(gate({ editing: true, locationKind: 'address' }), 'Use this address or cancel the change first.');
   assert.equal(gate({ hasPhoto: false, editing: true }), 'Take or choose a photo first.');
   assert.equal(gate({ locationKind: 'locating' }), 'Finding the location…');
   assert.equal(gate({ locationKind: 'outside' }), 'Needs a San Francisco location. Enter an address above.');
@@ -126,4 +129,58 @@ test('reportLayout scales match textScale.ts and the Text cap, so they cannot dr
   const text = readFileSync(join(SRC, 'components', 'Text.tsx'), 'utf8');
   assert.match(text, new RegExp(`const DEFAULT_MAX_FONT_SCALE = ${FONT_SCALE_CAP};`));
   assert.match(text, new RegExp(`export const CHROME_FONT_SCALE = ${FONT_SCALE_CAP};`));
+});
+
+test('the summary text is inset by the slot minus the line box, so rows stay aligned below 1x', () => {
+  assert.match(report, /const textInset = Math\.max\(0, rowFit\.slot - type\.body\.lineHeight \* Math\.min\(Math\.max\(fontScale, 0\.5\), 2\)\) \/ 2;/);
+  assert.equal(report.match(/styles\.grow, \{ paddingTop: textInset \}\]\}>/g)?.length, 2);
+});
+
+test('identify() returns early on the live editing ref, so a stale closure cannot send while editing', () => {
+  assert.match(report, /const editingRef = useRef\(false\); function setEditing\(next: boolean\) \{ editingRef\.current = next; setEditingState\(next\); \}/);
+  assert.equal(report.match(/setEditingState\(/g)?.length, 1);
+  const guard = report.match(/function identify\(\) \{ if \((.+?)\) \{ return; \}/)[1];
+  const sends = new Function('photo', 'blockedReason', 'editingRef', `return !(${guard});`);
+  const staleClosure = { photo: { uri: 'x' }, blockedReason: null };
+  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: false }), true);
+  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: true }), false);
+});
+
+const TABLE = [
+  [false, false, 'idle', 'Take or choose a photo first.'],
+  [false, false, 'locating', 'Take or choose a photo first.'],
+  [false, false, 'ready', 'Take or choose a photo first.'],
+  [false, false, 'address', 'Take or choose a photo first.'],
+  [false, false, 'denied', 'Take or choose a photo first.'],
+  [false, false, 'failed', 'Take or choose a photo first.'],
+  [false, false, 'outside', 'Take or choose a photo first.'],
+  [false, true, 'idle', 'Take or choose a photo first.'],
+  [false, true, 'locating', 'Take or choose a photo first.'],
+  [false, true, 'ready', 'Take or choose a photo first.'],
+  [false, true, 'address', 'Take or choose a photo first.'],
+  [false, true, 'denied', 'Take or choose a photo first.'],
+  [false, true, 'failed', 'Take or choose a photo first.'],
+  [false, true, 'outside', 'Take or choose a photo first.'],
+  [true, false, 'idle', 'Needs a location to route. Enter an address above.'],
+  [true, false, 'locating', 'Finding the location…'],
+  [true, false, 'ready', null],
+  [true, false, 'address', null],
+  [true, false, 'denied', 'Needs a location to route. Enter an address above.'],
+  [true, false, 'failed', 'Needs a location to route. Enter an address above.'],
+  [true, false, 'outside', 'Needs a San Francisco location. Enter an address above.'],
+  [true, true, 'idle', 'Use this address or cancel the change first.'],
+  [true, true, 'locating', 'Use this address or cancel the change first.'],
+  [true, true, 'ready', 'Use this address or cancel the change first.'],
+  [true, true, 'address', 'Use this address or cancel the change first.'],
+  [true, true, 'denied', 'Use this address or cancel the change first.'],
+  [true, true, 'failed', 'Use this address or cancel the change first.'],
+  [true, true, 'outside', 'Use this address or cancel the change first.'],
+];
+
+test('regression table: 28 rows of photo x editing x location state give the expected reason', () => {
+  assert.equal(TABLE.length, 28);
+  assert.equal(new Set(TABLE.map(([p, e, k]) => `${p}/${e}/${k}`)).size, 28);
+  for (const [hasPhoto, editing, locationKind, expected] of TABLE) {
+    assert.equal(identifyBlockedReason({ hasPhoto, editing, locationKind }), expected, `${hasPhoto}/${editing}/${locationKind}`);
+  }
 });
