@@ -1,7 +1,6 @@
 """/context for San Diego through serve.context and serve/app.py, on the recorded Get It Done fixture: no network."""
 import logging
 import shutil
-import threading
 import urllib.error
 
 import pytest
@@ -92,21 +91,12 @@ def test_an_sd_value_error_keeps_the_four_fields_and_is_not_a_400(client, sd_cit
     assert all(body[k] is not None for k in V2_FIELDS)
 
 
-def test_an_sd_timeout_keeps_the_four_fields(client, sd_city_hall, monkeypatch):
-    import serve.app as appmod
+def test_a_failing_sd_answer_keeps_the_four_fields(client, sd_city_hall, monkeypatch):
+    def broken(*a, **k):
+        raise RuntimeError("a bug in the index")
 
-    release = threading.Event()
-
-    def stuck(*a, **k):
-        release.wait(30)
-        return {}
-
-    monkeypatch.setattr(sd_city_hall, "context", stuck)
-    monkeypatch.setattr(appmod, "CONTEXT_TIMEOUT_S", 0.2)
-    try:
-        r = client.get("/context", params={"label": "pavement_defect", "lat": POINT[0], "lng": POINT[1]})
-    finally:
-        release.set()
+    monkeypatch.setattr(sd_city_hall, "context", broken)
+    r = client.get("/context", params={"label": "pavement_defect", "lat": POINT[0], "lng": POINT[1]})
     assert r.status_code == 200
     body = r.json()
     validate(body, "context.response.schema.json")
