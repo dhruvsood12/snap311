@@ -1771,6 +1771,31 @@ def test_a_second_publication_after_the_gap_is_installed_only_if_it_agrees(tmp_p
     assert [r for r, _, _ in a._shrunk] == [2]
 
 
+def test_a_good_file_that_fails_to_install_still_ends_the_shrink_streak(tmp_path, monkeypatch, clock):
+    healthy = GOOD + b"4100020,Pothole,,Street,New,2026-12-16 09:30:00,,32.7,-117.1,x\n"
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(healthy, 2), pub(NEARLY, 3)])
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert len(a._shrunk) == 1
+    real = os.replace
+
+    def failing(src, dst, *args, **kwargs):
+        if Path(dst) == a.csv_path:
+            raise OSError("disk full")
+        return real(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(sd.os, "replace", failing)
+    with pytest.raises(RuntimeError, match="disk full"):
+        a.warm()
+    monkeypatch.setattr(sd.os, "replace", real)
+    assert a.csv_path.read_bytes() == GOOD and a._shrunk == []
+    clock.t += sd.MIN_PUBLICATION_GAP_S
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+    assert len(a._shrunk) == 1
+
+
 def test_a_restart_between_the_two_publications_starts_again_from_the_first(tmp_path, monkeypatch, clock):
     a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(NEARLY, 2)])
     with pytest.raises(RuntimeError):

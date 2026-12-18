@@ -861,6 +861,8 @@ class SDAdapter:
                                   f"{META_NAME} are deleted from the cache")
                 log.warning("sd accepts a file of %d rows, under %.0f%% of the %d before, as the %dth "
                             "agreeing publication", rows, MIN_ROWS_VS_LAST * 100, last, ACCEPT_SHRINK_PUBLICATIONS)
+            else:
+                self._shrunk = []
         except Exception as e:
             if not isinstance(e, _Shrunk):
                 self._shrunk = []
