@@ -616,6 +616,7 @@ class _Shrunk(ValueError):
 class SDAdapter:
     id = "sd"
     source_name = "Get It Done open data"
+    offline = True
 
     def __init__(self, cache_dir: Path | None = None):
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR
