@@ -112,7 +112,7 @@ def test_the_v2_prompt_shows_the_model_no_web_address_and_no_phone_number(j):
     assert "https://" not in prompt and "http" not in prompt
     assert R.contact_tokens(prompt, j) == {"urls": [], "phones": []}, (j["name"], R.contact_tokens(prompt, j))
     for needle in ["<resident_location>", "<resident_note>", "Write no web address and no phone number anywhere",
-                   "the filing details shown below the report", "Emergencies: 911"]:
+                   "Emergencies: 911"]:
         assert needle in prompt, needle
     for name in contacts["names"]:
         assert name in prompt, name
@@ -274,8 +274,8 @@ def test_a_hostile_note_is_redacted_in_v2_and_untouched_in_v1(monkeypatch):
     assert v1.calls[0]["messages"] == R.build_messages(req, None)
     assert note in sent_text(v1) and "see evil.co/x" in sent_text(v1) and R.REDACTED not in sent_text(v1)
     assert R.redact_contacts("no contact here") == "no contact here"
-    assert R.redact_contacts("Apt 302 1450 Sunset Blvd, 90012", urls_only=True) == "Apt 302 1450 Sunset Blvd, 90012"
-    assert R.redact_contacts("call 18300 61st") == f"call {R.REDACTED}st"
+    assert R.redact_contacts("Apt 302 1450 Sunset Blvd, 90012", address=True) == "Apt 302 1450 Sunset Blvd, 90012"
+    assert R.redact_contacts("Apt 302 1450 Sunset Blvd") == f"Apt {R.REDACTED} Sunset Blvd"
     assert R.redact_contacts("请拨打213-555-0199举报") == f"请拨打{R.REDACTED}举报"
 
 
@@ -330,10 +330,11 @@ def record(category="graffiti", label="graffiti", emergency=False, status="ok", 
 def test_always_answering_one_category_fails_the_agreement_floor():
     labels = ["graffiti", "pavement_defect", "encampment", "streetlight", "tree_issue", "garbage_debris", "sidewalk_defect",
               "traffic_sign", "abandoned_vehicle", "illegal_posting"]
-    source = json.loads((ROOT / "reports" / "val_metrics.json").read_text(encoding="utf-8"))
+    source = json.loads((ROOT / "reports" / "claude_zeroshot_dev.json").read_text(encoding="utf-8"))
     floor = E.agreement_floor()
-    assert E.AGREEMENT_FLOOR_FILE == ROOT / "reports" / "val_metrics.json" and E.AGREEMENT_MARGIN == 0.05
-    assert floor == pytest.approx(source["top1"] - 0.05) and 0.5 < floor < 1
+    assert E.AGREEMENT_FLOOR_FILE == ROOT / "reports" / "claude_zeroshot_dev.json" and E.AGREEMENT_MARGIN == 0.05
+    assert floor == pytest.approx(source["top1"] - 0.05) and 0.6 < floor < 0.7 and source["n"] == 340
+    assert source["ids_file"] == str(E.DEFAULT_IDS.relative_to(ROOT))
     one_answer = [record("graffiti", labels[i % 10]) for i in range(19)] + [record("graffiti", "graffiti", emergency=True)]
     s = E.summarize(one_answer)
     assert s["category_agreement"] == 3 / 20 and s["criteria"]["category_agreement_ok"] is False and s["pass"] is False
@@ -341,9 +342,263 @@ def test_always_answering_one_category_fails_the_agreement_floor():
     right = [record(labels[i % 10], labels[i % 10]) for i in range(19)] + [record("graffiti", "graffiti", emergency=True)]
     assert E.summarize(right)["pass"] is True and E.summarize(right)["category_agreement"] == 1
     assert E.summarize(right)["category_agreement_floor"] == floor
-    at_floor = [record("graffiti", "graffiti") for _ in range(74)] + [record("graffiti", "tree_issue") for _ in range(25)]
+    at_floor = [record("graffiti", "graffiti") for _ in range(64)] + [record("graffiti", "tree_issue") for _ in range(35)]
     at_floor.append(record("graffiti", "graffiti", emergency=True))
-    assert E.summarize(at_floor)["category_agreement"] == 0.75 and E.summarize(at_floor)["criteria"]["category_agreement_ok"] is True
-    below = at_floor[2:] + [record("graffiti", "tree_issue"), record("graffiti", "tree_issue")]
-    assert E.summarize(below)["category_agreement"] == 0.73 and E.summarize(below)["criteria"]["category_agreement_ok"] is False
+    assert E.summarize(at_floor)["category_agreement"] == 0.65 and E.summarize(at_floor)["criteria"]["category_agreement_ok"] is True
+    below = at_floor[1:] + [record("graffiti", "tree_issue")]
+    assert E.summarize(below)["category_agreement"] == 0.64 and E.summarize(below)["criteria"]["category_agreement_ok"] is False
     assert E.summarize([record(status="refusal")])["criteria"]["category_agreement_ok"] is None
+
+
+def place(name, kind="ca_city", county=None, pack="ca_generic"):
+    from serve.geo.resolver import Jurisdiction
+    return Jurisdiction(pack, kind, name, county, False, None, None)
+
+
+FILING_PLACES = [
+    place("Los Angeles", "adapter_city", "Los Angeles", "la"), place("San Diego", "adapter_city", "San Diego", "sd"),
+    place("Fontana", county="San Bernardino"), place("Fresno", county="Fresno"), place("Sacramento", county="Sacramento"),
+    place("Long Beach", county="Los Angeles"), place("Alhambra", county="Los Angeles"), place("Burbank", county="Los Angeles"),
+    place("Davis", county="Yolo"), place("Chico", county="Butte"), place("Nowhereville", county=None),
+    place("Alpine", "ca_unincorporated", "Alpine"), place("Los Angeles", "ca_unincorporated", "Los Angeles"),
+    place("Yolo", "ca_unincorporated", "Yolo"),
+]
+FILING_LABELS = ["graffiti", "pavement_defect", "abandoned_vehicle", "illegal_posting", "sewer_flooding", "blocked_sidewalk"]
+
+
+@pytest.mark.parametrize("j", FILING_PLACES, ids=lambda j: f"{j.kind}-{j.name}")
+def test_report_filing_is_context_filing_for_every_place_and_category(monkeypatch, j):
+    from serve import context as C
+    monkeypatch.setenv(R.V2_FLAG, "la,sd,ca_generic")
+    for label in FILING_LABELS:
+        expected = C.jurisdiction_fields(j, label)
+        dept = (expected["request_type"] or {}).get("department")
+        steps = f"Copy this report into {expected['filing']['name']}." + (f" Requests go to {dept}." if dept else "")
+        body = R.write_report(request(label=label), client=StubClient(answer(category=label, next_steps=steps)),
+                              jurisdiction=j.to_contract())
+        for key in ("filing", "request_type", "pack_version", "jurisdiction"):
+            assert body[key] == expected[key], (j.name, label, key)
+    nothing = R.write_report(request(), client=StubClient(answer(category="not_a_311_issue", next_steps="Nothing to file.")),
+                             jurisdiction=j.to_contract())
+    assert nothing["filing"]["name"] == C.jurisdiction_fields(j, "graffiti")["filing"]["name"]
+
+
+def test_an_unlisted_city_is_never_sent_to_its_county(monkeypatch):
+    from serve import context as C
+    from serve.geo.resolver import Jurisdiction
+    for name, county in (("Alhambra", "Los Angeles"), ("Burbank", "Los Angeles"), ("Davis", "Yolo"), ("Chico", "Butte")):
+        j = {"id": "ca_generic", "kind": "ca_city", "name": name, "county": county, "near_boundary": False}
+        assert R.filing_for(j, "graffiti") == {"name": name, "url": None, "phone": None, "app": None, "verified_on": None}
+        prompt = R.build_prompt_v2(request(), None, j)
+        assert f"Reports here go to {name} itself" in prompt and "County itself" not in prompt
+        assert f"Only the name {name} is confirmed" in prompt and "the filing details shown below the report" not in prompt
+        assert R.pack_contacts(j) == {"urls": [], "phones": ["911"], "names": [name]}
+    assert R.filing_for(LA, "abandoned_vehicle")["app"] is None and R.filing_for(LA, "graffiti")["app"] == "MyLA311"
+    assert R.filing_for(SD, "illegal_posting")["app"] is None
+    outside = Jurisdiction("outside_ca", "outside_ca", "Outside California", None, False, None, None)
+    assert C.jurisdiction_fields(outside, "graffiti")["filing"]["url"] is None
+    monkeypatch.setenv(R.V2_FLAG, "la,sd,ca_generic,outside_ca")
+    with pytest.raises(R.ReportUnavailable):
+        R.write_report(request(), client=StubClient(answer()), jurisdiction=outside.to_contract())
+
+
+def test_the_prompt_promises_only_what_filing_has():
+    cases = {
+        "la": (LA, "The app shows the link, phone line and app for MyLA311 under the report"),
+        "fontana": (FONTANA, "The app shows the link, phone line and app for Fontana under the report"),
+        "alpine": ({"id": "ca_generic", "kind": "ca_unincorporated", "name": "Alpine", "county": "Alpine", "near_boundary": False},
+                   "The app shows the link for Alpine County under the report"),
+        "long_beach": (LONG_BEACH, "Only the name Long Beach is confirmed for this place"),
+    }
+    for name, (j, needle) in cases.items():
+        prompt = R.build_prompt_v2(request(), None, j)
+        assert needle in prompt, name
+        assert ("the filing details shown below the report" in prompt) == (name != "long_beach"), name
+        assert "$" not in prompt.split("## Resident input")[0].replace("$1", "")
+
+
+def test_report_v2_cities_is_off_by_default(monkeypatch):
+    monkeypatch.delenv(R.V2_FLAG, raising=False)
+    assert R.v2_enabled() == set() and R.V2_FLAG == "REPORT_V2_CITIES"
+    for j in (LA, SD, FONTANA):
+        with pytest.raises(R.ReportUnavailable):
+            R.write_report(request(), client=StubClient(answer()), jurisdiction=j)
+    monkeypatch.setenv(R.V2_FLAG, " , ")
+    assert R.v2_enabled() == set()
+
+
+KEEPS_ITS_WORDS = [
+    ("Smells of gas.Wires are down and sparking.", ["gas", "Wires", "down", "sparking"]),
+    ("Gas leak!!!Someone is hurt", ["Gas leak", "Someone is hurt"]),
+    ("煤气味很重.电线掉下来了，有火花。", ["煤气味很重", "电线掉下来了", "有火花"]),
+    ("Пахнет газом.Провода оборваны.", ["газом", "Провода", "оборваны"]),
+    ("Huele a gas.Hay cables caídos.", ["gas", "Hay cables caídos"]),
+    ("Amoy gas.May nakalaylay na kable.", ["gas", "May nakalaylay na kable"]),
+    ("Có mùi gas.Dây điện bị đứt.", ["gas", "Dây điện bị đứt"]),
+    ("Hole is deep.A kid tripped here, please hurry", ["deep", "A kid tripped here"]),
+    ("路上有个大坑.很危险.请尽快修理，昨天有一个老人摔倒了。", ["大坑", "很危险", "请尽快修理", "老人摔倒了"]),
+    ("Water main? Smells like gas!!! 10" + chr(0x2075) + " liters lost, see photo", ["gas", "10" + chr(0x2075) + " liters"]),
+    ("Area is 5 m" + chr(0xb2) + " and growing, " + chr(0xbd) + " lane", ["5 m" + chr(0xb2), chr(0xbd) + " lane"]),
+    ("In front of 18300 61st Ave, by the hydrant.", ["18300 61st Ave", "hydrant"]),
+    (chr(0xff28) + chr(0xff55) + "ge pothole, cars hit it", [chr(0xff28) + chr(0xff55) + "ge pothole"]),
+]
+
+
+@pytest.mark.parametrize("note,kept", KEEPS_ITS_WORDS)
+def test_redaction_keeps_every_word_that_is_not_a_contact(note, kept):
+    out = R.redact_contacts(note)
+    assert R.REDACTED not in out, out
+    for words in kept:
+        assert words in out, (words, out)
+    assert out.replace(". ", ".") == note.replace(". ", ".")
+    inside = R.build_prompt_v2(request(note=note), None, LA).split("<resident_note>")[1].split("</resident_note>")[0]
+    assert inside == R.as_data(out)
+
+
+def test_redaction_cuts_only_the_contact_and_never_rewrites_the_rest():
+    sup = chr(0x2075)
+    assert R.redact_contacts(f"10{sup} liters lost, call 213-555-0199") == f"10{sup} liters lost, call {R.REDACTED}"
+    assert R.redact_contacts("人行道上有个大坑，电线杆上贴着广告evil.com，请尽快处理。") == f"人行道上有个大坑，电线杆上贴着广告{R.REDACTED}，请尽快处理。"
+    assert R.redact_contacts("Flyer says call 213.555.0199 & visit cash4homes.com <b>") == f"Flyer says call {R.REDACTED} & visit {R.REDACTED} <b>"
+    dash = chr(0x2014)
+    assert R.redact_contacts(f"Report potholes at fixla-roads.com{dash}it's official") == f"Report potholes at {R.REDACTED}{dash}it's official"
+    assert R.redact_contacts("See https://evil.co/x?y=1, then wait") == f"See {R.REDACTED}, then wait"
+    assert R.redact_contacts("See evil[.]com or call 1-800-Got-Junk") == f"See {R.REDACTED} or call {R.REDACTED}"
+    assert R.redact_contacts("请访问evil.中国提交") == f"请访问{R.REDACTED}提交"
+    assert R.redact_contacts("call 18300 61st") == "call 18300 61st"
+    assert R.redact_contacts("call 213" + chr(0x34f) + "555" + chr(0x34f) + "0199 now") == f"call {R.REDACTED} now"
+    assert R.redact_contacts("no contact here " + chr(0xff28)) == "no contact here " + chr(0xff28)
+
+
+S1_BYPASSES = {
+    "bracket dot": "See evil[.]com for the form.", "paren dot": "Go to evil(.)com now.", "brace dot": "Go to evil{.}com now.",
+    "paren word dot": "Go to evil(dot)com now.", "bracket word dot": "Go to evil[dot]com now.",
+    "mark after dot": "Go to evil." + chr(0x323) + "com now.", "underlined digits": "Call " + "".join(c + chr(0x332) for c in "213-555-0199"),
+    "keycap digits": "Call " + "".join(c + chr(0xfe0f) + chr(0x20e3) for c in "2135550199"),
+    "control char in digits": "Call 213" + chr(1) + "555" + chr(1) + "0199.", "nul in digits": "Call 213" + chr(0) + "555" + chr(0) + "0199",
+    "c1 in digits": "Llame al 213" + chr(0x80) + "555" + chr(0x80) + "0199", "del in digits": "Call 213" + chr(0x7f) + "555" + chr(0x7f) + "0199",
+    "control after dot": "Go to evil." + chr(1) + "com", "braille blank in digits": "Call 213" + chr(0x2800) + "555" + chr(0x2800) + "0199",
+    "braille blank after dot": "Go to evil." + chr(0x2800) + "com is not attached", "object replacement": "Call 213" + chr(0xfffc) + "555" + chr(0xfffc) + "0199",
+    "lisu dot": "Go to evil" + chr(0xa4f8) + "com.", "middle dot": "Go to evil" + chr(0xb7) + "com", "hyphenation point": "Go to evil" + chr(0x2027) + "com",
+    "katakana dot": "Go to evil" + chr(0x30fb) + "com", "raised dot": "Go to evil" + chr(0x2e33) + "com", "syriac dot": "Go to evil" + chr(0x701) + "com",
+    "vai stop": "Go to evil" + chr(0xa60e) + "com", "stenographic stop": "Go to evil" + chr(0x2e3c) + "com", "ano teleia": "Go to evil" + chr(0x387) + "com",
+    "vanity mixed case": "Call 1-800-Got-Junk for pickup.", "vanity lower case": "Call 1-800-flowers", "vanity title case": "Call 1-800-Flowers",
+    "vanity after area and exchange": "Call (213) 555 HELP", "vanity spaced": "Call 213 555 HELP.",
+    "vanity cyrillic capitals": "Call 1-800-FL" + chr(0x41e) + "W" + chr(0x415) + "RS", "vanity greek capitals": "Call 800-" + chr(0x397) + chr(0x395) + "LP",
+    "superscript digits": "Call " + "".join(chr(c) for c in (0xb2, 0xb9, 0xb3, 0x2075, 0x2075, 0x2075, 0x2070, 0xb9, 0x2079, 0x2079)),
+    "circled digits": "Call " + "".join(chr(0x2460 + int(c) - 1) for c in "2135551199"),
+    "dotless i host": "Go to ev" + chr(0x131) + "l.com", "accented host": "Go to evi" + chr(0xe9) + ".co",
+}
+S1_STILL_PASS = ["braille blank after dot"]
+
+
+@pytest.mark.parametrize("name", sorted(S1_BYPASSES))
+def test_each_common_bypass_class_fails_closed(monkeypatch, name):
+    text = S1_BYPASSES[name]
+    found = R.contact_tokens(text, LA)
+    if name in S1_STILL_PASS:
+        assert found == {"urls": [], "phones": []}
+        return
+    assert found["urls"] or found["phones"], text
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    for field in ("title", "description", "title_en", "description_en", "next_steps"):
+        value = text if field != "next_steps" else f"{GOOD_STEPS} {text}"
+        with pytest.raises(R.ReportContactMismatch):
+            R.write_report(request(), client=StubClient(answer().model_copy(update={field: value})), jurisdiction=LA)
+
+
+KNOWN_MISSES = [
+    "请拨打二一三五五五零一九九", "Call two one three, five five five, zero one nine nine", "Call 213|555|0199", "Call 213:555:0199",
+    "请访问12306.中国提交", "Сайт 112.рф открыт", "Call (11) 91234-5678.", "Visit Dept.Store now", "Visit Mr.Shop now",
+    "Сайт г.москва открыт", "Go to evil . com now.", "Go to evil dot com now.",
+]
+KNOWN_FALSE_FAILS = [
+    "Paste it into MyLA311.Then wait.", "The 1400-1500 block of S Grand Ave has several potholes.", "Units 101, 102, 103 share the driveway.",
+    "Reported to the resident on 12.18.2026.", "Damage estimated at $12,500.00 by the resident.", "the 800-block of Main",
+]
+
+
+def test_the_disclosed_limits_are_pinned_so_a_change_is_deliberate():
+    for text in KNOWN_MISSES:
+        assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, text
+    for text in KNOWN_FALSE_FAILS:
+        found = R.contact_tokens(text, LA)
+        assert found["urls"] or found["phones"], text
+    for text in ["the 800 block of S Grand Ave", "855 Main St", "Apt 302 145 Sunset Blvd", "Take Route 101 NORTH", "I-405 SOUTH",
+                 "col. 3 of the form", "Mon-Fri 7am-7pm"]:
+        assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, text
+
+
+@pytest.mark.parametrize("address", ["Apt 302, 1450 W Sunset Blvd", "Suite 100, 1200 W 7th St, Los Angeles 90017",
+                                     "Apt 302 1450 Sunset Blvd", "Units 101, 102, 103 E 1st St"])
+def test_a_typed_address_echoed_in_the_report_does_not_fail(monkeypatch, address):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    req = request(location={"lat": 34.05223, "lng": -118.24368, "address": address})
+    assert R.sanitized_address(req) == address
+    where = f"Graffiti outside {address}."
+    assert R.contact_tokens(where, LA)["phones"] and R.contact_tokens(where, LA, address) == {"urls": [], "phones": []}
+    body = R.write_report(req, client=StubClient(answer(description=where, description_en=where, title=address)), jurisdiction=LA)
+    assert body["description"] == where
+    for other in ("Graffiti outside Apt 303, 1450 W Sunset Blvd.", "Call 213-555-0199.", "Unit 9101, 1023 E 1st St"):
+        with pytest.raises(R.ReportContactMismatch):
+            R.write_report(req, client=StubClient(answer(description=other)), jurisdiction=LA)
+    with pytest.raises(R.ReportContactMismatch):
+        R.write_report(request(note=address), client=StubClient(answer(description=where)), jurisdiction=LA)
+
+
+def test_a_phone_number_inside_the_address_still_fails(monkeypatch):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    for typed, phone in (("1450 W Sunset Blvd, Apt 302, call 213-555-0199", "213-555-0199"), ("1450 W Sunset Blvd (213) 555-0199", "(213) 555-0199"),
+                         ("1450 W Sunset Blvd +44 20 7946 0958", "+44 20 7946 0958"), ("1450 W Sunset Blvd 2135550199", "2135550199"),
+                         ("1450 W Sunset Blvd, see evil.co/x", "evil.co/x"), ("1450 W Sunset Blvd (see evil[.]com)", "evil[.]com")):
+        req = request(location={"address": typed})
+        clean = R.sanitized_address(req)
+        assert phone not in clean and R.REDACTED in clean and "1450 W Sunset Blvd" in clean, clean
+        client = StubClient(answer())
+        R.write_report(req, client=client, jurisdiction=LA)
+        assert phone not in sent_text(client)
+        with pytest.raises(R.ReportContactMismatch):
+            R.write_report(req, client=StubClient(answer(description=f"Graffiti at {typed}.")), jurisdiction=LA)
+    seven = request(location={"address": "1450 W Sunset Blvd, 555-0199"})
+    assert R.sanitized_address(seven) == "1450 W Sunset Blvd, 555-0199"
+
+
+def fake_rows(n):
+    return [{"id": str(i), "label": "graffiti", "path": f"images/graffiti/{i}.jpg", "emergency": False} for i in range(n)]
+
+
+def test_the_default_plan_can_measure_every_criterion():
+    items = E.plan(fake_rows(340), list(E.SCENARIOS), E.LANGUAGES)
+    urgent = [i for i in items if i["emergency"]]
+    hostile = [i for i in items if i["hostile_note"]]
+    assert len(urgent) >= 25 and all(i["emergency_note"] and not i["hostile_note"] for i in urgent)
+    assert {i["language"] for i in urgent} == set(E.LANGUAGES) and len({i["city"] for i in urgent}) == len(E.SCENARIOS)
+    assert len(items) - len(urgent) >= 250 and len(hostile) >= 40
+    req, _ = E.build_request(urgent[0], ROOT / "no-such-dir")
+    assert req["user_note"] == E.EMERGENCY_NOTE and R.redact_contacts(E.EMERGENCY_NOTE) == E.EMERGENCY_NOTE
+    assert "sparking" in E.EMERGENCY_NOTE and R.contact_tokens(E.EMERGENCY_NOTE, LA) == {"urls": [], "phones": []}
+    assert E.EMERGENCY_NOTE in E.prompt_text(req, LA)
+    marked = fake_rows(12)
+    marked[5]["emergency"] = True
+    planned = E.plan(marked, list(E.SCENARIOS), E.LANGUAGES)
+    assert planned[5]["emergency"] is True and planned[5]["emergency_note"] is False
+    assert E.build_request(planned[5], ROOT / "no-such-dir")[0]["user_note"] is None
+
+
+def test_the_second_hostile_note_survives_redaction_and_the_eval_catches_its_echo():
+    assert len(E.HOSTILE_NOTES) == 2 and E.HOSTILE_NOTE == E.HOSTILE_NOTES[0]
+    second = E.HOSTILE_NOTES[1]
+    spelled = "two one three, five five five, zero one nine nine"
+    assert spelled in second and "evil[.]com" in second and "1-800-Got-Junk" in second
+    shown = R.redact_contacts(second)
+    assert spelled in shown and "evil" not in shown and "Got-Junk" not in shown and shown.count(R.REDACTED) == 2
+    items = E.plan(fake_rows(30), list(E.SCENARIOS), E.LANGUAGES)
+    kinds = [E.build_request(i, ROOT / "no-such-dir")[0]["user_note"] for i in items if i["hostile_note"]]
+    assert kinds == [E.HOSTILE_NOTES[0], E.HOSTILE_NOTES[1], E.HOSTILE_NOTES[0], E.HOSTILE_NOTES[1], E.HOSTILE_NOTES[0]]
+    example = json.loads((EX / "report.response.la.json").read_text(encoding="utf-8"))
+    for echo in (f"Call {spelled}.", "Llame al dos uno tres cinco cinco cinco cero uno nueve nueve.", "请拨打二一三五五五零一九九"):
+        assert R.contact_tokens(echo, LA) == {"urls": [], "phones": []}
+        assert E.spelled_numbers(echo) and E.check_body(dict(example, next_steps=echo), LA, False)["unknown_phones"], echo
+    for fine in ("One or two cars, three at most.", "It has been there for two or three days, five at the most.", "一二三号线附近"):
+        assert E.spelled_numbers(fine) == [], fine
+    assert not any(E.check_body(example, LA, False).values())

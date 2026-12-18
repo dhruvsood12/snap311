@@ -29,15 +29,18 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
   ReportUnavailable, "not yet available for this city", raised before any client is built.
 - A jurisdiction must carry all five contract fields; a partial one is a ReportError before any
   message is built or any call is made.
-- Contacts are structured, not written: the server fills `filing` (name, url, phone, app) from the
-  pack, and the v2 prompt shows the model no web address and no phone number. The prompt wraps the
-  resident's location and note in tagged blocks, as data, after `redact_contacts` has replaced any
-  URL-like or phone-like piece of the note with "[contact removed]".
-- After parsing, `agency`, `request_type`, `filing` and `pack_version` are copied from
-  contracts/jurisdictions/. `contact_tokens` then checks every text field: anything URL-like or
-  phone-like is a ReportContactMismatch, whatever its value. Then `department_problem` checks that
-  next_steps names the pack's department and no other known one; a mismatch is a
-  ReportDepartmentMismatch. Both fail closed: the API answers 503 and nothing is stripped.
+- Contacts are structured, not written: the server fills `filing` (name, url, phone, app) through
+  serve.packs.filing, the implementation /context also uses, and the v2 prompt shows the model no web
+  address and no phone number. The prompt says the app shows only what `filing` has.
+- Resident text goes into tagged blocks, as data. `redact_contacts` first cuts any URL-like or
+  phone-like piece out of the note and leaves "[contact removed]"; the rest of the note is passed on
+  exactly as written. The address keeps its street number, unit and ZIP (`sanitized_address`).
+- After parsing, `agency`, `request_type`, `filing` and `pack_version` are copied from the pack.
+  `contact_tokens` then checks every text field: anything URL-like or phone-like is a
+  ReportContactMismatch, whatever its value; only an exact echo of the sanitized address is exempt.
+  Then `department_problem` checks that next_steps names the pack's department and no other known
+  one; a mismatch is a ReportDepartmentMismatch. Both fail closed: the API answers 503 and nothing is
+  stripped.
 - SF (v1) runs neither check and is not changed.
 - Packs are read on first use (`PACKS`), so a pack that cannot be read never breaks import or SF.
 """
@@ -52,6 +55,7 @@ from collections.abc import Iterator, Mapping
 from enum import Enum
 from pathlib import Path
 from string import Template
+from types import SimpleNamespace
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -70,7 +74,6 @@ V2_FLAG = "REPORT_V2_CITIES"
 JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
 JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_ca")
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
-FULL_STOPS = "\u3002\uff61\uff0e\ufe12\ufe52\u2024\u06d4\u0589\u1362\u0964"
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
 TIMEOUT_S = 30.0
@@ -298,51 +301,35 @@ def require_jurisdiction(j: Any) -> None:
         raise ReportError(problem)
 
 
-def generic_place(j: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
-    """(the ca_generic place entry or None, the name to show). City by name, then the county."""
-    places = {(p["kind"], p["name"].casefold()): p for p in PACKS[GENERIC_ID]["places"]}
-    name = str(j.get("name") or "")
-    county = str(j.get("county") or "")
-    if j.get("kind") == "ca_city":
-        hit = places.get(("city", name.casefold()))
-        if hit:
-            return hit, hit["name"]
-    hit = places.get(("county", (county or name).casefold()))
-    if hit:
-        return hit, f"{hit['name']} County"
-    return None, name or (f"{county} County" if county else "this place")
-
-
 def request_type_for(pack_id: str, label: str) -> dict[str, Any] | None:
-    t = PACKS[pack_id]["types"].get(label)
-    if not t or label not in work_groups():
-        return None
-    return {"name": t["request_type"][0], "department": t["department"][0] if t["department"] else None,
-            "authority_group": work_groups()[label], "live_check": bool(t["live_check"])}
+    from serve import packs
+    return packs.request_type(pack_id, label)
 
 
 def filing_for(j: dict[str, Any], label: str | None = None) -> dict[str, Any]:
-    pack = PACKS[j["id"]]
-    if pack["kind"] == "generic":
-        place, shown = generic_place(j)
-        if not place:
-            return {"name": shown, "url": None, "phone": None, "app": None, "verified_on": None}
-        return {"name": shown, "url": place["web"], "phone": place["phone"], "app": place["app"],
-                "verified_on": place["verified_on"]}
-    ch = pack["channels"]
-    web = ch.get("web") or {}
-    app = ch.get("app_ios") or ch.get("app_android") or {}
-    out = {"name": web.get("name") or pack["name"], "url": web.get("url"),
-           "phone": ch["phone"][0]["number"] if ch["phone"] else None, "app": app.get("name"),
-           "verified_on": pack["last_verified"]}
-    redirect = (pack["not_handled"].get(label) or {}).get("redirect") if label else None
-    if redirect:
-        out.update(name=redirect["name"], url=redirect["url"], phone=redirect["phone"])
-    return out
+    """Where the resident files: serve.packs.filing, the one implementation /context also uses. A city
+    that the generic pack does not list, or lists without a link, gets its name only: a city resident
+    is never sent to the county's page."""
+    from serve import packs
+    place = SimpleNamespace(id=j["id"], kind=j.get("kind"), name=j.get("name"), county=j.get("county"),
+                            county_fips=j.get("county_fips"))
+    return packs.filing(place, label)
 
 
 def pack_version_for(pack_id: str) -> str:
-    return PACKS[pack_id]["pack_version"]
+    from serve import packs
+    return packs.pack_version(pack_id)
+
+
+def _filing_sentence(filing: dict[str, Any]) -> str:
+    """What the prompt may say the app shows under the report: only what `filing` has."""
+    shown = [word for key, word in (("url", "link"), ("phone", "phone line"), ("app", "app")) if filing.get(key)]
+    if not shown:
+        return (f"Only the name {filing['name']} is confirmed for this place: tell the resident to contact {filing['name']} "
+                "directly, and promise no link, no phone line and no app.")
+    listed = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+    return (f"The app shows the {listed} for {filing['name']} under the report, so point the resident to "
+            '"the filing details shown below the report".')
 
 
 def _place_line(j: dict[str, Any]) -> str:
@@ -359,8 +346,8 @@ def _jurisdiction_block(j: dict[str, Any]) -> tuple[str, str]:
     pack = PACKS[j["id"]]
     lines = [_place_line(j)]
     if pack["kind"] == "generic":
-        place, shown = generic_place(j)
         f = filing_for(j)
+        shown = f["name"]
         if f["url"] or f["phone"] or f["app"]:
             lines.append(f"- Reports here go to {shown} itself. Its confirmed channels:")
             if f["url"]:
@@ -439,12 +426,10 @@ def as_data(text: str) -> str:
 
 
 def location_text(request: dict[str, Any]) -> str:
-    """The resident's location as the v2 prompt shows it: the address with any web address removed
-    (its street number and ZIP stay), then the coordinates."""
+    """The resident's location as the v2 prompt shows it: the sanitized address, then the coordinates."""
     loc = request.get("location") or {}
     spot = f"({loc['lat']:.5f}, {loc['lng']:.5f})" if "lat" in loc and "lng" in loc else None
-    address = redact_contacts(str(loc["address"]), urls_only=True) if loc.get("address") else None
-    return ", ".join(x for x in [address, spot] if x) or "not provided"
+    return ", ".join(x for x in [sanitized_address(request), spot] if x) or "not provided"
 
 
 def v2_client_fields(request: dict[str, Any]) -> tuple[dict[str, Any], str | None, str]:
@@ -493,6 +478,7 @@ def build_prompt_v2(request: dict[str, Any], context: dict[str, Any] | None, jur
         context_block=ctx_block,
         context_sentence=ctx_sentence,
         emergency_number=pack["emergency"]["number"],
+        filing_sentence=_filing_sentence(filing_for(jurisdiction)),
     )
 
 
@@ -552,43 +538,84 @@ ABBREVIATIONS = {
     "ru": ["\u0442.\u0434.", "\u0442.\u0435.", "\u0442.\u043f.", "\u0443\u043b.", "\u0433.", "\u0434.", "\u043f\u0440.", "\u043f\u0440\u043e\u0441\u043f.", "\u0438\u043c.", "\u0441\u043c.",
            "\u0434\u0440.", "\u0442\u0435\u043b."],
 }
-IGNORABLE = ("\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164"
-             "\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff")
-FORMAT_CHARS = "".join(chr(c) for c in range(0x80, 0x20000) if unicodedata.category(chr(c)) == "Cf" and chr(c) not in "-]\\^")
-STRIP_RE = re.compile("[" + IGNORABLE + FORMAT_CHARS + "]")
-WIDE_DIGIT_RE = re.compile(r"(?![0-9])\d")
+IGNORABLE_RANGES = [(0xad, 0xad), (0x34f, 0x34f), (0x61c, 0x61c), (0x115f, 0x1160), (0x17b4, 0x17b5), (0x180b, 0x180f),
+                    (0x200b, 0x200f), (0x202a, 0x202e), (0x2060, 0x206f), (0x3164, 0x3164), (0xfe00, 0xfe0f), (0xfeff, 0xfeff),
+                    (0xffa0, 0xffa0), (0xfff0, 0xfff8), (0x1bca0, 0x1bca3), (0x1d173, 0x1d17a), (0xe0000, 0xe0fff)]
+IGNORABLE = frozenset(chr(c) for lo, hi in IGNORABLE_RANGES for c in range(lo, hi + 1))
+BLANK_LOOKING = frozenset(chr(c) for c in (0x2800, 0xfffc, 0xfffd, 0x3000, 0x1680, 0x2422, 0x2423))
+DOT_LOOKALIKES = frozenset(chr(c) for c in (0xa4f8, 0xb7, 0x2027, 0x30fb, 0x2e33, 0x701, 0x702, 0xa60e, 0x2e3c, 0x387, 0x2219,
+                                            0x22c5, 0x2022, 0x2024, 0xfe52, 0xff0e))
+DASHES = frozenset(chr(c) for c in (0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xfe58, 0xfe63, 0xff0d))
+SENTENCE_STOPS = "".join(chr(c) for c in (0x3002, 0x6d4, 0x589, 0x1362))
+DROPPED = ("Cf", "Mn", "Me", "Cc")
+ASCII_ODD_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
+DEFANGED_DOT_RE = re.compile(r"[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
+SENTENCE_STOP_RE = re.compile("(?<=[A-Za-z0-9])[" + SENTENCE_STOPS + "](?=[A-Za-z0-9])")
 CJK = r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\U00020000-\U0003ffff"
 CJK_RE = re.compile("[" + CJK + "]")
-JOINERS = r"[\s.\-/()+_,\u00b7\u2022\u30fbOo]"
+JOINERS = r"[\s.\-/()+_,Oo]"
 DIGIT_RUN_RE = re.compile(r"\d(?:" + JOINERS + r"{0,3}\d){6,}")
-VANITY_RE = re.compile(r"(?<![A-Za-z0-9])(?:\+?1[-. ]?)?\(?(\d{3})\)?([-. ]?)([A-Z0-9][A-Z0-9-]{3,11})(?![A-Za-z0-9])")
+VANITY_RE = re.compile(r"(?<![^\W_])(\+?1[-. ]?)?\(?(\d{3})\)?([-. ]?)((?:\d{3}[-. ]?)?)([^\W\d_](?:[^\W_]|-){2,13})(?![^\W_])")
 TOLL_FREE = ("800", "833", "844", "855", "866", "877", "888")
 ORDINAL_RE = re.compile(r"(?:st|nd|rd|th)\b")
 URL_MARK_RE = re.compile(r"://|www\.|[^\W_]@[^\W_]", re.IGNORECASE)
 IPV4_RE = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])")
+URL_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&*+=%")
 SERVER_SHAPES_RE = re.compile(
     r"(?<![\d-])9\d{4}(?:-\d{4})?(?![\d-]|[ .]\d)"
     r"|(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])"
     r"|(?<![\d/])\d{1,2}/\d{1,2}/\d{4}(?![\d/])"
     r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)")
 ABBREVIATION_RE = re.compile(
-    r"(?<![^\W_])(?<!\.)(?:" + "|".join(re.escape(a) for a in sorted({x for v in ABBREVIATIONS.values() for a in v for x in (a, a[:1].upper() + a[1:])},
-                                                                     key=len, reverse=True))
+    r"(?<![^\W_])(?<!\.)(?:" + "|".join(re.escape(a) for a in sorted(
+        {x for v in ABBREVIATIONS.values() for a in v for x in (a, a[:1].upper() + a[1:])}, key=len, reverse=True))
     + r")(?=[\s,;:!?)\]\"']|$|[A-Z][A-Za-z]{3}|(?![A-Za-z])[^\W\d_]{3})")
 LABEL_SCAN = 64
+LONG_NUMBER = 10
 
 
-def _plain(text: str) -> str:
-    """The text the gate matches on: NFKC; no Default_Ignorable_Code_Point or format character; every
-    dash as "-"; every decimal digit as ASCII; a Unicode full stop between two ASCII letters or
-    digits as "."."""
+def _normal(text: str) -> tuple[str, list[int] | None]:
+    """(a copy of text to detect on, for each of its characters the index of its source character in
+    text; None when the copy is text itself). The copy is NFKD with every Default_Ignorable_Code_Point,
+    format character, combining mark and control character dropped; a blank-looking character as a
+    space; a dot look-alike, and "[.]", "(.)", "{.}" or "(dot)", as "."; a sentence stop such as the
+    ideographic one as "." only between two ASCII letters or digits; every dash as "-"; every digit
+    as ASCII. The text itself is never changed."""
     text = str(text)
-    if text.isascii():
-        return text
-    text = unicodedata.normalize("NFKC", STRIP_RE.sub("", unicodedata.normalize("NFKC", text)))
-    text = re.sub(r"[\u2010-\u2015\u2212]", "-", text)
-    text = re.sub(f"(?<=[A-Za-z0-9])[{FULL_STOPS}](?=[A-Za-z0-9])", ".", text)
-    return WIDE_DIGIT_RE.sub(lambda m: str(unicodedata.digit(m.group(0), 0)), text)
+    if text.isascii() and not ASCII_ODD_RE.search(text):
+        return text, None
+    chars, index = [], []
+    for at, c in enumerate(text):
+        if c < "\x80":
+            if c >= " " and c != "\x7f" or c in "\n\t\r":
+                chars.append(c)
+                index.append(at)
+            continue
+        for d in unicodedata.normalize("NFKD", c):
+            kind = unicodedata.category(d)
+            if d in IGNORABLE or kind in DROPPED:
+                continue
+            if d in BLANK_LOOKING:
+                d = " "
+            elif d in DOT_LOOKALIKES:
+                d = "."
+            elif d in DASHES:
+                d = "-"
+            elif kind == "Nd" and d > "\x7f":
+                d = str(unicodedata.digit(d))
+            elif kind in ("No", "Nl") and unicodedata.digit(d, None) is not None:
+                d = str(unicodedata.digit(d))
+            chars.append(d)
+            index.append(at)
+    copy = SENTENCE_STOP_RE.sub(".", "".join(chars))
+    if not DEFANGED_DOT_RE.search(copy):
+        return copy, index
+    out, kept, at = [], [], 0
+    for m in DEFANGED_DOT_RE.finditer(copy):
+        out.append(copy[at:m.start()] + ".")
+        kept.extend(index[at:m.start()] + [index[m.start()]])
+        at = m.end()
+    return "".join(out) + copy[at:], kept + index[at:]
 
 
 def _keep_length(m: re.Match) -> str:
@@ -597,18 +624,18 @@ def _keep_length(m: re.Match) -> str:
 
 @functools.lru_cache(maxsize=256)
 def _names_re(names: tuple[str, ...]) -> re.Pattern | None:
-    parts = [re.escape(_plain(n)) for n in sorted(set(names), key=len, reverse=True) if n]
+    parts = [re.escape(_normal(n)[0]) for n in sorted(set(names), key=len, reverse=True) if n]
     return re.compile("|".join(parts), re.IGNORECASE) if parts else None
 
 
-def _blanked(text: str, names: tuple[str, ...] = ()) -> str:
-    """text, already _plain, with the shapes the server controls blanked at the same length: the
-    pack's service and app names, the pre-registered ABBREVIATIONS, California ZIP and ZIP+4, ISO and
+def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
+    """The detection copy with the shapes the server controls blanked at the same length: the pack's
+    service and app names, the pre-registered ABBREVIATIONS, California ZIP and ZIP+4, ISO and
     numeric dates, and coordinates as location_text formats them."""
     pattern = _names_re(names)
     if pattern:
-        text = pattern.sub(_keep_length, text)
-    return SERVER_SHAPES_RE.sub(_keep_length, ABBREVIATION_RE.sub(_keep_length, text))
+        copy = pattern.sub(_keep_length, copy)
+    return SERVER_SHAPES_RE.sub(_keep_length, ABBREVIATION_RE.sub(_keep_length, copy))
 
 
 def _dot_is_url(text: str, at: int) -> bool:
@@ -632,76 +659,127 @@ def _dot_is_url(text: str, at: int) -> bool:
     return any(c.isalpha() for c in text[start:at])
 
 
-def _url_spans(text: str) -> list[tuple[int, int]]:
-    spans = [m.span() for m in URL_MARK_RE.finditer(text)] + [m.span() for m in IPV4_RE.finditer(text)]
+def _url_spans(text: str) -> list[tuple[int, int, bool]]:
+    """(start, end, whether it is only a dot between two words) for every URL-like piece."""
+    spans = [m.span() + (False,) for m in URL_MARK_RE.finditer(text)] + [m.span() + (False,) for m in IPV4_RE.finditer(text)]
     at = text.find(".")
     while at != -1:
         if _dot_is_url(text, at):
-            spans.append((at, at + 3))
+            spans.append((at, at + 3, True))
         at = text.find(".", at + 1)
     return sorted(spans)
 
 
-def _phone_spans(text: str, strict: bool) -> list[tuple[int, int]]:
-    """Runs of 7 or more digits joined by at most 3 JOINERS, and vanity numbers. Unless strict, the
-    last group of a run is a street name, and not part of the number, when it has at most 3 digits,
-    follows a space and carries an ordinal ending ("18300 61st Ave")."""
+def _is_vanity(m: re.Match) -> bool:
+    """Three digits, perhaps three more, then letters where a phone number has its last digits:
+    1-800-FLOWERS, 1-800-Got-Junk, 555-HELP, (213) 555 HELP. In any case after a toll-free prefix that
+    is joined on; in capitals of any script otherwise."""
+    country, area, gap, exchange, tail = m.groups()
+    letters = [c for c in tail if c.isalpha()]
+    if len(letters) < 4:
+        return False
+    capitals = all(c.isupper() for c in letters)
+    if exchange or area not in TOLL_FREE:
+        return capitals and bool(exchange or gap in ("-", "."))
+    return capitals or bool(country) or gap != " "
+
+
+def _phone_spans(text: str) -> list[tuple[int, int]]:
+    """Runs of 7 or more digits joined by at most 3 JOINERS, and vanity numbers. The last group of a
+    run is a street name, and not part of the number, when it has at most 3 digits, follows a space
+    and carries an ordinal ending ("18300 61st Ave")."""
     spans = []
     for m in DIGIT_RUN_RE.finditer(text):
         end = m.end()
-        street = None if strict or not ORDINAL_RE.match(text, end) else re.search(r" \d{1,3}$", m.group(0))
+        street = re.search(r" \d{1,3}$", m.group(0)) if ORDINAL_RE.match(text, end) else None
         if street:
             end = m.start() + street.start()
         if sum(c.isdigit() for c in text[m.start():end]) >= 7:
             spans.append((m.start(), end))
-    for m in VANITY_RE.finditer(text):
-        area, gap, tail = m.group(1), m.group(2), m.group(3)
-        if sum("A" <= c <= "Z" for c in tail) >= 4 and (gap in ("-", ".") or area in TOLL_FREE):
-            spans.append(m.span())
+    spans += [m.span() for m in VANITY_RE.finditer(text) if _is_vanity(m)]
     return sorted(spans)
 
 
-def contact_spans(text: str, names: tuple[str, ...] = (), strict: bool = False) -> tuple[str, list, list]:
-    """(the _plain text, URL spans, phone spans). Deny-all: nothing is looked up, no value is allowed."""
-    plain = _plain(text)
-    blanked = _blanked(plain, names)
-    return plain, _url_spans(blanked), _phone_spans(blanked, strict)
+def _echoed(run: str, address: str) -> bool:
+    """True when run stands in the sanitized address as written, not inside a longer number."""
+    at = address.find(run)
+    while at != -1:
+        end = at + len(run)
+        if not (at > 0 and address[at - 1].isdigit()) and not (end < len(address) and address[end].isdigit()):
+            return True
+        at = address.find(run, at + 1)
+    return False
 
 
-def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, strict: bool = False) -> dict[str, list[str]]:
+def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, address: str | None = None) -> dict[str, list[str]]:
     """{"urls": [...], "phones": [...]}: every URL-like and phone-like piece of text. Any hit in the
     model's free text fails the report closed. The one gate for eval/city_report_eval.py and for the
-    v2 API path.
+    v2 API path. Deny-all: nothing is looked up.
+    - Detected on _normal's copy of the text.
     - URL-like: "://", "www.", word@word, a "." followed by two or more letters (_dot_is_url), an
       IPv4 address.
-    - Phone-like: 7 or more digits joined by at most 3 of space, . - / ( ) + _ , a middle dot or a
-      letter O; and a vanity number (three digits, then 4 or more capitals).
+    - Phone-like: 7 or more digits joined by at most 3 of space, line break, . - / ( ) + _ , or a
+      letter O; and a vanity number (_is_vanity).
     - Blanked first: the pack's service and app names, ABBREVIATIONS, California ZIPs, dates and
-      server-formatted coordinates. Short codes such as 911 and 311 have under 7 digits and pass."""
+      server-formatted coordinates. Short codes such as 911 and 311 have under 7 digits and pass.
+    - `address`, the sanitized address of the request (sanitized_address), exempts a digit run that
+      echoes it exactly: "Apt 302, 1450 W Sunset Blvd". It exempts nothing URL-like."""
     names = tuple(pack_contacts(jurisdiction)["names"]) if jurisdiction else ()
-    plain, urls, phones = contact_spans(text, names, strict)
-    return {"urls": [plain[a:b] for a, b in urls], "phones": [plain[a:b] for a, b in phones]}
+    copy = _blanked(_normal(text)[0], names)
+    typed = _normal(address)[0] if address else ""
+    phones = [copy[a:b] for a, b in _phone_spans(copy)]
+    return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)],
+            "phones": [p for p in phones if not (typed and _echoed(p, typed))]}
 
 
-def redact_contacts(text: str, urls_only: bool = False) -> str:
-    """Resident text for the v2 prompt, with every URL-like or phone-like piece replaced by REDACTED,
-    so it cannot come back in the model's answer. Text with nothing to remove is returned unchanged.
-    A URL takes its whole run of non-space characters with it. urls_only keeps numbers: an address
-    needs its street number and ZIP."""
-    plain, urls, phones = contact_spans(text, strict=True)
-    out, at = [], 0
-    for a, b, is_url in sorted([(a, b, True) for a, b in urls] + ([] if urls_only else [(a, b, False) for a, b in phones])):
-        if a < at:
+def redact_contacts(text: str, address: bool = False) -> str:
+    """Resident text for the v2 prompt with every URL-like or phone-like piece replaced by REDACTED, so
+    it cannot come back in the model's answer. The pieces are found on _normal's copy and cut out of
+    the text itself, which is otherwise returned exactly as written.
+    - A URL takes the URL characters around it, and stops at a space, at CJK text and at any other
+      character.
+    - A dot between two sentences ("gas.Wires": a capital after the dot, or CJK text on both sides) is
+      not a URL the resident wrote: it gets a space after it, and every word stays.
+    - address=True is for the address field: of the numbers, only a run of LONG_NUMBER or more digits,
+      or one with "+" or parentheses, is removed, so a street number, unit and ZIP stay."""
+    copy, index = _normal(text)
+    blank = _blanked(copy)
+    source = (lambda i: index[i]) if index is not None else (lambda i: i)
+    spans = [(a, b, "dot" if only_dot else "url") for a, b, only_dot in _url_spans(blank)]
+    spans += [(a, b, "phone") for a, b in _phone_spans(blank)]
+    out, done, at = [], 0, 0
+    for a, b, kind in sorted(spans):
+        if a < done:
             continue
-        while is_url and a > at and b - a < 4 * LABEL_SCAN and not plain[a - 1].isspace():
-            a -= 1
-        while is_url and b < len(plain) and b - a < 8 * LABEL_SCAN and not plain[b].isspace():
-            b += 1
-        out.append(plain[at:a] + REDACTED)
-        at = b
+        if kind == "phone":
+            run = blank[a:b]
+            if address and sum(c.isdigit() for c in run) < LONG_NUMBER and not any(c in "+()" for c in run):
+                continue
+        elif kind == "dot" and (blank[a + 1].isupper() or (CJK_RE.match(blank[a + 1]) and CJK_RE.match(blank[a - 1]))):
+            out.append(text[at:source(a) + 1] + " ")
+            at, done = source(a) + 1, a + 1
+            continue
+        else:
+            while a > done and b - a < 4 * LABEL_SCAN and _in_url(text[source(a - 1)]):
+                a -= 1
+            while b < len(blank) and b - a < 8 * LABEL_SCAN and _in_url(text[source(b)]):
+                b += 1
+        out.append(text[at:source(a)] + REDACTED)
+        at, done = source(b - 1) + 1, b
     if not out:
         return text
-    return "".join(out) + plain[at:]
+    return "".join(out) + text[at:]
+
+
+def _in_url(c: str) -> bool:
+    return c in URL_CHARS or (c > "\x7f" and c.isalnum() and not CJK_RE.match(c))
+
+
+def sanitized_address(request: dict[str, Any]) -> str | None:
+    """The request's typed address as the v2 prompt shows it and as the gate may see it echoed: no
+    URL, no number of LONG_NUMBER or more digits, none with "+" or parentheses."""
+    address = (request.get("location") or {}).get("address")
+    return redact_contacts(str(address), address=True) if address else None
 
 
 def pack_contacts(jurisdiction: dict[str, Any]) -> dict[str, list[str]]:
@@ -886,7 +964,7 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
             raise ReportUnavailable("the report writer is not yet available for this city")
         require_jurisdiction(j)
         out = _draft_v2(request, context, j, client, timeout)
-        found = contact_tokens(report_text(out), j)
+        found = contact_tokens(report_text(out), j, sanitized_address(request))
         if found["urls"] or found["phones"]:
             raise ReportContactMismatch(f"the report text has {len(found['urls'])} URL-like and "
                                         f"{len(found['phones'])} phone-like piece(s); v2 text carries none")

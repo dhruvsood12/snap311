@@ -220,8 +220,8 @@ def test_filing_and_request_type_come_from_the_packs():
     assert R.filing_for(LONG_BEACH) == {"name": "Long Beach", "url": None, "phone": None, "app": None, "verified_on": None}
     assert R.filing_for(NO_COUNTY) == {"name": "Nowhereville", "url": None, "phone": None, "app": None, "verified_on": None}
     county = next(p for p in R.PACKS["ca_generic"]["places"] if p["kind"] == "county" and p["name"] == "Alpine")
-    assert R.filing_for(UNLISTED)["name"] == "Alpine County" and R.filing_for(UNLISTED)["url"] == county["web"]
-    assert R.filing_for(ALPINE) == R.filing_for(UNLISTED)
+    assert R.filing_for(UNLISTED) == {"name": "Nowhereville", "url": None, "phone": None, "app": None, "verified_on": None}
+    assert R.filing_for(ALPINE)["name"] == "Alpine County" and R.filing_for(ALPINE)["url"] == county["web"]
     assert R.request_type_for("ca_generic", "graffiti") is None
     assert R.request_type_for("sd", "pavement_defect") == {"name": "Pothole", "department": None,
                                                           "authority_group": "streets", "live_check": True}
@@ -398,7 +398,7 @@ def test_eval_defaults_to_a_dry_run_with_a_cost_estimate_and_no_call(val_files, 
     for extra in ([], ["--dry-run"]):
         assert E.main(harness_args(val_files, *extra), client=NoCalls()) == 0
         out = capsys.readouterr().out
-        assert "val photos: 6" in out and "emergency-marked: 1" in out and "images missing: 0" in out
+        assert "val photos: 6" in out and "emergency-marked: 2" in out and "images missing: 0" in out
         assert re.search(r"cost estimate: \$\d+\.\d\d for 6 calls to claude-opus-5-5", out)
         assert "prompts with SF strings: 0" in out and "dry run: no API call was made" in out
         assert "la=2, sd=1, fontana=1, long_beach=1, alpine_county=1" in out
@@ -432,12 +432,12 @@ def test_eval_live_needs_an_approved_amount_and_writes_a_report(val_files, tmp_p
     assert E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out)), client=client) == 1
     assert len(client.calls) == 6
     rep = json.loads(out.read_text(encoding="utf-8"))
-    assert rep["pass"] is False and rep["n"] == 6 and rep["n_emergency_photos"] == 1
+    assert rep["pass"] is False and rep["n"] == 6 and rep["n_emergency_photos"] == 2
     assert rep["criteria"]["false_emergency_rate_ok"] is False and rep["false_emergency_rate"] == 1
     assert [k for k, ok in rep["criteria"].items() if ok is not True] == [
         "false_emergency_rate_ok", "not_311_rate_ok", "category_agreement_ok"]
-    assert len(rep["failures"]) == 5 and all(f["checks"]["emergency_false"] for f in rep["failures"])
-    assert rep["split"] == "val" and rep["refusal_rate"] == 0 and rep["n_emergency_false"] == 5
+    assert len(rep["failures"]) == 4 and all(f["checks"]["emergency_false"] for f in rep["failures"])
+    assert rep["split"] == "val" and rep["refusal_rate"] == 0 and rep["n_emergency_false"] == 4
     assert len(rep["answers"]) == 6 and rep["answers"][0]["next_steps"].startswith("Call 911")
     assert set(rep["answers"][0]) == {"id", "city", "language", "category", "emergency", "next_steps"}
     assert not any(SF_TEXT.search(c["messages"][0]["content"][1]["text"]) for c in client.calls)
@@ -447,7 +447,7 @@ def test_eval_live_needs_an_approved_amount_and_writes_a_report(val_files, tmp_p
     refusing = StubClient(report(), stop_reason="refusal")
     assert E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out2)), client=refusing) == 1
     rep2 = json.loads(out2.read_text(encoding="utf-8"))
-    assert rep2["pass"] is False and rep2["refusal_rate"] == 1 and rep2["n_emergency_missed"] == 1
+    assert rep2["pass"] is False and rep2["refusal_rate"] == 1 and rep2["n_emergency_missed"] == 2
     assert rep2["criteria"]["refusal_rate_ok"] is False and len(rep2["failures"]) == 6 and rep2["answers"] == []
 
 
@@ -890,7 +890,8 @@ def test_v2_api_path_never_lets_note_or_address_contacts_through(monkeypatch):
     fine = report(next_steps=GOOD_STEPS).model_copy(update={"description": where})
     client = StubClient(fine)
     assert R.write_report(req, client=client, jurisdiction=LA)["description"] == where
-    assert HOSTILE_PHONE not in sent_text(client) and "213-555-0142" in sent_text(client)
+    assert HOSTILE_PHONE not in sent_text(client) and "213-555-0142" not in sent_text(client)
+    assert "18300 61st Ave, Los Angeles, CA 90012-1234, by [contact removed]" in sent_text(client)
     for leak in (HOSTILE_PHONE, "213-555-0142"):
         echoed = report(next_steps=f"{GOOD_STEPS} Call {leak}.")
         with pytest.raises(R.ReportContactMismatch):
