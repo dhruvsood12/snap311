@@ -33,7 +33,7 @@ def fixed_now(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def no_network(monkeypatch):
+def sd_offline(monkeypatch):
     def refuse(*a, **k):
         raise AssertionError("an SD test reached the network")
 
