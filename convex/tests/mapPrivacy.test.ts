@@ -596,3 +596,34 @@ test.each([
 ])('the work group of %j is %j', (category, group) => {
   expect(groupOf(category)).toBe(group);
 });
+
+const BAD_JURISDICTIONS = ['Jane Doe, 12 Elm St, apt 3', 'SF', 'caltrans', 'toString', ''];
+
+test.each(BAD_JURISDICTIONS)('a legacy row with the jurisdiction %j is served with a null jurisdiction and place', async (jurisdiction) => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { jurisdiction, place: 'San Francisco' });
+  const [row] = await t.query(api.reports.listRecent, {});
+  expect([row.jurisdiction, row.place]).toEqual([null, null]);
+  const [cluster] = await t.query(api.reports.clusters, {});
+  expect([cluster.latest.jurisdiction, cluster.latest.place]).toEqual([null, null]);
+  if (jurisdiction !== '') {
+    expect(JSON.stringify([row, cluster])).not.toContain(jurisdiction);
+  }
+});
+
+test.each(BAD_JURISDICTIONS)('a filter by the unknown jurisdiction %j returns nothing', async (jurisdiction) => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { jurisdiction });
+  expect(await t.query(api.reports.listRecent, { jurisdiction })).toEqual([]);
+  expect(await t.query(api.reports.clusters, { jurisdiction })).toEqual([]);
+});
+
+test.each([
+  ['sf', 'San Francisco'],
+  ['ca_generic', null],
+])('a legacy row with the known jurisdiction %j keeps it, with the place %j', async (jurisdiction, place) => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { jurisdiction });
+  const [row] = await t.query(api.reports.listRecent, { jurisdiction });
+  expect([row.jurisdiction, row.place]).toEqual([jurisdiction, place]);
+});

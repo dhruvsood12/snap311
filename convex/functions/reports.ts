@@ -62,8 +62,16 @@ export const PLACE_BY_JUR: ReadonlyMap<string, string> = new Map([
   ['sd', 'San Diego'],
 ]);
 
-export function placeOf(jurisdiction: string | undefined): string | null {
+export function placeOf(jurisdiction: string | null | undefined): string | null {
   return PLACE_BY_JUR.get(jurisdiction ?? '') ?? null;
+}
+
+export function knownJurisdiction(jurisdiction: string | undefined): string | null {
+  return jurisdiction !== undefined && JURISDICTIONS.has(jurisdiction) ? jurisdiction : null;
+}
+
+function unknownFilter(jurisdiction: string | undefined) {
+  return jurisdiction !== undefined && !JURISDICTIONS.has(jurisdiction);
 }
 
 function nthSunday(year: number, month: number, n: number) {
@@ -153,13 +161,14 @@ export type PublicReport = {
 };
 
 function publicReport(doc: Doc<'reports'>): PublicReport {
+  const jurisdiction = knownJurisdiction(doc.jurisdiction);
   return {
     category: doc.category,
     authority_group: doc.authority_group ?? groupOf(doc.category),
-    jurisdiction: doc.jurisdiction ?? null,
+    jurisdiction,
     lat: roundCoord(doc.lat),
     lng: roundCoord(doc.lng),
-    place: placeOf(doc.jurisdiction),
+    place: placeOf(jurisdiction),
     day: pacificDay(doc._creationTime),
     confirmations: doc.confirmations ?? 0,
   };
@@ -180,6 +189,9 @@ function newestMapped(ctx: QueryCtx, jurisdiction: string | undefined) {
 export const listRecent = query({
   args: { limit: v.optional(v.number()), jurisdiction: v.optional(v.string()) },
   handler: async (ctx, { limit, jurisdiction }): Promise<PublicReport[]> => {
+    if (unknownFilter(jurisdiction)) {
+      return [];
+    }
     const n = Math.max(1, Math.min(limit ?? 200, MAX_LIST));
     const recent = await newestMapped(ctx, jurisdiction).take(n);
     return recent.map(publicReport);
@@ -200,6 +212,9 @@ type Cluster = {
 export const clusters = query({
   args: { jurisdiction: v.optional(v.string()) },
   handler: async (ctx, { jurisdiction }): Promise<Cluster[]> => {
+    if (unknownFilter(jurisdiction)) {
+      return [];
+    }
     const recent = await newestMapped(ctx, jurisdiction).take(MAX_LIST);
     const result: Cluster[] = [];
     for (const doc of recent) {

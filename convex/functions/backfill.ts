@@ -1,6 +1,6 @@
 import { ConvexError, v } from 'convex/values';
 import { internalMutation } from './_generated/server';
-import { MAPPED, placeOf, roundCoord } from './reports';
+import { MAPPED, knownJurisdiction, placeOf, roundCoord } from './reports';
 
 const DEFAULT_BATCH = 200;
 const MAX_BATCH = 1000;
@@ -32,22 +32,24 @@ export const run = internalMutation({
         deleted += 1;
         continue;
       }
-      const { _id, _creationTime, address, title_en, ...kept } = doc;
+      const { _id, _creationTime, address, title_en, jurisdiction, ...kept } = doc;
       const lat = roundCoord(doc.lat);
       const lng = roundCoord(doc.lng);
-      const place = placeOf(doc.jurisdiction);
+      const known = knownJurisdiction(jurisdiction);
+      const place = placeOf(known);
       const clean =
         address === undefined &&
         title_en === undefined &&
         lat === doc.lat &&
         lng === doc.lng &&
+        (known ?? undefined) === jurisdiction &&
         place === (doc.place ?? null);
       if (clean) {
         unchanged += 1;
         continue;
       }
       if (!dryRun) {
-        await ctx.db.replace(_id, { ...kept, lat, lng, place });
+        await ctx.db.replace(_id, { ...kept, ...(known === null ? {} : { jurisdiction: known }), lat, lng, place });
       }
       patched += 1;
     }

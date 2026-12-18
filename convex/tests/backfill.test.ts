@@ -343,3 +343,28 @@ test.each(['Jane Doe lives here', 'Encampment', 'toString', 'constructor', 'hasO
     expect(await t.run(async (ctx) => await ctx.db.get(bad))).toBeNull();
   },
 );
+
+test.each(['Jane Doe, 12 Elm St, apt 3', 'SF', 'caltrans', 'toString', ''])(
+  'the backfill clears the unknown jurisdiction %j and keeps a known one',
+  async (jurisdiction) => {
+    const t = convexTest(schema, modules);
+    const [bad, good] = await t.run(async (ctx) => [
+      await ctx.db.insert('reports', { ...base, category: 'graffiti', lat: 37.761, lng: -122.435, jurisdiction, place: null }),
+      await ctx.db.insert('reports', {
+        ...base,
+        category: 'graffiti',
+        lat: 37.761,
+        lng: -122.435,
+        jurisdiction: 'sf',
+        place: 'San Francisco',
+      }),
+    ]);
+    expect(await t.mutation(internal.backfill.run, {})).toMatchObject({ patched: 1, unchanged: 1 });
+    expect(await t.mutation(internal.backfill.run, { dryRun: false, confirm: 2 })).toMatchObject({ patched: 1, unchanged: 1 });
+    const [cleared, kept] = await t.run(async (ctx) => [await ctx.db.get(bad), await ctx.db.get(good)]);
+    expect(cleared).not.toHaveProperty('jurisdiction');
+    expect(cleared?.place).toBeNull();
+    expect([kept?.jurisdiction, kept?.place]).toEqual(['sf', 'San Francisco']);
+    expect(await t.mutation(internal.backfill.run, {})).toMatchObject({ patched: 0, unchanged: 2 });
+  },
+);
