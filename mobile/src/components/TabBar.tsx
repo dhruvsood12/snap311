@@ -7,56 +7,82 @@ import { textScale } from '../textScale';
 
 const TAB_ROLES = Platform.select({ ios: { bar: 'tabbar', tab: 'button' }, default: { bar: 'tablist', tab: 'tab' } } as const);
 
-const TAB_ICONS: Record<string, IconName> = { index: 'camera', map: 'map', about: 'info' };
+const TAB_ICONS: Record<string, { rest: IconName; selected: IconName }> = {
+  index: { rest: 'camera', selected: 'cameraFill' },
+  map: { rest: 'map', selected: 'mapFill' },
+  about: { rest: 'info', selected: 'infoFill' },
+};
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
-  const iconSize = Math.round(20 * textScale(fontScale, CHROME_FONT_SCALE));
+  const iconSize = Math.round(24 * textScale(fontScale, CHROME_FONT_SCALE));
   return (
-    <View style={[styles.bar, { paddingBottom: insets.bottom }]} accessibilityRole={TAB_ROLES.bar}>
-      {state.routes.map((route, index) => {
-        const focused = index === state.index;
-        const label = descriptors[route.key].options.title ?? route.name;
-        return (
-          <Pressable
-            key={route.key}
-            accessibilityRole={TAB_ROLES.tab}
-            accessibilityState={{ selected: focused }}
-            onPress={() => {
-              const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-              if (!focused && !event.defaultPrevented) {
-                navigateToTab(route.key);
-              }
-            }}
-            style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
-          >
-            <View style={[styles.indicator, focused && styles.indicatorActive]} />
-            <Icon name={TAB_ICONS[route.name] ?? 'info'} size={iconSize} color={focused ? colors.text : colors.textFaint} strokeWidth={focused ? 2 : 1.5} />
-            <Text style={[styles.text, focused && styles.textActive]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
-              {label}
-            </Text>
-          </Pressable>
-        );
-      })}
+    <View style={[styles.dock, { paddingBottom: insets.bottom }]}>
+      <View style={styles.capsule}>
+        <View style={styles.glass} />
+        <View style={styles.tabs} accessibilityRole={TAB_ROLES.bar}>
+          {state.routes.map((route, index) => {
+            const focused = index === state.index;
+            const label = descriptors[route.key].options.title ?? route.name;
+            const icons = TAB_ICONS[route.name] ?? TAB_ICONS.about;
+            return (
+              <Pressable
+                key={route.key}
+                accessibilityRole={TAB_ROLES.tab}
+                accessibilityState={{ selected: focused }}
+                onPress={() => {
+                  const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                  if (!focused && !event.defaultPrevented) {
+                    navigateToTab(route.key);
+                  }
+                }}
+                style={({ pressed }) => [styles.tab, focused && styles.tabSelected, pressed && styles.tabPressed]}
+              >
+                <Icon name={focused ? icons.selected : icons.rest} size={iconSize} color={focused ? colors.accentText : colors.text} />
+                <Text style={[styles.text, focused && styles.textActive]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
     </View>
   );
 }
 
-const useStyles = themed(({ colors }) =>
+const useStyles = themed(({ colors, shadow, glassOpacity }) =>
   StyleSheet.create({
-    bar: {
-      flexDirection: 'row',
-      borderTopWidth: hairline,
-      borderTopColor: colors.border,
-      backgroundColor: colors.surface,
+    dock: { alignItems: 'center', paddingTop: 6, backgroundColor: colors.background },
+    capsule: { marginBottom: 8, borderRadius: 31, ...shadow.float },
+    glass: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      borderRadius: 31,
+      borderWidth: hairline,
+      borderColor: colors.border,
+      backgroundColor: colors.glass,
+      opacity: glassOpacity,
     },
-    tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 2, paddingTop: 6, paddingBottom: 4 },
+    tabs: { flexDirection: 'row', padding: 4 },
+    tab: {
+      minHeight: 54,
+      minWidth: 88,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 2,
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: 27,
+    },
+    tabSelected: { backgroundColor: colors.raised },
     tabPressed: { backgroundColor: colors.pressed },
-    indicator: { position: 'absolute', top: 0, height: 2, width: 24, borderRadius: 1, backgroundColor: 'transparent' },
-    indicatorActive: { backgroundColor: colors.accentBorder },
-    text: { fontSize: 11, lineHeight: 14, fontWeight: '500', color: colors.textFaint },
-    textActive: { color: colors.text, fontWeight: '600' },
+    text: { fontSize: 11, lineHeight: 13, fontWeight: '500', color: colors.text },
+    textActive: { color: colors.accentText, fontWeight: '600' },
   }),
 );
