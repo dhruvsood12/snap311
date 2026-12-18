@@ -6,12 +6,15 @@ import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { aboutStatLabel, aboutStepLabel } from '../../a11yText';
 import { ACCURACY, type Accuracy, count, percent } from '../../accuracy';
-import { AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
-import { BRAND, GroupedList, SectionHead, TextLink } from '../../components/ui';
-import { comingLine, coverageFor, coverageSummary, measuredLine } from '../../coverage';
+import { AUTHORITIES, AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
+import { BRAND, GroupedList, SectionHead, StatRow, TextLink } from '../../components/ui';
+import { coverageRows } from '../../coverage';
+import { PLACE_CITIES } from '../../place';
 import { figures, hairline, space, themed, useTheme } from '../../theme';
 
 const NAME = BRAND.name;
+
+const PIN_LETTERS = `${AUTHORITIES.slice(0, -1).map((authority) => authority.letter).join(', ')} or ${AUTHORITIES[AUTHORITIES.length - 1].letter}`;
 
 const HEADLINE = 'Its top guess matches the category the 311 report was filed under.';
 
@@ -20,7 +23,7 @@ const DOES = [
   "Names the agency that usually handles that kind of problem, from San Francisco's own 311 history.",
   'Checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.',
   'Claude writes the report in your language, with an English copy for the city, and flags anything dangerous.',
-  `Adds it to the live map if you choose. Pins are colored by agency, ${AUTHORITY_COUNT} groups, each with its own letter: D, M, U or H.`,
+  `Adds it to the live map if you choose. Pins are colored by agency, ${AUTHORITY_COUNT} groups, each with its own letter: ${PIN_LETTERS}.`,
 ];
 
 const DOES_NOT = [
@@ -35,20 +38,9 @@ function Row({ marker, text, muted, first }: { marker: string | null; text: stri
   const styles = useStyles();
   return (
     <View style={styles.row} accessible accessibilityLabel={marker ? aboutStepLabel(Number(marker), text) : text}>
-      {first ? null : <View style={styles.rule} />}
+      {first ? null : <View style={styles.separator} />}
       {marker ? <Text style={styles.number}>{marker}</Text> : <View style={styles.dash} />}
       <Text style={[styles.rowText, muted && styles.mutedText]}>{text}</Text>
-    </View>
-  );
-}
-
-function Stat({ value, text }: { value: string; text: string }) {
-  const styles = useStyles();
-  return (
-    <View style={styles.row} accessible accessibilityLabel={aboutStatLabel(value, text)}>
-      <View style={styles.rule} />
-      <Text style={styles.stat}>{value}</Text>
-      <Text style={styles.rowText}>{text}</Text>
     </View>
   );
 }
@@ -57,7 +49,7 @@ function Note({ text, first }: { text: string; first?: boolean }) {
   const styles = useStyles();
   return (
     <View style={styles.row} accessible accessibilityLabel={text}>
-      {first ? null : <View style={styles.rule} />}
+      {first ? null : <View style={styles.separator} />}
       <Text style={[styles.rowText, styles.mutedText]}>{text}</Text>
     </View>
   );
@@ -74,7 +66,7 @@ function Measured({ accuracy }: { accuracy: Accuracy }) {
   return (
     <GroupedList>
       <View
-        style={[styles.headline, styles.rule]}
+        style={styles.headline}
         accessible
         accessibilityLabel={aboutStatLabel(percent(accuracy.top1), `${HEADLINE} 95% interval ${percent(low)} to ${percent(high)}`)}
       >
@@ -86,16 +78,10 @@ function Measured({ accuracy }: { accuracy: Accuracy }) {
           </Text>
         </View>
       </View>
-      <Stat value={percent(accuracy.top3)} text="The filed category is among its top 3 guesses." />
-      <Stat
-        value={percent(accuracy.prior_weighted_top1)}
-        text="Top guess, weighted to the mix of problems San Francisco residents actually report."
-      />
-      <Stat
-        value={percent(accuracy.coverage)}
-        text="Photos it answers on its own. For the rest it shows its best guesses and you choose."
-      />
-      <Stat value={percent(accuracy.selective_accuracy)} text="Matches the filed category when it answers on its own." />
+      <StatRow value={percent(accuracy.top3)} label="The filed category is among its top 3 guesses." />
+      <StatRow value={percent(accuracy.prior_weighted_top1)} label="Top guess, weighted to the mix of problems San Francisco residents actually report." />
+      <StatRow value={percent(accuracy.coverage)} label="Photos it answers on its own. For the rest it shows its best guesses and you choose." />
+      <StatRow value={percent(accuracy.selective_accuracy)} label="Matches the filed category when it answers on its own." />
       <Note
         text={`Measured once on ${count(accuracy.n_test)} San Francisco 311 photos kept out of training and tuning, ${perClass} of each category. Filed categories are sometimes wrong, so these compare it with what was filed, not with a perfect answer. Read from ${accuracy.source} (${accuracy.model_version}, ${accuracy.run_on}).`}
       />
@@ -107,8 +93,7 @@ export default function AboutScreen() {
   const styles = useStyles();
   const { type } = useTheme();
   const opening = useRef(false);
-  const coverage = coverageFor();
-  const coming = comingLine(coverage);
+  const rows = coverageRows(PLACE_CITIES.map((city) => city.id));
   useFocusEffect(
     useCallback(() => {
       opening.current = false;
@@ -137,9 +122,9 @@ export default function AboutScreen() {
         <View style={styles.group}>
           <SectionHead left="Where it works" />
           <GroupedList>
-            <Note first text={coverageSummary(coverage)} />
-            {coming ? <Note text={coming} /> : null}
-            <Note text={measuredLine(coverage)} />
+            {rows.map((text, index) => (
+              <Note key={text} first={index === 0} text={text} />
+            ))}
           </GroupedList>
         </View>
 
@@ -191,14 +176,13 @@ const useStyles = themed(({ colors, type }) =>
     intro: { gap: space.sm, paddingHorizontal: 4 },
     group: { gap: space.sm },
     row: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: space.md, paddingHorizontal: space.margin },
-    rule: { position: 'absolute', top: 0, left: space.margin, right: 0, height: hairline, backgroundColor: colors.border },
-    number: { minWidth: 32, paddingRight: 8, fontWeight: '600', fontSize: 15, lineHeight: 20, color: colors.accentText, fontVariant: figures },
+    separator: { position: 'absolute', top: 0, left: space.margin, right: 0, height: hairline, backgroundColor: colors.border },
+    number: { ...type.subhead, minWidth: 32, paddingRight: 8, fontWeight: '600', color: colors.accentText, fontVariant: figures },
     dash: { width: 10, height: 1, marginTop: 10, marginRight: 22, backgroundColor: colors.textFaint },
-    rowText: { flex: 1, fontSize: 15, lineHeight: 20, color: colors.text },
+    rowText: { ...type.subhead, flex: 1 },
     mutedText: { color: colors.textMuted },
     headline: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: space.margin, paddingHorizontal: space.margin },
     headlineText: { flex: 1, gap: 2 },
-    stat: { minWidth: 64, paddingRight: 8, fontWeight: '600', fontSize: 15, lineHeight: 20, color: colors.text, fontVariant: figures },
     footer: { ...type.small, color: colors.textMuted, paddingHorizontal: 4 },
   }),
 );

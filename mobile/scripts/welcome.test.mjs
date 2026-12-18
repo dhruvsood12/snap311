@@ -466,38 +466,53 @@ test('once the flag is set, the tabs render straight away', async () => {
   assert.notEqual(tabsLayout(welcomeGate(store({ seen: () => true })))().type, 'Redirect');
 });
 
-test('coverage copy follows the city gate: SF only claims nothing about Los Angeles or San Diego', async () => {
-  const { coverageFor, coverageSummary, comingLine, measuredLine } = await import('../src/coverage.ts');
-  const coverage = coverageFor(['sf']);
-  const text = [coverageSummary(coverage), measuredLine(coverage)].join(' ');
-  assert.equal(coverageSummary(coverage), 'Available now: San Francisco.');
-  assert.doesNotMatch(text, /Los Angeles|San Diego/);
-  assert.match(comingLine(coverage), /^Coming, not available yet: Los Angeles and San Diego\.$/);
-  assert.doesNotMatch(measuredLine(coverage), /not measured in this city/);
+test('coverage rows with SF only claim nothing about Los Angeles or San Diego being available', async () => {
+  const { coverageRows } = await import('../src/coverage.ts');
+  const { PLACE_CITIES } = await import('../src/place.ts');
+  assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [
+    'San Francisco: available. Photo accuracy is measured here.',
+    'Los Angeles: not available in this version. Photo accuracy is not measured in this city.',
+    'San Diego: not available in this version. Photo accuracy is not measured in this city.',
+  ]);
+  assert.doesNotMatch(coverageRows(PLACE_CITIES.map((city) => city.id)).join(' '), /coming|soon/i);
 });
 
-test('coverage copy follows the city gate: a listed city appears as available and as not measured in this city', async () => {
-  const { coverageFor, coverageSummary, comingLine, measuredLine } = await import('../src/coverage.ts');
-  const la = coverageFor(['sf', 'la']);
-  assert.equal(coverageSummary(la), 'Available now: San Francisco and Los Angeles.');
-  assert.equal(comingLine(la), 'Coming, not available yet: San Diego.');
-  assert.match(measuredLine(la), /only in San Francisco\. Los Angeles: not measured in this city\.$/);
-  const all = coverageFor(['sf', 'la', 'sd']);
-  assert.equal(coverageSummary(all), 'Available now: San Francisco, Los Angeles, and San Diego.');
-  assert.equal(comingLine(all), null);
-  assert.match(measuredLine(all), /Los Angeles: not measured in this city\. San Diego: not measured in this city\.$/);
+test('coverage rows follow the place gate: a city the app starts accepting becomes available, not measured in this city', async () => {
+  const { coverageRows } = await import('../src/coverage.ts');
+  const { PLACE_CITIES, placeFix } = await import('../src/place.ts');
+  const la = { lat: 34.05, lng: -118.25, source: 'gps' };
+  assert.equal(placeFix(la).kind, 'outside');
+  PLACE_CITIES.push({ id: 'la', contains: (lat, lng) => lat === 34.05 && lng === -118.25 });
+  try {
+    assert.equal(placeFix(la).kind, 'ready');
+    assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [
+      'San Francisco: available. Photo accuracy is measured here.',
+      'Los Angeles: available. Photo accuracy is not measured in this city.',
+      'San Diego: not available in this version. Photo accuracy is not measured in this city.',
+    ]);
+  } finally {
+    PLACE_CITIES.pop();
+  }
+  assert.match(coverageRows(PLACE_CITIES.map((city) => city.id))[1], /not available in this version/);
 });
 
-test('the app mirror of REPORT_V2_CITIES lists San Francisco only, and About reads it rather than naming other cities', async () => {
-  const { LIVE_CITY_IDS } = await import('../src/coverage.ts');
-  assert.deepEqual([...LIVE_CITY_IDS], ['sf']);
+test('place.ts decides readiness from the same list About reads, and About names no city itself', () => {
+  assert.match(flat(source('place.ts')), /kind: PLACE_CITIES\.some\(\(city\) => city\.contains\(fix\.lat, fix\.lng\)\) \? 'ready' : 'outside'/);
   for (const path of ['app/(tabs)/about.tsx', 'app/welcome.tsx', 'welcome.ts']) {
     assert.doesNotMatch(source(path), /Los Angeles|San Diego/, `${path} must not name a city the gate has not opened`);
   }
   const about = flat(source('app/(tabs)/about.tsx'));
-  assert.match(about, /const coverage = coverageFor\(\);/);
-  assert.match(about, /coverageSummary\(coverage\)/);
-  assert.match(about, /measuredLine\(coverage\)/);
+  assert.match(about, /const rows = coverageRows\(PLACE_CITIES\.map\(\(city\) => city\.id\)\);/);
+  assert.match(about, /\{rows\.map\(\(text, index\) => \( <Note key=\{text\} first=\{index === 0\} text=\{text\} \/>/);
+});
+
+test('no About row style is the absolute hairline, which would pull the row out of the flow', () => {
+  const code = flat(source('app/(tabs)/about.tsx'));
+  assert.match(code, /separator: \{ position: 'absolute'/);
+  assert.doesNotMatch(code, /styles\.rule/);
+  const uses = code.match(/styles\.separator/g) ?? [];
+  const asOwnView = code.match(/<View style=\{styles\.separator\} \/>/g) ?? [];
+  assert.equal(uses.length, asOwnView.length, 'the separator only ever draws as its own empty View');
 });
 
 test('About keeps the non-affiliation line and the Claude (AI) note, and links no policy it cannot back', () => {
@@ -507,8 +522,11 @@ test('About keeps the non-affiliation line and the Claude (AI) note, and links n
   assert.doesNotMatch(code, /privacy|terms of|lorem|TODO|placeholder/i);
 });
 
-test('About states the pin colours as main draws them: by agency, with the letters D, M, U and H', () => {
-  assert.match(flat(source('app/(tabs)/about.tsx')), /Pins are colored by agency, \$\{AUTHORITY_COUNT\} groups, each with its own letter: D, M, U or H\./);
+test('About states the pin colours as main draws them: by agency, with the letters from AUTHORITIES', async () => {
+  const letters = [...source('categories.ts').matchAll(/letter: '(\w)'/g)].map((match) => match[1]).join('');
+  assert.equal(letters, 'DMUH');
+  assert.match(flat(source('app/(tabs)/about.tsx')), /AUTHORITIES\.slice\(0, -1\)\.map\(\(authority\) => authority\.letter\)/);
+  assert.match(flat(source('app/(tabs)/about.tsx')), /Pins are colored by agency, \$\{AUTHORITY_COUNT\} groups, each with its own letter: \$\{PIN_LETTERS\}\./);
 });
 
 test('the welcome step line stays whole at large text: the row wraps and the progress group does not shrink', () => {
