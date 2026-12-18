@@ -16,7 +16,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { CHROME_FONT_SCALE, Text } from './Text';
-import { hairline, radius, themed, useTheme } from '../theme';
+import { type Colors, control, hairline, radius, space, themed, useTheme } from '../theme';
 import { Icon, IconName } from './Icon';
 import { LocaleA11yView } from '../../modules/locale-a11y';
 import { stackedButton, textScale } from '../textScale';
@@ -25,6 +25,9 @@ import { takeArrival } from '../arrival';
 export const BRAND = { name: 'Fixline', suffix: 'SF' };
 
 export const FOCUS_DELAY_MS = 250;
+
+export const LEADING_ICON = 40;
+const LEADING_GAP = 12;
 
 export function moveFocus(target: HostInstance | null | undefined) {
   if (target) {
@@ -38,6 +41,49 @@ export function Card({ style, children }: { style?: StyleProp<ViewStyle>; childr
 }
 
 export const Blueprint = Card;
+
+export function Glass({ style, children }: { style?: StyleProp<ViewStyle>; children?: ReactNode }) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.glass, style]}>
+      <View style={styles.glassFill} />
+      {children}
+    </View>
+  );
+}
+
+export function GroupedList({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.card, style]}>
+      <View style={styles.groupedClip}>{children}</View>
+    </View>
+  );
+}
+
+export function StatRow({
+  label,
+  detail,
+  value,
+  first,
+}: {
+  label: string;
+  detail?: string;
+  value: string;
+  first?: boolean;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={styles.stat} accessible accessibilityLabel={[label, value, detail].filter(Boolean).join(', ')}>
+      {first ? null : <View style={styles.statRule} />}
+      <View style={styles.statText}>
+        <Text style={styles.statLabel}>{label}</Text>
+        {detail ? <Text style={styles.statDetail}>{detail}</Text> : null}
+      </View>
+      <Text style={styles.statValue}>{value}</Text>
+    </View>
+  );
+}
 
 export function Label({
   children,
@@ -59,7 +105,7 @@ export function PrimaryButton({
   onPress,
   disabled,
   loading,
-  height = 48,
+  height = control.primary,
   icon,
   accessibilityHint,
   accessibilityLabel,
@@ -109,7 +155,7 @@ export function DestructiveButton({
   label,
   onPress,
   disabled,
-  height = 48,
+  height = control.primary,
   icon,
   accessibilityHint,
   accessibilityLabel,
@@ -158,6 +204,7 @@ export function SecondaryButton({
   onPress,
   disabled,
   selected,
+  tinted,
   loading,
   busy,
   height = 48,
@@ -173,6 +220,7 @@ export function SecondaryButton({
   onPress: () => void;
   disabled?: boolean;
   selected?: boolean;
+  tinted?: boolean;
   loading?: boolean;
   busy?: boolean;
   height?: number;
@@ -185,7 +233,8 @@ export function SecondaryButton({
   ref?: Ref<HostInstance>;
 }) {
   const styles = useStyles();
-  const { colors } = useTheme();
+  const theme = useTheme();
+  const colors = tinted ? tintedInk(theme.colors) : theme.colors;
   const mark = selected ? 'check' : icon;
   const tagged = !!accessibilityLanguage && !!LocaleA11yView;
   const { fontScale } = useWindowDimensions();
@@ -209,6 +258,7 @@ export function SecondaryButton({
       style={({ pressed }) => [
         styles.secondary,
         { minHeight: height, paddingVertical: 8 },
+        tinted && styles.secondaryTinted,
         selected && styles.secondarySelected,
         pressed && styles.secondaryPressed,
         disabled && styles.disabled,
@@ -225,7 +275,7 @@ export function SecondaryButton({
             <View style={{ width: Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE)), height: Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE)) }} />
           ) : null}
           <Text
-            style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
+            style={[styles.secondaryText, tinted && styles.secondaryTextTinted, selected && styles.secondaryTextSelected]}
             maxFontSizeMultiplier={CHROME_FONT_SCALE}
           >
             {label}
@@ -246,6 +296,10 @@ export function SecondaryButton({
       ) : null}
     </Pressable>
   );
+}
+
+function tintedInk(colors: Colors) {
+  return { ...colors, text: colors.accentText };
 }
 
 export function toggleAction(expanded: boolean | undefined, platform: string) {
@@ -305,7 +359,7 @@ export function Dot({ color, size = 10 }: { color: string; size?: number }) {
 
 export function Square({ size = 10 }: { size?: number }) {
   const { colors } = useTheme();
-  return <View style={{ width: size, height: size, borderRadius: Math.round(size / 4), backgroundColor: colors.accent }} />;
+  return <View style={{ width: size, height: size, borderRadius: Math.round(size / 3), backgroundColor: colors.tint }} />;
 }
 
 export function Chip({ label, selected, tone }: { label: string; selected?: boolean; tone?: string }) {
@@ -367,6 +421,7 @@ export function ListRow({
   subtitle,
   onPress,
   leading,
+  last,
   accessibilityLabel,
   ref,
 }: {
@@ -374,6 +429,7 @@ export function ListRow({
   subtitle?: string;
   onPress: () => void;
   leading?: ReactNode;
+  last?: boolean;
   accessibilityLabel?: string;
   ref?: Ref<HostInstance>;
 }) {
@@ -392,7 +448,8 @@ export function ListRow({
         <Text style={styles.listRowTitle}>{title}</Text>
         {subtitle ? <Text style={styles.listRowSubtitle}>{subtitle}</Text> : null}
       </View>
-      <Icon name="chevron" size={16} color={colors.textFaint} />
+      <Icon name="chevron" size={16} color={colors.textFaint} strokeWidth={2.2} />
+      {last ? null : <View style={[styles.listRowRule, leading ? styles.listRowRuleAfterIcon : null]} />}
     </Pressable>
   );
 }
@@ -456,7 +513,11 @@ export function TitleBar({
         accessibilityLabel={onBack ? `Back. ${title}` : title}
         style={[styles.titleLeft, onBack ? styles.titleLeftBack : null]}
       >
-        {onBack ? <Icon name="back" size={22} color={colors.text} /> : null}
+        {onBack ? (
+          <View style={styles.backTile}>
+            <Icon name="back" size={22} color={colors.accentText} strokeWidth={2.4} />
+          </View>
+        ) : null}
         <Text style={styles.title} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
           {title}
         </Text>
@@ -481,54 +542,82 @@ export function SectionHead({ left, right, nativeID }: { left: string; right?: R
   );
 }
 
-const useStyles = themed(({ colors, type }) =>
+const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
   StyleSheet.create({
     card: {
+      borderRadius: radius.lg,
+      backgroundColor: colors.surface,
+      ...shadow.card,
+    },
+    groupedClip: { borderRadius: radius.lg, overflow: 'hidden' },
+    glass: { borderRadius: radius.lg, ...shadow.float },
+    glassFill: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      borderRadius: radius.lg,
       borderWidth: hairline,
       borderColor: colors.border,
-      borderRadius: radius.md,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.glass,
+      opacity: glassOpacity,
     },
-    buttonRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
+    stat: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      columnGap: space.md,
+      rowGap: space.xs,
+      minHeight: 72,
+      paddingVertical: space.md,
+      paddingHorizontal: space.roomy,
+    },
+    statRule: { position: 'absolute', top: 0, left: space.roomy, right: 0, height: hairline, backgroundColor: colors.border },
+    statText: { flex: 1, minWidth: 140, gap: 2 },
+    statLabel: { ...type.subhead },
+    statDetail: { ...type.footnote },
+    statValue: { ...type.numeral },
+    buttonRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
     markRow: { flexWrap: 'nowrap' },
     stackRow: { flexDirection: 'column', gap: 4 },
     primary: {
       alignSelf: 'stretch',
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: radius.md,
+      borderRadius: radius.control,
       backgroundColor: colors.accent,
-      borderWidth: 1,
-      borderColor: colors.accentBorder,
     },
     primaryPressed: { backgroundColor: colors.accentPressed },
-    primaryText: { flexShrink: 1, textAlign: 'center', fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.onAccent },
+    primaryText: { flexShrink: 1, textAlign: 'center', fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.onAccent },
     destructive: {
       alignSelf: 'stretch',
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: radius.md,
+      borderRadius: radius.control,
       backgroundColor: colors.dangerFill,
     },
     destructivePressed: { backgroundColor: colors.dangerPressed },
-    destructiveText: { flexShrink: 1, textAlign: 'center', fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.onDanger },
+    destructiveText: { flexShrink: 1, textAlign: 'center', fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.onDanger },
     disabled: { opacity: 0.45 },
     textLink: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'flex-start' },
     linkPressed: { opacity: 0.6 },
     secondary: {
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: radius.md,
+      borderRadius: radius.control,
       borderWidth: 1,
       borderColor: colors.borderStrong,
-      backgroundColor: 'transparent',
+      backgroundColor: colors.raised,
     },
+    secondaryTinted: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
+    secondaryTextTinted: { color: colors.accentText },
     secondarySelected: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
     secondaryPressed: { backgroundColor: colors.pressed },
     secondaryText: {
       fontSize: 15,
       lineHeight: 20,
-      fontWeight: '500',
+      fontWeight: '600',
       color: colors.text,
       textAlign: 'center',
       flexShrink: 1,
@@ -538,19 +627,19 @@ const useStyles = themed(({ colors, type }) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      minHeight: 28,
-      paddingHorizontal: 10,
-      borderRadius: radius.sm,
-      borderWidth: hairline,
-      borderColor: colors.border,
+      minHeight: 32,
+      paddingHorizontal: 12,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.raised,
       backgroundColor: colors.raised,
     },
     chipSelected: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
-    chipText: { ...type.small, color: colors.text, fontWeight: '500' },
-    chipTextSelected: { fontWeight: '600' },
+    chipText: { ...type.footnote, color: colors.text, fontWeight: '600' },
+    chipTextSelected: { fontWeight: '700' },
     badge: {
       alignSelf: 'flex-start',
-      paddingHorizontal: 6,
+      paddingHorizontal: 8,
       paddingVertical: 2,
       borderRadius: radius.sm,
       backgroundColor: colors.raised,
@@ -566,7 +655,7 @@ const useStyles = themed(({ colors, type }) =>
       alignItems: 'flex-start',
       columnGap: 12,
       rowGap: 2,
-      paddingVertical: 10,
+      paddingVertical: 12,
       borderBottomWidth: hairline,
       borderBottomColor: colors.border,
     },
@@ -578,42 +667,43 @@ const useStyles = themed(({ colors, type }) =>
     listRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
+      gap: LEADING_GAP,
       minHeight: 48,
-      paddingVertical: 10,
-      paddingHorizontal: 16,
-      borderBottomWidth: hairline,
-      borderBottomColor: colors.border,
+      paddingVertical: 11,
+      paddingHorizontal: space.margin,
     },
+    listRowRule: { position: 'absolute', bottom: 0, left: space.margin, right: 0, height: hairline, backgroundColor: colors.border },
+    listRowRuleAfterIcon: { left: space.margin + LEADING_ICON + LEADING_GAP },
     listRowPressed: { backgroundColor: colors.pressed },
     listRowText: { flex: 1, gap: 2 },
-    listRowTitle: { ...type.body, fontWeight: '500' },
+    listRowTitle: { ...type.body, fontWeight: '600' },
     listRowSubtitle: { ...type.note },
     brandBar: {
-      minHeight: 44,
+      minHeight: 52,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 8,
-      paddingHorizontal: 16,
+      paddingHorizontal: space.margin,
     },
     brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    brandName: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.text },
-    brandSuffix: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.textMuted },
+    brandName: { ...type.title2 },
+    brandSuffix: { ...type.title2, color: colors.textMuted },
     barRight: { flexShrink: 1, textAlign: 'right' },
     titleBar: {
-      minHeight: 44,
+      minHeight: 52,
       flexDirection: 'row',
       columnGap: 12,
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 16,
+      paddingHorizontal: space.margin,
     },
-    titleBarBack: { paddingLeft: 8 },
-    titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 1 },
+    titleBarBack: { paddingLeft: 12 },
+    titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
     titleLeftBack: { minHeight: 48, minWidth: 48 },
+    backTile: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.raised },
     title: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.text },
     titleRight: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: colors.textMuted, fontVariant: ['tabular-nums'] },
-    sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, paddingBottom: 6 },
+    sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, paddingBottom: 8 },
   }),
 );
