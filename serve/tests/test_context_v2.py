@@ -12,7 +12,7 @@ import pytest
 from serve import packs
 from serve.geo import resolver
 from serve.tests import test_contracts
-from serve.tests.test_resolver import (FAR_POINTS, REAL, SYNTHETIC_POINTS, install, needs_real_file,
+from serve.tests.test_resolver import (FAR_POINTS, REAL, REAL_POINTS, SYNTHETIC_POINTS, install, needs_real_file,
                                        synthetic_collection, timed)
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -450,3 +450,67 @@ def test_real_file_context_for_every_kind(fake_v1):
     assert kinds == {"adapter_city": "la", "ca_unincorporated": "ca_generic", "ca_city": "ca_generic",
                      "outside_ca": "outside_ca"}
     assert REAL.exists()
+
+
+JURISDICTION_SCHEMA = "jurisdiction.response.schema.json"
+JURISDICTION_KEYS = ["id", "kind", "name", "county", "near_boundary", "boundaries_version"]
+
+
+def schema_for(example):
+    """The schema an example follows, by its name: context.response.la.json -> context.response.schema.json."""
+    stem = example.name.split(".response")[0] + ".response" if ".response" in example.name else example.stem
+    return f"{stem}.schema.json"
+
+
+@pytest.mark.parametrize("example", sorted(p.name for p in EXAMPLES.glob("*.json")))
+def test_every_example_follows_its_schema(example):
+    name = schema_for(EXAMPLES / example)
+    assert (CONTRACTS / name).exists(), f"no schema {name} for contracts/examples/{example}"
+    validate(json.loads((EXAMPLES / example).read_text()), name)
+
+
+def test_the_jurisdiction_response_schema_is_valid_and_quotes_the_context_fields():
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads((CONTRACTS / JURISDICTION_SCHEMA).read_text())
+    Draft202012Validator.check_schema(schema)
+    resolved = schema["$defs"]["resolved"]
+    assert resolved["required"] == JURISDICTION_KEYS and resolved["additionalProperties"] is False
+    context = json.loads((CONTRACTS / "context.response.schema.json").read_text())["properties"]["jurisdiction"]
+    for key in context["required"]:
+        assert resolved["properties"][key] == context["properties"][key], key
+    assert resolved["properties"]["boundaries_version"]["type"] == "string"
+    assert schema["$defs"]["unavailable"]["additionalProperties"] is False
+    ok = json.loads((EXAMPLES / "jurisdiction.response.json").read_text())
+    for bad in ({**ok, "boundaries_version": None}, {**ok, "extra": 1}, {k: v for k, v in ok.items() if k != "county"},
+                {"error": "jurisdiction_unavailable"}, {"error": "other", "detail": "x"},
+                {**ok, "error": "jurisdiction_unavailable", "detail": "x"}):
+        with pytest.raises(AssertionError):
+            validate(bad, JURISDICTION_SCHEMA)
+
+
+def test_jurisdiction_responses_follow_the_schema(client, synthetic):
+    for lat, lng, _ in [*SYNTHETIC_POINTS.values(), *((lat, lng, None) for lat, lng in FAR_POINTS)]:
+        r = client.get("/jurisdiction", params={"lat": lat, "lng": lng})
+        assert r.status_code == 200 and list(r.json()) == JURISDICTION_KEYS
+        validate(r.json(), JURISDICTION_SCHEMA)
+
+
+def test_the_jurisdiction_503_follows_the_schema_and_its_example(client, absent):
+    r = client.get("/jurisdiction", params={"lat": 34.0537, "lng": -118.2428})
+    assert r.status_code == 503
+    validate(r.json(), JURISDICTION_SCHEMA)
+    assert r.json() == json.loads((EXAMPLES / "jurisdiction.response.unavailable.json").read_text())
+
+
+@needs_real_file
+def test_real_jurisdiction_responses_follow_the_schema_and_the_example(client):
+    for name, (lat, lng, (pack_id, kind, label, county_name, near)) in REAL_POINTS.items():
+        r = client.get("/jurisdiction", params={"lat": lat, "lng": lng})
+        assert r.status_code == 200, name
+        validate(r.json(), JURISDICTION_SCHEMA)
+        assert r.json() == {"id": pack_id, "kind": kind, "name": label, "county": county_name, "near_boundary": near,
+                            "boundaries_version": resolver.BOUNDARIES_VERSION}, name
+    la = REAL_POINTS["la_city_hall"]
+    r = client.get("/jurisdiction", params={"lat": la[0], "lng": la[1]})
+    assert r.json() == json.loads((EXAMPLES / "jurisdiction.response.json").read_text())

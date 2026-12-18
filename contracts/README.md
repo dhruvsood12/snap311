@@ -12,6 +12,7 @@ Everyone builds against these from the start. A's stub API and C's in-app `MockA
 | `model_meta.schema.json` | A → B | Artifact metadata: class order, and per-member backbone and preprocessing (a mixed ensemble has different input sizes and normalization). Temperature and abstain threshold are filled in by B on val. |
 | `predictor.md` | A → B | `val_logits.npz` format and the `ml/infer.py` `Predictor` interface: how B evaluates A's models without sharing a session |
 | `health.response.schema.json` | A (API) → C | `GET /health`: `status`, `model_version`, `num_classes`, and optionally `report_ready`, `jurisdictions` (the pack ids loaded) and `boundaries_version` |
+| `jurisdiction.response.schema.json` | A (API) → C | `GET /jurisdiction?lat&lng`: 200 `{id, kind, name, county, near_boundary, boundaries_version}` from the offline boundary file; 503 `{error: "jurisdiction_unavailable", detail}` when the file is not loaded; 400 for a point off the map. Contract amendment 1 of 2 after the P2 freeze |
 | `work_groups.json` | everyone | The 5 kind-of-work groups and the group of each of the 17 labels |
 | `jurisdiction.schema.json` | everyone | The shape of a jurisdiction pack |
 | `jurisdictions/*.json` | everyone | The packs: `sf`, `la`, `sd`, `ca_generic`, `caltrans` |
