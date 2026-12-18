@@ -182,7 +182,7 @@ def test_new_form(allow_subprocess):
 
 
 def test_the_old_form_still_allows_any_executable_and_warns(allow_subprocess, tmp_path):
-    """Deprecated until #176 and #178 list openssl (docs/V2-MUST-LAND.md row 13). Then this test goes with the
+    """Deprecated until #176 and #178 list openssl (docs/V2-MUST-LAND.md row 16). Then this test goes with the
     alias."""
     allow_subprocess([sys.executable])
     (tmp_path / "conftest.py").write_text("from serve.tests.netguard import allow_subprocess, no_network\n")
