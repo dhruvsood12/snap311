@@ -34,11 +34,12 @@ import {
   checkNews,
   classifyFailedText,
   emergencyText,
+  offMapText,
   reportFailedText,
   reportWrittenText,
   writingReportText,
 } from '../a11yText';
-import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo } from '../categories';
+import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo, groupOf } from '../categories';
 import { AddToMap, type SaveRun, type SaveState } from '../components/AddToMap';
 import { announce, announceUrgent } from '../components/announce';
 import { EmptyState } from '../components/EmptyState';
@@ -65,6 +66,7 @@ import {
   Card,
   DestructiveButton,
   FOCUS_DELAY_MS,
+  GroupedList,
   Label,
   PrimaryButton,
   SecondaryButton,
@@ -73,15 +75,24 @@ import {
   TitleBar,
   moveFocus,
 } from '../components/ui';
+import {
+  callFilingLabel,
+  fileHintText,
+  filingPlan,
+  openFilingLabel,
+  reportFailedHintText,
+  routeDetailText,
+  routeWhyText,
+} from '../filing';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
-import { clipForMap } from '../mapText';
+import { onMap } from '../mapSave';
 import { preparePhoto } from '../photo';
 import { sanFranciscoDate } from '../place';
 import { revealOffset } from '../scroll';
-import { hairline, radius, themed, useTheme } from '../theme';
+import { hairline, radius, space, themed, useTheme } from '../theme';
 
 type Duplicate = 'confirm' | 'file' | null;
 
@@ -94,6 +105,8 @@ type Timing = { started: number; prepared: number | null; failed: number | null;
 const NEARBY_RADIUS_M = 75;
 const NEARBY_MAX = 5;
 const TITLE = 'Step 2\u00A0of\u00A02';
+const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';
+const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
   gps: 'Phone location',
@@ -188,7 +201,6 @@ function mapDraft(
   classification: Classification,
   selected: string,
   location: GeoPoint,
-  address: string | undefined,
   source: LocationSource,
   context: CityContext | null,
 ): NewReport {
@@ -200,10 +212,10 @@ function mapDraft(
     agency: report.agency,
     lat: location.lat,
     lng: location.lng,
-    address: address ? clipForMap(address) : null,
+    address: null,
     location_source: source,
     language: report.language,
-    title_en: clipForMap(report.title_en),
+    title_en: '',
     model_label: top.label,
     submitted_label: selected,
     confidence: top.prob,
@@ -257,15 +269,25 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
 }
 
 function OpenSf311() {
+  return <OpenFiling label="Open sf311.org" url="https://sf311.org" />;
+}
+
+function OpenFiling({ label, url }: { label: string; url: string }) {
   const styles = useStyles();
   return (
     <SecondaryButton
-      label="Open sf311.org"
+      label={label}
       accessibilityRole="link"
-      onPress={() => Linking.openURL('https://sf311.org')}
+      tinted
+      icon="arrowUpRight"
+      onPress={() => Linking.openURL(url)}
       style={styles.cell}
     />
   );
+}
+
+function CallFiling({ label, tel }: { label: string; tel: string }) {
+  return <TextLink label={label} accessibilityRole="link" onPress={() => Linking.openURL(tel)} />;
 }
 
 const SPEECH_AFTER_FOCUS_MS = 500;
@@ -310,6 +332,7 @@ function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentP
         <LangText ref={titleRef} lang={report.language} heading style={type.category}>{report.title}</LangText>
         <LangText lang={report.language} style={type.body}>{report.description}</LangText>
         <LangText lang={report.language} style={type.note}>{report.next_steps}</LangText>
+        {usingMock ? null : <Text style={type.footnote}>Written by Claude (AI)</Text>}
         {translated ? (
           <TextLink
             label={`${showEnglish ? 'Hide' : 'Show'} the English copy for the city`}
@@ -789,6 +812,8 @@ function Result({ input }: { input: IdentifyRequest }) {
 
   const top = classification.top_k[0];
   const floor = classification.abstain_threshold.toFixed(2);
+  const city = report?.jurisdiction ? report : context;
+  const plan = filingPlan(city?.jurisdiction, city?.filing, city?.request_type);
 
   if (picking) {
     const suggested = new Set(classification.top_k.map((candidate) => candidate.label));
@@ -854,11 +879,13 @@ function Result({ input }: { input: IdentifyRequest }) {
             />
           )}
         </View>
-        {pendingInfo?.agency ? (
+        {pending && pendingInfo?.agency && !plan ? (
           <RoutedCard
             label="Routes to"
             right={pending === top.label ? 'Model pick' : 'Your pick'}
-            agency={pendingInfo.agency}
+            name={agencyTitle(pendingInfo.agency)}
+            detail={agencyUnit(pendingInfo.agency)}
+            group={groupOf(pending)}
             why={routeWhy(pendingInfo.agency)}
           />
         ) : null}
@@ -895,6 +922,17 @@ function Result({ input }: { input: IdentifyRequest }) {
   const reportName = report && knownReportLabel ? describeCategory(report.category, classification).name : null;
   const claudeSaid = notCityIssue ? 'not a city issue' : (reportName ?? report?.category ?? '').toLowerCase();
   const englishCopy = !!report && report.language !== 'en';
+  const group = plan ? (city?.request_type?.authority_group ?? groupOf(selected)) : groupOf(selected);
+  const mapped = !!report && onMap(report.category);
+  const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;
+  const filingLink = plan ? (
+    plan.url ? (
+      <OpenFiling label={openFilingLabel(plan)} url={plan.url} />
+    ) : null
+  ) : (
+    <OpenSf311 />
+  );
+  const callLink = plan?.tel ? <CallFiling label={callFilingLabel(plan)} tel={plan.tel} /> : null;
 
   const evidence: Evidence[] = [
     { key: 'Category', value: chosen.name, detail: byModel ? 'image model' : 'your pick', mark: '✓' },
@@ -966,20 +1004,36 @@ function Result({ input }: { input: IdentifyRequest }) {
         name={chosen.name}
         confidence={chosenCandidate ? chosenCandidate.prob : null}
         threshold={classification.abstain_threshold}
+        place={where}
       />
-      {chosen.agency ? <RoutedCard agency={chosen.agency} why={routeWhy(chosen.agency)} /> : null}
+      {plan ? (
+        <RoutedCard
+          name={plan.place}
+          detail={routeDetailText(city?.request_type)}
+          group={group}
+          why={routeWhyText(plan, city?.request_type)}
+        />
+      ) : chosen.agency ? (
+        <RoutedCard
+          name={agencyTitle(chosen.agency)}
+          detail={agencyUnit(chosen.agency)}
+          group={group}
+          why={routeWhy(chosen.agency)}
+          agency={chosen.agency}
+        />
+      ) : null}
 
       {location && contextState === 'loading' ? (
-        <Card style={styles.check}>
+        <GroupedList style={styles.check}>
           <View style={styles.dupLoading}>
             <ActivityIndicator color={colors.textMuted} />
             <Text ref={checkingText} style={type.bodyMuted}>Checking open city reports within {NEARBY_RADIUS_M} m…</Text>
           </View>
-        </Card>
+        </GroupedList>
       ) : null}
 
       {location && context && (contextState === 'ready' || context.fix_time) ? (
-        <Card style={styles.check}>
+        <GroupedList style={styles.check}>
           {contextState === 'ready' ? (
             <DuplicateRow
               rowRef={duplicateRow}
@@ -989,7 +1043,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               detail={
                 nearest && newest
                   ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${Math.round(nearest.distance_m)} m, newest filed ${days(newest.days_open)} ago, last 30 days`
-                  : 'None open of this kind in the last 30 days'
+                  : 'Same kind, last 30 days'
               }
             />
           ) : null}
@@ -1013,20 +1067,21 @@ function Result({ input }: { input: IdentifyRequest }) {
           ) : null}
           {context.fix_time ? (
             <View
-              style={[styles.fixRow, contextState === 'ready' && styles.fixRowDivided]}
+              style={styles.fixRow}
               accessible
               accessibilityLabel={`Similar issues are typically fixed in about ${days(context.fix_time.median_days)}, most within ${days(context.fix_time.p75_days)}. ${context.fix_time.scope}`}
             >
-              <View style={styles.fixLine}>
-                <Text style={styles.fixKey}>Typical fix</Text>
-                <Text style={styles.fixValue}>About {days(context.fix_time.median_days)}</Text>
+              {contextState === 'ready' ? <View style={styles.rule} /> : null}
+              <View style={styles.fixText}>
+                <Text style={styles.fixKey}>Usually fixed in about</Text>
+                <Text style={type.footnote}>
+                  Most within {days(context.fix_time.p75_days)}. {sentence(context.fix_time.scope)}
+                </Text>
               </View>
-              <Text style={type.note}>
-                Most within {days(context.fix_time.p75_days)}. {sentence(context.fix_time.scope)}
-              </Text>
+              <Text style={styles.fixValue}>{days(context.fix_time.median_days)}</Text>
             </View>
           ) : null}
-        </Card>
+        </GroupedList>
       ) : null}
 
       {location && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? (
@@ -1070,7 +1125,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.section}>
           <FaultCard
             kicker="Couldn't write the report"
-            body={`${reportError ?? ''} Your photo, category and choices are kept. Try again, or copy the details and file them on sf311.org yourself.`.trim()}
+            body={`${reportError ?? ''} Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()}
           />
         </View>
       ) : null}
@@ -1083,10 +1138,13 @@ function Result({ input }: { input: IdentifyRequest }) {
               label={englishCopy ? 'Copy English report for the city' : 'Copy report'}
               primary
             />
-            <View style={styles.grid}>
-              {convex && location && !notCityIssue ? (
+            {filingLink ? <View style={styles.grid}>{filingLink}</View> : null}
+            {callLink}
+            {convex && location && !notCityIssue && mapped ? (
+              <View style={styles.grid}>
                 <AddToMap
-                  draft={mapDraft(report, classification, selected, location, input.address, source, context)}
+                  draft={mapDraft(report, classification, selected, location, source, context)}
+                  filingName={plan?.name}
                   state={mapSaves.get(report)?.state ?? 'idle'}
                   heard={mapSaves.get(report)?.heard ?? false}
                   run={mapSaves.get(report)?.run ?? null}
@@ -1102,15 +1160,16 @@ function Result({ input }: { input: IdentifyRequest }) {
                   say={say}
                   style={styles.cell}
                 />
-              ) : null}
-              <OpenSf311 />
-            </View>
+              </View>
+            ) : null}
             <Text style={[type.small, styles.center]}>
               {notCityIssue
                 ? "This doesn't look like a city issue, so it isn't added to the map."
-                : convex && !location
-                  ? 'Add a location with a map point to put this on the live map.'
-                  : 'We never file for you. Paste the report into sf311.org or the SF311 app.'}
+                : convex && !mapped
+                  ? `${offMapText()} ${fileHint}`
+                  : convex && !location
+                    ? 'Add a location with a map point to put this on the live map.'
+                    : fileHint}
             </Text>
           </>
         ) : !report ? (
@@ -1125,11 +1184,17 @@ function Result({ input }: { input: IdentifyRequest }) {
             <Text style={[type.small, styles.center]}>{hint}</Text>
             <View style={styles.grid}>
               <CopyButton
-                text={detailsText(chosen, input.address, location, input.note)}
+                text={detailsText(
+                  { name: chosen.name, agency: plan ? (city?.request_type?.department ?? null) : chosen.agency },
+                  input.address,
+                  location,
+                  input.note,
+                )}
                 label="Copy details for the city"
               />
-              <OpenSf311 />
+              {filingLink}
             </View>
+            {callLink}
           </>
         ) : null}
       </View>
@@ -1159,18 +1224,27 @@ const useStyles = themed(({ colors, type }) =>
     footer: { marginTop: 'auto', paddingTop: 16, paddingBottom: 14, gap: 10 },
     center: { textAlign: 'center' },
     section: { paddingTop: 20 },
-    check: { marginTop: 12 },
-    dupLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 14 },
-    dupChoice: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 14, paddingBottom: 12 },
-    fixRow: { paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
-    fixRowDivided: { borderTopWidth: hairline, borderTopColor: colors.border },
-    fixLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
-    fixKey: { ...type.body, flexShrink: 1, fontWeight: '500' },
-    fixValue: { ...type.data, fontVariant: ['tabular-nums'] },
+    check: { marginTop: space.roomy },
+    dupLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 72, paddingHorizontal: space.roomy, paddingVertical: space.md },
+    dupChoice: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: space.roomy, paddingBottom: space.md },
+    fixRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      columnGap: space.md,
+      rowGap: space.xs,
+      minHeight: 72,
+      paddingVertical: space.md,
+      paddingHorizontal: space.roomy,
+    },
+    rule: { position: 'absolute', top: 0, left: space.roomy, right: 0, height: hairline, backgroundColor: colors.border },
+    fixText: { flex: 1, minWidth: 140, gap: 2 },
+    fixKey: { ...type.bodyLarge },
+    fixValue: { ...type.numeral },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     cell: { flexGrow: 1, flexBasis: 140 },
     report: { gap: 0 },
-    reportCard: { padding: 14, gap: 8 },
+    reportCard: { padding: space.roomy, gap: space.sm },
     english: { borderTopWidth: hairline, borderTopColor: colors.border, paddingTop: 10, marginTop: 2, gap: 4 },
     strong: { fontWeight: '600' },
   }),

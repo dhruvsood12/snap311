@@ -1,14 +1,16 @@
 import { ComponentProps, ReactNode, useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import workGroups from '../../../contracts/work_groups.json';
 import { Text } from './Text';
 import { duplicateRowLabel, optionLabel, pipelineStepLabel } from '../a11yText';
+import type { WorkGroup } from '../api';
+import { authorityOf } from '../categories';
 import { stepTime } from '../elapsed';
-import { labelWidth } from '../textScale';
-import { agencyTitle, authorityOf } from '../categories';
-import { type Colors, hairline, radius as corner, themed, useTheme } from '../theme';
-import { Icon } from './Icon';
+import { labelWidth, STACK_SCALE, textScale } from '../textScale';
+import { type Colors, hairline, radius as corner, space, themed, useTheme } from '../theme';
+import { Icon, type IconName } from './Icon';
 import { LangText } from './LangText';
-import { Badge, Card, Dot, Label, SectionHead, TextLink } from './ui';
+import { Badge, Card, Dot, Label, SectionHead, TextLink, toggleAction } from './ui';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -94,27 +96,53 @@ export function ConfidenceBar({ value, threshold }: { value: number; threshold: 
   );
 }
 
+export function PhotoHero({ uri, place }: { uri: string; place?: string | null }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const below = textScale(fontScale) >= STACK_SCALE;
+  const chip = place ? (
+    <View style={styles.heroChip}>
+      <Icon name="pinFill" size={15} color={colors.text} />
+      <Text style={styles.heroChipText} numberOfLines={below ? undefined : 2}>
+        {place}
+      </Text>
+    </View>
+  ) : null;
+  return (
+    <View>
+      <View style={styles.hero}>
+        <Image source={{ uri }} style={styles.heroImage} accessible accessibilityRole="image" accessibilityLabel="Your photo" />
+        {chip && !below ? <View style={styles.heroChipRow}>{chip}</View> : null}
+      </View>
+      {chip && below ? <View style={styles.heroChipBelow}>{chip}</View> : null}
+    </View>
+  );
+}
+
 export function CategoryHeader({
   uri,
   name,
   confidence,
   threshold,
+  place,
   titleRef,
 }: {
   uri: string;
   name: string;
   confidence: number | null;
   threshold: number;
+  place?: string | null;
   titleRef?: ComponentProps<typeof Text>['ref'];
 }) {
   const styles = useStyles();
   const { type } = useTheme();
   return (
     <View style={styles.categoryRow}>
-      <Thumb uri={uri} />
-      <View style={styles.grow}>
+      <PhotoHero uri={uri} place={place} />
+      <View style={styles.categoryText}>
         <View style={styles.categoryLine}>
-          <Text ref={titleRef} style={[type.category, styles.grow]} accessibilityRole="header">
+          <Text ref={titleRef} style={[type.title2, styles.grow]} accessibilityRole="header">
             {name}
           </Text>
           {confidence != null ? (
@@ -131,39 +159,82 @@ export function CategoryHeader({
   );
 }
 
+type GroupTone = 'groupStreets' | 'groupTraffic' | 'groupWater' | 'groupCleanliness' | 'groupOther';
+
+const GROUP_MARKS: Record<WorkGroup, { icon: IconName; tone: GroupTone }> = {
+  streets: { icon: 'groupStreets', tone: 'groupStreets' },
+  traffic: { icon: 'groupTraffic', tone: 'groupTraffic' },
+  water_sewer: { icon: 'groupWater', tone: 'groupWater' },
+  cleanliness: { icon: 'groupCleanliness', tone: 'groupCleanliness' },
+  other: { icon: 'groupOther', tone: 'groupOther' },
+};
+
+const GROUP_NAMES: ReadonlyMap<string, string> = new Map(workGroups.groups.map((group) => [group.id, group.display_name]));
+
+export function groupName(group: WorkGroup) {
+  return GROUP_NAMES.get(group) ?? group;
+}
+
+export function GroupTile({ group }: { group: WorkGroup }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const mark = GROUP_MARKS[group] ?? GROUP_MARKS.other;
+  return (
+    <View
+      style={[styles.groupTile, { backgroundColor: colors[mark.tone] }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Icon name={mark.icon} size={22} color={colors.onGroup} />
+    </View>
+  );
+}
+
 export function RoutedCard({
-  agency,
+  name,
+  detail,
+  group,
   why,
+  agency,
   label = 'Routed to',
   right,
 }: {
-  agency: string;
-  why: string;
+  name: string;
+  detail?: string | null;
+  group: WorkGroup;
+  why?: string | null;
+  agency?: string;
   label?: string;
   right?: string;
 }) {
   const styles = useStyles();
   const { colors, type } = useTheme();
-  const authority = authorityOf(agency);
+  const { fontScale } = useWindowDimensions();
+  const below = textScale(fontScale) >= STACK_SCALE;
+  const authority = agency ? authorityOf(agency) : null;
   return (
-    <Card style={styles.routed}>
+    <View style={styles.routed}>
       <View style={styles.routedHead}>
         <Label>{label}</Label>
         {right ? (
           <Badge label={right} tone={right === 'Your pick' ? 'accent' : 'neutral'} />
-        ) : (
+        ) : authority ? (
           <View style={styles.code}>
             <Dot color={colors[authority.tone]} size={8} />
             <Text style={styles.codeText}>{authority.code}</Text>
           </View>
-        )}
+        ) : null}
       </View>
-      <View style={[styles.code, styles.routedName]}>
-        {right ? <Dot color={colors[authority.tone]} size={10} /> : null}
-        <Text style={[type.title, styles.grow]}>{agencyTitle(agency)}</Text>
+      <View style={[styles.who, { alignItems: below ? 'flex-start' : 'center' }]}>
+        <GroupTile group={group} />
+        <View style={styles.whoText}>
+          <Text style={type.headline}>{name}</Text>
+          {detail ? <Text style={styles.whoDetail}>{detail}</Text> : null}
+          <Text style={type.footnote}>{groupName(group)}</Text>
+        </View>
       </View>
-      <Text style={[type.note, styles.routedWhy]}>{why}</Text>
-    </Card>
+      {why ? <Text style={[type.note, styles.routedWhy]}>{why}</Text> : null}
+    </View>
   );
 }
 
@@ -197,17 +268,16 @@ export function DuplicateRow({
   rowRef?: ComponentProps<typeof View>['ref'];
 }) {
   const styles = useStyles();
-  const { type } = useTheme();
-  const shown = `${count}${capped ? '+' : ''}`;
+  const shown = count === 0 ? 'None' : `${count}${capped ? '+' : ''}`;
   return (
     <View ref={rowRef} style={styles.dupRow} accessible accessibilityLabel={duplicateRowLabel(count, capped, radius, detail)}>
-      <View style={styles.dataLine}>
-        <Text style={styles.dataKey}>
+      <View style={styles.statText}>
+        <Text style={styles.statLabel}>
           Open {count === 1 ? 'report' : 'reports'} within {radius} m
         </Text>
-        <Text style={[styles.dataCount, count > 0 && styles.countOpen]}>{shown}</Text>
+        {detail ? <Text style={styles.statDetail}>{detail}</Text> : null}
       </View>
-      {detail ? <Text style={type.note}>{detail}</Text> : null}
+      <Text style={[styles.statValue, count > 0 && styles.countOpen]}>{shown}</Text>
       {action ?? null}
     </View>
   );
@@ -222,25 +292,50 @@ export function EvidenceTable({ rows, right }: { rows: Evidence[]; right?: React
   const { colors, type } = useTheme();
   const { fontScale } = useWindowDimensions();
   const keyWidth = labelWidth(fontScale, EVIDENCE_KEY_WIDTH);
+  const [open, setOpen] = useState(false);
+  const toggle = toggleAction(open, Platform.OS);
   return (
     <View>
-      <SectionHead left="Why this route" right={right} />
-      <Card>
-        {rows.map((row, index) => (
-          <View
-            key={row.key}
-            style={[styles.evidence, index === 0 && styles.evidenceFirst]}
-            accessible
-            accessibilityLabel={`${row.key}: ${row.value}, ${row.detail}`}
-          >
-            <Text style={[type.label, styles.evidenceKey, { width: keyWidth }]}>{row.key}</Text>
-            <Text style={[styles.evidenceValue, styles.grow]}>
-              {row.value} <Text style={styles.evidenceDetail}>{row.detail}</Text>
-            </Text>
-            <Text style={[styles.evidenceMark, row.mark === '✕' && { color: colors.danger }]}>{row.mark}</Text>
-          </View>
-        ))}
-      </Card>
+      <View style={styles.whyHead}>
+        <Pressable
+          onPress={() => setOpen((value) => !value)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityActions={toggle ? [{ name: toggle }] : undefined}
+          onAccessibilityAction={
+            toggle
+              ? (event) => {
+                  if (event.nativeEvent.actionName === toggle) {
+                    setOpen((value) => !value);
+                  }
+                }
+              : undefined
+          }
+          style={({ pressed }) => [styles.whyToggle, pressed && styles.whyPressed]}
+        >
+          <Text style={styles.whyTitle}>Why this route</Text>
+          <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} color={colors.textFaint} strokeWidth={2.6} />
+        </Pressable>
+        {right ?? null}
+      </View>
+      {open ? (
+        <Card>
+          {rows.map((row, index) => (
+            <View
+              key={row.key}
+              style={[styles.evidence, index === 0 && styles.evidenceFirst]}
+              accessible
+              accessibilityLabel={`${row.key}: ${row.value}, ${row.detail}`}
+            >
+              <Text style={[type.label, styles.evidenceKey, { width: keyWidth }]}>{row.key}</Text>
+              <Text style={[styles.evidenceValue, styles.grow]}>
+                {row.value} <Text style={styles.evidenceDetail}>{row.detail}</Text>
+              </Text>
+              <Text style={[styles.evidenceMark, row.mark === '✕' && { color: colors.danger }]}>{row.mark}</Text>
+            </View>
+          ))}
+        </Card>
+      ) : null}
     </View>
   );
 }
@@ -346,7 +441,7 @@ export function AckBox({ checked, onToggle, text }: { checked: boolean; onToggle
   );
 }
 
-const useStyles = themed(({ colors, type }) =>
+const useStyles = themed(({ colors, type, shadow }) =>
   StyleSheet.create({
     grow: { flex: 1 },
     list: { borderBottomWidth: hairline, borderBottomColor: colors.border },
@@ -372,26 +467,64 @@ const useStyles = themed(({ colors, type }) =>
       backgroundColor: colors.raised,
       overflow: 'hidden',
     },
-    categoryRow: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingBottom: 14 },
-    categoryLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 6 },
+    categoryRow: { gap: space.roomy, paddingBottom: space.md },
+    categoryText: { gap: 6 },
+    categoryLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+    hero: { height: 176, borderRadius: corner.lg, overflow: 'hidden', backgroundColor: colors.raised },
+    heroImage: { width: '100%', height: '100%' },
+    heroChipRow: { position: 'absolute', left: space.md, right: space.md, bottom: space.md, alignItems: 'flex-start' },
+    heroChipBelow: { alignItems: 'flex-start', marginTop: space.sm },
+    heroChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      minHeight: 32,
+      maxWidth: '100%',
+      paddingVertical: 6,
+      paddingLeft: 10,
+      paddingRight: 12,
+      borderRadius: 16,
+      borderWidth: hairline,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      ...shadow.float,
+    },
+    heroChipText: { ...type.footnote, flexShrink: 1, fontWeight: '600', color: colors.text },
     conf: { ...type.data, fontVariant: ['tabular-nums'] },
     confWord: { ...type.note },
     track: { height: 4, borderRadius: 2, backgroundColor: colors.raised, position: 'relative' },
     fill: { height: 4, borderRadius: 2, backgroundColor: colors.textMuted },
     tick: { position: 'absolute', top: -3, width: 2, height: 10, borderRadius: 1, backgroundColor: colors.text },
-    routed: { padding: 14, gap: 4 },
+    routed: { gap: space.sm, paddingTop: space.xs },
     routedHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, rowGap: 4 },
+    who: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+    whoText: { flex: 1, gap: 2 },
+    whoDetail: { ...type.subhead, color: colors.textMuted },
+    groupTile: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
     code: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     codeText: { ...type.small, fontWeight: '600', color: colors.textMuted },
-    routedName: { marginTop: 2 },
     routedWhy: { marginTop: 2 },
     skeletonTitle: { width: '72%', height: 26, marginTop: 8, borderRadius: corner.sm, backgroundColor: colors.raised },
     skeletonLine: { height: 10, borderRadius: 3, backgroundColor: colors.raised },
-    dupRow: { paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
-    dataLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
-    dataKey: { ...type.body, flexShrink: 1, fontWeight: '500' },
-    dataCount: { ...type.title, fontVariant: ['tabular-nums'], color: colors.textMuted },
+    dupRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      columnGap: space.md,
+      rowGap: space.xs,
+      minHeight: 72,
+      paddingVertical: space.md,
+      paddingHorizontal: space.roomy,
+    },
+    statText: { flex: 1, minWidth: 140, gap: 2 },
+    statLabel: { ...type.bodyLarge },
+    statDetail: { ...type.footnote },
+    statValue: { ...type.numeral, color: colors.textMuted },
     countOpen: { color: colors.text },
+    whyHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12 },
+    whyToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 48, flexShrink: 1 },
+    whyPressed: { opacity: 0.6 },
+    whyTitle: { ...type.bodyLarge, flexShrink: 1 },
     evidence: {
       flexDirection: 'row',
       flexWrap: 'wrap',

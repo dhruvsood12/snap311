@@ -24,6 +24,7 @@ import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { LIMIT_SETTLE_MS, TextSelection, keyRefused } from '../../typingLimit';
 import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
+import { identifyBlockedReason } from '../../blockedReason';
 import { compactHeader, rowMetrics } from '../../reportLayout';
 import { hairline, radius, themed, useTheme } from '../../theme';
 
@@ -66,6 +67,7 @@ export default function CaptureScreen() {
   const { fontScale } = useWindowDimensions();
   const scale = Math.round(fontScale * 100) / 100;
   const rowFit = rowMetrics(type.body.lineHeight, fontScale);
+  const textInset = Math.max(0, rowFit.slot - type.body.lineHeight * Math.min(Math.max(fontScale, 0.5), 2)) / 2;
   const chipWidth = scale >= 1.75 ? styles.languageChipFull : scale >= 1.3 ? styles.languageChipWide : null;
   const [note, setNote] = useState('');
   const noteLength = useRef(0);
@@ -73,7 +75,12 @@ export default function CaptureScreen() {
   const noteFullTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(noteFullTimer.current), []);
   const [noteFocused, setNoteFocused] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditingState] = useState(false);
+  const editingRef = useRef(false);
+  function setEditing(next: boolean) {
+    editingRef.current = next;
+    setEditingState(next);
+  }
   const [languageOpen, setLanguageOpen] = useState(false);
   const [focusAfter, setFocusAfter] = useState<{ target: FocusTarget; move: number } | null>(null);
   const unsaid = useRef<{ text: string; move: number }[]>([]);
@@ -245,7 +252,7 @@ export default function CaptureScreen() {
   }
 
   function identify() {
-    if (!photo || blockedReason) {
+    if (!photo || blockedReason || editingRef.current) {
       return;
     }
     const fix = location.kind === 'ready' ? location.fix : null;
@@ -273,15 +280,7 @@ export default function CaptureScreen() {
   }
 
   const located = location.kind === 'ready' || location.kind === 'address';
-  const blockedReason = !photo
-    ? 'Take or choose a photo first.'
-    : location.kind === 'locating'
-      ? 'Finding the location…'
-      : !located
-        ? location.kind === 'outside'
-          ? 'Needs a San Francisco location. Enter an address above.'
-          : 'Needs a location to route. Enter an address above.'
-        : null;
+  const blockedReason = identifyBlockedReason({ hasPhoto: !!photo, editing, locationKind: location.kind });
   const noLocation = location.kind === 'denied' || location.kind === 'failed' || location.kind === 'outside';
   const showAddressEntry = editing || noLocation;
   const currentAddress =
@@ -376,7 +375,7 @@ export default function CaptureScreen() {
               <View style={[styles.iconSlot, { height: rowFit.slot }]}>
                 <Icon name="pin" size={18} />
               </View>
-              <Text ref={locationSummary} style={[type.body, styles.grow]}>
+              <Text ref={locationSummary} style={[type.body, styles.grow, { paddingTop: textInset }]}>
                 <Text style={styles.strong}>
                   {fix ? fix.address ?? `${coordinate(fix.lat)}, ${coordinate(fix.lng)}` : currentAddress}
                 </Text>
@@ -450,7 +449,7 @@ export default function CaptureScreen() {
                 <View style={[styles.iconSlot, { height: rowFit.slot }]}>
                   <Icon name="language" size={18} />
                 </View>
-                <Text ref={languageSummary} style={[type.body, styles.grow]}>
+                <Text ref={languageSummary} style={[type.body, styles.grow, { paddingTop: textInset }]}>
                   <Text style={styles.muted}>Report in </Text>
                   <Text style={styles.strong}>{languageName(language)}</Text>
                 </Text>

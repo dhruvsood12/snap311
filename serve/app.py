@@ -9,13 +9,14 @@ GET  /health                                                     -> health.respo
 B's modules are imported on first use, so the stub API runs before they exist.
 Never files anything to SF 311.
 """
+import ipaddress
 import json
 import logging
 import math
 import os
 import threading
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timezone
@@ -38,10 +39,22 @@ REPORT_LIMIT_DEFAULTS = (("REPORT_LIMIT_PER_IP", 5, 600), ("REPORT_LIMIT_GLOBAL"
 REPORT_IMAGE_B64_MAX = 7_000_000
 REPORT_FIELDS_MAX = 8_000
 MAX_BODY_BYTES = 11 * 1024 * 1024
-IDLE_CLIENTS_SWEEP_AT = 256
+CLIENTS_MAX = 4096
+IDLE_SWEEP_EVERY_S = 10.0
 CONTRACTS = Path(__file__).resolve().parent.parent / "contracts"
-_report_hits = defaultdict(deque)
+
+
+class _Counters(OrderedDict):
+    """A deque of hit times per key, least recently used first."""
+
+    def __missing__(self, key):
+        self[key] = hits = deque()
+        return hits
+
+
+_report_hits = _Counters()
 _report_lock = threading.Lock()
+_report_swept_at = float("-inf")
 
 
 def load_env():
@@ -77,17 +90,40 @@ def _report_limits():
     return tuple(out)
 
 
+def _trim_report_hits():
+    """Drops the least recently used per-IP counters until at most CLIENTS_MAX are left. Only "ip:" keys are ever
+    dropped: the hourly and daily caps stay, wherever they sit in the order."""
+    while len(_report_hits) > CLIENTS_MAX + 2:
+        oldest = next(iter(_report_hits))
+        if oldest.startswith("ip:"):
+            del _report_hits[oldest]
+        else:
+            _report_hits.move_to_end(oldest)
+
+
 def _rate_limited(request):
-    """/report spends the host's Anthropic credit, so it is capped per IP, per hour and per day."""
-    now = time.time()
-    ip = _client_ip(request)
+    """/report spends the host's Anthropic credit, so it is capped per IP, per hour and per day. The per-IP
+    counters are kept least recently used first: past CLIENTS_MAX the oldest is dropped, and at most once every
+    IDLE_SWEEP_EVERY_S the idle ones at the old end are, so no request scans them all. A dropped IP starts again
+    from zero; the hourly and daily caps are never dropped. The IP is keyed as the other limits key it
+    (_client_key), so an IPv6 client counts once for its whole /64."""
+    global _report_swept_at
+    ip = _client_key(_client_ip(request))
     keys = (f"ip:{ip}", "hour", "day")
     limits = _report_limits()
     with _report_lock:
-        if len(_report_hits) > IDLE_CLIENTS_SWEEP_AT:
+        now = time.time()
+        if now - _report_swept_at >= IDLE_SWEEP_EVERY_S:
+            _report_swept_at = now
             window = limits[0][1]
-            for key in [k for k, hits in _report_hits.items() if k.startswith("ip:") and (not hits or now - hits[-1] > window)]:
+            while _report_hits:
+                key, hits = next(iter(_report_hits.items()))
+                if not key.startswith("ip:") or (hits and now - hits[-1] <= window):
+                    break
                 del _report_hits[key]
+        for key in keys:
+            _report_hits[key] = _report_hits.pop(key, None) or deque()
+        _trim_report_hits()
         for key, (limit, window) in zip(keys, limits):
             hits = _report_hits[key]
             while hits and now - hits[0] > window:
@@ -212,6 +248,106 @@ class BodySizeLimit:
 
 
 app.add_middleware(BodySizeLimit)
+
+RATE_LIMIT_DEFAULTS = {"/classify": ("RATE_LIMIT_CLASSIFY", 30), "/context": ("RATE_LIMIT_CONTEXT", 30),
+                       "/jurisdiction": ("RATE_LIMIT_JURISDICTION", 60)}
+RATE_LIMITED = {"error": "rate_limited", "detail": "too many requests, try again shortly"}
+RATE_LIMIT_MAX = 1_000_000
+_rate_buckets = OrderedDict()
+_rate_env_warned = set()
+_rate_lock = threading.Lock()
+_rate_swept_at = float("-inf")
+_clock = time.monotonic
+
+
+def _per_minute(path):
+    """The per-client limit a minute for path, from its RATE_LIMIT_* variable at request time. A missing value is the
+    default, and so is one that is not a whole number from 1 to RATE_LIMIT_MAX, with a warning logged once for it."""
+    name, default = RATE_LIMIT_DEFAULTS[path]
+    raw = os.environ.get(name) or ""
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if 0 < value <= RATE_LIMIT_MAX:
+        return value
+    if raw and (name, raw) not in _rate_env_warned:
+        _rate_env_warned.add((name, raw))
+        log.warning("%s=%.24r is not a whole number from 1 to %d; using %d", name, raw, RATE_LIMIT_MAX, default)
+    return default
+
+
+def _client_key(host):
+    """The bucket key for a socket peer address: an IPv4 address as itself, an IPv4-mapped IPv6 address as its IPv4,
+    and any other IPv6 address as its /64, so a client can't get a fresh bucket by rotating through its /64 or by
+    spelling its address another way. A peer that isn't an IP address is keyed on the string as given."""
+    try:
+        ip = ipaddress.ip_address(host.split("%", 1)[0])
+    except (AttributeError, ValueError):
+        return str(host)
+    if ip.version == 6:
+        if ip.ipv4_mapped:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.IPv6Network((ip, 64), strict=False))
+    return str(ip)
+
+
+def _route_path(scope):
+    """The path the router matches: scope's path without root_path when the server put it in front, as uvicorn's
+    --root-path does, so a server behind a path prefix is still limited."""
+    path, root = scope.get("path") or "", scope.get("root_path") or ""
+    if root and path.startswith(root) and path[len(root):len(root) + 1] == "/":
+        return path[len(root):]
+    return path
+
+
+def _rate_wait(path, host):
+    """0 after taking a token from host's bucket for path, else the seconds until one is back. A bucket holds the
+    per-minute limit and refills at that rate, so a client can spend a minute's budget at once and then one call
+    every 60/limit seconds. Buckets are kept least recently used first, which is also oldest last use first: past
+    CLIENTS_MAX the oldest is dropped, and at most once every IDLE_SWEEP_EVERY_S the ones idle for a minute (full
+    again) are dropped from the old end, so a request never scans them all. A dropped client gets a fresh bucket."""
+    global _rate_swept_at
+    per_minute = _per_minute(path)
+    rate = per_minute / 60.0
+    key = (path, host)
+    with _rate_lock:
+        now = _clock()
+        if now - _rate_swept_at >= IDLE_SWEEP_EVERY_S:
+            _rate_swept_at = now
+            while _rate_buckets and now - next(iter(_rate_buckets.values()))[1] >= 60:
+                _rate_buckets.popitem(last=False)
+        tokens, last = _rate_buckets.pop(key, (float(per_minute), now))
+        tokens = min(float(per_minute), tokens + (now - last) * rate)
+        wait = (1 - tokens) / rate if tokens < 1 else 0.0
+        _rate_buckets[key] = (tokens if wait else tokens - 1, now)
+        while len(_rate_buckets) > CLIENTS_MAX:
+            _rate_buckets.popitem(last=False)
+        return wait
+
+
+class ClientRateLimit:
+    """Answers 429 when a client has used up its budget for /classify, /context or /jurisdiction, before the request
+    body is read or the endpoint runs. The client is request.client.host, the address uvicorn reports for the
+    socket peer, keyed by _client_key (an IPv6 peer on its /64); no request header is read here. Each endpoint has
+    its own token bucket per client."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = _route_path(scope)
+        if scope["type"] == "http" and path in RATE_LIMIT_DEFAULTS and scope.get("method") != "OPTIONS":
+            client = Request(scope).client
+            wait = _rate_wait(path, _client_key(client.host) if client else "?")
+            if wait:
+                response = JSONResponse(status_code=429, content=RATE_LIMITED,
+                                        headers={"retry-after": str(max(1, math.ceil(wait)))})
+                return await response(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
+app.add_middleware(ClientRateLimit)
 
 
 @app.exception_handler(RequestValidationError)
