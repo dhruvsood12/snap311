@@ -25,7 +25,7 @@ Deterministic checks, one per pass criterion:
   1. schema-valid      every answered call matches contracts/report.response.schema.json
   2. no SF strings     no San Francisco name, service or agency in any text field
   3. URLs and phones   serve.claude_report.unknown_contacts, the gate the API path also runs: every
-                       host-like token and every run of 7 or more digits in the text must be an exact
+                       host-like token and every phone-shaped number in the text must be an exact
                        value of the place's pack
   4. department        serve.claude_report.department_problem: next_steps names the pack's department
                        and no department of another pack; plus department_terms, below

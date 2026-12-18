@@ -32,6 +32,11 @@ BAD_URLS = [
     ("Open http://localhost/report now.", "localhost/report"),
     ("Use ｅｖｉｌ．ｃｏｍ instead.", "evil.com"),
     ("Use EVIL.COM instead.", "evil.com"),
+    ("请访问evil。com提交", "evil.com"),
+    ("Use evil．com instead.", "evil.com"),
+    ("Use evil｡com instead.", "evil.com"),
+    ("Use evil\u2024com instead.", "evil.com"),
+    ("Use myla311。lacity。gov。evil。co instead.", "myla311.lacity.gov.evil.co"),
     ("Use evil.museum instead.", "evil.museum"),
 ]
 
@@ -44,10 +49,18 @@ BAD_PHONES = [
     ("Call +1 (213) 555.0199.", "2135550199"),
     ("Call 1-800-555-0100.", "8005550100"),
     ("Call 213-473-3232.", "2134733232"),
-    ("Call 213 473 32 31 0.", "21347332310"),
     ("Позвоните 213–555–0199.", "2135550199"),
     ("Gọi số 213.555.0199 nhé.", "2135550199"),
-    ("Tumawag sa 5550199.", "5550199"),
+    ("Tumawag sa 2135550199.", "2135550199"),
+    ("CA 94110. Call 213-555-0199.", "2135550199"),
+    ("94110 213-555-0199", "2135550199"),
+    ("94110-1234 call 213-555-0199", "2135550199"),
+    ("On 2026-12-18 call 555-0199.", "5550199"),
+    ("At 37.8031, -122.4492 call (213) 555 0199.", "2135550199"),
+    ("18300 61st Ave, call 1.213.555.0199", "2135550199"),
+    ("Call 555.0199 today.", "5550199"),
+    ("Call 213/555/0199 today.", "2135550199"),
+    ("Call 213-555-0199th.", "2135550199"),
     ("Call ２１３－５５５－０１９９.", "2135550199"),
     ("Call 800-555-EVIL.", "800555EVIL"),
     ("Call 211.", "211"),
@@ -129,12 +142,42 @@ def test_only_exact_pack_values_are_allowed():
     assert R.unknown_contacts("Call 311 or (916) 808-5011.", SACRAMENTO)["phones"] == []
 
 
-def test_allowed_numbers_side_by_side_pass_and_a_stray_group_fails():
+def test_allowed_numbers_side_by_side_pass_and_a_stray_number_fails():
     assert R.unknown_contacts("Call 311 (213-473-3231 from outside).", LA)["phones"] == []
     assert R.unknown_contacts("Call 311. 213-473-3231 from outside.", LA)["phones"] == []
-    assert R.unknown_contacts("Call 311 213-473-3231 555.", LA)["phones"]
-    assert R.unknown_contacts("Call 311-911-7110.", LA)["phones"]
+    assert R.unknown_contacts("Call 311 213-473-3231 or 911.", LA)["phones"] == []
+    assert R.unknown_contacts("Call 311-911-7110.", LA)["phones"] == ["3119117110"]
     assert R.unknown_contacts("Call 213 311 0000.", LA)["phones"] == ["2133110000"]
+
+
+NOT_PHONES = [
+    "Reported on 2026-12-18.", "Reported on 12/18/2026.", "Reported on 12-18-2026.", "Reported 2026.12.18 at 14:30.",
+    "At 37.8031, -122.4492.", "At (34.05223, -118.24368).", "Near 32.7157, -117.1611.", "At -122.4492 west.",
+    "San Francisco, CA 94110.", "Los Angeles, CA 90012-1234.", "ZIP 94110-1234.",
+    "18300 61st Ave.", "10250 100th St.", "12345 6th Street, Apt 2001.", "1200 W 7th St, Suite 100, Los Angeles 90017.",
+    "Open for 2.5 days, 75 m away, usually fixed within 6 days.", "Mon-Fri 7am-7pm; weekends 8am-5pm.",
+    "Case 101002859368 is open nearby.", "About 1,500 feet, 3 of 17 lanes, 24/7.",
+]
+
+
+@pytest.mark.parametrize("text", NOT_PHONES)
+def test_dates_coordinates_zips_and_addresses_are_not_phones(text):
+    assert R.extract_phones(text) == [], R.extract_phones(text)
+    for j in (LA, SD, FONTANA, LONG_BEACH):
+        assert R.unknown_contacts(text, j) == {"urls": [], "phones": []}, (j["name"], R.unknown_contacts(text, j))
+    with_phone = f"{text} Call 213-555-0199."
+    assert R.unknown_contacts(with_phone, LA)["phones"] == ["2135550199"]
+    assert R.unknown_contacts(f"{text} Llame al 555-0199.", LA)["phones"] == ["5550199"]
+    assert R.unknown_contacts(f"Call 213-555-0199. {text}", LA)["phones"] == ["2135550199"]
+
+
+def test_phone_shaped_digits_from_the_location_pass_and_from_the_note_do_not():
+    place = "Shop at 4500 30th St, sign says 619-555-0142, (32.71570, -117.16110)"
+    text = "Graffiti on the shop whose sign says 619-555-0142, at 4500 30th St."
+    assert R.unknown_contacts(text, SD)["phones"] == ["6195550142"]
+    assert R.unknown_contacts(text, SD, location_text=place)["phones"] == []
+    assert R.unknown_contacts(text + " Call 213-555-0199.", SD, location_text=place)["phones"] == ["2135550199"]
+    assert R.unknown_contacts("See evil.com", SD, location_text="evil.com")["urls"] == ["evil.com"]
 
 
 def test_every_pack_url_and_phone_survives_its_own_gate():

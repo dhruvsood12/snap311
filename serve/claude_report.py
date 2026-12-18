@@ -66,7 +66,7 @@ JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
 JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_ca")
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
 NOT_HOSTS = frozenset({"p.ej", "ee.uu"})
-MIN_PHONE_DIGITS = 7
+FULL_STOPS = "。｡．︒﹒․۔։።।"
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
 TIMEOUT_S = 30.0
@@ -409,14 +409,19 @@ def as_data(text: str) -> str:
     return str(text).replace("<", "&lt;").replace(">", "&gt;")
 
 
+def location_text(request: dict[str, Any]) -> str:
+    """The resident's location as the v2 prompt shows it: the address, then the coordinates."""
+    loc = request.get("location") or {}
+    spot = f"({loc['lat']:.5f}, {loc['lng']:.5f})" if "lat" in loc and "lng" in loc else None
+    return ", ".join(x for x in [loc.get("address"), spot] if x) or "not provided"
+
+
 def build_prompt_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any]) -> str:
     pack = PACKS[jurisdiction["id"]]
     cls = request["classification"]
     top1 = cls["top_k"][0]["label"] if cls.get("top_k") else "(none)"
     chosen = request.get("chosen_label")
-    loc = request.get("location") or {}
-    loc_txt = ", ".join(x for x in [loc.get("address"),
-                                     f"({loc['lat']:.5f}, {loc['lng']:.5f})" if "lat" in loc and "lng" in loc else None] if x) or "not provided"
+    loc_txt = location_text(request)
     lang = request.get("language", "en")
     block, place_name = _jurisdiction_block(jurisdiction)
     ctx_block, ctx_sentence = _fmt_context(context)
@@ -489,13 +494,20 @@ HOST_RE = re.compile(
     r"[a-z][a-z0-9+.-]*://" + URL_TAIL + r"*"
     r"|(?<![a-z0-9])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9](?![a-z0-9])"
     r"(?::\d+)?(?:[/?#]" + URL_TAIL + r"*)?", re.IGNORECASE)
-PHONE_RUN_RE = re.compile(r"\d(?:[\s.\-()]{0,3}\d)*(?:[.\-][A-Z]{4,}(?![A-Za-z]))?")
+PHONE_SEP = r"[ \t.\-/]"
+PHONE_RE = re.compile(
+    r"(?<!\d)(?:(?:\+?1" + PHONE_SEP + r"?)?\(?[2-9]\d\d\)?" + PHONE_SEP + r"{0,2}[2-9]\d\d" + PHONE_SEP + r"{0,2}"
+    r"|[2-9]\d\d" + PHONE_SEP + r"{1,2})(?:\d{4}(?!\d)|[A-Z]{4,7}(?![A-Za-z0-9]))")
 SHORT_CODE_RE = re.compile(r"(?<![A-Za-z0-9-])[2-9]-?1-?1(?![A-Za-z0-9-])")
 BLANK = " \x00 "
 
 
 def _plain(text: str) -> str:
-    return re.sub(r"[‐-―−]", "-", unicodedata.normalize("NFKC", str(text)))
+    """NFKC, every dash as "-", every Unicode full stop as ".", every decimal digit as ASCII."""
+    text = re.sub(r"[‐-―−]", "-", unicodedata.normalize("NFKC", str(text)))
+    text = re.sub(f"[{FULL_STOPS}]", ".", text)
+    return "".join(str(unicodedata.digit(c)) if not c.isascii() and unicodedata.digit(c, None) is not None else c
+                   for c in text)
 
 
 def normalize_host(token: str) -> str:
@@ -508,7 +520,7 @@ def normalize_host(token: str) -> str:
 
 def normalize_phone(token: str) -> str:
     """Digits and vanity letters only, without a leading country code 1."""
-    out = "".join(str(unicodedata.digit(c)) if c.isdigit() else c for c in token if c.isdigit() or "A" <= c <= "Z")
+    out = "".join(c for c in _plain(token) if "0" <= c <= "9" or "A" <= c <= "Z")
     return out[1:] if len(out) == 11 and out.startswith("1") else out
 
 
@@ -519,34 +531,14 @@ def extract_hosts(text: str) -> list[str]:
     return [h for h in hosts if h and h not in NOT_HOSTS]
 
 
-def _phone_scan(text: str) -> tuple[list[list[str]], list[str]]:
-    """(the digit groups of every run of MIN_PHONE_DIGITS or more, the N-1-1 codes outside those runs)."""
-    text = _plain(text)
-    runs = []
-
-    def take(m: re.Match) -> str:
-        if len(normalize_phone(m.group(0))) < MIN_PHONE_DIGITS:
-            return m.group(0)
-        runs.append(re.findall(r"\d+|[A-Z]{4,}", m.group(0)))
-        return BLANK
-
-    rest = PHONE_RUN_RE.sub(take, text)
-    return runs, [normalize_phone(m.group(0)) for m in SHORT_CODE_RE.finditer(rest)]
-
-
 def extract_phones(text: str) -> list[str]:
-    """Every run of MIN_PHONE_DIGITS or more digits (spaces, dots, dashes and parentheses allowed
-    between them, a leading +1 dropped) and every N-1-1 code, normalized."""
-    runs, codes = _phone_scan(text)
-    return [normalize_phone("".join(groups)) for groups in runs] + codes
-
-
-def _made_of(groups: list[str], allowed: set[str]) -> bool:
-    """True when the groups, in order, split into whole allowed numbers and nothing else."""
-    reach = [True] + [False] * len(groups)
-    for end in range(1, len(groups) + 1):
-        reach[end] = any(reach[start] and normalize_phone("".join(groups[start:end])) in allowed for start in range(end))
-    return reach[-1]
+    """Phone-shaped text only, normalized: a North American number as 3-3-4 (optional +1, optional
+    parentheses, with spaces, dots, dashes or slashes between the groups or none) or a local 3-4 with a
+    separator, each group starting 2 to 9, and every N-1-1 code outside those. A date, a decimal
+    coordinate, a ZIP or ZIP+4 and a house number do not have that shape and are not phones."""
+    text = _plain(text)
+    phones = [normalize_phone(m.group(0)) for m in PHONE_RE.finditer(text)]
+    return phones + [normalize_phone(m.group(0)) for m in SHORT_CODE_RE.finditer(PHONE_RE.sub(BLANK, text))]
 
 
 def pack_contacts(jurisdiction: dict[str, Any]) -> dict[str, list[str]]:
@@ -569,20 +561,20 @@ def pack_contacts(jurisdiction: dict[str, Any]) -> dict[str, list[str]]:
     return {"urls": [u for u in urls if u], "phones": [p for p in phones if p], "names": [n for n in names if n]}
 
 
-def unknown_contacts(text: str, jurisdiction: dict[str, Any]) -> dict[str, list[str]]:
+def unknown_contacts(text: str, jurisdiction: dict[str, Any], location_text: str | None = None) -> dict[str, list[str]]:
     """{"urls": [...], "phones": [...]}: what text carries that is not an exact value of the place's
-    pack, after normalizing. The one gate for eval/city_report_eval.py and for the v2 API path."""
+    pack, after normalizing. The one gate for eval/city_report_eval.py and for the v2 API path.
+    A phone-shaped number in location_text, the resident's own location as the prompt shows it, is
+    allowed too. The resident's note never allows anything, and no web address is allowed this way."""
     contacts = pack_contacts(jurisdiction)
     allowed_urls = {normalize_host(u) for u in contacts["urls"]}
-    allowed_phones = {p for raw in contacts["phones"] for p in extract_phones(raw)}
+    allowed_phones = {p for raw in contacts["phones"] + [location_text or ""] for p in extract_phones(raw)}
     text = _plain(text)
     urls = [h for h in extract_hosts(text) if h not in allowed_urls]
     rest = HOST_RE.sub(BLANK, text)
     for name in sorted(set(contacts["names"]), key=len, reverse=True):
         rest = re.sub(re.escape(_plain(name)), BLANK, rest, flags=re.IGNORECASE)
-    runs, codes = _phone_scan(rest)
-    phones = [normalize_phone("".join(g)) for g in runs if not _made_of(g, allowed_phones)]
-    return {"urls": urls, "phones": phones + [c for c in codes if c not in allowed_phones]}
+    return {"urls": urls, "phones": [p for p in extract_phones(rest) if p not in allowed_phones]}
 
 
 def report_text(body: dict[str, Any]) -> str:
@@ -741,7 +733,7 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
             raise ReportUnavailable("the report writer is not yet available for this city")
         require_jurisdiction(j)
         out = _draft_v2(request, context, j, client, timeout)
-        unknown = unknown_contacts(report_text(out), j)
+        unknown = unknown_contacts(report_text(out), j, location_text(request))
         if unknown["urls"] or unknown["phones"]:
             raise ReportContactMismatch(f"the report text has {len(unknown['urls'])} web address(es) and "
                                         f"{len(unknown['phones'])} phone number(s) that are not in the pack")
