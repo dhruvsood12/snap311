@@ -21,7 +21,7 @@ import { Icon, IconName } from './Icon';
 import { LocaleA11yView } from '../../modules/locale-a11y';
 import { stackedButton, textScale } from '../textScale';
 import { takeArrival } from '../arrival';
-import { statLabel } from '../a11yText';
+import { inScreenOrder } from '../a11yText';
 
 export const BRAND = { name: 'Fixline', suffix: 'SF' };
 
@@ -77,7 +77,7 @@ export function StatRow({
   const { fontScale } = useWindowDimensions();
   const stacked = stackedButton(fontScale);
   return (
-    <View style={[styles.stat, stacked && styles.statStacked]} accessible accessibilityLabel={statLabel(label, value, detail)}>
+    <View style={[styles.stat, stacked && styles.statStacked]} accessible accessibilityLabel={inScreenOrder(label, detail, value)}>
       {first ? null : <View style={styles.statRule} />}
       <View style={stacked ? styles.statTextStacked : styles.statText}>
         <Text style={styles.statLabel}>{label}</Text>

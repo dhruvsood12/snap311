@@ -286,8 +286,8 @@ export function aboutStepLabel(step: number, text: string) {
   return `${step}. ${text}`;
 }
 
-export function statLabel(label: string, value: string, detail?: string) {
-  return [label.replace(/\.$/, ''), value, detail].filter(Boolean).join(', ');
+export function inScreenOrder(...parts: Array<string | undefined>) {
+  return parts.flatMap((part) => (part ? [part.replace(/\.$/, '')] : [])).join(', ');
 }
 
 export function addressLimitText(limit: number) {
