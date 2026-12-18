@@ -1,6 +1,6 @@
 # Result screen device evidence (PR #169)
 
-Head: 80c3899 (mobile/ identical to c535f11). App: mobile/ (Expo SDK 58) in Expo Go, served by a private Metro on port 8092 started with `CI=1 EXPO_PUBLIC_API_BASE_URL= EXPO_PUBLIC_CONVEX_URL=` (both empty): mock mode, "Mock data: no model or Claude call" badge visible, no /classify, /context or /report calls, no Convex client.
+Heads: the iOS AX5 shots (ios-result-light-ax5, ios-result-dark-ax5) were taken at 1c1e3f6, after the RoutedCard tile alignment fix; all other shots were taken at be189f4. The Android 2.0 shots (android-result-light-2.0, android-result-dark-2.0) predate that fix and are being re-shot. App: mobile/ (Expo SDK 58) in Expo Go, served by a private Metro on port 8092 started with `CI=1 EXPO_PUBLIC_API_BASE_URL= EXPO_PUBLIC_CONVEX_URL=` (both empty): mock mode, "Mock data: no model or Claude call" badge visible, no /classify, /context or /report calls, no Convex client.
 
 ## Not captured: Los Angeles and San Diego filing
 The Report screen at this head only accepts San Francisco locations. With the simulator phone location set to central Los Angeles (34.0522,-118.2437) the Report screen showed "Outside San Francisco ... enter a San Francisco address" and Identify stayed disabled; typed addresses are geocoded SF-only. So the LA and SD mock filing branches of the Result screen cannot be reached through the UI on this head, and no LA or SD shot exists. All shots here are the San Francisco result (address 3601 Lyon St).
