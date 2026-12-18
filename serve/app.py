@@ -29,7 +29,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from serve import packs
+from serve import logfilter, packs
 from serve.classifier import LABELS, BadImage, make_classifier
 from serve.geo import resolver
 
@@ -178,6 +178,7 @@ def _report_request_problem(body):
 
 
 load_env()
+logfilter.attach()
 app = FastAPI(title="Snap311 API")
 
 
