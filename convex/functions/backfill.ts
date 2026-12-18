@@ -1,6 +1,6 @@
 import { ConvexError, v } from 'convex/values';
 import { internalMutation } from './_generated/server';
-import { NOT_MAPPED, placeOf, roundCoord } from './reports';
+import { MAPPED, placeOf, roundCoord } from './reports';
 
 const DEFAULT_BATCH = 200;
 const MAX_BATCH = 1000;
@@ -25,7 +25,7 @@ export const run = internalMutation({
     let patched = 0;
     let unchanged = 0;
     for (const doc of page.page) {
-      if (NOT_MAPPED.has(doc.category)) {
+      if (!MAPPED.has(doc.category)) {
         if (!dryRun) {
           await ctx.db.delete(doc._id);
         }

@@ -83,8 +83,10 @@ test('the grouping copied here matches the server: newest first, first match, sa
   );
   assert.match(
     newest,
-    /return ordered\.filter\(\(q\) => q\.and\(\.\.\.\[\.\.\.NOT_MAPPED\]\.map\(\(category\) => q\.neq\(q\.field\('category'\), category\)\)\)\);/,
+    /return ordered\.filter\(\(q\) => q\.or\(\.\.\.\[\.\.\.MAPPED\]\.map\(\(category\) => q\.eq\(q\.field\('category'\), category\)\)\)\);/,
+    'only the contract categories, less the hidden ones, are ever read',
   );
+  assert.match(server, /export const MAPPED = new Set\(\[\.\.\.CATEGORY_LABELS\]\.filter\(\(label\) => !NOT_MAPPED\.has\(label\)\)\);/);
   assert.doesNotMatch(newest, /\.take\(|\.order\('asc'\)/, 'newest first, and the caller sets the bound');
   assert.deepEqual(server.match(/'encampment'/g), ["'encampment'"], 'the hidden categories are named once, in NOT_MAPPED');
   assert.match(

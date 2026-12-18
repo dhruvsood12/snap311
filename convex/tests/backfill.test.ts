@@ -326,3 +326,20 @@ test('the backfill keeps a v1 pair 2 m apart in one cluster after it rounds thei
   const clusters = await t.query(api.reports.clusters, {});
   expect(clusters.map((cluster) => cluster.count)).toEqual([2]);
 });
+
+test.each(['Jane Doe lives here', 'Encampment', 'toString', 'constructor', 'hasOwnProperty', '__proto__', ''])(
+  'the backfill deletes a row with the unknown category %j and keeps the rest',
+  async (category) => {
+    const t = convexTest(schema, modules);
+    const [bad, good] = await t.run(async (ctx) => [
+      await ctx.db.insert('reports', { ...base, category, lat: 37.761, lng: -122.435 }),
+      await ctx.db.insert('reports', { ...base, category: 'graffiti', lat: 37.761, lng: -122.435 }),
+    ]);
+    const before = await snapshot(t);
+    expect(await t.mutation(internal.backfill.run, {})).toMatchObject({ deleted: 1, rows: 2 });
+    expect(await snapshot(t)).toStrictEqual(before);
+    expect(await t.mutation(internal.backfill.run, { dryRun: false, confirm: 2 })).toMatchObject({ deleted: 1, rows: 1 });
+    expect((await snapshot(t)).map((doc) => doc._id)).toEqual([good]);
+    expect(await t.run(async (ctx) => await ctx.db.get(bad))).toBeNull();
+  },
+);

@@ -10,8 +10,11 @@ import { takeWrite } from './writeLimits';
 declare const process: { env: Record<string, string | undefined> };
 
 const CATEGORY_LABELS = new Set(categories.classes.map((c) => c.label));
-const WORK_GROUPS = workGroups.labels as Record<string, AuthorityGroup>;
+const WORK_GROUPS: ReadonlyMap<string, AuthorityGroup> = new Map(
+  Object.entries(workGroups.labels as Record<string, AuthorityGroup>),
+);
 export const NOT_MAPPED = new Set(['encampment']);
+export const MAPPED = new Set([...CATEGORY_LABELS].filter((label) => !NOT_MAPPED.has(label)));
 export const JURISDICTIONS = new Set(['sf', 'la', 'sd', 'ca_generic', 'outside_ca']);
 const TEXT_CAPS = [
   ['display_name', 80],
@@ -46,7 +49,11 @@ function retentionEnabled() {
 }
 
 function hidden(doc: Doc<'reports'>) {
-  return NOT_MAPPED.has(doc.category) || doc._creationTime < retentionCutoff();
+  return !MAPPED.has(doc.category) || doc._creationTime < retentionCutoff();
+}
+
+export function groupOf(category: string): AuthorityGroup | null {
+  return WORK_GROUPS.get(category) ?? null;
 }
 
 export const PLACE_BY_JUR: ReadonlyMap<string, string> = new Map([
@@ -107,7 +114,7 @@ export const save = mutation({
     if (args.jurisdiction !== undefined && !JURISDICTIONS.has(args.jurisdiction)) {
       throw new ConvexError('unknown jurisdiction');
     }
-    if (args.authority_group !== undefined && args.authority_group !== WORK_GROUPS[args.category]) {
+    if (args.authority_group !== undefined && args.authority_group !== groupOf(args.category)) {
       throw new ConvexError('authority_group does not match the category');
     }
     const { address: _address, title_en: _title, lat, lng, ...kept } = args;
@@ -148,7 +155,7 @@ export type PublicReport = {
 function publicReport(doc: Doc<'reports'>): PublicReport {
   return {
     category: doc.category,
-    authority_group: doc.authority_group ?? WORK_GROUPS[doc.category] ?? null,
+    authority_group: doc.authority_group ?? groupOf(doc.category),
     jurisdiction: doc.jurisdiction ?? null,
     lat: roundCoord(doc.lat),
     lng: roundCoord(doc.lng),
@@ -167,7 +174,7 @@ function newestMapped(ctx: QueryCtx, jurisdiction: string | undefined) {
       : reports
           .withIndex('by_jurisdiction', (q) => q.eq('jurisdiction', jurisdiction).gte('_creationTime', cutoff))
           .order('desc');
-  return ordered.filter((q) => q.and(...[...NOT_MAPPED].map((category) => q.neq(q.field('category'), category))));
+  return ordered.filter((q) => q.or(...[...MAPPED].map((category) => q.eq(q.field('category'), category))));
 }
 
 export const listRecent = query({

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import categories from '../../contracts/categories.json';
 import workGroups from '../../contracts/work_groups.json';
 import { api } from '../functions/_generated/api';
-import { PLACE_BY_JUR } from '../functions/reports';
+import { PLACE_BY_JUR, groupOf } from '../functions/reports';
 import schema, { authorityGroup } from '../functions/schema';
 
 const modules = import.meta.glob('../functions/**/*.*s');
@@ -560,4 +560,39 @@ test('a jurisdiction filter leaves out an encampment row in that jurisdiction, b
   const clusters = await t.query(api.reports.clusters, { jurisdiction: 'la' });
   expect(clusters.map((cluster) => cluster.latest.category)).toEqual(['pavement_defect']);
   expect(JSON.stringify([rows, clusters])).not.toMatch(/encampment/);
+});
+
+const BAD_CATEGORIES = ['Jane Doe lives here', 'Encampment', 'toString', 'constructor', 'hasOwnProperty', '__proto__', ''];
+
+test.each(BAD_CATEGORIES)('a legacy row with the category %j is never served, and the map still serves the rest', async (category) => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { category: 'graffiti', model_label: 'graffiti' });
+  await insertRaw(t, { category, model_label: 'graffiti', jurisdiction: 'sf' });
+  const rows = await t.query(api.reports.listRecent, { limit: 1 });
+  expect(rows.map((row) => [row.category, row.authority_group])).toEqual([['graffiti', 'cleanliness']]);
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters.map((cluster) => [cluster.latest.category, cluster.count])).toEqual([['graffiti', 1]]);
+  expect(await t.query(api.reports.listRecent, { jurisdiction: 'sf' })).toEqual([]);
+  expect(await t.query(api.reports.clusters, { jurisdiction: 'sf' })).toEqual([]);
+});
+
+test.each(BAD_CATEGORIES)('confirm treats a row with the category %j as not found', async (category) => {
+  const t = convexTest(schema, modules);
+  const id = await insertRaw(t, { category });
+  await expect(t.mutation(api.reports.confirm, { id })).rejects.toThrow(/report not found/);
+  expect((await t.run(async (ctx) => await ctx.db.get(id)))?.confirmations).toBeUndefined();
+});
+
+test.each(BAD_CATEGORIES)('save refuses the category %j', async (category) => {
+  const t = convexTest(schema, modules);
+  await expect(t.mutation(api.reports.save, { ...report, category })).rejects.toThrow(/unknown category/);
+  expect(await storedRows(t)).toHaveLength(0);
+});
+
+test.each([
+  ['graffiti', 'cleanliness'],
+  ['pavement_defect', 'streets'],
+  ...BAD_CATEGORIES.map((category) => [category, null]),
+])('the work group of %j is %j', (category, group) => {
+  expect(groupOf(category)).toBe(group);
 });
