@@ -588,7 +588,7 @@ test('encampments never reach the map, whatever the server sends', async () => {
 });
 
 test('on v1 data every pin, label and list row reads exactly as main drew it; on #160 data the same places read from the category', async () => {
-  const { readPlaces, pinMarkOf, placeName, placeAgency, placeAddress } = await appModule('mapPlace.ts');
+  const { readPlaces, pinMarkOf, placeName, placeAgency, placeAddress, placeOrAgency } = await appModule('mapPlace.ts');
   const { authorityOf } = await appModule('categories.ts');
   const { pinLabel } = await appModule('a11yText.ts');
   for (const place of readPlaces(V1.clusters)) {
@@ -596,7 +596,7 @@ test('on v1 data every pin, label and list row reads exactly as main drew it; on
     const mark = pinMarkOf(place.latest);
     assert.deepEqual([mark.key, mark.letter, mark.tone, mark.short, mark.code], [main.key, main.letter, main.tone, main.short, main.code], place.id);
     assert.equal(
-      pinLabel(placeName(place.latest), place.count, placeAddress(place.latest), mark.short, false),
+      pinLabel(placeName(place.latest), place.count, placeAddress(place.latest), placeOrAgency(place.latest), false),
       pinLabel(place.latest.display_name, place.count, place.latest.address, main.short, false),
       place.id,
     );
@@ -1037,15 +1037,17 @@ test('every pin label names the place through mapPlace, and each pin marker sits
   const calls = [...code.matchAll(/pinLabel\(((?:[^()]|\([^()]*\))*)\)/g)].map(([, args]) => args.trim());
   assert.deepEqual(
     calls,
-    Array(2).fill('placeName(mark.cluster.latest), mark.cluster.count, placeAddress(mark.cluster.latest), pinMarkOf(mark.cluster.latest).short, mark.cluster.id === activeId,'),
+    Array(2).fill('placeName(mark.cluster.latest), mark.cluster.count, placeAddress(mark.cluster.latest), placeOrAgency(mark.cluster.latest), mark.cluster.id === activeId,'),
     'the label and the Android title both carry the name, place and agency',
   );
   const pin = code.slice(code.indexOf('mark.kind === \'pin\' ? ( <Marker'), code.indexOf('</Marker>'));
   assert.match(pin, /^mark\.kind === 'pin' \? \( <Marker key=\{mark\.cluster\.id\} coordinate=\{\{ latitude: mark\.lat, longitude: mark\.lng \}\}/, 'the marker sits where groupIntoAreas put it, so the fan-out shows');
   assert.doesNotMatch(code, /latitude: mark\.cluster\.lat|longitude: mark\.cluster\.lng/);
   const list = readFileSync(join(dirname(CLIENT), 'components', 'PlaceList.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.deepEqual([...list.matchAll(/pinLabel\(((?:[^()]|\([^()]*\))*)\)/g)].map(([, args]) => args.trim()), ['name, item.count, address, mark.short, false']);
-  assert.match(list, /const mark = pinMarkOf\(item\.latest\); const name = placeName\(item\.latest\); const address = placeAddress\(item\.latest\);/);
+  assert.deepEqual([...list.matchAll(/pinLabel\(((?:[^()]|\([^()]*\))*)\)/g)].map(([, args]) => args.trim()), ['name, item.count, address, tail, false']);
+  assert.match(list, /const mark = pinMarkOf\(item\.latest\); const name = placeName\(item\.latest\); const address = placeAddress\(item\.latest\); const tail = placeOrAgency\(item\.latest\);/);
+  assert.match(list, /\{item\.count === 1 \? '1 report' : `\$\{item\.count\} reports`\} \{tail \? `, \$\{tail\}` : null\}/, 'the row text names the same agency or place as its label');
+  assert.match(readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8'), /export function placeOrAgency\(report: MapReport\) \{\n {2}return placeInSF\(report\) \? pinMarkOf\(report\)\.short : text\(report\.place\);\n\}/);
   assert.match(list, /<Text style=\{type\.data\}>\{name\}<\/Text>/);
   assert.doesNotMatch(list, /latest\.(?:display_name|address|agency)\b/, 'a #160 row has none of these, so a screen reader would hear no category');
 });
@@ -1240,4 +1242,83 @@ test('render: a v1 row with a minute-level time and an exact point shows its Pac
   }
   assert.ok(pins.some(([, label, lat, lng]) => label.startsWith('Pothole') && Number(lat) === 37.781 && Number(lng) === -122.421), 'the pothole saved at 37.78116, -122.42067 shows at 37.781, -122.421');
   assert.equal(placeCount({ ...V1.clusters[0], last_reported_at: V1.clusters[0].last_reported_at }, NOW).count, '3 reports within 75 m', 'grouping on v1 is still 75 m');
+});
+
+function sfAgencyWords(authorities) {
+  const classes = JSON.parse(readFileSync(join(dirname(SERVER), '..', '..', 'contracts', 'categories.json'), 'utf8')).classes;
+  const words = new Set();
+  for (const { primary_agency: agency } of classes) {
+    words.add(agency);
+    const [prefix, unit] = agency.split(' - ');
+    words.add(prefix);
+    if (unit) {
+      words.add(unit);
+    }
+    const authority = authorities.find((a) => a.key === prefix);
+    if (authority) {
+      for (const name of [authority.name, authority.short, authority.code]) {
+        words.add(name);
+      }
+    }
+  }
+  for (const extra of ['Public Utilities', 'Healthy Streets', "SF's own 311 history", 'sf311']) {
+    words.add(extra);
+  }
+  return [...words];
+}
+
+test('render: outside San Francisco no list row, pin label or card says an SF agency, spoken or drawn; the pin letter stays; SF is unchanged', async () => {
+  const { AUTHORITIES } = await appModule('categories.ts');
+  const { shownText, labels, letters, rows } = await import('./renderApp.mjs');
+  const words = sfAgencyWords(AUTHORITIES);
+  for (const expected of ['Public Works', 'SF Public Works', 'MTA', 'SFMTA', 'Public Utilities', 'SF Public Utilities', 'PUC', 'DPW', 'PW', 'Street and Sewer Repair', 'Healthy Streets Operation Center']) {
+    assert.ok(words.includes(expected), `the word list covers ${expected}`);
+  }
+  const said = (text) => words.filter((word) => new RegExp(`(?:^|[^A-Za-z])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[^A-Za-z]|$)`).test(text));
+  const cities = [
+    ['la', 'Los Angeles'],
+    ['sd', 'San Diego'],
+    ['ca_generic', null],
+  ];
+  const rowsAt = (jurisdiction, place) =>
+    PUBLIC.clusters.map((cluster) => ({ ...cluster, id: `${jurisdiction}-${cluster.id}`, latest: { ...cluster.latest, jurisdiction, place } }));
+  for (const [jurisdiction, place] of cities) {
+    const shown = await renderAll(rowsAt(jurisdiction, place));
+    const tail = place ? `, ${place}` : '';
+    const rowLabels = rows(shown.list).map((row) => labels(`<div data-label=${row}`)[0]);
+    assert.deepEqual(rowLabels, [
+      `Pothole or street pavement damage, 3 reports${tail}`,
+      `Abandoned vehicle, 2 reports${tail}`,
+      `Sewer problem, leak or flooding, 1 report${tail}`,
+      `Graffiti, 1 report${tail}`,
+      `Streetlight out or damaged, 1 report${tail}`,
+    ], jurisdiction);
+    assert.deepEqual(letters(shown.list), ['D', 'M', 'U', 'D', 'U'], `${jurisdiction}: the drawn letters are unchanged`);
+    const pins = labels(shown.map).filter((label) => / reports?(?:,|$)/.test(label) && !/^[^,]+, \d+ reports?$/.test(label) && !label.endsWith('Zoom in'));
+    assert.ok(pins.length >= 1, `${jurisdiction}: ${pins.join(' | ')}`);
+    const rings = labels(shown.map).filter((label) => label.endsWith('Zoom in'));
+    for (const label of pins) {
+      assert.match(label, place ? new RegExp(`, \\d+ reports?, ${place}$`) : /, \d+ reports?$/, `${jurisdiction}: the pin says the category, the count and the place`);
+    }
+    const spokenAndDrawn = [
+      ...rowLabels,
+      shownText(shown.list),
+      ...pins,
+      ...rings,
+      ...shown.cards.flatMap((card) => [shownText(card), ...labels(card)]),
+    ];
+    for (const text of spokenAndDrawn) {
+      assert.deepEqual(said(text), [], `${jurisdiction}: "${text}"`);
+    }
+  }
+  const sf = await renderAll(rowsAt('sf', 'San Francisco'));
+  const sfLabels = rows(sf.list).map((row) => labels(`<div data-label=${row}`)[0]);
+  assert.deepEqual(sfLabels, [
+    'Pothole or street pavement damage, 3 reports, Public Works',
+    'Abandoned vehicle, 2 reports, SFMTA',
+    'Sewer problem, leak or flooding, 1 report, SFPUC',
+    'Graffiti, 1 report, Public Works',
+    'Streetlight out or damaged, 1 report, SFPUC',
+  ], 'SF rows keep their agency');
+  assert.match(shownText(sf.list), /3 reports, Public Works/);
 });

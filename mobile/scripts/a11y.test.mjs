@@ -619,7 +619,7 @@ test('source guard: map markers are buttons, the label carries selected and the 
     assert.doesNotMatch(tag, /accessibilityState/, tag);
     assert.doesNotMatch(tag, /accessibilityLabel=\{`/);
   }
-  assert.match(markers[0], /pinLabel\( placeName\(mark\.cluster\.latest\), mark\.cluster\.count, placeAddress\(mark\.cluster\.latest\), pinMarkOf\(mark\.cluster\.latest\)\.short, mark\.cluster\.id === activeId,? \)/);
+  assert.match(markers[0], /pinLabel\( placeName\(mark\.cluster\.latest\), mark\.cluster\.count, placeAddress\(mark\.cluster\.latest\), placeOrAgency\(mark\.cluster\.latest\), mark\.cluster\.id === activeId,? \)/);
   assert.equal((markers[0].match(/pinLabel\(/g) ?? []).length, 2, 'the label and the Android title');
   assert.doesNotMatch(code, /agencyTitle|authorityOf|latest\.(?:display_name|address|agency)\b/, 'the pin reads the place through mapPlace, which fills what the privacy projection drops');
 });
@@ -685,7 +685,7 @@ test('source guard: the PlaceList row is a 48 high button named by pinLabel', ()
   const tag = pressableTag(text, text.indexOf('<Pressable')).replace(/\s+/g, ' ');
   assert.match(tag, /accessibilityRole\s*=\s*["']button["']/);
   assert.match(tag, /accessibilityLabel\s*=\s*\{\s*pinLabel\(/);
-  assert.match(tag, /\.short,\s*false,?\s*\)/, 'the selection is in accessibilityState, not the label');
+  assert.match(tag, /\btail,\s*false,?\s*\)/, 'the selection is in accessibilityState, not the label');
   assert.match(tag, /accessibilityState=\{\{ selected: item\.id === selectedId \}\}/);
   assert.match(tag, /item\.id === selectedId && styles\.selected/, 'the selected row looks selected');
   const listStyles = text.slice(text.indexOf('StyleSheet.create'));

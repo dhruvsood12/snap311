@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { FlatList, type HostInstance, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { pinLabel, sortPlaces } from '../a11yText';
 import { ReportCluster } from '../live';
-import { pinMarkOf, placeAddress, placeName } from '../mapPlace';
+import { pinMarkOf, placeAddress, placeName, placeOrAgency } from '../mapPlace';
 import { pinGeometry } from '../textScale';
 import { hairline, themed, useTheme } from '../theme';
 import { Icon } from './Icon';
@@ -43,12 +43,13 @@ export function PlaceList({
         const mark = pinMarkOf(item.latest);
         const name = placeName(item.latest);
         const address = placeAddress(item.latest);
+        const tail = placeOrAgency(item.latest);
         return (
           <Pressable
             ref={(node) => rowRef?.(item.id, node)}
             onPress={() => onSelect(item)}
             accessibilityRole="button"
-            accessibilityLabel={pinLabel(name, item.count, address, mark.short, false)}
+            accessibilityLabel={pinLabel(name, item.count, address, tail, false)}
             accessibilityState={{ selected: item.id === selectedId }}
             style={({ pressed }) => [styles.row, item.id === selectedId && styles.selected, pressed && styles.pressed]}
           >
@@ -56,7 +57,8 @@ export function PlaceList({
             <View style={styles.body}>
               <Text style={type.data}>{name}</Text>
               <Text style={type.small}>
-                {item.count === 1 ? '1 report' : `${item.count} reports`}, {mark.short}
+                {item.count === 1 ? '1 report' : `${item.count} reports`}
+                {tail ? `, ${tail}` : null}
               </Text>
               {address ? <Text style={type.small}>{address}</Text> : null}
             </View>

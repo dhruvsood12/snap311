@@ -240,6 +240,12 @@ test('pin label ends with selected for the selected pin', () => {
   assert.doesNotMatch(texts.pinLabel('Pothole', 2, 'Main St', 'SFPUC', false), /selected/);
 });
 
+test('pin label works without an agency, as for a place outside San Francisco', () => {
+  assert.equal(texts.pinLabel('Pothole', 3, null, 'Los Angeles', false), 'Pothole, 3 reports, Los Angeles');
+  assert.equal(texts.pinLabel('Pothole', 1, null, null, false), 'Pothole, 1 report');
+  assert.equal(texts.pinLabel('Pothole', 1, null, null, true), 'Pothole, 1 report, selected');
+});
+
 test('pin label works without a place', () => {
   assert.equal(texts.pinLabel('Graffiti', 1, null, 'Public Works', false), 'Graffiti, 1 report, Public Works');
 });

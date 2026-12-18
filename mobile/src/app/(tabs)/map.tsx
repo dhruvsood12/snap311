@@ -44,7 +44,7 @@ import { PlaceList } from '../../components/PlaceList';
 import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
-import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, readPlaces } from '../../mapPlace';
+import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrAgency, readPlaces } from '../../mapPlace';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { areaCell, areaGeometry, pinGeometry, textScale } from '../../textScale';
 import { type Colors, type Scheme, figures, hairline, radius, themed, useTheme } from '../../theme';
@@ -594,7 +594,7 @@ function LiveMap() {
                 placeName(mark.cluster.latest),
                 mark.cluster.count,
                 placeAddress(mark.cluster.latest),
-                pinMarkOf(mark.cluster.latest).short,
+                placeOrAgency(mark.cluster.latest),
                 mark.cluster.id === activeId,
               )}
               title={
@@ -603,7 +603,7 @@ function LiveMap() {
                       placeName(mark.cluster.latest),
                       mark.cluster.count,
                       placeAddress(mark.cluster.latest),
-                      pinMarkOf(mark.cluster.latest).short,
+                      placeOrAgency(mark.cluster.latest),
                       mark.cluster.id === activeId,
                     )
                   : undefined

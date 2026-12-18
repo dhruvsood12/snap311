@@ -105,6 +105,10 @@ export function pinMarkOf(report: MapReport) {
   return markFor(PIN_COLOURS, report);
 }
 
+export function placeOrAgency(report: MapReport) {
+  return placeInSF(report) ? pinMarkOf(report).short : text(report.place);
+}
+
 type Dated = Pick<ListedCluster, 'first_reported_at' | 'last_reported_at' | 'first_day' | 'last_day' | 'shape'>;
 
 export type ClusterShape = 'v1' | 'public';
