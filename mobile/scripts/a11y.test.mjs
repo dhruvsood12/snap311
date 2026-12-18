@@ -475,7 +475,7 @@ test('the evidence table key column uses labelWidth', () => {
   assert.match(body, /const keyWidth = labelWidth\(fontScale, EVIDENCE_KEY_WIDTH\);/);
   assert.match(body, /<Text style=\{\[type\.label, styles\.evidenceKey, \{ width: keyWidth \}\]\}>\{row\.key\}<\/Text>/);
   assert.match(code, /const EVIDENCE_KEY_WIDTH = 92;/);
-  assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
+  assert.match(code, /import \{ labelWidth, STACK_SCALE, textScale \} from '\.\.\/textScale';/);
   assert.doesNotMatch(code, /EVIDENCE_STACK_SCALE|Math\.round\(fontScale/);
   const styles = normalized(code.slice(code.indexOf('StyleSheet.create(')));
   assert.match(styles, /evidence: \{ flexDirection: 'row', flexWrap: 'wrap',/);
