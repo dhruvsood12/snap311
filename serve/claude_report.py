@@ -56,6 +56,7 @@ GENERIC_ID = "ca_generic"
 V2_PACK_KINDS = ("adapter_city", "generic")
 V2_FLAG = "REPORT_V2_CITIES"
 JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
+JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_ca")
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
 NOT_HOSTS = frozenset({"p.ej", "ee.uu"})
 MIN_PHONE_DIGITS = 7
@@ -226,6 +227,30 @@ def resolve_jurisdiction(jurisdiction: dict[str, Any] | None, context: dict[str,
     return j
 
 
+def jurisdiction_problem(j: Any) -> str | None:
+    """None when j has every field of the contract's jurisdiction object, else what is wrong."""
+    if not isinstance(j, dict):
+        return "jurisdiction is not an object"
+    missing = [k for k in JURISDICTION_KEYS if k not in j]
+    if missing:
+        return f"jurisdiction is missing {', '.join(missing)}"
+    if not isinstance(j["id"], str) or not j["id"] or not isinstance(j["name"], str) or not j["name"]:
+        return "jurisdiction needs a non-empty id and name"
+    if j["kind"] not in JURISDICTION_KINDS:
+        return f"jurisdiction kind must be one of {', '.join(JURISDICTION_KINDS)}"
+    if j["county"] is not None and not isinstance(j["county"], str):
+        return "jurisdiction county must be a string or null"
+    if not isinstance(j["near_boundary"], bool):
+        return "jurisdiction near_boundary must be true or false"
+    return None
+
+
+def require_jurisdiction(j: Any) -> None:
+    problem = jurisdiction_problem(j)
+    if problem:
+        raise ReportError(problem)
+
+
 def generic_place(j: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
     """(the ca_generic place entry or None, the name to show). City by name, then the county."""
     places = {(p["kind"], p["name"].casefold()): p for p in PACKS[GENERIC_ID]["places"]}
@@ -336,6 +361,11 @@ def _categories_v2(pack: dict[str, Any]) -> str:
     return "\n".join(rows)
 
 
+def as_data(text: str) -> str:
+    """Resident text for a tagged block of the v2 prompt: it cannot open or close a tag."""
+    return str(text).replace("<", "&lt;").replace(">", "&gt;")
+
+
 def build_prompt_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any]) -> str:
     pack = PACKS[jurisdiction["id"]]
     cls = request["classification"]
@@ -358,8 +388,8 @@ def build_prompt_v2(request: dict[str, Any], context: dict[str, Any] | None, jur
         language=lang,
         language_name=LANGUAGE_NAMES.get(lang, LANGUAGE_NAMES.get(lang.split("-")[0], lang)),
         classification=_fmt_classification(cls),
-        location=loc_txt,
-        note=(request.get("user_note") or "none").strip(),
+        location=as_data(loc_txt),
+        note=as_data((request.get("user_note") or "none").strip()),
         context_block=ctx_block,
         context_sentence=ctx_sentence,
         emergency_number=pack["emergency"]["number"],
@@ -586,6 +616,7 @@ def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jur
         _validate_request(request)
         if not isinstance(jurisdiction, dict) or v2_pack(jurisdiction.get("id")) is None:
             raise ReportUnavailable("the report writer is not yet available for this city")
+        require_jurisdiction(jurisdiction)
         return _draft_v2(request, context, jurisdiction, client, timeout)
     except ReportError:
         raise
@@ -662,12 +693,19 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
     if j is not None and j["id"] != SF_ID:
         if v2_pack(j["id"]) is None or j["id"] not in v2_enabled():
             raise ReportUnavailable("the report writer is not yet available for this city")
+        require_jurisdiction(j)
         out = _draft_v2(request, context, j, client, timeout)
+        unknown = unknown_contacts(report_text(out), j)
+        if unknown["urls"] or unknown["phones"]:
+            raise ReportContactMismatch(f"the report text has {len(unknown['urls'])} web address(es) and "
+                                        f"{len(unknown['phones'])} phone number(s) that are not in the pack")
         problem = department_problem(out["next_steps"], j["id"], out["category"], out["emergency"])
         if problem:
             raise ReportDepartmentMismatch(problem)
         return out
 
+    if j is not None:
+        require_jurisdiction(j)
     client = client or _client(timeout)
     parsed, resp = _ask(client, build_messages(request, context), timeout)
     category = _category(parsed)
