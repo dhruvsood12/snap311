@@ -8,9 +8,9 @@ import { COMPACT_STEP_SCALE, STEP_LABEL, compactHeader, estimatedWidth, inlineHe
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const report = readFileSync(join(SRC, 'app', '(tabs)', 'index.tsx'), 'utf8').replace(/\s+/g, ' ');
 
-test('the step label is one unbreakable word run', () => {
+test('the step label is wrapped only after Step', () => {
   assert.equal(STEP_LABEL, 'Step 1 of 2');
-  assert.ok(!STEP_LABEL.includes(String.fromCharCode(32)));
+  assert.equal(STEP_LABEL.split(String.fromCharCode(32)).length, 2, 'only the space after Step may break');
 });
 
 test('at font scale 2.0 on a 360 dp screen the brand and step label cannot share a row, so the header goes compact', () => {
