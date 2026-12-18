@@ -34,7 +34,9 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
   address and no phone number. The prompt says the app shows only what `filing` has.
 - Resident text goes into tagged blocks, as data. `redact_contacts` first cuts any URL-like or
   phone-like piece out of the note and leaves "[contact removed]"; the rest of the note is passed on
-  exactly as written. The address keeps its street number, unit and ZIP (`sanitized_address`).
+  as written, with a space added after a dot that ends a sentence. Whether a dot ends a sentence or
+  joins a web address is judged against the committed IANA root zone list (`tlds`). The address keeps
+  its street number, unit and ZIP (`sanitized_address`).
 - After parsing, `agency`, `request_type`, `filing` and `pack_version` are copied from the pack.
   `contact_tokens` then checks every text field: anything URL-like or phone-like is a
   ReportContactMismatch, whatever its value; only an exact echo of the sanitized address is exempt.
@@ -47,6 +49,7 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import os
 import re
@@ -67,6 +70,19 @@ RESPONSE_SCHEMA_PATH = ROOT / "contracts" / "report.response.schema.json"
 PROMPT_V2_PATH = Path(__file__).resolve().parent / "prompts" / "report_v2.txt"
 PACKS_DIR = ROOT / "contracts" / "jurisdictions"
 WORK_GROUPS_PATH = ROOT / "contracts" / "work_groups.json"
+TLDS_PATH = Path(__file__).resolve().parent / "iana_tlds.txt"
+TLDS_SHA256 = "b47f1cb8be2818a6cc60d7c65f52625530eb5054ca3f2502dd594f149c8e24f8"
+TLDS_MIN = 1000
+SPECIAL_USE = frozenset({"onion", "local", "test", "localhost", "invalid", "example"})
+IMITATED = frozenset({"com", "net", "org", "info", "biz", "gov", "edu"})
+CONFUSABLES = str.maketrans({
+    "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0443": "y", "\u0445": "x", "\u043a": "k",
+    "\u043c": "m", "\u0456": "i", "\u0458": "j", "\u0455": "s", "\u04bb": "h", "\u0501": "d", "\u051b": "q", "\u051d": "w",
+    "\u0410": "A", "\u0412": "B", "\u0415": "E", "\u041a": "K", "\u041c": "M", "\u041d": "H", "\u041e": "O", "\u0420": "P",
+    "\u0421": "C", "\u0422": "T", "\u0425": "X", "\u0423": "Y", "\u0406": "I", "\u0408": "J", "\u0405": "S",
+    "\u03b1": "a", "\u03b5": "e", "\u03b9": "i", "\u03ba": "k", "\u03bd": "v", "\u03bf": "o", "\u03c1": "p", "\u03c5": "u",
+    "\u03c7": "x", "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0396": "Z", "\u0397": "H", "\u0399": "I", "\u039a": "K",
+    "\u039c": "M", "\u039d": "N", "\u039f": "O", "\u03a1": "P", "\u03a4": "T", "\u03a5": "Y", "\u03a7": "X"})
 SF_ID = "sf"
 GENERIC_ID = "ca_generic"
 V2_PACK_KINDS = ("adapter_city", "generic")
@@ -547,20 +563,30 @@ IGNORABLE_RANGES = [(0xad, 0xad), (0x34f, 0x34f), (0x61c, 0x61c), (0x115f, 0x116
                     (0xffa0, 0xffa0), (0xfff0, 0xfff8), (0x1bca0, 0x1bca3), (0x1d173, 0x1d17a), (0xe0000, 0xe0fff)]
 IGNORABLE = frozenset(chr(c) for lo, hi in IGNORABLE_RANGES for c in range(lo, hi + 1))
 BLANK_LOOKING = frozenset(chr(c) for c in (0x2800, 0xfffc, 0xfffd, 0x3000, 0x1680, 0x2422, 0x2423))
-DOT_LOOKALIKES = frozenset(chr(c) for c in (0xa4f8, 0xb7, 0x2027, 0x30fb, 0x2e33, 0x701, 0x702, 0xa60e, 0x2e3c, 0x387, 0x2219,
-                                            0x22c5, 0x2022, 0x2024, 0xfe52, 0xff0e))
+DOT_NAME_RE = re.compile(r"\b(?:DOT|FULL STOP|BULLET|SPOT)\b|\bPOINT$")
+DOT_SHAPED = frozenset(chr(c) for c in (0xa4f8, 0x16eb))
 DASHES = frozenset(chr(c) for c in (0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xfe58, 0xfe63, 0xff0d))
-SENTENCE_STOPS = "".join(chr(c) for c in (0x3002, 0x6d4, 0x589, 0x1362))
+SENTENCE_STOPS = "".join(chr(c) for c in (0x3002, 0x6d4, 0x589, 0x1362, 0x964))
 DROPPED = ("Cf", "Mn", "Me", "Cc")
 ASCII_ODD_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
 DEFANGED_DOT_RE = re.compile(r"[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
-SENTENCE_STOP_RE = re.compile("(?<=[A-Za-z0-9])[" + SENTENCE_STOPS + "](?=[A-Za-z0-9])")
-CJK = r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\U00020000-\U0003ffff"
+SENTENCE_STOP_RE = re.compile("(?<=[A-Za-z0-9])[" + SENTENCE_STOPS + "]")
+CJK = (r"\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f\uac00-\ud7af\ud7b0-\ud7ff"
+       r"\uf900-\ufaff\U00020000-\U0003ffff")
 CJK_RE = re.compile("[" + CJK + "]")
+THAI = r"\u0e00-\u0e7f"
+THAI_RE = re.compile("[" + THAI + "]")
+UNSPACED_RE = re.compile("[" + CJK + THAI + "]")
 JOINERS = r"[\s.\-/()+_,Oo]"
 DIGIT_RUN_RE = re.compile(r"\d(?:" + JOINERS + r"{0,3}\d){6,}")
 VANITY_RE = re.compile(r"(?<![^\W_])(\+?1[-. ]?)?\(?(\d{3})\)?([-. ]?)((?:\d{3}[-. ]?)?)([^\W\d_](?:[^\W_]|-){2,13})(?![^\W_])")
 TOLL_FREE = ("800", "833", "844", "855", "866", "877", "888")
+MEASURE_RE = re.compile(r"(?:year|month|week|day|hour|minute|second|foot|feet|ft|inch|yard|mile|meter|metre|metro|kilometer"
+                        r"|kilometre|\u043c\u0435\u0442\u0440\u043e\u0432|acre|square|pound|lb|ton|gallon|liter|litre|volt|watt"
+                        r"|kilowatt|amp|horsepower|page|word|seat|room|bed|home|unit|person|people|student|member|strong|degree"
+                        r"|story|storey|block|series|plus|something)s?(?![^\W\d_])", re.IGNORECASE)
+STREET_AFTER_RE = re.compile(r"[ \t]+(?:ST|STREET|AVE?|AVENUE|BLVD|BOULEVARD|RD|ROAD|DR|DRIVE|LN|LANE|CT|COURT|PL|PLACE|WAY"
+                             r"|HWY|HIGHWAY|PKWY|PARKWAY|TER|TERRACE|CIR|CIRCLE)\b")
 ORDINAL_RE = re.compile(r"(?:st|nd|rd|th)\b")
 URL_MARK_RE = re.compile(r"://|www\.|[^\W_]@[^\W_]", re.IGNORECASE)
 IPV4_RE = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])")
@@ -577,15 +603,37 @@ ABBREVIATION_RE = re.compile(
 LABEL_SCAN = 64
 JOIN_DOTS = frozenset("." + SENTENCE_STOPS + chr(0xff61) + chr(0xff0e))
 LONG_NUMBER = 10
+PATH_AHEAD_RE = re.compile(r"[^\s/:" + CJK + THAI + r"]{0,%d}[/:]" % (8 * LABEL_SCAN))
+PATH_MARK_RE = re.compile("[/:]")
+
+
+@functools.lru_cache(maxsize=4096)
+def _dot_like(c: str) -> bool:
+    """Whether c, one character of _normal's copy, stands for a dot. By its Unicode name, read up to any
+    " WITH ": punctuation or a symbol whose name has DOT, FULL STOP, BULLET or SPOT, or ends in POINT
+    (MIDDLE DOT, VAI FULL STOP, Z NOTATION SPOT, RING POINT); a letter whose name ends in DOT and is not
+    a syllable (LATIN LETTER SINOLOGICAL DOT, not YI SYLLABLE DOT); and DOT_SHAPED, whose names do not
+    say so (LISU LETTER TONE MYA TI, RUNIC SINGLE PUNCTUATION). A sentence stop is not one: _normal
+    reads it apart."""
+    if c in DOT_SHAPED:
+        return True
+    if c in SENTENCE_STOPS:
+        return False
+    kind = unicodedata.category(c)
+    head = unicodedata.name(c, "").split(" WITH ")[0]
+    if kind[0] == "L":
+        return head.endswith(" DOT") and " SYLLABLE " not in head
+    return kind[0] in "PS" and DOT_NAME_RE.search(head) is not None
 
 
 def _normal(text: str) -> tuple[str, list[int] | None]:
     """(a copy of text to detect on, for each of its characters the index of its source character in
     text; None when the copy is text itself). The copy is NFKD with every Default_Ignorable_Code_Point,
     format character, combining mark and control character dropped; a blank-looking character as a
-    space; a dot look-alike, and "[.]", "(.)", "{.}" or "(dot)", as "."; a sentence stop such as the
-    ideographic one as "." only between two ASCII letters or digits; every dash as "-"; every digit
-    as ASCII. The text itself is never changed."""
+    space; a dot look-alike (_dot_like), and "[.]", "(.)", "{.}" or "(dot)", as "."; a sentence stop
+    (SENTENCE_STOPS: the ideographic, Arabic, Armenian and Ethiopic full stops and the Devanagari danda)
+    as "." only where _stop_as_dot says so; every dash as "-"; every digit as ASCII. The text itself is
+    never changed."""
     text = str(text)
     if text.isascii() and not ASCII_ODD_RE.search(text):
         return text, None
@@ -602,7 +650,7 @@ def _normal(text: str) -> tuple[str, list[int] | None]:
                 continue
             if d in BLANK_LOOKING:
                 d = " "
-            elif d in DOT_LOOKALIKES:
+            elif _dot_like(d):
                 d = "."
             elif d in DASHES:
                 d = "-"
@@ -612,7 +660,7 @@ def _normal(text: str) -> tuple[str, list[int] | None]:
                 d = str(unicodedata.digit(d))
             chars.append(d)
             index.append(at)
-    copy = SENTENCE_STOP_RE.sub(".", "".join(chars))
+    copy = SENTENCE_STOP_RE.sub(_stop_as_dot, "".join(chars))
     if not DEFANGED_DOT_RE.search(copy):
         return copy, index
     out, kept, at = [], [], 0
@@ -621,6 +669,24 @@ def _normal(text: str) -> tuple[str, list[int] | None]:
         kept.extend(index[at:m.start()] + [index[m.start()]])
         at = m.end()
     return "".join(out) + copy[at:], kept + index[at:]
+
+
+def _stop_as_dot(m: re.Match) -> str:
+    """"." for a sentence stop right after an ASCII letter or digit when an ASCII letter or digit
+    follows it, or when the label before it has an ASCII letter and a top-level domain follows it that
+    no more CJK or Thai text follows ("baidu。中国"); otherwise the stop itself, so a sentence that ends
+    in one stays a sentence ("Get It Done。政府部门会处理。")."""
+    text, end = m.string, m.end()
+    if end < len(text) and text[end].isascii() and text[end].isalnum():
+        return "."
+    start = m.start()
+    while start > 0 and m.start() - start < LABEL_SCAN and text[start - 1].isascii() and (
+            text[start - 1].isalnum() or text[start - 1] == "-"):
+        start -= 1
+    if not any(c.isalpha() for c in text[start:m.start()]):
+        return m.group(0)
+    tld = _tld_after(text, end)
+    return "." if tld != -1 and not (tld < len(text) and UNSPACED_RE.match(text[tld])) else m.group(0)
 
 
 def _keep_length(m: re.Match) -> str:
@@ -645,8 +711,9 @@ def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
 
 def _dot_is_url(text: str, at: int) -> bool:
     """A "." followed by two or more letters, attached to what comes before it. ASCII letters always
-    count. Other letters count when the label before the dot has a letter or is a blanked pack name (so
-    "1.<CJK>" does not)."""
+    count. Other letters count when the label before the dot has a letter or is a blanked pack name, or
+    when it has two or more digits and a top-level domain follows ("12306.中国", "전화1588.한국"). A
+    label of one digit is a list number, so "1.<CJK>" does not count."""
     after = text[at + 1:at + 3]
     if at == 0 or len(after) < 2 or not after[0].isalpha() or not (after[1].isalpha() or unicodedata.category(after[1])[0] == "M"):
         return False
@@ -661,7 +728,8 @@ def _dot_is_url(text: str, at: int) -> bool:
     while start > 0 and at - start < LABEL_SCAN and (text[start - 1].isalnum() or text[start - 1] == "-") \
             and not CJK_RE.match(text[start - 1]):
         start -= 1
-    return any(c.isalpha() for c in text[start:at])
+    label = text[start:at]
+    return any(c.isalpha() for c in label) or (sum(c.isdigit() for c in label) > 1 and _tld_after(text, at + 1) != -1)
 
 
 def _url_spans(text: str) -> list[tuple[int, int, bool]]:
@@ -677,11 +745,23 @@ def _url_spans(text: str) -> list[tuple[int, int, bool]]:
 
 def _is_vanity(m: re.Match) -> bool:
     """Three digits, perhaps three more, then letters where a phone number has its last digits:
-    1-800-FLOWERS, 1-800-Got-Junk, 555-HELP, (213) 555 HELP. In any case after a toll-free prefix that
-    is joined on; in capitals of any script otherwise."""
+    1-800-FLOWERS, 1-800-Got-Junk, 555-HELP, (213) 555 HELP. After a country code and a toll-free
+    prefix the letters may be in any case ("1-800-flowers"), and so after a toll-free prefix joined by
+    "-" or "." or followed by an exchange ("800-flowers", "888-got-junk"), unless the first word is a
+    measure (MEASURE_RE: "800-year-old", "800-gallon", "855-unit"). Otherwise they need a capital. With a capital, in any case after a toll-free prefix that is joined on;
+    in capitals of any script otherwise. Digits set apart by spaces alone and
+    followed by a street type in capitals (STREET_AFTER_RE) are an address: "Unit 213 555 MAIN ST"."""
     country, area, gap, exchange, tail = m.groups()
     letters = [c for c in tail if c.isalpha()]
     if len(letters) < 4:
+        return False
+    if country and area in TOLL_FREE:
+        return True
+    if area in TOLL_FREE and (exchange or gap in ("-", ".")) and not MEASURE_RE.match(tail):
+        return True
+    if not any(c.isupper() for c in letters):
+        return False
+    if not re.search(r"[^\d ]", m.string[m.start():m.start(5)]) and STREET_AFTER_RE.match(m.string, m.end()):
         return False
     capitals = all(c.isupper() for c in letters)
     if exchange or area not in TOLL_FREE:
@@ -689,10 +769,11 @@ def _is_vanity(m: re.Match) -> bool:
     return capitals or bool(country) or gap != " "
 
 
-def _phone_spans(text: str) -> list[tuple[int, int]]:
-    """Runs of 7 or more digits joined by at most 3 JOINERS, and vanity numbers. The last group of a
-    run is a street name, and not part of the number, when it has at most 3 digits, follows a space
-    and carries an ordinal ending ("18300 61st Ave")."""
+def _phone_spans(text: str) -> list[tuple[int, int, bool]]:
+    """(start, end, whether it is a vanity number) for runs of 7 or more digits joined by at most 3
+    JOINERS, and for vanity numbers. The last group of a run is a street name, and not part of the
+    number, when it has at most 3 digits, follows a space and carries an ordinal ending ("18300 61st
+    Ave")."""
     spans = []
     for m in DIGIT_RUN_RE.finditer(text):
         end = m.end()
@@ -700,20 +781,17 @@ def _phone_spans(text: str) -> list[tuple[int, int]]:
         if street:
             end = m.start() + street.start()
         if sum(c.isdigit() for c in text[m.start():end]) >= 7:
-            spans.append((m.start(), end))
-    spans += [m.span() for m in VANITY_RE.finditer(text) if _is_vanity(m)]
+            spans.append((m.start(), end, False))
+    spans += [m.span() + (True,) for m in VANITY_RE.finditer(text) if _is_vanity(m)]
     return sorted(spans)
 
 
-def _echoed(run: str, address: str) -> bool:
-    """True when run stands in the sanitized address as written, not inside a longer number."""
-    at = address.find(run)
-    while at != -1:
-        end = at + len(run)
-        if not (at > 0 and address[at - 1].isdigit()) and not (end < len(address) and address[end].isdigit()):
-            return True
-        at = address.find(run, at + 1)
-    return False
+def _address_runs(address: str, names: tuple[str, ...] = ()) -> frozenset[str]:
+    """The digit runs of the sanitized address, found once and the way contact_tokens finds them in the
+    text. A run in the text that is exactly one of these echoes the address. A vanity number never
+    does."""
+    blank = _blanked(_normal(address)[0], names)
+    return frozenset(blank[a:b] for a, b, vanity in _phone_spans(blank) if not vanity)
 
 
 def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, address: str | None = None) -> dict[str, list[str]]:
@@ -727,59 +805,201 @@ def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, addres
       letter O; and a vanity number (_is_vanity).
     - Blanked first: the pack's service and app names, ABBREVIATIONS, California ZIPs, dates and
       server-formatted coordinates. Short codes such as 911 and 311 have under 7 digits and pass.
-    - `address`, the sanitized address of the request (sanitized_address), exempts a digit run that
-      echoes it exactly: "Apt 302, 1450 W Sunset Blvd". It exempts nothing URL-like."""
+    - `address`, the sanitized address of the request (sanitized_address), exempts a digit run that is
+      exactly one of the address's own runs (_address_runs, found once per call): "Apt 302, 1450 W
+      Sunset Blvd". It exempts no vanity number and nothing URL-like."""
     names = tuple(pack_contacts(jurisdiction)["names"]) if jurisdiction else ()
     copy = _blanked(_normal(text)[0], names)
-    typed = _normal(address)[0] if address else ""
-    phones = [copy[a:b] for a, b in _phone_spans(copy)]
+    echoes = _address_runs(address, names) if address else frozenset()
     return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)],
-            "phones": [p for p in phones if not (typed and _echoed(p, typed))]}
+            "phones": [copy[a:b] for a, b, _ in _phone_spans(copy) if copy[a:b] not in echoes]}
+
+
+@functools.lru_cache(maxsize=1)
+def tlds() -> frozenset[str]:
+    """Every top-level domain in the IANA root zone list committed at TLDS_PATH, in lower case as
+    listed (an internationalised one in its xn-- form: "xn--fiqs8s" for 中国), and the special-use names
+    of RFC 6761 and RFC 7686 (SPECIAL_USE). Read when this module is imported, which the API does at
+    startup. It raises RuntimeError unless the file reads, its sha256 is TLDS_SHA256, it has IANA's
+    "# Version" line and it lists at least TLDS_MIN names: the TLD rule is never silently off."""
+    try:
+        raw = TLDS_PATH.read_bytes()
+    except OSError as e:
+        raise RuntimeError(f"the TLD list cannot be read: {e}") from e
+    if hashlib.sha256(raw).hexdigest() != TLDS_SHA256:
+        raise RuntimeError("the TLD list does not match TLDS_SHA256")
+    lines = [line.strip() for line in raw.decode("ascii").splitlines()]
+    if not any(line.startswith("# Version ") for line in lines):
+        raise RuntimeError("the TLD list has no IANA version line")
+    names = {line.lower() for line in lines if line and not line.startswith("#")}
+    if len(names) < TLDS_MIN:
+        raise RuntimeError(f"the TLD list has {len(names)} names, fewer than {TLDS_MIN}")
+    return frozenset(names | SPECIAL_USE)
+
+
+tlds()
+
+
+@functools.lru_cache(maxsize=4096)
+def _is_tld(label: str) -> bool:
+    """Whether label is a top-level domain. As _label_key gives it, it must be in tlds: as it stands
+    when it is ASCII, otherwise in its IDNA (xn--) form. Case never matters ("CoM", "中国"); a label IDNA
+    cannot encode is not one. A label that only imitates one also counts: with Cyrillic and Greek
+    look-alikes read as Latin (CONFUSABLES) and every mark dropped, it is one of the most imitated
+    endings (IMITATED: "сом", "ćom", "cöm"). Only those, so "dây", "có" and "со" stay words."""
+    key = _label_key(label)
+    if key.isascii():
+        if key in tlds():
+            return True
+    else:
+        try:
+            if key.encode("idna").decode("ascii") in tlds():
+                return True
+        except UnicodeError:
+            pass
+    bare = "".join(c for c in unicodedata.normalize("NFKD", _label_key(label.translate(CONFUSABLES)))
+                   if not unicodedata.combining(c))
+    return bare in IMITATED
+
+
+def _sentence_word(text: str, start: int, end: int) -> bool:
+    """Whether the top-level domain text[start:end] reads as the first word of a sentence: Titlecase,
+    then a space and a small letter ("gas.Fire near the pole", "газом.Дети рядом")."""
+    letters = [c for c in text[start:end] if c.isalpha()]
+    return (letters[0].isupper() and all(c.islower() for c in letters[1:])
+            and end + 1 < len(text) and text[end].isspace() and text[end + 1].islower())
+
+
+@functools.lru_cache(maxsize=1)
+def _longest_unspaced_tld() -> int:
+    """The length of the longest top-level domain written in CJK or Thai: the bound of the prefix search
+    in _tld_after."""
+    decoded = (name[4:].encode("ascii").decode("punycode") for name in tlds() if name.startswith("xn--"))
+    return max((len(t) for t in decoded if UNSPACED_RE.match(t)), default=0)
+
+
+def _label_key(label: str) -> str:
+    """A label as a domain name compares it: ignorable and format characters dropped, NFKC, case folded.
+    Marks stay, so "dây" is not "day". NFKC here uses the current Unicode tables, so a compatibility
+    letter newer than IDNA's Unicode 3.2 still folds ("ᵢₜ" is "it")."""
+    kept = "".join(c for c in label if c not in IGNORABLE and unicodedata.category(c) != "Cf")
+    return unicodedata.normalize("NFKC", kept).casefold()
+
+
+def _tld_after(text: str, start: int) -> int:
+    """Where the top-level domain that starts at text[start] ends in text, or -1 when the label there is
+    not one (tlds). Ignorable characters before it are skipped.
+    - CJK (Hangul included) and Thai put no space between words, so the longest leading piece that is
+      a TLD counts: "中国" in "中国提交".
+    - Elsewhere the label runs to the first character that is not a letter, digit, mark or "-", or is
+      CJK or Thai. It counts when it is a TLD, or its letters before any digit or "-" are: "com" in
+      "com-now"."""
+    while start < len(text) and (text[start] in IGNORABLE or unicodedata.category(text[start]) == "Cf"):
+        start += 1
+    if start == len(text):
+        return -1
+    if UNSPACED_RE.match(text[start]):
+        end = start
+        while end < len(text) and end - start < 2 * _longest_unspaced_tld() and (
+                UNSPACED_RE.match(text[end]) or unicodedata.category(text[end])[0] == "M"):
+            end += 1
+        return next((stop for stop in range(end, start, -1) if _is_tld(text[start:stop])), -1)
+    end, letters = start, None
+    while end < len(text) and end - start < LABEL_SCAN:
+        c = text[end]
+        kind = unicodedata.category(c)
+        if UNSPACED_RE.match(c) or not (c.isalnum() or c == "-" or kind[0] == "M" or kind == "Cf" or c in IGNORABLE):
+            break
+        if letters is None and (c == "-" or (c.isalnum() and not c.isalpha())):
+            letters = end
+        end += 1
+    whole = _is_tld(text[start:end])
+    return end if whole or _is_tld(text[start:end if letters is None else letters]) else -1
+
+
+def _ends_sentence(blank: str, a: int, tld: bool) -> bool:
+    """Whether the plain dot at blank[a] ends a sentence rather than joins a web address.
+    - Whatever the case after it: no when a top-level domain follows the dot (tld, from _tld_after,
+      which ignores case: "evil.CoM", "gas.live"; a Titlecase one before a space and a small letter is
+      a sentence's first word instead, _sentence_word: "gas.Fire near") or a "/" or ":" follows before
+      the next space ("Evil.Com:8080"). That look-ahead stops at CJK (Hangul included) and Thai text.
+    - Otherwise yes after a small or caseless letter, or after a capital and then a small letter
+      (Titlecase: "gas.Wires"); no after other capitals ("FIXLA.ROADS")."""
+    if tld or PATH_AHEAD_RE.match(blank, a + 1):
+        return False
+    return not blank[a + 1].isupper() or blank[a + 2].islower()
 
 
 def redact_contacts(text: str, address: bool = False) -> str:
     """Resident text for the v2 prompt with every URL-like or phone-like piece replaced by REDACTED, so
     it cannot come back in the model's answer. The pieces are found on _normal's copy and cut out of
-    the text itself, which is otherwise returned exactly as written.
-    - A URL takes the URL characters around it, and stops at a space, at CJK text and at any other
-      character.
-    - A dot between two sentences ("gas.Wires": a capital after the dot, or CJK text on both sides) is
-      not a URL the resident wrote: it gets a space after it, and every word stays. This holds only
-      when the resident typed a plain "." or a sentence stop (JOIN_DOTS). A defanged or look-alike dot
-      ("[.]", "(dot)", a middle dot) is always cut as a URL.
-    - address=True is for the address field: of the numbers, only a run of LONG_NUMBER or more digits,
-      or one with "+" or parentheses, is removed, so a street number, unit and ZIP stay."""
+    the text itself, which is otherwise returned as written; the one change is a space after a dot that
+    ends a sentence.
+    - A URL takes the URL characters around it, and stops at a space, at CJK or Thai text and at any
+      other character. Thai counts as URL characters only before a Thai top-level domain.
+    - A plain "." or sentence stop (JOIN_DOTS) that _ends_sentence judges a sentence end is not a URL
+      the resident wrote: it gets a space after it and every word stays ("gas.wires" becomes "gas.
+      wires", "gas.Wires" becomes "gas. Wires"). Otherwise it is cut as a URL.
+    - When a top-level domain decided that cut and the piece has no "/" or ":", the label before the
+      first dot stays and the cut starts there, after a space: "gas.It is strong" becomes "gas [contact
+      removed] is strong", "evil.co.uk" becomes "evil [contact removed]". A piece with "/" or ":", or
+      whose first label has a digit, is cut whole ("fixla.roads/report", "Evil.Com:8080",
+      "800-flowers.com"), as is any other URL-like piece.
+    - A defanged dot ("[.]", "(.)", "{.}", "(dot)", "[dot]") or a dot look-alike (_dot_like) is always
+      cut as a URL.
+    - Of two pieces that start at the same place, the longer is cut ("1-800-555-help", not "1-800-555").
+      A web address that starts where the last cut ended joins that cut ("1-800-got-junk.com").
+    - address=True is for the address field: of the digit runs, only one of LONG_NUMBER or more digits,
+      or one with "+" or parentheses, is removed, so a street number, unit and ZIP stay. A vanity
+      number is always removed."""
     copy, index = _normal(text)
     blank = _blanked(copy)
     source = (lambda i: index[i]) if index is not None else (lambda i: i)
     spans = [(a, b, "dot" if only_dot else "url") for a, b, only_dot in _url_spans(blank)]
-    spans += [(a, b, "phone") for a, b in _phone_spans(blank)]
-    out, done, at = [], 0, 0
-    for a, b, kind in sorted(spans):
+    spans += [(a, b, "vanity" if vanity else "phone") for a, b, vanity in _phone_spans(blank)]
+    out, done, at, last = [], 0, 0, -1
+    for a, b, kind in sorted(spans, key=lambda span: (span[0], -span[1])):
         if a < done:
             continue
+        thai, tld = False, -1
         if kind == "phone":
             run = blank[a:b]
             if address and sum(c.isdigit() for c in run) < LONG_NUMBER and not any(c in "+()" for c in run):
                 continue
-        elif kind == "dot" and text[source(a)] in JOIN_DOTS and (
-                blank[a + 1].isupper() or (CJK_RE.match(blank[a + 1]) and CJK_RE.match(blank[a - 1]))):
-            out.append(text[at:source(a) + 1] + " ")
-            at, done = source(a) + 1, a + 1
-            continue
-        else:
-            while a > done and b - a < 4 * LABEL_SCAN and _in_url(text[source(a - 1)]):
+        elif kind == "dot" and text[source(a)] in JOIN_DOTS:
+            tld = _tld_after(text, source(a) + 1)
+            if _ends_sentence(blank, a, tld != -1 and not _sentence_word(text, source(a) + 1, tld)):
+                out.append(text[at:source(a) + 1] + " ")
+                at, done = source(a) + 1, a + 1
+                continue
+            while tld != -1 and b < len(blank) and source(b) < tld:
+                b += 1
+            thai = tld != -1 and THAI_RE.match(text[tld - 1]) is not None
+        if kind in ("url", "dot"):
+            dot = a
+            while a > done and b - a < 4 * LABEL_SCAN and _in_url(text[source(a - 1)], thai):
                 a -= 1
             while b < len(blank) and b - a < 8 * LABEL_SCAN and _in_url(text[source(b)]):
                 b += 1
+            if a == last:
+                at, done, last = source(b - 1) + 1, b, b
+                continue
+            if tld != -1 and not PATH_MARK_RE.search(blank, a, b) and not any(c.isdigit() for c in blank[a:dot]):
+                out.append(text[at:source(dot)] + " " + REDACTED)
+                at, done, last = source(b - 1) + 1, b, b
+                continue
         out.append(text[at:source(a)] + REDACTED)
-        at, done = source(b - 1) + 1, b
+        at, done, last = source(b - 1) + 1, b, b
     if not out:
         return text
     return "".join(out) + text[at:]
 
 
-def _in_url(c: str) -> bool:
+def _in_url(c: str, thai: bool = False) -> bool:
+    """Whether c can be part of a web address being cut: a URL character, or a letter or digit outside
+    CJK and Thai. A Thai character counts only when thai is set, before a Thai top-level domain."""
+    if THAI_RE.match(c):
+        return thai
     return c in URL_CHARS or (c > "\x7f" and c.isalnum() and not CJK_RE.match(c))
 
 
