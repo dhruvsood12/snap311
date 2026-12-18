@@ -5,10 +5,13 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.usefixtures("allow_subprocess")
-
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_all.sh"
 GIT = shutil.which("git")
+
+
+@pytest.fixture(autouse=True)
+def _bash_and_git(allow_subprocess):
+    allow_subprocess(["bash", "git"])
 
 
 def make_repo(tmp_path, name="repo"):
