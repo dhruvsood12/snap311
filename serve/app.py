@@ -480,6 +480,9 @@ def _warm_city_cache():
 
 @app.on_event("startup")
 def _startup():
+    """Imports serve.claude_report, which checks the committed TLD list, so a broken list stops the API
+    here and not at its first /report. Then warms the city cache."""
+    import serve.claude_report
     threading.Thread(target=_warm_city_cache, daemon=True).start()
 
 

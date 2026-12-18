@@ -1,4 +1,5 @@
 #!/bin/bash
+export npm_config_offline=true
 GITDIR="$(git rev-parse --git-common-dir)" || exit 2
 if [ -z "$CHECK_ALL_LOCKED" ]; then
   export CHECK_ALL_LOCKED=1
@@ -120,7 +121,7 @@ tsc_in() {
   if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
     npm_ci_offline "$1" || return 1
   fi
-  npx --no tsc --noEmit || return 1
+  npx --no --offline -- tsc --noEmit || return 1
   if grep -q '"test":' package.json; then
     npm test --silent || return 1
     echo "tsc --noEmit: exit 0; npm test: pass"
