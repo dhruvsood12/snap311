@@ -25,9 +25,8 @@ v1_body = v2.v1_body
 sf_fields = v2.sf_fields
 
 BURST = 60
-FAST_S = 0.1
-HOLD_S = 60.0
 GIVE_UP_S = 20.0
+HOLD_S = 150.0
 
 
 def params(name, label="graffiti"):
@@ -86,6 +85,20 @@ class QuickCity:
         return None
 
 
+class CountingSlots:
+    """Stands in for a lane's semaphore: records every acquire with its arguments and passes each call through."""
+
+    def __init__(self, slots):
+        self.slots, self.acquires = slots, []
+
+    def acquire(self, *args, **kwargs):
+        self.acquires.append((args, kwargs))
+        return self.slots.acquire(*args, **kwargs)
+
+    def release(self, *args):
+        return self.slots.release(*args)
+
+
 def wait_until(done, within_s):
     deadline = time.monotonic() + within_s
     while not done() and time.monotonic() < deadline:
@@ -96,9 +109,11 @@ def wait_until(done, within_s):
 def test_a_burst_of_slow_sf_calls_leaves_other_cities_and_jurisdiction_fast(client, synthetic, monkeypatch):
     """Decided by order, not by a stopwatch. Every SF slot is taken by a call that returns only when the test
     releases it (or after HOLD_S), and the rest of the burst has had SF's busy answer. Then each other city and
-    /jurisdiction must answer with its own body while no SF call has returned. An answer that goes through SF's
-    lane gets SF's busy body; one that waits for SF cannot come before the release, and GIVE_UP_S, well under
-    HOLD_S, turns that wait into a failure. A loaded machine makes the answers slower, not wrong."""
+    /jurisdiction must answer with its own body while no SF call has returned, and without asking SF's lane for a
+    slot even once. An answer that goes through SF's lane gets SF's busy body or shows in the count; one that waits
+    for SF, even for a bounded time, shows in the count, or cannot come before the release, and GIVE_UP_S turns that
+    wait into a failure. HOLD_S is over the most the test can wait (2 + 5 checks, GIVE_UP_S each). A loaded machine
+    makes the answers slower, not wrong."""
     import serve.app as appmod
     from serve.cities import ADAPTERS
 
@@ -125,14 +140,18 @@ def test_a_burst_of_slow_sf_calls_leaves_other_cities_and_jurisdiction_fast(clie
             assert sf.wait_for(slots, within_s=GIVE_UP_S) == slots
             assert wait_until(lambda: len(busy) == BURST - slots, GIVE_UP_S), f"{len(busy)} busy answers"
             early = list(busy)
+            lane = CountingSlots(appmod._lanes["sf"]._slots)
+            monkeypatch.setattr(appmod._lanes["sf"], "_slots", lane)
             answers = {name: timed(lambda path=path, p=p: c.get(path, params=p), give_up_s=GIVE_UP_S)[0]
                        for name, path, p in checks}
             held = (len(sf.started), len(sf.finished), sf.gate.is_set())
+            asked_sf = list(lane.acquires)
         finally:
             sf.release_and_drain()
             for t in burst:
                 t.join(15)
     assert held == (slots, 0, False), f"(SF calls started, returned, released) when the others had answered: {held}"
+    assert asked_sf == [], f"the other cities and /jurisdiction asked SF's lane for a slot: {asked_sf}"
     assert len(early) == BURST - slots and all(r.status_code == 200 and r.json()["nearby_checked"] is False
                                                and r.json()["jurisdiction"]["id"] == "sf" for r in early)
     for name, r in answers.items():
@@ -147,23 +166,29 @@ def test_a_burst_of_slow_sf_calls_leaves_other_cities_and_jurisdiction_fast(clie
 
 
 def test_sf_calls_past_its_slots_answer_unchecked_at_once(client, synthetic, monkeypatch):
+    """By order: with every SF slot held until the test releases it, one more SF call asks for a slot once without
+    waiting, is refused, and answers SF's busy body while no held call has returned."""
     import serve.app as appmod
 
-    sf = SlowSF(monkeypatch)
+    sf = SlowSF(monkeypatch, hold_s=HOLD_S)
+    monkeypatch.setattr(appmod, "CONTEXT_TIMEOUT_S", 2 * HOLD_S)
     slots = appmod.CITY_SLOTS["sf"]
-    held = [threading.Thread(target=client.get, args=("/context",), kwargs={"params": params("sf")})
+    held = [threading.Thread(target=client.get, args=("/context",), kwargs={"params": params("sf")}, daemon=True)
             for _ in range(slots)]
     try:
         for t in held:
             t.start()
-        assert sf.wait_for(slots) == slots
-        r, seconds = timed(lambda: client.get("/context", params=params("sf")))
-        entered = len(sf.started)
+        assert sf.wait_for(slots, within_s=GIVE_UP_S) == slots
+        lane = CountingSlots(appmod._lanes["sf"]._slots)
+        monkeypatch.setattr(appmod._lanes["sf"], "_slots", lane)
+        r, _ = timed(lambda: client.get("/context", params=params("sf")), give_up_s=GIVE_UP_S)
+        entered, returned, asked = len(sf.started), len(sf.finished), list(lane.acquires)
     finally:
         sf.release_and_drain()
         for t in held:
             t.join(15)
-    assert seconds < FAST_S and entered == slots
+    assert (entered, returned) == (slots, 0)
+    assert asked == [((), {"blocking": False})], asked
     assert r.status_code == 200
     v2.validate(r.json(), "context.response.schema.json")
     assert r.json()["nearby_checked"] is False and r.json()["nearby_open"] == []

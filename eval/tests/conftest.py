@@ -3,7 +3,10 @@ guard (serve/tests/netguard.py), so eval/tests never reach the network or start 
 
 Every eval test also gets sf_isolated (serve/tests/sf_isolation.py) from here, as every serve test does from
 serve/tests/conftest.py, so an SF thread a test starts ends before its stubs are undone, whether or not the test
-file imports it. eval/tests/test_sf_isolation.py does not import it, so it fails if this registration goes."""
+file imports it. eval/tests/test_sf_isolation.py does not import it, so it fails if this registration goes.
+The host overrides (ANTHROPIC_BASE_URL and serve/overrides.py's SNAP311_*_URL settings) are dropped from the shell's
+environment, as serve/tests/conftest.py drops them, so every test starts from the real hosts."""
+import os
 import sys
 from pathlib import Path
 
@@ -13,6 +16,9 @@ if str(ROOT) not in sys.path:
 
 from serve.tests.netguard import allow_subprocess, no_network
 from serve.tests.sf_isolation import sf_isolated
+
+for _name in ("ANTHROPIC_BASE_URL", "SNAP311_SF_API_URL", "SNAP311_LA_API_URL", "SNAP311_SD_FILE_URL"):
+    os.environ.pop(_name, None)
 
 
 import pytest

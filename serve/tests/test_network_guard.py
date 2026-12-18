@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from serve.cities import la
+from serve.tests import netguard
 from serve.tests.netguard import guarded_child, subprocesses_allowed
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -431,7 +432,8 @@ def test_a_child_started_with_proxies_has_them_stripped(allow_subprocess, tmp_pa
         r = subprocess.run(guarded_child(code), cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
     assert seen == [], r.stdout + r.stderr
     assert r.stdout.splitlines() == ["['NO_PROXY', 'no_proxy'] {'no': '*'}"], r.stdout + r.stderr
-    assert r.returncode == 3 and "('socket.getaddrinfo', ('api.anthropic.com', 443))" in r.stderr, r.stderr
+    assert r.returncode == netguard.REFUSED_EXIT, r.stderr
+    assert "('socket.getaddrinfo', ('api.anthropic.com', 443))" in r.stderr, r.stderr
 
 
 def test_la_is_offline_unless_a_test_fakes_it(tmp_path):

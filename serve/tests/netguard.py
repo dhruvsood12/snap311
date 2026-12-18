@@ -25,12 +25,16 @@ urllib, http.client or a C extension that audits them, and refuses each one that
   the hook, unless the test asks for the allow_subprocess fixture and lists the child's executable, as in
   allow_subprocess(["bash"]), or the code is inside with subprocesses_allowed(["openssl"]) (for one step, or a
   module-scoped fixture). Basenames are compared, so a full path such as sys.executable may be listed.
-  os.system and shell=True start sh, so they need "sh".
+  os.system and shell=True start sh, so they need "sh". A listed process whose command line starts the API
+  (it names uvicorn, serve.app: or python -m serve) is refused as well unless its environment, or this process's
+  for os.system and a child given none, passes serve/tests/api_harness.py assert_loopback: every outbound host on
+  loopback. Start one with api_harness.api_process.
 A refusal raises NetworkBlocked in the caller and is recorded in BLOCKED, and no_network fails the test that was
 running. Audit hooks cannot be removed.
 
 A child Python that a test starts runs under the same guard when it is started with guarded_child(code): the
-hook is installed and checked before code runs, and the child exits non-zero if anything was refused.
+hook is installed and checked before code runs, and the child exits with REFUSED_EXIT if anything was refused.
+REFUSED_EXIT is not 3, which uvicorn uses for a failed startup.
 
 A grant with no executable list, the old allow_subprocess form, is an error: a test that requests allow_subprocess
 and starts a process before calling it with a list is refused, and one that never calls it with a list fails at
@@ -40,7 +44,9 @@ Known limits:
 - The hook does not see a call made through ctypes, or a multiprocessing child started with spawn or forkserver
   (multiprocessing starts it without subprocess.Popen).
 - uvloop raises no audit events: its sockets and lookups run in libuv, so neither the wrappers nor the hook see
-  them. No test uses it.
+  them. No test uses it: test_access_log.py serves on the asyncio loop, and api_harness's child blocks uvloop.
+- The API check reads the command line as text. A child that is told to start the API some other way, such as a
+  script file whose name does not say so, is checked only by the allowlist and, for a guarded child, the hook.
 - The wrappers sit on socket.socket only. A name that reaches _socket.socket's own connect, connect_ex, sendto or
   sendmsg is resolved before the hook refuses it: a raw _socket.socket, a class that subclasses _socket.socket
   directly, a call such as super(socket.socket, s).connect(address), or a C extension's own socket. bind is not
@@ -62,6 +68,7 @@ Known limits:
 import contextlib
 import ipaddress
 import os
+import re
 import socket
 import sys
 import threading
@@ -76,7 +83,10 @@ _SOCKET_EVENTS = {"socket.connect", "socket.sendto", "socket.sendmsg"}
 _NAME_EVENTS = {"socket.gethostbyname", "socket.gethostbyaddr"}
 _PROCESS_ARG = {"subprocess.Popen": 1, "os.system": 0, "os.posix_spawn": 1, "os.exec": 1, "os.spawn": 2}
 _PROCESS_EXECUTABLE = {"subprocess.Popen": 0, "os.posix_spawn": 0, "os.exec": 0, "os.spawn": 1}
+_PROCESS_ENV = {"subprocess.Popen": 3, "os.posix_spawn": 2, "os.exec": 2, "os.spawn": 3}
 _WATCHED = _SOCKET_EVENTS | _NAME_EVENTS | {"socket.getaddrinfo", "socket.getnameinfo"} | set(_PROCESS_ARG)
+API_START = re.compile(r"\buvicorn\b|serve\.app\s*:|(?:^|\s)-m\s+serve\b")
+REFUSED_EXIT = 86
 _lock = threading.Lock()
 _OLD_FORM = ("allow_subprocess without a list of executables is no longer allowed: "
              "call allow_subprocess([...]) with the executables the test starts")
@@ -145,6 +155,27 @@ def _may_start(executable: str) -> bool:
         return _listed(executable)
 
 
+def _command_line(arg) -> str:
+    if isinstance(arg, (str, bytes, os.PathLike)):
+        return os.fsdecode(arg)
+    return " ".join(os.fsdecode(a) if isinstance(a, (str, bytes, os.PathLike)) else str(a) for a in arg)
+
+
+def _api_env_ok(event: str, args: tuple) -> bool:
+    """False for a process whose command line starts the API without an environment that
+    serve/tests/api_harness.py assert_loopback accepts."""
+    if not API_START.search(_command_line(args[_PROCESS_ARG[event]])):
+        return True
+    env = args[_PROCESS_ENV[event]] if event in _PROCESS_ENV else None
+    from serve.tests.api_harness import NotLoopback, assert_loopback
+
+    try:
+        assert_loopback(os.environ if env is None else env)
+    except NotLoopback:
+        return False
+    return True
+
+
 def _verdict(event: str, args: tuple) -> tuple[bool, object]:
     if event in _SOCKET_EVENTS:
         return _local_address(args[1]), args[1]
@@ -154,7 +185,7 @@ def _verdict(event: str, args: tuple) -> tuple[bool, object]:
         return _local_address(args[0]), args[0]
     if event in _NAME_EVENTS:
         return _local_host(args[0]), args[0]
-    return _may_start(_executable(event, args)), args[_PROCESS_ARG[event]]
+    return _may_start(_executable(event, args)) and _api_env_ok(event, args), args[_PROCESS_ARG[event]]
 
 
 def _audit(event: str, args: tuple) -> None:
@@ -229,12 +260,12 @@ def assert_armed() -> None:
 
 
 def exit_if_blocked() -> None:
-    """In a guarded child: exit 3 if anything was refused, even if the code swallowed the error."""
+    """In a guarded child: exit REFUSED_EXIT if anything was refused, even if the code swallowed the error."""
     if BLOCKED:
         print(f"guarded child: refused {BLOCKED[:3]}", file=sys.stderr)
         sys.stdout.flush()
         sys.stderr.flush()
-        os._exit(3)
+        os._exit(REFUSED_EXIT)
 
 
 _CHILD = """import sys

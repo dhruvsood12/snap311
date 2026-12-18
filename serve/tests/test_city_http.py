@@ -180,6 +180,7 @@ def test_la_never_reads_the_body_of_a_redirect_it_follows(monkeypatch, tls_cert)
         monkeypatch.setattr(la, "_soql", REAL_LA_SOQL)
         monkeypatch.setattr(la, "HOST", f"{server.origin}/resource")
         monkeypatch.setattr(la, "_HOSTNAME", "127.0.0.1")
+        monkeypatch.setattr(la, "_PORT", server.port)
         monkeypatch.setattr(la, "_OPENER", urllib.request.build_opener(
             la._DeadlineHTTPSHandler(context=server.client_ctx), la._SameHostRedirect()))
         assert la._soql("2cy6-i7zn", {"$limit": 1}, 3) == []

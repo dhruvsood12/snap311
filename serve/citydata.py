@@ -22,8 +22,8 @@
   lookup, connect, TLS handshake, redirects and every read. A watchdog shuts its sockets down at the deadline, so
   a DataSF that trickles or stalls at any stage cannot hold a thread or a socket past it.
 - Read-only. Never calls any SF 311 write endpoint.
-- SNAP311_SF_API_URL, read at import, replaces API; serve/tests/api_harness.py points it at loopback for a
-  server it starts. Unset, it is DataSF.
+- SNAP311_SF_API_URL replaces API for a test or review server, only with an https URL on a loopback address
+  (serve/overrides.py); any other value is ignored. The app token goes only to OFFICIAL_API.
 
 Warm the cache at startup:  python -m serve.citydata --warm
 Try one point:              python -m serve.citydata --label pavement_defect --lat 37.8012 --lng -122.4477
@@ -48,8 +48,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from serve import overrides
+
 ROOT = Path(__file__).resolve().parent.parent
-API = os.environ.get("SNAP311_SF_API_URL") or "https://data.sf.gov/resource/vw6y-z8j6.json"
+OFFICIAL_API = "https://data.sf.gov/resource/vw6y-z8j6.json"
+API = overrides.url("SNAP311_SF_API_URL", OFFICIAL_API, "sf")
 CATEGORIES_PATH = ROOT / "contracts" / "categories.json"
 EVIDENCE_PATH = ROOT / "docs" / "evidence" / "city_context_stats.json"
 CACHE_PATH = Path(__file__).resolve().parent / "cache" / "fix_times.json"
@@ -311,7 +314,7 @@ def _soql(params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
     Separated so tests can monkeypatch it."""
     headers = {"User-Agent": "calhacks-snap311-context"}
     token = os.environ.get("SODA_APP_TOKEN")
-    if token:
+    if token and API == OFFICIAL_API:
         headers["X-App-Token"] = token
     cap = MAX_STATS_RESPONSE_BYTES if params.get("$limit") == FIX_PAGE else MAX_RESPONSE_BYTES
     req = urllib.request.Request(f"{API}?{urllib.parse.urlencode(params)}", headers=headers)

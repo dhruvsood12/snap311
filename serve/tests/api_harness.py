@@ -3,44 +3,47 @@
 serve/tests/netguard.py guards the test process and any child started with guarded_child. A uvicorn started any
 other way runs outside both, and the API calls four hosts on its own: its startup warm-up, /context and the
 background refreshes call the three city APIs, and /report calls the Claude API. OUTBOUND names the setting for each:
-- SNAP311_SF_API_URL: DataSF (serve/citydata.py API), read at import.
-- SNAP311_LA_API_URL: MyLA311's SODA host (serve/cities/la.py HOST), read at import.
-- SNAP311_SD_FILE_URL: San Diego's open-requests file (serve/cities/sd.py, in place of the pack's live_check.file),
-  read at import.
+- SNAP311_SF_API_URL, SNAP311_LA_API_URL, SNAP311_SD_FILE_URL: DataSF, MyLA311 and San Diego's open-requests file,
+  read at import through serve/overrides.py, which takes only an https URL on a loopback IP literal.
 - ANTHROPIC_BASE_URL: the Claude API, read by the anthropic SDK when serve/claude_report.py makes a client.
 Unset, each is the real host.
 
 loopback_env(base) is the environment for an API child: base (default os.environ) with every OUTBOUND setting on
 127.0.0.1 port 9, where nothing listens, so a call fails at once; no proxy variable, and NO_PROXY=*; no SODA app
-token or Anthropic credential; and SNAP311_ENV at a file that does not exist, so serve.app reads no .env. Keyword
-overrides can point a setting at a fake server, on loopback only. It ends with assert_loopback, which raises
-NotLoopback for an OUTBOUND setting that is missing or names any host but a 127.0.0.0/8 or ::1 address, for a proxy
-variable, and for a SNAP311_ENV that is unset or exists.
+token, no ANTHROPIC_* setting but ANTHROPIC_BASE_URL, and no other variable named like a credential; and SNAP311_ENV
+at a file that does not exist, so serve.app reads no dotenv file. Keyword overrides can point a setting at a fake
+server, on loopback only. It ends with assert_loopback, which raises NotLoopback for a proxy variable, for a
+SNAP311_ENV that is unset or exists, and for an OUTBOUND setting that is missing or is not a URL on a loopback IP
+literal (https for the three cities, http or https for ANTHROPIC_BASE_URL).
 
 api_process(port, cache_dir) gives subprocess.Popen(**api_process(port, cache_dir)) both halves: loopback_env(),
-and a child that runs under the network guard (guarded_child), so a host OUTBOUND misses is refused as well, checks
-assert_in_process_loopback() and refuses to start if it fails, keeps the city caches in cache_dir rather than
-serve/cache/ in the checkout, and serves serve.app with uvicorn on 127.0.0.1:port. SIGINT and SIGTERM end uvicorn and
-then the child, so the guard's exit status (3 if anything was refused) is the child's. List sys.executable in
-allow_subprocess to start it.
+and a child that runs under the network guard (guarded_child), so a host OUTBOUND misses is refused as well. The
+child checks assert_in_process_loopback() and refuses to start if it fails, keeps the city caches in cache_dir
+rather than serve/cache/ in the checkout, and serves serve.app with uvicorn on 127.0.0.1:port on the asyncio loop and
+h11. uvloop is blocked, because the guard cannot see its sockets. SIGINT and SIGTERM end uvicorn and then the
+child, so the guard's exit status (netguard.REFUSED_EXIT if anything was refused) is the child's. List sys.executable
+in allow_subprocess to start it.
 
 A server in the test process, as in test_access_log.py, gets in_process(monkeypatch): the same values in os.environ
-and in the module attributes read at import, redirect hosts included. Call assert_in_process_loopback() just before
-it starts.
+and in the module attributes read at import, redirect hosts and ports included. Call assert_in_process_loopback()
+just before it starts.
 
-serve/tests/test_api_harness.py scans the tests and scripts and fails for any start of the API that uses none of
-these.
+serve/tests/test_api_scan.py scans the tests and scripts and fails for any start of the API that does not go through
+these, and netguard refuses a process whose command line starts the API without a loopback environment.
 
 For a probe outside pytest:  python -m serve.tests.api_harness PORT
+It serves until Ctrl-C, then removes its cache directory.
 """
 import importlib
-import ipaddress
 import os
+import signal
+import subprocess
 import sys
 import tempfile
 import urllib.parse
 from pathlib import Path
 
+from serve.overrides import loopback_host, loopback_url
 from serve.tests.netguard import guarded_child, subprocesses_allowed
 
 DEAD = "127.0.0.1:9"
@@ -50,10 +53,9 @@ OUTBOUND = {
     "SNAP311_SD_FILE_URL": f"https://{DEAD}/get_it_done_requests_open_datasd.csv",
     "ANTHROPIC_BASE_URL": f"http://{DEAD}",
 }
-DROPPED = ("SODA_APP_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE",
-           "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE", "ANTHROPIC_FEDERATION_RULE_ID")
-NO_DOTENV = "/nonexistent/snap311-api-harness-reads-no.env"
+NO_DOTENV = "/nonexistent/snap311-api-harness-reads-no-dotenv"
 FIXED = {"SNAP311_ENV": NO_DOTENV, "NO_PROXY": "*", "no_proxy": "*"}
+APP = "serve.app:app"
 
 
 class NotLoopback(ValueError):
@@ -64,32 +66,23 @@ def _proxy(name: str) -> bool:
     return name.lower().endswith("_proxy") and name.lower() != "no_proxy"
 
 
-def loopback_host(host) -> bool:
-    """True for a 127.0.0.0/8 or ::1 address literal. A name, even localhost, is never loopback here."""
-    if not isinstance(host, str) or "%" in host:
-        return False
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
+SECRET_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "AUTH")
 
 
-def loopback_url(value) -> bool:
-    """True for an http or https URL whose host is a loopback address, with nothing that urllib and http.client
-    could read as another host: no user part, whitespace or control character (urlsplit drops a tab or newline
-    that urllib keeps)."""
-    if not isinstance(value, str) or any(c.isspace() or ord(c) < 32 for c in value):
+def _dropped(name: str) -> bool:
+    """The SODA app token, every ANTHROPIC_* setting but ANTHROPIC_BASE_URL, and any other variable whose name looks
+    like a credential: the API child needs none of them, and a test's failure report shows its environment."""
+    if name == "ANTHROPIC_BASE_URL":
         return False
-    try:
-        parts = urllib.parse.urlsplit(value)
-        parts.port
-    except ValueError:
-        return False
-    return parts.scheme in ("http", "https") and "@" not in parts.netloc and loopback_host(parts.hostname)
+    return name.startswith("ANTHROPIC_") or any(word in name.upper() for word in SECRET_WORDS)
+
+
+def _schemes(name: str) -> tuple:
+    return ("http", "https") if name == "ANTHROPIC_BASE_URL" else ("https",)
 
 
 def assert_loopback(env) -> None:
-    bad = [f"{name}={env.get(name)!r}" for name in OUTBOUND if not loopback_url(env.get(name))]
+    bad = [f"{name}={env.get(name)!r}" for name in OUTBOUND if not loopback_url(env.get(name), _schemes(name))]
     bad += [f"{name} is set" for name in env if _proxy(name)]
     dotenv = env.get("SNAP311_ENV")
     if not dotenv or Path(dotenv).exists():
@@ -99,7 +92,7 @@ def assert_loopback(env) -> None:
 
 
 def loopback_env(base=None, **overrides) -> dict:
-    env = {k: v for k, v in (os.environ if base is None else base).items() if not _proxy(k) and k not in DROPPED}
+    env = {k: v for k, v in (os.environ if base is None else base).items() if not _proxy(k) and not _dropped(k)}
     env.update(OUTBOUND)
     env.update(FIXED)
     env.update(overrides)
@@ -108,8 +101,10 @@ def loopback_env(base=None, **overrides) -> dict:
 
 
 _CHILD = """import signal
+import sys
 from pathlib import Path
 
+sys.modules["uvloop"] = None
 import uvicorn
 from serve import citydata
 from serve.cities import ADAPTERS, la, sd
@@ -123,13 +118,13 @@ citydata.CACHE_PATH = cache / "fix_times.json"
 la.CACHE_PATH = cache / "la_fix_times.json"
 sd.CACHE_DIR = cache
 ADAPTERS["sd"] = sd.SDAdapter(cache_dir=cache)
-uvicorn.run("serve.app:app", host="127.0.0.1", port={port}, access_log=False)
+uvicorn.run("{app}", host="127.0.0.1", port={port}, loop="asyncio", http="h11", access_log=False)
 """
 
 
 def api_process(port, cache_dir, **overrides) -> dict:
     """args and env for subprocess.Popen: serve.app on 127.0.0.1:port under the network guard, caches in cache_dir."""
-    code = _CHILD.format(cache=str(Path(cache_dir).resolve()), port=int(port))
+    code = _CHILD.format(cache=str(Path(cache_dir).resolve()), port=int(port), app=APP)
     return {"args": guarded_child(code), "env": loopback_env(**overrides)}
 
 
@@ -167,7 +162,7 @@ def in_process(monkeypatch) -> None:
     from serve import citydata
     from serve.cities import la, sd
 
-    for name in [k for k in os.environ if _proxy(k)] + list(DROPPED):
+    for name in [k for k in os.environ if _proxy(k) or _dropped(k)]:
         monkeypatch.delenv(name, raising=False)
     fixed = dict(FIXED)
     if os.environ.get("SNAP311_ENV") and not Path(os.environ["SNAP311_ENV"]).exists():
@@ -180,23 +175,30 @@ def in_process(monkeypatch) -> None:
     monkeypatch.setattr(citydata, "_PORT", urllib.parse.urlsplit(sf_url).port)
     monkeypatch.setattr(la, "HOST", la_url)
     monkeypatch.setattr(la, "_HOSTNAME", urllib.parse.urlsplit(la_url).hostname)
+    monkeypatch.setattr(la, "_PORT", urllib.parse.urlsplit(la_url).port or 443)
     if sd._CFG is not None:
         monkeypatch.setattr(sd, "_CFG", sd._CFG._replace(file_url=OUTBOUND["SNAP311_SD_FILE_URL"]))
         monkeypatch.setattr(sd, "FILE_URL", OUTBOUND["SNAP311_SD_FILE_URL"])
     assert_in_process_loopback()
 
 
-def main(argv=None) -> None:
+def main(argv=None) -> int:
+    """Serves the API on 127.0.0.1:PORT until it is stopped (Ctrl-C), then removes its cache directory."""
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1 or not args[0].isdigit():
         raise SystemExit("usage: python -m serve.tests.api_harness PORT")
-    cache = tempfile.mkdtemp(prefix="snap311-api-harness-")
-    process = api_process(int(args[0]), cache)
-    print(f"serving on http://127.0.0.1:{int(args[0])}, every outbound host {DEAD}, caches in {cache}",
-          file=sys.stderr)
-    with subprocesses_allowed([sys.executable]):
-        os.execve(sys.executable, process["args"], process["env"])
+    port = int(args[0])
+    with tempfile.TemporaryDirectory(prefix="snap311-api-harness-") as cache:
+        process = api_process(port, cache)
+        print(f"serving on http://127.0.0.1:{port}, every outbound host {DEAD}, caches in {cache}", file=sys.stderr)
+        with subprocesses_allowed([sys.executable]):
+            child = subprocess.Popen(**process)
+        try:
+            return child.wait()
+        except KeyboardInterrupt:
+            child.send_signal(signal.SIGINT)
+            return child.wait()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

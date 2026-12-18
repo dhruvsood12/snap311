@@ -67,7 +67,7 @@ def test_a_redirect_off_datasf_is_refused_and_never_sends_the_app_token(monkeypa
     with pytest.raises(urllib.error.HTTPError) as refused:
         C._soql({"$limit": 1}, 2)
     assert refused.value.code == 302
-    assert [token for _, token in redirector_seen] == ["dummy-test-token"]
+    assert [token for _, token in redirector_seen] == [None]
     assert sink_seen == []
 
 

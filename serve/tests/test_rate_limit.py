@@ -386,7 +386,12 @@ TOUCH_BOUND = 32
 class _Touches:
     """Mixed in ahead of a map of clients: counts in touched every entry a call reads or writes, each key, value or
     item an iterator yields and each lookup, store, delete, pop or move by key. The count depends on the code path
-    alone, never on how fast the machine is, and any scan of the map adds one for each entry it passes."""
+    alone, never on how fast the machine is, and any scan of the map adds one for each entry it passes.
+
+    It counts the map only. Work on a structure beside it, such as a list of clients scanned on each call, is not
+    counted. No wall-clock check is added for that: measured on this Mac, with 4,096 clients a C-speed side-list
+    scan made a report check about 2.1 times as slow and a Python loop about 3.1 times, while an unchanged check
+    varied from 0.94 to 1.04 times. A bound loose enough for shared CI runners would catch neither."""
 
     touched = 0
 
@@ -470,9 +475,10 @@ def _few_then_full(clients, fn):
     return few, full
 
 
-def test_a_request_costs_the_same_with_the_rate_buckets_full(monkeypatch):
-    """Counted, not timed: a request touches the same few buckets with 200 kept or CAP kept, never more than
-    TOUCH_BOUND. A request that scanned the buckets would touch thousands."""
+def test_a_request_touches_the_same_few_buckets_with_the_buckets_full(monkeypatch):
+    """Counted, not timed: a request touches the same few entries of the bucket map with 200 buckets kept or CAP
+    kept, never more than TOUCH_BOUND. A request that scanned the map would touch thousands (_Touches has the
+    limits)."""
     import serve.app as appmod
 
     buckets = touching(OrderedDict)
@@ -483,9 +489,10 @@ def test_a_request_costs_the_same_with_the_rate_buckets_full(monkeypatch):
     assert 0 < max(few) <= TOUCH_BOUND and 0 < max(full) <= TOUCH_BOUND, (max(few), max(full))
 
 
-def test_a_report_check_costs_the_same_with_the_counters_full(reports_unlimited_overall, monkeypatch):
-    """Counted, not timed: a report check touches the same few counters with 200 kept or CAP kept, never more than
-    TOUCH_BOUND. A check that scanned the counters would touch thousands."""
+def test_a_report_check_touches_the_same_few_counters_with_the_counters_full(reports_unlimited_overall, monkeypatch):
+    """Counted, not timed: a report check touches the same few entries of the counter map with 200 clients kept or
+    CAP kept, never more than TOUCH_BOUND. A check that scanned the map would touch thousands (_Touches has the
+    limits)."""
     import serve.app as appmod
 
     counters = touching(appmod._Counters)
