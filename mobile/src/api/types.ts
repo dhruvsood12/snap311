@@ -68,7 +68,12 @@ export type Filing = {
   verified_on: string | null;
 };
 
-export type JurisdictionResolved = Jurisdiction & {
+export type JurisdictionResolved = {
+  id: string;
+  kind: JurisdictionKind;
+  name: string;
+  county: string | null;
+  near_boundary: boolean;
   boundaries_version: string;
 };
 
