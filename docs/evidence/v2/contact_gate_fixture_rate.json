@@ -1,0 +1,51 @@
+{
+  "what": "contact gate false-fail rate on fixture report text built from the packs and the val labels; not model output, no API call",
+  "command": "python3 eval/city_report_eval.py --gate-fixture-rate",
+  "split": "val",
+  "n": 340,
+  "n_flagged": 0,
+  "false_fail_rate": 0.0,
+  "by_language": {
+    "en": {
+      "n": 57,
+      "n_flagged": 0
+    },
+    "es": {
+      "n": 57,
+      "n_flagged": 0
+    },
+    "fil": {
+      "n": 57,
+      "n_flagged": 0
+    },
+    "ru": {
+      "n": 56,
+      "n_flagged": 0
+    },
+    "vi": {
+      "n": 56,
+      "n_flagged": 0
+    },
+    "zh-Hans": {
+      "n": 57,
+      "n_flagged": 0
+    }
+  },
+  "flagged": [],
+  "ids_file": "reports/claude_prompt_dev_ids.csv",
+  "scenarios": [
+    "la",
+    "sd",
+    "fontana",
+    "long_beach",
+    "alpine_county"
+  ],
+  "languages": [
+    "en",
+    "es",
+    "zh-Hans",
+    "fil",
+    "vi",
+    "ru"
+  ]
+}
