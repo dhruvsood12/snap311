@@ -15,7 +15,7 @@ import math
 import os
 import threading
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timezone
@@ -38,10 +38,22 @@ REPORT_LIMIT_DEFAULTS = (("REPORT_LIMIT_PER_IP", 5, 600), ("REPORT_LIMIT_GLOBAL"
 REPORT_IMAGE_B64_MAX = 7_000_000
 REPORT_FIELDS_MAX = 8_000
 MAX_BODY_BYTES = 11 * 1024 * 1024
-IDLE_CLIENTS_SWEEP_AT = 256
+CLIENTS_MAX = 4096
+IDLE_SWEEP_EVERY_S = 10.0
 CONTRACTS = Path(__file__).resolve().parent.parent / "contracts"
-_report_hits = defaultdict(deque)
+
+
+class _Counters(OrderedDict):
+    """A deque of hit times per key, least recently used first."""
+
+    def __missing__(self, key):
+        self[key] = hits = deque()
+        return hits
+
+
+_report_hits = _Counters()
 _report_lock = threading.Lock()
+_report_swept_at = float("-inf")
 
 
 def load_env():
@@ -78,16 +90,32 @@ def _report_limits():
 
 
 def _rate_limited(request):
-    """/report spends the host's Anthropic credit, so it is capped per IP, per hour and per day."""
-    now = time.time()
+    """/report spends the host's Anthropic credit, so it is capped per IP, per hour and per day. The per-IP
+    counters are kept least recently used first: past CLIENTS_MAX the oldest is dropped, and at most once every
+    IDLE_SWEEP_EVERY_S the idle ones at the old end are, so no request scans them all. A dropped IP starts again
+    from zero; the hourly and daily caps are never dropped."""
+    global _report_swept_at
     ip = _client_ip(request)
     keys = (f"ip:{ip}", "hour", "day")
     limits = _report_limits()
     with _report_lock:
-        if len(_report_hits) > IDLE_CLIENTS_SWEEP_AT:
+        now = time.time()
+        if now - _report_swept_at >= IDLE_SWEEP_EVERY_S:
+            _report_swept_at = now
             window = limits[0][1]
-            for key in [k for k, hits in _report_hits.items() if k.startswith("ip:") and (not hits or now - hits[-1] > window)]:
+            while _report_hits:
+                key, hits = next(iter(_report_hits.items()))
+                if not key.startswith("ip:") or (hits and now - hits[-1] <= window):
+                    break
                 del _report_hits[key]
+        for key in keys:
+            _report_hits[key] = _report_hits.pop(key, None) or deque()
+        while len(_report_hits) > CLIENTS_MAX + 2:
+            oldest = next(iter(_report_hits))
+            if oldest.startswith("ip:"):
+                del _report_hits[oldest]
+            else:
+                _report_hits.move_to_end(oldest)
         for key, (limit, window) in zip(keys, limits):
             hits = _report_hits[key]
             while hits and now - hits[0] > window:
@@ -216,8 +244,9 @@ app.add_middleware(BodySizeLimit)
 RATE_LIMIT_DEFAULTS = {"/classify": ("RATE_LIMIT_CLASSIFY", 30), "/context": ("RATE_LIMIT_CONTEXT", 30),
                        "/jurisdiction": ("RATE_LIMIT_JURISDICTION", 60)}
 RATE_LIMITED = {"error": "rate_limited", "detail": "too many requests, try again shortly"}
-_rate_buckets = {}
+_rate_buckets = OrderedDict()
 _rate_lock = threading.Lock()
+_rate_swept_at = float("-inf")
 _clock = time.monotonic
 
 
@@ -235,22 +264,26 @@ def _per_minute(path):
 def _rate_wait(path, host):
     """0 after taking a token from host's bucket for path, else the seconds until one is back. A bucket holds the
     per-minute limit and refills at that rate, so a client can spend a minute's budget at once and then one call
-    every 60/limit seconds. A bucket idle for a minute is full, so it is dropped once there are many."""
+    every 60/limit seconds. Buckets are kept least recently used first, which is also oldest last use first: past
+    CLIENTS_MAX the oldest is dropped, and at most once every IDLE_SWEEP_EVERY_S the ones idle for a minute (full
+    again) are dropped from the old end, so a request never scans them all. A dropped client gets a fresh bucket."""
+    global _rate_swept_at
     per_minute = _per_minute(path)
     rate = per_minute / 60.0
-    now = _clock()
     key = (path, host)
     with _rate_lock:
-        if len(_rate_buckets) > IDLE_CLIENTS_SWEEP_AT:
-            for idle in [k for k, (_, last) in _rate_buckets.items() if now - last >= 60]:
-                del _rate_buckets[idle]
-        tokens, last = _rate_buckets.get(key, (float(per_minute), now))
+        now = _clock()
+        if now - _rate_swept_at >= IDLE_SWEEP_EVERY_S:
+            _rate_swept_at = now
+            while _rate_buckets and now - next(iter(_rate_buckets.values()))[1] >= 60:
+                _rate_buckets.popitem(last=False)
+        tokens, last = _rate_buckets.pop(key, (float(per_minute), now))
         tokens = min(float(per_minute), tokens + (now - last) * rate)
-        if tokens < 1:
-            _rate_buckets[key] = (tokens, now)
-            return (1 - tokens) / rate
-        _rate_buckets[key] = (tokens - 1, now)
-        return 0.0
+        wait = (1 - tokens) / rate if tokens < 1 else 0.0
+        _rate_buckets[key] = (tokens if wait else tokens - 1, now)
+        while len(_rate_buckets) > CLIENTS_MAX:
+            _rate_buckets.popitem(last=False)
+        return wait
 
 
 class ClientRateLimit:

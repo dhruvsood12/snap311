@@ -111,3 +111,4 @@ def api_rate_limits_lifted(monkeypatch):
     app = sys.modules.get("serve.app")
     if app is not None:
         app._rate_buckets.clear()
+        app._rate_swept_at = app._report_swept_at = float("-inf")

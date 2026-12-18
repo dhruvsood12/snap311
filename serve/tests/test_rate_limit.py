@@ -3,6 +3,8 @@ address, refused with 429 before the request is read. conftest.py lifts the limi
 set them, or use the defaults."""
 import asyncio
 import json
+import time
+import types
 
 import pytest
 from fastapi.testclient import TestClient
@@ -178,3 +180,128 @@ def test_report_keeps_its_own_limits(client, monkeypatch):
     body = json.loads((EXAMPLES / "classify.response.json").read_text())
     report = {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": body, "language": "en"}
     assert [client.post("/report", json=report).status_code for _ in range(3)] == [200, 200, 200]
+
+
+CAP = 4096
+MANY = 100_000
+
+
+def _many_addresses(fn, budget_s=20.0):
+    """Calls fn(address) for MANY distinct IPv6 addresses in one /64, stopping early if the budget runs out; the
+    number of calls made."""
+    deadline = time.monotonic() + budget_s
+    for i in range(MANY):
+        fn(f"2001:db8::{i:x}")
+        if time.monotonic() > deadline:
+            return i + 1
+    return MANY
+
+
+def _report_request(host):
+    return types.SimpleNamespace(client=types.SimpleNamespace(host=host), headers={})
+
+
+@pytest.fixture()
+def reports_unlimited_overall(monkeypatch):
+    import serve.app as appmod
+
+    monkeypatch.setenv("REPORT_LIMIT_GLOBAL", str(10 ** 9))
+    monkeypatch.setenv("REPORT_LIMIT_DAILY", str(10 ** 9))
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP", "1")
+    appmod._report_hits.clear()
+    yield
+    appmod._report_hits.clear()
+
+
+def test_a_hundred_thousand_addresses_keep_the_rate_buckets_at_the_cap():
+    import serve.app as appmod
+
+    calls = _many_addresses(lambda host: appmod._rate_wait("/context", host))
+    assert calls == MANY and len(appmod._rate_buckets) <= CAP
+
+
+def test_a_hundred_thousand_addresses_keep_the_report_counters_at_the_cap(reports_unlimited_overall):
+    import serve.app as appmod
+
+    calls = _many_addresses(lambda host: appmod._rate_limited(_report_request(host)))
+    clients = [k for k in appmod._report_hits if k.startswith("ip:")]
+    assert calls == MANY and len(clients) <= CAP
+    assert {"hour", "day"} <= set(appmod._report_hits)
+
+
+def _mean_cost_s(fn, hosts):
+    t0 = time.perf_counter()
+    for host in hosts:
+        fn(host)
+    return (time.perf_counter() - t0) / len(hosts)
+
+
+def test_a_request_costs_the_same_with_the_rate_buckets_full():
+    import serve.app as appmod
+
+    for i in range(CAP):
+        appmod._rate_wait("/context", f"198.18.{i // 256}.{i % 256}")
+    full = _mean_cost_s(lambda host: appmod._rate_wait("/context", host), [f"2001:db8::{i:x}" for i in range(5000)])
+    assert full < 50e-6, f"{full * 1e6:.1f} us a request with {len(appmod._rate_buckets)} buckets"
+
+
+def test_a_report_check_costs_the_same_with_the_counters_full(reports_unlimited_overall):
+    import serve.app as appmod
+
+    for i in range(CAP):
+        appmod._rate_limited(_report_request(f"198.18.{i // 256}.{i % 256}"))
+    full = _mean_cost_s(lambda host: appmod._rate_limited(_report_request(host)),
+                        [f"2001:db8::{i:x}" for i in range(5000)])
+    assert full < 50e-6, f"{full * 1e6:.1f} us a check with {len(appmod._report_hits)} counters"
+
+
+def test_an_evicted_address_simply_gets_a_fresh_bucket(monkeypatch):
+    import serve.app as appmod
+
+    monkeypatch.setenv("RATE_LIMIT_CONTEXT", "1")
+    assert appmod._rate_wait("/context", "203.0.113.5") == 0
+    assert appmod._rate_wait("/context", "203.0.113.5") > 0
+    for i in range(CAP):
+        appmod._rate_wait("/context", f"2001:db8::{i:x}")
+    assert ("/context", "203.0.113.5") not in appmod._rate_buckets
+    assert appmod._rate_wait("/context", "203.0.113.5") == 0
+    assert appmod._rate_wait("/context", "203.0.113.5") > 0
+
+
+def test_an_evicted_report_client_simply_gets_a_fresh_counter(reports_unlimited_overall):
+    import serve.app as appmod
+
+    assert appmod._rate_limited(_report_request("203.0.113.5")) is False
+    assert appmod._rate_limited(_report_request("203.0.113.5")) is True
+    for i in range(CAP):
+        appmod._rate_limited(_report_request(f"2001:db8::{i:x}"))
+    assert "ip:203.0.113.5" not in appmod._report_hits
+    assert appmod._rate_limited(_report_request("203.0.113.5")) is False
+    assert appmod._rate_limited(_report_request("203.0.113.5")) is True
+
+
+def test_the_idle_sweep_runs_at_most_once_every_few_seconds(monkeypatch):
+    import serve.app as appmod
+
+    now = [10_000.0]
+    monkeypatch.setattr(appmod, "_clock", lambda: now[0])
+
+    def idle(prefix):
+        for i in range(50):
+            appmod._rate_buckets[("/context", f"{prefix}.{i}")] = (0.0, now[0] - 61.0)
+
+    def left(prefix):
+        return sum(1 for _, host in appmod._rate_buckets if host.startswith(prefix))
+
+    appmod._rate_buckets.clear()
+    idle("10.1")
+    appmod._rate_wait("/context", "203.0.113.1")
+    assert left("10.1") == 0
+    idle("10.2")
+    appmod._rate_buckets.move_to_end(("/context", "203.0.113.1"))
+    now[0] += appmod.IDLE_SWEEP_EVERY_S / 2
+    appmod._rate_wait("/context", "203.0.113.1")
+    assert left("10.2") == 50
+    now[0] += appmod.IDLE_SWEEP_EVERY_S
+    appmod._rate_wait("/context", "203.0.113.1")
+    assert left("10.2") == 0
