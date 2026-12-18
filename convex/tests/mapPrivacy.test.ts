@@ -89,6 +89,30 @@ test.each([
   expect(row.lng).toBe(roundedLng);
 });
 
+test.each([
+  [37.76512, -122.41948, 37.7651, -122.4195],
+  [37.76549, -122.41951, 37.7655, -122.4195],
+  [34.05349, -118.24532, 34.0535, -118.2453],
+  [0.00004, -0.00004, 0, 0],
+  [90, -180, 90, -180],
+])('save stores the private point %f, %f rounded to %f, %f', async (lat, lng, clusterLat, clusterLng) => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, lat, lng });
+  const [row] = await storedRows(t);
+  expect(row.cluster_lat).toBe(clusterLat);
+  expect(row.cluster_lng).toBe(clusterLng);
+});
+
+test('no public query serves the private point', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, lat: 37.76512, lng: -122.41948 });
+  const rows = await t.query(api.reports.listRecent, {});
+  const clusters = await t.query(api.reports.clusters, {});
+  for (const text of [JSON.stringify(rows), JSON.stringify(clusters)]) {
+    expect(text).not.toMatch(/cluster_|37\.7651|122\.4195/);
+  }
+});
+
 test('every saved point is on the 0.001 degree grid and within half a step of what was sent', async () => {
   const t = convexTest(schema, modules);
   let seed = 7;
@@ -400,4 +424,43 @@ test('reports in the same rounded cell join one cluster dated by its first and l
     latest: expect.objectContaining({ day: '2026-12-17', confirmations: 0 }),
   });
   expect(clusters).toHaveLength(2);
+});
+
+test.each([
+  ['north and south of a 0.001 line', [37.76549, -122.41948], [37.76551, -122.41948], [37.766, -122.419]],
+  ['east and west of a 0.001 line', [37.76512, -122.41949], [37.76512, -122.41951], [37.765, -122.42]],
+])('two reports 2 m apart %s are one cluster at the newest public point', async (_, older, newer, at) => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, lat: older[0], lng: older[1] });
+  const id = await t.mutation(api.reports.save, { ...report, lat: newer[0], lng: newer[1] });
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters).toHaveLength(1);
+  expect(clusters[0]).toMatchObject({ id, count: 2, lat: at[0], lng: at[1] });
+  expect(clusters[0].latest).toMatchObject({ lat: at[0], lng: at[1] });
+});
+
+test('two reports 89 m apart stay two clusters though both round to the same public point', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, { ...report, lat: 37.7596, lng: -122.43 });
+  await t.mutation(api.reports.save, { ...report, lat: 37.7604, lng: -122.43 });
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters.map((cluster) => [cluster.lat, cluster.lng, cluster.count])).toEqual([
+    [37.76, -122.43, 1],
+    [37.76, -122.43, 1],
+  ]);
+});
+
+test('rows without a private point cluster on their stored lat and lng', async () => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { lat: 37.76549 });
+  await insertRaw(t, { lat: 37.76551 });
+  await insertRaw(t, { lat: 37.765, lng: -122.43 });
+  await insertRaw(t, { lat: 37.766, lng: -122.43 });
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters.map((cluster) => [cluster.lat, cluster.lng, cluster.count])).toEqual([
+    [37.766, -122.43, 1],
+    [37.765, -122.43, 1],
+    [37.766, -122.419, 2],
+  ]);
+  expect(JSON.stringify(clusters)).not.toMatch(/37\.7654|37\.7655/);
 });

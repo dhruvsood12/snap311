@@ -36,7 +36,7 @@ import {
   zoomedText,
 } from '../../a11yText';
 import { AUTHORITIES, authorityOf } from '../../categories';
-import { followOpened, openCluster } from '../../clusterMatch';
+import { followOpened, openCluster, openedReport } from '../../clusterMatch';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
@@ -462,7 +462,7 @@ function LiveMap() {
     }
     setOpened((last) => ({
       id: cluster.id,
-      report: last && last.id === cluster.id ? last.report : cluster.latest,
+      report: last && last.id === cluster.id ? last.report : openedReport(cluster),
       focus: (last?.focus ?? 0) + 1,
     }));
   }

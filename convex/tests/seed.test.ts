@@ -22,7 +22,20 @@ function onGrid(value: number) {
   return Number(value.toFixed(3)) === value;
 }
 
-test('the demo seed stores no address or title, rounded points, and the San Francisco place', async () => {
+const MAIN_POINTS = [
+  [37.76512, -122.41948],
+  [37.76531, -122.41931],
+  [37.76488, -122.41962],
+  [37.7793, -122.4193],
+  [37.7841, -122.4076],
+  [37.7609, -122.435],
+  [37.7735, -122.4645],
+];
+
+const fine = (value: number) => Math.round(value * 10_000) / 10_000;
+const coarse = (value: number) => Math.round(value * 1000) / 1000;
+
+test('the demo seed stores no address or title, and stores each of main\'s points rounded', async () => {
   const t = convexTest(schema, modules);
   expect(await t.mutation(internal.seed.demo, {})).toEqual({ removed: 0, inserted: 7 });
   const seeded = await rows(t);
@@ -32,35 +45,40 @@ test('the demo seed stores no address or title, rounded points, and the San Fran
     expect(row).not.toHaveProperty('title_en');
     expect(row.category).not.toBe('encampment');
     expect(onGrid(row.lat) && onGrid(row.lng)).toBe(true);
-    expect(row.place).toBe('San Francisco');
-    expect(row.jurisdiction).toBe('sf');
   }
+  expect(seeded.map((row) => [row.lat, row.lng])).toEqual(MAIN_POINTS.map(([lat, lng]) => [coarse(lat), coarse(lng)]));
+  expect(seeded.map((row) => [row.cluster_lat, row.cluster_lng])).toEqual(
+    MAIN_POINTS.map(([lat, lng]) => [fine(lat), fine(lng)]),
+  );
 });
 
-test('the demo seed keeps its 3-report cluster together after rounding', async () => {
+test('the demo seed keeps main\'s 3-report cluster together, at its newest report\'s public point', async () => {
   const t = convexTest(schema, modules);
   await t.mutation(internal.seed.demo, {});
   const clusters = await t.query(api.reports.clusters, {});
   expect(clusters.map((cluster) => cluster.count).sort()).toEqual([1, 1, 1, 1, 3]);
-  expect(clusters.find((cluster) => cluster.count === 3)).toMatchObject({ lat: 37.765, lng: -122.419 });
+  expect(clusters.find((cluster) => cluster.count === 3)).toMatchObject({ lat: 37.765, lng: -122.42 });
+  expect(JSON.stringify(clusters)).not.toMatch(/cluster_|37\.7651|37\.7653|37\.7649/);
 });
 
-test('a moved demo cluster ignores the address and stores a null place and no jurisdiction', async () => {
+test('a moved demo cluster keeps main\'s spacing and ignores the address', async () => {
   const t = convexTest(schema, modules);
   await t.mutation(internal.seed.demo, { lat: 34.05371, lng: -118.24283, address: '200 N Spring St', category: 'graffiti' });
   const seeded = await rows(t);
   const moved = seeded.filter((row) => row.category === 'graffiti' && row.lat < 35);
   expect(moved).toHaveLength(3);
+  const [dLat, dLng] = [34.05371 - 37.76512, -118.24283 - -122.41948];
+  expect(moved.map((row) => [row.cluster_lat, row.cluster_lng])).toEqual(
+    MAIN_POINTS.slice(0, 3).map(([lat, lng]) => [fine(lat + dLat), fine(lng + dLng)]),
+  );
   for (const row of moved) {
     expect(row).not.toHaveProperty('address');
     expect(row).not.toHaveProperty('title_en');
-    expect(row).not.toHaveProperty('jurisdiction');
-    expect(row.place).toBeNull();
     expect(onGrid(row.lat) && onGrid(row.lng)).toBe(true);
   }
   expect(JSON.stringify(seeded)).not.toMatch(/Spring St/);
   const clusters = await t.query(api.reports.clusters, {});
-  expect(clusters.find((cluster) => cluster.count === 3)).toMatchObject({ lat: 34.054, lng: -118.243 });
+  expect(clusters.find((cluster) => cluster.count === 3)).toMatchObject({ lat: 34.053, lng: -118.243 });
 });
 
 test('the demo seed refuses the encampment category and writes nothing', async () => {

@@ -29,8 +29,27 @@ const HOUR_MS = 3_600_000;
 export const RETENTION_MS = 90 * 24 * HOUR_MS;
 export const EXPIRE_BATCH = 256;
 
+type Point = { lat: number; lng: number };
+
 export function roundCoord(value: number) {
   return Math.round(value * 1000) / 1000 || 0;
+}
+
+export function roundClusterCoord(value: number) {
+  return Math.round(value * 10_000) / 10_000 || 0;
+}
+
+export function storedPoint(lat: number, lng: number) {
+  return {
+    lat: roundCoord(lat),
+    lng: roundCoord(lng),
+    cluster_lat: roundClusterCoord(lat),
+    cluster_lng: roundClusterCoord(lng),
+  };
+}
+
+function clusterPoint(doc: Doc<'reports'>): Point {
+  return { lat: doc.cluster_lat ?? doc.lat, lng: doc.cluster_lng ?? doc.lng };
 }
 
 export const PLACE_BY_JUR: ReadonlyMap<string, string> = new Map([
@@ -56,7 +75,7 @@ export function pacificDay(ms: number) {
   return new Date(ms + offsetHours * HOUR_MS).toISOString().slice(0, 10);
 }
 
-function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+function distanceM(a: Point, b: Point) {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
   const dLng = toRad(b.lng - a.lng);
@@ -97,8 +116,7 @@ export const save = mutation({
     const { address: _address, title_en: _title, lat, lng, ...kept } = args;
     return await ctx.db.insert('reports', {
       ...kept,
-      lat: roundCoord(lat),
-      lng: roundCoord(lng),
+      ...storedPoint(lat, lng),
       place: placeOf(kept.jurisdiction),
     });
   },
@@ -175,31 +193,35 @@ export const clusters = query({
   args: { jurisdiction: v.optional(v.string()) },
   handler: async (ctx, { jurisdiction }): Promise<Cluster[]> => {
     const recent = await newestMapped(ctx, jurisdiction).take(MAX_LIST);
-    const result: Cluster[] = [];
+    const found: Array<{ at: Point; cluster: Cluster }> = [];
     for (const doc of recent) {
       const report = publicReport(doc);
-      const home = result.find(
-        (cluster) =>
-          cluster.latest.category === report.category && distanceM(cluster, report) <= DUPLICATE_RADIUS_M,
+      const at = clusterPoint(doc);
+      const home = found.find(
+        ({ at: anchor, cluster }) =>
+          cluster.latest.category === report.category && distanceM(anchor, at) <= DUPLICATE_RADIUS_M,
       );
       if (home) {
-        home.count += 1;
-        home.confirmations += report.confirmations;
-        home.first_day = report.day;
+        home.cluster.count += 1;
+        home.cluster.confirmations += report.confirmations;
+        home.cluster.first_day = report.day;
         continue;
       }
-      result.push({
-        id: doc._id,
-        lat: report.lat,
-        lng: report.lng,
-        count: 1,
-        confirmations: report.confirmations,
-        first_day: report.day,
-        last_day: report.day,
-        latest: report,
+      found.push({
+        at,
+        cluster: {
+          id: doc._id,
+          lat: report.lat,
+          lng: report.lng,
+          count: 1,
+          confirmations: report.confirmations,
+          first_day: report.day,
+          last_day: report.day,
+          latest: report,
+        },
       });
     }
-    return result;
+    return found.map(({ cluster }) => cluster);
   },
 });
 

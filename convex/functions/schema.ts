@@ -41,6 +41,8 @@ export default defineSchema({
     ...commonFields,
     ...legacyFields,
     place: v.optional(v.union(v.string(), v.null())),
+    cluster_lat: v.optional(v.number()),
+    cluster_lng: v.optional(v.number()),
     confirmations: v.optional(v.number()),
   }).index('by_jurisdiction', ['jurisdiction']),
   writeLimits: defineTable({ name: v.string(), windowStart: v.number(), count: v.number() }).index('by_name', ['name']),

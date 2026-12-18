@@ -1,13 +1,10 @@
 import { ConvexError, v } from 'convex/values';
 import categories from '../../contracts/categories.json';
-import workGroups from '../../contracts/work_groups.json';
 import { internalMutation } from './_generated/server';
-import { NOT_MAPPED, roundCoord } from './reports';
-import { AuthorityGroup } from './schema';
+import { NOT_MAPPED, storedPoint } from './reports';
 
 export const SEED_MODEL_VERSION = 'demo-seed';
 const TEST_MODEL_VERSIONS = [SEED_MODEL_VERSION, 'live-check', 'mock', 'stub'];
-const WORK_GROUPS = workGroups.labels as Record<string, AuthorityGroup>;
 
 type SeedReport = {
   category: string;
@@ -25,18 +22,17 @@ type SeedReport = {
   city_open_nearby: number;
 };
 
-const MISSION = { lat: 37.76512, lng: -122.41948 };
-
 const POTHOLE = {
   category: 'pavement_defect',
   display_name: 'Pothole or street pavement damage',
   agency: 'PW - Street and Sewer Repair',
-  ...MISSION,
 };
 
 const REPORTS: SeedReport[] = [
   {
     ...POTHOLE,
+    lat: 37.76512,
+    lng: -122.41948,
     location_source: 'photo',
     language: 'es',
     model_label: 'pavement_defect',
@@ -48,6 +44,8 @@ const REPORTS: SeedReport[] = [
   },
   {
     ...POTHOLE,
+    lat: 37.76531,
+    lng: -122.41931,
     location_source: 'gps',
     language: 'zh-Hans',
     model_label: 'pavement_defect',
@@ -59,6 +57,8 @@ const REPORTS: SeedReport[] = [
   },
   {
     ...POTHOLE,
+    lat: 37.76488,
+    lng: -122.41962,
     location_source: 'typed',
     language: 'en',
     model_label: 'sidewalk_defect',
@@ -130,6 +130,8 @@ const REPORTS: SeedReport[] = [
   },
 ];
 
+const MISSION = { lat: 37.76512, lng: -122.41948 };
+
 export const demo = internalMutation({
   args: {
     lat: v.optional(v.number()),
@@ -147,8 +149,8 @@ export const demo = internalMutation({
     if (picked && NOT_MAPPED.has(picked.label)) {
       throw new ConvexError('encampment_not_mapped');
     }
-    const center = { lat: args.lat ?? MISSION.lat, lng: args.lng ?? MISSION.lng };
-    const moved = center.lat !== MISSION.lat || center.lng !== MISSION.lng;
+    const dLat = (args.lat ?? MISSION.lat) - MISSION.lat;
+    const dLng = (args.lng ?? MISSION.lng) - MISSION.lng;
     const existing = await ctx.db.query('reports').collect();
     let removed = 0;
     for (const report of existing) {
@@ -159,8 +161,9 @@ export const demo = internalMutation({
     }
     for (const [index, report] of REPORTS.entries()) {
       const inCluster = index < 3;
-      const row = {
+      await ctx.db.insert('reports', {
         ...report,
+        ...storedPoint(inCluster ? report.lat + dLat : report.lat, inCluster ? report.lng + dLng : report.lng),
         ...(inCluster && picked
           ? {
               category: picked.label,
@@ -170,16 +173,6 @@ export const demo = internalMutation({
               submitted_label: picked.label,
             }
           : {}),
-      };
-      const point = inCluster ? center : report;
-      const inSF = !(inCluster && moved);
-      await ctx.db.insert('reports', {
-        ...row,
-        lat: roundCoord(point.lat),
-        lng: roundCoord(point.lng),
-        place: inSF ? 'San Francisco' : null,
-        ...(inSF ? { jurisdiction: 'sf' } : {}),
-        authority_group: WORK_GROUPS[row.category],
         model_version: SEED_MODEL_VERSION,
       });
     }

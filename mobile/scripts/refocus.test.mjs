@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import * as texts from '../src/a11yText.ts';
+import { openedReport } from '../src/clusterMatch.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -460,18 +461,21 @@ test('opening a card cancels a pending focus move or speech, so a late "place go
     focusTimer,
     clearTimeout: (id) => cleared.push(id),
     setOpened: (update) => opened.push(update(null)),
+    openedReport,
   });
-  open({ id: 'B', latest: { _id: 'b1' } });
+  open({ id: 'B', latest: { category: 'potholes', lat: 37.76, lng: -122.43 } });
   assert.deepEqual(cleared, [42]);
   assert.equal(focusTimer.current, null);
   assert.equal(opened.length, 1);
   assert.equal(opened[0].id, 'B');
+  assert.equal(opened[0].report._id, 'B', 'the card anchors on the place id, since the public report has none');
   const idle = { current: null };
   const again = namedFunction('app/(tabs)/map.tsx', 'open', {
     focusTimer: idle,
     clearTimeout: (id) => cleared.push(id),
     setOpened: () => {},
+    openedReport,
   });
-  again({ id: 'C', latest: { _id: 'c1' } });
+  again({ id: 'C', latest: { category: 'potholes', lat: 37.76, lng: -122.43 } });
   assert.deepEqual(cleared, [42], 'nothing to clear when no move is pending');
 });

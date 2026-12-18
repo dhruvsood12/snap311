@@ -1,4 +1,6 @@
 export const CLUSTER_RADIUS_M = 75;
+export const PUBLIC_ROUNDING_M = 75;
+export const HOLD_RADIUS_M = CLUSTER_RADIUS_M + PUBLIC_ROUNDING_M;
 
 const EARTH_RADIUS_M = 6_371_000;
 
@@ -15,6 +17,10 @@ export function distanceM(a: Point, b: Point) {
   const dLng = toRad(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
+}
+
+export function openedReport<T extends Cluster>(cluster: T): T['latest'] & { _id: string } {
+  return { ...cluster.latest, _id: cluster.id };
 }
 
 export function openCluster<T extends Cluster>(
@@ -41,7 +47,7 @@ export function followOpened<O extends { id: string; report: Anchor }>(
 export function clusterHolding<T extends Cluster>(report: Report, clusters: readonly T[]): T | null {
   return (
     clusters.find(
-      (cluster) => cluster.latest.category === report.category && distanceM(cluster, report) <= CLUSTER_RADIUS_M,
+      (cluster) => cluster.latest.category === report.category && distanceM(cluster, report) <= HOLD_RADIUS_M,
     ) ?? null
   );
 }
