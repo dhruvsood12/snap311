@@ -722,7 +722,7 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
 
 test('source guard: an open card follows its place when a new report regroups it', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /import \{ followOpened, openCluster, openedReport \} from '\.\.\/\.\.\/clusterMatch';/);
+  assert.match(code, /import \{ followOpened, openCluster \} from '\.\.\/\.\.\/clusterMatch';/);
   assert.match(code, /import \{ (type ErrorBoundaryProps, )?useIsFocused \} from 'expo-router';/);
   assert.match(code, /const shownTab = useIsFocused\(\);/);
   assert.match(code, /const selected = openCluster\(opened, clusters\);/, 'the card shows the place the user opened');
@@ -740,8 +740,8 @@ test('source guard: an open card follows its place when a new report regroups it
   const openFn = braced(text, text.indexOf('{', text.indexOf('function open(cluster: ReportCluster)'))).replace(/\s+/g, ' ');
   assert.match(
     openFn,
-    /setOpened\(\(last\) => \(\{ id: cluster\.id, report: last && last\.id === cluster\.id \? last\.report : openedReport\(cluster\), focus: \(last\?\.focus \?\? 0\) \+ 1, \}\)\);/,
-    'opening the place already open keeps the report it is anchored on, and a new one anchors on the place id',
+    /setOpened\(\(last\) => \(\{ id: cluster\.id, report: last && last\.id === cluster\.id \? last\.report : cluster\.latest, focus: \(last\?\.focus \?\? 0\) \+ 1, \}\)\);/,
+    'opening the place already open keeps the report it is anchored on',
   );
   assert.match(code, /<ClusterCard\b[^>]*\bfocusKey=\{opened\.focus\}/);
   for (const use of ['groupIntoAreas(clusters, region, area, activeId, ', 'selected={mark.cluster.id === activeId}', 'selectedId={activeId}']) {

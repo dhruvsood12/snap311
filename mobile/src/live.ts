@@ -3,6 +3,8 @@ import { makeFunctionReference } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { LocationSource } from './location';
 
+export { readClusters } from './clusterMatch';
+
 export type NewReport = {
   category: string;
   display_name: string;
@@ -50,4 +52,7 @@ export const saveReport = makeFunctionReference<'mutation', NewReport, string>('
 export const confirmReport = makeFunctionReference<'mutation', { id: string }, number>('reports:confirm');
 export const listClusters = makeFunctionReference<'query', Record<string, never>, ReportCluster[]>(
   'reports:clusters',
+);
+export const holderOfReport = makeFunctionReference<'query', { id: string; jurisdiction?: string }, string | null>(
+  'reports:holderOf',
 );
