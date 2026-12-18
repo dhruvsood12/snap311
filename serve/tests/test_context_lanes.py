@@ -26,6 +26,8 @@ sf_fields = v2.sf_fields
 
 BURST = 60
 FAST_S = 0.1
+HOLD_S = 60.0
+GIVE_UP_S = 20.0
 
 
 def params(name, label="graffiti"):
@@ -34,9 +36,11 @@ def params(name, label="graffiti"):
 
 
 class SlowSF:
-    """serve.citydata with a get_context that waits for release(); records when each call started and ended."""
+    """serve.citydata with a get_context that waits for release(), or hold_s; records when each call started and
+    ended."""
 
-    def __init__(self, monkeypatch):
+    def __init__(self, monkeypatch, hold_s=10.0):
+        self.hold_s = hold_s
         self.gate = threading.Event()
         self.started, self.finished = [], []
         self._lock = threading.Lock()
@@ -49,7 +53,7 @@ class SlowSF:
         with self._lock:
             self.started.append(time.monotonic())
         try:
-            self.gate.wait(10)
+            self.gate.wait(self.hold_s)
             return v1_body(label)
         finally:
             with self._lock:
@@ -82,35 +86,58 @@ class QuickCity:
         return None
 
 
+def wait_until(done, within_s):
+    deadline = time.monotonic() + within_s
+    while not done() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return done()
+
+
 def test_a_burst_of_slow_sf_calls_leaves_other_cities_and_jurisdiction_fast(client, synthetic, monkeypatch):
+    """Decided by order, not by a stopwatch. Every SF slot is taken by a call that returns only when the test
+    releases it (or after HOLD_S), and the rest of the burst has had SF's busy answer. Then each other city and
+    /jurisdiction must answer with its own body while no SF call has returned. An answer that goes through SF's
+    lane gets SF's busy body; one that waits for SF cannot come before the release, and GIVE_UP_S, well under
+    HOLD_S, turns that wait into a failure. A loaded machine makes the answers slower, not wrong."""
     import serve.app as appmod
     from serve.cities import ADAPTERS
 
-    sf = SlowSF(monkeypatch)
+    sf = SlowSF(monkeypatch, hold_s=HOLD_S)
+    slots = appmod.CITY_SLOTS["sf"]
     monkeypatch.setitem(ADAPTERS, "la", QuickCity("la"))
     monkeypatch.setitem(ADAPTERS, "sd", QuickCity("sd", offline=True))
-    monkeypatch.setattr(appmod, "CONTEXT_TIMEOUT_S", 1.0)
+    monkeypatch.setattr(appmod, "CONTEXT_TIMEOUT_S", 2 * HOLD_S)
     monkeypatch.setattr(appmod, "_warm_city_cache", lambda: None)
     checks = [("jurisdiction", "/jurisdiction", {k: v for k, v in params("fresno_city").items() if k != "label"}),
               ("fresno", "/context", params("fresno_city")), ("outside_ca", "/context", params("open_ocean")),
               ("la", "/context", params("la")), ("sd", "/context", params("sd_first_part"))]
+    busy, lock = [], threading.Lock()
     with TestClient(appmod.app) as c:
-        burst = [threading.Thread(target=c.get, args=("/context",), kwargs={"params": params("sf")})
-                 for _ in range(BURST)]
+        def one():
+            r = c.get("/context", params=params("sf"))
+            with lock:
+                busy.append(r)
+
+        burst = [threading.Thread(target=one, daemon=True) for _ in range(BURST)]
         try:
             for t in burst:
                 t.start()
-            time.sleep(0.5)
-            answers = {name: timed(lambda: c.get(path, params=p)) for name, path, p in checks}
+            assert sf.wait_for(slots, within_s=GIVE_UP_S) == slots
+            assert wait_until(lambda: len(busy) == BURST - slots, GIVE_UP_S), f"{len(busy)} busy answers"
+            early = list(busy)
+            answers = {name: timed(lambda path=path, p=p: c.get(path, params=p), give_up_s=GIVE_UP_S)[0]
+                       for name, path, p in checks}
+            held = (len(sf.started), len(sf.finished), sf.gate.is_set())
         finally:
             sf.release_and_drain()
             for t in burst:
                 t.join(15)
-    slow = {name: round(s, 3) for name, (_, s) in answers.items() if s >= FAST_S}
-    assert not slow, f"answered slower than {FAST_S}s behind {BURST} slow SF calls: {slow}"
-    for name, (r, _) in answers.items():
+    assert held == (slots, 0, False), f"(SF calls started, returned, released) when the others had answered: {held}"
+    assert len(early) == BURST - slots and all(r.status_code == 200 and r.json()["nearby_checked"] is False
+                                               and r.json()["jurisdiction"]["id"] == "sf" for r in early)
+    for name, r in answers.items():
         assert r.status_code == 200, name
-    body = {name: r.json() for name, (r, _) in answers.items()}
+    body = {name: r.json() for name, r in answers.items()}
     assert body["fresno"]["jurisdiction"]["id"] == "ca_generic" and body["fresno"]["filing"]["name"]
     assert body["jurisdiction"]["id"] == "ca_generic"
     assert body["outside_ca"]["jurisdiction"]["id"] == "outside_ca"

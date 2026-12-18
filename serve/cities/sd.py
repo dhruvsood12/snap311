@@ -11,6 +11,8 @@ context() reads only the in-memory index; a day of wall-clock time after the las
 index meanwhile. A failed refresh is retried after an hour of monotonic time; while an index is loaded and new
 files keep being rejected, the wait doubles up to a day. A broken SD pack turns this adapter off (every answer
 unchecked) without touching the other cities.
+SNAP311_SD_FILE_URL, read at import, replaces the pack's live_check.file and must be https too;
+serve/tests/api_harness.py points it at loopback for a server it starts. Unset, it is the pack's file.
 """
 from __future__ import annotations
 
@@ -92,7 +94,7 @@ class _Pack(NamedTuple):
 def _parse_pack(pack: Any) -> _Pack | None:
     try:
         live = pack["live_check"]
-        file_url = live["file"]
+        file_url = os.environ.get("SNAP311_SD_FILE_URL") or live["file"]
         if not isinstance(file_url, str) or urllib.parse.urlsplit(file_url).scheme != "https":
             raise ValueError("live_check.file is not an https URL")
         fields = {str(k): str(v) for k, v in live["fields"].items()}

@@ -22,6 +22,8 @@
   lookup, connect, TLS handshake, redirects and every read. A watchdog shuts its sockets down at the deadline, so
   a DataSF that trickles or stalls at any stage cannot hold a thread or a socket past it.
 - Read-only. Never calls any SF 311 write endpoint.
+- SNAP311_SF_API_URL, read at import, replaces API; serve/tests/api_harness.py points it at loopback for a
+  server it starts. Unset, it is DataSF.
 
 Warm the cache at startup:  python -m serve.citydata --warm
 Try one point:              python -m serve.citydata --label pavement_defect --lat 37.8012 --lng -122.4477
@@ -47,7 +49,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-API = "https://data.sf.gov/resource/vw6y-z8j6.json"
+API = os.environ.get("SNAP311_SF_API_URL") or "https://data.sf.gov/resource/vw6y-z8j6.json"
 CATEGORIES_PATH = ROOT / "contracts" / "categories.json"
 EVIDENCE_PATH = ROOT / "docs" / "evidence" / "city_context_stats.json"
 CACHE_PATH = Path(__file__).resolve().parent / "cache" / "fix_times.json"

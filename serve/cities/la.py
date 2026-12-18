@@ -18,6 +18,9 @@ Fix time: whole-day histograms of Closed cases from this year's dataset and hist
 computed off the request path and cached in CACHE_PATH. A request only reads the cache. In a year the pack has no
 dataset for, history_dataset alone answers, and the scope says so.
 
+SNAP311_LA_API_URL, read at import, replaces HOST; serve/tests/api_harness.py points it at loopback for a server
+it starts. Unset, it is the city's SODA host.
+
 Known limits:
 - data_as_of is the newest record's createddate (LA local time) in this year's dataset or, when the pack has none
   for this year, in the newest dataset it has for an earlier year. On a cold start, until the first newest-record
@@ -59,7 +62,7 @@ log = logging.getLogger("snap311")
 ROOT = Path(__file__).resolve().parent.parent.parent
 CACHE_PATH = ROOT / "serve" / "cache" / "la_fix_times.json"
 
-HOST = "https://data.lacity.org/resource"
+HOST = os.environ.get("SNAP311_LA_API_URL") or "https://data.lacity.org/resource"
 RADIUS_M = 75
 NEARBY_DAYS = 30
 NEARBY_MAX = 5
