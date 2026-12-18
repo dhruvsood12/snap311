@@ -1,9 +1,8 @@
 import { ConvexReactClient } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
 import { ConvexError } from 'convex/values';
+import type { WorkGroup } from './api/types';
 import { LocationSource } from './location';
-
-export { readClusters } from './clusterMatch';
 
 export type NewReport = {
   category: string;
@@ -26,19 +25,33 @@ export type NewReport = {
 
 type LegacyRead = { address: string | null; title_en: string };
 
-export type SavedReport = Omit<NewReport, 'address' | 'title_en'> & LegacyRead & { jurisdiction?: string } & { _id: string; _creationTime: number; confirmations?: number };
+type V1Only = Omit<NewReport, 'category' | 'lat' | 'lng' | 'address' | 'title_en'> & LegacyRead & { _creationTime: number };
 
-export type ReportCluster = {
+type PublicOnly = {
+  authority_group: WorkGroup | null;
+  jurisdiction: string | null;
+  place: string | null;
+  day: string;
+};
+
+export type MapReport = { category: string; lat: number; lng: number; _id?: string; confirmations?: number } & Partial<V1Only> &
+  Partial<PublicOnly>;
+
+export type ListedCluster = {
   id: string;
   lat: number;
   lng: number;
   count: number;
-  first_reported_at: number;
-  last_reported_at: number;
-  city_open_nearby?: number;
   confirmations?: number;
-  latest: SavedReport;
+  first_reported_at?: number;
+  last_reported_at?: number;
+  city_open_nearby?: number;
+  first_day?: string;
+  last_day?: string;
+  latest: MapReport;
 };
+
+export type ReportCluster = ListedCluster & { latest: MapReport & { _id: string } };
 
 export const MAP_BUSY = 'The map is busy. Try again in a minute.';
 
@@ -52,6 +65,6 @@ export const convex = url ? new ConvexReactClient(url, { unsavedChangesWarning: 
 
 export const saveReport = makeFunctionReference<'mutation', NewReport, string>('reports:save');
 export const confirmReport = makeFunctionReference<'mutation', { id: string }, number>('reports:confirm');
-export const listClusters = makeFunctionReference<'query', Record<string, never>, ReportCluster[]>(
+export const listClusters = makeFunctionReference<'query', Record<string, never>, ListedCluster[]>(
   'reports:clusters',
 );

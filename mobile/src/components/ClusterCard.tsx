@@ -23,17 +23,18 @@ import {
 } from '../a11yText';
 import { announce } from './announce';
 import { Text } from './Text';
-import { agencyTitle, agencyUnit, authorityOf, categoryInfo } from '../categories';
+import { agencyTitle, agencyUnit, categoryInfo } from '../categories';
 import { arriveAt } from '../arrival';
-import { ago, agoSpoken } from '../elapsed';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
+import { pinMarkOf, placeAddress, placeAgency, placeCount, placeName } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
-import { labelWidth } from '../textScale';
+import { labelWidth, pinGeometry } from '../textScale';
 import { sheetDismissed, sheetPulled } from '../mapLayout';
 import { hairline, radius, themed, useTheme } from '../theme';
-import { Dot, FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
+import { PinDot } from './PinDot';
+import { FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
 
 const SOURCE_WHY = {
   photo: "From the photo's own GPS",
@@ -192,42 +193,55 @@ export function ClusterCard({
       return () => subscription.remove();
     }, [onClose]),
   );
-  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const report = cluster.latest;
   const confirmations = cluster.confirmations ?? 0;
-  const authority = authorityOf(report.agency);
-  const unit = agencyUnit(report.agency);
-  const confidence = report.confidence.toFixed(2);
-  const modelName = categoryInfo(report.model_label)?.display_name ?? report.model_label;
-  const submitted = report.submitted_label ?? report.model_label;
+  const mark = pinMarkOf(report);
+  const agency = placeAgency(report);
+  const unit = agencyUnit(agency);
+  const name = placeName(report);
+  const address = placeAddress(report);
+  const confidence = typeof report.confidence === 'number' ? report.confidence.toFixed(2) : null;
+  const modelLabel = report.model_label ?? report.category;
+  const modelName = categoryInfo(modelLabel)?.display_name ?? modelLabel;
+  const submitted = report.submitted_label ?? modelLabel;
   const submittedName = categoryInfo(submitted)?.display_name ?? submitted;
+  const decided = report.chosen_by !== undefined && report.agrees_with_classifier !== undefined;
 
-  const category =
-    report.chosen_by === 'model'
+  const category = !decided
+    ? null
+    : report.chosen_by === 'model'
       ? "The model's top pick"
-      : `Picked by the resident. The model's top guess was ${modelName}, ${confidence}`;
-  const claude =
-    report.model_version === 'mock'
+      : `Picked by the resident. The model's top guess was ${modelName}${confidence ? `, ${confidence}` : ''}`;
+  const claude = !decided
+    ? null
+    : report.model_version === 'mock'
       ? 'Mock data, so no Claude call was made'
       : report.agrees_with_classifier
         ? 'Claude agreed with the category'
-        : `Claude changed it from ${submittedName} to ${report.display_name}`;
-  const why = ["The usual agency for this category in SF's own 311 history", category, claude].join('. ');
-  const issueNote = !report.agrees_with_classifier
-    ? "Claude's pick"
-    : report.chosen_by === 'model'
-      ? confidence
-      : "resident's pick";
-  const issueSpoken = `${report.display_name}, ${report.agrees_with_classifier && report.chosen_by === 'model' ? `confidence ${confidence}` : issueNote}`;
-  const countSpoken = cluster.count > 1 ? `${cluster.count} reports within 75 meters, first ${agoSpoken(cluster.first_reported_at)}` : `1 report, ${agoSpoken(cluster.last_reported_at)}`;
-  const source =
-    report.model_version === 'mock'
+        : `Claude changed it from ${submittedName} to ${name}`;
+  const why = ["The usual agency for this category in SF's own 311 history", category, claude].filter(Boolean).join('. ');
+  const issueNote = !decided
+    ? null
+    : !report.agrees_with_classifier
+      ? "Claude's pick"
+      : report.chosen_by === 'model'
+        ? confidence
+        : "resident's pick";
+  const issueSpoken = issueNote ? `${name}, ${report.agrees_with_classifier && report.chosen_by === 'model' ? `confidence ${confidence}` : issueNote}` : name;
+  const count = placeCount(cluster);
+  const source = !report.model_version
+    ? null
+    : report.model_version === 'mock'
       ? 'Mock data: no model or Claude call was made'
       : report.model_version === 'demo-seed'
         ? 'Seeded demo report'
         : report.model_version;
-  const locationSpoken = `${SOURCE_WHY[report.location_source]}${report.address ? `, ${report.address}` : ''}`;
-  const modelSpoken = `${source}, report in ${languageName(report.language)}`;
+  const locationSpoken = report.location_source
+    ? `${SOURCE_WHY[report.location_source]}${address ? `, ${address}` : ''}`
+    : `${report.place ? `${report.place}, pin` : 'Pin'} rounded to about 100 meters`;
+  const modelSpoken = source && report.language ? `${source}, report in ${languageName(report.language)}` : null;
+  const markSize = pinGeometry(1, fontScale, false).dot;
 
   return (
     <View
@@ -238,22 +252,21 @@ export function ClusterCard({
       <View style={styles.header} {...swipe.panHandlers}>
         <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no" />
         <View style={styles.top}>
-          <View style={styles.topLabels} accessible accessibilityLabel={countSpoken}>
-            <Label>{cluster.count > 1 ? `${cluster.count} reports within 75 m` : '1 report'}</Label>
-            <Label>
-              {cluster.count > 1 ? `first ${ago(cluster.first_reported_at)}` : ago(cluster.last_reported_at)}
-            </Label>
+          <View style={styles.topLabels} accessible accessibilityLabel={count.spoken}>
+            <Label>{count.count}</Label>
+            {count.time ? <Label>{count.time}</Label> : null}
           </View>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.close}>
             <Label style={styles.closeText}>Close</Label>
           </Pressable>
         </View>
         <View style={styles.agency}>
-          <Dot color={colors[authority.tone]} size={14} />
+          <PinDot mark={mark} diameter={markSize} />
           <Text ref={focusTarget} style={[type.title, styles.agencyName]}>
-            {agencyTitle(report.agency)}
+            {agencyTitle(agency)}
           </Text>
         </View>
+        {mark.kind === 'group' ? <Text style={type.footnote}>{mark.short}</Text> : null}
       </View>
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} alwaysBounceVertical={false}>
         {cluster.city_open_nearby ? (
@@ -268,14 +281,13 @@ export function ClusterCard({
         ) : null}
         <View style={styles.grid}>
           <Row label="Issue" spoken={issueSpoken}>
-            <Text style={styles.strong}>{report.display_name}</Text> {issueNote}
+            <Text style={styles.strong}>{name}</Text>
+            {issueNote ? ` ${issueNote}` : null}
           </Row>
           {unit ? <Row label="Unit" spoken={unit}>{unit}</Row> : null}
           <Row label="Why" spoken={why}>{why}</Row>
-          <Row label="Location" spoken={locationSpoken}>
-            {`${SOURCE_WHY[report.location_source]}${report.address ? `, ${report.address}` : ''}`}
-          </Row>
-          <Row label="Model" spoken={modelSpoken}>{`${source}, report in ${languageName(report.language)}`}</Row>
+          <Row label="Location" spoken={locationSpoken}>{locationSpoken}</Row>
+          {modelSpoken ? <Row label="Model" spoken={modelSpoken}>{modelSpoken}</Row> : null}
         </View>
         <View style={styles.actions}>
           <PlusOne key={reportId} reportId={reportId} cluster={cluster} />

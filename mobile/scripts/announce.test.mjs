@@ -280,6 +280,21 @@ test('sortPlaces orders by count, then most recent, without mutating', async () 
   assert.deepEqual(sortPlaces([]), []);
 });
 
+test('sortPlaces orders #160 places, dated by day, by count, then newest day, keeping the server order within a day', async () => {
+  const { sortPlaces } = await import('../src/a11yText.ts');
+  const input = [
+    { id: 'a', count: 1, last_day: '2026-12-18' },
+    { id: 'b', count: 3, last_day: '2026-11-30' },
+    { id: 'c', count: 3, last_day: '2026-12-02' },
+    { id: 'd', count: 1, last_day: '2026-12-18' },
+    { id: 'e', count: 1, last_day: '2026-12-17' },
+    { id: 'f', count: 1 },
+    { id: 'g', count: 1, last_day: 'not a day' },
+  ];
+  assert.deepEqual(sortPlaces(input).map((x) => x.id), ['c', 'b', 'a', 'd', 'e', 'f', 'g']);
+  assert.deepEqual(input.map((x) => x.id), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+});
+
 test('modeText says which view is showing', async () => {
   const { modeText } = await import('../src/a11yText.ts');
   assert.equal(modeText(true), 'Showing places as a list.');
