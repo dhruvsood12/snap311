@@ -276,7 +276,7 @@ export default function CaptureScreen() {
   const blockedReason = !photo
     ? 'Take or choose a photo first.'
     : editing
-      ? 'Finish or cancel the address change first.'
+      ? 'Choose an address or cancel the change first.'
       : location.kind === 'locating'
         ? 'Finding the location…'
         : !located

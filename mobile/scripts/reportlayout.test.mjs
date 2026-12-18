@@ -87,6 +87,10 @@ test('Identify is blocked with a spoken reason while the address is being edited
   assert.match(report, /function identify\(\) \{ if \(!photo \|\| blockedReason\) \{ return; \}/);
 });
 
+test('the visible status line shows the blocked reason or the ready text, exactly', () => {
+  assert.match(report, /<Text style=\{\[type\.small, styles\.center\]\}>\{blockedReason \?\? 'Photo and location ready'\}<\/Text>/);
+});
+
 test('Report rows are at least 48 pt tall', () => {
   const row = report.match(/listRow: \{[^}]*minHeight: (\d+)/);
   assert.ok(row && Number(row[1]) >= 48);
