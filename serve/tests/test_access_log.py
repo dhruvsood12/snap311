@@ -1,7 +1,8 @@
-"""uvicorn's access log never carries a resident's location (serve/logfilter.py). The app is served by a real
-uvicorn on 127.0.0.1, in a thread of this process, over each HTTP implementation uvicorn has, and each test reads the
-uvicorn.access records its requests produced, formatted with uvicorn's own default access format. The city data and
-the boundary file are the fakes test_contracts.py and test_context_v2.py use, so nothing leaves this machine."""
+"""uvicorn's access log, and the WebSocket handshake lines it writes to uvicorn.error, never carry a resident's
+location (serve/logfilter.py). The app is served by a real uvicorn on 127.0.0.1, in a thread of this process, over each
+HTTP and WebSocket implementation uvicorn has that is installed, and each test reads the records its requests produced,
+access records formatted with uvicorn's own default access format. The city data and the boundary file are the fakes
+test_contracts.py and test_context_v2.py use, so nothing leaves this machine."""
 import contextlib
 import importlib
 import importlib.util
@@ -26,8 +27,19 @@ fresh_resolver = test_context_v2.fresh_resolver
 LAT, LNG = "37.7749", "-122.4194"
 COORDS = f"lat={LAT}&lng={LNG}"
 FORMAT = LOGGING_CONFIG["formatters"]["access"]["fmt"]
-HTTP = ["h11", pytest.param("httptools", marks=pytest.mark.skipif(not importlib.util.find_spec("httptools"),
-                                                                   reason="httptools is not installed"))]
+
+
+def installed(name, module):
+    return pytest.param(name, marks=pytest.mark.skipif(not importlib.util.find_spec(module),
+                                                       reason=f"{module} is not installed"))
+
+
+HTTP = ["h11", installed("httptools", "httptools")]
+WS = [pytest.param("websockets", marks=[pytest.mark.skipif(not importlib.util.find_spec("websockets"),
+                                                            reason="websockets is not installed"),
+                                         pytest.mark.filterwarnings("ignore:The `websockets` implementation"),
+                                         pytest.mark.filterwarnings("ignore::DeprecationWarning")]),
+      installed("websockets-sansio", "websockets"), installed("wsproto", "wsproto")]
 
 
 class Records(logging.Handler):
@@ -39,9 +51,8 @@ class Records(logging.Handler):
         self.records.append(record)
 
 
-@pytest.fixture()
-def access():
-    logger = logging.getLogger(logfilter.ACCESS_LOGGER)
+def captured(logger_name):
+    logger = logging.getLogger(logger_name)
     handler, level = Records(), logger.level
     logger.setLevel(logging.INFO)
     logger.addHandler(handler)
@@ -50,13 +61,24 @@ def access():
     logger.setLevel(level)
 
 
+@pytest.fixture()
+def access():
+    yield from captured(logfilter.ACCESS_LOGGER)
+
+
+@pytest.fixture()
+def errors():
+    yield from captured(logfilter.ERROR_LOGGER)
+
+
 @contextlib.contextmanager
-def served(http):
+def served(http, ws="auto"):
     import serve.app as appmod
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(appmod.app, loop="asyncio", http=http, lifespan="off", log_config=None))
+    server = uvicorn.Server(uvicorn.Config(appmod.app, loop="asyncio", http=http, ws=ws, lifespan="off",
+                                          log_config=None))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     deadline = time.monotonic() + 10
@@ -203,8 +225,79 @@ def test_the_expected_shape_keeps_everything_but_the_query():
     assert rec.args == ("203.0.113.7:5", "GET", "/context?<redacted>", "1.1", 200)
 
 
-def test_the_app_attaches_one_filter_and_attach_is_idempotent():
+def test_the_app_attaches_one_filter_each_and_attach_is_idempotent():
     importlib.import_module("serve.app")
-    logger = logfilter.attach()
-    assert logger is logging.getLogger("uvicorn.access")
-    assert sum(isinstance(f, logfilter.AccessLogRedaction) for f in logger.filters) == 1
+    logfilter.attach()
+    logfilter.attach()
+    for name, kind in (("uvicorn.access", logfilter.AccessLogRedaction), ("uvicorn.error", logfilter.ErrorLogRedaction)):
+        assert sum(isinstance(f, kind) for f in logging.getLogger(name).filters) == 1, name
+
+
+def ws_upgrade(http_client, target):
+    """Sends a WebSocket upgrade for target over a raw socket and returns the response's status line."""
+    url = http_client.base_url
+    with socket.create_connection((url.host, url.port), timeout=10) as sock:
+        sock.sendall((f"GET {target} HTTP/1.1\r\nHost: {url.host}:{url.port}\r\nUpgrade: websocket\r\n"
+                      "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                      "Sec-WebSocket-Version: 13\r\n\r\n").encode())
+        return sock.recv(4096).split(b"\r\n", 1)[0].decode()
+
+
+def ws_lines(errors):
+    return [r.getMessage() for r in errors.records if "WebSocket" in str(r.msg)]
+
+
+@pytest.mark.parametrize("http", HTTP)
+@pytest.mark.parametrize("ws", WS)
+def test_a_websocket_upgrade_with_a_location_is_refused_and_logged_without_it(client, synthetic, errors, http, ws):
+    with served(http, ws) as http_client:
+        status = ws_upgrade(http_client, f"/context?label=graffiti&{COORDS}")
+        kept = ws_upgrade(http_client, f"/health?{COORDS}")
+    assert status.startswith("HTTP/1.1 403") and kept.startswith("HTTP/1.1 403"), (status, kept)
+    lines = ws_lines(errors)
+    assert len(lines) == 2, lines
+    assert lines[0].endswith(' - "WebSocket /context?<redacted>" 403') and "127.0.0.1:" in lines[0]
+    assert LAT not in lines[0] and LNG not in lines[0] and "lat=" not in lines[0]
+    assert lines[1].endswith(f' - "WebSocket /health?{COORDS}" 403')
+
+
+def test_without_the_error_filter_the_websocket_line_logs_the_location(client, synthetic, errors):
+    logger = logging.getLogger(logfilter.ERROR_LOGGER)
+    filters = [f for f in logger.filters if isinstance(f, logfilter.ErrorLogRedaction)]
+    assert len(filters) == 1
+    with served("h11", "websockets-sansio") as http_client:
+        ws_upgrade(http_client, f"/jurisdiction?{COORDS}")
+        for f in filters:
+            logger.removeFilter(f)
+        try:
+            ws_upgrade(http_client, f"/jurisdiction?{COORDS}")
+        finally:
+            for f in filters:
+                logger.addFilter(f)
+    lines = ws_lines(errors)
+    assert lines[0].endswith('"WebSocket /jurisdiction?<redacted>" 403')
+    assert lines[1].endswith(f'"WebSocket /jurisdiction?{COORDS}" 403')
+
+
+class Unreadable(str):
+    def partition(self, sep):
+        raise RuntimeError("no")
+
+
+@pytest.mark.parametrize("msg, args, expected", [
+    ('%s - "WebSocket %s" 403', ("127.0.0.1:5", f"/context?{COORDS}"), '127.0.0.1:5 - "WebSocket /context?<redacted>" 403'),
+    ('%s - "WebSocket %s" [accepted]', ("127.0.0.1:5", f"/classify/?{COORDS}"),
+     '127.0.0.1:5 - "WebSocket /classify/?<redacted>" [accepted]'),
+    ('%s - "WebSocket %s" %d', ("127.0.0.1:5", f"/api/jurisdiction?{COORDS}", 500),
+     '127.0.0.1:5 - "WebSocket /api/jurisdiction?<redacted>" 500'),
+    ("%(path)s", {"path": f"/context?{COORDS}"}, "/context?<redacted>"),
+    ("Uvicorn running on %s://%s:%d", ("http", "127.0.0.1", 8000), "Uvicorn running on http://127.0.0.1:8000"),
+    ('%s - "WebSocket %s" 403', ("127.0.0.1:5", f"/health?{COORDS}"), f'127.0.0.1:5 - "WebSocket /health?{COORDS}" 403'),
+    ("Started server process [%d]", (42,), "Started server process [42]"),
+    ("no args", None, "no args"),
+    ('%s - "WebSocket %s" 403', ("127.0.0.1:5", Unreadable(f"/context?{COORDS}")), "<redacted>"),
+])
+def test_the_error_filter_redacts_any_string_argument_and_never_raises(msg, args, expected):
+    rec = record(msg, args)
+    assert logfilter.ErrorLogRedaction().filter(rec) is True
+    assert rec.getMessage() == expected

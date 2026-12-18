@@ -1,4 +1,4 @@
-"""Keeps a resident's location out of uvicorn's access log.
+"""Keeps a resident's location out of uvicorn's access log and its WebSocket handshake lines.
 
 /context and /jurisdiction are GETs, so the app sends the photo's exact lat and lng in the query string, and
 uvicorn's access log would write them to the terminal and to any log a proxy or supervisor keeps. AccessLogRedaction
@@ -17,12 +17,24 @@ The path is matched without trailing slashes, ignoring case, and by its end, so 
 with a redirect that carries the same query string) and a path behind uvicorn's --root-path ("/api/context") are
 redacted too.
 
-attach() adds the filter to the "uvicorn.access" logger once; serve/app.py calls it when it is imported, which is after
-uvicorn has applied its logging config and before the first request. It is a logger filter, so it runs before every
-handler of that logger, uvicorn's own and any a log config adds."""
+uvicorn logs a WebSocket handshake on the "uvicorn.error" logger instead, as '%s - "WebSocket %s" 403' (also
+"[accepted]" and "%d"), with the same path and query string as its second argument
+(uvicorn/protocols/websockets/websockets_impl.py, websockets_sansio_impl.py and wsproto_impl.py). The app has no
+WebSocket route, so an upgrade to /context?lat=..&lng=.. is refused with that 403 line. ErrorLogRedaction passes every
+string argument of a "uvicorn.error" record through the same redact_path, so it needs no exact message, and leaves
+every other record as it is. A record it can't read becomes "<redacted>", and it never raises either.
+
+attach() adds each filter to its logger once; serve/app.py calls it when it is imported, which is after uvicorn has
+applied its logging config and before the first request. They are logger filters, so they run before every handler of
+those loggers, uvicorn's own and any a log config adds.
+
+Known limits: with --log-level trace, uvicorn's "uvicorn.asgi" logger writes every ASGI scope, query string included,
+by design (uvicorn/middleware/message_logger.py), and no filter here touches it; never run the API at trace level with
+real users. Logs kept by a proxy or tunnel in front of the API are out of reach too."""
 import logging
 
 ACCESS_LOGGER = "uvicorn.access"
+ERROR_LOGGER = "uvicorn.error"
 ACCESS_FORMAT = '%s - "%s %s HTTP/%s" %d'
 REDACTED_PATHS = ("/context", "/jurisdiction", "/classify")
 REDACTED_QUERY = "?<redacted>"
@@ -52,9 +64,30 @@ class AccessLogRedaction(logging.Filter):
         return True
 
 
-def attach(logger_name=ACCESS_LOGGER):
-    """Adds an AccessLogRedaction to the logger unless it already has one, and returns the logger."""
-    logger = logging.getLogger(logger_name)
-    if not any(isinstance(f, AccessLogRedaction) for f in logger.filters):
-        logger.addFilter(AccessLogRedaction())
-    return logger
+def _redacted_arg(value):
+    return redact_path(value) if isinstance(value, str) else value
+
+
+class ErrorLogRedaction(logging.Filter):
+    """Redacts the query string of /context, /jurisdiction and /classify in any string argument of a uvicorn.error
+    record, such as the path of a WebSocket handshake line."""
+
+    def filter(self, record):
+        try:
+            args = record.args
+            if type(args) is tuple:
+                record.args = tuple(_redacted_arg(a) for a in args)
+            elif isinstance(args, dict):
+                record.args = {k: _redacted_arg(v) for k, v in args.items()}
+        except Exception:
+            record.msg, record.args = "<redacted>", ()
+        return True
+
+
+def attach():
+    """Adds an AccessLogRedaction to "uvicorn.access" and an ErrorLogRedaction to "uvicorn.error", each unless the
+    logger already has one."""
+    for name, kind in ((ACCESS_LOGGER, AccessLogRedaction), (ERROR_LOGGER, ErrorLogRedaction)):
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, kind) for f in logger.filters):
+            logger.addFilter(kind())
