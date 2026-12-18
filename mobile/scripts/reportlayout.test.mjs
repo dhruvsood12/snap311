@@ -32,10 +32,16 @@ test('in the compact header "Step 1 of 2" has a full-width line of its own and f
 });
 
 test('the icon, the first text line and the Change link share one centre line at every scale', () => {
+  const ROW_TOP = 4;
   for (const scale of [0.8, 1, 1.15, 1.3, 2, 3]) {
     const m = rowMetrics(20, scale);
-    assert.ok(Math.abs(m.iconCentre - m.textCentre) < 0.01, `icon vs text at ${scale}`);
-    assert.ok(Math.abs(m.textCentre - m.linkCentre) < 0.51, `text vs link at ${scale}`);
+    const lineTop = ROW_TOP + m.pad;
+    const iconCentre = lineTop + m.slot / 2;
+    const textCentre = lineTop + m.slot / 2;
+    const linkTop = ROW_TOP + m.pad - m.pad;
+    const linkCentre = linkTop + TARGET / 2;
+    assert.ok(Math.abs(iconCentre - textCentre) < 0.01, `icon vs text at ${scale}`);
+    assert.ok(Math.abs(textCentre - linkCentre) < 0.51, `text vs link at ${scale}`);
     assert.ok(m.slot >= 18, `icon stays visible at ${scale}`);
     assert.ok(m.rowHeight >= TARGET, `row is a 48 pt target at ${scale}`);
   }
@@ -62,6 +68,23 @@ test('Report applies the metrics: icon slot with no extra margin, row top padded
   assert.match(report, /<View style=\{\{ marginTop: -rowFit\.pad \}\}> <TextLink label="Change"/);
   assert.match(report, /listRow: \{ flexDirection: 'row', alignItems: 'flex-start'/);
   assert.match(report, /iconSlot: \{ justifyContent: 'center' \}/);
+});
+
+test('the language row is aligned like the address row: top padded by the pad, link wrapper pulled up by it', () => {
+  assert.match(
+    report,
+    /<GroupedList style=\{styles\.languageBox\}> <View style=\{\[styles\.listRow, \{ paddingTop: 4 \+ rowFit\.pad \}\]\}> <View style=\{\[styles\.iconSlot, \{ height: rowFit\.slot \}\]\}> <Icon name="language"/,
+  );
+  assert.match(report, /<View style=\{\{ marginTop: -rowFit\.pad \}\}> <TextLink label=\{languageOpen \? 'Done' : 'Change'\}/);
+});
+
+test('Identify is blocked with a spoken reason while the address is being edited', () => {
+  assert.match(
+    report,
+    /const blockedReason = !photo \? 'Take or choose a photo first\.' : editing \? 'Finish or cancel the address change first\.' : location\.kind === 'locating'/,
+  );
+  assert.match(report, /disabled=\{!!blockedReason\} accessibilityHint=\{blockedReason \?\? undefined\}/);
+  assert.match(report, /function identify\(\) \{ if \(!photo \|\| blockedReason\) \{ return; \}/);
 });
 
 test('Report rows are at least 48 pt tall', () => {

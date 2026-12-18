@@ -275,13 +275,15 @@ export default function CaptureScreen() {
   const located = location.kind === 'ready' || location.kind === 'address';
   const blockedReason = !photo
     ? 'Take or choose a photo first.'
-    : location.kind === 'locating'
-      ? 'Finding the location…'
-      : !located
-        ? location.kind === 'outside'
-          ? 'Needs a San Francisco location. Enter an address above.'
-          : 'Needs a location to route. Enter an address above.'
-        : null;
+    : editing
+      ? 'Finish or cancel the address change first.'
+      : location.kind === 'locating'
+        ? 'Finding the location…'
+        : !located
+          ? location.kind === 'outside'
+            ? 'Needs a San Francisco location. Enter an address above.'
+            : 'Needs a location to route. Enter an address above.'
+          : null;
   const noLocation = location.kind === 'denied' || location.kind === 'failed' || location.kind === 'outside';
   const showAddressEntry = editing || noLocation;
   const currentAddress =
