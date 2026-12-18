@@ -94,12 +94,33 @@ run() {
   PIDS="$PIDS $!"
 }
 
+npm_ci_offline() {
+  local npmlog found rc
+  npmlog="$(mktemp "${OUT:-${TMPDIR:-/tmp}}/npm-ci-$1.XXXXXX")" || return 1
+  npm ci --offline --no-audit --no-fund >"$npmlog" 2>&1
+  rc=$?
+  cat "$npmlog"
+  [ "$rc" = 0 ] && return 0
+  found="$(grep -E "ENOTCACHED|only-if-cached|No matching version|E404|(error|ERR!) 404" "$npmlog" | sed -E 's/^npm (error|ERR!) //' | awk '!seen[$0]++')"
+  {
+    echo "check_all: 'npm ci --offline' failed in $ROOT/$1 (exit $rc). This script installs from the local npm cache only and never downloads packages."
+    if [ -n "$found" ]; then
+      echo "check_all: npm could not find these packages offline:"
+      printf '%s\n' "$found" | sed 's/^/  /'
+    else
+      echo "check_all: npm named no missing package; its full output is above and in $npmlog."
+    fi
+    echo "check_all: a one-time online 'npm ci' in $ROOT/$1 is a manual step for Dhruv, the owner, to run. Re-run check_all after that."
+  } >&2
+  return 1
+}
+
 tsc_in() {
   cd "$ROOT/$1" || return 1
   if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
-    npm ci --no-audit --no-fund || return 1
+    npm_ci_offline "$1" || return 1
   fi
-  npx tsc --noEmit || return 1
+  npx --no tsc --noEmit || return 1
   if grep -q '"test":' package.json; then
     npm test --silent || return 1
     echo "tsc --noEmit: exit 0; npm test: pass"
