@@ -1,5 +1,5 @@
 """sf_isolated, the autouse fixture that keeps each test's serve.citydata work inside the test. serve/tests/conftest.py
-and eval/tests/test_citydata.py both use it.
+and eval/tests/conftest.py both register it, so every serve and eval test gets it without importing it.
 
 A test stubs citydata with monkeypatch: its _soql, _urlopen or _refresh. get_context starts threads that look
 those names up when they run: the fix-time refresh, and the two workers it joins only for TIMEOUT_LIVE_S + 1 s. A

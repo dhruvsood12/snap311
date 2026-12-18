@@ -8,7 +8,6 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from serve import citydata as C
-from serve.tests.sf_isolation import sf_isolated
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = json.loads((ROOT / "contracts" / "context.response.schema.json").read_text(encoding="utf-8"))
