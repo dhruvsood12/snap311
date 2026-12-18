@@ -56,12 +56,18 @@ test('the grouping copied here matches the server: newest first, first match, sa
   assert.equal(CLUSTER_RADIUS_M, 75);
   assert.match(server, /const EARTH_RADIUS_M = 6_371_000;/);
   const handler = body(server, 'export const clusters = query(');
-  assert.match(handler, /const recent = await ctx\.db\.query\('reports'\)\.order\('desc'\)\.take\(MAX_LIST\);/);
+  assert.match(handler, /const recent = await newestMapped\(ctx, jurisdiction\)\.take\(MAX_LIST\);/);
+  const newest = body(server, 'function newestMapped(');
+  assert.match(newest, /const reports = ctx\.db\.query\('reports'\);/);
+  assert.match(newest, /\? reports\.order\('desc'\) : reports\.withIndex\('by_jurisdiction', \(q\) => q\.eq\('jurisdiction', jurisdiction\)\)\.order\('desc'\);/);
+  assert.match(newest, /return ordered\.filter\(\(q\) => q\.neq\(q\.field\('category'\), 'encampment'\)\);/);
+  assert.doesNotMatch(newest, /\.take\(|\.order\('asc'\)/, 'newest first, and the caller sets the bound');
   assert.match(
     handler,
     /const home = result\.find\( \(cluster\) => cluster\.latest\.category === report\.category && distanceM\(cluster, report\) <= DUPLICATE_RADIUS_M, \);/,
   );
-  assert.match(handler, /id: report\._id, lat: report\.lat, lng: report\.lng,/, "a cluster sits at its newest report");
+  assert.match(handler, /const report = publicReport\(doc\);/);
+  assert.match(handler, /id: doc\._id, lat: report\.lat, lng: report\.lng,/, "a cluster sits at its newest report");
   assert.doesNotMatch(handler, /home\.(lat|lng|id|latest) =/, 'a cluster never moves or changes its newest report');
   assert.equal(
     body(server, 'function distanceM(', ') {'),
