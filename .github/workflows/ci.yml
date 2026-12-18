@@ -29,6 +29,14 @@ jobs:
       - name: Install test dependencies
         if: hashFiles('eval/tests/**/*.py', 'serve/tests/**/*.py') != ''
         run: uv pip install --system -r eval/requirements.txt -r serve/requirements.txt pytest
+      - name: Fetch the boundary file (release geo-boundaries-v1) and verify its sha256
+        if: hashFiles('serve/tests/**/*.py') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash scripts/fetch_boundaries.sh
+          echo "944c67588b1feba2e4540afb2d568a828ea3efaf1b8ef766f909091a8bea63a5  serve/cache/ca_boundaries.v1.geojson" | sha256sum -c -
       - name: eval tests
         if: hashFiles('eval/tests/**/*.py') != ''
         run: pytest -q eval/tests
