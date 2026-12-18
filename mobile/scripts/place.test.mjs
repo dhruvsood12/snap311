@@ -937,7 +937,9 @@ test('the California outline holds points across the state: SF, other cities, is
     [41.7354, -122.6345, 'Yreka, near Oregon'],
     [38.9399, -119.9772, 'South Lake Tahoe, near Nevada'],
     [34.8481, -114.6141, 'Needles, near Arizona'],
+    [33.6134767, -114.5937537, 'Blythe, on the Colorado River'],
     [32.6789, -115.4989, 'Calexico, near Mexico'],
+    [32.5520013, -117.0430813, 'San Ysidro, at the Mexican border'],
   ]) {
     assert.equal(inCalifornia(lat, lng), true, `${where}: ${lat}, ${lng}`);
   }
@@ -1118,28 +1120,29 @@ test('groupOf puts each of the 17 labels in its work group from contracts/work_g
   assert.doesNotMatch(categories.slice(categories.indexOf('const LABEL_GROUPS')), /letter|tone/, 'work groups carry no letters or tones yet');
 });
 
-const CONTRACT_EXAMPLE_FIXTURES = {
+const CONTRACT_EXAMPLES = join(ROOT, 'contracts', 'examples');
+
+const PINNED_CONTRACT_EXAMPLES = {
   'jurisdiction.response.json': '{\n  "id": "la",\n  "kind": "adapter_city",\n  "name": "Los Angeles",\n  "county": "Los Angeles",\n  "near_boundary": false,\n  "boundaries_version": "geo-boundaries-v1"\n}\n',
   'jurisdiction.response.unavailable.json': '{\n  "error": "jurisdiction_unavailable",\n  "detail": "the boundary file is not loaded"\n}\n',
+  'jurisdiction.response.bad_request.json': '{\n  "error": "bad_request",\n  "detail": "lat and lng must be a point on the map"\n}\n',
 };
 
-const contractExample = (name) => {
-  const file = join(ROOT, 'contracts', 'examples', name);
-  return JSON.parse(existsSync(file) ? readFileSync(file, 'utf8') : CONTRACT_EXAMPLE_FIXTURES[name]);
-};
+const contractExample = (name) => JSON.parse(readFileSync(join(CONTRACT_EXAMPLES, name), 'utf8'));
 
 const RESOLVED = () => contractExample('jurisdiction.response.json');
 const UNAVAILABLE = () => contractExample('jurisdiction.response.unavailable.json');
+const BAD_REQUEST = () => contractExample('jurisdiction.response.bad_request.json');
 
-test('the jurisdiction fixtures are byte-for-byte copies of the contract examples from #161, and equal them once they are in contracts/examples/', () => {
-  for (const [name, text] of Object.entries(CONTRACT_EXAMPLE_FIXTURES)) {
-    const file = join(ROOT, 'contracts', 'examples', name);
-    if (existsSync(file)) {
-      assert.equal(readFileSync(file, 'utf8'), text, `${name} changed; copy it here again`);
-    }
+test('the jurisdiction tests read the contract examples from contracts/examples/, byte-equal to the copies this client was written against', () => {
+  const examples = readdirSync(CONTRACT_EXAMPLES).filter((name) => name.startsWith('jurisdiction.response'));
+  assert.deepEqual(examples.sort(), Object.keys(PINNED_CONTRACT_EXAMPLES).sort(), 'a new /jurisdiction example needs a test here');
+  for (const [name, text] of Object.entries(PINNED_CONTRACT_EXAMPLES)) {
+    assert.equal(readFileSync(join(CONTRACT_EXAMPLES, name), 'utf8'), text, `${name} changed; check getJurisdiction, then copy it here again`);
   }
   assert.deepEqual(Object.keys(RESOLVED()), ['id', 'kind', 'name', 'county', 'near_boundary', 'boundaries_version']);
   assert.deepEqual(Object.keys(UNAVAILABLE()), ['error', 'detail']);
+  assert.deepEqual(Object.keys(BAD_REQUEST()), ['error', 'detail']);
 });
 
 const API_BASE = 'https://api.example.test';
@@ -1158,7 +1161,7 @@ async function jurisdictionClient() {
   return appModule('jurisdiction.ts');
 }
 
-test('the API client asks GET /jurisdiction with lat and lng, and returns the 200 and 503 contract bodies as sent', async () => {
+test('the API client asks GET /jurisdiction with lat and lng, returns the 200, 400 and 503 contract bodies as sent, and makes any other answer an ApiError', async () => {
   const { httpApi } = await appModule('api/http.ts');
   const calls = stubFetch(200, JSON.stringify(RESOLVED()));
   assert.deepEqual(await httpApi(`${API_BASE}//`).jurisdiction({ lat: 34.0537, lng: -118.2428 }), RESOLVED());
@@ -1168,8 +1171,17 @@ test('the API client asks GET /jurisdiction with lat and lng, and returns the 20
   assert.match(readFileSync(join(SRC, 'api', 'http.ts'), 'utf8'), /const JURISDICTION_TIMEOUT_MS = 5_000;/);
   stubFetch(503, JSON.stringify(UNAVAILABLE()));
   assert.deepEqual(await httpApi(API_BASE).jurisdiction({ lat: 34, lng: -118 }), UNAVAILABLE());
-  stubFetch(502, '<html>Bad Gateway</html>');
-  await assert.rejects(httpApi(API_BASE).jurisdiction({ lat: 34, lng: -118 }), (error) => error.status === 502);
+  stubFetch(400, JSON.stringify(BAD_REQUEST()));
+  assert.deepEqual(await httpApi(API_BASE).jurisdiction({ lat: 91, lng: 0 }), BAD_REQUEST());
+  const { ApiError } = await appModule('api/types.ts');
+  for (const status of [400, 502, 503]) {
+    stubFetch(status, '<html>Bad Gateway</html>');
+    await assert.rejects(
+      httpApi(API_BASE).jurisdiction({ lat: 34, lng: -118 }),
+      (error) => error instanceof ApiError && error.status === status,
+      `a ${status} that is not JSON is an ApiError, like the rest of the client`,
+    );
+  }
 });
 
 test('getJurisdiction returns the resolved contract body, every field and nothing else', async () => {
@@ -1192,6 +1204,15 @@ test('getJurisdiction returns null for the 503 unavailable body, when the bounda
   assert.equal(await getJurisdiction(37.7614, -122.4313), null, 'the unavailable body is not a jurisdiction, even with a 200');
 });
 
+test('getJurisdiction returns null for the 400 bad_request body, for a point off the map', async () => {
+  const { getJurisdiction } = await jurisdictionClient();
+  const calls = stubFetch(400, JSON.stringify(BAD_REQUEST()));
+  assert.equal(await getJurisdiction(91, 0), null);
+  assert.equal(calls[0].url, `${API_BASE}/jurisdiction?lat=91&lng=0`);
+  stubFetch(200, JSON.stringify(BAD_REQUEST()));
+  assert.equal(await getJurisdiction(91, 0), null, 'the bad_request body is not a jurisdiction, even with a 200');
+});
+
 test('getJurisdiction returns null for a null body', async () => {
   const { getJurisdiction } = await jurisdictionClient();
   stubFetch(200, 'null');
@@ -1202,7 +1223,7 @@ test('getJurisdiction returns null for a null body', async () => {
 
 test('getJurisdiction returns null for an HTML page instead of JSON', async () => {
   const { getJurisdiction } = await jurisdictionClient();
-  for (const status of [200, 503]) {
+  for (const status of [200, 400, 503]) {
     stubFetch(status, '<!doctype html><title>Tunnel offline</title>');
     assert.equal(await getJurisdiction(37.7614, -122.4313), null, String(status));
   }
@@ -1265,7 +1286,7 @@ test('getJurisdiction returns null for a body that does not conform: an extra or
   }
 });
 
-test('the mock /jurisdiction is honest: San Francisco inside the SF box, outside_ca beyond California, and unavailable for the rest of California', async () => {
+test('the mock /jurisdiction is honest: San Francisco inside the SF box, outside_ca beyond California, unavailable for the rest of California, and bad_request off the map', async () => {
   const { mockApi } = await appModule('api/mock.ts');
   const keys = Object.keys(RESOLVED()).sort();
   const sf = await mockApi.jurisdiction({ lat: 37.7614, lng: -122.4313 });
@@ -1281,5 +1302,8 @@ test('the mock /jurisdiction is honest: San Francisco inside the SF box, outside
     const answer = await mockApi.jurisdiction({ lat, lng });
     assert.deepEqual(Object.keys(answer), Object.keys(UNAVAILABLE()), where);
     assert.equal(answer.error, 'jurisdiction_unavailable', `${where} is not claimed to be San Francisco`);
+  }
+  for (const [lat, lng] of [[91, 0], [0, -181], [Number.NaN, -122.43], [37.7614, Number.POSITIVE_INFINITY]]) {
+    assert.deepEqual(await mockApi.jurisdiction({ lat, lng }), BAD_REQUEST(), `${lat}, ${lng}`);
   }
 });

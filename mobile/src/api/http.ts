@@ -1,10 +1,20 @@
 import { File } from 'expo-file-system';
-import { ApiError, type Api, type Classification, type CityContext, type JurisdictionResponse, type Report } from './types';
+import {
+  ApiError,
+  type Api,
+  type Classification,
+  type CityContext,
+  type JurisdictionBadRequest,
+  type JurisdictionResponse,
+  type JurisdictionUnavailable,
+  type Report,
+} from './types';
 
 export const CLASSIFY_TIMEOUT_MS = 10_000;
 const CONTEXT_TIMEOUT_MS = 9_000;
 const REPORT_TIMEOUT_MS = 45_000;
 const JURISDICTION_TIMEOUT_MS = 5_000;
+const JURISDICTION_ERROR_BODIES = new Set([400, 503]);
 
 export class TimeoutError extends Error {}
 
@@ -23,9 +33,13 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
   }
 }
 
+function statusError(res: Response) {
+  return new ApiError(res.status, `The server returned ${res.status} ${res.statusText}`.trim());
+}
+
 async function readJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    throw new ApiError(res.status, `The server returned ${res.status} ${res.statusText}`.trim());
+    throw statusError(res);
   }
   return (await res.json()) as T;
 }
@@ -71,8 +85,12 @@ export function httpApi(baseUrl: string): Api {
     async jurisdiction(location) {
       const query = new URLSearchParams({ lat: String(location.lat), lng: String(location.lng) });
       const res = await fetchWithTimeout(`${base}/jurisdiction?${query.toString()}`, {}, JURISDICTION_TIMEOUT_MS);
-      if (res.status === 503) {
-        return (await res.json()) as JurisdictionResponse;
+      if (JURISDICTION_ERROR_BODIES.has(res.status)) {
+        try {
+          return (await res.json()) as JurisdictionUnavailable | JurisdictionBadRequest;
+        } catch {
+          throw statusError(res);
+        }
       }
       return readJson<JurisdictionResponse>(res);
     },

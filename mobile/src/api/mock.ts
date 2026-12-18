@@ -3,7 +3,7 @@ import classifyExample from '../../../contracts/examples/classify.response.json'
 import contextExample from '../../../contracts/examples/context.response.json';
 import { categoryInfo } from '../categories';
 import { inCalifornia, inSanFrancisco } from '../place';
-import type { Api, Classification, CityContext, Jurisdiction, JurisdictionResponse, Report } from './types';
+import type { Api, Classification, CityContext, Jurisdiction, JurisdictionBadRequest, JurisdictionResponse, Report } from './types';
 
 const MOCK_JURISDICTION: Jurisdiction = {
   id: 'sf',
@@ -23,7 +23,10 @@ const OUTSIDE_CALIFORNIA: Jurisdiction = {
 
 const MOCK_BOUNDARIES = 'mock';
 
-function mockJurisdiction(lat: number, lng: number): JurisdictionResponse {
+function mockJurisdiction(lat: number, lng: number): JurisdictionResponse | JurisdictionBadRequest {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return { error: 'bad_request', detail: 'lat and lng must be a point on the map' };
+  }
   if (inSanFrancisco(lat, lng)) {
     return { ...MOCK_JURISDICTION, boundaries_version: MOCK_BOUNDARIES };
   }
