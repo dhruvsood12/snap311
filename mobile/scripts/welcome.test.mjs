@@ -617,3 +617,14 @@ test('About card text and separators start at the same inset StatRow uses', () =
   assert.match(about, /headline: \{[^}]*paddingHorizontal: space\.roomy/);
   assert.match(about, /separator: \{ position: 'absolute', top: 0, left: space\.roomy,/);
 });
+
+test('the map save payload carries no address and no title, so the privacy copy about sending none stays true', () => {
+  const code = source('app/result.tsx');
+  const start = code.indexOf('function mapDraft(');
+  const draft = flat(code.slice(start, code.indexOf('\n}\n', start)));
+  assert.match(draft, /\baddress: null,/);
+  assert.match(draft, /\btitle_en: '',/);
+  assert.doesNotMatch(draft, /address: (?!null,)/);
+  assert.doesNotMatch(draft, /title_en: (?!'',)/);
+  assert.doesNotMatch(draft, /jurisdiction/);
+});
