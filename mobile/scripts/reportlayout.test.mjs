@@ -81,7 +81,7 @@ test('the language row is aligned like the address row: top padded by the pad, l
 test('Identify is blocked with a spoken reason while the address is being edited', () => {
   assert.match(
     report,
-    /const blockedReason = !photo \? 'Take or choose a photo first\.' : editing \? 'Finish or cancel the address change first\.' : location\.kind === 'locating'/,
+    /const blockedReason = !photo \? 'Take or choose a photo first\.' : editing \? 'Choose an address or cancel the change first\.' : location\.kind === 'locating'/,
   );
   assert.match(report, /disabled=\{!!blockedReason\} accessibilityHint=\{blockedReason \?\? undefined\}/);
   assert.match(report, /function identify\(\) \{ if \(!photo \|\| blockedReason\) \{ return; \}/);
