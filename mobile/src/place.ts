@@ -158,9 +158,11 @@ export function inCalifornia(lat: number, lng: number) {
 
 export type Placed<T> = { kind: 'ready' | 'outside'; fix: T; phoneForPhoto: boolean };
 
+export const PLACE_CITIES: { id: string; contains: (lat: number, lng: number) => boolean }[] = [{ id: 'sf', contains: inSanFrancisco }];
+
 export function placeFix<T extends Point & { source: string }>(fix: T, chosenPhoto = false): Placed<T> {
   const phoneForPhoto = chosenPhoto && fix.source === 'gps';
-  return { kind: inSanFrancisco(fix.lat, fix.lng) ? 'ready' : 'outside', fix, phoneForPhoto };
+  return { kind: PLACE_CITIES.some((city) => city.contains(fix.lat, fix.lng)) ? 'ready' : 'outside', fix, phoneForPhoto };
 }
 
 export function outsideNote(source: string, phoneForPhoto = false) {

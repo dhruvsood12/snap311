@@ -3,7 +3,7 @@ import { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
-import { FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, TextLink, moveFocus } from '../components/ui';
+import { FOCUS_DELAY_MS, GroupedList, Label, PrimaryButton, SecondaryButton, TextLink, moveFocus } from '../components/ui';
 import { themed, useTheme } from '../theme';
 import { WELCOME_CARDS, welcomeHeadingLabel, welcomePosition } from '../welcome';
 import { welcome } from '../welcomeStore';
@@ -71,10 +71,14 @@ export default function WelcomeScreen() {
           <TextLink label={fromAbout ? 'Close' : 'Skip'} onPress={close} />
         </View>
         <ScrollView key={index} contentContainerStyle={styles.content}>
-          <Text ref={heading} style={type.title} accessibilityRole="header" accessibilityLabel={welcomeHeadingLabel(index)}>
-            {card.title}
-          </Text>
-          <Text style={type.body}>{card.body}</Text>
+          <GroupedList>
+            <View style={styles.card}>
+              <Text ref={heading} style={type.title} accessibilityRole="header" accessibilityLabel={welcomeHeadingLabel(index)}>
+                {card.title}
+              </Text>
+              <Text style={type.bodyLarge}>{card.body}</Text>
+            </View>
+          </GroupedList>
         </ScrollView>
         <View style={styles.actions}>
           {index > 0 ? <SecondaryButton label="Back" onPress={() => setIndex(index - 1)} style={styles.action} /> : null}
@@ -91,12 +95,13 @@ const useStyles = themed(({ colors }) =>
   StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   body: { flex: 1, paddingHorizontal: 20, paddingBottom: 14 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  progress: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
   segments: { flexDirection: 'row', gap: 4 },
   segment: { width: 20, height: 3, borderRadius: 2, backgroundColor: colors.border },
   segmentDone: { backgroundColor: colors.accentBorder },
-  content: { paddingTop: 16, paddingBottom: 24, gap: 14 },
+  content: { paddingTop: 16, paddingBottom: 24 },
+  card: { padding: 20, gap: 14 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 12 },
   action: { flexGrow: 1, flexBasis: 140 },
 }),

@@ -2724,10 +2724,11 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
 test('source guard: every About row, figure and the headline result is one screen reader stop (1.3.1)', () => {
   const code = normalized(source('app/(tabs)/about.tsx'));
   assert.match(code, /<View style=\{styles\.row\} accessible accessibilityLabel=\{marker \? aboutStepLabel\(Number\(marker\), text\) : text\}>/, 'a numbered row reads "1. …", not "zero one" then the text');
-  assert.match(code, /<View style=\{styles\.row\} accessible accessibilityLabel=\{aboutStatLabel\(value, text\)\}>/, 'a figure and its sentence are one stop');
+  assert.match(code, /<StatRow value=\{percent\(accuracy\.top3\)\} label="The filed category is among its top 3 guesses\." \/>/, 'a figure and its sentence are one stop, through StatRow');
+  assert.equal((code.match(/<StatRow /g) ?? []).length, 4, 'every figure row is a StatRow');
   assert.match(
     code,
-    /<View style=\{\[styles\.headline, styles\.rule\]\} accessible accessibilityLabel=\{aboutStatLabel\(percent\(accuracy\.top1\), `\$\{HEADLINE\} 95% interval \$\{percent\(low\)\} to \$\{percent\(high\)\}`\)\} ?>/,
+    /<View style=\{styles\.headline\} accessible accessibilityLabel=\{aboutStatLabel\(percent\(accuracy\.top1\), `\$\{HEADLINE\} 95% interval \$\{percent\(low\)\} to \$\{percent\(high\)\}`\)\} ?>/,
     'the headline figure, its sentence and the interval are one stop',
   );
   assert.match(code, /<Text style=\{styles\.rowText\}>\{HEADLINE\}<\/Text>/, 'the visible headline and the spoken one share one string');

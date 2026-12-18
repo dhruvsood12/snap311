@@ -908,7 +908,8 @@ test('the readiness gate stays San Francisco: a fix elsewhere in California is s
     assert.equal(placeFix(fix(lat, lng)).kind, 'outside', where);
   }
   const place = readFileSync(join(SRC, 'place.ts'), 'utf8');
-  assert.match(place, /return \{ kind: inSanFrancisco\(fix\.lat, fix\.lng\) \? 'ready' : 'outside', fix, phoneForPhoto \};/);
+  assert.match(place, /PLACE_CITIES: .*\[\] = \[\{ id: 'sf', contains: inSanFrancisco \}\];/);
+  assert.match(place, /return \{ kind: PLACE_CITIES\.some\(\(city\) => city\.contains\(fix\.lat, fix\.lng\)\) \? 'ready' : 'outside', fix, phoneForPhoto \};/);
   const app = sources((path) => /\.tsx?$/.test(path) && !['place.ts', join('api', 'mock.ts')].includes(path));
   assert.doesNotMatch(app, /\binCalifornia\b/, 'only place.ts and the mock use the California outline');
   assert.doesNotMatch(sources((path) => path.endsWith('.tsx')), /\bgetJurisdiction\b/, 'no screen calls /jurisdiction yet');
