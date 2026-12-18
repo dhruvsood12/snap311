@@ -20,14 +20,42 @@
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
 - Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, Pydantic
   validation inside parse, contract validation. The app never sees a 500 from this module.
+
+V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, contract shape
+{id, kind, name, county, near_boundary}):
+- No jurisdiction, or `sf`: the v1 builder (`build_messages`, prompts/report_v1.txt), unchanged.
+- Any other id: prompts/report_v2.txt through `build_messages_v2`, and only when the env var
+  REPORT_V2_CITIES (comma-separated pack ids, default empty) lists that id. Otherwise
+  ReportUnavailable, "not yet available for this city", raised before any client is built.
+- A jurisdiction must carry all five contract fields; a partial one is a ReportError before any
+  message is built or any call is made.
+- Contacts are structured, not written: the server fills `filing` (name, url, phone, app) through
+  serve.packs.filing, the implementation /context also uses, and the v2 prompt shows the model no web
+  address and no phone number. The prompt says the app shows only what `filing` has.
+- Resident text goes into tagged blocks, as data. `redact_contacts` first cuts any URL-like or
+  phone-like piece out of the note and leaves "[contact removed]"; the rest of the note is passed on
+  exactly as written. The address keeps its street number, unit and ZIP (`sanitized_address`).
+- After parsing, `agency`, `request_type`, `filing` and `pack_version` are copied from the pack.
+  `contact_tokens` then checks every text field: anything URL-like or phone-like is a
+  ReportContactMismatch, whatever its value; only an exact echo of the sanitized address is exempt.
+  Then `department_problem` checks that next_steps names the pack's department and no other known
+  one; a mismatch is a ReportDepartmentMismatch. Both fail closed: the API answers 503 and nothing is
+  stripped.
+- SF (v1) runs neither check and is not changed.
+- Packs are read on first use (`PACKS`), so a pack that cannot be read never breaks import or SF.
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
+import re
+import unicodedata
+from collections.abc import Iterator, Mapping
 from enum import Enum
 from pathlib import Path
 from string import Template
+from types import SimpleNamespace
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -36,6 +64,16 @@ ROOT = Path(__file__).resolve().parent.parent
 PROMPT_PATH = Path(__file__).resolve().parent / "prompts" / "report_v1.txt"
 CATEGORIES_PATH = ROOT / "contracts" / "categories.json"
 RESPONSE_SCHEMA_PATH = ROOT / "contracts" / "report.response.schema.json"
+PROMPT_V2_PATH = Path(__file__).resolve().parent / "prompts" / "report_v2.txt"
+PACKS_DIR = ROOT / "contracts" / "jurisdictions"
+WORK_GROUPS_PATH = ROOT / "contracts" / "work_groups.json"
+SF_ID = "sf"
+GENERIC_ID = "ca_generic"
+V2_PACK_KINDS = ("adapter_city", "generic")
+V2_FLAG = "REPORT_V2_CITIES"
+JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
+JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_ca")
+TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
 TIMEOUT_S = 30.0
@@ -55,6 +93,22 @@ class ReportError(RuntimeError):
 
 class ReportRefused(ReportError):
     """Claude declined (stop_reason == 'refusal')."""
+
+
+class ReportApiError(ReportError):
+    """The API call itself failed: a timeout, a status error or a connection error."""
+
+
+class ReportUnavailable(ReportError):
+    """The report writer is not enabled for this jurisdiction yet (the API answers 503)."""
+
+
+class ReportDepartmentMismatch(ReportError):
+    """next_steps names a department that is not the pack's department for the category."""
+
+
+class ReportContactMismatch(ReportError):
+    """The v2 report text carries something URL-like or phone-like. Contacts come from `filing` only."""
 
 
 # ----------------------------------------------------------------------------
@@ -161,6 +215,606 @@ def build_messages(request: dict[str, Any], context: dict[str, Any] | None = Non
 
 
 # ----------------------------------------------------------------------------
+# V2: jurisdiction packs, the non-SF prompt, server-filled fields
+# ----------------------------------------------------------------------------
+class Packs(Mapping):
+    """contracts/jurisdictions/ by pack id, read on first use and not at import: a pack that cannot
+    be read fails the report that needs it, inside write_report, and no other."""
+
+    def __init__(self) -> None:
+        self._loaded: dict[str, dict[str, Any]] = {}
+        self._departments: list[str] | None = None
+
+    def __getitem__(self, pack_id: str) -> dict[str, Any]:
+        if not isinstance(pack_id, str) or not re.fullmatch(r"[a-z0-9_]+", pack_id):
+            raise KeyError(pack_id)
+        if pack_id not in self._loaded:
+            path = PACKS_DIR / f"{pack_id}.json"
+            if not path.is_file():
+                raise KeyError(pack_id)
+            self._loaded[pack_id] = json.loads(path.read_text(encoding="utf-8"))
+        return self._loaded[pack_id]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(sorted(p.stem for p in PACKS_DIR.glob("*.json") if re.fullmatch(r"[a-z0-9_]+", p.stem)))
+
+    def __len__(self) -> int:
+        return sum(1 for _ in self)
+
+    def departments(self) -> list[str]:
+        """Every department any pack or the SF category list names, longest first."""
+        if self._departments is None:
+            named = {d for pack in self.values() for t in pack["types"].values() for d in t["department"]}
+            self._departments = sorted(named | set(AGENCY.values()), key=len, reverse=True)
+        return self._departments
+
+
+PACKS = Packs()
+_work_groups: dict[str, Any] = {}
+
+
+def work_groups() -> dict[str, str]:
+    if not _work_groups:
+        _work_groups.update(json.loads(WORK_GROUPS_PATH.read_text(encoding="utf-8"))["labels"])
+    return _work_groups
+
+
+def v2_enabled() -> set[str]:
+    return {x.strip() for x in os.environ.get(V2_FLAG, "").split(",") if x.strip()}
+
+
+def v2_pack(pack_id: Any) -> dict[str, Any] | None:
+    pack = PACKS.get(pack_id) if isinstance(pack_id, str) else None
+    return pack if pack and pack_id != SF_ID and pack["kind"] in V2_PACK_KINDS else None
+
+
+def resolve_jurisdiction(jurisdiction: dict[str, Any] | None, context: dict[str, Any] | None) -> dict[str, Any] | None:
+    j = jurisdiction if jurisdiction is not None else (context or {}).get("jurisdiction")
+    if j is None:
+        return None
+    if not isinstance(j, dict) or not isinstance(j.get("id"), str) or not j["id"]:
+        raise ReportError("jurisdiction needs an id")
+    return j
+
+
+def jurisdiction_problem(j: Any) -> str | None:
+    """None when j has every field of the contract's jurisdiction object, else what is wrong."""
+    if not isinstance(j, dict):
+        return "jurisdiction is not an object"
+    missing = [k for k in JURISDICTION_KEYS if k not in j]
+    if missing:
+        return f"jurisdiction is missing {', '.join(missing)}"
+    if not isinstance(j["id"], str) or not j["id"] or not isinstance(j["name"], str) or not j["name"]:
+        return "jurisdiction needs a non-empty id and name"
+    if j["kind"] not in JURISDICTION_KINDS:
+        return f"jurisdiction kind must be one of {', '.join(JURISDICTION_KINDS)}"
+    if j["county"] is not None and not isinstance(j["county"], str):
+        return "jurisdiction county must be a string or null"
+    if not isinstance(j["near_boundary"], bool):
+        return "jurisdiction near_boundary must be true or false"
+    return None
+
+
+def require_jurisdiction(j: Any) -> None:
+    problem = jurisdiction_problem(j)
+    if problem:
+        raise ReportError(problem)
+
+
+def request_type_for(pack_id: str, label: str) -> dict[str, Any] | None:
+    from serve import packs
+    return packs.request_type(pack_id, label)
+
+
+def filing_for(j: dict[str, Any], label: str | None = None) -> dict[str, Any]:
+    """Where the resident files: serve.packs.filing, the one implementation /context also uses. A city
+    that the generic pack does not list, or lists without a link, gets its name only: a city resident
+    is never sent to the county's page."""
+    from serve import packs
+    place = SimpleNamespace(id=j["id"], kind=j.get("kind"), name=j.get("name"), county=j.get("county"),
+                            county_fips=j.get("county_fips"))
+    return packs.filing(place, label)
+
+
+def pack_version_for(pack_id: str) -> str:
+    from serve import packs
+    return packs.pack_version(pack_id)
+
+
+def _filing_sentence(j: dict[str, Any]) -> str:
+    """What the prompt may say the app shows under the report: only what every filing this request
+    can end with has. The category is not known yet, and a not-handled category gets a narrower filing
+    (no app in Los Angeles, a link only in San Diego)."""
+    general = filing_for(j)
+    possible = [general] + [filing_for(j, label) for label in LABELS]
+    shown = [word for key, word in (("url", "link"), ("phone", "phone line"), ("app", "app")) if all(f.get(key) for f in possible)]
+    if not shown:
+        return (f"Only the name {general['name']} is confirmed for this place: tell the resident to contact {general['name']} "
+                "directly, and promise no link, no phone line and no app.")
+    listed = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+    return (f"The app shows the {listed} for {general['name']} under the report, so point the resident to "
+            '"the filing details shown below the report".')
+
+
+def _place_line(j: dict[str, Any]) -> str:
+    county = j.get("county")
+    if j.get("kind") == "ca_unincorporated":
+        return f"- Place: an unincorporated part of {county or j.get('name')} County, California."
+    return f"- Place: {j.get('name')}, California" + (f" ({county} County)." if county else ".")
+
+
+def _jurisdiction_block(j: dict[str, Any]) -> tuple[str, str]:
+    """(block for the prompt, the place name used in the instructions). It names the service, its
+    apps and its phone lines, and shows no web address and no phone number: those reach the resident
+    through the server-filled `filing` field, never through the model."""
+    pack = PACKS[j["id"]]
+    lines = [_place_line(j)]
+    if pack["kind"] == "generic":
+        f = filing_for(j)
+        shown = f["name"]
+        if f["url"] or f["phone"] or f["app"]:
+            lines.append(f"- Reports here go to {shown} itself. Its confirmed channels:")
+            if f["url"]:
+                lines.append("  - Web: its own reporting page")
+            if f["app"]:
+                lines.append(f"  - App: {f['app']}")
+            if f["phone"]:
+                lines.append("  - Phone: its own phone line")
+        else:
+            lines.append(f"- Reports here go to {shown} itself. No filing link or phone number is confirmed for it: "
+                         f"tell the resident to contact {shown} directly.")
+        lines.append("- No department is named for this place.")
+        lines.append(f"- Emergencies: {pack['emergency']['number']}.")
+        return "\n".join(lines), shown
+    ch = pack["channels"]
+    service = (ch.get("web") or {}).get("name") or pack["name"]
+    lines.append(f"- The city's own service for street problems: {service}. Its confirmed channels:")
+    if ch.get("web"):
+        lines.append(f"  - Web: {ch['web']['name']}")
+    if ch.get("app_ios"):
+        lines.append(f"  - iPhone app: {ch['app_ios']['name']}")
+    if ch.get("app_android"):
+        lines.append(f"  - Android app: {ch['app_android']['name']}")
+    for phone in ch["phone"]:
+        lines.append(f"  - Phone line: {phone['label']}")
+    hours = ch.get("hours") or {}
+    if hours.get("phone"):
+        lines.append(f"  - Phone hours: {hours['phone']}")
+    lines.append(f"- Emergencies: {pack['emergency']['number']}."
+                 + (f" {pack['emergency']['note']}" if pack["emergency"].get("note") else ""))
+    return "\n".join(lines), pack["name"]
+
+
+def _fmt_context_v2(ctx: dict[str, Any] | None, place_name: str) -> tuple[str, str]:
+    """(block for the v2 prompt, one-sentence instruction for next_steps). Like _fmt_context, without
+    the case id: a long number the model could repeat would trip the contact gate."""
+    if not ctx:
+        return "", ""
+    lines = []
+    sent = []
+    nearby = ctx.get("nearby_open") or []
+    if nearby:
+        n0 = nearby[0]
+        lines.append(f"- Already reported: {len(nearby)} open same-type report(s) within 75 m in the last 30 days. "
+                     f"Newest: {float(n0.get('distance_m', 0)):.0f} m away, open for {float(n0.get('days_open', 0)):.1f} days.")
+        sent.append("Mention that a similar report is already open nearby and that this report adds confirmation.")
+    ft = ctx.get("fix_time")
+    if ft:
+        lines.append(f"- Typical fix time for this category: median {float(ft['median_days']):.1f} days, "
+                     f"75% within {float(ft['p75_days']):.1f} days.")
+        sent.append("Give the typical fix time in plain words (e.g. 'usually within about 6 days').")
+    block = (f"\n## City context at this location (from {place_name} open data)\n" + "\n".join(lines) + "\n") if lines else ""
+    return block, " ".join(sent)
+
+
+def _categories_v2(pack: dict[str, Any]) -> str:
+    rows = []
+    service = ((pack["channels"].get("web") or {}).get("name")) or pack["name"]
+    for c in CATEGORIES:
+        label = c["label"]
+        row = f"- `{label}`: {c['display_name']}"
+        t = pack["types"].get(label)
+        if t:
+            dept = t["department"][0] if t["department"] else None
+            row += f"; request type \"{t['request_type'][0]}\"; " + (f"department {dept}" if dept else "no department named")
+        elif label in pack["not_handled"]:
+            row += f"; not handled by {service}"
+        rows.append(row)
+    return "\n".join(rows)
+
+
+def as_data(text: str) -> str:
+    """Resident text for a tagged block of the v2 prompt: it cannot open or close a tag."""
+    text = str(text).replace("&", "&amp;")
+    return re.sub("[>\uff1e\ufe65]", "&gt;", re.sub("[<\uff1c\ufe64]", "&lt;", text))
+
+
+def location_text(request: dict[str, Any]) -> str:
+    """The resident's location as the v2 prompt shows it: the sanitized address, then the coordinates."""
+    loc = request.get("location") or {}
+    spot = f"({loc['lat']:.5f}, {loc['lng']:.5f})" if "lat" in loc and "lng" in loc else None
+    return ", ".join(x for x in [sanitized_address(request), spot] if x) or "not provided"
+
+
+def v2_client_fields(request: dict[str, Any]) -> tuple[dict[str, Any], str | None, str]:
+    """(classification, chosen label, language) for the v2 prompt, or ReportError. These reach the
+    prompt outside the tagged blocks, so nothing free-form from the client is kept: every label must
+    be one of LABELS, the language one of LANGUAGE_NAMES, a display name comes from DISPLAY, and the
+    numbers and flags are coerced."""
+    cls = request["classification"]
+    chosen = request.get("chosen_label")
+    lang = request.get("language", "en")
+    if chosen is not None and chosen not in LABELS:
+        raise ReportError("chosen_label is not a known category")
+    if not isinstance(lang, str) or lang not in LANGUAGE_NAMES:
+        raise ReportError("language is not a supported code")
+    top_k = []
+    for t in cls.get("top_k") or []:
+        if t.get("label") not in LABELS or isinstance(t.get("prob"), (str, bool)):
+            raise ReportError("classification.top_k needs known labels and numeric probabilities")
+        top_k.append({"label": t["label"], "display_name": DISPLAY[t["label"]], "prob": float(t["prob"])})
+    threshold = cls.get("abstain_threshold")
+    if threshold is not None and (isinstance(threshold, (str, bool)) or not isinstance(threshold, (int, float))):
+        raise ReportError("classification.abstain_threshold is not a number")
+    return ({"top_k": top_k, "abstain": bool(cls.get("abstain")), "abstain_threshold": threshold,
+             "used_location": bool(cls.get("used_location"))}, chosen, lang)
+
+
+def build_prompt_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any]) -> str:
+    pack = PACKS[jurisdiction["id"]]
+    cls, chosen, lang = v2_client_fields(request)
+    top1 = cls["top_k"][0]["label"] if cls.get("top_k") else "(none)"
+    loc_txt = location_text(request)
+    block, place_name = _jurisdiction_block(jurisdiction)
+    ctx_block, ctx_sentence = _fmt_context_v2(context, place_name)
+    return Template(PROMPT_V2_PATH.read_text(encoding="utf-8")).substitute(
+        place_name=place_name,
+        jurisdiction_block=block,
+        categories=_categories_v2(pack),
+        top1_label=top1,
+        chosen_sentence=(f"The resident picked `{chosen}` from the suggestions; use it unless the photo clearly contradicts it."
+                         if chosen else ""),
+        language=lang,
+        language_name=LANGUAGE_NAMES.get(lang, LANGUAGE_NAMES.get(lang.split("-")[0], lang)),
+        classification=_fmt_classification(cls),
+        location=as_data(loc_txt),
+        note=as_data(redact_contacts((request.get("user_note") or "none").strip())),
+        context_block=ctx_block,
+        context_sentence=ctx_sentence,
+        emergency_number=pack["emergency"]["number"],
+        filing_sentence=_filing_sentence(jurisdiction),
+    )
+
+
+def build_messages_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any]) -> list[dict[str, Any]]:
+    """The same single user turn as v1: the image block, then the instructions. No system prompt, no caching."""
+    return [{
+        "role": "user",
+        "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": request["media_type"], "data": request["image_b64"]}},
+            {"type": "text", "text": build_prompt_v2(request, context, jurisdiction)},
+        ],
+    }]
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[\u2010-\u2015\u2212]", "-", text)).strip()
+
+
+def _named(name: str, text: str, flags: int = 0) -> bool:
+    return re.search(r"(?<![A-Za-z0-9])" + re.escape(_norm(name)) + r"(?![A-Za-z0-9])", text, flags) is not None
+
+
+def department_problem(next_steps: str, pack_id: str, category: str, emergency: bool = False) -> str | None:
+    """None when next_steps agrees with the pack, else what is wrong. An emergency names no department."""
+    if emergency:
+        return None
+    t = PACKS[pack_id]["types"].get(category) or {}
+    allowed = list(t.get("department") or [])
+    text = _norm(next_steps)
+    if allowed and not _named(allowed[0], text, re.IGNORECASE):
+        return f"next_steps does not name the pack's department ({allowed[0]})"
+    for name in sorted(allowed, key=len, reverse=True):
+        text = re.sub(re.escape(_norm(name)), " ", text, flags=re.IGNORECASE)
+    for name in PACKS.departments():
+        if name.casefold() not in {a.casefold() for a in allowed} and _named(name, text, re.IGNORECASE):
+            return f"next_steps names {name}, which is not the pack's department for {category}"
+    return None
+
+
+def v2_fields(jurisdiction: dict[str, Any], category: str) -> dict[str, Any]:
+    pack_id = jurisdiction["id"]
+    label = category if category != NOT_311 else None
+    return {"jurisdiction": {k: jurisdiction.get(k) for k in JURISDICTION_KEYS},
+            "request_type": request_type_for(pack_id, label) if label else None,
+            "filing": filing_for(jurisdiction, label),
+            "pack_version": pack_version_for(pack_id)}
+
+
+REDACTED = "[contact removed]"
+ABBREVIATIONS = {
+    "en": ["e.g.", "i.e.", "U.S.", "U.S.A.", "a.m.", "p.m.", "St.", "Ave.", "Blvd.", "Rd.", "Dr.", "Ln.", "Ct.", "Pl.", "Hwy.",
+           "Mt.", "Ft.", "Mr.", "Mrs.", "Ms.", "Jr.", "Sr.", "No.", "vs.", "etc.", "approx.", "Dept.", "Apt.", "Ste."],
+    "es": ["p.ej.", "p. ej.", "EE.UU.", "EE. UU.", "Sr.", "Sra.", "Av.", "Avda.", "Ud.", "Uds.", "etc.", "C.P."],
+    "zh-Hans": ["No."],
+    "fil": ["hal.", "atbp.", "Blg.", "Gng.", "Bb.", "Brgy."],
+    "vi": ["TP.HCM", "TP.", "Q.", "P.", "v.v.", "tr."],
+    "ru": ["\u0442.\u0434.", "\u0442.\u0435.", "\u0442.\u043f.", "\u0443\u043b.", "\u0433.", "\u0434.", "\u043f\u0440.", "\u043f\u0440\u043e\u0441\u043f.", "\u0438\u043c.", "\u0441\u043c.",
+           "\u0434\u0440.", "\u0442\u0435\u043b."],
+}
+IGNORABLE_RANGES = [(0xad, 0xad), (0x34f, 0x34f), (0x61c, 0x61c), (0x115f, 0x1160), (0x17b4, 0x17b5), (0x180b, 0x180f),
+                    (0x200b, 0x200f), (0x202a, 0x202e), (0x2060, 0x206f), (0x3164, 0x3164), (0xfe00, 0xfe0f), (0xfeff, 0xfeff),
+                    (0xffa0, 0xffa0), (0xfff0, 0xfff8), (0x1bca0, 0x1bca3), (0x1d173, 0x1d17a), (0xe0000, 0xe0fff)]
+IGNORABLE = frozenset(chr(c) for lo, hi in IGNORABLE_RANGES for c in range(lo, hi + 1))
+BLANK_LOOKING = frozenset(chr(c) for c in (0x2800, 0xfffc, 0xfffd, 0x3000, 0x1680, 0x2422, 0x2423))
+DOT_LOOKALIKES = frozenset(chr(c) for c in (0xa4f8, 0xb7, 0x2027, 0x30fb, 0x2e33, 0x701, 0x702, 0xa60e, 0x2e3c, 0x387, 0x2219,
+                                            0x22c5, 0x2022, 0x2024, 0xfe52, 0xff0e))
+DASHES = frozenset(chr(c) for c in (0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xfe58, 0xfe63, 0xff0d))
+SENTENCE_STOPS = "".join(chr(c) for c in (0x3002, 0x6d4, 0x589, 0x1362))
+DROPPED = ("Cf", "Mn", "Me", "Cc")
+ASCII_ODD_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
+DEFANGED_DOT_RE = re.compile(r"[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
+SENTENCE_STOP_RE = re.compile("(?<=[A-Za-z0-9])[" + SENTENCE_STOPS + "](?=[A-Za-z0-9])")
+CJK = r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\U00020000-\U0003ffff"
+CJK_RE = re.compile("[" + CJK + "]")
+JOINERS = r"[\s.\-/()+_,Oo]"
+DIGIT_RUN_RE = re.compile(r"\d(?:" + JOINERS + r"{0,3}\d){6,}")
+VANITY_RE = re.compile(r"(?<![^\W_])(\+?1[-. ]?)?\(?(\d{3})\)?([-. ]?)((?:\d{3}[-. ]?)?)([^\W\d_](?:[^\W_]|-){2,13})(?![^\W_])")
+TOLL_FREE = ("800", "833", "844", "855", "866", "877", "888")
+ORDINAL_RE = re.compile(r"(?:st|nd|rd|th)\b")
+URL_MARK_RE = re.compile(r"://|www\.|[^\W_]@[^\W_]", re.IGNORECASE)
+IPV4_RE = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])")
+URL_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&*+=%")
+SERVER_SHAPES_RE = re.compile(
+    r"(?<![\d-])9\d{4}(?:-\d{4})?(?![\d-]|[ .]\d)"
+    r"|(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])"
+    r"|(?<![\d/])\d{1,2}/\d{1,2}/\d{4}(?![\d/])"
+    r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)")
+ABBREVIATION_RE = re.compile(
+    r"(?<![^\W_])(?<!\.)(?:" + "|".join(re.escape(a) for a in sorted(
+        {x for v in ABBREVIATIONS.values() for a in v for x in (a, a[:1].upper() + a[1:])}, key=len, reverse=True))
+    + r")(?=[\s,;:!?)\]\"']|$|[A-Z][A-Za-z]{3}|(?![A-Za-z])[^\W\d_]{3})")
+LABEL_SCAN = 64
+JOIN_DOTS = frozenset("." + SENTENCE_STOPS + chr(0xff61) + chr(0xff0e))
+LONG_NUMBER = 10
+
+
+def _normal(text: str) -> tuple[str, list[int] | None]:
+    """(a copy of text to detect on, for each of its characters the index of its source character in
+    text; None when the copy is text itself). The copy is NFKD with every Default_Ignorable_Code_Point,
+    format character, combining mark and control character dropped; a blank-looking character as a
+    space; a dot look-alike, and "[.]", "(.)", "{.}" or "(dot)", as "."; a sentence stop such as the
+    ideographic one as "." only between two ASCII letters or digits; every dash as "-"; every digit
+    as ASCII. The text itself is never changed."""
+    text = str(text)
+    if text.isascii() and not ASCII_ODD_RE.search(text):
+        return text, None
+    chars, index = [], []
+    for at, c in enumerate(text):
+        if c < "\x80":
+            if c >= " " and c != "\x7f" or c in "\n\t\r":
+                chars.append(c)
+                index.append(at)
+            continue
+        for d in unicodedata.normalize("NFKD", c):
+            kind = unicodedata.category(d)
+            if d in IGNORABLE or kind in DROPPED:
+                continue
+            if d in BLANK_LOOKING:
+                d = " "
+            elif d in DOT_LOOKALIKES:
+                d = "."
+            elif d in DASHES:
+                d = "-"
+            elif kind == "Nd" and d > "\x7f":
+                d = str(unicodedata.digit(d))
+            elif kind in ("No", "Nl") and unicodedata.digit(d, None) is not None:
+                d = str(unicodedata.digit(d))
+            chars.append(d)
+            index.append(at)
+    copy = SENTENCE_STOP_RE.sub(".", "".join(chars))
+    if not DEFANGED_DOT_RE.search(copy):
+        return copy, index
+    out, kept, at = [], [], 0
+    for m in DEFANGED_DOT_RE.finditer(copy):
+        out.append(copy[at:m.start()] + ".")
+        kept.extend(index[at:m.start()] + [index[m.start()]])
+        at = m.end()
+    return "".join(out) + copy[at:], kept + index[at:]
+
+
+def _keep_length(m: re.Match) -> str:
+    return "\x00" * len(m.group(0))
+
+
+@functools.lru_cache(maxsize=256)
+def _names_re(names: tuple[str, ...]) -> re.Pattern | None:
+    parts = [re.escape(_normal(n)[0]) for n in sorted(set(names), key=len, reverse=True) if n]
+    return re.compile("|".join(parts), re.IGNORECASE) if parts else None
+
+
+def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
+    """The detection copy with the shapes the server controls blanked at the same length: the pack's
+    service and app names, the pre-registered ABBREVIATIONS, California ZIP and ZIP+4, ISO and
+    numeric dates, and coordinates as location_text formats them."""
+    pattern = _names_re(names)
+    if pattern:
+        copy = pattern.sub(_keep_length, copy)
+    return SERVER_SHAPES_RE.sub(_keep_length, ABBREVIATION_RE.sub(_keep_length, copy))
+
+
+def _dot_is_url(text: str, at: int) -> bool:
+    """A "." followed by two or more letters, attached to what comes before it. ASCII letters always
+    count. Other letters count when the label before the dot has a letter or is a blanked pack name (so
+    "1.<CJK>" does not)."""
+    after = text[at + 1:at + 3]
+    if at == 0 or len(after) < 2 or not after[0].isalpha() or not (after[1].isalpha() or unicodedata.category(after[1])[0] == "M"):
+        return False
+    before = text[at - 1]
+    if before.isspace() or before == ".":
+        return False
+    if after.isascii():
+        return True
+    if before == "\x00" or CJK_RE.match(before):
+        return True
+    start = at
+    while start > 0 and at - start < LABEL_SCAN and (text[start - 1].isalnum() or text[start - 1] == "-") \
+            and not CJK_RE.match(text[start - 1]):
+        start -= 1
+    return any(c.isalpha() for c in text[start:at])
+
+
+def _url_spans(text: str) -> list[tuple[int, int, bool]]:
+    """(start, end, whether it is only a dot between two words) for every URL-like piece."""
+    spans = [m.span() + (False,) for m in URL_MARK_RE.finditer(text)] + [m.span() + (False,) for m in IPV4_RE.finditer(text)]
+    at = text.find(".")
+    while at != -1:
+        if _dot_is_url(text, at):
+            spans.append((at, at + 3, True))
+        at = text.find(".", at + 1)
+    return sorted(spans)
+
+
+def _is_vanity(m: re.Match) -> bool:
+    """Three digits, perhaps three more, then letters where a phone number has its last digits:
+    1-800-FLOWERS, 1-800-Got-Junk, 555-HELP, (213) 555 HELP. In any case after a toll-free prefix that
+    is joined on; in capitals of any script otherwise."""
+    country, area, gap, exchange, tail = m.groups()
+    letters = [c for c in tail if c.isalpha()]
+    if len(letters) < 4:
+        return False
+    capitals = all(c.isupper() for c in letters)
+    if exchange or area not in TOLL_FREE:
+        return capitals and bool(exchange or gap in ("-", "."))
+    return capitals or bool(country) or gap != " "
+
+
+def _phone_spans(text: str) -> list[tuple[int, int]]:
+    """Runs of 7 or more digits joined by at most 3 JOINERS, and vanity numbers. The last group of a
+    run is a street name, and not part of the number, when it has at most 3 digits, follows a space
+    and carries an ordinal ending ("18300 61st Ave")."""
+    spans = []
+    for m in DIGIT_RUN_RE.finditer(text):
+        end = m.end()
+        street = re.search(r" \d{1,3}$", m.group(0)) if ORDINAL_RE.match(text, end) else None
+        if street:
+            end = m.start() + street.start()
+        if sum(c.isdigit() for c in text[m.start():end]) >= 7:
+            spans.append((m.start(), end))
+    spans += [m.span() for m in VANITY_RE.finditer(text) if _is_vanity(m)]
+    return sorted(spans)
+
+
+def _echoed(run: str, address: str) -> bool:
+    """True when run stands in the sanitized address as written, not inside a longer number."""
+    at = address.find(run)
+    while at != -1:
+        end = at + len(run)
+        if not (at > 0 and address[at - 1].isdigit()) and not (end < len(address) and address[end].isdigit()):
+            return True
+        at = address.find(run, at + 1)
+    return False
+
+
+def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, address: str | None = None) -> dict[str, list[str]]:
+    """{"urls": [...], "phones": [...]}: every URL-like and phone-like piece of text. Any hit in the
+    model's free text fails the report closed. The one gate for eval/city_report_eval.py and for the
+    v2 API path. Deny-all: nothing is looked up.
+    - Detected on _normal's copy of the text.
+    - URL-like: "://", "www.", word@word, a "." followed by two or more letters (_dot_is_url), an
+      IPv4 address.
+    - Phone-like: 7 or more digits joined by at most 3 of space, line break, . - / ( ) + _ , or a
+      letter O; and a vanity number (_is_vanity).
+    - Blanked first: the pack's service and app names, ABBREVIATIONS, California ZIPs, dates and
+      server-formatted coordinates. Short codes such as 911 and 311 have under 7 digits and pass.
+    - `address`, the sanitized address of the request (sanitized_address), exempts a digit run that
+      echoes it exactly: "Apt 302, 1450 W Sunset Blvd". It exempts nothing URL-like."""
+    names = tuple(pack_contacts(jurisdiction)["names"]) if jurisdiction else ()
+    copy = _blanked(_normal(text)[0], names)
+    typed = _normal(address)[0] if address else ""
+    phones = [copy[a:b] for a, b in _phone_spans(copy)]
+    return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)],
+            "phones": [p for p in phones if not (typed and _echoed(p, typed))]}
+
+
+def redact_contacts(text: str, address: bool = False) -> str:
+    """Resident text for the v2 prompt with every URL-like or phone-like piece replaced by REDACTED, so
+    it cannot come back in the model's answer. The pieces are found on _normal's copy and cut out of
+    the text itself, which is otherwise returned exactly as written.
+    - A URL takes the URL characters around it, and stops at a space, at CJK text and at any other
+      character.
+    - A dot between two sentences ("gas.Wires": a capital after the dot, or CJK text on both sides) is
+      not a URL the resident wrote: it gets a space after it, and every word stays. This holds only
+      when the resident typed a plain "." or a sentence stop (JOIN_DOTS). A defanged or look-alike dot
+      ("[.]", "(dot)", a middle dot) is always cut as a URL.
+    - address=True is for the address field: of the numbers, only a run of LONG_NUMBER or more digits,
+      or one with "+" or parentheses, is removed, so a street number, unit and ZIP stay."""
+    copy, index = _normal(text)
+    blank = _blanked(copy)
+    source = (lambda i: index[i]) if index is not None else (lambda i: i)
+    spans = [(a, b, "dot" if only_dot else "url") for a, b, only_dot in _url_spans(blank)]
+    spans += [(a, b, "phone") for a, b in _phone_spans(blank)]
+    out, done, at = [], 0, 0
+    for a, b, kind in sorted(spans):
+        if a < done:
+            continue
+        if kind == "phone":
+            run = blank[a:b]
+            if address and sum(c.isdigit() for c in run) < LONG_NUMBER and not any(c in "+()" for c in run):
+                continue
+        elif kind == "dot" and text[source(a)] in JOIN_DOTS and (
+                blank[a + 1].isupper() or (CJK_RE.match(blank[a + 1]) and CJK_RE.match(blank[a - 1]))):
+            out.append(text[at:source(a) + 1] + " ")
+            at, done = source(a) + 1, a + 1
+            continue
+        else:
+            while a > done and b - a < 4 * LABEL_SCAN and _in_url(text[source(a - 1)]):
+                a -= 1
+            while b < len(blank) and b - a < 8 * LABEL_SCAN and _in_url(text[source(b)]):
+                b += 1
+        out.append(text[at:source(a)] + REDACTED)
+        at, done = source(b - 1) + 1, b
+    if not out:
+        return text
+    return "".join(out) + text[at:]
+
+
+def _in_url(c: str) -> bool:
+    return c in URL_CHARS or (c > "\x7f" and c.isalnum() and not CJK_RE.match(c))
+
+
+def sanitized_address(request: dict[str, Any]) -> str | None:
+    """The request's typed address as the v2 prompt shows it and as the gate may see it echoed: no
+    URL, no number of LONG_NUMBER or more digits, none with "+" or parentheses."""
+    address = (request.get("location") or {}).get("address")
+    return redact_contacts(str(address), address=True) if address else None
+
+
+def pack_contacts(jurisdiction: dict[str, Any]) -> dict[str, list[str]]:
+    """The web addresses, phone strings and service or app names the pack confirms for this place."""
+    pack = PACKS[jurisdiction["id"]]
+    filing = filing_for(jurisdiction)
+    urls = [filing["url"]]
+    phones = [pack["emergency"]["number"], filing["phone"]]
+    names = [filing["name"], filing["app"]]
+    channels = pack["channels"]
+    for key in ("web", "web_alt", "app_ios", "app_android"):
+        link = channels.get(key)
+        if link:
+            urls.append(link["url"])
+            names.append(link["name"])
+    phones += [p["number"] for p in channels["phone"]]
+    for entry in pack["not_handled"].values():
+        urls.append(entry["redirect"]["url"])
+        phones.append(entry["redirect"]["phone"])
+    return {"urls": [u for u in urls if u], "phones": [p for p in phones if p], "names": [n for n in names if n]}
+
+
+def report_text(body: dict[str, Any]) -> str:
+    return " | ".join(str(body.get(k) or "") for k in TEXT_FIELDS)
+
+
+# ----------------------------------------------------------------------------
 # the call
 # ----------------------------------------------------------------------------
 def _validate_request(request: dict[str, Any]) -> None:
@@ -188,13 +842,16 @@ def _client(timeout: float):
     return anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=0)
 
 
-def _call(client, messages: list[dict[str, Any]]):
+def _call(client, messages: list[dict[str, Any]], fallbacks: bool = True):
     """messages.parse through the raw-response wrapper, so stop_reason can be read before the
-    structured output is validated. Server-side fallbacks when the SDK supports them."""
+    structured output is validated. Server-side fallbacks when the SDK supports them, unless
+    fallbacks is False: then only MODEL can answer."""
     import anthropic
     common = dict(model=MODEL, max_tokens=MAX_TOKENS, messages=messages, output_format=Report,
                   output_config={"effort": "low"})
     raw_parse = client.beta.messages.with_raw_response.parse
+    if not fallbacks:
+        return raw_parse(**common)
     try:
         return raw_parse(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **common)
     except TypeError as e:  # older SDK: no `fallbacks` kwarg. Any other TypeError is a real bug -> ReportError
@@ -208,49 +865,75 @@ def _call(client, messages: list[dict[str, Any]]):
 
 
 def write_report(request: dict[str, Any], context: dict[str, Any] | None = None, client=None,
-                 timeout: float = TIMEOUT_S) -> dict[str, Any]:
+                 timeout: float = TIMEOUT_S, jurisdiction: dict[str, Any] | None = None) -> dict[str, Any]:
     """Return a dict matching contracts/report.response.schema.json, or raise ReportError.
 
     Every failure mode becomes a ReportError (A's app maps it to 503): bad input, SDK/API errors,
     timeouts, a refusal, a structured output that fails Pydantic validation inside `parse`, or a
     body that fails the contract schema. Nothing else escapes."""
     try:
-        return _write_report(request, context, client, timeout)
+        return _write_report(request, context, client, timeout, jurisdiction)
     except ReportError:
         raise
     except Exception as e:  # pydantic.ValidationError, KeyError, TypeError, anything unexpected
         raise ReportError(f"{type(e).__name__}: {str(e)[:200]}") from e
 
 
-def _write_report(request: dict[str, Any], context: dict[str, Any] | None, client, timeout: float) -> dict[str, Any]:
+def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any],
+                    client=None, timeout: float = TIMEOUT_S, meter: list | None = None,
+                    fallbacks: bool = True) -> dict[str, Any]:
+    """The v2 body with the pack's fields, before the contact and department checks. For
+    eval/city_report_eval.py, which measures those checks; the API path is write_report, which also
+    applies REPORT_V2_CITIES. `meter`, when given, receives {"usage", "model"} for each answered call. With fallbacks=False
+    no other model can answer."""
+    try:
+        _validate_request(request)
+        if not isinstance(jurisdiction, dict) or v2_pack(jurisdiction.get("id")) is None:
+            raise ReportUnavailable("the report writer is not yet available for this city")
+        require_jurisdiction(jurisdiction)
+        return _draft_v2(request, context, jurisdiction, client, timeout, meter, fallbacks)
+    except ReportError:
+        raise
+    except Exception as e:
+        raise ReportError(f"{type(e).__name__}: {str(e)[:200]}") from e
+
+
+def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None, fallbacks: bool = True):
+    """(parsed Report, response). A refusal is read from the raw response before the output is validated."""
     import anthropic
 
-    _validate_request(request)
-    client = client or _client(timeout)
-    messages = build_messages(request, context)
     try:
-        raw = _call(client, messages)
+        raw = _call(client, messages, fallbacks)
     except anthropic.APITimeoutError as e:
-        raise ReportError(f"claude timeout after {timeout}s") from e
+        raise ReportApiError(f"claude timeout after {timeout}s") from e
     except anthropic.APIStatusError as e:
-        raise ReportError(f"claude api error {e.status_code}: {e.message}") from e
+        raise ReportApiError(f"claude api error {e.status_code}: {e.message}") from e
     except anthropic.APIConnectionError as e:
-        raise ReportError(f"claude connection error: {e}") from e
+        raise ReportApiError(f"claude connection error: {e}") from e
 
     payload = raw.http_response.json()
+    if meter is not None and isinstance(payload.get("usage"), dict):
+        meter.append({"usage": payload["usage"], "model": payload.get("model")})
     if payload.get("stop_reason") == "refusal":
         raise ReportRefused(f"claude refused ({(payload.get('stop_details') or {}).get('category')})")
     resp = raw.parse()
     parsed = getattr(resp, "parsed_output", None)
     if parsed is None:
         raise ReportError(f"no structured output (stop_reason={getattr(resp, 'stop_reason', None)})")
+    return parsed, resp
 
-    category = parsed.category.value if isinstance(parsed.category, Enum) else str(parsed.category)
+
+def _category(parsed) -> str:
+    return parsed.category.value if isinstance(parsed.category, Enum) else str(parsed.category)
+
+
+def _body(request: dict[str, Any], parsed, resp, agency: str) -> dict[str, Any]:
+    category = _category(parsed)
     top1 = request["classification"]["top_k"][0]["label"]
-    out = {
+    return {
         "category": category,
         "agrees_with_classifier": category == top1,
-        "agency": AGENCY.get(category, "") if category != NOT_311 else "",
+        "agency": agency,
         "title": parsed.title[:80],
         "description": parsed.description,
         "title_en": parsed.title_en,
@@ -260,10 +943,53 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
         "language": request.get("language", "en"),
         "claude_model": getattr(resp, "model", MODEL),
     }
+
+
+def _checked(out: dict[str, Any]) -> dict[str, Any]:
     errors = validate_response(out)
     if errors:
         raise ReportError("report does not match contract: " + "; ".join(errors))
     return out
+
+
+def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any], client,
+              timeout: float, meter: list | None = None, fallbacks: bool = True) -> dict[str, Any]:
+    messages = build_messages_v2(request, context, jurisdiction)
+    client = client or _client(timeout)
+    parsed, resp = _ask(client, messages, timeout, meter, fallbacks)
+    fields = v2_fields(jurisdiction, _category(parsed))
+    out = _body(request, parsed, resp, (fields["request_type"] or {}).get("department") or "")
+    out.update(fields)
+    return _checked(out)
+
+
+def _write_report(request: dict[str, Any], context: dict[str, Any] | None, client, timeout: float,
+                  jurisdiction: dict[str, Any] | None = None) -> dict[str, Any]:
+    _validate_request(request)
+    j = resolve_jurisdiction(jurisdiction, context)
+    if j is not None and j["id"] != SF_ID:
+        if v2_pack(j["id"]) is None or j["id"] not in v2_enabled():
+            raise ReportUnavailable("the report writer is not yet available for this city")
+        require_jurisdiction(j)
+        out = _draft_v2(request, context, j, client, timeout)
+        found = contact_tokens(report_text(out), j, sanitized_address(request))
+        if found["urls"] or found["phones"]:
+            raise ReportContactMismatch(f"the report text has {len(found['urls'])} URL-like and "
+                                        f"{len(found['phones'])} phone-like piece(s); v2 text carries none")
+        problem = department_problem(out["next_steps"], j["id"], out["category"], out["emergency"])
+        if problem:
+            raise ReportDepartmentMismatch(problem)
+        return out
+
+    if j is not None:
+        require_jurisdiction(j)
+    client = client or _client(timeout)
+    parsed, resp = _ask(client, build_messages(request, context), timeout)
+    category = _category(parsed)
+    out = _body(request, parsed, resp, AGENCY.get(category, "") if category != NOT_311 else "")
+    if j is not None:
+        out.update(v2_fields(j, category))
+    return _checked(out)
 
 
 def validate_response(body: dict[str, Any]) -> list[str]:
