@@ -137,7 +137,7 @@ export function CategoryHeader({
       <PhotoHero uri={uri} place={place} />
       <View style={styles.categoryText}>
         <View style={styles.categoryLine}>
-          <Text ref={titleRef} style={[type.category, styles.grow]} accessibilityRole="header">
+          <Text ref={titleRef} style={[type.title2, styles.grow]} accessibilityRole="header">
             {name}
           </Text>
           {confidence != null ? (

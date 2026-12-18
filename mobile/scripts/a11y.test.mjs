@@ -1210,7 +1210,7 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.equal(code.match(/\b(?:ref|titleRef)=\{heading\}/g)?.length, 4, 'one heading per view');
   const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
   assert.match(parts, /titleRef\?: ComponentProps<typeof Text>\['ref'\]; \}\) \{ const styles = useStyles\(\); const \{ type \} = useTheme\(\); return \( <View style=\{styles\.categoryRow\}>/);
-  assert.match(parts, /<Text ref=\{titleRef\} style=\{\[type\.category, styles\.grow\]\} accessibilityRole="header">/);
+  assert.match(parts, /<Text ref=\{titleRef\} style=\{\[type\.(?:category|title2), styles\.grow\]\} accessibilityRole="header">/);
 });
 
 test('"Something else" moves focus to the first new category, and the categories are one radio group', () => {
@@ -2960,4 +2960,22 @@ test('the photo hero is an image named Your photo, with a solid place chip and n
   const header = normalized(declaration(source('components/ResultParts.tsx'), 'CategoryHeader'));
   assert.match(header, /<PhotoHero uri=\{uri\} place=\{place\} \/>/);
   assert.ok(normalized(source('app/result.tsx')).includes('threshold={classification.abstain_threshold} place={where} />'));
+});
+
+const GLYPH_EM = (char) => ('ijlI.,\'()'.includes(char) ? 0.3 : 'frt'.includes(char) ? 0.4 : 'mwMW'.includes(char) ? 0.9 : 0.6);
+
+test('the category heading is a title2 that keeps its longest word on one line at the 2x text cap, on 360 and 320 dp screens (1.4.4, 1.4.10)', () => {
+  const parts = normalized(source('components/ResultParts.tsx'));
+  const style = parts.match(/<Text ref=\{titleRef\} style=\{\[type\.(\w+), styles\.grow\]\} accessibilityRole="header">/)?.[1];
+  assert.equal(style, 'title2', 'the design ruling for #169: title2, since largeTitle and title1 break "Encampment" at 2x');
+  const theme = normalized(source('theme.ts'));
+  const fontSize = Number(theme.match(new RegExp(`\\b${style}: \\{ fontSize: (\\d+)`))?.[1]);
+  assert.ok(fontSize > 0, `no fontSize for ${style}`);
+  const categories = JSON.parse(readFileSync(join(SRC, '..', '..', 'contracts', 'categories.json'), 'utf8'));
+  const words = categories.classes.flatMap((category) => category.display_name.split(/\s+/));
+  const longest = Math.max(...words.map((word) => word.length));
+  assert.ok(longest * fontSize * 2 * 0.6 <= 328, `${longest} letters at ${fontSize} pt x 2 x 0.6 em is over the 328 pt a 360 dp screen leaves`);
+  const widest = words.map((word) => ({ word, pt: [...word].reduce((sum, char) => sum + GLYPH_EM(char), 0) * fontSize * 2 })).sort((a, b) => b.pt - a.pt)[0];
+  assert.ok(widest.pt <= 320 - 2 * 16, `"${widest.word}" needs ${widest.pt.toFixed(0)} pt at 2x, over the 288 pt a 320 dp screen leaves inside its margins`);
+  assert.equal(widest.word, 'Encampment', 'the widest word is the one the design measured');
 });
