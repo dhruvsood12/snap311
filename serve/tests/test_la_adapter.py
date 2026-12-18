@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from serve.cities import la
+from serve.tests.netguard import subprocesses_allowed
 
 REAL_SOQL = la._soql
 FIX = json.loads((Path(__file__).parent / "fixtures" / "la" / "rows.json").read_text(encoding="utf-8"))
@@ -1243,18 +1244,28 @@ def test_a_connect_that_never_completes_ends_at_the_budget(loopback_city, full_b
     assert isinstance(error, TimeoutError)
 
 
-@pytest.fixture
-def city_cert(tmp_path_factory, allow_subprocess):
+@pytest.fixture(scope="module")
+def city_cert(tmp_path_factory):
     """A throwaway self-signed certificate for the city's host name, trusted only by the client context these tests
-    build. The openssl binary makes it: the one process these tests start."""
+    build. The openssl binary makes it, once per module: the one process these tests start, and the only step
+    allowed to start one."""
     if shutil.which("openssl") is None:
         pytest.skip("needs the openssl binary to make a self-signed certificate")
     d = tmp_path_factory.mktemp("la-tls")
     cert, key = d / "c.pem", d / "k.pem"
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert),
-                    "-days", "2", "-subj", "/CN=data.lacity.org", "-addext", "subjectAltName=DNS:data.lacity.org"],
-                   check=True, capture_output=True, timeout=60)
+    with subprocesses_allowed():
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out",
+                        str(cert), "-days", "2", "-subj", "/CN=data.lacity.org", "-addext",
+                        "subjectAltName=DNS:data.lacity.org"], check=True, capture_output=True, timeout=60)
     return cert, key
+
+
+def test_the_cert_fixture_allows_only_its_openssl_run(city_cert, no_network):
+    assert city_cert[0].exists()
+    start = len(no_network)
+    with pytest.raises(OSError, match="start a process"):
+        subprocess.run([sys.executable, "-c", "pass"])
+    del no_network[start:]
 
 
 def read_head(conn):
@@ -1271,11 +1282,12 @@ class ConnectProxy:
     """A loopback HTTPS proxy. It records the CONNECT request and answers 200 (or never, with answer=False), then
     plays the city's server over TLS with the test certificate, recording the SNI and the request it gets."""
 
-    def __init__(self, cert, key, answer=True):
+    def __init__(self, cert, key, answer=True, drip_every=None):
         self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.ctx.load_cert_chain(cert, key)
         self.ctx.sni_callback = self._on_sni
         self.answer = answer
+        self.drip_every = drip_every
         self.connect_request = b""
         self.sni = None
         self.request = b""
@@ -1306,7 +1318,14 @@ class ConnectProxy:
             if not self.answer:
                 self.stop.wait(30)
                 return
-            conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            reply = b"HTTP/1.1 200 Connection established\r\n\r\n"
+            if self.drip_every is None:
+                conn.sendall(reply)
+            else:
+                for byte in reply:
+                    if self.stop.wait(self.drip_every):
+                        return
+                    conn.sendall(bytes([byte]))
             conn = self.ctx.wrap_socket(conn, server_side=True)
             self.request = read_head(conn)
             conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n[]")
@@ -1327,8 +1346,8 @@ def via_proxy(monkeypatch, city_cert):
     """la's opener, built as la builds it, after https_proxy names a ConnectProxy; the client trusts the test cert."""
     made = []
 
-    def make(answer=True):
-        proxy = ConnectProxy(*city_cert, answer=answer)
+    def make(answer=True, drip_every=None):
+        proxy = ConnectProxy(*city_cert, answer=answer, drip_every=drip_every)
         made.append(proxy)
         for name in ("https_proxy", "HTTPS_PROXY"):
             monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.port}")
@@ -1361,4 +1380,14 @@ def test_a_proxy_that_never_answers_the_connect_ends_at_the_budget(via_proxy):
     with pytest.raises(TimeoutError):
         la._soql("2cy6-i7zn", {"$limit": 1}, 0.5)
     assert time.monotonic() - t0 < 1.0
+    assert proxy.connect_request.startswith(b"CONNECT data.lacity.org:443 "), proxy.connect_request[:40]
+
+
+def test_a_proxy_that_drips_its_connect_reply_ends_at_the_budget(via_proxy):
+    proxy = via_proxy(drip_every=0.1)
+    t0 = time.monotonic()
+    with pytest.raises(TimeoutError):
+        la._soql("2cy6-i7zn", {"$limit": 1}, 0.5)
+    took = time.monotonic() - t0
+    assert took < 1.0, f"a proxy dripping its CONNECT reply held the lookup for {took:.2f}s"
     assert proxy.connect_request.startswith(b"CONNECT data.lacity.org:443 "), proxy.connect_request[:40]
