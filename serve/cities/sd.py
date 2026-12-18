@@ -1,0 +1,643 @@
+"""San Diego: Get It Done open requests (seshat.datasd.org daily file), read from a local cache.
+
+warm() downloads the file with a conditional GET into serve/cache/, checks the whole file and builds the index
+from it before it replaces the cached copy or its ETag, so a cut-off or malformed download never becomes the
+cache. context() reads only the in-memory index; when the index is a day old it starts one background
+refresh and answers from the current index meanwhile. A broken SD pack turns this adapter off (every answer
+unchecked) without touching the other cities.
+"""
+from __future__ import annotations
+
+import contextlib
+import csv
+import json
+import logging
+import math
+import os
+import re
+import ssl
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone, tzinfo
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from serve import packs
+
+log = logging.getLogger(__name__)
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+FIX_TIMES_PATH = Path(__file__).resolve().parent / "data" / "sd_fix_times.json"
+CACHE_DIR = ROOT / "serve" / "cache"
+CSV_NAME = "sd_open_requests.csv"
+META_NAME = "sd_open_requests.meta.json"
+LOCK_NAME = "sd_open_requests.lock"
+
+RADIUS_M = 75
+NEARBY_DAYS = 30
+NEARBY_MAX = 5
+CELL_M = 100
+REF_LAT = 32.7157
+TIMEOUT_S = 120
+DEADLINE_S = 600
+MAX_BYTES = 128 * 1024 * 1024
+CHUNK = 1 << 20
+USER_AGENT = "snap311-city-context"
+STALE_DAYS = 3
+REFRESH_S = 24 * 3600
+RETRY_S = 3600
+MIN_ROWS_PER_LINE = 0.5
+MAX_MISSHAPEN = 0.01
+TZ_NAME = "America/Los_Angeles"
+_ID = re.compile(r"[0-9]{1,32}")
+_NEEDED_FIELDS = ("id", "requested", "type", "detail", "status", "lat", "lng")
+
+_monotonic = time.monotonic
+
+Entry = tuple[str, float, float, datetime, str]
+
+
+class _Pack(NamedTuple):
+    file_url: str
+    fields: dict[str, str]
+    open_statuses: frozenset[str]
+    rules: dict[str, list[dict[str, Any]]]
+    by_service: dict[str, list[tuple[str, str | None, str | None]]]
+
+
+def _parse_pack(pack: Any) -> _Pack | None:
+    try:
+        live = pack["live_check"]
+        file_url = live["file"]
+        if not isinstance(file_url, str) or urllib.parse.urlsplit(file_url).scheme != "https":
+            raise ValueError("live_check.file is not an https URL")
+        fields = {str(k): str(v) for k, v in live["fields"].items()}
+        missing = [k for k in _NEEDED_FIELDS if k not in fields]
+        if missing:
+            raise KeyError(f"live_check.fields lacks {missing}")
+        open_statuses = frozenset(str(s) for s in live["open_statuses"])
+        rules = {label: list(entry["match"]) for label, entry in pack["types"].items() if entry.get("live_check")}
+        by_service: dict[str, list[tuple[str, str | None, str | None]]] = defaultdict(list)
+        for label, matches in rules.items():
+            for m in matches:
+                by_service[m["service_name"]].append((label, m["detail"], m["detail_prefix"]))
+        return _Pack(file_url, fields, open_statuses, rules, dict(by_service))
+    except Exception as e:
+        log.warning("sd pack has no usable live_check (%s: %s); the SD adapter answers unchecked", type(e).__name__, e)
+        return None
+
+
+_PACK = packs.PACKS.get("sd")
+_CFG = _parse_pack(_PACK)
+FILE_URL = _CFG.file_url if _CFG else None
+
+_DLAT = CELL_M / 111320.0
+_DLNG = CELL_M / (111320.0 * math.cos(math.radians(REF_LAT)))
+
+
+def _load_fix_times() -> dict[str, Any]:
+    try:
+        return json.loads(FIX_TIMES_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+FIX_TIMES = _load_fix_times()
+
+
+def _nth_sunday(year: int, month: int, n: int) -> datetime:
+    first = datetime(year, month, 1)
+    return first + timedelta(days=(6 - first.weekday()) % 7 + 7 * (n - 1))
+
+
+class _UsPacific(tzinfo):
+    """US Pacific from the 2007 DST rule, for a host without a tz database. Honours fold like zoneinfo: in the
+    repeated November hour fold=0 is PDT and fold=1 is PST; in the skipped March hour fold=0 is PST."""
+
+    _HOUR = timedelta(hours=1)
+
+    @staticmethod
+    def _wall_bounds(year: int) -> tuple[datetime, datetime]:
+        return _nth_sunday(year, 3, 2) + timedelta(hours=2), _nth_sunday(year, 11, 1) + timedelta(hours=2)
+
+    def _in_dst_utc(self, utc: datetime) -> bool:
+        start = _nth_sunday(utc.year, 3, 2) + timedelta(hours=10)
+        end = _nth_sunday(utc.year, 11, 1) + timedelta(hours=9)
+        return start <= utc < end
+
+    def fromutc(self, dt: datetime) -> datetime:
+        naive = dt.replace(tzinfo=None, fold=0)
+        if self._in_dst_utc(naive):
+            return (naive - timedelta(hours=7)).replace(tzinfo=self, fold=0)
+        wall = naive - timedelta(hours=8)
+        end = self._wall_bounds(wall.year)[1]
+        return wall.replace(tzinfo=self, fold=1 if end - self._HOUR <= wall < end else 0)
+
+    def utcoffset(self, dt: datetime | None) -> timedelta:
+        return timedelta(hours=-8) + self.dst(dt)
+
+    def dst(self, dt: datetime | None) -> timedelta:
+        if dt is None:
+            return timedelta(0)
+        wall = dt.replace(tzinfo=None, fold=0)
+        start, end = self._wall_bounds(wall.year)
+        if dt.fold:
+            on = start <= wall < end - self._HOUR
+        else:
+            on = start + self._HOUR <= wall < end
+        return self._HOUR if on else timedelta(0)
+
+    def tzname(self, dt: datetime | None) -> str:
+        return "PDT" if self.dst(dt) else "PST"
+
+
+def _tz():
+    try:
+        from zoneinfo import ZoneInfo
+
+        return ZoneInfo(TZ_NAME)
+    except Exception:
+        return _UsPacific()
+
+
+def _pacific_now() -> datetime:
+    return datetime.now(_tz()).replace(tzinfo=None)
+
+
+def _ssl_context():
+    try:
+        import certifi
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
+def _origin(parts: urllib.parse.SplitResult) -> tuple[str, str, int]:
+    return parts.scheme, (parts.hostname or "").lower(), parts.port or 443
+
+
+class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only from https to https on the same host and port; refuses every other one."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        if old.scheme != "https" or _origin(new) != _origin(old):
+            raise urllib.error.HTTPError(newurl, code, f"redirect refused ({msg})", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ssl_context()), _SameHostRedirect())
+
+
+def _open(req: urllib.request.Request, timeout: float):
+    return _opener().open(req, timeout=timeout)
+
+
+def _unlink(path: Path) -> None:
+    try:
+        Path(path).unlink()
+    except OSError:
+        pass
+
+
+def _iso(dt: datetime) -> str:
+    return dt.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _parse_ts(s: str | None) -> datetime | None:
+    if not s:
+        return None
+    for text, fmt in ((s[:19], "%Y-%m-%d %H:%M:%S"), (s[:19], "%Y-%m-%dT%H:%M:%S"), (s[:10], "%Y-%m-%d")):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lng2 - lng1) / 2) ** 2
+    return 2 * 6371000.0 * math.asin(math.sqrt(a))
+
+
+def _cell(lat: float, lng: float) -> tuple[int, int]:
+    return int(math.floor(lat / _DLAT)), int(math.floor(lng / _DLNG))
+
+
+def labels_for(service: str, detail: str | None) -> list[str]:
+    cfg = _CFG
+    if cfg is None:
+        return []
+    out = []
+    for label, want, prefix in cfg.by_service.get(service, ()):
+        if prefix is not None:
+            ok = (detail or "").startswith(prefix)
+        else:
+            ok = want is None or want == detail
+        if ok and label not in out:
+            out.append(label)
+    return out
+
+
+def _to_pacific_naive(http_date: str) -> datetime | None:
+    try:
+        dt = parsedate_to_datetime(http_date)
+    except (TypeError, ValueError):
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(_tz()).replace(tzinfo=None)
+
+
+def _content_length(headers) -> int | None:
+    raw = headers.get("Content-Length")
+    if raw is None:
+        return None
+    try:
+        n = int(raw)
+    except ValueError:
+        raise ValueError(f"bad Content-Length {raw!r}") from None
+    if n < 0:
+        raise ValueError(f"bad Content-Length {raw!r}")
+    return n
+
+
+def _save(r, dest: Path) -> dict[str, Any]:
+    status = getattr(r, "status", 200)
+    if status != 200:
+        raise ValueError(f"unexpected HTTP status {status}")
+    expected = _content_length(r.headers)
+    if expected is not None and expected > MAX_BYTES:
+        raise ValueError(f"Content-Length {expected} is over the {MAX_BYTES} byte cap")
+    deadline = _monotonic() + DEADLINE_S
+    got = 0
+    with open(dest, "wb") as f:
+        while True:
+            block = r.read(CHUNK)
+            if not block:
+                break
+            got += len(block)
+            if got > MAX_BYTES:
+                raise ValueError(f"download is over the {MAX_BYTES} byte cap")
+            f.write(block)
+            if _monotonic() > deadline:
+                raise TimeoutError(f"download took longer than {DEADLINE_S} s")
+    if expected is not None and got != expected:
+        raise ValueError(f"short read: {got} of {expected} bytes" if got < expected
+                         else f"read {got} bytes, Content-Length {expected}")
+    return {"etag": r.headers.get("ETag"), "last_modified": r.headers.get("Last-Modified")}
+
+
+def _download(url: str, dest: Path, etag: str | None, last_modified: str | None) -> dict[str, Any] | None:
+    """Writes the body to dest and returns its ETag and Last-Modified, or None on 304. On any error dest is
+    removed and the error raised."""
+    if urllib.parse.urlsplit(url).scheme != "https":
+        raise ValueError("refusing a URL that is not https")
+    headers = {"User-Agent": USER_AGENT}
+    if etag:
+        headers["If-None-Match"] = etag
+    if last_modified:
+        headers["If-Modified-Since"] = last_modified
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        r = _open(req, TIMEOUT_S)
+    except urllib.error.HTTPError as e:
+        if e.code == 304:
+            return None
+        raise
+    with r:
+        try:
+            return _save(r, Path(dest))
+        except BaseException:
+            _unlink(dest)
+            raise
+
+
+@contextlib.contextmanager
+def _locked(path: Path):
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    with open(path, "a") as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+
+def _newlines(path: Path) -> tuple[int, bool]:
+    count, last = 0, b""
+    with open(path, "rb") as f:
+        while True:
+            block = f.read(CHUNK)
+            if not block:
+                break
+            count += block.count(b"\n")
+            last = block[-1:]
+    return count, last == b"\n"
+
+
+def build_index(path: Path) -> dict[tuple[int, int], list[Entry]]:
+    """Index of open, mapped rows by 100 m cell. Raises ValueError when the file is not a whole, well-formed
+    open-requests file: missing columns, no rows, cut off, a csv error, or far fewer rows than lines."""
+    cfg = _CFG
+    if cfg is None:
+        raise ValueError("the sd pack has no usable live_check")
+    lines, whole = _newlines(path)
+    if not whole:
+        raise ValueError("the file is empty or does not end with a newline, so it was cut off")
+    grid: dict[tuple[int, int], list[Entry]] = defaultdict(list)
+    records = misshapen = 0
+    try:
+        with open(path, newline="", encoding="utf-8", errors="replace") as f:
+            reader = csv.reader(f)
+            header = next(reader, None)
+            if not header or not set(cfg.fields.values()) <= set(header):
+                raise ValueError("missing columns")
+            col = {k: header.index(v) for k, v in cfg.fields.items()}
+            width = len(header)
+            for row in reader:
+                records += 1
+                if len(row) != width:
+                    misshapen += 1
+                    continue
+                if row[col["status"]] not in cfg.open_statuses:
+                    continue
+                labels = labels_for(row[col["type"]], row[col["detail"]] or None)
+                if not labels:
+                    continue
+                rid = row[col["id"]]
+                if not _ID.fullmatch(rid):
+                    continue
+                when = _parse_ts(row[col["requested"]])
+                if when is None:
+                    continue
+                try:
+                    lat, lng = float(row[col["lat"]]), float(row[col["lng"]])
+                except ValueError:
+                    continue
+                if not (math.isfinite(lat) and math.isfinite(lng)):
+                    continue
+                key = _cell(lat, lng)
+                for label in labels:
+                    grid[key].append((label, lat, lng, when, rid))
+    except csv.Error as e:
+        raise ValueError(f"unreadable csv: {e}") from e
+    if records == 0:
+        raise ValueError("no data rows")
+    if misshapen > records * MAX_MISSHAPEN:
+        raise ValueError(f"{misshapen} of {records} rows have the wrong number of columns")
+    if records < (lines - 1) * MIN_ROWS_PER_LINE:
+        raise ValueError(f"only {records} rows parsed from {lines - 1} lines")
+    return dict(grid)
+
+
+class SDAdapter:
+    id = "sd"
+    source_name = "Get It Done open data"
+
+    def __init__(self, cache_dir: Path | None = None):
+        self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR
+        self._lock = threading.Lock()
+        self._warm_lock = threading.Lock()
+        self._as_of_dt: datetime | None = None
+        self._index: dict[tuple[int, int], list[Entry]] | None = None
+        self._data_as_of: str | None = None
+        self._next_check: float | None = None
+        self._refreshing = False
+        self._refresher: threading.Thread | None = None
+        self._last_error: str | None = None
+
+    @property
+    def csv_path(self) -> Path:
+        return self.cache_dir / CSV_NAME
+
+    @property
+    def meta_path(self) -> Path:
+        return self.cache_dir / META_NAME
+
+    @property
+    def lock_path(self) -> Path:
+        return self.cache_dir / LOCK_NAME
+
+    def _temp(self, suffix: str) -> tuple[int, Path]:
+        fd, name = tempfile.mkstemp(dir=self.cache_dir, prefix="sd.", suffix=suffix)
+        return fd, Path(name)
+
+    def _read_meta(self) -> dict[str, Any]:
+        try:
+            meta = json.loads(self.meta_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return meta if isinstance(meta, dict) else {}
+
+    def _write_meta(self, meta: dict[str, Any]) -> None:
+        tmp = None
+        try:
+            fd, tmp = self._temp(".meta.tmp")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(meta))
+            os.replace(tmp, self.meta_path)
+        except OSError as e:
+            if tmp is not None:
+                _unlink(tmp)
+            _unlink(self.meta_path)
+            log.warning("sd could not save the ETag (%s); the next refresh is a full download", e)
+
+    def _data_as_of_from(self, meta: dict[str, Any]) -> str:
+        when = _to_pacific_naive(meta["last_modified"]) if meta.get("last_modified") else None
+        if when is None:
+            try:
+                when = datetime.fromtimestamp(self.csv_path.stat().st_mtime, _tz()).replace(tzinfo=None)
+            except OSError:
+                when = _pacific_now()
+        return _iso(when)
+
+    def _install(self, index: dict[tuple[int, int], list[Entry]], meta: dict[str, Any]) -> None:
+        as_of = self._data_as_of_from(meta)
+        with self._lock:
+            self._index = index
+            self._data_as_of = as_of
+            self._as_of_dt = _parse_ts(as_of)
+
+    def warm(self) -> None:
+        """Refreshes the cache and index. Raises RuntimeError, after logging why, when no fresh file was
+        confirmed; the adapter keeps answering from a cached file it could load."""
+        with self._warm_lock:
+            ok = self._warm()
+            reason = self._last_error
+        if not ok:
+            raise RuntimeError(reason or "sd open-requests file not refreshed")
+
+    def _warm(self) -> bool:
+        try:
+            ok = self._refresh()
+        except Exception as e:
+            ok = self._fail(f"refresh failed: {type(e).__name__}: {e}")
+        with self._lock:
+            self._next_check = _monotonic() + (REFRESH_S if ok else RETRY_S)
+        return ok
+
+    def _fail(self, reason: str) -> bool:
+        with self._lock:
+            as_of = self._data_as_of if self._index is not None else None
+        self._last_error = f"{reason}; " + (f"serving the cached file as of {as_of}" if as_of else "no SD data loaded")
+        log.warning("sd open-requests %s", self._last_error)
+        return False
+
+    def _load_cached(self, meta: dict[str, Any]) -> bool:
+        if self._index is not None:
+            return True
+        if not self.csv_path.exists():
+            return False
+        try:
+            index = build_index(self.csv_path)
+        except Exception as e:
+            log.warning("sd cached open-requests file rejected (%s); removed it and its ETag", e)
+            _unlink(self.csv_path)
+            _unlink(self.meta_path)
+            return False
+        self._install(index, meta)
+        return True
+
+    def _refresh(self) -> bool:
+        cfg = _CFG
+        if cfg is None:
+            return self._fail("refresh skipped: the sd pack has no usable live_check")
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        meta = self._read_meta() if self.csv_path.exists() else {}
+        fd, part = self._temp(".part")
+        os.close(fd)
+        try:
+            return self._fetch(cfg, part, meta)
+        finally:
+            _unlink(part)
+
+    def _fetch(self, cfg: _Pack, part: Path, meta: dict[str, Any]) -> bool:
+        try:
+            fresh = _download(cfg.file_url, part, meta.get("etag"), meta.get("last_modified"))
+        except Exception as e:
+            _unlink(part)
+            self._load_cached(meta)
+            return self._fail(f"download failed: {type(e).__name__}: {e}")
+        if fresh is None:
+            if self._load_cached(meta):
+                self._last_error = None
+                return True
+            return self._fail("not modified, but the cached file is missing or invalid")
+        try:
+            index = build_index(part)
+        except Exception as e:
+            _unlink(part)
+            self._load_cached(meta)
+            return self._fail(f"new file rejected ({e}); kept the previous file")
+        meta = {"etag": fresh.get("etag"), "last_modified": fresh.get("last_modified")}
+        with _locked(self.lock_path):
+            os.replace(part, self.csv_path)
+            self._write_meta(meta)
+        self._install(index, meta)
+        self._last_error = None
+        return True
+
+    def _maybe_refresh(self) -> None:
+        if _CFG is None:
+            return
+        with self._lock:
+            due = self._next_check is not None and _monotonic() >= self._next_check
+            if not due or self._refreshing:
+                return
+            self._refreshing = True
+        try:
+            t = threading.Thread(target=self._refresh_in_background, name="sd-refresh", daemon=True)
+            self._refresher = t
+            t.start()
+        except Exception as e:
+            log.warning("sd could not start a background refresh: %s", e)
+            with self._lock:
+                self._refreshing = False
+
+    def _refresh_in_background(self) -> None:
+        try:
+            with self._warm_lock:
+                with self._lock:
+                    due = self._next_check is not None and _monotonic() >= self._next_check
+                if due:
+                    self._warm()
+        except Exception as e:
+            log.warning("sd background refresh failed: %s", e)
+        finally:
+            with self._lock:
+                self._refreshing = False
+
+    def _unchecked(self, label: str) -> dict[str, Any]:
+        return {
+            "label": label,
+            "address": None,
+            "nearby_open": [],
+            "nearby_checked": False,
+            "fix_time": self._fix_time(label),
+            "data_as_of": self._data_as_of or _iso(_pacific_now()),
+        }
+
+    @staticmethod
+    def _fix_time(label: str) -> dict[str, Any] | None:
+        ft = FIX_TIMES.get(label)
+        if not ft:
+            return None
+        return {"median_days": float(ft["median_days"]), "p75_days": float(ft["p75_days"]),
+                "n": int(ft["n"]), "scope": str(ft["scope"])}
+
+    def context(self, label: str, lat: float, lng: float) -> dict[str, Any]:
+        try:
+            with self._lock:
+                index, as_of, as_of_dt = self._index, self._data_as_of, self._as_of_dt
+            self._maybe_refresh()
+            cfg = _CFG
+            if cfg is None or label not in cfg.rules or index is None:
+                return self._unchecked(label)
+            now = _pacific_now()
+            if as_of_dt is None or now - as_of_dt > timedelta(days=STALE_DAYS):
+                return self._unchecked(label)
+            lat, lng = float(lat), float(lng)
+            since = now - timedelta(days=NEARBY_DAYS)
+            gi, gj = _cell(lat, lng)
+            hits = []
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    for lb, rlat, rlng, when, rid in index.get((gi + di, gj + dj), ()):
+                        if lb != label or when < since:
+                            continue
+                        d = _haversine_m(lat, lng, rlat, rlng)
+                        if d <= RADIUS_M:
+                            hits.append((when, d, rid))
+            hits.sort(key=lambda h: h[0], reverse=True)
+            items = [{
+                "service_request_id": rid,
+                "distance_m": round(d, 1),
+                "requested_at": _iso(when),
+                "days_open": round(max((now - when).total_seconds() / 86400, 0.0), 2),
+                "status": "Open",
+                "address": None,
+            } for when, d, rid in hits[:NEARBY_MAX]]
+            return {
+                "label": label,
+                "address": None,
+                "nearby_open": items,
+                "nearby_checked": True,
+                "fix_time": self._fix_time(label),
+                "data_as_of": as_of or _iso(now),
+            }
+        except Exception:
+            return self._unchecked(label)
