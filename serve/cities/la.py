@@ -677,6 +677,13 @@ class LAAdapter:
     source_name = "MyLA311 open data"
 
     def context(self, label: str, lat: float, lng: float) -> dict[str, Any]:
+        return self._body(label, lat, lng, live=True)
+
+    def unchecked(self, label: str) -> dict[str, Any]:
+        """The body without the open check: the cached fix time and the newest record's time, no network."""
+        return self._body(label, None, None, live=False)
+
+    def _body(self, label: str, lat: Any, lng: Any, live: bool) -> dict[str, Any]:
         try:
             ft = _cached_fix_time(label)
         except Exception:
@@ -689,7 +696,7 @@ class LAAdapter:
             current = _year_dataset(now)
             newest = _newest_record(_meta_dataset(now))
             spec = _spec(label)
-            if spec and spec.get("live_check") and _live_data_ok(current, newest):
+            if live and spec and spec.get("live_check") and _live_data_ok(current, newest):
                 found = _live_check(label, float(lat), float(lng))
                 if found is not None:
                     nearby, checked = found, True
