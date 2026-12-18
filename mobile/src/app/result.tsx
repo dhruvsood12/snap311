@@ -269,15 +269,7 @@ function CopyButton({ text, label, primary }: { text: string; label: string; pri
 }
 
 function OpenSf311() {
-  const styles = useStyles();
-  return (
-    <SecondaryButton
-      label="Open sf311.org"
-      accessibilityRole="link"
-      onPress={() => Linking.openURL('https://sf311.org')}
-      style={styles.cell}
-    />
-  );
+  return <OpenFiling label="Open sf311.org" url="https://sf311.org" />;
 }
 
 function OpenFiling({ label, url }: { label: string; url: string }) {

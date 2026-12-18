@@ -2577,7 +2577,7 @@ test('"Open sf311.org" leaves the app, so it is announced as a link (a11y 9)', (
   const code = normalized(source('app/result.tsx'));
   assert.match(
     code,
-    /function OpenSf311\(\) \{ const styles = useStyles\(\); return \( <SecondaryButton label="Open sf311\.org" accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\('https:\/\/sf311\.org'\)\} style=\{styles\.cell\} \/> \); \}/,
+    /function OpenSf311\(\) \{ return <OpenFiling label="Open sf311\.org" url="https:\/\/sf311\.org" \/>; \}/,
   );
   const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
   assert.match(button, /accessibilityRole\?: 'button' \| 'radio' \| 'link';/);
@@ -2856,7 +2856,8 @@ test('"Open [city 311]" is a tinted button announced as a link that opens the ci
     'another city opens its own https page; San Francisco keeps Open sf311.org',
   );
   assert.equal(code.split('<OpenSf311 />').length - 1, 1, 'SF opens sf311.org through the one filing link');
-  assert.equal(code.split('<OpenFiling ').length - 1, 1);
+  assert.equal(code.split('<OpenFiling ').length - 1, 2, 'SF and every other city open their page through the same tinted link');
+  assert.equal(code.split('<SecondaryButton label={label} accessibilityRole="link" tinted').length - 1, 1, 'one tinted link button, shared by every city');
 });
 
 test('the filing link is never inside a radio group or beside a selectable button, so its tint cannot read as a selection (council)', () => {
@@ -2897,8 +2898,7 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
   assert.deepEqual(lines, [
     "const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';",
     "const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';",
-    'label="Open sf311.org"',
-    "onPress={() => Linking.openURL('https://sf311.org')}",
+    'return <OpenFiling label="Open sf311.org" url="https://sf311.org" />;',
   ]);
   assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
   assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()}"));
