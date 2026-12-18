@@ -14,6 +14,8 @@
   thread. `warm_cache()` (A's app calls it at startup) or `--warm` fills all 17 classes in ~10 s.
 - Times: DataSF timestamps are naive Pacific; all "now" comparisons use America/Los_Angeles.
 - **Address:** the nearest city-record address within 40 m, any category.
+- **Requests:** a redirect is followed only to https on DataSF's own host, so the app token never goes anywhere
+  else. An answer over MAX_RESPONSE_BYTES (MAX_STATS_RESPONSE_BYTES for the fix-time page) is refused unread.
 - Read-only. Never calls any SF 311 write endpoint.
 
 Warm the cache at startup:  python -m serve.citydata --warm
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import math
 import os
 import sys
@@ -51,11 +54,15 @@ DISTRICT_MIN_N = 30
 CACHE_TTL_S = 24 * 3600
 TIMEOUT_LIVE_S = 5
 TIMEOUT_STATS_S = 120
+MAX_RESPONSE_BYTES = 1_000_000
+MAX_STATS_RESPONSE_BYTES = 16_000_000
 NO_ADDRESS = "Not associated with a specific address"
 
 CATEGORIES = json.loads(CATEGORIES_PATH.read_text(encoding="utf-8"))["classes"]
 FILTER = {c["label"]: c["sf311_filter"] for c in CATEGORIES}
+_HOSTNAME = urllib.parse.urlsplit(API).hostname
 _lock = threading.Lock()
+log = logging.getLogger("snap311")
 
 
 # ----------------------------------------------------------------------------
@@ -75,15 +82,44 @@ def _ssl_context():
 _SSL = _ssl_context()
 
 
+class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to https on DataSF's own host and port. Any other is refused before a request is
+    made, so the app token is never sent there, and urllib raises HTTPError."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        parts = urllib.parse.urlsplit(target)
+        try:
+            port = parts.port or 443
+        except ValueError:
+            port = None
+        if parts.scheme != "https" or parts.hostname != _HOSTNAME or port != 443:
+            log.warning("sf: refused a redirect from %s to %s://%s", _HOSTNAME, parts.scheme, parts.hostname)
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+_OPENER = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_SSL), _SameHostRedirect())
+
+
+def _urlopen(req: urllib.request.Request, timeout: float):
+    return _OPENER.open(req, timeout=timeout)
+
+
 def _soql(params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
-    """GET one page from DataSF. Separated so tests can monkeypatch it."""
+    """GET one page from DataSF, at most MAX_RESPONSE_BYTES, or MAX_STATS_RESPONSE_BYTES for the fix-time page.
+    Separated so tests can monkeypatch it."""
     headers = {"User-Agent": "calhacks-snap311-context"}
     token = os.environ.get("SODA_APP_TOKEN")
     if token:
         headers["X-App-Token"] = token
+    cap = MAX_STATS_RESPONSE_BYTES if params.get("$limit") == FIX_PAGE else MAX_RESPONSE_BYTES
     req = urllib.request.Request(f"{API}?{urllib.parse.urlencode(params)}", headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as r:
-        rows = json.load(r)
+    with _urlopen(req, timeout) as r:
+        body = r.read(cap + 1)
+    if len(body) > cap:
+        raise ValueError(f"DataSF answer is larger than {cap} bytes")
+    rows = json.loads(body)
     if not isinstance(rows, list):
         raise ValueError(f"DataSF returned {type(rows).__name__}, not rows")
     return rows
