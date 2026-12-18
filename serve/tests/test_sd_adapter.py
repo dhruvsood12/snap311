@@ -744,7 +744,9 @@ fake = types.ModuleType("serve.citydata")
 fake.get_context = lambda label, lat, lng: {{"label": label, "from": "v1"}}
 sys.modules["serve.citydata"] = fake
 import serve.context
+from pathlib import Path
 from serve.cities import ADAPTERS, sd
+ADAPTERS["sd"].cache_dir = Path(sys.argv[1])
 
 def refuse(*a, **k):
     raise AssertionError("network")
@@ -774,8 +776,8 @@ print("ok")
     "packs.PACKS['sd']['live_check']['file'] = 'http://seshat.datasd.org/open.csv'",
 ])
 @pytest.mark.usefixtures("allow_subprocess")
-def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage):
-    r = subprocess.run(guarded_child(BROKEN_PACK.format(breakage=breakage)), cwd=ROOT,
+def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage, tmp_path):
+    r = subprocess.run(guarded_child(BROKEN_PACK.format(breakage=breakage)) + [str(tmp_path)], cwd=ROOT,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "ok"
@@ -1202,7 +1204,7 @@ def http_date(pacific_naive):
 
 
 def test_a_real_shrink_is_accepted_once_the_kept_file_is_too_old_to_serve(tmp_path, monkeypatch, clock):
-    monkeypatch.setattr(sd, "ACCEPT_SHRINK_AFTER", 10 ** 6)
+    monkeypatch.setattr(sd, "ACCEPT_SHRINK_PUBLICATIONS", 10 ** 6)
     now, body = [NOW], [GOOD]
     monkeypatch.setattr(sd, "_pacific_now", lambda: now[0])
 
@@ -1604,12 +1606,14 @@ def test_health_status_is_reachable_through_the_registry():
     assert callable(ADAPTERS["sd"].health_status)
 
 
-def shrink_adapter(tmp_path, monkeypatch, bodies):
+def shrink_adapter(tmp_path, monkeypatch, bodies, clock=None):
+    """bodies: a list of (body, etag, last_modified) served in order, the last one repeating."""
     queue = list(bodies)
 
     def dl(url, dest, etag, last_modified):
-        Path(dest).write_bytes(queue.pop(0) if len(queue) > 1 else queue[0])
-        return {"etag": None, "last_modified": LAST_MODIFIED}
+        body, tag, lm = queue.pop(0) if len(queue) > 1 else queue[0]
+        Path(dest).write_bytes(body)
+        return {"etag": tag, "last_modified": lm}
 
     monkeypatch.setattr(sd, "_download", dl)
     a = sd.SDAdapter(cache_dir=tmp_path)
@@ -1617,42 +1621,93 @@ def shrink_adapter(tmp_path, monkeypatch, bodies):
     return a
 
 
-def test_a_consistent_shrink_is_accepted_after_n_rejections_and_not_before(tmp_path, monkeypatch):
-    assert sd.ACCEPT_SHRINK_AFTER == 3
-    a = shrink_adapter(tmp_path, monkeypatch, [GOOD, SMALL])
-    for n in range(sd.ACCEPT_SHRINK_AFTER):
+def pub(body, n):
+    return (body, f'"p{n}"', LAST_MODIFIED)
+
+
+def test_the_same_shrunken_file_served_again_and_again_is_never_installed(tmp_path, monkeypatch, clock):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1)])
+    for hours in (1, 2, 4, 8, 16, 24):
+        clock.t += 3600 * hours
+        clock.slept += 3600 * hours
         with pytest.raises(RuntimeError, match="12"):
             a.warm()
-        assert a.csv_path.read_bytes() == GOOD, n
+        assert a.csv_path.read_bytes() == GOOD, hours
         assert ids(a) == ["4100002", "4100001"]
+    assert len(a._shrunk) == 1
+
+
+def test_two_distinct_agreeing_publications_are_installed_on_the_second(tmp_path, monkeypatch):
+    nearly = b"".join(GOOD.splitlines(keepends=True)[:6]) + b"4100009,Pothole,,Street,New,2026-12-16 09:30:00,,32.7,-117.1,x\n"
+    assert sd.ACCEPT_SHRINK_PUBLICATIONS == 2
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(nearly, 2)])
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
     a.warm()
-    assert a.csv_path.read_bytes() == SMALL
-    assert json.loads(a.meta_path.read_text())["rows"] == 5
+    assert a.csv_path.read_bytes() == nearly
+    assert json.loads(a.meta_path.read_text())["rows"] == 6
     assert a._rejections == 0 and a._shrunk == []
 
 
-def test_a_shrink_whose_size_keeps_changing_is_never_accepted(tmp_path, monkeypatch):
+def test_a_new_last_modified_alone_is_a_new_publication(tmp_path, monkeypatch):
+    other = "Fri, 18 Dec 2026 10:00:00 GMT"
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), (SMALL, None, LAST_MODIFIED), (SMALL, None, other)])
+    with pytest.raises(RuntimeError):
+        a.warm()
+    a.warm()
+    assert a.csv_path.read_bytes() == SMALL
+
+
+def test_two_distinct_publications_more_than_ten_percent_apart_are_not_installed(tmp_path, monkeypatch):
     lines = GOOD.splitlines(keepends=True)
-    sizes = [b"".join(lines[:k]) for k in (2, 4, 3, 5, 2, 4, 3, 5)]
-    a = shrink_adapter(tmp_path, monkeypatch, [GOOD] + sizes)
-    for _ in sizes:
+    two, four = b"".join(lines[:3]), b"".join(lines[:5])
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(two, 1), pub(four, 2), pub(two, 3)])
+    for _ in range(3):
         with pytest.raises(RuntimeError):
             a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+        assert a.csv_path.read_bytes() == GOOD
+    assert [r for r, _, _ in a._shrunk] == [2]
+
+
+def test_with_no_validators_downloads_under_a_day_apart_are_one_publication(tmp_path, monkeypatch, clock):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), (SMALL, None, None)])
+    with pytest.raises(RuntimeError):
+        a.warm()
+    for gap in (3600, 3 * 3600, 19 * 3600 - 60):
+        clock.slept += gap
+        with pytest.raises(RuntimeError):
+            a.warm()
+        assert a.csv_path.read_bytes() == GOOD
+    clock.slept += 3700
+    a.warm()
+    assert a.csv_path.read_bytes() == SMALL
 
 
 def test_a_parse_failure_in_between_restarts_the_count(tmp_path, monkeypatch):
-    a = shrink_adapter(tmp_path, monkeypatch, [GOOD, SMALL, SMALL, BAD_BODIES["html"], SMALL, SMALL, SMALL])
-    for _ in range(sd.ACCEPT_SHRINK_AFTER + 1):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(BAD_BODIES["html"], 2),
+                                               pub(SMALL, 3)])
+    for _ in range(3):
         with pytest.raises(RuntimeError):
             a.warm()
     assert a.csv_path.read_bytes() == GOOD
-    assert a._shrunk == [5]
+    assert [r for r, _, _ in a._shrunk] == [5]
 
 
 def test_the_accept_rule_does_not_apply_to_a_file_that_fails_to_parse(tmp_path, monkeypatch):
-    a = shrink_adapter(tmp_path, monkeypatch, [GOOD, BAD_BODIES["html"]])
-    for _ in range(sd.ACCEPT_SHRINK_AFTER + 3):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0)] + [pub(BAD_BODIES["html"], n) for n in range(1, 8)])
+    for _ in range(6):
         with pytest.raises(RuntimeError):
             a.warm()
     assert a.csv_path.read_bytes() == GOOD
+
+
+def test_a_valid_cache_survives_a_broken_pack(tmp_path, monkeypatch):
+    shutil.copy(FIXTURE, tmp_path / sd.CSV_NAME)
+    (tmp_path / sd.META_NAME).write_text(json.dumps({"etag": '"k"', "last_modified": LAST_MODIFIED, "rows": 12}))
+    monkeypatch.setattr(sd, "_CFG", None)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert (tmp_path / sd.CSV_NAME).read_bytes() == GOOD
+    assert json.loads((tmp_path / sd.META_NAME).read_text())["etag"] == '"k"'

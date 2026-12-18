@@ -6,7 +6,7 @@ cache, nor does one with under half the rows of the kept file while that file is
 One DEADLINE_S budget covers the whole download: a watchdog shuts down its sockets at the deadline, so a peer
 that trickles or stalls at any stage cannot hold it. warm() installs a valid cached file before it tries the
 network. A file with under half the rows of the kept one is rejected, but the same shrink seen on
-ACCEPT_SHRINK_AFTER refreshes in a row is accepted on the next. health_status() reports when SD is dark.
+ACCEPT_SHRINK_PUBLICATIONS distinct publications in a row is accepted. health_status() reports when SD is dark.
 context() reads only the in-memory index; a day of wall-clock time after the last success it starts one background refresh and answers from the current
 index meanwhile. A failed refresh is retried after an hour of monotonic time; while an index is loaded and new
 files keep being rejected, the wait doubles up to a day. A broken SD pack turns this adapter off (every answer
@@ -65,7 +65,8 @@ PART_MAX_AGE_S = 24 * 3600
 CLOCK_BACK_SLACK_S = 300
 MIN_ROWS_PER_LINE = 0.5
 MIN_ROWS_VS_LAST = 0.5
-ACCEPT_SHRINK_AFTER = 3
+ACCEPT_SHRINK_PUBLICATIONS = 2
+NO_VALIDATOR_GAP_S = 24 * 3600
 SHRINK_SAME_TOL = 0.1
 MAX_MISSHAPEN = 0.01
 TZ_NAME = "America/Los_Angeles"
@@ -629,7 +630,7 @@ class SDAdapter:
         self._ok_wall: float | None = None
         self._retry_at: float | None = None
         self._rejections = 0
-        self._shrunk: list[int] = []
+        self._shrunk: list[tuple[int, tuple[Any, Any], float]] = []
         self._refreshing = False
         self._refresher: threading.Thread | None = None
         self._last_error: str | None = None
@@ -731,6 +732,8 @@ class SDAdapter:
     def _load_cached(self, meta: dict[str, Any]) -> bool:
         if self._index is not None:
             return True
+        if _CFG is None:
+            return False
         if not self.csv_path.exists():
             return False
         try:
@@ -756,15 +759,23 @@ class SDAdapter:
         kept = _parse_ts(self._data_as_of_from(meta))
         return kept is not None and _pacific_now() - kept <= timedelta(days=STALE_DAYS)
 
-    def _shrink_persists(self, rows: int) -> bool:
-        """Records a file rejected only for its row count. True when this one is the (ACCEPT_SHRINK_AFTER + 1)th
-        in a row within SHRINK_SAME_TOL of the first, so the drop is the new normal and not a glitch."""
-        first = self._shrunk[0] if self._shrunk else rows
-        if abs(rows - first) > SHRINK_SAME_TOL * first:
-            self._shrunk = []
-            first = rows
-        self._shrunk.append(rows)
-        if len(self._shrunk) > ACCEPT_SHRINK_AFTER:
+    def _shrink_persists(self, rows: int, fresh: dict[str, Any]) -> bool:
+        """Records a file rejected only for its row count. True when it is the ACCEPT_SHRINK_PUBLICATIONS-th
+        distinct publication in a row whose row counts are within SHRINK_SAME_TOL of the first, so the drop is
+        the new normal. A publication is a new ETag or Last-Modified; with neither, a download at least
+        NO_VALIDATOR_GAP_S of wall-clock time after the last one. The same file served again counts once."""
+        etag, last_modified = fresh.get("etag"), fresh.get("last_modified")
+        key, now = (etag, last_modified), _wall()
+        if self._shrunk:
+            _, prev_key, prev_wall = self._shrunk[-1]
+            same = key == prev_key if (etag or last_modified) else abs(now - prev_wall) < NO_VALIDATOR_GAP_S
+            if same:
+                return False
+            first = self._shrunk[0][0]
+            if abs(rows - first) > SHRINK_SAME_TOL * first:
+                self._shrunk = []
+        self._shrunk.append((rows, key, now))
+        if len(self._shrunk) >= ACCEPT_SHRINK_PUBLICATIONS:
             self._shrunk = []
             return True
         return False
@@ -823,13 +834,13 @@ class SDAdapter:
         try:
             index, rows = build_index(part)
             if last is not None and rows < last * MIN_ROWS_VS_LAST:
-                if not self._shrink_persists(rows):
+                if not self._shrink_persists(rows, fresh):
                     raise _Shrunk(f"{rows} rows, under {MIN_ROWS_VS_LAST:.0%} of the {last} in the last good "
-                                  f"file; the same shrink is accepted after {ACCEPT_SHRINK_AFTER} refreshes, or "
+                                  f"file; the same shrink in a second, different publication is accepted, or "
                                   f"once the kept file is over {STALE_DAYS} days old, or after {CSV_NAME} and "
                                   f"{META_NAME} are deleted from the cache")
-                log.warning("sd accepts a file of %d rows, under %.0f%% of the %d before, after %d consistent "
-                            "rejections", rows, MIN_ROWS_VS_LAST * 100, last, ACCEPT_SHRINK_AFTER)
+                log.warning("sd accepts a file of %d rows, under %.0f%% of the %d before, as the %dth "
+                            "agreeing publication", rows, MIN_ROWS_VS_LAST * 100, last, ACCEPT_SHRINK_PUBLICATIONS)
             else:
                 self._shrunk = []
         except Exception as e:

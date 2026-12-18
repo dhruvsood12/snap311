@@ -43,3 +43,21 @@ def _la_offline_session(tmp_path_factory):
 @pytest.fixture(autouse=True)
 def la_offline(_la_offline_session, monkeypatch, tmp_path):
     _stub_la(monkeypatch, tmp_path / "la_fix_times.json")
+
+
+@pytest.fixture(autouse=True)
+def citydata_cache_in_tmp(monkeypatch, tmp_path):
+    """serve.citydata caches fix times under serve/cache/ in the checkout. A test writes them to tmp_path."""
+    from serve import citydata
+
+    monkeypatch.setattr(citydata, "CACHE_PATH", tmp_path / "citydata_fix_times.json")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _citydata_cache_session(tmp_path_factory):
+    """Underneath the per-test one, so a background thread that outlives its test never reaches serve/cache/."""
+    from serve import citydata
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(citydata, "CACHE_PATH", tmp_path_factory.mktemp("citydata-session") / "fix_times.json")
+        yield
