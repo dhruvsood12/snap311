@@ -152,6 +152,7 @@ def export_is_top_level(lines):
     depth = parens = 0
     for line in lines[:i]:
         code = line.split("#", 1)[0] if line.lstrip().startswith("#") else line
+        code = re.sub(r"^\s*[\w*|\"'$-]+\)", "", code)
         depth += bool(OPENERS.match(code)) - bool(CLOSERS.match(code))
         depth += code.rstrip().endswith("{") - bool(re.match(r"^\s*\}", code))
         parens += code.count("(") - code.count(")")
@@ -160,7 +161,15 @@ def export_is_top_level(lines):
 
 def registry_commands(lines):
     kept = [line.strip() for line in lines if not line.strip().startswith(("echo ", "printf ", "#"))]
-    return [line for line in kept if re.search(r"npm_config_registry|--registry", line)]
+    return [line for line in kept if re.search(r"npm_config_registry|--registry|\bconfig\s+set\s+registry|\bnpm\s+set\s+registry", line)]
+
+
+def export_before_first_npm_command(lines):
+    skipped = ("echo ", "printf ", "#")
+    first = [i for i, line in enumerate(lines)
+             if not line.strip().startswith(skipped) and re.search(r"\b(npm|npx)\s+\S", line)]
+    exports = [i for i, line in enumerate(lines) if line.strip() == EXPORT_LINE]
+    return bool(first) and len(exports) == 1 and exports[0] < first[0]
 
 
 def script_lines():
@@ -170,13 +179,31 @@ def script_lines():
 def test_npm_is_made_offline_by_a_top_level_export_before_any_npm_or_npx_command():
     lines = script_lines()
     assert export_is_top_level(lines)
-    first = [i for i, line in enumerate(command_lines()) if re.search(r"\b(npm|npx)\s+\S", line)]
-    assert first and lines.index(EXPORT_LINE) < 10
+    assert export_before_first_npm_command(lines)
+    assert lines.index(EXPORT_LINE) < 10
     assert registry_commands(lines) == []
 
 
 def test_a_comment_about_the_registry_is_allowed():
-    assert registry_commands(["# never changes the npm registry", 'echo "no --registry here"']) == []
+    assert registry_commands(["# never changes the npm registry", 'echo "no --registry here"',
+                              'printf "npm config set registry\\n"']) == []
+
+
+def test_an_npm_command_before_the_export_is_rejected():
+    lines = script_lines()
+    rest = [line for line in lines if line != EXPORT_LINE]
+    bad = rest[:1] + ["npm --version", EXPORT_LINE] + rest[1:]
+    assert export_is_top_level(bad)
+    assert not export_before_first_npm_command(bad)
+    bad = rest[:1] + ["npx --no -- tsc", EXPORT_LINE] + rest[1:]
+    assert not export_before_first_npm_command(bad)
+
+
+def test_a_closed_case_before_the_export_is_allowed():
+    lines = script_lines()
+    rest = [line for line in lines if line != EXPORT_LINE]
+    ok = rest[:1] + ['case "$1" in', "  x) ;;", "esac", EXPORT_LINE] + rest[1:]
+    assert export_is_top_level(ok) and export_before_first_npm_command(ok)
 
 
 @pytest.mark.parametrize("mutant", ["removed", "if_false_multiline", "if_false_oneline", "indented_in_function",
@@ -200,7 +227,8 @@ def test_a_mutated_export_is_rejected(mutant):
     assert not export_is_top_level(bad)
 
 
-@pytest.mark.parametrize("flag", ["npm ci --offline --registry=x --no-audit", "export npm_config_registry=x"])
+@pytest.mark.parametrize("flag", ["npm ci --offline --registry=x --no-audit", "export npm_config_registry=x",
+                                  "npm config set registry http://x", "npm set registry http://x"])
 def test_a_registry_override_on_a_command_line_is_rejected(flag):
     assert registry_commands(script_lines() + [flag]) == [flag]
 
