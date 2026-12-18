@@ -1,30 +1,62 @@
 """The network and process guard every test runs under. The repo-root conftest.py, serve/tests/conftest.py and
 eval/tests/conftest.py all register it, so it is on however pytest is started: from the repo root, from serve/
-or from eval/. Importing this module adds the hook, and Python imports a module once, so it is added once.
+or from eval/. tests/test_root_guard.py has only the root conftest above it, and serve/tests/test_network_guard.py
+runs it in a child pytest, so the root registration is proven as well. Importing this module installs the guard,
+and Python imports a module once, so it is installed once.
+
+Proxies: every *_PROXY variable in the environment (HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and the rest, in either
+case) is removed, and NO_PROXY and no_proxy are set to *. A proxy on loopback would otherwise carry urllib and
+httpx requests off the machine, because the hook sees only the connect to loopback. With NO_PROXY=* a proxy set
+later is bypassed too, and urllib on macOS does not fall back to the system proxy settings.
+
+Names: socket.socket.connect, connect_ex, sendto and sendmsg are wrapped, and an address whose host is not
+loopback (127.0.0.0/8, ::1 or "localhost") is refused before the call reaches C. The C methods resolve a name
+before they raise their audit event, so without the wrappers a name would be looked up in DNS and only then
+refused.
 
 An audit hook (sys.addaudithook) sees these events in every thread, whether they come through socket, _socket,
 urllib, http.client or a C extension that audits them, and refuses each one that would leave this machine:
 - socket.connect (connect and connect_ex), socket.sendto, socket.sendmsg: refused unless the address is
-  loopback or a local socket.
+  loopback or a local socket. This is the backstop for _socket.socket and C extensions, which skip the wrappers.
 - socket.getaddrinfo, socket.gethostbyname (also raised by gethostbyname_ex), socket.gethostbyaddr,
   socket.getnameinfo: refused unless the name or address is loopback, so no DNS query is sent.
 - subprocess.Popen, os.system, os.posix_spawn, os.exec, os.spawn: refused, because a child process is outside
-  the hook, unless the test asks for the allow_subprocess fixture.
+  the hook, unless the test asks for the allow_subprocess fixture and lists the child's executable, as in
+  allow_subprocess(["bash"]). Basenames are compared, so a full path such as sys.executable may be listed.
+  os.system and shell=True start sh, so they need "sh".
 A refusal raises NetworkBlocked in the caller and is recorded in BLOCKED, and no_network fails the test that was
 running. Audit hooks cannot be removed.
 
 A child Python that a test starts runs under the same guard when it is started with guarded_child(code): the
 hook is installed and checked before code runs, and the child exits non-zero if anything was refused.
 
-Known gaps: the hook does not see a call made through ctypes, or a multiprocessing child started with spawn or
-forkserver (multiprocessing starts it without subprocess.Popen). A child that is not Python, such as the
-boundary-fetch tests' bash, is outside the hook; those tests give it a fake gh.
+Deprecated: allow_subprocess requested but never called lets the test start any executable, and warns with a
+DeprecationWarning when the test ends. It stays until #176 has moved its openssl fixture to the list form, and
+then goes (docs/V2-MUST-LAND.md, row 13).
+
+Known limits:
+- The hook does not see a call made through ctypes, or a multiprocessing child started with spawn or forkserver
+  (multiprocessing starts it without subprocess.Popen).
+- uvloop raises no audit events: its sockets and lookups run in libuv, so neither the wrappers nor the hook see
+  them. No test uses it.
+- A name given to _socket.socket directly, or to a C extension's own socket, is resolved before the hook refuses
+  the connect. bind is not watched, so binding to a name resolves it.
+- _posixsubprocess.fork_exec called directly is not refused. subprocess raises subprocess.Popen before it calls
+  fork_exec, and that event is the check.
+- os._exit in a guarded child skips exit_if_blocked, so a child that swallows a refusal and calls os._exit(0)
+  exits 0.
+- A child that is not Python, such as the boundary-fetch tests' bash, is outside the hook, and so is everything
+  it starts; those tests give it a fake gh.
+- The guard is state in the test's own process: a test can monkeypatch _verdict, _grants or the wrappers and
+  turn it off. It catches accidents, not a test written to get around it.
 """
+import contextlib
 import ipaddress
 import os
 import socket
 import sys
 import threading
+import warnings
 from pathlib import Path
 
 import pytest
@@ -35,13 +67,37 @@ BLOCKED: list[tuple[str, object]] = []
 _SOCKET_EVENTS = {"socket.connect", "socket.sendto", "socket.sendmsg"}
 _NAME_EVENTS = {"socket.gethostbyname", "socket.gethostbyaddr"}
 _PROCESS_ARG = {"subprocess.Popen": 1, "os.system": 0, "os.posix_spawn": 1, "os.exec": 1, "os.spawn": 2}
+_PROCESS_EXECUTABLE = {"subprocess.Popen": 0, "os.posix_spawn": 0, "os.exec": 0, "os.spawn": 1}
 _WATCHED = _SOCKET_EVENTS | _NAME_EVENTS | {"socket.getaddrinfo", "socket.getnameinfo"} | set(_PROCESS_ARG)
 _lock = threading.Lock()
-_allowances = [0]
+_OLD_FORM = ("allow_subprocess without a list of executables lets the test start any executable and is "
+             "deprecated: call allow_subprocess([...]) with the executables the test starts")
 
 
 class NetworkBlocked(OSError):
     pass
+
+
+class _Grant:
+    """What one allow_subprocess fixture lets its test start. names is None until the test lists executables."""
+
+    def __init__(self) -> None:
+        self.names: frozenset[str] | None = None
+
+    def __call__(self, executables) -> None:
+        if isinstance(executables, (str, bytes, os.PathLike)):
+            raise TypeError("allow_subprocess takes a list of executables, such as allow_subprocess(['bash'])")
+        names = frozenset(os.path.basename(os.fsdecode(e)) for e in executables)
+        with _lock:
+            self.names = names | (self.names or frozenset())
+
+
+_grants: list[_Grant] = []
+
+
+def _refuse(event: str, what) -> None:
+    BLOCKED.append((event, what))
+    raise NetworkBlocked(f"tests never reach the network or start a process: {event} {what!r}")
 
 
 def _local_host(host) -> bool:
@@ -56,9 +112,20 @@ def _local_host(host) -> bool:
 
 
 def _local_address(address) -> bool:
-    if address is None or isinstance(address, (str, bytes, bytearray)):
+    if address is None or isinstance(address, (str, bytes, bytearray, os.PathLike)):
         return True
     return isinstance(address, tuple) and len(address) > 0 and _local_host(address[0])
+
+
+def _executable(event: str, args: tuple) -> str:
+    if event == "os.system":
+        return "sh"
+    return os.path.basename(os.fsdecode(args[_PROCESS_EXECUTABLE[event]]))
+
+
+def _may_start(executable: str) -> bool:
+    with _lock:
+        return any(grant.names is None or executable in grant.names for grant in _grants)
 
 
 def _verdict(event: str, args: tuple) -> tuple[bool, object]:
@@ -70,7 +137,7 @@ def _verdict(event: str, args: tuple) -> tuple[bool, object]:
         return _local_address(args[0]), args[0]
     if event in _NAME_EVENTS:
         return _local_host(args[0]), args[0]
-    return _allowances[0] > 0, args[_PROCESS_ARG[event]]
+    return _may_start(_executable(event, args)), args[_PROCESS_ARG[event]]
 
 
 def _audit(event: str, args: tuple) -> None:
@@ -81,10 +148,54 @@ def _audit(event: str, args: tuple) -> None:
     except Exception:
         allowed, what = False, args
     if not allowed:
-        BLOCKED.append((event, what))
-        raise NetworkBlocked(f"tests never reach the network or start a process: {event} {what!r}")
+        _refuse(event, what)
 
 
+def _before_c(event: str, address) -> None:
+    try:
+        allowed = _local_address(address)
+    except Exception:
+        allowed = False
+    if not allowed:
+        _refuse(event, address)
+
+
+_C_SOCKET = {name: getattr(socket.socket, name) for name in ("connect", "connect_ex", "sendto", "sendmsg")}
+
+
+def _connect(self, address):
+    _before_c("socket.connect", address)
+    return _C_SOCKET["connect"](self, address)
+
+
+def _connect_ex(self, address):
+    _before_c("socket.connect", address)
+    return _C_SOCKET["connect_ex"](self, address)
+
+
+def _sendto(self, data, *rest):
+    if rest:
+        _before_c("socket.sendto", rest[-1])
+    return _C_SOCKET["sendto"](self, data, *rest)
+
+
+def _sendmsg(self, buffers, *rest):
+    if len(rest) > 2:
+        _before_c("socket.sendmsg", rest[2])
+    return _C_SOCKET["sendmsg"](self, buffers, *rest)
+
+
+def _strip_proxies() -> None:
+    for name in [k for k in os.environ if k.lower().endswith("_proxy") and k.lower() != "no_proxy"]:
+        del os.environ[name]
+    os.environ["NO_PROXY"] = os.environ["no_proxy"] = "*"
+
+
+_strip_proxies()
+socket.socket.connect = _connect
+socket.socket.connect_ex = _connect_ex
+socket.socket.sendto = _sendto
+socket.socket.sendmsg = _sendmsg
 sys.addaudithook(_audit)
 
 
@@ -121,7 +232,8 @@ finally:
 
 
 def guarded_child(code: str) -> list[str]:
-    """argv for a child Python that runs code under this guard, from any working directory."""
+    """argv for a child Python that runs code under this guard, from any working directory. List sys.executable
+    in allow_subprocess to start it."""
     return [sys.executable, "-c", _CHILD.format(root=str(ROOT), code=code)]
 
 
@@ -136,12 +248,25 @@ def no_network():
         pytest.fail(f"the test tried to reach the network or start a process {len(tried)} time(s): {tried[:3]}")
 
 
+@contextlib.contextmanager
+def _granted():
+    grant = _Grant()
+    with _lock:
+        _grants.append(grant)
+    try:
+        yield grant
+    finally:
+        with _lock:
+            _grants.remove(grant)
+        if grant.names is None:
+            warnings.warn(_OLD_FORM, DeprecationWarning, stacklevel=1)
+
+
 @pytest.fixture
 def allow_subprocess():
-    """Lets this test start processes. Start a Python child with guarded_child so it runs under this guard; give
-    any other child fakes for what it would reach, as the boundary-fetch tests give their script a fake gh."""
-    with _lock:
-        _allowances[0] += 1
-    yield
-    with _lock:
-        _allowances[0] -= 1
+    """Lets this test start the executables it lists: allow_subprocess(["bash", "git"]). Start a Python child
+    with guarded_child and list sys.executable, so it runs under this guard; give any other child fakes for what
+    it would reach, as the boundary-fetch tests give their script a fake gh. Requesting the fixture without
+    calling it is deprecated: it allows any executable and warns."""
+    with _granted() as grant:
+        yield grant
