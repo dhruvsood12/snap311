@@ -55,7 +55,7 @@ export function Glass({ style, children }: { style?: StyleProp<ViewStyle>; child
 export function GroupedList({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
   const styles = useStyles();
   return (
-    <View style={[styles.card, style]}>
+    <View style={[styles.card, styles.groupedEdge, style]}>
       <View style={styles.groupedClip}>{children}</View>
     </View>
   );
@@ -542,13 +542,14 @@ export function SectionHead({ left, right, nativeID }: { left: string; right?: R
   );
 }
 
-const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
+const useStyles = themed(({ scheme, colors, type, shadow, glassOpacity }) =>
   StyleSheet.create({
     card: {
       borderRadius: radius.lg,
       backgroundColor: colors.surface,
       ...shadow.card,
     },
+    groupedEdge: { borderWidth: hairline, borderColor: scheme === 'light' ? colors.borderStrong : colors.border },
     groupedClip: { borderRadius: radius.lg, overflow: 'hidden' },
     glass: { borderRadius: radius.lg, ...shadow.float },
     glassFill: {
