@@ -50,6 +50,8 @@ REPORT_FAILURE_REASONS = {
     "ReportDepartmentMismatch": "next_steps named another department",
     "ReportContactMismatch": "the text carried something URL-like or phone-like",
 }
+REPORT_FAILURE_DEFAULT = "the report writer failed"
+REPORT_FAILURE_UNPRINTABLE = "<unprintable error>"
 REPORT_FAILURE_CHAIN_MAX = 4
 REPORT_IMAGE_B64_MAX = 7_000_000
 REPORT_FIELDS_MAX = 8_000
@@ -264,6 +266,15 @@ class _BodyTooLarge(Exception):
     pass
 
 
+def _raised_from(error):
+    """The exception error was raised from, as a traceback shows it: __cause__ when it is set, else __context__ unless
+    it was suppressed (raise ... from None). Compared with None, never by truth value, so a falsy exception is still
+    followed and one whose __bool__ raises is never asked."""
+    if error.__cause__ is not None:
+        return error.__cause__
+    return None if error.__suppress_context__ else error.__context__
+
+
 def _from_body_limit(error):
     seen = set()
     while error is not None and id(error) not in seen:
@@ -272,7 +283,7 @@ def _from_body_limit(error):
             return True
         if isinstance(error, BaseExceptionGroup) and error.subgroup(_BodyTooLarge) is not None:
             return True
-        error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
+        error = _raised_from(error)
     return False
 
 
@@ -620,31 +631,42 @@ def jurisdiction(lat: float = Query(...), lng: float = Query(...)):
     return {**resolver.resolve(lat, lng).to_contract(), "boundaries_version": resolver.BOUNDARIES_VERSION}
 
 
-def _failure_line(error, reason):
+def _failure_line(error, reason=None):
     """What a /report failure log line says about error: its class and the classes it was raised from, an HTTP status
-    when one of them holds an int status_code (an Anthropic API status error), and the fixed reason. Never a message
-    or a traceback: write_report's errors can carry Claude's output (a validation error echoes the model's text, up to
-    200 characters of it) and request data, so their text is not logged at all."""
-    names, status, seen = [], None, set()
-    while error is not None and id(error) not in seen and len(names) < REPORT_FAILURE_CHAIN_MAX:
-        seen.add(id(error))
-        names.append(type(error).__name__)
-        code = vars(error).get("status_code")
-        if status is None and type(code) is int:
-            status = code
-        error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
-    return f"{' from '.join(names)}{f' (HTTP {status})' if status else ''}: {reason}"
+    when one of them holds an int status_code (an Anthropic API status error), and reason, which by default is the
+    class's entry in REPORT_FAILURE_REASONS. Never a message or a traceback: write_report's errors can carry Claude's
+    output (a validation error echoes the model's text, up to 200 characters of it) and request data, so their text
+    is not logged at all. An error that can't be described this way is REPORT_FAILURE_UNPRINTABLE: this runs in the
+    handler's except clauses, and raising there would turn the 503 into a 500 whose traceback uvicorn logs."""
+    try:
+        if reason is None:
+            reason = REPORT_FAILURE_REASONS.get(type(error).__name__, REPORT_FAILURE_DEFAULT)
+        names, status, seen = [], None, set()
+        while error is not None and id(error) not in seen and len(names) < REPORT_FAILURE_CHAIN_MAX:
+            seen.add(id(error))
+            names.append(type(error).__name__)
+            code = vars(error).get("status_code")
+            if status is None and type(code) is int:
+                status = code
+            error = _raised_from(error)
+        return f"{' from '.join(names)}{f' (HTTP {status})' if status is not None else ''}: {reason}"
+    except Exception:
+        return REPORT_FAILURE_UNPRINTABLE
 
 
 def _raised_at(error):
-    """Where error was raised, as file name, line and function, from its traceback's last frame."""
-    tb = error.__traceback__
-    if tb is None:
-        return "an unknown line"
-    while tb.tb_next is not None:
-        tb = tb.tb_next
-    code = tb.tb_frame.f_code
-    return f"{Path(code.co_filename).name}:{tb.tb_lineno} in {code.co_name}"
+    """Where error was raised, as file name, line and function, from its traceback's last frame, or
+    REPORT_FAILURE_UNPRINTABLE when that can't be read."""
+    try:
+        tb = error.__traceback__
+        if tb is None:
+            return "an unknown line"
+        while tb.tb_next is not None:
+            tb = tb.tb_next
+        code = tb.tb_frame.f_code
+        return f"{Path(code.co_filename).name}:{tb.tb_lineno} in {code.co_name}"
+    except Exception:
+        return REPORT_FAILURE_UNPRINTABLE
 
 
 @app.post("/report")
@@ -673,8 +695,7 @@ def report(body: dict, request: Request):
     try:
         return write_report(body, context=ctx)
     except ReportError as e:
-        log.warning("report failed: %s", _failure_line(e, REPORT_FAILURE_REASONS.get(type(e).__name__,
-                                                                                    "the report writer failed")))
+        log.warning("report failed: %s", _failure_line(e))
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
     except Exception as e:  # e.g. a structured-output validation error: still a clean 503, never a 500
         log.error("report crashed at %s: %s", _raised_at(e), _failure_line(e, "unexpected error, traceback not logged"))

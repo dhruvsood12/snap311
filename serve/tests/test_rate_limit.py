@@ -844,3 +844,86 @@ def test_the_per_client_daily_report_share_follows_the_environment(monkeypatch, 
             assert [appmod._report_per_ip_daily(100) for _ in range(2)] == [33, 33]
     warned = [r.getMessage() for r in caplog.records if "REPORT_LIMIT_PER_IP_DAILY" in r.getMessage()]
     assert len(warned) == len(bad) and all("using 33" in m for m in warned)
+
+
+def test_a_client_counter_keeps_only_its_last_day(report_clock):
+    """A client that keeps asking, one request every 361 s for three days, so the idle sweep never drops its counter:
+    the counter holds exactly its reports of the last day, never more than its share. One that comes back after a
+    day idle starts from one."""
+    import serve.app as appmod
+
+    start, allowed = report_clock[0], []
+    for i in range(3 * 240):
+        report_clock[0] = start + i * 361
+        if _wait("203.0.113.95") == 0:
+            allowed.append(report_clock[0])
+        hits = appmod._report_hits["ip:203.0.113.95"]
+        assert list(hits) == [t for t in allowed if report_clock[0] - t <= 86400], i
+        assert len(hits) <= 33
+    assert len(allowed) > 66
+    report_clock[0] = allowed[-1] + 86401
+    assert _wait("203.0.113.95") == 0
+    assert len(appmod._report_hits["ip:203.0.113.95"]) == 1
+
+
+def _until_refused(clock, host, allowed):
+    """host asks for reports, waiting out each Retry-After, until it has had allowed of them; the seconds that took."""
+    start, had = clock[0], 0
+    while had < allowed:
+        wait = _wait(host)
+        if wait:
+            clock[0] += wait
+        else:
+            had += 1
+    return clock[0] - start
+
+
+def test_without_the_daily_share_one_client_takes_the_whole_day_in_about_9_2_hours(report_clock, monkeypatch):
+    """serve/README.md's figure: at the defaults a client that waits out each Retry-After gets 10 reports an hour,
+    5 at a time, so its 100th comes 9 x 3601 + 601 s (9.17 h) after its first. With the share it stops at its 33rd,
+    3 x 3601 s after its first."""
+    import serve.app as appmod
+
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_DAILY", str(10 ** 6))
+    assert _until_refused(report_clock, "203.0.113.96", 100) == 9 * 3601 + 601
+    assert _wait("198.51.100.96") > 0
+    monkeypatch.delenv("REPORT_LIMIT_PER_IP_DAILY")
+    appmod._report_hits.clear()
+    assert _until_refused(report_clock, "203.0.113.97", 33) == 3 * 3601
+    assert _wait("203.0.113.97") > 0 and _wait("198.51.100.97") == 0
+
+
+def test_concurrent_requests_at_the_last_slot_of_a_share_let_exactly_one_through(report_clock, monkeypatch):
+    """The check and the count are one step under _report_lock. Eight threads ask at once for the 33rd report of one
+    client, with the lock's work slowed down, and exactly one gets it."""
+    import serve.app as appmod
+
+    for name in ("REPORT_LIMIT_PER_IP", "REPORT_LIMIT_PER_IP_HOURLY", "REPORT_LIMIT_GLOBAL"):
+        monkeypatch.setenv(name, str(10 ** 6))
+    assert [_wait("203.0.113.98") for _ in range(32)] == [0] * 32
+    hits_since = appmod._hits_since
+
+    def slow_hits_since(*args):
+        time.sleep(0.02)
+        return hits_since(*args)
+
+    monkeypatch.setattr(appmod, "_hits_since", slow_hits_since)
+    threads_n = 8
+    barrier = threading.Barrier(threads_n)
+    results, errors = [], []
+
+    def ask():
+        try:
+            barrier.wait(5)
+            results.append(_wait("203.0.113.98"))
+        except Exception as e:
+            errors.append(e)
+
+    threads = [threading.Thread(target=ask) for _ in range(threads_n)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert not errors and len(results) == threads_n
+    assert sorted(results) == [0] + [86401] * (threads_n - 1)
+    assert len(appmod._report_hits["ip:203.0.113.98"]) == 33 and len(appmod._report_hits["day"]) == 33
