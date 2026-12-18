@@ -24,6 +24,7 @@ import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { LIMIT_SETTLE_MS, TextSelection, keyRefused } from '../../typingLimit';
 import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
+import { identifyBlockedReason } from '../../blockedReason';
 import { compactHeader, rowMetrics } from '../../reportLayout';
 import { hairline, radius, themed, useTheme } from '../../theme';
 
@@ -273,17 +274,7 @@ export default function CaptureScreen() {
   }
 
   const located = location.kind === 'ready' || location.kind === 'address';
-  const blockedReason = !photo
-    ? 'Take or choose a photo first.'
-    : editing
-      ? 'Choose an address or cancel the change first.'
-      : location.kind === 'locating'
-        ? 'Finding the location…'
-        : !located
-          ? location.kind === 'outside'
-            ? 'Needs a San Francisco location. Enter an address above.'
-            : 'Needs a location to route. Enter an address above.'
-          : null;
+  const blockedReason = identifyBlockedReason({ hasPhoto: !!photo, editing, locationKind: location.kind });
   const noLocation = location.kind === 'denied' || location.kind === 'failed' || location.kind === 'outside';
   const showAddressEntry = editing || noLocation;
   const currentAddress =

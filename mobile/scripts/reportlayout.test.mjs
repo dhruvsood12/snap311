@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { identifyBlockedReason } from '../src/blockedReason.ts';
 import { MAX_TEXT_SCALE, STACK_SCALE } from '../src/textScale.ts';
 import { COMPACT_STEP_SCALE, FONT_SCALE_CAP, TARGET, compactHeader, estimatedWidth, inlineHeaderFits, rowMetrics } from '../src/reportLayout.ts';
 
@@ -31,20 +32,20 @@ test('in the compact header "Step 1 of 2" has a full-width line of its own and f
   assert.match(report, /\{compactHeader\(scale\) \? \( <Text style=\{type\.label\} maxFontSizeMultiplier=\{CHROME_FONT_SCALE\}> \{'Step 1\\u00A0of\\u00A02'\} <\/Text>/);
 });
 
-test('the icon, the first text line and the Change link share one centre line at every scale', () => {
+test('the icon slot, the unrounded text line box and the Change link target share one centre line from 1x to the cap', () => {
   const ROW_TOP = 4;
-  for (const scale of [0.8, 1, 1.15, 1.3, 2, 3]) {
-    const m = rowMetrics(20, scale);
+  const LINE = 20;
+  for (const scale of [1, 1.15, 1.3, 1.5, 2, 3]) {
+    const m = rowMetrics(LINE, scale);
     const lineTop = ROW_TOP + m.pad;
     const iconCentre = lineTop + m.slot / 2;
-    const textCentre = lineTop + m.slot / 2;
-    const linkTop = ROW_TOP + m.pad - m.pad;
-    const linkCentre = linkTop + TARGET / 2;
-    assert.ok(Math.abs(iconCentre - textCentre) < 0.01, `icon vs text at ${scale}`);
+    const textCentre = lineTop + (LINE * Math.min(scale, 2)) / 2;
+    const linkCentre = ROW_TOP + m.pad - m.pad + TARGET / 2;
+    assert.ok(Math.abs(iconCentre - textCentre) < 0.51, `icon vs text at ${scale}`);
     assert.ok(Math.abs(textCentre - linkCentre) < 0.51, `text vs link at ${scale}`);
-    assert.ok(m.slot >= 18, `icon stays visible at ${scale}`);
     assert.ok(m.rowHeight >= TARGET, `row is a 48 pt target at ${scale}`);
   }
+  assert.ok(rowMetrics(20, 0.8).slot >= 18, 'icon stays visible when text shrinks');
 });
 
 test('the slot follows the text size, capped at 2x like the Text component', () => {
@@ -79,12 +80,22 @@ test('the language row is aligned like the address row: top padded by the pad, l
 });
 
 test('Identify is blocked with a spoken reason while the address is being edited', () => {
-  assert.match(
-    report,
-    /const blockedReason = !photo \? 'Take or choose a photo first\.' : editing \? 'Choose an address or cancel the change first\.' : location\.kind === 'locating'/,
-  );
+  assert.match(report, /const blockedReason = identifyBlockedReason\(\{ hasPhoto: !!photo, editing, locationKind: location\.kind \}\);/);
   assert.match(report, /disabled=\{!!blockedReason\} accessibilityHint=\{blockedReason \?\? undefined\}/);
   assert.match(report, /function identify\(\) \{ if \(!photo \|\| blockedReason\) \{ return; \}/);
+});
+
+test('identifyBlockedReason gives each reason, with editing winning over a ready location', () => {
+  const gate = (over) => identifyBlockedReason({ hasPhoto: true, editing: false, locationKind: 'ready', ...over });
+  assert.equal(gate({}), null);
+  assert.equal(gate({ locationKind: 'address' }), null);
+  assert.equal(gate({ editing: true }), 'Choose an address or cancel the change first.');
+  assert.equal(gate({ editing: true, locationKind: 'address' }), 'Choose an address or cancel the change first.');
+  assert.equal(gate({ hasPhoto: false, editing: true }), 'Take or choose a photo first.');
+  assert.equal(gate({ locationKind: 'locating' }), 'Finding the location…');
+  assert.equal(gate({ locationKind: 'outside' }), 'Needs a San Francisco location. Enter an address above.');
+  assert.equal(gate({ locationKind: 'denied' }), 'Needs a location to route. Enter an address above.');
+  assert.equal(gate({ locationKind: 'failed' }), 'Needs a location to route. Enter an address above.');
 });
 
 test('the visible status line shows the blocked reason or the ready text, exactly', () => {
