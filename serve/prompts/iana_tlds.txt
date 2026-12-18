@@ -1,7 +1,7 @@
-# The IANA top-level domain list, lowercased and sorted. Version 2026051600, Last Updated Sat May 16 07:07:02 2026 UTC.
+# The IANA top-level domain list, lowercased and sorted: 1437 entries. Version 2026051600, Last Updated Sat May 16 07:07:02 2026 UTC.
 # Copied from the file the Python package hypothesis 6.155.1 ships (hypothesis/vendor/tlds-alpha-by-domain.txt). No download.
-# Read by serve/claude_report.py (tlds): a scheme-less token is a host only when its last label is in this list,
-# has a non-ASCII character or starts with xn--.
+# Read by serve/claude_report.py (tlds): a scheme-less token is a host only when the ASCII (IDNA, xn--) form of its
+# last label is in this list.
 aaa
 aarp
 abb

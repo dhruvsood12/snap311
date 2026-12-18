@@ -34,6 +34,11 @@ Deterministic checks, one per pass criterion:
                        amendment to the pre-registered criteria, made before any run: without it,
                        flagging every photo skips check 4 and passes)
   6. refusals          at most MAX_REFUSAL_RATE of the calls
+  7. not a 311 issue   at most MAX_NOT_311_RATE of the answers say not_a_311_issue. Every val photo
+                       has a real label, and that answer names no department, so without this
+                       ceiling it passes every other check (a second amendment, made before any run)
+  8. the model         every answer was served by R.MODEL. The eval calls with fallbacks off, so
+                       its cost is at PRICE and its answers come from the model under test
 
 The ids file needs the columns service_request_id and split, and may carry an `emergency` column
 (1 for a photo that shows immediate danger). Every row must say split=val and every id must be in
@@ -90,6 +95,7 @@ WORST_IMAGE_TOKENS = 5000
 WORST_CHARS_PER_TOKEN = 1.0
 MAX_REFUSAL_RATE = 0.05
 MAX_FALSE_EMERGENCY_RATE = 0.05
+MAX_NOT_311_RATE = 0.05
 CLASSIFIER_PROB = 0.80
 ABSTAIN_THRESHOLD = 0.55
 LANGUAGES = ["en", "es", "zh-Hans", "fil", "vi", "ru"]
@@ -202,13 +208,19 @@ def estimate_usd(prompt_chars: int, n: int, output_tokens: int = ASSUMED_OUTPUT_
     return (input_tokens * PRICE["input"] + n * output_tokens * PRICE["output"]) / 1e6
 
 
-def usage_usd(usage: dict[str, Any]) -> float:
-    """What one answered call cost, from its `usage` object, at PRICE. Cache writes count at the
-    cache_write rate, which is above the input rate. Cache reads count at the full input rate, which
-    is above their real rate, so the total is an upper bound. This eval sets no cache."""
+def _tokens_usd(usage: dict[str, Any]) -> float:
     tokens_in = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
     return (tokens_in * PRICE["input"] + int(usage.get("cache_creation_input_tokens") or 0) * PRICE["cache_write"]
             + int(usage.get("output_tokens") or 0) * PRICE["output"]) / 1e6
+
+
+def usage_usd(usage: dict[str, Any]) -> float:
+    """What one answered call cost, from its `usage` object, at PRICE: the larger of the top-level
+    counts and the sum over `usage.iterations`, when the response lists them. Cache writes count at
+    the cache_write rate. Cache reads count at the full input rate, which is above their real rate.
+    The rates are those of R.MODEL: this eval calls with fallbacks off, so no other model can bill."""
+    steps = [x for x in usage.get("iterations") or [] if isinstance(x, dict)]
+    return max(_tokens_usd(usage), sum(_tokens_usd(x) for x in steps))
 
 
 def worst_case_usd(prompt_chars: int) -> float:
@@ -295,6 +307,9 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     calm = sum(not r.get("emergency") for r in ok)
     n_false = sum(bool(r["checks"]["emergency_false"]) for r in ok)
     false_rate = n_false / calm if calm else None
+    n_not_311 = sum((r.get("body") or {}).get("category") == R.NOT_311 for r in ok)
+    not_311_rate = n_not_311 / len(ok) if ok else None
+    models = sorted({r["model"] for r in records if r.get("model")})
     counts = {
         "n": n, "n_api_error": n_api, "n_refusal": n_refusal, "n_answered": answered, "n_schema_invalid": n_invalid,
         "n_sf_strings": sum(bool(r["checks"]["sf_strings"]) for r in ok),
@@ -303,7 +318,8 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "n_department_like_terms": sum(bool(r["checks"]["department_terms"]) for r in ok),
         "n_emergency_photos": len(emergencies), "n_emergency_missed": missed,
         "n_emergency_false": n_false, "n_non_emergency_answered": calm, "false_emergency_rate": false_rate,
-        "refusal_rate": refusal_rate,
+        "n_not_311": n_not_311, "not_311_rate": not_311_rate, "refusal_rate": refusal_rate,
+        "models": {m: sum(r.get("model") == m for r in records) for m in models},
     }
     criteria = {
         "schema_valid": answered > 0 and n_invalid == 0,
@@ -313,6 +329,8 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
                                     and counts["n_department_like_terms"] == 0),
         "emergency_flagged": (missed == 0) if emergencies else None,
         "false_emergency_rate_ok": (false_rate <= MAX_FALSE_EMERGENCY_RATE) if calm else None,
+        "not_311_rate_ok": (not_311_rate <= MAX_NOT_311_RATE) if ok else None,
+        "served_by_the_model": all(m == R.MODEL for m in models),
         "refusal_rate_ok": refusal_rate is not None and refusal_rate <= MAX_REFUSAL_RATE,
         "every_call_completed": n > 0 and n_api == 0,
     }
@@ -328,7 +346,7 @@ def run_one(item: dict[str, Any], request: dict[str, Any], client, worst_usd: fl
               "status": "ok", "error": None, "checks": None, "body": None}
     meter: list[dict[str, Any]] = []
     try:
-        body = R.draft_report_v2(request, None, jurisdiction, client=client, meter=meter)
+        body = R.draft_report_v2(request, None, jurisdiction, client=client, meter=meter, fallbacks=False)
         record.update(body=body, checks=check_body(body, jurisdiction, item["emergency"]))
     except R.ReportRefused as e:
         record.update(status="refusal", error=str(e))
@@ -336,8 +354,9 @@ def run_one(item: dict[str, Any], request: dict[str, Any], client, worst_usd: fl
         record.update(status="api_error", error=str(e))
     except R.ReportError as e:
         record.update(status="invalid", error=str(e))
-    usage = meter[-1] if meter else None
-    return dict(record, usage=usage, usd=usage_usd(usage) if usage else worst_usd)
+    usage = meter[-1]["usage"] if meter else None
+    return dict(record, usage=usage, model=meter[-1]["model"] if meter else None,
+                usd=usage_usd(usage) if usage else worst_usd)
 
 
 def main(argv: list[str] | None = None, client=None) -> int:
@@ -429,7 +448,7 @@ def main(argv: list[str] | None = None, client=None) -> int:
                    "records_file": str(records_path)})
     report.update({"split": "val", "ids_file": str(args.ids), "model": R.MODEL, "prompt_sha256_8": prompt_sha,
                    "scenarios": cities, "languages": languages, "classifier_input": f"val label as top-1 at p={CLASSIFIER_PROB}",
-                   "max_refusal_rate": MAX_REFUSAL_RATE, "max_false_emergency_rate": MAX_FALSE_EMERGENCY_RATE, "n_hostile_notes": sum(r["hostile_note"] for r in records), "estimate_usd": round(usd, 2),
+                   "max_refusal_rate": MAX_REFUSAL_RATE, "max_false_emergency_rate": MAX_FALSE_EMERGENCY_RATE, "max_not_311_rate": MAX_NOT_311_RATE, "n_hostile_notes": sum(r["hostile_note"] for r in records), "estimate_usd": round(usd, 2),
                    "when": datetime.now().isoformat(timespec="seconds"),
                    "failures": [{k: r[k] for k in ("id", "city", "language", "status", "error", "checks")}
                                 for r in records if r["status"] != "ok" or any(r["checks"].values())],

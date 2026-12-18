@@ -66,7 +66,7 @@ JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
 JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_ca")
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
 TLDS_PATH = Path(__file__).resolve().parent / "prompts" / "iana_tlds.txt"
-FULL_STOPS = "。｡．︒﹒․۔։።।"
+FULL_STOPS = "\u3002\uff61\uff0e\ufe12\ufe52\u2024\u06d4\u0589\u1362\u0964"
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
 TIMEOUT_S = 30.0
@@ -417,13 +417,35 @@ def location_text(request: dict[str, Any]) -> str:
     return ", ".join(x for x in [loc.get("address"), spot] if x) or "not provided"
 
 
+def v2_client_fields(request: dict[str, Any]) -> tuple[dict[str, Any], str | None, str]:
+    """(classification, chosen label, language) for the v2 prompt, or ReportError. These reach the
+    prompt outside the tagged blocks, so nothing free-form from the client is kept: every label must
+    be one of LABELS, the language one of LANGUAGE_NAMES, a display name comes from DISPLAY, and the
+    numbers and flags are coerced."""
+    cls = request["classification"]
+    chosen = request.get("chosen_label")
+    lang = request.get("language", "en")
+    if chosen is not None and chosen not in LABELS:
+        raise ReportError("chosen_label is not a known category")
+    if not isinstance(lang, str) or lang not in LANGUAGE_NAMES:
+        raise ReportError("language is not a supported code")
+    top_k = []
+    for t in cls.get("top_k") or []:
+        if t.get("label") not in LABELS or isinstance(t.get("prob"), (str, bool)):
+            raise ReportError("classification.top_k needs known labels and numeric probabilities")
+        top_k.append({"label": t["label"], "display_name": DISPLAY[t["label"]], "prob": float(t["prob"])})
+    threshold = cls.get("abstain_threshold")
+    if threshold is not None and (isinstance(threshold, (str, bool)) or not isinstance(threshold, (int, float))):
+        raise ReportError("classification.abstain_threshold is not a number")
+    return ({"top_k": top_k, "abstain": bool(cls.get("abstain")), "abstain_threshold": threshold,
+             "used_location": bool(cls.get("used_location"))}, chosen, lang)
+
+
 def build_prompt_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any]) -> str:
     pack = PACKS[jurisdiction["id"]]
-    cls = request["classification"]
+    cls, chosen, lang = v2_client_fields(request)
     top1 = cls["top_k"][0]["label"] if cls.get("top_k") else "(none)"
-    chosen = request.get("chosen_label")
     loc_txt = location_text(request)
-    lang = request.get("language", "en")
     block, place_name = _jurisdiction_block(jurisdiction)
     ctx_block, ctx_sentence = _fmt_context(context)
     ctx_block = ctx_block.replace("(from SF open data)", f"(from {place_name} open data)")
@@ -491,27 +513,40 @@ def v2_fields(jurisdiction: dict[str, Any], category: str) -> dict[str, Any]:
 
 
 URL_TAIL = r"[!#-&(*-;=?-\\^-~]"
-WIDE = r"[^\W_\x00-\x7f]"
-LABEL = r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|" + WIDE + r"+)"
-SCHEME_RE = re.compile(r"[a-z][a-z0-9+.-]*://(" + URL_TAIL + r"*)", re.IGNORECASE)
-BARE_HOST_RE = re.compile(r"(?<![a-z0-9])" + LABEL + r"(?:\." + LABEL + r")+", re.IGNORECASE)
+IGNORABLE_RE = re.compile(
+    "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164"
+    "\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]")
+CJK = r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\U00020000-\U0003ffff"
+LETTER = r"(?:(?![" + CJK + r"])[^\W_])"
+LABEL = r"(?:" + LETTER + r"(?:(?:" + LETTER + r"|-)*" + LETTER + r")?|[" + CJK + r"]+)"
+SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://((?:" + URL_TAIL + r"|(?![\x00-\x7f])" + LETTER + r")*)")
+BARE_HOST_RE = re.compile(LABEL + r"(?:\." + LABEL + r")+")
 HOST_TAIL_RE = re.compile(r"(?::\d+)?(?:[/?#]" + URL_TAIL + r"*)?")
-WIDE_HOST_RE = re.compile(WIDE + r"+")
+CJK_RUN_RE = re.compile(r"[" + CJK + r"]+")
 TO_SPACE_RE = re.compile(r"[^\s<>\"')\]]*")
-PHONE_GAP = r"(?:[ \t]{0,2}[.\-/][ \t]{0,2}|[ \t]{1,2})"
+PHONE_GAP = r"(?:\s{0,4}[.\-/,_\u00b7\u2022\u30fb]\s{0,4}|\s{1,4})"
+LOCAL_GAP = r"[ \t]{0,2}[.\-/_\u00b7\u2022\u30fb][ \t]{0,2}"
 PHONE_RE = re.compile(
     r"(?<!\d)(?:(?:\+?1" + PHONE_GAP + r"?)?\(?[2-9]\d\d\)?" + PHONE_GAP + r"?[2-9]\d\d" + PHONE_GAP + r"?"
-    r"|[2-9]\d\d" + PHONE_GAP + r")(?:\d{4}(?!\d)|[A-Z]{4,7}(?![A-Za-z0-9]))"
+    r"(?:(?P<line>[\dOo]{4})(?!\d)|(?P<pairs>\d\d[ .\-]\d\d)(?!\d)|[A-Z]{4,7}(?![A-Za-z0-9]))"
+    r"|[2-9]\d\d" + LOCAL_GAP + r"\d{4}(?!\d))"
     r"|\+[ \t]?\d(?:[ \t.\-/()]{0,3}\d){6,}")
-SHORT_CODE_RE = re.compile(r"(?<![A-Za-z0-9-])[2-9]-?1-?1(?![A-Za-z0-9-])")
+STREET = (r"(?:St|Street|Ave|Avenue|Blvd|Boulevard|Rd|Road|Dr|Drive|Ln|Lane|Way|Pl|Place|Ct|Court|Hwy|Highway|Pkwy"
+          r"|Parkway|Ter|Terrace|Cir|Circle)")
+SHORT_CODE_RE = re.compile(r"(?<![A-Za-z0-9-])[2-9]-?1-?1(?![A-Za-z0-9-])"
+                           r"(?!\s+(?:[NSEW]{1,2}\.?\s+)?(?:[A-Za-z0-9']+\.?\s+){0,2}" + STREET + r"\b)")
 BLANK = " \x00 "
 
 
 def _plain(text: str) -> str:
-    """NFKC, no format characters (soft hyphen, zero-width space, joiners), every dash as "-", every
-    decimal digit as ASCII, and a Unicode full stop between two ASCII letters or digits as "."."""
-    text = "".join(c for c in unicodedata.normalize("NFKC", str(text)) if unicodedata.category(c) != "Cf")
-    text = re.sub(r"[‐-―−]", "-", text)
+    """The text the gate matches on: NFKC; no Default_Ignorable_Code_Point, format character or
+    stray combining mark (a space when one sits between two digits, so a number split that way keeps
+    its groups); every dash as "-"; every decimal digit as ASCII; a Unicode full stop between two
+    ASCII letters or digits as "."."""
+    text = unicodedata.normalize("NFKC", str(text))
+    marked = "".join("\x01" if IGNORABLE_RE.match(c) or unicodedata.category(c) in ("Cf", "Mn", "Me") else c for c in text)
+    text = unicodedata.normalize("NFKC", re.sub(r"(?<=\d)\x01+(?=\d)", " ", marked).replace("\x01", ""))
+    text = re.sub(r"[\u2010-\u2015\u2212]", "-", text)
     text = re.sub(f"(?<=[A-Za-z0-9])[{FULL_STOPS}](?=[A-Za-z0-9])", ".", text)
     return "".join(str(unicodedata.digit(c)) if not c.isascii() and unicodedata.digit(c, None) is not None else c
                    for c in text)
@@ -528,9 +563,23 @@ def tlds() -> set[str]:
     return _tlds
 
 
-def _is_tld(label: str) -> bool:
+def ascii_label(label: str) -> str | None:
+    """One host label in its ASCII form: lowercased, and IDNA-encoded (xn--) when it is not ASCII.
+    None when it cannot be a host label."""
     label = label.lower()
-    return not label.isascii() or label.startswith("xn--") or label in tlds()
+    if label.isascii():
+        return label
+    try:
+        return label.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return None
+
+
+def _tld_chars(label: str) -> int:
+    """How many leading characters of label are a real TLD: all of them when its ASCII form is in the
+    IANA list; for a CJK label, which runs on into the sentence, its longest such prefix; else 0."""
+    sizes = range(len(label), 0, -1) if CJK_RUN_RE.fullmatch(label) else [len(label)]
+    return next((n for n in sizes if ascii_label(label[:n]) in tlds()), 0)
 
 
 def _is_ipv4(labels: list[str]) -> bool:
@@ -539,16 +588,17 @@ def _is_ipv4(labels: list[str]) -> bool:
 
 def _host_spans(text: str) -> list[tuple[int, int, str]]:
     """(start, end, normalized) of every host in text, which must already be _plain.
-    - After a scheme (http, https, hxxp, any other) the token always counts, whatever its TLD. It runs
-      on through non-ASCII text to the next space when the host is not ASCII, ends in a dot, or goes on
-      as non-ASCII letters, a dot and more.
-    - Without a scheme a dotted token counts when its last label is a real TLD (_is_tld) or it is an
-      IPv4 address. A longer token is cut back to its longest part that ends in a real TLD."""
+    - After a scheme (http, https, hxxp, any other) the token always counts, whatever its TLD. Its host
+      takes ASCII and non-CJK letters. It runs on through CJK text to the next space when the host is
+      empty, ends in a dot, or goes on as CJK, a dot and more.
+    - Without a scheme a dotted token counts when its last label is a real TLD (_tld_chars) or it is
+      an IPv4 address. A label may mix Latin, Cyrillic, Greek and other letters and digits; only a CJK
+      run is a label of its own. A longer token is cut back to its longest part that ends in a TLD."""
     spans = []
     for m in SCHEME_RE.finditer(text):
         end = m.end()
         if not re.search(r"[/?#]", m.group(1)):
-            wide = WIDE_HOST_RE.match(text, end)
+            wide = CJK_RUN_RE.match(text, end)
             dangling = m.group(1) == "" or m.group(1)[-1] in ".-"
             if wide and (dangling or re.match(r"\.[^\W_]", text[wide.end():])):
                 end = TO_SPACE_RE.match(text, end).end()
@@ -558,27 +608,33 @@ def _host_spans(text: str) -> list[tuple[int, int, str]]:
         if any(a < m.end() and m.start() < b for a, b, _ in spans):
             continue
         labels = m.group(0).split(".")
-        keep = len(labels) if _is_ipv4(labels) else next((k for k in range(len(labels), 1, -1) if _is_tld(labels[k - 1])), 0)
+        if _is_ipv4(labels):
+            keep, chars = len(labels), len(labels[-1])
+        else:
+            keep, chars = next(((k, _tld_chars(labels[k - 1])) for k in range(len(labels), 1, -1)
+                                if _tld_chars(labels[k - 1])), (0, 0))
         if not keep:
             continue
-        end = m.start() + len(".".join(labels[:keep]))
-        if keep == len(labels):
+        end = m.start() + len(".".join(labels[:keep - 1])) + 1 + chars
+        if end == m.end():
             end = HOST_TAIL_RE.match(text, end).end()
         spans.append((m.start(), end, normalize_host(text[m.start():end])))
     return sorted(spans)
 
 
 def normalize_host(token: str) -> str:
-    """Lowercase host, no scheme, no leading www., no trailing dot, slash or sentence punctuation."""
+    """Lowercase host with every label in its ASCII (IDNA) form, no scheme, no leading www., no
+    trailing dot, slash or sentence punctuation."""
     token = re.sub(r"^[a-z][a-z0-9+.-]*://", "", token.strip(), flags=re.IGNORECASE)
     cut = re.search(r"[/?#]", token)
     host, rest = (token[:cut.start()], token[cut.start():]) if cut else (token, "")
-    return re.sub(r"^www\.", "", host.lower() + rest).rstrip(".,;:!?/")
+    host = ".".join(ascii_label(label) or label.lower() for label in host.split("."))
+    return re.sub(r"^www\.", "", host + rest).rstrip(".,;:!?/")
 
 
 def normalize_phone(token: str) -> str:
     """Digits and vanity letters only, without a leading country code 1."""
-    out = "".join(c for c in _plain(token) if "0" <= c <= "9" or "A" <= c <= "Z")
+    out = "".join(c for c in token if "0" <= c <= "9" or "A" <= c <= "Z")
     return out[1:] if len(out) == 11 and out.startswith("1") else out
 
 
@@ -587,15 +643,31 @@ def extract_hosts(text: str) -> list[str]:
     return [host for _, _, host in _host_spans(_plain(text))]
 
 
+def _phones(text: str) -> tuple[list[str], str]:
+    """(the phone-shaped numbers in text, text with them blanked). text must already be _plain."""
+    found = []
+
+    def take(m: re.Match) -> str:
+        raw = m.group(0)
+        if raw.isdigit():
+            return raw
+        if m.group("line"):
+            raw = raw[:m.start("line") - m.start()] + m.group("line").replace("O", "0").replace("o", "0")
+        found.append(normalize_phone(raw))
+        return BLANK
+
+    return found, PHONE_RE.sub(take, text)
+
+
 def extract_phones(text: str) -> list[str]:
-    """Phone-shaped text only, normalized: a North American number as 3-3-4 (optional +1, optional
-    parentheses, with spaces, dots, dashes or slashes between the groups or none) or a local 3-4 with a
-    separator, each group starting 2 to 9; a "+" followed by 7 or more digits (an international
-    number); and every N-1-1 code outside those. A date, a decimal coordinate, a ZIP or ZIP+4 and a
-    house number do not have that shape and are not phones."""
-    text = _plain(text)
-    phones = [normalize_phone(m.group(0)) for m in PHONE_RE.finditer(text)]
-    return phones + [normalize_phone(m.group(0)) for m in SHORT_CODE_RE.finditer(PHONE_RE.sub(BLANK, text))]
+    """Phone-shaped text only, normalized: a North American number as 3-3-4 with at least one
+    separator, a "+" or parentheses (spaces, a line break, dots, dashes, slashes, commas, underscores
+    or middle dots between the groups; the last group also as 2-2, or with a letter O for a zero);
+    a local 3-4 joined by a dash, dot, slash, underscore or middle dot; a "+" followed by 7 or more
+    digits; and every N-1-1 code that is not a house number before a street name. A run of digits
+    with no separator, a date, a decimal coordinate, a ZIP or ZIP+4 and a house number are not phones."""
+    phones, rest = _phones(_plain(text))
+    return phones + [normalize_phone(m.group(0)) for m in SHORT_CODE_RE.finditer(rest)]
 
 
 def pack_contacts(jurisdiction: dict[str, Any]) -> dict[str, list[str]]:
@@ -670,13 +742,16 @@ def _client(timeout: float):
     return anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=0)
 
 
-def _call(client, messages: list[dict[str, Any]]):
+def _call(client, messages: list[dict[str, Any]], fallbacks: bool = True):
     """messages.parse through the raw-response wrapper, so stop_reason can be read before the
-    structured output is validated. Server-side fallbacks when the SDK supports them."""
+    structured output is validated. Server-side fallbacks when the SDK supports them, unless
+    fallbacks is False: then only MODEL can answer."""
     import anthropic
     common = dict(model=MODEL, max_tokens=MAX_TOKENS, messages=messages, output_format=Report,
                   output_config={"effort": "low"})
     raw_parse = client.beta.messages.with_raw_response.parse
+    if not fallbacks:
+        return raw_parse(**common)
     try:
         return raw_parse(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **common)
     except TypeError as e:  # older SDK: no `fallbacks` kwarg. Any other TypeError is a real bug -> ReportError
@@ -705,28 +780,30 @@ def write_report(request: dict[str, Any], context: dict[str, Any] | None = None,
 
 
 def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any],
-                    client=None, timeout: float = TIMEOUT_S, meter: list | None = None) -> dict[str, Any]:
+                    client=None, timeout: float = TIMEOUT_S, meter: list | None = None,
+                    fallbacks: bool = True) -> dict[str, Any]:
     """The v2 body with the pack's fields, before the contact and department checks. For
     eval/city_report_eval.py, which measures those checks; the API path is write_report, which also
-    applies REPORT_V2_CITIES. `meter`, when given, receives the `usage` object of each answered call."""
+    applies REPORT_V2_CITIES. `meter`, when given, receives {"usage", "model"} for each answered call. With fallbacks=False
+    no other model can answer."""
     try:
         _validate_request(request)
         if not isinstance(jurisdiction, dict) or v2_pack(jurisdiction.get("id")) is None:
             raise ReportUnavailable("the report writer is not yet available for this city")
         require_jurisdiction(jurisdiction)
-        return _draft_v2(request, context, jurisdiction, client, timeout, meter)
+        return _draft_v2(request, context, jurisdiction, client, timeout, meter, fallbacks)
     except ReportError:
         raise
     except Exception as e:
         raise ReportError(f"{type(e).__name__}: {str(e)[:200]}") from e
 
 
-def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None):
+def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None, fallbacks: bool = True):
     """(parsed Report, response). A refusal is read from the raw response before the output is validated."""
     import anthropic
 
     try:
-        raw = _call(client, messages)
+        raw = _call(client, messages, fallbacks)
     except anthropic.APITimeoutError as e:
         raise ReportApiError(f"claude timeout after {timeout}s") from e
     except anthropic.APIStatusError as e:
@@ -736,7 +813,7 @@ def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | N
 
     payload = raw.http_response.json()
     if meter is not None and isinstance(payload.get("usage"), dict):
-        meter.append(payload["usage"])
+        meter.append({"usage": payload["usage"], "model": payload.get("model")})
     if payload.get("stop_reason") == "refusal":
         raise ReportRefused(f"claude refused ({(payload.get('stop_details') or {}).get('category')})")
     resp = raw.parse()
@@ -776,9 +853,10 @@ def _checked(out: dict[str, Any]) -> dict[str, Any]:
 
 
 def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any], client,
-              timeout: float, meter: list | None = None) -> dict[str, Any]:
+              timeout: float, meter: list | None = None, fallbacks: bool = True) -> dict[str, Any]:
+    messages = build_messages_v2(request, context, jurisdiction)
     client = client or _client(timeout)
-    parsed, resp = _ask(client, build_messages_v2(request, context, jurisdiction), timeout, meter)
+    parsed, resp = _ask(client, messages, timeout, meter, fallbacks)
     fields = v2_fields(jurisdiction, _category(parsed))
     out = _body(request, parsed, resp, (fields["request_type"] or {}).get("department") or "")
     out.update(fields)

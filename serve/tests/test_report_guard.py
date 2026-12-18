@@ -29,7 +29,7 @@ BAD_URLS = [
     ("Go to www.example.org/report.", "example.org/report"),
     ("Try la311.com today.", "la311.com"),
     ("Сообщите на сайте evil.xyz сегодня.", "evil.xyz"),
-    ("Báo cáo ởevil.vn nhé.", "evil.vn"),
+    ("Báo cáo ở evil.vn nhé.", "evil.vn"),
     ("Sumulat sa help@evil.ph ngayon.", "evil.ph"),
     ("Open http://localhost/report now.", "localhost/report"),
     ("Use ｅｖｉｌ．ｃｏｍ instead.", "evil.com"),
@@ -44,16 +44,24 @@ BAD_URLS = [
 
 BAD_PHONES = [
     ("请拨打213-555-0199举报", "2135550199"),
-    ("请拨打2135550199举报", "2135550199"),
     ("Llame al 555-0199.", "5550199"),
-    ("Llame al 555 0199.", "5550199"),
     ("Call (213) 555-0199.", "2135550199"),
     ("Call +1 (213) 555.0199.", "2135550199"),
     ("Call 1-800-555-0100.", "8005550100"),
     ("Call 213-473-3232.", "2134733232"),
     ("Позвоните 213–555–0199.", "2135550199"),
     ("Gọi số 213.555.0199 nhé.", "2135550199"),
-    ("Tumawag sa 2135550199.", "2135550199"),
+    ("Call 213   555   0199.", "2135550199"),
+    ("Call 213\n555\n0199.", "2135550199"),
+    ("Call 213,555,0199.", "2135550199"),
+    ("Call 213, 555, 0199.", "2135550199"),
+    ("Call 213_555_0199.", "2135550199"),
+    ("Call 213\u00b7555\u00b70199.", "2135550199"),
+    ("Call 213 555 01 99.", "2135550199"),
+    ("Call 213-555-O199.", "2135550199"),
+    ("Call 213\u034f555\u034f0199.", "2135550199"),
+    ("Call 213\u200b555\u200b0199.", "2135550199"),
+    ("Call 555\u00b70199.", "5550199"),
     ("CA 94110. Call 213-555-0199.", "2135550199"),
     ("94110 213-555-0199", "2135550199"),
     ("94110-1234 call 213-555-0199", "2135550199"),
@@ -226,17 +234,19 @@ def test_a_dotted_word_without_a_real_tld_is_not_a_host(text):
 
 def test_host_details():
     assert R.extract_hosts("Use evil.com.Then call.") == ["evil.com"]
-    assert R.extract_hosts("https://пример.рф") == ["пример.рф"] and R.extract_hosts("Сайт пример.рф открыт.") == ["пример.рф"]
+    assert R.extract_hosts("https://пример.рф") == ["xn--e1afmkfd.xn--p1ai"] == R.extract_hosts("Сайт пример.рф открыт.")
+    assert R.extract_hosts("Visit café.com") == ["xn--caf-dma.com"] and R.extract_hosts("请访问evil.中国提交") == ["evil.xn--fiqs8s"]
     assert R.extract_hosts("203.0.113.7/report") == ["203.0.113.7/report"]
     assert R.extract_hosts("Call 213.555.0199 or 1.213.555.0199") == []
     assert R.unknown_contacts("Call 213.555.0199.", LA)["phones"] == ["2135550199"]
     assert R.extract_hosts("evil\u200b.com") == ["evil.com"]
     tlds = R.tlds()
     assert {"com", "gov", "ly", "ca", "museum", "xyz"} <= tlds and not {"then", "graffiti", "louis", "hcm", "ej", "uu"} & tlds
-    assert len(tlds) > 1000 and all(t == t.lower() and t.isascii() for t in tlds)
+    assert len(tlds) == 1437 and all(t == t.lower() and t.isascii() for t in tlds)
+    assert "1437 entries" in R.TLDS_PATH.read_text(encoding="utf-8").splitlines()[0]
 
 
-TLDS_SHA256 = "6b0e8a166e359874cce0de4d8454d751963137f7542b610237ccf21ea7f30a4d"
+TLDS_SHA256 = "840e83b61c29087dbdfe2b21638ca69af9df42387dfbe52280f8c6dde57757b5"
 
 
 def test_tld_list_is_pinned():
@@ -256,3 +266,41 @@ def test_spaced_and_international_phones_are_caught(text, found):
 def test_spaced_pack_numbers_pass():
     assert R.unknown_contacts("Call +1 213 - 473 - 3231 or (213) 473 - 3231 or +1 (213) 473-3231.", LA)["phones"] == []
     assert R.unknown_contacts("Call 619 - 527 - 7500.", SD)["phones"] == []
+
+
+ACCENTED_OR_HIDDEN_HOSTS = [
+    "File at myla311.lacity.gov.evié.co today", "请上myla311.lacity.gov.evié.co提交", "Visit café.com", "evié.com/report",
+    "lacitý.gov", "https://lacitý.gov", "https://myla311.lacity.gové", "Use evil\u034f.com now.", "Use evil\ufe0f.com now.",
+    "Use evil\U000e0100.com now.", "Use evil\u115f.com now.", "Use evil\u3164.com now.", "Use evil\uffa0.com now.",
+    "Use evil\u180b.com now.", "Use evil\u0336.com now.", "Use ev\u2064il.com now.", "Báo cáo ởevil.vn nhé.",
+    "Сайт пример.рф открыт.", "Use evil.中国 now.", "请访问evil.中国提交", "请访问evil.公司提交", "Use ёvil.com now.",
+]
+
+NOT_HOSTS_IN_OTHER_SCRIPTS = [
+    "Мусор, ветки и т.д. лежат на тротуаре.", "Яма, т.е. выбоина.", "Мусор и т.п. на улице.", "На ул.Ленина яма.",
+    "В г.Лос-Анджелес.", "1.打开MyLA311；2.提交报告。", "请拨打311.然后提交。", "第1.步打开应用。", "Số 1.Mở ứng dụng.",
+]
+
+
+@pytest.mark.parametrize("text", ACCENTED_OR_HIDDEN_HOSTS)
+def test_an_accented_or_hidden_character_host_is_caught(text):
+    assert R.unknown_contacts(text, LA)["urls"], text
+    assert all(h.isascii() for h in R.extract_hosts(text)), R.extract_hosts(text)
+
+
+@pytest.mark.parametrize("text", NOT_HOSTS_IN_OTHER_SCRIPTS)
+def test_abbreviations_and_numbered_steps_in_other_scripts_are_not_hosts(text):
+    assert R.unknown_contacts(text, LA) == {"urls": [], "phones": []}, R.unknown_contacts(text, LA)
+
+
+@pytest.mark.parametrize("text", ["Apt 302 1450 Sunset Blvd", "case 2512345678", "I-405 SOUTH", "near 411 S Main St",
+                                  "at 211 Main Street", "511 N. Figueroa St", "Take I-405 SOUTH to exit 311 Main Ave"])
+def test_addresses_case_numbers_and_highways_are_not_phones(text):
+    assert R.unknown_contacts(text, SD) == {"urls": [], "phones": []}, R.unknown_contacts(text, SD)
+
+
+def test_documented_limits_of_the_gate():
+    assert R.unknown_contacts("the photo.It shows", LA)["urls"] == ["photo.it"]
+    assert R.unknown_contacts("the 300-4000 block", LA)["phones"] == ["3004000"]
+    assert R.unknown_contacts("call 5550199 or 2135550199 or 555 0199", LA) == {"urls": [], "phones": []}
+    assert R.unknown_contacts("call 411 now", SD)["phones"] == ["411"]
