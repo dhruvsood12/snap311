@@ -123,8 +123,7 @@ def test_a_datasf_error_object_is_not_an_empty_result(monkeypatch, tmp_path):
         def __exit__(self, *exc):
             return False
 
-    monkeypatch.setattr(C.urllib.request, "urlopen",
-                        lambda req, timeout, context: Resp(b'{"error": true, "message": "query timed out"}'))
+    monkeypatch.setattr(C, "_urlopen", lambda req, timeout: Resp(b'{"error": true, "message": "query timed out"}'))
     body = C.get_context("graffiti", LAT, LNG)
     _validate(body)
     assert body["nearby_checked"] is False and body["nearby_open"] == []
@@ -170,6 +169,12 @@ def test_cold_cache_never_blocks_the_request(monkeypatch, tmp_path):
     assert "cached evidence" in body["fix_time"]["scope"]
     _t.sleep(0.2)
     assert started, "background refresh was not started"
+    import threading
+    for t in threading.enumerate():
+        if t.name.startswith("fixtime-"):
+            t.join(10)
+            assert not t.is_alive()
+    assert not [t.name for t in threading.enumerate() if t.name.startswith("fixtime-")]
 
 
 def test_now_is_pacific():

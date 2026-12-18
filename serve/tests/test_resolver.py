@@ -293,7 +293,8 @@ def run_fetch(tmp_path, source):
     return done, tree / "serve" / "cache", log.read_text().splitlines()
 
 
-def test_the_fetch_script_installs_nothing_when_the_sha256_differs(tmp_path):
+def test_the_fetch_script_installs_nothing_when_the_sha256_differs(tmp_path, allow_subprocess):
+    allow_subprocess(["bash"])
     junk = tmp_path / "junk.geojson"
     junk.write_text(json.dumps(synthetic_collection()))
     done, cache, calls = run_fetch(tmp_path, junk)
@@ -304,14 +305,16 @@ def test_the_fetch_script_installs_nothing_when_the_sha256_differs(tmp_path):
     assert list(cache.iterdir()) == []
 
 
-def test_the_fetch_script_stops_when_the_download_fails(tmp_path):
+def test_the_fetch_script_stops_when_the_download_fails(tmp_path, allow_subprocess):
+    allow_subprocess(["bash"])
     done, cache, calls = run_fetch(tmp_path, tmp_path / "no-such-file")
     assert done.returncode != 0 and len(calls) == 1
     assert list(cache.iterdir()) == []
 
 
 @needs_real_file
-def test_the_fetch_script_installs_the_release_file_once(tmp_path):
+def test_the_fetch_script_installs_the_release_file_once(tmp_path, allow_subprocess):
+    allow_subprocess(["bash"])
     done, cache, calls = run_fetch(tmp_path, REAL)
     assert done.returncode == 0, done.stderr
     installed = cache / REAL.name

@@ -3,6 +3,11 @@ a test here that needs a fake MyLA311 API monkeypatches la._soql (or la._urlopen
 import json
 import logging
 import math
+import re
+import shutil
+import socket
+import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -14,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from serve.cities import la
+from serve.tests.netguard import subprocesses_allowed
 
 REAL_SOQL = la._soql
 FIX = json.loads((Path(__file__).parent / "fixtures" / "la" / "rows.json").read_text(encoding="utf-8"))
@@ -42,6 +48,7 @@ def _isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(la, "_inflight", set())
     monkeypatch.setattr(la, "_live_slots", threading.BoundedSemaphore(getattr(la, "LIVE_SLOTS", 3)), raising=False)
     monkeypatch.setattr(la, "_warned", set(), raising=False)
+    monkeypatch.setattr(la, "_dns_slots", threading.BoundedSemaphore(getattr(la, "DNS_SLOTS", 3)), raising=False)
     spawned = []
     monkeypatch.setattr(la, "_spawn", spawned.append)
     write_cache({la.META_KEY: FRESH_META})
@@ -110,7 +117,7 @@ def test_open_check_bbox_haversine_and_shape(monkeypatch):
     monkeypatch.setattr(la, "_soql", fake(calls))
     body = la.ADAPTER.context("graffiti", LAT, LNG)
     dataset, params, timeout = calls[0]
-    assert dataset == "2cy6-i7zn" and timeout == la.TIMEOUT_LIVE_S
+    assert dataset == "2cy6-i7zn" and 0 < timeout <= la.TIMEOUT_LIVE_S
     where = params["$where"]
     assert "geolocation__latitude__s between" in where and "geolocation__longitude__s between" in where
     assert "type='Graffiti Removal'" in where
@@ -207,7 +214,7 @@ def test_refresh_runs_then_releases_guard(monkeypatch, spawned):
     la._refresh_async("graffiti", lambda: None)
     assert len(spawned) == 1
     spawned[0]()
-    assert la._cached_fix_time("graffiti")["n"] == 20
+    assert la._cached_fix_time("graffiti")["n"] == 10
     la._refresh_async("graffiti", lambda: None)
     assert len(spawned) == 2
 
@@ -304,7 +311,7 @@ def test_cold_start_is_unchecked_until_the_newest_record_is_known(monkeypatch, s
         run()
     body = la.ADAPTER.context("graffiti", LAT, LNG)
     assert body["nearby_checked"] is True and body["data_as_of"] == "2026-05-09T23:00:00"
-    assert body["fix_time"]["n"] == 20
+    assert body["fix_time"]["n"] == 10
 
 
 def test_warm_records_newest_record(monkeypatch):
@@ -343,12 +350,13 @@ def test_warm_cache_then_context_reads_it(monkeypatch):
     calls = []
     monkeypatch.setattr(la, "_soql", fake(calls))
     out = la.warm_cache(["graffiti"])
-    assert out["graffiti"]["n"] == 20
-    assert {c[0] for c in calls} == {"2cy6-i7zn", "73a2-6ar5"}
-    assert all("status in ('Closed')" in c[1]["$where"] for c in calls if "$where" in c[1])
+    assert out["graffiti"]["n"] == 10
+    assert {c[0] for c in calls} == {"2cy6-i7zn"}
+    assert all("status in ('Closed')" in c[1]["$where"] for c in calls if "$group" in c[1])
     calls.clear()
     body = la.ADAPTER.context("graffiti", LAT, LNG)
-    assert body["fix_time"] == {"median_days": 1.5, "p75_days": 2.0, "n": 20, "scope": "citywide, last 12 months, whole days"}
+    assert body["fix_time"] == {"median_days": 1.5, "p75_days": 2.0, "n": 10,
+                                "scope": "citywide, MyLA311 Cases 2026 only, whole days"}
     assert set(body["fix_time"]) == {"median_days", "p75_days", "n", "scope"}
     assert all("$group" not in c[1] for c in calls)
 
@@ -363,10 +371,13 @@ def test_warm_failure_leaves_cache_empty(monkeypatch):
 
 
 def test_a_failing_history_dataset_keeps_the_live_fix_times(monkeypatch, caplog):
+    with_next(monkeypatch)
+    at(monkeypatch, "2027-03-01T09:00:00")
+    write_cache({la.META_KEY: {"computed": "2027-03-01T08:55:00", "newest": "2027-03-01T08:50:00", "dataset": NEXT}})
     base = fake([])
 
     def soql(dataset, params, timeout):
-        if dataset == "73a2-6ar5":
+        if dataset == "2cy6-i7zn":
             raise TimeoutError("history dataset down")
         return base(dataset, params, timeout)
 
@@ -375,9 +386,9 @@ def test_a_failing_history_dataset_keeps_the_live_fix_times(monkeypatch, caplog)
         out = la.warm_cache(["graffiti", "tree_issue"])
     for label in ("graffiti", "tree_issue"):
         assert out[label]["n"] == 10 and out[label]["median_days"] == 1.5 and out[label]["p75_days"] == 2.0
-        assert out[label]["scope"] == "citywide, MyLA311 Cases 2026 only, whole days"
+        assert out[label]["scope"] == "citywide, MyLA311 Cases 2027 only, whole days"
     assert la.ADAPTER.context("graffiti", LAT, LNG)["fix_time"]["n"] == 10
-    assert any("73a2-6ar5" in r.getMessage() for r in caplog.records)
+    assert any("2cy6-i7zn" in r.getMessage() for r in caplog.records)
 
 
 def test_a_failing_live_dataset_keeps_the_cached_fix_time(monkeypatch):
@@ -400,7 +411,7 @@ def test_malformed_histogram_rows_are_skipped(monkeypatch):
     hist = [{"days": "x", "n": "1"}, {"n": "2"}, {"days": "1", "n": None}, {"days": "1", "n": "5"}]
     monkeypatch.setattr(la, "_soql", fake([], hist=hist))
     entry = la.compute_fix_time("graffiti")
-    assert entry["n"] == 10 and entry["median_days"] == 1.0
+    assert entry["n"] == 5 and entry["median_days"] == 1.0
 
 
 BAD_ENTRIES = [
@@ -542,7 +553,7 @@ def test_join_budget_and_slots_leave_room_for_other_cities():
     from serve import app as appmod
 
     assert la.TIMEOUT_LIVE_S < la.LIVE_JOIN_S and la.LIVE_JOIN_S + 1 <= appmod.CONTEXT_TIMEOUT_S
-    assert 0 < la.LIVE_SLOTS < appmod._pool._max_workers
+    assert 0 < la.LIVE_SLOTS <= appmod.CITY_SLOTS["la"]
 
 
 def test_busy_slots_answer_unchecked_at_once_with_the_cached_fix_time(monkeypatch):
@@ -698,7 +709,7 @@ def test_a_hung_la_never_starves_sf(la_dispatch, fake_sf, monkeypatch):
     hung = Hung()
     monkeypatch.setattr(la, "_soql", hung)
     client = TestClient(appmod.app)
-    workers = appmod._pool._max_workers
+    workers = appmod.CITY_SLOTS["la"] + appmod.CITY_SLOTS["sf"]
     la_bodies = []
 
     def la_request():
@@ -727,3 +738,656 @@ def test_a_hung_la_never_starves_sf(la_dispatch, fake_sf, monkeypatch):
     assert waited < 1.0, f"SF waited {waited:.2f}s behind {workers} hung LA lookups"
     assert entered == la.LIVE_SLOTS
     assert len(la_bodies) == workers and all(b["nearby_checked"] is False for b in la_bodies)
+
+
+NEXT = "t3st-2027"
+JAN = "2027-01-12T09:00:00"
+
+
+def with_next(monkeypatch, dataset=NEXT, name="MyLA311 Cases 2027"):
+    monkeypatch.setattr(la, "_LIVE", {**la._LIVE, "next_year_dataset": dataset, "next_year_dataset_name": name})
+
+
+def case(case_id, created):
+    return {"casenumber": case_id, "createddate": created, "status": "New",
+            "geolocation__latitude__s": f"{LAT + 0.0001:.6f}", "geolocation__longitude__s": f"{LNG:.6f}"}
+
+
+def by_dataset(calls, open_rows, newest="2027-01-12T08:40:00.000"):
+    def _soql(dataset, params, timeout):
+        calls.append((dataset, params, timeout))
+        if "max(" in params.get("$select", ""):
+            return [{"newest": newest}]
+        if "$group" in params:
+            return FIX["histogram"]
+        rows = open_rows[dataset]
+        if isinstance(rows, Exception):
+            raise rows
+        return rows
+    return _soql
+
+
+def open_checks(calls):
+    return [c[0] for c in calls if "max(" not in c[1].get("$select", "") and "$group" not in c[1]]
+
+
+def test_the_pack_picks_datasets_by_year_and_keeps_2026_as_history():
+    live = la._PACK["live_check"]
+    assert (live["dataset"], live["dataset_name"], live["dataset_year"]) == ("2cy6-i7zn", "MyLA311 Cases 2026", 2026)
+    assert live["history_dataset"] == "2cy6-i7zn"
+    assert "next_year_dataset" in live and live["next_year_dataset"] is None
+    assert "next_year_dataset_name" in live and live["next_year_dataset_name"] is None
+
+
+def test_january_checks_this_year_and_last_year_and_merges_by_case_id(monkeypatch):
+    with_next(monkeypatch)
+    at(monkeypatch, JAN)
+    write_cache({la.META_KEY: {"computed": "2027-01-12T08:50:00", "newest": "2027-01-12T08:40:00", "dataset": NEXT}})
+    calls = []
+    rows = {NEXT: [case("SYN-JAN", "2027-01-10T10:00:00.000"), case("SYN-BOTH", "2027-01-02T10:00:00.000")],
+            "2cy6-i7zn": [case("SYN-BOTH", "2027-01-02T10:00:00.000"), case("SYN-DEC", "2026-12-28T10:00:00.000")]}
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, rows))
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert open_checks(calls) == [NEXT, "2cy6-i7zn"]
+    assert calls[0][1] == calls[1][1] and "createddate >= '2026-12-13T09:00:00'" in calls[0][1]["$where"]
+    assert body["nearby_checked"] is True
+    assert [i["service_request_id"] for i in body["nearby_open"]] == ["SYN-JAN", "SYN-BOTH", "SYN-DEC"]
+    assert body["data_as_of"] == "2027-01-12T08:40:00"
+
+
+@pytest.mark.parametrize("now, sources", [
+    ("2027-01-01T00:05:00", [NEXT, "2cy6-i7zn"]),
+    ("2027-01-30T23:59:00", [NEXT, "2cy6-i7zn"]),
+    ("2027-01-31T00:00:00", [NEXT]),
+    ("2027-03-01T09:00:00", [NEXT]),
+])
+def test_last_years_dataset_is_read_only_while_the_window_reaches_into_it(monkeypatch, now, sources):
+    with_next(monkeypatch)
+    at(monkeypatch, now)
+    write_cache({la.META_KEY: {"computed": now, "newest": now, "dataset": NEXT}})
+    calls = []
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, {NEXT: [], "2cy6-i7zn": []}))
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is True and body["nearby_open"] == []
+    assert open_checks(calls) == sources
+
+
+@pytest.mark.parametrize("failing, asked", [(NEXT, [NEXT]), ("2cy6-i7zn", [NEXT, "2cy6-i7zn"])])
+def test_january_is_unchecked_when_either_year_fails(monkeypatch, failing, asked):
+    with_next(monkeypatch)
+    at(monkeypatch, JAN)
+    write_cache({la.META_KEY: {"computed": "2027-01-12T08:50:00", "newest": "2027-01-12T08:40:00", "dataset": NEXT}})
+    rows = {NEXT: [case("SYN-JAN", "2027-01-10T10:00:00.000")], "2cy6-i7zn": [case("SYN-DEC", "2026-12-28T10:00:00.000")]}
+    rows[failing] = TimeoutError("down")
+    calls = []
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, rows))
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
+    assert open_checks(calls) == asked
+
+
+def test_last_years_newest_record_never_vouches_for_this_years_dataset(monkeypatch, spawned):
+    with_next(monkeypatch)
+    at(monkeypatch, "2027-01-02T09:00:00")
+    write_cache({la.META_KEY: {"computed": "2027-01-02T08:55:00", "newest": "2027-01-02T08:50:00"}})
+    calls = []
+    rows = {NEXT: [case("SYN-JAN", "2027-01-02T08:00:00.000")], "2cy6-i7zn": []}
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, rows, newest="2027-01-02T08:45:00.000"))
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is False and calls == []
+    for run in list(spawned):
+        run()
+    assert [c[0] for c in calls if "max(" in c[1]["$select"]] == [NEXT]
+    calls.clear()
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is True and body["data_as_of"] == "2027-01-02T08:45:00"
+    assert open_checks(calls) == [NEXT, "2cy6-i7zn"]
+    assert [i["service_request_id"] for i in body["nearby_open"]] == ["SYN-JAN"]
+
+
+def test_without_this_years_dataset_fix_time_comes_from_2026_and_says_so(monkeypatch):
+    at(monkeypatch, "2027-01-05T09:00:00")
+    calls = []
+    monkeypatch.setattr(la, "_soql", fake(calls))
+    entry = la.compute_fix_time("graffiti")
+    assert [c[0] for c in calls] == ["2cy6-i7zn"]
+    assert entry["n"] == 10 and entry["scope"] == "citywide, MyLA311 Cases 2026 only, whole days"
+
+
+def test_fix_time_in_2027_reads_this_year_and_2026(monkeypatch):
+    with_next(monkeypatch)
+    at(monkeypatch, "2027-03-01T09:00:00")
+    calls = []
+    monkeypatch.setattr(la, "_soql", fake(calls))
+    entry = la.compute_fix_time("graffiti")
+    assert [c[0] for c in calls] == [NEXT, "2cy6-i7zn"]
+    assert entry["n"] == 20 and entry["scope"] == la.SCOPE
+
+
+def newest_of(calls, created):
+    """A fake SODA whose newest-record query is max(createddate) over `created`, honouring a createddate <= bound."""
+    def _soql(dataset, params, timeout):
+        calls.append((dataset, params, timeout))
+        if "max(" in params.get("$select", ""):
+            bound = re.search(r"createddate <= '([^']+)'", params.get("$where", ""))
+            seen = [c for c in created if bound is None or c <= bound.group(1)]
+            return [{"newest": max(seen) + ".000"}] if seen else [{}]
+        if "$group" in params:
+            return FIX["histogram"]
+        return []
+    return _soql
+
+
+def test_a_future_dated_record_never_makes_a_stale_dataset_look_fresh(monkeypatch, spawned):
+    la.CACHE_PATH.unlink()
+    calls = []
+    monkeypatch.setattr(la, "_soql", newest_of(calls, [OLD, "2026-07-04T00:00:00"]))
+    la.ADAPTER.context("graffiti", LAT, LNG)
+    for run in list(spawned):
+        run()
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    asked = [p for _, p, _ in calls if "max(" in p["$select"]]
+    assert asked and all("createddate <= '2026-05-10T12:00:00'" in p["$where"] for p in asked)
+    assert body["nearby_checked"] is False and body["data_as_of"] == OLD
+    assert open_checks(calls) == []
+
+
+def test_a_future_dated_record_never_defeats_the_rollover(monkeypatch, spawned):
+    at(monkeypatch, "2027-01-02T09:00:00")
+    la.CACHE_PATH.unlink()
+    calls = []
+    monkeypatch.setattr(la, "_soql", newest_of(calls, [ROLLOVER_NEWEST, "2027-03-01T00:00:00"]))
+    la.ADAPTER.context("graffiti", LAT, LNG)
+    for run in list(spawned):
+        run()
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is False and body["data_as_of"] == ROLLOVER_NEWEST
+    assert open_checks(calls) == []
+
+
+def test_a_cached_newest_record_in_the_future_never_vouches_or_dates_the_body(monkeypatch, spawned):
+    calls = []
+    monkeypatch.setattr(la, "_soql", fake(calls))
+    write_cache({"graffiti": GOOD, la.META_KEY: {"computed": FRESH_META["computed"], "newest": "2026-05-11T09:00:00"}})
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is False and calls == []
+    assert body["data_as_of"] == NOW and len(spawned) == 1
+
+
+def test_both_january_queries_share_one_budget(monkeypatch):
+    with_next(monkeypatch)
+    at(monkeypatch, JAN)
+    seen = []
+
+    def slow(dataset, params, timeout):
+        seen.append((dataset, timeout))
+        time.sleep(0.25)
+        return []
+
+    monkeypatch.setattr(la, "_soql", slow)
+    assert la.nearby_open("graffiti", LAT, LNG, timeout=0.6) == []
+    assert [d for d, _ in seen] == [NEXT, "2cy6-i7zn"]
+    assert seen[0][1] <= 0.6 and seen[1][1] <= 0.6 - 0.25
+    seen.clear()
+    with pytest.raises(TimeoutError):
+        la.nearby_open("graffiti", LAT, LNG, timeout=0.2)
+    assert [d for d, _ in seen] == [NEXT]
+
+
+TRICKLE_REPLY = (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4002\r\n\r\n["
+                 + b" " * 4000 + b"]")
+
+
+class Upstream:
+    """A fake data.lacity.org on loopback. Its getaddrinfo and create_connection stand in for socket's, so the
+    city's host resolves to a documentation address and every connection lands on a local server, and TLS is
+    skipped. Each connection gets `reply` one byte every `every` seconds, for at most `for_s` seconds."""
+
+    def __init__(self, reply, every, for_s):
+        self.reply, self.every, self.for_s = reply, every, for_s
+        self.lookups, self.connects = [], []
+        self.stop = threading.Event()
+        self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.server.bind(("127.0.0.1", 0))
+        self.server.listen(8)
+        self.server.settimeout(0.05)
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.server.accept()
+            except OSError:
+                continue
+            threading.Thread(target=self._trickle, args=(conn,), daemon=True).start()
+
+    def _trickle(self, conn):
+        with conn:
+            conn.settimeout(1)
+            try:
+                conn.recv(65536)
+            except OSError:
+                return
+            ends = time.monotonic() + self.for_s
+            for byte in self.reply:
+                if self.stop.is_set() or time.monotonic() > ends:
+                    return
+                try:
+                    conn.sendall(bytes([byte]))
+                except OSError:
+                    return
+                self.stop.wait(self.every)
+
+    def getaddrinfo(self, host, port, *args, **kwargs):
+        self.lookups.append((host, port))
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.10", port))]
+
+    def create_connection(self, address, timeout=None, *args, **kwargs):
+        self.connects.append(address)
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if isinstance(timeout, (int, float)):
+            s.settimeout(timeout)
+        s.connect(self.server.getsockname())
+        return s
+
+    def close(self):
+        self.stop.set()
+        self.server.close()
+
+
+@pytest.fixture
+def upstream(monkeypatch):
+    made = []
+
+    def make(reply=TRICKLE_REPLY, every=0.02, for_s=3.0):
+        up = Upstream(reply, every, for_s)
+        made.append(up)
+        monkeypatch.setattr(socket, "getaddrinfo", up.getaddrinfo)
+        monkeypatch.setattr(socket, "create_connection", up.create_connection)
+        monkeypatch.setattr(la._SSL, "wrap_socket", lambda sock, server_hostname=None, **kw: sock)
+        monkeypatch.setattr(la, "_soql", REAL_SOQL)
+        monkeypatch.delenv("SODA_APP_TOKEN", raising=False)
+        return up
+
+    yield make
+    for up in made:
+        up.close()
+
+
+def slots_free_at(deadline):
+    """The perf_counter time at which every LA slot could be taken, or inf if not by deadline."""
+    while time.perf_counter() < deadline:
+        taken = [s for s in range(la.LIVE_SLOTS) if la._live_slots.acquire(blocking=False)]
+        for _ in taken:
+            la._live_slots.release()
+        if len(taken) == la.LIVE_SLOTS:
+            return time.perf_counter()
+        time.sleep(0.01)
+    return math.inf
+
+
+def test_a_trickling_city_api_is_cut_off_at_the_budget(upstream):
+    up = upstream()
+    t0 = time.perf_counter()
+    with pytest.raises(TimeoutError):
+        la._soql("2cy6-i7zn", {"$limit": 1}, 0.4)
+    waited = time.perf_counter() - t0
+    assert waited < 1.0, f"a 1-byte trickle held one SODA call for {waited:.2f}s"
+    assert up.lookups == [("data.lacity.org", 443)] and up.connects == [("192.0.2.10", 443)]
+
+
+def test_a_trickling_city_api_frees_its_slot_within_the_budget(monkeypatch, upstream):
+    upstream()
+    monkeypatch.setattr(la, "TIMEOUT_LIVE_S", 0.4)
+    monkeypatch.setattr(la, "LIVE_JOIN_S", 0.6)
+    t0 = time.perf_counter()
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    freed = slots_free_at(t0 + 6)
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
+    assert freed - t0 < 1.0, f"a trickle held an LA slot for {freed - t0:.2f}s"
+
+
+@pytest.fixture
+def hung_dns(monkeypatch):
+    """getaddrinfo hangs until the test ends. create_connection resolves first, as the real one does."""
+    gate = threading.Event()
+    lookups = []
+
+    def getaddrinfo(host, port, *args, **kwargs):
+        lookups.append(host)
+        gate.wait(5)
+        raise socket.gaierror("hung lookup released")
+
+    def create_connection(address, *args, **kwargs):
+        socket.getaddrinfo(*address)
+        raise OSError("no route")
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(socket, "create_connection", create_connection)
+    monkeypatch.setattr(la, "_soql", REAL_SOQL)
+    monkeypatch.delenv("SODA_APP_TOKEN", raising=False)
+    yield lookups
+    gate.set()
+
+
+def test_a_hung_dns_lookup_frees_its_slot_within_the_budget(monkeypatch, hung_dns):
+    monkeypatch.setattr(la, "TIMEOUT_LIVE_S", 0.4)
+    monkeypatch.setattr(la, "LIVE_JOIN_S", 0.6)
+    t0 = time.perf_counter()
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    freed = slots_free_at(t0 + 6)
+    assert hung_dns == ["data.lacity.org"]
+    assert body["nearby_checked"] is False
+    assert freed - t0 < 1.0, f"a hung DNS lookup held an LA slot for {freed - t0:.2f}s"
+
+
+def test_hung_dns_lookups_are_capped_and_then_fail_at_once(hung_dns):
+    for _ in range(la.DNS_SLOTS):
+        with pytest.raises(TimeoutError):
+            la._soql("2cy6-i7zn", {"$limit": 1}, 0.1)
+    t0 = time.perf_counter()
+    with pytest.raises(TimeoutError, match="in flight"):
+        la._soql("2cy6-i7zn", {"$limit": 1}, 2)
+    assert time.perf_counter() - t0 < 0.5
+    assert len(hung_dns) == la.DNS_SLOTS
+
+
+def test_a_redirect_keeps_the_first_requests_deadline():
+    handler = la._SameHostRedirect()
+    req = urllib.request.Request("https://data.lacity.org/resource/2cy6-i7zn.json?%24limit=1")
+    req.deadline = 1234.5
+    same = handler.redirect_request(req, None, 302, "Found", {}, "/resource/2cy6-i7zn.json?%24limit=2")
+    assert same is not None and same.deadline == 1234.5
+
+
+def test_a_request_without_a_deadline_never_opens_a_socket(no_network):
+    req = urllib.request.Request("https://data.lacity.org/resource/2cy6-i7zn.json?%24limit=1")
+    with pytest.raises(ValueError, match="deadline"):
+        la._urlopen(req, 4)
+    assert no_network == []
+
+
+def test_2028_never_reuses_the_2027_dataset(monkeypatch, caplog):
+    with_next(monkeypatch)
+    at(monkeypatch, "2028-01-05T12:00:00")
+    write_cache({la.META_KEY: {"computed": "2028-01-05T11:55:00", "newest": "2028-01-05T11:00:00", "dataset": NEXT}})
+    calls = []
+    rows = {NEXT: [case("SYN-2028", "2028-01-04T10:00:00.000")], "2cy6-i7zn": []}
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, rows))
+    with caplog.at_level(logging.WARNING, logger="snap311"):
+        body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is False and body["nearby_open"] == [] and open_checks(calls) == []
+    messages = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("2028" in m and NEXT in m and "2cy6-i7zn" in m and "null" not in m for m in messages), messages
+
+
+def test_in_2028_the_body_is_dated_by_the_newest_dataset_the_pack_has(monkeypatch, spawned):
+    with_next(monkeypatch)
+    at(monkeypatch, "2028-01-05T12:00:00")
+    write_cache({la.META_KEY: {"computed": "2028-01-05T11:55:00", "newest": "2026-12-31T23:00:00",
+                               "dataset": "2cy6-i7zn"}})
+    calls = []
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, {NEXT: [], "2cy6-i7zn": []}, newest="2027-12-31T23:59:00.000"))
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["data_as_of"] == "2028-01-05T12:00:00"
+    for run in list(spawned):
+        run()
+    assert [c[0] for c in calls if "max(" in c[1]["$select"]] == [NEXT]
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["data_as_of"] == "2027-12-31T23:59:00" and body["nearby_checked"] is False
+
+
+def test_the_la_example_shows_the_fix_time_scope_la_serves_in_2026(monkeypatch):
+    monkeypatch.setattr(la, "_soql", fake([]))
+    example = json.loads((EXAMPLES / "context.response.la.json").read_text(encoding="utf-8"))
+    assert example["fix_time"]["scope"] == la.compute_fix_time("graffiti")["scope"]
+
+
+def run_soql(budget, limit=4.0):
+    """The real la._soql in a thread: (seconds it took, or None if it still ran after limit; what it raised)."""
+    out = {}
+
+    def run():
+        t0 = time.monotonic()
+        try:
+            la._soql("2cy6-i7zn", {"$limit": 1}, budget)
+        except BaseException as e:
+            out["error"] = e
+        out["took"] = time.monotonic() - t0
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(limit)
+    return out.get("took"), out.get("error")
+
+
+@pytest.fixture
+def loopback_city(monkeypatch):
+    """Points the real _soql at 127.0.0.1:port, through an opener built as la builds it but with no proxy."""
+    def point(port):
+        monkeypatch.setattr(la, "_soql", REAL_SOQL)
+        monkeypatch.setattr(la, "HOST", f"https://127.0.0.1:{port}/resource")
+        monkeypatch.setattr(la, "_OPENER", urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), la._DeadlineHTTPSHandler(context=la._SSL), la._SameHostRedirect()))
+        monkeypatch.delenv("SODA_APP_TOKEN", raising=False)
+    return point
+
+
+class Silent:
+    """A loopback server that accepts every connection and never sends a byte until close()."""
+
+    def __init__(self):
+        self.stop = threading.Event()
+        self.conns = []
+        self.srv = socket.create_server(("127.0.0.1", 0))
+        self.srv.settimeout(0.05)
+        self.port = self.srv.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.srv.accept()
+            except OSError:
+                continue
+            self.conns.append(conn)
+
+    def close(self):
+        self.stop.set()
+        self.srv.close()
+        for conn in self.conns:
+            conn.close()
+
+
+def test_a_tls_handshake_that_never_answers_ends_at_the_budget(loopback_city):
+    server = Silent()
+    try:
+        loopback_city(server.port)
+        took, error = run_soql(0.5)
+        accepted = len(server.conns)
+    finally:
+        server.close()
+    assert took is not None and took < 1.0, f"a silent TLS peer held the lookup for {took}s"
+    assert isinstance(error, TimeoutError) and accepted == 1
+
+
+@pytest.fixture
+def full_backlog():
+    """The port of a loopback listener whose accept queue is full, so a new connect waits out its timeout."""
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    held = []
+    try:
+        for _ in range(16):
+            c = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            c.settimeout(0.2)
+            try:
+                c.connect(srv.getsockname())
+            except TimeoutError:
+                c.close()
+                break
+            held.append(c)
+        else:
+            pytest.fail("could not fill a loopback accept queue, so a connect cannot be made to wait")
+        yield srv.getsockname()[1]
+    finally:
+        for c in held:
+            c.close()
+        srv.close()
+
+
+def test_a_connect_that_never_completes_ends_at_the_budget(loopback_city, full_backlog):
+    loopback_city(full_backlog)
+    took, error = run_soql(0.5)
+    assert took is not None and took < 1.0, f"a connect that never completed held the lookup for {took}s"
+    assert isinstance(error, TimeoutError)
+
+
+@pytest.fixture(scope="module")
+def city_cert(tmp_path_factory):
+    """A throwaway self-signed certificate for the city's host name, trusted only by the client context these tests
+    build. The openssl binary makes it, once per module: the one process these tests start, and the only step
+    allowed to start one."""
+    if shutil.which("openssl") is None:
+        pytest.skip("needs the openssl binary to make a self-signed certificate")
+    d = tmp_path_factory.mktemp("la-tls")
+    cert, key = d / "c.pem", d / "k.pem"
+    with subprocesses_allowed(["openssl"]):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out",
+                        str(cert), "-days", "2", "-subj", "/CN=data.lacity.org", "-addext",
+                        "subjectAltName=DNS:data.lacity.org"], check=True, capture_output=True, timeout=60)
+    return cert, key
+
+
+def test_the_cert_fixture_allows_only_its_openssl_run(city_cert, no_network):
+    assert city_cert[0].exists()
+    start = len(no_network)
+    with pytest.raises(OSError, match="start a process"):
+        subprocess.run([sys.executable, "-c", "pass"])
+    del no_network[start:]
+
+
+def read_head(conn):
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        chunk = conn.recv(4096)
+        if not chunk:
+            break
+        buf += chunk
+    return buf
+
+
+class ConnectProxy:
+    """A loopback HTTPS proxy. It records the CONNECT request and answers 200 (or never, with answer=False), then
+    plays the city's server over TLS with the test certificate, recording the SNI and the request it gets."""
+
+    def __init__(self, cert, key, answer=True, drip_every=None):
+        self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.ctx.load_cert_chain(cert, key)
+        self.ctx.sni_callback = self._on_sni
+        self.answer = answer
+        self.drip_every = drip_every
+        self.connect_request = b""
+        self.sni = None
+        self.request = b""
+        self.stop = threading.Event()
+        self.threads = []
+        self.srv = socket.create_server(("127.0.0.1", 0))
+        self.srv.settimeout(0.05)
+        self.port = self.srv.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _on_sni(self, ssl_sock, name, ctx):
+        self.sni = name
+
+    def _accept(self):
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.srv.accept()
+            except OSError:
+                continue
+            t = threading.Thread(target=self._handle, args=(conn,), daemon=True)
+            self.threads.append(t)
+            t.start()
+
+    def _handle(self, conn):
+        try:
+            conn.settimeout(5)
+            self.connect_request = read_head(conn)
+            if not self.answer:
+                self.stop.wait(30)
+                return
+            reply = b"HTTP/1.1 200 Connection established\r\n\r\n"
+            if self.drip_every is None:
+                conn.sendall(reply)
+            else:
+                for byte in reply:
+                    if self.stop.wait(self.drip_every):
+                        return
+                    conn.sendall(bytes([byte]))
+            conn = self.ctx.wrap_socket(conn, server_side=True)
+            self.request = read_head(conn)
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n[]")
+        except (OSError, ssl.SSLError):
+            pass
+        finally:
+            conn.close()
+
+    def close(self):
+        self.stop.set()
+        self.srv.close()
+        for t in self.threads:
+            t.join(5)
+
+
+@pytest.fixture
+def via_proxy(monkeypatch, city_cert):
+    """la's opener, built as la builds it, after https_proxy names a ConnectProxy; the client trusts the test cert."""
+    made = []
+
+    def make(answer=True, drip_every=None):
+        proxy = ConnectProxy(*city_cert, answer=answer, drip_every=drip_every)
+        made.append(proxy)
+        for name in ("https_proxy", "HTTPS_PROXY"):
+            monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.port}")
+        for name in ("no_proxy", "NO_PROXY"):
+            monkeypatch.setenv(name, "")
+        client = ssl.create_default_context(cafile=str(city_cert[0]))
+        monkeypatch.setattr(la, "_soql", REAL_SOQL)
+        monkeypatch.setattr(la, "_OPENER", urllib.request.build_opener(
+            la._DeadlineHTTPSHandler(context=client), la._SameHostRedirect()))
+        monkeypatch.delenv("SODA_APP_TOKEN", raising=False)
+        return proxy
+
+    yield make
+    for proxy in made:
+        proxy.close()
+
+
+def test_an_https_proxy_gets_a_connect_tunnel_and_tls_names_the_city(via_proxy):
+    proxy = via_proxy()
+    assert la._soql("2cy6-i7zn", {"$limit": 1}, 3) == []
+    assert proxy.connect_request.startswith(b"CONNECT data.lacity.org:443 HTTP/1.1\r\n"), proxy.connect_request[:40]
+    assert proxy.sni == "data.lacity.org"
+    assert proxy.request.startswith(b"GET /resource/2cy6-i7zn.json?%24limit=1 HTTP/1.1\r\n")
+    assert b"\r\nHost: data.lacity.org\r\n" in proxy.request
+
+
+def test_a_proxy_that_never_answers_the_connect_ends_at_the_budget(via_proxy):
+    proxy = via_proxy(answer=False)
+    t0 = time.monotonic()
+    with pytest.raises(TimeoutError):
+        la._soql("2cy6-i7zn", {"$limit": 1}, 0.5)
+    assert time.monotonic() - t0 < 1.0
+    assert proxy.connect_request.startswith(b"CONNECT data.lacity.org:443 "), proxy.connect_request[:40]
+
+
+def test_a_proxy_that_drips_its_connect_reply_ends_at_the_budget(via_proxy):
+    proxy = via_proxy(drip_every=0.1)
+    t0 = time.monotonic()
+    with pytest.raises(TimeoutError):
+        la._soql("2cy6-i7zn", {"$limit": 1}, 0.5)
+    took = time.monotonic() - t0
+    assert took < 1.0, f"a proxy dripping its CONNECT reply held the lookup for {took:.2f}s"
+    assert proxy.connect_request.startswith(b"CONNECT data.lacity.org:443 "), proxy.connect_request[:40]

@@ -6,6 +6,7 @@ import math
 import os
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -19,6 +20,8 @@ from pathlib import Path
 import pytest
 
 from serve.cities import sd
+from serve.tests.netguard import subprocesses_allowed
+from serve.tests.netguard import guarded_child
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "sd" / "open_requests.csv"
@@ -34,6 +37,14 @@ NEWER_IDS = ["4100013", "4100002", "4100001"]
 @pytest.fixture(autouse=True)
 def fixed_now(monkeypatch):
     monkeypatch.setattr(sd, "_pacific_now", lambda: NOW)
+
+
+REAL_OPEN = sd._open
+
+
+@pytest.fixture
+def real_open(monkeypatch):
+    monkeypatch.setattr(sd, "_open", REAL_OPEN)
 
 
 @pytest.fixture(autouse=True)
@@ -606,6 +617,21 @@ def test_a_truncated_first_download_leaves_no_cache(tmp_path, monkeypatch):
     assert a.context("pavement_defect", *POINT)["nearby_checked"] is False
 
 
+@pytest.mark.parametrize("body", [HEADER, GOOD[:-10], b""])
+def test_a_corrupt_cached_file_and_its_meta_are_removed(body, tmp_path, monkeypatch):
+    (tmp_path / sd.CSV_NAME).write_bytes(body)
+    (tmp_path / sd.META_NAME).write_text(json.dumps({"etag": '"bad"', "last_modified": LAST_MODIFIED}))
+
+    def down(url, dest, etag, last_modified):
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(sd, "_download", down)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert not (tmp_path / sd.CSV_NAME).exists() and not (tmp_path / sd.META_NAME).exists()
+
+
 def test_a_bad_cached_file_is_dropped_so_a_304_cannot_pin_it(tmp_path, monkeypatch):
     (tmp_path / sd.CSV_NAME).write_bytes(HEADER)
     (tmp_path / sd.META_NAME).write_text(json.dumps({"etag": '"bad"', "last_modified": LAST_MODIFIED}))
@@ -616,11 +642,8 @@ def test_a_bad_cached_file_is_dropped_so_a_304_cannot_pin_it(tmp_path, monkeypat
 
     patch_open(monkeypatch, server, server, seen=seen)
     a = sd.SDAdapter(cache_dir=tmp_path)
-    with pytest.raises(RuntimeError):
-        a.warm()
-    assert not a.csv_path.exists() and not a.meta_path.exists()
     a.warm()
-    assert seen[1][0].get_header("If-none-match") is None
+    assert len(seen) == 1 and seen[0][0].get_header("If-none-match") is None
     assert ids(a) == ["4100002", "4100001"]
 
 
@@ -737,7 +760,9 @@ fake = types.ModuleType("serve.citydata")
 fake.get_context = lambda label, lat, lng: {{"label": label, "from": "v1"}}
 sys.modules["serve.citydata"] = fake
 import serve.context
+from pathlib import Path
 from serve.cities import ADAPTERS, sd
+ADAPTERS["sd"].cache_dir = Path(sys.argv[1])
 
 def refuse(*a, **k):
     raise AssertionError("network")
@@ -766,8 +791,9 @@ print("ok")
     "packs.PACKS['sd']['types'] = []",
     "packs.PACKS['sd']['live_check']['file'] = 'http://seshat.datasd.org/open.csv'",
 ])
-def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage):
-    r = subprocess.run([sys.executable, "-c", BROKEN_PACK.format(breakage=breakage)], cwd=ROOT,
+def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage, tmp_path, allow_subprocess):
+    allow_subprocess([sys.executable])
+    r = subprocess.run(guarded_child(BROKEN_PACK.format(breakage=breakage)) + [str(tmp_path)], cwd=ROOT,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "ok"
@@ -1194,6 +1220,7 @@ def http_date(pacific_naive):
 
 
 def test_a_real_shrink_is_accepted_once_the_kept_file_is_too_old_to_serve(tmp_path, monkeypatch, clock):
+    monkeypatch.setattr(sd, "ACCEPT_SHRINK_PUBLICATIONS", 10 ** 6)
     now, body = [NOW], [GOOD]
     monkeypatch.setattr(sd, "_pacific_now", lambda: now[0])
 
@@ -1255,3 +1282,625 @@ def test_a_wall_clock_stepped_back_under_five_minutes_is_ignored(tmp_path, monke
         poll(a)
         assert len(calls) == 1, back
         clock.slept += back
+
+
+@pytest.fixture
+def tls_cert(tmp_path_factory):
+    if shutil.which("openssl") is None:
+        pytest.skip("needs the openssl binary to make a self-signed certificate")
+    d = tmp_path_factory.mktemp("tls")
+    cert, key = d / "c.pem", d / "k.pem"
+    with subprocesses_allowed(["openssl"]):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out",
+                        str(cert), "-days", "2", "-subj", "/CN=127.0.0.1", "-addext",
+                        "subjectAltName=IP:127.0.0.1,DNS:fake-sd.test"], check=True, capture_output=True, timeout=60)
+    return cert, key
+
+
+class TlsServer:
+    def __init__(self, tls_cert, behaviour):
+        cert, key = tls_cert
+        self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.ctx.load_cert_chain(cert, key)
+        self.sni = None
+        self.ctx.sni_callback = self._on_sni
+        self.client_ctx = ssl.create_default_context(cafile=str(cert))
+        self.behaviour = behaviour
+        self.stop = threading.Event()
+        self.srv = socket.create_server(("127.0.0.1", 0))
+        self.srv.settimeout(0.1)
+        self.port = self.srv.getsockname()[1]
+        self.hits = 0
+        self.threads = [threading.Thread(target=self._accept, name="fake-sd-accept", daemon=True)]
+        self.threads[0].start()
+
+    def _on_sni(self, ssl_sock, name, ctx):
+        self.sni = name
+
+    @property
+    def url(self):
+        return f"https://127.0.0.1:{self.port}/open.csv"
+
+    def _accept(self):
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.srv.accept()
+            except OSError:
+                continue
+            self.hits += 1
+            t = threading.Thread(target=self._handle, args=(conn, self.hits), name="fake-sd-conn", daemon=True)
+            self.threads.append(t)
+            t.start()
+
+    def _drip(self, conn, data):
+        for b in data:
+            if self.stop.wait(0.25):
+                return
+            conn.sendall(bytes([b]))
+
+    def _handle(self, conn, hit):
+        try:
+            if self.behaviour == "handshake":
+                self.stop.wait(30)
+                return
+            if self.behaviour == "handshake_drip":
+                self._drip(conn, b"\x16\x03\x03\x40\x00" + b"\x00" * 200)
+                return
+            if self.behaviour == "proxy_ok":
+                self.seen = conn.recv(65536)
+                conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            conn = self.ctx.wrap_socket(conn, server_side=True)
+            conn.recv(65536)
+            if self.behaviour == "headers":
+                self._drip(conn, b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nX-Pad: " + b"a" * 50)
+            elif self.behaviour == "body":
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n")
+                self._drip(conn, b"x" * 100)
+            elif self.behaviour == "chunked":
+                conn.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+                self._drip(conn, b"5;" + b"e" * 100)
+            elif self.behaviour == "redirect":
+                conn.sendall(b"HTTP/1.1 302 Found\r\nLocation: /open.csv\r\nContent-Length: 0\r\n\r\n")
+                self.stop.wait(0.3)
+            elif self.behaviour == "redirect_then_trickle":
+                if hit == 1:
+                    conn.sendall(b"HTTP/1.1 302 Found\r\nLocation: /b.csv\r\nContent-Length: 0\r\n\r\n")
+                    self.stop.wait(5)
+                else:
+                    self._drip(conn, b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n" + b"x" * 10)
+            elif self.behaviour in ("ok", "proxy_ok"):
+                conn.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\nETag: "w"\r\n\r\n' % len(GOOD) + GOOD)
+        except (OSError, ssl.SSLError):
+            pass
+        finally:
+            conn.close()
+
+    def close(self):
+        self.stop.set()
+        self.srv.close()
+        for t in self.threads:
+            t.join(5)
+            assert not t.is_alive()
+
+
+@pytest.fixture
+def tls_server(tls_cert, monkeypatch, real_open):
+    made = []
+
+    def make(behaviour):
+        server = TlsServer(tls_cert, behaviour)
+        monkeypatch.setattr(sd, "_ssl_context", lambda: server.client_ctx)
+        made.append(server)
+        return server
+
+    yield make
+    for server in made:
+        server.close()
+
+
+def lingering():
+    return sorted(t.name for t in threading.enumerate() if t.name in ("sd-watchdog", "sd-dns"))
+
+
+@pytest.mark.parametrize("behaviour", ["headers", "body", "chunked", "handshake", "handshake_drip", "redirect_then_trickle"])
+def test_a_stalled_or_trickling_peer_cannot_hold_the_download_past_the_deadline(behaviour, tls_server, tmp_path,
+                                                                                monkeypatch):
+    monkeypatch.setattr(sd, "DEADLINE_S", 1.0)
+    server = tls_server(behaviour)
+    dest = tmp_path / "f.part"
+    t0 = time.monotonic()
+    with pytest.raises(TimeoutError):
+        sd._download(server.url, dest, None, None)
+    took = time.monotonic() - t0
+    assert 0.9 <= took < 1.0 + 1.5
+    assert not dest.exists()
+    assert lingering() == []
+
+
+def test_a_redirect_loop_ends_at_the_deadline(tls_server, tmp_path, monkeypatch):
+    monkeypatch.setattr(sd, "DEADLINE_S", 1.0)
+    server = tls_server("redirect")
+    t0 = time.monotonic()
+    with pytest.raises(OSError):
+        sd._download(server.url, tmp_path / "f.part", None, None)
+    assert time.monotonic() - t0 < 1.0 + 1.5
+    assert lingering() == []
+
+
+def test_a_download_that_finishes_after_the_watchdog_fired_is_not_accepted(tmp_path, monkeypatch):
+    def late(r, dest, end):
+        sd._ambient.dog.expired.set()
+        return {"etag": None, "last_modified": None}
+
+    patch_open(monkeypatch, full(GOOD))
+    monkeypatch.setattr(sd, "_save", late)
+    with pytest.raises(TimeoutError):
+        sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
+
+
+def test_the_watchdog_download_still_succeeds_over_tls(tls_server, tmp_path):
+    server = tls_server("ok")
+    dest = tmp_path / "f.part"
+    out = sd._download(server.url, dest, None, None)
+    assert dest.read_bytes() == GOOD and out["etag"] == '"w"'
+    assert lingering() == []
+
+
+def test_an_https_proxy_tunnel_is_kept(tls_server, tmp_path, monkeypatch):
+    server = tls_server("proxy_ok")
+    monkeypatch.setenv("https_proxy", f"http://127.0.0.1:{server.port}")
+    monkeypatch.setenv("no_proxy", "")
+    out = sd._download(f"https://fake-sd.test:{server.port}/open.csv", tmp_path / "f.part", None, None)
+    assert out["etag"] == '"w"' and (tmp_path / "f.part").read_bytes() == GOOD
+    assert server.seen.startswith(b"CONNECT fake-sd.test:")
+    assert server.sni == "fake-sd.test"
+
+
+@pytest.mark.parametrize("exc", [KeyboardInterrupt, SystemExit])
+def test_an_interrupt_after_the_deadline_is_not_turned_into_a_timeout(exc, tmp_path, monkeypatch):
+    def interrupted(r, dest, end):
+        sd._ambient.dog.expired.set()
+        raise exc()
+
+    patch_open(monkeypatch, full(GOOD))
+    monkeypatch.setattr(sd, "_save", interrupted)
+    with pytest.raises(exc):
+        sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
+
+
+def test_stuck_name_lookups_leave_at_most_one_helper_thread(tmp_path, monkeypatch, real_open):
+    release = threading.Event()
+    monkeypatch.setattr(sd, "DEADLINE_S", 0.2)
+    monkeypatch.setattr(sd, "_getaddrinfo", lambda *a: release.wait(30) and [])
+    try:
+        errors = []
+        for _ in range(6):
+            with pytest.raises(OSError) as e:
+                sd._download("https://dns.invalid/f", tmp_path / "f.part", None, None)
+            errors.append(getattr(e.value, "reason", e.value))
+        assert sum(t.name == "sd-dns" for t in threading.enumerate()) == 1
+        assert all(isinstance(e, (TimeoutError, socket.gaierror)) for e in errors)
+        assert any(isinstance(e, socket.gaierror) for e in errors[1:])
+    finally:
+        release.set()
+        for t in threading.enumerate():
+            if t.name == "sd-dns":
+                t.join(5)
+    assert lingering() == []
+
+
+def test_a_name_lookup_that_never_returns_is_cut_at_the_deadline(tmp_path, monkeypatch, real_open):
+    release = threading.Event()
+    monkeypatch.setattr(sd, "DEADLINE_S", 0.5)
+    monkeypatch.setattr(sd, "_getaddrinfo", lambda *a: release.wait(30) and [])
+    t0 = time.monotonic()
+    try:
+        with pytest.raises(TimeoutError):
+            sd._download("https://dns.invalid/f", tmp_path / "f.part", None, None)
+        assert time.monotonic() - t0 < 0.5 + 1.5
+    finally:
+        release.set()
+        for t in threading.enumerate():
+            if t.name == "sd-dns":
+                t.join(5)
+    assert lingering() == []
+
+
+class StuckSocket:
+    made = []
+
+    def __init__(self, *a):
+        self.timeout = None
+        self.woken = threading.Event()
+        StuckSocket.made.append(self)
+
+    def settimeout(self, seconds):
+        self.timeout = seconds
+
+    def connect(self, addr):
+        self.woken.wait(self.timeout)
+        raise TimeoutError("timed out")
+
+    def shutdown(self, how):
+        self.woken.set()
+
+    def close(self):
+        pass
+
+
+def test_each_connect_is_capped_by_the_time_left_and_the_addresses_share_one_deadline(tmp_path, monkeypatch, real_open):
+    StuckSocket.made = []
+    monkeypatch.setattr(sd, "TIMEOUT_S", 0.4)
+    monkeypatch.setattr(sd, "DEADLINE_S", 0.5)
+    monkeypatch.setattr(sd, "_getaddrinfo",
+                        lambda *a: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 9))] * 4)
+    monkeypatch.setattr(sd, "_new_socket", StuckSocket)
+    t0 = time.monotonic()
+    with pytest.raises(TimeoutError):
+        sd._download("https://stuck.invalid/f", tmp_path / "f.part", None, None)
+    took = time.monotonic() - t0
+    assert took < 0.5 + 0.35
+    assert 2 <= len(StuckSocket.made) <= 3
+    assert max(s.timeout for s in StuckSocket.made) <= 0.4 + 1e-9
+    assert StuckSocket.made[-1].timeout < 0.4
+    assert lingering() == []
+
+
+def test_startup_serves_the_cached_file_before_the_network_is_tried(tmp_path, monkeypatch):
+    shutil.copy(FIXTURE, tmp_path / sd.CSV_NAME)
+    entered, release = threading.Event(), threading.Event()
+
+    def hang(url, dest, etag, last_modified):
+        entered.set()
+        release.wait(30)
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(sd, "_download", hang)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+
+    def warm():
+        with pytest.raises(RuntimeError):
+            a.warm()
+
+    t = threading.Thread(target=warm, daemon=True)
+    t.start()
+    try:
+        assert entered.wait(5)
+        assert a.context("pavement_defect", *POINT)["nearby_checked"] is True
+        assert ids(a) == ["4100002", "4100001"]
+    finally:
+        release.set()
+        t.join(5)
+    assert not t.is_alive()
+
+
+def test_startup_with_a_bad_cached_file_still_reaches_the_network(tmp_path, monkeypatch):
+    (tmp_path / sd.CSV_NAME).write_bytes(BAD_BODIES["html"])
+    monkeypatch.setattr(sd, "_download", fake_download())
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    assert ids(a) == ["4100002", "4100001"]
+
+
+def test_health_status_is_dark_without_data_and_clear_with_fresh_data(tmp_path, monkeypatch):
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    cold = a.health_status()
+    assert cold["id"] == "sd" and cold["dark"] is True and "no SD data" in cold["reason"]
+    monkeypatch.setattr(sd, "_download", fake_download())
+    a.warm()
+    ok = a.health_status()
+    assert ok["dark"] is False and ok["reason"] is None and ok["data_as_of"] == a._data_as_of
+
+
+def test_health_status_is_dark_once_the_loaded_file_is_past_the_staleness_bound(adapter, monkeypatch):
+    monkeypatch.setattr(sd, "_pacific_now", lambda: NOW + timedelta(days=sd.STALE_DAYS, hours=1))
+    stale = adapter.health_status()
+    assert stale["dark"] is True and "days old" in stale["reason"]
+    monkeypatch.setattr(sd, "_pacific_now", lambda: NOW + timedelta(days=sd.STALE_DAYS) - timedelta(hours=12))
+    assert adapter.health_status()["dark"] is False
+
+
+def test_health_status_is_dark_and_says_why_with_a_broken_pack(adapter, monkeypatch):
+    monkeypatch.setattr(sd, "_CFG", None)
+    out = adapter.health_status()
+    assert out["dark"] is True and "live_check" in out["reason"]
+
+
+def test_health_status_carries_the_last_refresh_error(tmp_path, monkeypatch):
+    def boom(*a):
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(sd, "_download", boom)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert "down" in a.health_status()["last_error"]
+
+
+def test_health_status_is_reachable_through_the_registry():
+    from serve.cities import ADAPTERS
+
+    assert callable(ADAPTERS["sd"].health_status)
+
+
+def shrink_adapter(tmp_path, monkeypatch, bodies, clock=None):
+    """bodies: a list of (body, etag, last_modified) served in order, the last one repeating."""
+    queue = list(bodies)
+
+    def dl(url, dest, etag, last_modified):
+        body, tag, lm = queue.pop(0) if len(queue) > 1 else queue[0]
+        Path(dest).write_bytes(body)
+        return {"etag": tag, "last_modified": lm}
+
+    monkeypatch.setattr(sd, "_download", dl)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    return a
+
+
+def pub(body, n):
+    return (body, f'"p{n}"', LAST_MODIFIED)
+
+
+def shrunk_variant(extra):
+    lines = GOOD.splitlines(keepends=True)
+    return b"".join(lines[:5]) + extra
+
+
+NEARLY = shrunk_variant(b"4100009,Pothole,,Street,New,2026-12-16 09:30:00,,32.7,-117.1,x\n")
+
+
+def test_the_variants_are_under_the_floor(tmp_path):
+    for name, body in (("a", SMALL), ("b", NEARLY)):
+        (tmp_path / name).write_bytes(body)
+        assert sd.build_index(tmp_path / name)[1] == 5 < 12 * sd.MIN_ROWS_VS_LAST
+
+
+HEADER_FLIPS = {
+    "etag regenerated each response": [('"a"', LAST_MODIFIED), ('"b"', LAST_MODIFIED), ('"c"', LAST_MODIFIED)],
+    "last modified going backwards": [('"a"', "Fri, 18 Dec 2026 10:00:00 GMT"), ('"a"', LAST_MODIFIED),
+                                      ('"a"', "Thu, 10 Dec 2026 10:00:00 GMT")],
+    "etag dropped, last modified kept": [('"a"', LAST_MODIFIED), (None, LAST_MODIFIED), (None, LAST_MODIFIED)],
+    "weak against strong": [('W/"b"', LAST_MODIFIED), ('"b"', LAST_MODIFIED), ('W/"b"', LAST_MODIFIED)],
+    "no validators at all": [(None, None), (None, None), (None, None)],
+}
+
+
+@pytest.mark.parametrize("flips", list(HEADER_FLIPS.values()), ids=list(HEADER_FLIPS))
+def test_the_same_bytes_under_any_headers_are_one_publication_and_never_installed(flips, tmp_path, monkeypatch,
+                                                                                  clock):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0)] + [(SMALL, e, lm) for e, lm in flips])
+    for hour in (1, 3, 9):
+        clock.t += 3600 * hour
+        clock.slept += 3600 * hour
+        with pytest.raises(RuntimeError, match="12"):
+            a.warm()
+        assert a.csv_path.read_bytes() == GOOD, hour
+    assert len(a._shrunk) == 1
+
+
+@pytest.mark.parametrize("jump", [-25 * 3600, 23 * 3600, 25 * 3600, 400 * 24 * 3600])
+def test_a_wall_clock_jump_does_not_make_the_same_bytes_a_new_publication(jump, tmp_path, monkeypatch, clock):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), (SMALL, None, None)])
+    with pytest.raises(RuntimeError):
+        a.warm()
+    clock.slept += jump
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+
+
+def test_the_same_shrunken_file_served_again_and_again_is_never_installed(tmp_path, monkeypatch, clock):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1)])
+    for hours in (1, 2, 4, 8, 16, 24):
+        clock.t += 3600 * hours
+        clock.slept += 3600 * hours
+        with pytest.raises(RuntimeError, match="12"):
+            a.warm()
+        assert a.csv_path.read_bytes() == GOOD, hours
+        assert ids(a) == ["4100002", "4100001"]
+    assert len(a._shrunk) == 1
+
+
+def test_two_distinct_agreeing_publications_are_installed_on_the_second(tmp_path, monkeypatch, clock):
+    assert sd.ACCEPT_SHRINK_PUBLICATIONS == 2
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(NEARLY, 2)])
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+    clock.t += sd.MIN_PUBLICATION_GAP_S
+    a.warm()
+    assert a.csv_path.read_bytes() == NEARLY
+    assert json.loads(a.meta_path.read_text())["rows"] == 5
+    assert a._rejections == 0 and a._shrunk == []
+
+
+def test_distinct_bytes_count_even_when_the_headers_never_change(tmp_path, monkeypatch, clock):
+    same = '"same"'
+    a = shrink_adapter(tmp_path, monkeypatch, [(GOOD, same, LAST_MODIFIED), (SMALL, same, LAST_MODIFIED),
+                                               (NEARLY, same, LAST_MODIFIED)])
+    with pytest.raises(RuntimeError):
+        a.warm()
+    clock.t += sd.MIN_PUBLICATION_GAP_S
+    a.warm()
+    assert a.csv_path.read_bytes() == NEARLY
+
+
+def test_a_body_regenerated_on_every_request_is_not_installed_before_the_gap(tmp_path, monkeypatch, clock):
+    served = []
+
+    def dl(url, dest, etag, last_modified):
+        n = len(served)
+        body = GOOD if n == 0 else SMALL.replace(b"Synthetic", f"Synth{n:04d}".encode(), 1)
+        assert n == 0 or body != SMALL
+        served.append(body)
+        Path(dest).write_bytes(body)
+        return {"etag": f'"g{n}"', "last_modified": LAST_MODIFIED}
+
+    monkeypatch.setattr(sd, "_download", dl)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    for _ in range(3):
+        clock.t += 3600
+        clock.slept += 3600
+        with pytest.raises(RuntimeError):
+            a.warm()
+        assert a.csv_path.read_bytes() == GOOD
+    clock.slept += 13 * 3600
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+    clock.t += sd.MIN_PUBLICATION_GAP_S - 3 * 3600
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+    clock.t += 3600
+    a.warm()
+    assert a.csv_path.read_bytes() == served[-1]
+    assert json.loads(a.meta_path.read_text())["rows"] == 5
+
+
+def test_a_second_publication_after_the_gap_is_installed_only_if_it_agrees(tmp_path, monkeypatch, clock):
+    lines = GOOD.splitlines(keepends=True)
+    two = b"".join(lines[:3])
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(two, 2)])
+    with pytest.raises(RuntimeError):
+        a.warm()
+    clock.t += 2 * sd.MIN_PUBLICATION_GAP_S
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+    assert [r for r, _, _ in a._shrunk] == [2]
+
+
+def test_a_good_file_that_fails_to_install_still_ends_the_shrink_streak(tmp_path, monkeypatch, clock):
+    healthy = GOOD + b"4100020,Pothole,,Street,New,2026-12-16 09:30:00,,32.7,-117.1,x\n"
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(healthy, 2), pub(NEARLY, 3)])
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert len(a._shrunk) == 1
+    real = os.replace
+
+    def failing(src, dst, *args, **kwargs):
+        if Path(dst) == a.csv_path:
+            raise OSError("disk full")
+        return real(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(sd.os, "replace", failing)
+    with pytest.raises(RuntimeError, match="disk full"):
+        a.warm()
+    monkeypatch.setattr(sd.os, "replace", real)
+    assert a.csv_path.read_bytes() == GOOD and a._shrunk == []
+    clock.t += sd.MIN_PUBLICATION_GAP_S
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+    assert len(a._shrunk) == 1
+
+
+def test_a_304_between_two_bad_files_makes_the_second_a_new_streak(tmp_path, monkeypatch, clock):
+    a_body = SMALL
+    b_body = NEARLY
+    plan = [(GOOD, '"g"'), (a_body, '"a"'), None, None, None, (b_body, '"b"')]
+    step = [0]
+
+    def dl(url, dest, etag, last_modified):
+        item = plan[min(step[0], len(plan) - 1)]
+        step[0] += 1
+        if item is None:
+            return None
+        Path(dest).write_bytes(item[0])
+        return {"etag": item[1], "last_modified": LAST_MODIFIED}
+
+    monkeypatch.setattr(sd, "_download", dl)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    assert len(a._shrunk) == 1
+    for _ in range(3):
+        clock.t += 3600
+        a.warm()
+        assert a._shrunk == []
+    clock.t += sd.MIN_PUBLICATION_GAP_S
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+    assert len(a._shrunk) == 1
+
+
+def test_a_restart_between_the_two_publications_starts_again_from_the_first(tmp_path, monkeypatch, clock):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(NEARLY, 2)])
+    with pytest.raises(RuntimeError):
+        a.warm()
+    clock.t += sd.MIN_PUBLICATION_GAP_S
+    b = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        b.warm()
+    assert b.csv_path.read_bytes() == GOOD
+    assert len(b._shrunk) == 1
+
+
+def test_two_distinct_publications_more_than_ten_percent_apart_are_not_installed(tmp_path, monkeypatch):
+    lines = GOOD.splitlines(keepends=True)
+    two, four = b"".join(lines[:3]), b"".join(lines[:5])
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(two, 1), pub(four, 2), pub(two, 3)])
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            a.warm()
+        assert a.csv_path.read_bytes() == GOOD
+    assert [r for r, _, _ in a._shrunk] == [2]
+
+
+def test_a_parse_failure_in_between_restarts_the_count(tmp_path, monkeypatch, clock):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(BAD_BODIES["html"], 2),
+                                               pub(NEARLY, 3)])
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            a.warm()
+        clock.t += sd.MIN_PUBLICATION_GAP_S
+    assert a.csv_path.read_bytes() == GOOD
+    assert [r for r, _, _ in a._shrunk] == [5]
+
+
+def test_the_accept_rule_does_not_apply_to_a_file_that_fails_to_parse(tmp_path, monkeypatch):
+    a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0)] + [pub(BAD_BODIES["html"], n) for n in range(1, 8)])
+    for _ in range(6):
+        with pytest.raises(RuntimeError):
+            a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+
+
+def test_a_valid_cache_survives_a_broken_pack(tmp_path, monkeypatch):
+    shutil.copy(FIXTURE, tmp_path / sd.CSV_NAME)
+    (tmp_path / sd.META_NAME).write_text(json.dumps({"etag": '"k"', "last_modified": LAST_MODIFIED, "rows": 12}))
+    monkeypatch.setattr(sd, "_CFG", None)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert (tmp_path / sd.CSV_NAME).read_bytes() == GOOD
+    assert json.loads((tmp_path / sd.META_NAME).read_text())["etag"] == '"k"'
+
+
+def test_a_cache_that_does_not_fit_the_pack_is_kept_and_a_download_replaces_it(tmp_path, monkeypatch):
+    renamed = GOOD.replace(b"lat,", b"latitude,", 1)
+    assert renamed != GOOD
+    (tmp_path / sd.CSV_NAME).write_bytes(renamed)
+    (tmp_path / sd.META_NAME).write_text(json.dumps({"etag": '"k"', "last_modified": LAST_MODIFIED, "rows": 12}))
+    calls = []
+
+    def down(url, dest, etag, last_modified):
+        calls.append((etag, last_modified))
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(sd, "_download", down)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError):
+        a.warm()
+    assert (tmp_path / sd.CSV_NAME).read_bytes() == renamed
+    assert json.loads((tmp_path / sd.META_NAME).read_text())["etag"] == '"k"'
+    assert calls == [(None, None)]
+    assert a.context("pavement_defect", *POINT)["nearby_checked"] is False
+    monkeypatch.setattr(sd, "_download", fake_download())
+    a.warm()
+    assert ids(a) == ["4100002", "4100001"]

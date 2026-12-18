@@ -475,7 +475,7 @@ test('the evidence table key column uses labelWidth', () => {
   assert.match(body, /const keyWidth = labelWidth\(fontScale, EVIDENCE_KEY_WIDTH\);/);
   assert.match(body, /<Text style=\{\[type\.label, styles\.evidenceKey, \{ width: keyWidth \}\]\}>\{row\.key\}<\/Text>/);
   assert.match(code, /const EVIDENCE_KEY_WIDTH = 92;/);
-  assert.match(code, /import \{ labelWidth \} from '\.\.\/textScale';/);
+  assert.match(code, /import \{ labelWidth, STACK_SCALE, textScale \} from '\.\.\/textScale';/);
   assert.doesNotMatch(code, /EVIDENCE_STACK_SCALE|Math\.round\(fontScale/);
   const styles = normalized(code.slice(code.indexOf('StyleSheet.create(')));
   assert.match(styles, /evidence: \{ flexDirection: 'row', flexWrap: 'wrap',/);
@@ -1210,7 +1210,7 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.equal(code.match(/\b(?:ref|titleRef)=\{heading\}/g)?.length, 4, 'one heading per view');
   const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
   assert.match(parts, /titleRef\?: ComponentProps<typeof Text>\['ref'\]; \}\) \{ const styles = useStyles\(\); const \{ type \} = useTheme\(\); return \( <View style=\{styles\.categoryRow\}>/);
-  assert.match(parts, /<Text ref=\{titleRef\} style=\{\[type\.category, styles\.grow\]\} accessibilityRole="header">/);
+  assert.match(parts, /<Text ref=\{titleRef\} style=\{\[type\.(?:category|title2), styles\.grow\]\} accessibilityRole="header">/);
 });
 
 test('"Something else" moves focus to the first new category, and the categories are one radio group', () => {
@@ -1973,7 +1973,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   );
   assert.match(
     code,
-    /\{state === 'busy' \|\| state === 'failed' \|\| state === 'rejected' \? \( <Text ref=\{note\} style=\{styles\.error\}> \{outcomeText\(state\)\} <\/Text> \) : null\}/,
+    /\{state === 'busy' \|\| state === 'failed' \|\| state === 'rejected' \? \( <Text ref=\{note\} style=\{styles\.error\}> \{outcomeText\(state, filingName\)\} <\/Text> \) : null\}/,
   );
   assert.match(
     code,
@@ -1983,7 +1983,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   const outcome = braced(text, text.indexOf('{', text.indexOf('function outcomeText('))).replace(/\s+/g, ' ');
   assert.equal(
     outcome,
-    "{ if (outcome === 'saved') { return mapSavedText(); } if (outcome === 'busy') { return MAP_BUSY; } return outcome === 'rejected' ? mapRejectedText() : mapSaveFailedText(); }",
+    "{ if (outcome === 'saved') { return mapSavedText(); } if (outcome === 'busy') { return MAP_BUSY; } return outcome === 'rejected' ? mapRejectedText(filingName) : mapSaveFailedText(filingName); }",
   );
   const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
   assert.match(button, /\bref\?: Ref<HostInstance>;/, 'SecondaryButton takes a ref so focus can move to it');
@@ -2057,7 +2057,7 @@ test('Add to map: a save the user waited on moves focus to the button and then s
     const heard = [];
     const effect = new Function(
       'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
-      'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${js}; return effect;`,
+      'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', `${js}; return effect;`,
     )(
       state, waiting, { current: restored }, { current: remounted }, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
       realMoveFocus((target, type) => log.push([type, clock.now(), `node:${target}`])),
@@ -2065,7 +2065,7 @@ test('Add to map: a save the user waited on moves focus to the button and then s
       (text) => log.push(['queue', clock.now(), text]),
       (outcome) => `text:${outcome}`,
       () => heard.push(clock.now()),
-      250, 500,
+      250, 500, undefined,
     );
     const cleanup = effect();
     return { log, clock, cleanup, timer, heard };
@@ -2166,7 +2166,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.match(code, /export type SaveState = 'idle' \| 'saving' \| 'saved' \| SaveProblem;/);
   assert.match(
     code,
-    /export function AddToMap\(\{ draft, state, heard, run, onState, onHeard, say, style, \}: \{ draft: NewReport; state: SaveState; heard: boolean; run: SaveRun \| null; onState: \(next: SaveState, run: SaveRun\) => void; onHeard: \(\) => void; say: \(text: string\) => void; style\?: StyleProp<ViewStyle>; \}\) \{/,
+    /export function AddToMap\(\{ draft, state, heard, run, onState, onHeard, say, filingName, style, \}: \{ draft: NewReport; state: SaveState; heard: boolean; run: SaveRun \| null; onState: \(next: SaveState, run: SaveRun\) => void; onHeard: \(\) => void; say: \(text: string\) => void; filingName\?: string; style\?: StyleProp<ViewStyle>; \}\) \{/,
   );
   assert.doesNotMatch(code, /useState<SaveState>|setState\(/, 'a local copy of the save state is lost when the picker unmounts the button');
   const restoredInit = code.match(/const restored = useRef\(([^;]+)\);/);
@@ -2252,7 +2252,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
       const live = stateOf(saves, report);
       new Function(
         'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
-        'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', `${effectJs}; return effect;`,
+        'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', `${effectJs}; return effect;`,
       )(
         live, waiting, restored, remounted, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
         realMoveFocus((target, type) => log.push([type, `node:${target}`])),
@@ -2260,7 +2260,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
         (said) => log.push(['queue', said]),
         (outcome) => `text:${outcome}`,
         onHeard,
-        250, 500,
+        250, 500, undefined,
       )();
       clock.advance(5000);
       return log;
@@ -2577,7 +2577,7 @@ test('"Open sf311.org" leaves the app, so it is announced as a link (a11y 9)', (
   const code = normalized(source('app/result.tsx'));
   assert.match(
     code,
-    /function OpenSf311\(\) \{ const styles = useStyles\(\); return \( <SecondaryButton label="Open sf311\.org" accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\('https:\/\/sf311\.org'\)\} style=\{styles\.cell\} \/> \); \}/,
+    /function OpenSf311\(\) \{ return <OpenFiling label="Open sf311\.org" url="https:\/\/sf311\.org" \/>; \}/,
   );
   const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
   assert.match(button, /accessibilityRole\?: 'button' \| 'radio' \| 'link';/);
@@ -2844,4 +2844,210 @@ test('the address field says refused keys 1.5 s after the last one, and drops th
   selection.current = { start: 200, end: 200 };
   render().keyOnAddress('Backspace');
   assert.equal(timers.length, 0, 'typing over a selection and Backspace start nothing');
+});
+
+test('"Open [city 311]" is a tinted button announced as a link that opens the city\'s own filing page (council, a11y 9)', () => {
+  const code = normalized(source('app/result.tsx'));
+  assert.match(
+    code,
+    /function OpenFiling\(\{ label, url \}: \{ label: string; url: string \}\) \{ const styles = useStyles\(\); return \( <SecondaryButton label=\{label\} accessibilityRole="link" tinted icon="arrowUpRight" onPress=\{\(\) => Linking\.openURL\(url\)\} style=\{styles\.cell\} \/> \); \}/,
+  );
+  assert.ok(
+    code.includes('const filingLink = plan ? ( plan.url ? ( <OpenFiling label={openFilingLabel(plan)} url={plan.url} /> ) : null ) : ( <OpenSf311 /> );'),
+    'another city opens its own https page; San Francisco keeps Open sf311.org',
+  );
+  assert.equal(code.split('<OpenSf311 />').length - 1, 1, 'SF opens sf311.org through the one filing link');
+  assert.equal(code.split('<OpenFiling ').length - 1, 2, 'SF and every other city open their page through the same tinted link');
+  assert.equal(code.split('<SecondaryButton label={label} accessibilityRole="link" tinted').length - 1, 1, 'one tinted link button, shared by every city');
+});
+
+test('the filing link is never inside a radio group or beside a selectable button, so its tint cannot read as a selection (council)', () => {
+  const file = ts.createSourceFile('result.tsx', source('app/result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const uses = [];
+  const visit = (node) => {
+    if (ts.isJsxExpression(node) && node.expression && ts.isIdentifier(node.expression) && node.expression.text === 'filingLink') uses.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.equal(uses.length, 2, 'the link shows before and after the report is written');
+  for (const use of uses) {
+    let parent = use.parent;
+    while (parent && !ts.isJsxElement(parent)) parent = parent.parent;
+    assert.ok(parent, 'the link sits in a row');
+    const row = parent.getText(file);
+    assert.doesNotMatch(row, /radiogroup|accessibilityRole="radio"|\bselected=|<AddToMap\b/, row);
+    let up = parent.parent;
+    while (up && !(ts.isJsxElement(up) && up.openingElement.getText(file).includes('radiogroup'))) up = up.parent;
+    assert.equal(up, undefined, 'no radiogroup holds the link');
+  }
+  const add = normalized(source('app/result.tsx'));
+  assert.ok(add.includes('{filingLink ? <View style={styles.grid}>{filingLink}</View> : null} {callLink} {convex && location && !notCityIssue && mapped ? ( <View style={styles.grid}> <AddToMap'), 'Add to map, a selectable button, gets its own row after the link');
+});
+
+test('the city phone is a link that dials only a checked number, and no TextLink calls itself a link without opening one', () => {
+  const code = normalized(source('app/result.tsx'));
+  assert.match(code, /function CallFiling\(\{ label, tel \}: \{ label: string; tel: string \}\) \{ return <TextLink label=\{label\} accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\(tel\)\} \/>; \}/);
+  assert.ok(code.includes('const callLink = plan?.tel ? <CallFiling label={callFilingLabel(plan)} tel={plan.tel} /> : null;'));
+  const filing = source('filing.ts');
+  assert.match(filing, /return `tel:\$\{phone\.startsWith\('\+'\) \? '\+' : ''\}\$\{digits\}`;/, 'the dialled URL is built from digits only');
+});
+
+test('San Francisco reads exactly as before: every sf311.org string in Result is on the SF path, and other cities take theirs from filing', () => {
+  const raw = source('app/result.tsx');
+  const code = normalized(raw);
+  const lines = raw.split('\n').filter((line) => /sf311|SF311/.test(line)).map((line) => line.trim());
+  assert.deepEqual(lines, [
+    "const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';",
+    "const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';",
+    'return <OpenFiling label="Open sf311.org" url="https://sf311.org" />;',
+  ]);
+  assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
+  assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()}"));
+  assert.ok(code.includes('const plan = filingPlan(city?.jurisdiction, city?.filing, city?.request_type);'));
+  assert.ok(code.includes('const city = report?.jurisdiction ? report : context;'), 'the written report\'s filing wins over the earlier /context one');
+  assert.doesNotMatch(source('filing.ts'), /sf311|SF311/);
+});
+
+test('the route row marks the kind of work with its glyph and names it in text, never by colour alone (WCAG 1.4.1)', () => {
+  const parts = source('components/ResultParts.tsx');
+  const card = normalized(declaration(parts, 'RoutedCard'));
+  const tile = card.indexOf('<GroupTile group={group} />');
+  assert.ok(tile >= 0, 'the route row draws the group glyph');
+  assert.ok(card.indexOf('{groupName(group)}</Text>', tile) > tile, 'and names the group in text beside it');
+  const dots = normalized(parts).match(/<Dot\b[^>]*\/>[^<]*<Text[^>]*>[^<]*<\/Text>/g) ?? [];
+  assert.deepEqual(dots, ['<Dot color={colors[authority.tone]} size={8} /> <Text style={styles.codeText}>{authority.code}</Text>'], 'the one agency dot sits beside its code, never alone');
+  assert.equal(normalized(parts).split('<Dot').length - 1, 1);
+  const marks = normalized(parts.slice(parts.indexOf('const GROUP_MARKS'), parts.indexOf('const GROUP_NAMES')));
+  for (const [group, glyph] of [
+    ['streets', 'groupStreets'],
+    ['traffic', 'groupTraffic'],
+    ['water_sewer', 'groupWater'],
+    ['cleanliness', 'groupCleanliness'],
+    ['other', 'groupOther'],
+  ]) {
+    assert.ok(marks.includes(`${group}: { icon: '${glyph}', tone: '${glyph}' }`), group);
+  }
+  assert.match(normalized(parts), /new Map\(workGroups\.groups\.map\(\(group\) => \[group\.id, group\.display_name\]\)\)/, 'group names come from contracts/work_groups.json');
+  const groupTile = normalized(declaration(parts, 'GroupTile'));
+  assert.match(groupTile, /<Icon name=\{mark\.icon\} size=\{22\} color=\{colors\.onGroup\} \/>/, 'the glyph is drawn in onGroup, checked at 4.5:1 on every group tone');
+  assert.match(groupTile, /accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/, 'the glyph is decoration; the group name is read as text');
+  const result = normalized(source('app/result.tsx'));
+  assert.equal(result.split('<RoutedCard').length - 1, 3, 'the picker, the SF route and another city\'s route');
+  assert.equal(result.split('group={group}').length - 1, 2);
+  assert.ok(result.includes('group={groupOf(pending)}'));
+});
+
+test('Why this route opens in place, a button that says whether it is expanded and offers Expand or Collapse to TalkBack (4.1.2)', () => {
+  const table = normalized(declaration(source('components/ResultParts.tsx'), 'EvidenceTable'));
+  assert.match(table, /const \[open, setOpen\] = useState\(false\); const toggle = toggleAction\(open, Platform\.OS\);/);
+  const press = table.slice(table.indexOf('<Pressable'), table.indexOf('</Pressable>'));
+  assert.match(press, /accessibilityRole="button"/);
+  assert.match(press, /accessibilityState=\{\{ expanded: open \}\}/);
+  assert.match(press, /accessibilityActions=\{toggle \? \[\{ name: toggle \}\] : undefined\}/);
+  assert.match(press, /<Text style=\{styles\.whyTitle\}>Why this route<\/Text>/);
+  assert.match(table, /\{right \?\? null\} <\/View> \{open \? \( <Card>/, 'Change stays visible while the rows are closed');
+  const styles = source('components/ResultParts.tsx');
+  assert.match(styleEntry(styles.slice(styles.indexOf('StyleSheet.create')), 'whyToggle'), /minHeight: 48/);
+});
+
+test('the photo hero is an image named Your photo, with a solid place chip and no glass over the photo', () => {
+  const hero = normalized(declaration(source('components/ResultParts.tsx'), 'PhotoHero'));
+  const image = /<Image\b[^>]*\/>/.exec(hero);
+  assert.ok(image, 'no Image in PhotoHero');
+  assert.match(image[0], /\baccessible\b/);
+  assert.match(image[0], /accessibilityRole="image"/);
+  assert.match(image[0], /accessibilityLabel="Your photo"/);
+  assert.doesNotMatch(hero, /Glass|glass/);
+  const styles = source('components/ResultParts.tsx');
+  assert.match(styleEntry(styles.slice(styles.indexOf('StyleSheet.create')), 'heroChip'), /backgroundColor: colors\.surface/);
+  const header = normalized(declaration(source('components/ResultParts.tsx'), 'CategoryHeader'));
+  assert.match(header, /<PhotoHero uri=\{uri\} place=\{place\} \/>/);
+  assert.ok(normalized(source('app/result.tsx')).includes('threshold={classification.abstain_threshold} place={where} />'));
+});
+
+const GLYPH_EM = (char) => ('ijlI.,\'()'.includes(char) ? 0.3 : 'frt'.includes(char) ? 0.4 : 'mwMW'.includes(char) ? 0.9 : 0.6);
+
+test('the category heading is a title2 that keeps its longest word on one line at the 2x text cap, on 360 and 320 dp screens (1.4.4, 1.4.10)', () => {
+  const parts = normalized(source('components/ResultParts.tsx'));
+  const style = parts.match(/<Text ref=\{titleRef\} style=\{\[type\.(\w+), styles\.grow\]\} accessibilityRole="header">/)?.[1];
+  assert.equal(style, 'title2', 'the design ruling for #169: title2, since largeTitle and title1 break "Encampment" at 2x');
+  const theme = normalized(source('theme.ts'));
+  const fontSize = Number(theme.match(new RegExp(`\\b${style}: \\{ fontSize: (\\d+)`))?.[1]);
+  assert.ok(fontSize > 0, `no fontSize for ${style}`);
+  const categories = JSON.parse(readFileSync(join(SRC, '..', '..', 'contracts', 'categories.json'), 'utf8'));
+  const words = categories.classes.flatMap((category) => category.display_name.split(/\s+/));
+  const longest = Math.max(...words.map((word) => word.length));
+  assert.ok(longest * fontSize * 2 * 0.6 <= 328, `${longest} letters at ${fontSize} pt x 2 x 0.6 em is over the 328 pt a 360 dp screen leaves`);
+  const widest = words.map((word) => ({ word, pt: [...word].reduce((sum, char) => sum + GLYPH_EM(char), 0) * fontSize * 2 })).sort((a, b) => b.pt - a.pt)[0];
+  assert.ok(widest.pt <= 320 - 2 * 16, `"${widest.word}" needs ${widest.pt.toFixed(0)} pt at 2x, over the 288 pt a 320 dp screen leaves inside its margins`);
+  assert.equal(widest.word, 'Encampment', 'the widest word is the one the design measured');
+});
+
+test('Add to map names the city\'s own 311 in its failure notes, and SF keeps sf311.org (design ruling 3 on #169)', async () => {
+  const result = normalized(source('app/result.tsx'));
+  assert.match(result, /<AddToMap [^>]*filingName=\{plan\?\.name\}/, 'Result passes the filing name, undefined for SF');
+  const texts = await import('../src/a11yText.ts');
+  assert.match(texts.mapRejectedText(), /file it on sf311\.org\.$/);
+  assert.match(texts.mapSaveFailedText(), /file it on sf311\.org\.$/);
+  for (const text of [texts.mapRejectedText('MyLA311'), texts.mapSaveFailedText('MyLA311')]) {
+    assert.match(text, /file it with MyLA311\.$/);
+    assert.doesNotMatch(text, /sf311/i);
+  }
+  const code = normalized(source('components/AddToMap.tsx'));
+  assert.match(code, /function outcomeText\(outcome: 'saved' \| SaveProblem, filingName\?: string\) \{/);
+  assert.equal(code.split('outcomeText(state, filingName)').length - 1, 2, 'the spoken and the shown note both name the city');
+  assert.doesNotMatch(code, /outcomeText\(state\)/);
+  const js = addToMapEffect('[state, waiting]');
+  const clock = fakeClock();
+  const said = [];
+  new Function(
+    'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
+    'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', `${js}; return effect;`,
+  )(
+    'busy', false, { current: false }, { current: false }, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
+    () => {}, () => {}, (text) => said.push(text), (outcome, name) => `${outcome}:${name}`, () => {}, 250, 500, 'MyLA311',
+  )();
+  assert.deepEqual(said, ['busy:MyLA311'], 'the effect speaks the outcome with the filing name');
+});
+
+test('from the 1.3 text scale up, the place chip moves below the photo and shows the whole place, with no line cap (1.4.4, 1.4.10)', async () => {
+  const hero = normalized(declaration(source('components/ResultParts.tsx'), 'PhotoHero'));
+  assert.match(hero, /const \{ fontScale \} = useWindowDimensions\(\); const below = textScale\(fontScale\) >= STACK_SCALE;/);
+  assert.match(hero, /<Text style=\{styles\.heroChipText\} numberOfLines=\{below \? undefined : 2\}>/, 'two lines over the photo, no cap below it');
+  const photo = hero.indexOf('<View style={styles.hero}>');
+  const image = hero.indexOf('<Image ', photo);
+  const over = hero.indexOf('{chip && !below ? <View style={styles.heroChipRow}>{chip}</View> : null}');
+  const close = hero.indexOf('</View>', over);
+  const under = hero.indexOf('{chip && below ? <View style={styles.heroChipBelow}>{chip}</View> : null}');
+  assert.ok(photo >= 0 && image > photo && over > image, 'at default sizes the chip sits on the photo');
+  assert.ok(under > close, 'from 1.3 up the chip follows the photo, outside its clipped 176 pt box');
+  const styles = source('components/ResultParts.tsx');
+  assert.doesNotMatch(styleEntry(styles.slice(styles.indexOf('StyleSheet.create')), 'heroChipBelow'), /position/);
+  const { STACK_SCALE: stack, textScale: scale } = await import('../src/textScale.ts');
+  assert.equal(stack, 1.3);
+  for (const [fontScale, below] of [[1, false], [1.29, false], [1.3, true], [2, true], [3.1, true]]) {
+    assert.equal(scale(fontScale) >= stack, below, `font scale ${fontScale}`);
+  }
+});
+
+test('SF\'s route card keeps its agency code chip (DPW, MTA, PUC or OTH) as on main and in the map legend, until Dhruv decides the pin letters (ruling 6 on #169, must-land row 7)', () => {
+  const card = normalized(declaration(source('components/ResultParts.tsx'), 'RoutedCard'));
+  assert.match(card, /agency\?: string;/);
+  assert.match(card, /const authority = agency \? authorityOf\(agency\) : null;/);
+  assert.ok(
+    card.includes('{right ? ( <Badge label={right} tone={right === \'Your pick\' ? \'accent\' : \'neutral\'} /> ) : authority ? ( <View style={styles.code}> <Dot color={colors[authority.tone]} size={8} /> <Text style={styles.codeText}>{authority.code}</Text> </View> ) : null}'),
+    'the head shows the agency code with its dot, as main did',
+  );
+  assert.ok(card.indexOf('{authority.code}') < card.indexOf('<GroupTile group={group} />'), 'the code sits in the head, above the group glyph');
+  const result = normalized(source('app/result.tsx'));
+  const sf = result.slice(result.indexOf(') : chosen.agency ? ( <RoutedCard'), result.indexOf('/>', result.indexOf(') : chosen.agency ? ( <RoutedCard')));
+  assert.match(sf, /\bagency=\{chosen\.agency\}/, 'SF\'s card names its agency, so it shows the code');
+  const city = result.slice(result.indexOf('{plan ? ( <RoutedCard'), result.indexOf('/>', result.indexOf('{plan ? ( <RoutedCard')));
+  assert.doesNotMatch(city, /\bagency=/, 'another city has no SF agency code');
+  const ui = normalized(source('components/ui.tsx'));
+  assert.match(ui, /export function Dot\(/);
+  const categories = normalized(source('categories.ts'));
+  for (const code of ["code: 'DPW'", "code: 'MTA'", "code: 'PUC'", "code: 'OTH'"]) {
+    assert.ok(categories.includes(code), `${code} is the map legend's code`);
+  }
 });

@@ -3,8 +3,11 @@
 warm() downloads the file with a conditional GET into serve/cache/, checks the whole file and builds the index
 from it before it replaces the cached copy or its ETag, so a cut-off or malformed download never becomes the
 cache, nor does one with under half the rows of the kept file while that file is still fresh enough to serve.
-The body read has a wall-clock deadline (see _save for its limits). context() reads only the in-memory index;
-a day of wall-clock time after the last success it starts one background refresh and answers from the current
+One DEADLINE_S budget covers the whole download: a watchdog shuts down its sockets at the deadline, so a peer
+that trickles or stalls at any stage cannot hold it. warm() installs a valid cached file before it tries the
+network. A file with under half the rows of the kept one is rejected, but the same shrink seen on
+ACCEPT_SHRINK_PUBLICATIONS distinct publications in a row is accepted. health_status() reports when SD is dark.
+context() reads only the in-memory index; a day of wall-clock time after the last success it starts one background refresh and answers from the current
 index meanwhile. A failed refresh is retried after an hour of monotonic time; while an index is loaded and new
 files keep being rejected, the wait doubles up to a day. A broken SD pack turns this adapter off (every answer
 unchecked) without touching the other cities.
@@ -13,11 +16,14 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import hashlib
+import http.client
 import json
 import logging
 import math
 import os
 import re
+import socket
 import ssl
 import tempfile
 import threading
@@ -60,6 +66,9 @@ PART_MAX_AGE_S = 24 * 3600
 CLOCK_BACK_SLACK_S = 300
 MIN_ROWS_PER_LINE = 0.5
 MIN_ROWS_VS_LAST = 0.5
+ACCEPT_SHRINK_PUBLICATIONS = 2
+SHRINK_SAME_TOL = 0.1
+MIN_PUBLICATION_GAP_S = 12 * 3600
 MAX_MISSHAPEN = 0.01
 TZ_NAME = "America/Los_Angeles"
 _ID = re.compile(r"[0-9]{1,32}")
@@ -213,8 +222,158 @@ class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+_getaddrinfo = socket.getaddrinfo
+_new_socket = socket.socket
+_ambient = threading.local()
+
+
+class _Watchdog:
+    """One per _download. At DEADLINE_S it shuts down every socket the download opened, so a read, a connect
+    or a TLS handshake blocked in another call returns at once whatever the peer is doing."""
+
+    def __init__(self, seconds: float):
+        self.end = _monotonic() + seconds
+        self.expired = threading.Event()
+        self._lock = threading.Lock()
+        self._socks: list[socket.socket] = []
+        self._timer = threading.Timer(seconds, self._fire)
+        self._timer.daemon = True
+        self._timer.name = "sd-watchdog"
+        self._timer.start()
+
+    def left(self) -> float:
+        return self.end - _monotonic()
+
+    def budget(self) -> float:
+        return max(min(TIMEOUT_S, self.left()), 0.001)
+
+    @staticmethod
+    def _kill(sock: socket.socket) -> None:
+        try:
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
+        except (OSError, ValueError):
+            pass
+
+    def track(self, sock: socket.socket) -> None:
+        with self._lock:
+            self._socks.append(sock)
+            late = self.expired.is_set()
+        if late:
+            self._kill(sock)
+
+    def untrack(self, sock: socket.socket) -> None:
+        with self._lock:
+            if sock in self._socks:
+                self._socks.remove(sock)
+
+    def _fire(self) -> None:
+        with self._lock:
+            self.expired.set()
+            socks = list(self._socks)
+        for sock in socks:
+            self._kill(sock)
+
+    def close(self) -> None:
+        self._timer.cancel()
+        self._timer.join()
+
+
+_dns_lock = threading.Lock()
+_dns_helper: threading.Thread | None = None
+
+
+def _resolve(host: str, port: int, dog: _Watchdog) -> list:
+    """Looks the host up in one daemon helper. A lookup cannot be cancelled, so while an earlier helper is
+    still stuck a new attempt starts no second one and fails at once as a name lookup failure."""
+    global _dns_helper
+    box: dict[str, Any] = {}
+    done = threading.Event()
+
+    def run() -> None:
+        try:
+            box["infos"] = _getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+        except BaseException as e:
+            box["error"] = e
+        finally:
+            done.set()
+
+    with _dns_lock:
+        if _dns_helper is not None and _dns_helper.is_alive():
+            raise socket.gaierror(socket.EAI_AGAIN, "an earlier name lookup is still stuck")
+        helper = _dns_helper = threading.Thread(target=run, name="sd-dns", daemon=True)
+        helper.start()
+    if not done.wait(max(min(TIMEOUT_S, dog.left()), 0)):
+        raise TimeoutError(f"looking up {host} took too long")
+    if "error" in box:
+        raise box["error"]
+    return box["infos"]
+
+
+def _connect(host: str, port: int, dog: _Watchdog) -> socket.socket:
+    last: OSError | None = None
+    for family, kind, proto, _, addr in _resolve(host, port, dog):
+        if dog.left() <= 0:
+            raise TimeoutError(f"connecting to {host} took longer than {DEADLINE_S} s")
+        sock = _new_socket(family, kind, proto)
+        dog.track(sock)
+        try:
+            sock.settimeout(dog.budget())
+            sock.connect(addr)
+        except OSError as e:
+            dog.untrack(sock)
+            sock.close()
+            last = e
+            continue
+        dog.untrack(sock)
+        return sock
+    raise last or OSError(f"no address for {host}")
+
+
+class _TrackedHTTPS(http.client.HTTPSConnection):
+    def __init__(self, *args, dog: _Watchdog, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._dog = dog
+
+    def connect(self) -> None:
+        dog = self._dog
+        sock = _connect(self.host, self.port, dog)
+        dog.track(sock)
+        try:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+        try:
+            if self._tunnel_host:
+                self.sock = sock
+                self._tunnel()
+            tls = self._context.wrap_socket(sock, server_hostname=self._tunnel_host or self.host,
+                                            do_handshake_on_connect=False)
+        except BaseException:
+            dog.untrack(sock)
+            sock.close()
+            raise
+        dog.track(tls)
+        dog.untrack(sock)
+        self.sock = tls
+        tls.settimeout(dog.budget())
+        tls.do_handshake()
+
+
+class _TrackedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, context, dog: _Watchdog):
+        super().__init__(context=context)
+        self._dog = dog
+
+    def https_open(self, req):
+        dog = self._dog
+        return self.do_open(lambda host, **kw: _TrackedHTTPS(host, dog=dog, **kw), req, context=self._context)
+
+
 def _opener() -> urllib.request.OpenerDirector:
-    return urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ssl_context()), _SameHostRedirect())
+    dog = getattr(_ambient, "dog", None)
+    context = _ssl_context()
+    https = _TrackedHTTPSHandler(context, dog) if dog is not None else urllib.request.HTTPSHandler(context=context)
+    return urllib.request.build_opener(https, _SameHostRedirect())
 
 
 def _open(req: urllib.request.Request, timeout: float):
@@ -226,6 +385,17 @@ def _unlink(path: Path) -> None:
         Path(path).unlink()
     except OSError:
         pass
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            block = f.read(CHUNK)
+            if not block:
+                break
+            h.update(block)
+    return h.hexdigest()
 
 
 def _iso(dt: datetime) -> str:
@@ -297,20 +467,20 @@ def _set_read_timeout(r, seconds: float) -> None:
         sock.settimeout(seconds)
 
 
-def _save(r, dest: Path) -> dict[str, Any]:
-    """Reads the body with read1 and, before each call, caps the socket timeout at the time left before
-    DEADLINE_S. A body sent with a Content-Length or to EOF therefore ends by about DEADLINE_S however it
-    trickles or stalls. In a chunked body http.client reads each chunk-size line and the trailer inside one
-    read1 call, line by line, so a server that trickles one of them can hold that call past DEADLINE_S while
-    each byte arrives within the time that was left, and a trickled trailer can still end in success. The
-    status line and headers, read by _open before this, are bounded only by TIMEOUT_S per socket read."""
+def _save(r, dest: Path, deadline: float | None = None) -> dict[str, Any]:
+    """Reads the body with read1 and, before each call, caps the socket timeout at the time left before the
+    deadline (DEADLINE_S from now unless _download passes the time its watchdog ends). A body sent with a
+    Content-Length or to EOF therefore ends by the deadline however it trickles or stalls. _download's
+    watchdog shuts the socket down at the deadline, which also ends the cases a per-read timeout cannot:
+    a trickled chunk-size line or trailer, the status line and headers, redirects and the TLS handshake."""
     status = getattr(r, "status", 200)
     if status != 200:
         raise ValueError(f"unexpected HTTP status {status}")
     expected = _content_length(r.headers)
     if expected is not None and expected > MAX_BYTES:
         raise ValueError(f"Content-Length {expected} is over the {MAX_BYTES} byte cap")
-    deadline = _monotonic() + DEADLINE_S
+    if deadline is None:
+        deadline = _monotonic() + DEADLINE_S
     read = getattr(r, "read1", r.read)
     got = 0
     with open(dest, "wb") as f:
@@ -343,19 +513,30 @@ def _download(url: str, dest: Path, etag: str | None, last_modified: str | None)
     if last_modified:
         headers["If-Modified-Since"] = last_modified
     req = urllib.request.Request(url, headers=headers)
+    dog = _Watchdog(DEADLINE_S)
+    _ambient.dog = dog
     try:
-        r = _open(req, TIMEOUT_S)
-    except urllib.error.HTTPError as e:
-        e.close()
-        if e.code == 304:
-            return None
-        raise
-    with r:
         try:
-            return _save(r, Path(dest))
-        except BaseException:
-            _unlink(dest)
+            r = _open(req, TIMEOUT_S)
+        except urllib.error.HTTPError as e:
+            e.close()
+            if e.code == 304:
+                return None
             raise
+        with r:
+            result = _save(r, Path(dest), dog.end)
+        if dog.expired.is_set():
+            raise TimeoutError(f"download took longer than {DEADLINE_S} s")
+        return result
+    except BaseException as e:
+        _unlink(dest)
+        if isinstance(e, Exception) and (dog.expired.is_set() or dog.left() <= 0) \
+                and not isinstance(e, TimeoutError):
+            raise TimeoutError(f"download took longer than {DEADLINE_S} s") from e
+        raise
+    finally:
+        _ambient.dog = None
+        dog.close()
 
 
 @contextlib.contextmanager
@@ -402,7 +583,7 @@ def build_index(path: Path) -> tuple[dict[tuple[int, int], list[Entry]], int]:
             reader = csv.reader(f)
             header = next(reader, None)
             if not header or not set(cfg.fields.values()) <= set(header):
-                raise ValueError("missing columns")
+                raise _Schema("missing columns")
             col = {k: header.index(v) for k, v in cfg.fields.items()}
             width = len(header)
             for row in reader:
@@ -441,9 +622,18 @@ def build_index(path: Path) -> tuple[dict[tuple[int, int], list[Entry]], int]:
     return dict(grid), records
 
 
+class _Shrunk(ValueError):
+    pass
+
+
+class _Schema(ValueError):
+    """The file parses but lacks a column the pack names: a config mismatch, not a corrupt file."""
+
+
 class SDAdapter:
     id = "sd"
     source_name = "Get It Done open data"
+    offline = True
 
     def __init__(self, cache_dir: Path | None = None):
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR
@@ -456,6 +646,7 @@ class SDAdapter:
         self._ok_wall: float | None = None
         self._retry_at: float | None = None
         self._rejections = 0
+        self._shrunk: list[tuple[int, str, float]] = []
         self._refreshing = False
         self._refresher: threading.Thread | None = None
         self._last_error: str | None = None
@@ -517,6 +708,7 @@ class SDAdapter:
         """Refreshes the cache and index. Raises RuntimeError, after logging why, when no fresh file was
         confirmed; the adapter keeps answering from a cached file it could load."""
         with self._warm_lock:
+            self._load_cached(self._read_meta() if self.csv_path.exists() else {})
             ok = self._warm()
             reason = self._last_error
         if not ok:
@@ -530,6 +722,7 @@ class SDAdapter:
         with self._lock:
             if outcome == _OK:
                 self._ok_wall, self._retry_at, self._rejections = _wall(), None, 0
+                self._shrunk = []
             elif outcome == _REJECTED and self._index is not None:
                 self._rejections += 1
                 self._retry_at = _monotonic() + min(RETRY_S * 2 ** (self._rejections - 1), MAX_BACKOFF_S)
@@ -555,10 +748,15 @@ class SDAdapter:
     def _load_cached(self, meta: dict[str, Any]) -> bool:
         if self._index is not None:
             return True
+        if _CFG is None:
+            return False
         if not self.csv_path.exists():
             return False
         try:
             index, rows = build_index(self.csv_path)
+        except _Schema as e:
+            log.warning("sd cached open-requests file does not fit the pack (%s); kept it, answering unchecked", e)
+            return False
         except Exception as e:
             log.warning("sd cached open-requests file rejected (%s); removed it and its ETag", e)
             _unlink(self.csv_path)
@@ -579,6 +777,42 @@ class SDAdapter:
             return False
         kept = _parse_ts(self._data_as_of_from(meta))
         return kept is not None and _pacific_now() - kept <= timedelta(days=STALE_DAYS)
+
+    def _shrink_persists(self, rows: int, digest: str) -> bool:
+        """Records a file rejected only for its row count. True when it is the ACCEPT_SHRINK_PUBLICATIONS-th
+        publication in a row whose row counts are within SHRINK_SAME_TOL of the first and which arrives at least
+        MIN_PUBLICATION_GAP_S of monotonic time after it. A publication is a body with a sha256 not seen in the
+        run, whatever its ETag or Last-Modified say: the same bytes served again count once. A different body
+        that arrives sooner is ignored, so a file regenerated on every request cannot count itself twice."""
+        if any(digest == d for _, d, _ in self._shrunk):
+            return False
+        now = _monotonic()
+        if self._shrunk:
+            first_rows, _, first_at = self._shrunk[0]
+            if abs(rows - first_rows) > SHRINK_SAME_TOL * first_rows:
+                self._shrunk = []
+            elif now - first_at < MIN_PUBLICATION_GAP_S:
+                return False
+        self._shrunk.append((rows, digest, now))
+        if len(self._shrunk) >= ACCEPT_SHRINK_PUBLICATIONS:
+            self._shrunk = []
+            return True
+        return False
+
+    def health_status(self) -> dict[str, Any]:
+        """For /health. dark is True when SD's live checks answer unchecked: no usable pack or index, or the
+        loaded file is past STALE_DAYS, which is what a refresh failing for that long leaves behind."""
+        with self._lock:
+            index, as_of, as_of_dt = self._index, self._data_as_of, self._as_of_dt
+        reason = None
+        if _CFG is None:
+            reason = "no usable live_check in the sd pack"
+        elif index is None:
+            reason = "no SD data loaded"
+        elif as_of_dt is None or _pacific_now() - as_of_dt > timedelta(days=STALE_DAYS):
+            reason = f"the loaded file is over {STALE_DAYS} days old"
+        return {"id": self.id, "dark": reason is not None, "reason": reason, "data_as_of": as_of,
+                "last_error": self._last_error}
 
     def _sweep(self) -> None:
         cutoff = _wall() - PART_MAX_AGE_S
@@ -604,8 +838,9 @@ class SDAdapter:
             _unlink(part)
 
     def _fetch(self, cfg: _Pack, part: Path, meta: dict[str, Any]) -> str:
+        hint = meta if self._index is not None else {}
         try:
-            fresh = _download(cfg.file_url, part, meta.get("etag"), meta.get("last_modified"))
+            fresh = _download(cfg.file_url, part, hint.get("etag"), hint.get("last_modified"))
         except Exception as e:
             _unlink(part)
             self._load_cached(meta)
@@ -619,11 +854,18 @@ class SDAdapter:
         try:
             index, rows = build_index(part)
             if last is not None and rows < last * MIN_ROWS_VS_LAST:
-                raise ValueError(f"{rows} rows, under {MIN_ROWS_VS_LAST:.0%} of the {last} in the last good file; "
-                                 f"a real drop is accepted at the next refresh once the kept file is over "
-                                 f"{STALE_DAYS} days old, or after {CSV_NAME} and {META_NAME} are deleted "
-                                 f"from the cache")
+                if not self._shrink_persists(rows, _sha256(part)):
+                    raise _Shrunk(f"{rows} rows, under {MIN_ROWS_VS_LAST:.0%} of the {last} in the last good "
+                                  f"file; the same shrink in a second, different publication is accepted, or "
+                                  f"once the kept file is over {STALE_DAYS} days old, or after {CSV_NAME} and "
+                                  f"{META_NAME} are deleted from the cache")
+                log.warning("sd accepts a file of %d rows, under %.0f%% of the %d before, as the %dth "
+                            "agreeing publication", rows, MIN_ROWS_VS_LAST * 100, last, ACCEPT_SHRINK_PUBLICATIONS)
+            else:
+                self._shrunk = []
         except Exception as e:
+            if not isinstance(e, _Shrunk):
+                self._shrunk = []
             _unlink(part)
             self._load_cached(meta)
             return self._fail(f"new file rejected ({e}); kept the previous file", _REJECTED)

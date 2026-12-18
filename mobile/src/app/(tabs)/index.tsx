@@ -11,19 +11,21 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Text, TextInput } from '../../components/Text';
+import { CHROME_FONT_SCALE, Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
 import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
 import { announce } from '../../components/announce';
 import { Icon } from '../../components/Icon';
-import { BrandBar, FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, moveFocus } from '../../components/ui';
+import { BrandBar, FOCUS_DELAY_MS, GroupedList, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, moveFocus } from '../../components/ui';
 import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { LIMIT_SETTLE_MS, TextSelection, keyRefused } from '../../typingLimit';
 import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
+import { identifyBlockedReason } from '../../blockedReason';
+import { compactHeader, rowMetrics } from '../../reportLayout';
 import { hairline, radius, themed, useTheme } from '../../theme';
 
 type LocationState =
@@ -64,6 +66,8 @@ export default function CaptureScreen() {
   const [language, setLanguage] = useState(deviceLanguage);
   const { fontScale } = useWindowDimensions();
   const scale = Math.round(fontScale * 100) / 100;
+  const rowFit = rowMetrics(type.body.lineHeight, fontScale);
+  const textInset = Math.max(0, rowFit.slot - type.body.lineHeight * Math.min(Math.max(fontScale, 0.5), 2)) / 2;
   const chipWidth = scale >= 1.75 ? styles.languageChipFull : scale >= 1.3 ? styles.languageChipWide : null;
   const [note, setNote] = useState('');
   const noteLength = useRef(0);
@@ -71,7 +75,12 @@ export default function CaptureScreen() {
   const noteFullTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(noteFullTimer.current), []);
   const [noteFocused, setNoteFocused] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditingState] = useState(false);
+  const editingRef = useRef(false);
+  function setEditing(next: boolean) {
+    editingRef.current = next;
+    setEditingState(next);
+  }
   const [languageOpen, setLanguageOpen] = useState(false);
   const [focusAfter, setFocusAfter] = useState<{ target: FocusTarget; move: number } | null>(null);
   const unsaid = useRef<{ text: string; move: number }[]>([]);
@@ -243,7 +252,7 @@ export default function CaptureScreen() {
   }
 
   function identify() {
-    if (!photo || blockedReason) {
+    if (!photo || blockedReason || editingRef.current) {
       return;
     }
     const fix = location.kind === 'ready' ? location.fix : null;
@@ -271,15 +280,7 @@ export default function CaptureScreen() {
   }
 
   const located = location.kind === 'ready' || location.kind === 'address';
-  const blockedReason = !photo
-    ? 'Take or choose a photo first.'
-    : location.kind === 'locating'
-      ? 'Finding the location…'
-      : !located
-        ? location.kind === 'outside'
-          ? 'Needs a San Francisco location. Enter an address above.'
-          : 'Needs a location to route. Enter an address above.'
-        : null;
+  const blockedReason = identifyBlockedReason({ hasPhoto: !!photo, editing, locationKind: location.kind });
   const noLocation = location.kind === 'denied' || location.kind === 'failed' || location.kind === 'outside';
   const showAddressEntry = editing || noLocation;
   const currentAddress =
@@ -289,13 +290,23 @@ export default function CaptureScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
-      <BrandBar right={'Step 1\u00A0of\u00A02'} />
+      {compactHeader(scale) ? <BrandBar /> : <BrandBar right={'Step 1\u00A0of\u00A02'} />}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
+        <View style={styles.titleBlock}>
+          <Text accessibilityRole="header" style={type.largeTitle} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+            Report
+          </Text>
+          {compactHeader(scale) ? (
+            <Text style={type.label} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+              {'Step 1\u00A0of\u00A02'}
+            </Text>
+          ) : null}
+        </View>
         <View style={[styles.photo, showAddressEntry && styles.photoShort]}>
           {photo ? (
             <>
@@ -359,9 +370,12 @@ export default function CaptureScreen() {
           ) : null}
 
           {(location.kind === 'ready' || location.kind === 'address') && !editing ? (
-            <View style={styles.row}>
-              <Icon name="pin" size={18} />
-              <Text ref={locationSummary} style={[type.body, styles.grow]}>
+            <GroupedList>
+            <View style={[styles.listRow, { paddingTop: 4 + rowFit.pad }]}>
+              <View style={[styles.iconSlot, { height: rowFit.slot }]}>
+                <Icon name="pin" size={18} />
+              </View>
+              <Text ref={locationSummary} style={[type.body, styles.grow, { paddingTop: textInset }]}>
                 <Text style={styles.strong}>
                   {fix ? fix.address ?? `${coordinate(fix.lat)}, ${coordinate(fix.lng)}` : currentAddress}
                 </Text>
@@ -370,8 +384,11 @@ export default function CaptureScreen() {
                   {capitalized(`${fix?.accuracy ? `±${Math.round(fix.accuracy)} m, ` : ''}${SOURCE_LABEL[fix ? fix.source : 'typed']}`)}
                 </Text>
               </Text>
-              <TextLink label="Change" onPress={() => setEditing(true)} accessibilityLabel="Change the location" />
+              <View style={{ marginTop: -rowFit.pad }}>
+                <TextLink label="Change" onPress={() => setEditing(true)} accessibilityLabel="Change the location" />
+              </View>
             </View>
+            </GroupedList>
           ) : null}
 
           {location.kind === 'ready' && location.phoneForPhoto && !editing ? (
@@ -427,13 +444,16 @@ export default function CaptureScreen() {
           ) : null}
 
           {photo ? (
-            <View style={styles.languageBox}>
-              <View style={styles.row}>
-                <Icon name="language" size={18} />
-                <Text ref={languageSummary} style={[type.body, styles.grow]}>
+            <GroupedList style={styles.languageBox}>
+              <View style={[styles.listRow, { paddingTop: 4 + rowFit.pad }]}>
+                <View style={[styles.iconSlot, { height: rowFit.slot }]}>
+                  <Icon name="language" size={18} />
+                </View>
+                <Text ref={languageSummary} style={[type.body, styles.grow, { paddingTop: textInset }]}>
                   <Text style={styles.muted}>Report in </Text>
                   <Text style={styles.strong}>{languageName(language)}</Text>
                 </Text>
+                <View style={{ marginTop: -rowFit.pad }}>
                 <TextLink
                   label={languageOpen ? 'Done' : 'Change'}
                   onPress={() => {
@@ -444,6 +464,7 @@ export default function CaptureScreen() {
                   accessibilityRole="button"
                   accessibilityState={{ expanded: languageOpen }}
                 />
+                </View>
               </View>
               {languageOpen ? (
                 <View style={styles.languages}>
@@ -465,7 +486,7 @@ export default function CaptureScreen() {
                   ))}
                 </View>
               ) : null}
-            </View>
+            </GroupedList>
           ) : null}
 
           {photo ? (
@@ -562,6 +583,9 @@ const useStyles = themed(({ colors, type }) =>
     pick: { flexGrow: 1, flexBasis: 140 },
     body: { flex: 1, paddingTop: 16, paddingHorizontal: 16, gap: 14 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    listRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 56, paddingVertical: 4, paddingHorizontal: 16 },
+    iconSlot: { justifyContent: 'center' },
+    titleBlock: { paddingHorizontal: 16, paddingBottom: 8, gap: 2 },
     grow: { flex: 1 },
     strong: { fontWeight: '600', color: colors.text },
     muted: { color: colors.textMuted },
@@ -574,8 +598,8 @@ const useStyles = themed(({ colors, type }) =>
       backgroundColor: colors.accentSoft,
     },
     kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    languageBox: { gap: 10 },
-    languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    languageBox: { gap: 0 },
+    languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 12 },
     languageChip: { flexGrow: 1, width: '30%', paddingHorizontal: 8 },
     languageChipWide: { width: '45%' },
     languageChipFull: { width: '100%' },

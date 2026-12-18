@@ -7,6 +7,7 @@ from serve.cities.base import unchecked
 class GenericAdapter:
     id = "ca_generic"
     source_name = ""
+    offline = True
 
     def context(self, label: str, lat: float, lng: float) -> dict:
         return unchecked(label)
