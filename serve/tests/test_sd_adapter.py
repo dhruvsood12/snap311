@@ -1798,6 +1798,37 @@ def test_a_good_file_that_fails_to_install_still_ends_the_shrink_streak(tmp_path
     assert len(a._shrunk) == 1
 
 
+def test_a_304_between_two_bad_files_makes_the_second_a_new_streak(tmp_path, monkeypatch, clock):
+    a_body = SMALL
+    b_body = NEARLY
+    plan = [(GOOD, '"g"'), (a_body, '"a"'), None, None, None, (b_body, '"b"')]
+    step = [0]
+
+    def dl(url, dest, etag, last_modified):
+        item = plan[min(step[0], len(plan) - 1)]
+        step[0] += 1
+        if item is None:
+            return None
+        Path(dest).write_bytes(item[0])
+        return {"etag": item[1], "last_modified": LAST_MODIFIED}
+
+    monkeypatch.setattr(sd, "_download", dl)
+    a = sd.SDAdapter(cache_dir=tmp_path)
+    a.warm()
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    assert len(a._shrunk) == 1
+    for _ in range(3):
+        clock.t += 3600
+        a.warm()
+        assert a._shrunk == []
+    clock.t += sd.MIN_PUBLICATION_GAP_S
+    with pytest.raises(RuntimeError, match="12"):
+        a.warm()
+    assert a.csv_path.read_bytes() == GOOD
+    assert len(a._shrunk) == 1
+
+
 def test_a_restart_between_the_two_publications_starts_again_from_the_first(tmp_path, monkeypatch, clock):
     a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(NEARLY, 2)])
     with pytest.raises(RuntimeError):
