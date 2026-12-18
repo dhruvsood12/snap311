@@ -41,14 +41,15 @@ python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
 
 **With the file:**
 - `serve/geo/resolver.py` resolves the point offline: a city or unincorporated county in California, or `outside_ca`.
-  - `near_boundary` is true within about 150 m of a city line (the edge of an incorporated place, LA's enclaves included). County lines and the coast don't count.
+  - `near_boundary` is true within about 150 m of a city line: any edge of an incorporated place. That includes a line with another city, with unincorporated land, LA's enclaves, and a city's own shore where its boundary follows the coast (La Jolla Cove is `sd` with `near_boundary: true`); the file has no water layer to tell a shore from land. A county line between unincorporated areas doesn't count.
   - A point just offshore resolves to its county. A point just over a land border stays outside California.
   - A point far from California, a pole included, is `outside_ca` at once, so no point makes a lookup slow.
-  - The file's lines were simplified with a 15 m tolerance. A California point within 15 m of the San Francisco, Los Angeles or San Diego city line therefore answers as that city, with `near_boundary: true`.
+  - The file's lines were simplified with a 15 m tolerance. A California point within 15 m of the San Francisco, Los Angeles or San Diego city line therefore answers as that city, with `near_boundary: true`. Within 15 m, neither the simplified file nor phone GPS can tell the true side, the flag is set either way, and a person files.
+  - The cost: a point on the neighbour's side within about 12 m of that line answers as the first-class city. `scripts/check_boundary_line.py` measures it against the original TIGER lines. 3 m on the neighbour's side, 821 of 823 Daly City points answer SF, 2412 of 2412 Beverly Hills points and 2753 of 2753 Culver City points answer Los Angeles. At 20 m almost none do (2 of 616, 5 of 2223, 0 of 2592).
 - `serve/context.py` sends the point to its adapter in `serve/cities/` (`sf` wraps `serve/citydata.py`; cities without an adapter get `nearby_checked: false`). The pack in `contracts/jurisdictions/` then adds `jurisdiction`, `request_type`, `filing` and `pack_version` (`serve/packs.py`). For San Francisco the body is v1's body plus those four keys.
 - `filing` is copied from the pack and never invented. A California city without an adapter gets its link from `ca_generic.json` when one was confirmed. An unincorporated point gets its county's link. Otherwise it gets the name only, with `url: null`. A city resident is never sent to the county's page. A label an adapter city doesn't handle gets the pack's redirect only: its name, link and phone, with no app.
 - `GET /jurisdiction?lat=&lng=` returns `{id, kind, name, county, near_boundary, boundaries_version}`. A point off the map is a 400.
-- The point is resolved before the time-boxed city data call. A city data timeout or failure still returns the four fields, with `nearby_checked: false`.
+- The point is resolved before the time-boxed city data call. Only a bad request, an unknown label or a point off the map, is a 400. Any failure of the city data call after that, a timeout or an adapter error (a `ValueError` included), returns the four fields with `nearby_checked: false`.
 - `/health` lists the packs that can answer in `jurisdictions` (`sf`, `la`, `sd` and `ca_generic`; never `caltrans`, which is a filing overlay), and has `boundaries_version: "geo-boundaries-v1"` once the file is loaded.
 - `/report` still uses v1's context until the V2 report writer is wired in.
 

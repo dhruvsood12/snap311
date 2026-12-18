@@ -255,9 +255,10 @@ def _empty_context(label):
 
 
 def _context_or_fallback(label, lat, lng, v2=True):
-    """The city data call, time-boxed. v2 resolves the point offline first (serve.context.prepare), so the
-    jurisdiction fields survive a timeout; v2=False is serve.citydata's get_context, as v1. On timeout or error
-    the app still gets a valid, empty context."""
+    """The city data call, time-boxed. v2 resolves the point offline first (serve.context.prepare): its
+    ValueError is a bad request, and any failure of the city data call after it, a ValueError included, keeps
+    the jurisdiction fields. v2=False, or no boundary file, is serve.citydata's get_context, as v1. On timeout
+    or error the app still gets a valid, empty context."""
     fields = {}
     try:
         if v2:
@@ -266,10 +267,17 @@ def _context_or_fallback(label, lat, lng, v2=True):
             get_context, fields = prepare(label, lat, lng)
         else:
             from serve.citydata import get_context
-
-        return {**_pool.submit(get_context, label, lat, lng).result(timeout=CONTEXT_TIMEOUT_S), **fields}
     except ValueError:
         raise
+    except Exception as e:
+        log.warning("/context could not resolve %s: %s", label, e)
+        return _empty_context(label)
+    try:
+        return {**_pool.submit(get_context, label, lat, lng).result(timeout=CONTEXT_TIMEOUT_S), **fields}
+    except ValueError as e:
+        if not fields:
+            raise
+        log.warning("/context failed for %s: %s", label, e)
     except FutureTimeout:
         log.warning("/context timed out after %.0fs for %s", CONTEXT_TIMEOUT_S, label)
     except Exception as e:

@@ -338,6 +338,35 @@ def test_a_failing_adapter_still_returns_the_four_fields(client, synthetic, monk
     assert {k: r.json()[k] for k in V2_FIELDS} == sf_fields("graffiti")
 
 
+def test_an_adapter_value_error_keeps_the_four_fields_and_is_not_a_400(client, synthetic, monkeypatch):
+    from serve.cities import ADAPTERS
+
+    class HTMLInsteadOfJSON:
+        id = "sf"
+        source_name = "DataSF"
+
+        def context(self, label, lat, lng):
+            return json.loads("<html>")
+
+        def warm(self):
+            return None
+
+    monkeypatch.setitem(ADAPTERS, "sf", HTMLInsteadOfJSON())
+    r = client.get("/context", params={"label": "graffiti", "lat": 37.5, "lng": -122.5})
+    assert r.status_code == 200 and r.json()["nearby_checked"] is False and r.json()["nearby_open"] == []
+    validate(r.json(), "context.response.schema.json")
+    assert {k: r.json()[k] for k in V2_FIELDS} == sf_fields("graffiti")
+
+
+def test_without_the_file_a_v1_value_error_is_still_a_400(client, absent, monkeypatch):
+    def bad(label, lat, lng):
+        raise ValueError("unknown label")
+
+    monkeypatch.setattr(sys.modules["serve.citydata"], "get_context", bad)
+    r = client.get("/context", params={"label": "graffiti", "lat": 37.5, "lng": -122.5})
+    assert r.status_code == 400
+
+
 @pytest.mark.parametrize("lat,lng", FAR_POINTS)
 def test_app_answers_far_and_polar_points_quickly(client, synthetic, lat, lng):
     r, seconds = timed(lambda: client.get("/jurisdiction", params={"lat": lat, "lng": lng}))

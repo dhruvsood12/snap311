@@ -86,6 +86,8 @@ SYNTHETIC_POINTS = {
     "fresno_city": (36.2, -122.8, ("ca_generic", "ca_city", "Fresno", "Fresno", False)),
     "fresno_unincorporated": (36.8, -122.2, ("ca_generic", "ca_unincorporated", "Fresno", "Fresno", False)),
     "sd_first_part": (36.2, -121.8, ("sd", "adapter_city", "San Diego", "San Diego", False)),
+    "sd_near_its_edge_with_unincorporated_land": (36.2, -121.7009,
+                                                  ("sd", "adapter_city", "San Diego", "San Diego", True)),
     "sd_second_part": (36.8, -121.2, ("sd", "adapter_city", "San Diego", "San Diego", False)),
     "sd_at_its_land_border": (36.0001, -121.8, ("sd", "adapter_city", "San Diego", "San Diego", True)),
     "never_snapped_across_a_land_border": (35.9999, -121.8,
@@ -367,22 +369,34 @@ def test_real_file_is_the_pinned_release_file():
 
 
 SF_SIDE_OF_THE_DALY_CITY_LINE = [
-    (37.708342, -122.407455), (37.708372, -122.407562), (37.708371, -122.40776), (37.708347, -122.407841),
-    (37.70834, -122.407955), (37.708351, -122.407451), (37.708374, -122.407771), (37.708356, -122.407842),
-    (37.708349, -122.407956), (37.708317, -122.416851), (37.708377, -122.407782), (37.708365, -122.407843),
-    (37.708408, -122.431904), (37.708377, -122.431949), (37.7084, -122.432058), (37.708383, -122.407803),
-    (37.708419, -122.431923), (37.708394, -122.431943), (37.708145, -122.445144), (37.708093, -122.445199),
-    (37.708435, -122.43195), (37.708134, -122.445176), (37.708118, -122.445213),
+    (37.708378, -122.407781), (37.708365, -122.407842), (37.708413, -122.4319), (37.708375, -122.431942),
+    (37.708399, -122.432051), (37.708402, -122.44003), (37.708441, -122.440125), (37.708213, -122.442667),
+    (37.708177, -122.442772), (37.708159, -122.445127), (37.70808, -122.44518), (37.708209, -122.448796),
+    (37.708126, -122.448878), (37.708098, -122.448876), (37.708107, -122.448905), (37.708189, -122.448951),
+    (37.708234, -122.464283), (37.708235, -122.464396), (37.708257, -122.464416), (37.70824, -122.464927),
+    (37.708239, -122.46504), (37.708239, -122.465154), (37.708238, -122.465268),
 ]
 
 
 @needs_real_file
 @pytest.mark.parametrize("lat,lng", SF_SIDE_OF_THE_DALY_CITY_LINE)
-def test_sf_points_the_simplified_line_puts_in_daly_city_answer_sf(real_boundaries, lat, lng):
-    """Points 1 to 8 m inside San Francisco by the original TIGER 2026 line that resolve to Daly City on the
-    simplified polygons. The adapter snap brings each back to sf, flagged near_boundary."""
+def test_sf_points_the_simplified_line_puts_in_daly_city_answer_sf(real_boundaries, lat, lng, monkeypatch):
+    """The 23 points 3 m inside San Francisco by the original TIGER 2026 line that the simplified polygons put
+    in Daly City: `scripts/check_boundary_line.py --no-snap`, offset 3. The adapter snap brings each back to sf,
+    flagged near_boundary."""
     j = real_boundaries.resolve(lat, lng)
     assert (j.id, j.name, j.county, j.near_boundary) == ("sf", "San Francisco", "San Francisco", True)
+    monkeypatch.setattr(resolver, "ADAPTER_SNAP_M", -1.0)
+    assert real_boundaries.resolve(lat, lng).name == "Daly City"
+
+
+@needs_real_file
+def test_a_city_shore_edge_is_a_city_line(real_boundaries):
+    j = real_boundaries.resolve(32.8500, -117.2713)
+    assert (j.id, j.near_boundary) == ("sd", True)
+    d, index = real_boundaries._nearest_line(-117.2713, 32.8500, resolver.NEAR_BOUNDARY_M, real_boundaries.cells,
+                                             kind="place")
+    assert real_boundaries.features[index].name == "San Diego" and d < resolver.NEAR_BOUNDARY_M
 
 
 @needs_real_file

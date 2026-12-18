@@ -69,6 +69,8 @@ def check_contracts():
         "context.response.ca_generic.json": "context.response.schema.json",
         "report.response.la.json": "report.response.schema.json",
         "health.response.json": "health.response.schema.json",
+        "jurisdiction.response.json": "jurisdiction.response.schema.json",
+        "jurisdiction.response.unavailable.json": "jurisdiction.response.schema.json",
     }
     cats = json.loads((ROOT / "contracts" / "categories.json").read_text())["classes"]
     labels = {c["label"] for c in cats}
