@@ -84,6 +84,11 @@ export type JurisdictionUnavailable = {
 
 export type JurisdictionResponse = JurisdictionResolved | JurisdictionUnavailable;
 
+export type JurisdictionBadRequest = {
+  error: 'bad_request';
+  detail: string;
+};
+
 export type JurisdictionFields = {
   jurisdiction?: Jurisdiction;
   request_type?: RequestType | null;
