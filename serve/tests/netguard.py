@@ -33,9 +33,11 @@ hook is installed and checked before code runs, and the child exits non-zero if 
 
 Deprecated: until a test calls allow_subprocess with a list, its grant is the old form, which lets it start any
 executable. Each process the old form lets start raises a DeprecationWarning at that moment, so under -W error it
-does not start, and listing executables later does not clear the warning. A grant never called that started
-nothing warns when the test ends. The old form stays until #176 and #178 have moved their openssl fixtures to the
-list form, and then goes (docs/V2-MUST-LAND.md, row 16).
+does not start, and listing executables later does not clear the warning. Every old-form grant also warns when
+the test ends: one never called, and one that started anything before its list. So a test that catches the
+spawn-time warning, with pytest.deprecated_call() or catch_warnings(), still warns. The old form stays until #176
+and #178 have moved their openssl fixtures to the list form; then it becomes a hard error (docs/V2-MUST-LAND.md,
+row 16).
 
 Known limits:
 - The hook does not see a call made through ctypes, or a multiprocessing child started with spawn or forkserver
@@ -54,6 +56,8 @@ Known limits:
   it starts; those tests give it a fake gh.
 - A Python child is guarded only when guarded_child starts it. A plain [sys.executable, ...] child that the
   allowlist lets start runs without the hook.
+- A test body that calls warnings.simplefilter("ignore") outside catch_warnings silences the old form's warnings,
+  the end-of-test one too, because pytest restores the filters only after teardown. The old form is temporary.
 - The guard is state in the test's own process: a test can monkeypatch _verdict, _grants or the wrappers and
   turn it off. It catches accidents, not a test written to get around it.
 """
@@ -283,7 +287,7 @@ def _granted():
     finally:
         with _lock:
             _grants.remove(grant)
-        if grant.names is None and not grant.warned:
+        if grant.names is None or grant.warned:
             warnings.warn(_OLD_FORM, DeprecationWarning, stacklevel=1)
 
 

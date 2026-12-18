@@ -113,27 +113,34 @@ def test_a_name_is_refused_before_it_is_resolved(no_network, monkeypatch, kind, 
 
 SCOPED_UNENCODABLE = "127.0.0.1%b\u00fccher..example"
 SCOPED_LONG = b"127.0.0.1%" + b"a" * 300
+SCOPED_V6 = "::1%lo0"
 
 
-def scoped_connect():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.connect((SCOPED_UNENCODABLE, 443))
+def scoped_connect(host, family=socket.AF_INET):
+    with socket.socket(family, socket.SOCK_STREAM) as s:
+        s.connect((host, 443))
 
 
-def scoped_sendto():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.sendto(b"x", (SCOPED_UNENCODABLE, 443))
+def scoped_sendto(host, family=socket.AF_INET):
+    with socket.socket(family, socket.SOCK_DGRAM) as s:
+        s.sendto(b"x", (host, 443))
 
 
 @pytest.mark.parametrize("attempt, expected", [
-    (scoped_connect, ("socket.connect", (SCOPED_UNENCODABLE, 443))),
-    (scoped_sendto, ("socket.sendto", (SCOPED_UNENCODABLE, 443))),
+    (lambda: scoped_connect(SCOPED_UNENCODABLE), ("socket.connect", (SCOPED_UNENCODABLE, 443))),
+    (lambda: scoped_sendto(SCOPED_UNENCODABLE), ("socket.sendto", (SCOPED_UNENCODABLE, 443))),
     (lambda: socket.getaddrinfo(SCOPED_LONG, 443), ("socket.getaddrinfo", (SCOPED_LONG, 443))),
     (lambda: socket.create_connection((SCOPED_LONG, 443), timeout=0.5), ("socket.getaddrinfo", (SCOPED_LONG, 443))),
-], ids=["connect", "sendto", "getaddrinfo", "create_connection"])
+    (lambda: scoped_connect(SCOPED_V6, socket.AF_INET6), ("socket.connect", (SCOPED_V6, 443))),
+    (lambda: scoped_sendto(SCOPED_V6, socket.AF_INET6), ("socket.sendto", (SCOPED_V6, 443))),
+    (lambda: socket.getaddrinfo(SCOPED_V6, 443), ("socket.getaddrinfo", (SCOPED_V6, 443))),
+    (lambda: socket.create_connection((SCOPED_V6, 443), timeout=0.5), ("socket.getaddrinfo", (SCOPED_V6, 443))),
+], ids=["connect", "sendto", "getaddrinfo", "create_connection",
+        "v6-connect", "v6-sendto", "v6-getaddrinfo", "v6-create_connection"])
 def test_a_scope_id_never_makes_a_name_loopback(no_network, attempt, expected):
-    """libc would resolve the part after the "%". If the guard let these through, C would fail on its own without a
-    lookup: SCOPED_UNENCODABLE cannot be encoded, and SCOPED_LONG's 300-byte label cannot be put in a DNS query."""
+    """libc would resolve the part after the "%". If the guard let these through, nothing would leave the machine:
+    C cannot encode SCOPED_UNENCODABLE, SCOPED_LONG's 300-byte label cannot be put in a DNS query, and SCOPED_V6 is
+    numeric ::1 with a scope, which libc parses without a lookup or fails on."""
     assert refused(no_network, attempt) == [expected]
 
 
@@ -212,6 +219,7 @@ def test_an_empty_list_allows_nothing_and_a_string_is_not_a_list(allow_subproces
 
 
 OLD_AND_NEW_FORMS = '''import subprocess
+import warnings
 
 import pytest
 
@@ -224,6 +232,19 @@ def test_old_form_spawns():
 @pytest.mark.usefixtures("allow_subprocess")
 def test_old_form_idle():
     pass
+
+
+def test_old_form_caught_by_deprecated_call_then_listed(allow_subprocess):
+    with pytest.deprecated_call():
+        assert subprocess.run(["/bin/sh", "-c", "true"]).returncode == 0
+    allow_subprocess(["sh"])
+
+
+@pytest.mark.usefixtures("allow_subprocess")
+def test_old_form_caught_by_catch_warnings_ignore():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert subprocess.run(["/bin/sh", "-c", "true"]).returncode == 0
 
 
 def test_new_form(allow_subprocess):
@@ -242,13 +263,15 @@ def test_the_old_form_still_allows_any_executable_and_warns(allow_subprocess, tm
                        cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True,
                        timeout=120)
     out = r.stdout + r.stderr
-    assert r.returncode == 0 and "3 passed" in r.stdout, out
+    assert r.returncode == 0 and "5 passed" in r.stdout, out
     summary = r.stdout.split("warnings summary", 1)[1]
-    assert "::test_old_form_spawns" in summary and "::test_old_form_idle" in summary, out
+    for name in ("spawns", "idle", "caught_by_deprecated_call_then_listed", "caught_by_catch_warnings_ignore"):
+        assert f"::test_old_form_{name}" in summary, out
     assert "::test_new_form" not in summary, out
     assert "DeprecationWarning: allow_subprocess without a list of executables" in summary, out
 
 
+@pytest.mark.filterwarnings("ignore:allow_subprocess without a list")
 def test_a_spawn_before_the_list_warns_and_the_list_does_not_clear_it(allow_subprocess):
     with pytest.warns(DeprecationWarning, match="allow_subprocess without a list"):
         assert subprocess.run([sys.executable, "-c", "pass"]).returncode == 0
@@ -258,6 +281,7 @@ def test_a_spawn_before_the_list_warns_and_the_list_does_not_clear_it(allow_subp
         assert subprocess.run([sys.executable, "-c", "pass"]).returncode == 0
 
 
+@pytest.mark.filterwarnings("ignore:allow_subprocess without a list")
 def test_under_w_error_a_spawn_before_the_list_never_starts(allow_subprocess, tmp_path):
     ran = tmp_path / "ran"
     with warnings.catch_warnings():
