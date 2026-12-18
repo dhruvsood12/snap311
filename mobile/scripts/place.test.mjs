@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../src/a11yText.ts';
-import { inSanFrancisco, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix, sanFranciscoDate } from '../src/place.ts';
+import { inCalifornia, noLocationNote, outsideNote, pacificDate, phoneForPhotoNote, placedNote, placeFix, sanFranciscoDate } from '../src/place.ts';
 import { LIMIT_SETTLE_MS, keyRefused } from '../src/typingLimit.ts';
 
 const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', '(tabs)', 'index.tsx');
+const SRC = join(dirname(CAPTURE), '..', '..');
+const ROOT = join(SRC, '..', '..');
 
 const fix = (lat, lng, source = 'gps') => ({ lat, lng, accuracy: 5, address: null, source });
 
@@ -21,48 +24,118 @@ const between = (source, start, end) => {
   return source.slice(from, to);
 };
 
-test('points inside San Francisco are in the city', () => {
-  for (const [lat, lng] of [
-    [37.7614, -122.4313],
-    [37.8024, -122.4058],
-    [37.7128, -122.4041],
-    [37.7599, -122.5107],
-    [37.8235, -122.3707],
-    [37.8106, -122.4771],
-    [37.8267, -122.423],
+const RENO = [39.5296, -119.8138];
+
+test('points across California are in it: SF, the other cities, islands, piers and towns at every state line', () => {
+  for (const [lat, lng, where] of [
+    [37.7614, -122.4313, 'Castro, SF'],
+    [37.8024, -122.4058, 'North Beach, SF'],
+    [37.7128, -122.4041, 'Visitacion Valley, SF'],
+    [37.7599, -122.5107, 'Ocean Beach, SF'],
+    [37.8235, -122.3707, 'Treasure Island, SF'],
+    [37.8106, -122.4771, 'Presidio, SF'],
+    [37.8267, -122.423, 'Alcatraz, SF'],
+    [37.81, -122.364, 'Yerba Buena Island'],
+    [37.8087, -122.4098, 'Pier 39'],
+    [37.6989, -123.0017, 'Farallon Islands'],
+    [37.7081, -122.47, 'Daly City, at the SF line'],
+    [37.8044, -122.2712, 'Oakland'],
+    [39.2373, -123.15, 'Mendocino County'],
+    [34.0537, -118.2428, 'Los Angeles City Hall'],
+    [34.0239, -118.172, 'East Los Angeles, unincorporated'],
+    [34.0083, -118.4988, 'Santa Monica Pier'],
+    [33.3428, -118.3278, 'Avalon, Catalina Island'],
+    [32.7157, -117.1611, 'San Diego City Hall'],
+    [36.7378, -119.7871, 'Fresno'],
+    [41.7558, -124.2026, 'Crescent City, near Oregon'],
+    [41.7354, -122.6345, 'Yreka, near Oregon'],
+    [38.9399, -119.9772, 'South Lake Tahoe, near Nevada'],
+    [34.8481, -114.6141, 'Needles, near Arizona'],
+    [32.6789, -115.4989, 'Calexico, near Mexico'],
   ]) {
-    assert.equal(inSanFrancisco(lat, lng), true, `${lat}, ${lng}`);
+    assert.equal(inCalifornia(lat, lng), true, `${where}: ${lat}, ${lng}`);
   }
 });
 
-test('points outside San Francisco are not', () => {
-  for (const [lat, lng] of [
-    [39.2373, -123.15],
-    [37.8044, -122.2712],
-    [37.6879, -122.4702],
-    [37.6808, -122.3999],
-    [37.8591, -122.4853],
-    [37.8324, -122.481],
-    [37.8157, -122.5296],
-    [37.8355, -122.4775],
-    [Number.NaN, -122.43],
+test('points outside California are not, and neither is a fix without numbers', () => {
+  for (const [lat, lng, where] of [
+    [...RENO, 'Reno'],
+    [39.1638, -119.7674, 'Carson City'],
+    [36.1699, -115.1398, 'Las Vegas'],
+    [34.4839, -114.3225, 'Lake Havasu City'],
+    [32.6927, -114.6277, 'Yuma'],
+    [33.4484, -112.074, 'Phoenix'],
+    [42.0526, -124.284, 'Brookings'],
+    [42.3265, -122.8756, 'Medford'],
+    [45.5152, -122.6784, 'Portland'],
+    [32.5149, -117.0382, 'Tijuana'],
+    [32.6245, -115.4683, 'Mexicali'],
+    [31.8667, -116.5964, 'Ensenada'],
+    [36, -125.5, 'the open Pacific'],
+    [21.3069, -157.8583, 'Honolulu'],
+    [35.68, 139.69, 'Tokyo'],
+    [0, 0, 'null island'],
+    [Number.NaN, -122.43, 'no latitude'],
+    [37.7614, Number.NaN, 'no longitude'],
+    [Number.POSITIVE_INFINITY, -122.43, 'an infinite latitude'],
   ]) {
-    assert.equal(inSanFrancisco(lat, lng), false, `${lat}, ${lng}`);
+    assert.equal(inCalifornia(lat, lng), false, `${where}: ${lat}, ${lng}`);
   }
 });
 
-test('a GPS or photo fix outside the city is flagged, not ready', () => {
-  const mendocino = fix(39.2373, -123.15);
-  assert.deepEqual(placeFix(mendocino), { kind: 'outside', fix: mendocino, phoneForPhoto: false });
+test('the check is coarse and leans inside at a state line, so it never turns away a California fix; the API decides the edge', () => {
+  assert.equal(inCalifornia(38.9616, -119.943), true, 'Stateline, Nevada, 140 m past the line, reads as inside; /jurisdiction answers outside_ca');
+  const place = readFileSync(join(SRC, 'place.ts'), 'utf8');
+  assert.doesNotMatch(place, /SF_BOUNDS|MARIN_HEADLANDS|inSanFrancisco/);
+  const rings = [...place.matchAll(/^ {2}\[$/gm)].length;
+  const vertices = [...place.matchAll(/\[(-1\d\d(?:\.\d+)?), (\d\d(?:\.\d+)?)\]/g)].map(([, lng, lat]) => [Number(lng), Number(lat)]);
+  assert.equal(rings, 7, 'the mainland plus six island groups');
+  assert.ok(vertices.length > 100 && vertices.length < 250, `${vertices.length} vertices`);
+  for (const [lng, lat] of vertices) {
+    assert.ok(lng > -124.6 && lng < -114 && lat > 32.4 && lat < 42.1, `${lng}, ${lat} stays near California`);
+  }
+});
+
+test('every county vertex of the cached CA boundary file is inside the coarse check (skips when the file is not cached)', (t) => {
+  const file = join(ROOT, 'serve', 'cache', 'ca_boundaries.v1.geojson');
+  if (!existsSync(file)) {
+    t.skip('serve/cache/ca_boundaries.v1.geojson is not cached; scripts/fetch_boundaries.sh fetches it');
+    return;
+  }
+  const { features } = JSON.parse(readFileSync(file, 'utf8'));
+  const counties = features.filter((feature) => feature.properties.kind === 'county');
+  assert.equal(counties.length, 58);
+  const outside = [];
+  for (const county of counties) {
+    const polygons = county.geometry.type === 'Polygon' ? [county.geometry.coordinates] : county.geometry.coordinates;
+    for (const [ring] of polygons) {
+      for (const [lng, lat] of ring) {
+        if (!inCalifornia(lat, lng)) outside.push(`${county.properties.name} ${lat}, ${lng}`);
+      }
+    }
+  }
+  assert.deepEqual(outside, []);
+});
+
+test('a GPS or photo fix outside California is flagged, not ready', () => {
+  const reno = fix(...RENO);
+  assert.deepEqual(placeFix(reno), { kind: 'outside', fix: reno, phoneForPhoto: false });
   const castro = fix(37.7614, -122.4313);
   assert.deepEqual(placeFix(castro), { kind: 'ready', fix: castro, phoneForPhoto: false });
+  const fresno = fix(36.7378, -119.7871, 'photo');
+  assert.deepEqual(placeFix(fresno), { kind: 'ready', fix: fresno, phoneForPhoto: false }, 'any California fix is ready, not only San Francisco');
 });
 
 test('the note says where the fix came from and what to do', () => {
-  assert.match(outsideNote('gps'), /^Your phone is outside San Francisco\./);
-  assert.match(outsideNote('photo'), /^The photo was taken outside San Francisco\./);
+  assert.match(outsideNote('gps'), /^Your phone is outside California\./);
+  assert.match(outsideNote('photo'), /^The photo was taken outside California\./);
   for (const source of ['gps', 'photo']) {
-    assert.match(outsideNote(source), /enter a San Francisco address\.$/);
+    for (const phoneForPhoto of [false, true]) {
+      const note = outsideNote(source, phoneForPhoto);
+      assert.match(note, /enter a California address\.$/);
+      assert.doesNotMatch(note, /San Francisco|\bSF\b|311/);
+      assert.doesNotMatch(note, /\u2014|\u2013/, 'no em or en dash in copy');
+    }
   }
 });
 
@@ -87,7 +160,7 @@ test('a chosen photo without a location is marked as placed by the phone', () =>
   const exif = fix(37.7596, -122.4269, 'photo');
   assert.deepEqual(placeFix(exif, true), { kind: 'ready', fix: exif, phoneForPhoto: false });
   assert.equal(placeFix(phone, false).phoneForPhoto, false);
-  const away = fix(39.2373, -123.15);
+  const away = fix(...RENO);
   assert.deepEqual(placeFix(away, true), { kind: 'outside', fix: away, phoneForPhoto: true });
 });
 
@@ -96,13 +169,13 @@ test('the notes say when the phone stood in for the photo', () => {
     phoneForPhotoNote(),
     "This photo's location couldn't be read, so Fixline used your phone's. If you took the photo somewhere else, change the location.",
   );
-  assert.match(outsideNote('gps', true), /^This photo's location couldn't be read, and your phone is outside San Francisco\./);
-  assert.match(outsideNote('gps', true), /enter a San Francisco address\.$/);
-  assert.match(outsideNote('photo', true), /^The photo was taken outside San Francisco\./);
+  assert.match(outsideNote('gps', true), /^This photo's location couldn't be read, and your phone is outside California\./);
+  assert.match(outsideNote('gps', true), /enter a California address\.$/);
+  assert.match(outsideNote('photo', true), /^The photo was taken outside California\./);
   assert.equal(placedNote(placeFix(fix(37.7614, -122.4313))), null);
   assert.equal(placedNote(placeFix(fix(37.7614, -122.4313), true)), phoneForPhotoNote());
-  assert.equal(placedNote(placeFix(fix(39.2373, -123.15), true)), outsideNote('gps', true));
-  assert.equal(placedNote(placeFix(fix(39.2373, -123.15))), outsideNote('gps'));
+  assert.equal(placedNote(placeFix(fix(...RENO), true)), outsideNote('gps', true));
+  assert.equal(placedNote(placeFix(fix(...RENO))), outsideNote('gps'));
 });
 
 test('the capture screen tells the user when a chosen photo had no location', () => {
@@ -731,7 +804,7 @@ test('the language chips widen at a font scale of 1.3 on Android too, where it a
   assert.equal(chip(Math.fround(2)), 'full');
 });
 
-test('the date sent to the city is the San Francisco date, not the UTC one, across midnight and both clock changes', () => {
+test('the date sent to the city is the Pacific date, not the UTC one, across midnight and both clock changes', () => {
   const cases = [
     ['2026-12-10T02:30:00Z', '2026-12-09'],
     ['2026-12-10T07:59:00Z', '2026-12-09'],
@@ -748,13 +821,13 @@ test('the date sent to the city is the San Francisco date, not the UTC one, acro
     ['2027-01-01T07:59:00Z', '2026-12-31'],
   ];
   for (const [instant, date] of cases) {
-    assert.equal(sanFranciscoDate(new Date(instant)), date, instant);
+    assert.equal(pacificDate(new Date(instant)), date, instant);
   }
 });
 
-test('the San Francisco date does not depend on the time zone the phone is set to', () => {
+test('the Pacific date does not depend on the time zone the phone is set to', () => {
   const place = new URL('../src/place.ts', import.meta.url).href;
-  const script = `import { sanFranciscoDate } from ${JSON.stringify(place)}; for (const at of ['2026-12-10T02:30:00Z', '2026-03-08T07:59:00Z']) console.log(sanFranciscoDate(new Date(at)));`;
+  const script = `import { pacificDate } from ${JSON.stringify(place)}; for (const at of ['2026-12-10T02:30:00Z', '2026-03-08T07:59:00Z']) console.log(pacificDate(new Date(at)));`;
   for (const zone of ['UTC', 'Asia/Tokyo', 'Pacific/Kiritimati', 'America/New_York']) {
     const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { TZ: zone } });
     assert.deepEqual(String(out).trim().split('\n'), ['2026-12-09', '2026-03-07'], zone);
@@ -764,7 +837,7 @@ test('the San Francisco date does not depend on the time zone the phone is set t
 test('without usable time zone support the date falls back to the phone date, never the UTC one, and reads the formatted date when only its parts are missing', () => {
   const place = new URL('../src/place.ts', import.meta.url).href;
   const dateIn = (zone, stub) => {
-    const script = `import { sanFranciscoDate } from ${JSON.stringify(place)}; Intl.DateTimeFormat = ${stub}; console.log(sanFranciscoDate(new Date('2026-12-10T02:30:00Z')));`;
+    const script = `import { pacificDate } from ${JSON.stringify(place)}; Intl.DateTimeFormat = ${stub}; console.log(pacificDate(new Date('2026-12-10T02:30:00Z')));`;
     return String(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { TZ: zone } })).trim();
   };
   const phone = [
@@ -787,15 +860,27 @@ test('without usable time zone support the date falls back to the phone date, ne
     ['the locale is plain en', "function () { return { formatToParts: () => [], format: () => '12/09/2026', resolvedOptions: () => ({ locale: 'en' }) }; }"],
   ];
   for (const [why, stub] of formatted) {
-    assert.equal(dateIn('Asia/Tokyo', stub), '2026-12-09', `${why}: the San Francisco date read from format(), not the phone date`);
+    assert.equal(dateIn('Asia/Tokyo', stub), '2026-12-09', `${why}: the Pacific date read from format(), not the phone date`);
   }
 });
 
-test('"Also seen on" in the report uses the San Francisco date', () => {
+test('"Also seen on" in the report uses the Pacific date', () => {
   const result = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', 'result.tsx'), 'utf8');
-  assert.match(result, /extras\.push\(`Also seen on \$\{sanFranciscoDate\(\)\}\. Same problem as open case \$\{nearest\.service_request_id\}\.`\);/);
-  assert.doesNotMatch(result, /toISOString\(\)/, 'a UTC date runs a day ahead every evening in San Francisco');
-  assert.match(result, /import \{[^}]*\bsanFranciscoDate\b[^}]*\} from '\.\.\/place';/);
+  const used = result.match(/extras\.push\(`Also seen on \$\{(pacificDate|sanFranciscoDate)\(\)\}\. Same problem as open case \$\{nearest\.service_request_id\}\.`\);/);
+  assert.ok(used, 'the "Also seen on" line moved');
+  assert.doesNotMatch(result, /toISOString\(\)/, 'a UTC date runs a day ahead every evening in California');
+  assert.match(result, new RegExp(`import \\{[^}]*\\b${used[1]}\\b[^}]*\\} from '\\.\\./place';`));
+});
+
+test('sanFranciscoDate is only an alias of pacificDate, kept while a screen still imports the old name (P3b drops it)', () => {
+  assert.equal(sanFranciscoDate, pacificDate);
+  const screens = readdirSync(SRC, { recursive: true })
+    .filter((path) => path.endsWith('.tsx'))
+    .map((path) => readFileSync(join(SRC, path), 'utf8'))
+    .join('\n');
+  assert.match(screens, /\bsanFranciscoDate\b/, 'no screen uses sanFranciscoDate any more, so remove the alias from place.ts');
+  const place = readFileSync(join(SRC, 'place.ts'), 'utf8');
+  assert.match(place, /^export const sanFranciscoDate = pacificDate;$/m);
 });
 
 test('after the camera or the library returns a photo, focus moves to "Finding the location…" and then to the result, and "Photo added." is spoken after the focus, never dropped (a11y 3)', () => {
@@ -885,4 +970,156 @@ test('every function and constant that location.ts exports is used by the app, s
     return (location.match(word) ?? []).length < 2 && !word.test(others);
   });
   assert.deepEqual(unused, []);
+});
+
+const STUBS = {
+  'expo-file-system': 'export class File { constructor(uri) { this.uri = uri; } }',
+  'expo-location': 'export const Accuracy = { Balanced: 3, High: 4 }; export const geocodeAsync = (query) => globalThis.appStubs.geocodeAsync(query);',
+  'react-native': "export const Platform = { OS: 'ios' };",
+};
+
+let hooked = false;
+
+async function appModule(path) {
+  if (!hooked) {
+    hooked = true;
+    registerHooks({
+      resolve(specifier, context, next) {
+        if (Object.hasOwn(STUBS, specifier)) {
+          return { url: `data:text/javascript,${encodeURIComponent(STUBS[specifier])}`, shortCircuit: true };
+        }
+        if (specifier.startsWith('.') && context.parentURL?.endsWith('.ts') && !/\.\w+$/.test(specifier)) {
+          for (const suffix of ['.ts', '/index.ts']) {
+            const url = new URL(specifier + suffix, context.parentURL);
+            if (existsSync(fileURLToPath(url))) {
+              return { url: url.href, shortCircuit: true };
+            }
+          }
+        }
+        return next(specifier, context);
+      },
+      load(url, context, next) {
+        if (url.startsWith('file:') && url.endsWith('.json')) {
+          return { format: 'module', source: `export default ${readFileSync(fileURLToPath(url), 'utf8')};`, shortCircuit: true };
+        }
+        return next(url, context);
+      },
+    });
+  }
+  return import(new URL(`../src/${path}`, import.meta.url).href);
+}
+
+const geocoded = (lat, lng) => ({ latitude: lat, longitude: lng, altitude: null, accuracy: null });
+
+test('a typed address is looked up across California, with no San Francisco suffix, and only a California match is kept', async () => {
+  const { geocodeAddress } = await appModule('location.ts');
+  const queries = [];
+  const answer = (results) => {
+    globalThis.appStubs = { geocodeAsync: async (query) => (queries.push(query), results) };
+  };
+
+  answer([geocoded(45.5152, -122.6784), geocoded(34.0537, -118.2428)]);
+  assert.deepEqual(await geocodeAddress('  200 N Spring St  '), { lat: 34.0537, lng: -118.2428, accuracy: null, address: '200 N Spring St', source: 'typed' });
+  assert.equal(queries.at(-1), '200 N Spring St, California', 'a bare street address is asked for in California');
+
+  answer([geocoded(36.7378, -119.7871)]);
+  assert.equal((await geocodeAddress('2600 Fresno St, Fresno, CA')).lat, 36.7378);
+  assert.equal(queries.at(-1), '2600 Fresno St, Fresno, CA', 'an address that names the state is sent as typed');
+  await geocodeAddress('1 Main St, Avalon, california');
+  assert.equal(queries.at(-1), '1 Main St, Avalon, california');
+
+  answer([geocoded(37.7987, -122.4466)]);
+  assert.equal((await geocodeAddress('3601 Lyon St')).lng, -122.4466, 'San Francisco is still in California');
+
+  answer([geocoded(...RENO), geocoded(32.5149, -117.0382)]);
+  assert.equal(await geocodeAddress('1 E 1st St, Reno'), null, 'no match in California, so not found');
+
+  answer([]);
+  assert.equal(await geocodeAddress('nowhere at all'), null);
+
+  globalThis.appStubs = {
+    geocodeAsync: async () => {
+      throw new Error('geocoder offline');
+    },
+  };
+  assert.equal(await geocodeAddress('200 N Spring St'), null, 'a geocoder failure reads as not found');
+
+  for (const query of queries) {
+    assert.doesNotMatch(query, /San Francisco/);
+  }
+  const location = readFileSync(join(SRC, 'location.ts'), 'utf8');
+  assert.doesNotMatch(location, /CITY_SUFFIX|inSanFrancisco|San Francisco/);
+  assert.match(location, /import \{ inCalifornia \} from '\.\/place';/);
+});
+
+const JURISDICTION_KEYS = ['id', 'kind', 'name', 'county', 'near_boundary'];
+
+function fitsContract(jurisdiction) {
+  const schema = JSON.parse(readFileSync(join(ROOT, 'contracts', 'context.response.schema.json'), 'utf8')).properties.jurisdiction;
+  assert.deepEqual(Object.keys(jurisdiction).sort(), [...schema.required].sort());
+  assert.deepEqual(Object.keys(schema.properties).sort(), [...JURISDICTION_KEYS].sort());
+  assert.ok(schema.properties.kind.enum.includes(jurisdiction.kind), jurisdiction.kind);
+  assert.equal(typeof jurisdiction.id, 'string');
+  assert.equal(typeof jurisdiction.name, 'string');
+  assert.ok(jurisdiction.county === null || typeof jurisdiction.county === 'string');
+  assert.equal(typeof jurisdiction.near_boundary, 'boolean');
+}
+
+const STATUS_TEXT = { 200: 'OK', 404: 'Not Found', 500: 'Internal Server Error', 503: 'Service Unavailable' };
+
+function stubFetch(status, body) {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return { ok: status >= 200 && status < 300, status, statusText: STATUS_TEXT[status], json: async () => body };
+  };
+  return calls;
+}
+
+const LA = { id: 'la', kind: 'adapter_city', name: 'Los Angeles', county: 'Los Angeles', near_boundary: false };
+
+test('the API client asks GET /jurisdiction with lat and lng and returns the body as sent', async () => {
+  const { httpApi } = await appModule('api/http.ts');
+  const calls = stubFetch(200, { jurisdiction: LA, boundaries_version: 'geo-boundaries-v1' });
+  const answer = await httpApi('https://api.example.test//').jurisdiction({ lat: 34.0537, lng: -118.2428 });
+  assert.deepEqual(answer, { jurisdiction: LA, boundaries_version: 'geo-boundaries-v1' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.example.test/jurisdiction?lat=34.0537&lng=-118.2428');
+  assert.equal(calls[0].init.method, undefined, 'a plain GET');
+  assert.ok(calls[0].init.signal, 'the request has a timeout');
+  const http = readFileSync(join(SRC, 'api', 'http.ts'), 'utf8');
+  assert.match(http, /const JURISDICTION_TIMEOUT_MS = 5_000;/);
+  stubFetch(503, null);
+  await assert.rejects(httpApi('https://api.example.test').jurisdiction({ lat: 34, lng: -118 }), (error) => error.status === 503);
+});
+
+test('getJurisdiction returns the jurisdiction, null when the API cannot place points (503, or an older API with no route), and throws on other failures', async () => {
+  process.env.EXPO_PUBLIC_API_BASE_URL = 'https://api.example.test';
+  const { getJurisdiction } = await appModule('jurisdiction.ts');
+  const calls = stubFetch(200, { jurisdiction: LA, boundaries_version: 'geo-boundaries-v1' });
+  assert.deepEqual(await getJurisdiction(34.0537, -118.2428), LA);
+  assert.equal(calls[0].url, 'https://api.example.test/jurisdiction?lat=34.0537&lng=-118.2428');
+  stubFetch(503, { detail: 'boundaries not available' });
+  assert.equal(await getJurisdiction(37.7614, -122.4313), null, 'no boundary file on the host, so the app keeps v1 behaviour');
+  stubFetch(404, { detail: 'Not Found' });
+  assert.equal(await getJurisdiction(37.7614, -122.4313), null, 'a v1 API has no /jurisdiction');
+  stubFetch(500, null);
+  await assert.rejects(getJurisdiction(37.7614, -122.4313), (error) => error.status === 500);
+  globalThis.fetch = async () => {
+    throw new TypeError('Network request failed');
+  };
+  await assert.rejects(getJurisdiction(37.7614, -122.4313), TypeError);
+});
+
+test('the mock answers /jurisdiction in the contract shape: the mock city inside California, outside_ca beyond it', async () => {
+  const { mockApi } = await appModule('api/mock.ts');
+  const inside = await mockApi.jurisdiction({ lat: 36.7378, lng: -119.7871 });
+  fitsContract(inside.jurisdiction);
+  assert.equal(inside.jurisdiction.id, 'sf');
+  assert.equal(inside.boundaries_version, 'mock');
+  const context = await mockApi.context('pavement_defect', { lat: 37.7614, lng: -122.4313 });
+  assert.deepEqual(context.jurisdiction, inside.jurisdiction, 'the mock /context and /jurisdiction agree');
+  const outside = await mockApi.jurisdiction({ lat: RENO[0], lng: RENO[1] });
+  fitsContract(outside.jurisdiction);
+  assert.deepEqual(outside.jurisdiction, { id: 'outside_ca', kind: 'outside_ca', name: 'Outside California', county: null, near_boundary: false });
 });

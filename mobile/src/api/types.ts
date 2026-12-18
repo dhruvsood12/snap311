@@ -68,6 +68,11 @@ export type Filing = {
   verified_on: string | null;
 };
 
+export type JurisdictionLookup = {
+  jurisdiction: Jurisdiction;
+  boundaries_version: string;
+};
+
 export type JurisdictionFields = {
   jurisdiction?: Jurisdiction;
   request_type?: RequestType | null;
@@ -138,4 +143,5 @@ export interface Api {
   classify(photo: PreparedPhoto, location: GeoPoint | null): Promise<Classification>;
   context(label: string, location: GeoPoint): Promise<CityContext>;
   report(request: ReportRequest): Promise<Report>;
+  jurisdiction(location: GeoPoint): Promise<JurisdictionLookup>;
 }

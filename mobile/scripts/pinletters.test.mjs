@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -7,8 +8,13 @@ import { fileURLToPath } from 'node:url';
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const flat = (text) => text.replace(/\s+/g, ' ');
+const contract = (name) => JSON.parse(readFileSync(join(SRC, '..', '..', 'contracts', name), 'utf8'));
+const WORK_GROUPS = contract('work_groups.json');
+const CATEGORIES = contract('categories.json').classes;
+const AGENCY_TONES = ['authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther'];
+const DIGIT_LOOKALIKES = 'OIQLSZBG';
 
-const ADVANCE_EM = { D: 0.74, M: 0.896, U: 0.752, H: 0.77 };
+const ADVANCE_EM = { S: 0.663, T: 0.651, W: 0.996, C: 0.733, O: 0.781 };
 const CAP_EM = 0.74;
 const BADGE_DIGIT_EM = 0.68;
 const SCALES = [0.82, 1, Math.fround(1.15), Math.fround(1.3), 1.5, 1.75, 2, 2.35, 3.1];
@@ -23,6 +29,23 @@ function authorities() {
   );
 }
 
+let hooked = false;
+
+async function categories() {
+  if (!hooked) {
+    hooked = true;
+    registerHooks({
+      load(url, context, next) {
+        if (url.startsWith('file:') && url.endsWith('.json')) {
+          return { format: 'module', source: `export default ${readFileSync(fileURLToPath(url), 'utf8')};`, shortCircuit: true };
+        }
+        return next(url, context);
+      },
+    });
+  }
+  return import('../src/categories.ts');
+}
+
 function luminance(hex) {
   const channels = [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255);
   const [r, g, b] = channels.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -34,32 +57,79 @@ const contrast = (a, b) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-test('each agency has its own letter, found in the code the legend shows, and none reads as a digit or as another agency', () => {
+test('each kind-of-work group has its own letter, its initial, found in the code the legend shows, and none points at another group', () => {
   const list = authorities();
-  assert.deepEqual(list.map((a) => a.key), ['PW', 'MTA', 'PUC', 'OTHER']);
-  assert.deepEqual(list.map((a) => a.letter), ['D', 'M', 'U', 'H']);
+  assert.deepEqual(list.map((a) => a.key), ['streets', 'traffic', 'water_sewer', 'cleanliness', 'other']);
+  assert.deepEqual(list.map((a) => a.key), WORK_GROUPS.groups.map((group) => group.id), 'the groups and their order come from contracts/work_groups.json');
+  assert.deepEqual(list.map((a) => a.name), WORK_GROUPS.groups.map((group) => group.display_name));
+  assert.deepEqual(list.map((a) => a.letter), ['S', 'T', 'W', 'C', 'O']);
   assert.equal(new Set(list.map((a) => a.letter)).size, list.length);
   for (const a of list) {
+    assert.equal(a.name[0], a.letter, `${a.key}: ${a.letter} is the initial of ${a.name}`);
     assert.ok(a.code.includes(a.letter), `${a.key}: ${a.letter} should appear in ${a.code}`);
-    assert.ok(!'OIQLSZBG'.includes(a.letter), `${a.key}: ${a.letter} could be read as a digit next to a count badge`);
+    assert.ok(a.short.includes(a.letter), `${a.key}: ${a.letter} should appear in ${a.short}`);
     for (const other of list.filter((o) => o !== a)) {
       const words = `${other.name} ${other.short}`.split(/[^A-Za-z]+/).filter(Boolean);
       assert.ok(!words.some((word) => word[0] === a.letter), `${a.key}: ${a.letter} starts a word in ${other.key}'s name, so it could point there`);
       assert.ok(!other.code.includes(a.letter), `${a.key}: ${a.letter} should not also be in ${other.code}`);
     }
   }
+  for (const a of list.filter((a) => !['S', 'O'].includes(a.letter))) {
+    assert.ok(!DIGIT_LOOKALIKES.includes(a.letter), `${a.key}: ${a.letter} could be read as a digit next to a count badge`);
+  }
+  assert.deepEqual(
+    list.filter((a) => DIGIT_LOOKALIKES.includes(a.letter)).map((a) => a.letter),
+    ['S', 'O'],
+    'only the two letters the V2 brief sets, S for Streets and O for Other, look like a digit (5 and 0); the count badge keeps its own fill so they never sit side by side on one colour',
+  );
   const names = flat(source('categories.ts'));
-  assert.match(names, /letter: 'U', name: 'SF Public Utilities'/, 'U for Utilities, which covers both its sewer and its streetlight reports');
-  assert.match(names, /letter: 'H', name: 'Other \(incl\. Healthy Streets\)'/, 'H for Healthy Streets, the only other agency the categories route to');
-  assert.match(names, /export type Authority = \{ key: string; code: string; letter: string; name: string; short: string; tone: keyof Colors & `authority\$\{string\}` \};/);
-  assert.deepEqual(list.map((a) => a.tone), ['authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther'], 'each agency names its theme token, so pins follow the light or dark scheme');
+  assert.match(names, /export type Authority = \{ key: WorkGroup; code: string; letter: string; name: string; short: string; tone: keyof Colors & `authority\$\{string\}` \};/);
+  assert.match(names, /import workGroups from '\.\.\/\.\.\/contracts\/work_groups\.json';/, 'the label to group map is read from the contract, never copied');
+  assert.deepEqual(
+    list.map((a) => a.tone),
+    ['authorityPW', 'authorityMTA', 'authorityPUC', 'authorityPW', 'authorityOther'],
+    'each group names its theme token, so pins follow the light or dark scheme; tokens.ts has four agency tones until P3b adds a fifth, so Cleanliness shares the Public Works tone that SF cleaning reports already had',
+  );
 });
 
-test('the letter reads at 4.5:1 or better on every agency colour, in both themes', async () => {
+test('every label pins to its group from contracts/work_groups.json, and anything else, an SF agency string included, reads as Other', async () => {
+  const { AUTHORITIES, AUTHORITY_COUNT, agencyTitle, agencyUnit, authorityOf } = await categories();
+  assert.equal(AUTHORITY_COUNT, 5);
+  assert.deepEqual(AUTHORITIES, authorities(), 'the parsed block is the exported list');
+  assert.deepEqual(Object.keys(WORK_GROUPS.labels).sort(), CATEGORIES.map((c) => c.label).sort(), 'every one of the 17 labels has a group');
+  for (const { label } of CATEGORIES) {
+    assert.equal(authorityOf(label).key, WORK_GROUPS.labels[label], label);
+  }
+  assert.deepEqual(
+    Object.fromEntries(AUTHORITIES.map((a) => [a.key, CATEGORIES.filter((c) => authorityOf(c.label) === a).map((c) => c.label).sort()])),
+    {
+      streets: ['curb_ramp_defect', 'pavement_defect', 'sewer_vent_cover', 'sidewalk_defect'],
+      traffic: ['abandoned_vehicle', 'blocked_sidewalk', 'blocking_driveway', 'parked_on_sidewalk', 'traffic_sign'],
+      water_sewer: ['sewer_flooding'],
+      cleanliness: ['garbage_debris', 'graffiti', 'illegal_posting', 'litter_receptacle'],
+      other: ['encampment', 'streetlight', 'tree_issue'],
+    },
+  );
+  for (const stray of ['', 'PW - Street and Sewer Repair', 'MTA - Sign Shop', 'constructor', '__proto__', 'toString', undefined, null]) {
+    assert.equal(authorityOf(stray).key, 'other', String(stray));
+  }
+  assert.equal(agencyTitle('PW - Street and Sewer Repair'), 'SF Public Works', 'the department name still follows the SF agency, not the group');
+  assert.equal(agencyTitle('MTA - Sign Shop'), 'SFMTA');
+  assert.equal(agencyTitle('PUC - Streetlights'), 'SF Public Utilities');
+  assert.equal(agencyTitle('Healthy Streets Operation Center'), 'Healthy Streets Operation Center');
+  assert.equal(agencyTitle('constructor - x'), 'constructor - x');
+  assert.equal(agencyUnit('PUC - Sewer Ops'), 'Sewer Ops');
+  assert.equal(agencyUnit('Healthy Streets Operation Center'), null);
+});
+
+test('the letter reads at 4.5:1 or better on every group colour, in both themes', async () => {
   const { TOKENS } = await import('../src/tokens.ts');
+  const tones = [...new Set([...AGENCY_TONES, ...authorities().map((a) => a.tone)])];
+  assert.deepEqual(tones, AGENCY_TONES, 'every group tone is one of the checked tokens');
   for (const scheme of ['light', 'dark']) {
     const t = TOKENS[scheme];
-    for (const tone of ['authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther']) {
+    for (const tone of tones) {
+      assert.match(t[tone] ?? '', /^#[0-9A-F]{6}$/i, `${scheme} ${tone} is a colour`);
       assert.ok(contrast(t.onAuthority, t[tone]) >= 4.5, `${scheme} ${tone}: ${contrast(t.onAuthority, t[tone]).toFixed(2)}`);
     }
   }
@@ -79,6 +149,19 @@ test('pin dots grow with the text up to 2x, single and counted', async () => {
   assert.equal(pinGeometry(3, 0.82).dot, 24);
   assert.equal(pinGeometry(3, 1).ring, 32);
   assert.equal(pinGeometry(1, 2).ring, 44);
+});
+
+test('the count badge sits on its own fill, never on a group colour, so S and O are not read as 5 and 0 beside a count', async () => {
+  const { TOKENS } = await import('../src/tokens.ts');
+  const map = flat(source('app/(tabs)/map.tsx'));
+  const styles = map.slice(map.indexOf('StyleSheet.create('));
+  assert.match(styles, / badge: \{ position: 'absolute', borderRadius: 999, backgroundColor: colors\.accent,/);
+  for (const scheme of ['light', 'dark']) {
+    const t = TOKENS[scheme];
+    for (const a of authorities()) {
+      assert.notEqual(t.accent.toUpperCase(), t[a.tone].toUpperCase(), `${scheme}: the badge fill differs from ${a.key}`);
+    }
+  }
 });
 
 test('the letter fits inside the dot, inside its border, at every text size', async () => {

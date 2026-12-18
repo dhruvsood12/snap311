@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
-import { inSanFrancisco } from './place';
+import { inCalifornia } from './place';
 
 export type LocationSource = 'gps' | 'photo' | 'typed';
 
@@ -14,7 +14,7 @@ export type GeoFix = {
 
 type Coordinates = { lat: number; lng: number; accuracy: number | null };
 
-const CITY_SUFFIX = 'San Francisco, CA';
+const STATE_HINT = 'California';
 
 function formatAddress(place: Location.LocationGeocodedAddress | undefined) {
   if (!place) {
@@ -142,9 +142,9 @@ export async function locateHere(): Promise<GeoFix | 'denied'> {
 
 export async function geocodeAddress(text: string): Promise<GeoFix | null> {
   const address = text.trim();
-  const query = /san francisco|\bsf\b/i.test(address) ? address : `${address}, ${CITY_SUFFIX}`;
+  const query = /\b(?:california|ca)\b/i.test(address) ? address : `${address}, ${STATE_HINT}`;
   const results = await Location.geocodeAsync(query).catch(() => []);
-  const best = results.find((result) => inSanFrancisco(result.latitude, result.longitude));
+  const best = results.find((result) => inCalifornia(result.latitude, result.longitude));
   if (!best) {
     return null;
   }
