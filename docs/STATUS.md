@@ -733,6 +733,7 @@ Left open:
 3. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 4. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
 5. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
+6. By Jan 1 2027, or as soon as LA publishes it in early January, set `next_year_dataset` in `contracts/jurisdictions/la.json` to the 2027 MyLA311 Cases dataset id, and commit the evidence (the data.lacity.org page). Until then every LA open check answers unchecked (`docs/V2-MUST-LAND.md`, row 11). Added Dec 18.
 
 ## Deferred past v1 (Dhruv, Dec 17)
 Dhruv answered "Leave all out of v1 (Recommended)" for these four (`docs/DECISIONS.md`, 2026-12-17). They are deferred, not dropped.

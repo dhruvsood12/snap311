@@ -293,6 +293,7 @@ def run_fetch(tmp_path, source):
     return done, tree / "serve" / "cache", log.read_text().splitlines()
 
 
+@pytest.mark.usefixtures("allow_subprocess")
 def test_the_fetch_script_installs_nothing_when_the_sha256_differs(tmp_path):
     junk = tmp_path / "junk.geojson"
     junk.write_text(json.dumps(synthetic_collection()))
@@ -304,6 +305,7 @@ def test_the_fetch_script_installs_nothing_when_the_sha256_differs(tmp_path):
     assert list(cache.iterdir()) == []
 
 
+@pytest.mark.usefixtures("allow_subprocess")
 def test_the_fetch_script_stops_when_the_download_fails(tmp_path):
     done, cache, calls = run_fetch(tmp_path, tmp_path / "no-such-file")
     assert done.returncode != 0 and len(calls) == 1
@@ -311,6 +313,7 @@ def test_the_fetch_script_stops_when_the_download_fails(tmp_path):
 
 
 @needs_real_file
+@pytest.mark.usefixtures("allow_subprocess")
 def test_the_fetch_script_installs_the_release_file_once(tmp_path):
     done, cache, calls = run_fetch(tmp_path, REAL)
     assert done.returncode == 0, done.stderr
