@@ -78,7 +78,7 @@ const APPROVED = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo, location and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone. Your phone's map service, Apple or Google, turns it into an address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department, place, the report's language and how the decision was made, never the photo. The app sends no title and no address; reports saved before this change keep theirs until they expire.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone. Your phone's map service, Apple or Google, turns it into an address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department, place, the report's language and how the decision was made, never the photo. The app sends no title and no address; reports saved before this change still hold them.",
   },
 ];
 
@@ -374,7 +374,7 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency, location, the report's language and how the decision was made\. The app sends no title and no address; reports saved before this change keep theirs until they expire\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency, location, the report's language and how the decision was made\. The app sends no title and no address; reports saved before this change still hold them\.",/,
   );
 });
 
@@ -558,7 +558,7 @@ test('About renders every coverage row from the coverage function, so no city no
 test('About and the welcome say the app sends no title and no address, and that older reports keep theirs', () => {
   for (const text of [source('app/(tabs)/about.tsx'), source('welcome.ts')]) {
     assert.doesNotMatch(text, /English title/);
-    assert.match(text, /The app sends no title and no address; reports saved before this change keep theirs until they expire\./);
+    assert.match(text, /The app sends no title and no address; reports saved before this change still hold them\./);
   }
 });
 
@@ -601,4 +601,10 @@ test('every city the gate has not opened has a not available row, and every city
     assert.equal(rows.filter((row) => /not measured in this city/.test(row)).length, 2);
     assert.doesNotMatch(rows[0], /not measured/);
   }
+});
+
+test('StatRow stays one accessible stop with its label, value and detail, since About figures rely on it', () => {
+  const code = flat(source('components/ui.tsx'));
+  const row = code.slice(code.indexOf('export function StatRow'), code.indexOf('export function Label'));
+  assert.match(row, /<View style=\{styles\.stat\} accessible accessibilityLabel=\{\[label, value, detail\]\.filter\(Boolean\)\.join\(', '\)\}>/);
 });
