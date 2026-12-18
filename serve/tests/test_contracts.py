@@ -181,6 +181,7 @@ def test_classify_does_not_block_other_requests(client, monkeypatch):
             return stub.classify(image_bytes, latlng)
 
     monkeypatch.setattr(appmod, "classifier", Slow())
+    monkeypatch.setattr(appmod, "_warm_city_cache", lambda: None)
     with TestClient(appmod.app) as c:
         slow = threading.Thread(target=lambda: c.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}))
         slow.start()

@@ -1,0 +1,9 @@
+{
+  "nearby": [
+    {"casenumber": "SYN-0001", "createddate": "2026-05-01T10:00:00.000", "status": "New", "locator_gis_returned_address": "100 SYNTHETIC ST", "geolocation__latitude__s": "34.000100", "geolocation__longitude__s": "-118.000000"},
+    {"casenumber": "SYN-0002", "createddate": "2026-05-03T10:00:00.000", "status": "In Progress", "locator_gis_returned_address": null, "geolocation__latitude__s": "34.000300", "geolocation__longitude__s": "-118.000100"},
+    {"casenumber": "SYN-0003", "createddate": "2026-05-02T10:00:00.000", "status": "New", "geolocation__latitude__s": "34.000900", "geolocation__longitude__s": "-118.000000"},
+    {"casenumber": "SYN-0004", "createddate": "2026-05-02T11:00:00.000", "status": "New", "geolocation__latitude__s": "", "geolocation__longitude__s": ""}
+  ],
+  "histogram": [{"days": "1", "n": "5"}, {"days": "2", "n": "3"}, {"days": "10", "n": "2"}]
+}

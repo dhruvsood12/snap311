@@ -246,11 +246,12 @@ def test_packs_load_every_pack_and_work_group():
 def test_the_registry_holds_sf_and_generic_under_their_own_ids():
     from serve.cities import ADAPTERS
 
-    assert {"sf", "ca_generic"} <= set(ADAPTERS)
+    assert {"sf", "la", "sd", "ca_generic"} <= set(ADAPTERS)
     for pack_id, adapter in ADAPTERS.items():
         assert adapter.id == pack_id and pack_id in packs.PACKS
         assert callable(adapter.context) and callable(adapter.warm) and isinstance(adapter.source_name, str)
     assert (ADAPTERS["sf"].source_name, ADAPTERS["ca_generic"].source_name) == ("DataSF", "")
+    assert ADAPTERS["la"].source_name == "MyLA311 open data"
 
 
 def test_the_sf_adapter_never_raises(monkeypatch):

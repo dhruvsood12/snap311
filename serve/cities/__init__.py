@@ -15,5 +15,7 @@ def _adapter(module: str, name: str) -> CityAdapter:
 
 ADAPTERS: dict[str, CityAdapter] = {
     "sf": _adapter("sf", "SFAdapter"),
+    "la": _adapter("la", "LAAdapter"),
+    "sd": _adapter("sd", "SDAdapter"),
     "ca_generic": _adapter("generic", "GenericAdapter"),
 }
