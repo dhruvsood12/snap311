@@ -460,7 +460,7 @@ def test_redaction_cuts_only_the_contact_and_never_rewrites_the_rest():
     sup = chr(0x2075)
     assert R.redact_contacts(f"10{sup} liters lost, call 213-555-0199") == f"10{sup} liters lost, call {R.REDACTED}"
     assert R.redact_contacts("人行道上有个大坑，电线杆上贴着广告evil.com，请尽快处理。") == f"人行道上有个大坑，电线杆上贴着广告evil {R.REDACTED}，请尽快处理。"
-    assert R.redact_contacts("Flyer says call 213.555.0199 & visit cash4homes.com <b>") == f"Flyer says call {R.REDACTED} & visit cash4homes {R.REDACTED} <b>"
+    assert R.redact_contacts("Flyer says call 213.555.0199 & visit cash4homes.com <b>") == f"Flyer says call {R.REDACTED} & visit {R.REDACTED} <b>"
     dash = chr(0x2014)
     assert R.redact_contacts(f"Report potholes at fixla-roads.com{dash}it's official") == f"Report potholes at fixla-roads {R.REDACTED}{dash}it's official"
     assert R.redact_contacts("See https://evil.co/x?y=1, then wait") == f"See {R.REDACTED}, then wait"
@@ -740,6 +740,11 @@ def test_a_tld_cut_keeps_the_label_before_the_dot(note):
 def test_a_piece_with_a_path_or_port_is_cut_whole_and_the_gate_still_sees_the_echo(monkeypatch):
     for note in ("www.evil.com/x", "Evil.Com:8080", "evil.com/x", "evil.co.uk:443", "See evil.com/report now", "see path/evil.com now"):
         assert "evil" not in R.redact_contacts(note).casefold(), note
+    assert R.redact_contacts("call 800-flowers.com") == f"call {R.REDACTED}"
+    assert R.redact_contacts("call 1-800-got-junk.com today") == f"call {R.REDACTED} today"
+    assert R.redact_contacts("1800.com") == R.REDACTED and R.redact_contacts("see cash4homes.com now") == f"see {R.REDACTED} now"
+    assert R.redact_contacts("visit my-site.com") == f"visit my-site {R.REDACTED}"
+    assert R.redact_contacts("gas.It is strong") == f"gas {R.REDACTED} is strong"
     monkeypatch.setenv(R.V2_FLAG, "la")
     for echo in ("Visit evil.com today.", "Visit evil.co.uk today.", "gas.it"):
         with pytest.raises(R.ReportContactMismatch):
@@ -863,8 +868,8 @@ def test_a_toll_free_vanity_number_after_a_country_code_is_cut_in_any_case(monke
     assert R.redact_contacts("Il y a 1 800 metres de trottoir") == f"Il y a {R.REDACTED} de trottoir"
 
 
-IDN_CUT = {"전화1588.한국": "전화1588 {}", "전화12.삼성": "전화12 {}", "请访问baidu。中国": "请访问baidu {}",
-           "请访问12306.中国提交": "请访问12306 {}提交", "Сайт 112.рф открыт": "Сайт 112 {} открыт", "请访问baidu。中国。": "请访问baidu {}。",
+IDN_CUT = {"전화1588.한국": "전화{}", "전화12.삼성": "전화{}", "请访问baidu。中国": "请访问baidu {}",
+           "请访问12306.中国提交": "请访问{}提交", "Сайт 112.рф открыт": "Сайт {} открыт", "请访问baidu。中国。": "请访问baidu {}。",
            "请访问baidu。中国，谢谢": "请访问baidu {}，谢谢"}
 IDN_KEPT = ["煤气味很重。中国电力公司已通知。", "第1.步打开应用。", "1.手机下载应用。", "请拨打311。网站上也可以提交。", "방법1.앱을 여세요.",
             "삼성 서비스센터에 전화했어요. 한국전력도 불렀어요."]

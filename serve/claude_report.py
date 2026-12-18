@@ -887,11 +887,13 @@ def redact_contacts(text: str, address: bool = False) -> str:
       wires", "gas.Wires" becomes "gas. Wires"). Otherwise it is cut as a URL.
     - When a top-level domain decided that cut and the piece has no "/" or ":", the label before the
       first dot stays and the cut starts there, after a space: "gas.It is strong" becomes "gas [contact
-      removed] is strong", "evil.co.uk" becomes "evil [contact removed]". A piece with "/" or ":" is
-      cut whole ("fixla.roads/report", "Evil.Com:8080"), as is any other URL-like piece.
+      removed] is strong", "evil.co.uk" becomes "evil [contact removed]". A piece with "/" or ":", or
+      whose first label has a digit, is cut whole ("fixla.roads/report", "Evil.Com:8080",
+      "800-flowers.com"), as is any other URL-like piece.
     - A defanged dot ("[.]", "(.)", "{.}", "(dot)", "[dot]") or a dot look-alike (_dot_like) is always
       cut as a URL.
     - Of two pieces that start at the same place, the longer is cut ("1-800-555-help", not "1-800-555").
+      A web address that starts where the last cut ended joins that cut ("1-800-got-junk.com").
     - address=True is for the address field: of the digit runs, only one of LONG_NUMBER or more digits,
       or one with "+" or parentheses, is removed, so a street number, unit and ZIP stay. A vanity
       number is always removed."""
@@ -900,7 +902,7 @@ def redact_contacts(text: str, address: bool = False) -> str:
     source = (lambda i: index[i]) if index is not None else (lambda i: i)
     spans = [(a, b, "dot" if only_dot else "url") for a, b, only_dot in _url_spans(blank)]
     spans += [(a, b, "vanity" if vanity else "phone") for a, b, vanity in _phone_spans(blank)]
-    out, done, at = [], 0, 0
+    out, done, at, last = [], 0, 0, -1
     for a, b, kind in sorted(spans, key=lambda span: (span[0], -span[1])):
         if a < done:
             continue
@@ -924,12 +926,15 @@ def redact_contacts(text: str, address: bool = False) -> str:
                 a -= 1
             while b < len(blank) and b - a < 8 * LABEL_SCAN and _in_url(text[source(b)]):
                 b += 1
-            if tld != -1 and not PATH_MARK_RE.search(blank, a, b):
+            if a == last:
+                at, done, last = source(b - 1) + 1, b, b
+                continue
+            if tld != -1 and not PATH_MARK_RE.search(blank, a, b) and not any(c.isdigit() for c in blank[a:dot]):
                 out.append(text[at:source(dot)] + " " + REDACTED)
-                at, done = source(b - 1) + 1, b
+                at, done, last = source(b - 1) + 1, b, b
                 continue
         out.append(text[at:source(a)] + REDACTED)
-        at, done = source(b - 1) + 1, b
+        at, done, last = source(b - 1) + 1, b, b
     if not out:
         return text
     return "".join(out) + text[at:]
