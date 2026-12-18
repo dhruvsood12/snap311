@@ -16,7 +16,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { CHROME_FONT_SCALE, Text } from './Text';
-import { control, hairline, radius, space, themed, useTheme } from '../theme';
+import { type Colors, control, hairline, radius, space, themed, useTheme } from '../theme';
 import { Icon, IconName } from './Icon';
 import { LocaleA11yView } from '../../modules/locale-a11y';
 import { stackedButton, textScale } from '../textScale';
@@ -25,6 +25,9 @@ import { takeArrival } from '../arrival';
 export const BRAND = { name: 'Fixline', suffix: 'SF' };
 
 export const FOCUS_DELAY_MS = 250;
+
+export const LEADING_ICON = 40;
+const LEADING_GAP = 12;
 
 export function moveFocus(target: HostInstance | null | undefined) {
   if (target) {
@@ -152,7 +155,7 @@ export function DestructiveButton({
   label,
   onPress,
   disabled,
-  height = 48,
+  height = control.primary,
   icon,
   accessibilityHint,
   accessibilityLabel,
@@ -201,6 +204,7 @@ export function SecondaryButton({
   onPress,
   disabled,
   selected,
+  tinted,
   loading,
   busy,
   height = 48,
@@ -216,6 +220,7 @@ export function SecondaryButton({
   onPress: () => void;
   disabled?: boolean;
   selected?: boolean;
+  tinted?: boolean;
   loading?: boolean;
   busy?: boolean;
   height?: number;
@@ -228,7 +233,8 @@ export function SecondaryButton({
   ref?: Ref<HostInstance>;
 }) {
   const styles = useStyles();
-  const { colors } = useTheme();
+  const theme = useTheme();
+  const colors = tinted ? tintedInk(theme.colors) : theme.colors;
   const mark = selected ? 'check' : icon;
   const tagged = !!accessibilityLanguage && !!LocaleA11yView;
   const { fontScale } = useWindowDimensions();
@@ -252,6 +258,7 @@ export function SecondaryButton({
       style={({ pressed }) => [
         styles.secondary,
         { minHeight: height, paddingVertical: 8 },
+        tinted && styles.secondaryTinted,
         selected && styles.secondarySelected,
         pressed && styles.secondaryPressed,
         disabled && styles.disabled,
@@ -268,7 +275,7 @@ export function SecondaryButton({
             <View style={{ width: Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE)), height: Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE)) }} />
           ) : null}
           <Text
-            style={[styles.secondaryText, selected && styles.secondaryTextSelected]}
+            style={[styles.secondaryText, tinted && styles.secondaryTextTinted, selected && styles.secondaryTextSelected]}
             maxFontSizeMultiplier={CHROME_FONT_SCALE}
           >
             {label}
@@ -289,6 +296,10 @@ export function SecondaryButton({
       ) : null}
     </Pressable>
   );
+}
+
+function tintedInk(colors: Colors) {
+  return { ...colors, text: colors.accentText };
 }
 
 export function toggleAction(expanded: boolean | undefined, platform: string) {
@@ -438,7 +449,7 @@ export function ListRow({
         {subtitle ? <Text style={styles.listRowSubtitle}>{subtitle}</Text> : null}
       </View>
       <Icon name="chevron" size={16} color={colors.textFaint} strokeWidth={2.2} />
-      {last ? null : <View style={styles.listRowRule} />}
+      {last ? null : <View style={[styles.listRowRule, leading ? styles.listRowRuleAfterIcon : null]} />}
     </Pressable>
   );
 }
@@ -599,6 +610,8 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
       borderColor: colors.borderStrong,
       backgroundColor: colors.raised,
     },
+    secondaryTinted: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
+    secondaryTextTinted: { color: colors.accentText },
     secondarySelected: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
     secondaryPressed: { backgroundColor: colors.pressed },
     secondaryText: {
@@ -654,12 +667,13 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
     listRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
+      gap: LEADING_GAP,
       minHeight: 48,
       paddingVertical: 11,
       paddingHorizontal: space.margin,
     },
     listRowRule: { position: 'absolute', bottom: 0, left: space.margin, right: 0, height: hairline, backgroundColor: colors.border },
+    listRowRuleAfterIcon: { left: space.margin + LEADING_ICON + LEADING_GAP },
     listRowPressed: { backgroundColor: colors.pressed },
     listRowText: { flex: 1, gap: 2 },
     listRowTitle: { ...type.body, fontWeight: '600' },

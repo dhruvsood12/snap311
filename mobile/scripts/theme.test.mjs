@@ -254,3 +254,34 @@ test('the foundation keeps the system font and the iOS type scale', () => {
   }
   assert.match(flat, /export const radius = \{ sm: 10, md: 16, lg: 22, control: 26, sheet: 34 \};/);
 });
+
+test('the tinted secondary button: tint label on the soft tint at 4.5:1, inside a 1 pt tint border at 3:1, in both themes', () => {
+  const ui = source(join('components', 'ui.tsx')).replace(/\s+/g, ' ');
+  assert.match(ui, /secondaryTinted: \{ borderColor: colors\.accentBorder, backgroundColor: colors\.accentSoft \},/);
+  assert.match(ui, /secondaryTextTinted: \{ color: colors\.accentText \},/);
+  assert.match(ui, /function tintedInk\(colors: Colors\) \{ return \{ \.\.\.colors, text: colors\.accentText \}; \}/, 'the icon and spinner take the label colour');
+  assert.match(ui, /secondary: \{[^}]*borderWidth: 1,/, 'the tinted variant keeps the 1 pt border of the base style');
+  for (const scheme of SCHEMES) {
+    const t = tokens.TOKENS[scheme];
+    const label = contrast(t.accentText, t.accentSoft);
+    assert.ok(label >= 4.5, `${scheme}: label ${label.toFixed(2)}`);
+    for (const ground of ['accentSoft', 'bg', 'grouped', 'surface', 'raised']) {
+      const edge = contrast(t.accentBorder, t[ground]);
+      assert.ok(edge >= 3, `${scheme}: border on ${ground} ${edge.toFixed(2)}`);
+    }
+  }
+});
+
+test('a list row with a leading icon starts its separator after the icon', () => {
+  const ui = source(join('components', 'ui.tsx')).replace(/\s+/g, ' ');
+  assert.match(ui, /\{last \? null : <View style=\{\[styles\.listRowRule, leading \? styles\.listRowRuleAfterIcon : null\]\} \/>\}/);
+  assert.match(ui, /listRowRuleAfterIcon: \{ left: space\.margin \+ LEADING_ICON \+ LEADING_GAP \},/);
+  assert.match(ui, /export const LEADING_ICON = 40; const LEADING_GAP = 12;/, '16 + 40 + 12 = 68 pt');
+});
+
+test('the destructive button is as tall as the primary button', () => {
+  const ui = source(join('components', 'ui.tsx')).replace(/\s+/g, ' ');
+  const body = ui.slice(ui.indexOf('export function DestructiveButton('), ui.indexOf('export function SecondaryButton('));
+  assert.match(body, /height = control\.primary,/);
+  assert.match(source('theme.ts'), /export const control = \{ primary: 52,/);
+});
