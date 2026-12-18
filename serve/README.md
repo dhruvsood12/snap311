@@ -30,21 +30,26 @@ python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
 **The boundary file.** Run `scripts/fetch_boundaries.sh` once from any folder.
 - It downloads `ca_boundaries.v1.geojson` from this repo's `geo-boundaries-v1` release with `gh release download`, into the gitignored `serve/cache/`. The release is private, so `gh` must be signed in.
 - It installs the file only when its sha256 matches the one pinned in the script. A second run does nothing when the file is already there.
-- The API reads the file once, in about 0.35 s, and only when its sha256 equals `BOUNDARIES_SHA256` in `serve/geo/resolver.py`. A different file is ignored with a warning.
+- The API reads the file once, and only when its sha256 equals `BOUNDARIES_SHA256` in `serve/geo/resolver.py`. A different file is ignored with a warning.
 - The API loads it at startup. If the file arrives while the API is running, the next `/context` or `/jurisdiction` loads it; no restart is needed.
 - To ship a new boundary file: build it with `scripts/build_boundaries.py`, publish it under a new release tag, and update the tag and sha256 in both `scripts/fetch_boundaries.sh` and `serve/geo/resolver.py`. `tests/test_resolver.py` checks that the two agree.
 
 **Without the file:**
 - `/context` is v1, unchanged: `serve/citydata.py` (DataSF) answers for any point.
 - `/jurisdiction` answers 503 with `{"error": "jurisdiction_unavailable"}`.
-- `/health` has `boundaries_version: null`.
+- `/health` has `boundaries_version: null` and `jurisdictions: ["sf"]`.
 
 **With the file:**
-- `serve/geo/resolver.py` resolves the point offline: a city or unincorporated county in California, or `outside_ca`. `near_boundary` is true within about 150 m of a city or county line. A point just offshore resolves to its county; a point just over a land border stays outside California.
+- `serve/geo/resolver.py` resolves the point offline: a city or unincorporated county in California, or `outside_ca`.
+  - `near_boundary` is true within about 150 m of a city line (the edge of an incorporated place, LA's enclaves included). County lines and the coast don't count.
+  - A point just offshore resolves to its county. A point just over a land border stays outside California.
+  - A point far from California, a pole included, is `outside_ca` at once, so no point makes a lookup slow.
+  - The file's lines were simplified with a 15 m tolerance. A California point within 15 m of the San Francisco, Los Angeles or San Diego city line therefore answers as that city, with `near_boundary: true`.
 - `serve/context.py` sends the point to its adapter in `serve/cities/` (`sf` wraps `serve/citydata.py`; cities without an adapter get `nearby_checked: false`). The pack in `contracts/jurisdictions/` then adds `jurisdiction`, `request_type`, `filing` and `pack_version` (`serve/packs.py`). For San Francisco the body is v1's body plus those four keys.
-- `filing` is copied from the pack and never invented. A California city without an adapter gets its link from `ca_generic.json` when one was confirmed. An unincorporated point gets its county's link. Otherwise it gets the name only, with `url: null`. A city resident is never sent to the county's page.
+- `filing` is copied from the pack and never invented. A California city without an adapter gets its link from `ca_generic.json` when one was confirmed. An unincorporated point gets its county's link. Otherwise it gets the name only, with `url: null`. A city resident is never sent to the county's page. A label an adapter city doesn't handle gets the pack's redirect only: its name, link and phone, with no app.
 - `GET /jurisdiction?lat=&lng=` returns `{id, kind, name, county, near_boundary, boundaries_version}`. A point off the map is a 400.
-- `/health` lists the loaded pack ids in `jurisdictions`, and has `boundaries_version: "geo-boundaries-v1"` once the file is loaded.
+- The point is resolved before the time-boxed city data call. A city data timeout or failure still returns the four fields, with `nearby_checked: false`.
+- `/health` lists the packs that can answer in `jurisdictions` (`sf`, `la`, `sd` and `ca_generic`; never `caltrans`, which is a filing overlay), and has `boundaries_version: "geo-boundaries-v1"` once the file is loaded.
 - `/report` still uses v1's context until the V2 report writer is wired in.
 
 `tests/conftest.py` points `SNAP311_ENV` at a file that does not exist and drops `ANTHROPIC_API_KEY`, so the tests never load a developer's `.env` or key. It runs first when pytest is given `serve/tests`, as CI and `scripts/check_all.sh` do. A bare `pytest` from the repo root collects other folders first, so if one of their modules ever imports `app.py` at import time, `test_the_app_under_test_never_loads_a_developer_key` fails.

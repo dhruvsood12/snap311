@@ -8,8 +8,11 @@
   Census TIGER/Line places and counties and published as the `geo-boundaries-v1` release asset.
   `scripts/fetch_boundaries.sh` downloads it. The file is read once, and only when its sha256 equals
   BOUNDARIES_SHA256; a missing or different file leaves the resolver unavailable, so /context answers as v1.
-- **Lookup.** A bbox prefilter, then even-odd ray casting over each feature's edges, bucketed by latitude band.
-- **near_boundary.** True when any city or county line is within NEAR_BOUNDARY_M, measured point to segment.
+- **Lookup.** A point outside the whole file's extent, padded by the largest search radius, is outside_ca at
+  once. Otherwise a bbox prefilter, then even-odd ray casting over each feature's edges, bucketed by latitude
+  band. Line searches clamp cos(lat) from below, so no point on the map makes a search large.
+- **near_boundary.** True when a city line (the edge of an incorporated place, LA's enclaves included) is within
+  NEAR_BOUNDARY_M, measured point to segment.
 - **Coast.** A point outside every county but within COASTAL_BUFFER_M of one resolves to that county, unless
   the nearest California line is a land border (`snap311.land_border` in the file), so a point just inside
   Nevada, Oregon, Arizona or Mexico stays outside California.
@@ -17,6 +20,10 @@
   is a consolidated city and county, so any point in its county is the city. Any other incorporated place is
   ca_generic with kind ca_city; a point in a county but in no place is ca_generic with kind ca_unincorporated;
   anything else is outside_ca.
+- **Simplification.** The file's lines were simplified with a 15 m tolerance, so a point within that distance
+  of a line can land on the wrong side. A California point within ADAPTER_SNAP_M of an adapter city's line
+  answers as that city, with near_boundary true, so a resident at the line keeps the city's live data and
+  filing link and is still told to check which city.
 """
 from __future__ import annotations
 
@@ -36,7 +43,9 @@ BOUNDARIES_PATH = Path(__file__).resolve().parent.parent / "cache" / "ca_boundar
 
 NEAR_BOUNDARY_M = 150.0
 COASTAL_BUFFER_M = 300.0
+ADAPTER_SNAP_M = 15.0
 LAND_MATCH_M = 2.0
+MIN_COS = 0.1
 BAND_DEG = 0.01
 CELL_DEG = 0.01
 R_M = 6371008.8
@@ -82,6 +91,16 @@ class Boundaries:
         self.counties = [f for f in self.features if f.kind == "county"]
         self.places_by_geoid = {f.geoid: f for f in self.places}
         self.counties_by_geoid = {f.geoid: f for f in self.counties}
+        self.adapter_indices = {i for i, f in enumerate(self.features) if f.kind == "place" and f.geoid in ADAPTER_PLACES}
+        boxes = [f.bbox for f in self.features if f.bbox[0] <= f.bbox[2]]
+        pad = max(COASTAL_BUFFER_M, NEAR_BOUNDARY_M, ADAPTER_SNAP_M) * 2
+        if boxes:
+            miny, maxy = min(b[1] for b in boxes), max(b[3] for b in boxes)
+            pad_x = pad / (K * max(math.cos(math.radians(max(abs(miny), abs(maxy)))), MIN_COS))
+            self.extent = (min(b[0] for b in boxes) - pad_x, miny - pad / K, max(b[2] for b in boxes) + pad_x,
+                           maxy + pad / K)
+        else:
+            self.extent = (math.inf, math.inf, -math.inf, -math.inf)
 
     @classmethod
     def from_file(cls, path: Path, sha256: str) -> "Boundaries":
@@ -142,15 +161,17 @@ class Boundaries:
                 inside = not inside
         return inside
 
-    def _nearest_line(self, x: float, y: float, radius_m: float, cells, kind: str | None = None):
+    def _nearest_line(self, x: float, y: float, radius_m: float, cells, kind: str | None = None,
+                      only: set[int] | None = None):
         """(metres, feature index) of the closest line within radius_m, else (None, None). Index -1 is a land border."""
-        kx = K * math.cos(math.radians(y))
+        kx = K * max(math.cos(math.radians(y)), MIN_COS)
         rx, ry = radius_m / kx, radius_m / K
         best, best_index = radius_m, None
         for ix in range(math.floor((x - rx) / CELL_DEG) - 1, math.floor((x + rx) / CELL_DEG) + 2):
             for iy in range(math.floor((y - ry) / CELL_DEG) - 1, math.floor((y + ry) / CELL_DEG) + 2):
                 for x1, y1, x2, y2, index in cells.get((ix, iy), ()):
-                    if kind is not None and self.features[index].kind != kind:
+                    if (kind is not None and self.features[index].kind != kind) or (only is not None
+                                                                                      and index not in only):
                         continue
                     ax, ay = (x1 - x) * kx, (y1 - y) * K
                     dx, dy = (x2 - x) * kx - ax, (y2 - y) * K - ay
@@ -166,20 +187,28 @@ class Boundaries:
         if not (math.isfinite(lat) and math.isfinite(lng)) or abs(lat) > 90 or abs(lng) > 180:
             raise ValueError("lat and lng must be a point on the map")
         x, y = lng, lat
+        minx, miny, maxx, maxy = self.extent
+        if x < minx or x > maxx or y < miny or y > maxy:
+            return Jurisdiction("outside_ca", "outside_ca", OUTSIDE_NAME, None, False, None, None)
         place = next((f for f in self.places if self._contains(f, x, y)), None)
         county = next((f for f in self.counties if self._contains(f, x, y)), None)
-        buffered = False
         if county is None:
             d, index = self._nearest_line(x, y, COASTAL_BUFFER_M, self.cells, kind="county")
             if index is not None:
                 d_land, _ = self._nearest_line(x, y, COASTAL_BUFFER_M, self.land_cells)
                 if d_land is None or d_land > d + LAND_MATCH_M:
-                    county, buffered = self.features[index], True
-        if place is not None and county is None:
-            county = self.counties_by_geoid.get(place.county_fips or "")
+                    county = self.features[index]
         if place is None and county is not None:
             place = self.places_by_geoid.get(CITY_COUNTIES.get(county.geoid, ""))
-        near = buffered or self._nearest_line(x, y, NEAR_BOUNDARY_M, self.cells)[1] is not None
+        snapped = False
+        if county is not None and (place is None or place.geoid not in ADAPTER_PLACES):
+            _, index = self._nearest_line(x, y, ADAPTER_SNAP_M, self.cells, only=self.adapter_indices)
+            if index is not None:
+                place, snapped = self.features[index], True
+                county = self.counties_by_geoid.get(place.county_fips or "", county)
+        if place is not None and county is None:
+            county = self.counties_by_geoid.get(place.county_fips or "")
+        near = snapped or self._nearest_line(x, y, NEAR_BOUNDARY_M, self.cells, kind="place")[1] is not None
         county_name = county.name if county is not None else None
         county_fips = county.geoid if county is not None else None
         if place is not None:

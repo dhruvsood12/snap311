@@ -12,7 +12,8 @@ import pytest
 from serve import packs
 from serve.geo import resolver
 from serve.tests import test_contracts
-from serve.tests.test_resolver import REAL, SYNTHETIC_POINTS, install, needs_real_file, synthetic_collection
+from serve.tests.test_resolver import (FAR_POINTS, REAL, SYNTHETIC_POINTS, install, needs_real_file,
+                                       synthetic_collection, timed)
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS = ROOT / "contracts"
@@ -219,12 +220,19 @@ def test_request_type_follows_the_pack_and_the_work_groups():
         assert packs.request_type(pack_id, "graffiti") is None
 
 
-def test_a_label_the_city_does_not_handle_files_with_its_redirect(synthetic):
+def test_a_label_the_city_does_not_handle_files_with_its_redirect_only(synthetic, monkeypatch):
     la = pack("la")
     redirect = la["not_handled"]["abandoned_vehicle"]["redirect"]
-    filing = packs.filing(resolver.resolve(*point("la")), "abandoned_vehicle")
-    assert (filing["name"], filing["url"], filing["phone"]) == (redirect["name"], redirect["url"], redirect["phone"])
-    assert filing == json.loads((EXAMPLES / "context.response.la.json").read_text())["filing"]
+    j = resolver.resolve(*point("la"))
+    assert packs.filing(j, "abandoned_vehicle") == {"name": redirect["name"], "url": redirect["url"],
+                                                    "phone": redirect["phone"], "app": None,
+                                                    "verified_on": la["last_verified"]}
+    no_link = json.loads(PACK_TEXT["la"])
+    no_link["not_handled"]["abandoned_vehicle"]["redirect"] = {"name": "Call 311", "url": None, "phone": "311"}
+    monkeypatch.setitem(packs.PACKS, "la", no_link)
+    assert packs.filing(j, "abandoned_vehicle") == {"name": "Call 311", "url": None, "phone": "311", "app": None,
+                                                    "verified_on": None}
+    assert packs.filing(j, "graffiti")["app"] == la["channels"]["app_ios"]["name"]
 
 
 def test_packs_load_every_pack_and_work_group():
@@ -308,6 +316,35 @@ def test_app_context_keeps_its_limits(client, synthetic, monkeypatch):
         release.set()
     assert r.status_code == 200 and r.json()["nearby_checked"] is False and r.json()["nearby_open"] == []
     validate(r.json(), "context.response.schema.json")
+    assert {k: r.json()[k] for k in V2_FIELDS} == sf_fields("graffiti")
+
+
+def test_a_failing_adapter_still_returns_the_four_fields(client, synthetic, monkeypatch):
+    from serve.cities import ADAPTERS
+
+    class Broken:
+        id = "sf"
+        source_name = "DataSF"
+
+        def context(self, label, lat, lng):
+            raise RuntimeError("a bug, not a network error")
+
+        def warm(self):
+            return None
+
+    monkeypatch.setitem(ADAPTERS, "sf", Broken())
+    r = client.get("/context", params={"label": "graffiti", "lat": 37.5, "lng": -122.5})
+    assert r.status_code == 200 and r.json()["nearby_checked"] is False
+    assert {k: r.json()[k] for k in V2_FIELDS} == sf_fields("graffiti")
+
+
+@pytest.mark.parametrize("lat,lng", FAR_POINTS)
+def test_app_answers_far_and_polar_points_quickly(client, synthetic, lat, lng):
+    r, seconds = timed(lambda: client.get("/jurisdiction", params={"lat": lat, "lng": lng}))
+    assert seconds < 1.0 and r.status_code == 200 and r.json()["id"] == "outside_ca"
+    r, seconds = timed(lambda: client.get("/context", params={"label": "graffiti", "lat": lat, "lng": lng}))
+    assert seconds < 1.0 and r.status_code == 200
+    assert r.json()["jurisdiction"]["id"] == "outside_ca" and r.json()["filing"]["url"] is None
 
 
 def test_app_jurisdiction(client, synthetic):
@@ -331,16 +368,27 @@ def test_app_jurisdiction_refuses_a_point_off_the_map(client, absent, params):
     assert client.get("/jurisdiction", params=params).status_code == 400
 
 
-def test_app_health_names_the_packs_and_the_boundary_file(client, synthetic):
-    body = client.get("/health").json()
-    validate(body, "health.response.schema.json")
-    assert set(body["jurisdictions"]) == set(PACK_TEXT) and body["boundaries_version"] == "geo-boundaries-v1"
+@needs_real_file
+@pytest.mark.parametrize("lat,lng", FAR_POINTS)
+def test_app_answers_far_and_polar_points_quickly_on_the_real_file(client, lat, lng):
+    assert resolver.available()
+    for path, params in (("/jurisdiction", {}), ("/context", {"label": "graffiti"})):
+        r, seconds = timed(lambda: client.get(path, params={**params, "lat": lat, "lng": lng}))
+        assert seconds < 1.0 and r.status_code == 200, path
+        assert (r.json().get("jurisdiction") or r.json())["id"] == "outside_ca", path
 
 
-def test_app_health_without_the_file(client, absent):
+def test_app_health_names_the_packs_that_answer_and_the_boundary_file(client, synthetic):
     body = client.get("/health").json()
     validate(body, "health.response.schema.json")
-    assert body["boundaries_version"] is None and set(body["jurisdictions"]) == set(PACK_TEXT)
+    assert sorted(body["jurisdictions"]) == ["ca_generic", "la", "sd", "sf"]
+    assert body["boundaries_version"] == "geo-boundaries-v1"
+
+
+def test_app_health_without_the_file_has_only_sf(client, absent):
+    body = client.get("/health").json()
+    validate(body, "health.response.schema.json")
+    assert body["boundaries_version"] is None and body["jurisdictions"] == ["sf"]
 
 
 def test_report_still_gets_the_v1_context(client, synthetic, monkeypatch):

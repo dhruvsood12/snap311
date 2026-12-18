@@ -255,29 +255,34 @@ def _empty_context(label):
 
 
 def _context_or_fallback(label, lat, lng, v2=True):
-    """serve.context's get_context (v2=False: serve.citydata's, as v1), time-boxed. On timeout or error the app
-    still gets a valid, empty context."""
+    """The city data call, time-boxed. v2 resolves the point offline first (serve.context.prepare), so the
+    jurisdiction fields survive a timeout; v2=False is serve.citydata's get_context, as v1. On timeout or error
+    the app still gets a valid, empty context."""
+    fields = {}
     try:
         if v2:
-            from serve.context import get_context
+            from serve.context import prepare
+
+            get_context, fields = prepare(label, lat, lng)
         else:
             from serve.citydata import get_context
 
-        return _pool.submit(get_context, label, lat, lng).result(timeout=CONTEXT_TIMEOUT_S)
+        return {**_pool.submit(get_context, label, lat, lng).result(timeout=CONTEXT_TIMEOUT_S), **fields}
     except ValueError:
         raise
     except FutureTimeout:
         log.warning("/context timed out after %.0fs for %s", CONTEXT_TIMEOUT_S, label)
     except Exception as e:
         log.warning("/context failed for %s: %s", label, e)
-    return _empty_context(label)
+    return {**_empty_context(label), **fields}
 
 
 @app.get("/health")
 def health():
+    boundaries = resolver.loaded_version()
     return {"status": "ok", "model_version": classifier.model_version, "num_classes": len(LABELS),
-            "report_ready": bool(os.environ.get("ANTHROPIC_API_KEY")), "jurisdictions": list(packs.PACKS),
-            "boundaries_version": resolver.loaded_version()}
+            "report_ready": bool(os.environ.get("ANTHROPIC_API_KEY")),
+            "jurisdictions": packs.answering(boundaries is not None), "boundaries_version": boundaries}
 
 
 @app.post("/classify")

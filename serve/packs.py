@@ -54,7 +54,8 @@ def _adapter_filing(pack: dict, label: str) -> dict:
            "verified_on": pack.get("last_verified")}
     redirect = (pack.get("not_handled") or {}).get(label, {}).get("redirect")
     if redirect:
-        out.update(name=redirect["name"], url=redirect["url"], phone=redirect["phone"])
+        return {"name": redirect["name"], "url": redirect["url"], "phone": redirect["phone"], "app": None,
+                "verified_on": pack.get("last_verified") if redirect["url"] else None}
     return out
 
 
@@ -72,3 +73,11 @@ def filing(j, label: str) -> dict:
 
 def pack_version(pack_id: str) -> str:
     return (PACKS.get(pack_id) or PACKS[GENERIC])["pack_version"]
+
+
+def answering(boundaries_loaded: bool) -> list[str]:
+    """Pack ids that can answer a /context: every city and generic pack once the boundary file is loaded,
+    else only sf, through v1. caltrans never answers; it is a filing overlay."""
+    if not boundaries_loaded:
+        return ["sf"]
+    return [pack_id for pack_id, doc in PACKS.items() if doc["kind"] in ("adapter_city", "generic")]

@@ -7,6 +7,8 @@ import os
 import re
 import shutil
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -37,12 +39,14 @@ def place(geoid, name, county_fips, *polygons):
 
 def synthetic_collection():
     """Made-up squares. The west edge (lng -123) and the east edge of the lat 36-37 row (lng -121) are coast; the
-    east edge of the lat 37-38 row (lng -120) is a land border. Los Angeles has an enclave, Long Beach, in a hole;
-    San Diego is two parts; Fresno is both a city and a county."""
+    east edge of the lat 37-38 row (lng -120) and San Diego County's south edge (lat 36) are land borders. Los
+    Angeles has an enclave, Long Beach, in a hole; San Diego is two parts, one on the land border; Fresno is both
+    a city and a county."""
     return {
         "type": "FeatureCollection",
         "name": "synthetic",
-        "snap311": {"land_border": {"type": "MultiLineString", "coordinates": [[[-120.0, 37.0], [-120.0, 38.0]]]}},
+        "snap311": {"land_border": {"type": "MultiLineString",
+                                    "coordinates": [[[-120.0, 37.0], [-120.0, 38.0]], [[-122.0, 36.0], [-121.0, 36.0]]]}},
         "features": [
             county("06075", "San Francisco", square(-123.0, 37.0, -122.0, 38.0)),
             place("0667000", "San Francisco", "06075", [square(-122.9, 37.1, -122.1, 37.9)]),
@@ -56,7 +60,7 @@ def synthetic_collection():
             county("06019", "Fresno", square(-123.0, 36.0, -122.0, 37.0)),
             place("0627000", "Fresno", "06019", [square(-122.9, 36.1, -122.6, 36.4)]),
             county("06073", "San Diego", square(-122.0, 36.0, -121.0, 37.0)),
-            place("0666000", "San Diego", "06073", [square(-121.9, 36.1, -121.7, 36.3)],
+            place("0666000", "San Diego", "06073", [square(-121.9, 36.0, -121.7, 36.3)],
                   [square(-121.3, 36.7, -121.1, 36.9)]),
         ],
     }
@@ -70,7 +74,11 @@ SYNTHETIC_POINTS = {
     "la_unincorporated": (37.5, -121.95, ("ca_generic", "ca_unincorporated", "Los Angeles", "Los Angeles", False)),
     "la_near_its_west_line": (37.5, -121.899, ("la", "adapter_city", "Los Angeles", "Los Angeles", True)),
     "la_near_the_enclave": (37.5, -121.601, ("la", "adapter_city", "Los Angeles", "Los Angeles", True)),
-    "county_line": (37.5, -121.999, ("ca_generic", "ca_unincorporated", "Los Angeles", "Los Angeles", True)),
+    "county_line_is_not_a_city_line": (37.5, -121.999,
+                                       ("ca_generic", "ca_unincorporated", "Los Angeles", "Los Angeles", False)),
+    "enclave_within_the_snap": (37.5, -121.5999, ("la", "adapter_city", "Los Angeles", "Los Angeles", True)),
+    "enclave_past_the_snap": (37.5, -121.5997, ("ca_generic", "ca_city", "Long Beach", "Los Angeles", True)),
+    "unincorporated_within_the_snap": (37.5, -121.9001, ("la", "adapter_city", "Los Angeles", "Los Angeles", True)),
     "fontana": (37.2, -120.8, ("ca_generic", "ca_city", "Fontana", "San Bernardino", False)),
     "unlisted_city": (37.8, -120.2, ("ca_generic", "ca_city", "Smallville", "San Bernardino", False)),
     "san_bernardino_unincorporated": (37.5, -120.5,
@@ -79,11 +87,14 @@ SYNTHETIC_POINTS = {
     "fresno_unincorporated": (36.8, -122.2, ("ca_generic", "ca_unincorporated", "Fresno", "Fresno", False)),
     "sd_first_part": (36.2, -121.8, ("sd", "adapter_city", "San Diego", "San Diego", False)),
     "sd_second_part": (36.8, -121.2, ("sd", "adapter_city", "San Diego", "San Diego", False)),
-    "offshore_sf_within_the_buffer": (37.5, -123.002, ("sf", "adapter_city", "San Francisco", "San Francisco", True)),
+    "sd_at_its_land_border": (36.0001, -121.8, ("sd", "adapter_city", "San Diego", "San Diego", True)),
+    "never_snapped_across_a_land_border": (35.9999, -121.8,
+                                           ("outside_ca", "outside_ca", "Outside California", None, True)),
+    "offshore_sf_within_the_buffer": (37.5, -123.002, ("sf", "adapter_city", "San Francisco", "San Francisco", False)),
     "offshore_sd_county_within_the_buffer": (36.5, -120.999,
-                                             ("ca_generic", "ca_unincorporated", "San Diego", "San Diego", True)),
+                                             ("ca_generic", "ca_unincorporated", "San Diego", "San Diego", False)),
     "open_ocean": (37.5, -123.01, ("outside_ca", "outside_ca", "Outside California", None, False)),
-    "just_over_the_land_border": (37.5, -119.999, ("outside_ca", "outside_ca", "Outside California", None, True)),
+    "just_over_the_land_border": (37.5, -119.999, ("outside_ca", "outside_ca", "Outside California", None, False)),
     "past_the_land_border": (37.5, -119.99, ("outside_ca", "outside_ca", "Outside California", None, False)),
     "no_county_at_all": (36.5, -120.5, ("outside_ca", "outside_ca", "Outside California", None, False)),
 }
@@ -142,6 +153,46 @@ def test_to_contract_is_the_five_contract_fields(synthetic):
                                "near_boundary": False}
     with pytest.raises(Exception):
         j.id = "sf"
+
+
+FAR_POINTS = [(90.0, 0.0), (-90.0, 0.0), (89.99999, 0.0), (-89.99999, 0.0), (90.0, 180.0), (90.0, -180.0),
+              (-90.0, 180.0), (-90.0, -180.0), (0.0, 0.0), (-33.0, 151.0), (37.5, 179.9), (37.5, -179.9)]
+
+
+def timed(fn, *args, give_up_s=5.0):
+    """(result, seconds) of fn(*args) run on a daemon thread, so a lookup that never returns fails the test
+    instead of hanging the suite."""
+    done, out = threading.Event(), {}
+
+    def run():
+        t0 = time.perf_counter()
+        try:
+            out["value"] = fn(*args)
+        except BaseException as e:
+            out["error"] = e
+        out["seconds"] = time.perf_counter() - t0
+        done.set()
+
+    threading.Thread(target=run, daemon=True).start()
+    assert done.wait(give_up_s), f"{getattr(fn, '__name__', fn)}{args} did not return within {give_up_s} s"
+    if "error" in out:
+        raise out["error"]
+    return out["value"], out["seconds"]
+
+
+@pytest.mark.parametrize("lat,lng", FAR_POINTS)
+def test_far_and_polar_points_are_outside_and_fast(synthetic, lat, lng):
+    j, seconds = timed(resolver.resolve, lat, lng)
+    assert seconds < 0.05
+    assert (j.id, j.kind, j.near_boundary) == ("outside_ca", "outside_ca", False)
+
+
+@pytest.mark.parametrize("lat", [90.0, -90.0, 89.99999, -89.99999])
+def test_a_line_search_stays_small_even_at_the_pole(synthetic, lat):
+    boundaries = resolver._boundaries()
+    for radius in (resolver.NEAR_BOUNDARY_M, resolver.COASTAL_BUFFER_M):
+        found, seconds = timed(boundaries._nearest_line, 0.0, lat, radius, boundaries.cells)
+        assert found == (None, None) and seconds < 0.05
 
 
 @pytest.mark.parametrize("lat,lng", [(math.nan, -122.5), (37.5, math.inf), (91.0, -122.5), (37.5, -181.0)])
@@ -268,6 +319,11 @@ def test_the_fetch_script_installs_the_release_file_once(tmp_path):
     assert again.returncode == 0 and calls == [] and "already" in again.stdout
 
 
+@pytest.fixture(scope="module")
+def real_file():
+    return json.loads(REAL.read_bytes())
+
+
 REAL_POINTS = {
     "sf_city_hall": (37.7793, -122.4193, ("sf", "adapter_city", "San Francisco", "San Francisco", False)),
     "la_city_hall": (34.0537, -118.2428, ("la", "adapter_city", "Los Angeles", "Los Angeles", False)),
@@ -278,7 +334,7 @@ REAL_POINTS = {
     "west_hollywood": (34.0900, -118.3617, ("ca_generic", "ca_city", "West Hollywood", "Los Angeles", False)),
     "culver_city": (34.0211, -118.3965, ("ca_generic", "ca_city", "Culver City", "Los Angeles", True)),
     "santa_monica": (34.0195, -118.4912, ("ca_generic", "ca_city", "Santa Monica", "Los Angeles", False)),
-    "sf_daly_city_line": (37.7083, -122.4600, ("ca_generic", "ca_city", "Daly City", "San Mateo", True)),
+    "sf_daly_city_line": (37.7083, -122.4600, ("sf", "adapter_city", "San Francisco", "San Francisco", True)),
     "yerba_buena_island": (37.8100, -122.3640, ("sf", "adapter_city", "San Francisco", "San Francisco", False)),
     "santa_monica_pier": (34.0094, -118.4973, ("ca_generic", "ca_city", "Santa Monica", "Los Angeles", False)),
     "avalon": (33.3428, -118.3282, ("ca_generic", "ca_city", "Avalon", "Los Angeles", False)),
@@ -286,7 +342,7 @@ REAL_POINTS = {
     "stateline_nv": (38.9616, -119.9406, ("outside_ca", "outside_ca", "Outside California", None, False)),
     "tijuana": (32.5149, -117.0382, ("outside_ca", "outside_ca", "Outside California", None, False)),
     "open_ocean": (33.5, -120.5, ("outside_ca", "outside_ca", "Outside California", None, False)),
-    "offshore_sf_150m": (37.7793, -122.586562, ("sf", "adapter_city", "San Francisco", "San Francisco", True)),
+    "offshore_sf_150m": (37.7793, -122.586562, ("sf", "adapter_city", "San Francisco", "San Francisco", False)),
     "nevada_100m": (38.9616, -119.943665, ("outside_ca", "outside_ca", "Outside California", None, True)),
 }
 
@@ -308,3 +364,43 @@ def test_real_file_points(real_boundaries, name):
 def test_real_file_is_the_pinned_release_file():
     assert hashlib.sha256(REAL.read_bytes()).hexdigest() == resolver.BOUNDARIES_SHA256
     assert resolver.available() and resolver.loaded_version() == "geo-boundaries-v1"
+
+
+SF_SIDE_OF_THE_DALY_CITY_LINE = [
+    (37.708342, -122.407455), (37.708372, -122.407562), (37.708371, -122.40776), (37.708347, -122.407841),
+    (37.70834, -122.407955), (37.708351, -122.407451), (37.708374, -122.407771), (37.708356, -122.407842),
+    (37.708349, -122.407956), (37.708317, -122.416851), (37.708377, -122.407782), (37.708365, -122.407843),
+    (37.708408, -122.431904), (37.708377, -122.431949), (37.7084, -122.432058), (37.708383, -122.407803),
+    (37.708419, -122.431923), (37.708394, -122.431943), (37.708145, -122.445144), (37.708093, -122.445199),
+    (37.708435, -122.43195), (37.708134, -122.445176), (37.708118, -122.445213),
+]
+
+
+@needs_real_file
+@pytest.mark.parametrize("lat,lng", SF_SIDE_OF_THE_DALY_CITY_LINE)
+def test_sf_points_the_simplified_line_puts_in_daly_city_answer_sf(real_boundaries, lat, lng):
+    """Points 1 to 8 m inside San Francisco by the original TIGER 2026 line that resolve to Daly City on the
+    simplified polygons. The adapter snap brings each back to sf, flagged near_boundary."""
+    j = real_boundaries.resolve(lat, lng)
+    assert (j.id, j.name, j.county, j.near_boundary) == ("sf", "San Francisco", "San Francisco", True)
+
+
+@needs_real_file
+@pytest.mark.parametrize("lat,lng", FAR_POINTS)
+def test_real_file_far_and_polar_points_are_outside_and_fast(real_boundaries, lat, lng):
+    j, seconds = timed(real_boundaries.resolve, lat, lng)
+    assert seconds < 0.05 and j.id == "outside_ca" and j.near_boundary is False
+
+
+@needs_real_file
+def test_every_ca_generic_place_is_in_the_boundary_file(real_file):
+    places = {f["properties"]["name"] for f in real_file["features"] if f["properties"]["kind"] == "place"}
+    counties = {f["properties"]["geoid"]: f["properties"]["name"] for f in real_file["features"]
+                if f["properties"]["kind"] == "county"}
+    pack = json.loads((ROOT / "contracts" / "jurisdictions" / "ca_generic.json").read_text())
+    for entry in pack["places"]:
+        if entry["kind"] == "city":
+            assert entry["name"] in places, entry["name"]
+        else:
+            assert counties.get(entry["fips"]) == entry["name"], entry["name"]
+    assert len(counties) == 58
