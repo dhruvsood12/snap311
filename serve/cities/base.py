@@ -11,7 +11,9 @@ class CityAdapter(Protocol):
     returns unchecked(label). warm() fills the adapter's caches at startup and may use the network.
 
     An adapter whose context() never uses the network sets offline = True, and serve/app.py answers it on the request
-    thread. Every other adapter runs in its own slots there (serve.app.CITY_SLOTS), apart from the other cities."""
+    thread. Every other adapter runs in its own slots there (serve.app.CITY_SLOTS), apart from the other cities, and
+    has unchecked(label): its body without the network, nearby_checked False with its cached fix time and that
+    data's data_as_of. serve/app.py answers that when every slot of the city is taken."""
 
     id: str
     source_name: str

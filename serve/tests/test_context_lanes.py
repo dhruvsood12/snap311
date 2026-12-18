@@ -1,5 +1,6 @@
 """Each network city has its own slots for /context, so a slow or flooded city never holds up another city, the
-offline answers (ca_generic, outside_ca) or /jurisdiction, and no city call starts once its caller has gone. Every
+offline answers (ca_generic, outside_ca, sd) or /jurisdiction, and no city call starts once its caller has gone. A
+call that finds its city's slots taken answers with the city's own offline body, cached fix time included. Every
 city API is a fake here."""
 import json
 import sys
@@ -7,6 +8,8 @@ import threading
 import time
 import types
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -67,9 +70,10 @@ class SlowSF:
 
 
 class QuickCity:
-    def __init__(self, pack_id):
+    def __init__(self, pack_id, offline=False):
         self.id = pack_id
         self.source_name = pack_id
+        self.offline = offline
 
     def context(self, label, lat, lng):
         return {**v1_body(label), "address": f"{self.id} answered"}
@@ -84,7 +88,7 @@ def test_a_burst_of_slow_sf_calls_leaves_other_cities_and_jurisdiction_fast(clie
 
     sf = SlowSF(monkeypatch)
     monkeypatch.setitem(ADAPTERS, "la", QuickCity("la"))
-    monkeypatch.setitem(ADAPTERS, "sd", QuickCity("sd"))
+    monkeypatch.setitem(ADAPTERS, "sd", QuickCity("sd", offline=True))
     monkeypatch.setattr(appmod, "CONTEXT_TIMEOUT_S", 1.0)
     monkeypatch.setattr(appmod, "_warm_city_cache", lambda: None)
     checks = [("jurisdiction", "/jurisdiction", {k: v for k, v in params("fresno_city").items() if k != "label"}),
@@ -189,9 +193,11 @@ def test_a_queued_call_whose_caller_timed_out_never_runs(client, monkeypatch):
 def test_each_network_city_has_its_own_slots_and_the_offline_answers_none():
     import serve.app as appmod
     from serve.cities import ADAPTERS
+    from serve.cities.sd import SDAdapter
 
-    assert set(appmod.CITY_SLOTS) == {"sf", "la", "sd"} and all(n > 0 for n in appmod.CITY_SLOTS.values())
+    assert set(appmod.CITY_SLOTS) == {"sf", "la"} and all(n > 0 for n in appmod.CITY_SLOTS.values())
     assert getattr(ADAPTERS["ca_generic"], "offline", False) is True
+    assert getattr(ADAPTERS["sd"], "offline", False) is True and SDAdapter.offline is True
     assert not any(getattr(ADAPTERS[p], "offline", False) for p in appmod.CITY_SLOTS)
     assert len({id(appmod._lanes[p]) for p in appmod.CITY_SLOTS}) == len(appmod.CITY_SLOTS)
     assert not hasattr(appmod, "_pool")
@@ -211,3 +217,161 @@ def test_sf_v1_output_is_byte_identical_without_the_boundary_file(client, absent
 def test_sf_v2_output_is_byte_identical_v1_plus_the_four_fields(client, synthetic, label):
     r = client.get("/context", params=params("sf", label))
     assert r.status_code == 200 and r.content == _rendered({**v1_body(label), **sf_fields(label)})
+
+
+@contextmanager
+def lane_full(pack_id):
+    """Takes every free slot of a city's lane, as a burst would, and gives them back afterwards."""
+    import serve.app as appmod
+
+    slots = appmod._lanes[pack_id]._slots
+    taken = 0
+    while slots.acquire(blocking=False):
+        taken += 1
+    try:
+        yield
+    finally:
+        for _ in range(taken):
+            slots.release()
+
+
+def test_offline_adapters_never_touch_a_lane(client, synthetic, monkeypatch):
+    import serve.app as appmod
+
+    asked = []
+
+    def no_lane(pack_id):
+        asked.append(pack_id)
+        raise AssertionError(f"an offline answer asked for the {pack_id} lane")
+
+    monkeypatch.setattr(appmod, "_lane", no_lane)
+    for name in ("fontana", "open_ocean", "sd_first_part", "la_unincorporated"):
+        r = client.get("/context", params=params(name))
+        assert r.status_code == 200, name
+        assert r.json()["jurisdiction"]["id"] in ("ca_generic", "outside_ca", "sd"), name
+    assert asked == []
+
+
+def test_a_burst_on_san_diego_is_answered_from_memory_every_time(client, monkeypatch, tmp_path):
+    import serve.app as appmod
+    from serve.cities import ADAPTERS, sd
+    from serve.geo import resolver
+    from serve.tests.test_resolver import install, synthetic_collection
+    from serve.tests.test_sd_adapter import FIXTURE, LAST_MODIFIED, NOW, POINT
+
+    install(monkeypatch, tmp_path / "synthetic.geojson", synthetic_collection())
+    monkeypatch.setattr(sd, "_pacific_now", lambda: NOW)
+
+    def download(url, dest, etag, last_modified):
+        import shutil
+
+        shutil.copy(FIXTURE, dest)
+        return {"etag": None, "last_modified": LAST_MODIFIED}
+
+    monkeypatch.setattr(sd, "_download", download)
+    adapter = sd.SDAdapter(cache_dir=tmp_path)
+    adapter.warm()
+    monkeypatch.setitem(ADAPTERS, "sd", adapter)
+    j = resolver.Jurisdiction("sd", "adapter_city", "San Diego", "San Diego", False, None, None)
+    monkeypatch.setattr(resolver, "resolve", lambda lat, lng: j)
+    monkeypatch.setitem(appmod._lanes, "sd", appmod._CityLane("sd", 1))
+    n = 16
+    barrier = threading.Barrier(n)
+    bodies, lock = [], threading.Lock()
+
+    def one():
+        barrier.wait()
+        body = appmod._context_or_fallback("pavement_defect", *POINT)
+        with lock:
+            bodies.append(body)
+
+    threads = [threading.Thread(target=one) for _ in range(n)]
+    with lane_full("sd"):
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+    assert len(bodies) == n
+    assert sum(b["nearby_checked"] for b in bodies) == n
+    assert sum(b["fix_time"] is not None for b in bodies) == n
+
+
+FROZEN = datetime(2026, 12, 18, 12, 0, 0)
+CACHED_FIX = {"median_days": 3.0, "p75_days": 9.0, "n": 500, "scope": "citywide, last 12 months"}
+
+
+@pytest.fixture()
+def real_sf_offline(monkeypatch, tmp_path):
+    """The real serve.citydata with DataSF unreachable, a frozen clock and a fresh fix-time cache."""
+    import serve.citydata as C
+
+    monkeypatch.setitem(sys.modules, "serve.citydata", C)
+    monkeypatch.setattr(C, "_now", lambda: FROZEN)
+    monkeypatch.setattr(C, "CACHE_PATH", tmp_path / "fix_times.json")
+    C.CACHE_PATH.write_text(json.dumps({"graffiti": {"computed": C._iso(FROZEN), "window_start": "x",
+                                                     "capped": False, "citywide": CACHED_FIX, "districts": {}}}))
+
+    def unreachable(params, timeout):
+        raise OSError("DataSF unreachable in this test")
+
+    monkeypatch.setattr(C, "_soql", unreachable)
+    monkeypatch.setattr(C, "_refresh_async", lambda label: None)
+    return C
+
+
+@pytest.mark.parametrize("loaded", [True, False])
+def test_a_busy_sf_answer_is_sfs_own_fallback_with_the_cached_fix_time(real_sf_offline, monkeypatch, tmp_path,
+                                                                        loaded):
+    import serve.app as appmod
+    from serve.tests.test_resolver import install, synthetic_collection
+
+    install(monkeypatch, tmp_path / ("synthetic.geojson" if loaded else "missing.geojson"),
+            synthetic_collection() if loaded else None)
+    lat, lng = params("sf")["lat"], params("sf")["lng"]
+    own = real_sf_offline.get_context("graffiti", lat, lng)
+    assert own["nearby_checked"] is False and own["fix_time"] == CACHED_FIX
+    expected = {**own, **sf_fields("graffiti")} if loaded else own
+    with lane_full("sf"):
+        busy = appmod._context_or_fallback("graffiti", lat, lng)
+    assert list(busy.items()) == list(expected.items())
+    assert _rendered(busy) == _rendered(expected)
+
+
+def test_a_busy_la_answer_keeps_the_cached_fix_time_and_its_data_as_of(client, synthetic, monkeypatch):
+    import serve.app as appmod
+    from serve.cities import la
+    from serve.tests.test_la_adapter import FRESH_META, GOOD, GOOD_BODY, NOW, at, write_cache
+
+    at(monkeypatch, NOW)
+    write_cache({"graffiti": GOOD, la.META_KEY: FRESH_META})
+    with lane_full("la"):
+        r = client.get("/context", params=params("la"))
+    assert r.status_code == 200
+    body = r.json()
+    v2.validate(body, "context.response.schema.json")
+    assert body["nearby_checked"] is False and body["nearby_open"] == [] and body["address"] is None
+    assert body["fix_time"] == GOOD_BODY and body["data_as_of"] == FRESH_META["newest"]
+    assert body["jurisdiction"]["id"] == "la" and body["pack_version"] == v2.pack("la")["pack_version"]
+
+
+@pytest.mark.parametrize("loaded", [True, False])
+def test_a_city_lane_that_cannot_take_work_answers_the_empty_context_not_a_500(client, monkeypatch, tmp_path,
+                                                                                loaded):
+    import serve.app as appmod
+    from serve.tests.test_resolver import install, synthetic_collection
+
+    install(monkeypatch, tmp_path / ("synthetic.geojson" if loaded else "missing.geojson"),
+            synthetic_collection() if loaded else None)
+    lane = appmod._CityLane("sf", 2)
+    lane._pool.shutdown()
+    monkeypatch.setitem(appmod._lanes, "sf", lane)
+    r = client.get("/context", params=params("sf"))
+    assert r.status_code == 200
+    body = r.json()
+    v2.validate(body, "context.response.schema.json")
+    assert body["nearby_checked"] is False and body["fix_time"] is None and body["address"] is None
+    if loaded:
+        assert {k: body[k] for k in v2.V2_FIELDS} == sf_fields("graffiti")
+    else:
+        assert not set(v2.V2_FIELDS) & set(body)
+    assert lane._slots.acquire(blocking=False) and lane._slots.acquire(blocking=False)

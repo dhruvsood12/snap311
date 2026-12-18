@@ -407,6 +407,20 @@ def get_context(label: str, lat: float, lng: float) -> dict[str, Any]:
     }
 
 
+def unchecked_context(label: str) -> dict[str, Any]:
+    """get_context's body when neither DataSF query answers, without making them: nearby_checked False, the cached
+    fix time and the time now. serve/app.py answers it when every SF slot is taken."""
+    _check_label(label)
+    return {
+        "label": label,
+        "address": None,
+        "nearby_open": [],
+        "nearby_checked": False,
+        "fix_time": fix_time(label, None, allow_network=False),
+        "data_as_of": _iso(_now()),
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--warm", action="store_true", help="precompute fix times for all 17 classes")

@@ -111,3 +111,28 @@ def test_the_fix_time_page_may_be_larger_than_a_live_answer_but_is_capped_too(mo
     size["bytes"] = C.MAX_STATS_RESPONSE_BYTES + 10
     with pytest.raises(ValueError, match="larger than"):
         C._soql({"$limit": C.FIX_PAGE}, 5)
+
+
+@pytest.mark.parametrize("limit,cap", [(50, "MAX_RESPONSE_BYTES"), ("FIX_PAGE", "MAX_STATS_RESPONSE_BYTES")])
+def test_the_read_itself_stops_at_the_cap(monkeypatch, limit, cap):
+    import io
+
+    cap = getattr(C, cap)
+    limit = getattr(C, limit) if isinstance(limit, str) else limit
+    reads = []
+
+    class Answer(io.BytesIO):
+        def read(self, size=-1):
+            reads.append(size)
+            return super().read(size)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(C, "_urlopen", lambda req, timeout: Answer(b"[" + b"0," * (cap // 2 + 1) + b"0]"))
+    with pytest.raises(ValueError, match="larger than"):
+        C._soql({"$limit": limit}, 2)
+    assert reads and all(size is not None and 0 <= size <= cap + 1 for size in reads), reads
