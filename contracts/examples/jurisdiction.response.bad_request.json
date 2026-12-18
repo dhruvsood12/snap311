@@ -1,0 +1,4 @@
+{
+  "error": "bad_request",
+  "detail": "lat and lng must be a point on the map"
+}

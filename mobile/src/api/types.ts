@@ -68,6 +68,27 @@ export type Filing = {
   verified_on: string | null;
 };
 
+export type JurisdictionResolved = {
+  id: string;
+  kind: JurisdictionKind;
+  name: string;
+  county: string | null;
+  near_boundary: boolean;
+  boundaries_version: string;
+};
+
+export type JurisdictionUnavailable = {
+  error: 'jurisdiction_unavailable';
+  detail: string;
+};
+
+export type JurisdictionResponse = JurisdictionResolved | JurisdictionUnavailable;
+
+export type JurisdictionBadRequest = {
+  error: 'bad_request';
+  detail: string;
+};
+
 export type JurisdictionFields = {
   jurisdiction?: Jurisdiction;
   request_type?: RequestType | null;
