@@ -10,8 +10,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from serve import packs
+
 ROOT = Path(__file__).resolve().parent.parent.parent
-PACK_PATH = ROOT / "contracts" / "jurisdictions" / "la.json"
 CACHE_PATH = ROOT / "serve" / "cache" / "la_fix_times.json"
 
 HOST = "https://data.lacity.org/resource"
@@ -25,7 +26,7 @@ META_KEY = "_meta"
 TIMEOUT_LIVE_S = 5
 TIMEOUT_STATS_S = 120
 
-_PACK = json.loads(PACK_PATH.read_text(encoding="utf-8"))
+_PACK = packs.PACKS["la"]
 _LIVE = _PACK["live_check"]
 _F = _LIVE["fields"]
 _lock = threading.Lock()

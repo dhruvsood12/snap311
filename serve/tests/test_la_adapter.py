@@ -220,3 +220,77 @@ def test_warm_failure_leaves_cache_empty(monkeypatch):
     monkeypatch.setattr(la, "_soql", boom)
     assert la.warm_cache(["graffiti"]) == {}
     assert la.ADAPTER.context("graffiti", LAT, LNG)["fix_time"] is None
+
+
+@pytest.fixture
+def la_dispatch(monkeypatch, tmp_path):
+    from serve.geo import resolver
+    from serve.tests import test_resolver as tr
+
+    resolver.reset()
+    tr.install(monkeypatch, tmp_path / "synthetic.geojson", tr.synthetic_collection())
+    yield
+    resolver.reset()
+
+
+def test_registry_holds_the_la_adapter():
+    from serve.cities import ADAPTERS
+
+    assert ADAPTERS["la"].id == "la" and isinstance(ADAPTERS["la"], la.LAAdapter)
+    assert la._PACK is __import__("serve.packs", fromlist=["PACKS"]).PACKS["la"]
+
+
+def test_context_dispatches_to_la_with_the_four_fields(la_dispatch, monkeypatch):
+    from serve import packs
+    from serve.context import get_context
+    from serve.tests import test_resolver as tr
+
+    calls = []
+    lat, lng, _ = tr.SYNTHETIC_POINTS["la"]
+    rows = [dict(r, **{k: f"{float(r[k]) + d:.6f}" for k, d in (("geolocation__latitude__s", lat - LAT),
+                                                                  ("geolocation__longitude__s", lng - LNG))
+                       if r.get(k)}) for r in FIX["nearby"]]
+    monkeypatch.setattr(la, "_soql", fake(calls, rows=rows))
+    body = get_context("graffiti", lat, lng)
+    assert calls
+    assert body["jurisdiction"]["id"] == "la" and body["pack_version"] == packs.pack_version("la")
+    assert body["request_type"]["name"] == "Graffiti Removal"
+    assert body["filing"]["name"] == "MyLA311"
+    assert body["nearby_checked"] is True and body["nearby_open"]
+    assert {r["service_request_id"] for r in body["nearby_open"]} >= {"SYN-0001", "SYN-0002"}
+    assert "fix_time" in body and "data_as_of" in body and body["label"] == "graffiti"
+    for _, params, _ in calls:
+        assert "within_circle" not in json.dumps(params).lower()
+
+
+def test_la_city_hall_resolves_to_la_on_the_real_file(monkeypatch):
+    from serve.context import prepare
+    from serve.geo import resolver
+
+    if not resolver.BOUNDARIES_PATH.exists():
+        pytest.skip("the boundary file is not in serve/cache/")
+    resolver.reset()
+    monkeypatch.setattr(la, "_soql", fake([]))
+    body, fields = prepare("graffiti", 34.0537, -118.2428)
+    assert fields["jurisdiction"]["id"] == "la" and body.__self__.id == "la"
+
+
+@pytest.mark.parametrize("exc", [TimeoutError("slow"), ValueError("<html>")])
+def test_la_failure_keeps_the_four_fields(la_dispatch, monkeypatch, exc):
+    from fastapi.testclient import TestClient
+
+    from serve import app as app_module
+    from serve.tests import test_resolver as tr
+
+    def boom(dataset, params, timeout):
+        raise exc
+
+    monkeypatch.setattr(la, "_soql", boom)
+    lat, lng, _ = tr.SYNTHETIC_POINTS["la"]
+    r = TestClient(app_module.app).get("/context", params={"label": "graffiti", "lat": lat, "lng": lng})
+    assert r.status_code == 200
+    j = r.json()
+    assert j["nearby_checked"] is False and j["nearby_open"] == []
+    for k in ("jurisdiction", "request_type", "filing", "pack_version"):
+        assert j[k] is not None
+    assert j["jurisdiction"]["id"] == "la"
