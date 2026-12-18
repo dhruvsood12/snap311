@@ -462,7 +462,7 @@ def test_the_report_idle_sweep_runs_at_most_once_every_few_seconds(reports_unlim
 
     now = [20_000.0]
     monkeypatch.setattr(appmod, "time", types.SimpleNamespace(time=lambda: now[0], monotonic=time.monotonic))
-    window = appmod._report_limits()[0][1]
+    window = appmod.REPORT_PER_IP_KEEP_S
 
     def idle(prefix):
         for i in range(50):
@@ -551,3 +551,183 @@ def test_report_addresses_rotated_within_one_64_share_one_per_ip_budget(reports_
     assert appmod._rate_limited(_report_request("::ffff:cb00:7146")) is True
     assert [k for k in appmod._report_hits if k.startswith("ip:")] == ["ip:2001:db8:5:6::/64", "ip:2001:db8:5:7::/64",
                                                                        "ip:203.0.113.70"]
+
+
+@pytest.fixture()
+def report_clock(monkeypatch):
+    """/report's limits at their defaults, empty counters, and a clock the test moves."""
+    import serve.app as appmod
+
+    for name in ("REPORT_LIMIT_PER_IP", "REPORT_LIMIT_GLOBAL", "REPORT_LIMIT_DAILY", "REPORT_LIMIT_PER_IP_HOURLY"):
+        monkeypatch.delenv(name, raising=False)
+    now = [50_000.0]
+    monkeypatch.setattr(appmod, "time", types.SimpleNamespace(time=lambda: now[0], monotonic=time.monotonic))
+    monkeypatch.setattr(appmod, "_report_swept_at", float("-inf"))
+    appmod._report_hits.clear()
+    yield now
+    appmod._report_hits.clear()
+
+
+def _an_hour_of_bursts(now, hosts_in_burst, bursts=6):
+    """bursts bursts 601 s apart, so all within one hour and each in a fresh 10-minute window. In each, every host
+    that hosts_in_burst(burst) lists asks for one report. Returns how many reports were allowed."""
+    import serve.app as appmod
+
+    allowed = 0
+    for burst in range(bursts):
+        if burst:
+            now[0] += 601
+        allowed += sum(not appmod._rate_limited(_report_request(host)) for host in hosts_in_burst(burst))
+    return allowed
+
+
+def test_one_client_alone_cannot_use_up_the_hourly_report_cap(report_clock):
+    import serve.app as appmod
+
+    assert appmod._report_limits()[1] == (30, 3600) and appmod._report_per_ip_hourly(30) == 10
+    assert _an_hour_of_bursts(report_clock, lambda burst: ["203.0.113.10"] * 5) == 10
+    assert len(appmod._report_hits["hour"]) == 10
+    assert appmod._rate_limited(_report_request("198.51.100.1")) is False
+
+
+def test_three_clients_together_can_use_up_the_hourly_report_cap(report_clock):
+    import serve.app as appmod
+
+    hosts = ["203.0.113.11", "203.0.113.12", "2001:db8:9:9::1"]
+    assert _an_hour_of_bursts(report_clock, lambda burst: hosts * 5) == 30
+    keys = ("ip:203.0.113.11", "ip:203.0.113.12", "ip:2001:db8:9:9::/64")
+    assert [len(appmod._report_hits[k]) for k in keys] == [10] * 3
+    assert len(appmod._report_hits["hour"]) == 30
+    assert appmod._rate_limited(_report_request("198.51.100.2")) is True
+
+
+def test_addresses_rotated_within_one_64_share_one_hourly_report_budget(report_clock):
+    import serve.app as appmod
+
+    rotated = _an_hour_of_bursts(report_clock, lambda burst: [f"2001:db8:7:8::{burst:x}{i:x}" for i in range(5)])
+    assert rotated == 10 and [k for k in appmod._report_hits if k.startswith("ip:")] == ["ip:2001:db8:7:8::/64"]
+    mapped = _an_hour_of_bursts(report_clock, lambda burst: ["203.0.113.80", "::ffff:203.0.113.80"] * 3)
+    assert mapped == 10 and "ip:::ffff:203.0.113.80" not in appmod._report_hits
+    assert appmod._rate_limited(_report_request("2001:db8:7:9::1")) is False
+
+
+def test_a_client_at_its_hourly_report_cap_waits_out_the_hour_even_when_idle(report_clock, monkeypatch):
+    import serve.app as appmod
+
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_HOURLY", "2")
+    start = report_clock[0]
+    assert [appmod._rate_limited(_report_request("203.0.113.20")) for _ in range(3)] == [False, False, True]
+    for at in (601, 1800, 3600):
+        report_clock[0] = start + at
+        assert appmod._rate_limited(_report_request("203.0.113.20")) is True, at
+    report_clock[0] = start + 3601
+    assert appmod._rate_limited(_report_request("203.0.113.20")) is False
+
+
+@pytest.mark.parametrize("global_hourly, expected", [(30, 10), (31, 10), (7, 2), (3, 1), (2, 1), (1, 1), (0, 1)])
+def test_the_per_client_hourly_report_cap_is_a_third_of_the_global_one(monkeypatch, global_hourly, expected):
+    import serve.app as appmod
+
+    monkeypatch.delenv("REPORT_LIMIT_PER_IP_HOURLY", raising=False)
+    assert appmod._report_per_ip_hourly(global_hourly) == expected
+
+
+def test_the_per_client_hourly_report_cap_follows_the_environment(monkeypatch, caplog):
+    import serve.app as appmod
+
+    monkeypatch.setattr(appmod, "_rate_env_warned", set())
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_HOURLY", "4")
+    assert appmod._report_per_ip_hourly(30) == 4
+    bad = ("0", "-3", "ten", "2.5", str(appmod.RATE_LIMIT_MAX + 1), "9" * 400)
+    with caplog.at_level("WARNING", logger="snap311"):
+        for raw in bad:
+            monkeypatch.setenv("REPORT_LIMIT_PER_IP_HOURLY", raw)
+            assert [appmod._report_per_ip_hourly(30) for _ in range(2)] == [10, 10]
+    warned = [r.getMessage() for r in caplog.records if "REPORT_LIMIT_PER_IP_HOURLY" in r.getMessage()]
+    assert len(warned) == len(bad) and all("using 10" in m for m in warned)
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_HOURLY", str(appmod.RATE_LIMIT_MAX))
+    assert appmod._report_per_ip_hourly(30) == appmod.RATE_LIMIT_MAX
+
+
+def _wait(host):
+    import serve.app as appmod
+
+    return appmod._report_retry_after(_report_request(host))
+
+
+def test_retry_after_is_when_the_per_ip_10_minute_cap_frees(report_clock, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_HOURLY", "100")
+    start = report_clock[0]
+    assert [_wait("203.0.113.30") for _ in range(5)] == [0] * 5
+    report_clock[0] = start + 100.25
+    assert _wait("203.0.113.30") == 500
+    report_clock[0] = start + 600
+    assert _wait("203.0.113.30") == 1
+    report_clock[0] = start + 601
+    assert [_wait("203.0.113.30") for _ in range(5)] == [0] * 5
+    report_clock[0] = start + 700
+    assert _wait("203.0.113.30") == 502
+
+
+def test_retry_after_is_when_the_per_ip_hourly_cap_frees(report_clock, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_HOURLY", "2")
+    start = report_clock[0]
+    assert [_wait("2001:db8:3:4::1"), _wait("2001:db8:3:4::2")] == [0, 0]
+    report_clock[0] = start + 100
+    assert _wait("2001:db8:3:4::3") == 3501
+    report_clock[0] = start + 3600
+    assert _wait("2001:db8:3:4::4") == 1
+    report_clock[0] = start + 3601
+    assert _wait("2001:db8:3:4::5") == 0
+
+
+def test_retry_after_is_when_the_global_hourly_cap_frees(report_clock, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_GLOBAL", "3")
+    start = report_clock[0]
+    for i in range(3):
+        report_clock[0] = start + 10 * i
+        assert _wait(f"198.51.100.{i}") == 0
+    report_clock[0] = start + 30
+    assert _wait("198.51.100.9") == 3571
+    report_clock[0] = start + 3601
+    assert _wait("198.51.100.9") == 0
+
+
+def test_retry_after_is_when_the_daily_cap_frees(report_clock, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_DAILY", "2")
+    start = report_clock[0]
+    assert [_wait("198.51.100.20"), _wait("198.51.100.21")] == [0, 0]
+    report_clock[0] = start + 3700
+    assert _wait("198.51.100.22") == 82701
+
+
+def test_retry_after_waits_for_the_last_of_several_caps_to_free(report_clock, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_HOURLY", "1")
+    monkeypatch.setenv("REPORT_LIMIT_DAILY", "1")
+    start = report_clock[0]
+    assert _wait("203.0.113.40") == 0
+    report_clock[0] = start + 10
+    assert _wait("203.0.113.40") == 86391
+
+
+@pytest.mark.parametrize("seconds, words", [(1, "1 second"), (2, "2 seconds"), (119, "119 seconds"),
+                                            (120, "2 minutes"), (601, "11 minutes"), (3601, "61 minutes"),
+                                            (7199, "120 minutes"), (7200, "2 hours"), (86401, "25 hours")])
+def test_how_long(seconds, words):
+    import serve.app as appmod
+
+    assert appmod._how_long(seconds) == words
+
+
+@pytest.mark.parametrize("name, retry_after, words", [("REPORT_LIMIT_PER_IP", "601", "11 minutes"),
+                                                      ("REPORT_LIMIT_PER_IP_HOURLY", "3601", "61 minutes"),
+                                                      ("REPORT_LIMIT_GLOBAL", "3601", "61 minutes"),
+                                                      ("REPORT_LIMIT_DAILY", "86401", "25 hours")])
+def test_report_429_says_how_long_and_sends_retry_after(client, report_clock, monkeypatch, name, retry_after, words):
+    monkeypatch.setenv(name, "1")
+    cls = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
+    body = {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": cls, "language": "en"}
+    first, second = (client.post("/report", json=body) for _ in range(2))
+    assert first.status_code == 200 and "retry-after" not in first.headers
+    assert second.status_code == 429 and second.headers["retry-after"] == retry_after
+    assert second.json() == {"error": "rate_limited", "detail": f"too many reports, try again in {words}"}
