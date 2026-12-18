@@ -78,7 +78,7 @@ const APPROVED = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo, location and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone. Your phone's map service, Apple or Google, turns it into an address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department, place, the report's language and how the decision was made, never the photo. The app sends no title and no address; reports saved before this change still hold them.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone. Your phone's map service, Apple or Google, turns it into an address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department, place, the report's language and how the decision was made, never the photo. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
   },
 ];
 
@@ -113,7 +113,7 @@ test('the welcome copy follows the copy rules', async () => {
   }
   assert.match(WELCOME_CARDS[1].body, /never files a report for you/);
   assert.match(WELCOME_CARDS[2].body, /doesn't save the photo/);
-  assert.match(WELCOME_CARDS[2].body, /sends your photo, location and any note you add to its server and to Claude/, 'the location and the note go with the photo (api/http.ts, serve/claude_report.py)');
+  assert.match(WELCOME_CARDS[2].body, /sends your photo, location, address and any note you add to its server and to Claude/, 'the location, the address and the note go with the photo (api/http.ts, serve/claude_report.py)');
   assert.match(WELCOME_CARDS[2].body, /Apple or Google/, 'the phone geocodes the location (location.ts)');
   assert.match(WELCOME_CARDS[2].body, /DataSF/, 'the server looks up nearby reports in DataSF (serve/citydata.py)');
   assert.match(WELCOME_CARDS[2].body, /the report's language/, 'the live map keeps the report language (convex schema)');
@@ -374,7 +374,7 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency, location, the report's language and how the decision was made\. The app sends no title and no address; reports saved before this change still hold them\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency, location, the report's language and how the decision was made\. Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\.",/,
   );
 });
 
@@ -555,10 +555,11 @@ test('About renders every coverage row from the coverage function, so no city no
   assert.match(code, /const rows = coverageRows\(PLACE_CITIES\.map\(\(city\) => city\.id\)\);/);
 });
 
-test('About and the welcome say the app sends no title and no address, and that older reports keep theirs', () => {
+test('About and the welcome say the live map gets no address or report text, and that older reports on the map may still show an address', () => {
   for (const text of [source('app/(tabs)/about.tsx'), source('welcome.ts')]) {
-    assert.doesNotMatch(text, /English title/);
-    assert.match(text, /The app sends no title and no address; reports saved before this change still hold them\./);
+    assert.doesNotMatch(text, /English title|sends no title and no address|still hold them|this change/);
+    assert.match(text, /Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\./);
+    assert.match(text, /Fixline sends your photo, location, address and any note/);
   }
 });
 
@@ -618,7 +619,7 @@ test('About card text and separators start at the same inset StatRow uses', () =
   assert.match(about, /separator: \{ position: 'absolute', top: 0, left: space\.roomy,/);
 });
 
-test('the map save payload carries no address and no title, so the privacy copy about sending none stays true', () => {
+test('the map save payload carries no address and no title, so the privacy copy about the live map stays true (a jurisdiction on it needs the copy and handoff.test.mjs updated together, must-land row 17)', () => {
   const code = source('app/result.tsx');
   const start = code.indexOf('function mapDraft(');
   const draft = flat(code.slice(start, code.indexOf('\n}\n', start)));
