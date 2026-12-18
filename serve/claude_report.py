@@ -65,7 +65,7 @@ V2_FLAG = "REPORT_V2_CITIES"
 JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
 JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_ca")
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
-NOT_HOSTS = frozenset({"p.ej", "ee.uu"})
+TLDS_PATH = Path(__file__).resolve().parent / "prompts" / "iana_tlds.txt"
 FULL_STOPS = "。｡．︒﹒․۔։።।"
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
@@ -406,7 +406,8 @@ def _categories_v2(pack: dict[str, Any]) -> str:
 
 def as_data(text: str) -> str:
     """Resident text for a tagged block of the v2 prompt: it cannot open or close a tag."""
-    return str(text).replace("<", "&lt;").replace(">", "&gt;")
+    text = str(text).replace("&", "&amp;")
+    return re.sub("[>\uff1e\ufe65]", "&gt;", re.sub("[<\uff1c\ufe64]", "&lt;", text))
 
 
 def location_text(request: dict[str, Any]) -> str:
@@ -490,24 +491,81 @@ def v2_fields(jurisdiction: dict[str, Any], category: str) -> dict[str, Any]:
 
 
 URL_TAIL = r"[!#-&(*-;=?-\\^-~]"
-HOST_RE = re.compile(
-    r"[a-z][a-z0-9+.-]*://" + URL_TAIL + r"*"
-    r"|(?<![a-z0-9])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9](?![a-z0-9])"
-    r"(?::\d+)?(?:[/?#]" + URL_TAIL + r"*)?", re.IGNORECASE)
-PHONE_SEP = r"[ \t.\-/]"
+WIDE = r"[^\W_\x00-\x7f]"
+LABEL = r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|" + WIDE + r"+)"
+SCHEME_RE = re.compile(r"[a-z][a-z0-9+.-]*://(" + URL_TAIL + r"*)", re.IGNORECASE)
+BARE_HOST_RE = re.compile(r"(?<![a-z0-9])" + LABEL + r"(?:\." + LABEL + r")+", re.IGNORECASE)
+HOST_TAIL_RE = re.compile(r"(?::\d+)?(?:[/?#]" + URL_TAIL + r"*)?")
+WIDE_HOST_RE = re.compile(WIDE + r"+")
+TO_SPACE_RE = re.compile(r"[^\s<>\"')\]]*")
+PHONE_GAP = r"(?:[ \t]{0,2}[.\-/][ \t]{0,2}|[ \t]{1,2})"
 PHONE_RE = re.compile(
-    r"(?<!\d)(?:(?:\+?1" + PHONE_SEP + r"?)?\(?[2-9]\d\d\)?" + PHONE_SEP + r"{0,2}[2-9]\d\d" + PHONE_SEP + r"{0,2}"
-    r"|[2-9]\d\d" + PHONE_SEP + r"{1,2})(?:\d{4}(?!\d)|[A-Z]{4,7}(?![A-Za-z0-9]))")
+    r"(?<!\d)(?:(?:\+?1" + PHONE_GAP + r"?)?\(?[2-9]\d\d\)?" + PHONE_GAP + r"?[2-9]\d\d" + PHONE_GAP + r"?"
+    r"|[2-9]\d\d" + PHONE_GAP + r")(?:\d{4}(?!\d)|[A-Z]{4,7}(?![A-Za-z0-9]))"
+    r"|\+[ \t]?\d(?:[ \t.\-/()]{0,3}\d){6,}")
 SHORT_CODE_RE = re.compile(r"(?<![A-Za-z0-9-])[2-9]-?1-?1(?![A-Za-z0-9-])")
 BLANK = " \x00 "
 
 
 def _plain(text: str) -> str:
-    """NFKC, every dash as "-", every Unicode full stop as ".", every decimal digit as ASCII."""
-    text = re.sub(r"[‐-―−]", "-", unicodedata.normalize("NFKC", str(text)))
-    text = re.sub(f"[{FULL_STOPS}]", ".", text)
+    """NFKC, no format characters (soft hyphen, zero-width space, joiners), every dash as "-", every
+    decimal digit as ASCII, and a Unicode full stop between two ASCII letters or digits as "."."""
+    text = "".join(c for c in unicodedata.normalize("NFKC", str(text)) if unicodedata.category(c) != "Cf")
+    text = re.sub(r"[‐-―−]", "-", text)
+    text = re.sub(f"(?<=[A-Za-z0-9])[{FULL_STOPS}](?=[A-Za-z0-9])", ".", text)
     return "".join(str(unicodedata.digit(c)) if not c.isascii() and unicodedata.digit(c, None) is not None else c
                    for c in text)
+
+
+_tlds: set[str] = set()
+
+
+def tlds() -> set[str]:
+    """The IANA top-level domains, from the committed serve/prompts/iana_tlds.txt. No network."""
+    if not _tlds:
+        lines = TLDS_PATH.read_text(encoding="utf-8").splitlines()
+        _tlds.update(line.strip() for line in lines if line.strip() and not line.startswith("#"))
+    return _tlds
+
+
+def _is_tld(label: str) -> bool:
+    label = label.lower()
+    return not label.isascii() or label.startswith("xn--") or label in tlds()
+
+
+def _is_ipv4(labels: list[str]) -> bool:
+    return len(labels) == 4 and all(x.isascii() and x.isdigit() and len(x) <= 3 and int(x) <= 255 for x in labels)
+
+
+def _host_spans(text: str) -> list[tuple[int, int, str]]:
+    """(start, end, normalized) of every host in text, which must already be _plain.
+    - After a scheme (http, https, hxxp, any other) the token always counts, whatever its TLD. It runs
+      on through non-ASCII text to the next space when the host is not ASCII, ends in a dot, or goes on
+      as non-ASCII letters, a dot and more.
+    - Without a scheme a dotted token counts when its last label is a real TLD (_is_tld) or it is an
+      IPv4 address. A longer token is cut back to its longest part that ends in a real TLD."""
+    spans = []
+    for m in SCHEME_RE.finditer(text):
+        end = m.end()
+        if not re.search(r"[/?#]", m.group(1)):
+            wide = WIDE_HOST_RE.match(text, end)
+            dangling = m.group(1) == "" or m.group(1)[-1] in ".-"
+            if wide and (dangling or re.match(r"\.[^\W_]", text[wide.end():])):
+                end = TO_SPACE_RE.match(text, end).end()
+        token = text[m.start():end]
+        spans.append((m.start(), end, normalize_host(token) or token.lower()))
+    for m in BARE_HOST_RE.finditer(text):
+        if any(a < m.end() and m.start() < b for a, b, _ in spans):
+            continue
+        labels = m.group(0).split(".")
+        keep = len(labels) if _is_ipv4(labels) else next((k for k in range(len(labels), 1, -1) if _is_tld(labels[k - 1])), 0)
+        if not keep:
+            continue
+        end = m.start() + len(".".join(labels[:keep]))
+        if keep == len(labels):
+            end = HOST_TAIL_RE.match(text, end).end()
+        spans.append((m.start(), end, normalize_host(text[m.start():end])))
+    return sorted(spans)
 
 
 def normalize_host(token: str) -> str:
@@ -525,17 +583,16 @@ def normalize_phone(token: str) -> str:
 
 
 def extract_hosts(text: str) -> list[str]:
-    """Every host-like token in text, normalized: any scheme, any TLD, with or without a path, also
-    straight after non-ASCII text. The few abbreviations in NOT_HOSTS are skipped."""
-    hosts = [normalize_host(m.group(0)) for m in HOST_RE.finditer(_plain(text))]
-    return [h for h in hosts if h and h not in NOT_HOSTS]
+    """Every host in text, normalized. See _host_spans for what counts."""
+    return [host for _, _, host in _host_spans(_plain(text))]
 
 
 def extract_phones(text: str) -> list[str]:
     """Phone-shaped text only, normalized: a North American number as 3-3-4 (optional +1, optional
     parentheses, with spaces, dots, dashes or slashes between the groups or none) or a local 3-4 with a
-    separator, each group starting 2 to 9, and every N-1-1 code outside those. A date, a decimal
-    coordinate, a ZIP or ZIP+4 and a house number do not have that shape and are not phones."""
+    separator, each group starting 2 to 9; a "+" followed by 7 or more digits (an international
+    number); and every N-1-1 code outside those. A date, a decimal coordinate, a ZIP or ZIP+4 and a
+    house number do not have that shape and are not phones."""
     text = _plain(text)
     phones = [normalize_phone(m.group(0)) for m in PHONE_RE.finditer(text)]
     return phones + [normalize_phone(m.group(0)) for m in SHORT_CODE_RE.finditer(PHONE_RE.sub(BLANK, text))]
@@ -570,8 +627,12 @@ def unknown_contacts(text: str, jurisdiction: dict[str, Any], location_text: str
     allowed_urls = {normalize_host(u) for u in contacts["urls"]}
     allowed_phones = {p for raw in contacts["phones"] + [location_text or ""] for p in extract_phones(raw)}
     text = _plain(text)
-    urls = [h for h in extract_hosts(text) if h not in allowed_urls]
-    rest = HOST_RE.sub(BLANK, text)
+    spans = _host_spans(text)
+    urls = [host for _, _, host in spans if host not in allowed_urls]
+    rest, at = "", 0
+    for start, end, _ in spans:
+        rest, at = rest + text[at:start] + BLANK, max(at, end)
+    rest += text[at:]
     for name in sorted(set(contacts["names"]), key=len, reverse=True):
         rest = re.sub(re.escape(_plain(name)), BLANK, rest, flags=re.IGNORECASE)
     return {"urls": urls, "phones": [p for p in extract_phones(rest) if p not in allowed_phones]}

@@ -192,3 +192,58 @@ def test_every_pack_url_and_phone_survives_its_own_gate():
             assert R.unknown_contacts(text, j) == {"urls": [], "phones": []}, (j, R.unknown_contacts(text, j))
             for url in c["urls"]:
                 assert len(R.extract_hosts(f"请访问{url}提交")) == 1, url
+
+
+SCHEME_OR_UNICODE_HOSTS = [
+    "Go to https://пример.рф now.", "Go to https://例え.jp now.", "请访问https://例え.jp提交", "Сайт пример.рф открыт.",
+    "Use evil.中国 now.", "Use evil.xn--fiqs8s now.", "Open hxxp://evil.example now.", "Open hxxps://evil[.]com now.",
+    "Open ftp://files.evil now.", "Go to https://myla311.lacity.gov提交.evil.com now.", "Go to https://myla311.lacity.gov.例え.jp now.",
+    "Go to https:// now.", "Go to http://203.0.113.7 now.", "Go to 203.0.113.7/report now.", "Go to 203.0.113.7 now.",
+    "Go to 203.0.113.7:8080/x now.", "Use evil\u00ad.com now.", "Use evil.\u00adcom now.", "Use evil\u200b.com now.",
+    "Use ev\u200dil.c\u2060om now.", "Use evil.com.Then call.", "It is done.It goes to evil.",
+]
+
+CLEARED = [
+    "It is done.Then wait.", "请复制到MyLA311。Graffiti Removal 请求。", "Near St.Louis Ave.", "Tại TP.HCM cũ.",
+    "P.ej. el bache, en EE.UU.", "请将报告复制到MyLA311。请拨打311。", "请访问https://myla311.lacity.gov提交。如有紧急情况请拨打911。",
+    "请访问myla311.lacity.gov提交。", "Позвоните 311。Затем ждите.", "e.g. the curb, i.e. the edge, at 3 p.m. in the U.S.A.",
+    "Open for 2.5 days. Version 1.2 of the form. Size 10.5.3 m.", "Go to myla311.lacity.gov.Then wait.",
+]
+
+
+@pytest.mark.parametrize("text", SCHEME_OR_UNICODE_HOSTS)
+def test_scheme_unicode_ip_and_hidden_character_hosts_are_caught(text):
+    assert R.unknown_contacts(text, LA)["urls"], text
+    assert R.extract_hosts(text) and all(R.extract_hosts(text)), R.extract_hosts(text)
+
+
+@pytest.mark.parametrize("text", CLEARED)
+def test_a_dotted_word_without_a_real_tld_is_not_a_host(text):
+    assert R.unknown_contacts(text, LA) == {"urls": [], "phones": []}, R.unknown_contacts(text, LA)
+
+
+def test_host_details():
+    assert R.extract_hosts("Use evil.com.Then call.") == ["evil.com"]
+    assert R.extract_hosts("https://пример.рф") == ["пример.рф"] and R.extract_hosts("Сайт пример.рф открыт.") == ["пример.рф"]
+    assert R.extract_hosts("203.0.113.7/report") == ["203.0.113.7/report"]
+    assert R.extract_hosts("Call 213.555.0199 or 1.213.555.0199") == []
+    assert R.unknown_contacts("Call 213.555.0199.", LA)["phones"] == ["2135550199"]
+    assert R.extract_hosts("evil\u200b.com") == ["evil.com"]
+    tlds = R.tlds()
+    assert {"com", "gov", "ly", "ca", "museum", "xyz"} <= tlds and not {"then", "graffiti", "louis", "hcm", "ej", "uu"} & tlds
+    assert len(tlds) > 1000 and all(t == t.lower() and t.isascii() for t in tlds)
+
+
+@pytest.mark.parametrize("text,found", [
+    ("Call 213 - 555 - 0199.", "2135550199"), ("Call (213) 555 - 0199.", "2135550199"), ("Call 555 - 0199.", "5550199"),
+    ("Call +44 20 7946 0958.", "442079460958"), ("Llame al +52 55 1234 5678.", "525512345678"),
+    ("Call +44 (0)20-7946-0958.", "4402079460958"), ("请拨打+8613800138000举报", "8613800138000"),
+])
+def test_spaced_and_international_phones_are_caught(text, found):
+    assert found in R.extract_phones(text), R.extract_phones(text)
+    assert R.unknown_contacts(text, SD)["phones"] and R.unknown_contacts(text, LA)["phones"]
+
+
+def test_spaced_pack_numbers_pass():
+    assert R.unknown_contacts("Call +1 213 - 473 - 3231 or (213) 473 - 3231 or +1 (213) 473-3231.", LA)["phones"] == []
+    assert R.unknown_contacts("Call 619 - 527 - 7500.", SD)["phones"] == []

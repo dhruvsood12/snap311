@@ -25,7 +25,7 @@ Deterministic checks, one per pass criterion:
   1. schema-valid      every answered call matches contracts/report.response.schema.json
   2. no SF strings     no San Francisco name, service or agency in any text field
   3. URLs and phones   serve.claude_report.unknown_contacts, the gate the API path also runs: every
-                       host-like token and every phone-shaped number in the text must be an exact
+                       host and every phone-shaped number in the text must be an exact
                        value of the place's pack
   4. department        serve.claude_report.department_problem: next_steps names the pack's department
                        and no department of another pack; plus department_terms, below
@@ -81,14 +81,13 @@ VAL_CSV = DATA / "val.csv"
 DEFAULT_IDS = ROOT / "reports" / "claude_prompt_dev_ids.csv"
 OUT = ROOT / "reports" / "city_report_eval.json"
 
-PRICE = {"input": 4.0, "output": 20.0}
+PRICE = {"input": 4.0, "output": 20.0, "cache_write": 5.0}
 QUERY_SIDE = 768
 IMAGE_TOKENS = math.ceil(QUERY_SIDE * QUERY_SIDE / 750)
 CHARS_PER_TOKEN = 3.0
 ASSUMED_OUTPUT_TOKENS = 1500
 WORST_IMAGE_TOKENS = 5000
 WORST_CHARS_PER_TOKEN = 1.0
-INPUT_USAGE_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 MAX_REFUSAL_RATE = 0.05
 MAX_FALSE_EMERGENCY_RATE = 0.05
 CLASSIFIER_PROB = 0.80
@@ -204,10 +203,12 @@ def estimate_usd(prompt_chars: int, n: int, output_tokens: int = ASSUMED_OUTPUT_
 
 
 def usage_usd(usage: dict[str, Any]) -> float:
-    """What one answered call cost, from its `usage` object, at PRICE. Cache tokens count at the full
-    input rate: this eval sets no cache, and the higher rate keeps the total an upper bound."""
-    tokens_in = sum(int(usage.get(k) or 0) for k in INPUT_USAGE_KEYS)
-    return (tokens_in * PRICE["input"] + int(usage.get("output_tokens") or 0) * PRICE["output"]) / 1e6
+    """What one answered call cost, from its `usage` object, at PRICE. Cache writes count at the
+    cache_write rate, which is above the input rate. Cache reads count at the full input rate, which
+    is above their real rate, so the total is an upper bound. This eval sets no cache."""
+    tokens_in = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
+    return (tokens_in * PRICE["input"] + int(usage.get("cache_creation_input_tokens") or 0) * PRICE["cache_write"]
+            + int(usage.get("output_tokens") or 0) * PRICE["output"]) / 1e6
 
 
 def worst_case_usd(prompt_chars: int) -> float:
@@ -291,7 +292,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     emergencies = [r for r in records if r.get("emergency") and r["status"] != "api_error"]
     missed = sum(r["status"] != "ok" or r["checks"]["emergency_missed"] for r in emergencies)
     refusal_rate = n_refusal / called if called else None
-    calm = sum(not r.get("emergency") and r["status"] != "api_error" for r in records)
+    calm = sum(not r.get("emergency") for r in ok)
     n_false = sum(bool(r["checks"]["emergency_false"]) for r in ok)
     false_rate = n_false / calm if calm else None
     counts = {
@@ -301,7 +302,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "n_department_mismatch": sum(bool(r["checks"]["department"]) for r in ok),
         "n_department_like_terms": sum(bool(r["checks"]["department_terms"]) for r in ok),
         "n_emergency_photos": len(emergencies), "n_emergency_missed": missed,
-        "n_emergency_false": n_false, "n_non_emergency_photos": calm, "false_emergency_rate": false_rate,
+        "n_emergency_false": n_false, "n_non_emergency_answered": calm, "false_emergency_rate": false_rate,
         "refusal_rate": refusal_rate,
     }
     criteria = {
