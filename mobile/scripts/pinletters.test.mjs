@@ -68,12 +68,12 @@ test('the letter reads at 4.5:1 or better on every agency colour, in both themes
   assert.match(styles, /pinLetter: \{ fontWeight: '600', fontSize: PIN_LETTER, lineHeight: PIN_LETTER \+ 2, color: colors\.onAuthority, textAlign: 'center', includeFontPadding: false \}/);
 });
 
-test('a white glyph or letter reads at 4.5:1 or better on every kind-of-work colour, in both themes', async () => {
+test('the glyph or letter reads at 4.5:1 or better on every kind-of-work colour: white in light mode, black on lighter tones in dark mode', async () => {
   const { TOKENS, GROUP_TONES, CONTRAST_ON } = await import('../src/tokens.ts');
   assert.deepEqual([...GROUP_TONES], ['groupStreets', 'groupTraffic', 'groupWater', 'groupCleanliness', 'groupOther']);
   for (const scheme of ['light', 'dark']) {
     const t = TOKENS[scheme];
-    assert.equal(t.onGroup, '#FFFFFF', `${scheme}: the glyph on a kind-of-work pin is white`);
+    assert.equal(t.onGroup, scheme === 'light' ? '#FFFFFF' : '#000000', `${scheme}: the glyph on a kind-of-work pin`);
     for (const tone of GROUP_TONES) {
       assert.ok(contrast(t.onGroup, t[tone]) >= 4.5, `${scheme} ${tone}: ${contrast(t.onGroup, t[tone]).toFixed(2)}`);
       assert.ok(CONTRAST_ON.some(([fg, bg]) => fg === 'onGroup' && bg === tone), `${tone} is in the checked pairs`);

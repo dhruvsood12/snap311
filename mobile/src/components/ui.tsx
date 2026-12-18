@@ -636,7 +636,7 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
     },
     chipSelected: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
     chipText: { ...type.footnote, color: colors.text, fontWeight: '600' },
-    chipTextSelected: { fontWeight: '600' },
+    chipTextSelected: { fontWeight: '700' },
     badge: {
       alignSelf: 'flex-start',
       paddingHorizontal: 8,

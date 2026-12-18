@@ -209,7 +209,7 @@ test('the V2 palette: raspberry tint, a black primary button that turns white in
   }
 });
 
-test('the kind-of-work tones and the tint are in the checked lists: 4.5:1 under their glyph, 3:1 on every surface and on glass', () => {
+test('the kind-of-work tones and the tint are in the checked lists: 4.5:1 under their glyph, 3:1 on every surface and on the glass token at full opacity', () => {
   for (const tone of tokens.GROUP_TONES) {
     assert.ok(tokens.CONTRAST_ON.some(([fg, bg]) => fg === 'onGroup' && bg === tone), `${tone} under onGroup`);
     assert.ok(tokens.CONTRAST_UI.includes(tone), `${tone} as a UI part`);
@@ -219,15 +219,18 @@ test('the kind-of-work tones and the tint are in the checked lists: 4.5:1 under 
     assert.ok(tokens.CONTRAST_GROUNDS.includes(ground), `text is checked on ${ground}`);
     assert.ok(tokens.CONTRAST_UI_GROUNDS.includes(ground), `UI parts are checked on ${ground}`);
   }
+  assert.match(tokens.TOKENS.light.glass, /^#[0-9A-F]{6}$/, 'the lists check glass as an opaque colour; what shows through the 0.84 fill is not checked here, so glass sits only on a solid ground (see the glass call-site guard)');
 });
 
-test('the selected tint keeps the kind-of-work dots readable: 3:1 on accentSoft in both themes', () => {
+test('the selected tint and a pressed row keep the kind-of-work dots readable: 3:1 on accentSoft and on pressed, in both themes', () => {
   const failures = [];
   for (const scheme of SCHEMES) {
     const t = tokens.TOKENS[scheme];
     for (const tone of tokens.GROUP_TONES) {
-      const ratio = contrast(t[tone], t.accentSoft);
-      if (ratio < 3) failures.push(`${scheme} ${tone} on accentSoft ${ratio.toFixed(2)}`);
+      for (const ground of ['accentSoft', 'pressed']) {
+        const ratio = contrast(t[tone], t[ground]);
+        if (ratio < 3) failures.push(`${scheme} ${tone} on ${ground} ${ratio.toFixed(2)}`);
+      }
     }
   }
   assert.deepEqual(failures, []);
@@ -284,4 +287,39 @@ test('the destructive button is as tall as the primary button', () => {
   const body = ui.slice(ui.indexOf('export function DestructiveButton('), ui.indexOf('export function SecondaryButton('));
   assert.match(body, /height = control\.primary,/);
   assert.match(source('theme.ts'), /export const control = \{ primary: 52,/);
+});
+
+test('glass is checked as an opaque colour, so it may only sit on a solid ground: the tab capsule on its dock', () => {
+  const allowed = { [join('components', 'ui.tsx')]: 1, [join('components', 'TabBar.tsx')]: 1 };
+  const uses = {};
+  const placed = [];
+  for (const path of readdirSync(SRC, { recursive: true }).filter((name) => /\.tsx?$/.test(name))) {
+    const text = source(path);
+    const count = (text.match(/colors\.glass\b/g) ?? []).length;
+    if (count) uses[path] = count;
+    for (const match of text.matchAll(/<Glass\b|glassOpacity/g)) {
+      if (![join('components', 'ui.tsx'), join('components', 'TabBar.tsx'), 'theme.ts'].includes(path)) {
+        placed.push(`${path}:${text.slice(0, match.index).split('\n').length}`);
+      }
+    }
+  }
+  assert.deepEqual(uses, allowed, 'the glass token is read once by the Glass primitive and once by the tab capsule');
+  assert.deepEqual(placed, [], 'a screen that puts Glass over a photo or the map first needs composite contrast tests for the 0.84 fill over its darkest and lightest underlay');
+  const bar = source(join('components', 'TabBar.tsx')).replace(/\s+/g, ' ');
+  assert.match(bar, /dock: \{[^}]*backgroundColor: colors\.background[^}]*\}/, 'the dock under the capsule is a solid surface');
+  assert.match(bar, /<View style=\{\[styles\.dock, \{ paddingBottom: insets\.bottom \}\]\}> <View style=\{styles\.capsule\}> <View style=\{styles\.glass\} \/>/, 'the glass layer sits inside the dock');
+});
+
+test('the design nits: a firmer light border, a dark destructive fill that holds on a pressed row, chips that mark selection by weight, and no control under 48', () => {
+  const { light, dark } = tokens.TOKENS;
+  assert.equal(light.borderStrong, '#848489');
+  assert.ok(contrast(light.borderStrong, light.pressed) >= 3, `light borderStrong on pressed ${contrast(light.borderStrong, light.pressed).toFixed(2)}`);
+  assert.ok(contrast(dark.dangerFill, dark.pressed) >= 3, `dark dangerFill on pressed ${contrast(dark.dangerFill, dark.pressed).toFixed(2)}`);
+  assert.ok(tokens.CONTRAST_UI_GROUNDS.includes('pressed'), 'every UI part is checked on pressed');
+  const ui = source(join('components', 'ui.tsx')).replace(/\s+/g, ' ');
+  assert.match(ui, /chipText: \{[^}]*fontWeight: '600' \}/);
+  assert.match(ui, /chipTextSelected: \{ fontWeight: '700' \}/);
+  const sizes = source('theme.ts').match(/export const control = \{([^}]*)\}/)?.[1] ?? '';
+  const values = [...sizes.matchAll(/: (\d+)/g)].map((match) => Number(match[1]));
+  assert.ok(values.length >= 3 && Math.min(...values) >= 48, `control sizes ${values.join(', ')}`);
 });

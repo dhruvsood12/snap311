@@ -6,7 +6,7 @@ export type { Colors, Scheme };
 
 export const radius = { sm: 10, md: 16, lg: 22, control: 26, sheet: 34 };
 export const space = { xs: 4, sm: 8, md: 12, margin: 16, roomy: 20, section: 24, sectionLarge: 32 };
-export const control = { primary: 52, secondary: 48, row: 44, target: 48 };
+export const control = { primary: 52, secondary: 48, target: 48 };
 export const hairline = StyleSheet.hairlineWidth;
 
 export const fonts = {
