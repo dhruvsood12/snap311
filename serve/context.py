@@ -5,8 +5,9 @@ unchanged: v1. With it, the point is resolved to a jurisdiction, that city's ada
 and the pack adds jurisdiction, request_type, filing and pack_version. For San Francisco the body is v1's body
 plus those four keys.
 
-prepare() does the offline part (resolve the point, pick the adapter, read the pack) and returns the body
-function to call, so serve/app.py can time-box only the city data call and keep the four fields on a timeout.
+adapter_for() does the offline part (resolve the point, pick the adapter, read the pack) and returns the adapter,
+so serve/app.py can run an offline adapter on the request thread, time-box only a city data call in that city's own
+slots, and keep the four fields on a timeout. prepare() returns the body function instead.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from typing import Callable
 
 from serve import packs
 from serve.cities import ADAPTERS
+from serve.cities.base import CityAdapter
 from serve.geo import resolver
 from serve.geo.resolver import Jurisdiction
 
@@ -23,16 +25,24 @@ def jurisdiction_fields(j: Jurisdiction, label: str) -> dict:
             "filing": packs.filing(j, label), "pack_version": packs.pack_version(j.id)}
 
 
-def prepare(label: str, lat: float, lng: float) -> tuple[Callable[[str, float, float], dict], dict]:
-    """(body function, V2 fields). Without the boundary file: (serve.citydata.get_context, {})."""
+def adapter_for(label: str, lat: float, lng: float) -> tuple[CityAdapter | None, dict]:
+    """(the adapter that answers the point, V2 fields). Without the boundary file: (None, {}), and the body is v1's."""
     if not resolver.available():
-        from serve.citydata import get_context as v1_context
-
-        return v1_context, {}
+        return None, {}
     if label not in packs.WORK_GROUPS:
         raise ValueError("unknown label; see contracts/categories.json")
     j = resolver.resolve(lat, lng)
-    return ADAPTERS.get(j.id, ADAPTERS["ca_generic"]).context, jurisdiction_fields(j, label)
+    return ADAPTERS.get(j.id, ADAPTERS["ca_generic"]), jurisdiction_fields(j, label)
+
+
+def prepare(label: str, lat: float, lng: float) -> tuple[Callable[[str, float, float], dict], dict]:
+    """(body function, V2 fields). Without the boundary file: (serve.citydata.get_context, {})."""
+    adapter, fields = adapter_for(label, lat, lng)
+    if adapter is None:
+        from serve.citydata import get_context as v1_context
+
+        return v1_context, {}
+    return adapter.context, fields
 
 
 def get_context(label: str, lat: float, lng: float) -> dict:

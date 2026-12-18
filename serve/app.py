@@ -221,8 +221,46 @@ async def _short_validation_error(request: Request, exc: RequestValidationError)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 CONTEXT_TIMEOUT_S = 6.0  # /context must never stall the app, whatever the city API does
+CITY_SLOTS = {"sf": 6, "la": 4}
+DEFAULT_CITY_SLOTS = 2
 classifier = make_classifier()
-_pool = ThreadPoolExecutor(max_workers=8)
+
+
+class _CityLane:
+    """One city's live data calls, on the city's own threads, so a slow or flooded city never holds up another. At
+    most `slots` calls run at once. A call that finds every slot taken is not queued: submit returns None and the
+    caller answers with the city's offline body at once. A slot frees when its call ends or is cancelled."""
+
+    def __init__(self, pack_id, slots):
+        self.pack_id = pack_id
+        self._slots = threading.BoundedSemaphore(slots)
+        self._pool = ThreadPoolExecutor(max_workers=slots, thread_name_prefix=f"context-{pack_id}")
+
+    def submit(self, fn, *args):
+        if not self._slots.acquire(blocking=False):
+            return None
+        try:
+            future = self._pool.submit(fn, *args)
+        except BaseException:
+            self._slots.release()
+            raise
+        future.add_done_callback(self._release)
+        return future
+
+    def _release(self, _future):
+        self._slots.release()
+
+
+_lanes = {pack_id: _CityLane(pack_id, slots) for pack_id, slots in CITY_SLOTS.items()}
+_lanes_lock = threading.Lock()
+
+
+def _lane(pack_id):
+    """The lane of a network adapter; one registered without an entry in CITY_SLOTS gets DEFAULT_CITY_SLOTS."""
+    with _lanes_lock:
+        if pack_id not in _lanes:
+            _lanes[pack_id] = _CityLane(pack_id, DEFAULT_CITY_SLOTS)
+        return _lanes[pack_id]
 
 
 def _warm_city_cache():
@@ -254,31 +292,63 @@ def _empty_context(label):
             "data_as_of": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
 
+def _busy_context(adapter, label):
+    """The answer when every slot of the city is taken: the city's own body without the network (nearby_checked
+    False, with its cached fix time and that data's data_as_of), or the empty context when the city has none."""
+    try:
+        if adapter is None:
+            from serve.citydata import unchecked_context as offline
+        else:
+            offline = adapter.unchecked
+        return offline(label)
+    except Exception as e:
+        log.info("/context: no offline body for %s: %s", label, e)
+        return _empty_context(label)
+
+
 def _context_or_fallback(label, lat, lng, v2=True):
-    """The city data call, time-boxed. v2 resolves the point offline first (serve.context.prepare): its
-    ValueError is a bad request, and any failure of the city data call after it, a ValueError included, keeps
-    the jurisdiction fields. v2=False, or no boundary file, is serve.citydata's get_context, as v1. On timeout
-    or error the app still gets a valid, empty context."""
+    """The city data call, time-boxed in the city's own lane. v2 resolves the point offline first
+    (serve.context.adapter_for): its ValueError is a bad request, and any failure of the city data call after it,
+    a ValueError included, keeps the jurisdiction fields. An offline adapter (ca_generic, which also answers
+    outside_ca, and sd) runs here, on no lane. v2=False, or no boundary file, is serve.citydata's get_context in the
+    sf lane, as v1. When every slot of the lane is taken the answer is the city's offline body (_busy_context). On
+    timeout or error, the lane included, the app still gets a valid, empty context. A call still queued when its
+    caller times out is cancelled, so it never reaches the city."""
     fields = {}
+    adapter = None
     try:
         if v2:
-            from serve.context import prepare
+            from serve.context import adapter_for
 
-            get_context, fields = prepare(label, lat, lng)
-        else:
+            adapter, fields = adapter_for(label, lat, lng)
+        if adapter is None:
             from serve.citydata import get_context
+        else:
+            get_context = adapter.context
     except ValueError:
         raise
     except Exception as e:
         log.warning("/context could not resolve %s: %s", label, e)
         return _empty_context(label)
+    if getattr(adapter, "offline", False):
+        try:
+            return {**get_context(label, lat, lng), **fields}
+        except Exception as e:
+            log.warning("/context failed for %s: %s", label, e)
+            return {**_empty_context(label), **fields}
+    lane_id = adapter.id if adapter is not None else "sf"
     try:
-        return {**_pool.submit(get_context, label, lat, lng).result(timeout=CONTEXT_TIMEOUT_S), **fields}
+        future = _lane(lane_id).submit(get_context, label, lat, lng)
+        if future is None:
+            log.info("/context: every %s slot is busy, answering %s unchecked", lane_id, label)
+            return {**_busy_context(adapter, label), **fields}
+        return {**future.result(timeout=CONTEXT_TIMEOUT_S), **fields}
     except ValueError as e:
         if not fields:
             raise
         log.warning("/context failed for %s: %s", label, e)
     except FutureTimeout:
+        future.cancel()
         log.warning("/context timed out after %.0fs for %s", CONTEXT_TIMEOUT_S, label)
     except Exception as e:
         log.warning("/context failed for %s: %s", label, e)

@@ -553,7 +553,7 @@ def test_join_budget_and_slots_leave_room_for_other_cities():
     from serve import app as appmod
 
     assert la.TIMEOUT_LIVE_S < la.LIVE_JOIN_S and la.LIVE_JOIN_S + 1 <= appmod.CONTEXT_TIMEOUT_S
-    assert 0 < la.LIVE_SLOTS < appmod._pool._max_workers
+    assert 0 < la.LIVE_SLOTS <= appmod.CITY_SLOTS["la"]
 
 
 def test_busy_slots_answer_unchecked_at_once_with_the_cached_fix_time(monkeypatch):
@@ -709,7 +709,7 @@ def test_a_hung_la_never_starves_sf(la_dispatch, fake_sf, monkeypatch):
     hung = Hung()
     monkeypatch.setattr(la, "_soql", hung)
     client = TestClient(appmod.app)
-    workers = appmod._pool._max_workers
+    workers = appmod.CITY_SLOTS["la"] + appmod.CITY_SLOTS["sf"]
     la_bodies = []
 
     def la_request():
