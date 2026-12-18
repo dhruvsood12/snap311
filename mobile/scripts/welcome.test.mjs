@@ -470,7 +470,7 @@ test('coverage rows with SF only claim nothing about Los Angeles or San Diego be
   const { coverageRows } = await import('../src/coverage.ts');
   const { PLACE_CITIES } = await import('../src/place.ts');
   assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [
-    'San Francisco: available. Photo accuracy is measured here.',
+    'San Francisco: available. Photo accuracy is measured in this city.',
     'Los Angeles: not available in this version. Photo accuracy is not measured in this city.',
     'San Diego: not available in this version. Photo accuracy is not measured in this city.',
   ]);
@@ -486,7 +486,7 @@ test('coverage rows follow the place gate: a city the app starts accepting becom
   try {
     assert.equal(placeFix(la).kind, 'ready');
     assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [
-      'San Francisco: available. Photo accuracy is measured here.',
+      'San Francisco: available. Photo accuracy is measured in this city.',
       'Los Angeles: available. Photo accuracy is not measured in this city.',
       'San Diego: not available in this version. Photo accuracy is not measured in this city.',
     ]);
@@ -607,4 +607,13 @@ test('StatRow stays one accessible stop with its label, value and detail, since 
   const code = flat(source('components/ui.tsx'));
   const row = code.slice(code.indexOf('export function StatRow'), code.indexOf('export function Label'));
   assert.match(row, /<View style=\{styles\.stat\} accessible accessibilityLabel=\{\[label, value, detail\]\.filter\(Boolean\)\.join\(', '\)\}>/);
+});
+
+test('About card text and separators start at the same inset StatRow uses', () => {
+  const about = flat(source('app/(tabs)/about.tsx'));
+  const ui = flat(source('components/ui.tsx'));
+  assert.match(ui, /statRule: \{ position: 'absolute', top: 0, left: space\.roomy,/);
+  assert.match(about, /row: \{[^}]*paddingHorizontal: space\.roomy/);
+  assert.match(about, /headline: \{[^}]*paddingHorizontal: space\.roomy/);
+  assert.match(about, /separator: \{ position: 'absolute', top: 0, left: space\.roomy,/);
 });

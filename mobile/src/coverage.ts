@@ -11,7 +11,7 @@ export function coverageRows(liveIds: readonly string[]) {
     const live = liveIds.includes(city.id);
     const status = live ? 'available' : 'not available in this version';
     const accuracy =
-      city.id === MEASURED_ID ? 'Photo accuracy is measured here.' : 'Photo accuracy is not measured in this city.';
+      city.id === MEASURED_ID ? 'Photo accuracy is measured in this city.' : 'Photo accuracy is not measured in this city.';
     return `${city.name}: ${status}. ${accuracy}`;
   });
 }
