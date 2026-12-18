@@ -1,0 +1,9 @@
+Metro (own instance, port 8091, EXPO_PUBLIC_API_BASE_URL and EXPO_PUBLIC_CONVEX_URL set empty, CI=1)
+Starting project at /Users/dhruvsood/snap311-wt/v2-foundation/mobile
+Using src/app as the root directory for Expo Router.
+Metro is running in CI mode, reloads are disabled. Remove CI=true to enable watch mode.
+Starting Metro Bundler
+Waiting on http://localhost:8091
+Logs for your project will appear below.
+iOS Bundled 637ms node_modules/expo-router/entry.js (1605 modules)
+Android Bundled 1552ms node_modules/expo-router/entry.js (1602 modules)
