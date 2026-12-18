@@ -1,6 +1,6 @@
 import { ConvexError, v } from 'convex/values';
 import { internalMutation } from './_generated/server';
-import { NOT_MAPPED, placeLabel, roundCoord } from './reports';
+import { NOT_MAPPED, placeOf, roundCoord } from './reports';
 
 const DEFAULT_BATCH = 200;
 const MAX_BATCH = 1000;
@@ -30,7 +30,7 @@ export const run = internalMutation({
       const { _id, _creationTime, address, title_en, ...kept } = doc;
       const lat = roundCoord(doc.lat);
       const lng = roundCoord(doc.lng);
-      const place = placeLabel(doc.place);
+      const place = placeOf(doc.jurisdiction);
       const clean =
         address === undefined && title_en === undefined && lat === doc.lat && lng === doc.lng && place === doc.place;
       if (clean) {

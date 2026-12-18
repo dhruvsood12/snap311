@@ -3,12 +3,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import categories from '../../contracts/categories.json';
 import workGroups from '../../contracts/work_groups.json';
 import { api } from '../functions/_generated/api';
+import { PLACE_BY_JUR } from '../functions/reports';
 import schema, { authorityGroup } from '../functions/schema';
 
 const modules = import.meta.glob('../functions/**/*.*s');
 const packs = import.meta.glob('../../contracts/jurisdictions/*.json', { eager: true, import: 'default' }) as Record<
   string,
-  { id: string }
+  { id: string; name: string }
 >;
 
 const GROUP_OF = workGroups.labels as Record<string, string>;
@@ -113,56 +114,59 @@ test('every saved point is on the 0.001 degree grid and within half a step of wh
   });
 });
 
-test.each([
-  'Los Angeles',
-  'Riverside County (unincorporated)',
-  'San Francisco',
-  'La Cañada Flintridge',
-  'St. Helena',
-  "Coeur d'Alene",
-  'Los Angeles County (unincorporated)',
-  'A'.repeat(60),
-])('save stores the place %j', async (place) => {
+const FREE_TEXT = [
+  'Tent by the blue door',
+  'Valencia St near Mission St',
+  'Behind the Safeway on Market',
+  'Jane Doe lives here',
+];
+
+test.each(FREE_TEXT)('save refuses a place argument %j and stores nothing', async (place) => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, place });
+  await expect(t.mutation(api.reports.save, { ...report, jurisdiction: 'sf', place } as never)).rejects.toThrow(
+    /Unexpected field `place`/,
+  );
+  expect(await storedRows(t)).toHaveLength(0);
+});
+
+test.each([
+  ['sf', 'San Francisco'],
+  ['la', 'Los Angeles'],
+  ['sd', 'San Diego'],
+  ['ca_generic', null],
+  ['outside_ca', null],
+  [undefined, null],
+])('save derives the place from the jurisdiction %s as %j, and both queries serve it', async (jurisdiction, place) => {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.reports.save, jurisdiction === undefined ? report : { ...report, jurisdiction });
   const [row] = await storedRows(t);
   expect(row.place).toBe(place);
+  const [served] = await t.query(api.reports.listRecent, {});
+  expect(served.place).toBe(place);
+  const [cluster] = await t.query(api.reports.clusters, {});
+  expect(cluster.latest.place).toBe(place);
 });
 
-test.each([
-  ['a block number', '600 block of Market St'],
-  ['a house number', '2001 Mission St'],
-  ['a zip code', 'Los Angeles 90012'],
-  ['a single digit', 'District 9'],
-  ['a numbered street', 'Market St and 24th St'],
-  ['fullwidth digits', 'Los Angeles ２'],
-  ['a superscript digit', 'Los Angeles²'],
-  ['a roman numeral sign', 'Los Angeles Ⅻ'],
-  ['a comma', 'Los Angeles, CA'],
-  ['an exclamation mark', 'Los Angeles!'],
-  ['angle brackets', '<b>Los Angeles</b>'],
-  ['a slash', 'Los Angeles/Long Beach'],
-  ['a trailing newline', 'Los Angeles\n'],
-  ['a leading space', ' Los Angeles'],
-  ['a trailing space', 'Los Angeles '],
-  ['a double space', 'Los  Angeles'],
-  ['61 characters', 'A'.repeat(61)],
-  ['100 kB', 'A'.repeat(100_000)],
-  ['only punctuation', "().-'"],
-  ['an empty string', ''],
-  ['null', null],
-])('save stores a null place for %s', async (_, place) => {
-  const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, place });
-  const [row] = await storedRows(t);
-  expect(row.place).toBeNull();
+test('the derived place names are the contract pack names', () => {
+  const names = Object.fromEntries(Object.values(packs).map((pack) => [pack.id, pack.name]));
+  expect([...PLACE_BY_JUR.entries()]).toEqual([
+    ['sf', names.sf],
+    ['la', names.la],
+    ['sd', names.sd],
+  ]);
 });
 
-test('save stores a null place when none is sent', async () => {
+test.each(FREE_TEXT)('a stored free-text place %j is never served, with or without a jurisdiction', async (place) => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, report);
-  const [row] = await storedRows(t);
-  expect(row.place).toBeNull();
+  await insertRaw(t, { place, jurisdiction: 'sf' });
+  await insertRaw(t, { place, lat: 37.78 });
+  const rows = await t.query(api.reports.listRecent, {});
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(rows.map((row) => row.place)).toEqual([null, 'San Francisco']);
+  expect(clusters.map((cluster) => cluster.latest.place)).toEqual([null, 'San Francisco']);
+  for (const text of [JSON.stringify(rows), JSON.stringify(clusters)]) {
+    expect(text).not.toContain(place);
+  }
 });
 
 test('save stores the jurisdiction and authority group when given', async () => {
@@ -243,7 +247,6 @@ test('listRecent returns only the public fields', async () => {
   const t = convexTest(schema, modules);
   await t.mutation(api.reports.save, {
     ...report,
-    place: 'San Francisco',
     jurisdiction: 'sf',
     authority_group: 'streets',
     city_open_nearby: 2,
@@ -284,7 +287,7 @@ test('clusters returns only the public fields', async () => {
         jurisdiction: 'sf',
         lat: 37.765,
         lng: -122.419,
-        place: null,
+        place: 'San Francisco',
         day: '2026-12-17',
         confirmations: 1,
       },
@@ -397,13 +400,4 @@ test('reports in the same rounded cell join one cluster dated by its first and l
     latest: expect.objectContaining({ day: '2026-12-17', confirmations: 0 }),
   });
   expect(clusters).toHaveLength(2);
-});
-
-test('public queries serve a null place for a stored place that fails the place rule', async () => {
-  const t = convexTest(schema, modules);
-  await insertRaw(t, { place: '2001 Mission St' });
-  const [row] = await t.query(api.reports.listRecent, {});
-  expect(row.place).toBeNull();
-  const [cluster] = await t.query(api.reports.clusters, {});
-  expect(cluster.latest.place).toBeNull();
 });

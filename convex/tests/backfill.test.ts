@@ -212,7 +212,7 @@ test('a report saved by the new save is left as it is', async () => {
     lng: -122.41948,
     address: '2001 Mission St',
     title_en: 'Pothole',
-    place: 'Los Angeles',
+    jurisdiction: 'la',
   });
   const before = await snapshot(t);
   expect(await t.mutation(internal.backfill.run, {})).toMatchObject({ deleted: 0, patched: 0, unchanged: 1 });
@@ -227,20 +227,18 @@ test.each([0, -1, 1001, 2.5, NaN, Infinity])('the backfill refuses a batchSize o
   expect(await snapshot(t)).toEqual(before);
 });
 
-test('the backfill sets a null place on a row whose place fails the place rule', async () => {
-  const t = convexTest(schema, modules);
-  const id = await t.run(
-    async (ctx) =>
-      await ctx.db.insert('reports', {
-        ...base,
-        category: 'graffiti',
-        lat: 37.761,
-        lng: -122.435,
-        place: '500 block of Castro St',
-      }),
-  );
-  expect(await t.mutation(internal.backfill.run, { dryRun: true })).toMatchObject({ patched: 1, unchanged: 0 });
-  expect(await t.mutation(internal.backfill.run, {})).toMatchObject({ patched: 1, unchanged: 0 });
-  const doc = await t.run(async (ctx) => await ctx.db.get(id));
-  expect(doc?.place).toBeNull();
-});
+test.each(['Tent by the blue door', '500 block of Castro St'])(
+  'the backfill replaces a stored free-text place %j with the place its jurisdiction names',
+  async (place) => {
+    const t = convexTest(schema, modules);
+    const [placed, bare] = await t.run(async (ctx) => [
+      await ctx.db.insert('reports', { ...base, category: 'graffiti', lat: 37.761, lng: -122.435, place, jurisdiction: 'sf' }),
+      await ctx.db.insert('reports', { ...base, category: 'graffiti', lat: 37.761, lng: -122.435, place }),
+    ]);
+    expect(await t.mutation(internal.backfill.run, { dryRun: true })).toMatchObject({ patched: 2 });
+    expect(await t.mutation(internal.backfill.run, { dryRun: false })).toMatchObject({ patched: 2 });
+    const docs = await t.run(async (ctx) => [await ctx.db.get(placed), await ctx.db.get(bare)]);
+    expect(docs.map((doc) => doc?.place)).toEqual(['San Francisco', null]);
+    expect(JSON.stringify(docs)).not.toContain(place);
+  },
+);

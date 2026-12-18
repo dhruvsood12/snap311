@@ -25,8 +25,6 @@ const TEXT_CAPS = [
 const MAX_LIST = 500;
 const DUPLICATE_RADIUS_M = 75;
 const EARTH_RADIUS_M = 6_371_000;
-const PLACE_MAX = 60;
-const PLACE_NAME = /^[\p{L}\p{M}()'’.-]*\p{L}[\p{L}\p{M}()'’.-]*(?: [\p{L}\p{M}()'’.-]+)*$/u;
 const HOUR_MS = 3_600_000;
 export const RETENTION_MS = 90 * 24 * HOUR_MS;
 export const EXPIRE_BATCH = 256;
@@ -35,8 +33,14 @@ export function roundCoord(value: number) {
   return Math.round(value * 1000) / 1000 || 0;
 }
 
-export function placeLabel(place: string | null | undefined): string | null {
-  return typeof place === 'string' && place.length <= PLACE_MAX && PLACE_NAME.test(place) ? place : null;
+export const PLACE_BY_JUR: ReadonlyMap<string, string> = new Map([
+  ['sf', 'San Francisco'],
+  ['la', 'Los Angeles'],
+  ['sd', 'San Diego'],
+]);
+
+export function placeOf(jurisdiction: string | undefined): string | null {
+  return PLACE_BY_JUR.get(jurisdiction ?? '') ?? null;
 }
 
 function nthSunday(year: number, month: number, n: number) {
@@ -90,12 +94,12 @@ export const save = mutation({
     if (args.authority_group !== undefined && args.authority_group !== WORK_GROUPS[args.category]) {
       throw new ConvexError('authority_group does not match the category');
     }
-    const { address: _address, title_en: _title, place, lat, lng, ...kept } = args;
+    const { address: _address, title_en: _title, lat, lng, ...kept } = args;
     return await ctx.db.insert('reports', {
       ...kept,
       lat: roundCoord(lat),
       lng: roundCoord(lng),
-      place: placeLabel(place),
+      place: placeOf(kept.jurisdiction),
     });
   },
 });
@@ -132,7 +136,7 @@ function publicReport(doc: Doc<'reports'>): PublicReport {
     jurisdiction: doc.jurisdiction ?? null,
     lat: roundCoord(doc.lat),
     lng: roundCoord(doc.lng),
-    place: placeLabel(doc.place),
+    place: placeOf(doc.jurisdiction),
     day: pacificDay(doc._creationTime),
     confirmations: doc.confirmations ?? 0,
   };

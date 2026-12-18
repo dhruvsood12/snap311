@@ -27,7 +27,6 @@ const commonFields = {
   city_open_nearby: v.optional(v.number()),
   jurisdiction: v.optional(v.string()),
   authority_group: v.optional(authorityGroup),
-  place: v.optional(v.union(v.string(), v.null())),
 };
 
 const legacyFields = {
@@ -41,6 +40,7 @@ export default defineSchema({
   reports: defineTable({
     ...commonFields,
     ...legacyFields,
+    place: v.optional(v.union(v.string(), v.null())),
     confirmations: v.optional(v.number()),
   }).index('by_jurisdiction', ['jurisdiction']),
   writeLimits: defineTable({ name: v.string(), windowStart: v.number(), count: v.number() }).index('by_name', ['name']),

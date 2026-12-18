@@ -89,13 +89,12 @@ test('every string argument of save is found by the bound check below', () => {
     'language',
     'model_label',
     'model_version',
-    'place',
     'submitted_label',
     'title_en',
   ]);
 });
 
-test.each(stringFields.filter((field) => field !== 'place'))('save refuses a 100 kB %s and stores nothing', async (field) => {
+test.each(stringFields)('save refuses a 100 kB %s and stores nothing', async (field) => {
   const t = convexTest(schema, modules);
   await expect(t.mutation(api.reports.save, { ...report, [field]: 'x'.repeat(100_000) })).rejects.toThrow(
     /is too long|unknown category|unknown jurisdiction/,
