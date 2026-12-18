@@ -1019,6 +1019,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           detail={agencyUnit(chosen.agency)}
           group={group}
           why={routeWhy(chosen.agency)}
+          agency={chosen.agency}
         />
       ) : null}
 

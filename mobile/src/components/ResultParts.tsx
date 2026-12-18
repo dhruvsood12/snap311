@@ -4,13 +4,14 @@ import workGroups from '../../../contracts/work_groups.json';
 import { Text } from './Text';
 import { duplicateRowLabel, optionLabel, pipelineStepLabel } from '../a11yText';
 import type { WorkGroup } from '../api';
+import { authorityOf } from '../categories';
 import { stepTime } from '../elapsed';
 import { labelWidth } from '../textScale';
 import { STACK_SCALE, textScale } from '../textScale';
 import { type Colors, hairline, radius as corner, space, themed, useTheme } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { LangText } from './LangText';
-import { Badge, Card, Label, SectionHead, TextLink, toggleAction } from './ui';
+import { Badge, Card, Dot, Label, SectionHead, TextLink, toggleAction } from './ui';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -195,6 +196,7 @@ export function RoutedCard({
   detail,
   group,
   why,
+  agency,
   label = 'Routed to',
   right,
 }: {
@@ -202,16 +204,25 @@ export function RoutedCard({
   detail?: string | null;
   group: WorkGroup;
   why?: string | null;
+  agency?: string;
   label?: string;
   right?: string;
 }) {
   const styles = useStyles();
-  const { type } = useTheme();
+  const { colors, type } = useTheme();
+  const authority = agency ? authorityOf(agency) : null;
   return (
     <View style={styles.routed}>
       <View style={styles.routedHead}>
         <Label>{label}</Label>
-        {right ? <Badge label={right} tone={right === 'Your pick' ? 'accent' : 'neutral'} /> : null}
+        {right ? (
+          <Badge label={right} tone={right === 'Your pick' ? 'accent' : 'neutral'} />
+        ) : authority ? (
+          <View style={styles.code}>
+            <Dot color={colors[authority.tone]} size={8} />
+            <Text style={styles.codeText}>{authority.code}</Text>
+          </View>
+        ) : null}
       </View>
       <View style={styles.who}>
         <GroupTile group={group} />
@@ -490,6 +501,7 @@ const useStyles = themed(({ colors, type, shadow }) =>
     whoDetail: { ...type.subhead, color: colors.textMuted },
     groupTile: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
     code: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    codeText: { ...type.small, fontWeight: '600', color: colors.textMuted },
     routedWhy: { marginTop: 2 },
     skeletonTitle: { width: '72%', height: 26, marginTop: 8, borderRadius: corner.sm, backgroundColor: colors.raised },
     skeletonLine: { height: 10, borderRadius: 3, backgroundColor: colors.raised },

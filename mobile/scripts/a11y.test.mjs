@@ -2913,7 +2913,9 @@ test('the route row marks the kind of work with its glyph and names it in text, 
   const tile = card.indexOf('<GroupTile group={group} />');
   assert.ok(tile >= 0, 'the route row draws the group glyph');
   assert.ok(card.indexOf('{groupName(group)}</Text>', tile) > tile, 'and names the group in text beside it');
-  assert.doesNotMatch(normalized(parts), /authorityOf|<Dot\b/, 'no agency dot carries meaning by colour');
+  const dots = normalized(parts).match(/<Dot\b[^>]*\/>[^<]*<Text[^>]*>[^<]*<\/Text>/g) ?? [];
+  assert.deepEqual(dots, ['<Dot color={colors[authority.tone]} size={8} /> <Text style={styles.codeText}>{authority.code}</Text>'], 'the one agency dot sits beside its code, never alone');
+  assert.equal(normalized(parts).split('<Dot').length - 1, 1);
   const marks = normalized(parts.slice(parts.indexOf('const GROUP_MARKS'), parts.indexOf('const GROUP_NAMES')));
   for (const [group, glyph] of [
     ['streets', 'groupStreets'],
@@ -3024,5 +3026,27 @@ test('from the 1.3 text scale up, the place chip moves below the photo and shows
   assert.equal(stack, 1.3);
   for (const [fontScale, below] of [[1, false], [1.29, false], [1.3, true], [2, true], [3.1, true]]) {
     assert.equal(scale(fontScale) >= stack, below, `font scale ${fontScale}`);
+  }
+});
+
+test('SF\'s route card keeps its agency code chip (DPW, MTA, PUC or OTH) as on main and in the map legend, until Dhruv decides the pin letters (ruling 6 on #169, must-land row 7)', () => {
+  const card = normalized(declaration(source('components/ResultParts.tsx'), 'RoutedCard'));
+  assert.match(card, /agency\?: string;/);
+  assert.match(card, /const authority = agency \? authorityOf\(agency\) : null;/);
+  assert.ok(
+    card.includes('{right ? ( <Badge label={right} tone={right === \'Your pick\' ? \'accent\' : \'neutral\'} /> ) : authority ? ( <View style={styles.code}> <Dot color={colors[authority.tone]} size={8} /> <Text style={styles.codeText}>{authority.code}</Text> </View> ) : null}'),
+    'the head shows the agency code with its dot, as main did',
+  );
+  assert.ok(card.indexOf('{authority.code}') < card.indexOf('<GroupTile group={group} />'), 'the code sits in the head, above the group glyph');
+  const result = normalized(source('app/result.tsx'));
+  const sf = result.slice(result.indexOf(') : chosen.agency ? ( <RoutedCard'), result.indexOf('/>', result.indexOf(') : chosen.agency ? ( <RoutedCard')));
+  assert.match(sf, /\bagency=\{chosen\.agency\}/, 'SF\'s card names its agency, so it shows the code');
+  const city = result.slice(result.indexOf('{plan ? ( <RoutedCard'), result.indexOf('/>', result.indexOf('{plan ? ( <RoutedCard')));
+  assert.doesNotMatch(city, /\bagency=/, 'another city has no SF agency code');
+  const ui = normalized(source('components/ui.tsx'));
+  assert.match(ui, /export function Dot\(/);
+  const categories = normalized(source('categories.ts'));
+  for (const code of ["code: 'DPW'", "code: 'MTA'", "code: 'PUC'", "code: 'OTH'"]) {
+    assert.ok(categories.includes(code), `${code} is the map legend's code`);
   }
 });
