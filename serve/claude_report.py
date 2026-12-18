@@ -557,7 +557,7 @@ SENTENCE_STOPS = "".join(chr(c) for c in (0x3002, 0x6d4, 0x589, 0x1362, 0x964))
 DROPPED = ("Cf", "Mn", "Me", "Cc")
 ASCII_ODD_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
 DEFANGED_DOT_RE = re.compile(r"[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
-SENTENCE_STOP_RE = re.compile("(?<=[A-Za-z0-9])[" + SENTENCE_STOPS + "](?=[A-Za-z0-9])")
+SENTENCE_STOP_RE = re.compile("(?<=[A-Za-z0-9])[" + SENTENCE_STOPS + "]")
 CJK = (r"\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f\uac00-\ud7af\ud7b0-\ud7ff"
        r"\uf900-\ufaff\U00020000-\U0003ffff")
 CJK_RE = re.compile("[" + CJK + "]")
@@ -586,7 +586,6 @@ ABBREVIATION_RE = re.compile(
 LABEL_SCAN = 64
 JOIN_DOTS = frozenset("." + SENTENCE_STOPS + chr(0xff61) + chr(0xff0e))
 LONG_NUMBER = 10
-SLASH_AHEAD_RE = re.compile(r"[^\s/" + CJK + THAI + r"]{0,%d}/" % (8 * LABEL_SCAN))
 PATH_AHEAD_RE = re.compile(r"[^\s/:" + CJK + THAI + r"]{0,%d}[/:]" % (8 * LABEL_SCAN))
 
 
@@ -615,8 +614,8 @@ def _normal(text: str) -> tuple[str, list[int] | None]:
     format character, combining mark and control character dropped; a blank-looking character as a
     space; a dot look-alike (_dot_like), and "[.]", "(.)", "{.}" or "(dot)", as "."; a sentence stop
     (SENTENCE_STOPS: the ideographic, Arabic, Armenian and Ethiopic full stops and the Devanagari danda)
-    as "." only between two ASCII letters or digits; every dash as "-"; every digit as ASCII. The text
-    itself is never changed."""
+    as "." only where _stop_as_dot says so; every dash as "-"; every digit as ASCII. The text itself is
+    never changed."""
     text = str(text)
     if text.isascii() and not ASCII_ODD_RE.search(text):
         return text, None
@@ -643,7 +642,7 @@ def _normal(text: str) -> tuple[str, list[int] | None]:
                 d = str(unicodedata.digit(d))
             chars.append(d)
             index.append(at)
-    copy = SENTENCE_STOP_RE.sub(".", "".join(chars))
+    copy = SENTENCE_STOP_RE.sub(_stop_as_dot, "".join(chars))
     if not DEFANGED_DOT_RE.search(copy):
         return copy, index
     out, kept, at = [], [], 0
@@ -652,6 +651,20 @@ def _normal(text: str) -> tuple[str, list[int] | None]:
         kept.extend(index[at:m.start()] + [index[m.start()]])
         at = m.end()
     return "".join(out) + copy[at:], kept + index[at:]
+
+
+def _stop_as_dot(m: re.Match) -> str:
+    """"." for a sentence stop right after an ASCII letter or digit when an ASCII letter or digit
+    follows it, or when the label before it has an ASCII letter and a top-level domain follows it
+    ("baidu。中国"); otherwise the stop itself, so a sentence that ends in one stays a sentence."""
+    text, end = m.string, m.end()
+    if end < len(text) and text[end].isascii() and text[end].isalnum():
+        return "."
+    start = m.start()
+    while start > 0 and m.start() - start < LABEL_SCAN and text[start - 1].isascii() and (
+            text[start - 1].isalnum() or text[start - 1] == "-"):
+        start -= 1
+    return "." if any(c.isalpha() for c in text[start:m.start()]) and _tld_after(text, end) != -1 else m.group(0)
 
 
 def _keep_length(m: re.Match) -> str:
@@ -676,8 +689,9 @@ def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
 
 def _dot_is_url(text: str, at: int) -> bool:
     """A "." followed by two or more letters, attached to what comes before it. ASCII letters always
-    count. Other letters count when the label before the dot has a letter or is a blanked pack name (so
-    "1.<CJK>" does not)."""
+    count. Other letters count when the label before the dot has a letter or is a blanked pack name, or
+    when it has two or more digits and a top-level domain follows ("12306.中国", "전화1588.한국"). A
+    label of one digit is a list number, so "1.<CJK>" does not count."""
     after = text[at + 1:at + 3]
     if at == 0 or len(after) < 2 or not after[0].isalpha() or not (after[1].isalpha() or unicodedata.category(after[1])[0] == "M"):
         return False
@@ -692,7 +706,8 @@ def _dot_is_url(text: str, at: int) -> bool:
     while start > 0 and at - start < LABEL_SCAN and (text[start - 1].isalnum() or text[start - 1] == "-") \
             and not CJK_RE.match(text[start - 1]):
         start -= 1
-    return any(c.isalpha() for c in text[start:at])
+    label = text[start:at]
+    return any(c.isalpha() for c in label) or (sum(c.isdigit() for c in label) > 1 and _tld_after(text, at + 1) != -1)
 
 
 def _url_spans(text: str) -> list[tuple[int, int, bool]]:
@@ -708,13 +723,18 @@ def _url_spans(text: str) -> list[tuple[int, int, bool]]:
 
 def _is_vanity(m: re.Match) -> bool:
     """Three digits, perhaps three more, then letters where a phone number has its last digits:
-    1-800-FLOWERS, 1-800-Got-Junk, 555-HELP, (213) 555 HELP. The letters need a capital, so
-    "800-year-old" and "1-800-flowers" are not one. With a capital, in any case after a toll-free
-    prefix that is joined on; in capitals of any script otherwise. Digits set apart by spaces alone and
+    1-800-FLOWERS, 1-800-Got-Junk, 555-HELP, (213) 555 HELP. After a country code and a toll-free
+    prefix the letters may be in any case ("1-800-flowers"); otherwise they need a capital, so
+    "800-year-old" is not one. With a capital, in any case after a toll-free prefix that is joined on;
+    in capitals of any script otherwise. Digits set apart by spaces alone and
     followed by a street type in capitals (STREET_AFTER_RE) are an address: "Unit 213 555 MAIN ST"."""
     country, area, gap, exchange, tail = m.groups()
     letters = [c for c in tail if c.isalpha()]
-    if len(letters) < 4 or not any(c.isupper() for c in letters):
+    if len(letters) < 4:
+        return False
+    if country and area in TOLL_FREE:
+        return True
+    if not any(c.isupper() for c in letters):
         return False
     if not re.search(r"[^\d ]", m.string[m.start():m.start(5)]) and STREET_AFTER_RE.match(m.string, m.end()):
         return False
@@ -772,26 +792,37 @@ def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, addres
 
 @functools.lru_cache(maxsize=1)
 def tlds() -> frozenset[str]:
-    """Every top-level domain in the IANA root zone list committed at TLDS_PATH, as _label_key gives
-    it, and each internationalised one also in its own script ("xn--fiqs8s" and "中国")."""
-    found = set()
-    for line in TLDS_PATH.read_text(encoding="ascii").splitlines():
-        name = line.strip().lower()
-        if name and not name.startswith("#"):
-            found.add(name)
-            if name.startswith("xn--"):
-                found.add(_label_key(name[4:].encode("ascii").decode("punycode")))
-    return frozenset(found)
+    """Every top-level domain in the IANA root zone list committed at TLDS_PATH, in lower case as
+    listed: an internationalised one in its xn-- form ("xn--fiqs8s" for 中国)."""
+    lines = (line.strip().lower() for line in TLDS_PATH.read_text(encoding="ascii").splitlines())
+    return frozenset(name for name in lines if name and not name.startswith("#"))
+
+
+@functools.lru_cache(maxsize=4096)
+def _is_tld(label: str) -> bool:
+    """Whether label, as _label_key gives it, is in tlds: as it stands when it is ASCII, otherwise in
+    its IDNA (xn--) form. Case never matters ("CoM", "中国"). A label IDNA cannot encode is not one."""
+    key = _label_key(label)
+    if key.isascii():
+        return key in tlds()
+    try:
+        return key.encode("idna").decode("ascii") in tlds()
+    except UnicodeError:
+        return False
 
 
 @functools.lru_cache(maxsize=1)
 def _longest_unspaced_tld() -> int:
-    return max((len(t) for t in tlds() if UNSPACED_RE.match(t)), default=0)
+    """The length of the longest top-level domain written in CJK or Thai: the bound of the prefix search
+    in _tld_after."""
+    decoded = (name[4:].encode("ascii").decode("punycode") for name in tlds() if name.startswith("xn--"))
+    return max((len(t) for t in decoded if UNSPACED_RE.match(t)), default=0)
 
 
 def _label_key(label: str) -> str:
     """A label as a domain name compares it: ignorable and format characters dropped, NFKC, case folded.
-    Marks stay, so "dây" is not "day"."""
+    Marks stay, so "dây" is not "day". NFKC here uses the current Unicode tables, so a compatibility
+    letter newer than IDNA's Unicode 3.2 still folds ("ᵢₜ" is "it")."""
     kept = "".join(c for c in label if c not in IGNORABLE and unicodedata.category(c) != "Cf")
     return unicodedata.normalize("NFKC", kept).casefold()
 
@@ -813,7 +844,7 @@ def _tld_after(text: str, start: int) -> int:
         while end < len(text) and end - start < 2 * _longest_unspaced_tld() and (
                 UNSPACED_RE.match(text[end]) or unicodedata.category(text[end])[0] == "M"):
             end += 1
-        return next((stop for stop in range(end, start, -1) if _label_key(text[start:stop]) in tlds()), -1)
+        return next((stop for stop in range(end, start, -1) if _is_tld(text[start:stop])), -1)
     end, letters = start, None
     while end < len(text) and end - start < LABEL_SCAN:
         c = text[end]
@@ -823,20 +854,20 @@ def _tld_after(text: str, start: int) -> int:
         if letters is None and (c == "-" or (c.isalnum() and not c.isalpha())):
             letters = end
         end += 1
-    keys = {_label_key(text[start:end]), _label_key(text[start:end if letters is None else letters])}
-    return end if keys & tlds() else -1
+    whole = _is_tld(text[start:end])
+    return end if whole or _is_tld(text[start:end if letters is None else letters]) else -1
 
 
 def _ends_sentence(blank: str, a: int, tld: bool) -> bool:
     """Whether the plain dot at blank[a] ends a sentence rather than joins a web address.
-    - A capital and then a small letter after it (Titlecase): yes, unless a "/" follows before the next
-      space. Any other capital: no ("FIXLA.COM").
-    - A small or caseless letter: yes, unless a top-level domain follows the dot (tld, from _tld_after)
-      or a "/" or ":" follows before the next space.
-    The look-ahead for "/" and ":" also stops at CJK (Hangul included) and Thai text."""
-    if blank[a + 1].isupper():
-        return blank[a + 2].islower() and not SLASH_AHEAD_RE.match(blank, a + 1)
-    return not tld and not PATH_AHEAD_RE.match(blank, a + 1)
+    - Whatever the case after it: no when a top-level domain follows the dot (tld, from _tld_after,
+      which ignores case: "evil.CoM", "gas.Live") or a "/" or ":" follows before the next space
+      ("Evil.Com:8080"). That look-ahead stops at CJK (Hangul included) and Thai text.
+    - Otherwise yes after a small or caseless letter, or after a capital and then a small letter
+      (Titlecase: "gas.Wires"); no after other capitals ("FIXLA.ROADS")."""
+    if tld or PATH_AHEAD_RE.match(blank, a + 1):
+        return False
+    return not blank[a + 1].isupper() or blank[a + 2].islower()
 
 
 def redact_contacts(text: str, address: bool = False) -> str:
@@ -852,6 +883,7 @@ def redact_contacts(text: str, address: bool = False) -> str:
       "gas.house", "FIXLA.COM", "fixla.roads/report").
     - A defanged dot ("[.]", "(.)", "{.}", "(dot)", "[dot]") or a dot look-alike (_dot_like) is always
       cut as a URL.
+    - Of two pieces that start at the same place, the longer is cut ("1-800-555-help", not "1-800-555").
     - address=True is for the address field: of the digit runs, only one of LONG_NUMBER or more digits,
       or one with "+" or parentheses, is removed, so a street number, unit and ZIP stay. A vanity
       number is always removed."""
@@ -861,7 +893,7 @@ def redact_contacts(text: str, address: bool = False) -> str:
     spans = [(a, b, "dot" if only_dot else "url") for a, b, only_dot in _url_spans(blank)]
     spans += [(a, b, "vanity" if vanity else "phone") for a, b, vanity in _phone_spans(blank)]
     out, done, at = [], 0, 0
-    for a, b, kind in sorted(spans):
+    for a, b, kind in sorted(spans, key=lambda span: (span[0], -span[1])):
         if a < done:
             continue
         thai = False
