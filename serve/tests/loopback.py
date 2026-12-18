@@ -28,7 +28,7 @@ def tls_cert(tmp_path_factory):
         pytest.skip("needs the openssl binary to make a self-signed certificate")
     d = tmp_path_factory.mktemp("loopback-tls")
     cert, key = d / "c.pem", d / "k.pem"
-    with subprocesses_allowed():
+    with subprocesses_allowed(["openssl"]):
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out",
                         str(cert), "-days", "2", "-subj", "/CN=127.0.0.1", "-addext",
                         "subjectAltName=IP:127.0.0.1,DNS:fake-city.test"], check=True, capture_output=True)
