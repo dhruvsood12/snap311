@@ -105,9 +105,10 @@ def _rate_limited(request):
     """/report spends the host's Anthropic credit, so it is capped per IP, per hour and per day. The per-IP
     counters are kept least recently used first: past CLIENTS_MAX the oldest is dropped, and at most once every
     IDLE_SWEEP_EVERY_S the idle ones at the old end are, so no request scans them all. A dropped IP starts again
-    from zero; the hourly and daily caps are never dropped."""
+    from zero; the hourly and daily caps are never dropped. The IP is keyed as the other limits key it
+    (_client_key), so an IPv6 client counts once for its whole /64."""
     global _report_swept_at
-    ip = _client_ip(request)
+    ip = _client_key(_client_ip(request))
     keys = (f"ip:{ip}", "hour", "day")
     limits = _report_limits()
     with _report_lock:

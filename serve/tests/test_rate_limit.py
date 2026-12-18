@@ -331,12 +331,17 @@ CAP = 4096
 MANY = 100_000
 
 
+def in_own_64(i):
+    """The i-th of many IPv6 addresses, each in a /64 of its own, so each is a client of its own."""
+    return f"2001:db8:{i >> 16:x}:{i & 0xffff:x}::1"
+
+
 def _many_addresses(fn, budget_s=20.0):
-    """Calls fn(address) for MANY distinct IPv6 addresses in one /64, stopping early if the budget runs out; the
+    """Calls fn(address) for MANY IPv6 addresses, each in its own /64, stopping early if the budget runs out; the
     number of calls made."""
     deadline = time.monotonic() + budget_s
     for i in range(MANY):
-        fn(f"2001:db8::{i:x}")
+        fn(in_own_64(i))
         if time.monotonic() > deadline:
             return i + 1
     return MANY
@@ -386,7 +391,7 @@ def test_a_request_costs_the_same_with_the_rate_buckets_full():
 
     for i in range(CAP):
         appmod._rate_wait("/context", f"198.18.{i // 256}.{i % 256}")
-    full = _mean_cost_s(lambda host: appmod._rate_wait("/context", host), [f"2001:db8::{i:x}" for i in range(5000)])
+    full = _mean_cost_s(lambda host: appmod._rate_wait("/context", host), [in_own_64(i) for i in range(5000)])
     assert full < 50e-6, f"{full * 1e6:.1f} us a request with {len(appmod._rate_buckets)} buckets"
 
 
@@ -396,7 +401,7 @@ def test_a_report_check_costs_the_same_with_the_counters_full(reports_unlimited_
     for i in range(CAP):
         appmod._rate_limited(_report_request(f"198.18.{i // 256}.{i % 256}"))
     full = _mean_cost_s(lambda host: appmod._rate_limited(_report_request(host)),
-                        [f"2001:db8::{i:x}" for i in range(5000)])
+                        [in_own_64(i) for i in range(5000)])
     assert full < 50e-6, f"{full * 1e6:.1f} us a check with {len(appmod._report_hits)} counters"
 
 
@@ -407,7 +412,7 @@ def test_an_evicted_address_simply_gets_a_fresh_bucket(monkeypatch):
     assert appmod._rate_wait("/context", "203.0.113.5") == 0
     assert appmod._rate_wait("/context", "203.0.113.5") > 0
     for i in range(CAP):
-        appmod._rate_wait("/context", f"2001:db8::{i:x}")
+        appmod._rate_wait("/context", in_own_64(i))
     assert ("/context", "203.0.113.5") not in appmod._rate_buckets
     assert appmod._rate_wait("/context", "203.0.113.5") == 0
     assert appmod._rate_wait("/context", "203.0.113.5") > 0
@@ -419,7 +424,7 @@ def test_an_evicted_report_client_simply_gets_a_fresh_counter(reports_unlimited_
     assert appmod._rate_limited(_report_request("203.0.113.5")) is False
     assert appmod._rate_limited(_report_request("203.0.113.5")) is True
     for i in range(CAP):
-        appmod._rate_limited(_report_request(f"2001:db8::{i:x}"))
+        appmod._rate_limited(_report_request(in_own_64(i)))
     assert "ip:203.0.113.5" not in appmod._report_hits
     assert appmod._rate_limited(_report_request("203.0.113.5")) is False
     assert appmod._rate_limited(_report_request("203.0.113.5")) is True
@@ -489,7 +494,7 @@ def test_past_the_cap_the_hourly_and_daily_counts_stay_whole_and_enforced(report
     total = CAP + 50
     monkeypatch.setenv("REPORT_LIMIT_GLOBAL", str(total))
     monkeypatch.setenv("REPORT_LIMIT_DAILY", str(total + 5))
-    assert not any(appmod._rate_limited(_report_request(f"2001:db8::{i:x}")) for i in range(total))
+    assert not any(appmod._rate_limited(_report_request(in_own_64(i))) for i in range(total))
     assert sum(1 for key in appmod._report_hits if key.startswith("ip:")) == CAP
     assert len(appmod._report_hits["hour"]) == total and len(appmod._report_hits["day"]) == total
     assert appmod._rate_limited(_report_request("203.0.113.99")) is True
@@ -533,3 +538,16 @@ def test_an_options_request_never_spends_a_token(client, monkeypatch):
         asyncio.run(appmod.ClientRateLimit(inner)(dict(preflight), None, None))
     assert reached == ["OPTIONS"] * 3 and ("/context", "203.0.113.12") not in appmod._rate_buckets
     assert [call(client, "/context").status_code for _ in range(2)] == [200, 429]
+
+
+def test_report_addresses_rotated_within_one_64_share_one_per_ip_budget(reports_unlimited_overall, monkeypatch):
+    import serve.app as appmod
+
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP", "2")
+    rotated = [appmod._rate_limited(_report_request(f"2001:db8:5:6::{i:x}")) for i in range(1, 9)]
+    assert rotated == [False, False] + [True] * 6
+    assert appmod._rate_limited(_report_request("2001:db8:5:7::1")) is False
+    assert [appmod._rate_limited(_report_request(h)) for h in ("203.0.113.70", "::ffff:203.0.113.70")] == [False, False]
+    assert appmod._rate_limited(_report_request("::ffff:cb00:7146")) is True
+    assert [k for k in appmod._report_hits if k.startswith("ip:")] == ["ip:2001:db8:5:6::/64", "ip:2001:db8:5:7::/64",
+                                                                       "ip:203.0.113.70"]
