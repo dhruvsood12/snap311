@@ -5,12 +5,14 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("allow_subprocess")
+
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_all.sh"
 GIT = shutil.which("git")
 
 
-def make_repo(tmp_path):
-    repo = tmp_path / "repo"
+def make_repo(tmp_path, name="repo"):
+    repo = tmp_path / name
     (repo / "scripts").mkdir(parents=True)
     shutil.copy(SCRIPT, repo / "scripts" / "check_all.sh")
     for d in ("mobile", "convex"):
@@ -89,3 +91,22 @@ def test_a_missing_node_modules_passes_the_guard(tmp_path):
     done = subprocess.run(["/bin/bash", "-c", f'ROOT="{repo}"; cd "$ROOT"; {guard_source()}\necho guard-ok'],
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and "guard-ok" in done.stdout
+
+
+def test_a_worktree_path_with_spaces_still_refuses_a_symlink(tmp_path):
+    repo, bin_dir, log = make_repo(tmp_path, "my work tree")
+    elsewhere = tmp_path / "other dir" / "node_modules"
+    elsewhere.mkdir(parents=True)
+    (repo / "convex" / "node_modules").symlink_to(elsewhere)
+    done = run_check_all(repo, bin_dir, log)
+    assert done.returncode != 0 and "npm ci --offline" in done.stderr
+    assert npm_calls(log) == []
+
+
+def test_a_worktree_path_with_spaces_still_passes_a_real_directory(tmp_path):
+    repo, _, _ = make_repo(tmp_path, "my work tree")
+    for d in ("mobile", "convex"):
+        (repo / d / "node_modules").mkdir()
+    done = subprocess.run(["/bin/bash", "-c", 'ROOT="$1"; cd "$ROOT"; ' + guard_source() + "\necho guard-ok", "x", str(repo)],
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0 and "guard-ok" in done.stdout and done.stderr == ""
