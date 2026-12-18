@@ -68,10 +68,21 @@ export type Filing = {
   verified_on: string | null;
 };
 
-export type JurisdictionLookup = {
-  jurisdiction: Jurisdiction;
+export type JurisdictionResolved = {
+  id: string;
+  kind: JurisdictionKind;
+  name: string;
+  county: string | null;
+  near_boundary: boolean;
   boundaries_version: string;
 };
+
+export type JurisdictionUnavailable = {
+  error: 'jurisdiction_unavailable';
+  detail: string;
+};
+
+export type JurisdictionResponse = JurisdictionResolved | JurisdictionUnavailable;
 
 export type JurisdictionFields = {
   jurisdiction?: Jurisdiction;
@@ -143,5 +154,5 @@ export interface Api {
   classify(photo: PreparedPhoto, location: GeoPoint | null): Promise<Classification>;
   context(label: string, location: GeoPoint): Promise<CityContext>;
   report(request: ReportRequest): Promise<Report>;
-  jurisdiction(location: GeoPoint): Promise<JurisdictionLookup>;
+  jurisdiction(location: GeoPoint): Promise<JurisdictionResponse>;
 }

@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { ApiError, type Api, type Classification, type CityContext, type JurisdictionLookup, type Report } from './types';
+import { ApiError, type Api, type Classification, type CityContext, type JurisdictionResponse, type Report } from './types';
 
 export const CLASSIFY_TIMEOUT_MS = 10_000;
 const CONTEXT_TIMEOUT_MS = 9_000;
@@ -71,7 +71,10 @@ export function httpApi(baseUrl: string): Api {
     async jurisdiction(location) {
       const query = new URLSearchParams({ lat: String(location.lat), lng: String(location.lng) });
       const res = await fetchWithTimeout(`${base}/jurisdiction?${query.toString()}`, {}, JURISDICTION_TIMEOUT_MS);
-      return readJson<JurisdictionLookup>(res);
+      if (res.status === 503) {
+        return (await res.json()) as JurisdictionResponse;
+      }
+      return readJson<JurisdictionResponse>(res);
     },
   };
 }

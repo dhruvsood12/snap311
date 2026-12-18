@@ -2,8 +2,8 @@ import abstainExample from '../../../contracts/examples/classify.response.abstai
 import classifyExample from '../../../contracts/examples/classify.response.json';
 import contextExample from '../../../contracts/examples/context.response.json';
 import { categoryInfo } from '../categories';
-import { inCalifornia } from '../place';
-import type { Api, Classification, CityContext, Jurisdiction, Report } from './types';
+import { inCalifornia, inSanFrancisco } from '../place';
+import type { Api, Classification, CityContext, Jurisdiction, JurisdictionResponse, Report } from './types';
 
 const MOCK_JURISDICTION: Jurisdiction = {
   id: 'sf',
@@ -20,6 +20,18 @@ const OUTSIDE_CALIFORNIA: Jurisdiction = {
   county: null,
   near_boundary: false,
 };
+
+const MOCK_BOUNDARIES = 'mock';
+
+function mockJurisdiction(lat: number, lng: number): JurisdictionResponse {
+  if (inSanFrancisco(lat, lng)) {
+    return { ...MOCK_JURISDICTION, boundaries_version: MOCK_BOUNDARIES };
+  }
+  if (!inCalifornia(lat, lng)) {
+    return { ...OUTSIDE_CALIFORNIA, boundaries_version: MOCK_BOUNDARIES };
+  }
+  return { error: 'jurisdiction_unavailable', detail: 'the mock knows San Francisco only, not other California places' };
+}
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -70,7 +82,6 @@ export const mockApi: Api = {
 
   async jurisdiction(location) {
     await wait(300);
-    const jurisdiction = inCalifornia(location.lat, location.lng) ? MOCK_JURISDICTION : OUTSIDE_CALIFORNIA;
-    return { jurisdiction, boundaries_version: 'mock' };
+    return mockJurisdiction(location.lat, location.lng);
   },
 };
