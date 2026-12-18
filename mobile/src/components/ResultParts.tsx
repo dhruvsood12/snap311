@@ -209,6 +209,8 @@ export function RoutedCard({
 }) {
   const styles = useStyles();
   const { colors, type } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const below = textScale(fontScale) >= STACK_SCALE;
   const authority = agency ? authorityOf(agency) : null;
   return (
     <View style={styles.routed}>
@@ -223,7 +225,7 @@ export function RoutedCard({
           </View>
         ) : null}
       </View>
-      <View style={styles.who}>
+      <View style={[styles.who, { alignItems: below ? 'flex-start' : 'center' }]}>
         <GroupTile group={group} />
         <View style={styles.whoText}>
           <Text style={type.headline}>{name}</Text>

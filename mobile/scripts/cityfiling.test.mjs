@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { STACK_SCALE, textScale } from '../src/textScale.ts';
 import { mapRejectedText, mapSaveFailedText } from '../src/a11yText.ts';
 import {
   callFilingLabel,
@@ -211,4 +212,52 @@ test('the Result screen falls back to the SF button only when there is no city p
   const sf = expand(links(null).filingLink);
   assert.equal(sf.props.label, 'Open sf311.org');
   assert.equal(links(null).callLink, null);
+});
+
+const PARTS = readFileSync(join(ROOT, 'mobile', 'src', 'components', 'ResultParts.tsx'), 'utf8');
+
+function routedCard(fontScale) {
+  const js = ts.transpile(
+    `${declaration(PARTS.replace(/^export function/gm, 'function'), 'RoutedCard')}\nreturn RoutedCard;`,
+    { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
+    'RoutedCard.tsx',
+  );
+  const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
+  const names = ['React', 'useStyles', 'useTheme', 'useWindowDimensions', 'textScale', 'STACK_SCALE', 'authorityOf', 'View', 'Text', 'Label', 'Badge', 'Dot', 'GroupTile', 'groupName'];
+  const values = [
+    React,
+    () => ({ who: { flexDirection: 'row', alignItems: 'center' } }),
+    () => ({ colors: {}, type: {} }),
+    () => ({ fontScale }),
+    textScale,
+    STACK_SCALE,
+    () => null,
+    'View',
+    'Text',
+    'Label',
+    'Badge',
+    'Dot',
+    'GroupTile',
+    () => 'Streets',
+  ];
+  const card = new Function(...names, js)(...values);
+  return card({ name: 'Street and Environmental Services', group: 'streets' });
+}
+
+function findWho(node) {
+  if (!node || typeof node !== 'object') {
+    return null;
+  }
+  if (Array.isArray(node.props?.style) && node.props.style[0]?.flexDirection === 'row') {
+    return node;
+  }
+  return [...(node.children ?? [])].map(findWho).find(Boolean) ?? null;
+}
+
+test('the RoutedCard group tile centres at default size and leads from the top once the text stacks', () => {
+  const align = (fontScale) => findWho(routedCard(fontScale)).props.style[1].alignItems;
+  assert.equal(align(1), 'center');
+  assert.equal(align(STACK_SCALE - 0.01), 'center');
+  assert.equal(align(STACK_SCALE), 'flex-start');
+  assert.equal(align(3), 'flex-start');
 });
