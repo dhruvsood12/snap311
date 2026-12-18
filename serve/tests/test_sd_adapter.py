@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from serve.cities import sd
+from serve.tests.netguard import subprocesses_allowed
 from serve.tests.netguard import guarded_child
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -790,8 +791,8 @@ print("ok")
     "packs.PACKS['sd']['types'] = []",
     "packs.PACKS['sd']['live_check']['file'] = 'http://seshat.datasd.org/open.csv'",
 ])
-@pytest.mark.usefixtures("allow_subprocess")
-def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage, tmp_path):
+def test_a_broken_sd_pack_fails_closed_and_leaves_sf_alone(breakage, tmp_path, allow_subprocess):
+    allow_subprocess([sys.executable])
     r = subprocess.run(guarded_child(BROKEN_PACK.format(breakage=breakage)) + [str(tmp_path)], cwd=ROOT,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
@@ -1284,14 +1285,15 @@ def test_a_wall_clock_stepped_back_under_five_minutes_is_ignored(tmp_path, monke
 
 
 @pytest.fixture
-def tls_cert(tmp_path_factory, allow_subprocess):
+def tls_cert(tmp_path_factory):
     if shutil.which("openssl") is None:
         pytest.skip("needs the openssl binary to make a self-signed certificate")
     d = tmp_path_factory.mktemp("tls")
     cert, key = d / "c.pem", d / "k.pem"
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out",
-                    str(cert), "-days", "2", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1,DNS:fake-sd.test"],
-                   check=True, capture_output=True)
+    with subprocesses_allowed(["openssl"]):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out",
+                        str(cert), "-days", "2", "-subj", "/CN=127.0.0.1", "-addext",
+                        "subjectAltName=IP:127.0.0.1,DNS:fake-sd.test"], check=True, capture_output=True, timeout=60)
     return cert, key
 
 
