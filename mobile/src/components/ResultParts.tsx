@@ -6,6 +6,7 @@ import { duplicateRowLabel, optionLabel, pipelineStepLabel } from '../a11yText';
 import type { WorkGroup } from '../api';
 import { stepTime } from '../elapsed';
 import { labelWidth } from '../textScale';
+import { STACK_SCALE, textScale } from '../textScale';
 import { type Colors, hairline, radius as corner, space, themed, useTheme } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { LangText } from './LangText';
@@ -98,19 +99,23 @@ export function ConfidenceBar({ value, threshold }: { value: number; threshold: 
 export function PhotoHero({ uri, place }: { uri: string; place?: string | null }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const below = textScale(fontScale) >= STACK_SCALE;
+  const chip = place ? (
+    <View style={styles.heroChip}>
+      <Icon name="pinFill" size={15} color={colors.text} />
+      <Text style={styles.heroChipText} numberOfLines={below ? undefined : 2}>
+        {place}
+      </Text>
+    </View>
+  ) : null;
   return (
-    <View style={styles.hero}>
-      <Image source={{ uri }} style={styles.heroImage} accessible accessibilityRole="image" accessibilityLabel="Your photo" />
-      {place ? (
-        <View style={styles.heroChipRow}>
-          <View style={styles.heroChip}>
-            <Icon name="pinFill" size={15} color={colors.text} />
-            <Text style={styles.heroChipText} numberOfLines={2}>
-              {place}
-            </Text>
-          </View>
-        </View>
-      ) : null}
+    <View>
+      <View style={styles.hero}>
+        <Image source={{ uri }} style={styles.heroImage} accessible accessibilityRole="image" accessibilityLabel="Your photo" />
+        {chip && !below ? <View style={styles.heroChipRow}>{chip}</View> : null}
+      </View>
+      {chip && below ? <View style={styles.heroChipBelow}>{chip}</View> : null}
     </View>
   );
 }
@@ -456,6 +461,7 @@ const useStyles = themed(({ colors, type, shadow }) =>
     hero: { height: 176, borderRadius: corner.lg, overflow: 'hidden', backgroundColor: colors.raised },
     heroImage: { width: '100%', height: '100%' },
     heroChipRow: { position: 'absolute', left: space.md, right: space.md, bottom: space.md, alignItems: 'flex-start' },
+    heroChipBelow: { alignItems: 'flex-start', marginTop: space.sm },
     heroChip: {
       flexDirection: 'row',
       alignItems: 'center',

@@ -3006,3 +3006,23 @@ test('Add to map names the city\'s own 311 in its failure notes, and SF keeps sf
   )();
   assert.deepEqual(said, ['busy:MyLA311'], 'the effect speaks the outcome with the filing name');
 });
+
+test('from the 1.3 text scale up, the place chip moves below the photo and shows the whole place, with no line cap (1.4.4, 1.4.10)', async () => {
+  const hero = normalized(declaration(source('components/ResultParts.tsx'), 'PhotoHero'));
+  assert.match(hero, /const \{ fontScale \} = useWindowDimensions\(\); const below = textScale\(fontScale\) >= STACK_SCALE;/);
+  assert.match(hero, /<Text style=\{styles\.heroChipText\} numberOfLines=\{below \? undefined : 2\}>/, 'two lines over the photo, no cap below it');
+  const photo = hero.indexOf('<View style={styles.hero}>');
+  const image = hero.indexOf('<Image ', photo);
+  const over = hero.indexOf('{chip && !below ? <View style={styles.heroChipRow}>{chip}</View> : null}');
+  const close = hero.indexOf('</View>', over);
+  const under = hero.indexOf('{chip && below ? <View style={styles.heroChipBelow}>{chip}</View> : null}');
+  assert.ok(photo >= 0 && image > photo && over > image, 'at default sizes the chip sits on the photo');
+  assert.ok(under > close, 'from 1.3 up the chip follows the photo, outside its clipped 176 pt box');
+  const styles = source('components/ResultParts.tsx');
+  assert.doesNotMatch(styleEntry(styles.slice(styles.indexOf('StyleSheet.create')), 'heroChipBelow'), /position/);
+  const { STACK_SCALE: stack, textScale: scale } = await import('../src/textScale.ts');
+  assert.equal(stack, 1.3);
+  for (const [fontScale, below] of [[1, false], [1.29, false], [1.3, true], [2, true], [3.1, true]]) {
+    assert.equal(scale(fontScale) >= stack, below, `font scale ${fontScale}`);
+  }
+});
