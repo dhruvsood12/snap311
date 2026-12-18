@@ -4,7 +4,7 @@ The app icon is the cone. Dhruv chose the direction ("Street-first glyph") and t
 
 ## Files
 
-- `icon-cone-comparison.png`: the comparison sheet the pick was made from.
+- `icon-cone-variants.png`: our own icon only, built from the committed `mobile/assets/` files: the iOS light, dark and tinted icons, 60 and 29 pt on a light and a dark ground, the Android circle, squircle and rounded masks, the themed monochrome on a light and a dark tint, and the favicon.
 - In `mobile/assets/`:
   - `icon.png` (1024): the iOS and fallback icon.
   - `icon-dark.png` (1024): the iOS dark appearance.
@@ -14,9 +14,9 @@ The app icon is the cone. Dhruv chose the direction ("Street-first glyph") and t
   - `favicon.png` (48): the web favicon.
 - The adaptive background is the flat colour `#C81E5B` in `mobile/app.json`, so there is no background image.
 
-## Council tweaks
+## Shape notes
 
-The council squatted the body, moved the band down and widened the flat flange, to separate the cone from VLC's cone.
+The body was made squatter, the band moved down and a wide flat base added, so the shape reads as a street cone and stays distinct from other cone icons.
 
 ## Not in this change
 
