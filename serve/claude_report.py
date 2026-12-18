@@ -27,9 +27,15 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
 - Any other id: prompts/report_v2.txt through `build_messages_v2`, and only when the env var
   REPORT_V2_CITIES (comma-separated pack ids, default empty) lists that id. Otherwise
   ReportUnavailable, "not yet available for this city", raised before any client is built.
+- A jurisdiction must carry all five contract fields; a partial one is a ReportError before any
+  message is built or any call is made.
+- The v2 prompt wraps the resident's location and note in tagged blocks, as data.
 - After parsing, `agency`, `request_type`, `filing` and `pack_version` are copied from
-  contracts/jurisdictions/. `department_problem` then checks that next_steps names the pack's
-  department and no other known one; a mismatch is a ReportDepartmentMismatch (fail closed).
+  contracts/jurisdictions/. `unknown_contacts` then checks every text field: a web address or a
+  phone number that is not an exact value of the place's pack is a ReportContactMismatch. Then
+  `department_problem` checks that next_steps names the pack's department and no other known one; a
+  mismatch is a ReportDepartmentMismatch. Both fail closed: the API answers 503 and nothing is stripped.
+- Packs are read on first use (`PACKS`), so a pack that cannot be read never breaks import or SF.
 """
 from __future__ import annotations
 
@@ -37,6 +43,7 @@ import json
 import os
 import re
 import unicodedata
+from collections.abc import Iterator, Mapping
 from enum import Enum
 from pathlib import Path
 from string import Template
@@ -203,10 +210,46 @@ def build_messages(request: dict[str, Any], context: dict[str, Any] | None = Non
 # ----------------------------------------------------------------------------
 # V2: jurisdiction packs, the non-SF prompt, server-filled fields
 # ----------------------------------------------------------------------------
-PACKS = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(PACKS_DIR.glob("*.json"))}
-WORK_GROUPS = json.loads(WORK_GROUPS_PATH.read_text(encoding="utf-8"))["labels"]
-KNOWN_DEPARTMENTS = sorted({d for pack in PACKS.values() for t in pack["types"].values() for d in t["department"]}
-                           | set(AGENCY.values()), key=len, reverse=True)
+class Packs(Mapping):
+    """contracts/jurisdictions/ by pack id, read on first use and not at import: a pack that cannot
+    be read fails the report that needs it, inside write_report, and no other."""
+
+    def __init__(self) -> None:
+        self._loaded: dict[str, dict[str, Any]] = {}
+        self._departments: list[str] | None = None
+
+    def __getitem__(self, pack_id: str) -> dict[str, Any]:
+        if not isinstance(pack_id, str) or not re.fullmatch(r"[a-z0-9_]+", pack_id):
+            raise KeyError(pack_id)
+        if pack_id not in self._loaded:
+            path = PACKS_DIR / f"{pack_id}.json"
+            if not path.is_file():
+                raise KeyError(pack_id)
+            self._loaded[pack_id] = json.loads(path.read_text(encoding="utf-8"))
+        return self._loaded[pack_id]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(sorted(p.stem for p in PACKS_DIR.glob("*.json") if re.fullmatch(r"[a-z0-9_]+", p.stem)))
+
+    def __len__(self) -> int:
+        return sum(1 for _ in self)
+
+    def departments(self) -> list[str]:
+        """Every department any pack or the SF category list names, longest first."""
+        if self._departments is None:
+            named = {d for pack in self.values() for t in pack["types"].values() for d in t["department"]}
+            self._departments = sorted(named | set(AGENCY.values()), key=len, reverse=True)
+        return self._departments
+
+
+PACKS = Packs()
+_work_groups: dict[str, Any] = {}
+
+
+def work_groups() -> dict[str, str]:
+    if not _work_groups:
+        _work_groups.update(json.loads(WORK_GROUPS_PATH.read_text(encoding="utf-8"))["labels"])
+    return _work_groups
 
 
 def v2_enabled() -> set[str]:
@@ -268,10 +311,10 @@ def generic_place(j: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
 
 def request_type_for(pack_id: str, label: str) -> dict[str, Any] | None:
     t = PACKS[pack_id]["types"].get(label)
-    if not t or label not in WORK_GROUPS:
+    if not t or label not in work_groups():
         return None
     return {"name": t["request_type"][0], "department": t["department"][0] if t["department"] else None,
-            "authority_group": WORK_GROUPS[label], "live_check": bool(t["live_check"])}
+            "authority_group": work_groups()[label], "live_check": bool(t["live_check"])}
 
 
 def filing_for(j: dict[str, Any], label: str | None = None) -> dict[str, Any]:
@@ -426,7 +469,7 @@ def department_problem(next_steps: str, pack_id: str, category: str, emergency: 
         return f"next_steps does not name the pack's department ({allowed[0]})"
     for name in sorted(allowed, key=len, reverse=True):
         text = re.sub(re.escape(_norm(name)), " ", text, flags=re.IGNORECASE)
-    for name in KNOWN_DEPARTMENTS:
+    for name in PACKS.departments():
         if name.casefold() not in {a.casefold() for a in allowed} and _named(name, text, re.IGNORECASE):
             return f"next_steps names {name}, which is not the pack's department for {category}"
     return None

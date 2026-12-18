@@ -188,7 +188,7 @@ def test_v2_prompt_has_no_sf_text_and_keeps_the_v1_rules(j):
                    "Emergencies: 911"]:
         assert needle in txt, needle
     assert all(f"`{label}`" in txt for label in R.LABELS)
-    assert "—" not in R.PROMPT_V2_PATH.read_text(encoding="utf-8")
+    assert "\u2014" not in R.PROMPT_V2_PATH.read_text(encoding="utf-8")
 
 
 def test_v2_prompt_names_the_citys_service_departments_and_channels():
@@ -790,3 +790,77 @@ def test_refusals_and_api_errors_are_priced_too(val_files, tmp_path):
     E.main(harness_args(v, "--live", "--approved-usd", "5", "--limit", "2", "--out", str(out2)), client=failing)
     rep = json.loads(out2.read_text(encoding="utf-8"))
     assert rep["spent_usd"] == pytest.approx(sum(r["usd"] for r in jsonl(Path(rep["records_file"])))) and rep["spent_usd"] > 0.16
+
+
+def test_a_bad_pack_is_a_503_for_its_city_and_never_breaks_import_or_sf(monkeypatch, tmp_path):
+    import shutil
+
+    for name in ("sf.json", "sd.json", "ca_generic.json"):
+        shutil.copy(R.PACKS_DIR / name, tmp_path / name)
+    (tmp_path / "la.json").write_text("{ not json", encoding="utf-8")
+    monkeypatch.setattr(R, "PACKS_DIR", tmp_path)
+    monkeypatch.setattr(R, "PACKS", R.Packs())
+    monkeypatch.setenv(R.V2_FLAG, "la,sd")
+    assert sorted(R.PACKS) == ["ca_generic", "la", "sd", "sf"] and len(R.PACKS) == 4
+    assert R.write_report(request(), client=StubClient(report("pavement_defect", "x")))["agency"]
+    body = R.write_report(request(), client=StubClient(report("pavement_defect", "x")), jurisdiction=SF)
+    assert body["filing"]["url"] == "https://sf311.org"
+    with pytest.raises(R.ReportError):
+        R.write_report(request(), client=NoCalls(), jurisdiction=LA)
+    monkeypatch.setattr(R, "PACKS_DIR", tmp_path / "missing")
+    empty = R.Packs()
+    assert len(empty) == 0 and empty.get("la") is None and "la" not in empty
+    monkeypatch.setattr(R, "PACKS", empty)
+    with pytest.raises(R.ReportUnavailable):
+        R.write_report(request(), client=NoCalls(), jurisdiction=LA)
+
+
+def test_a_pack_id_cannot_leave_the_packs_folder():
+    for bad in ("../categories", "../work_groups", "la/../sf", "/etc/hosts", "la.json", "", "LA", 3, None):
+        assert R.PACKS.get(bad) is None and R.v2_pack(bad) is None, bad
+    assert R.PACKS["la"]["id"] == "la" and R.PACKS["la"] is R.PACKS["la"]
+    assert "LASAN" in R.PACKS.departments() and R.work_groups()["graffiti"]
+
+
+def test_eval_refuses_a_sealed_file_under_any_name(val_files, tmp_path, monkeypatch):
+    import os
+
+    v = val_files
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    sealed_ids = vault / ("claude_" + "baseline_ids.csv")
+    sealed_ids.write_text(v.ids.read_text(encoding="utf-8"), encoding="utf-8")
+    sealed_split = vault / ("test" + ".csv")
+    sealed_split.write_text(v.val.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(E, "SEALED_DIRS", (vault, tmp_path / "not-there"))
+    opened = []
+    real_open = open
+
+    def spy(path, *a, **k):
+        opened.append(Path(path).name)
+        return real_open(path, *a, **k)
+
+    monkeypatch.setattr("builtins.open", spy)
+    hard = tmp_path / "harmless_ids.csv"
+    os.link(sealed_ids, hard)
+    soft = tmp_path / "also_harmless.csv"
+    soft.symlink_to(sealed_ids)
+    folder = tmp_path / "folder_link"
+    folder.symlink_to(vault, target_is_directory=True)
+    for path in (sealed_ids, hard, soft, folder / sealed_ids.name):
+        with pytest.raises(SystemExit, match="sealed"):
+            E.load_val_rows(path)
+    with pytest.raises(SystemExit, match="sealed"):
+        E.main(["--ids", str(hard), "--data-dir", str(v.dir)], client=NoCalls())
+    real_val = v.val
+    hard_val = tmp_path / "links2" / "val.csv"
+    hard_val.parent.mkdir()
+    os.link(sealed_split, hard_val)
+    monkeypatch.setattr(E, "VAL_CSV", hard_val)
+    with pytest.raises(SystemExit, match="sealed"):
+        E.load_val_rows(v.ids)
+    assert opened == []
+    monkeypatch.setattr(E, "VAL_CSV", real_val)
+    assert len(E.load_val_rows(v.ids)) == 6
+    monkeypatch.undo()
+    assert E.SEALED_DIRS == (E.DATA, E.ROOT / "reports")
