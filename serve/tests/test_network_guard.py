@@ -230,14 +230,13 @@ def test_subprocesses_allowed_lets_its_block_start_only_what_it_lists(no_network
 
 
 OLD_AND_NEW_FORMS = '''import subprocess
-import warnings
 
 import pytest
 
 
 @pytest.mark.usefixtures("allow_subprocess")
 def test_old_form_spawns():
-    assert subprocess.run(["/bin/sh", "-c", "true"]).returncode == 0
+    subprocess.run(["/bin/sh", "-c", "true"])
 
 
 @pytest.mark.usefixtures("allow_subprocess")
@@ -245,17 +244,12 @@ def test_old_form_idle():
     pass
 
 
-def test_old_form_caught_by_deprecated_call_then_listed(allow_subprocess):
-    with pytest.deprecated_call():
-        assert subprocess.run(["/bin/sh", "-c", "true"]).returncode == 0
+def test_old_form_spawn_then_listed(allow_subprocess):
+    try:
+        subprocess.run(["/bin/sh", "-c", "true"])
+    except OSError:
+        pass
     allow_subprocess(["sh"])
-
-
-@pytest.mark.usefixtures("allow_subprocess")
-def test_old_form_caught_by_catch_warnings_ignore():
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        assert subprocess.run(["/bin/sh", "-c", "true"]).returncode == 0
 
 
 def test_new_form(allow_subprocess):
@@ -264,8 +258,7 @@ def test_new_form(allow_subprocess):
 '''
 
 
-def test_the_old_form_still_allows_any_executable_and_warns(allow_subprocess, tmp_path):
-    """Deprecated until #176 lists openssl (docs/V2-MUST-LAND.md row 16). Then this test goes with the alias."""
+def test_the_old_form_is_a_hard_error(allow_subprocess, tmp_path):
     allow_subprocess([sys.executable])
     (tmp_path / "conftest.py").write_text("from serve.tests.netguard import allow_subprocess, no_network\n")
     (tmp_path / "test_forms.py").write_text(OLD_AND_NEW_FORMS)
@@ -273,32 +266,19 @@ def test_the_old_form_still_allows_any_executable_and_warns(allow_subprocess, tm
                        cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True,
                        timeout=120)
     out = r.stdout + r.stderr
-    assert r.returncode == 0 and "5 passed" in r.stdout, out
-    summary = r.stdout.split("warnings summary", 1)[1]
-    for name in ("spawns", "idle", "caught_by_deprecated_call_then_listed", "caught_by_catch_warnings_ignore"):
-        assert f"::test_old_form_{name}" in summary, out
-    assert "::test_new_form" not in summary, out
-    assert "DeprecationWarning: allow_subprocess without a list of executables" in summary, out
+    assert r.returncode != 0, out
+    assert "OldFormError: allow_subprocess without a list of executables is no longer allowed" in out, out
+    assert "FAILED test_forms.py::test_old_form_spawns" in out, out
+    for name in ("spawns", "idle", "spawn_then_listed"):
+        assert f"ERROR test_forms.py::test_old_form_{name}" in out, out
+    assert "test_new_form" not in out.split("short test summary info")[-1], out
 
 
-@pytest.mark.filterwarnings("ignore:allow_subprocess without a list")
-def test_a_spawn_before_the_list_warns_and_the_list_does_not_clear_it(allow_subprocess):
-    with pytest.warns(DeprecationWarning, match="allow_subprocess without a list"):
-        assert subprocess.run([sys.executable, "-c", "pass"]).returncode == 0
+def test_a_spawn_before_the_list_is_refused(allow_subprocess, no_network):
+    got = refused(no_network, lambda: subprocess.run([sys.executable, "-c", "pass"]))
+    assert [e for e, _ in got] == ["subprocess.Popen"]
     allow_subprocess([sys.executable])
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        assert subprocess.run([sys.executable, "-c", "pass"]).returncode == 0
-
-
-@pytest.mark.filterwarnings("ignore:allow_subprocess without a list")
-def test_under_w_error_a_spawn_before_the_list_never_starts(allow_subprocess, tmp_path):
-    ran = tmp_path / "ran"
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        with pytest.raises(DeprecationWarning, match="allow_subprocess without a list"):
-            subprocess.run([sys.executable, "-c", f"open({str(ran)!r}, 'w').close()"])
-    assert not ran.exists()
+    assert subprocess.run([sys.executable, "-c", "pass"]).returncode == 0
 
 
 def test_loopback_and_local_sockets_are_allowed():
