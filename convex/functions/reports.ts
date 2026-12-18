@@ -25,7 +25,7 @@ const TEXT_CAPS = [
 ] as const;
 
 const MAX_LIST = 500;
-const DUPLICATE_RADIUS_M = 75;
+const DUPLICATE_RADIUS_M = 160;
 const EARTH_RADIUS_M = 6_371_000;
 const HOUR_MS = 3_600_000;
 export const RETENTION_MS = 90 * 24 * HOUR_MS;
@@ -35,19 +35,6 @@ type Point = { lat: number; lng: number };
 
 export function roundCoord(value: number) {
   return Math.round(value * 1000) / 1000 || 0;
-}
-
-export function roundClusterCoord(value: number) {
-  return Math.round(value * 10_000) / 10_000 || 0;
-}
-
-export function storedPoint(lat: number, lng: number) {
-  return {
-    lat: roundCoord(lat),
-    lng: roundCoord(lng),
-    cluster_lat: roundClusterCoord(lat),
-    cluster_lng: roundClusterCoord(lng),
-  };
 }
 
 function retentionCutoff() {
@@ -60,10 +47,6 @@ function retentionEnabled() {
 
 function hidden(doc: Doc<'reports'>) {
   return NOT_MAPPED.has(doc.category) || doc._creationTime < retentionCutoff();
-}
-
-function clusterPoint(doc: Doc<'reports'>): Point {
-  return { lat: doc.cluster_lat ?? doc.lat, lng: doc.cluster_lng ?? doc.lng };
 }
 
 export const PLACE_BY_JUR: ReadonlyMap<string, string> = new Map([
@@ -130,7 +113,8 @@ export const save = mutation({
     const { address: _address, title_en: _title, lat, lng, ...kept } = args;
     return await ctx.db.insert('reports', {
       ...kept,
-      ...storedPoint(lat, lng),
+      lat: roundCoord(lat),
+      lng: roundCoord(lng),
       place: placeOf(kept.jurisdiction),
     });
   },
@@ -206,28 +190,24 @@ type Cluster = {
   latest: PublicReport;
 };
 
-type Group = { at: Point; ids: Id<'reports'>[]; cluster: Cluster };
-
-function groupReports(recent: Doc<'reports'>[]): Group[] {
-  const found: Group[] = [];
-  for (const doc of recent) {
-    const report = publicReport(doc);
-    const at = clusterPoint(doc);
-    const home = found.find(
-      ({ at: anchor, cluster }) =>
-        cluster.latest.category === report.category && distanceM(anchor, at) <= DUPLICATE_RADIUS_M,
-    );
-    if (home) {
-      home.ids.push(doc._id);
-      home.cluster.count += 1;
-      home.cluster.confirmations += report.confirmations;
-      home.cluster.first_day = report.day;
-      continue;
-    }
-    found.push({
-      at,
-      ids: [doc._id],
-      cluster: {
+export const clusters = query({
+  args: { jurisdiction: v.optional(v.string()) },
+  handler: async (ctx, { jurisdiction }): Promise<Cluster[]> => {
+    const recent = await newestMapped(ctx, jurisdiction).take(MAX_LIST);
+    const result: Cluster[] = [];
+    for (const doc of recent) {
+      const report = publicReport(doc);
+      const home = result.find(
+        (cluster) =>
+          cluster.latest.category === report.category && distanceM(cluster, report) <= DUPLICATE_RADIUS_M,
+      );
+      if (home) {
+        home.count += 1;
+        home.confirmations += report.confirmations;
+        home.first_day = report.day;
+        continue;
+      }
+      result.push({
         id: doc._id,
         lat: report.lat,
         lng: report.lng,
@@ -236,25 +216,9 @@ function groupReports(recent: Doc<'reports'>[]): Group[] {
         first_day: report.day,
         last_day: report.day,
         latest: report,
-      },
-    });
-  }
-  return found;
-}
-
-export const clusters = query({
-  args: { jurisdiction: v.optional(v.string()) },
-  handler: async (ctx, { jurisdiction }): Promise<Cluster[]> => {
-    const groups = groupReports(await newestMapped(ctx, jurisdiction).take(MAX_LIST));
-    return groups.map(({ cluster }) => cluster);
-  },
-});
-
-export const holderOf = query({
-  args: { id: v.id('reports'), jurisdiction: v.optional(v.string()) },
-  handler: async (ctx, { id, jurisdiction }): Promise<Id<'reports'> | null> => {
-    const groups = groupReports(await newestMapped(ctx, jurisdiction).take(MAX_LIST));
-    return groups.find(({ ids }) => ids.includes(id))?.cluster.id ?? null;
+      });
+    }
+    return result;
   },
 });
 

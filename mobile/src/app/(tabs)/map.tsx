@@ -42,7 +42,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
 import { PlaceList } from '../../components/PlaceList';
 import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui';
-import { ReportCluster, convex, holderOfReport, listClusters, readClusters } from '../../live';
+import { ReportCluster, convex, listClusters, readClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { PIN_LETTER, areaCell, areaGeometry, pinGeometry, textScale } from '../../textScale';
@@ -398,16 +398,11 @@ function LiveMap() {
   const styles = useStyles();
   const { colors, scheme } = useTheme();
   const listed = useQuery(listClusters, {});
+  const clusters = useMemo(() => readClusters(listed), [listed]);
   const shownTab = useIsFocused();
   const insets = useSafeAreaInsets();
   const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
-  const anchor = opened?.report._id ?? null;
-  const holder = useQuery(holderOfReport, anchor ? { id: anchor } : 'skip');
-  const clusters = useMemo(
-    () => readClusters(listed, new Map<string, string | null | undefined>(anchor ? [[anchor, holder]] : [])),
-    [listed, anchor, holder],
-  );
   const [staleInset, setStaleInset] = useState(0);
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);

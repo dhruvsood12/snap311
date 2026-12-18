@@ -53,6 +53,3 @@ export const confirmReport = makeFunctionReference<'mutation', { id: string }, n
 export const listClusters = makeFunctionReference<'query', Record<string, never>, ReportCluster[]>(
   'reports:clusters',
 );
-export const holderOfReport = makeFunctionReference<'query', { id: string; jurisdiction?: string }, string | null>(
-  'reports:holderOf',
-);

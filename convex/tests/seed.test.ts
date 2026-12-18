@@ -32,7 +32,6 @@ const MAIN_POINTS = [
   [37.7735, -122.4645],
 ];
 
-const fine = (value: number) => Math.round(value * 10_000) / 10_000;
 const coarse = (value: number) => Math.round(value * 1000) / 1000;
 
 test('the demo seed stores no address or title, and stores each of main\'s points rounded', async () => {
@@ -47,9 +46,10 @@ test('the demo seed stores no address or title, and stores each of main\'s point
     expect(onGrid(row.lat) && onGrid(row.lng)).toBe(true);
   }
   expect(seeded.map((row) => [row.lat, row.lng])).toEqual(MAIN_POINTS.map(([lat, lng]) => [coarse(lat), coarse(lng)]));
-  expect(seeded.map((row) => [row.cluster_lat, row.cluster_lng])).toEqual(
-    MAIN_POINTS.map(([lat, lng]) => [fine(lat), fine(lng)]),
-  );
+  for (const row of seeded) {
+    expect(row).not.toHaveProperty('cluster_lat');
+    expect(row).not.toHaveProperty('cluster_lng');
+  }
 });
 
 test('the demo seed keeps main\'s 3-report cluster together, at its newest report\'s public point', async () => {
@@ -68,8 +68,8 @@ test('a moved demo cluster keeps main\'s spacing and ignores the address', async
   const moved = seeded.filter((row) => row.category === 'graffiti' && row.lat < 35);
   expect(moved).toHaveLength(3);
   const [dLat, dLng] = [34.05371 - 37.76512, -118.24283 - -122.41948];
-  expect(moved.map((row) => [row.cluster_lat, row.cluster_lng])).toEqual(
-    MAIN_POINTS.slice(0, 3).map(([lat, lng]) => [fine(lat + dLat), fine(lng + dLng)]),
+  expect(moved.map((row) => [row.lat, row.lng])).toEqual(
+    MAIN_POINTS.slice(0, 3).map(([lat, lng]) => [coarse(lat + dLat), coarse(lng + dLng)]),
   );
   for (const row of moved) {
     expect(row).not.toHaveProperty('address');

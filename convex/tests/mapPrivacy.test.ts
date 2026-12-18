@@ -90,20 +90,19 @@ test.each([
 });
 
 test.each([
-  [37.76512, -122.41948, 37.7651, -122.4195],
-  [37.76549, -122.41951, 37.7655, -122.4195],
-  [34.05349, -118.24532, 34.0535, -118.2453],
-  [0.00004, -0.00004, 0, 0],
-  [90, -180, 90, -180],
-])('save stores the private point %f, %f rounded to %f, %f', async (lat, lng, clusterLat, clusterLng) => {
+  [37.76512, -122.41948],
+  [37.76549, -122.41951],
+  [0.00004, -0.00004],
+])('save stores %f, %f only at its rounded public point, with no finer point', async (lat, lng) => {
   const t = convexTest(schema, modules);
   await t.mutation(api.reports.save, { ...report, lat, lng });
   const [row] = await storedRows(t);
-  expect(row.cluster_lat).toBe(clusterLat);
-  expect(row.cluster_lng).toBe(clusterLng);
+  expect(row).not.toHaveProperty('cluster_lat');
+  expect(row).not.toHaveProperty('cluster_lng');
+  expect(JSON.stringify(row)).not.toContain(String(lat));
 });
 
-test('no public query serves the private point', async () => {
+test('no public query serves a point finer than 0.001 degrees', async () => {
   const t = convexTest(schema, modules);
   await t.mutation(api.reports.save, { ...report, lat: 37.76512, lng: -122.41948 });
   const rows = await t.query(api.reports.listRecent, {});
@@ -439,30 +438,65 @@ test.each([
   expect(clusters[0].latest).toMatchObject({ lat: at[0], lng: at[1] });
 });
 
-test('two reports 89 m apart stay two clusters though both round to the same public point', async () => {
+test('two reports 89 m apart that round to the same public point are one place, since grouping sees only public points', async () => {
   const t = convexTest(schema, modules);
   await t.mutation(api.reports.save, { ...report, lat: 37.7596, lng: -122.43 });
   await t.mutation(api.reports.save, { ...report, lat: 37.7604, lng: -122.43 });
   const clusters = await t.query(api.reports.clusters, {});
-  expect(clusters.map((cluster) => [cluster.lat, cluster.lng, cluster.count])).toEqual([
-    [37.76, -122.43, 1],
-    [37.76, -122.43, 1],
-  ]);
+  expect(clusters.map((cluster) => [cluster.lat, cluster.lng, cluster.count])).toEqual([[37.76, -122.43, 2]]);
 });
 
-test('rows without a private point cluster on their stored lat and lng', async () => {
+test.each([
+  ['a diagonal neighbouring cell', 1, [37.761, -122.431]],
+  ['the cell north', 1, [37.761, -122.43]],
+  ['the cell east', 1, [37.76, -122.429]],
+  ['two cells north', 2, [37.762, -122.43]],
+  ['two cells east', 2, [37.76, -122.428]],
+])('a report in %s of a place\'s public point makes %i place(s)', async (_, places, point) => {
   const t = convexTest(schema, modules);
-  await insertRaw(t, { lat: 37.76549 });
-  await insertRaw(t, { lat: 37.76551 });
-  await insertRaw(t, { lat: 37.765, lng: -122.43 });
-  await insertRaw(t, { lat: 37.766, lng: -122.43 });
+  await t.mutation(api.reports.save, { ...report, lat: point[0], lng: point[1] });
+  await t.mutation(api.reports.save, { ...report, lat: 37.76, lng: -122.43 });
+  expect(await t.query(api.reports.clusters, {})).toHaveLength(places);
+});
+
+test.each([32.55, 34.05, 37.76, 41.95])(
+  'at latitude %f, 160 m on public points reaches every neighbouring 0.001 degree cell and none two cells away',
+  async (lat) => {
+    const near = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => [i, j]));
+    const far = [
+      [2, 0],
+      [-2, 0],
+      [0, 2],
+      [0, -2],
+      [2, 2],
+    ];
+    for (const [cells, places] of [
+      [near, 1],
+      [far, 2],
+    ] as const) {
+      for (const [i, j] of cells) {
+        const t = convexTest(schema, modules);
+        await t.mutation(api.reports.save, { ...report, lat: lat + i * 0.001, lng: -120 + j * 0.001 });
+        await t.mutation(api.reports.save, { ...report, lat, lng: -120 });
+        expect(await t.query(api.reports.clusters, {}), `${i}, ${j}`).toHaveLength(places);
+      }
+    }
+  },
+);
+
+test('a legacy row groups on its rounded point, never on its stored exact point', async () => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { lat: 37.76149, lng: -122.43 });
+  await insertRaw(t, { lat: 37.76251, lng: -122.43 });
+  await insertRaw(t, { lat: 37.7596, lng: -122.42 });
+  await insertRaw(t, { lat: 37.7604, lng: -122.42 });
   const clusters = await t.query(api.reports.clusters, {});
   expect(clusters.map((cluster) => [cluster.lat, cluster.lng, cluster.count])).toEqual([
-    [37.766, -122.43, 1],
-    [37.765, -122.43, 1],
-    [37.766, -122.419, 2],
+    [37.76, -122.42, 2],
+    [37.763, -122.43, 1],
+    [37.761, -122.43, 1],
   ]);
-  expect(JSON.stringify(clusters)).not.toMatch(/37\.7654|37\.7655/);
+  expect(JSON.stringify(clusters)).not.toMatch(/37\.7614|37\.7625|37\.7596|37\.7604/);
 });
 
 const DAY = 86_400_000;
@@ -526,79 +560,4 @@ test('a jurisdiction filter leaves out an encampment row in that jurisdiction, b
   const clusters = await t.query(api.reports.clusters, { jurisdiction: 'la' });
   expect(clusters.map((cluster) => cluster.latest.category)).toEqual(['pavement_defect']);
   expect(JSON.stringify([rows, clusters])).not.toMatch(/encampment/);
-});
-
-test('holderOf returns the id of the place a report leads', async () => {
-  const t = convexTest(schema, modules);
-  const id = await t.mutation(api.reports.save, report);
-  expect(await t.query(api.reports.holderOf, { id })).toBe(id);
-});
-
-test('holderOf returns the newer report\'s place for a report 2 m away that it absorbed', async () => {
-  const t = convexTest(schema, modules);
-  const older = await t.mutation(api.reports.save, { ...report, lat: 37.76549 });
-  const newer = await t.mutation(api.reports.save, { ...report, lat: 37.76551 });
-  expect(await t.query(api.reports.holderOf, { id: older })).toBe(newer);
-  expect(await t.query(api.reports.holderOf, { id: newer })).toBe(newer);
-});
-
-test.each([
-  ['an encampment row', async (t: ReturnType<typeof convexTest>) => await insertRaw(t, { category: 'encampment', model_label: 'encampment' })],
-  ['a row 91 days old', async (t: ReturnType<typeof convexTest>) => await insertAgo(t, 91)],
-  [
-    'a deleted row',
-    async (t: ReturnType<typeof convexTest>) => {
-      const id = await insertRaw(t, {});
-      await t.run(async (ctx) => await ctx.db.delete(id));
-      return id;
-    },
-  ],
-])('holderOf returns null for %s', async (_, make) => {
-  const t = convexTest(schema, modules);
-  const id = await make(t);
-  await t.mutation(api.reports.save, report);
-  expect(await t.query(api.reports.holderOf, { id })).toBeNull();
-  expect(await t.query(api.reports.clusters, {})).toHaveLength(1);
-});
-
-test('holderOf follows the jurisdiction filter, as clusters does', async () => {
-  const t = convexTest(schema, modules);
-  const id = await t.mutation(api.reports.save, { ...report, jurisdiction: 'la', lat: 34.05, lng: -118.24 });
-  expect(await t.query(api.reports.holderOf, { id, jurisdiction: 'la' })).toBe(id);
-  expect(await t.query(api.reports.holderOf, { id, jurisdiction: 'sf' })).toBeNull();
-  expect(await t.query(api.reports.holderOf, { id })).toBe(id);
-});
-
-test('on a random map, holderOf puts every report in a place of its own category, as many as each place counts', async () => {
-  const t = convexTest(schema, modules);
-  let seed = 3;
-  const next = () => {
-    seed = (seed * 48271) % 2147483647;
-    return seed / 2147483647;
-  };
-  const labels = ['pavement_defect', 'graffiti', 'streetlight'];
-  const saved: Array<{ id: string; category: string }> = [];
-  for (let i = 0; i < 18; i++) {
-    const category = labels[Math.floor(next() * labels.length)];
-    const id = await t.mutation(api.reports.save, {
-      ...report,
-      category,
-      model_label: category,
-      lat: 37.76 + (next() - 0.5) * 0.003,
-      lng: -122.43 + (next() - 0.5) * 0.003,
-    });
-    saved.push({ id, category });
-  }
-  const clusters = await t.query(api.reports.clusters, {});
-  const byId = new Map(clusters.map((cluster) => [cluster.id as string, cluster]));
-  const counts = new Map<string, number>();
-  for (const { id, category } of saved) {
-    const holder = await t.query(api.reports.holderOf, { id: id as never });
-    expect(holder).not.toBeNull();
-    const cluster = byId.get(holder as string);
-    expect(cluster?.latest.category).toBe(category);
-    counts.set(holder as string, (counts.get(holder as string) ?? 0) + 1);
-  }
-  expect(Object.fromEntries(counts)).toEqual(Object.fromEntries(clusters.map((cluster) => [cluster.id, cluster.count])));
-  expect(clusters.some((cluster) => cluster.count > 1)).toBe(true);
 });

@@ -31,38 +31,24 @@ const report = (lat, lng, category = 'potholes', at = (next += 1000)) => ({
 });
 
 const roundCoord = (value) => Math.round(value * 1000) / 1000 || 0;
-const roundClusterCoord = (value) => Math.round(value * 10_000) / 10_000 || 0;
 const publicReport = (item) => ({ category: item.category, lat: roundCoord(item.lat), lng: roundCoord(item.lng) });
 
-function groupReports(reports) {
+function serverClusters(reports) {
   const recent = [...reports].sort((a, b) => b._creationTime - a._creationTime);
-  const found = [];
+  const result = [];
   for (const item of recent) {
     const report = publicReport(item);
-    const at = { lat: roundClusterCoord(item.lat), lng: roundClusterCoord(item.lng) };
-    const home = found.find(
-      ({ at: anchor, cluster }) => cluster.latest.category === report.category && distanceM(anchor, at) <= CLUSTER_RADIUS_M,
+    const home = result.find(
+      (cluster) => cluster.latest.category === report.category && distanceM(cluster, report) <= CLUSTER_RADIUS_M,
     );
     if (home) {
-      home.ids.push(item._id);
-      home.cluster.count += 1;
+      home.count += 1;
+      home.members.push(item._id);
       continue;
     }
-    found.push({ at, ids: [item._id], cluster: { id: item._id, lat: report.lat, lng: report.lng, count: 1, latest: report } });
+    result.push({ id: item._id, lat: report.lat, lng: report.lng, count: 1, latest: report, members: [item._id] });
   }
-  return found;
-}
-
-const holderOf = (groups, id) => groups.find(({ ids }) => ids.includes(id))?.cluster.id ?? null;
-
-function serverClusters(reports) {
-  const groups = groupReports(reports);
-  const holders = new Map(reports.map((item) => [item._id, holderOf(groups, item._id)]));
-  const seen = readClusters(
-    groups.map(({ cluster }) => cluster),
-    holders,
-  );
-  return seen.map((cluster, i) => ({ ...cluster, members: groups[i].ids }));
+  return readClusters(result);
 }
 
 function body(text, start, brace = '{') {
@@ -79,35 +65,18 @@ function body(text, start, brace = '{') {
 
 test('the grouping copied here matches the server: newest first, first match, same category, within the radius', () => {
   const server = readFileSync(SERVER, 'utf8');
-  assert.match(server, /const DUPLICATE_RADIUS_M = 75;/);
-  assert.equal(CLUSTER_RADIUS_M, 75);
+  assert.match(server, /const DUPLICATE_RADIUS_M = 160;/);
+  assert.equal(CLUSTER_RADIUS_M, 160);
   assert.match(server, /const EARTH_RADIUS_M = 6_371_000;/);
-  const groups = body(server, 'function groupReports(');
-  assert.match(groups, /const report = publicReport\(doc\); const at = clusterPoint\(doc\);/);
-  assert.match(
-    groups,
-    /const home = found\.find\( \(\{ at: anchor, cluster \}\) => cluster\.latest\.category === report\.category && distanceM\(anchor, at\) <= DUPLICATE_RADIUS_M, \);/,
-    'grouping measures the private points',
-  );
-  assert.match(groups, /if \(home\) \{ home\.ids\.push\(doc\._id\);/);
-  assert.match(
-    groups,
-    /found\.push\(\{ at, ids: \[doc\._id\], cluster: \{ id: doc\._id, lat: report\.lat, lng: report\.lng,/,
-    "a cluster sits at its newest report's public point",
-  );
-  assert.doesNotMatch(groups, /home\.at =|home\.cluster\.(lat|lng|id|latest) =/, 'a cluster never moves or changes its newest report');
-  const visible = /const groups = groupReports\(await newestMapped\(ctx, jurisdiction\)\.take\(MAX_LIST\)\);/;
-  const clustersQuery = body(server, 'export const clusters = query(');
-  assert.match(clustersQuery, visible);
-  assert.match(clustersQuery, /return groups\.map\(\(\{ cluster \}\) => cluster\);/, 'the private point and the ids never leave the query');
-  const holderQuery = body(server, 'export const holderOf = query(');
-  assert.match(holderQuery, /args: \{ id: v\.id\('reports'\), jurisdiction: v\.optional\(v\.string\(\)\) \}/);
-  assert.match(holderQuery, visible, 'holderOf groups exactly the rows clusters groups');
-  assert.match(holderQuery, /return groups\.find\(\(\{ ids \}\) => ids\.includes\(id\)\)\?\.cluster\.id \?\? null;/, 'one id or null, never a member list');
-  assert.equal((server.match(/groupReports\(/g) ?? []).length, 3, 'one grouping function, called by clusters and holderOf');
+  const handler = body(server, 'export const clusters = query(');
+  assert.match(handler, /const recent = await newestMapped\(ctx, jurisdiction\)\.take\(MAX_LIST\);/);
+  assert.match(handler, /const report = publicReport\(doc\);/, 'grouping reads the public report only');
+  assert.doesNotMatch(handler, /doc\.(lat|lng)|cluster_/, 'grouping never sees a point finer than the public one');
+  assert.doesNotMatch(server, /cluster_lat|cluster_lng|holderOf/, 'no private point and no holder oracle');
+  assert.match(body(server, 'function publicReport('), /lat: roundCoord\(doc\.lat\), lng: roundCoord\(doc\.lng\),/);
+  assert.equal(body(server, 'export function roundCoord('), `{ return ${String(roundCoord).split(' => ')[1]}; }`);
   const newest = body(server, 'function newestMapped(');
   assert.match(newest, /const cutoff = Date\.now\(\) - RETENTION_MS;/, 'a report older than 90 days is hidden on read');
-  assert.match(newest, /const reports = ctx\.db\.query\('reports'\);/);
   assert.match(
     newest,
     /\? reports\.withIndex\('by_creation_time', \(q\) => q\.gte\('_creationTime', cutoff\)\)\.order\('desc'\) : reports \.withIndex\('by_jurisdiction', \(q\) => q\.eq\('jurisdiction', jurisdiction\)\.gte\('_creationTime', cutoff\)\) \.order\('desc'\);/,
@@ -118,19 +87,12 @@ test('the grouping copied here matches the server: newest first, first match, sa
   );
   assert.doesNotMatch(newest, /\.take\(|\.order\('asc'\)/, 'newest first, and the caller sets the bound');
   assert.deepEqual(server.match(/'encampment'/g), ["'encampment'"], 'the hidden categories are named once, in NOT_MAPPED');
-  assert.equal(
-    body(server, 'function clusterPoint('),
-    '{ return { lat: doc.cluster_lat ?? doc.lat, lng: doc.cluster_lng ?? doc.lng }; }',
-    'a row saved before the private point groups on its stored point',
-  );
   assert.match(
-    body(server, 'export function storedPoint('),
-    /lat: roundCoord\(lat\), lng: roundCoord\(lng\), cluster_lat: roundClusterCoord\(lat\), cluster_lng: roundClusterCoord\(lng\),/,
+    handler,
+    /const home = result\.find\( \(cluster\) => cluster\.latest\.category === report\.category && distanceM\(cluster, report\) <= DUPLICATE_RADIUS_M, \);/,
   );
-  assert.match(body(server, 'function publicReport('), /lat: roundCoord\(doc\.lat\), lng: roundCoord\(doc\.lng\),/);
-  assert.match(body(server, 'export const save = mutation('), /\.\.\.storedPoint\(lat, lng\),/);
-  assert.equal(body(server, 'export function roundCoord('), `{ return ${String(roundCoord).split(' => ')[1]}; }`);
-  assert.equal(body(server, 'export function roundClusterCoord('), `{ return ${String(roundClusterCoord).split(' => ')[1]}; }`);
+  assert.match(handler, /id: doc\._id, lat: report\.lat, lng: report\.lng,/, "a cluster sits at its newest report");
+  assert.doesNotMatch(handler, /home\.(lat|lng|id|latest) =/, 'a cluster never moves or changes its newest report');
   assert.equal(
     body(server, 'function distanceM(', ') {'),
     body(readFileSync(CLIENT, 'utf8'), 'export function distanceM(', ') {'),
@@ -247,8 +209,8 @@ test('followOpened keeps the same state when nothing moved, so the map settles',
 
 test('the card stays with the report the user opened across two regroups', () => {
   const k = report(37.76, -122.43, 'graffiti');
-  const n1 = report(37.76 - 60 / METRES_PER_DEGREE, -122.43, 'graffiti');
-  const n2 = report(37.76 - 120 / METRES_PER_DEGREE, -122.43, 'graffiti');
+  const n1 = report(37.76 - 120 / METRES_PER_DEGREE, -122.43, 'graffiti');
+  const n2 = report(37.76 - 240 / METRES_PER_DEGREE, -122.43, 'graffiti');
   let opened = { id: k._id, report: k, focus: 1 };
   const first = serverClusters([k, n1]);
   opened = followOpened(opened, first);
@@ -258,7 +220,7 @@ test('the card stays with the report the user opened across two regroups', () =>
   const second = serverClusters([k, n1, n2]);
   assert.notEqual(second.find((c) => c.members.includes(n1._id)), second.find((c) => c.members.includes(k._id)));
   opened = followOpened(opened, second);
-  assert.equal(opened.id, k._id, 'N1 left with N2, so the card goes back to K, not 120 m away');
+  assert.equal(opened.id, k._id, 'N1 left with N2, so the card goes back to K, not 240 m away');
   assert.ok(openCluster(opened, second).members.includes(k._id));
 });
 
@@ -330,64 +292,50 @@ test('random maps: an open place is always found in the cluster that holds its r
   }
 });
 
-test('the map reads the places through readClusters, with holderOf asked about the report the card is anchored on', () => {
+test('the map reads the places through readClusters and asks the server nothing else about them', () => {
   const code = readFileSync(MAP, 'utf8').replace(/\s+/g, ' ');
-  assert.match(code, /const listed = useQuery\(listClusters, \{\}\);/);
-  assert.match(code, /const anchor = opened\?\.report\._id \?\? null;/);
-  assert.match(code, /const holder = useQuery\(holderOfReport, anchor \? \{ id: anchor \} : 'skip'\);/);
-  assert.match(
-    code,
-    /const clusters = useMemo\( \(\) => readClusters\(listed, new Map<string, string \| null \| undefined>\(anchor \? \[\[anchor, holder\]\] : \[\]\)\), \[listed, anchor, holder\], \);/,
-  );
-  assert.doesNotMatch(code, /useQuery\(listClusters, \{\}\)[^;]*;[^]*useQuery\(listClusters/, 'one subscription to the places');
+  assert.match(code, /const listed = useQuery\(listClusters, \{\}\); const clusters = useMemo\(\(\) => readClusters\(listed\), \[listed\]\);/);
+  assert.equal((code.match(/useQuery\(/g) ?? []).length, 1, 'one subscription, to the places');
+  assert.doesNotMatch(code, /holderOf/);
 });
 
-test('readClusters gives each latest report its place id and marks only the place holderOf named', () => {
-  const groups = groupReports([report(37.76, -122.43), report(37.76 + 0.0003, -122.43), report(37.8, -122.4)]);
-  const listed = groups.map(({ cluster }) => cluster);
+test('readClusters gives each latest report its place id and leaves the query result untouched', () => {
+  const listed = [
+    { id: 'a', lat: 37.76, lng: -122.43, latest: { category: 'potholes', lat: 37.76, lng: -122.43 } },
+    { id: 'b', lat: 37.8, lng: -122.4, latest: { category: 'graffiti', lat: 37.8, lng: -122.4 } },
+  ];
   const before = JSON.stringify(listed);
-  const [anchor] = groups[0].ids.slice(-1);
-  const seen = readClusters(listed, new Map([[anchor, groups[0].cluster.id]]));
   assert.deepEqual(
-    seen.map((cluster) => [cluster.latest._id, cluster.holds]),
+    readClusters(listed).map((cluster) => cluster.latest),
     [
-      [groups[0].cluster.id, [anchor]],
-      [groups[1].cluster.id, []],
+      { category: 'potholes', lat: 37.76, lng: -122.43, _id: 'a' },
+      { category: 'graffiti', lat: 37.8, lng: -122.4, _id: 'b' },
     ],
   );
-  assert.equal(JSON.stringify(listed), before, 'the query result is not changed');
-  assert.equal(readClusters(undefined, new Map()), undefined, 'no places yet');
-  for (const unknown of [null, undefined]) {
-    assert.deepEqual(
-      readClusters(listed, new Map([[anchor, unknown]])).map((cluster) => cluster.holds),
-      [[], []],
+  assert.equal(JSON.stringify(listed), before);
+  assert.equal(readClusters(undefined), undefined, 'no places yet');
+});
+
+test('random maps: places of one category sit more than the radius apart, so a tapped place is the only one in range of its report', () => {
+  let seed = 31;
+  const random = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const categories = ['potholes', 'graffiti', 'trash'];
+  for (let round = 0; round < 300; round += 1) {
+    const reports = Array.from({ length: 2 + Math.floor(random() * 30) }, () =>
+      report(37.76 + (random() - 0.5) * 0.006, -122.43 + (random() - 0.5) * 0.006, categories[Math.floor(random() * 3)]),
     );
+    const clusters = serverClusters(reports);
+    for (const tapped of clusters) {
+      const inRange = clusters.filter(
+        (cluster) => cluster.latest.category === tapped.latest.category && distanceM(cluster, tapped.latest) <= CLUSTER_RADIUS_M,
+      );
+      assert.deepEqual(inRange, [tapped], `round ${round}`);
+      assert.equal(openCluster({ id: tapped.id, report: tapped.latest }, clusters), tapped, `round ${round}`);
+    }
   }
-});
-
-test('while holderOf has not answered, the place the opened report leads is still found by its id', () => {
-  const k = report(37.76, -122.43);
-  const listed = groupReports([k, report(37.77, -122.42)]).map(({ cluster }) => cluster);
-  const seen = readClusters(listed, new Map([[k._id, undefined]]));
-  const own = seen.find((cluster) => cluster.id === k._id);
-  assert.equal(openCluster({ id: k._id, report: own.latest }, seen), own);
-});
-
-test('tapping a pin opens that place, even when a newer place of the same category rounds to the same point', () => {
-  const older = report(37.7596, -122.43);
-  const newer = report(37.7604, -122.43);
-  const clusters = serverClusters([older, newer]);
-  assert.deepEqual(
-    clusters.map((cluster) => [cluster.id, cluster.lat, cluster.lng]),
-    [
-      [newer._id, 37.76, -122.43],
-      [older._id, 37.76, -122.43],
-    ],
-  );
-  const tapped = clusters[1];
-  const opened = { id: tapped.id, report: tapped.latest, focus: 1 };
-  assert.equal(openCluster(opened, clusters), tapped);
-  assert.equal(followOpened(opened, clusters), opened);
 });
 
 test('a just-saved report is matched to its own place from the exact point the phone sent, anywhere in California', () => {
@@ -406,9 +354,26 @@ test('a just-saved report is matched to its own place from the exact point the p
     const saved = near();
     const after = serverClusters([...reports, saved]);
     assert.equal(after[0].id, saved._id, `round ${round}`);
-    assert.ok(distanceM(saved, after[0]) <= CLUSTER_RADIUS_M, `round ${round}: ${distanceM(saved, after[0])} m`);
     assert.equal(clusterHolding(saved, after), after[0], `round ${round}`);
     assert.equal(openCluster({ id: saved._id, report: saved }, after), after[0], `round ${round}`);
+  }
+});
+
+test('across California, the radius on public points reaches every neighbouring 0.001 degree cell and none two cells away', () => {
+  for (const lat of [32.5, 34.05, 37.76, 42]) {
+    const at = { lat, lng: -120 };
+    for (const [i, j] of [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => [i, j]))) {
+      const d = distanceM(at, { lat: lat + i * 0.001, lng: -120 + j * 0.001 });
+      assert.ok(d <= CLUSTER_RADIUS_M - 10, `${lat}: ${i}, ${j} is ${d} m`);
+    }
+    for (const [i, j] of [
+      [2, 0],
+      [0, 2],
+      [2, 2],
+    ]) {
+      const d = distanceM(at, { lat: lat + i * 0.001, lng: -120 + j * 0.001 });
+      assert.ok(d > CLUSTER_RADIUS_M + 5, `${lat}: ${i}, ${j} is ${d} m`);
+    }
   }
 });
 

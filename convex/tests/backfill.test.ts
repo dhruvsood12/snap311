@@ -57,8 +57,6 @@ const ROWS: Record<string, Record<string, unknown>> = {
     category: 'graffiti',
     lat: 37.761,
     lng: -122.435,
-    cluster_lat: 37.7609,
-    cluster_lng: -122.435,
     place: null,
   },
   v2Placed: {
@@ -66,8 +64,6 @@ const ROWS: Record<string, Record<string, unknown>> = {
     category: 'pavement_defect',
     lat: 37.784,
     lng: -122.408,
-    cluster_lat: 37.7841,
-    cluster_lng: -122.4076,
     place: 'San Francisco',
     jurisdiction: 'sf',
     authority_group: 'streets',
@@ -212,13 +208,13 @@ test('the backfill rounds and strips old rows and deletes encampment rows', asyn
   expect(Object.keys(after).sort()).toEqual(
     [ids.v1Pothole, ids.v1Streetlight, ids.v1OnGrid, ids.v2Graffiti, ids.v2Placed].sort(),
   );
-  const stripped = (name: Name, lat: number, lng: number, cluster_lat: number, cluster_lng: number) => {
+  const stripped = (name: Name, lat: number, lng: number) => {
     const { address: _address, title_en: _title, ...kept } = before[ids[name]];
-    return { ...kept, lat, lng, cluster_lat, cluster_lng, place: null };
+    return { ...kept, lat, lng, place: null };
   };
-  expect(after[ids.v1Pothole]).toStrictEqual(stripped('v1Pothole', 37.765, -122.419, 37.7651, -122.4195));
-  expect(after[ids.v1Streetlight]).toStrictEqual(stripped('v1Streetlight', 37.784, -122.408, 37.7841, -122.4076));
-  expect(after[ids.v1OnGrid]).toStrictEqual(stripped('v1OnGrid', 37.761, -122.435, 37.761, -122.435));
+  expect(after[ids.v1Pothole]).toStrictEqual(stripped('v1Pothole', 37.765, -122.419));
+  expect(after[ids.v1Streetlight]).toStrictEqual(stripped('v1Streetlight', 37.784, -122.408));
+  expect(after[ids.v1OnGrid]).toStrictEqual(stripped('v1OnGrid', 37.761, -122.435));
   expect(after[ids.v2Graffiti]).toStrictEqual(before[ids.v2Graffiti]);
   expect(after[ids.v2Placed]).toStrictEqual(before[ids.v2Placed]);
   for (const doc of Object.values(after)) {
@@ -323,10 +319,10 @@ test('the backfill keeps a v1 pair 2 m apart in one cluster after it rounds thei
   expect(await t.query(api.reports.clusters, {})).toHaveLength(1);
   expect(await t.mutation(internal.backfill.run, { dryRun: false, confirm: 2 })).toMatchObject({ patched: 2 });
   const rows = await snapshot(t);
-  expect(rows.map((doc) => [doc.lat, doc.cluster_lat])).toEqual([
-    [37.765, 37.7655],
-    [37.766, 37.7655],
-  ]);
+  expect(rows.map((doc) => doc.lat)).toEqual([37.765, 37.766]);
+  for (const doc of rows) {
+    expect(doc).not.toHaveProperty('cluster_lat');
+  }
   const clusters = await t.query(api.reports.clusters, {});
   expect(clusters.map((cluster) => cluster.count)).toEqual([2]);
 });

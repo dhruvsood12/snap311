@@ -1,7 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 import categories from '../../contracts/categories.json';
 import { internalMutation } from './_generated/server';
-import { NOT_MAPPED, storedPoint } from './reports';
+import { NOT_MAPPED, roundCoord } from './reports';
 
 export const SEED_MODEL_VERSION = 'demo-seed';
 const TEST_MODEL_VERSIONS = [SEED_MODEL_VERSION, 'live-check', 'mock', 'stub'];
@@ -163,7 +163,8 @@ export const demo = internalMutation({
       const inCluster = index < 3;
       await ctx.db.insert('reports', {
         ...report,
-        ...storedPoint(inCluster ? report.lat + dLat : report.lat, inCluster ? report.lng + dLng : report.lng),
+        lat: roundCoord(inCluster ? report.lat + dLat : report.lat),
+        lng: roundCoord(inCluster ? report.lng + dLng : report.lng),
         ...(inCluster && picked
           ? {
               category: picked.label,
