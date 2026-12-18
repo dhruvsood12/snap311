@@ -1,4 +1,6 @@
 import categories from '../../contracts/categories.json';
+import workGroups from '../../contracts/work_groups.json';
+import type { WorkGroup } from './api/types';
 import type { Colors } from './tokens';
 
 type Category = { label: string; display_name: string; primary_agency: string };
@@ -39,4 +41,10 @@ export function agencyTitle(agency: string) {
 export function agencyUnit(agency: string) {
   const [, unit] = agency.split(' - ');
   return unit?.trim() || null;
+}
+
+const LABEL_GROUPS = new Map<string, WorkGroup>(Object.entries(workGroups.labels as Record<string, WorkGroup>));
+
+export function groupOf(label: string): WorkGroup {
+  return LABEL_GROUPS.get(label) ?? 'other';
 }
