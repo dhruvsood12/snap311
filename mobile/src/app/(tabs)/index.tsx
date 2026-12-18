@@ -11,19 +11,20 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Text, TextInput } from '../../components/Text';
+import { CHROME_FONT_SCALE, Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
 import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
 import { announce } from '../../components/announce';
 import { Icon } from '../../components/Icon';
-import { BrandBar, FOCUS_DELAY_MS, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, moveFocus } from '../../components/ui';
+import { BrandBar, FOCUS_DELAY_MS, GroupedList, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, moveFocus } from '../../components/ui';
 import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { LIMIT_SETTLE_MS, TextSelection, keyRefused } from '../../typingLimit';
 import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
+import { compactHeader, lineBox } from '../../reportLayout';
 import { hairline, radius, themed, useTheme } from '../../theme';
 
 type LocationState =
@@ -289,13 +290,23 @@ export default function CaptureScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
-      <BrandBar right={'Step 1\u00A0of\u00A02'} />
+      {compactHeader(scale) ? <BrandBar /> : <BrandBar right={'Step 1\u00A0of\u00A02'} />}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
+        <View style={styles.titleBlock}>
+          <Text accessibilityRole="header" style={type.largeTitle} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+            Report
+          </Text>
+          {compactHeader(scale) ? (
+            <Text style={type.label} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+              {'Step 1\u00A0of\u00A02'}
+            </Text>
+          ) : null}
+        </View>
         <View style={[styles.photo, showAddressEntry && styles.photoShort]}>
           {photo ? (
             <>
@@ -359,8 +370,11 @@ export default function CaptureScreen() {
           ) : null}
 
           {(location.kind === 'ready' || location.kind === 'address') && !editing ? (
-            <View style={styles.row}>
-              <Icon name="pin" size={18} />
+            <GroupedList>
+            <View style={styles.listRow}>
+              <View style={[styles.iconSlot, { height: lineBox(type.body.lineHeight, fontScale) }]}>
+                <Icon name="pin" size={18} />
+              </View>
               <Text ref={locationSummary} style={[type.body, styles.grow]}>
                 <Text style={styles.strong}>
                   {fix ? fix.address ?? `${coordinate(fix.lat)}, ${coordinate(fix.lng)}` : currentAddress}
@@ -372,6 +386,7 @@ export default function CaptureScreen() {
               </Text>
               <TextLink label="Change" onPress={() => setEditing(true)} accessibilityLabel="Change the location" />
             </View>
+            </GroupedList>
           ) : null}
 
           {location.kind === 'ready' && location.phoneForPhoto && !editing ? (
@@ -427,9 +442,11 @@ export default function CaptureScreen() {
           ) : null}
 
           {photo ? (
-            <View style={styles.languageBox}>
-              <View style={styles.row}>
-                <Icon name="language" size={18} />
+            <GroupedList style={styles.languageBox}>
+              <View style={styles.listRow}>
+                <View style={[styles.iconSlot, { height: lineBox(type.body.lineHeight, fontScale) }]}>
+                  <Icon name="language" size={18} />
+                </View>
                 <Text ref={languageSummary} style={[type.body, styles.grow]}>
                   <Text style={styles.muted}>Report in </Text>
                   <Text style={styles.strong}>{languageName(language)}</Text>
@@ -465,7 +482,7 @@ export default function CaptureScreen() {
                   ))}
                 </View>
               ) : null}
-            </View>
+            </GroupedList>
           ) : null}
 
           {photo ? (
@@ -562,6 +579,9 @@ const useStyles = themed(({ colors, type }) =>
     pick: { flexGrow: 1, flexBasis: 140 },
     body: { flex: 1, paddingTop: 16, paddingHorizontal: 16, gap: 14 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    listRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 56, paddingVertical: 4, paddingHorizontal: 16 },
+    iconSlot: { justifyContent: 'center', marginTop: 4 },
+    titleBlock: { paddingHorizontal: 16, paddingBottom: 8, gap: 2 },
     grow: { flex: 1 },
     strong: { fontWeight: '600', color: colors.text },
     muted: { color: colors.textMuted },
@@ -574,8 +594,8 @@ const useStyles = themed(({ colors, type }) =>
       backgroundColor: colors.accentSoft,
     },
     kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    languageBox: { gap: 10 },
-    languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    languageBox: { gap: 0 },
+    languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 12 },
     languageChip: { flexGrow: 1, width: '30%', paddingHorizontal: 8 },
     languageChipWide: { width: '45%' },
     languageChipFull: { width: '100%' },
