@@ -375,3 +375,55 @@ def test_a_city_lane_that_cannot_take_work_answers_the_empty_context_not_a_500(c
     else:
         assert not set(v2.V2_FIELDS) & set(body)
     assert lane._slots.acquire(blocking=False) and lane._slots.acquire(blocking=False)
+
+
+class Untouchable:
+    """Stands in for LA's live-check slots: any attempt to take one fails the test."""
+
+    def acquire(self, *a, **k):
+        raise AssertionError("the busy answer reached for LA's live-check slots")
+
+    def release(self):
+        raise AssertionError("the busy answer released LA's live-check slots")
+
+
+@pytest.mark.parametrize("next_year", [None, "t3st-2027"])
+def test_a_busy_la_lane_in_the_january_rollover_window_keeps_the_cached_fix_time(client, synthetic, monkeypatch,
+                                                                                 next_year):
+    from serve.cities import la
+    from serve.tests.test_la_adapter import at, write_cache
+
+    at(monkeypatch, "2027-01-10T09:00:00")
+    if next_year:
+        monkeypatch.setattr(la, "_LIVE", {**la._LIVE, "next_year_dataset": next_year,
+                                          "next_year_dataset_name": "MyLA311 Cases 2027"})
+    meta_dataset = next_year or la._LIVE["history_dataset"]
+    newest = "2027-01-10T08:40:00" if next_year else "2026-12-31T23:50:00"
+    fix = {"computed": "2027-01-10T08:00:00", "median_days": 4.0, "p75_days": 11.0, "n": 77,
+           "scope": "citywide, last 12 months, whole days"}
+    write_cache({"graffiti": fix, la.META_KEY: {"computed": "2027-01-10T08:50:00", "newest": newest,
+                                                "dataset": meta_dataset}})
+    network, spawned, gated = [], [], []
+
+    def no_soql(dataset, params, timeout):
+        network.append(dataset)
+        raise AssertionError("the busy answer reached MyLA311")
+
+    def no_live_check(dataset, newest):
+        gated.append(dataset)
+        return False
+
+    monkeypatch.setattr(la, "_soql", no_soql)
+    monkeypatch.setattr(la, "_spawn", spawned.append)
+    monkeypatch.setattr(la, "_live_slots", Untouchable())
+    monkeypatch.setattr(la, "_live_data_ok", no_live_check)
+    with lane_full("la"):
+        r = client.get("/context", params=params("la"))
+    assert r.status_code == 200
+    body = r.json()
+    v2.validate(body, "context.response.schema.json")
+    assert body["fix_time"] == {k: fix[k] for k in ("median_days", "p75_days", "n", "scope")}
+    assert body["data_as_of"] == newest
+    assert body["nearby_checked"] is False and body["nearby_open"] == [] and body["address"] is None
+    assert body["jurisdiction"]["id"] == "la"
+    assert network == [] and spawned == [] and gated == []
