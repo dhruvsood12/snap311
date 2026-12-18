@@ -1,9 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "GET /jurisdiction?lat=<lat>&lng=<lng> response: the jurisdiction at a point, from the offline boundary file. 200 is `resolved`; 503 is `unavailable`, when the boundary file is not loaded",
+  "title": "GET /jurisdiction?lat=<lat>&lng=<lng> response: the jurisdiction at a point, from the offline boundary file. 200 is `resolved`; 400 is `bad_request`, for a point off the map or a missing or non-numeric lat or lng; 503 is `unavailable`, when the boundary file is not loaded",
   "type": "object",
   "oneOf": [
     {"$ref": "#/$defs/resolved"},
+    {"$ref": "#/$defs/bad_request"},
     {"$ref": "#/$defs/unavailable"}
   ],
   "$defs": {
@@ -18,6 +19,15 @@
         "county": {"type": ["string", "null"]},
         "near_boundary": {"type": "boolean", "description": "True within about 150 m of a city line"},
         "boundaries_version": {"type": "string", "description": "Version of the boundary file that answered (its release tag)"}
+      }
+    },
+    "bad_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error", "detail"],
+      "properties": {
+        "error": {"const": "bad_request"},
+        "detail": {"type": "string"}
       }
     },
     "unavailable": {

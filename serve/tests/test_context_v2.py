@@ -390,11 +390,36 @@ def test_app_jurisdiction_is_503_without_the_file(client, absent):
     assert r.json() == {"error": "jurisdiction_unavailable", "detail": "the boundary file is not loaded"}
 
 
-@pytest.mark.parametrize("params", [{"lat": "nan", "lng": -122.5}, {"lat": 37.5, "lng": "inf"},
-                                    {"lat": 91, "lng": -122.5}, {"lat": 37.5, "lng": -181}, {"lat": 37.5},
-                                    {"lat": "x", "lng": -122.5}])
-def test_app_jurisdiction_refuses_a_point_off_the_map(client, absent, params):
-    assert client.get("/jurisdiction", params=params).status_code == 400
+OFF_THE_MAP = [{"lat": 91, "lng": -122.5}, {"lat": "nan", "lng": -122.5}, {"lat": 37.5, "lng": 181},
+               {"lat": 37.5, "lng": "inf"}, {"lat": -91, "lng": -122.5}, {"lat": 37.5, "lng": -181}]
+NOT_A_NUMBER = [{"lat": "abc", "lng": -122.5}, {"lat": 37.5, "lng": "abc"}, {"lat": 37.5}, {}]
+CONTRACT_400 = {"error": "bad_request", "detail": "request does not match the API contract"}
+
+
+@pytest.mark.parametrize("loaded", [True, False])
+@pytest.mark.parametrize("params", OFF_THE_MAP)
+def test_app_jurisdiction_off_the_map_is_the_bad_request_example(client, monkeypatch, tmp_path, loaded, params):
+    install(monkeypatch, tmp_path / ("synthetic.geojson" if loaded else "missing.geojson"),
+            synthetic_collection() if loaded else None)
+    r = client.get("/jurisdiction", params=params)
+    assert r.status_code == 400
+    assert r.json() == json.loads((EXAMPLES / "jurisdiction.response.bad_request.json").read_text())
+    validate(r.json(), JURISDICTION_SCHEMA)
+
+
+@pytest.mark.parametrize("params", NOT_A_NUMBER)
+def test_app_jurisdiction_without_numbers_is_the_contract_400(client, synthetic, params):
+    r = client.get("/jurisdiction", params=params)
+    assert r.status_code == 400 and r.json() == CONTRACT_400
+    validate(r.json(), JURISDICTION_SCHEMA)
+
+
+@pytest.mark.parametrize("params", OFF_THE_MAP)
+def test_context_off_the_map_keeps_its_v1_400_shape(client, synthetic, params):
+    r = client.get("/context", params={"label": "graffiti", **params})
+    assert r.status_code == 400 and r.json() == {"detail": "bad context request"}
+    r = client.get("/context", params={"label": "graffiti", "lat": "abc", "lng": -122.5})
+    assert r.status_code == 400 and r.json() == CONTRACT_400
 
 
 @needs_real_file
@@ -512,7 +537,8 @@ def test_the_jurisdiction_response_schema_is_valid_and_quotes_the_context_fields
     assert schema["$defs"]["unavailable"]["additionalProperties"] is False
     ok = json.loads((EXAMPLES / "jurisdiction.response.json").read_text())
     for bad in ({**ok, "boundaries_version": None}, {**ok, "extra": 1}, {k: v for k, v in ok.items() if k != "county"},
-                {"error": "jurisdiction_unavailable"}, {"error": "other", "detail": "x"},
+                {"error": "jurisdiction_unavailable"}, {"error": "other", "detail": "x"}, {"detail": "x"},
+                {"error": "bad_request"}, {"error": "bad_request", "detail": "x", "extra": 1},
                 {**ok, "error": "jurisdiction_unavailable", "detail": "x"}):
         with pytest.raises(AssertionError):
             validate(bad, JURISDICTION_SCHEMA)

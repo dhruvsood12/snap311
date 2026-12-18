@@ -322,7 +322,8 @@ def context(label: str = Query(...), lat: float = Query(...), lng: float = Query
 @app.get("/jurisdiction")
 def jurisdiction(lat: float = Query(...), lng: float = Query(...)):
     if not (math.isfinite(lat) and math.isfinite(lng)) or abs(lat) > 90 or abs(lng) > 180:
-        raise HTTPException(400, "lat and lng must be a point on the map")
+        return JSONResponse(status_code=400, content={"error": "bad_request",
+                                                      "detail": "lat and lng must be a point on the map"})
     if not resolver.available():
         return JSONResponse(status_code=503, content={"error": "jurisdiction_unavailable",
                                                       "detail": "the boundary file is not loaded"})
