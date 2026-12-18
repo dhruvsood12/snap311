@@ -75,6 +75,8 @@ MAX_RESPONSE_BYTES = 1_000_000
 OPEN_ONLY_WITHOUT_CLOSEDDATE = ("Reported",)
 SCOPE = "citywide, last 12 months, whole days"
 WARNED_MAX = 256
+REFRESH_BACKOFF_S = 30
+REFRESH_BACKOFF_MAX_S = 600
 
 _PACK = packs.PACKS["la"]
 _LIVE = _PACK["live_check"]
@@ -82,6 +84,8 @@ _F = _LIVE["fields"]
 _HOSTNAME = urllib.parse.urlsplit(HOST).hostname
 _lock = threading.Lock()
 _inflight: set[str] = set()
+_backoff: dict[str, tuple[int, float]] = {}
+_clock = time.monotonic
 _live_slots = threading.BoundedSemaphore(LIVE_SLOTS)
 _dns_slots = threading.BoundedSemaphore(DNS_SLOTS)
 _warned: set[str] = set()
@@ -216,7 +220,8 @@ class _DeadlineHTTPSHandler(urllib.request.HTTPSHandler):
 
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
     """Follows a redirect only to https on the city's own host, inside the same deadline; any other is refused,
-    and urllib raises HTTPError."""
+    and urllib raises HTTPError. A followed redirect's response is closed before urllib would read its body, which
+    it reads whole, without a cap."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
@@ -227,6 +232,8 @@ class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
         new = super().redirect_request(req, fp, code, msg, headers, target)
         if new is not None:
             new.deadline = getattr(req, "deadline", None)
+            if fp is not None:
+                fp.close()
         return new
 
 
@@ -491,21 +498,42 @@ def _spawn(fn) -> None:
 
 
 def _refresh_async(key: str, fn) -> None:
+    """Starts one background refresh per key. After a refresh that raised, the key waits REFRESH_BACKOFF_S, doubling
+    with each failure in a row up to REFRESH_BACKOFF_MAX_S, before it is tried again, and a success clears the
+    wait. A refresh that cannot be started counts as failed and never leaves the key in flight."""
+    inflight, backoff = _inflight, _backoff
     with _lock:
-        if key in _inflight:
+        if key in inflight or _clock() < backoff.get(key, (0, 0.0))[1]:
             return
-        _inflight.add(key)
+        inflight.add(key)
+
+    def settle(ok: bool) -> None:
+        with _lock:
+            inflight.discard(key)
+            if ok:
+                backoff.pop(key, None)
+            else:
+                failures = backoff.get(key, (0, 0.0))[0] + 1
+                delay = min(REFRESH_BACKOFF_S * 2 ** min(failures - 1, 16), REFRESH_BACKOFF_MAX_S)
+                backoff[key] = (failures, _clock() + delay)
 
     def run():
+        ok = False
         try:
             fn()
+            ok = True
         except Exception as e:
             log.warning("la: refresh of %s failed: %s", key, e)
         finally:
-            with _lock:
-                _inflight.discard(key)
+            settle(ok)
 
-    _spawn(run)
+    started = False
+    try:
+        _spawn(run)
+        started = True
+    finally:
+        if not started:
+            settle(False)
 
 
 def _is_fresh(entry: Any, ttl_s: float = CACHE_TTL_S) -> bool:

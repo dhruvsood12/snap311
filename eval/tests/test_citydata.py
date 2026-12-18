@@ -19,6 +19,12 @@ def _validate(body):
     assert not errs, errs
 
 
+@pytest.fixture(autouse=True)
+def _no_refresh_in_flight_or_backing_off(monkeypatch):
+    monkeypatch.setattr(C, "_inflight", set())
+    monkeypatch.setattr(C, "_backoff", {})
+
+
 def _rows(now):
     def ts(days_ago):
         return (now - timedelta(days=days_ago)).strftime("%Y-%m-%dT%H:%M:%S.000")

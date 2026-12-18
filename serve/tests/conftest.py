@@ -31,6 +31,17 @@ def _stub_la(mp: pytest.MonkeyPatch, cache_path) -> None:
     mp.setattr(la, "_spawn", lambda fn: None)
     mp.setattr(la, "CACHE_PATH", cache_path)
     mp.setattr(la, "_inflight", set())
+    mp.setattr(la, "_backoff", {})
+
+
+@pytest.fixture(autouse=True)
+def sf_refresh_state(monkeypatch):
+    """No serve.citydata fix-time refresh is in flight or backing off when a test starts, whatever an earlier test
+    left."""
+    from serve import citydata
+
+    monkeypatch.setattr(citydata, "_inflight", set())
+    monkeypatch.setattr(citydata, "_backoff", {})
 
 
 @pytest.fixture(scope="session", autouse=True)
