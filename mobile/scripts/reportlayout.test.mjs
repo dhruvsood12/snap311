@@ -3,15 +3,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COMPACT_STEP_SCALE, STEP_LABEL, compactHeader, estimatedWidth, inlineHeaderFits, lineBox } from '../src/reportLayout.ts';
+import { COMPACT_STEP_SCALE, TARGET, compactHeader, estimatedWidth, inlineHeaderFits, rowMetrics } from '../src/reportLayout.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const report = readFileSync(join(SRC, 'app', '(tabs)', 'index.tsx'), 'utf8').replace(/\s+/g, ' ');
-
-test('the step label is wrapped only after Step', () => {
-  assert.equal(STEP_LABEL, 'Step 1 of 2');
-  assert.equal(STEP_LABEL.split(String.fromCharCode(32)).length, 2, 'only the space after Step may break');
-});
 
 test('at font scale 2.0 on a 360 dp screen the brand and step label cannot share a row, so the header goes compact', () => {
   assert.equal(inlineHeaderFits(360, 2), false);
@@ -30,17 +25,42 @@ test('every font scale that cannot fit inline on 360 dp is compact', () => {
 });
 
 test('in the compact header "Step 1 of 2" has a full-width line of its own and fits at 2.0 on 360 dp', () => {
-  assert.ok(estimatedWidth(STEP_LABEL, 13, 2, 2, 0.5) <= 360 - 32);
+  assert.ok(estimatedWidth('Step 1 of 2', 13, 2, 2, 0.5) <= 360 - 32);
   assert.match(report, /compactHeader\(scale\) \? <BrandBar \/> : <BrandBar right=\{'Step 1\\u00A0of\\u00A02'\} \/>/);
   assert.match(report, /\{compactHeader\(scale\) \? \( <Text style=\{type\.label\} maxFontSizeMultiplier=\{CHROME_FONT_SCALE\}> \{'Step 1\\u00A0of\\u00A02'\} <\/Text>/);
 });
 
-test('the pin and language icons sit in a slot as tall as the first text line, at the top of the row (AX5)', () => {
-  assert.equal(lineBox(20, 1), 20);
-  assert.equal(lineBox(20, 3), 40);
+test('the icon, the first text line and the Change link share one centre line at every scale', () => {
+  for (const scale of [0.8, 1, 1.15, 1.3, 2, 3]) {
+    const m = rowMetrics(20, scale);
+    assert.ok(Math.abs(m.iconCentre - m.textCentre) < 0.01, `icon vs text at ${scale}`);
+    assert.ok(Math.abs(m.textCentre - m.linkCentre) < 0.51, `text vs link at ${scale}`);
+    assert.ok(m.slot >= 18, `icon stays visible at ${scale}`);
+    assert.ok(m.rowHeight >= TARGET, `row is a 48 pt target at ${scale}`);
+  }
+});
+
+test('the slot follows the text size, capped at 2x like the Text component', () => {
+  assert.equal(rowMetrics(20, 1).slot, 20);
+  assert.equal(rowMetrics(20, 1.3).slot, 26);
+  assert.equal(rowMetrics(20, 2).slot, 40);
+  assert.equal(rowMetrics(20, 3).slot, 40);
+  assert.equal(rowMetrics(20, 0.5).slot, 18);
+});
+
+test('at default scale the row is centred: 56 pt, text, icon and link all at 28', () => {
+  const m = rowMetrics(20, 1);
+  assert.equal(m.pad, 14);
+  assert.equal(4 + m.iconCentre, 28);
+  assert.equal(4 + m.linkCentre, 28);
+});
+
+test('Report applies the metrics: icon slot with no extra margin, row top padded, link wrapper pulled up', () => {
+  assert.match(report, /const rowFit = rowMetrics\(type\.body\.lineHeight, fontScale\);/);
+  assert.match(report, /<View style=\{\[styles\.listRow, \{ paddingTop: 4 \+ rowFit\.pad \}\]\}> <View style=\{\[styles\.iconSlot, \{ height: rowFit\.slot \}\]\}> <Icon name="pin" size=\{18\} \/> <\/View>/);
+  assert.match(report, /<View style=\{\{ marginTop: -rowFit\.pad \}\}> <TextLink label="Change"/);
   assert.match(report, /listRow: \{ flexDirection: 'row', alignItems: 'flex-start'/);
-  assert.match(report, /<View style=\{\[styles\.iconSlot, \{ height: lineBox\(type\.body\.lineHeight, fontScale\) \}\]\}> <Icon name="pin" size=\{18\} \/> <\/View>/);
-  assert.match(report, /iconSlot: \{ justifyContent: 'center'/);
+  assert.match(report, /iconSlot: \{ justifyContent: 'center' \}/);
 });
 
 test('Report rows are at least 48 pt tall', () => {

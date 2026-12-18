@@ -24,7 +24,7 @@ import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { LIMIT_SETTLE_MS, TextSelection, keyRefused } from '../../typingLimit';
 import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
-import { compactHeader, lineBox } from '../../reportLayout';
+import { compactHeader, rowMetrics } from '../../reportLayout';
 import { hairline, radius, themed, useTheme } from '../../theme';
 
 type LocationState =
@@ -65,6 +65,7 @@ export default function CaptureScreen() {
   const [language, setLanguage] = useState(deviceLanguage);
   const { fontScale } = useWindowDimensions();
   const scale = Math.round(fontScale * 100) / 100;
+  const rowFit = rowMetrics(type.body.lineHeight, fontScale);
   const chipWidth = scale >= 1.75 ? styles.languageChipFull : scale >= 1.3 ? styles.languageChipWide : null;
   const [note, setNote] = useState('');
   const noteLength = useRef(0);
@@ -371,8 +372,8 @@ export default function CaptureScreen() {
 
           {(location.kind === 'ready' || location.kind === 'address') && !editing ? (
             <GroupedList>
-            <View style={styles.listRow}>
-              <View style={[styles.iconSlot, { height: lineBox(type.body.lineHeight, fontScale) }]}>
+            <View style={[styles.listRow, { paddingTop: 4 + rowFit.pad }]}>
+              <View style={[styles.iconSlot, { height: rowFit.slot }]}>
                 <Icon name="pin" size={18} />
               </View>
               <Text ref={locationSummary} style={[type.body, styles.grow]}>
@@ -384,7 +385,9 @@ export default function CaptureScreen() {
                   {capitalized(`${fix?.accuracy ? `±${Math.round(fix.accuracy)} m, ` : ''}${SOURCE_LABEL[fix ? fix.source : 'typed']}`)}
                 </Text>
               </Text>
-              <TextLink label="Change" onPress={() => setEditing(true)} accessibilityLabel="Change the location" />
+              <View style={{ marginTop: -rowFit.pad }}>
+                <TextLink label="Change" onPress={() => setEditing(true)} accessibilityLabel="Change the location" />
+              </View>
             </View>
             </GroupedList>
           ) : null}
@@ -443,14 +446,15 @@ export default function CaptureScreen() {
 
           {photo ? (
             <GroupedList style={styles.languageBox}>
-              <View style={styles.listRow}>
-                <View style={[styles.iconSlot, { height: lineBox(type.body.lineHeight, fontScale) }]}>
+              <View style={[styles.listRow, { paddingTop: 4 + rowFit.pad }]}>
+                <View style={[styles.iconSlot, { height: rowFit.slot }]}>
                   <Icon name="language" size={18} />
                 </View>
                 <Text ref={languageSummary} style={[type.body, styles.grow]}>
                   <Text style={styles.muted}>Report in </Text>
                   <Text style={styles.strong}>{languageName(language)}</Text>
                 </Text>
+                <View style={{ marginTop: -rowFit.pad }}>
                 <TextLink
                   label={languageOpen ? 'Done' : 'Change'}
                   onPress={() => {
@@ -461,6 +465,7 @@ export default function CaptureScreen() {
                   accessibilityRole="button"
                   accessibilityState={{ expanded: languageOpen }}
                 />
+                </View>
               </View>
               {languageOpen ? (
                 <View style={styles.languages}>
@@ -580,7 +585,7 @@ const useStyles = themed(({ colors, type }) =>
     body: { flex: 1, paddingTop: 16, paddingHorizontal: 16, gap: 14 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     listRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 56, paddingVertical: 4, paddingHorizontal: 16 },
-    iconSlot: { justifyContent: 'center', marginTop: 4 },
+    iconSlot: { justifyContent: 'center' },
     titleBlock: { paddingHorizontal: 16, paddingBottom: 8, gap: 2 },
     grow: { flex: 1 },
     strong: { fontWeight: '600', color: colors.text },
