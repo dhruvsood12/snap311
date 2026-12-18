@@ -174,6 +174,7 @@ def test_cold_cache_never_blocks_the_request(monkeypatch, tmp_path):
         if t.name.startswith("fixtime-"):
             t.join(10)
             assert not t.is_alive()
+    assert not [t.name for t in threading.enumerate() if t.name.startswith("fixtime-")]
 
 
 def test_now_is_pacific():

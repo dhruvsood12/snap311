@@ -68,6 +68,7 @@ MIN_ROWS_PER_LINE = 0.5
 MIN_ROWS_VS_LAST = 0.5
 ACCEPT_SHRINK_PUBLICATIONS = 2
 SHRINK_SAME_TOL = 0.1
+MIN_PUBLICATION_GAP_S = 12 * 3600
 MAX_MISSHAPEN = 0.01
 TZ_NAME = "America/Los_Angeles"
 _ID = re.compile(r"[0-9]{1,32}")
@@ -645,7 +646,7 @@ class SDAdapter:
         self._ok_wall: float | None = None
         self._retry_at: float | None = None
         self._rejections = 0
-        self._shrunk: list[tuple[int, str]] = []
+        self._shrunk: list[tuple[int, str, float]] = []
         self._refreshing = False
         self._refresher: threading.Thread | None = None
         self._last_error: str | None = None
@@ -779,16 +780,20 @@ class SDAdapter:
 
     def _shrink_persists(self, rows: int, digest: str) -> bool:
         """Records a file rejected only for its row count. True when it is the ACCEPT_SHRINK_PUBLICATIONS-th
-        publication in a row whose row counts are within SHRINK_SAME_TOL of the first. A publication is a body
-        with a sha256 not seen in the run, whatever its ETag or Last-Modified say: the same bytes served again
-        count once."""
-        if any(digest == d for _, d in self._shrunk):
+        publication in a row whose row counts are within SHRINK_SAME_TOL of the first and which arrives at least
+        MIN_PUBLICATION_GAP_S of monotonic time after it. A publication is a body with a sha256 not seen in the
+        run, whatever its ETag or Last-Modified say: the same bytes served again count once. A different body
+        that arrives sooner is ignored, so a file regenerated on every request cannot count itself twice."""
+        if any(digest == d for _, d, _ in self._shrunk):
             return False
+        now = _monotonic()
         if self._shrunk:
-            first = self._shrunk[0][0]
-            if abs(rows - first) > SHRINK_SAME_TOL * first:
+            first_rows, _, first_at = self._shrunk[0]
+            if abs(rows - first_rows) > SHRINK_SAME_TOL * first_rows:
                 self._shrunk = []
-        self._shrunk.append((rows, digest))
+            elif now - first_at < MIN_PUBLICATION_GAP_S:
+                return False
+        self._shrunk.append((rows, digest, now))
         if len(self._shrunk) >= ACCEPT_SHRINK_PUBLICATIONS:
             self._shrunk = []
             return True
@@ -856,8 +861,6 @@ class SDAdapter:
                                   f"{META_NAME} are deleted from the cache")
                 log.warning("sd accepts a file of %d rows, under %.0f%% of the %d before, as the %dth "
                             "agreeing publication", rows, MIN_ROWS_VS_LAST * 100, last, ACCEPT_SHRINK_PUBLICATIONS)
-            else:
-                self._shrunk = []
         except Exception as e:
             if not isinstance(e, _Shrunk):
                 self._shrunk = []
