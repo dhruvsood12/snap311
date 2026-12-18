@@ -187,7 +187,7 @@ test('the map passes the scaled cell to the grouping and the scaled geometry to 
   assert.match(code, /const cellLat = \(region\.latitudeDelta \/ size\.height\) \* cell;/);
   assert.match(
     code,
-    /groupIntoAreas\(clusters, region, area, activeId, areaCell\(size\.fontScale, GROW_PIN_BOX, clusters\.reduce\(\(most, cluster\) => Math\.max\(most, cluster\.count\), 1\)\)\)/,
+    /groupIntoAreas\(clusters, region, area, activeId, areaCell\(size\.fontScale, GROW_PIN_BOX, clusters\.reduce\(\(most, cluster\) => Math\.max\(most, cluster\.count \?\? 1\), 1\)\)\)/,
     'the cell must know the widest counted pin',
   );
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId, size\.fontScale\]/);
@@ -206,4 +206,203 @@ test('on iOS the ring count is lowered by the measured rise of SF Pro digits, gr
   const code = flat(source(MAP));
   const ring = code.slice(code.indexOf('function AreaMark('), code.indexOf('function PinDot('));
   assert.match(ring, /<Text style=\{\[styles\.areaText, Platform\.OS === 'ios' && \{ transform: \[\{ translateY: geometry\.inkDrop \}\] \}\]\}>\{reports\}<\/Text>/);
+});
+
+const ZOOMED_OUT = { latitude: 37.78, longitude: -122.42, latitudeDelta: 0.16, longitudeDelta: 0.08 };
+const SIZE = { width: 400, height: 800 };
+const shared = (id, lat = 37.781, lng = -122.421, count = 1) => ({ id, lat, lng, count, latest: { category: 'graffiti', lat, lng } });
+const points = (region) => (m) => ({ x: (m.lng / region.longitudeDelta) * SIZE.width, y: (m.lat / region.latitudeDelta) * SIZE.height });
+const near = (a, b) => Math.abs(a - b) < 1e-6;
+
+test('zoomed out, the open pin and a ring at its point sit one cell apart: the pin north in the fan\'s first slot, the ring south', () => {
+  const group = grouping();
+  const pt = points(ZOOMED_OUT);
+  const centre = pt({ lat: 37.781, lng: -122.421 });
+  for (const cell of [56, 112]) {
+    const marks = group(['p1', 'p2', 'p3'].map((id) => shared(id)), ZOOMED_OUT, SIZE, 'p2', cell);
+    assert.deepEqual(marks.map((m) => m.kind), ['pin', 'area']);
+    const [pin, ring] = marks;
+    assert.equal(pin.cluster.id, 'p2');
+    const [p, r] = [pt(pin), pt(ring.area)];
+    assert.ok(near(Math.hypot(p.x - r.x, p.y - r.y), cell), `${cell}: the centres are one cell apart, not ${Math.hypot(p.x - r.x, p.y - r.y)}`);
+    assert.ok(near(p.x, centre.x) && near(r.x, centre.x), `${cell}: one above the other`);
+    assert.ok(near(p.y - centre.y, cell / 2), `${cell}: the pin sits half a cell north, clear of the card rising from the bottom`);
+    assert.ok(near(centre.y - r.y, cell / 2), `${cell}: the ring sits half a cell south`);
+  }
+});
+
+test('a ring a quarter or three quarters of a cell from the open pin is pushed apart with it along their bearing, to one cell, about their midpoint', () => {
+  const group = grouping();
+  const pt = points(ZOOMED_OUT);
+  for (const [cell, share] of [[56, 0.25], [112, 0.25], [56, 0.75], [112, 0.75], [56, 0.99]]) {
+    const perLng = ZOOMED_OUT.longitudeDelta / SIZE.width;
+    const perLat = ZOOMED_OUT.latitudeDelta / SIZE.height;
+    const [east, north] = [0.6 * cell * share, 0.8 * cell * share];
+    const open = shared('p2', 37.781 + north * perLat, -122.421 + east * perLng);
+    const marks = group([shared('p1'), open, shared('p3')], ZOOMED_OUT, SIZE, 'p2', cell);
+    assert.deepEqual(marks.map((m) => m.kind), ['pin', 'area']);
+    const [pin, ring] = marks;
+    const before = { pin: pt(open), ring: pt({ lat: 37.781, lng: -122.421 }) };
+    const [p, r] = [pt(pin), pt(ring.area)];
+    const where = `${share} of a ${cell} pt cell`;
+    assert.ok(near(Math.hypot(p.x - r.x, p.y - r.y), cell), `${where}: one cell apart`);
+    assert.ok(near((p.x - r.x) / cell, 0.6) && near((p.y - r.y) / cell, 0.8), `${where}: along the bearing from the ring to the pin`);
+    assert.ok(near((p.x + r.x) / 2, (before.pin.x + before.ring.x) / 2) && near((p.y + r.y) / 2, (before.pin.y + before.ring.y) / 2), `${where}: about their midpoint`);
+    const moved = Math.hypot(p.x - before.pin.x, p.y - before.pin.y);
+    assert.ok(near(moved, ((1 - share) / 2) * cell) && moved <= cell / 2, `${where}: the pin moves ${moved}, under half a cell`);
+  }
+});
+
+test('nothing moves with no place open, or when the open pin is a cell or more from every ring', () => {
+  const group = grouping();
+  const pt = points(ZOOMED_OUT);
+  const cell = 56;
+  const closed = group(['p1', 'p2', 'p3'].map((id) => shared(id)), ZOOMED_OUT, SIZE, null, cell);
+  assert.deepEqual(closed.map((m) => [m.kind, m.area?.lat, m.area?.lng]), [['area', 37.781, -122.421]]);
+  const perLat = ZOOMED_OUT.latitudeDelta / SIZE.height;
+  for (const [cells, exact] of [[1, false], [1.5, true], [3, true]]) {
+    const open = shared('p2', 37.781 + cells * cell * perLat);
+    const marks = group([shared('p1'), open, shared('p3')], ZOOMED_OUT, SIZE, 'p2', cell);
+    assert.deepEqual(marks.map((m) => m.kind), ['pin', 'area'], `${cells} cells`);
+    const [pin, ring] = marks;
+    if (exact) {
+      assert.deepEqual([pin.lat, pin.lng, ring.area.lat, ring.area.lng], [open.lat, open.lng, 37.781, -122.421], `${cells} cells`);
+    } else {
+      const [p, q, r] = [pt(pin), pt(open), pt(ring.area)];
+      assert.ok(Math.hypot(p.x - q.x, p.y - q.y) < 1e-9 && Math.hypot(r.x - pt({ lat: 37.781, lng: -122.421 }).x, r.y - pt({ lat: 37.781, lng: -122.421 }).y) < 1e-9, 'a pin one cell away stays put');
+    }
+  }
+});
+
+test('the moved pin and ring keep their places in the screen reader order and their labels: the pin still selected, the ring unchanged', async () => {
+  const group = grouping();
+  const { areaLabel, pinLabel } = await import('../src/a11yText.ts');
+  const pins = ['p1', 'p2', 'p3'].map((id) => shared(id));
+  const label = (m, keep) => (m.kind === 'pin' ? pinLabel('Graffiti', m.cluster.count, null, 'Public Works', m.cluster.id === keep) : areaLabel(m.area.reports, m.area.places));
+  const paired = group(pins, ZOOMED_OUT, SIZE, 'p2', 56);
+  const apart = group([pins[0], shared('p2', 37.881), pins[2]], ZOOMED_OUT, SIZE, 'p2', 56);
+  assert.deepEqual(paired.map((m) => label(m, 'p2')), ['Graffiti, 1 report, Public Works, selected', '2 reports in 2 places nearby. Zoom in']);
+  assert.deepEqual(paired.map((m) => label(m, 'p2')), apart.map((m) => label(m, 'p2')), 'the same marks, in the same order, as when they do not touch');
+  assert.deepEqual(paired.map((m) => m.area?.id ?? m.cluster.id), apart.map((m) => m.area?.id ?? m.cluster.id));
+  assert.deepEqual([pins[1].lat, pins[1].lng], [37.781, -122.421], 'the place itself is not moved');
+  const code = flat(source(MAP));
+  assert.match(code, /\{marks\.map\(\(mark\) => mark\.kind === 'pin' \? \( <Marker key=\{mark\.cluster\.id\} coordinate=\{\{ latitude: mark\.lat, longitude: mark\.lng \}\}/);
+  assert.match(code, /<Marker key=\{mark\.area\.id\} coordinate=\{\{ latitude: mark\.area\.lat, longitude: mark\.area\.lng \}\} anchor=\{MARKER_CENTER\} onPress=\{\(\) => zoomInto\(mark\.area\)\} accessibilityRole="button" accessibilityLabel=\{areaLabel\(mark\.area\.reports, mark\.area\.places\)\}/);
+});
+
+test('a ring of places with unknown counts still sits between them, and counts an unknown place as one report', () => {
+  const group = grouping();
+  for (const counts of [[null, null], [null, 3], [2, null], [2, 2]]) {
+    const pins = counts.map((count, i) => shared(`q${i}`, 37.781, -122.421 + i * 0.0001, count));
+    const marks = group(pins, ZOOMED_OUT, SIZE, null, 56);
+    assert.deepEqual(marks.map((m) => m.kind), ['area'], String(counts));
+    const { area } = marks[0];
+    assert.equal(area.lat, 37.781, String(counts));
+    assert.ok(area.lng >= -122.421 && area.lng <= -122.4209, `${counts}: ${area.lng} lies between the places`);
+    assert.equal(area.reports, counts.reduce((total, count) => total + (count ?? 1), 0), String(counts));
+    assert.equal(area.places, 2);
+  }
+  const code = flat(source(MAP));
+  assert.match(code, /groupIntoAreas\(clusters, region, area, activeId, areaCell\(size\.fontScale, GROW_PIN_BOX, clusters\.reduce\(\(most, cluster\) => Math\.max\(most, cluster\.count \?\? 1\), 1\)\)\)/, 'an unknown count draws a plain pin, so it widens no cell');
+});
+
+function nearCentre(cell) {
+  const perLng = ZOOMED_OUT.longitudeDelta / SIZE.width;
+  const perLat = ZOOMED_OUT.latitudeDelta / SIZE.height;
+  const [cellLat, cellLng] = [perLat * cell, perLng * cell];
+  const centre = { lat: (Math.floor(37.781 / cellLat) + 0.5) * cellLat, lng: (Math.floor(-122.421 / cellLng) + 0.5) * cellLng };
+  const at = (id, east, north) => shared(id, centre.lat + north * cellLat, centre.lng + east * cellLng);
+  return { centre, at };
+}
+
+test('with two rings within a cell of the open pin, only the nearer pairs with it; the farther ring does not move, even listed first', () => {
+  const group = grouping();
+  const pt = points(ZOOMED_OUT);
+  const cell = 56;
+  const { at } = nearCentre(cell);
+  const far = [at('b1', 0, 0.8), at('b2', 0, 0.8)];
+  const nearer = [at('a1', 0.4, 0), at('a2', 0.4, 0)];
+  const open = at('p2', 0, 0);
+  const marks = group([...far, open, ...nearer], ZOOMED_OUT, SIZE, 'p2', cell);
+  assert.deepEqual(marks.map((m) => m.kind), ['pin', 'area', 'area'], 'the farther ring comes first in the marks');
+  const [pin, farRing, nearRing] = marks;
+  assert.deepEqual([farRing.area.lat, farRing.area.lng], [far[0].lat, far[0].lng], 'the farther ring stays at its centroid');
+  const [p, r] = [pt(pin), pt(nearRing.area)];
+  assert.ok(near(Math.hypot(p.x - r.x, p.y - r.y), cell), 'the nearer ring and the pin sit one cell apart');
+  assert.ok(near(p.y, pt(open).y) && p.x < pt(open).x, 'pushed apart east to west, away from the nearer ring');
+});
+
+test('known limit: the pin pairs with the nearest ring only, so moving it can bring it closer to a second ring, which stays put', () => {
+  const group = grouping();
+  const pt = points(ZOOMED_OUT);
+  const cell = 56;
+  const { at } = nearCentre(cell);
+  const west = [at('b1', -0.8, 0), at('b2', -0.8, 0)];
+  const east = [at('a1', 0.4, 0), at('a2', 0.4, 0)];
+  const open = at('p2', 0, 0);
+  const [pin, westRing, eastRing] = group([...west, open, ...east], ZOOMED_OUT, SIZE, 'p2', cell);
+  assert.deepEqual([westRing.area.lat, westRing.area.lng], [west[0].lat, west[0].lng], 'the second ring does not move');
+  assert.ok(near(Math.hypot(pt(pin).x - pt(eastRing.area).x, pt(pin).y - pt(eastRing.area).y), cell));
+  assert.ok(near(pt(pin).x - pt(open).x, -0.3 * cell), 'the pin moves 0.3 cell west, away from the nearer ring');
+  assert.ok(near(pt(pin).x - pt(westRing.area).x, 0.5 * cell), 'and ends half a cell from the second ring, closer than the 0.8 cell it started at');
+});
+
+test('the pin and ring stay put when the screen size or region gives no finite points per degree', () => {
+  const group = grouping();
+  const pins = ['p1', 'p2', 'p3'].map((id) => shared(id));
+  for (const [size, region] of [
+    [{ width: 400, height: 0 }, ZOOMED_OUT],
+    [{ width: 0, height: 800 }, ZOOMED_OUT],
+    [SIZE, { ...ZOOMED_OUT, latitudeDelta: NaN }],
+    [SIZE, { ...ZOOMED_OUT, latitudeDelta: 0 }],
+  ]) {
+    const marks = group(pins, region, size, 'p2', 56);
+    const pin = marks.find((m) => m.kind === 'pin');
+    const ring = marks.find((m) => m.kind === 'area');
+    const where = `${size.width}x${size.height}, delta ${region.latitudeDelta}`;
+    assert.deepEqual([pin.lat, pin.lng], [37.781, -122.421], `${where}: the pin keeps its point`);
+    if (ring) {
+      assert.deepEqual([ring.area.lat, ring.area.lng], [37.781, -122.421], `${where}: the ring keeps its point`);
+    }
+  }
+});
+
+test('fanned pins, a paired pin and ring, and every other mark stay on the globe near the poles and at 180 degrees', () => {
+  const group = grouping();
+  const tall = { latitudeDelta: 0.5, longitudeDelta: 0.0149 };
+  const onGlobe = (m) => {
+    const at = m.kind === 'pin' ? m : m.area;
+    return Number.isFinite(at.lat) && Number.isFinite(at.lng) && Math.abs(at.lat) <= 90 && Math.abs(at.lng) <= 180;
+  };
+  for (const [lat, lng] of [[90, 0], [89.999, 10], [-90, 0], [-89.999, -10], [0, 180], [10, 179.999], [0, -180], [-10, -179.999], [90, 180], [-90, -180]]) {
+    const pins = ['f1', 'f2', 'f3', 'f4'].map((id) => shared(id, lat, lng));
+    const fanned = group(pins, { latitude: lat, longitude: lng, ...tall }, SIZE, null, 56);
+    assert.deepEqual(fanned.map((m) => m.kind), ['pin', 'pin', 'pin', 'pin'], `${lat}, ${lng}`);
+    assert.ok(fanned.every(onGlobe), `${lat}, ${lng}: ${fanned.map((m) => `${m.lat},${m.lng}`).join(' ')}`);
+    assert.equal(new Set(fanned.map((m) => `${m.lat},${m.lng}`)).size, 4, `${lat}, ${lng}: the four pins still sit apart`);
+    const paired = group(pins, { latitude: lat, longitude: lng, ...ZOOMED_OUT, latitude: lat, longitude: lng }, SIZE, 'f2', 56);
+    assert.deepEqual(paired.map((m) => m.kind), ['pin', 'area'], `${lat}, ${lng}`);
+    assert.ok(paired.every(onGlobe), `${lat}, ${lng}: ${paired.map((m) => (m.kind === 'pin' ? `${m.lat},${m.lng}` : `${m.area.lat},${m.area.lng}`)).join(' ')}`);
+  }
+  const code = flat(source(MAP));
+  assert.match(code, /for \(const mark of marks\) \{ const at = mark\.kind === 'pin' \? mark : mark\.area; at\.lat = Math\.min\(90, Math\.max\(-90, at\.lat\)\); at\.lng = Math\.min\(180, Math\.max\(-180, at\.lng\)\); \} return marks; \}/);
+});
+
+test('every region the map moves to is one MapKit accepts: centre on the globe, spans finite and positive', async () => {
+  const { validRegion } = await import('../src/mapLayout.ts');
+  const fallback = { latitude: 37.7599, longitude: -122.4348, latitudeDelta: 0.13, longitudeDelta: 0.1 };
+  assert.deepEqual(validRegion({ latitude: 37.78, longitude: -122.42, latitudeDelta: 0.04, longitudeDelta: 0.03 }, fallback), { latitude: 37.78, longitude: -122.42, latitudeDelta: 0.04, longitudeDelta: 0.03 }, 'a valid region is unchanged');
+  assert.deepEqual(validRegion({ latitude: 90.0051, longitude: 180.0051, latitudeDelta: 200, longitudeDelta: 400 }, fallback), { latitude: 90, longitude: 180, latitudeDelta: 180, longitudeDelta: 360 });
+  assert.deepEqual(validRegion({ latitude: -90.0051, longitude: -180.0051, latitudeDelta: 0.01, longitudeDelta: 0.01 }, fallback), { latitude: -90, longitude: -180, latitudeDelta: 0.01, longitudeDelta: 0.01 });
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    assert.deepEqual(validRegion({ latitude: bad, longitude: bad, latitudeDelta: bad, longitudeDelta: bad }, fallback), fallback, String(bad));
+  }
+  for (const bad of [0, -0.1]) {
+    const { latitudeDelta, longitudeDelta } = validRegion({ latitude: 0, longitude: 0, latitudeDelta: bad, longitudeDelta: bad }, fallback);
+    assert.deepEqual([latitudeDelta, longitudeDelta], [0.13, 0.1], String(bad));
+  }
+  const code = flat(source(MAP));
+  const moves = [...code.matchAll(/animateToRegion\( (validRegion\( \{[^}]*\}, SAN_FRANCISCO, \))?/g)];
+  assert.equal(moves.length, 2);
+  assert.ok(moves.every(([, wrapped]) => wrapped), 'the ring zoom and the list jump both pass through validRegion');
 });

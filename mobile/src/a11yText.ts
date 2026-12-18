@@ -181,8 +181,11 @@ export function addressNotFoundLabel(query: string) {
   return `${query}, not found in SF, send as text`;
 }
 
-export function pinLabel(name: string, count: number, place: string | null, agency: string | null, selected: boolean) {
-  const parts = [name, count === 1 ? '1 report' : `${count} reports`];
+export function pinLabel(name: string, count: number | null, place: string | null, agency: string | null, selected: boolean) {
+  const parts = [name];
+  if (count !== null) {
+    parts.push(count === 1 ? '1 report' : `${count} reports`);
+  }
   if (place) {
     parts.push(`near ${place}`);
   }
@@ -207,7 +210,7 @@ export function legendLabel(name: string, count: number) {
   return `${name}, ${count} ${count === 1 ? 'report' : 'reports'}`;
 }
 
-type Recent = { count: number; last_reported_at?: number; last_day?: string };
+type Recent = { count: number | null; last_reported_at?: number; last_day?: string };
 
 function recency(place: Recent) {
   const day = place.last_day && /^\d{4}-\d{2}-\d{2}$/.test(place.last_day) ? Date.parse(place.last_day) : 0;
@@ -215,15 +218,15 @@ function recency(place: Recent) {
 }
 
 export function sortPlaces<T extends Recent>(places: readonly T[]): T[] {
-  return [...places].sort((a, b) => b.count - a.count || recency(b) - recency(a));
+  return [...places].sort((a, b) => (b.count ?? 1) - (a.count ?? 1) || recency(b) - recency(a));
 }
 
 export function modeText(list: boolean) {
   return list ? 'Showing places as a list.' : 'Showing the map.';
 }
 
-export function mapLoadedText(places: readonly { count: number }[]) {
-  const reports = places.reduce((total, place) => total + place.count, 0);
+export function mapLoadedText(places: readonly { count: number | null }[]) {
+  const reports = places.reduce((total, place) => total + (place.count ?? 1), 0);
   if (reports === 0) {
     return 'Live map loaded. No reports yet.';
   }

@@ -119,7 +119,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
             ? 'Map busy, retry'
             : state === 'error'
               ? 'Retry +1'
-              : cluster.count > 1
+              : (cluster.count ?? 1) > 1
                 ? '+1 this report'
                 : 'Same issue? +1';
   return (
@@ -204,7 +204,7 @@ export function ClusterCard({
   const title = sf ? agencyTitle(agency) : name;
   const address = placeAddress(report);
   const place = typeof report.place === 'string' && report.place ? report.place : null;
-  const confidence = typeof report.confidence === 'number' ? report.confidence.toFixed(2) : null;
+  const confidence = typeof report.confidence === 'number' && report.confidence >= 0 && report.confidence <= 1 ? report.confidence.toFixed(2) : null;
   const modelLabel = report.model_label ?? report.category;
   const modelName = categoryName(modelLabel);
   const submittedName = categoryName(report.submitted_label ?? modelLabel);
@@ -256,8 +256,8 @@ export function ClusterCard({
       <View style={styles.header} {...swipe.panHandlers}>
         <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no" />
         <View style={styles.top}>
-          <View style={styles.topLabels} accessible accessibilityLabel={count.spoken}>
-            <Label>{count.count}</Label>
+          <View style={styles.topLabels} accessible={count.spoken !== null} accessibilityLabel={count.spoken ?? undefined}>
+            {count.count ? <Label>{count.count}</Label> : null}
             {count.time ? <Label>{count.time}</Label> : null}
           </View>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.close}>

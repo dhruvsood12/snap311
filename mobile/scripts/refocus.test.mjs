@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import * as texts from '../src/a11yText.ts';
+import { validRegion } from '../src/mapLayout.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -380,6 +381,9 @@ test('a ring zoom says how many places the ring held, not how many the screen sh
 test('tapping a ring zooms in, moves focus to San Francisco and then says what is shown', () => {
   const calls = [];
   const zoomInto = namedFunction('app/(tabs)/map.tsx', 'zoomInto', {
+    reduceMotion: false,
+    validRegion,
+    SAN_FRANCISCO: { latitude: 37.7599, longitude: -122.4348, latitudeDelta: 0.13, longitudeDelta: 0.1 },
     map: { current: { animateToRegion: (region, ms) => calls.push(['zoom', region, ms]) } },
     region: { latitude: 37.7, longitude: -122.4, latitudeDelta: 0.09, longitudeDelta: 0.06 },
     focusBack: (row, speech) => calls.push(['focus', row, speech]),
