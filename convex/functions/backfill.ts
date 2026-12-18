@@ -8,12 +8,17 @@ const MAX_BATCH = 1000;
 export const run = internalMutation({
   args: {
     dryRun: v.optional(v.boolean()),
+    confirm: v.optional(v.number()),
     cursor: v.optional(v.union(v.string(), v.null())),
     batchSize: v.optional(v.number()),
   },
-  handler: async (ctx, { dryRun = false, cursor = null, batchSize = DEFAULT_BATCH }) => {
+  handler: async (ctx, { dryRun = true, confirm, cursor = null, batchSize = DEFAULT_BATCH }) => {
     if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > MAX_BATCH) {
       throw new ConvexError(`batchSize must be a whole number from 1 to ${MAX_BATCH}`);
+    }
+    const rows = (await ctx.db.query('reports').collect()).length;
+    if (!dryRun && confirm !== rows) {
+      throw new ConvexError(`confirm must equal the row count (${rows}) that the dry run reports`);
     }
     const page = await ctx.db.query('reports').paginate({ cursor, numItems: batchSize });
     let deleted = 0;
@@ -58,6 +63,7 @@ export const run = internalMutation({
       unchanged,
       cursor: page.continueCursor,
       isDone: page.isDone,
+      rows: dryRun ? rows : rows - deleted,
     };
   },
 });

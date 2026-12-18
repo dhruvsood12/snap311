@@ -85,6 +85,7 @@ type Result = {
   unchanged: number;
   cursor: string;
   isDone: boolean;
+  rows: number;
 };
 
 beforeEach(() => {
@@ -108,11 +109,17 @@ async function snapshot(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => await ctx.db.query('reports').collect());
 }
 
+async function rowCount(t: ReturnType<typeof convexTest>) {
+  return ((await t.mutation(internal.backfill.run, { batchSize: 1 })) as Result).rows;
+}
+
 async function runAll(t: ReturnType<typeof convexTest>, args: { dryRun?: boolean; batchSize?: number }) {
   const pages: Result[] = [];
   let cursor: string | null = null;
+  let confirm = args.dryRun === false ? await rowCount(t) : undefined;
   for (let i = 0; i < 20; i++) {
-    const page = (await t.mutation(internal.backfill.run, { ...args, cursor })) as Result;
+    const page = (await t.mutation(internal.backfill.run, { ...args, cursor, confirm })) as Result;
+    confirm = args.dryRun === false ? page.rows : undefined;
     pages.push(page);
     if (page.isDone) {
       break;
@@ -140,15 +147,57 @@ test('a dry run counts what would change and writes nothing', async () => {
     unchanged: 2,
     cursor: expect.any(String),
     isDone: true,
+    rows: 7,
   });
   expect(await snapshot(t)).toEqual(before);
+});
+
+test('a bare run is a dry run: it reports what it would change and changes nothing', async () => {
+  const t = convexTest(schema, modules);
+  await seed(t);
+  const before = await snapshot(t);
+  expect(await t.mutation(internal.backfill.run, {})).toMatchObject({ dryRun: true, deleted: 2, patched: 3, rows: 7 });
+  expect(await snapshot(t)).toStrictEqual(before);
+});
+
+test('a confirm without dryRun false is still a dry run', async () => {
+  const t = convexTest(schema, modules);
+  await seed(t);
+  const before = await snapshot(t);
+  expect(await t.mutation(internal.backfill.run, { confirm: 7 })).toMatchObject({ dryRun: true, rows: 7 });
+  expect(await snapshot(t)).toStrictEqual(before);
+});
+
+test.each([undefined, 0, 6, 8, 7.5, NaN])(
+  'a live run with confirm %s, not the row count of 7, is refused and changes nothing',
+  async (confirm) => {
+    const t = convexTest(schema, modules);
+    await seed(t);
+    const before = await snapshot(t);
+    await expect(t.mutation(internal.backfill.run, { dryRun: false, confirm })).rejects.toThrow(
+      /confirm must equal the row count/,
+    );
+    expect(await snapshot(t)).toStrictEqual(before);
+  },
+);
+
+test('a live run is refused when a report was saved after the dry run counted the rows', async () => {
+  const t = convexTest(schema, modules);
+  await seed(t);
+  const { rows } = (await t.mutation(internal.backfill.run, {})) as Result;
+  await t.mutation(api.reports.save, { ...base, category: 'graffiti', lat: 37.76, lng: -122.43 });
+  const before = await snapshot(t);
+  await expect(t.mutation(internal.backfill.run, { dryRun: false, confirm: rows })).rejects.toThrow(
+    /confirm must equal the row count \(8\)/,
+  );
+  expect(await snapshot(t)).toStrictEqual(before);
 });
 
 test('the backfill rounds and strips old rows and deletes encampment rows', async () => {
   const t = convexTest(schema, modules);
   const ids = await seed(t);
   const before = Object.fromEntries((await snapshot(t)).map((doc) => [doc._id, doc]));
-  const result = await t.mutation(internal.backfill.run, {});
+  const result = await t.mutation(internal.backfill.run, { dryRun: false, confirm: 7 });
   expect(result).toEqual({
     dryRun: false,
     scanned: 7,
@@ -157,6 +206,7 @@ test('the backfill rounds and strips old rows and deletes encampment rows', asyn
     unchanged: 2,
     cursor: expect.any(String),
     isDone: true,
+    rows: 5,
   });
   const after = Object.fromEntries((await snapshot(t)).map((doc) => [doc._id, doc]));
   expect(Object.keys(after).sort()).toEqual(
@@ -180,9 +230,9 @@ test('the backfill rounds and strips old rows and deletes encampment rows', asyn
 test('running the backfill again changes nothing', async () => {
   const t = convexTest(schema, modules);
   await seed(t);
-  await t.mutation(internal.backfill.run, {});
+  await t.mutation(internal.backfill.run, { dryRun: false, confirm: 7 });
   const once = await snapshot(t);
-  const again = await t.mutation(internal.backfill.run, {});
+  const again = await t.mutation(internal.backfill.run, { dryRun: false, confirm: 5 });
   expect(again).toEqual({
     dryRun: false,
     scanned: 5,
@@ -191,6 +241,7 @@ test('running the backfill again changes nothing', async () => {
     unchanged: 5,
     cursor: expect.any(String),
     isDone: true,
+    rows: 5,
   });
   expect(await snapshot(t)).toStrictEqual(once);
   expect(await t.mutation(internal.backfill.run, { dryRun: true })).toMatchObject({ deleted: 0, patched: 0, unchanged: 5 });
@@ -203,14 +254,19 @@ test('the backfill pages through the table, and a paged dry run counts the same 
   expect(dry.pages[0].isDone).toBe(false);
   expect(dry.pages.every((page) => page.scanned <= 2)).toBe(true);
   expect(dry.totals).toEqual({ scanned: 7, deleted: 2, patched: 3, unchanged: 2 });
-  const real = await runAll(t, { batchSize: 2 });
+  const real = await runAll(t, { dryRun: false, batchSize: 2 });
   expect(real.pages[0].isDone).toBe(false);
   expect(real.pages.every((page) => page.scanned <= 2)).toBe(true);
   expect(real.totals).toEqual(dry.totals);
   const rows = await snapshot(t);
   expect(rows).toHaveLength(5);
   expect(rows.some((doc) => doc.category === 'encampment')).toBe(false);
-  expect((await runAll(t, { batchSize: 2 })).totals).toEqual({ scanned: 5, deleted: 0, patched: 0, unchanged: 5 });
+  expect((await runAll(t, { dryRun: false, batchSize: 2 })).totals).toEqual({
+    scanned: 5,
+    deleted: 0,
+    patched: 0,
+    unchanged: 5,
+  });
 });
 
 test('a report saved by the new save is left as it is', async () => {
@@ -225,7 +281,11 @@ test('a report saved by the new save is left as it is', async () => {
     jurisdiction: 'la',
   });
   const before = await snapshot(t);
-  expect(await t.mutation(internal.backfill.run, {})).toMatchObject({ deleted: 0, patched: 0, unchanged: 1 });
+  expect(await t.mutation(internal.backfill.run, { dryRun: false, confirm: 1 })).toMatchObject({
+    deleted: 0,
+    patched: 0,
+    unchanged: 1,
+  });
   expect(await snapshot(t)).toStrictEqual(before);
 });
 
@@ -246,7 +306,7 @@ test.each(['Tent by the blue door', '500 block of Castro St'])(
       await ctx.db.insert('reports', { ...base, category: 'graffiti', lat: 37.761, lng: -122.435, place }),
     ]);
     expect(await t.mutation(internal.backfill.run, { dryRun: true })).toMatchObject({ patched: 2 });
-    expect(await t.mutation(internal.backfill.run, { dryRun: false })).toMatchObject({ patched: 2 });
+    expect(await t.mutation(internal.backfill.run, { dryRun: false, confirm: 2 })).toMatchObject({ patched: 2 });
     const docs = await t.run(async (ctx) => [await ctx.db.get(placed), await ctx.db.get(bare)]);
     expect(docs.map((doc) => doc?.place)).toEqual(['San Francisco', null]);
     expect(JSON.stringify(docs)).not.toContain(place);
@@ -261,7 +321,7 @@ test('the backfill keeps a v1 pair 2 m apart in one cluster after it rounds thei
     }
   });
   expect(await t.query(api.reports.clusters, {})).toHaveLength(1);
-  expect(await t.mutation(internal.backfill.run, { dryRun: false })).toMatchObject({ patched: 2 });
+  expect(await t.mutation(internal.backfill.run, { dryRun: false, confirm: 2 })).toMatchObject({ patched: 2 });
   const rows = await snapshot(t);
   expect(rows.map((doc) => [doc.lat, doc.cluster_lat])).toEqual([
     [37.765, 37.7655],
