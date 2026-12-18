@@ -3,6 +3,8 @@ import { makeFunctionReference } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { LocationSource } from './location';
 
+export { readClusters } from './clusterMatch';
+
 export type NewReport = {
   category: string;
   display_name: string;

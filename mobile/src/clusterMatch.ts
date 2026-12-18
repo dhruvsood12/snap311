@@ -1,4 +1,4 @@
-export const CLUSTER_RADIUS_M = 75;
+export const CLUSTER_RADIUS_M = 160;
 
 const EARTH_RADIUS_M = 6_371_000;
 
@@ -15,6 +15,12 @@ export function distanceM(a: Point, b: Point) {
   const dLng = toRad(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
+}
+
+export function readClusters<T extends Cluster>(
+  listed: readonly T[] | undefined,
+): Array<T & { latest: T['latest'] & { _id: string } }> | undefined {
+  return listed?.map((cluster) => ({ ...cluster, latest: { ...cluster.latest, _id: cluster.id } }));
 }
 
 export function openCluster<T extends Cluster>(
