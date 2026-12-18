@@ -137,13 +137,72 @@ def test_every_npx_line_refuses_to_download_a_missing_package():
     assert not re.search(r"\bnpx\s+tsc\b", SCRIPT.read_text())
 
 
-def test_npm_is_made_offline_before_the_first_npm_or_npx_command():
-    lines = command_lines()
-    exports = [i for i, line in enumerate(lines) if line == "export npm_config_offline=true"]
-    first = [i for i, line in enumerate(lines) if re.search(r"\b(npm|npx)\s+\S", line)]
-    assert len(exports) == 1 and first
-    assert exports[0] < first[0]
-    assert "registry" not in SCRIPT.read_text().lower().replace("npm cache", "")
+EXPORT_LINE = "export npm_config_offline=true"
+OPENERS = re.compile(r"^\s*(if|case|while|until|for|select)\b")
+CLOSERS = re.compile(r"^\s*(fi|esac|done)\b")
+
+
+def export_is_top_level(lines):
+    found = [i for i, line in enumerate(lines) if line.strip() == EXPORT_LINE]
+    if len(found) != 1:
+        return False
+    i = found[0]
+    if i >= 10 or lines[i] != EXPORT_LINE:
+        return False
+    depth = parens = 0
+    for line in lines[:i]:
+        code = line.split("#", 1)[0] if line.lstrip().startswith("#") else line
+        depth += bool(OPENERS.match(code)) - bool(CLOSERS.match(code))
+        depth += code.rstrip().endswith("{") - bool(re.match(r"^\s*\}", code))
+        parens += code.count("(") - code.count(")")
+    return depth == 0 and parens == 0
+
+
+def registry_commands(lines):
+    kept = [line.strip() for line in lines if not line.strip().startswith(("echo ", "printf ", "#"))]
+    return [line for line in kept if re.search(r"npm_config_registry|--registry", line)]
+
+
+def script_lines():
+    return SCRIPT.read_text().splitlines()
+
+
+def test_npm_is_made_offline_by_a_top_level_export_before_any_npm_or_npx_command():
+    lines = script_lines()
+    assert export_is_top_level(lines)
+    first = [i for i, line in enumerate(command_lines()) if re.search(r"\b(npm|npx)\s+\S", line)]
+    assert first and lines.index(EXPORT_LINE) < 10
+    assert registry_commands(lines) == []
+
+
+def test_a_comment_about_the_registry_is_allowed():
+    assert registry_commands(["# never changes the npm registry", 'echo "no --registry here"']) == []
+
+
+@pytest.mark.parametrize("mutant", ["removed", "if_false_multiline", "if_false_oneline", "indented_in_function",
+                                    "after_line_ten", "in_subshell"])
+def test_a_mutated_export_is_rejected(mutant):
+    lines = script_lines()
+    assert export_is_top_level(lines)
+    rest = [line for line in lines if line != EXPORT_LINE]
+    if mutant == "removed":
+        bad = rest
+    elif mutant == "if_false_multiline":
+        bad = rest[:1] + ["if false; then", EXPORT_LINE, "fi"] + rest[1:]
+    elif mutant == "if_false_oneline":
+        bad = rest[:1] + ["if false; then " + EXPORT_LINE + "; fi"] + rest[1:]
+    elif mutant == "indented_in_function":
+        bad = rest[:1] + ["setup() {", "  " + EXPORT_LINE, "}"] + rest[1:]
+    elif mutant == "after_line_ten":
+        bad = rest[:11] + [EXPORT_LINE] + rest[11:]
+    else:
+        bad = rest[:1] + ["(", EXPORT_LINE, ")"] + rest[1:]
+    assert not export_is_top_level(bad)
+
+
+@pytest.mark.parametrize("flag", ["npm ci --offline --registry=x --no-audit", "export npm_config_registry=x"])
+def test_a_registry_override_on_a_command_line_is_rejected(flag):
+    assert registry_commands(script_lines() + [flag]) == [flag]
 
 
 def tsc_in_source():
