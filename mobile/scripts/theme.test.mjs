@@ -189,3 +189,68 @@ test('the design lane files use plain punctuation, not a middle dot, between par
   const map = source(join('app', '(tabs)', 'map.tsx')).replace(/\s+/g, ' ');
   assert.ok(map.includes("{plural(reports, 'report', 'reports')} in </Text>"), 'the totals read "7 reports in 5 places"');
 });
+
+test('the V2 palette: raspberry tint, a black primary button that turns white in dark mode, and secondary text at 4.5:1', () => {
+  const { light, dark } = tokens.TOKENS;
+  assert.equal(light.tint, '#C81E5B');
+  assert.equal(dark.tint, '#FF6B9D');
+  assert.equal(light.accentText, light.tint);
+  assert.equal(dark.accentText, dark.tint);
+  assert.deepEqual([light.accent, light.onAccent], ['#000000', '#FFFFFF']);
+  assert.deepEqual([dark.accent, dark.onAccent], ['#FFFFFF', '#000000']);
+  for (const scheme of SCHEMES) {
+    const t = tokens.TOKENS[scheme];
+    for (const fg of ['textMuted', 'textFaint']) {
+      for (const bg of ['bg', 'grouped', 'surface', 'raised', 'pressed', 'glass']) {
+        const ratio = contrast(t[fg], t[bg]);
+        assert.ok(ratio >= 4.5, `${scheme}: ${fg} on ${bg} = ${ratio.toFixed(2)}`);
+      }
+    }
+  }
+});
+
+test('the kind-of-work tones and the tint are in the checked lists: 4.5:1 under their glyph, 3:1 on every surface and on glass', () => {
+  for (const tone of tokens.GROUP_TONES) {
+    assert.ok(tokens.CONTRAST_ON.some(([fg, bg]) => fg === 'onGroup' && bg === tone), `${tone} under onGroup`);
+    assert.ok(tokens.CONTRAST_UI.includes(tone), `${tone} as a UI part`);
+  }
+  assert.ok(tokens.CONTRAST_ON.some(([fg, bg]) => fg === 'onTint' && bg === 'tint'));
+  for (const ground of ['grouped', 'glass']) {
+    assert.ok(tokens.CONTRAST_GROUNDS.includes(ground), `text is checked on ${ground}`);
+    assert.ok(tokens.CONTRAST_UI_GROUNDS.includes(ground), `UI parts are checked on ${ground}`);
+  }
+});
+
+test('the selected tint keeps the kind-of-work dots readable: 3:1 on accentSoft in both themes', () => {
+  const failures = [];
+  for (const scheme of SCHEMES) {
+    const t = tokens.TOKENS[scheme];
+    for (const tone of tokens.GROUP_TONES) {
+      const ratio = contrast(t[tone], t.accentSoft);
+      if (ratio < 3) failures.push(`${scheme} ${tone} on accentSoft ${ratio.toFixed(2)}`);
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('the foundation keeps the system font and the iOS type scale', () => {
+  const theme = source('theme.ts');
+  assert.doesNotMatch(theme.replace(/mono: \{ fontFamily: fonts\.mono/, ''), /fontFamily/, 'only the mono style names a family');
+  const flat = theme.replace(/\s+/g, ' ');
+  for (const style of [
+    "largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700'",
+    "title1: { fontSize: 28, lineHeight: 34",
+    "title2: { fontSize: 22, lineHeight: 28",
+    "title3: { fontSize: 20, lineHeight: 25",
+    "headline: { fontSize: 17, lineHeight: 22, fontWeight: '600'",
+    'bodyLarge: { fontSize: 17, lineHeight: 22',
+    'callout: { fontSize: 16, lineHeight: 21',
+    'subhead: { fontSize: 15, lineHeight: 20',
+    'footnote: { fontSize: 13, lineHeight: 18',
+    'caption1: { fontSize: 12, lineHeight: 16',
+    'caption2: { fontSize: 11, lineHeight: 13',
+  ]) {
+    assert.ok(flat.includes(style), style);
+  }
+  assert.match(flat, /export const radius = \{ sm: 10, md: 16, lg: 22, control: 26, sheet: 34 \};/);
+});
