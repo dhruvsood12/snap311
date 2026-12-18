@@ -1,9 +1,41 @@
 import abstainExample from '../../../contracts/examples/classify.response.abstain.json';
 import classifyExample from '../../../contracts/examples/classify.response.json';
 import contextExample from '../../../contracts/examples/context.response.json';
-import { categoryInfo } from '../categories';
+import laContextExample from '../../../contracts/examples/context.response.la.json';
+import laPack from '../../../contracts/jurisdictions/la.json';
+import sdPack from '../../../contracts/jurisdictions/sd.json';
+import sfPack from '../../../contracts/jurisdictions/sf.json';
+import { categoryInfo, groupOf } from '../categories';
 import { inCalifornia, inSanFrancisco } from '../place';
-import type { Api, Classification, CityContext, Jurisdiction, JurisdictionBadRequest, JurisdictionResponse, Report } from './types';
+import type {
+  Api,
+  CityContext,
+  Classification,
+  Filing,
+  Jurisdiction,
+  JurisdictionBadRequest,
+  JurisdictionFields,
+  JurisdictionResponse,
+  Report,
+  RequestType,
+} from './types';
+
+type Channel = { name: string; url: string } | null;
+
+type Pack = {
+  name: string;
+  pack_version: string;
+  last_verified: string;
+  channels: { web: Channel; app_ios: Channel; app_android: Channel; phone: { number: string }[] };
+  types: Record<string, { request_type: string[]; department: string[]; live_check: boolean }>;
+  not_handled: Record<string, { redirect: { name: string; url: string | null; phone: string | null } }>;
+};
+
+type Box = { south: number; north: number; west: number; east: number };
+
+type PackId = 'sf' | 'la' | 'sd';
+
+const PACKS: Record<PackId, Pack> = { sf: sfPack, la: laPack, sd: sdPack };
 
 const MOCK_JURISDICTION: Jurisdiction = {
   id: 'sf',
@@ -12,6 +44,19 @@ const MOCK_JURISDICTION: Jurisdiction = {
   county: 'San Francisco',
   near_boundary: false,
 };
+
+const MOCK_CITIES: { id: Exclude<PackId, 'sf'>; box: Box; jurisdiction: Jurisdiction }[] = [
+  {
+    id: 'la',
+    box: { south: 34.02, north: 34.11, west: -118.32, east: -118.21 },
+    jurisdiction: { id: 'la', kind: 'adapter_city', name: 'Los Angeles', county: 'Los Angeles', near_boundary: false },
+  },
+  {
+    id: 'sd',
+    box: { south: 32.7, north: 32.8, west: -117.25, east: -117.1 },
+    jurisdiction: { id: 'sd', kind: 'adapter_city', name: 'San Diego', county: 'San Diego', near_boundary: false },
+  },
+];
 
 const OUTSIDE_CALIFORNIA: Jurisdiction = {
   id: 'outside_ca',
@@ -23,6 +68,76 @@ const OUTSIDE_CALIFORNIA: Jurisdiction = {
 
 const MOCK_BOUNDARIES = 'mock';
 
+function inBox(box: Box, lat: number, lng: number) {
+  return lat >= box.south && lat <= box.north && lng >= box.west && lng <= box.east;
+}
+
+function mockCity(lat: number, lng: number) {
+  return MOCK_CITIES.find((city) => inBox(city.box, lat, lng)) ?? null;
+}
+
+function requestType(pack: Pack, label: string): RequestType | null {
+  const entry = pack.types[label];
+  if (!entry) {
+    return null;
+  }
+  return {
+    name: entry.request_type[0],
+    department: entry.department[0] ?? null,
+    authority_group: groupOf(label),
+    live_check: entry.live_check,
+  };
+}
+
+function filing(pack: Pack, label: string): Filing {
+  const redirect = pack.not_handled[label]?.redirect;
+  if (redirect) {
+    return {
+      name: redirect.name,
+      url: redirect.url,
+      phone: redirect.phone,
+      app: null,
+      verified_on: redirect.url ? pack.last_verified : null,
+    };
+  }
+  const { web, app_ios, app_android, phone } = pack.channels;
+  return {
+    name: web?.name ?? pack.name,
+    url: web?.url ?? null,
+    phone: phone[0]?.number ?? null,
+    app: (app_ios ?? app_android)?.name ?? null,
+    verified_on: pack.last_verified,
+  };
+}
+
+function packFields(id: PackId, jurisdiction: Jurisdiction, label: string): JurisdictionFields {
+  const pack = PACKS[id];
+  return {
+    jurisdiction,
+    request_type: requestType(pack, label),
+    filing: filing(pack, label),
+    pack_version: pack.pack_version,
+  };
+}
+
+function fieldsAt(label: string, lat: number | undefined, lng: number | undefined): JurisdictionFields {
+  const city = lat !== undefined && lng !== undefined ? mockCity(lat, lng) : null;
+  return city ? packFields(city.id, city.jurisdiction, label) : packFields('sf', MOCK_JURISDICTION, label);
+}
+
+function cityContext(label: string, fields: JurisdictionFields): CityContext {
+  const live = !!fields.request_type?.live_check;
+  return {
+    label,
+    address: null,
+    nearby_open: [],
+    nearby_checked: live,
+    fix_time: live && fields.jurisdiction?.id === 'la' ? laContextExample.fix_time : null,
+    data_as_of: laContextExample.data_as_of,
+    ...fields,
+  };
+}
+
 function mockJurisdiction(lat: number, lng: number): JurisdictionResponse | JurisdictionBadRequest {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
     return { error: 'bad_request', detail: 'lat and lng must be a point on the map' };
@@ -30,10 +145,17 @@ function mockJurisdiction(lat: number, lng: number): JurisdictionResponse | Juri
   if (inSanFrancisco(lat, lng)) {
     return { ...MOCK_JURISDICTION, boundaries_version: MOCK_BOUNDARIES };
   }
+  const city = mockCity(lat, lng);
+  if (city) {
+    return { ...city.jurisdiction, boundaries_version: MOCK_BOUNDARIES };
+  }
   if (!inCalifornia(lat, lng)) {
     return { ...OUTSIDE_CALIFORNIA, boundaries_version: MOCK_BOUNDARIES };
   }
-  return { error: 'jurisdiction_unavailable', detail: 'the mock knows San Francisco only, not other California places' };
+  return {
+    error: 'jurisdiction_unavailable',
+    detail: 'the mock knows San Francisco, central Los Angeles and central San Diego only, not other California places',
+  };
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -53,10 +175,14 @@ export const mockApi: Api = {
     return { ...example, used_location: location !== null };
   },
 
-  async context(label) {
+  async context(label, location) {
     await wait(400);
+    const fields = fieldsAt(label, location.lat, location.lng);
+    if (fields.jurisdiction?.id !== 'sf') {
+      return cityContext(label, fields);
+    }
     const example: CityContext = contextExample;
-    return { ...example, label, jurisdiction: MOCK_JURISDICTION };
+    return { ...example, label, ...fields };
   },
 
   async report(request) {
@@ -64,12 +190,14 @@ export const mockApi: Api = {
     const label = request.chosen_label ?? request.classification.top_k[0].label;
     const info = categoryInfo(label);
     const name = info?.display_name ?? label;
+    const fields = fieldsAt(label, request.location?.lat, request.location?.lng);
+    const sf = fields.jurisdiction?.id === 'sf';
     const where = request.location?.address ? ` at ${request.location.address}` : '';
     const text = `Mock data: no Claude call was made. With the API connected, Claude writes this report about the ${name.toLowerCase()}${where} in the chosen language, with an English copy.`;
     const report: Report = {
       category: label,
       agrees_with_classifier: label === request.classification.top_k[0].label,
-      agency: info?.primary_agency ?? '',
+      agency: sf ? (info?.primary_agency ?? '') : (fields.request_type?.department ?? ''),
       title: `Mock report: ${name}`,
       description: text,
       title_en: `Mock report: ${name}`,
@@ -78,7 +206,7 @@ export const mockApi: Api = {
       emergency: false,
       language: request.language,
       claude_model: 'mock',
-      jurisdiction: MOCK_JURISDICTION,
+      ...fields,
     };
     return report;
   },

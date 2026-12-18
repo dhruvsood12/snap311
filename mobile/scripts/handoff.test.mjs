@@ -97,23 +97,124 @@ test('clipForMap keeps text within the live map limit and never splits a charact
   }
 });
 
-test('the live map draft sends title_en and address through clipForMap', () => {
+const CONVEX = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'convex', 'functions');
+
+function mapDraftNode() {
   const file = ts.createSourceFile('result.tsx', source('result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const find = (node, match) => (match(node) ? node : ts.forEachChild(node, (child) => find(child, match)));
   const draft = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'mapDraft');
   assert.ok(draft, 'no mapDraft');
+  return { file, draft };
+}
+
+async function buildMapDraft({ mock = false } = {}) {
+  const { file, draft } = mapDraftNode();
+  const { mapJurisdiction } = await import('../src/mapSave.ts');
+  const js = ts.transpile(`${draft.getText(file)}\nreturn mapDraft;`, { target: ts.ScriptTarget.ES2022 });
+  const categoryInfo = (label) => (label === 'pavement_defect' ? { display_name: 'Pothole or street pavement damage' } : null);
+  return new Function('categoryInfo', 'usingMock', 'mapJurisdiction', js)(categoryInfo, mock, mapJurisdiction);
+}
+
+function convexFields(block) {
+  const schema = readFileSync(join(CONVEX, 'schema.ts'), 'utf8');
+  const start = schema.indexOf(`const ${block} = {`);
+  assert.ok(start >= 0, `convex/functions/schema.ts has no ${block}`);
+  const body = schema.slice(start, schema.indexOf('\n};', start));
+  return [...body.matchAll(/^ {2}(\w+): (v\.optional\()?/gm)].map(([, name, optional]) => ({ name, optional: !!optional }));
+}
+
+const CLASSIFICATION = {
+  model_version: 'convnext-v3',
+  top_k: [{ label: 'pavement_defect', display_name: 'Pothole', agency: 'PW - Street and Sewer Repair', prob: 0.97 }],
+  abstain: false,
+  abstain_threshold: 0.78,
+  latency_ms: 120,
+  used_location: true,
+};
+
+function writtenReport(overrides = {}) {
+  return {
+    category: 'pavement_defect',
+    agrees_with_classifier: true,
+    agency: 'PW - Street and Sewer Repair',
+    title: 'Bache grande',
+    description: 'Hay un bache.',
+    title_en: 'Large pothole at 3601 Lyon St',
+    description_en: 'Deep pothole in front of 3601 Lyon St.',
+    next_steps: 'Copy it into sf311.org.',
+    emergency: false,
+    language: 'es',
+    claude_model: 'claude-opus-5-5',
+    ...overrides,
+  };
+}
+
+test('the live map draft sends no address and no title, since the public map keeps neither (#160)', () => {
+  const { file, draft } = mapDraftNode();
   const returned = draft.body.statements.find(ts.isReturnStatement)?.expression;
   assert.ok(returned && ts.isObjectLiteralExpression(returned), 'mapDraft returns no object literal');
-  const clipped = (node) => ts.isCallExpression(node) && node.expression.getText(file) === 'clipForMap';
   for (const field of ['title_en', 'address']) {
     const props = returned.properties.filter((prop) => prop.name?.getText(file) === field);
-    assert.equal(props.length, 1, `mapDraft sets ${field} once`);
-    const value = props[0].initializer;
-    const ok =
-      clipped(value) ||
-      (ts.isConditionalExpression(value) && clipped(value.whenTrue) && value.whenFalse.kind === ts.SyntaxKind.NullKeyword);
-    assert.ok(ok, `mapDraft sends ${field} without clipForMap: ${value.getText(file)}`);
+    assert.deepEqual(props.map((prop) => prop.getText(file)), [], `mapDraft must not send ${field}`);
     const spreads = returned.properties.filter((prop) => ts.isSpreadAssignment(prop) && prop.getText(file).includes(field));
-    assert.deepEqual(spreads, [], `a spread may override ${field}`);
+    assert.deepEqual(spreads.map((prop) => prop.getText(file)), [], `a spread must not add ${field}`);
+  }
+  assert.doesNotMatch(draft.getText(file), /\baddress\b|title_en|clipForMap/, 'mapDraft takes no address and clips no title');
+  assert.doesNotMatch(source('result.tsx'), /import \{[^}]*\bclipForMap\b[^}]*\} from '\.\.\/mapText';/);
+  const type = readFileSync(join(APP, '..', 'live.ts'), 'utf8');
+  const newReport = type.slice(type.indexOf('export type NewReport = {'), type.indexOf('};', type.indexOf('export type NewReport = {')));
+  assert.doesNotMatch(newReport, /\baddress\b|title_en/, 'the save payload type has no address or title_en');
+});
+
+test('the save payload carries only fields the Convex save accepts, every required one, and no legacy field', async () => {
+  const common = convexFields('commonFields');
+  const legacy = convexFields('legacyFields');
+  assert.deepEqual(legacy.map((field) => field.name).sort(), ['address', 'title_en'], 'the legacy fields #160 stopped storing');
+  const known = new Set(common.map((field) => field.name));
+  const required = common.filter((field) => !field.optional).map((field) => field.name);
+  const mapDraft = await buildMapDraft();
+  const at = { lat: 37.78588, lng: -122.42106 };
+  const context = {
+    label: 'pavement_defect',
+    address: '3601 LYON ST',
+    nearby_open: [{ service_request_id: '1', distance_m: 38, requested_at: '2026-10-22T09:14:00', days_open: 2.4, status: 'Open', address: '3599 LYON ST' }],
+    nearby_checked: true,
+    fix_time: null,
+    data_as_of: '2026-10-24T01:01:00',
+    jurisdiction: { id: 'sf', kind: 'adapter_city', name: 'San Francisco', county: 'San Francisco', near_boundary: false },
+  };
+  const payloads = [
+    mapDraft(writtenReport(), CLASSIFICATION, 'pavement_defect', at, 'gps', null),
+    mapDraft(writtenReport(), CLASSIFICATION, 'pavement_defect', at, 'photo', context),
+    mapDraft(writtenReport({ jurisdiction: { ...context.jurisdiction, id: 'la', name: 'Los Angeles' } }), CLASSIFICATION, 'pavement_defect', at, 'typed', null),
+  ];
+  for (const payload of payloads) {
+    const keys = Object.keys(payload);
+    assert.deepEqual(keys.filter((key) => !known.has(key)), [], `the save rejects unknown fields: ${keys}`);
+    assert.deepEqual(required.filter((key) => !keys.includes(key)), [], `a required field is missing: ${keys}`);
+    assert.ok(!('address' in payload) && !('title_en' in payload));
+    assert.ok(!JSON.stringify(payload).includes('3601'), 'no street address reaches the map, from the report text or the city data');
+    assert.ok(!JSON.stringify(payload).includes('Large pothole'), 'no report title reaches the map');
+  }
+  assert.equal(payloads[0].jurisdiction, undefined, 'no jurisdiction is sent when none is known');
+  assert.equal(payloads[1].jurisdiction, 'sf');
+  assert.equal(payloads[1].city_open_nearby, 1);
+  assert.equal(payloads[2].jurisdiction, 'la', 'the report\'s own jurisdiction wins');
+  assert.equal(payloads[0].model_version, 'convnext-v3');
+  assert.equal((await buildMapDraft({ mock: true }))(writtenReport(), CLASSIFICATION, 'pavement_defect', at, 'gps', null).model_version, 'mock');
+});
+
+test('the save sends a jurisdiction only when the Convex save knows it, so a new pack id cannot make the map refuse a report', async () => {
+  const { MAP_JURISDICTIONS, mapJurisdiction } = await import('../src/mapSave.ts');
+  const server = readFileSync(join(CONVEX, 'reports.ts'), 'utf8');
+  const listed = server.match(/export const JURISDICTIONS = new Set\(\[([^\]]*)\]\);/);
+  assert.ok(listed, 'convex/functions/reports.ts lists its JURISDICTIONS');
+  const ids = [...listed[1].matchAll(/'([a-z_]+)'/g)].map(([, id]) => id);
+  assert.deepEqual([...MAP_JURISDICTIONS].sort(), ids.sort());
+  for (const id of ids) {
+    assert.equal(mapJurisdiction(id), id);
+  }
+  for (const id of ['caltrans', 'SF', '', null, undefined]) {
+    assert.equal(mapJurisdiction(id), null, String(id));
   }
 });

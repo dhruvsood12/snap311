@@ -11,10 +11,8 @@ export type NewReport = {
   agency: string;
   lat: number;
   lng: number;
-  address: string | null;
   location_source: LocationSource;
   language: string;
-  title_en: string;
   model_label: string;
   submitted_label?: string;
   confidence: number;
@@ -22,9 +20,12 @@ export type NewReport = {
   agrees_with_classifier: boolean;
   model_version: string;
   city_open_nearby?: number;
+  jurisdiction?: string;
 };
 
-export type SavedReport = NewReport & { _id: string; _creationTime: number; confirmations?: number };
+type LegacyRead = { address: string | null; title_en: string };
+
+export type SavedReport = NewReport & LegacyRead & { _id: string; _creationTime: number; confirmations?: number };
 
 export type ReportCluster = {
   id: string;

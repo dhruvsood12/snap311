@@ -2844,3 +2844,120 @@ test('the address field says refused keys 1.5 s after the last one, and drops th
   render().keyOnAddress('Backspace');
   assert.equal(timers.length, 0, 'typing over a selection and Backspace start nothing');
 });
+
+test('"Open [city 311]" is a tinted button announced as a link that opens the city\'s own filing page (council, a11y 9)', () => {
+  const code = normalized(source('app/result.tsx'));
+  assert.match(
+    code,
+    /function OpenFiling\(\{ label, url \}: \{ label: string; url: string \}\) \{ const styles = useStyles\(\); return \( <SecondaryButton label=\{label\} accessibilityRole="link" tinted icon="arrowUpRight" onPress=\{\(\) => Linking\.openURL\(url\)\} style=\{styles\.cell\} \/> \); \}/,
+  );
+  assert.ok(
+    code.includes('const filingLink = plan ? ( plan.url ? ( <OpenFiling label={openFilingLabel(plan)} url={plan.url} /> ) : null ) : ( <OpenSf311 /> );'),
+    'another city opens its own https page; San Francisco keeps Open sf311.org',
+  );
+  assert.equal(code.split('<OpenSf311 />').length - 1, 1, 'SF opens sf311.org through the one filing link');
+  assert.equal(code.split('<OpenFiling ').length - 1, 1);
+});
+
+test('the filing link is never inside a radio group or beside a selectable button, so its tint cannot read as a selection (council)', () => {
+  const file = ts.createSourceFile('result.tsx', source('app/result.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const uses = [];
+  const visit = (node) => {
+    if (ts.isJsxExpression(node) && node.expression && ts.isIdentifier(node.expression) && node.expression.text === 'filingLink') uses.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.equal(uses.length, 2, 'the link shows before and after the report is written');
+  for (const use of uses) {
+    let parent = use.parent;
+    while (parent && !ts.isJsxElement(parent)) parent = parent.parent;
+    assert.ok(parent, 'the link sits in a row');
+    const row = parent.getText(file);
+    assert.doesNotMatch(row, /radiogroup|accessibilityRole="radio"|\bselected=|<AddToMap\b/, row);
+    let up = parent.parent;
+    while (up && !(ts.isJsxElement(up) && up.openingElement.getText(file).includes('radiogroup'))) up = up.parent;
+    assert.equal(up, undefined, 'no radiogroup holds the link');
+  }
+  const add = normalized(source('app/result.tsx'));
+  assert.ok(add.includes('{filingLink ? <View style={styles.grid}>{filingLink}</View> : null} {callLink} {convex && location && !notCityIssue && mapped ? ( <View style={styles.grid}> <AddToMap'), 'Add to map, a selectable button, gets its own row after the link');
+});
+
+test('the city phone is a link that dials only a checked number, and no TextLink calls itself a link without opening one', () => {
+  const code = normalized(source('app/result.tsx'));
+  assert.match(code, /function CallFiling\(\{ label, tel \}: \{ label: string; tel: string \}\) \{ return <TextLink label=\{label\} accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\(tel\)\} \/>; \}/);
+  assert.ok(code.includes('const callLink = plan?.tel ? <CallFiling label={callFilingLabel(plan)} tel={plan.tel} /> : null;'));
+  const filing = source('filing.ts');
+  assert.match(filing, /return `tel:\$\{phone\.startsWith\('\+'\) \? '\+' : ''\}\$\{digits\}`;/, 'the dialled URL is built from digits only');
+});
+
+test('San Francisco reads exactly as before: every sf311.org string in Result is on the SF path, and other cities take theirs from filing', () => {
+  const raw = source('app/result.tsx');
+  const code = normalized(raw);
+  const lines = raw.split('\n').filter((line) => /sf311|SF311/.test(line)).map((line) => line.trim());
+  assert.deepEqual(lines, [
+    "const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';",
+    "const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';",
+    'label="Open sf311.org"',
+    "onPress={() => Linking.openURL('https://sf311.org')}",
+  ]);
+  assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
+  assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()}"));
+  assert.ok(code.includes('const plan = filingPlan(city?.jurisdiction, city?.filing, city?.request_type);'));
+  assert.ok(code.includes('const city = report?.jurisdiction ? report : context;'), 'the written report\'s filing wins over the earlier /context one');
+  assert.doesNotMatch(source('filing.ts'), /sf311|SF311/);
+});
+
+test('the route row marks the kind of work with its glyph and names it in text, never by colour alone (WCAG 1.4.1)', () => {
+  const parts = source('components/ResultParts.tsx');
+  const card = normalized(declaration(parts, 'RoutedCard'));
+  const tile = card.indexOf('<GroupTile group={group} />');
+  assert.ok(tile >= 0, 'the route row draws the group glyph');
+  assert.ok(card.indexOf('{groupName(group)}</Text>', tile) > tile, 'and names the group in text beside it');
+  assert.doesNotMatch(normalized(parts), /authorityOf|<Dot\b/, 'no agency dot carries meaning by colour');
+  const marks = normalized(parts.slice(parts.indexOf('const GROUP_MARKS'), parts.indexOf('const GROUP_NAMES')));
+  for (const [group, glyph] of [
+    ['streets', 'groupStreets'],
+    ['traffic', 'groupTraffic'],
+    ['water_sewer', 'groupWater'],
+    ['cleanliness', 'groupCleanliness'],
+    ['other', 'groupOther'],
+  ]) {
+    assert.ok(marks.includes(`${group}: { icon: '${glyph}', tone: '${glyph}' }`), group);
+  }
+  assert.match(normalized(parts), /new Map\(workGroups\.groups\.map\(\(group\) => \[group\.id, group\.display_name\]\)\)/, 'group names come from contracts/work_groups.json');
+  const groupTile = normalized(declaration(parts, 'GroupTile'));
+  assert.match(groupTile, /<Icon name=\{mark\.icon\} size=\{22\} color=\{colors\.onGroup\} \/>/, 'the glyph is drawn in onGroup, checked at 4.5:1 on every group tone');
+  assert.match(groupTile, /accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/, 'the glyph is decoration; the group name is read as text');
+  const result = normalized(source('app/result.tsx'));
+  assert.equal(result.split('<RoutedCard').length - 1, 3, 'the picker, the SF route and another city\'s route');
+  assert.equal(result.split('group={group}').length - 1, 2);
+  assert.ok(result.includes('group={groupOf(pending)}'));
+});
+
+test('Why this route opens in place, a button that says whether it is expanded and offers Expand or Collapse to TalkBack (4.1.2)', () => {
+  const table = normalized(declaration(source('components/ResultParts.tsx'), 'EvidenceTable'));
+  assert.match(table, /const \[open, setOpen\] = useState\(false\); const toggle = toggleAction\(open, Platform\.OS\);/);
+  const press = table.slice(table.indexOf('<Pressable'), table.indexOf('</Pressable>'));
+  assert.match(press, /accessibilityRole="button"/);
+  assert.match(press, /accessibilityState=\{\{ expanded: open \}\}/);
+  assert.match(press, /accessibilityActions=\{toggle \? \[\{ name: toggle \}\] : undefined\}/);
+  assert.match(press, /<Text style=\{styles\.whyTitle\}>Why this route<\/Text>/);
+  assert.match(table, /\{right \?\? null\} <\/View> \{open \? \( <Card>/, 'Change stays visible while the rows are closed');
+  const styles = source('components/ResultParts.tsx');
+  assert.match(styleEntry(styles.slice(styles.indexOf('StyleSheet.create')), 'whyToggle'), /minHeight: 48/);
+});
+
+test('the photo hero is an image named Your photo, with a solid place chip and no glass over the photo', () => {
+  const hero = normalized(declaration(source('components/ResultParts.tsx'), 'PhotoHero'));
+  const image = /<Image\b[^>]*\/>/.exec(hero);
+  assert.ok(image, 'no Image in PhotoHero');
+  assert.match(image[0], /\baccessible\b/);
+  assert.match(image[0], /accessibilityRole="image"/);
+  assert.match(image[0], /accessibilityLabel="Your photo"/);
+  assert.doesNotMatch(hero, /Glass|glass/);
+  const styles = source('components/ResultParts.tsx');
+  assert.match(styleEntry(styles.slice(styles.indexOf('StyleSheet.create')), 'heroChip'), /backgroundColor: colors\.surface/);
+  const header = normalized(declaration(source('components/ResultParts.tsx'), 'CategoryHeader'));
+  assert.match(header, /<PhotoHero uri=\{uri\} place=\{place\} \/>/);
+  assert.ok(normalized(source('app/result.tsx')).includes('threshold={classification.abstain_threshold} place={where} />'));
+});
