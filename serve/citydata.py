@@ -5,17 +5,22 @@
 
 - **Already reported?** one live SoQL query to DataSF (vw6y-z8j6): the class's `sf311_filter`,
   within_circle(point, lat, lng, 75 m), status Open, filed in the last 30 days. distance_m is
-  computed here; the 5 newest are returned. 5 s timeout; on any failure or timeout nearby_open = []
+  computed here; the 5 newest are returned. 5 s for the whole query; on any failure or timeout nearby_open = []
   and nearby_checked = false, so an empty list is never read as "none nearby".
 - **Fix time:** median and p75 days-to-close per class over the last 12 months citywide, plus a
   per-supervisor-district version where n >= 30, cached in serve/cache/fix_times.json (gitignored,
   24 h TTL). **Requests never query for it:** `get_context` reads the cache (stale is fine), falls
   back to docs/evidence/city_context_stats.json, and refreshes a missing/stale class in a background
-  thread. `warm_cache()` (A's app calls it at startup) or `--warm` fills all 17 classes in ~10 s.
+  thread. `warm_cache()` (A's app calls it at startup) or `--warm` fills all 17 classes in ~10 s. A failed
+  background refresh of a class waits REFRESH_BACKOFF_S before the next, doubling with each failure in a row up
+  to REFRESH_BACKOFF_MAX_S; a success clears the wait.
 - Times: DataSF timestamps are naive Pacific; all "now" comparisons use America/Los_Angeles.
 - **Address:** the nearest city-record address within 40 m, any category.
 - **Requests:** a redirect is followed only to https on DataSF's own host, so the app token never goes anywhere
-  else. An answer over MAX_RESPONSE_BYTES (MAX_STATS_RESPONSE_BYTES for the fix-time page) is refused unread.
+  else, and the redirect's own body is never read. An answer over MAX_RESPONSE_BYTES (MAX_STATS_RESPONSE_BYTES
+  for the fix-time page) is refused unread. Each query's timeout is wall-clock time for all of it: the name
+  lookup, connect, TLS handshake, redirects and every read. A watchdog shuts its sockets down at the deadline, so
+  a DataSF that trickles or stalls at any stage cannot hold a thread or a socket past it.
 - Read-only. Never calls any SF 311 write endpoint.
 
 Warm the cache at startup:  python -m serve.citydata --warm
@@ -24,10 +29,13 @@ Try one point:              python -m serve.citydata --label pavement_defect --l
 from __future__ import annotations
 
 import argparse
+import functools
+import http.client
 import json
 import logging
 import math
 import os
+import socket
 import sys
 import threading
 import time
@@ -54,6 +62,9 @@ DISTRICT_MIN_N = 30
 CACHE_TTL_S = 24 * 3600
 TIMEOUT_LIVE_S = 5
 TIMEOUT_STATS_S = 120
+DNS_SLOTS = 16
+REFRESH_BACKOFF_S = 30
+REFRESH_BACKOFF_MAX_S = 600
 MAX_RESPONSE_BYTES = 1_000_000
 MAX_STATS_RESPONSE_BYTES = 16_000_000
 NO_ADDRESS = "Not associated with a specific address"
@@ -61,7 +72,12 @@ NO_ADDRESS = "Not associated with a specific address"
 CATEGORIES = json.loads(CATEGORIES_PATH.read_text(encoding="utf-8"))["classes"]
 FILTER = {c["label"]: c["sf311_filter"] for c in CATEGORIES}
 _HOSTNAME = urllib.parse.urlsplit(API).hostname
+_PORT = urllib.parse.urlsplit(API).port or 443
 _lock = threading.Lock()
+_dns_slots = threading.BoundedSemaphore(DNS_SLOTS)
+_getaddrinfo = socket.getaddrinfo
+_new_socket = socket.socket
+_clock = time.monotonic
 log = logging.getLogger("snap311")
 
 
@@ -82,9 +98,180 @@ def _ssl_context():
 _SSL = _ssl_context()
 
 
+class _Watchdog:
+    """One per _soql call. At the deadline it shuts down every socket the call opened, so a connect, TLS handshake
+    or read blocked in another thread returns at once, whatever DataSF is doing."""
+
+    def __init__(self, seconds: float):
+        self.seconds = seconds
+        self.end = time.monotonic() + seconds
+        self.expired = threading.Event()
+        self._lock = threading.Lock()
+        self._socks: list[socket.socket] = []
+        self._timer = threading.Timer(max(seconds, 0), self._fire)
+        self._timer.daemon = True
+        self._timer.name = "sf-watchdog"
+        self._timer.start()
+
+    def left(self) -> float:
+        return self.end - time.monotonic()
+
+    def budget(self) -> float:
+        """Seconds left before the deadline; TimeoutError once it has passed."""
+        left = self.left()
+        if left <= 0 or self.expired.is_set():
+            raise TimeoutError(f"sf: DataSF took longer than {self.seconds} s")
+        return left
+
+    @staticmethod
+    def _kill(sock: socket.socket) -> None:
+        try:
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
+        except (OSError, ValueError):
+            pass
+
+    def track(self, sock: socket.socket) -> None:
+        with self._lock:
+            self._socks.append(sock)
+            late = self.expired.is_set()
+        if late:
+            self._kill(sock)
+
+    def untrack(self, sock: socket.socket) -> None:
+        with self._lock:
+            if sock in self._socks:
+                self._socks.remove(sock)
+
+    def _fire(self) -> None:
+        with self._lock:
+            self.expired.set()
+            socks = list(self._socks)
+        for sock in socks:
+            self._kill(sock)
+
+    def close(self) -> None:
+        self._timer.cancel()
+        self._timer.join()
+
+
+def _resolve(host: str, port: int, dog: _Watchdog) -> list:
+    """getaddrinfo in a helper thread, waited on until the deadline. A lookup cannot be cancelled: one that outlives
+    the deadline keeps its helper and one of DNS_SLOTS until it ends, and a lookup that finds every slot held fails
+    at once."""
+    slots = _dns_slots
+    budget = dog.budget()
+    if not slots.acquire(blocking=False):
+        raise socket.gaierror(socket.EAI_AGAIN, f"sf: {DNS_SLOTS} name lookups of {host} already in flight")
+    done = threading.Event()
+    box: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            box["infos"] = _getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+        except BaseException as e:
+            box["error"] = e
+        finally:
+            slots.release()
+            done.set()
+
+    try:
+        threading.Thread(target=run, name="sf-dns", daemon=True).start()
+    except BaseException:
+        slots.release()
+        raise
+    if not done.wait(budget):
+        raise TimeoutError(f"sf: the name lookup of {host} took longer than {dog.seconds} s")
+    if "error" in box:
+        raise box["error"]
+    return box["infos"]
+
+
+def _connect(host: str, port: int, dog: _Watchdog) -> socket.socket:
+    """A TCP connection to host, its name lookup and every connect attempt inside the deadline. The socket stays
+    tracked, so the watchdog can shut it down."""
+    last: OSError | None = None
+    for family, kind, proto, _, addr in _resolve(host, port, dog):
+        budget = dog.budget()
+        sock = _new_socket(family, kind, proto)
+        dog.track(sock)
+        try:
+            sock.settimeout(budget)
+            sock.connect(addr)
+        except OSError as e:
+            dog.untrack(sock)
+            sock.close()
+            last = e
+            continue
+        except BaseException:
+            dog.untrack(sock)
+            sock.close()
+            raise
+        return sock
+    raise last or OSError(f"sf: no address for {host}")
+
+
+class _TrackedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, host, *, dog: _Watchdog, **kwargs):
+        super().__init__(host, **kwargs)
+        self._dog = dog
+
+    def connect(self) -> None:
+        self.sock = _connect(self.host, self.port, self._dog)
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _TrackedHTTPSConnection(http.client.HTTPSConnection):
+    """Connect, proxy tunnel and TLS handshake on a socket the watchdog tracks, the handshake after the TLS socket
+    is tracked in place of the plain one."""
+
+    def __init__(self, host, *, dog: _Watchdog, **kwargs):
+        super().__init__(host, **kwargs)
+        self._dog = dog
+
+    def connect(self) -> None:
+        dog = self._dog
+        sock = _connect(self.host, self.port, dog)
+        try:
+            if self._tunnel_host:
+                self.sock = sock
+                self._tunnel()
+            tls = self._context.wrap_socket(sock, server_hostname=self._tunnel_host or self.host,
+                                            do_handshake_on_connect=False)
+        except BaseException:
+            self.sock = None
+            dog.untrack(sock)
+            sock.close()
+            raise
+        dog.track(tls)
+        dog.untrack(sock)
+        self.sock = tls
+        tls.settimeout(dog.budget())
+        tls.do_handshake()
+
+
+def _watchdog_of(req) -> _Watchdog:
+    dog = getattr(req, "watchdog", None)
+    if dog is None:
+        raise ValueError("sf: every request to DataSF carries a watchdog")
+    return dog
+
+
+class _TrackedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(functools.partial(_TrackedHTTPConnection, dog=_watchdog_of(req)), req)
+
+
+class _TrackedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(functools.partial(_TrackedHTTPSConnection, dog=_watchdog_of(req)), req,
+                            context=self._context)
+
+
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to https on DataSF's own host and port. Any other is refused before a request is
-    made, so the app token is never sent there, and urllib raises HTTPError."""
+    """Follows a redirect only to https on DataSF's own host and port, under the same watchdog. Any other is refused
+    before a request is made, so the app token is never sent there, and urllib raises HTTPError. A followed
+    redirect's response is closed before urllib would read its body, which it reads whole, without a cap."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
@@ -93,13 +280,23 @@ class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
             port = parts.port or 443
         except ValueError:
             port = None
-        if parts.scheme != "https" or parts.hostname != _HOSTNAME or port != 443:
+        if parts.scheme != "https" or parts.hostname != _HOSTNAME or port != _PORT:
             log.warning("sf: refused a redirect from %s to %s://%s", _HOSTNAME, parts.scheme, parts.hostname)
             return None
-        return super().redirect_request(req, fp, code, msg, headers, target)
+        new = super().redirect_request(req, fp, code, msg, headers, target)
+        if new is not None:
+            new.watchdog = getattr(req, "watchdog", None)
+            if fp is not None:
+                fp.close()
+        return new
 
 
-_OPENER = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_SSL), _SameHostRedirect())
+def _build_opener(context) -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_TrackedHTTPHandler(), _TrackedHTTPSHandler(context=context),
+                                       _SameHostRedirect())
+
+
+_OPENER = _build_opener(_SSL)
 
 
 def _urlopen(req: urllib.request.Request, timeout: float):
@@ -108,6 +305,7 @@ def _urlopen(req: urllib.request.Request, timeout: float):
 
 def _soql(params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
     """GET one page from DataSF, at most MAX_RESPONSE_BYTES, or MAX_STATS_RESPONSE_BYTES for the fix-time page.
+    timeout is wall-clock seconds for the whole call; an answer that lands after the watchdog fired is refused.
     Separated so tests can monkeypatch it."""
     headers = {"User-Agent": "calhacks-snap311-context"}
     token = os.environ.get("SODA_APP_TOKEN")
@@ -115,8 +313,20 @@ def _soql(params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
         headers["X-App-Token"] = token
     cap = MAX_STATS_RESPONSE_BYTES if params.get("$limit") == FIX_PAGE else MAX_RESPONSE_BYTES
     req = urllib.request.Request(f"{API}?{urllib.parse.urlencode(params)}", headers=headers)
-    with _urlopen(req, timeout) as r:
-        body = r.read(cap + 1)
+    dog = _Watchdog(timeout)
+    req.watchdog = dog
+    try:
+        with _urlopen(req, timeout) as r:
+            body = r.read(cap + 1)
+        if dog.expired.is_set():
+            raise TimeoutError(f"sf: DataSF took longer than {timeout} s")
+    except Exception as e:
+        late = dog.expired.is_set() or dog.left() <= 0 or isinstance(getattr(e, "reason", None), TimeoutError)
+        if late and not isinstance(e, TimeoutError):
+            raise TimeoutError(f"sf: DataSF took longer than {timeout} s") from e
+        raise
+    finally:
+        dog.close()
     if len(body) > cap:
         raise ValueError(f"DataSF answer is larger than {cap} bytes")
     rows = json.loads(body)
@@ -295,6 +505,7 @@ def _evidence_fallback(label: str) -> dict[str, Any] | None:
 
 
 _inflight: set[str] = set()
+_backoff: dict[str, tuple[int, float]] = {}
 
 
 def _refresh(label: str) -> dict[str, Any] | None:
@@ -310,21 +521,45 @@ def _refresh(label: str) -> dict[str, Any] | None:
     return entry
 
 
+def _spawn(fn, name: str) -> None:
+    threading.Thread(target=fn, name=name, daemon=True).start()
+
+
 def _refresh_async(label: str) -> None:
-    """Kick off one background refresh per label; never blocks the caller."""
+    """Kick off one background refresh per label; never blocks the caller. After a failed refresh the label waits
+    REFRESH_BACKOFF_S, doubling with each failure in a row up to REFRESH_BACKOFF_MAX_S, before it is tried again,
+    and a success clears the wait. A refresh that cannot be started counts as failed and never leaves the label
+    in flight."""
+    inflight, backoff = _inflight, _backoff
     with _lock:
-        if label in _inflight:
+        if label in inflight or _clock() < backoff.get(label, (0, 0.0))[1]:
             return
-        _inflight.add(label)
+        inflight.add(label)
+
+    def settle(ok: bool) -> None:
+        with _lock:
+            inflight.discard(label)
+            if ok:
+                backoff.pop(label, None)
+            else:
+                failures = backoff.get(label, (0, 0.0))[0] + 1
+                delay = min(REFRESH_BACKOFF_S * 2 ** min(failures - 1, 16), REFRESH_BACKOFF_MAX_S)
+                backoff[label] = (failures, _clock() + delay)
 
     def run():
+        ok = False
         try:
-            _refresh(label)
+            ok = _refresh(label) is not None
         finally:
-            with _lock:
-                _inflight.discard(label)
+            settle(ok)
 
-    threading.Thread(target=run, name=f"fixtime-{label}", daemon=True).start()
+    started = False
+    try:
+        _spawn(run, f"fixtime-{label}")
+        started = True
+    finally:
+        if not started:
+            settle(False)
 
 
 def fix_time(label: str, district: str | None = None, allow_network: bool = False) -> dict[str, Any] | None:
@@ -378,7 +613,7 @@ def get_context(label: str, lat: float, lng: float) -> dict[str, Any]:
     def _nearby():
         nonlocal nearby
         try:
-            nearby, raw = nearby_open(label, lat, lng)
+            nearby, raw = nearby_open(label, lat, lng, timeout=TIMEOUT_LIVE_S)
             rows_seen.extend(raw)
             checked.set()
         except Exception:
@@ -387,12 +622,13 @@ def get_context(label: str, lat: float, lng: float) -> dict[str, Any]:
     def _addr():
         nonlocal address, district
         try:
-            address, district, raw = nearest_address(lat, lng)
+            address, district, raw = nearest_address(lat, lng, timeout=TIMEOUT_LIVE_S)
             rows_seen.extend(raw)
         except Exception:
             address, district = None, None
 
-    t1, t2 = threading.Thread(target=_nearby, daemon=True), threading.Thread(target=_addr, daemon=True)
+    t1 = threading.Thread(target=_nearby, name="sf-nearby", daemon=True)
+    t2 = threading.Thread(target=_addr, name="sf-address", daemon=True)
     t1.start(); t2.start(); t1.join(TIMEOUT_LIVE_S + 1); t2.join(TIMEOUT_LIVE_S + 1)
     nearby_checked = checked.is_set()
     ft = fix_time(label, district, allow_network=False)  # cache / evidence only; never a 50k-row query in a request
