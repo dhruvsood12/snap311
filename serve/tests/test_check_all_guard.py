@@ -133,8 +133,17 @@ def test_the_install_is_offline_only_and_no_online_npm_install_remains():
 def test_every_npx_line_refuses_to_download_a_missing_package():
     npx_lines = [line for line in command_lines() if re.search(r"\bnpx\b", line)]
     assert npx_lines
-    assert all(re.search(r"\bnpx\s+--no\s+--\s+\S", line) for line in npx_lines)
+    assert all(re.search(r"\bnpx\s+--no\s+--offline\s+--\s+\S", line) for line in npx_lines)
     assert not re.search(r"\bnpx\s+tsc\b", SCRIPT.read_text())
+
+
+def test_npm_is_made_offline_before_the_first_npm_or_npx_command():
+    lines = command_lines()
+    exports = [i for i, line in enumerate(lines) if line == "export npm_config_offline=true"]
+    first = [i for i, line in enumerate(lines) if re.search(r"\b(npm|npx)\s+\S", line)]
+    assert len(exports) == 1 and first
+    assert exports[0] < first[0]
+    assert "registry" not in SCRIPT.read_text().lower().replace("npm cache", "")
 
 
 def tsc_in_source():
@@ -145,7 +154,7 @@ def tsc_in_source():
 
 def test_the_tsc_line_passes_noemit_after_the_double_dash(tmp_path):
     line = next(line for line in command_lines() if re.search(r"\bnpx\b", line))
-    assert re.search(r"\bnpx\s+--no\s+--\s+tsc\s+--noEmit\b", line)
+    assert re.search(r"\bnpx\s+--no\s+--offline\s+--\s+tsc\s+--noEmit\b", line)
     root = tmp_path / "root"
     (root / "mobile" / "node_modules").mkdir(parents=True)
     (root / "mobile" / "package.json").write_text("{}")
@@ -161,7 +170,7 @@ def test_the_tsc_line_passes_noemit_after_the_double_dash(tmp_path):
     done = subprocess.run(["/bin/bash", "-c", tsc_in_source() + "tsc_in mobile"], env=env,
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0
-    assert log.read_text().splitlines() == ["--no -- tsc --noEmit"]
+    assert log.read_text().splitlines() == ["--no --offline -- tsc --noEmit"]
 
 
 def install_source():
