@@ -12,25 +12,27 @@ import time
 
 import pytest
 
+from serve.tests.netguard import subprocesses_allowed
+
 DRIP_S = 0.05
 HUGE = 64 * 1024 * 1024
 BLOCK = 64 * 1024
 ROWS = b'[{"service_request_id": "1"}]'
-_made: dict[str, tuple] = {}
 
 
-@pytest.fixture
-def tls_cert(tmp_path_factory, allow_subprocess):
-    if "cert" not in _made:
-        if shutil.which("openssl") is None:
-            pytest.skip("needs the openssl binary to make a self-signed certificate")
-        d = tmp_path_factory.mktemp("loopback-tls")
-        cert, key = d / "c.pem", d / "k.pem"
+@pytest.fixture(scope="session")
+def tls_cert(tmp_path_factory):
+    """(cert, key) for 127.0.0.1 and fake-city.test, made once a session. The openssl run is the only step allowed
+    to start a process."""
+    if shutil.which("openssl") is None:
+        pytest.skip("needs the openssl binary to make a self-signed certificate")
+    d = tmp_path_factory.mktemp("loopback-tls")
+    cert, key = d / "c.pem", d / "k.pem"
+    with subprocesses_allowed():
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out",
-                        str(cert), "-days", "2", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1,DNS:fake-city.test"],
-                       check=True, capture_output=True)
-        _made["cert"] = (cert, key)
-    return _made["cert"]
+                        str(cert), "-days", "2", "-subj", "/CN=127.0.0.1", "-addext",
+                        "subjectAltName=IP:127.0.0.1,DNS:fake-city.test"], check=True, capture_output=True)
+    return cert, key
 
 
 def open_fds() -> int:
