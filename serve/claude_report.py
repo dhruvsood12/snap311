@@ -36,6 +36,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 from enum import Enum
 from pathlib import Path
 from string import Template
@@ -55,6 +56,9 @@ GENERIC_ID = "ca_generic"
 V2_PACK_KINDS = ("adapter_city", "generic")
 V2_FLAG = "REPORT_V2_CITIES"
 JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
+TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
+NOT_HOSTS = frozenset({"p.ej", "ee.uu"})
+MIN_PHONE_DIGITS = 7
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
 TIMEOUT_S = 30.0
@@ -86,6 +90,10 @@ class ReportUnavailable(ReportError):
 
 class ReportDepartmentMismatch(ReportError):
     """next_steps names a department that is not the pack's department for the category."""
+
+
+class ReportContactMismatch(ReportError):
+    """The report text carries a web address or a phone number that is not in the place's pack."""
 
 
 # ----------------------------------------------------------------------------
@@ -401,6 +409,111 @@ def v2_fields(jurisdiction: dict[str, Any], category: str) -> dict[str, Any]:
             "request_type": request_type_for(pack_id, label) if label else None,
             "filing": filing_for(jurisdiction, label),
             "pack_version": pack_version_for(pack_id)}
+
+
+URL_TAIL = r"[!#-&(*-;=?-\\^-~]"
+HOST_RE = re.compile(
+    r"[a-z][a-z0-9+.-]*://" + URL_TAIL + r"*"
+    r"|(?<![a-z0-9])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9](?![a-z0-9])"
+    r"(?::\d+)?(?:[/?#]" + URL_TAIL + r"*)?", re.IGNORECASE)
+PHONE_RUN_RE = re.compile(r"\d(?:[\s.\-()]{0,3}\d)*(?:[.\-][A-Z]{4,}(?![A-Za-z]))?")
+SHORT_CODE_RE = re.compile(r"(?<![A-Za-z0-9-])[2-9]-?1-?1(?![A-Za-z0-9-])")
+BLANK = " \x00 "
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[‐-―−]", "-", unicodedata.normalize("NFKC", str(text)))
+
+
+def normalize_host(token: str) -> str:
+    """Lowercase host, no scheme, no leading www., no trailing dot, slash or sentence punctuation."""
+    token = re.sub(r"^[a-z][a-z0-9+.-]*://", "", token.strip(), flags=re.IGNORECASE)
+    cut = re.search(r"[/?#]", token)
+    host, rest = (token[:cut.start()], token[cut.start():]) if cut else (token, "")
+    return re.sub(r"^www\.", "", host.lower() + rest).rstrip(".,;:!?/")
+
+
+def normalize_phone(token: str) -> str:
+    """Digits and vanity letters only, without a leading country code 1."""
+    out = "".join(str(unicodedata.digit(c)) if c.isdigit() else c for c in token if c.isdigit() or "A" <= c <= "Z")
+    return out[1:] if len(out) == 11 and out.startswith("1") else out
+
+
+def extract_hosts(text: str) -> list[str]:
+    """Every host-like token in text, normalized: any scheme, any TLD, with or without a path, also
+    straight after non-ASCII text. The few abbreviations in NOT_HOSTS are skipped."""
+    hosts = [normalize_host(m.group(0)) for m in HOST_RE.finditer(_plain(text))]
+    return [h for h in hosts if h and h not in NOT_HOSTS]
+
+
+def _phone_scan(text: str) -> tuple[list[list[str]], list[str]]:
+    """(the digit groups of every run of MIN_PHONE_DIGITS or more, the N-1-1 codes outside those runs)."""
+    text = _plain(text)
+    runs = []
+
+    def take(m: re.Match) -> str:
+        if len(normalize_phone(m.group(0))) < MIN_PHONE_DIGITS:
+            return m.group(0)
+        runs.append(re.findall(r"\d+|[A-Z]{4,}", m.group(0)))
+        return BLANK
+
+    rest = PHONE_RUN_RE.sub(take, text)
+    return runs, [normalize_phone(m.group(0)) for m in SHORT_CODE_RE.finditer(rest)]
+
+
+def extract_phones(text: str) -> list[str]:
+    """Every run of MIN_PHONE_DIGITS or more digits (spaces, dots, dashes and parentheses allowed
+    between them, a leading +1 dropped) and every N-1-1 code, normalized."""
+    runs, codes = _phone_scan(text)
+    return [normalize_phone("".join(groups)) for groups in runs] + codes
+
+
+def _made_of(groups: list[str], allowed: set[str]) -> bool:
+    """True when the groups, in order, split into whole allowed numbers and nothing else."""
+    reach = [True] + [False] * len(groups)
+    for end in range(1, len(groups) + 1):
+        reach[end] = any(reach[start] and normalize_phone("".join(groups[start:end])) in allowed for start in range(end))
+    return reach[-1]
+
+
+def pack_contacts(jurisdiction: dict[str, Any]) -> dict[str, list[str]]:
+    """The web addresses, phone strings and service or app names the pack confirms for this place."""
+    pack = PACKS[jurisdiction["id"]]
+    filing = filing_for(jurisdiction)
+    urls = [filing["url"]]
+    phones = [pack["emergency"]["number"], filing["phone"]]
+    names = [filing["name"], filing["app"]]
+    channels = pack["channels"]
+    for key in ("web", "web_alt", "app_ios", "app_android"):
+        link = channels.get(key)
+        if link:
+            urls.append(link["url"])
+            names.append(link["name"])
+    phones += [p["number"] for p in channels["phone"]]
+    for entry in pack["not_handled"].values():
+        urls.append(entry["redirect"]["url"])
+        phones.append(entry["redirect"]["phone"])
+    return {"urls": [u for u in urls if u], "phones": [p for p in phones if p], "names": [n for n in names if n]}
+
+
+def unknown_contacts(text: str, jurisdiction: dict[str, Any]) -> dict[str, list[str]]:
+    """{"urls": [...], "phones": [...]}: what text carries that is not an exact value of the place's
+    pack, after normalizing. The one gate for eval/city_report_eval.py and for the v2 API path."""
+    contacts = pack_contacts(jurisdiction)
+    allowed_urls = {normalize_host(u) for u in contacts["urls"]}
+    allowed_phones = {p for raw in contacts["phones"] for p in extract_phones(raw)}
+    text = _plain(text)
+    urls = [h for h in extract_hosts(text) if h not in allowed_urls]
+    rest = HOST_RE.sub(BLANK, text)
+    for name in sorted(set(contacts["names"]), key=len, reverse=True):
+        rest = re.sub(re.escape(_plain(name)), BLANK, rest, flags=re.IGNORECASE)
+    runs, codes = _phone_scan(rest)
+    phones = [normalize_phone("".join(g)) for g in runs if not _made_of(g, allowed_phones)]
+    return {"urls": urls, "phones": phones + [c for c in codes if c not in allowed_phones]}
+
+
+def report_text(body: dict[str, Any]) -> str:
+    return " | ".join(str(body.get(k) or "") for k in TEXT_FIELDS)
 
 
 # ----------------------------------------------------------------------------

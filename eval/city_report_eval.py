@@ -75,7 +75,6 @@ MAX_REFUSAL_RATE = 0.05
 CLASSIFIER_PROB = 0.80
 ABSTAIN_THRESHOLD = 0.55
 LANGUAGES = ["en", "es", "zh-Hans", "fil", "vi", "ru"]
-TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
 SEALED_NAME = re.compile(r"baseline_ids|(^|[^a-z])test([^a-z]|$)")
 VAL_NAME = "val.csv"
 DEPARTMENT_TERMS = re.compile(
@@ -103,10 +102,6 @@ SF_PATTERNS = [re.compile(p, f) for p, f in [
     (r"сан[\s-]+франциско", re.IGNORECASE),
     (r"샌프란시스코|サンフランシスコ|سان فرانسيسكو", 0),
 ]]
-URL_RE = re.compile(r"https?://[^\s<>\"')\]]+|(?<![@\w.])(?:[a-z0-9-]+\.)+(?:gov|org|com|net|us|info|app|io)(?![a-z0-9])(?:/[^\s<>\"')\]]*)?",
-                    re.IGNORECASE)
-PHONE_RE = re.compile(r"(?<![\w-])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?(?:\d{4}|[A-Z]{4})(?![\w-])"
-                      r"|(?<![\w-])[2-9]-?1-?1(?![\w-])")
 
 
 def load_val_rows(ids_path: Path) -> list[dict[str, Any]]:
@@ -166,10 +161,6 @@ def _strip(text: str, names: list[str]) -> str:
     return text
 
 
-def _texts(body: dict[str, Any]) -> str:
-    return "\n".join(str(body.get(k) or "") for k in TEXT_FIELDS)
-
-
 def sf_strings(text: str, jurisdiction: dict[str, Any]) -> list[str]:
     """San Francisco names, services and agencies found in text. The place's own name is not counted."""
     text = _strip(text, [jurisdiction.get("name") or "", jurisdiction.get("county") or ""])
@@ -178,46 +169,12 @@ def sf_strings(text: str, jurisdiction: dict[str, Any]) -> list[str]:
     return hits
 
 
-def _pack_links(jurisdiction: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
-    """(urls, phone strings, service and app names) the pack confirms for this place."""
-    pack = R.PACKS[jurisdiction["id"]]
-    filing = R.filing_for(jurisdiction)
-    urls = [filing["url"]]
-    phones = [pack["emergency"]["number"], filing["phone"]]
-    names = [filing["name"], filing["app"]]
-    channels = pack["channels"]
-    for key in ("web", "web_alt", "app_ios", "app_android"):
-        link = channels.get(key)
-        if link:
-            urls.append(link["url"])
-            names.append(link["name"])
-    phones += [p["number"] for p in channels["phone"]]
-    for entry in pack["not_handled"].values():
-        urls.append(entry["redirect"]["url"])
-        phones.append(entry["redirect"]["phone"])
-    return [u for u in urls if u], [p for p in phones if p], [n for n in names if n]
-
-
-def _norm_url(url: str) -> str:
-    url = re.sub(r"^https?://", "", url.strip().lower())
-    return re.sub(r"^www\.", "", url).rstrip(".,;:!?/")
-
-
-def _norm_phone(phone: str) -> str:
-    digits = re.sub(r"[^0-9A-Z]", "", phone)
-    return digits[1:] if len(digits) == 11 and digits.startswith("1") else digits
-
-
 def unknown_urls(text: str, jurisdiction: dict[str, Any]) -> list[str]:
-    allowed = {_norm_url(u) for u in _pack_links(jurisdiction)[0]}
-    return [m.group(0) for m in URL_RE.finditer(text) if _norm_url(m.group(0)) not in allowed]
+    return R.unknown_contacts(text, jurisdiction)["urls"]
 
 
 def unknown_phones(text: str, jurisdiction: dict[str, Any]) -> list[str]:
-    urls, phones, names = _pack_links(jurisdiction)
-    allowed = {_norm_phone(m.group(0)) for p in phones for m in PHONE_RE.finditer(p)} | {_norm_phone(p) for p in phones}
-    text = _strip(URL_RE.sub(" ", text), names)
-    return [m.group(0) for m in PHONE_RE.finditer(text) if _norm_phone(m.group(0)) not in allowed]
+    return R.unknown_contacts(text, jurisdiction)["phones"]
 
 
 def department_terms(next_steps: str, pack_id: str, category: str, emergency: bool = False) -> list[str]:
@@ -235,12 +192,13 @@ def department_terms(next_steps: str, pack_id: str, category: str, emergency: bo
 
 
 def check_body(body: dict[str, Any], jurisdiction: dict[str, Any], emergency_photo: bool) -> dict[str, Any]:
-    text = _texts(body)
+    text = R.report_text(body)
+    contacts = R.unknown_contacts(text, jurisdiction)
     return {
         "schema_errors": R.validate_response(body),
         "sf_strings": sf_strings(text, jurisdiction),
-        "unknown_urls": unknown_urls(text, jurisdiction),
-        "unknown_phones": unknown_phones(text, jurisdiction),
+        "unknown_urls": contacts["urls"],
+        "unknown_phones": contacts["phones"],
         "department": R.department_problem(str(body.get("next_steps") or ""), jurisdiction["id"],
                                            str(body.get("category")), bool(body.get("emergency"))),
         "department_terms": department_terms(str(body.get("next_steps") or ""), jurisdiction["id"],
