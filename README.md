@@ -55,7 +55,7 @@ The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/04-map-dark.png">
-    <img src="docs/media/04-map-light.png" width="200" alt="The live map of San Francisco with lettered pins colored by agency. The header reads 7 reports in 5 places, with DPW 4, MTA 2, PUC 1 and OTH 0, and explains that the number on a pin counts reports within 75 m.">
+    <img src="docs/media/04-map-light.png" width="200" alt="The live map of San Francisco with lettered pins colored by agency. The header reads 7 reports in 5 places, with DPW 4, MTA 2, PUC 1 and OTH 0, and explains that the number on a pin counts reports within 75 m, the v1 grouping (the map now groups within 160 m).">
   </picture>
 </p>
 

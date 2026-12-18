@@ -240,6 +240,12 @@ test('pin label ends with selected for the selected pin', () => {
   assert.doesNotMatch(texts.pinLabel('Pothole', 2, 'Main St', 'SFPUC', false), /selected/);
 });
 
+test('pin label works without an agency, as for a place outside San Francisco', () => {
+  assert.equal(texts.pinLabel('Pothole', 3, null, 'Los Angeles', false), 'Pothole, 3 reports, Los Angeles');
+  assert.equal(texts.pinLabel('Pothole', 1, null, null, false), 'Pothole, 1 report');
+  assert.equal(texts.pinLabel('Pothole', 1, null, null, true), 'Pothole, 1 report, selected');
+});
+
 test('pin label works without a place', () => {
   assert.equal(texts.pinLabel('Graffiti', 1, null, 'Public Works', false), 'Graffiti, 1 report, Public Works');
 });
@@ -278,6 +284,21 @@ test('sortPlaces orders by count, then most recent, without mutating', async () 
   assert.deepEqual(sortPlaces(input).map((x) => x.id), ['c', 'b', 'd', 'a']);
   assert.deepEqual(input.map((x) => x.id), copy);
   assert.deepEqual(sortPlaces([]), []);
+});
+
+test('sortPlaces orders #160 places, dated by day, by count, then newest day, keeping the server order within a day', async () => {
+  const { sortPlaces } = await import('../src/a11yText.ts');
+  const input = [
+    { id: 'a', count: 1, last_day: '2026-12-18' },
+    { id: 'b', count: 3, last_day: '2026-11-30' },
+    { id: 'c', count: 3, last_day: '2026-12-02' },
+    { id: 'd', count: 1, last_day: '2026-12-18' },
+    { id: 'e', count: 1, last_day: '2026-12-17' },
+    { id: 'f', count: 1 },
+    { id: 'g', count: 1, last_day: 'not a day' },
+  ];
+  assert.deepEqual(sortPlaces(input).map((x) => x.id), ['c', 'b', 'a', 'd', 'e', 'f', 'g']);
+  assert.deepEqual(input.map((x) => x.id), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
 });
 
 test('modeText says which view is showing', async () => {

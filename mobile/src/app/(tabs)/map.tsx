@@ -35,17 +35,18 @@ import {
   placeGoneText,
   zoomedText,
 } from '../../a11yText';
-import { AUTHORITIES, authorityOf } from '../../categories';
-import { followOpened, openCluster } from '../../clusterMatch';
+import { followOpened, openCluster, roundCoord } from '../../clusterMatch';
 import { ClusterCard } from '../../components/ClusterCard';
 import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
+import { PinDot } from '../../components/PinDot';
 import { PlaceList } from '../../components/PlaceList';
 import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui';
-import { ReportCluster, convex, listClusters, readClusters } from '../../live';
+import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
+import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrAgency, readPlaces } from '../../mapPlace';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
-import { PIN_LETTER, areaCell, areaGeometry, pinGeometry, textScale } from '../../textScale';
+import { areaCell, areaGeometry, pinGeometry, textScale } from '../../textScale';
 import { type Colors, type Scheme, figures, hairline, radius, themed, useTheme } from '../../theme';
 
 const SAN_FRANCISCO = {
@@ -81,7 +82,7 @@ const AREA_MIN_LNG_DELTA = 0.015;
 
 type Area = { id: string; lat: number; lng: number; reports: number; places: number };
 
-type Mark = { kind: 'pin'; cluster: ReportCluster } | { kind: 'area'; area: Area };
+type Mark = { kind: 'pin'; cluster: ReportCluster; lat: number; lng: number } | { kind: 'area'; area: Area };
 
 type Opened = { id: string; report: ReportCluster['latest']; focus: number };
 
@@ -92,36 +93,57 @@ function groupIntoAreas(
   keep: string | null,
   cell: number,
 ): Mark[] {
-  if (region.longitudeDelta < AREA_MIN_LNG_DELTA) {
-    return clusters.map((cluster) => ({ kind: 'pin', cluster }));
-  }
-  const cellLng = (region.longitudeDelta / size.width) * cell;
-  const cellLat = (region.latitudeDelta / size.height) * cell;
-  const cells = new Map<string, ReportCluster[]>();
+  const pin = (cluster: ReportCluster): Mark => ({ kind: 'pin', cluster, lat: cluster.lat, lng: cluster.lng });
   const marks: Mark[] = [];
-  for (const cluster of clusters) {
-    if (cluster.id === keep) {
-      marks.push({ kind: 'pin', cluster });
-      continue;
+  if (region.longitudeDelta < AREA_MIN_LNG_DELTA) {
+    marks.push(...clusters.map(pin));
+  } else {
+    const cellLng = (region.longitudeDelta / size.width) * cell;
+    const cellLat = (region.latitudeDelta / size.height) * cell;
+    const cells = new Map<string, ReportCluster[]>();
+    for (const cluster of clusters) {
+      if (cluster.id === keep) {
+        marks.push(pin(cluster));
+        continue;
+      }
+      const key = `${Math.floor(cluster.lat / cellLat)}:${Math.floor(cluster.lng / cellLng)}`;
+      cells.set(key, [...(cells.get(key) ?? []), cluster]);
     }
-    const key = `${Math.floor(cluster.lat / cellLat)}:${Math.floor(cluster.lng / cellLng)}`;
-    cells.set(key, [...(cells.get(key) ?? []), cluster]);
+    for (const [key, members] of cells) {
+      if (members.length === 1) {
+        marks.push(pin(members[0]));
+        continue;
+      }
+      const reports = members.reduce((total, member) => total + member.count, 0);
+      marks.push({
+        kind: 'area',
+        area: {
+          id: `area-${key}`,
+          lat: members.reduce((total, member) => total + member.lat * member.count, 0) / reports,
+          lng: members.reduce((total, member) => total + member.lng * member.count, 0) / reports,
+          reports,
+          places: members.length,
+        },
+      });
+    }
   }
-  for (const [key, members] of cells) {
-    if (members.length === 1) {
-      marks.push({ kind: 'pin', cluster: members[0] });
+  const spots = new Map<string, Extract<Mark, { kind: 'pin' }>[]>();
+  for (const mark of marks) {
+    if (mark.kind === 'pin') {
+      const spot = `${roundCoord(mark.cluster.lat)}:${roundCoord(mark.cluster.lng)}`;
+      spots.set(spot, [...(spots.get(spot) ?? []), mark]);
+    }
+  }
+  for (const shared of spots.values()) {
+    if (shared.length < 2) {
       continue;
     }
-    const reports = members.reduce((total, member) => total + member.count, 0);
-    marks.push({
-      kind: 'area',
-      area: {
-        id: `area-${key}`,
-        lat: members.reduce((total, member) => total + member.lat * member.count, 0) / reports,
-        lng: members.reduce((total, member) => total + member.lng * member.count, 0) / reports,
-        reports,
-        places: members.length,
-      },
+    const reach = cell / 2 / Math.sin(Math.PI / shared.length);
+    shared.sort((a, b) => (a.cluster.id < b.cluster.id ? -1 : a.cluster.id > b.cluster.id ? 1 : 0));
+    shared.forEach((mark, index) => {
+      const turn = (2 * Math.PI * index) / shared.length;
+      mark.lat = roundCoord(mark.cluster.lat) + Math.cos(turn) * reach * (region.latitudeDelta / size.height);
+      mark.lng = roundCoord(mark.cluster.lng) + Math.sin(turn) * reach * (region.longitudeDelta / size.width);
     });
   }
   return marks;
@@ -140,24 +162,13 @@ function AreaMark({ reports }: { reports: number }) {
   );
 }
 
-function PinDot({ color, letter, diameter }: { color: string; letter: string; diameter: number }) {
-  const styles = useStyles();
-  return (
-    <View style={[styles.dot, { width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: color }]}>
-      <Text style={styles.pinLetter} accessibilityElementsHidden importantForAccessibility="no">
-        {letter}
-      </Text>
-    </View>
-  );
-}
-
 function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const geometry = pinGeometry(cluster.count, fontScale, GROW_PIN_BOX);
-  const authority = authorityOf(cluster.latest.agency);
-  const dot = <PinDot color={colors[authority.tone]} letter={authority.letter} diameter={geometry.dot} />;
+  const mark = pinMarkOf(cluster.latest);
+  const dot = <PinDot mark={mark} diameter={geometry.dot} />;
   const ring = { width: geometry.ring, height: geometry.ring, borderRadius: geometry.ring / 2 };
   return (
     <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
@@ -208,7 +219,7 @@ function Summary({
   const reports = clusters.reduce((total, cluster) => total + cluster.count, 0);
   const counts = new Map<string, number>();
   for (const cluster of clusters) {
-    const key = authorityOf(cluster.latest.agency).key;
+    const key = pinMarkOf(cluster.latest).key;
     counts.set(key, (counts.get(key) ?? 0) + cluster.count);
   }
   return (
@@ -238,21 +249,21 @@ function Summary({
             <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
           </Text>
           <View style={styles.legend}>
-            {AUTHORITIES.map((authority) => (
+            {PIN_MARKS.map((mark) => (
               <View
-                key={authority.key}
+                key={mark.key}
                 style={styles.legendItem}
                 accessible
-                accessibilityLabel={legendLabel(authority.short, counts.get(authority.key) ?? 0)}
+                accessibilityLabel={legendLabel(mark.short, counts.get(mark.key) ?? 0)}
               >
-                <PinDot color={colors[authority.tone]} letter={authority.letter} diameter={legendDot} />
+                <PinDot mark={mark} diameter={legendDot} />
                 <Text style={styles.legendText}>
-                  {authority.code} <Text style={styles.legendCount}>{counts.get(authority.key) ?? 0}</Text>
+                  {mark.code} <Text style={styles.legendCount}>{counts.get(mark.key) ?? 0}</Text>
                 </Text>
               </View>
             ))}
           </View>
-          <Text style={type.small}>Number on a pin = reports within 75 m. A ring groups nearby places; tap it to zoom in.</Text>
+          <Text style={type.small}>Number on a pin = reports within {mapRadius(clusters)} m. A ring groups nearby places; tap it to zoom in.</Text>
         </>
       )}
     </View>
@@ -398,7 +409,7 @@ function LiveMap() {
   const styles = useStyles();
   const { colors, scheme } = useTheme();
   const listed = useQuery(listClusters, {});
-  const clusters = useMemo(() => readClusters(listed), [listed]);
+  const clusters = useMemo(() => readPlaces(listed), [listed]);
   const shownTab = useIsFocused();
   const insets = useSafeAreaInsets();
   const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
@@ -575,24 +586,24 @@ function LiveMap() {
           mark.kind === 'pin' ? (
             <Marker
               key={mark.cluster.id}
-              coordinate={{ latitude: mark.cluster.lat, longitude: mark.cluster.lng }}
+              coordinate={{ latitude: mark.lat, longitude: mark.lng }}
               anchor={MARKER_CENTER}
               onPress={() => open(mark.cluster)}
               accessibilityRole="button"
               accessibilityLabel={pinLabel(
-                mark.cluster.latest.display_name,
+                placeName(mark.cluster.latest),
                 mark.cluster.count,
-                mark.cluster.latest.address,
-                authorityOf(mark.cluster.latest.agency).short,
+                placeAddress(mark.cluster.latest),
+                placeOrAgency(mark.cluster.latest),
                 mark.cluster.id === activeId,
               )}
               title={
                 Platform.OS === 'android'
                   ? pinLabel(
-                      mark.cluster.latest.display_name,
+                      placeName(mark.cluster.latest),
                       mark.cluster.count,
-                      mark.cluster.latest.address,
-                      authorityOf(mark.cluster.latest.agency).short,
+                      placeAddress(mark.cluster.latest),
+                      placeOrAgency(mark.cluster.latest),
                       mark.cluster.id === activeId,
                     )
                   : undefined
@@ -686,8 +697,8 @@ export default function MapScreen() {
     return (
       <EmptyState
         icon="map"
-        title="Live map isn't connected"
-        message="Set EXPO_PUBLIC_CONVEX_URL in mobile/.env to the Convex deployment URL, then restart Expo."
+        title="The live map isn't available"
+        message="This version of Fixline can't show the live map. You can still make a report on the Report tab and file it with the city."
       />
     );
   }
@@ -700,8 +711,6 @@ const useStyles = themed(({ colors }) =>
   mapArea: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   pinBox: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   ring: { borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  dot: { borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-  pinLetter: { fontWeight: '600', fontSize: PIN_LETTER, lineHeight: PIN_LETTER + 2, color: colors.onAuthority, textAlign: 'center', includeFontPadding: false },
   area: {
     borderWidth: 1.5,
     borderColor: colors.muted,
