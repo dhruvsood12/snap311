@@ -1,0 +1,8 @@
+{
+  "id": "la",
+  "kind": "adapter_city",
+  "name": "Los Angeles",
+  "county": "Los Angeles",
+  "near_boundary": false,
+  "boundaries_version": "geo-boundaries-v1"
+}

@@ -1,9 +1,10 @@
-"""Snap311 API (contracts/README.md). Run: uvicorn serve.app:app --host 127.0.0.1 --port 8000
+"""Snap311 API (contracts/README.md). Run: uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
 
-POST /classify  multipart `image` (+ optional `lat`, `lng`)  -> classify.response.schema.json
-GET  /context   ?label=&lat=&lng=                            -> context.response.schema.json  (B: serve/citydata.py)
-POST /report    report.request.schema.json                   -> report.response.schema.json   (B: serve/claude_report.py)
-GET  /health
+POST /classify      multipart `image` (+ optional `lat`, `lng`)  -> classify.response.schema.json
+GET  /context       ?label=&lat=&lng=                            -> context.response.schema.json  (serve/context.py)
+GET  /jurisdiction  ?lat=&lng=                                   -> the jurisdiction plus boundaries_version, or 503
+POST /report        report.request.schema.json                   -> report.response.schema.json   (B: serve/claude_report.py)
+GET  /health                                                     -> health.response.schema.json
 
 B's modules are imported on first use, so the stub API runs before they exist.
 Never files anything to SF 311.
@@ -27,7 +28,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from serve import packs
 from serve.classifier import LABELS, BadImage, make_classifier
+from serve.geo import resolver
 
 log = logging.getLogger("snap311")
 ENV_PATH = Path(os.environ.get("SNAP311_ENV", Path(__file__).resolve().parent.parent / ".env"))
@@ -223,13 +226,22 @@ _pool = ThreadPoolExecutor(max_workers=8)
 
 
 def _warm_city_cache():
+    """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1."""
+    if not resolver.available():
+        log.warning("no boundary file: /context answers as v1 and /jurisdiction is 503 (scripts/fetch_boundaries.sh)")
     try:
-        from serve.citydata import warm_cache
-
-        warm_cache()
-        log.info("city fix-time cache warmed")
-    except Exception as e:  # missing module or network: /context falls back to cache/evidence
+        from serve.cities import ADAPTERS
+    except Exception as e:
         log.warning("city cache warm-up skipped: %s", e)
+        return
+    for pack_id, adapter in ADAPTERS.items():
+        if pack_id != "sf" and resolver.loaded_version() is None:
+            continue
+        try:
+            adapter.warm()
+            log.info("%s city cache warmed", pack_id)
+        except Exception as e:
+            log.warning("%s city cache warm-up skipped: %s", pack_id, e)
 
 
 @app.on_event("startup")
@@ -242,25 +254,43 @@ def _empty_context(label):
             "data_as_of": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
 
-def _context_or_fallback(label, lat, lng):
-    """B's get_context, time-boxed. On timeout or error the app still gets a valid, empty context."""
+def _context_or_fallback(label, lat, lng, v2=True):
+    """The city data call, time-boxed. v2 resolves the point offline first (serve.context.prepare): its
+    ValueError is a bad request, and any failure of the city data call after it, a ValueError included, keeps
+    the jurisdiction fields. v2=False, or no boundary file, is serve.citydata's get_context, as v1. On timeout
+    or error the app still gets a valid, empty context."""
+    fields = {}
     try:
-        from serve.citydata import get_context
+        if v2:
+            from serve.context import prepare
 
-        return _pool.submit(get_context, label, lat, lng).result(timeout=CONTEXT_TIMEOUT_S)
+            get_context, fields = prepare(label, lat, lng)
+        else:
+            from serve.citydata import get_context
     except ValueError:
         raise
+    except Exception as e:
+        log.warning("/context could not resolve %s: %s", label, e)
+        return _empty_context(label)
+    try:
+        return {**_pool.submit(get_context, label, lat, lng).result(timeout=CONTEXT_TIMEOUT_S), **fields}
+    except ValueError as e:
+        if not fields:
+            raise
+        log.warning("/context failed for %s: %s", label, e)
     except FutureTimeout:
         log.warning("/context timed out after %.0fs for %s", CONTEXT_TIMEOUT_S, label)
     except Exception as e:
         log.warning("/context failed for %s: %s", label, e)
-    return _empty_context(label)
+    return {**_empty_context(label), **fields}
 
 
 @app.get("/health")
 def health():
+    boundaries = resolver.loaded_version()
     return {"status": "ok", "model_version": classifier.model_version, "num_classes": len(LABELS),
-            "report_ready": bool(os.environ.get("ANTHROPIC_API_KEY"))}
+            "report_ready": bool(os.environ.get("ANTHROPIC_API_KEY")),
+            "jurisdictions": packs.answering(boundaries is not None), "boundaries_version": boundaries}
 
 
 @app.post("/classify")
@@ -289,6 +319,17 @@ def context(label: str = Query(...), lat: float = Query(...), lng: float = Query
         raise HTTPException(400, "bad context request")
 
 
+@app.get("/jurisdiction")
+def jurisdiction(lat: float = Query(...), lng: float = Query(...)):
+    if not (math.isfinite(lat) and math.isfinite(lng)) or abs(lat) > 90 or abs(lng) > 180:
+        return JSONResponse(status_code=400, content={"error": "bad_request",
+                                                      "detail": "lat and lng must be a point on the map"})
+    if not resolver.available():
+        return JSONResponse(status_code=503, content={"error": "jurisdiction_unavailable",
+                                                      "detail": "the boundary file is not loaded"})
+    return {**resolver.resolve(lat, lng).to_contract(), "boundaries_version": resolver.BOUNDARIES_VERSION}
+
+
 @app.post("/report")
 def report(body: dict, request: Request):
     problem = _report_request_problem(body)
@@ -307,7 +348,7 @@ def report(body: dict, request: Request):
     label = body.get("chosen_label") or ((body.get("classification") or {}).get("top_k") or [{}])[0].get("label")
     if loc.get("lat") is not None and loc.get("lng") is not None and label in LABELS:
         try:
-            ctx = _context_or_fallback(label, loc["lat"], loc["lng"])
+            ctx = _context_or_fallback(label, loc["lat"], loc["lng"], v2=False)
         except Exception as e:  # context is a nice-to-have for the report text
             log.warning("context for report failed: %s", e)
     try:
