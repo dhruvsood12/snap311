@@ -8,12 +8,15 @@ unchecked) without touching the other cities.
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import json
 import logging
 import math
+import os
 import re
 import ssl
+import tempfile
 import threading
 import time
 import urllib.error
@@ -34,6 +37,7 @@ FIX_TIMES_PATH = Path(__file__).resolve().parent / "data" / "sd_fix_times.json"
 CACHE_DIR = ROOT / "serve" / "cache"
 CSV_NAME = "sd_open_requests.csv"
 META_NAME = "sd_open_requests.meta.json"
+LOCK_NAME = "sd_open_requests.lock"
 
 RADIUS_M = 75
 NEARBY_DAYS = 30
@@ -318,6 +322,21 @@ def _download(url: str, dest: Path, etag: str | None, last_modified: str | None)
             raise
 
 
+@contextlib.contextmanager
+def _locked(path: Path):
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    with open(path, "a") as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+
 def _newlines(path: Path) -> tuple[int, bool]:
     count, last = 0, b""
     with open(path, "rb") as f:
@@ -410,8 +429,12 @@ class SDAdapter:
         return self.cache_dir / META_NAME
 
     @property
-    def part_path(self) -> Path:
-        return self.csv_path.with_suffix(".part")
+    def lock_path(self) -> Path:
+        return self.cache_dir / LOCK_NAME
+
+    def _temp(self, suffix: str) -> tuple[int, Path]:
+        fd, name = tempfile.mkstemp(dir=self.cache_dir, prefix="sd.", suffix=suffix)
+        return fd, Path(name)
 
     def _read_meta(self) -> dict[str, Any]:
         try:
@@ -421,12 +444,15 @@ class SDAdapter:
         return meta if isinstance(meta, dict) else {}
 
     def _write_meta(self, meta: dict[str, Any]) -> None:
-        tmp = self.meta_path.with_suffix(".tmp")
+        tmp = None
         try:
-            tmp.write_text(json.dumps(meta), encoding="utf-8")
-            tmp.replace(self.meta_path)
+            fd, tmp = self._temp(".meta.tmp")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(meta))
+            os.replace(tmp, self.meta_path)
         except OSError as e:
-            _unlink(tmp)
+            if tmp is not None:
+                _unlink(tmp)
             _unlink(self.meta_path)
             log.warning("sd could not save the ETag (%s); the next refresh is a full download", e)
 
@@ -492,7 +518,14 @@ class SDAdapter:
             return self._fail("refresh skipped: the sd pack has no usable live_check")
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         meta = self._read_meta() if self.csv_path.exists() else {}
-        part = self.part_path
+        fd, part = self._temp(".part")
+        os.close(fd)
+        try:
+            return self._fetch(cfg, part, meta)
+        finally:
+            _unlink(part)
+
+    def _fetch(self, cfg: _Pack, part: Path, meta: dict[str, Any]) -> bool:
         try:
             fresh = _download(cfg.file_url, part, meta.get("etag"), meta.get("last_modified"))
         except Exception as e:
@@ -510,9 +543,10 @@ class SDAdapter:
             _unlink(part)
             self._load_cached(meta)
             return self._fail(f"new file rejected ({e}); kept the previous file")
-        part.replace(self.csv_path)
         meta = {"etag": fresh.get("etag"), "last_modified": fresh.get("last_modified")}
-        self._write_meta(meta)
+        with _locked(self.lock_path):
+            os.replace(part, self.csv_path)
+            self._write_meta(meta)
         self._install(index, meta)
         self._last_error = None
         return True

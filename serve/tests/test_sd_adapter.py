@@ -560,7 +560,7 @@ def test_invalid_download_keeps_old_file_meta_and_index(name, tmp_path, monkeypa
         a.warm()
     assert a.csv_path.read_bytes() == before
     assert a.meta_path.read_bytes() == meta_before
-    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([sd.CSV_NAME, sd.META_NAME])
+    assert sorted(p.name for p in tmp_path.iterdir() if p.name != sd.LOCK_NAME) == sorted([sd.CSV_NAME, sd.META_NAME])
     assert ids(a) == ["4100002", "4100001"]
 
 
@@ -632,6 +632,49 @@ def test_concurrent_warm_is_serialized(tmp_path, monkeypatch):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert max(peak) == 1
+
+
+def test_two_adapters_warming_one_cache_at_once_never_mix_files(tmp_path, monkeypatch):
+    a_wrote_half, b_done = threading.Event(), threading.Event()
+    dests, results = {}, {}
+
+    def download(url, dest, etag, last_modified):
+        who = threading.current_thread().name
+        dests[who] = Path(dest)
+        if who == "A":
+            with open(dest, "wb") as f:
+                f.write(GOOD[:len(GOOD) // 2])
+                f.flush()
+                a_wrote_half.set()
+                b_done.wait(5)
+                f.write(GOOD[len(GOOD) // 2:])
+            return {"etag": '"a"', "last_modified": LAST_MODIFIED}
+        assert a_wrote_half.wait(5)
+        Path(dest).write_bytes(NEWER)
+        return {"etag": '"b"', "last_modified": LAST_MODIFIED}
+
+    def warm(name, adapter):
+        try:
+            adapter.warm()
+            results[name] = "ok"
+        except RuntimeError as e:
+            results[name] = str(e)
+
+    monkeypatch.setattr(sd, "_download", download)
+    first, second = sd.SDAdapter(cache_dir=tmp_path), sd.SDAdapter(cache_dir=tmp_path)
+    ta = threading.Thread(target=warm, args=("A", first), name="A")
+    tb = threading.Thread(target=lambda: (warm("B", second), b_done.set()), name="B")
+    ta.start()
+    tb.start()
+    tb.join(10)
+    ta.join(10)
+    assert results == {"A": "ok", "B": "ok"}
+    assert dests["A"] != dests["B"]
+    for p in dests.values():
+        assert p.parent == tmp_path and p.name.startswith("sd.") and p.name.endswith(".part") and not p.exists()
+    data, etag = first.csv_path.read_bytes(), json.loads(first.meta_path.read_text())["etag"]
+    assert (data, etag) in ((GOOD, '"a"'), (NEWER, '"b"'))
+    assert [p.name for p in tmp_path.iterdir() if p.name.endswith((".part", ".tmp"))] == []
 
 
 def test_warm_logs_failures_and_succeeds_quietly(tmp_path, monkeypatch, caplog):
