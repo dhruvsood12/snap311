@@ -481,3 +481,55 @@ def test_the_report_idle_sweep_runs_at_most_once_every_few_seconds(reports_unlim
     now[0] += appmod.IDLE_SWEEP_EVERY_S
     appmod._rate_limited(_report_request("203.0.113.1"))
     assert left("10.2") == 0 and {"hour", "day", "ip:203.0.113.1"} <= set(appmod._report_hits)
+
+
+def test_past_the_cap_the_hourly_and_daily_counts_stay_whole_and_enforced(reports_unlimited_overall, monkeypatch):
+    import serve.app as appmod
+
+    total = CAP + 50
+    monkeypatch.setenv("REPORT_LIMIT_GLOBAL", str(total))
+    monkeypatch.setenv("REPORT_LIMIT_DAILY", str(total + 5))
+    assert not any(appmod._rate_limited(_report_request(f"2001:db8::{i:x}")) for i in range(total))
+    assert sum(1 for key in appmod._report_hits if key.startswith("ip:")) == CAP
+    assert len(appmod._report_hits["hour"]) == total and len(appmod._report_hits["day"]) == total
+    assert appmod._rate_limited(_report_request("203.0.113.99")) is True
+    monkeypatch.setenv("REPORT_LIMIT_GLOBAL", str(10 ** 9))
+    allowed = [appmod._rate_limited(_report_request(f"198.51.100.{i}")) for i in range(6)]
+    assert allowed == [False] * 5 + [True] and len(appmod._report_hits["day"]) == total + 5
+
+
+def test_the_trim_drops_only_per_ip_counters_even_with_the_caps_at_the_old_end(reports_unlimited_overall):
+    import serve.app as appmod
+
+    hits = appmod._report_hits
+    hits["hour"].extend([1.0, 2.0, 3.0])
+    hits["day"].extend([1.0, 2.0, 3.0, 4.0])
+    for i in range(CAP + 10):
+        hits[f"ip:2001:db8::{i:x}"].append(5.0)
+    appmod._trim_report_hits()
+    assert "hour" in hits and "day" in hits and len(hits) == CAP + 2
+    assert list(hits["hour"]) == [1.0, 2.0, 3.0] and list(hits["day"]) == [1.0, 2.0, 3.0, 4.0]
+    assert not any(f"ip:2001:db8::{i:x}" in hits for i in range(10)) and f"ip:2001:db8::{CAP + 9:x}" in hits
+
+
+def test_an_options_request_never_spends_a_token(client, monkeypatch):
+    """OPTIONS runs no endpoint and reads no body. A browser's CORS preflight is answered by CORSMiddleware before the
+    limiter, and any other OPTIONS is the router's 405. Counting either would only take real calls out of the
+    client's budget (a browser preflights before each one), so the limiter lets OPTIONS through uncounted."""
+    import serve.app as appmod
+
+    monkeypatch.setenv("RATE_LIMIT_CONTEXT", "1")
+    assert [client.options("/context").status_code for _ in range(3)] == [405] * 3
+    assert ("/context", "testclient") not in appmod._rate_buckets
+    reached = []
+
+    async def inner(scope, receive, send):
+        reached.append(scope["method"])
+
+    preflight = {"type": "http", "method": "OPTIONS", "path": "/context", "client": ("203.0.113.12", 1),
+                 "headers": [(b"origin", b"http://localhost:8081"), (b"access-control-request-method", b"GET")],
+                 "query_string": b""}
+    for _ in range(3):
+        asyncio.run(appmod.ClientRateLimit(inner)(dict(preflight), None, None))
+    assert reached == ["OPTIONS"] * 3 and ("/context", "203.0.113.12") not in appmod._rate_buckets
+    assert [call(client, "/context").status_code for _ in range(2)] == [200, 429]

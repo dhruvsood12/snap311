@@ -90,6 +90,17 @@ def _report_limits():
     return tuple(out)
 
 
+def _trim_report_hits():
+    """Drops the least recently used per-IP counters until at most CLIENTS_MAX are left. Only "ip:" keys are ever
+    dropped: the hourly and daily caps stay, wherever they sit in the order."""
+    while len(_report_hits) > CLIENTS_MAX + 2:
+        oldest = next(iter(_report_hits))
+        if oldest.startswith("ip:"):
+            del _report_hits[oldest]
+        else:
+            _report_hits.move_to_end(oldest)
+
+
 def _rate_limited(request):
     """/report spends the host's Anthropic credit, so it is capped per IP, per hour and per day. The per-IP
     counters are kept least recently used first: past CLIENTS_MAX the oldest is dropped, and at most once every
@@ -111,12 +122,7 @@ def _rate_limited(request):
                 del _report_hits[key]
         for key in keys:
             _report_hits[key] = _report_hits.pop(key, None) or deque()
-        while len(_report_hits) > CLIENTS_MAX + 2:
-            oldest = next(iter(_report_hits))
-            if oldest.startswith("ip:"):
-                del _report_hits[oldest]
-            else:
-                _report_hits.move_to_end(oldest)
+        _trim_report_hits()
         for key, (limit, window) in zip(keys, limits):
             hits = _report_hits[key]
             while hits and now - hits[0] > window:
