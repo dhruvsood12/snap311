@@ -133,7 +133,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     addressLimitText: [200],
     addressFullText: [200],
     aboutStepLabel: [1, 'Reads your photo.'],
-    aboutStatLabel: ['91%', 'Among its top 3.'],
+    statLabel: ['Among its top 3.', '91%', 'Detail'],
     mapLoadedText: [[{ count: 2 }]],
   };
   const skip = new Set(['sortPlaces', 'checkNews']);
@@ -427,8 +427,17 @@ test('About reads each numbered row as one stop that says the number as a number
   assert.equal(texts.aboutStepLabel?.(5, 'Adds it to the live map.'), '5. Adds it to the live map.');
 });
 
-test('About reads each accuracy figure with its sentence as one stop', () => {
-  assert.equal(texts.aboutStatLabel?.('91%', 'The filed category is among its top 3 guesses.'), '91%: The filed category is among its top 3 guesses.');
+test('About reads each accuracy figure as one stop, sentence first, then the figure, then any detail', () => {
+  assert.equal(texts.aboutStatLabel, undefined, 'the figure-first label is gone');
+  assert.equal(texts.statLabel?.('The filed category is among its top 3 guesses.', '91.8%'), 'The filed category is among its top 3 guesses, 91.8%');
+  assert.equal(
+    texts.statLabel?.('Its top guess matches the category the 311 report was filed under.', '78.0%', '95% interval 76.3% to 79.3%'),
+    'Its top guess matches the category the 311 report was filed under, 78.0%, 95% interval 76.3% to 79.3%',
+  );
+  assert.equal(texts.statLabel?.('Coverage', '68.6%'), 'Coverage, 68.6%', 'a label with no period is kept whole');
+  assert.equal(texts.statLabel?.('Top 3.', '91.8%', ''), 'Top 3, 91.8%', 'an empty detail adds no comma');
+  assert.equal(texts.statLabel?.('Wait..', '1%'), 'Wait., 1%', 'only one trailing period goes');
+  assert.doesNotMatch(texts.statLabel?.('guesses.', '91.8%'), /\., /, 'never "guesses., 91.8%"');
 });
 
 test('the address field says when it reaches its limit and when a key is refused there (3.3.1)', () => {

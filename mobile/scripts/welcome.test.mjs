@@ -78,7 +78,7 @@ const APPROVED = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone. Your phone's map service, Apple or Google, turns it into an address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department, place, the report's language and how the decision was made, never the photo. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo or your phone. Your phone's map service, Apple or Google, turns it into an address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby and when you added it. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
   },
 ];
 
@@ -117,6 +117,8 @@ test('the welcome copy follows the copy rules', async () => {
   assert.match(WELCOME_CARDS[2].body, /Apple or Google/, 'the phone geocodes the location (location.ts)');
   assert.match(WELCOME_CARDS[2].body, /DataSF/, 'the server looks up nearby reports in DataSF (serve/citydata.py)');
   assert.match(WELCOME_CARDS[2].body, /the report's language/, 'the live map keeps the report language (convex schema)');
+  assert.match(WELCOME_CARDS[2].body, /how the place was found: the photo, your phone or an address you typed\./, 'the live map keeps where the location came from (location_source)');
+  assert.match(WELCOME_CARDS[2].body, /how many open city reports were nearby and when you added it\. It never keeps the photo\./, 'the live map keeps the nearby open count and when it was added');
 });
 
 test('card position is in the heading name', async () => {
@@ -374,7 +376,7 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency, location, the report's language and how the decision was made\. Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency and location, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby and when it was added\. Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\.",/,
   );
 });
 
@@ -557,7 +559,7 @@ test('About renders every coverage row from the coverage function, so no city no
 
 test('About and the welcome say the live map gets no address or report text, and that older reports on the map may still show an address', () => {
   for (const text of [source('app/(tabs)/about.tsx'), source('welcome.ts')]) {
-    assert.doesNotMatch(text, /English title|sends no title and no address|still hold them|this change/);
+    assert.doesNotMatch(text, /English title|sends no title and no address|still hold them|this change|department, place, the report's language|agency, location, the report's language|was made, never the photo/);
     assert.match(text, /Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\./);
     assert.match(text, /Fixline sends your photo, location, address and any note/);
   }
@@ -570,10 +572,15 @@ test('About rows at the 2x text cap: the figure fits a 360 dp row and the senten
   const count = fontSize('count');
   const subhead = fontSize('subhead');
   assert.ok(count > 0 && subhead > 0);
-  const card = 360 - 2 * 16 - 2 * 16;
+  const code = flat(source('app/(tabs)/about.tsx'));
+  const space = Object.fromEntries([...(theme.match(/export const space = \{([^}]*)\}/)?.[1] ?? '').matchAll(/(\w+): (\d+)/g)].map(([, name, value]) => [name, Number(value)]));
+  const inset = (style) => space[code.match(new RegExp(`\\b${style}: \\{[^}]*paddingHorizontal: space\\.(\\w+)`))?.[1]];
+  const screen = inset('content');
+  const row = inset('headline');
+  assert.ok(screen > 0 && row > 0, 'the screen margin and the row inset are read from the space tokens');
+  const card = 360 - 2 * screen - 2 * row;
   const figure = [...'100.0%'].reduce((sum, char) => sum + GLYPH_EM(char), 0) * count * 2;
   assert.ok(figure <= card, `the figure needs ${figure.toFixed(0)} pt, over the ${card} pt of the card row`);
-  const code = flat(source('app/(tabs)/about.tsx'));
   const minText = Number(code.match(/headlineText: \{ flex: 1, minWidth: (\d+)/)?.[1]);
   assert.ok(figure + 14 + minText > card, 'at 2x the sentence cannot share the row with the figure, so it must wrap under it');
   assert.match(code, /headline: \{ flexDirection: 'row', flexWrap: 'wrap'/);
@@ -607,7 +614,7 @@ test('every city the gate has not opened has a not available row, and every city
 test('StatRow stays one accessible stop with its label, value and detail, since About figures rely on it', () => {
   const code = flat(source('components/ui.tsx'));
   const row = code.slice(code.indexOf('export function StatRow'), code.indexOf('export function Label'));
-  assert.match(row, /<View style=\{styles\.stat\} accessible accessibilityLabel=\{\[label, value, detail\]\.filter\(Boolean\)\.join\(', '\)\}>/);
+  assert.match(row, /<View style=\{\[styles\.stat, stacked && styles\.statStacked\]\} accessible accessibilityLabel=\{statLabel\(label, value, detail\)\}>/);
 });
 
 test('About card text and separators start at the same inset StatRow uses', () => {
@@ -628,4 +635,95 @@ test('the map save payload carries no address and no title, so the privacy copy 
   assert.doesNotMatch(draft, /address: (?!null,)/);
   assert.doesNotMatch(draft, /title_en: (?!'',)/);
   assert.doesNotMatch(draft, /jurisdiction/);
+});
+
+test('the About dash sits on the middle of the first line at every text size and grows with the text', async () => {
+  const { MAX_TEXT_SCALE, dashMark } = await import('../src/textScale.ts');
+  const lineHeight = Number(flat(source('theme.ts')).match(/\bsubhead: \{ fontSize: \d+, lineHeight: (\d+),/)?.[1]);
+  assert.equal(MAX_TEXT_SCALE, 2);
+  assert.equal(lineHeight, 20);
+  for (const [fontScale, top, width] of [
+    [0.823, 7.73, 10],
+    [1, 9.5, 10],
+    [2, 19.5, 20],
+    [3.1, 19.5, 20],
+  ]) {
+    const dash = dashMark(lineHeight, fontScale);
+    assert.ok(Math.abs(dash.marginTop - top) < 1e-9, `at ${fontScale}x the dash top is ${dash.marginTop}, not ${top}`);
+    assert.ok(Math.abs(dash.marginTop + dash.height / 2 - (lineHeight * Math.min(fontScale, MAX_TEXT_SCALE)) / 2) < 1e-9, `at ${fontScale}x the dash is centred on the first line`);
+    assert.equal(dash.width, width, `at ${fontScale}x the dash is ${width} wide`);
+    assert.equal(dash.height, 1);
+  }
+  const about = flat(source('app/(tabs)/about.tsx'));
+  assert.match(about, /\{marker \? <Text style=\{styles\.number\}>\{marker\}<\/Text> : <View style=\{\[styles\.dash, dashMark\(type\.subhead\.lineHeight, fontScale\)\]\} \/>\}/);
+  assert.match(about, /rowText: \{ \.\.\.type\.subhead, flex: 1 \}/, 'the dash is placed by the line height of the row text');
+  assert.match(about, /dash: \{ marginRight: 22, backgroundColor: colors\.textFaint \}/, 'no fixed top or width is left in the dash style');
+});
+
+function renderStatRow(fontScale, deps) {
+  const file = ts.createSourceFile('ui.tsx', source('components/ui.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const node = find(file, (child) => ts.isFunctionDeclaration(child) && child.name?.text === 'StatRow');
+  assert.ok(node, 'no StatRow in ui.tsx');
+  const js = ts.transpile(node.getText(file).replace(/^export /, ''), { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React });
+  const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
+  const styles = new Proxy({}, { get: (_, name) => name });
+  return new Function('React', 'View', 'Text', 'useStyles', 'useWindowDimensions', 'stackedButton', 'statLabel', `${js}\nreturn StatRow;`)(
+    React,
+    'View',
+    'Text',
+    () => styles,
+    () => ({ fontScale }),
+    deps.stackedButton,
+    deps.statLabel,
+  );
+}
+
+test('StatRow keeps the figure beside its sentence below 1.3x and stacks the sentence above the figure from 1.3x, the threshold labelWidth uses', async () => {
+  const { STACK_SCALE, labelWidth, stackedButton } = await import('../src/textScale.ts');
+  const { statLabel } = await import('../src/a11yText.ts');
+  const ui = flat(source('components/ui.tsx'));
+  const style = (name) => ui.match(new RegExp(`\\b${name}: \\{ ([^}]*?),? \\}`))?.[1];
+  assert.match(style('stat'), /^flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',/);
+  assert.equal(style('statStacked'), "flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start'");
+  assert.equal(style('statText'), 'flex: 1, minWidth: 140, gap: 2');
+  assert.equal(style('statTextStacked'), "alignSelf: 'stretch', gap: 2");
+  const label = 'Matches the filed category when it answers on its own.';
+  for (const fontScale of [0.823, 1, 1.29, STACK_SCALE, 2, 3.1]) {
+    const stacked = fontScale >= STACK_SCALE;
+    assert.equal(labelWidth(fontScale, 72) === '100%', stacked, `labelWidth and StatRow agree at ${fontScale}x`);
+    const row = renderStatRow(fontScale, { stackedButton, statLabel })({ label, value: '89.5%' });
+    assert.deepEqual(row.props.style, ['stat', stacked && 'statStacked'], `row style at ${fontScale}x`);
+    assert.equal(row.props.accessibilityLabel, statLabel(label, '89.5%'));
+    const [rule, text, value] = row.children;
+    assert.equal(rule.props.style, 'statRule');
+    assert.equal(text.props.style, stacked ? 'statTextStacked' : 'statText', `sentence style at ${fontScale}x`);
+    assert.deepEqual(text.children[0].children, [label], 'the sentence comes first');
+    assert.deepEqual(value.children, ['89.5%'], 'the figure comes after it, below it when stacked');
+  }
+});
+
+test('the About headline and every StatRow speak through one join: sentence, figure, then detail', async () => {
+  const { statLabel } = await import('../src/a11yText.ts');
+  const about = flat(source('app/(tabs)/about.tsx'));
+  const ui = flat(source('components/ui.tsx'));
+  const row = ui.slice(ui.indexOf('export function StatRow'), ui.indexOf('export function Label'));
+  assert.match(row, /accessibilityLabel=\{statLabel\(label, value, detail\)\}/);
+  assert.match(about, /import \{ aboutStepLabel, statLabel \} from '\.\.\/\.\.\/a11yText';/);
+  assert.match(about, /const interval = `95% interval \$\{percent\(low\)\} to \$\{percent\(high\)\}`;/);
+  assert.match(about, /<View style=\{styles\.headline\} accessible accessibilityLabel=\{statLabel\(HEADLINE, percent\(accuracy\.top1\), interval\)\}>/);
+  assert.match(about, /<Text style=\{\[styles\.rowText, styles\.mutedText\]\}>\{interval\}<\/Text>/, 'the visible interval and the spoken one share one string');
+  const measured = about.slice(about.indexOf('function Measured'), about.indexOf('export default function AboutScreen'));
+  assert.doesNotMatch(`${measured} ${row}`, /\.join\(|aboutStatLabel/, 'no second join for a figure');
+  assert.doesNotMatch(about, /aboutStatLabel/);
+  const file = ts.createSourceFile('accuracy.ts', source('accuracy.ts'), ts.ScriptTarget.Latest, true);
+  const node = find(file, (child) => ts.isFunctionDeclaration(child) && child.name?.text === 'percent');
+  const percent = new Function(`${ts.transpile(node.getText(file).replace(/^export /, ''), { target: ts.ScriptTarget.ES2022 })}\nreturn percent;`)();
+  const accuracy = JSON.parse(source('accuracy.json'));
+  const [low, high] = accuracy.top1_ci95;
+  const headline = about.match(/const HEADLINE = '([^']*)';/)?.[1];
+  const spoken = statLabel(headline, percent(accuracy.top1), `95% interval ${percent(low)} to ${percent(high)}`);
+  assert.equal(spoken, `Its top guess matches the category the 311 report was filed under, ${percent(accuracy.top1)}, 95% interval ${percent(low)} to ${percent(high)}`);
+  assert.match(spoken, /^Its top guess matches the category the 311 report was filed under, \d+\.\d%, 95% interval \d+\.\d% to \d+\.\d%$/);
+  const stat = renderStatRow(1, { stackedButton: () => false, statLabel })({ label: 'The filed category is among its top 3 guesses.', value: '91.8%' });
+  assert.equal(stat.props.accessibilityLabel, 'The filed category is among its top 3 guesses, 91.8%');
 });

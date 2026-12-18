@@ -18,6 +18,16 @@ export function textScale(fontScale: number, cap = MAX_TEXT_SCALE) {
   return Math.min(cap, Math.max(1, rounded(fontScale)));
 }
 
+const DASH = 10;
+
+export function firstLineTop(lineHeight: number, fontScale: number, mark = 1) {
+  return (lineHeight * Math.min(fontScale, MAX_TEXT_SCALE) - mark) / 2;
+}
+
+export function dashMark(lineHeight: number, fontScale: number) {
+  return { width: Math.round(DASH * textScale(fontScale)), height: 1, marginTop: firstLineTop(lineHeight, fontScale) };
+}
+
 export function stackedButton(fontScale: number) {
   return rounded(fontScale) >= STACK_SCALE;
 }

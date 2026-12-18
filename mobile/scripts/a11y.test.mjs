@@ -2722,7 +2722,7 @@ test('source guard: every About row, figure and the headline result is one scree
   assert.equal((code.match(/<StatRow /g) ?? []).length, 4, 'every figure row is a StatRow');
   assert.match(
     code,
-    /<View style=\{styles\.headline\} accessible accessibilityLabel=\{aboutStatLabel\(percent\(accuracy\.top1\), `\$\{HEADLINE\} 95% interval \$\{percent\(low\)\} to \$\{percent\(high\)\}`\)\} ?>/,
+    /<View style=\{styles\.headline\} accessible accessibilityLabel=\{statLabel\(HEADLINE, percent\(accuracy\.top1\), interval\)\} ?>/,
     'the headline figure, its sentence and the interval are one stop',
   );
   assert.match(code, /<Text style=\{styles\.rowText\}>\{HEADLINE\}<\/Text>/, 'the visible headline and the spoken one share one string');

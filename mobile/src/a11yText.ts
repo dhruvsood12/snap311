@@ -277,8 +277,8 @@ export function aboutStepLabel(step: number, text: string) {
   return `${step}. ${text}`;
 }
 
-export function aboutStatLabel(value: string, text: string) {
-  return `${value}: ${text}`;
+export function statLabel(label: string, value: string, detail?: string) {
+  return [label.replace(/\.$/, ''), value, detail].filter(Boolean).join(', ');
 }
 
 export function addressLimitText(limit: number) {
