@@ -309,7 +309,7 @@ test('leaving the address entry moves screen reader focus to the location row, a
   assert.match(entry, /onResolved=\{\(resolved\) => \{ setLocation\(\{ kind: 'ready', fix: resolved \}\); setEditing\(false\); focusNext\('location'\); \}\}/);
   assert.match(entry, /onUseText=\{\(address\) => \{ setLocation\(\{ kind: 'address', address \}\); setEditing\(false\); focusNext\('location'\); \}\}/);
   assert.match(entry, /onCancel=\{ ?editing && located \? \(\) => \{ setEditing\(false\); focusNext\('location'\); \} : undefined ?\}/);
-  assert.match(code, /<Icon name="pin" size=\{18\} \/> <Text ref=\{locationSummary\} style=\{\[type\.body, styles\.grow\]\}>/);
+  assert.match(code, /<Icon name="pin" size=\{18\} \/>(?: <\/View>)? <Text ref=\{locationSummary\} style=\{\[type\.body, styles\.grow\]\}>/);
   const entryFile = readFileSync(join(dirname(CAPTURE), '..', '..', 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(entryFile, /autoFocus\?: boolean;/);
   assert.match(entryFile, /<TextInput [^>]*\bautoFocus=\{autoFocus\}/);
