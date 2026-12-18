@@ -368,22 +368,38 @@ def test_real_file_is_the_pinned_release_file():
     assert resolver.available() and resolver.loaded_version() == "geo-boundaries-v1"
 
 
-SF_SIDE_OF_THE_DALY_CITY_LINE = [
-    (37.708378, -122.407781), (37.708365, -122.407842), (37.708413, -122.4319), (37.708375, -122.431942),
-    (37.708399, -122.432051), (37.708402, -122.44003), (37.708441, -122.440125), (37.708213, -122.442667),
-    (37.708177, -122.442772), (37.708159, -122.445127), (37.70808, -122.44518), (37.708209, -122.448796),
-    (37.708126, -122.448878), (37.708098, -122.448876), (37.708107, -122.448905), (37.708189, -122.448951),
-    (37.708234, -122.464283), (37.708235, -122.464396), (37.708257, -122.464416), (37.70824, -122.464927),
-    (37.708239, -122.46504), (37.708239, -122.465154), (37.708238, -122.465268),
-]
+LINE_CHECK = ROOT / "docs" / "evidence" / "v2" / "boundary_line_check.json"
+
+
+def line_check():
+    return json.loads(LINE_CHECK.read_text())
+
+
+def sf_daly_city_misses():
+    line = next(entry for entry in line_check()["lines"]
+                if (entry["city"]["geoid"], entry["neighbour"]["geoid"]) == ("0667000", "0617918"))
+    return [(m["lat"], m["lng"]) for m in line["no_snap"]["3"]["city_side_misses"]]
+
+
+SF_SIDE_OF_THE_DALY_CITY_LINE = sf_daly_city_misses()
+
+
+def test_the_line_check_is_for_this_boundary_file_and_pins_23_points():
+    doc = line_check()
+    assert doc["boundaries"]["sha256"] == resolver.BOUNDARIES_SHA256
+    assert doc["boundaries"]["version"] == resolver.BOUNDARIES_VERSION
+    assert doc["params"]["snap_m"] == resolver.ADAPTER_SNAP_M
+    assert doc["params"]["near_boundary_m"] == resolver.NEAR_BOUNDARY_M
+    assert len(SF_SIDE_OF_THE_DALY_CITY_LINE) == 23
+    assert all(s["all_misses_near_boundary"] for s in doc["sweeps"])
 
 
 @needs_real_file
 @pytest.mark.parametrize("lat,lng", SF_SIDE_OF_THE_DALY_CITY_LINE)
 def test_sf_points_the_simplified_line_puts_in_daly_city_answer_sf(real_boundaries, lat, lng, monkeypatch):
     """The 23 points 3 m inside San Francisco by the original TIGER 2026 line that the simplified polygons put
-    in Daly City: `scripts/check_boundary_line.py --no-snap`, offset 3. The adapter snap brings each back to sf,
-    flagged near_boundary."""
+    in Daly City (docs/evidence/v2/boundary_line_check.json, no_snap, offset 3). The adapter snap brings each
+    back to sf, flagged near_boundary."""
     j = real_boundaries.resolve(lat, lng)
     assert (j.id, j.name, j.county, j.near_boundary) == ("sf", "San Francisco", "San Francisco", True)
     monkeypatch.setattr(resolver, "ADAPTER_SNAP_M", -1.0)
@@ -418,3 +434,11 @@ def test_every_ca_generic_place_is_in_the_boundary_file(real_file):
         else:
             assert counties.get(entry["fips"]) == entry["name"], entry["name"]
     assert len(counties) == 58
+
+
+@needs_real_file
+def test_the_sweep_residual_misses_answer_as_recorded(real_boundaries):
+    for entry in line_check()["sweeps"]:
+        for miss in entry["miss_points"]:
+            j = real_boundaries.resolve(miss["lat"], miss["lng"])
+            assert (j.name, j.id, j.near_boundary) == (miss["answered"], miss["id"], True)

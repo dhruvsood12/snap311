@@ -20,10 +20,12 @@
   is a consolidated city and county, so any point in its county is the city. Any other incorporated place is
   ca_generic with kind ca_city; a point in a county but in no place is ca_generic with kind ca_unincorporated;
   anything else is outside_ca.
-- **Simplification.** The file's lines were simplified with a 15 m tolerance, so a point within that distance
-  of a line can land on the wrong side. A California point within ADAPTER_SNAP_M of an adapter city's line
-  answers as that city, with near_boundary true, so a resident at the line keeps the city's live data and
-  filing link and is still told to check which city.
+- **Simplification.** The file's lines were simplified with a 15 m tolerance, so a point near a line can land
+  on the wrong side: the build manifest has 99.958% of original vertices within 15 m and a maximum deviation of
+  57.58 m. A California point within ADAPTER_SNAP_M of an adapter city's line answers as that city, with
+  near_boundary true, so a resident at the line keeps the city's live data and filing link and is still told
+  to check which city. A 10 m sweep of each adapter city's original boundary leaves 1 SF, 0 LA and 2 SD
+  residual misses, all near_boundary true. Figures: docs/evidence/v2/boundary_line_check.json.
 """
 from __future__ import annotations
 
