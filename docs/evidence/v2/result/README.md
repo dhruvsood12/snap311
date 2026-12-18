@@ -15,3 +15,6 @@ The Report screen at this head only accepts San Francisco locations. With the si
 
 ## Files
 iOS: `ios-result-<light|dark>-<default|ax5>.png` plus `ios-result-light-default-bottom.png` (scrolled to the actions). Android: `android-result-<light|dark>-<1.0|2.0>.png`. Downscaled with `sips -Z 1400`.
+
+## Re-shoot at 712ab0a
+`android-result-light-2.0.png` and `android-result-dark-2.0.png` were re-shot at head 712ab0a, after the (c) fix: at font scale 2.0 the agency tile now sits beside the first line of "SF Public Works". Same flow as above, mock mode, Metro on port 8092. Emulator settings before: night no, font_scale 2.0 (it booted from saved state, not the earlier recorded yes and 1.0); restored to night no, font_scale 2.0.
