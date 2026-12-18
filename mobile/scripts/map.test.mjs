@@ -305,7 +305,7 @@ test('the map reads the places through readPlaces, which hands them to readClust
   const place = readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8').replace(/\s+/g, ' ');
   assert.match(
     place,
-    /if \(!Array\.isArray\(listed\)\) \{ return null; \} return readClusters\( listed \.filter\(readable\) \.filter\(\(cluster\) => onMap\(cluster\.latest\.category\)\) \.map\(\(cluster\) => \(\{ \.\.\.\(detectShape\(cluster\) === 'public' \? publicOnly\(cluster\) : v1Display\(cluster\)\), count: reportCount\(cluster\.count\), \}\)\), \);/,
+    /if \(!Array\.isArray\(listed\)\) \{ return null; \} return readClusters\( listed \.filter\(readable\) \.filter\(\(cluster\) => onMap\(cluster\.latest\.category\)\) \.map\(\(cluster\) => \(\{ \.\.\.\(detectShape\(cluster\) === 'public' \? publicOnly\(cluster\) : v1Display\(cluster\)\), count: reportCount\(cluster\.count\), confirmations: confirmationCount\(cluster\.confirmations\), \}\)\), \);/,
   );
 });
 
@@ -1543,4 +1543,58 @@ test('with no places the map hint names no radius, since there is no row to read
   }
   assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, V1.clusters)), /Number on a pin = reports within 75 m\. A ring groups nearby places; tap it to zoom in\./);
   assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, PUBLIC.clusters)), /Number on a pin = reports within 160 m\. A ring groups nearby places; tap it to zoom in\./);
+});
+
+test('a +1 count shows only as a whole number from 0 to a million; anything else is unknown and the card says nothing about it', async () => {
+  const { MAX_CONFIRMATIONS, confirmationCount, readPlaces } = await appModule('mapPlace.ts');
+  const { shownText } = await import('./renderApp.mjs');
+  assert.equal(MAX_CONFIRMATIONS, 1_000_000);
+  for (const [shape, base] of [['v1', V1.clusters[0]], ['#160', PUBLIC.clusters[0]]]) {
+    for (const [value, line] of [
+      [1, '+1 added once on this map'],
+      [3, '+1 added 3 times on this map'],
+      [MAX_CONFIRMATIONS, `+1 added ${MAX_CONFIRMATIONS} times on this map`],
+      [0, null],
+      [undefined, null],
+      [Infinity, null],
+      [1e300, null],
+      [2.5, null],
+      ['5', null],
+      [5n, null],
+      [NaN, null],
+      [-1, null],
+      [{}, null],
+      [MAX_CONFIRMATIONS + 1, null],
+    ]) {
+      const where = `${shape} ${String(value)}`;
+      const [place] = readPlaces([{ ...base, confirmations: value }]);
+      assert.equal(place.confirmations, confirmationCount(value), where);
+      assert.equal(place.confirmations, line ? value : value === 0 ? 0 : null, where);
+      const card = shownText((await renderAll([{ ...base, confirmations: value }])).cards[0]);
+      if (line) {
+        assert.ok(card.includes(line), `${where}: ${card}`);
+      } else {
+        assert.doesNotMatch(card, /\+1 added|Infinity|NaN|e\+|\[object/, where);
+      }
+    }
+  }
+});
+
+test('a v1 confidence shows only from 0 to 1; NaN, Infinity, a negative or a string is never shown', async () => {
+  const { labels, shownText } = await import('./renderApp.mjs');
+  const [model, resident] = [V1.clusters[0], V1.clusters[1]];
+  assert.deepEqual([model.latest.chosen_by, resident.latest.chosen_by], ['model', 'resident']);
+  for (const [value, shown] of [[0.97, '0.97'], [0, '0.00'], [1, '1.00'], [NaN, null], [Infinity, null], [-Infinity, null], [-0.2, null], [1.5, null], ['0.9', null], [null, null]]) {
+    for (const base of [model, resident]) {
+      const where = `${base.latest.chosen_by} ${String(value)}`;
+      const card = (await renderAll([{ ...base, latest: { ...base.latest, confidence: value } }])).cards[0];
+      const text = [shownText(card), ...labels(card)].join(' | ');
+      assert.doesNotMatch(text, /NaN|Infinity|-\d\.\d\d|1\.50|0\.90|confidence null|, null/, where);
+      if (shown) {
+        assert.ok(text.includes(shown), `${where}: ${text}`);
+      }
+    }
+    const issue = labels((await renderAll([{ ...model, latest: { ...model.latest, confidence: value } }])).cards[0]).find((label) => label.startsWith('Issue:'));
+    assert.equal(issue, shown ? `Issue: Pothole or street pavement damage, confidence ${shown}` : 'Issue: Pothole or street pavement damage', String(value));
+  }
 });

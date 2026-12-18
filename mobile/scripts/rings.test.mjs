@@ -366,3 +366,43 @@ test('the pin and ring stay put when the screen size or region gives no finite p
     }
   }
 });
+
+test('fanned pins, a paired pin and ring, and every other mark stay on the globe near the poles and at 180 degrees', () => {
+  const group = grouping();
+  const tall = { latitudeDelta: 0.5, longitudeDelta: 0.0149 };
+  const onGlobe = (m) => {
+    const at = m.kind === 'pin' ? m : m.area;
+    return Number.isFinite(at.lat) && Number.isFinite(at.lng) && Math.abs(at.lat) <= 90 && Math.abs(at.lng) <= 180;
+  };
+  for (const [lat, lng] of [[90, 0], [89.999, 10], [-90, 0], [-89.999, -10], [0, 180], [10, 179.999], [0, -180], [-10, -179.999], [90, 180], [-90, -180]]) {
+    const pins = ['f1', 'f2', 'f3', 'f4'].map((id) => shared(id, lat, lng));
+    const fanned = group(pins, { latitude: lat, longitude: lng, ...tall }, SIZE, null, 56);
+    assert.deepEqual(fanned.map((m) => m.kind), ['pin', 'pin', 'pin', 'pin'], `${lat}, ${lng}`);
+    assert.ok(fanned.every(onGlobe), `${lat}, ${lng}: ${fanned.map((m) => `${m.lat},${m.lng}`).join(' ')}`);
+    assert.equal(new Set(fanned.map((m) => `${m.lat},${m.lng}`)).size, 4, `${lat}, ${lng}: the four pins still sit apart`);
+    const paired = group(pins, { latitude: lat, longitude: lng, ...ZOOMED_OUT, latitude: lat, longitude: lng }, SIZE, 'f2', 56);
+    assert.deepEqual(paired.map((m) => m.kind), ['pin', 'area'], `${lat}, ${lng}`);
+    assert.ok(paired.every(onGlobe), `${lat}, ${lng}: ${paired.map((m) => (m.kind === 'pin' ? `${m.lat},${m.lng}` : `${m.area.lat},${m.area.lng}`)).join(' ')}`);
+  }
+  const code = flat(source(MAP));
+  assert.match(code, /for \(const mark of marks\) \{ const at = mark\.kind === 'pin' \? mark : mark\.area; at\.lat = Math\.min\(90, Math\.max\(-90, at\.lat\)\); at\.lng = Math\.min\(180, Math\.max\(-180, at\.lng\)\); \} return marks; \}/);
+});
+
+test('every region the map moves to is one MapKit accepts: centre on the globe, spans finite and positive', async () => {
+  const { validRegion } = await import('../src/mapLayout.ts');
+  const fallback = { latitude: 37.7599, longitude: -122.4348, latitudeDelta: 0.13, longitudeDelta: 0.1 };
+  assert.deepEqual(validRegion({ latitude: 37.78, longitude: -122.42, latitudeDelta: 0.04, longitudeDelta: 0.03 }, fallback), { latitude: 37.78, longitude: -122.42, latitudeDelta: 0.04, longitudeDelta: 0.03 }, 'a valid region is unchanged');
+  assert.deepEqual(validRegion({ latitude: 90.0051, longitude: 180.0051, latitudeDelta: 200, longitudeDelta: 400 }, fallback), { latitude: 90, longitude: 180, latitudeDelta: 180, longitudeDelta: 360 });
+  assert.deepEqual(validRegion({ latitude: -90.0051, longitude: -180.0051, latitudeDelta: 0.01, longitudeDelta: 0.01 }, fallback), { latitude: -90, longitude: -180, latitudeDelta: 0.01, longitudeDelta: 0.01 });
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    assert.deepEqual(validRegion({ latitude: bad, longitude: bad, latitudeDelta: bad, longitudeDelta: bad }, fallback), fallback, String(bad));
+  }
+  for (const bad of [0, -0.1]) {
+    const { latitudeDelta, longitudeDelta } = validRegion({ latitude: 0, longitude: 0, latitudeDelta: bad, longitudeDelta: bad }, fallback);
+    assert.deepEqual([latitudeDelta, longitudeDelta], [0.13, 0.1], String(bad));
+  }
+  const code = flat(source(MAP));
+  const moves = [...code.matchAll(/animateToRegion\( (validRegion\( \{[^}]*\}, SAN_FRANCISCO, \))?/g)];
+  assert.equal(moves.length, 2);
+  assert.ok(moves.every(([, wrapped]) => wrapped), 'the ring zoom and the list jump both pass through validRegion');
+});

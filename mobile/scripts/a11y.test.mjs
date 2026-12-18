@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { addressFullText, addressLimitText } from '../src/a11yText.ts';
 import { revealOffset } from '../src/scroll.ts';
+import { validRegion } from '../src/mapLayout.ts';
 import { LIMIT_SETTLE_MS, keyRefused } from '../src/typingLimit.ts';
 import { STACK_SCALE, stackedButton } from '../src/textScale.ts';
 
@@ -3165,6 +3166,8 @@ test('Reduce Motion reaches all three motions: the ring zoom, the 911 scroll and
     const calls = [];
     const { zoomInto } = build(functionText('app/(tabs)/map.tsx', ['zoomInto']), ['zoomInto'], {
       reduceMotion,
+      validRegion,
+      SAN_FRANCISCO: { latitude: 37.7599, longitude: -122.4348, latitudeDelta: 0.13, longitudeDelta: 0.1 },
       map: { current: { animateToRegion: (to, duration) => calls.push([to, duration]) } },
       region: { latitude: 37.77, longitude: -122.43, latitudeDelta: 0.12, longitudeDelta: 0.09 },
       focusBack() {},

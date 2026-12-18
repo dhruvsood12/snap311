@@ -209,7 +209,7 @@ test('the card hides a row only when it has nothing to say, and guards the confi
   const code = card();
   assert.match(code, /\{unit \? <Row label="Unit" spoken=\{unit\}>\{unit\}<\/Row> : null\}/);
   assert.match(code, /\{modelSpoken \? <Row label="Model" spoken=\{modelSpoken\}>\{modelSpoken\}<\/Row> : null\}/);
-  assert.match(code, /const confidence = typeof report\.confidence === 'number' \? report\.confidence\.toFixed\(2\) : null;/, 'main threw here on #160 data');
+  assert.match(code, /const confidence = typeof report\.confidence === 'number' && report\.confidence >= 0 && report\.confidence <= 1 \? report\.confidence\.toFixed\(2\) : null;/, 'main threw here on #160 data, and NaN, Infinity or a negative is never shown');
   assert.doesNotMatch(code, /report\.(?:display_name|agency|address)\b/, 'the card reads those through mapPlace');
   assert.equal((code.match(/\.toFixed\(/g) ?? []).length, 1);
 });

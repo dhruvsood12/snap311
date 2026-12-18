@@ -194,6 +194,12 @@ function v1Display(cluster: ListedCluster): ListedCluster {
 
 export const MAX_PLACE_REPORTS = 500;
 
+export const MAX_CONFIRMATIONS = 1_000_000;
+
+export function confirmationCount(count: unknown) {
+  return typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= MAX_CONFIRMATIONS ? count : null;
+}
+
 export function reportCount(count: unknown) {
   return typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= MAX_PLACE_REPORTS ? count : null;
 }
@@ -220,6 +226,7 @@ export function readPlaces(listed: unknown): ReportCluster[] | null | undefined 
       .map((cluster) => ({
         ...(detectShape(cluster) === 'public' ? publicOnly(cluster) : v1Display(cluster)),
         count: reportCount(cluster.count),
+        confirmations: confirmationCount(cluster.confirmations),
       })),
   );
 }

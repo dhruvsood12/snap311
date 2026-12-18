@@ -204,7 +204,7 @@ export function ClusterCard({
   const title = sf ? agencyTitle(agency) : name;
   const address = placeAddress(report);
   const place = typeof report.place === 'string' && report.place ? report.place : null;
-  const confidence = typeof report.confidence === 'number' ? report.confidence.toFixed(2) : null;
+  const confidence = typeof report.confidence === 'number' && report.confidence >= 0 && report.confidence <= 1 ? report.confidence.toFixed(2) : null;
   const modelLabel = report.model_label ?? report.category;
   const modelName = categoryName(modelLabel);
   const submittedName = categoryName(report.submitted_label ?? modelLabel);

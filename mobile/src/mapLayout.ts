@@ -1,4 +1,23 @@
 export const CARD_SHARE = 0.6;
+
+type MapRegion = { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number };
+
+function within(value: number, limit: number, fallback: number) {
+  return Number.isFinite(value) ? Math.min(limit, Math.max(-limit, value)) : fallback;
+}
+
+function span(value: number, limit: number, fallback: number) {
+  return Number.isFinite(value) && value > 0 ? Math.min(limit, value) : fallback;
+}
+
+export function validRegion(region: MapRegion, fallback: MapRegion): MapRegion {
+  return {
+    latitude: within(region.latitude, 90, fallback.latitude),
+    longitude: within(region.longitude, 180, fallback.longitude),
+    latitudeDelta: span(region.latitudeDelta, 180, fallback.latitudeDelta),
+    longitudeDelta: span(region.longitudeDelta, 360, fallback.longitudeDelta),
+  };
+}
 export const MIN_LIST_PT = 72;
 const SUMMARY_TOP_PT = 4;
 const SUMMARY_GAP_PT = 8;

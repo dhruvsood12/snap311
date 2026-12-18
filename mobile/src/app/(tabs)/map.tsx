@@ -43,7 +43,7 @@ import { PinDot } from '../../components/PinDot';
 import { PlaceList } from '../../components/PlaceList';
 import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
-import { mapLayout } from '../../mapLayout';
+import { mapLayout, validRegion } from '../../mapLayout';
 import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrAgency, readPlaces } from '../../mapPlace';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { useReduceMotion } from '../../reduceMotion';
@@ -140,11 +140,15 @@ function groupIntoAreas(
       continue;
     }
     const reach = cell / 2 / Math.sin(Math.PI / shared.length);
+    const reachLat = reach * (region.latitudeDelta / size.height);
+    const reachLng = reach * (region.longitudeDelta / size.width);
     shared.sort((a, b) => (a.cluster.id < b.cluster.id ? -1 : a.cluster.id > b.cluster.id ? 1 : 0));
     shared.forEach((mark, index) => {
       const turn = (2 * Math.PI * index) / shared.length;
-      mark.lat = roundCoord(mark.cluster.lat) + Math.cos(turn) * reach * (region.latitudeDelta / size.height);
-      mark.lng = roundCoord(mark.cluster.lng) + Math.sin(turn) * reach * (region.longitudeDelta / size.width);
+      const lat = Math.min(90 - reachLat, Math.max(-90 + reachLat, roundCoord(mark.cluster.lat)));
+      const lng = Math.min(180 - reachLng, Math.max(-180 + reachLng, roundCoord(mark.cluster.lng)));
+      mark.lat = lat + Math.cos(turn) * reachLat;
+      mark.lng = lng + Math.sin(turn) * reachLng;
     });
   }
   const open = marks.find((mark): mark is Extract<Mark, { kind: 'pin' }> => mark.kind === 'pin' && mark.cluster.id === keep);
@@ -172,6 +176,11 @@ function groupIntoAreas(
       pair.area.lat = midLat - (unitNorth * cell * perLat) / 2;
       pair.area.lng = midLng - (unitEast * cell * perLng) / 2;
     }
+  }
+  for (const mark of marks) {
+    const at = mark.kind === 'pin' ? mark : mark.area;
+    at.lat = Math.min(90, Math.max(-90, at.lat));
+    at.lng = Math.min(180, Math.max(-180, at.lng));
   }
   return marks;
 }
@@ -554,24 +563,30 @@ function LiveMap() {
   function chooseFromList(cluster: ReportCluster) {
     open(cluster);
     map.current?.animateToRegion(
-      {
-        latitude: cluster.lat,
-        longitude: cluster.lng,
-        latitudeDelta: region.latitudeDelta,
-        longitudeDelta: region.longitudeDelta,
-      },
+      validRegion(
+        {
+          latitude: cluster.lat,
+          longitude: cluster.lng,
+          latitudeDelta: region.latitudeDelta,
+          longitudeDelta: region.longitudeDelta,
+        },
+        SAN_FRANCISCO,
+      ),
       0,
     );
   }
 
   function zoomInto(area: Area) {
     map.current?.animateToRegion(
-      {
-        latitude: area.lat,
-        longitude: area.lng,
-        latitudeDelta: region.latitudeDelta / 3,
-        longitudeDelta: region.longitudeDelta / 3,
-      },
+      validRegion(
+        {
+          latitude: area.lat,
+          longitude: area.lng,
+          latitudeDelta: region.latitudeDelta / 3,
+          longitudeDelta: region.longitudeDelta / 3,
+        },
+        SAN_FRANCISCO,
+      ),
       reduceMotion ? 0 : 350,
     );
     focusBack(null, zoomedText(area.places));
