@@ -23,7 +23,8 @@ urllib, http.client or a C extension that audits them, and refuses each one that
   socket.getnameinfo: refused unless the name or address is loopback, so no DNS query is sent.
 - subprocess.Popen, os.system, os.posix_spawn, os.exec, os.spawn: refused, because a child process is outside
   the hook, unless the test asks for the allow_subprocess fixture and lists the child's executable, as in
-  allow_subprocess(["bash"]). Basenames are compared, so a full path such as sys.executable may be listed.
+  allow_subprocess(["bash"]), or the code is inside with subprocesses_allowed(["openssl"]) (for one step, or a
+  module-scoped fixture). Basenames are compared, so a full path such as sys.executable may be listed.
   os.system and shell=True start sh, so they need "sh".
 A refusal raises NetworkBlocked in the caller and is recorded in BLOCKED, and no_network fails the test that was
 running. Audit hooks cannot be removed.
@@ -36,8 +37,7 @@ executable. Each process the old form lets start raises a DeprecationWarning at 
 does not start, and listing executables later does not clear the warning. Every old-form grant also warns when
 the test ends: one never called, and one that started anything before its list. So a test that catches the
 spawn-time warning, with pytest.deprecated_call() or catch_warnings(), still warns. The old form stays until #176
-and #178 have moved their openssl fixtures to the list form; then it becomes a hard error (docs/V2-MUST-LAND.md,
-row 16).
+has moved its openssl fixture to the list form; then it becomes a hard error (docs/V2-MUST-LAND.md, row 16).
 
 Known limits:
 - The hook does not see a call made through ctypes, or a multiprocessing child started with spawn or forkserver
@@ -278,8 +278,7 @@ def no_network():
 
 
 @contextlib.contextmanager
-def _granted():
-    grant = _Grant()
+def _active(grant: _Grant):
     with _lock:
         _grants.append(grant)
     try:
@@ -287,8 +286,28 @@ def _granted():
     finally:
         with _lock:
             _grants.remove(grant)
+
+
+@contextlib.contextmanager
+def _granted():
+    grant = _Grant()
+    try:
+        with _active(grant):
+            yield grant
+    finally:
         if grant.names is None or grant.warned:
             warnings.warn(_OLD_FORM, DeprecationWarning, stacklevel=1)
+
+
+@contextlib.contextmanager
+def subprocesses_allowed(executables):
+    """Lets the code inside the with block start the executables listed, so a fixture can allow one step rather
+    than a whole test, including a module-scoped fixture that cannot use allow_subprocess:
+    with subprocesses_allowed(["openssl"]). The rules are those of allow_subprocess([...]), with no old form."""
+    grant = _Grant()
+    grant(executables)
+    with _active(grant):
+        yield
 
 
 @pytest.fixture

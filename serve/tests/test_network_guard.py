@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from serve.cities import la
-from serve.tests.netguard import guarded_child
+from serve.tests.netguard import guarded_child, subprocesses_allowed
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -218,6 +218,17 @@ def test_an_empty_list_allows_nothing_and_a_string_is_not_a_list(allow_subproces
     assert [e for e, _ in got] == ["subprocess.Popen"]
 
 
+def test_subprocesses_allowed_lets_its_block_start_only_what_it_lists(no_network):
+    with subprocesses_allowed(["true"]):
+        assert subprocess.run(["true"]).returncode == 0
+        got = refused(no_network, lambda: subprocess.run(["/bin/sh", "-c", "true"]))
+        assert [e for e, _ in got] == ["subprocess.Popen"]
+    assert [e for e, _ in refused(no_network, lambda: subprocess.run(["true"]))] == ["subprocess.Popen"]
+    with pytest.raises(TypeError, match="list of executables"):
+        with subprocesses_allowed("true"):
+            pass
+
+
 OLD_AND_NEW_FORMS = '''import subprocess
 import warnings
 
@@ -254,8 +265,7 @@ def test_new_form(allow_subprocess):
 
 
 def test_the_old_form_still_allows_any_executable_and_warns(allow_subprocess, tmp_path):
-    """Deprecated until #176 and #178 list openssl (docs/V2-MUST-LAND.md row 16). Then this test goes with the
-    alias."""
+    """Deprecated until #176 lists openssl (docs/V2-MUST-LAND.md row 16). Then this test goes with the alias."""
     allow_subprocess([sys.executable])
     (tmp_path / "conftest.py").write_text("from serve.tests.netguard import allow_subprocess, no_network\n")
     (tmp_path / "test_forms.py").write_text(OLD_AND_NEW_FORMS)

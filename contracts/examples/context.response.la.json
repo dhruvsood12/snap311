@@ -7,7 +7,7 @@
     "median_days": 0.0,
     "p75_days": 2.0,
     "n": 194491,
-    "scope": "citywide, last 12 months"
+    "scope": "citywide, MyLA311 Cases 2026 only, whole days"
   },
   "data_as_of": "2026-12-17T09:59:44",
   "jurisdiction": {

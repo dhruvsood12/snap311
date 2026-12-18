@@ -4,7 +4,10 @@ import json
 import logging
 import math
 import re
+import shutil
 import socket
+import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -16,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from serve.cities import la
+from serve.tests.netguard import subprocesses_allowed
 
 REAL_SOQL = la._soql
 FIX = json.loads((Path(__file__).parent / "fixtures" / "la" / "rows.json").read_text(encoding="utf-8"))
@@ -1101,3 +1105,289 @@ def test_a_request_without_a_deadline_never_opens_a_socket(no_network):
     with pytest.raises(ValueError, match="deadline"):
         la._urlopen(req, 4)
     assert no_network == []
+
+
+def test_2028_never_reuses_the_2027_dataset(monkeypatch, caplog):
+    with_next(monkeypatch)
+    at(monkeypatch, "2028-01-05T12:00:00")
+    write_cache({la.META_KEY: {"computed": "2028-01-05T11:55:00", "newest": "2028-01-05T11:00:00", "dataset": NEXT}})
+    calls = []
+    rows = {NEXT: [case("SYN-2028", "2028-01-04T10:00:00.000")], "2cy6-i7zn": []}
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, rows))
+    with caplog.at_level(logging.WARNING, logger="snap311"):
+        body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is False and body["nearby_open"] == [] and open_checks(calls) == []
+    messages = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("2028" in m and NEXT in m and "2cy6-i7zn" in m and "null" not in m for m in messages), messages
+
+
+def test_in_2028_the_body_is_dated_by_the_newest_dataset_the_pack_has(monkeypatch, spawned):
+    with_next(monkeypatch)
+    at(monkeypatch, "2028-01-05T12:00:00")
+    write_cache({la.META_KEY: {"computed": "2028-01-05T11:55:00", "newest": "2026-12-31T23:00:00",
+                               "dataset": "2cy6-i7zn"}})
+    calls = []
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, {NEXT: [], "2cy6-i7zn": []}, newest="2027-12-31T23:59:00.000"))
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["data_as_of"] == "2028-01-05T12:00:00"
+    for run in list(spawned):
+        run()
+    assert [c[0] for c in calls if "max(" in c[1]["$select"]] == [NEXT]
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["data_as_of"] == "2027-12-31T23:59:00" and body["nearby_checked"] is False
+
+
+def test_the_la_example_shows_the_fix_time_scope_la_serves_in_2026(monkeypatch):
+    monkeypatch.setattr(la, "_soql", fake([]))
+    example = json.loads((EXAMPLES / "context.response.la.json").read_text(encoding="utf-8"))
+    assert example["fix_time"]["scope"] == la.compute_fix_time("graffiti")["scope"]
+
+
+def run_soql(budget, limit=4.0):
+    """The real la._soql in a thread: (seconds it took, or None if it still ran after limit; what it raised)."""
+    out = {}
+
+    def run():
+        t0 = time.monotonic()
+        try:
+            la._soql("2cy6-i7zn", {"$limit": 1}, budget)
+        except BaseException as e:
+            out["error"] = e
+        out["took"] = time.monotonic() - t0
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(limit)
+    return out.get("took"), out.get("error")
+
+
+@pytest.fixture
+def loopback_city(monkeypatch):
+    """Points the real _soql at 127.0.0.1:port, through an opener built as la builds it but with no proxy."""
+    def point(port):
+        monkeypatch.setattr(la, "_soql", REAL_SOQL)
+        monkeypatch.setattr(la, "HOST", f"https://127.0.0.1:{port}/resource")
+        monkeypatch.setattr(la, "_OPENER", urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), la._DeadlineHTTPSHandler(context=la._SSL), la._SameHostRedirect()))
+        monkeypatch.delenv("SODA_APP_TOKEN", raising=False)
+    return point
+
+
+class Silent:
+    """A loopback server that accepts every connection and never sends a byte until close()."""
+
+    def __init__(self):
+        self.stop = threading.Event()
+        self.conns = []
+        self.srv = socket.create_server(("127.0.0.1", 0))
+        self.srv.settimeout(0.05)
+        self.port = self.srv.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.srv.accept()
+            except OSError:
+                continue
+            self.conns.append(conn)
+
+    def close(self):
+        self.stop.set()
+        self.srv.close()
+        for conn in self.conns:
+            conn.close()
+
+
+def test_a_tls_handshake_that_never_answers_ends_at_the_budget(loopback_city):
+    server = Silent()
+    try:
+        loopback_city(server.port)
+        took, error = run_soql(0.5)
+        accepted = len(server.conns)
+    finally:
+        server.close()
+    assert took is not None and took < 1.0, f"a silent TLS peer held the lookup for {took}s"
+    assert isinstance(error, TimeoutError) and accepted == 1
+
+
+@pytest.fixture
+def full_backlog():
+    """The port of a loopback listener whose accept queue is full, so a new connect waits out its timeout."""
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    held = []
+    try:
+        for _ in range(16):
+            c = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            c.settimeout(0.2)
+            try:
+                c.connect(srv.getsockname())
+            except TimeoutError:
+                c.close()
+                break
+            held.append(c)
+        else:
+            pytest.fail("could not fill a loopback accept queue, so a connect cannot be made to wait")
+        yield srv.getsockname()[1]
+    finally:
+        for c in held:
+            c.close()
+        srv.close()
+
+
+def test_a_connect_that_never_completes_ends_at_the_budget(loopback_city, full_backlog):
+    loopback_city(full_backlog)
+    took, error = run_soql(0.5)
+    assert took is not None and took < 1.0, f"a connect that never completed held the lookup for {took}s"
+    assert isinstance(error, TimeoutError)
+
+
+@pytest.fixture(scope="module")
+def city_cert(tmp_path_factory):
+    """A throwaway self-signed certificate for the city's host name, trusted only by the client context these tests
+    build. The openssl binary makes it, once per module: the one process these tests start, and the only step
+    allowed to start one."""
+    if shutil.which("openssl") is None:
+        pytest.skip("needs the openssl binary to make a self-signed certificate")
+    d = tmp_path_factory.mktemp("la-tls")
+    cert, key = d / "c.pem", d / "k.pem"
+    with subprocesses_allowed(["openssl"]):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out",
+                        str(cert), "-days", "2", "-subj", "/CN=data.lacity.org", "-addext",
+                        "subjectAltName=DNS:data.lacity.org"], check=True, capture_output=True, timeout=60)
+    return cert, key
+
+
+def test_the_cert_fixture_allows_only_its_openssl_run(city_cert, no_network):
+    assert city_cert[0].exists()
+    start = len(no_network)
+    with pytest.raises(OSError, match="start a process"):
+        subprocess.run([sys.executable, "-c", "pass"])
+    del no_network[start:]
+
+
+def read_head(conn):
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        chunk = conn.recv(4096)
+        if not chunk:
+            break
+        buf += chunk
+    return buf
+
+
+class ConnectProxy:
+    """A loopback HTTPS proxy. It records the CONNECT request and answers 200 (or never, with answer=False), then
+    plays the city's server over TLS with the test certificate, recording the SNI and the request it gets."""
+
+    def __init__(self, cert, key, answer=True, drip_every=None):
+        self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.ctx.load_cert_chain(cert, key)
+        self.ctx.sni_callback = self._on_sni
+        self.answer = answer
+        self.drip_every = drip_every
+        self.connect_request = b""
+        self.sni = None
+        self.request = b""
+        self.stop = threading.Event()
+        self.threads = []
+        self.srv = socket.create_server(("127.0.0.1", 0))
+        self.srv.settimeout(0.05)
+        self.port = self.srv.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _on_sni(self, ssl_sock, name, ctx):
+        self.sni = name
+
+    def _accept(self):
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.srv.accept()
+            except OSError:
+                continue
+            t = threading.Thread(target=self._handle, args=(conn,), daemon=True)
+            self.threads.append(t)
+            t.start()
+
+    def _handle(self, conn):
+        try:
+            conn.settimeout(5)
+            self.connect_request = read_head(conn)
+            if not self.answer:
+                self.stop.wait(30)
+                return
+            reply = b"HTTP/1.1 200 Connection established\r\n\r\n"
+            if self.drip_every is None:
+                conn.sendall(reply)
+            else:
+                for byte in reply:
+                    if self.stop.wait(self.drip_every):
+                        return
+                    conn.sendall(bytes([byte]))
+            conn = self.ctx.wrap_socket(conn, server_side=True)
+            self.request = read_head(conn)
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n[]")
+        except (OSError, ssl.SSLError):
+            pass
+        finally:
+            conn.close()
+
+    def close(self):
+        self.stop.set()
+        self.srv.close()
+        for t in self.threads:
+            t.join(5)
+
+
+@pytest.fixture
+def via_proxy(monkeypatch, city_cert):
+    """la's opener, built as la builds it, after https_proxy names a ConnectProxy; the client trusts the test cert."""
+    made = []
+
+    def make(answer=True, drip_every=None):
+        proxy = ConnectProxy(*city_cert, answer=answer, drip_every=drip_every)
+        made.append(proxy)
+        for name in ("https_proxy", "HTTPS_PROXY"):
+            monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.port}")
+        for name in ("no_proxy", "NO_PROXY"):
+            monkeypatch.setenv(name, "")
+        client = ssl.create_default_context(cafile=str(city_cert[0]))
+        monkeypatch.setattr(la, "_soql", REAL_SOQL)
+        monkeypatch.setattr(la, "_OPENER", urllib.request.build_opener(
+            la._DeadlineHTTPSHandler(context=client), la._SameHostRedirect()))
+        monkeypatch.delenv("SODA_APP_TOKEN", raising=False)
+        return proxy
+
+    yield make
+    for proxy in made:
+        proxy.close()
+
+
+def test_an_https_proxy_gets_a_connect_tunnel_and_tls_names_the_city(via_proxy):
+    proxy = via_proxy()
+    assert la._soql("2cy6-i7zn", {"$limit": 1}, 3) == []
+    assert proxy.connect_request.startswith(b"CONNECT data.lacity.org:443 HTTP/1.1\r\n"), proxy.connect_request[:40]
+    assert proxy.sni == "data.lacity.org"
+    assert proxy.request.startswith(b"GET /resource/2cy6-i7zn.json?%24limit=1 HTTP/1.1\r\n")
+    assert b"\r\nHost: data.lacity.org\r\n" in proxy.request
+
+
+def test_a_proxy_that_never_answers_the_connect_ends_at_the_budget(via_proxy):
+    proxy = via_proxy(answer=False)
+    t0 = time.monotonic()
+    with pytest.raises(TimeoutError):
+        la._soql("2cy6-i7zn", {"$limit": 1}, 0.5)
+    assert time.monotonic() - t0 < 1.0
+    assert proxy.connect_request.startswith(b"CONNECT data.lacity.org:443 "), proxy.connect_request[:40]
+
+
+def test_a_proxy_that_drips_its_connect_reply_ends_at_the_budget(via_proxy):
+    proxy = via_proxy(drip_every=0.1)
+    t0 = time.monotonic()
+    with pytest.raises(TimeoutError):
+        la._soql("2cy6-i7zn", {"$limit": 1}, 0.5)
+    took = time.monotonic() - t0
+    assert took < 1.0, f"a proxy dripping its CONNECT reply held the lookup for {took:.2f}s"
+    assert proxy.connect_request.startswith(b"CONNECT data.lacity.org:443 "), proxy.connect_request[:40]
