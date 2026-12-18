@@ -1,10 +1,19 @@
-"""eval/tests run under the same audit-hook guard as serve/tests (the repo-root conftest.py): a real connect, a
-name lookup or a subprocess is refused before it leaves the machine, and the attempt is recorded."""
+"""eval/tests run under the same audit-hook guard as serve/tests (serve/tests/netguard.py, registered by
+eval/tests/conftest.py): a real connect, a name lookup or a subprocess is refused before it leaves the machine,
+and the attempt is recorded."""
 import socket
 import subprocess
 import sys
 
 import pytest
+
+
+def test_the_guard_is_armed(no_network):
+    start = len(no_network)
+    with pytest.raises(OSError, match="never reach the network"):
+        socket.getaddrinfo("192.0.2.1", 443)
+    assert no_network[start:] == [("socket.getaddrinfo", ("192.0.2.1", 443))]
+    del no_network[start:]
 
 
 def test_a_real_connect_is_refused(no_network):

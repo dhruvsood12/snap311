@@ -2,13 +2,15 @@
 not exist, and drop any Anthropic key from the shell, before any test imports serve.app, so the API under
 test never loads a developer's secrets or spends their credit.
 
-No test reaches the network or starts a process: the audit-hook guard in the repo-root conftest.py refuses both
-and fails the test that tried. City adapters are offline by default: a test that wants a fake city API
+No test reaches the network or starts a process: the audit-hook guard in serve/tests/netguard.py, registered
+here, refuses both and fails the test that tried. City adapters are offline by default: a test that wants a fake city API
 monkeypatches the adapter's own network function itself. The session-scoped stubs stay in place underneath
 the per-test ones, so a background thread that outlives its test still finds them."""
 import os
 
 import pytest
+
+from serve.tests.netguard import allow_subprocess, no_network
 
 os.environ["SNAP311_ENV"] = "/nonexistent/snap311-tests-never-read-a-real.env"
 os.environ.pop("ANTHROPIC_API_KEY", None)
