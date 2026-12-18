@@ -649,10 +649,85 @@ def test_the_per_client_hourly_report_cap_follows_the_environment(monkeypatch, c
     assert appmod._report_per_ip_hourly(30) == appmod.RATE_LIMIT_MAX
 
 
-def test_report_answers_429_past_the_per_client_hourly_cap(client, monkeypatch):
+def _wait(host):
+    import serve.app as appmod
+
+    return appmod._report_retry_after(_report_request(host))
+
+
+def test_retry_after_is_when_the_per_ip_10_minute_cap_frees(report_clock, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_HOURLY", "100")
+    start = report_clock[0]
+    assert [_wait("203.0.113.30") for _ in range(5)] == [0] * 5
+    report_clock[0] = start + 100.25
+    assert _wait("203.0.113.30") == 500
+    report_clock[0] = start + 600
+    assert _wait("203.0.113.30") == 1
+    report_clock[0] = start + 601
+    assert [_wait("203.0.113.30") for _ in range(5)] == [0] * 5
+    report_clock[0] = start + 700
+    assert _wait("203.0.113.30") == 502
+
+
+def test_retry_after_is_when_the_per_ip_hourly_cap_frees(report_clock, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_PER_IP_HOURLY", "2")
+    start = report_clock[0]
+    assert [_wait("2001:db8:3:4::1"), _wait("2001:db8:3:4::2")] == [0, 0]
+    report_clock[0] = start + 100
+    assert _wait("2001:db8:3:4::3") == 3501
+    report_clock[0] = start + 3600
+    assert _wait("2001:db8:3:4::4") == 1
+    report_clock[0] = start + 3601
+    assert _wait("2001:db8:3:4::5") == 0
+
+
+def test_retry_after_is_when_the_global_hourly_cap_frees(report_clock, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_GLOBAL", "3")
+    start = report_clock[0]
+    for i in range(3):
+        report_clock[0] = start + 10 * i
+        assert _wait(f"198.51.100.{i}") == 0
+    report_clock[0] = start + 30
+    assert _wait("198.51.100.9") == 3571
+    report_clock[0] = start + 3601
+    assert _wait("198.51.100.9") == 0
+
+
+def test_retry_after_is_when_the_daily_cap_frees(report_clock, monkeypatch):
+    monkeypatch.setenv("REPORT_LIMIT_DAILY", "2")
+    start = report_clock[0]
+    assert [_wait("198.51.100.20"), _wait("198.51.100.21")] == [0, 0]
+    report_clock[0] = start + 3700
+    assert _wait("198.51.100.22") == 82701
+
+
+def test_retry_after_waits_for_the_last_of_several_caps_to_free(report_clock, monkeypatch):
     monkeypatch.setenv("REPORT_LIMIT_PER_IP_HOURLY", "1")
+    monkeypatch.setenv("REPORT_LIMIT_DAILY", "1")
+    start = report_clock[0]
+    assert _wait("203.0.113.40") == 0
+    report_clock[0] = start + 10
+    assert _wait("203.0.113.40") == 86391
+
+
+@pytest.mark.parametrize("seconds, words", [(1, "1 second"), (2, "2 seconds"), (119, "119 seconds"),
+                                            (120, "2 minutes"), (601, "11 minutes"), (3601, "61 minutes"),
+                                            (7199, "120 minutes"), (7200, "2 hours"), (86401, "25 hours")])
+def test_how_long(seconds, words):
+    import serve.app as appmod
+
+    assert appmod._how_long(seconds) == words
+
+
+@pytest.mark.parametrize("name, retry_after, words", [("REPORT_LIMIT_PER_IP", "601", "11 minutes"),
+                                                      ("REPORT_LIMIT_PER_IP_HOURLY", "3601", "61 minutes"),
+                                                      ("REPORT_LIMIT_GLOBAL", "3601", "61 minutes"),
+                                                      ("REPORT_LIMIT_DAILY", "86401", "25 hours")])
+def test_report_429_says_how_long_and_sends_retry_after(client, report_clock, monkeypatch, name, retry_after, words):
+    monkeypatch.setenv(name, "1")
     cls = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
     body = {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": cls, "language": "en"}
-    replies = [client.post("/report", json=body) for _ in range(2)]
-    assert [r.status_code for r in replies] == [200, 429]
-    assert replies[1].json() == {"error": "rate_limited", "detail": "too many reports, try again shortly"}
+    first, second = (client.post("/report", json=body) for _ in range(2))
+    assert first.status_code == 200 and "retry-after" not in first.headers
+    assert second.status_code == 429 and second.headers["retry-after"] == retry_after
+    assert second.json() == {"error": "rate_limited", "detail": f"too many reports, try again in {words}"}

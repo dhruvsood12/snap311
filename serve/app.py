@@ -111,6 +111,23 @@ def _hits_since(hits, since, enough):
     return count
 
 
+def _until_free(hits, limit, window, now):
+    """Seconds until fewer than limit of hits (oldest first) are within window, which is when hits[-limit] leaves it.
+    A limit below 1 never frees, so a whole window."""
+    if limit < 1:
+        return float(window)
+    return hits[-limit] + window - now
+
+
+def _how_long(seconds):
+    """A whole number of seconds in words, rounded up to the unit: "1 second", "90 seconds", "11 minutes", "24 hours"."""
+    if seconds < 120:
+        return f"{seconds} second{'' if seconds == 1 else 's'}"
+    if seconds < 7200:
+        return f"{math.ceil(seconds / 60)} minutes"
+    return f"{math.ceil(seconds / 3600)} hours"
+
+
 def _trim_report_hits():
     """Drops the least recently used per-IP counters until at most CLIENTS_MAX are left. Only "ip:" keys are ever
     dropped: the hourly and daily caps stay, wherever they sit in the order."""
@@ -122,8 +139,12 @@ def _trim_report_hits():
             _report_hits.move_to_end(oldest)
 
 
-def _rate_limited(request):
-    """/report spends the host's Anthropic credit, so it is capped per IP per 10 minutes, per IP per hour
+def _report_retry_after(request):
+    """0 after counting the report, or, when a cap refuses it, the seconds until every cap that refused it has room
+    again: the longest wait, rounded up to the next whole second, since a report leaves a window only once it is more
+    than the window old.
+
+    /report spends the host's Anthropic credit, so it is capped per IP per 10 minutes, per IP per hour
     (_report_per_ip_hourly), overall per hour and overall per day. Each IP's counter holds its last hour of reports
     (REPORT_PER_IP_KEEP_S) and serves both of its limits. The per-IP counters are kept least recently used first:
     past CLIENTS_MAX the oldest is dropped, and at most once every IDLE_SWEEP_EVERY_S the ones idle for an hour at
@@ -147,17 +168,25 @@ def _rate_limited(request):
         for key in keys:
             _report_hits[key] = _report_hits.pop(key, None) or deque()
         _trim_report_hits()
+        waits = []
         for key, (limit, window) in zip(keys, ((per_ip_hourly, REPORT_PER_IP_KEEP_S), hour, day)):
             hits = _report_hits[key]
             while hits and now - hits[0] > window:
                 hits.popleft()
             if len(hits) >= limit:
-                return True
+                waits.append(_until_free(hits, limit, window, now))
         if _hits_since(_report_hits[ip_key], now - per_ip_window, per_ip) >= per_ip:
-            return True
+            waits.append(_until_free(_report_hits[ip_key], per_ip, per_ip_window, now))
+        if waits:
+            return math.floor(max(waits)) + 1
         for key in keys:
             _report_hits[key].append(now)
-    return False
+    return 0
+
+
+def _rate_limited(request):
+    """True when a cap refuses the report (_report_retry_after), False after counting it."""
+    return _report_retry_after(request) > 0
 
 
 _report_validator = None
@@ -576,8 +605,10 @@ def report(body: dict, request: Request):
         load_env()  # the key can be added to .env while the server runs
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
-    if _rate_limited(request):
-        return JSONResponse(status_code=429, content={"error": "rate_limited", "detail": "too many reports, try again shortly"})
+    retry_after = _report_retry_after(request)
+    if retry_after:
+        return JSONResponse(status_code=429, headers={"retry-after": str(retry_after)},
+                            content={"error": "rate_limited", "detail": f"too many reports, try again in {_how_long(retry_after)}"})
     from serve.claude_report import ReportError, write_report  # B
 
     ctx = None
