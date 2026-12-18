@@ -42,7 +42,7 @@ expo-router decodes route params twice, so a `%` in a param is changed on the wa
 ## Layout
 - `src/app/(tabs)/`: the tab screens. `index.tsx` is Report (capture), plus `map.tsx` and `about.tsx`.
 - `src/app/result.tsx`: the result screen, pushed over the tabs.
-- `src/api/`: contract types, the mock, and the HTTP client.
+- `src/api/`: contract types, the mock, and the HTTP client for `/classify`, `/context`, `/report` and `/jurisdiction`.
 - `src/components/`: shared, non-route components.
-- `src/location.ts` (EXIF, phone GPS, SF-bounded geocoding), `src/place.ts` (the San Francisco check), `src/photo.ts` (photo preparation), `src/handoff.ts` (in-memory handoff to the result screen), `src/live.ts` (the Convex client and map types), `src/categories.ts`, `src/languages.ts`, `src/theme.ts`.
+- `src/location.ts` (EXIF, phone GPS, SF-bounded geocoding), `src/place.ts` (`inSanFrancisco`, the San Francisco check that decides readiness; `inCalifornia`, a coarse California outline that nothing gates on yet; `pacificDate`), `src/jurisdiction.ts` (`getJurisdiction` for `/jurisdiction`, null for any answer that doesn't fit the contract; no screen calls it yet), `src/photo.ts` (photo preparation), `src/handoff.ts` (in-memory handoff to the result screen), `src/live.ts` (the Convex client and map types), `src/categories.ts` (the agency pins, and `groupOf` for the five kind-of-work groups), `src/languages.ts`, `src/theme.ts`.
 - Always add packages with `npx expo install <pkg>` so the versions match SDK 58.

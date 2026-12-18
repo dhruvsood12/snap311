@@ -2,7 +2,8 @@ import abstainExample from '../../../contracts/examples/classify.response.abstai
 import classifyExample from '../../../contracts/examples/classify.response.json';
 import contextExample from '../../../contracts/examples/context.response.json';
 import { categoryInfo } from '../categories';
-import { Api, Classification, CityContext, Jurisdiction, Report } from './types';
+import { inCalifornia, inSanFrancisco } from '../place';
+import type { Api, Classification, CityContext, Jurisdiction, JurisdictionBadRequest, JurisdictionResponse, Report } from './types';
 
 const MOCK_JURISDICTION: Jurisdiction = {
   id: 'sf',
@@ -11,6 +12,29 @@ const MOCK_JURISDICTION: Jurisdiction = {
   county: 'San Francisco',
   near_boundary: false,
 };
+
+const OUTSIDE_CALIFORNIA: Jurisdiction = {
+  id: 'outside_ca',
+  kind: 'outside_ca',
+  name: 'Outside California',
+  county: null,
+  near_boundary: false,
+};
+
+const MOCK_BOUNDARIES = 'mock';
+
+function mockJurisdiction(lat: number, lng: number): JurisdictionResponse | JurisdictionBadRequest {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return { error: 'bad_request', detail: 'lat and lng must be a point on the map' };
+  }
+  if (inSanFrancisco(lat, lng)) {
+    return { ...MOCK_JURISDICTION, boundaries_version: MOCK_BOUNDARIES };
+  }
+  if (!inCalifornia(lat, lng)) {
+    return { ...OUTSIDE_CALIFORNIA, boundaries_version: MOCK_BOUNDARIES };
+  }
+  return { error: 'jurisdiction_unavailable', detail: 'the mock knows San Francisco only, not other California places' };
+}
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -57,5 +81,10 @@ export const mockApi: Api = {
       jurisdiction: MOCK_JURISDICTION,
     };
     return report;
+  },
+
+  async jurisdiction(location) {
+    await wait(300);
+    return mockJurisdiction(location.lat, location.lng);
   },
 };
