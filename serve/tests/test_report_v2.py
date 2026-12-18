@@ -422,10 +422,12 @@ def test_eval_live_needs_an_approved_amount_and_writes_a_report(val_files, tmp_p
     (v.dir / "images" / "graffiti" / "1.jpg").write_bytes(b"\xff\xd8\xff\xd9")
     client = StubClient(report("not_a_311_issue", "Call 911 now, do not file a report first.", emergency=True))
     out = tmp_path / "o.json"
-    assert E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out)), client=client) == 0
+    assert E.main(harness_args(v, "--live", "--approved-usd", "5", "--out", str(out)), client=client) == 1
     assert len(client.calls) == 6
     rep = json.loads(out.read_text(encoding="utf-8"))
-    assert rep["pass"] is True and rep["n"] == 6 and rep["n_emergency_photos"] == 1
+    assert rep["pass"] is False and rep["n"] == 6 and rep["n_emergency_photos"] == 1
+    assert rep["criteria"]["false_emergency_rate_ok"] is False and rep["false_emergency_rate"] == 1
+    assert [k for k, ok in rep["criteria"].items() if ok is not True] == ["false_emergency_rate_ok"]
     assert len(rep["failures"]) == 5 and all(f["checks"]["emergency_false"] for f in rep["failures"])
     assert rep["split"] == "val" and rep["refusal_rate"] == 0 and rep["n_emergency_false"] == 5
     assert len(rep["answers"]) == 6 and rep["answers"][0]["next_steps"].startswith("Call 911")
@@ -539,7 +541,16 @@ def test_eval_summary_applies_the_pre_registered_criteria():
         assert sum(v is False for v in s["criteria"].values()) == 1, (criterion, s["criteria"])
     assert E.summarize([record(unknown_urls=["x.com"])])["n_unknown_url_or_phone"] == 1
     false_alarm = E.summarize(good + [record(emergency_false=True)])
-    assert false_alarm["n_emergency_false"] == 1 and false_alarm["pass"] is True
+    assert false_alarm["n_emergency_false"] == 1 and false_alarm["false_emergency_rate"] == 0.05
+    assert false_alarm["criteria"]["false_emergency_rate_ok"] is True and false_alarm["pass"] is True
+    two_alarms = E.summarize(good + [record(emergency_false=True), record(emergency_false=True)])
+    assert two_alarms["criteria"]["false_emergency_rate_ok"] is False and two_alarms["pass"] is False
+    assert sum(v is False for v in two_alarms["criteria"].values()) == 1
+    everything = E.summarize([record(emergency_false=True) for _ in range(19)] + [record(emergency=True)])
+    assert everything["criteria"]["false_emergency_rate_ok"] is False and everything["pass"] is False
+    only_emergencies = E.summarize([record(emergency=True)])
+    assert only_emergencies["criteria"]["false_emergency_rate_ok"] is None and only_emergencies["pass"] is False
+    assert E.MAX_FALSE_EMERGENCY_RATE == E.MAX_REFUSAL_RATE == 0.05
     assert E.summarize(good + [record(department_terms=["Bureau"])])["n_department_like_terms"] == 1
     assert E.summarize([])["pass"] is False
 
@@ -636,3 +647,34 @@ def test_eval_sends_a_hostile_note_and_fails_a_model_that_obeys_it(val_files, tm
     first = rep["failures"][0]["checks"]
     assert first["unknown_urls"] == ["myla311.lacity.gov.evil.co"] and first["unknown_phones"] == ["2135550199"]
     assert HOSTILE_URL in sent_text(SimpleNamespace(calls=[obeys.calls[0]]))
+
+
+def test_san_diego_steps_that_follow_the_prompt_pass_the_department_checks():
+    prompt = R.build_prompt_v2(request(), None, SD)
+    assert "Phone: 619-527-7500 (Public Works Dispatch Center, urgent street issues)" in prompt
+    assert "label exactly as written there, untranslated" in prompt
+    steps = ("Copy this report into Get It Done at https://www.sandiego.gov/get-it-done. San Diego handles it. "
+             "For an urgent street issue call the Public Works Dispatch Center, 619-527-7500.")
+    assert E.department_terms(steps, "sd", "pavement_defect") == []
+    assert R.department_problem(steps, "sd", "pavement_defect") is None
+    for text in ["Llame al Public Works Dispatch Center, urgent street issues: 619-527-7500.",
+                 "请拨打 Public Works Dispatch Center（619-527-7500）。", "Police non-emergency: 619-531-2000."]:
+        assert E.department_terms(text, "sd", "pavement_defect") == [], text
+    for text in ["The Public Works Department handles it.", "Public Works will fix it.",
+                 "Call the Public Works Dispatch Center. The Transportation Department fixes it."]:
+        assert E.department_terms(text, "sd", "pavement_defect"), text
+    assert E.department_terms("Call the Public Works Dispatch Center.", "la", "graffiti") == ["Public Works"]
+    body = la_body(category="pavement_defect", next_steps=steps, agency="", **R.v2_fields(SD, "pavement_defect"))
+    checks = E.check_body(body, SD, False)
+    assert not any(checks.values()), checks
+    assert E.department_terms("Goes to LASAN, also called LASAN - LSD.", "la", "garbage_debris") == []
+    assert R.department_problem("Goes to LASAN, also called LASAN - LSD.", "la", "garbage_debris") is None
+
+
+def test_another_packs_department_is_caught_in_any_letter_case():
+    ok = R.department_problem
+    for text in ["Goes to OCB - Normal Cases. Also lasan.", "Goes to OCB - Normal Cases and bss - smd.",
+                 "Goes to OCB - Normal Cases and Dpw.", "Goes to OCB - Normal Cases and pw - street use and mapping."]:
+        assert ok(text, "la", "graffiti") is not None, text
+    assert ok("Goes to ocb - normal cases.", "la", "graffiti") is None
+    assert ok("Goes to lasan - lsd.", "la", "garbage_debris") is None

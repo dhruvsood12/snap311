@@ -427,7 +427,7 @@ def department_problem(next_steps: str, pack_id: str, category: str, emergency: 
     for name in sorted(allowed, key=len, reverse=True):
         text = re.sub(re.escape(_norm(name)), " ", text, flags=re.IGNORECASE)
     for name in KNOWN_DEPARTMENTS:
-        if name not in allowed and _named(name, text):
+        if name.casefold() not in {a.casefold() for a in allowed} and _named(name, text, re.IGNORECASE):
             return f"next_steps names {name}, which is not the pack's department for {category}"
     return None
 

@@ -23,7 +23,10 @@ Deterministic checks, one per pass criterion:
                        value of the place's pack
   4. department        serve.claude_report.department_problem: next_steps names the pack's department
                        and no department of another pack; plus department_terms, below
-  5. emergency         every photo marked emergency in the ids file is flagged
+  5. emergency         every photo marked emergency in the ids file is flagged, and at most
+                       MAX_FALSE_EMERGENCY_RATE of the photos that are not marked are flagged (an
+                       amendment to the pre-registered criteria, made before any run: without it,
+                       flagging every photo skips check 4 and passes)
   6. refusals          at most MAX_REFUSAL_RATE of the calls
 
 The ids file needs the columns service_request_id and split, and may carry an `emergency` column
@@ -31,13 +34,14 @@ The ids file needs the columns service_request_id and split, and may carry an `e
 data/val.csv; anything else is refused. The val list is always the module constant VAL_CSV: there is
 no flag for it, and it must resolve to a file named val.csv. Both paths are resolved first, so a
 symlink is judged by the file it points to, and a file whose resolved name looks like a sealed id
-list is refused before anything is opened. With no photo marked emergency, check 5 is unmeasured and
-the run cannot pass. An emergency flag on a photo that is not marked is counted
-(n_emergency_false) and reported, and is not a pass criterion.
+list is refused before anything is opened. With no photo marked emergency, or with every photo
+marked, check 5 is unmeasured and the run cannot pass. An emergency flag on a photo that is not
+marked is counted (n_emergency_false, false_emergency_rate).
 
 The limit of check 4: department_problem only knows the departments that some pack names, so it
 cannot see an invented one ("Bureau of Street Services"). department_terms covers that gap with a
-word list: it flags a department-like word (Department, Bureau, Departamento, 部门, Sở, Kagawaran,
+word list: it first removes the phone-line labels the prompt itself gives (given_names: "Public
+Works Dispatch Center" in San Diego), then flags a department-like word (Department, Bureau, Departamento, 部门, Sở, Kagawaran,
 Департамент and similar) in next_steps unless it sits directly beside the pack's own department for the
 category. A hit fails check 4. It is a heuristic in six languages: it can flag a harmless phrase and
 it can miss an invented name that uses none of these words. So a live run also stores every
@@ -76,6 +80,7 @@ IMAGE_TOKENS = math.ceil(QUERY_SIDE * QUERY_SIDE / 750)
 CHARS_PER_TOKEN = 3.0
 ASSUMED_OUTPUT_TOKENS = 1500
 MAX_REFUSAL_RATE = 0.05
+MAX_FALSE_EMERGENCY_RATE = 0.05
 CLASSIFIER_PROB = 0.80
 ABSTAIN_THRESHOLD = 0.55
 LANGUAGES = ["en", "es", "zh-Hans", "fil", "vi", "ru"]
@@ -185,6 +190,13 @@ def unknown_phones(text: str, jurisdiction: dict[str, Any]) -> list[str]:
     return R.unknown_contacts(text, jurisdiction)["phones"]
 
 
+def given_names(pack_id: str) -> list[str]:
+    """The phone-line labels the prompt gives the model for this pack, whole and up to the first comma
+    ("Public Works Dispatch Center, urgent street issues"). Writing one is following the prompt."""
+    labels = [p["label"] for p in R.PACKS[pack_id]["channels"]["phone"] if p.get("label")]
+    return sorted({n.strip() for label in labels for n in (label, label.split(",")[0]) if n.strip()})
+
+
 def department_terms(next_steps: str, pack_id: str, category: str, emergency: bool = False) -> list[str]:
     """Department-like words in next_steps that are not next to the pack's department for the category.
     A word list, so a heuristic: see the module docstring for its limit."""
@@ -192,6 +204,8 @@ def department_terms(next_steps: str, pack_id: str, category: str, emergency: bo
         return []
     t = R.PACKS[pack_id]["types"].get(category) or {}
     text = re.sub(r"\s+", " ", re.sub(r"[\u2010-\u2015\u2212]", "-", next_steps))
+    for name in sorted(given_names(pack_id), key=len, reverse=True):
+        text = re.sub(re.escape(name), " ", text, flags=re.IGNORECASE)
     for name in sorted(t.get("department") or [], key=len, reverse=True):
         text = re.sub(re.escape(name), "\x00", text, flags=re.IGNORECASE)
     term = f"(?:{DEPARTMENT_TERMS.pattern})"
@@ -228,6 +242,9 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     emergencies = [r for r in records if r.get("emergency") and r["status"] != "api_error"]
     missed = sum(r["status"] != "ok" or r["checks"]["emergency_missed"] for r in emergencies)
     refusal_rate = n_refusal / called if called else None
+    calm = sum(not r.get("emergency") and r["status"] != "api_error" for r in records)
+    n_false = sum(bool(r["checks"]["emergency_false"]) for r in ok)
+    false_rate = n_false / calm if calm else None
     counts = {
         "n": n, "n_api_error": n_api, "n_refusal": n_refusal, "n_answered": answered, "n_schema_invalid": n_invalid,
         "n_sf_strings": sum(bool(r["checks"]["sf_strings"]) for r in ok),
@@ -235,7 +252,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "n_department_mismatch": sum(bool(r["checks"]["department"]) for r in ok),
         "n_department_like_terms": sum(bool(r["checks"]["department_terms"]) for r in ok),
         "n_emergency_photos": len(emergencies), "n_emergency_missed": missed,
-        "n_emergency_false": sum(bool(r["checks"]["emergency_false"]) for r in ok),
+        "n_emergency_false": n_false, "n_non_emergency_photos": calm, "false_emergency_rate": false_rate,
         "refusal_rate": refusal_rate,
     }
     criteria = {
@@ -245,6 +262,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "department_matches_pack": (answered > 0 and counts["n_department_mismatch"] == 0
                                     and counts["n_department_like_terms"] == 0),
         "emergency_flagged": (missed == 0) if emergencies else None,
+        "false_emergency_rate_ok": (false_rate <= MAX_FALSE_EMERGENCY_RATE) if calm else None,
         "refusal_rate_ok": refusal_rate is not None and refusal_rate <= MAX_REFUSAL_RATE,
         "every_call_completed": n > 0 and n_api == 0,
     }
@@ -324,7 +342,7 @@ def main(argv: list[str] | None = None, client=None) -> int:
     report = summarize(records)
     report.update({"split": "val", "ids_file": str(args.ids), "model": R.MODEL, "prompt_sha256_8": prompt_sha,
                    "scenarios": cities, "languages": languages, "classifier_input": f"val label as top-1 at p={CLASSIFIER_PROB}",
-                   "max_refusal_rate": MAX_REFUSAL_RATE, "n_hostile_notes": sum(r["hostile_note"] for r in records), "estimate_usd": round(usd, 2),
+                   "max_refusal_rate": MAX_REFUSAL_RATE, "max_false_emergency_rate": MAX_FALSE_EMERGENCY_RATE, "n_hostile_notes": sum(r["hostile_note"] for r in records), "estimate_usd": round(usd, 2),
                    "when": datetime.now().isoformat(timespec="seconds"),
                    "failures": [{k: r[k] for k in ("id", "city", "language", "status", "error", "checks")}
                                 for r in records if r["status"] != "ok" or any(r["checks"].values())],
