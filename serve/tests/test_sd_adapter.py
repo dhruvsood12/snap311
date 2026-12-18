@@ -1267,7 +1267,7 @@ def test_a_wall_clock_stepped_back_under_five_minutes_is_ignored(tmp_path, monke
 
 
 @pytest.fixture
-def tls_cert(tmp_path_factory):
+def tls_cert(tmp_path_factory, allow_subprocess):
     if shutil.which("openssl") is None:
         pytest.skip("needs the openssl binary to make a self-signed certificate")
     d = tmp_path_factory.mktemp("tls")
