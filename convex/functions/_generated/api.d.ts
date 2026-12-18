@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as backfill from "../backfill.js";
+import type * as crons from "../crons.js";
 import type * as reports from "../reports.js";
 import type * as seed from "../seed.js";
 import type * as writeLimits from "../writeLimits.js";
@@ -19,6 +21,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  backfill: typeof backfill;
+  crons: typeof crons;
   reports: typeof reports;
   seed: typeof seed;
   writeLimits: typeof writeLimits;

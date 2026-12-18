@@ -42,7 +42,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
 import { PlaceList } from '../../components/PlaceList';
 import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui';
-import { ReportCluster, convex, listClusters } from '../../live';
+import { ReportCluster, convex, listClusters, readClusters } from '../../live';
 import { mapLayout } from '../../mapLayout';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { PIN_LETTER, areaCell, areaGeometry, pinGeometry, textScale } from '../../textScale';
@@ -397,7 +397,8 @@ function LiveStatus({
 function LiveMap() {
   const styles = useStyles();
   const { colors, scheme } = useTheme();
-  const clusters = useQuery(listClusters, {});
+  const listed = useQuery(listClusters, {});
+  const clusters = useMemo(() => readClusters(listed), [listed]);
   const shownTab = useIsFocused();
   const insets = useSafeAreaInsets();
   const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
