@@ -130,6 +130,13 @@ def test_the_install_is_offline_only_and_no_online_npm_install_remains():
     assert all("--offline" in line for line in installs)
 
 
+def test_every_npx_line_refuses_to_download_a_missing_package():
+    npx_lines = [line for line in command_lines() if re.search(r"\bnpx\b", line)]
+    assert npx_lines
+    assert all(re.search(r"\bnpx\s+--no\s", line) for line in npx_lines)
+    assert not re.search(r"\bnpx\s+tsc\b", SCRIPT.read_text())
+
+
 def install_source():
     text = SCRIPT.read_text()
     start = text.index("npm_ci_offline() {")
