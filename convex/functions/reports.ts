@@ -63,6 +63,9 @@ function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: numbe
 export const save = mutation({
   args: reportFields,
   handler: async (ctx, args) => {
+    if (NOT_MAPPED.has(args.category)) {
+      throw new ConvexError('encampment_not_mapped');
+    }
     await takeWrite(ctx, 'save');
     if (!Number.isFinite(args.lat) || !Number.isFinite(args.lng) || Math.abs(args.lat) > 90 || Math.abs(args.lng) > 180) {
       throw new ConvexError('lat/lng out of range');
@@ -72,9 +75,6 @@ export const save = mutation({
     }
     if (!CATEGORY_LABELS.has(args.category)) {
       throw new ConvexError('unknown category');
-    }
-    if (NOT_MAPPED.has(args.category)) {
-      throw new ConvexError('encampment_not_mapped');
     }
     for (const [field, cap] of TEXT_CAPS) {
       if ((args[field]?.length ?? 0) > cap) {

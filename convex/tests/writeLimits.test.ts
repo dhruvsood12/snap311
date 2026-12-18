@@ -86,3 +86,27 @@ test('a refused write does not use up the budget it was refused from', async () 
   }
   expect(await countReports(t)).toBe(LIMITS.save);
 });
+
+test('an encampment save is refused as encampment, not as rate limited, when the budget is used up', async () => {
+  const t = convexTest(schema, modules);
+  for (let i = 0; i < LIMITS.save; i++) {
+    await t.mutation(api.reports.save, report);
+  }
+  await expect(
+    t.mutation(api.reports.save, { ...report, category: 'encampment', model_label: 'encampment' }),
+  ).rejects.toThrow(/encampment_not_mapped/);
+  expect(await countReports(t)).toBe(LIMITS.save);
+});
+
+test('a refused encampment save does not use a write-limit slot', async () => {
+  const t = convexTest(schema, modules);
+  await expect(
+    t.mutation(api.reports.save, { ...report, category: 'encampment', model_label: 'encampment' }),
+  ).rejects.toThrow(/encampment_not_mapped/);
+  for (let i = 0; i < LIMITS.save; i++) {
+    await t.mutation(api.reports.save, report);
+  }
+  expect(await countReports(t)).toBe(LIMITS.save);
+  const row = await t.run(async (ctx) => await ctx.db.query('writeLimits').first());
+  expect(row?.count).toBe(LIMITS.save);
+});
