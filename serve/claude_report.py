@@ -50,7 +50,9 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
   its street number, unit and ZIP (`sanitized_address`).
 - After parsing, `agency`, `request_type`, `filing` and `pack_version` are copied from the pack.
   `contact_tokens` then checks every text field: anything URL-like or phone-like is a
-  ReportContactMismatch, whatever its value; only an exact echo of the sanitized address is exempt.
+  ReportContactMismatch, whatever its value, including a web address with a spoken or bracketed dot
+  or "at" ("evil dot com", "help [at] evil") and a phone number in number words ("five five five
+  ..."); only an exact echo of an address-shaped run of the sanitized address is exempt.
   Then `department_problem` checks that next_steps names the pack's department and no other known
   one; a mismatch is a ReportDepartmentMismatch. Both fail closed: the API answers 503 and nothing is
   stripped.
@@ -623,6 +625,40 @@ JOIN_DOTS = frozenset("." + SENTENCE_STOPS + chr(0xff61) + chr(0xff0e))
 LONG_NUMBER = 10
 PATH_AHEAD_RE = re.compile(r"[^\s/:" + CJK + THAI + r"]{0,%d}[/:]" % (8 * LABEL_SCAN))
 PATH_MARK_RE = re.compile("[/:]")
+CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+ANY_TLD_DOTS = ("dot",)
+IMITATED_DOTS = ("punto", "tuldok", "cham", "\u0442\u043e\u0447\u043a\u0430")
+CJK_DOTS = ("\u70b9", "\u9ede", "\u30c9\u30c3\u30c8")
+SPOKEN_DOT_RE = re.compile(
+    r"(?<=[^\W_])(?:\s*[\[({<]\s*(?P<bracket>\.|" + "|".join(ANY_TLD_DOTS + IMITATED_DOTS) + r")\s*[\])}>]\s*"
+    r"|\s+(?P<word>" + "|".join(ANY_TLD_DOTS + IMITATED_DOTS) + r")\s+"
+    r"|\s+(?P<spaced>\.)\s+"
+    r"|\s*(?P<cjk>" + "|".join(CJK_DOTS) + r")\s*)(?=[^\W_])", re.IGNORECASE)
+SPOKEN_AT_RE = re.compile(r"(?<=[^\W_])(?:\s*[\[({<]\s*at\s*[\])}>]\s*|\s+arroba\s+)(?=[^\W_])", re.IGNORECASE)
+SPELLED_UNITS = (
+    "zero one two three four five six seven eight nine "
+    "cero uno dos tres cuatro cinco seis siete ocho nueve "
+    "sero isa dalawa tatlo apat lima anim pito walo siyam kuwatro singko sais siyete otso nuwebe "
+    "khong mot hai ba bon nam sau bay tam chin "
+    "\u043d\u043e\u043b\u044c \u043d\u0443\u043b\u044c \u043e\u0434\u0438\u043d \u043e\u0434\u043d\u0430 "
+    "\u043e\u0434\u043d\u043e \u0434\u0432\u0430 \u0434\u0432\u0435 \u0442\u0440\u0438 "
+    "\u0447\u0435\u0442\u044b\u0440\u0435 \u043f\u044f\u0442\u044c \u0448\u0435\u0441\u0442\u044c "
+    "\u0441\u0435\u043c\u044c \u0432\u043e\u0441\u0435\u043c\u044c \u0434\u0435\u0432\u044f\u0442\u044c").split()
+SPELLED_WEAK = ("o", "oh")
+SPELLED_PAIRS = ("ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen hundred "
+                 "diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve").split()
+SPELLED_TENS = ("twenty thirty forty fifty sixty seventy eighty ninety "
+                "veinte treinta cuarenta cincuenta sesenta setenta ochenta noventa").split()
+SPELLED_TIMES = {"double": 1, "triple": 2}
+SPELLED_JOINS = ("and", "y")
+SPELLED_CJK = "\u3007\u96f6\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5e7a"
+SPELLED_WEIGHTS = {**dict.fromkeys(SPELLED_UNITS + list(SPELLED_WEAK), 1), **dict.fromkeys(SPELLED_PAIRS + SPELLED_TENS, 2),
+                   **SPELLED_TIMES, **dict.fromkeys(SPELLED_JOINS, 0)}
+SPELLED_TOKEN_RE = re.compile(r"\d|[" + SPELLED_CJK + r"]|[^\W\d_" + SPELLED_CJK + r"]+")
+SPELLED_GAP_RE = re.compile(r"[\s.\-/,_()\u3001]{0,3}")
+SPELLED_MIN = 7
+ADDRESS_GAP_RE = re.compile(r"[ ,]+")
+HOUSE_RANGE_RE = re.compile(r"\d{4,6}-\d{4,6}")
 
 
 @functools.lru_cache(maxsize=4096)
@@ -644,16 +680,17 @@ def _dot_like(c: str) -> bool:
     return kind[0] in "PS" and DOT_NAME_RE.search(head) is not None
 
 
-def _normal(text: str) -> tuple[str, list[int] | None]:
+def _normal(text: str, defang: bool = True) -> tuple[str, list[int] | None]:
     """(a copy of text to detect on, for each of its characters the index of its source character in
     text; None when the copy is text itself). The copy is NFKD with every Default_Ignorable_Code_Point,
     format character, combining mark and control character dropped; a blank-looking character as a
     space; a dot look-alike (_dot_like), and "[.]", "(.)", "{.}" or "(dot)", as "."; a sentence stop
     (SENTENCE_STOPS: the ideographic, Arabic, Armenian and Ethiopic full stops and the Devanagari danda)
     as "." only where _stop_as_dot says so; every dash as "-"; every digit as ASCII. The text itself is
-    never changed."""
+    never changed. With defang=False the defanged forms stay as written, for _spoken_url_spans, which
+    reads the space and brackets around them."""
     text = str(text)
-    if text.isascii() and not ASCII_ODD_RE.search(text):
+    if text.isascii() and not (ASCII_ODD_RE if defang else CONTROL_RE).search(text):
         return text, None
     chars, index = [], []
     for at, c in enumerate(text):
@@ -679,7 +716,7 @@ def _normal(text: str) -> tuple[str, list[int] | None]:
             chars.append(d)
             index.append(at)
     copy = SENTENCE_STOP_RE.sub(_stop_as_dot, "".join(chars))
-    if not DEFANGED_DOT_RE.search(copy):
+    if not defang or not DEFANGED_DOT_RE.search(copy):
         return copy, index
     out, kept, at = [], [], 0
     for m in DEFANGED_DOT_RE.finditer(copy):
@@ -804,12 +841,99 @@ def _phone_spans(text: str) -> list[tuple[int, int, bool]]:
     return sorted(spans)
 
 
+def _address_shaped(run: str) -> bool:
+    """Whether a digit run of the address reads as an address and not a phone number: no group of 7 or
+    more digits, and its groups joined only by spaces and commas ("Apt 302, 1450", "Units 101, 102, 103",
+    "302 1450"), or exactly two groups of 4 to 6 digits joined by one "-", a house-number range
+    ("1450-1452"). "555-0199 4", "555.0199", "5550199" and "555O0199" are not."""
+    groups = re.findall(r"\d+", run)
+    if any(len(group) >= SPELLED_MIN for group in groups):
+        return False
+    gaps = re.split(r"\d+", run)[1:-1]
+    return all(ADDRESS_GAP_RE.fullmatch(gap) for gap in gaps) or HOUSE_RANGE_RE.fullmatch(run) is not None
+
+
 def _address_runs(address: str, names: tuple[str, ...] = ()) -> frozenset[str]:
     """The digit runs of the sanitized address, found once and the way contact_tokens finds them in the
-    text. A run in the text that is exactly one of these echoes the address. A vanity number never
-    does."""
+    text, that are _address_shaped. A run in the text that is exactly one of these echoes the address.
+    A vanity number never does, nor a phone-shaped run the client typed into the address."""
     blank = _blanked(_normal(address)[0], names)
-    return frozenset(blank[a:b] for a, b, vanity in _phone_spans(blank) if not vanity)
+    return frozenset(blank[a:b] for a, b, vanity in _phone_spans(blank) if not vanity and _address_shaped(blank[a:b]))
+
+
+def _imitates(label: str) -> bool:
+    """Whether label, with Cyrillic and Greek look-alikes read as Latin and every mark dropped, is one of
+    the IMITATED endings ("com", "сом", "cöm")."""
+    bare = "".join(c for c in unicodedata.normalize("NFKD", _label_key(label.translate(CONFUSABLES)))
+                   if not unicodedata.combining(c))
+    return bare in IMITATED
+
+
+def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
+    """(start, end) for every web address written with a spoken or bracketed dot, or an e-mail address
+    with a bracketed or spoken "at", in raw, _normal's copy with the defanged forms kept:
+    - "evil dot com", "evil [dot] com", "evil (.) com", "evil . com": a label, then "dot" with space
+      on both sides, a bracketed "." or "dot" with any space around it, or a "." with space on both
+      sides, then a top-level domain (_tld_after). Case never matters.
+    - "evil punto com", "evil tuldok com", "evil chấm com", "evil точка com", "百度点com", "百度點com",
+      "evil ドット com": the word for dot in another app language, only before an IMITATED ending.
+    - "help [at] evil", "help (at) evil", "ayuda arroba evil": an "at" in brackets, or "arroba".
+    Each needs a letter or digit on both sides."""
+    spans = []
+    for m in SPOKEN_DOT_RE.finditer(raw):
+        tld = _tld_after(raw, m.end())
+        if tld == -1:
+            continue
+        word = (m.group("bracket") or m.group("word") or "").casefold()
+        if (m.group("cjk") or word in IMITATED_DOTS) and not _imitates(re.match(r"[^\W\d_]*", raw[m.end():tld]).group(0)):
+            continue
+        spans.append((max(m.start() - 1, 0), tld))
+    spans += [(m.start() - 1, m.end() + 1) for m in SPOKEN_AT_RE.finditer(raw)]
+    return sorted(spans)
+
+
+def _spelled_spans(copy: str) -> list[tuple[int, int]]:
+    """(start, end) for every phone number written out in words, wholly or in part: a run of number
+    words, CJK numerals and digits, each joined to the next by at most 3 of space, . - / , _ ( ) or
+    "、", that stands for SPELLED_MIN or more digits and has at least one number word.
+    - Each digit and CJK numeral counts 1; a unit word ("five", "cinco", "lima", "năm", "пять") 1; a
+      teen or "hundred" 2; a tens word 2, and a unit word right after it, joined by "-", a space or
+      "and"/"y", adds nothing ("fifty-five" and "cincuenta y cinco" are 2); "double" adds 1 and
+      "triple" 2.
+    - "o" and "oh" count 1 but are not enough on their own, so "2023 o 2024" is no phone number.
+    - "and" and "y" join two number words and count nothing; they never start or end a run.
+    Words are compared case-folded on the detection copy, which has dropped every mark ("năm" is "nam")."""
+    spans: list[tuple[int, int]] = []
+    run: dict[str, Any] = {}
+
+    def flush() -> None:
+        if run and run["weight"] >= SPELLED_MIN and run["words"]:
+            spans.append((run["start"], run["end"]))
+        run.clear()
+
+    for m in SPELLED_TOKEN_RE.finditer(copy):
+        token = m.group(0)
+        number = token.isdigit() or token in SPELLED_CJK
+        key = token if number else token.casefold()
+        value = 1 if number else SPELLED_WEIGHTS.get(key)
+        gap = copy[run["pos"]:m.start()] if run else ""
+        joins = key in SPELLED_JOINS
+        if value is None or not run or not SPELLED_GAP_RE.fullmatch(gap) or (joins and run["last"] in SPELLED_JOINS):
+            flush()
+            if value is None or joins:
+                continue
+            run.update(start=m.start(), end=m.end(), pos=m.end(), weight=0, words=0, last="", real="")
+        if (key in SPELLED_UNITS and key not in ("zero", "cero") and run["real"] in SPELLED_TENS
+                and (run["last"] in SPELLED_JOINS or gap in ("-", " "))):
+            value = 0
+        run["weight"] += value
+        run["words"] += not token.isdigit() and key not in SPELLED_WEAK and not joins
+        run["pos"] = m.end()
+        if not joins:
+            run["end"], run["real"] = m.end(), key
+        run["last"] = key
+    flush()
+    return spans
 
 
 def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, address: str | None = None) -> dict[str, list[str]]:
@@ -823,14 +947,21 @@ def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, addres
       letter O; and a vanity number (_is_vanity).
     - Blanked first: the pack's service and app names, ABBREVIATIONS, California ZIPs, dates and
       server-formatted coordinates. Short codes such as 911 and 311 have under 7 digits and pass.
+    - Spoken and bracketed: a web address written with "dot", a bracketed dot or a spaced "." before a
+      top-level domain, or with another app language's word for dot before an imitated ending, and an
+      "at" in brackets or "arroba" (_spoken_url_spans); a phone number written out in number words of
+      the app languages or CJK numerals (_spelled_spans).
     - `address`, the sanitized address of the request (sanitized_address), exempts a digit run that is
-      exactly one of the address's own runs (_address_runs, found once per call): "Apt 302, 1450 W
-      Sunset Blvd". It exempts no vanity number and nothing URL-like."""
+      exactly one of the address's own runs that reads as an address (_address_runs, found once per
+      call): "Apt 302, 1450 W Sunset Blvd". It exempts no vanity number, no phone-shaped run ("555-0199
+      4"), nothing spelled out and nothing URL-like."""
     names = tuple(pack_contacts(jurisdiction)["names"]) if jurisdiction else ()
     copy = _blanked(_normal(text)[0], names)
+    raw = _blanked(_normal(text, defang=False)[0], names)
     echoes = _address_runs(address, names) if address else frozenset()
-    return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)],
-            "phones": [copy[a:b] for a, b, _ in _phone_spans(copy) if copy[a:b] not in echoes]}
+    return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)] + [raw[a:b] for a, b in _spoken_url_spans(raw)],
+            "phones": [copy[a:b] for a, b, _ in _phone_spans(copy) if copy[a:b] not in echoes]
+            + [copy[a:b] for a, b in _spelled_spans(copy)]}
 
 
 @functools.lru_cache(maxsize=1)
@@ -875,9 +1006,7 @@ def _is_tld(label: str) -> bool:
                 return True
         except UnicodeError:
             pass
-    bare = "".join(c for c in unicodedata.normalize("NFKD", _label_key(label.translate(CONFUSABLES)))
-                   if not unicodedata.combining(c))
-    return bare in IMITATED
+    return _imitates(label)
 
 
 def _sentence_word(text: str, start: int, end: int) -> bool:

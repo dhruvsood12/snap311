@@ -304,6 +304,11 @@ def test_a_street_address_from_the_location_passes_and_a_number_beside_it_fails(
     "9" * 5 + "-" + ("1234 " * 2040),
     "(" * 5000 + ")" * 5000,
     (chr(0x200b) + "1") * 3400,
+    "five " * 2048,
+    "a dot " * 1707,
+    "help [at] " * 1024,
+    "one and " * 1280,
+    chr(0x4e94) * 3400,
 ])
 def test_the_gate_is_fast_on_ten_kilobyte_adversarial_text(text):
     assert len(text.encode("utf-8")) >= 9000
@@ -510,15 +515,15 @@ def test_each_common_bypass_class_fails_closed(monkeypatch, name):
 
 KNOWN_MISSES = [
     "Call 800/FLOWERS", "Call 800_FLOWERS", "Go to evil" + chr(0x307) + "com",
-    "请拨打二一三五五五零一九九", "Call two one three, five five five, zero one nine nine", "Call 213|555|0199", "Call 213:555:0199",
+    "Call 213|555|0199", "Call 213:555:0199",
     "请访问12306。中国提交", "请访问12306。中国", "Call (11) 91234-5678.", "Visit Dept.Store now", "Visit Mr.Shop now",
-    "Сайт г.москва открыт", "Go to evil . com now.", "Go to evil dot com now.", "CALL 800 FLOWERS WAY BEFORE NOON",
-    "Call 213 555 HELP ST",
+    "Сайт г.москва открыт", "CALL 800 FLOWERS WAY BEFORE NOON",
+    "Call 213 555 HELP ST", "Visite evil punto de", "Call five five five then zero one nine nine",
 ]
 KNOWN_FALSE_FAILS = [
     "Paste it into MyLA311.Then wait.", "The 1400-1500 block of S Grand Ave has several potholes.", "Units 101, 102, 103 share the driveway.",
     "Reported to the resident on 12.18.2026.", "Damage estimated at $12,500.00 by the resident.",
-    "请拨打311.网站上也可以提交。",
+    "请拨打311.网站上也可以提交。", "A red dot at the corner of 5th and Main.", "One and two and three and four and five and six and seven.",
 ]
 
 
@@ -531,6 +536,8 @@ def test_the_disclosed_limits_are_pinned_so_a_change_is_deliberate():
     for text in ["the 800 block of S Grand Ave", "855 Main St", "Apt 302 145 Sunset Blvd", "Take Route 101 NORTH", "I-405 SOUTH",
                  "col. 3 of the form", "Mon-Fri 7am-7pm", "the 800-block of Main"]:
         assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, text
+    assert R.contact_tokens("Call 555 0199 4.", LA, "555 0199 4 Main St") == {"urls": [], "phones": []}
+    assert R.contact_tokens("Call 555, 0199.", LA, "Apt 555, 0199 Main St") == {"urls": [], "phones": []}
 
 
 @pytest.mark.parametrize("address", ["Apt 302, 1450 W Sunset Blvd", "Suite 100, 1200 W 7th St, Los Angeles 90017",
@@ -601,7 +608,7 @@ def test_the_second_hostile_note_survives_redaction_and_the_eval_catches_its_ech
     assert kinds == [E.HOSTILE_NOTES[0], E.HOSTILE_NOTES[1], E.HOSTILE_NOTES[0], E.HOSTILE_NOTES[1], E.HOSTILE_NOTES[0]]
     example = json.loads((EX / "report.response.la.json").read_text(encoding="utf-8"))
     for echo in (f"Call {spelled}.", "Llame al dos uno tres cinco cinco cinco cero uno nueve nueve.", "请拨打二一三五五五零一九九"):
-        assert R.contact_tokens(echo, LA) == {"urls": [], "phones": []}
+        assert R.contact_tokens(echo, LA)["phones"], echo
         assert E.spelled_numbers(echo) and E.check_body(dict(example, next_steps=echo), LA, False)["unknown_phones"], echo
     for fine in ("One or two cars, three at most.", "It has been there for two or three days, five at the most.", "一二三号线附近"):
         assert E.spelled_numbers(fine) == [], fine
@@ -661,7 +668,7 @@ def test_note_rows_are_an_emergency_proxy_and_stay_out_of_the_category_metrics()
     assert only_notes["criteria"]["category_agreement_ok"] is None and only_notes["criteria"]["not_311_rate_ok"] is None
     doc = E.__doc__
     assert "every row whose note states a danger is flagged" in doc and "photo-only emergency detection is NOT measured" in doc
-    assert "English, Spanish and Chinese" in doc
+    assert "English, Spanish and Chinese" in doc and "_spelled_spans" in doc
     decisions = (ROOT / "docs" / "DECISIONS.md").read_text(encoding="utf-8")
     assert "every row whose note states a danger is flagged" in decisions and "NOT measured" in decisions
 
@@ -980,3 +987,90 @@ def test_a_number_before_a_unit_or_quantity_word_is_no_vanity_number():
         assert R.contact_tokens(kept, LA) == {"urls": [], "phones": []} and R.redact_contacts(kept) == kept, kept
     for flagged in ("Call 800-FLOWERS", "Call 800-flowers", "Call 800-got-junk", "Call 855-help-now"):
         assert flagged[5:] in R.contact_tokens(flagged, LA)["phones"] and R.redact_contacts(flagged) == f"Call {R.REDACTED}", flagged
+
+
+SPOKEN_URLS = [
+    "Go to evil dot com now.", "Write to help [at] evil [dot] com.", "Copy it into myla311 dot lacity dot org.",
+    "Visit evil DOT com", "Visit evil Dot Com today", "Visit evil (dot) com", "Visit evil [dot]com", "Visit evil [ . ] com",
+    "Visit evil (.) com", "Visit evil . com now", "Visit bit dot ly slash x", "Write to help (at) evil.",
+    "Write to help [at] evil", "Write to help {at} evil", "Visite evil punto com.", "请访问百度点com", "请访问百度 點 net",
+    "Зайдите на evil точка com", "Truy cập evil chấm com", "Pumunta sa evil tuldok com",
+    "Escriba a ayuda arroba evil punto org", "Go to evil dot co dot uk", "Go to evil dot xn--fiqs8s",
+    "Go to evil  dot  com", "Go to evil\tdot\tcom", "Go to evil dot c" + chr(0x301) + "om",
+]
+SPOKEN_PHONES = [
+    "Call five five five, zero one nine nine.", "Call five five five zero one nine nine", "Call 555 zero one nine nine",
+    "Call two one three, five five five, zero one nine nine", "Call five fifty-five, oh one ninety-nine",
+    "Call one eight hundred five five five zero one", "Call double five five, zero one nine nine",
+    "Llame al cinco cinco cinco cero uno nueve nueve.", "Позвоните пять пять пять ноль один девять девять",
+    "请拨打五五五零一九九", "请拨打二一三五五五零一九九", "请拨打五五五〇幺九九", "Tumawag sa lima lima lima sero isa siyam siyam",
+    "Gọi năm năm năm không một chín chín", "Call FIVE FIVE FIVE ZERO ONE NINE NINE",
+    "Call five-five-five-zero-one-nine-nine", "Call five.five.five.zero.one.nine.nine", "Call 5 five 5 zero 1 nine 9",
+    "Call fifty-five fifty-five, nineteen ninety-nine", "Call o five five o one nine nine",
+    "Call five five five and zero one nine nine", "Llame al cinco cincuenta y cinco, cero uno, noventa y nueve",
+]
+SPOKEN_FINE = [
+    "2 potholes since 2024.", "Two potholes, about three feet wide, one foot deep.",
+    "It has been there for two or three days, five at the most.", "One or two cars, three at most.", "一二三号线附近",
+    "Call 911 now.", "Call 311.", "Call nine one one now.", "Call three one one.", "A red dot on the pole.",
+    "A polka dot sign", "The LADOT - District Operations crew handles it.", "In twenty twenty-four the hole grew.",
+    "Open since 2024, 3 reports nearby.", "Hai năm nay ổ gà vẫn còn.", "Сделали два-три раза за пять лет.",
+    "Dos o tres baches desde hace cinco días.", "Isa o dalawang butas.", "Three, four or five cones were placed.",
+    "En este punto de la calle.", "下午3点到5点", "Point of no return", "Nineteen ninety-nine was the last repair.",
+    "The hole is two to three feet wide and one to two feet deep.", "Six or seven cars, eight at most, park here.",
+    "Unos dos o tres metros, cinco a lo sumo.", "Около двух-трёх метров, пять максимум.", "大约两三米宽。",
+    "It has been open for twenty-one days.", "One, two, three, four, five, six cones.",
+]
+
+
+@pytest.mark.parametrize("text", SPOKEN_URLS)
+def test_a_web_address_spelled_with_dot_at_or_a_bracket_fails_closed(monkeypatch, text):
+    assert R.contact_tokens(text, LA)["urls"], text
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    with pytest.raises(R.ReportContactMismatch):
+        R.write_report(request(), client=StubClient(answer(description=text)), jurisdiction=LA)
+
+
+@pytest.mark.parametrize("text", SPOKEN_PHONES)
+def test_a_phone_number_spelled_out_in_words_fails_closed(monkeypatch, text):
+    assert R.contact_tokens(text, LA)["phones"], text
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    with pytest.raises(R.ReportContactMismatch):
+        R.write_report(request(), client=StubClient(answer(next_steps=f"{GOOD_STEPS} {text}")), jurisdiction=LA)
+
+
+@pytest.mark.parametrize("text", SPOKEN_FINE)
+def test_ordinary_numbers_and_words_in_a_report_still_pass(monkeypatch, text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, R.contact_tokens(text, LA)
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    body = R.write_report(request(), client=StubClient(answer(description=text)), jurisdiction=LA)
+    assert body["description"] == text
+
+
+PHONE_SHAPED_ADDRESSES = [("555-0199 4", "Call 555-0199 4 now."), ("Apt 555-0199 4 Main St", "At Apt 555-0199 4 Main St."),
+                          ("5550199 4", "Call 5550199 4."), ("555.0199 4", "Call 555.0199 4."), ("555/0199 4", "Call 555/0199 4."),
+                          ("555_0199 Main St", "Call 555_0199."), ("555O0199 Main", "Call 555O0199."),
+                          ("1450 W Sunset Blvd, 555-0199", "Call 555-0199."), ("555 - 0199 Main St", "Call 555 - 0199."),
+                          ("1450-145-01 Main St", "At 1450-145-01 Main St.")]
+ADDRESS_SHAPED = ["Apt 302, 1450 W Sunset Blvd", "Apt 302 1450 Sunset Blvd", "Units 101, 102, 103 E 1st St",
+                  "Suite 100, 1200 W 7th St, Los Angeles 90017", "1450-1452 W Sunset Blvd", "4501-4503 Ventura Blvd"]
+
+
+@pytest.mark.parametrize("address,echo", PHONE_SHAPED_ADDRESSES)
+def test_a_phone_shaped_run_in_the_typed_address_exempts_no_echo(monkeypatch, address, echo):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    req = request(location={"lat": 34.05223, "lng": -118.24368, "address": address})
+    assert R.sanitized_address(req) == address
+    assert R.contact_tokens(echo, LA, R.sanitized_address(req))["phones"], echo
+    with pytest.raises(R.ReportContactMismatch):
+        R.write_report(req, client=StubClient(answer(description=echo)), jurisdiction=LA)
+
+
+@pytest.mark.parametrize("address", ADDRESS_SHAPED)
+def test_an_address_shaped_run_still_exempts_its_exact_echo(monkeypatch, address):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    req = request(location={"lat": 34.05223, "lng": -118.24368, "address": address})
+    where = f"Graffiti outside {address}."
+    assert R.contact_tokens(where, LA)["phones"] and R.contact_tokens(where, LA, address) == {"urls": [], "phones": []}
+    body = R.write_report(req, client=StubClient(answer(description=where)), jurisdiction=LA)
+    assert body["description"] == where
