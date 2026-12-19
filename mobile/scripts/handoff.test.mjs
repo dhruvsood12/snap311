@@ -1224,16 +1224,22 @@ test('a non-picker extension or a name with no extension is refused, even when j
   standalone();
 });
 
-test('a journal entry the guard refuses is dropped, so the journal cannot fill with dead entries', async () => {
+test('refusing a uri never empties the journal, even when its file name matches an entry', async () => {
   underExpoGo();
-  const file = picked(sharedPicker);
-  await freshJournal([asUri(file)]);
-  standalone();
-  photoModule.discardPhoto(asUri(file));
+  const live = picked(sharedPicker);
+  await freshJournal([basename(live)]);
+  const nestedScoped = join(scopedCache, 'sub');
+  mkdirSync(nestedScoped, { recursive: true });
+  const name = basename(live);
+  for (const uri of [`${asUri(sharedPicker)}//${name}`, `content://media/external/${name}`, `${asUri(nestedScoped)}/${name}`, `${asUri(scopedCache)}/ImagePicker/sub/${name}`]) {
+    photoModule.discardPhoto(uri);
+  }
   await photoModule.flushJournal();
-  assert.deepEqual(JSON.parse(readFileSync(documentJournal, 'utf8')), []);
-  assert.ok(existsSync(file), 'a file the guard refuses was deleted');
-  unlinkSync(file);
+  assert.deepEqual(JSON.parse(readFileSync(documentJournal, 'utf8')), [name], 'a refused uri dropped the live entry');
+  assert.ok(existsSync(live));
+  photoModule.discardPhoto(asUri(live));
+  assert.equal(existsSync(live), false, 'the live copy can no longer be deleted');
+  standalone();
 });
 
 test('a raw uri the guard refuses stays refused even when normalising would turn it into an allowed one', () => {
@@ -1482,4 +1488,63 @@ test('the picker quality stays below 1, so iOS never keeps a source extension th
   assert.ok(quality, 'no quality in CAMERA_OPTIONS');
   assert.ok(Number(quality[1]) < 1);
   assert.match(capture, /const LIBRARY_OPTIONS[^;]*\.\.\.CAMERA_OPTIONS/);
+});
+
+test('an old absolute journal entry is trusted only as a file uri inside Library/Caches/ImagePicker', async () => {
+  underExpoGo();
+  const target = picked(sharedPicker);
+  const name = basename(target);
+  await freshJournal([
+    `file:///old/container/Documents/${name}`,
+    `content://media/external/Library/Caches/ImagePicker/${name}`,
+    `../../Library/Caches/ImagePicker/${name}`,
+    `file:///old/Library/Caches/ImagePicker/../../Documents/${name}`,
+    `https://example.org/Library/Caches/ImagePicker/${name}`,
+  ]);
+  photoModule.sweepPhotoCache();
+  await photoModule.flushJournal();
+  assert.ok(existsSync(target), 'an untrusted old entry was honoured');
+  assert.deepEqual(JSON.parse(readFileSync(documentJournal, 'utf8') || '[]'), [], 'an untrusted entry stayed in the journal');
+  await freshJournal([`file:///old/container/Library/Caches/ImagePicker/${name}`]);
+  photoModule.sweepPhotoCache();
+  assert.equal(existsSync(target), false, 'a proper old entry was not honoured');
+  standalone();
+});
+
+test('identify() stays usable when the navigation throws', () => {
+  const submitted = { current: false };
+  let boom = true;
+  const identify = new Function(
+    'photo',
+    'blockedReason',
+    'editingRef',
+    'location',
+    'language',
+    'note',
+    'router',
+    'handOff',
+    'submitted',
+    `${captureCallback('identify')}; return identify;`,
+  )(
+    { uri: 'file:///p.jpg', assetId: 'a' },
+    null,
+    { current: false },
+    { kind: 'idle' },
+    'en',
+    '',
+    {
+      navigate: () => {
+        if (boom) {
+          throw new Error('navigate failed');
+        }
+      },
+    },
+    () => 'token',
+    submitted,
+  );
+  assert.throws(() => identify(), /navigate failed/);
+  assert.equal(submitted.current, false, 'a failed navigation left Identify dead');
+  boom = false;
+  identify();
+  assert.equal(submitted.current, true);
 });
