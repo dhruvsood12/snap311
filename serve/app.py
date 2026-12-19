@@ -712,12 +712,15 @@ def _in_v1_sf(lat, lng):
 def _report_place(lat, lng):
     """(whether a /report point is San Francisco, its Jurisdiction or None), from lat and lng alone and never from
     /context, resolved as GET /jurisdiction resolves it. Whenever the resolver answers, its answer decides, inside the
-    v1 box too. Only a point it cannot answer, without the boundary file or when the lookup raises, has no Jurisdiction
-    and is San Francisco only inside _in_v1_sf: the box narrows v1 and never grants a jurisdiction. Each of those two
-    cases is warned about once, by class, with no point."""
+    v1 box too. Only a point it cannot answer, without the boundary file, when the lookup raises or when it answers
+    anything but a resolver.Jurisdiction (counted as a TypeError), has no Jurisdiction and is San Francisco only inside
+    _in_v1_sf: the box narrows v1 and never grants a jurisdiction. Each of those cases is warned about once per class,
+    whatever the point, with no point."""
     try:
         if resolver.available():
             place = resolver.resolve(lat, lng)
+            if not isinstance(place, resolver.Jurisdiction):
+                raise TypeError("the resolver did not answer a Jurisdiction")
             return place.id == SF_PACK, place
         _warn_once("no boundaries", NO_BOUNDARIES_LINE)
     except Exception as e:
@@ -731,7 +734,7 @@ def _report_v2_open(place):
     """True only when serve.claude_report would write a report for place: REPORT_V2_CITIES lists its pack id and the
     pack is a city or generic pack (v2_enabled, v2_pack). write_report checks the same again before it builds a client;
     this check keeps a closed city from a city data call and the rate limit. An unresolved point, or any failure, is
-    False."""
+    False; a failure is warned about once per class."""
     if place is None:
         return False
     try:
@@ -739,7 +742,7 @@ def _report_v2_open(place):
 
         return v2_pack(place.id) is not None and place.id in v2_enabled()
     except Exception as e:
-        log.warning("report could not read REPORT_V2_CITIES: %s", type(e).__name__)
+        _warn_once(("v2 flag", type(e).__name__), "report could not read REPORT_V2_CITIES: %s", type(e).__name__)
         return False
 
 
@@ -749,7 +752,8 @@ def report(body: dict, request: Request):
     _report_request_problem): write_report(body, context=...) as before, so the messages and the answer are v1's. Any
     other point answers REPORT_NOT_YET before the key check, the rate limit, a city data call or a client, unless
     _report_v2_open; then write_report gets the jurisdiction, so its pack fields, its contact gate and its department
-    check run."""
+    check run. San Francisco's context loses any "jurisdiction" key before write_report sees it, since write_report
+    would route on it: v1 runs with v1's messages and answer whatever the context holds."""
     problem = _report_request_problem(body)
     if problem:
         return JSONResponse(status_code=problem[0], content={"error": "bad_request", "detail": problem[1]})
@@ -775,6 +779,8 @@ def report(body: dict, request: Request):
             ctx = _context_or_fallback(label, *point, v2=not in_sf)
         except Exception as e:  # context is a nice-to-have for the report text
             log.warning("context for report failed: %s", _failure_line(e, "writing the report without city data"))
+    if in_sf and isinstance(ctx, dict) and "jurisdiction" in ctx:
+        ctx = {k: v for k, v in ctx.items() if k != "jurisdiction"}
     try:
         if in_sf:
             return write_report(body, context=ctx)
