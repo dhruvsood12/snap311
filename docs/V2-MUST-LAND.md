@@ -25,4 +25,6 @@ Items that one V2 PR deferred to a later one. Each row names the PR that must ca
 
 ## Open questions for Dhruv
 - "Dated by day" on the public map: both map queries are live and newest first, and a cluster's id changes to its newest report's, so anyone watching the map sees each save within seconds. Keep it, or delay what the map shows? (#160 review)
+  - Answered 2026-12-19 by Q6: "Keep it live" (docs/DECISIONS.md, 2026-12-19).
 - Retire the agency letters in favour of group glyphs in P3b? (#162 review)
+  - Answered 2026-12-19 by Q3: "Work groups everywhere" (docs/DECISIONS.md, 2026-12-19).

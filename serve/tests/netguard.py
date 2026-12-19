@@ -26,8 +26,10 @@ urllib, http.client or a C extension that audits them, and refuses each one that
   allow_subprocess(["bash"]), or the code is inside with subprocesses_allowed(["openssl"]) (for one step, or a
   module-scoped fixture). Basenames are compared, so a full path such as sys.executable may be listed.
   os.system and shell=True start sh, so they need "sh". A listed process whose command line starts the API
-  (API_START: it names uvicorn, serve.app: or --app-dir serve, or runs -m serve or -m uvicorn, with or without a
-  space after -m) is refused as well unless its environment, or this process's
+  (API_START: it names uvicorn, serve.app: or --app-dir serve, runs -m serve, -m uvicorn or -m fastapi, with or
+  without a space after -m, runs fastapi run or fastapi dev, or has serve/app.py as the script of a python
+  command or as the executable itself, which leaves py_compile serve/app.py and git diff serve/app.py alone) is
+  refused as well unless its environment, or this process's
   for os.system and a child given none, passes serve/tests/api_harness.py assert_loopback: every outbound host on
   loopback. Start one with api_harness.api_process.
 A refusal raises NetworkBlocked in the caller and is recorded in BLOCKED, and no_network fails the test that was
@@ -87,11 +89,69 @@ _PROCESS_ARG = {"subprocess.Popen": 1, "os.system": 0, "os.posix_spawn": 1, "os.
 _PROCESS_EXECUTABLE = {"subprocess.Popen": 0, "os.posix_spawn": 0, "os.exec": 0, "os.spawn": 1}
 _PROCESS_ENV = {"subprocess.Popen": 3, "os.posix_spawn": 2, "os.exec": 2, "os.spawn": 3}
 _WATCHED = _SOCKET_EVENTS | _NAME_EVENTS | {"socket.getaddrinfo", "socket.getnameinfo"} | set(_PROCESS_ARG)
-API_START = re.compile(r"uvicorn\b|serve\.app\s*:|-m\s*(?:uvicorn|serve)\b|--app-dir[\s=]+serve\b")
+API_START = re.compile(r"uvicorn\b|serve\.app\s*:|-m\s*(?:uvicorn|serve|fastapi)\b|--app-dir[\s=]+serve\b"
+                       r"|\bfastapi\s+(?:run|dev)\b"
+                       r"|(?:(?:^|[\s/])(?i:python)[\d.]*(?:\s+-[\w.=-]+)*\s+|^)(?:\./)?(?:[^\s]*/)?serve/app\.py\b")
 REFUSED_EXIT = 86
 _lock = threading.Lock()
 _OLD_FORM = ("allow_subprocess without a list of executables is no longer allowed: "
              "call allow_subprocess([...]) with the executables the test starts")
+
+
+SHOWLOCALS_MESSAGE = ("showlocals is on (-l, --showlocals, an ini or toml file, PYTEST_ADDOPTS or a plugin): a "
+                      "failing frame would print its locals, environment values among them. Turn it off.")
+
+
+def pytest_configure(config):
+    """Fails the run at start, before any collection, when showlocals is on. The conftest.py of the repo root,
+    serve/tests and eval/tests import it from here, with the three hooks below, which catch what turns it on later."""
+    if config.getoption("showlocals"):
+        raise pytest.UsageError(SHOWLOCALS_MESSAGE)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    if item.config.getoption("showlocals"):
+        pytest.fail(SHOWLOCALS_MESSAGE, pytrace=False)
+
+
+def _has_locals(longrepr):
+    """A built report's traceback carries a frame's locals (a reprlocals entry), whatever state the option is in now."""
+    chain = getattr(longrepr, "chain", None) or ([(longrepr.reprtraceback, None, None)]
+                                                  if hasattr(longrepr, "reprtraceback") else [])
+    return any(getattr(entry, "reprlocals", None) is not None
+               for traceback, _, _ in chain for entry in getattr(traceback, "reprentries", ()))
+
+
+def _report_without_locals(config):
+    """For a hookwrapper around a hook that builds a report: showlocals is turned off while it runs, and a report
+    that was built while it was on, before the hook or by something inside it (a plain hook, a wrapper nested
+    inside this one), or whose traceback holds locals however they got there (an inner wrapper that turns the option
+    on before its yield and off after it), is replaced by a failure that carries only the guard's message."""
+    option = config.option
+    was_on = bool(option.showlocals)
+    if was_on:
+        option.showlocals = False
+    outcome = yield
+    report = outcome.get_result()
+    if was_on or option.showlocals or _has_locals(report.longrepr):
+        option.showlocals = was_on or option.showlocals
+        report.outcome = "failed"
+        report.longrepr = SHOWLOCALS_MESSAGE
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_runtest_makereport(item, call):
+    """Every test report (setup, call and teardown) is built without locals, or replaced, whoever turned showlocals
+    on and when. A frame's locals reach the output only through a report, a collect report or an internal error;
+    the first two are covered here and below, an internal error (pytest's own crash report) is not."""
+    yield from _report_without_locals(item.config)
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_make_collect_report(collector):
+    """The same for a collect report, so a collection error never prints the module's globals."""
+    yield from _report_without_locals(collector.config)
 
 
 class NetworkBlocked(OSError):
