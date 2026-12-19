@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from serve.geo import resolver
-from serve.tests.api_harness import Environment
+from serve.tests.api_harness import child_env
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "fetch_boundaries.sh"
@@ -216,7 +216,7 @@ def test_a_file_with_another_sha256_is_never_used(monkeypatch, tmp_path, caplog)
     install(monkeypatch, path, synthetic_collection(), sha256="f" * 64)
     with caplog.at_level("WARNING", logger="snap311"):
         assert resolver.available() is False
-    assert "not the pinned" in caplog.text
+    assert "not used: _NotPinned" in caplog.text
     assert resolver.loaded_version() is None
     with pytest.raises(RuntimeError):
         resolver.resolve(37.5, -122.5)
@@ -287,8 +287,7 @@ def run_fetch(tmp_path, source):
         (bin_dir / "gh").chmod(0o755)
     log = tmp_path / "gh.log"
     log.write_text("")
-    env = Environment({**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "FAKE_GH_SOURCE": str(source),
-           "FAKE_GH_LOG": str(log)})
+    env = child_env(PATH=f"{bin_dir}:{os.environ['PATH']}", FAKE_GH_SOURCE=str(source), FAKE_GH_LOG=str(log))
     done = subprocess.run(["/bin/bash", str(tree / "scripts" / SCRIPT.name)], env=env, capture_output=True,
                           text=True, timeout=60)
     return done, tree / "serve" / "cache", log.read_text().splitlines()

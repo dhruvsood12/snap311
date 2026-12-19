@@ -16,11 +16,11 @@
   to REFRESH_BACKOFF_MAX_S; a success clears the wait.
 - Times: DataSF timestamps are naive Pacific; all "now" comparisons use America/Los_Angeles.
 - **Address:** the nearest city-record address within 40 m, any category.
-- **Requests:** a redirect is followed only to https on DataSF's own host, so the app token never goes anywhere
-  else, and the redirect's own body is never read. An answer over MAX_RESPONSE_BYTES (MAX_STATS_RESPONSE_BYTES
-  for the fix-time page) is refused unread. Each query's timeout is wall-clock time for all of it: the name
-  lookup, connect, TLS handshake, redirects and every read. A watchdog shuts its sockets down at the deadline, so
-  a DataSF that trickles or stalls at any stage cannot hold a thread or a socket past it.
+- **Requests:** a redirect is followed only to https on DataSF's own host, with no user part, so the app token
+  never goes anywhere else, and the redirect's own body is never read. An answer over MAX_RESPONSE_BYTES
+  (MAX_STATS_RESPONSE_BYTES for the fix-time page) is refused unread. Each query's timeout is wall-clock time for
+  all of it: the name lookup, connect, TLS handshake, redirects and every read. A watchdog shuts its sockets down at
+  the deadline, so a DataSF that trickles or stalls at any stage cannot hold a thread or a socket past it.
 - Read-only. Never calls any SF 311 write endpoint.
 - SNAP311_SF_API_URL replaces API for a test or review server, only with an https URL on a loopback address
   (serve/overrides.py); any other value is ignored. The app token goes only to OFFICIAL_API.
@@ -274,9 +274,10 @@ class _TrackedHTTPSHandler(urllib.request.HTTPSHandler):
 
 
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to https on DataSF's own host and port, under the same watchdog. Any other is refused
-    before a request is made, so the app token is never sent there, and urllib raises HTTPError. A followed
-    redirect's response is closed before urllib would read its body, which it reads whole, without a cap."""
+    """Follows a redirect only to https on DataSF's own host and port, with no user part (overrides.has_userinfo),
+    under the same watchdog. Any other is refused before a request is made, so the app token is never sent there,
+    and urllib raises HTTPError. A followed redirect's response is closed before urllib would read its body, which
+    it reads whole, without a cap."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
@@ -285,7 +286,7 @@ class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
             port = parts.port or 443
         except ValueError:
             port = None
-        if parts.scheme != "https" or parts.hostname != _HOSTNAME or port != _PORT:
+        if parts.scheme != "https" or parts.hostname != _HOSTNAME or port != _PORT or overrides.has_userinfo(parts):
             log.warning("sf: refused a redirect from %s to %s://%s", _HOSTNAME, parts.scheme, parts.hostname)
             return None
         new = super().redirect_request(req, fp, code, msg, headers, target)

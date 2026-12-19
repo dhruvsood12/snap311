@@ -1152,7 +1152,7 @@ def test_a_first_download_cut_inside_its_last_field_is_rejected(tmp_path, monkey
     assert cut.endswith(b"100 Synthetic")
     patch_open(monkeypatch, FakeResponse(cut, {"ETag": '"e1"'}))
     a = sd.SDAdapter(cache_dir=tmp_path)
-    with pytest.raises(RuntimeError, match="newline"):
+    with pytest.raises(RuntimeError, match="_CutOff"):
         a.warm()
     assert list(tmp_path.iterdir()) == []
     assert a.context("pavement_defect", *POINT)["nearby_checked"] is False
@@ -1253,7 +1253,7 @@ def test_a_corrupt_huge_row_count_stops_blocking_once_the_kept_file_is_stale(tmp
     (tmp_path / sd.META_NAME).write_text(json.dumps(meta))
     monkeypatch.setattr(sd, "_download", fake_download(etag='"e2"'))
     a = sd.SDAdapter(cache_dir=tmp_path)
-    with pytest.raises(RuntimeError, match="rows"):
+    with pytest.raises(RuntimeError, match="_Shrunk"):
         a.warm()
     monkeypatch.setattr(sd, "_pacific_now", lambda: NOW + timedelta(days=sd.STALE_DAYS, hours=1))
     a.warm()
@@ -1630,7 +1630,7 @@ def test_health_status_carries_the_last_refresh_error(tmp_path, monkeypatch):
     a = sd.SDAdapter(cache_dir=tmp_path)
     with pytest.raises(RuntimeError):
         a.warm()
-    assert "down" in a.health_status()["last_error"]
+    assert "URLError" in a.health_status()["last_error"]
 
 
 def test_health_status_is_reachable_through_the_registry():
@@ -1796,15 +1796,18 @@ def test_a_good_file_that_fails_to_install_still_ends_the_shrink_streak(tmp_path
         a.warm()
     assert len(a._shrunk) == 1
     real = os.replace
+    refused = []
 
     def failing(src, dst, *args, **kwargs):
         if Path(dst) == a.csv_path:
+            refused.append(dst)
             raise OSError("disk full")
         return real(src, dst, *args, **kwargs)
 
     monkeypatch.setattr(sd.os, "replace", failing)
-    with pytest.raises(RuntimeError, match="disk full"):
+    with pytest.raises(RuntimeError, match="OSError"):
         a.warm()
+    assert [Path(d) for d in refused] == [a.csv_path]
     monkeypatch.setattr(sd.os, "replace", real)
     assert a.csv_path.read_bytes() == GOOD and a._shrunk == []
     clock.t += sd.MIN_PUBLICATION_GAP_S
