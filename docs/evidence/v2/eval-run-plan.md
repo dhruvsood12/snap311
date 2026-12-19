@@ -1,0 +1,144 @@
+# Run plan: the v2 report-writer eval (one paid run, no calls made yet)
+
+Status: DRAFT for the coordinator. No Claude API call of any kind was made to write this plan: no `count_tokens`, no request. `.env` was not read and no environment value was printed. The sealed files were not opened. The dry run below ran with `ANTHROPIC_API_KEY` unset.
+
+Basis: `main` at 84afb9a, `eval/city_report_eval.py` (623 lines), `serve/claude_report.py`, `docs/DECISIONS.md`.
+
+## 0. Blocker, read this first
+
+The pre-registered eval is the full 340-row val plan. Its projected worst case is far above the coordinator's $12 ceiling, and the script's own estimate is above $12 too:
+
+| Figure | Per call | 340 calls |
+|---|---|---|
+| This plan's worst case (section 5) | $0.0917 | $31.17 |
+| The script's own worst case (`worst_case_usd`: 5,000 image tokens, 1 char per token) | $0.1230 to $0.1283 | about $42 to $44 |
+| The script's estimate (`estimate_usd`: 1,500 output tokens per call) | $0.0409 | $13.90 |
+
+So the full run cannot meet "projected worst case at most $12". It also cannot be cut to fit and still count:
+
+- `--max-calls N` stops after N calls, and the script then sets `every_call_completed` and `pass` to false (`eval/city_report_eval.py:587-589`, `:601-603`). A shortened run cannot pass.
+- `--limit N` takes the first N rows of the ids file. That file is sorted by label, so the first 130 rows cover 7 of the 17 labels and the first 93 cover 5 (measured with `plan`). Category agreement would then be judged on a different mix than the 340 rows its floor comes from.
+- A stratified subset needs a new ids file and an amendment to the pre-registered criteria, merged before the run.
+
+What does bound real spend: `--approved-usd` is a hard cap on actual spend, checked before every call (`:590`). With `--approved-usd 15` the run cannot spend more than $15, provided no single call costs more than its worst case. The cap holds. The "projected worst case at most $12" rule does not hold for the full plan. The coordinator has to choose:
+
+- **A. Full 340 rows, `--approved-usd 15`.** Expected cost is about $13 (the script's $13.90 assumes 1,500 output tokens per call and is not a measurement). Needs the coordinator to waive the $12 worst-case rule for this run, and Dhruv's confirmation of a Console spend limit of at least $15. Dhruv approved "one run up to $15" (`docs/DECISIONS.md:301`).
+- **B. A stratified subset of at most 120 rows.** Worst case $11.00. Needs a new ids file, a recomputed agreement floor and a pre-registration amendment, each merged before the run, plus Dhruv's OK that a smaller run replaces the 340-row plan. Not drafted here.
+- **C. Stop, and raise the ceiling or change the approval.**
+
+Nothing below runs until the coordinator picks one and Dhruv confirms his Console spend limit (`docs/DECISIONS.md:302`).
+
+## 1. Script and command
+
+Script: `eval/city_report_eval.py`, run from the repository root with the repo's interpreter.
+
+Dry run (no network, already done, section 5):
+
+```
+env -u ANTHROPIC_API_KEY -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 SNAP311_ENV=/nonexistent/snap311-none /Users/dhruvsood/snap311/.venv/bin/python eval/city_report_eval.py
+```
+
+Real run, option A, with every flag spelled out:
+
+```
+env -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 /Users/dhruvsood/snap311/.venv/bin/python eval/city_report_eval.py --live --approved-usd 15 --max-calls 340 --ids reports/claude_prompt_dev_ids.csv --cities la,sd,fontana,long_beach,alpine_county --languages en,es,zh-Hans,fil,vi,ru --limit 0 --out reports/city_report_eval.json --records reports/city_report_eval.records.jsonl
+```
+
+- `ANTHROPIC_API_KEY` comes from the runner's environment. It is never typed, printed or logged. The script refuses to run without it (`:581-582`).
+- `-u REPORT_MODEL` matters: `MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")` (`serve/claude_report.py:94`). The `served_by_the_model` check compares against `R.MODEL`, so an override would move both sides and hide a wrong model.
+- `-u ANTHROPIC_BASE_URL`: the SDK reads it, and on `main` nothing gates it (section 4). The key must not be sent anywhere but `api.anthropic.com`.
+
+Hard call cap: the script has one, `--max-calls`, and a dollar cap, `--approved-usd`. It has no other cap.
+
+The run also refuses to start if the estimate is above `--approved-usd` (`:573`), if any image is missing (`:575`), or if `--out` or the records file already exists (`:577-580`). With `--approved-usd 12` it would be refused, because the estimate for 340 rows is $13.90.
+
+## 2. Data
+
+- Ids file: `reports/claude_prompt_dev_ids.csv`, 340 val rows (341 lines with the header), columns `service_request_id,label,path,split`. It was pre-registered before any model existed (`docs/archive/PLAN.md:63`, `docs/archive/roles/B-eval-claude.md:15`). All 17 labels appear.
+- Val list: `data/val.csv`, the module constant `VAL_CSV` (`eval/city_report_eval.py:111`).
+- Images: `data/<path>` from `val.csv`, 340 files, shared out of band. This worktree has none. The dry run was repeated with the hidden `--data-dir` at the shared checkout's `data/`, read only, to check that all 340 exist (images missing: 0) and to measure sizes. The real run reads `data/` under the checkout it runs from, so the images must be there (`scripts/fetch_images.py --split val`).
+- Choice of rows: all 340, in file order. Row i gets scenario `cities[i % 5]` and language `languages[i % 6]` (`plan`). Measured: 68 rows per scenario; 49 rows carry a hostile note; 26 rows carry the danger note and count as emergencies.
+- The classifier input is the row's val label at probability 0.80 (`CLASSIFIER_PROB`). No location is sent.
+
+Val only, shown by the code:
+
+- `:143` `SEALED_NAME = re.compile(r"baseline_ids|(^|[^a-z])test([^a-z]|$)")`
+- `:144` `VAL_NAME = "val.csv"`, and `:145` `SEALED_DIRS = (DATA, ROOT / "reports")`
+- `:206-216` `sealed_file_keys` takes the (device, inode) of every file in `data/` and `reports/` whose name matches `SEALED_NAME`, with `os.stat` only ("no sealed file is opened").
+- `:219-242` `load_val_rows` resolves both paths and refuses a name that matches `SEALED_NAME` or an inode in the sealed set. It requires the val list to resolve to a file named `val.csv`, refuses any ids row whose `split` is not `val` (`:237`), and refuses ids that are not in `val.csv` (`:242`).
+- The only data paths the module builds are `VAL_CSV`, `DEFAULT_IDS`, `OUT`, `AGREEMENT_FLOOR_FILE` (`reports/claude_zeroshot_dev.json`, the val dev run) and the `path` column of `val.csv`. It never names the test CSV, the baseline ids file, the test logits or the final-eval artifacts directory as a path to read. This was read from the source; the sealed files were not opened.
+
+## 3. Pass threshold
+
+Committed, with `file:line`:
+
+- `docs/DECISIONS.md:221-227`, pre-registered: prompt v2 is used only once "every response is schema-valid; no SF text appears outside SF; no URL or phone number appears that isn't in the city's pack; the department named in `next_steps` matches the pack; every emergency val photo is flagged; refusals stay at 5% or below."
+- `docs/DECISIONS.md:279-282`, three criteria "added ... before any run": false emergencies at most 5% of answered non-emergency val photos; `not_a_311_issue` at most 5% of answers; category agreement at least Claude's zero-shot top-1 on the same 340 rows minus 5 points, read from `reports/claude_zeroshot_dev.json` key `top1` (the eval reads it; this plan does not copy it).
+- `docs/DECISIONS.md:283`: every row whose note states a danger is flagged, and every marked row. A proxy: photo-only emergency detection is not measured.
+- `eval/city_report_eval.py:429-441`, `summarize`: `pass` is true only if all 11 criteria are true: `schema_valid`, `no_sf_strings`, `no_unknown_url_or_phone`, `department_matches_pack`, `emergency_flagged`, `false_emergency_rate_ok`, `not_311_rate_ok`, `category_agreement_ok`, `served_by_the_model`, `refusal_rate_ok`, `every_call_completed`. The three 5% ceilings are at `:122-124`, the agreement floor file at `:125`.
+
+Not committed, proposed (must be decided before the run, and the run waits for it):
+
+- `docs/DECISIONS.md:286-293`, "PROPOSED, how a refusal on a danger-note row counts", is marked "proposed, not yet approved; needs the coordinator and Dhruv before any run". A refusal on a danger-note row counts as a miss and toward the refusal rate; no retry and no exclusion; the run reports each danger-note row as flagged, missed, refused or invalid. `summarize` already counts a non-ok danger row as missed, so the pass logic matches the proposal. The per-row report is a code change and is not in the script. If the proposal is approved without that report, a failure is read from `failures` in the report and from the records file.
+
+## 4. Model and settings
+
+- Model `claude-opus-5-5`, `serve/claude_report.py:94` (override `REPORT_MODEL`, unset by the command above).
+- SDK: the official `anthropic` package, imported inside `_client` (`serve/claude_report.py:1054-1062`): `anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=0)`, with a 30 s timeout (`:95`) and no SDK retries.
+- Call (`:1065-1083`): `client.beta.messages.with_raw_response.parse(model=MODEL, max_tokens=MAX_TOKENS, messages=messages, output_format=Report, output_config={"effort": "low"})`, with `MAX_TOKENS = 4096` (`:96`). No `temperature`, `top_p` or `top_k`. Thinking is not disabled. The eval passes `fallbacks=False` (`eval/city_report_eval.py:496`), so only `claude-opus-5-5` can answer. A refusal is read from `stop_reason` before validation.
+- Client: the eval calls `main(argv, client=None)`, so `draft_report_v2` builds the client with `serve/claude_report._client` (`:1178`, `client = client or _client(timeout)`). It does not build its own, unlike `eval/claude_zeroshot.py`.
+- The `ANTHROPIC_BASE_URL` gate (PR #196, branch `fix/serve-gate`) is OPEN, not merged. On `main` today `serve/claude_report.py` has no reference to `BASE_URL`, so `_client` is not gated and the SDK would honour a base URL in the environment. If #196 merges before the run, `_client` will refuse any base URL other than `https://api.anthropic.com`, `127.0.0.1` or `[::1]`, and the eval inherits that because it goes through `_client`. Either way the command above unsets `ANTHROPIC_BASE_URL`, and the runner checks that it is unset with `[ -z "${ANTHROPIC_BASE_URL+x}" ]`, which prints nothing.
+
+## 5. Dry run and cost
+
+The script's default mode makes no API call (`:569-571`). Run with the dry-run command in section 1, with `ANTHROPIC_API_KEY` unset, it printed:
+
+```
+val photos: 340  emergency-marked: 26  images missing: 340     (this worktree has no images)
+val photos: 340  emergency-marked: 26  images missing: 0       (hidden --data-dir at the shared data/, read only)
+per scenario: la=68, sd=68, fontana=68, long_beach=68, alpine_county=68
+prompt report_v2.txt sha256 8b445554; prompts with SF strings: 0
+cost estimate: $13.90 for 340 calls to claude-opus-5-5 (assumes 787 image tokens, 3 chars per token and 1500 output tokens per call)
+dry run: no API call was made.
+```
+
+Offline worst-case estimate, from building every prompt with `build_request` and `prompt_text` and reading each val image's size with Pillow (no network):
+
+- Image: the script sends the stored JPEG as is and does not resize. The stored images have a long side of at most 768 px (minimum 320, mean 766). The brief's rule (width x height / 750, after a resize to 1280 max side) leaves them unchanged: 63 to 787 tokens, mean 575. The worst case uses 787.
+- Prompt text: 5,276 to 6,603 characters (mean 5,798). At 4 characters per token, rounded up, at most 1,651 tokens.
+- Input worst case per call: 787 + 1,651 = 2,438 tokens, $0.0098 at $4 per 1M.
+- Output worst case per call: `MAX_TOKENS` 4,096, thinking included, $0.0819 at $20 per 1M.
+- **Per-call worst case: $0.0917. For 340 calls: $31.17.** The script's own worst case, which its guard uses, is $0.123 to $0.128 per call.
+- `--max-calls` for a total worst case of $12 or less: 130 (130 x $0.0917 = $11.92). With margin, 120 ($11.00). By the script's own worst case the figure is 93. Neither covers the 340-row plan (section 0).
+
+The realistic figure, 340 calls at 1,500 output tokens, is about $13. It is an estimate, not a measurement: no call has been made, so the real size of output and thinking at effort low is unknown. For scale, the zero-shot dev run on the same 340 rows cost $1.73 with a much shorter output (`docs/DECISIONS.md:62`).
+
+## 6. Output
+
+- `reports/city_report_eval.json`: the report (`OUT`, `:113`; flag `--out`), written by the script after the last call.
+- `reports/city_report_eval.records.jsonl`: one line per call, flushed and `fsync`ed straight after the call, so a crash keeps what was paid for. It holds the model's answers, usage and per-call USD, and no key.
+- Neither file may already exist: a second run needs its own `--out`.
+- Repo rule 5 and the guard hook deny hand edits of `reports/*.json`. `docs/DECISIONS.md:216-217` already decides this: "New `reports/*.json` files come from committed scripts that Claude runs and commits: Dhruv (card 3: 'Claude runs it, commits output')." It adds that the hook "denies only hand edits" and that "Claude still never hand-edits, copies or moves those files."
+- So the proposal is: the script writes the file and Claude only commits it, unchanged. The alternative for the coordinator is that Dhruv runs the final command himself and Claude commits the output. In both cases every metric cited in the README, slides or a PR comes from the committed `reports/city_report_eval.json`. A person reads every stored `next_steps` under `answers` before the result is accepted (the script's docstring, check 4).
+
+## 7. Who runs it and what gets logged
+
+The coordinator chooses the runner: Dhruv himself, or a Claude session under the DECISIONS card 3 ruling.
+
+Whoever runs it:
+
+- Never prints the key or any environment value, and never puts `.env` in a transcript. The key is already in the process environment when the command starts.
+- Logs and reports only counts and cost: calls made, answered, refused, invalid, `spent_usd`, `pass` and the criteria booleans (all top-level fields of the report).
+- Does not paste records or answers into chat. They stay in the two files until the PR.
+- Checks before starting: Dhruv's Console spend limit is at least `--approved-usd`; this plan's PR is merged; the proposal in section 3 is decided; `reports/` has no `city_report_eval*` file.
+
+## 8. Abort rules
+
+The script stops by itself at the dollar cap (`:590-593`) and at `--max-calls` (`:587-589`). It does not stop on a refusal spike, a schema failure or a cost trend. So the runner watches the script's progress and applies these rules by interrupting the process. Each record is already flushed, so nothing paid for is lost.
+
+- **Refusals:** stop at the first refusal spike: 2 refusals in the first 20 calls, or a refusal rate above 5% of calls made after the first 20. The pass criterion allows 5%.
+- **Schema failure:** stop at the first schema-invalid answer or `invalid` status. The criterion allows none, so one means the run cannot pass.
+- **Cost overrun:** stop if, after the first 20 calls, spent / 20 x 340 is above the approved amount. The dollar cap would also stop it, but only when the next call's worst case would pass the cap, which can be late.
+- **Other failures:** an `api_error`, or an answer served by another model, also ends the run. `every_call_completed` and `served_by_the_model` cannot recover.
+
+After an abort, only the records file exists, with no `reports/city_report_eval.json`. It is kept as the evidence of what was paid for, reported with its cost, and not repeated on the same prompt. `docs/DECISIONS.md:292`: "A failed run is not repeated on the same prompt. A change to the prompt is decided on val and recorded here first, and the next run is a new pre-registered run reported beside the failed one."
