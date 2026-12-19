@@ -89,7 +89,7 @@ import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { onMap } from '../mapSave';
-import { discardPhoto, holdPhoto, preparePhoto } from '../photo';
+import { discardPhoto, endFlow, holdPhoto, preparePhoto } from '../photo';
 import { sanFranciscoDate } from '../place';
 import { useReduceMotion } from '../reduceMotion';
 import { revealOffset } from '../scroll';
@@ -492,12 +492,10 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   const resizedUri = useRef<string | null>(null);
+  const classified = useRef(false);
   useEffect(() => {
     holdPhoto(photoUri);
-    return () => {
-      discardPhoto(photoUri);
-      discardPhoto(resizedUri.current);
-    };
+    return () => endFlow(photoUri, resizedUri.current, classified.current);
   }, []);
 
   const classifying = !classification && !error;
@@ -521,6 +519,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (cancelled) {
           return;
         }
+        classified.current = true;
         setPhoto(prepared);
         setClassification(result);
         if (result.abstain) {

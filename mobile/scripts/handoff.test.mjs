@@ -330,8 +330,7 @@ test('the picker copy and the resized JPEG are gone once the report flow ends', 
 test('result.tsx and the capture screen discard the flow files', () => {
   const flat = (text) => text.replace(/\s+/g, ' ');
   const result = source('result.tsx');
-  assert.equal(result.match(/discardPhoto\(photoUri\)/g)?.length, 1, 'the picker copy is discarded once, on unmount');
-  assert.match(flat(result), /useEffect\(\(\) => \{ holdPhoto\(photoUri\); return \(\) => \{[^}]*discardPhoto\(photoUri\)/);
+  assert.match(flat(result), /useEffect\(\(\) => \{ holdPhoto\(photoUri\); return \(\) => endFlow\(photoUri, resizedUri\.current, classified\.current\);/);
   const capture = source('(tabs)/index.tsx');
   const camera = capture.slice(capture.indexOf('async function takePhoto'), capture.indexOf('async function choosePhoto'));
   const library = capture.slice(capture.indexOf('async function choosePhoto'), capture.indexOf('function retake'));

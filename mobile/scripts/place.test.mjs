@@ -166,8 +166,8 @@ test('a location found for an older photo never replaces a newer one', () => {
   assert.ok(source.includes('const locateRequest = useRef(0);'), 'locateRequest ref');
   assert.equal(
     source.match(/locateRequest\.current\s*(?:[-+*]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*locateRequest\.current/g)?.length,
-    1,
-    'locateRequest.current is written only by the ++ at the start of locate()',
+    2,
+    'locateRequest.current is written only by the ++ at the start of locate() and the bump in resetCapture()',
   );
   const locate = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'locate');
   assert.ok(locate, 'no locate()');

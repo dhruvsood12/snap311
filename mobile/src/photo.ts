@@ -8,6 +8,7 @@ const PREPARE_TIMEOUT_MS = 15_000;
 const SWEPT_FOLDERS = ['ImagePicker', 'ImageManipulator'];
 const SWEPT_NAME = /^[\w-]+\.(jpe?g|png|heic|heif|webp|gif)$/i;
 const held = new Set<string>();
+const finished = new Set<string>();
 const TRAVERSAL = /%2e|%2f|%5c|%00|\\|\0/i;
 
 function insideCache(uri: unknown) {
@@ -27,6 +28,27 @@ function insideCache(uri: unknown) {
 export function holdPhoto(uri: string | null | undefined) {
   if (uri) {
     held.add(uri);
+  }
+}
+
+export function releasePhoto(uri: string | null | undefined) {
+  if (uri) {
+    held.delete(uri);
+    finished.delete(uri);
+  }
+}
+
+export function photoFinished(uri: string | null | undefined) {
+  return !!uri && finished.has(uri);
+}
+
+export function endFlow(picked: string, resized: string | null, classified: boolean) {
+  discardPhoto(resized);
+  if (classified) {
+    finished.add(picked);
+    discardPhoto(picked);
+  } else {
+    held.delete(picked);
   }
 }
 
