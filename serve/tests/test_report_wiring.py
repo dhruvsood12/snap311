@@ -441,14 +441,15 @@ def test_health_says_whether_the_boundary_data_loaded(api, made, spies, city, mo
     assert health["boundaries_version"] == version and sorted(health["jurisdictions"]) == answering
 
 
-@pytest.mark.parametrize("location", [None, {"address": "3601 Lyon St"}, {"address": None}, {}],
-                         ids=["null", "address_only", "null_address", "empty"])
+@pytest.mark.parametrize("missing", ["null", "absent_key"])
 @pytest.mark.parametrize("boundaries", ["synthetic", "absent"])
-def test_missing_lat_and_lng_keeps_v1_exactly(api, made, spies, city, monkeypatch, request, location, boundaries):
+def test_no_location_keeps_v1_exactly(api, made, spies, city, monkeypatch, request, missing, boundaries):
     request.getfixturevalue(boundaries)
     made.answer = report("pavement_defect", "x")
     stubs = capture_stubs(monkeypatch, made)
-    sent_body = body(location=location)
+    sent_body = body(location=None)
+    if missing == "absent_key":
+        del sent_body["location"]
     r = api.post("/report", json=sent_body)
     assert r.status_code == 200, r.text
     assert only_call(made, stubs)["messages"] == R.build_messages(sent_body, None)
@@ -458,11 +459,15 @@ def test_missing_lat_and_lng_keeps_v1_exactly(api, made, spies, city, monkeypatc
 
 
 @pytest.mark.parametrize("location", [{"lat": 34.0537, "address": None}, {"lng": -118.2428},
-                                      {"lat": REAL_SF[0], "address": "3601 Lyon St"}, {"lng": REAL_SF[1], "address": None}],
-                         ids=["la_lat_only", "la_lng_only", "sf_lat_only", "sf_lng_only"])
+                                      {"lat": REAL_SF[0], "address": "3601 Lyon St"}, {"lng": REAL_SF[1], "address": None},
+                                      {"address": "200 N Spring St, Los Angeles"}, {"address": "3601 Lyon St"},
+                                      {"address": None}, {}],
+                         ids=["la_lat_only", "la_lng_only", "sf_lat_only", "sf_lng_only", "la_address_only",
+                              "sf_address_only", "null_address", "empty"])
 @pytest.mark.parametrize("boundaries", ["synthetic", "absent"])
-def test_a_half_point_is_a_bad_request_and_never_reaches_a_writer(api, made, spies, city, monkeypatch, request,
-                                                                  location, boundaries):
+def test_a_location_without_both_lat_and_lng_is_a_bad_request_and_never_reaches_a_writer(api, made, spies, city,
+                                                                                        monkeypatch, request,
+                                                                                        location, boundaries):
     request.getfixturevalue(boundaries)
     r = api.post("/report", json=body(location=location))
     assert r.status_code == 400
@@ -472,15 +477,19 @@ def test_a_half_point_is_a_bad_request_and_never_reaches_a_writer(api, made, spi
     assert no_budget_used()
 
 
-def test_a_body_without_location_keeps_v1_exactly(api, synthetic, made, spies, city, monkeypatch):
-    made.answer = report("pavement_defect", "x")
-    stubs = capture_stubs(monkeypatch, made)
-    sent_body = body()
-    del sent_body["location"]
-    r = api.post("/report", json=sent_body)
-    assert r.status_code == 200, r.text
-    assert only_call(made, stubs)["messages"] == R.build_messages(sent_body, None)
-    assert spies["resolve"] == [] and spies["write"] == [{"context": None}]
+def test_the_app_never_sends_a_location_without_lat_and_lng():
+    """mobile/src/api/types.ts, read from the file: ReportLocation has lat and lng as required numbers, and a report
+    request's location is a ReportLocation or null (null is no location, which keeps v1), so the 400 for a location
+    without both can never answer the app."""
+    text = (ROOT / "mobile" / "src" / "api" / "types.ts").read_text()
+    shape = re.search(r"export type ReportLocation = \{(.*?)\};", text, re.S)
+    request_type = re.search(r"export type ReportRequest = \{(.*?)\};", text, re.S)
+    assert shape and request_type, "ReportLocation or ReportRequest in mobile/src/api/types.ts changed shape"
+    fields = dict(re.findall(r"^\s*(\w+\??)\s*:\s*([^;]+);", shape[1], re.M))
+    assert fields.get("lat") == "number" and fields.get("lng") == "number", fields
+    assert "lat?" not in fields and "lng?" not in fields
+    location = dict(re.findall(r"^\s*(\w+\??)\s*:\s*([^;]+);", request_type[1], re.M))
+    assert location.get("location") == "ReportLocation | null", location
 
 
 def test_a_failed_context_never_decides_the_city(api, synthetic, made, spies, city, monkeypatch):
