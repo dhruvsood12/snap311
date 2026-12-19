@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { cloneElement } from 'react';
 import { appModule, stubModule } from './appModules.mjs';
 import { labels, renderApp, screen, shownText } from './renderApp.mjs';
 
@@ -22,12 +23,25 @@ const DEPLOY_WORDS = [/\bround(?:ed|s|ing)?\b/i, /expir/i, /\b90 days?\b/i, /\bb
 const CLAIMS = [/complian/i, /\bcertif/i, /\bsecure\b/i, /\bguarantee/i, /\bCCPA\b/, /\bGDPR\b/];
 
 const opened = [];
+const nav = { canGoBack: false, calls: [] };
+const basePressable = globalThis.__appStubs['react-native'].Pressable;
 stubModule('react-native', {
   ...globalThis.__appStubs['react-native'],
+  Pressable: (props) => {
+    const element = basePressable(props);
+    return props.accessibilityHint ? cloneElement(element, { 'data-hint': props.accessibilityHint }) : element;
+  },
   Linking: { openURL: async (url) => opened.push(url) },
 });
 stubModule('expo-router', {
   ...globalThis.__appStubs['expo-router'],
+  router: {
+    navigate: (path) => nav.calls.push(['navigate', path]),
+    back: () => nav.calls.push(['back']),
+    push: (path) => nav.calls.push(['push', path]),
+    replace: (path) => nav.calls.push(['replace', path]),
+    canGoBack: () => nav.canGoBack,
+  },
   Stack: { Screen: () => null },
 });
 
@@ -141,7 +155,14 @@ test('the privacy policy has every required section, in order, with the facts ea
     assert.ok(recipients.includes(who), `who receives what names ${who}`);
   }
   assert.match(recipients, /only when you tap Write my report/);
-  assert.match(section(PRIVACY, 'photo'), /deletes/);
+  const photo = section(PRIVACY, 'photo');
+  assert.match(photo, /never changed or deleted/, 'the original in the photo library is never touched');
+  assert.match(photo, /when you leave the result screen, or at its next cleanup if a delete doesn't finish/, 'deletion is stated with its fallback, not as a certainty');
+  assert.match(photo, /such as Expo Go on Android, the app may not be able to delete these copies/, 'the hedge stays until the RC Android device check passes');
+  assert.doesNotMatch(photo, /simulator|verified|unverified/i, 'the policy states behaviour, not verification status');
+  const summary = PRIVACY.sections[0].body[0].bullets;
+  assert.equal(summary[1], "Your photo and location go to our server so it can identify the problem, and your note goes too if you tap Write my report. The server doesn't keep them afterward.");
+  assert.equal(summary[3], "Nothing goes on the live map unless you tap Add to map, and anyone can see what's on it.");
   assert.match(section(PRIVACY, 'retention'), /own policies/);
   assert.match(section(PRIVACY, 'children'), /not directed at children under 13/);
   const california = section(PRIVACY, 'california');
@@ -160,7 +181,7 @@ test('the privacy policy has every required section, in order, with the facts ea
 test('the terms have every required section, in order, with the facts each must state', () => {
   assert.deepEqual(
     TERMS.sections.map((item) => item.id),
-    ['what', 'affiliation', 'emergencies', 'you-file', 'ai', 'use', 'content', 'data', 'names', 'warranty', 'liability', 'changes', 'law', 'contact'],
+    ['what', 'eligibility', 'affiliation', 'emergencies', 'you-file', 'ai', 'use', 'content', 'data', 'names', 'warranty', 'liability', 'changes', 'law', 'severability', 'contact'],
   );
   assert.match(section(TERMS, 'affiliation'), /not made, run or endorsed by/);
   assert.match(section(TERMS, 'affiliation'), /311/);
@@ -178,6 +199,20 @@ test('the terms have every required section, in order, with the facts each must 
   assert.match(section(TERMS, 'law'), /^Governing law California law governs these terms/);
   assert.match(section(TERMS, 'data'), /DataSF/);
   assert.match(section(TERMS, 'names'), /trademarks of Anthropic/);
+  assert.match(section(TERMS, 'eligibility'), /13 or older/, 'eligibility matches the children section');
+  assert.match(section(TERMS, 'severability'), /the rest of these terms stays in effect/);
+});
+
+test('promises match a mechanism: changes are posted on the page, and limits are per internet connection, not per device', () => {
+  assert.match(section(PRIVACY, 'changes'), /we update this page and the date at the top/);
+  assert.match(section(TERMS, 'changes'), /we update this page and the date at the top/);
+  for (const document of [PRIVACY, TERMS]) {
+    const text = allText(document).join('\n');
+    assert.doesNotMatch(text, /tell you in the app|before the change takes effect/, `${document.title}: no notice promise the app has no way to keep`);
+    assert.doesNotMatch(text, /one device/, `${document.title}: the server counts by IP address, not by device`);
+  }
+  assert.match(section(PRIVACY, 'retention'), /each internet connection \(IP address\)/);
+  assert.match(section(PRIVACY, 'safety'), /each internet connection \(IP address\)/);
 });
 
 test('everything that depends on the map backend deploy sits in the one live map section', () => {
@@ -240,6 +275,11 @@ test('render: both screens show the title as a heading, every section heading as
         assert.ok(text.includes(item), `${path} ${scheme}: shows "${item.slice(0, 40)}"`);
       }
       assert.ok(labels(html).includes(`Back. ${document.short}`), `${path}: the title bar is a back button`);
+      const esc = (value) => value.replace(/'/g, '&#x27;').replace(/"/g, '&quot;');
+      assert.ok(
+        html.includes(`<span data-role="header">${esc(document.title)}</span><span>${esc(OPERATOR)}</span><span>${esc(document.updated)}</span>`),
+        `${path} ${scheme}: the byline is the line right after the title, then the date`,
+      );
     }
   }
 });
@@ -248,8 +288,24 @@ test('render: the privacy links open each company policy, and the two screens li
   const html = await render('app/privacy.tsx');
   const links = [...html.matchAll(/data-label="([^"]*)" data-role="link"/g)].map(([, label]) => label);
   assert.deepEqual(links, ['Anthropic privacy policy', 'Convex privacy policy', 'Apple privacy policy', 'Google privacy policy', 'Expo privacy policy', 'Cloudflare privacy policy']);
+  const hints = [...html.matchAll(/data-role="link"[^>]*data-hint="([^"]*)"/g)].map(([, hint]) => hint);
+  assert.deepEqual(hints, Array(6).fill('Opens in your browser.'), 'every external link says it opens the browser');
   assert.match(shownText(html), /Read the Terms of Use/);
   assert.match(shownText(await render('app/terms.tsx')), /Read the Privacy Policy/);
+});
+
+test('goBack returns to the previous screen, or to About when there is none; the cross-links replace instead of stacking', async () => {
+  const { goBack } = await appModule('components/PolicyScreen.tsx');
+  nav.calls.length = 0;
+  nav.canGoBack = false;
+  goBack();
+  nav.canGoBack = true;
+  goBack();
+  nav.canGoBack = false;
+  assert.deepEqual(nav.calls, [['navigate', '/about'], ['back']]);
+  const screen = source('components/PolicyScreen.tsx');
+  assert.match(screen, /onPress=\{\(\) => router\.replace\(other\.path\)\}/, 'Privacy and Terms swap with router.replace');
+  assert.doesNotMatch(screen, /router\.push/, 'the cross-links never push');
 });
 
 test('source guard: the policy screens follow the system text size, wrap instead of clipping, and switch the push for Reduce Motion', () => {

@@ -24,7 +24,9 @@ function rowsOf(body: readonly PolicyBlock[]): Row[] {
   });
 }
 
-function goBack() {
+export const EXTERNAL_HINT = 'Opens in your browser.';
+
+export function goBack() {
   if (router.canGoBack()) {
     router.back();
   } else {
@@ -41,7 +43,13 @@ function PolicyRow({ row, first }: { row: Row; first: boolean }) {
     return (
       <View style={styles.row}>
         {first ? null : <View style={styles.separator} />}
-        <TextLink label={label} accessibilityLabel={label} accessibilityRole="link" onPress={() => Linking.openURL(row.url)} />
+        <TextLink
+          label={label}
+          accessibilityLabel={label}
+          accessibilityHint={EXTERNAL_HINT}
+          accessibilityRole="link"
+          onPress={() => Linking.openURL(row.url)}
+        />
       </View>
     );
   }
@@ -92,7 +100,7 @@ export function PolicyScreen({ document }: { document: PolicyDocument }) {
         ))}
 
         <View style={styles.footer}>
-          <TextLink label={other.label} onPress={() => router.push(other.path)} />
+          <TextLink label={other.label} onPress={() => router.replace(other.path)} />
         </View>
       </ScrollView>
     </View>

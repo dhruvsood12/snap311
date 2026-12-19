@@ -13,9 +13,9 @@ This policy covers the Fixline app and its server. It doesn't cover your city's 
 ## The short version
 
 - We don't sell your personal information. We don't use ads, analytics or tracking tools, and there are no accounts.
-- Your photo, location and note go to our server so it can answer your request. The server doesn't keep them afterward.
+- Your photo and location go to our server so it can identify the problem, and your note goes too if you tap Write my report. The server doesn't keep them afterward.
 - They go to Anthropic, which makes the AI Claude, only if you tap Write my report.
-- Nothing goes on the live map unless you tap Add to map.
+- Nothing goes on the live map unless you tap Add to map, and anyone can see what's on it.
 
 ## What we collect
 
@@ -69,18 +69,17 @@ Map entries have no automatic expiry today. They stay until they are deleted by 
 
 ## Your photo on your phone
 
-- Fixline doesn't save photos to your photo library, and it never changes or deletes photos there.
-- To send a photo, the app makes two working copies in its own storage: the one your phone hands it, and a smaller one.
-- After Fixline identifies the photo, both copies are deleted when you leave the result screen.
-- If the photo couldn't be identified, or you went back before a result, the smaller copy is deleted when you leave the result screen. The other stays so you can try again, and is deleted when you pick your next photo or the next time the app starts.
-- If the app closes suddenly, it deletes leftover copies the next time it starts. To find them, it keeps a short list of where the copies are, not the photos themselves.
-- In some test setups, such as Expo Go on Android, the app can't delete these copies. They stay in the app's cache until the cache is cleared.
+- Fixline doesn't save photos to your photo library. Your original photo there is never changed or deleted.
+- To send a photo, the app makes its own copies of it in the app's storage. The app deletes its copies when you leave the result screen, or at its next cleanup if a delete doesn't finish. It cleans up when it starts and each time you pick a photo.
+- If the photo couldn't be identified, or you went back before a result, the app keeps one copy so you can try again. It deletes that copy when you pick your next photo or the next time the app starts.
+- To find leftover copies, the app keeps a short list of their file names, not the photos themselves.
+- In some test setups, such as Expo Go on Android, the app may not be able to delete these copies. They stay in the app's cache until the cache is cleared.
 - This covers copies on your phone only. For copies sent to our server, Anthropic or others, see How long we keep it.
 
 ## How long we keep it
 
 - Our server keeps your photo, location and note only while it answers your request. A large photo may sit in a temporary file during the request. None of them is saved after the answer.
-- Our server keeps your IP address in memory to limit how often one device can ask. Counters for written reports are dropped after about a day without use, and others after about a minute, the next time the server checks. All of them are lost when the server restarts.
+- Our server keeps your IP address in memory to limit how often it answers each internet connection (IP address). Counters for written reports are dropped after about a day without use, and others after about a minute, the next time the server checks. All of them are lost when the server restarts.
 - Our server's log lines name the kind of problem and any errors. Location details are removed from logged web addresses. If the server's access log is turned on, it also records your IP address and which part of the server you used. There is no set schedule for deleting these logs.
 - Map entries: see The live map, above.
 - Anthropic, the city data services, Convex, Apple, Google, Expo and any tunnel service keep what they receive under their own policies. Links are at the end of this policy. We can't delete what they hold.
@@ -122,12 +121,12 @@ Fixline is not directed at children under 13, and we don't knowingly collect per
 ## Protecting your information
 
 - The key that lets our server use Claude stays on the server. It is never in the app.
-- The server limits the size of each request and how often one device can ask.
+- The server limits the size of each request and how often it answers each internet connection (IP address).
 - No way of sending or storing data is completely safe, and we can't promise that yours will be.
 
 ## Changes to this policy
 
-If this policy changes, we will update it in the app, with a new date at the top. If a change means Fixline would collect or share more, we will tell you in the app before the change takes effect.
+If this policy changes, we update this page and the date at the top.
 
 ## Contact
 
@@ -150,7 +149,7 @@ Contact: to be added before release
 
 - Everything above the rule is `PRIVACY` in `mobile/src/policyText.ts`, which the Privacy screen (`mobile/src/app/privacy.tsx`) shows. Change that file first, then copy the text here. `mobile/scripts/policy.test.mjs` fails if the two differ.
 - This is draft text, not legal advice. A lawyer should review it before any app-store release. The contact line is a placeholder until Dhruv gives a contact.
-- Checked against `main` at `219a1c8` on 2026-12-19. The map statements were checked against the Convex functions deployed today, at `9500df9`.
+- Checked against `main` at `219a1c8` on 2026-12-19, plus PR #205 at `eca5f81` for the photo section. The map statements were checked against the Convex functions deployed today, at `9500df9`.
 
 ### The one deploy-dependent section
 
@@ -179,8 +178,9 @@ Contact: to be added before release
 | Encampment reports are not offered for the map | `mobile/src/mapSave.ts` (`NOT_MAPPED`, `onMap`), used for `mapped` in `mobile/src/app/result.tsx` |
 | Geocoding by Apple or the phone's service | `mobile/src/location.ts` (`reverseGeocodeAsync`, `geocodeAsync`); `mobile/src/components/AddressEntry.tsx` searches as you type |
 | Map tiles from Apple Maps or Google Maps | `mobile/src/app/(tabs)/map.tsx` (`MapView` with no `provider`) |
-| Photo copies deleted when the flow ends, at the next pick, or at start | `mobile/src/photo.ts` (`endFlow`, `discardPhoto`, `sweepPhotoCache`, journal `picked-photos.json`), `mobile/src/app/result.tsx` (`holdPhoto`, `endFlow`), `mobile/src/app/_layout.tsx` (sweep at start), from PR #194 |
-| Android Expo Go deletes nothing | PR #194's known limits: the guard refuses any `%`, and that cache path contains one |
+| Photo copies deleted when the flow ends, or at the next cleanup | `mobile/src/photo.ts` (`endFlow`, `discardPhoto`, `sweepPhotoCache`, journal `picked-photos.json`), `mobile/src/app/result.tsx` (`holdPhoto`, `endFlow`), `mobile/src/app/_layout.tsx` (sweep at start), from PR #194. `discardPhoto` swallows a failed delete. `sweepPhotoCache` runs at start and after each pick, and a journal entry stays until its delete succeeds |
+| One copy kept after an error or a back-out, until the next pick or start | PR #194: only the resized copy is deleted then; the picker copy is swept at the next pick or cold start |
+| The same on Android Expo Go, and the journal keeps file names | PR #205 (photo-cache 2): the `%` check applies only after the trusted `Paths.cache` prefix, and journal entries are bare `UUID.ext` names. **#204 merges after #205**, because the photo section describes behaviour after #205. The "Expo Go on Android" sentence stays as a hedge until the RC Android device check passes, then is dropped |
 | Server keeps photo, location and note only during the request | `serve/app.py` (`classify` reads the upload into memory; nothing writes it to disk on purpose; the multipart parser may spool a large upload to a temporary file) |
 | IP counters in memory | `serve/app.py` (`_client_ip`, `_client_key`, `_report_retry_after` keeps a day per client, `_rate_wait` drops idle buckets after a minute, `CLIENTS_MAX`) |
 | Logs | `serve/app.py` log lines carry labels and error classes; `serve/logfilter.py` replaces the query string of `/context`, `/jurisdiction` and `/classify` in uvicorn's lines; `serve/README.md` says to run with `--no-access-log` |

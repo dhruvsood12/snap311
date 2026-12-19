@@ -61,9 +61,9 @@ export const PRIVACY: PolicyDocument = {
         {
           bullets: [
             "We don't sell your personal information. We don't use ads, analytics or tracking tools, and there are no accounts.",
-            "Your photo, location and note go to our server so it can answer your request. The server doesn't keep them afterward.",
+            "Your photo and location go to our server so it can identify the problem, and your note goes too if you tap Write my report. The server doesn't keep them afterward.",
             'They go to Anthropic, which makes the AI Claude, only if you tap Write my report.',
-            'Nothing goes on the live map unless you tap Add to map.',
+            "Nothing goes on the live map unless you tap Add to map, and anyone can see what's on it.",
           ],
         },
       ],
@@ -114,12 +114,11 @@ export const PRIVACY: PolicyDocument = {
       body: [
         {
           bullets: [
-            "Fixline doesn't save photos to your photo library, and it never changes or deletes photos there.",
-            'To send a photo, the app makes two working copies in its own storage: the one your phone hands it, and a smaller one.',
-            'After Fixline identifies the photo, both copies are deleted when you leave the result screen.',
-            "If the photo couldn't be identified, or you went back before a result, the smaller copy is deleted when you leave the result screen. The other stays so you can try again, and is deleted when you pick your next photo or the next time the app starts.",
-            'If the app closes suddenly, it deletes leftover copies the next time it starts. To find them, it keeps a short list of where the copies are, not the photos themselves.',
-            "In some test setups, such as Expo Go on Android, the app can't delete these copies. They stay in the app's cache until the cache is cleared.",
+            "Fixline doesn't save photos to your photo library. Your original photo there is never changed or deleted.",
+            "To send a photo, the app makes its own copies of it in the app's storage. The app deletes its copies when you leave the result screen, or at its next cleanup if a delete doesn't finish. It cleans up when it starts and each time you pick a photo.",
+            "If the photo couldn't be identified, or you went back before a result, the app keeps one copy so you can try again. It deletes that copy when you pick your next photo or the next time the app starts.",
+            'To find leftover copies, the app keeps a short list of their file names, not the photos themselves.',
+            "In some test setups, such as Expo Go on Android, the app may not be able to delete these copies. They stay in the app's cache until the cache is cleared.",
             'This covers copies on your phone only. For copies sent to our server, Anthropic or others, see How long we keep it.',
           ],
         },
@@ -132,7 +131,7 @@ export const PRIVACY: PolicyDocument = {
         {
           bullets: [
             'Our server keeps your photo, location and note only while it answers your request. A large photo may sit in a temporary file during the request. None of them is saved after the answer.',
-            'Our server keeps your IP address in memory to limit how often one device can ask. Counters for written reports are dropped after about a day without use, and others after about a minute, the next time the server checks. All of them are lost when the server restarts.',
+            'Our server keeps your IP address in memory to limit how often it answers each internet connection (IP address). Counters for written reports are dropped after about a day without use, and others after about a minute, the next time the server checks. All of them are lost when the server restarts.',
             "Our server's log lines name the kind of problem and any errors. Location details are removed from logged web addresses. If the server's access log is turned on, it also records your IP address and which part of the server you used. There is no set schedule for deleting these logs.",
             'Map entries: see The live map, above.',
             "Anthropic, the city data services, Convex, Apple, Google, Expo and any tunnel service keep what they receive under their own policies. Links are at the end of this policy. We can't delete what they hold.",
@@ -201,7 +200,7 @@ export const PRIVACY: PolicyDocument = {
         {
           bullets: [
             'The key that lets our server use Claude stays on the server. It is never in the app.',
-            'The server limits the size of each request and how often one device can ask.',
+            'The server limits the size of each request and how often it answers each internet connection (IP address).',
             "No way of sending or storing data is completely safe, and we can't promise that yours will be.",
           ],
         },
@@ -211,7 +210,7 @@ export const PRIVACY: PolicyDocument = {
       id: 'changes',
       heading: 'Changes to this policy',
       body: [
-        'If this policy changes, we will update it in the app, with a new date at the top. If a change means Fixline would collect or share more, we will tell you in the app before the change takes effect.',
+        'If this policy changes, we update this page and the date at the top.',
       ],
     },
     {
@@ -252,6 +251,11 @@ export const TERMS: PolicyDocument = {
       body: [
         'Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, checks public city data and can draft a report for you to file. This version works in San Francisco only.',
       ],
+    },
+    {
+      id: 'eligibility',
+      heading: 'Who can use Fixline',
+      body: ['You must be 13 or older to use Fixline.'],
     },
     {
       id: 'affiliation',
@@ -337,13 +341,18 @@ export const TERMS: PolicyDocument = {
       id: 'changes',
       heading: 'Changes and ending',
       body: [
-        'We may change these terms. If we do, we will update them in the app, with a new date at the top. If you keep using Fixline after that, the new terms apply. We may change or stop Fixline at any time.',
+        'If these terms change, we update this page and the date at the top. If you keep using Fixline after that, the new terms apply. We may change or stop Fixline at any time.',
       ],
     },
     {
       id: 'law',
       heading: 'Governing law',
       body: ['California law governs these terms, without regard to its conflict-of-law rules.'],
+    },
+    {
+      id: 'severability',
+      heading: 'If part of these terms is invalid',
+      body: ['If a court finds any part of these terms unenforceable, the rest of these terms stays in effect.'],
     },
     {
       id: 'contact',
