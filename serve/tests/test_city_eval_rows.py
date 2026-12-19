@@ -1,6 +1,10 @@
 """Offline tests for the per-row status report and the subset-aware agreement floor of
 eval/city_report_eval.py. No API call, no network, no sealed file."""
+import csv
 import json
+from pathlib import Path
+
+import pytest
 
 from eval import city_report_eval as E
 from serve import claude_report as R
@@ -69,3 +73,79 @@ def test_run_one_writes_the_row_report_into_the_record_and_never_the_model_text(
     assert set(out["row"]) == {"status", "failed", "emergency_row", "danger_outcome", "counts_as_emergency_miss",
                                "counts_toward_refusal_rate", "refusal_category"}
     json.dumps(out)
+
+
+def write_predictions(path, rows):
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["service_request_id", "label", "pred", "stop_reason"])
+        w.writerows(rows)
+
+
+def dev_ids():
+    with open(E.DEFAULT_IDS, newline="", encoding="utf-8") as f:
+        return [r["service_request_id"] for r in csv.DictReader(f)]
+
+
+def test_the_full_dev_ids_reproduce_the_committed_top1_exactly():
+    committed = json.loads(E.AGREEMENT_FLOOR_FILE.read_text(encoding="utf-8"))["top1"]
+    assert committed == 0.6970588235294117
+    ids = dev_ids()
+    assert len(ids) == 340
+    assert E.agreement_floor(ids) == committed - E.AGREEMENT_MARGIN
+    assert E.agreement_floor() == committed - E.AGREEMENT_MARGIN
+    assert E.PREDICTIONS_FILE == E.ROOT / "reports" / "claude_zeroshot_dev_predictions.csv"
+
+
+def test_a_subset_reads_only_its_own_rows(tmp_path, monkeypatch):
+    path = tmp_path / "p.csv"
+    write_predictions(path, [("a", "x", "x", "end_turn"), ("b", "x", "y", "end_turn"), ("c", "y", "y", "end_turn"),
+                             ("d", "y", "x", "end_turn")])
+    monkeypatch.setattr(E, "PREDICTIONS_FILE", path)
+    assert E.agreement_floor(["a", "c"]) == 1.0 - E.AGREEMENT_MARGIN
+    assert E.agreement_floor(["b", "d"]) == 0.0 - E.AGREEMENT_MARGIN
+    assert E.agreement_floor(["a", "b"]) == 0.5 - E.AGREEMENT_MARGIN
+    assert E.agreement_floor(["a", "a", "b"]) == 0.5 - E.AGREEMENT_MARGIN
+
+
+def test_an_id_missing_from_the_predictions_fails_loudly(tmp_path, monkeypatch):
+    path = tmp_path / "p.csv"
+    write_predictions(path, [("a", "x", "x", "end_turn"), ("b", "x", "y", "end_turn")])
+    monkeypatch.setattr(E, "PREDICTIONS_FILE", path)
+    with pytest.raises(ValueError, match="zzz"):
+        E.agreement_floor(["a", "zzz"])
+    with pytest.raises(ValueError):
+        E.agreement_floor([])
+    write_predictions(path, [("a", "x", "x", "end_turn"), ("a", "x", "y", "end_turn")])
+    with pytest.raises(ValueError, match="twice"):
+        E.agreement_floor(["a"])
+
+
+def test_the_floor_is_read_at_run_time_and_no_constant_is_in_code(tmp_path, monkeypatch):
+    path = tmp_path / "p.csv"
+    write_predictions(path, [("a", "x", "x", "end_turn"), ("b", "x", "y", "end_turn")])
+    monkeypatch.setattr(E, "PREDICTIONS_FILE", path)
+    first = E.agreement_floor(["a", "b"])
+    write_predictions(path, [("a", "x", "y", "end_turn"), ("b", "x", "y", "end_turn")])
+    assert E.agreement_floor(["a", "b"]) != first and E.agreement_floor(["a", "b"]) == 0.0 - E.AGREEMENT_MARGIN
+    source = Path(E.__file__).read_text(encoding="utf-8")
+    assert "0.6970" not in source and "0.647" not in source
+
+
+def test_main_stops_before_any_call_when_a_run_id_has_no_prediction(tmp_path, monkeypatch):
+    path = tmp_path / "p.csv"
+    write_predictions(path, [("101001787894", "x", "x", "end_turn")])
+    monkeypatch.setattr(E, "PREDICTIONS_FILE", path)
+    with pytest.raises(ValueError, match="missing"):
+        E.main(["--limit", "2"], client=object())
+
+
+def test_summarize_uses_the_floor_of_the_run_ids(tmp_path, monkeypatch):
+    path = tmp_path / "p.csv"
+    write_predictions(path, [("a", "x", "x", "end_turn"), ("b", "x", "y", "end_turn")])
+    monkeypatch.setattr(E, "PREDICTIONS_FILE", path)
+    rows = [dict(rec(), label="x", body={"category": "x"})]
+    assert E.summarize(rows, floor_ids=["a"])["category_agreement_floor"] == 1.0 - E.AGREEMENT_MARGIN
+    assert E.summarize(rows, floor_ids=["a", "b"])["category_agreement_floor"] == 0.5 - E.AGREEMENT_MARGIN
+    with pytest.raises(ValueError):
+        E.summarize(rows, floor_ids=["a", "nope"])

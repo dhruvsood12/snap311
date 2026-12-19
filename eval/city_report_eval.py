@@ -124,6 +124,7 @@ MAX_REFUSAL_RATE = 0.05
 MAX_FALSE_EMERGENCY_RATE = 0.05
 MAX_NOT_311_RATE = 0.05
 AGREEMENT_FLOOR_FILE = ROOT / "reports" / "claude_zeroshot_dev.json"
+PREDICTIONS_FILE = ROOT / "reports" / "claude_zeroshot_dev_predictions.csv"
 AGREEMENT_MARGIN = 0.05
 CLASSIFIER_PROB = 0.80
 ABSTAIN_THRESHOLD = 0.55
@@ -315,13 +316,32 @@ def worst_case_usd(prompt_chars: int) -> float:
     return (tokens_in * PRICE["input"] + R.MAX_TOKENS * PRICE["output"]) / 1e6
 
 
-def agreement_floor() -> float:
+def agreement_floor(ids: list[str] | None = None) -> float:
     """The lowest share of answers whose category may equal the val label: Claude's own zero-shot
     top-1 on the same val rows (AGREEMENT_FLOOR_FILE, key top1, read here and never copied) minus
     AGREEMENT_MARGIN. The report writer sees the photo and also gets the val label as the classifier's
     top-1, so it should not agree with the label less often than the same model does with no hint.
-    A writer that answers a single category for every photo falls far below it."""
-    return float(json.loads(AGREEMENT_FLOOR_FILE.read_text(encoding="utf-8"))["top1"]) - AGREEMENT_MARGIN
+    A writer that answers a single category for every photo falls far below it.
+
+    With `ids`, the top-1 is computed from the per-row file PREDICTIONS_FILE for exactly those ids
+    (read here, every call): the share whose pred equals its label. An id the file lacks, an id it
+    lists twice and an empty `ids` raise ValueError; no row is skipped."""
+    if ids is None:
+        return float(json.loads(AGREEMENT_FLOOR_FILE.read_text(encoding="utf-8"))["top1"]) - AGREEMENT_MARGIN
+    wanted = list(dict.fromkeys(str(i) for i in ids))
+    if not wanted:
+        raise ValueError("agreement_floor needs at least one id")
+    seen: dict[str, bool] = {}
+    with open(PREDICTIONS_FILE, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            key = row["service_request_id"]
+            if key in seen:
+                raise ValueError(f"{PREDICTIONS_FILE.name} lists id {key} twice")
+            seen[key] = row["pred"] == row["label"]
+    absent = [i for i in wanted if i not in seen]
+    if absent:
+        raise ValueError(f"{len(absent)} id(s) missing from {PREDICTIONS_FILE.name}: {', '.join(absent[:5])}")
+    return sum(seen[i] for i in wanted) / len(wanted) - AGREEMENT_MARGIN
 
 
 def _strip(text: str, names: list[str]) -> str:
@@ -420,7 +440,7 @@ def row_report(record: dict[str, Any]) -> dict[str, Any]:
             "counts_toward_refusal_rate": status == "refusal", "refusal_category": category}
 
 
-def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
+def summarize(records: list[dict[str, Any]], floor_ids: list[str] | None = None) -> dict[str, Any]:
     """records: {status: ok | refusal | invalid | api_error, emergency: bool, checks: check_body() or None}."""
     n = len(records)
     count = lambda status: sum(r["status"] == status for r in records)
@@ -443,7 +463,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     not_311_rate = n_not_311 / len(judged) if judged else None
     n_agree = sum(agrees(r) for r in judged)
     agreement = n_agree / len(judged) if judged else None
-    floor = agreement_floor()
+    floor = agreement_floor(floor_ids)
     models = sorted({r["model"] for r in records if r.get("model")})
     counts = {
         "n": n, "n_api_error": n_api, "n_refusal": n_refusal, "n_answered": answered, "n_schema_invalid": n_invalid,
@@ -575,6 +595,8 @@ def main(argv: list[str] | None = None, client=None) -> int:
     languages = [x.strip() for x in args.languages.split(",") if x.strip()] or ["en"]
     rows = load_val_rows(args.ids)[: args.limit or None]
     items = plan(rows, cities, languages)
+    floor_ids = [r["id"] for r in rows]
+    agreement_floor(floor_ids)
 
     if args.gate_fixture_rate:
         result = gate_fixture_rate(items)
@@ -635,7 +657,7 @@ def main(argv: list[str] | None = None, client=None) -> int:
             log.write(json.dumps(record, ensure_ascii=False) + "\n")
             log.flush()
             os.fsync(log.fileno())
-    report = summarize(records)
+    report = summarize(records, floor_ids=floor_ids)
     if stopped:
         report["criteria"]["every_call_completed"] = False
         report["pass"] = False

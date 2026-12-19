@@ -322,6 +322,9 @@ def val_files(tmp_path, monkeypatch):
         (tmp_path / "images" / l).mkdir(parents=True, exist_ok=True)
         (tmp_path / "images" / l / f"{i}.jpg").write_bytes(b"\xff\xd8\xff\xd9")
     monkeypatch.setattr(E, "VAL_CSV", val)
+    predictions = write_csv(tmp_path / "predictions.csv", ["service_request_id", "label", "pred", "stop_reason"],
+                            [[str(i), l, l if i % 2 else "other", "end_turn"] for i, l in enumerate(labels, start=1)])
+    monkeypatch.setattr(E, "PREDICTIONS_FILE", predictions)
     return SimpleNamespace(dir=tmp_path, val=val, ids=ids)
 
 
