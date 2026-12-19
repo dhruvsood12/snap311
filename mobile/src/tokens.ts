@@ -36,7 +36,6 @@ const base = {
     authorityMTA: '#D5849A',
     authorityPUC: '#A795D4',
     authorityOther: '#62B5A3',
-    onAuthority: '#0B0B0D',
     scrim: 'rgba(0,0,0,0.88)',
   },
   light: {
@@ -74,7 +73,6 @@ const base = {
     authorityMTA: '#B4466E',
     authorityPUC: '#7458C2',
     authorityOther: '#187A64',
-    onAuthority: '#FFFFFF',
     scrim: 'rgba(255,255,255,0.92)',
   },
 } as const;
@@ -111,10 +109,6 @@ export const CONTRAST_ON = [
   ['onGroup', 'groupWater'],
   ['onGroup', 'groupCleanliness'],
   ['onGroup', 'groupOther'],
-  ['onAuthority', 'authorityPW'],
-  ['onAuthority', 'authorityMTA'],
-  ['onAuthority', 'authorityPUC'],
-  ['onAuthority', 'authorityOther'],
 ] as const;
 export const CONTRAST_UI = [
   'borderStrong',
