@@ -90,7 +90,7 @@ env -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 /Users/dhruv
 
 - `ANTHROPIC_API_KEY` comes from the runner's environment. It is never typed, printed or logged. The script refuses to run without it (`:755-756`).
 - `-u REPORT_MODEL` matters: `MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")` (`serve/claude_report.py:101`). The `served_by_the_model` check compares against `R.MODEL`, so an override would move both sides and hide a wrong model.
-- `-u ANTHROPIC_BASE_URL`: the SDK reads it, and on `main` nothing gates it (section 4). The key must not be sent anywhere but `api.anthropic.com`.
+- `-u ANTHROPIC_BASE_URL`: the SDK reads it. `main` now gates it through `_client` (`serve/claude_report.py:1068-1070`; #196 merged as 6fc0c46f7525a7a93a643766740dcdd9ac026631, section 4), and unset it is the official URL. The key must not be sent anywhere but `api.anthropic.com`.
 
 Hard call cap: the script has one, `--max-calls`, and a dollar cap, `--approved-usd`. It has no other cap.
 
