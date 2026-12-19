@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from serve.tests import test_contracts
 from serve.tests.test_contracts import ROOT, ReportError
+from serve.tests.test_resolver import install
 
 client = test_contracts.client
 
@@ -221,12 +222,13 @@ def test_an_unexpected_error_logs_where_it_was_raised_and_no_traceback(client, m
     assert_no_leak(caplog)
 
 
-def test_a_failed_context_lookup_logs_no_location_or_text(client, monkeypatch, caplog):
+def test_a_failed_context_lookup_logs_no_location_or_text(client, monkeypatch, caplog, tmp_path):
     import serve.app as appmod
 
     def context_fails(label, lat, lng, v2=True):
         raise ValueError(MESSAGE)
 
+    install(monkeypatch, tmp_path / "missing.geojson")
     monkeypatch.setattr(appmod, "_context_or_fallback", context_fails)
     with caplog.at_level(logging.INFO):
         r = post_report(client, location={"lat": 37.802316, "lng": -122.448612, "address": None})
