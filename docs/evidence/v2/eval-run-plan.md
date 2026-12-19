@@ -6,22 +6,28 @@ Basis: `main` at 84afb9a, `eval/city_report_eval.py` (623 lines), `serve/claude_
 
 ## Status: no run tonight
 
-The coordinator ruled that no Claude call is made tonight. The run waits for all three of these:
+The coordinator ruled that no Claude call is made tonight.
 
-- (a) Dhruv's pick of option A or option B (section 0), in the morning.
-- (b) Dhruv's approval of the danger-note refusal rule (`docs/DECISIONS.md:286-293`). The coordinator has approved its half of must-land row 14 (#159b merged as #177); Dhruv's half is still open.
-- (c) The merge of #196, so that `serve/claude_report._client` is gated on `ANTHROPIC_BASE_URL` (section 4).
+**The gate list.** This is the one list of preconditions. Every other mention in this plan points here. Nothing runs before all of these hold:
+
+- (a) Dhruv picks option A or option B (section 0), in the morning.
+- (b) Dhruv approves the danger-note refusal rule (`docs/DECISIONS.md:286-293`). The coordinator has approved its half of must-land row 14 (#159b merged as #177); Dhruv's half is still open.
+- (c) #196 is merged, so that `serve/claude_report._client` is gated on `ANTHROPIC_BASE_URL` (section 4).
+- (d) The coordinator approves the final plan.
+- (e) For option A, Dhruv sets `--approved-usd`.
+
+If he picks B, #201 (the subset, its amendment) and a code PR that makes the eval compute the agreement floor from the per-row zero-shot file must also merge first. Who runs the live call is a separate decision for Dhruv (section 7).
 
 **The facts for option A (the full 340 rows):**
 
 - The script's dry-run expected cost is $13.90 (assumes 1,500 output tokens per call).
-- The worst case is $31 to $43: $30.61 to $31.17 by this plan's measure, about $42 to $44 by the script's own conservative measure.
-- Dhruv's Console spend limit is $100.
-- A run that stops early, at the dollar cap or at `--max-calls`, cannot pass, and it counts as the one failed attempt: it is not repeated on the same prompt (`docs/DECISIONS.md:292`).
+- The worst case for 340 calls is $31 to $44, from two bases. This plan's basis is $0.0900 to $0.0917 per call ($30.61 with the measured input tokens, $31.17 with the largest image and prompt on every call), each with the full 4,096 output tokens. The script's own basis, which its cap uses, is $0.123 to $0.128 per call ($42 to $44), because it assumes 5,000 image tokens and one token per prompt character. The plan quotes "$31 to $44" everywhere.
+- Dhruv's Console spend limit is $100. Source: Dhruv's side-chat message on 2026-12-19, verified by the coordinator. It is not yet in `docs/DECISIONS.md`; the confirmation that `docs/DECISIONS.md:302` requires is recorded when he picks.
+- A run that stops early, at the dollar cap or at `--max-calls`, cannot pass. Dhruv approved one run (`docs/DECISIONS.md:301`, "Yes, one run up to $15"), so a run that stops early is the one run. The proposed text at `:292` says the same about a failed run, but it is part of the unapproved proposal.
 
 **Question for Dhruv if he picks A:** which `--approved-usd` should the full 340-row run use? The approved $15 covers the $13.90 estimate with $1.10 of room. The cap is checked before each call as spent so far plus that call's worst case (about $0.13), so a run whose real cost passes about $14.87 stops early and fails, and it cannot be redone. A higher value lowers that risk and raises the most the run can spend. He answered "one run up to $15" (`docs/DECISIONS.md:301`), so any figure above $15 is a new answer from him.
 
-**Option B (a stratified subset):** see the draft PR `docs/v2-eval-subset-b`. Its baseline can be recomputed from the committed per-row file `reports/claude_zeroshot_dev_predictions.csv`, which reproduces the committed `top1` exactly on the 340 rows. The eval would have to be changed to read it for the subset rows (a code change, not part of this plan).
+**Option B (a stratified subset):** see draft PR #201 (branch `docs/v2-eval-subset-b`). Its baseline can be recomputed from the committed per-row file `reports/claude_zeroshot_dev_predictions.csv`, which reproduces the committed `top1` exactly on the 340 rows. The eval would have to be changed to read it for the subset rows (a code change, not part of this plan).
 
 ## Coordinator checklist (added after the first draft)
 
@@ -30,26 +36,26 @@ The coordinator ruled that no Claude call is made tonight. The run waits for all
 3. **Pass threshold.** Merged on `main`: `docs/DECISIONS.md:221-227` (the six pre-registered criteria), `:279-283` (three added criteria and the emergency rule), and `eval/city_report_eval.py:122-126, 429-441` (the thresholds and the 11 `summarize` criteria). Not merged: the refusal-on-danger-note rule, `docs/DECISIONS.md:286-293`, which is a PROPOSAL that must be approved and merged before the run (section 3).
 4. **Model and effort.** `claude-opus-5-5` (`serve/claude_report.py:94`), no `temperature`, `top_p` or `top_k`, thinking not disabled, and `output_config={"effort": "low"}` (`serve/claude_report.py:1071`). That is the same call `/report` makes in production (`_call`, same prompt file, same `MAX_TOKENS` 4096), so the effort matches CLAUDE.md's "low for the live report path". The one difference is `fallbacks=False` (`eval/city_report_eval.py:496`): production enables server-side fallbacks, and the eval turns them off so that only the model under test answers. Opus 5.5 thinking cannot be disabled and its default effort is `medium`, so the explicit `low` is what sets the level.
 5. **Tokens and prices.** Measured offline on the 340 planned requests (every prompt built, every val image's size read, no network): input 688,588 tokens in total, 2,025 per call (images 195,623 at width x height / 750, none above 768 px so no resize applies; prompt text 492,965 at 4 characters per token rounded up). Output cannot be measured without a call: the script assumes 1,500 per call, 510,000 in total; the ceiling is `MAX_TOKENS` 4,096 per call, 1,392,640 in total, thinking included. Prices: $4 per 1M input and $20 per 1M output for `claude-opus-5-5`, set as `PRICE` at `eval/city_report_eval.py:115` and taken from the `claude-api` skill's "Current Models" table (cached 2026-11-03, row "Claude Opus 5.5": $4.00 / $20.00). Nothing was fetched. Input $2.75; output $10.20 at the assumed size or $27.85 at the ceiling. Total about $12.95 expected and $30.61 worst case (the $31.17 in section 5 uses the largest image and prompt on every call). The script's own estimate is $13.90.
-6. **`--max-calls` and the worst case.** For a total worst case of $12 or less: `--max-calls 120` (about $11.00 at $0.0917 per call; 130 is the arithmetic limit, $11.92). That value cannot produce a passing result on the 340-row plan, because the script marks any run that stops early as failed. The full run, `--max-calls 340`, has a projected worst case of $30.61 to $31.17 and does not meet the $12 ceiling. See section 0: the coordinator has to waive the ceiling (option A) or amend the plan (option B).
+6. **`--max-calls` and the worst case.** For a total worst case of $12 or less: `--max-calls 120` (about $11.00 at $0.0917 per call; 130 is the arithmetic limit, $11.92). That value cannot produce a passing result on the 340-row plan, because the script marks any run that stops early as failed. The full run, `--max-calls 340`, has a projected worst case of $31 to $44 and does not meet the $12 ceiling. See section 0: Dhruv picks A or B; A needs the coordinator to waive the ceiling, B amends the plan.
 7. **Output file.** `reports/city_report_eval.json`, with `reports/city_report_eval.records.jsonl` beside it.
 8. **The run never reads the sealed files.** Command, run from the repository root:
 
    ```
-   grep -nE 'test[.]csv|baseline_ids|test_logits|final-eval|artifacts' eval/city_report_eval.py serve/claude_report.py
+   grep -nE 'test[.]csv|baseline_ids|test_logits|final-eval|artifacts' eval/city_report_eval.py serve/claude_report.py serve/packs.py
    ```
 
-   Result at this commit: one line, `eval/city_report_eval.py:143`, the `SEALED_NAME` regex that refuses those names. `serve/claude_report.py` has no match. The script's only import of project code is `serve.claude_report` (`:108`), and `serve/claude_report.py` imports only the standard library and `pydantic`. The only files read are `data/val.csv`, the val images named in it, `reports/claude_prompt_dev_ids.csv`, `reports/claude_zeroshot_dev.json`, `serve/prompts/report_v2.txt`, and the packs and TLD list under `serve/`. The sealed files were not opened to check.
+   Result at this commit: one line, `eval/city_report_eval.py:143`, the `SEALED_NAME` regex that refuses those names. `serve/claude_report.py` and `serve/packs.py` have no match. The script's only import of project code is `serve.claude_report` (`:108`). `serve/claude_report.py` imports the standard library, `pydantic`, `serve.packs` (`:321`), `anthropic` (`:1057`, `:1069`) and `jsonschema` (`:1217`). It reads files under `contracts/` (`categories.json`, the response schema, `jurisdictions/`, `work_groups.json`), `serve/iana_tlds.txt` and `serve/prompts/report_v2.txt`. `serve/packs.py` imports only `json` and `pathlib` and reads `contracts/jurisdictions/*.json` and `contracts/work_groups.json`. The eval itself reads `data/val.csv`, the val images named in it, `reports/claude_prompt_dev_ids.csv` and `reports/claude_zeroshot_dev.json`. The `SEALED_NAME` regex refuses names with "baseline_ids" or a word "test", and it does not refuse "final-eval" or "artifacts" names; for those, the protection is that nothing in the three files above ever builds such a path, which the grep shows. The sealed files were not opened to check.
 
-**Who runs it.** One V2 agent, using the script's own key loading (`ANTHROPIC_API_KEY` read from the environment in `_client`, and checked at `eval/city_report_eval.py:581-582`). It never prints or echoes the key or any environment value. It logs counts, tokens and cost only. If a hook blocks the script's key loading, it stops and reports; it does not work around the hook. One run only. If the run fails, the no-rerun rule applies (`docs/DECISIONS.md:292`): it is not repeated on the same prompt.
+**Who runs it.** Not decided here; it is a decision for Dhruv (section 7). Whoever runs it uses the script's own key loading (`ANTHROPIC_API_KEY` read from the environment in `_client`, and checked at `eval/city_report_eval.py:581-582`). The runner never prints or echoes the key or any environment value, and logs counts, tokens and cost only. If a hook blocks the script's key loading, it stops and reports; it does not work around the hook. One run only (`docs/DECISIONS.md:301`).
 
 ## 0. Blocker, read this first
 
-The pre-registered eval is the full 340-row val plan. Its projected worst case is far above the coordinator's $12 ceiling, and the script's own estimate is above $12 too:
+The pre-registered eval is the full 340-row val plan. Its projected worst case is far above the coordinator's $12 ceiling ($31 to $44, bases in the table), and the script's own estimate is above $12 too:
 
 | Figure | Per call | 340 calls |
 |---|---|---|
-| This plan's worst case (section 5) | $0.0917 | $31.17 |
-| The script's own worst case (`worst_case_usd`: 5,000 image tokens, 1 char per token) | $0.1230 to $0.1283 | about $42 to $44 |
+| This plan's worst case (section 5): measured tokens, or the largest image and prompt, plus 4,096 output | $0.0900 to $0.0917 | $30.61 to $31.17 |
+| The script's own worst case (`worst_case_usd`: 5,000 image tokens, 1 char per token, 4,096 output) | $0.1230 to $0.1283 | $42 to $44 |
 | The script's estimate (`estimate_usd`: 1,500 output tokens per call) | $0.0409 | $13.90 |
 
 So the full run cannot meet "projected worst case at most $12". It also cannot be cut to fit and still count:
@@ -58,13 +64,13 @@ So the full run cannot meet "projected worst case at most $12". It also cannot b
 - `--limit N` takes the first N rows of the ids file. That file is sorted by label, so the first 130 rows cover 7 of the 17 labels and the first 93 cover 5 (measured with `plan`). Category agreement would then be judged on a different mix than the 340 rows its floor comes from.
 - A stratified subset needs a new ids file and an amendment to the pre-registered criteria, merged before the run.
 
-What does bound real spend: `--approved-usd` is a hard cap on actual spend, checked before every call (`:590`). With `--approved-usd 15` the run cannot spend more than $15, provided no single call costs more than its worst case. The cap holds. The "projected worst case at most $12" rule does not hold for the full plan. The coordinator has to choose:
+What does bound real spend: `--approved-usd` is a hard cap on actual spend, checked before every call (`:590`). With `--approved-usd 15` the run cannot spend more than $15, provided no single call costs more than its worst case. The cap holds. The "projected worst case at most $12" rule does not hold for the full plan. Dhruv picks A or B; A also needs the coordinator to waive the $12 rule for this run:
 
-- **A. Full 340 rows, `--approved-usd 15`.** Expected cost is about $13 (the script's $13.90 assumes 1,500 output tokens per call and is not a measurement). Needs the coordinator to waive the $12 worst-case rule for this run, and Dhruv's confirmation of a Console spend limit of at least $15. Dhruv approved "one run up to $15" (`docs/DECISIONS.md:301`).
+- **A. Full 340 rows, `--approved-usd 15`.** Expected cost is about $13 (the script's $13.90 assumes 1,500 output tokens per call and is not a measurement). Needs the coordinator to waive the $12 worst-case rule for this run. His Console spend limit is $100, above any cap this plan would set. Dhruv approved "one run up to $15" (`docs/DECISIONS.md:301`).
 - **B. A stratified subset of at most 120 rows.** Worst case $11.00. Needs a new ids file, a recomputed agreement floor and a pre-registration amendment, each merged before the run, plus Dhruv's OK that a smaller run replaces the 340-row plan. Not drafted here.
 - **C. Stop, and raise the ceiling or change the approval.**
 
-Nothing below runs until the coordinator picks one and Dhruv confirms his Console spend limit (`docs/DECISIONS.md:302`).
+Nothing below runs until every item of the gate list in "Status: no run tonight" holds.
 
 ## 1. Script and command
 
@@ -125,19 +131,18 @@ Not committed, proposed (must be decided before the run, and the run waits for i
 - SDK: the official `anthropic` package, imported inside `_client` (`serve/claude_report.py:1054-1062`): `anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=0)`, with a 30 s timeout (`:95`) and no SDK retries.
 - Call (`:1065-1083`): `client.beta.messages.with_raw_response.parse(model=MODEL, max_tokens=MAX_TOKENS, messages=messages, output_format=Report, output_config={"effort": "low"})`, with `MAX_TOKENS = 4096` (`:96`). No `temperature`, `top_p` or `top_k`. Thinking is not disabled. The eval passes `fallbacks=False` (`eval/city_report_eval.py:496`), so only `claude-opus-5-5` can answer. A refusal is read from `stop_reason` before validation.
 - Client: the eval calls `main(argv, client=None)`, so `draft_report_v2` builds the client with `serve/claude_report._client` (`:1178`, `client = client or _client(timeout)`). It does not build its own, unlike `eval/claude_zeroshot.py`.
-- The `ANTHROPIC_BASE_URL` gate (PR #196, branch `fix/serve-gate`) is OPEN, not merged. On `main` today `serve/claude_report.py` has no reference to `BASE_URL`, so `_client` is not gated and the SDK would honour a base URL in the environment. If #196 merges before the run, `_client` will refuse any base URL other than `https://api.anthropic.com`, `127.0.0.1` or `[::1]`, and the eval inherits that because it goes through `_client`. Either way the command above unsets `ANTHROPIC_BASE_URL`, and the runner checks that it is unset with `[ -z "${ANTHROPIC_BASE_URL+x}" ]`, which prints nothing.
+- The `ANTHROPIC_BASE_URL` gate (PR #196, branch `fix/serve-gate`) is OPEN, not merged. On `main` today `serve/claude_report.py` has no reference to `BASE_URL`, so `_client` is not gated and the SDK would honour a base URL in the environment. The merge of #196 is item (c) of the gate list, so the run does not start before it. After it merges, `_client` refuses any base URL other than `https://api.anthropic.com`, `127.0.0.1` or `[::1]`, and the eval inherits that because it goes through `_client`. The command above also unsets `ANTHROPIC_BASE_URL`, and the runner checks that it is unset with `[ -z "${ANTHROPIC_BASE_URL+x}" ]`, which prints nothing.
 
 ## 5. Dry run and cost
 
-The script's default mode makes no API call (`:569-571`). Run with the dry-run command in section 1, with `ANTHROPIC_API_KEY` unset, it printed:
+The script's default mode makes no API call (`:569-571`). Run with the dry-run command in section 1, with `ANTHROPIC_API_KEY` unset, it printed exactly this (`:561-566`, `:570`); in this worktree, which has no images, the first line ends `images missing: 340`, and with the hidden `--data-dir` pointed at the shared `data/` (read only) it ends `images missing: 0`, with every other line unchanged:
 
 ```
-val photos: 340  emergency-marked: 26  images missing: 340     (this worktree has no images)
-val photos: 340  emergency-marked: 26  images missing: 0       (hidden --data-dir at the shared data/, read only)
+val photos: 340  emergency-marked: 26  images missing: 0
 per scenario: la=68, sd=68, fontana=68, long_beach=68, alpine_county=68
 prompt report_v2.txt sha256 8b445554; prompts with SF strings: 0
-cost estimate: $13.90 for 340 calls to claude-opus-5-5 (assumes 787 image tokens, 3 chars per token and 1500 output tokens per call)
-dry run: no API call was made.
+cost estimate: $13.90 for 340 calls to claude-opus-5-5 (input $4.0/MTok, output $20.0/MTok; assumes 787 image tokens, 3 chars per token and 1500 output tokens per call)
+dry run: no API call was made. Real calls need Dhruv's OK: --live --approved-usd <amount>
 ```
 
 Offline worst-case estimate, from building every prompt with `build_request` and `prompt_text` and reading each val image's size with Pillow (no network):
@@ -146,7 +151,7 @@ Offline worst-case estimate, from building every prompt with `build_request` and
 - Prompt text: 5,276 to 6,603 characters (mean 5,798). At 4 characters per token, rounded up, at most 1,651 tokens.
 - Input worst case per call: 787 + 1,651 = 2,438 tokens, $0.0098 at $4 per 1M.
 - Output worst case per call: `MAX_TOKENS` 4,096, thinking included, $0.0819 at $20 per 1M.
-- **Per-call worst case: $0.0917. For 340 calls: $31.17.** The script's own worst case, which its guard uses, is $0.123 to $0.128 per call.
+- **Per-call worst case: $0.0917 (largest image and prompt); with the measured mean tokens, $0.0900. For 340 calls: $31.17 and $30.61.** The script's own worst case, which its guard uses, is $0.123 to $0.128 per call, $42 to $44 for 340 calls. Range used throughout: $31 to $44.
 - `--max-calls` for a total worst case of $12 or less: 130 (130 x $0.0917 = $11.92). With margin, 120 ($11.00). By the script's own worst case the figure is 93. Neither covers the 340-row plan (section 0).
 
 The realistic figure, 340 calls at 1,500 output tokens, is about $13. It is an estimate, not a measurement: no call has been made, so the real size of output and thinking at effort low is unknown. For scale, the zero-shot dev run on the same 340 rows cost $1.73 with a much shorter output (`docs/DECISIONS.md:62`).
@@ -157,18 +162,21 @@ The realistic figure, 340 calls at 1,500 output tokens, is about $13. It is an e
 - `reports/city_report_eval.records.jsonl`: one line per call, flushed and `fsync`ed straight after the call, so a crash keeps what was paid for. It holds the model's answers, usage and per-call USD, and no key.
 - Neither file may already exist: a second run needs its own `--out`.
 - Repo rule 5 and the guard hook deny hand edits of `reports/*.json`. `docs/DECISIONS.md:216-217` already decides this: "New `reports/*.json` files come from committed scripts that Claude runs and commits: Dhruv (card 3: 'Claude runs it, commits output')." It adds that the hook "denies only hand edits" and that "Claude still never hand-edits, copies or moves those files."
-- So the proposal is: the script writes the file and Claude only commits it, unchanged. The alternative for the coordinator is that Dhruv runs the final command himself and Claude commits the output. In both cases every metric cited in the README, slides or a PR comes from the committed `reports/city_report_eval.json`. A person reads every stored `next_steps` under `answers` before the result is accepted (the script's docstring, check 4).
+- So the proposal is: the script writes the file and Claude only commits it, unchanged. This holds whoever runs the command: Dhruv runs the final command himself, or a V2 agent does, and Claude commits the output. In both cases every metric cited in the README, slides or a PR comes from the committed `reports/city_report_eval.json`. A person reads every stored `next_steps` under `answers` before the result is accepted (the script's docstring, check 4).
 
 ## 7. Who runs it and what gets logged
 
-The coordinator chooses the runner: Dhruv himself, or a Claude session under the DECISIONS card 3 ruling.
+Who runs the live call is a decision for Dhruv, on the morning card. This plan does not pick. Both positions on record:
+
+- The script's docstring says the live run is Dhruv's: "Dhruv runs this himself, after he has seen the estimate and said yes" (`eval/city_report_eval.py:7-9`).
+- The coordinator proposed that one V2 agent runs it, using the script's own key loading. `docs/DECISIONS.md:216-217` already allows Claude to run committed scripts and commit their `reports/*.json` output.
 
 Whoever runs it:
 
 - Never prints the key or any environment value, and never puts `.env` in a transcript. The key is already in the process environment when the command starts.
 - Logs and reports only counts and cost: calls made, answered, refused, invalid, `spent_usd`, `pass` and the criteria booleans (all top-level fields of the report).
 - Does not paste records or answers into chat. They stay in the two files until the PR.
-- Checks before starting: Dhruv's Console spend limit is at least `--approved-usd`; this plan's PR is merged; the proposal in section 3 is decided; `reports/` has no `city_report_eval*` file.
+- Checks before starting: every item of the gate list in "Status: no run tonight" holds; Dhruv's Console spend limit ($100) is above `--approved-usd`; `reports/` has no `city_report_eval*` file.
 
 ## 8. Abort rules
 
@@ -179,4 +187,4 @@ The script stops by itself at the dollar cap (`:590-593`) and at `--max-calls` (
 - **Cost overrun:** stop if, after the first 20 calls, spent / 20 x 340 is above the approved amount. The dollar cap would also stop it, but only when the next call's worst case would pass the cap, which can be late.
 - **Other failures:** an `api_error`, or an answer served by another model, also ends the run. `every_call_completed` and `served_by_the_model` cannot recover.
 
-After an abort, only the records file exists, with no `reports/city_report_eval.json`. It is kept as the evidence of what was paid for, reported with its cost, and not repeated on the same prompt. `docs/DECISIONS.md:292`: "A failed run is not repeated on the same prompt. A change to the prompt is decided on val and recorded here first, and the next run is a new pre-registered run reported beside the failed one."
+After a stop, the outcome depends on who stopped the run. If the script stops itself (the dollar cap or `--max-calls`), it still writes `reports/city_report_eval.json` (`:617`), with `pass` false and `stopped_early` set. Only if the runner interrupts the process is there no JSON file, just the records file. Either way the records file is kept as the evidence of what was paid for and reported with its cost, and the run is not repeated on the same prompt: Dhruv approved one run (`docs/DECISIONS.md:301`). The proposal at `:292`, not yet approved, adds: "A failed run is not repeated on the same prompt. A change to the prompt is decided on val and recorded here first, and the next run is a new pre-registered run reported beside the failed one."
