@@ -827,6 +827,7 @@ const useStyles = themed(({ colors }) =>
     alignItems: 'center',
     gap: 6,
     minHeight: 28,
+    maxWidth: '100%',
     paddingLeft: 4,
     paddingRight: 8,
     borderRadius: radius.sm,
@@ -834,7 +835,7 @@ const useStyles = themed(({ colors }) =>
     borderColor: colors.border,
     backgroundColor: colors.raised,
   },
-  legendText: { fontWeight: '500', fontSize: 12, color: colors.textMuted, fontVariant: figures },
+  legendText: { flexShrink: 1, fontWeight: '500', fontSize: 12, color: colors.textMuted, fontVariant: figures },
   legendCount: { color: colors.text },
   stale: {
     position: 'absolute',

@@ -10,7 +10,7 @@ import { labelWidth, STACK_SCALE, textScale } from '../textScale';
 import { type Colors, hairline, radius as corner, space, themed, useTheme } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { LangText } from './LangText';
-import { Badge, Card, Dot, Label, SectionHead, TextLink, toggleAction } from './ui';
+import { Badge, Card, Label, SectionHead, TextLink, toggleAction } from './ui';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -208,7 +208,7 @@ export function RoutedCard({
   right?: string;
 }) {
   const styles = useStyles();
-  const { colors, type } = useTheme();
+  const { type } = useTheme();
   const { fontScale } = useWindowDimensions();
   const below = textScale(fontScale) >= STACK_SCALE;
   const authority = agency ? authorityOf(agency) : null;
@@ -219,10 +219,7 @@ export function RoutedCard({
         {right ? (
           <Badge label={right} tone={right === 'Your pick' ? 'accent' : 'neutral'} />
         ) : authority ? (
-          <View style={styles.code}>
-            <Dot color={colors[authority.tone]} size={8} />
-            <Text style={styles.codeText}>{authority.code}</Text>
-          </View>
+          <Text style={styles.codeText}>{authority.code}</Text>
         ) : null}
       </View>
       <View style={[styles.who, { alignItems: below ? 'flex-start' : 'center' }]}>

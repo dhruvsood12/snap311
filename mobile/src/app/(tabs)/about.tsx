@@ -16,7 +16,7 @@ import { dashMark, stackedButton } from '../../textScale';
 
 const NAME = BRAND.name;
 
-const PIN_GROUPS = `${PIN_MARKS.slice(0, -1).map((mark) => mark.name.toLowerCase()).join(', ')} or ${PIN_MARKS[PIN_MARKS.length - 1].name.toLowerCase()}`;
+const PIN_GROUPS = `${PIN_MARKS.slice(0, -1).map((mark) => mark.name).join(', ')}, and ${PIN_MARKS[PIN_MARKS.length - 1].name}`;
 
 const HEADLINE = 'Its top guess matches the category the 311 report was filed under.';
 
