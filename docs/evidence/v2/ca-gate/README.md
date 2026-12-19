@@ -2,6 +2,8 @@
 
 The PNGs were re-encoded to fit the evidence budget (an adaptive 256-colour palette at the same 640 px width; 5.4 MB to 2.6 MB).
 
+The SD Result shots predate the "X / X" collapse: a request type whose two halves are exactly equal, such as "Illegal Dumping / Illegal Dumping", now shows once.
+
 ## iOS
 
 Head the shots were taken at: f1ef2a32dc7a5f6825ada94f4aa562c30ba64634 (feat/v2-ca-gate).

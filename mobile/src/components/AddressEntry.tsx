@@ -6,7 +6,7 @@ import { LIMIT_SETTLE_MS, keyRefused, type TextSelection } from '../typingLimit'
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
-import { addressOutsideText, cityAt } from '../place';
+import { addressOutsideText, addressUnplacedText, cityAt } from '../place';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { FOCUS_DELAY_MS, Label, SecondaryButton, TextLink, moveFocus } from './ui';
 
@@ -24,7 +24,8 @@ type Search =
   | { kind: 'searching'; query: string }
   | { kind: 'found'; query: string; fixes: GeoFix[] }
   | { kind: 'not_found'; query: string }
-  | { kind: 'outside'; query: string };
+  | { kind: 'outside'; query: string }
+  | { kind: 'unplaced'; query: string };
 
 const SEARCH_DELAY_MS = 700;
 const MIN_CHARS = 4;
@@ -55,7 +56,9 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     setSearch({ kind: 'searching', query });
     const found = await geocodeAddress(query);
     if (id === request.current) {
-      setSearch(found === 'outside' ? { kind: 'outside', query } : found.length > 0 ? { kind: 'found', query, fixes: found } : { kind: 'not_found', query });
+      setSearch(
+        found === 'outside' || found === 'unplaced' ? { kind: found, query } : found.length > 0 ? { kind: 'found', query, fixes: found } : { kind: 'not_found', query },
+      );
     }
   }
 
@@ -145,6 +148,8 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
       announce(matchesText(0));
     } else if (Platform.OS === 'ios' && search.kind === 'outside') {
       announce(addressOutsideText(search.query));
+    } else if (Platform.OS === 'ios' && search.kind === 'unplaced') {
+      announce(addressUnplacedText(search.query));
     }
   }, [search]);
 
@@ -229,6 +234,9 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
             ) : null}
             {current.kind === 'outside' ? (
               <Text style={[type.body, styles.result]}>{addressOutsideText(current.query)}</Text>
+            ) : null}
+            {current.kind === 'unplaced' ? (
+              <Text style={[type.body, styles.result]}>{addressUnplacedText(current.query)}</Text>
             ) : null}
             {current.kind === 'not_found' && refused === current.query ? (
               <Text style={[type.small, styles.refused]}>{textOnlyRefusedText()}</Text>

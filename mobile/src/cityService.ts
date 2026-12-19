@@ -47,10 +47,15 @@ export function cityServiceOf(jurisdiction: unknown): CityService | null {
   return jurisdiction === 'la' || jurisdiction === 'sd' ? CITY_SERVICES[jurisdiction] : null;
 }
 
+function shownRequestType(requestType: string) {
+  const halves = requestType.split('/');
+  return halves.length === 2 && halves[0].trim() === halves[1].trim() ? halves[0].trim() : requestType;
+}
+
 export function serviceWhyText(service: CityService, label: unknown) {
   const requestType = typeof label === 'string' && Object.prototype.hasOwnProperty.call(service.requestTypes, label) ? service.requestTypes[label] : null;
   return requestType
-    ? `${service.channel} lists this as ${requestType}.`
+    ? `${service.channel} lists this as ${shownRequestType(requestType)}.`
     : `${service.channel} has no matching category for this. Pick the closest one if you file.`;
 }
 

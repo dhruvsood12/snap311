@@ -206,7 +206,7 @@ async function cityTry(address: string, city: PlaceCity, fallbacks: Map<CityId, 
   return fallback ? results.filter((result) => metresApart({ lat: result.latitude, lng: result.longitude }, fallback) > FALLBACK_M) : results;
 }
 
-export async function geocodeAddress(text: string, fallbacks: Map<CityId, Promise<Point | null>> = CITY_FALLBACKS): Promise<GeoFix[] | 'outside'> {
+export async function geocodeAddress(text: string, fallbacks: Map<CityId, Promise<Point | null>> = CITY_FALLBACKS): Promise<GeoFix[] | 'outside' | 'unplaced'> {
   const address = text.trim();
   const typed = await Location.geocodeAsync(address).catch(() => []);
   const here = inCities(typed, address);
@@ -221,7 +221,7 @@ export async function geocodeAddress(text: string, fallbacks: Map<CityId, Promis
     tried.push(...(await cityTry(address, city, fallbacks)));
   }
   const found = inCities(tried, address);
-  return found.length > 0 ? found : typed.length > 0 ? 'outside' : [];
+  return found.length > 0 ? found : typed.length > 0 ? 'unplaced' : [];
 }
 
 export const SOURCE_LABEL: Record<LocationSource, string> = {

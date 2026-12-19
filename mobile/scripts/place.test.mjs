@@ -1307,7 +1307,7 @@ test('a typed address is offered in every enabled city that places it, and is ou
 
   answer([MOUNTAIN_VIEW, OAKLAND, DALY_CITY, SANTA_MONICA]);
   reset();
-  assert.equal(await geocodeAddress('1 Main St'), 'outside', 'matches only outside every city, and none in a city when tried, read as outside');
+  assert.equal(await geocodeAddress('1 Main St'), 'unplaced', 'matches only outside every city that the resident did not name, and none in a city when tried, are unplaced, not outside');
   assert.equal(queries.length, 4);
 
   byQuery({ '2 Castro St, San Francisco, CA': [CASTRO], '2 Castro St, Los Angeles, CA': [LA_CITY_HALL] });
@@ -1471,6 +1471,18 @@ test('a city fallback lookup that never answers times out and keeps the result, 
   assert.doesNotMatch(location, /AsyncStorage|SecureStore|FileSystem|Paths\./, 'nothing is persisted');
 });
 
+test('an address found only outside the cities is outside only when the resident named that place; otherwise it is unplaced, with its own line (design should-fix)', async () => {
+  const { geocodeAddress } = await appModule('location.ts');
+  const OAKLAND = geocoded(37.8044, -122.2712);
+  const NOWHERE = geocoded(39.5296, -119.8138);
+  globalThis.appStubs = { geocodeAsync: async (query) => (query === 'Qqqq Zzzz 9999' ? [NOWHERE] : []), reverseGeocodeAsync: async () => [{ city: 'Reno' }] };
+  assert.equal(await geocodeAddress('Qqqq Zzzz 9999', new Map()), 'unplaced', 'junk that the geocoder placed somewhere else is not called outside');
+  globalThis.appStubs = { geocodeAsync: async (query) => (query === '123 Broadway Oakland' ? [OAKLAND] : []), reverseGeocodeAsync: async () => [{ city: 'Oakland' }] };
+  assert.equal(await geocodeAddress('123 Broadway Oakland', new Map()), 'outside', 'a named place keeps the outside line');
+  globalThis.appStubs = { geocodeAsync: async () => [], reverseGeocodeAsync: async () => [] };
+  assert.deepEqual(await geocodeAddress('Qqqq Zzzz 9999', new Map()), [], 'found nowhere at all is still not found');
+});
+
 test('an SF street named after a place is not naming that place: the city suffixes still run and the SF match is offered, never the outside message', async () => {
   const { geocodeAddress } = await appModule('location.ts');
   const CASTRO = geocoded(37.7614, -122.4313);
@@ -1566,7 +1578,10 @@ test('typed text the geocoder cannot place is used only after the resident confi
   assert.equal(texts.textOnlyRefusedText(), 'Outside San Francisco, Fixline needs an address it can find. Check the spelling, or add the city.');
   assert.equal((await import('../src/place.ts')).addressOutsideText('123 Broadway Oakland'), `123 Broadway Oakland is outside the cities Fixline covers. Fixline works in San Francisco, Los Angeles and San Diego, so enter an address in one of them.`);
   assert.match(code, /\{current\.kind === 'outside' \? \( <Text style=\{\[type\.body, styles\.result\]\}>\{addressOutsideText\(current\.query\)\}<\/Text> \) : null\}/, 'an address found outside every city says so, with nothing to tap');
-  assert.match(code, /setSearch\(found === 'outside' \? \{ kind: 'outside', query \} : found\.length > 0 \? \{ kind: 'found', query, fixes: found \} : \{ kind: 'not_found', query \}\);/);
+  assert.match(code, /setSearch\( found === 'outside' \|\| found === 'unplaced' \? \{ kind: found, query \} : found\.length > 0 \? \{ kind: 'found', query, fixes: found \} : \{ kind: 'not_found', query \}, \);/);
+  assert.match(code, /\{current\.kind === 'unplaced' \? \( <Text style=\{\[type\.body, styles\.result\]\}>\{addressUnplacedText\(current\.query\)\}<\/Text> \) : null\}/, 'an unnamed address found only outside the cities says to check it, with nothing to tap');
+  assert.equal((await import('../src/place.ts')).addressUnplacedText('Qqqq Zzzz 9999'), "Fixline couldn't find Qqqq Zzzz 9999 in San Francisco, Los Angeles or San Diego. Check the spelling, or add the city.");
+  assert.match(readFileSync(join(SRC, 'place.ts'), 'utf8'), /return `Fixline couldn't find \$\{query\} in \$\{cityList\('or'\)\}\. Check the spelling, or add the city\.`;/);
 });
 
 test('on No, focus reaches the address field before the refusal is said, and an edit drops a pending question (review round 3)', () => {
@@ -1629,7 +1644,7 @@ test('location.ts has no gate of its own: geocoding reads the same PLACE_CITIES 
   assert.match(location, /^import \{ type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt \} from '\.\/place';$/m);
   assert.match(location, /const city = cityAt\(result\.latitude, result\.longitude\);/);
   assert.match(location, /if \(typed\.length > 0 && \(await namesPlace\(address, typed\[0\]\)\)\) \{\s*return 'outside';\s*\}/, 'an address found only outside every city stops there only when the resident named that place');
-  assert.match(location, /return found\.length > 0 \? found : typed\.length > 0 \? 'outside' : \[\];/);
+  assert.match(location, /return found\.length > 0 \? found : typed\.length > 0 \? 'unplaced' : \[\];/, 'found only outside and not named is unplaced, never outside');
   assert.match(location, /PLACE_CITIES\.some\(\(city\) => city\.named\.test\(address\)\)/);
   assert.match(location, /Location\.geocodeAsync\(`\$\{address\}, \$\{city\.name\}, CA`\)/);
   assert.match(location, /return address\.includes\(','\) \|\| PLACE_CITIES\.some\(\(city\) => city\.named\.test\(address\)\) \? \[\] : PLACE_CITIES;/);

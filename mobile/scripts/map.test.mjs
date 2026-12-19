@@ -1252,6 +1252,19 @@ test("render: a Los Angeles or San Diego place names its city's 311 service and 
     assert.ok(labels(html).includes("Why: The usual agency for this category in SF's own 311 history"), String(jurisdiction));
     assert.match(shownText(html), /To tell the city, file on sf311\.org\./);
   }
+  const collapsed = await card(at('sd', 'San Diego', 'garbage_debris'));
+  assert.ok(labels(collapsed).includes('Why: Get It Done lists this as Illegal Dumping.'), 'an exact "X / X" shows once (coordinator OK)');
+  const { serviceWhyText, CITY_SERVICES } = await appModule('cityService.ts');
+  for (const [type, shown] of [
+    ['Illegal Dumping / Illegal Dumping', 'Illegal Dumping'],
+    ['Illegal Dumping /  Illegal Dumping ', 'Illegal Dumping'],
+    ['Illegal Dumping / illegal dumping', 'Illegal Dumping / illegal dumping'],
+    ['Illegal Dumping / Illegal Dumpings', 'Illegal Dumping / Illegal Dumpings'],
+    ['A / A / A', 'A / A / A'],
+    ['Trash/Recycling Collection / Street Litter Container', 'Trash/Recycling Collection / Street Litter Container'],
+  ]) {
+    assert.equal(serviceWhyText({ ...CITY_SERVICES.sd, requestTypes: { x: type } }, 'x'), `Get It Done lists this as ${shown}.`, type);
+  }
   const verbatim = await card(at('sd', 'San Diego', 'curb_ramp_defect'));
   assert.ok(labels(verbatim).includes('Why: Get It Done lists this as Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE.'), "San Diego's slash value reads as Get It Done shows it");
   for (const [jurisdiction, category, channel] of [

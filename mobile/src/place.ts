@@ -534,6 +534,10 @@ export function addressOutsideText(query: string) {
   return `${query} is outside the cities Fixline covers. ${worksIn()}`;
 }
 
+export function addressUnplacedText(query: string) {
+  return `Fixline couldn't find ${query} in ${cityList('or')}. Check the spelling, or add the city.`;
+}
+
 export function phoneForPhotoNote() {
   return "This photo's location couldn't be read, so Fixline used your phone's. If you took the photo somewhere else, change the location.";
 }

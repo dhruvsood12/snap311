@@ -218,7 +218,9 @@ test("Result's route card names the same 311 service and request type as the pla
       const fromServer = { name: type.request_type[0], department: type.department[0] ?? null, authority_group: 'streets', live_check: type.live_check };
       const route = routeTexts(filingPlan(where, general, fromServer), where, fromServer, label);
       assert.equal(route.detail, null, `${city.id} ${label}: no department line`);
-      assert.equal(route.why, `${city.service} lists this as ${type.request_type[0]}.`, `${city.id} ${label}`);
+      const halves = type.request_type[0].split('/');
+      const shown = halves.length === 2 && halves[0].trim() === halves[1].trim() ? halves[0].trim() : type.request_type[0];
+      assert.equal(route.why, `${city.service} lists this as ${shown}.`, `${city.id} ${label}: verbatim, except an exact "X / X" shows once`);
       assert.doesNotMatch(route.why, departments, `${city.id} ${label}`);
     }
     for (const label of Object.keys(data.not_handled)) {
@@ -228,6 +230,8 @@ test("Result's route card names the same 311 service and request type as the pla
   }
   const sd = plansFor(CITIES[1]);
   assert.equal(routeTexts(filingPlan(sd.where, sd.general, requestType), sd.where, requestType, 'curb_ramp_defect').why, 'Get It Done lists this as Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE.');
+  assert.equal(routeTexts(filingPlan(sd.where, sd.general, requestType), sd.where, requestType, 'garbage_debris').why, 'Get It Done lists this as Illegal Dumping.', 'an exact "Illegal Dumping / Illegal Dumping" shows once');
+  assert.equal(routeTexts(filingPlan(sd.where, sd.general, requestType), sd.where, requestType, 'litter_receptacle').why, 'Get It Done lists this as Trash/Recycling Collection / Street Litter Container.', 'halves that differ stay verbatim');
   const fontana = { id: 'ca_generic', kind: 'ca_city', name: 'Fontana', county: 'San Bernardino', near_boundary: false };
   const generic = { name: 'Request', department: 'Public Works', authority_group: 'streets', live_check: false };
   const plan = filingPlan(fontana, { name: 'City of Fontana', url: null, phone: null, app: null, verified_on: null }, generic);
