@@ -282,7 +282,6 @@ export default function CaptureScreen() {
     if (!photo || blockedReason || editingRef.current || submitted.current) {
       return;
     }
-    submitted.current = true;
     const fix = location.kind === 'ready' ? location.fix : null;
     const typedOnly = location.kind === 'address' ? location.address : null;
     const request: IdentifyRequest = {
@@ -305,6 +304,7 @@ export default function CaptureScreen() {
       request.source = 'typed';
     }
     router.navigate({ pathname: '/result', params: { handoff: handOff(request) } });
+    submitted.current = true;
   }
 
   const located = location.kind === 'ready' || location.kind === 'address';

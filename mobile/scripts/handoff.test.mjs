@@ -1502,9 +1502,12 @@ test('an old absolute journal entry is trusted only as a file uri inside Library
     `https://example.org/Library/Caches/ImagePicker/${name}`,
   ]);
   photoModule.sweepPhotoCache();
-  await photoModule.flushJournal();
   assert.ok(existsSync(target), 'an untrusted old entry was honoured');
-  assert.deepEqual(JSON.parse(readFileSync(documentJournal, 'utf8') || '[]'), [], 'an untrusted entry stayed in the journal');
+  const later = picked(sharedPicker);
+  photoModule.recordPicked(asUri(later));
+  await photoModule.flushJournal();
+  assert.deepEqual(journalOnDisk(), [basename(later)], 'an untrusted entry was kept in the journal');
+  photoModule.discardPhoto(asUri(later));
   await freshJournal([`file:///old/container/Library/Caches/ImagePicker/${name}`]);
   photoModule.sweepPhotoCache();
   assert.equal(existsSync(target), false, 'a proper old entry was not honoured');

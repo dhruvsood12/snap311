@@ -26,8 +26,16 @@ function bareName(entry: unknown) {
   if (typeof entry !== 'string') {
     return null;
   }
-  const name = leaf(entry);
-  return NAME.test(name) ? name : null;
+  const at = entry.lastIndexOf('/');
+  const name = entry.slice(at + 1);
+  if (!NAME.test(name)) {
+    return null;
+  }
+  if (at < 0) {
+    return name;
+  }
+  const parent = entry.slice(0, at + 1);
+  return entry.startsWith('file://') && parent.endsWith('/Library/Caches/ImagePicker/') && !entry.split('/').includes('..') ? name : null;
 }
 
 function inFolder(uri: string, folder: string) {
@@ -151,28 +159,24 @@ export function discardPhoto(uri: string | null | undefined) {
   if (uri) {
     held.delete(uri);
   }
-  if (typeof uri !== 'string') {
+  if (typeof uri !== 'string' || (!scoped(uri) && !journaled(uri))) {
     return;
   }
-  if (!scoped(uri) && !journaled(uri)) {
-    dropEntry(uri);
-    return;
-  }
+  let removed = false;
   try {
     const target = new File(uri);
     if (scoped(target.uri) || journaled(target.uri)) {
       target.delete();
+      removed = true;
     }
   } catch {
     try {
-      if (new File(uri).exists) {
-        return;
-      }
-    } catch {
-      return;
-    }
+      removed = !new File(uri).exists;
+    } catch {}
   }
-  dropEntry(uri);
+  if (removed) {
+    dropEntry(uri);
+  }
 }
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string) {
