@@ -1,0 +1,71 @@
+"""serve/README.md and serve/app.py document starting the API with --no-proxy-headers unless it sits behind the local
+Cloudflare tunnel, and the commands they show are real uvicorn command lines.
+
+Each documented uvicorn command is parsed by the installed uvicorn's own command-line parser (nothing starts). A
+command for the tunnel sets TRUST_CF_CONNECTING_IP=1 and keeps proxy headers on, so uvicorn reads the client address
+Cloudflare appends to X-Forwarded-For; every other command turns them off, so the socket peer is the client. The
+README's claims about uvicorn's defaults are checked against the installed uvicorn's command line."""
+import re
+import shlex
+from pathlib import Path
+
+import pytest
+from uvicorn import main as uvicorn_cli
+
+import serve.app as appmod
+
+ROOT = Path(__file__).resolve().parents[2]
+README = (ROOT / "serve" / "README.md").read_text(encoding="utf-8")
+ASSIGNMENT = re.compile(r"[A-Z_][A-Z0-9_]*=\S*")
+
+
+def documented_commands():
+    """(the VAR=value words in front, args) for each uvicorn command in a fenced block of serve/README.md and on
+    serve/app.py's Run: line."""
+    lines = [line.strip() for block in re.findall(r"```\n(.*?)```", README, re.S) for line in block.splitlines()]
+    lines.append(appmod.__doc__.split("Run:", 1)[1].splitlines()[0].strip())
+    out = []
+    for line in lines:
+        words = shlex.split(line)
+        assigned = dict(w.split("=", 1) for w in words if ASSIGNMENT.fullmatch(w))
+        rest = [w for w in words if not ASSIGNMENT.fullmatch(w)]
+        if rest[:3] == ["python", "-m", "uvicorn"]:
+            out.append((assigned, rest[3:]))
+        elif rest[:1] == ["uvicorn"]:
+            out.append((assigned, rest[1:]))
+    return out
+
+
+def for_the_tunnel(assigned):
+    return assigned.get("TRUST_CF_CONNECTING_IP") == "1"
+
+
+def parsed(args):
+    return uvicorn_cli.make_context("uvicorn", list(args)).params
+
+
+def test_the_readme_shows_a_local_command_and_a_tunnel_command():
+    tunnel = [for_the_tunnel(assigned) for assigned, _ in documented_commands()]
+    assert tunnel.count(True) >= 1 and tunnel.count(False) >= 2
+
+
+@pytest.mark.parametrize("assigned,args", [pytest.param(assigned, args, id=" ".join(args))
+                                           for assigned, args in documented_commands()])
+def test_each_documented_command_turns_proxy_headers_off_unless_it_is_for_the_tunnel(assigned, args):
+    params = parsed(args)
+    tunnel = for_the_tunnel(assigned)
+    assert params["app"] == "serve.app:app" and params["host"] == "127.0.0.1" and params["access_log"] is False
+    assert params["proxy_headers"] is tunnel, (tunnel, args)
+
+
+def test_the_readme_explains_how_proxy_headers_and_trust_cf_connecting_ip_interact():
+    section = README.split("Behind a Cloudflare tunnel", 1)[1].split("**Per-client rate limit", 1)[0]
+    for needed in ("--no-proxy-headers", "TRUST_CF_CONNECTING_IP=1", "X-Forwarded-For", "FORWARDED_ALLOW_IPS",
+                   "`127.0.0.1,::1`", "not an IP address"):
+        assert needed in section, needed
+
+
+def test_the_readme_states_the_installed_uvicorns_proxy_defaults():
+    assert parsed(["serve.app:app"])["proxy_headers"] is True
+    [allow] = [p for p in uvicorn_cli.params if p.name == "forwarded_allow_ips"]
+    assert "'127.0.0.1,::1'" in allow.help

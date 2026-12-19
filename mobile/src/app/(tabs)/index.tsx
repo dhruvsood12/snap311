@@ -116,6 +116,7 @@ export default function CaptureScreen() {
     return () => clearTimeout(focusTimer.current);
   }, [focusAfter]);
   const picking = useRef(false);
+  const submitted = useRef(false);
   const [opening, setOpening] = useState<'camera' | 'library' | null>(null);
   const locateRequest = useRef(0);
 
@@ -269,6 +270,7 @@ export default function CaptureScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      submitted.current = false;
       if (photo && photoFinished(photo.uri)) {
         releasePhoto(photo.uri);
         resetCapture();
@@ -277,7 +279,7 @@ export default function CaptureScreen() {
   );
 
   function identify() {
-    if (!photo || blockedReason || editingRef.current) {
+    if (!photo || blockedReason || editingRef.current || submitted.current) {
       return;
     }
     const fix = location.kind === 'ready' ? location.fix : null;
@@ -302,6 +304,7 @@ export default function CaptureScreen() {
       request.source = 'typed';
     }
     router.navigate({ pathname: '/result', params: { handoff: handOff(request) } });
+    submitted.current = true;
   }
 
   const located = location.kind === 'ready' || location.kind === 'address';

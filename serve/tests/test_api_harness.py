@@ -1,9 +1,10 @@
 """serve/tests/api_harness.py: an API that a test or a probe starts reaches only loopback.
 
 - loopback_env takes only an allowlist from the parent: a canary set there reaches neither loopback_env() nor the
-  API child, which logs its variables' names. It puts every outbound setting on loopback, https for the three
-  cities, refuses an override that is not, and hides its values from repr. assert_loopback refuses an environment
-  with a setting missing, a proxy, or a dotenv file serve.app could read, and names variables, never values.
+  API child, which logs its variables' names. It puts every outbound setting on loopback over https, the Claude
+  API's included, refuses an override that is not, and hides its values from repr. assert_loopback refuses an
+  environment with a setting missing, a proxy, or a dotenv file serve.app could read, and names variables, never
+  values.
 - A guarded child with that environment sees only loopback in every module that calls out, and calling each one
   makes the guard refuse nothing. A guarded child without it keeps the real hosts, and the guard refuses its first
   DataSF call: the production defaults are unchanged, and the environment is what keeps a child local.
@@ -37,7 +38,6 @@ REAL = {"SNAP311_SF_API_URL": "https://data.sf.gov/resource/vw6y-z8j6.json",
         "SNAP311_SD_FILE_URL": json.loads((ROOT / "contracts" / "jurisdictions" / "sd.json")
                                           .read_text(encoding="utf-8"))["live_check"]["file"],
         "ANTHROPIC_BASE_URL": "https://api.anthropic.com"}
-CITIES = [name for name in api_harness.OUTBOUND if name.startswith("SNAP311_")]
 NOT_LOOPBACK = ["https://data.sf.gov/resource/vw6y-z8j6.json", "https://localhost:9/x", "https://0.0.0.0:9/",
                 "https://127.0.0.1@evil.example/", "https://evil.example\\@127.0.0.1/",
                 "https://127.0.0.1.evil.example/", "https://[::1%25lo]:9/", "https://10.0.0.1/", "https://127.1/",
@@ -89,11 +89,18 @@ def test_an_override_that_is_not_a_loopback_address_is_refused(name, value):
     assert not value or value not in str(refused.value)
 
 
-@pytest.mark.parametrize("name", CITIES)
-def test_a_city_override_must_be_https(name):
+@pytest.mark.parametrize("name", list(api_harness.OUTBOUND))
+def test_every_outbound_override_must_be_https(name):
     with pytest.raises(NotLoopback, match=name):
         api_harness.loopback_env({}, **{name: "http://127.0.0.1:8/x"})
-    assert api_harness.loopback_env({}, ANTHROPIC_BASE_URL="http://127.0.0.1:8")["ANTHROPIC_BASE_URL"]
+    assert api_harness.loopback_env({}, **{name: "https://127.0.0.1:8/x"})[name] == "https://127.0.0.1:8/x"
+
+
+def test_the_dead_claude_api_url_is_one_the_report_writer_accepts():
+    from serve import overrides
+
+    assert api_harness.OUTBOUND["ANTHROPIC_BASE_URL"] == "https://127.0.0.1:9"
+    assert overrides.anthropic_url_allowed(api_harness.OUTBOUND["ANTHROPIC_BASE_URL"])
 
 
 @pytest.mark.parametrize("value", ["https://127.0.0.1:4443/resource", "https://127.0.0.2:8/x", "https://[::1]:9/f.csv",

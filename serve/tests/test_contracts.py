@@ -476,7 +476,7 @@ def test_idle_client_counters_are_dropped(client, monkeypatch):
     import serve.app as appmod
     _claude_calls(monkeypatch)
     for i in range(300):
-        appmod._report_hits[f"ip:10.9.{i // 256}.{i % 256}"].append(0.0)
+        appmod._report_hits[f"ip:10.9.{i // 256}.{i % 256}"].append(appmod._clock() - appmod.REPORT_PER_IP_KEEP_S - 1)
     assert client.post("/report", json=_report_body(client)).status_code == 200
     assert not any(k.startswith("ip:10.9.") for k in appmod._report_hits)
 
