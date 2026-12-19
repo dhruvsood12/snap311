@@ -229,12 +229,15 @@ def test_a_failed_context_lookup_logs_no_location_or_text(client, monkeypatch, c
         raise ValueError(MESSAGE)
 
     install(monkeypatch, tmp_path / "missing.geojson")
+    monkeypatch.setattr(appmod, "_fallback_warned", set())
     monkeypatch.setattr(appmod, "_context_or_fallback", context_fails)
     with caplog.at_level(logging.INFO):
         r = post_report(client, location={"lat": 37.802316, "lng": -122.448612, "address": None})
     assert r.status_code == 200
-    assert snap311_lines(caplog) == [(logging.WARNING,
-                                      "context for report failed: ValueError: writing the report without city data")]
+    assert snap311_lines(caplog) == [
+        (logging.WARNING, appmod.NO_BOUNDARIES_LINE),
+        (logging.WARNING, "context for report failed: ValueError: writing the report without city data"),
+    ]
     assert_no_leak(caplog)
 
 
