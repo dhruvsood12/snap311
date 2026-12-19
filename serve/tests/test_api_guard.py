@@ -15,7 +15,8 @@ TRUE = shutil.which("true") or "/usr/bin/true"
 GLUED = [["-muvicorn", "--app-dir", "serve", "app:app"], ["-mserve.citydata", "--warm"],
          ["-m", "x", "--app-dir=serve", "app:app"], ["-m", "serve.citydata", "--warm"],
          ["fastapi", "run", "serve/app.py"], ["fastapi", "dev", "serve/app.py"], ["-m", "fastapi", "run"],
-         ["-mfastapi", "dev"], ["serve/app.py"], ["/repo/serve/app.py", "--port", "1"], ["./serve/app.py"],
+         ["-mfastapi", "dev"], ["python", "serve/app.py"], ["/venv/bin/python3.12", "-u", "/repo/serve/app.py"],
+         ["python3", "./serve/app.py"],
          ["/venv/bin/fastapi", "run", "x.py"]]
 IDS = ["-muvicorn", "-mserve", "--app-dir=serve", "-m serve", "fastapi run", "fastapi dev", "-m fastapi",
        "-mfastapi", "serve/app.py", "abs serve/app.py", "./serve/app.py", "fastapi path"]
@@ -48,6 +49,12 @@ def test_the_guard_refuses_a_process_that_starts_the_api_without_a_loopback_env(
 
 
 @pytest.mark.parametrize("tail", [["status"], ["-m", "pytest", "serve/tests"], ["serve/application.py"],
-                                  ["myserve/app.py"], ["fastapi", "--version"], ["-m", "fastapix"]])
+                                  ["myserve/app.py"], ["py_compile", "serve/app.py"], ["git", "diff", "serve/app.py"],
+                                  ["python", "myserve/app.py"], ["fastapi", "--version"], ["-m", "fastapix"]])
 def test_the_api_start_pattern_leaves_other_commands_alone(tail):
     assert API_START.search(" ".join(["true", *tail])) is None
+
+
+@pytest.mark.parametrize("command", ["serve/app.py", "./serve/app.py --port 1", "/repo/serve/app.py"])
+def test_the_api_start_pattern_sees_the_file_run_as_the_executable(command):
+    assert API_START.search(command)

@@ -16,6 +16,7 @@ serve/tests/api_harness.py.
 netguard's own check (API_START on the command line of every process it lets start) backs this up at run time for
 anything the scan cannot see, such as getattr."""
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,7 @@ PROCESS_STARTS = ({f"subprocess.{n}" for n in ("run", "Popen", "call", "check_ca
                                          "execvp", "execvpe", "spawnv", "spawnve", "spawnl", "spawnle", "spawnlp",
                                          "spawnlpe", "spawnvp", "spawnvpe", "posix_spawn", "posix_spawnp")}
                   | {"asyncio.create_subprocess_exec", "asyncio.create_subprocess_shell", "pty.spawn"})
+BARE_PATH = re.compile(r"(?:\./)?(?:\S*/)?serve/app\.py")
 IN_PROCESS_HELPERS = {"assert_in_process_loopback", "in_process"}
 CHILD_HELPERS = {"api_process", "cli_process"}
 DELIBERATE = {("serve/tests/test_api_guard.py", name) for name in (
@@ -73,14 +75,19 @@ def _docstrings(tree):
 def _names_the_api(tree):
     docs = _docstrings(tree)
     for n in ast.walk(tree):
-        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and API_START.search(n.value):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs \
+                and API_START.search(n.value) and not BARE_PATH.fullmatch(n.value):
             return True
         if isinstance(n, (ast.List, ast.Tuple)):
             items = [e.value if isinstance(e, ast.Constant) else
                      e.right.value if isinstance(e, ast.BinOp) and isinstance(e.right, ast.Constant) else None
                      for e in n.elts]
             if any(a in ("-m", "--app-dir") and isinstance(b, str)
-                   and (b == "uvicorn" or b.startswith(("uvicorn.", "serve", "fastapi"))) for a, b in zip(items, items[1:])):
+                   and (b == "uvicorn" or b.startswith(("uvicorn.", "serve", "fastapi")))
+                   for a, b in zip(items, items[1:])):
+                return True
+            if API_START.search(" ".join(i if isinstance(i, str) else "python" if k == 0 else "?"
+                                         for k, i in enumerate(items))):
                 return True
             if any(isinstance(a, str) and a.rsplit("/", 1)[-1] == "fastapi" and b in ("run", "dev")
                    for a, b in zip(items, items[1:])):
@@ -110,16 +117,25 @@ def _env_from_harness(expr, names):
     return _from_harness(expr, names)
 
 
+def _root(node):
+    while isinstance(node, (ast.Attribute, ast.Subscript)):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
 def _harness_names(nodes):
     """Names bound only to api_process(...) or cli_process(...) in this unit. A name that is also bound to anything
-    else, rebound by a loop, with, walrus or augmented assignment, or has an item assigned, deleted or updated
-    (p["env"] = ..., p.update(...), p |= ...), is not one: the scan does not follow the order of the statements."""
+    else, rebound by a loop, with, walrus or augmented assignment, aliased (q = p), or has an item assigned, deleted
+    or updated through any chain (p["env"] = ..., p["env"].update(...), p.update(...), p |= ...), is not one: the
+    scan does not follow the order of the statements."""
     good, spoiled = set(), set()
     for n in nodes:
         if isinstance(n, ast.Assign):
             for target, value in _pairs(n):
                 if isinstance(target, ast.Name):
                     (good if _from_harness(value, set()) and isinstance(value, ast.Call) else spoiled).add(target.id)
+                    parts = value.elts if isinstance(value, (ast.Tuple, ast.List, ast.Set)) else [value]
+                    spoiled.update(r for r in map(_root, parts) if r)
                 else:
                     spoiled.update(t.id for t in ast.walk(target) if isinstance(t, ast.Name))
             for target in n.targets:
@@ -133,27 +149,45 @@ def _harness_names(nodes):
                     if t is not None:
                         spoiled.update(x.id for x in ast.walk(t) if isinstance(x, ast.Name))
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) \
-                and n.func.attr in ("update", "setdefault", "pop", "clear", "popitem") \
-                and isinstance(n.func.value, ast.Name):
-            spoiled.add(n.func.value.id)
+                and n.func.attr in ("update", "setdefault", "pop", "clear", "popitem", "__setitem__"):
+            root = _root(n.func.value)
+            if root:
+                spoiled.add(root)
     return good - spoiled
 
 
+SWALLOWING = {"suppress", "raises", "warns", "catch_warnings", "ExitStack"}
+
+
+def _scope(node):
+    up = getattr(node, "parent", None)
+    while up is not None and not isinstance(up, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+        up = getattr(up, "parent", None)
+    return up
+
+
 def _unconditional_before(unit, call, start):
-    """call (a helper) runs on every path to start: it precedes it in the source, none of its enclosing statements is
-    a branch, loop, handler, short-circuit or lambda (an if on a true constant, entered by its body, is fine), and
-    no statement before it in any enclosing block returns, raises, breaks or continues."""
-    if (call.lineno, call.col_offset) >= (start.lineno, start.col_offset):
+    """call (a helper) runs on every path to start: it is in the same function as start (not a nested def, a lambda
+    or a sibling method), precedes it in the source, none of its enclosing statements is a branch, loop, handler,
+    short-circuit, or a with that can swallow an exception (suppress, raises) (an if on a true constant, entered by
+    its body, is fine), and no statement before it in any enclosing block returns, raises, breaks or continues."""
+    if (call.lineno, call.col_offset) >= (start.lineno, start.col_offset) or _scope(call) is not _scope(start):
         return False
+    scope = _scope(call)
     node = call
-    while node is not unit and getattr(node, "parent", None) is not None and not isinstance(node.parent, ast.Module):
+    while node is not scope and getattr(node, "parent", None) is not None and not isinstance(node.parent, ast.Module):
         parent = node.parent
+        if parent is scope:
+            pass
         if isinstance(parent, ast.If):
             if not (isinstance(parent.test, ast.Constant) and parent.test.value and node in parent.body):
                 return False
         elif isinstance(parent, (ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.BoolOp, ast.Lambda,
                                  ast.ExceptHandler, ast.comprehension, ast.ListComp, ast.SetComp, ast.DictComp,
                                  ast.GeneratorExp, ast.Match, ast.match_case)):
+            return False
+        elif isinstance(parent, (ast.With, ast.AsyncWith)) and any(
+                _called(c.context_expr) in SWALLOWING for c in parent.items if isinstance(c.context_expr, ast.Call)):
             return False
         for field in ("body", "orelse", "finalbody"):
             block = getattr(parent, field, None)
@@ -308,6 +342,28 @@ UNGUARDED = [
     "import subprocess\nfrom serve.tests import api_harness\nNOTE = 'uvicorn'\n"
     "def f(d, other):\n    p = api_harness.api_process(1, d)\n    p = other\n"
     "    subprocess.Popen(p['args'], env=p['env'])\n",
+    "import uvicorn\nfrom serve.tests import api_harness\n"
+    "def f(app):\n    def inner():\n        api_harness.assert_in_process_loopback()\n    uvicorn.run(app)\n",
+    "import uvicorn\nfrom serve.tests import api_harness\n"
+    "def f(app):\n    g = lambda: api_harness.assert_in_process_loopback()\n    uvicorn.run(app)\n",
+    "import contextlib, uvicorn\nfrom serve.tests import api_harness\n"
+    "def f(app):\n    with contextlib.suppress(Exception):\n        api_harness.assert_in_process_loopback()\n"
+    "    uvicorn.run(app)\n",
+    "import pytest, uvicorn\nfrom serve.tests import api_harness\n"
+    "def f(app):\n    with pytest.raises(ValueError):\n        api_harness.assert_in_process_loopback()\n"
+    "    uvicorn.run(app)\n",
+    "import uvicorn\nfrom serve.tests import api_harness\n"
+    "class T:\n    def a(self):\n        api_harness.assert_in_process_loopback()\n"
+    "    def b(self, app):\n        uvicorn.run(app)\n",
+    "import subprocess, os\nfrom serve.tests import api_harness\nNOTE = 'uvicorn'\n"
+    "def f(d):\n    p = api_harness.api_process(1, d)\n    q = p\n    q['env'] = dict(os.environ)\n"
+    "    subprocess.Popen(p['args'], env=p['env'])\n",
+    "import subprocess, os\nfrom serve.tests import api_harness\nNOTE = 'uvicorn'\n"
+    "def f(d):\n    p = api_harness.api_process(1, d)\n    p['env'].update(os.environ)\n"
+    "    subprocess.Popen(p['args'], env=p['env'])\n",
+    "import subprocess, os\nfrom serve.tests import api_harness\nNOTE = 'uvicorn'\n"
+    "def f(d):\n    p = api_harness.api_process(1, d)\n    p['env']['X'] = 'y'\n"
+    "    subprocess.Popen(p['args'], env=p['env'])\n",
 ]
 GUARDED = [
     "import uvicorn\nfrom serve.tests import api_harness\n"
@@ -332,6 +388,13 @@ GUARDED = [
     "import subprocess\nfrom serve.tests import api_harness\nNOTE = 'uvicorn'\n"
     "def f(d):\n    p = api_harness.api_process(1, d)\n    subprocess.Popen(p['args'], env=p['env'])\n",
     "import subprocess\ndef f():\n    subprocess.run(['fastapi', '--version'])\n    subprocess.run(['git', 'log'])\n",
+    "import uvicorn\nfrom serve.tests import api_harness\n"
+    "class T:\n    def a(self, app):\n        api_harness.assert_in_process_loopback()\n        uvicorn.run(app)\n",
+    "import uvicorn\nfrom serve.tests import api_harness\n"
+    "def f(app):\n    def inner():\n        api_harness.assert_in_process_loopback()\n        uvicorn.run(app)\n"
+    "    inner()\n",
+    "import subprocess\ndef f():\n    subprocess.run(['python', '-m', 'py_compile', 'serve/app.py'])\n"
+    "    subprocess.run(['git', 'diff', 'serve/app.py'])\n",
 ]
 
 

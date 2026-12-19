@@ -51,9 +51,13 @@ def _mentions_environ(node, aliases):
     return any(_environ_like(n, aliases) for n in ast.walk(node))
 
 
-def _reads_values(node, aliases):
+def _mapping_of(node, aliases):
+    """node is os.environ (or an alias), its items() or values(), or a copy of it: an expression whose value holds
+    the variables' values. Its keys alone (set(os.environ), a single get) are not."""
+    if _environ_like(node, aliases) or _copies_environ(node, aliases):
+        return True
     return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
-        and node.func.attr in ("items", "values") and _environ_like(node.func.value, aliases)
+        and node.func.attr in ("items", "values", "copy") and _environ_like(node.func.value, aliases)
 
 
 def _whole_env(node, aliases=frozenset()):
@@ -94,14 +98,178 @@ def _callee(node, parents):
     return isinstance(parent, ast.Call) and parent.func is node
 
 
+SCOPES = (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+COPIERS = {"copy", "deepcopy", "dict", "ChainMap", "OrderedDict", "defaultdict", "MappingProxyType", "UserDict",
+           "Counter"}
+SPAWNS = {"Popen", "run", "call", "check_call", "check_output", "posix_spawn", "posix_spawnp", "execve", "execvpe",
+          "spawnve", "spawnvpe", "create_subprocess_exec", "create_subprocess_shell"}
+
+
+def _copies_environ(node, aliases=frozenset()):
+    """A new mapping that holds os.environ's (or an alias's) values: {**x}, dict(x) and dict(x.items()), x.copy(),
+    copy.copy(x), copy.deepcopy(x), ChainMap(x) and the other mapping wrappers, a dict comprehension over x, a
+    comprehension over x.items() or x.values(), and x | {...} or {...} | x."""
+    if isinstance(node, ast.Dict):
+        return any(k is None and _mapping_of(v, aliases) for k, v in zip(node.keys, node.values))
+    if isinstance(node, ast.DictComp):
+        return any(_mentions_environ(g.iter, aliases) for g in node.generators)
+    if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+        return any(_reads_values(g.iter, aliases) for g in node.generators)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return _mapping_of(node.left, aliases) or _mapping_of(node.right, aliases)
+    if isinstance(node, ast.Call):
+        if _called(node) in COPIERS and (any(_mapping_of(a, aliases) for a in node.args)
+                                         or any(k.arg is None and _mapping_of(k.value, aliases)
+                                                for k in node.keywords)):
+            return True
+        f = node.func
+        return isinstance(f, ast.Attribute) and f.attr == "copy" and _environ_like(f.value, aliases)
+    return False
+
+
+def _reads_values(node, aliases):
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+        and node.func.attr in ("items", "values") and _environ_like(node.func.value, aliases)
+
+
+def _own_nodes(scope):
+    """The nodes of a scope, not those of the functions and classes nested in it."""
+    todo = list(ast.iter_child_nodes(scope))
+    while todo:
+        n = todo.pop()
+        yield n
+        if not isinstance(n, SCOPES):
+            todo.extend(ast.iter_child_nodes(n))
+
+
+def _bindings(n):
+    """(target name, value) for each name a statement binds, tuple targets and loops followed: a, b = x, y binds a to
+    x and b to y; for e in [x] binds e to x; a = b = x binds both."""
+    if isinstance(n, ast.Assign):
+        for t in n.targets:
+            yield from _unpack(t, n.value)
+    elif isinstance(n, (ast.AnnAssign, ast.NamedExpr)) and n.value is not None:
+        yield from _unpack(n.target, n.value)
+    elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)):
+        if isinstance(n.iter, (ast.List, ast.Tuple, ast.Set)):
+            for e in n.iter.elts:
+                yield from _unpack(n.target, e)
+
+
+def _unpack(target, value):
+    if isinstance(target, ast.Name):
+        yield target.id, value
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        if isinstance(value, (ast.Tuple, ast.List)) and len(value.elts) == len(target.elts) \
+                and not any(isinstance(e, ast.Starred) for e in value.elts + target.elts):
+            for t, v in zip(target.elts, value.elts):
+                yield from _unpack(t, v)
+        else:
+            for t in target.elts:
+                yield from _unpack(t.value if isinstance(t, ast.Starred) else t, value)
+
+
+def _parameters(scope):
+    """(name, default) for each parameter of a function that has a default."""
+    if not isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        return
+    args = scope.args
+    positional = args.posonlyargs + args.args
+    for a, d in zip(positional[len(positional) - len(args.defaults):], args.defaults):
+        yield a.arg, d
+    for a, d in zip(args.kwonlyargs, args.kw_defaults):
+        if d is not None:
+            yield a.arg, d
+
+
+def _scope_names(scope, inherited, direct, imported):
+    """Names this scope binds to os.environ, to a copy of it that is not wrapped in Environment, or to a whole
+    environment (direct: to os.environ itself only), through chains, plus those it inherits from the scopes around
+    it. A name bound to Environment(...) is never one, and a name that gets x.update(os.environ) or |= os.environ
+    is, unless it is such a wrapped one."""
+    names = set(inherited) | imported
+    wrapped = set()
+    nodes = list(_own_nodes(scope))
+    for n in nodes:
+        for name, value in _bindings(n):
+            if isinstance(value, ast.Call) and _called(value) == "Environment":
+                wrapped.add(name)
+    for _ in range(6):
+        before = len(names)
+        pairs = list(_parameters(scope))
+        for n in nodes:
+            pairs.extend(_bindings(n))
+        for name, value in pairs:
+            if name in wrapped:
+                continue
+            if _environ_like(value, names) or (not direct and (_copies_environ(value, names)
+                                                               or _whole_env(value, names))):
+                names.add(name)
+        for n in nodes:
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "update" \
+                    and isinstance(n.func.value, ast.Name) and n.func.value.id not in wrapped \
+                    and any(_mapping_of(a, names) for a in n.args + [k.value for k in n.keywords]):
+                names.add(n.func.value.id)
+            if isinstance(n, ast.AugAssign) and isinstance(n.op, ast.BitOr) and isinstance(n.target, ast.Name) \
+                    and n.target.id not in wrapped and _mapping_of(n.value, names):
+                names.add(n.target.id)
+        if len(names) == before:
+            break
+    return names - wrapped
+
+
+class Scopes:
+    """The aliases of os.environ visible at a node: those its function binds and those of the functions and module
+    around it, never those of a sibling function."""
+
+    def __init__(self, tree, parents):
+        self.parents = parents
+        imported = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "os"
+                    for a in n.names if a.name in ("environ", "environb") and a.asname}
+        self.all, self.direct = {}, {}
+        for scope in ast.walk(tree):
+            if isinstance(scope, SCOPES):
+                outer = self._scope_of(scope)
+                self.all[id(scope)] = frozenset(_scope_names(scope, self.all.get(id(outer), ()), False, imported))
+                self.direct[id(scope)] = frozenset(_scope_names(scope, self.direct.get(id(outer), ()), True, imported))
+        self.tree = tree
+
+    def _scope_of(self, node):
+        up = self.parents.get(id(node))
+        while up is not None and not isinstance(up, SCOPES):
+            up = self.parents.get(id(up))
+        return up
+
+    def at(self, node, direct=False):
+        scope = self._scope_of(node) or self.tree
+        return (self.direct if direct else self.all).get(id(scope), frozenset())
+
+
+def _passed_to_a_spawn(node, parents):
+    parent = parents.get(id(node))
+    if isinstance(parent, ast.keyword):
+        return parent.arg == "env"
+    if isinstance(parent, ast.Dict) and node in parent.values:
+        key = parent.keys[parent.values.index(node)]
+        grand = parents.get(id(parent))
+        return isinstance(key, ast.Constant) and key.value == "env" and isinstance(grand, ast.keyword) \
+            and grand.arg is None and _called(parents.get(id(grand))) in SPAWNS
+    return isinstance(parent, ast.Call) and node in parent.args and _called(parent) in SPAWNS
+
+
+def _parents(tree):
+    return {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+
+
 def leaks(source, path):
     tree = ast.parse(source)
-    parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
-    aliases = _environment_aliases(tree)
+    parents = _parents(tree)
+    scopes = Scopes(tree, parents)
     found = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Assert):
             continue
+        aliases = scopes.at(node)
         for n in ast.walk(node):
             if _is_environ(n):
                 found.append(f"{path}:{node.lineno} os.environ in an assert")
@@ -110,75 +278,22 @@ def leaks(source, path):
     return found
 
 
-SPAWNS = {"Popen", "run", "call", "check_call", "check_output", "posix_spawn", "posix_spawnp", "execve", "execvpe",
-          "spawnve", "spawnvpe", "create_subprocess_exec", "create_subprocess_shell"}
-
-
-COPIERS = {"copy", "deepcopy", "dict"}
-
-
-def _copies_environ(node, aliases=frozenset()):
-    """A new mapping that holds os.environ's (or an alias's) values: {**x}, dict(x) and dict(x.items()), x.copy(),
-    copy.copy(x), copy.deepcopy(x), a comprehension over x, and x | {...} or {...} | x."""
-    if isinstance(node, ast.Dict):
-        return any(k is None and _mentions_environ(v, aliases) for k, v in zip(node.keys, node.values))
-    if isinstance(node, ast.DictComp):
-        return any(_mentions_environ(g.iter, aliases) for g in node.generators)
-    if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
-        return any(_reads_values(g.iter, aliases) for g in node.generators)
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return _mentions_environ(node.left, aliases) or _mentions_environ(node.right, aliases)
-    if isinstance(node, ast.Call):
-        if _called(node) in COPIERS and (any(_mentions_environ(a, aliases) for a in node.args)
-                                         or any(k.arg is None and _mentions_environ(k.value, aliases)
-                                                for k in node.keywords)):
-            return True
-        f = node.func
-        return isinstance(f, ast.Attribute) and f.attr == "copy" and _environ_like(f.value, aliases)
-    return False
-
-
-def _environment_aliases(tree, direct=False):
-    """Names bound anywhere in the file to os.environ, to a copy of it that is not wrapped in Environment, or to a
-    whole environment, followed through chains (env = os.environ; snap = env; snap = dict(snap)). With direct,
-    only names bound to os.environ itself, through chains of plain assignments."""
-    aliases = set()
-    for _ in range(5):
-        before = len(aliases)
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Assign):
-                pairs = [(t, n.value) for t in n.targets]
-            elif isinstance(n, (ast.AnnAssign, ast.NamedExpr)) and n.value is not None:
-                pairs = [(n.target, n.value)]
-            else:
-                continue
-            for target, value in pairs:
-                if not isinstance(target, ast.Name):
-                    continue
-                if _environ_like(value, aliases) or (not direct and (_copies_environ(value, aliases)
-                                                                     or _whole_env(value, aliases))):
-                    aliases.add(target.id)
-        if len(aliases) == before:
-            break
-    return aliases
-
-
-def _passed_to_a_spawn(node, parents):
-    parent = parents.get(id(node))
-    if isinstance(parent, ast.keyword):
-        return parent.arg == "env"
-    return isinstance(parent, ast.Call) and node in parent.args and _called(parent) in SPAWNS
-
-
 def bare_copies(source, path):
     """Copies of os.environ (or of an alias of it), and os.environ or an alias passed to a process start, outside
     api_harness.Environment(...)."""
     tree = ast.parse(source)
-    parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
-    aliases, direct = _environment_aliases(tree), _environment_aliases(tree, direct=True)
+    parents = _parents(tree)
+    scopes = Scopes(tree, parents)
     found = []
     for n in ast.walk(tree):
-        if not (_copies_environ(n, aliases) or (_environ_like(n, direct) and _passed_to_a_spawn(n, parents))):
+        aliases, direct = scopes.at(n), scopes.at(n, direct=True)
+        updated = isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "update" \
+            and isinstance(n.func.value, ast.Name) and n.func.value.id in aliases \
+            and any(_mapping_of(a, aliases) for a in n.args + [k.value for k in n.keywords])
+        merged = isinstance(n, ast.AugAssign) and isinstance(n.op, ast.BitOr) and isinstance(n.target, ast.Name) \
+            and n.target.id in aliases and _mapping_of(n.value, aliases)
+        if not (_copies_environ(n, aliases) or updated or merged
+                or (_environ_like(n, direct) and _passed_to_a_spawn(n, parents))):
             continue
         parent = parents.get(id(n))
         if not (isinstance(parent, ast.Call) and _called(parent) == "Environment"):
@@ -220,6 +335,21 @@ BARE = [
     "import os\ndef f():\n    return {'A': 'b'} | os.environ\n",
     "import os, subprocess\ndef f():\n    e = os.environ\n    subprocess.run(['x'], env=e)\n",
     "import os\ndef f():\n    return dict(**os.environ)\n",
+    "from os import environ as E\ndef f():\n    return dict(E)\n",
+    "from os import environ as E\nimport subprocess\ndef f():\n    subprocess.run(['x'], env=E)\n",
+    "import os\ndef f():\n    e = {}\n    e.update(os.environ)\n    return e\n",
+    "import os\ndef f():\n    e = {}\n    e |= os.environ\n    return e\n",
+    "import collections, os\ndef f():\n    return collections.ChainMap(os.environ)\n",
+    "import os\nfrom collections import ChainMap\ndef f():\n    return ChainMap({'A': 'b'}, os.environ)\n",
+    "import os, subprocess\ndef f():\n    subprocess.run(['x'], **{'env': os.environ})\n",
+    "import os\ndef f(e=os.environ):\n    return dict(e)\n",
+    "import os\ndef f(*, e=os.environ):\n    return {**e}\n",
+    "import os\ndef f():\n    a, b = os.environ, 1\n    return dict(a)\n",
+    "import os\ndef f():\n    for e in [os.environ]:\n        return dict(e)\n",
+    "import os\ndef f():\n    x = y = os.environ\n    return dict(y)\n",
+    "import os\nE = os.environ\ndef f():\n    return dict(E)\n",
+    "import os\ndef f():\n    return {k: v for k, v in os.environ.items()}\n",
+    "import os\ndef f():\n    return [v for v in os.environ.values()]\n",
 ]
 WRAPPED = [
     "import os, subprocess\nfrom serve.tests.api_harness import Environment\n"
@@ -237,6 +367,16 @@ WRAPPED = [
     "def f():\n    e = os.environ\n    return Environment({**e, 'A': 'b'})\n",
     "import os\ndef f():\n    e = os.environ\n    return e['PATH'], sorted(k for k in e)\n",
     "def f(a, b):\n    return dict(a) | b\n",
+    "import os\ndef f():\n    return set(os.environ) | {'A'}\n",
+    "import os\ndef f(v):\n    return bool(os.environ.get('X')) | v\n",
+    "import os\ndef f(v):\n    return os.environ.get('X', '').strip() | v\n",
+    "import os\ndef f():\n    e = os.environ\n    return e['A']\ndef g(e):\n    return dict(e)\n",
+    "import os\ndef f():\n    for e in os.environ:\n        print(e)\ndef g(e):\n    return dict(e)\n",
+    "import os\nfrom serve.tests.api_harness import Environment\n"
+    "def f():\n    e = Environment()\n    e.update(os.environ)\n    e |= os.environ\n    return dict(e)\n",
+    "import os\ndef f():\n    return list(os.environ), sorted(os.environ), tuple(os.environ)\n",
+    "import copy, os\ndef f():\n    return copy.copy(os.environ['X'])\n",
+    "import os\ndef f():\n    a, b = os.environ['A'], 1\n    return dict(a)\n",
 ]
 
 
@@ -282,6 +422,12 @@ LEAKY = [
     "import os\ndef f():\n    snap = os.environ | {'A': 'b'}\n    assert list(snap.items())\n",
     "def f(p):\n    assert {'A': 'b'} == p['env']\n",
     "def f(p):\n    assert p.env.items()\n",
+    "from os import environ as E\ndef f():\n    assert 'A' in E\n",
+    "import os\ndef f(e=os.environ):\n    assert e == {}\n",
+    "import os\ndef f():\n    a, b = os.environ, 1\n    assert a == {}\n",
+    "import os\ndef f():\n    e = {}\n    e.update(os.environ)\n    assert e == {}\n",
+    "import os\ndef f():\n    for e in [os.environ]:\n        assert e == {}\n",
+    "import os\nE = os.environ\ndef f():\n    assert E == {}\n",
 ]
 SAFE = [
     "def f(env):\n    assert env['PATH'] == '/usr/bin'\n",
@@ -294,6 +440,10 @@ SAFE = [
     "def f(settings):\n    assert settings.environment == 'test'\n",
     "import os\ndef f():\n    e = os.environ\n    assert e['A'] == 'b'\n",
     "import os\ndef f():\n    snap = dict(os.environ)\n    names = set(snap)\n    assert 'X' not in names\n",
+    "import os\ndef f():\n    e = os.environ\n    return e['A']\ndef g(e):\n    assert e == 1\n",
+    "import os\ndef f():\n    for e in os.environ:\n        pass\ndef g(e):\n    assert e == 1\n",
+    "import os\nfrom serve.tests.api_harness import Environment\n"
+    "def f():\n    e = Environment(os.environ)\n    assert e == {}\n",
 ]
 
 
@@ -306,3 +456,14 @@ def test_the_scan_flags_an_assert_that_could_print_an_environment(source):
 def test_the_scan_passes_single_values_and_key_sets(source):
     assert leaks(source, "x.py") == []
 
+
+def test_no_config_turns_on_showlocals():
+    names = ("pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "setup.cfg", "tox.ini", "pyproject.toml")
+    configs = [ROOT / name for name in names]
+    configs += [ROOT / top / name for top in ("serve", "eval", "tests") for name in names]
+    configs += [ROOT / "conftest.py", ROOT / "serve" / "tests" / "conftest.py", ROOT / "eval" / "tests" / "conftest.py",
+                ROOT / "tests" / "conftest.py"]
+    turned_on = re.compile(r"showlocals|addopts[^\n]*(\s|=|')-l\b|(\s|^)-l(\s|$)")
+    found = [str(p.relative_to(ROOT)) for p in configs
+             if p.is_file() and turned_on.search(p.read_text(encoding="utf-8"))]
+    assert found == []

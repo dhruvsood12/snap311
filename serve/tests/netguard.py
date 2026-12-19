@@ -27,7 +27,9 @@ urllib, http.client or a C extension that audits them, and refuses each one that
   module-scoped fixture). Basenames are compared, so a full path such as sys.executable may be listed.
   os.system and shell=True start sh, so they need "sh". A listed process whose command line starts the API
   (API_START: it names uvicorn, serve.app: or --app-dir serve, runs -m serve, -m uvicorn or -m fastapi, with or
-  without a space after -m, runs fastapi run or fastapi dev, or runs serve/app.py) is refused as well unless its environment, or this process's
+  without a space after -m, runs fastapi run or fastapi dev, or has serve/app.py as the script of a python
+  command or as the executable itself, which leaves py_compile serve/app.py and git diff serve/app.py alone) is
+  refused as well unless its environment, or this process's
   for os.system and a child given none, passes serve/tests/api_harness.py assert_loopback: every outbound host on
   loopback. Start one with api_harness.api_process.
 A refusal raises NetworkBlocked in the caller and is recorded in BLOCKED, and no_network fails the test that was
@@ -88,11 +90,44 @@ _PROCESS_EXECUTABLE = {"subprocess.Popen": 0, "os.posix_spawn": 0, "os.exec": 0,
 _PROCESS_ENV = {"subprocess.Popen": 3, "os.posix_spawn": 2, "os.exec": 2, "os.spawn": 3}
 _WATCHED = _SOCKET_EVENTS | _NAME_EVENTS | {"socket.getaddrinfo", "socket.getnameinfo"} | set(_PROCESS_ARG)
 API_START = re.compile(r"uvicorn\b|serve\.app\s*:|-m\s*(?:uvicorn|serve|fastapi)\b|--app-dir[\s=]+serve\b"
-                       r"|\bfastapi\s+(?:run|dev)\b|(?<![\w.])(?:\./)?serve/app\.py\b")
+                       r"|\bfastapi\s+(?:run|dev)\b"
+                       r"|(?:(?:^|[\s/])(?i:python)[\d.]*(?:\s+-[\w.=-]+)*\s+|^)(?:\./)?(?:[^\s]*/)?serve/app\.py\b")
 REFUSED_EXIT = 86
 _lock = threading.Lock()
 _OLD_FORM = ("allow_subprocess without a list of executables is no longer allowed: "
              "call allow_subprocess([...]) with the executables the test starts")
+
+
+SHOWLOCALS_MESSAGE = ("showlocals is on (-l, --showlocals, an ini or toml file, PYTEST_ADDOPTS or a plugin): a "
+                      "failing frame would print its locals, environment values among them. Turn it off.")
+
+
+def pytest_configure(config):
+    """Fails the run at start when showlocals is on. Registered by the conftest.py of the repo root, serve/tests and
+    eval/tests, which import it from here. A conftest or plugin that turns it on later is caught per test below."""
+    if config.getoption("showlocals"):
+        raise pytest.UsageError(SHOWLOCALS_MESSAGE)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    if item.config.getoption("showlocals"):
+        pytest.fail(SHOWLOCALS_MESSAGE, pytrace=False)
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_runtest_makereport(item, call):
+    """Builds every report with showlocals off and fails it if it was on, so no frame's locals are ever printed."""
+    option = item.config.option
+    was_on = bool(option.showlocals)
+    if was_on:
+        option.showlocals = False
+    outcome = yield
+    if was_on:
+        option.showlocals = True
+        report = outcome.get_result()
+        report.outcome = "failed"
+        report.longrepr = SHOWLOCALS_MESSAGE
 
 
 class NetworkBlocked(OSError):

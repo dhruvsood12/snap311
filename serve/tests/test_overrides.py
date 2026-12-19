@@ -9,6 +9,7 @@
   and SD's do.
 - No code under serve/ outside serve/tests turns TLS verification off or adds a CA: the stubs here are trusted only
   in the test process, through the client context of serve/tests/loopback.py's certificate."""
+import ast
 import json
 import logging
 import re
@@ -275,42 +276,140 @@ def test_la_refuses_a_redirect_to_its_own_host_on_another_port():
         assert handler.redirect_request(req, None, 302, "Found", {}, target) is not None, target
 
 
-WEAKENS_TLS = re.compile(r"verify\s*=\s*(False|0\b|[\"'])|CERT_NONE|check_hostname\s*=(?!=)\s*(False|0\b)"
-                         r"|_create_unverified_context|_create_stdlib_context|\bSSLContext\s*\("
-                         r"|verify_mode\s*=(?!=)(?!\s*(ssl\.)?CERT_REQUIRED\b)"
-                         r"|load_verify_locations|capath\s*=|cadata\s*=|cafile\s*=(?!\s*certifi\.where\(\))"
-                         r"|SSL_CERT_FILE|SSL_CERT_DIR|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE")
+TLS_NAMES = ("verify", "verify_mode", "check_hostname")
+WEAK_CONSTANTS = {"CERT_NONE", "CERT_OPTIONAL", "_create_unverified_context", "_create_stdlib_context",
+                  "_create_default_https_context", "load_verify_locations"}
+CA_ENV = {"SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"}
+CA_KEYWORDS = {"cadata", "capath"}
+TLS_SCANNED = ("serve", "ml")
+
+
+def _tail(node):
+    return node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
+
+
+def _verifying(node, kind):
+    """The only values a TLS setting may take: check_hostname True, verify_mode CERT_REQUIRED, verify True or the
+    name of a context or a path-free setting (never a literal, a conditional or a call)."""
+    if kind == "check_hostname":
+        return isinstance(node, ast.Constant) and node.value is True
+    if kind == "verify_mode":
+        return _tail(node) == "CERT_REQUIRED"
+    return (isinstance(node, ast.Constant) and node.value is True) or isinstance(node, (ast.Name, ast.Attribute))
+
+
+def _tls_kind(name):
+    low = (name or "").lower()
+    if low in ("check_hostname", "verify_mode"):
+        return low
+    if low == "verify" or low.startswith("verify_") or low.endswith("_verify") or low in ("ssl_verify", "tls_verify"):
+        return "verify"
+    return None
 
 
 def tls_weakenings(text, path):
-    return [f"{path}:{i}: {line.strip()}" for i, line in enumerate(text.splitlines(), 1) if WEAKENS_TLS.search(line)]
-
-
-def test_no_code_under_serve_turns_tls_verification_off_or_adds_a_ca():
+    """Every way the AST of a source file weakens TLS verification, as "path:line: what". Allowlist, not blocklist:
+    check_hostname may only be assigned True, verify_mode only CERT_REQUIRED, and verify (a keyword, a dict key or a
+    name, VERIFY included) only True or a name. setattr on those names, SSLContext(...), the unverified and stdlib
+    context builders, CERT_NONE and CERT_OPTIONAL, load_verify_locations, cadata=, capath=, cafile= other than
+    certifi.where(), and the SSL_CERT_*/REQUESTS_CA_BUNDLE/CURL_CA_BUNDLE names are refused outright."""
+    tree = ast.parse(text)
     found = []
-    for path in sorted((ROOT / "serve").rglob("*.py")):
-        rel = path.relative_to(ROOT).as_posix()
-        if not rel.startswith("serve/tests/"):
-            found += tls_weakenings(path.read_text(encoding="utf-8"), rel)
+
+    def flag(node, what):
+        found.append(f"{path}:{node.lineno}: {what}")
+
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            value = n.value
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+            for t in targets:
+                for e in (t.elts if isinstance(t, (ast.Tuple, ast.List)) else [t]):
+                    kind = _tls_kind(_tail(e))
+                    if kind and value is not None and not _verifying(value, kind):
+                        flag(n, f"{_tail(e)} is not set to a verifying value")
+                    if _tail(e) == "_create_default_https_context":
+                        flag(n, "the default HTTPS context is replaced")
+        elif isinstance(n, ast.keyword):
+            kind = _tls_kind(n.arg)
+            if kind and not _verifying(n.value, kind):
+                flag(n.value, f"{n.arg}= is not a verifying value")
+            if n.arg in CA_KEYWORDS:
+                flag(n.value, f"{n.arg}= adds a CA")
+            if n.arg == "cafile" and not (isinstance(n.value, ast.Call) and _tail(n.value.func) == "where"
+                                          and _tail(getattr(n.value.func, "value", None)) == "certifi"):
+                flag(n.value, "cafile= is not certifi.where()")
+        elif isinstance(n, ast.Dict):
+            for k, v in zip(n.keys, n.values):
+                kind = _tls_kind(k.value) if isinstance(k, ast.Constant) and isinstance(k.value, str) else None
+                if kind and not _verifying(v, kind):
+                    flag(n, f"the {k.value} item is not a verifying value")
+        elif isinstance(n, ast.Call):
+            name = _tail(n.func)
+            if name == "SSLContext":
+                flag(n, "SSLContext(...) builds a context by hand")
+            if name in ("setattr", "__setattr__"):
+                names = [x for x in n.args[:2] if isinstance(x, ast.Constant) and isinstance(x.value, str)]
+                if any(_tls_kind(x.value) for x in names) or (name == "setattr" and len(names) != len(n.args[1:2])):
+                    flag(n, f"{name} on a TLS setting, or on a name the scan cannot read")
+        if isinstance(n, ast.ImportFrom):
+            for alias in n.names:
+                if alias.name in WEAK_CONSTANTS | {"SSLContext"}:
+                    flag(n, f"{alias.name} imported by name")
+        if isinstance(n, (ast.Name, ast.Attribute)) and _tail(n) in WEAK_CONSTANTS:
+            flag(n, f"{_tail(n)}")
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and (n.value in CA_ENV or n.value in WEAK_CONSTANTS):
+            flag(n, f"{n.value} named in a string")
+    return found
+
+
+def test_no_code_outside_the_tests_turns_tls_verification_off_or_adds_a_ca():
+    found = []
+    for top in TLS_SCANNED:
+        for path in sorted((ROOT / top).rglob("*.py")):
+            rel = path.relative_to(ROOT).as_posix()
+            if "tests" not in path.relative_to(ROOT).parts and "__pycache__" not in path.parts:
+                found += tls_weakenings(path.read_text(encoding="utf-8"), rel)
     assert found == []
 
 
-@pytest.mark.parametrize("line", ["httpx.Client(verify=False)", "ctx.verify_mode = ssl.CERT_NONE",
-                                  "ctx.check_hostname = False", "ssl._create_unverified_context()",
-                                  "ctx.load_verify_locations(os.environ['X'])", "ssl.create_default_context(cafile=p)",
-                                  "os.environ.get('SSL_CERT_FILE')", "ctx = ssl.SSLContext()",
-                                  "ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)", "return ssl._create_stdlib_context()",
-                                  "ctx.verify_mode = 0", "ctx.verify_mode=ssl.CERT_OPTIONAL", "ctx.check_hostname = 0",
-                                  "ctx.check_hostname=False", "ssl.create_default_context(cadata=blob)",
-                                  "httpx.Client(verify='/tmp/ca.pem')", 'httpx.get(url, verify="ca.pem")',
-                                  "httpx.Client(verify=0)"])
-def test_the_tls_scan_flags_each_way_to_weaken_verification(line):
-    assert len(tls_weakenings(line, "x.py")) == 1
-    assert tls_weakenings("ssl.create_default_context(cafile=certifi.where())", "x.py") == []
+WEAKENING = [
+    "httpx.Client(verify=False)", "httpx.Client(verify=(False))", "httpx.Client(verify=0)",
+    "httpx.Client(verify=None)", "httpx.Client(verify='/tmp/ca.pem')", 'httpx.get(url, verify="ca.pem")',
+    "httpx.Client(verify=not strict)", "httpx.Client(verify=make())", "requests.get(url, verify=flag or False)",
+    "ctx.verify_mode = ssl.CERT_NONE", "ctx.verify_mode = 0", "ctx.verify_mode=ssl.CERT_OPTIONAL",
+    "ctx.verify_mode = ssl.CERT_REQUIRED if strict else ssl.CERT_OPTIONAL", "ctx.verify_mode = mode",
+    "ctx.check_hostname = False", "ctx.check_hostname = (False)", "ctx.check_hostname = 0",
+    "ctx.check_hostname = None", "ctx.check_hostname = flag", "ctx.check_hostname = not strict",
+    "setattr(ctx, 'check_hostname', False)", "setattr(ctx, name, False)", "object.__setattr__(ctx, 'verify_mode', 0)",
+    "ctx = ssl.SSLContext()", "ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)", "from ssl import SSLContext as S\nS()",
+    "ssl._create_unverified_context()", "return ssl._create_stdlib_context()", "ctx = ssl._create_unverified_context",
+    "ssl._create_default_https_context = ssl._create_unverified_context",
+    "ctx.load_verify_locations(os.environ['X'])", "ssl.create_default_context(cafile=p)",
+    "ssl.create_default_context(cadata=blob)", "ssl.create_default_context(capath=d)",
+    "os.environ.get('SSL_CERT_FILE')", "os.environ['REQUESTS_CA_BUNDLE'] = p",
+    "kwargs = {'verify': False}", "client(**{'verify': False})", "dict(verify=False)", "VERIFY = False",
+    "self.verify_ssl = False", "VERIFY = 0",
+    "ctx = ssl.create_default_context(\n    cafile=p,\n)",
+    "ctx = make(\n    check_hostname=False,\n)",
+    "ctx.verify_mode = (\n    ssl.CERT_NONE\n)",
+    "ctx.verify_mode = (\n    ssl.CERT_REQUIRED if x\n    else ssl.CERT_NONE\n)",
+]
+CLEAN = [
+    "ssl.create_default_context()", "ssl.create_default_context(cafile=certifi.where())",
+    "ctx.verify_mode = ssl.CERT_REQUIRED", "ctx.verify_mode = CERT_REQUIRED", "ctx.check_hostname = True",
+    "httpx.Client(verify=ctx)", "httpx.Client(verify=True)", "httpx.Client(verify=self.context)",
+    "VERIFY = True", "assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname is True",
+    "Image.open(p).verify()", "setattr(obj, 'name', 1)", "kwargs = {'verify': True, 'timeout': 3}",
+    "def verify_data():\n    return 1", "if ctx.check_hostname is False:\n    raise ValueError",
+]
 
 
-@pytest.mark.parametrize("line", ["ssl.create_default_context()", "ctx.verify_mode = ssl.CERT_REQUIRED",
-                                  "ctx.check_hostname = True",
-                                  "httpx.Client(verify=ctx)", "httpx.Client(verify=True)"])
-def test_the_tls_scan_passes_a_verifying_context(line):
-    assert tls_weakenings(line, "x.py") == []
+@pytest.mark.parametrize("source", WEAKENING)
+def test_the_tls_scan_flags_each_way_to_weaken_verification(source):
+    assert len(tls_weakenings(source, "x.py")) >= 1
+
+
+@pytest.mark.parametrize("source", CLEAN)
+def test_the_tls_scan_passes_a_verifying_context(source):
+    assert tls_weakenings(source, "x.py") == []
