@@ -125,7 +125,8 @@ def _root(node):
 
 def _harness_names(nodes):
     """Names bound only to api_process(...) or cli_process(...) in this unit. A name that is also bound to anything
-    else, passed to a call that does not start a process (it could change the item), rebound by a loop, with, walrus or augmented assignment, aliased (q = p), or has an item assigned, deleted
+    else, passed to a call that does not start a process (it could change the item), rebound by a loop, with, walrus
+    or augmented assignment, aliased (q = p), or has an item assigned, deleted
     or updated through any chain (p["env"] = ..., p["env"].update(...), p.update(...), p |= ...), is not one: the
     scan does not follow the order of the statements."""
     good, spoiled = set(), set()

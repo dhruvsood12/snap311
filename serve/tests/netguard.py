@@ -115,18 +115,27 @@ def pytest_runtest_setup(item):
         pytest.fail(SHOWLOCALS_MESSAGE, pytrace=False)
 
 
+def _has_locals(longrepr):
+    """A built report's traceback carries a frame's locals (a reprlocals entry), whatever state the option is in now."""
+    chain = getattr(longrepr, "chain", None) or ([(longrepr.reprtraceback, None, None)]
+                                                  if hasattr(longrepr, "reprtraceback") else [])
+    return any(getattr(entry, "reprlocals", None) is not None
+               for traceback, _, _ in chain for entry in getattr(traceback, "reprentries", ()))
+
+
 def _report_without_locals(config):
     """For a hookwrapper around a hook that builds a report: showlocals is turned off while it runs, and a report
     that was built while it was on, before the hook or by something inside it (a plain hook, a wrapper nested
-    inside this one), is replaced by a failure that carries only the guard's message."""
+    inside this one), or whose traceback holds locals however they got there (an inner wrapper that turns the option
+    on before its yield and off after it), is replaced by a failure that carries only the guard's message."""
     option = config.option
     was_on = bool(option.showlocals)
     if was_on:
         option.showlocals = False
     outcome = yield
-    if was_on or option.showlocals:
-        option.showlocals = True
-        report = outcome.get_result()
+    report = outcome.get_result()
+    if was_on or option.showlocals or _has_locals(report.longrepr):
+        option.showlocals = was_on or option.showlocals
         report.outcome = "failed"
         report.longrepr = SHOWLOCALS_MESSAGE
 

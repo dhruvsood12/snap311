@@ -120,6 +120,10 @@ def test_a_plugin_that_turns_showlocals_on_late_is_caught_in_the_real_suites(tes
 
 GLOBAL = "global-value-that-must-not-print"
 BYPASSES = {
+    "inner-wrapper-on-then-off": "import pytest\n@pytest.hookimpl(hookwrapper=True)\n"
+                                 "def pytest_runtest_makereport(item, call):\n    if call.when == 'call':\n"
+                                 "        item.config.option.showlocals = True\n    yield\n"
+                                 "    item.config.option.showlocals = False\n",
     "plain-makereport": "def pytest_runtest_makereport(item, call):\n    if call.when == 'call':\n"
                         "        item.config.option.showlocals = True\n",
     "inner-wrapper": "import pytest\n@pytest.hookimpl(hookwrapper=True)\ndef pytest_runtest_makereport(item, call):\n"
@@ -185,3 +189,25 @@ def test_without_the_start_check_the_later_hooks_stop_the_run_with_another_exit_
                       "pytest_make_collect_report\n", {}, "def test_x():\n    pass\n")
     code, out = pytest_child(tmp_path, ["-l", "test_x.py"])
     assert code not in (0, 4) and MESSAGE in out
+
+
+COLLECT_ON_THEN_OFF = ("import pytest\n@pytest.hookimpl(hookwrapper=True)\ndef pytest_make_collect_report(collector):\n"
+                       "    collector.config.option.showlocals = True\n    yield\n"
+                       "    collector.config.option.showlocals = False\n")
+
+
+def test_a_wrapper_that_turns_showlocals_on_only_around_the_collect_report_prints_no_globals(allow_subprocess,
+                                                                                             tmp_path):
+    allow_subprocess([sys.executable])
+    scratch(tmp_path, HOOKS, test=COLLECT_FAILING)
+    (tmp_path / "bypass.py").write_text(COLLECT_ON_THEN_OFF)
+    code, out = pytest_child(tmp_path, ["-p", "bypass", "test_x.py"], {"PYTHONPATH": f"{ROOT}{os.pathsep}{tmp_path}"})
+    assert code != 0 and MESSAGE in out and GLOBAL not in out
+
+
+def test_without_the_guard_that_wrapper_prints_the_globals(allow_subprocess, tmp_path):
+    allow_subprocess([sys.executable])
+    scratch(tmp_path, "", test=COLLECT_FAILING)
+    (tmp_path / "bypass.py").write_text(COLLECT_ON_THEN_OFF)
+    code, out = pytest_child(tmp_path, ["-p", "bypass", "test_x.py"], {"PYTHONPATH": f"{ROOT}{os.pathsep}{tmp_path}"})
+    assert code != 0 and GLOBAL in out
