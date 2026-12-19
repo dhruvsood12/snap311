@@ -149,7 +149,7 @@ Contact: to be added before release
 
 - Everything above the rule is `PRIVACY` in `mobile/src/policyText.ts`, which the Privacy screen (`mobile/src/app/privacy.tsx`) shows. Change that file first, then copy the text here. `mobile/scripts/policy.test.mjs` fails if the two differ.
 - This is draft text, not legal advice. A lawyer should review it before any app-store release. The contact line is a placeholder until Dhruv gives a contact.
-- Checked against `main` at `219a1c8` on 2026-12-19, plus PR #205 at `eca5f81` for the photo section. The map statements were checked against the Convex functions deployed today, at `9500df9`.
+- Checked against `main` at `de5826b` on 2026-12-19, which includes PR #205 (photo-cache 2) and PR #196 (class-only server logs, a validated `cf-connecting-ip`, and no redirects on the Claude client). The map statements were checked against the Convex functions deployed today, at `9500df9`.
 
 ### The one deploy-dependent section
 
@@ -180,7 +180,7 @@ Contact: to be added before release
 | Map tiles from Apple Maps or Google Maps | `mobile/src/app/(tabs)/map.tsx` (`MapView` with no `provider`) |
 | Photo copies deleted when the flow ends, or at the next cleanup | `mobile/src/photo.ts` (`endFlow`, `discardPhoto`, `sweepPhotoCache`, journal `picked-photos.json`), `mobile/src/app/result.tsx` (`holdPhoto`, `endFlow`), `mobile/src/app/_layout.tsx` (sweep at start), from PR #194. `discardPhoto` swallows a failed delete. `sweepPhotoCache` runs at start and after each pick, and a journal entry stays until its delete succeeds |
 | One copy kept after an error or a back-out, until the next pick or start | PR #194: only the resized copy is deleted then; the picker copy is swept at the next pick or cold start |
-| The same on Android Expo Go, and the journal keeps file names | PR #205 (photo-cache 2): the `%` check applies only after the trusted `Paths.cache` prefix, and journal entries are bare `UUID.ext` names. **#204 merges after #205**, because the photo section describes behaviour after #205. The "Expo Go on Android" sentence stays as a hedge until the RC Android device check passes, then is dropped |
+| The same on Android Expo Go, and the journal keeps file names | PR #205 (photo-cache 2, merged in `de5826b`): the `%` check applies only after the trusted `Paths.cache` prefix, and journal entries are bare `UUID.ext` names. The "Expo Go on Android" sentence stays as a hedge until the RC Android device check passes, then is dropped |
 | Server keeps photo, location and note only during the request | `serve/app.py` (`classify` reads the upload into memory; nothing writes it to disk on purpose; the multipart parser may spool a large upload to a temporary file) |
 | IP counters in memory | `serve/app.py` (`_client_ip`, `_client_key`, `_report_retry_after` keeps a day per client, `_rate_wait` drops idle buckets after a minute, `CLIENTS_MAX`) |
 | Logs | `serve/app.py` log lines carry labels and error classes; `serve/logfilter.py` replaces the query string of `/context`, `/jurisdiction` and `/classify` in uvicorn's lines; `serve/README.md` says to run with `--no-access-log` |

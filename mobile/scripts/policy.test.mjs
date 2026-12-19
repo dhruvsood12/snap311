@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { cloneElement } from 'react';
@@ -42,7 +42,6 @@ stubModule('expo-router', {
     replace: (path) => nav.calls.push(['replace', path]),
     canGoBack: () => nav.canGoBack,
   },
-  Stack: { Screen: () => null },
 });
 
 const policy = await appModule('policyText.ts');
@@ -315,7 +314,34 @@ test('goBack returns to the previous screen, or to About when there is none; the
   assert.doesNotMatch(screen, /router\.push/, 'the cross-links never push');
 });
 
-test('source guard: the policy screens follow the system text size, wrap instead of clipping, and switch the push for Reduce Motion', () => {
+test('the layout gives privacy and terms the same Reduce Motion fade as result, so the first push already fades (device item 7)', () => {
+  const layout = source('app/_layout.tsx').replace(/\s+/g, ' ');
+  const options = (name) => layout.match(new RegExp(`<Stack\\.Screen name="${name}" options=\\{(\\{[^}]*\\})\\} />`))?.[1];
+  const result = options('result');
+  assert.equal(result, "{ animation: reduceMotion ? 'fade' : 'default' }", 'result fades under Reduce Motion');
+  assert.equal(options('privacy'), result, 'privacy is configured exactly as result');
+  assert.equal(options('terms'), result, 'terms is configured exactly as result');
+  const screen = source('components/PolicyScreen.tsx');
+  assert.doesNotMatch(screen, /Stack\.Screen|useReduceMotion|animation:/, 'the screen sets no animation itself: on its first render Reduce Motion still reads as off');
+});
+
+const OWN_ANIMATION = [/<(?:Stack|Tabs)\.Screen\b[^>]*\banimation\s*:/, /\bsetOptions\(\s*\{[^}]*\banimation\s*:/];
+
+function setsOwnAnimation(code) {
+  const flat = code.replace(/\s+/g, ' ');
+  return OWN_ANIMATION.some((pattern) => pattern.test(flat));
+}
+
+test('source guard: no screen or component sets its own push animation; only _layout.tsx files do, after Reduce Motion has settled', () => {
+  assert.ok(setsOwnAnimation("<Stack.Screen options={{ animation: reduceMotion ? 'fade' : 'default' }} />"), 'catches an in-screen Stack.Screen animation');
+  assert.ok(setsOwnAnimation("navigation.setOptions({ animation: 'fade' });"), 'catches setOptions with an animation');
+  assert.ok(!setsOwnAnimation('<Stack.Screen options={{ title: "Privacy" }} />'), 'other options are fine');
+  const files = readdirSync(SRC, { recursive: true }).filter((path) => /\.tsx?$/.test(path) && basename(path) !== '_layout.tsx');
+  assert.ok(files.some((path) => path.startsWith(join('app', ''))) && files.some((path) => path.startsWith(join('components', ''))), 'the walk covers app/ and components/');
+  assert.deepEqual(files.filter((path) => setsOwnAnimation(source(path))), [], 'move the animation into the Stack.Screen options in _layout.tsx, as result does');
+});
+
+test('source guard: the policy screens follow the system text size and wrap instead of clipping', () => {
   const screen = source('components/PolicyScreen.tsx');
   assert.match(screen, /import \{ Text \} from '\.\/Text';/, 'text goes through the shared Text, which scales with Dynamic Type');
   const native = screen.match(/import \{([^}]*)\} from 'react-native';/)?.[1] ?? '';
@@ -323,7 +349,6 @@ test('source guard: the policy screens follow the system text size, wrap instead
   assert.doesNotMatch(screen, /numberOfLines|maxFontSizeMultiplier|allowFontScaling|adjustsFontSizeToFit|minimumFontScale/, 'nothing caps or shrinks the text');
   assert.doesNotMatch(screen, /\b(?:height|minHeight|maxHeight):\s*\d/, 'no fixed height that could clip wrapped text');
   assert.match(screen, /<ScrollView/, 'long text scrolls');
-  assert.match(screen, /<Stack\.Screen options=\{\{ animation: reduceMotion \? 'fade' : 'default' \}\} \/>/, 'the push fades under Reduce Motion');
   assert.match(screen, /accessibilityRole="header"/, 'the title is a heading');
   assert.match(screen, /<SectionHead left=\{section\.heading\} \/>/, 'section headings use SectionHead, which is a heading');
   for (const path of ['app/privacy.tsx', 'app/terms.tsx']) {

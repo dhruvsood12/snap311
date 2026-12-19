@@ -1,8 +1,7 @@
-import { Stack, router } from 'expo-router';
+import { router } from 'expo-router';
 import { Linking, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OPERATOR, type PolicyBlock, type PolicyDocument, PRIVACY } from '../policyText';
-import { useReduceMotion } from '../reduceMotion';
 import { dashMark } from '../textScale';
 import { hairline, space, themed, useTheme } from '../theme';
 import { Text } from './Text';
@@ -66,13 +65,11 @@ export function PolicyScreen({ document }: { document: PolicyDocument }) {
   const styles = useStyles();
   const { type } = useTheme();
   const insets = useSafeAreaInsets();
-  const reduceMotion = useReduceMotion();
   const privacy = document === PRIVACY;
   const other = privacy ? { label: 'Read the Terms of Use', path: '/terms' as const } : { label: 'Read the Privacy Policy', path: '/privacy' as const };
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <Stack.Screen options={{ animation: reduceMotion ? 'fade' : 'default' }} />
       <TitleBar title={document.short} onBack={goBack} />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.section }]}>
         <View style={styles.intro}>
