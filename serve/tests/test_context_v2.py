@@ -446,15 +446,16 @@ def test_app_health_without_the_file_has_only_sf(client, absent):
     assert body["boundaries_version"] is None and body["jurisdictions"] == ["sf"]
 
 
-def test_report_still_gets_the_v1_context(client, synthetic, monkeypatch):
+def test_report_in_sf_still_gets_the_v1_context_and_la_never_reaches_the_writer(client, synthetic, monkeypatch):
     seen = []
     monkeypatch.setattr(sys.modules["serve.claude_report"], "write_report",
                         lambda body, context=None: seen.append(context) or json.loads((EXAMPLES / "report.response.json").read_text()))
-    lat, lng = point("la")
-    body = test_contracts._report_body(client, chosen_label="graffiti",
-                                       location={"lat": lat, "lng": lng, "address": None})
-    r = client.post("/report", json=body)
-    assert r.status_code == 200, r.text
+    for name, status in (("sf", 200), ("la", 503)):
+        lat, lng = point(name)
+        body = test_contracts._report_body(client, chosen_label="graffiti",
+                                           location={"lat": lat, "lng": lng, "address": None})
+        r = client.post("/report", json=body)
+        assert r.status_code == status, r.text
     assert seen == [v1_body("graffiti")]
 
 

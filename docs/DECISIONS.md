@@ -303,6 +303,8 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
 - **Q5. Before the map privacy change goes live, each map row and pin label needs a coarse place name, so reports in the same city can be told apart without looking at the map. Where should it come from?** Dhruv: "Server, from the rounded point"
 - **Q6. The public map is live and newest-first, so anyone watching it sees each new report within seconds of its being saved. Keep that, or delay what the map shows?** Dhruv: "Keep it live"
 - **Q7. The in-app Privacy and Terms screens need an operator name and a contact. What should they say?** Dhruv: "My name plus an email I give"
+- **Coordinator ruling, 2026-12-19 (#207, the /report wiring): the v1 San Francisco box (`inSanFrancisco` in `mobile/src/place.ts`, `_in_v1_sf` in `serve/app.py`) may only narrow v1 SF routing when the resolver can't answer a point, and never grants a jurisdiction.** Whenever the resolver answers, its answer decides.
+- **Coordinator ruling, 2026-12-19 (#207): a /report body with no location keeps v1; a `location` object without both `lat` and `lng` (an address alone, one of them alone, or an empty object) is a 400.** Why: an LA address reaching the SF writer is the bug #207 fixes, and the app never sends that shape (`ReportLocation` in `mobile/src/api/types.ts` requires both; it sends `location: null` when it has no point). A one-line revert if Dhruv wants otherwise.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
