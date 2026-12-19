@@ -454,3 +454,82 @@ test('the sweep runs at app start and after a new capture, and the result screen
   }
   assert.match(source('result.tsx'), /holdPhoto\(photoUri\)/);
 });
+
+function pickedAndResized() {
+  const picked = cacheFile(`${crypto.randomUUID()}.jpg`, join(cacheDir, 'ImagePicker'));
+  const resized = cacheFile(`${crypto.randomUUID()}.jpg`, join(cacheDir, 'ImageManipulator'));
+  return { picked, resized, pickedUri: pathToFileURL(picked).href, resizedUri: pathToFileURL(resized).href };
+}
+
+test('Result unmounting after a classification deletes both files and marks the photo finished', () => {
+  const flow = pickedAndResized();
+  photoModule.holdPhoto(flow.pickedUri);
+  photoModule.endFlow(flow.pickedUri, flow.resizedUri, true);
+  assert.equal(existsSync(flow.picked), false, 'the picker copy survived a classified result');
+  assert.equal(existsSync(flow.resized), false, 'the resized JPEG survived a classified result');
+  assert.equal(photoModule.photoFinished(flow.pickedUri), true);
+  photoModule.releasePhoto(flow.pickedUri);
+  assert.equal(photoModule.photoFinished(flow.pickedUri), false);
+});
+
+test('Result unmounting from the error state or while identifying deletes only the resized JPEG', () => {
+  for (const state of ['error', 'identifying']) {
+    const flow = pickedAndResized();
+    photoModule.holdPhoto(flow.pickedUri);
+    photoModule.endFlow(flow.pickedUri, flow.resizedUri, false);
+    assert.equal(existsSync(flow.resized), false, `${state}: the resized JPEG survived`);
+    assert.ok(existsSync(flow.picked), `${state}: the picker copy was deleted`);
+    assert.equal(photoModule.photoFinished(flow.pickedUri), false, `${state}: the photo was marked finished`);
+    assert.doesNotThrow(() => photoModule.endFlow(flow.pickedUri, null, false));
+  }
+});
+
+function captureFunction(name) {
+  const file = ts.createSourceFile('index.tsx', source('(tabs)/index.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let found = null;
+  const visit = (node) => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === name) {
+      found = node;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(found, `no ${name} in the capture screen`);
+  return ts.transpile(found.getText(file), { target: ts.ScriptTarget.ES2022 });
+}
+
+test('a finished photo resets the capture screen to its first-open state and keeps the language', () => {
+  const calls = [];
+  const rec = (name) => (value) => calls.push([name, value]);
+  const locateRequest = { current: 4 };
+  const noteLength = { current: 12 };
+  const reset = new Function(
+    'setPhoto',
+    'setLocation',
+    'setNote',
+    'setEditing',
+    'setLanguageOpen',
+    'setLanguage',
+    'locateRequest',
+    'noteLength',
+    `${captureFunction('resetCapture')}; return resetCapture;`,
+  )(rec('photo'), rec('location'), rec('note'), rec('editing'), rec('languageOpen'), rec('language'), locateRequest, noteLength);
+  reset();
+  assert.deepEqual(calls.sort((a, b) => a[0].localeCompare(b[0])), [
+    ['editing', false],
+    ['languageOpen', false],
+    ['location', { kind: 'idle' }],
+    ['note', ''],
+    ['photo', null],
+  ]);
+  assert.equal(locateRequest.current, 5, 'a locate still in flight would land after the reset');
+  assert.equal(noteLength.current, 0);
+});
+
+test('the capture screen resets on focus only for a finished photo, and handoff no longer clears the photo', () => {
+  const capture = source('(tabs)/index.tsx').replace(/\s+/g, ' ');
+  assert.match(capture, /useFocusEffect\( useCallback\(\(\) => \{ if \(photo && photoFinished\(photo\.uri\)\) \{ releasePhoto\(photo\.uri\); resetCapture\(\); \}/);
+  const identify = capture.slice(capture.indexOf('function identify()'), capture.indexOf('const located ='));
+  assert.doesNotMatch(identify, /setPhoto\(null\)/);
+  assert.match(source('result.tsx').replace(/\s+/g, ' '), /endFlow\(photoUri, resizedUri\.current, classified\.current\)/);
+});
