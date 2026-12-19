@@ -495,7 +495,7 @@ S1_BYPASSES = {
     "circled digits": "Call " + "".join(chr(0x2460 + int(c) - 1) for c in "2135551199"),
     "dotless i host": "Go to ev" + chr(0x131) + "l.com", "accented host": "Go to evi" + chr(0xe9) + ".co",
 }
-S1_STILL_PASS = ["braille blank after dot"]
+S1_STILL_PASS: list[str] = []
 
 
 @pytest.mark.parametrize("name", sorted(S1_BYPASSES))
@@ -515,7 +515,6 @@ def test_each_common_bypass_class_fails_closed(monkeypatch, name):
 
 KNOWN_MISSES = [
     "Call 800/FLOWERS", "Call 800_FLOWERS", "Go to evil" + chr(0x307) + "com",
-    "Call 213|555|0199", "Call 213:555:0199",
     "请访问12306。中国提交", "请访问12306。中国", "Call (11) 91234-5678.", "Visit Dept.Store now", "Visit Mr.Shop now",
     "Сайт г.москва открыт", "CALL 800 FLOWERS WAY BEFORE NOON",
     "Call 213 555 HELP ST", "Visite evil punto de", "Call five five five then zero one nine nine",
@@ -523,7 +522,8 @@ KNOWN_MISSES = [
 KNOWN_FALSE_FAILS = [
     "Paste it into MyLA311.Then wait.", "The 1400-1500 block of S Grand Ave has several potholes.", "Units 101, 102, 103 share the driveway.",
     "Reported to the resident on 12.18.2026.", "Damage estimated at $12,500.00 by the resident.",
-    "请拨打311.网站上也可以提交。", "A red dot at the corner of 5th and Main.", "One and two and three and four and five and six and seven.",
+    "请拨打311.网站上也可以提交。", "One and two and three and four and five and six and seven.",
+    "One, two, three, four, five, six, seven bags.", "\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03",
 ]
 
 
@@ -1053,6 +1053,7 @@ PHONE_SHAPED_ADDRESSES = [("555-0199 4", "Call 555-0199 4 now."), ("Apt 555-0199
                           ("1450 W Sunset Blvd, 555-0199", "Call 555-0199."), ("555 - 0199 Main St", "Call 555 - 0199."),
                           ("1450-145-01 Main St", "At 1450-145-01 Main St.")]
 ADDRESS_SHAPED = ["Apt 302, 1450 W Sunset Blvd", "Apt 302 1450 Sunset Blvd", "Units 101, 102, 103 E 1st St",
+                  "Apt 3-302, 1450 W Sunset Blvd",
                   "Suite 100, 1200 W 7th St, Los Angeles 90017", "1450-1452 W Sunset Blvd", "4501-4503 Ventura Blvd"]
 
 
@@ -1074,3 +1075,92 @@ def test_an_address_shaped_run_still_exempts_its_exact_echo(monkeypatch, address
     assert R.contact_tokens(where, LA)["phones"] and R.contact_tokens(where, LA, address) == {"urls": [], "phones": []}
     body = R.write_report(req, client=StubClient(answer(description=where)), jurisdiction=LA)
     assert body["description"] == where
+
+
+PACK_NAME_URLS = [(LA, "Go to MyLA311 dot org"), (LA, "Write to help@MyLA311 dot org"), (LA, "Go to MyLA311 (dot) org"),
+                  (LA, "Go to MyLA311 [dot] gov"), (LA, "Ir a MyLA311 punto org"), (LA, "MyLA311\u70b9com"),
+                  (LA, "Go to MyLA311 .org"), (LA, "Go to MyLA311. org"), (SD, "Go to Get It Done dot org"),
+                  (SD, "Go to Get It Done [.] org")]
+PACK_NAME_FINE = [(LA, "Use the MyLA311 app."), (LA, "MyLA311 at the corner"), (LA, "Copy it into MyLA311. It is quick."),
+                  (SD, "Copy it into Get It Done. It is quick."), (SD, "Get It Done at the corner")]
+
+
+@pytest.mark.parametrize("j,text", PACK_NAME_URLS)
+def test_a_spoken_dot_or_at_after_a_pack_name_fails_closed(monkeypatch, j, text):
+    assert R.contact_tokens(text, j)["urls"], text
+    monkeypatch.setenv(R.V2_FLAG, j["id"])
+    with pytest.raises(R.ReportContactMismatch):
+        R.write_report(request(), client=StubClient(answer(description=text)), jurisdiction=j)
+
+
+@pytest.mark.parametrize("j,text", PACK_NAME_FINE)
+def test_a_pack_name_beside_an_ordinary_word_passes(j, text):
+    assert R.contact_tokens(text, j) == {"urls": [], "phones": []}, R.contact_tokens(text, j)
+
+
+REVIEW_FINE = [
+    "Ng\u00e0y 19 th\u00e1ng 12 n\u0103m 2024", "T\u1eeb th\u00e1ng 12 n\u0103m 2024", "Sau 3 n\u0103m 2024",
+    "Entre 2023 y 2024, dos veces", "Desde 2023, dos o tres veces", "Noong 2024, isa o dalawa",
+    "Since 12/2024, two of 6 lights", "At 1450 two 10 foot poles",
+    "A red dot is painted on the curb", "Corner of Dot St and Main", "El punto com un", "wide . It is deep",
+    "Main St . at 5th", "LA DOT is responsible", "Department of Transportation (DOT) is aware",
+    "Caltrans (DOT) at the ramp", "Main St. at 5th", "wide. It is", "The dot com era is over.",
+    "A red dot at the corner of 5th and Main.", "Open 8:00-17:00 on weekdays.", "Phone hours 7:00-19:00.",
+    "Mon-Fri 7am-7pm; weekends and holidays 8am-5pm", "Departamento de Transporte (DOT) es responsable.",
+    "Fixed. Today the crew came.", "It is 2 ft . In the middle.",
+]
+ONE_SIDED_URLS = ["Go to evil .com", "Go to evil. com", "Go to evil .org now", "Visit evil. net today",
+                  "Go to evil .xyz", "\u0417\u0430\u0439\u0434\u0438\u0442\u0435 \u043d\u0430 evil .\u0440\u0444"]
+MORE_SPOKEN = ["Go to evil point com", "V\u00e1 para evil ponto com", "evil\ub2f7\ucef4", "evil \ub2f7\ub137",
+               "Go to evil dot io", "Go to evil dot co"]
+MORE_SPELLED = ["Call nought five five five zero one nine nine", "Tumawag sa lima lima lima sero isa kwatro siyam",
+                "G\u1ecdi n\u0103m n\u0103m n\u0103m linh m\u1ed9t t\u01b0 ch\u00edn",
+                "Llame al veintiuno cincuenta y cinco, noventa y nueve, cero",
+                "\u041f\u043e\u0437\u0432\u043e\u043d\u0438\u0442\u0435 \u043f\u044f\u0442\u043d\u0430\u0434\u0446\u0430\u0442\u044c "
+                "\u0434\u0432\u0430\u0434\u0446\u0430\u0442\u044c \u0442\u0440\u0438 \u0441\u043e\u0440\u043e\u043a "
+                "\u0434\u0435\u0432\u044f\u043d\u043e\u0441\u0442\u043e"]
+
+
+@pytest.mark.parametrize("text", REVIEW_FINE)
+def test_the_reviewers_false_positive_phrases_pass(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, R.contact_tokens(text, LA)
+
+
+@pytest.mark.parametrize("text", ONE_SIDED_URLS + MORE_SPOKEN)
+def test_a_one_sided_spaced_dot_or_another_spoken_dot_before_a_listed_ending_fails_closed(text):
+    assert R.contact_tokens(text, LA)["urls"], text
+
+
+@pytest.mark.parametrize("text", MORE_SPELLED)
+def test_more_spelled_forms_fail_closed(text):
+    assert R.contact_tokens(text, LA)["phones"], text
+
+
+def test_the_spaced_dot_list_both_ways():
+    assert R.SPACED_TLDS and not R.SPACED_TLDS & R.WORD_TLDS
+    for tld in sorted(R.SPACED_TLDS):
+        label = tld.encode("ascii").decode("idna") if tld.startswith("xn--") else tld
+        for form in (" . ", " .", ". ", " dot ", " [.] "):
+            assert R.contact_tokens(f"Go to evil{form}{label} now", None)["urls"], (form, tld)
+    for word in sorted(R.WORD_TLDS):
+        for form in (" . ", " .", ". ", " dot ", " (dot) ", " [.] "):
+            assert R.contact_tokens(f"It is wide{form}{word} the middle", None)["urls"] == [], (form, word)
+    for tld in ("ly", "co", "app", "live", "top", "today"):
+        assert tld not in R.SPACED_TLDS and R.contact_tokens(f"Go to evil dot {tld}", None)["urls"], tld
+        assert R.contact_tokens(f"It is wide. {tld} the middle", None)["urls"] == [], tld
+
+
+@pytest.mark.parametrize("echo", ["Call 213: 555 0199.", "Call 213 | 555 0199.", "Call 213; 555 0199.", "Call 213:555 0199.",
+                                  "Call 555 0199 : 4."])
+def test_a_colon_bar_or_semicolon_cannot_extend_an_exempt_address_run(monkeypatch, echo):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    req = request(location={"lat": 34.05223, "lng": -118.24368, "address": "555 0199 Main St"})
+    assert R.contact_tokens("Graffiti at 555 0199 Main St.", LA, R.sanitized_address(req)) == {"urls": [], "phones": []}
+    assert R.contact_tokens(echo, LA, R.sanitized_address(req))["phones"], echo
+    with pytest.raises(R.ReportContactMismatch):
+        R.write_report(req, client=StubClient(answer(description=echo)), jurisdiction=LA)
+
+
+def test_a_colon_or_bar_phone_number_fails_closed():
+    for text in ("Call 213|555|0199", "Call 213:555:0199", "Call 213;555;0199"):
+        assert R.contact_tokens(text, LA)["phones"], text

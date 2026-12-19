@@ -213,15 +213,23 @@ def https_server(cert, status=500):
 
 
 def trusting(monkeypatch, cert):
-    """anthropic.DefaultHttpxClient trusting the loopback test certificate, after checking that _client asked for
-    exactly the settings it documents."""
-    real = anthropic.DefaultHttpxClient
+    """The report client's transport trusting the loopback test certificate, after checking that _client asked for
+    exactly the settings it documents: a DefaultHttpxClient with follow_redirects and trust_env off and its own
+    transport, and that transport with trust_env off."""
+    real_client, real_transport = anthropic.DefaultHttpxClient, httpx2.HTTPTransport
 
-    def build(**kwargs):
-        assert kwargs == {"follow_redirects": False, "trust_env": False, "mounts": dict.fromkeys(claude_report.DIRECT)}, kwargs
-        return real(verify=ssl.create_default_context(cafile=str(cert)), **kwargs)
+    def transport(**kwargs):
+        assert kwargs == {"trust_env": False}, kwargs
+        return real_transport(verify=ssl.create_default_context(cafile=str(cert)), **kwargs)
 
-    monkeypatch.setattr(anthropic, "DefaultHttpxClient", build)
+    class Checked(real_client):
+        def __init__(self, **kwargs):
+            assert sorted(kwargs) == ["follow_redirects", "transport", "trust_env"], sorted(kwargs)
+            assert kwargs["follow_redirects"] is False and kwargs["trust_env"] is False
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(httpx2, "HTTPTransport", transport)
+    monkeypatch.setattr(anthropic, "DefaultHttpxClient", Checked)
 
 
 @pytest.mark.parametrize("status", [302, 307, 308])
@@ -382,6 +390,35 @@ def test_a_proxy_from_the_environment_never_sees_the_report_request(tls_cert, mo
         with pytest.raises(claude_report.ReportError):
             claude_report.write_report(dict(REQUEST), timeout=5)
     assert proxy.hits == [] and len(api.hits) == 1 and api.hits[0].startswith("/v1/messages"), (proxy.hits, api.hits)
+
+
+@pytest.mark.parametrize("names", [("ALL_PROXY",), ("all_proxy",), ("HTTPS_PROXY",), ("https_proxy",)])
+def test_each_proxy_variable_alone_never_sees_the_report_request(tls_cert, monkeypatch, names):
+    no_proxies(monkeypatch)
+    trusting(monkeypatch, tls_cert[0])
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    with proxy_server() as proxy, https_server(tls_cert) as api:
+        for name in names:
+            monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.server_address[1]}")
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{api.server_address[1]}")
+        with pytest.raises(claude_report.ReportError):
+            claude_report.write_report(dict(REQUEST), timeout=5)
+    assert proxy.hits == [] and len(api.hits) == 1, (proxy.hits, api.hits)
+
+
+@pytest.mark.parametrize("value", ["socks5://127.0.0.1:1", "ftp://127.0.0.1:1", "not a url", "http://[::1"])
+def test_a_proxy_setting_the_http_library_cannot_parse_never_breaks_the_report_client(tls_cert, monkeypatch, value):
+    no_proxies(monkeypatch)
+    trusting(monkeypatch, tls_cert[0])
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    for name in ("HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.setenv(name, value)
+    with https_server(tls_cert) as api:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{api.server_address[1]}")
+        claude_report._client(3).close()
+        with pytest.raises(claude_report.ReportApiError):
+            claude_report.write_report(dict(REQUEST), timeout=5)
+    assert len(api.hits) == 1 and api.hits[0].startswith("/v1/messages"), api.hits
 
 
 def test_ssl_cert_file_never_decides_which_certificate_the_report_client_trusts(tls_cert, monkeypatch):
