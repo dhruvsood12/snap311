@@ -62,7 +62,7 @@ test('capture screen title is a heading', () => {
 });
 
 test('map summary title is a heading', () => {
-  assertHeader('app/(tabs)/map.tsx', 'San Francisco</Text>');
+  assertHeader('app/(tabs)/map.tsx', '{heading}</Text>');
 });
 
 test('source guard: SectionHead puts nativeID on its title Text', () => {
@@ -3341,5 +3341,5 @@ test('source guard: no map move, scroll, scene change or animation in the app mo
       total[key] += found[key];
     }
   }
-  assert.deepEqual(total, { moves: 2, scrolls: 1, animations: 3 }, 'two map moves, one scroll and three Stack animations are checked');
+  assert.deepEqual(total, { moves: 3, scrolls: 1, animations: 3 }, 'three map moves (the ring zoom, the list jump and the opening frame, which always has duration 0), one scroll and three Stack animations are checked');
 });

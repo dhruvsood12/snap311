@@ -1215,22 +1215,23 @@ test('encampments stay off the map whatever their case or spacing', async () => 
   }
 });
 
-test('render: a place outside San Francisco shows only its category and place, with no SF agency, Unit or Why; SF is unchanged', async () => {
+test("render: a Los Angeles or San Diego place names its city's 311 service and request type from the pack, with no SF agency or Unit; other places show only category and place; SF is unchanged (row 19)", async () => {
   const { labels, letters, glyphs, shownText } = await import('./renderApp.mjs');
   const { readPlaces } = await appModule('mapPlace.ts');
   const base = PUBLIC.clusters[0];
-  const at = (jurisdiction, place) => ({ ...base, id: `in-${jurisdiction}`, latest: { ...base.latest, jurisdiction, place } });
+  const at = (jurisdiction, place, category = base.latest.category) => ({ ...base, id: `in-${jurisdiction}`, latest: { ...base.latest, jurisdiction, place, category } });
   const card = async (row) => rendered('components/ClusterCard.tsx', 'ClusterCard', { cluster: readPlaces([row])[0], reportId: row.id, focusKey: 1, onClose() {} }, undefined);
-  for (const [jurisdiction, place, where] of [
-    ['la', 'Los Angeles', 'Los Angeles, pin'],
-    ['sd', 'San Diego', 'San Diego, pin'],
-    ['ca_generic', null, 'Pin'],
-    ['outside_ca', null, 'Pin'],
+  for (const [jurisdiction, place, where, why, footer] of [
+    ['la', 'Los Angeles', 'Los Angeles, pin', 'Why: MyLA311 lists this as Street Pavement Issues.', '+1 counts on this map only. To tell the city, file it with MyLA311.'],
+    ['sd', 'San Diego', 'San Diego, pin', 'Why: Get It Done lists this as Pothole.', '+1 counts on this map only. To tell the city, file it with Get It Done.'],
+    ['ca_generic', null, 'Pin', null, '+1 counts on this map only.'],
+    ['outside_ca', null, 'Pin', null, '+1 counts on this map only.'],
   ]) {
     const html = await card(at(jurisdiction, place));
     assert.deepEqual(labels(html), [
       '3 reports within 160 meters, first 3 days ago',
       'Close',
+      ...(why ? [why] : []),
       `Location: ${where} rounded to about 100 meters`,
       '+1 this report. Plus one: I see the same issue here',
       'Report it too',
@@ -1240,7 +1241,9 @@ test('render: a place outside San Francisco shows only its category and place, w
     assert.deepEqual(letters(html), [], `${jurisdiction}: no agency letter is left (row 7)`);
     assert.match(html, /<span>Streets and sidewalks<\/span>/, `${jurisdiction}: the group is named under the title`);
     assert.doesNotMatch(shownText(html), /\bSF\b|SF's own 311 history|Public Works|SFMTA|SFPUC|Utilities|sf311|Street and Sewer Repair/, jurisdiction);
-    assert.ok(!labels(html).some((l) => /^(?:Issue|Unit|Why|Model):/.test(l)), jurisdiction);
+    assert.ok(!labels(html).some((l) => /^(?:Issue|Unit|Model):/.test(l)), jurisdiction);
+    assert.ok(shownText(html).endsWith(footer), `${jurisdiction}: ${footer}`);
+    if (why) assert.ok(shownText(html).includes(`Why ${why.slice(5)}`), `${jurisdiction}: the Why row shows what it says`);
   }
   for (const jurisdiction of ['sf', null]) {
     const html = await card(at(jurisdiction, jurisdiction ? 'San Francisco' : null));
@@ -1249,6 +1252,123 @@ test('render: a place outside San Francisco shows only its category and place, w
     assert.ok(labels(html).includes("Why: The usual agency for this category in SF's own 311 history"), String(jurisdiction));
     assert.match(shownText(html), /To tell the city, file on sf311\.org\./);
   }
+  const verbatim = await card(at('sd', 'San Diego', 'curb_ramp_defect'));
+  assert.ok(labels(verbatim).includes('Why: Get It Done lists this as Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE.'), "San Diego's slash value reads as Get It Done shows it");
+  for (const [jurisdiction, category, channel] of [
+    ['la', 'abandoned_vehicle', 'MyLA311'],
+    ['la', 'sewer_vent_cover', 'MyLA311'],
+    ['sd', 'illegal_posting', 'Get It Done'],
+    ['sd', 'sewer_flooding', 'Get It Done'],
+    ['la', 'not_a_category', 'MyLA311'],
+  ]) {
+    const html = await card(at(jurisdiction, null, category));
+    const whys = labels(html).filter((label) => label.startsWith('Why: '));
+    assert.deepEqual(whys, [`Why: ${channel} has no request type for this.`], `${jurisdiction} ${category}: no request type in the pack names the 311 service only, never a guess`);
+    assert.ok(shownText(html).endsWith(`To tell the city, file it with ${channel}.`), `${jurisdiction} ${category}`);
+  }
+});
+
+test('the Summary heading names the one city every place shown is in, and California when they span cities or none are shown (gate copy b)', async () => {
+  const { placeSetName } = await appModule('mapPlace.ts');
+  const { shownText } = await import('./renderApp.mjs');
+  const report = (jurisdiction) => ({ category: 'pavement_defect', lat: 0, lng: 0, jurisdiction });
+  assert.equal(placeSetName(V1.clusters.map((cluster) => cluster.latest)), 'San Francisco', 'v1 rows carry no jurisdiction and are San Francisco');
+  assert.equal(placeSetName(PUBLIC.clusters.map((cluster) => cluster.latest)), 'San Francisco');
+  assert.equal(placeSetName([report('la'), report('la')]), 'Los Angeles');
+  assert.equal(placeSetName([report('sd')]), 'San Diego');
+  assert.equal(placeSetName([report('sf'), report(null), report(undefined)]), 'San Francisco');
+  assert.equal(placeSetName([report('sf'), report('la')]), 'California');
+  assert.equal(placeSetName([report('la'), report('ca_generic')]), 'California', 'a place in no enabled city is not counted as one');
+  assert.equal(placeSetName([report('outside_ca')]), 'California');
+  assert.equal(placeSetName([]), 'California', 'an empty map names no city');
+  const at = (jurisdiction) => PUBLIC.clusters.map((cluster) => ({ ...cluster, id: `${jurisdiction}-${cluster.id}`, latest: { ...cluster.latest, jurisdiction } }));
+  assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, at('la'))), /^Los Angeles List 8 reports in 5 places /);
+  assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, at('sd'))), /^San Diego List 8 reports in 5 places /);
+  assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, [...at('la').slice(0, 2), ...at('sd').slice(2)])), /^California List 8 reports in 5 places /);
+  const code = readFileSync(join(dirname(SERVER), '..', '..', 'mobile', 'src', 'app', '(tabs)', 'map.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(code, /const heading = placeSetName\(clusters\.map\(\(cluster\) => cluster\.latest\)\);/);
+  assert.match(code, /<Text ref=\{header\} accessibilityRole="header" style=\{type\.category\}>\{heading\}<\/Text>/, 'the heading keeps its header role');
+});
+
+test('the map opens on the city the phone is in only when location is already allowed and the last known position is in an enabled city, else on San Francisco, and never asks (map opening frame)', async () => {
+  const { CITY_REGIONS, LOS_ANGELES, SAN_DIEGO, SAN_FRANCISCO, openingRegion } = await appModule('mapOpening.ts');
+  const { PLACE_CITIES, cityAt } = await appModule('place.ts');
+  const reader = (status, last) => {
+    const calls = [];
+    return {
+      calls,
+      getForegroundPermissionsAsync: async () => (calls.push('permission'), { status }),
+      getLastKnownPositionAsync: async () => (calls.push('last'), last),
+      requestForegroundPermissionsAsync: async () => (calls.push('request'), { status: 'granted' }),
+    };
+  };
+  const fixAt = (latitude, longitude) => ({ coords: { latitude, longitude } });
+  const la = reader('granted', fixAt(34.0537, -118.2428));
+  assert.deepEqual(await openingRegion(la), LOS_ANGELES, 'a granted permission with a Los Angeles fix opens on Los Angeles');
+  assert.deepEqual(await openingRegion(reader('granted', fixAt(32.8328, -117.2713))), SAN_DIEGO);
+  assert.deepEqual(await openingRegion(reader('granted', fixAt(37.7614, -122.4313))), SAN_FRANCISCO);
+  for (const status of ['denied', 'undetermined']) {
+    const asked = reader(status, fixAt(34.0537, -118.2428));
+    assert.deepEqual(await openingRegion(asked), SAN_FRANCISCO, `${status} opens on San Francisco`);
+    assert.deepEqual(asked.calls, ['permission'], `${status}: it reads the permission and nothing else, and never asks`);
+  }
+  for (const [name, last] of [['Oakland', fixAt(37.8044, -122.2712)], ['Santa Monica', fixAt(34.0195, -118.4912)], ['Reno', fixAt(39.5296, -119.8138)], ['no last fix', null]]) {
+    const outside = reader('granted', last);
+    assert.deepEqual(await openingRegion(outside), SAN_FRANCISCO, `${name}: a fix outside every city opens on San Francisco`);
+    assert.ok(!outside.calls.includes('request'), name);
+  }
+  const broken = { getForegroundPermissionsAsync: async () => { throw new Error('no module'); }, getLastKnownPositionAsync: async () => null };
+  assert.deepEqual(await openingRegion(broken), SAN_FRANCISCO, 'a failure opens on San Francisco');
+  assert.deepEqual(Object.keys(CITY_REGIONS), PLACE_CITIES.map((city) => city.id), 'each enabled city has a region');
+  for (const [id, region] of Object.entries(CITY_REGIONS)) {
+    assert.equal(cityAt(region.latitude, region.longitude)?.id, id, `${id}: the region is centred in its city`);
+    assert.deepEqual([region.latitudeDelta, region.longitudeDelta], [SAN_FRANCISCO.latitudeDelta, SAN_FRANCISCO.longitudeDelta], `${id}: about the same zoom as San Francisco`);
+  }
+  const map = readFileSync(join(dirname(SERVER), '..', '..', 'mobile', 'src', 'app', '(tabs)', 'map.tsx'), 'utf8');
+  assert.doesNotMatch(map, /requestForegroundPermissionsAsync|getCurrentPositionAsync|locateHere/, 'the Map tab never asks for location');
+  assert.match(map, /openingRegion\(Location\)/);
+});
+
+test('the opening frame moves the camera once, with no animation, only before any touch, and coming back to the tab keeps the last camera (map opening frame)', async () => {
+  const { LOS_ANGELES, SAN_DIEGO, SAN_FRANCISCO, openingCamera, saveCamera, savedCamera } = await appModule('mapOpening.ts');
+  const moves = [];
+  const early = openingCamera((region) => moves.push(region));
+  assert.equal(early.arrive(LOS_ANGELES), true);
+  assert.equal(early.arrive(SAN_DIEGO), false, 'it moves once');
+  assert.deepEqual(moves, [LOS_ANGELES]);
+  const late = openingCamera((region) => moves.push(region));
+  late.touched();
+  assert.equal(late.arrive(LOS_ANGELES), false, 'after a touch the camera never moves for the opening frame');
+  assert.deepEqual(moves, [LOS_ANGELES]);
+  assert.equal(savedCamera(), null);
+  const moved = { ...SAN_FRANCISCO, latitude: 37.78 };
+  saveCamera(moved);
+  assert.deepEqual(savedCamera(), moved);
+  const code = readFileSync(join(dirname(SERVER), '..', '..', 'mobile', 'src', 'app', '(tabs)', 'map.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(code, /const \[startRegion\] = useState<Region>\(\(\) => savedCamera\(\) \?\? SAN_FRANCISCO\);/, 'a remount starts from the last camera of the session');
+  assert.match(code, /const opening = useRef\(openingCamera\(\(to\) => map\.current\?\.animateToRegion\(to, 0\)\)\);/, 'the one move has no animation');
+  assert.match(code, /useEffect\(\(\) => \{ if \(savedCamera\(\)\) \{ opening\.current\.touched\(\); return; \} let live = true; void openingRegion\(Location\)\.then\(\(to\) => \{ if \(live && to !== SAN_FRANCISCO\) \{ opening\.current\.arrive\(to\); \} \}\); return \(\) => \{ live = false; \}; \}, \[\]\);/);
+  assert.match(code, /onTouchStart=\{\(\) => opening\.current\.touched\(\)\}/, 'any touch on the map counts before the answer lands');
+  assert.match(code, /initialRegion=\{startRegion\}/);
+  assert.match(code, /onRegionChangeComplete=\{\(next\) => \{ setRegion\(next\); saveCamera\(next\); \}\}/);
+});
+
+test("the card's 311 service names and request types are the packs' own, verbatim, so they cannot drift (row 19)", async () => {
+  const { CITY_SERVICES } = await appModule('cityService.ts');
+  const packs = join(dirname(SERVER), '..', '..', 'contracts', 'jurisdictions');
+  assert.deepEqual(Object.keys(CITY_SERVICES).sort(), ['la', 'sd']);
+  for (const id of ['la', 'sd']) {
+    const pack = JSON.parse(readFileSync(join(packs, `${id}.json`), 'utf8'));
+    const service = CITY_SERVICES[id];
+    assert.equal(service.channel, pack.channels.web.name, `${id}: the service is the pack's web channel name`);
+    const fromPack = Object.fromEntries(Object.entries(pack.types).filter(([, type]) => type.request_type.length > 0).map(([label, type]) => [label, type.request_type[0]]));
+    assert.deepEqual({ ...service.requestTypes }, fromPack, `${id}: each request type is the pack's first, verbatim`);
+    for (const label of Object.keys(pack.not_handled)) {
+      assert.ok(!Object.hasOwn(service.requestTypes, label), `${id}: ${label} has no request type in the pack, so the card names none`);
+    }
+  }
+  const code = readFileSync(join(dirname(SERVER), '..', '..', 'mobile', 'src', 'cityService.ts'), 'utf8');
+  assert.doesNotMatch(code, /department|https?:|\d{3}-\d{3}/i, 'the card copies no department, link or phone');
 });
 
 test('render: a v1 row with a minute-level time and an exact point shows its Pacific day and its rounded point', async () => {
@@ -1479,7 +1599,7 @@ test('a query result that is not an array shows the map as not available, not as
   assert.equal(readPlaces(undefined), undefined);
   assert.equal(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, undefined)), 'Connecting to the live map…');
   assert.deepEqual(readPlaces([]), []);
-  assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, [])), /^San Francisco List 0 reports in 0 places /, 'an empty list is an empty map');
+  assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, [])), /^California List 0 reports in 0 places /, 'an empty list is an empty map');
 });
 
 test('a bigint point on the latest report never throws on either shape: the report takes its place\'s rounded point', async () => {
@@ -1574,7 +1694,7 @@ test('with no places the map hint names no radius, since there is no row to read
   assert.equal(mapRadius([]), null);
   for (const data of [[], [V1.clusters.at(-1)]]) {
     const text = shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, data));
-    assert.equal(text, 'San Francisco List 0 reports in 0 places Streets and sidewalks 0 Traffic and parking 0 Water and sewer 0 Cleanliness 0 Other 0', 'an empty map, or one holding only an encampment');
+    assert.equal(text, 'California List 0 reports in 0 places Streets and sidewalks 0 Traffic and parking 0 Water and sewer 0 Cleanliness 0 Other 0', 'an empty map, or one holding only an encampment');
   }
   assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, V1.clusters)), /Number on a pin = reports within 75 m\. A ring groups nearby places; tap it to zoom in\./);
   assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, PUBLIC.clusters)), /Number on a pin = reports within 160 m\. A ring groups nearby places; tap it to zoom in\./);

@@ -33,7 +33,7 @@ export function mapSavedText() {
   return 'Added to the live map.';
 }
 
-function fileItText(filingName?: string) {
+export function fileItText(filingName?: string) {
   return filingName ? `file it with ${filingName}` : 'file it on sf311.org';
 }
 

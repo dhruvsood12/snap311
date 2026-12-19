@@ -1,4 +1,5 @@
 import { useConvexConnectionState, useQuery } from 'convex/react';
+import * as Location from 'expo-location';
 import { type ErrorBoundaryProps, useIsFocused } from 'expo-router';
 import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -44,18 +45,12 @@ import { PlaceList } from '../../components/PlaceList';
 import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout, validRegion } from '../../mapLayout';
-import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrGroup, readPlaces } from '../../mapPlace';
+import { SAN_FRANCISCO, openingCamera, openingRegion, saveCamera, savedCamera } from '../../mapOpening';
+import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrGroup, placeSetName, readPlaces } from '../../mapPlace';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { useReduceMotion } from '../../reduceMotion';
 import { areaCell, areaGeometry, pinGeometry, textScale } from '../../textScale';
 import { type Colors, type Scheme, figures, hairline, radius, themed, useTheme } from '../../theme';
-
-const SAN_FRANCISCO = {
-  latitude: 37.7599,
-  longitude: -122.4348,
-  latitudeDelta: 0.13,
-  longitudeDelta: 0.1,
-};
 
 function androidMapStyle(scheme: Scheme, colors: Colors) {
   if (scheme === 'light') {
@@ -254,6 +249,7 @@ function Summary({
   const { fontScale } = useWindowDimensions();
   const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + (cluster.count ?? 1), 0);
+  const heading = placeSetName(clusters.map((cluster) => cluster.latest));
   const radius = mapRadius(clusters);
   const counts = new Map<string, number>();
   for (const cluster of clusters) {
@@ -263,7 +259,7 @@ function Summary({
   return (
     <View style={[styles.summary, { top: top + 4 }]} onLayout={(event) => onHeight(event.nativeEvent.layout.height, compact)}>
       <View style={styles.summaryHead}>
-        <Text ref={header} accessibilityRole="header" style={type.category}>San Francisco</Text>
+        <Text ref={header} accessibilityRole="header" style={type.category}>{heading}</Text>
         <Pressable
           onPress={onToggle}
           accessibilityRole="button"
@@ -461,10 +457,27 @@ function LiveMap() {
   const [summaryHeight, setSummaryHeight] = useState(120);
   const [fullSummaryHeight, setFullSummaryHeight] = useState(120);
   const [screenHeight, setScreenHeight] = useState(0);
-  const [region, setRegion] = useState<Region>(SAN_FRANCISCO);
+  const [startRegion] = useState<Region>(() => savedCamera() ?? SAN_FRANCISCO);
+  const [region, setRegion] = useState<Region>(startRegion);
   const reduceMotion = useReduceMotion();
   const size = useWindowDimensions();
   const map = useRef<MapView>(null);
+  const opening = useRef(openingCamera((to) => map.current?.animateToRegion(to, 0)));
+  useEffect(() => {
+    if (savedCamera()) {
+      opening.current.touched();
+      return;
+    }
+    let live = true;
+    void openingRegion(Location).then((to) => {
+      if (live && to !== SAN_FRANCISCO) {
+        opening.current.arrive(to);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   const header = useRef<ComponentRef<typeof Text>>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rows = useRef(new Map<string, HostInstance>());
@@ -613,6 +626,7 @@ function LiveMap() {
         style={[styles.mapArea, { top: layout.mapTop }]}
         collapsable={false}
         onLayout={(event) => setMapSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
+        onTouchStart={() => opening.current.touched()}
         accessibilityElementsHidden={mapHidden}
         importantForAccessibility={mapHidden ? 'no-hide-descendants' : 'auto'}
         pointerEvents={list ? 'none' : 'auto'}
@@ -620,8 +634,11 @@ function LiveMap() {
       <MapView
         ref={map}
         style={StyleSheet.absoluteFill}
-        initialRegion={SAN_FRANCISCO}
-        onRegionChangeComplete={setRegion}
+        initialRegion={startRegion}
+        onRegionChangeComplete={(next) => {
+          setRegion(next);
+          saveCamera(next);
+        }}
         mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}
         customMapStyle={Platform.OS === 'android' ? androidMapStyle(scheme, colors) : undefined}
         showsPointsOfInterests={false}
