@@ -520,14 +520,16 @@ KNOWN_MISSES = [
     "Сайт г.москва открыт", "CALL 800 FLOWERS WAY BEFORE NOON",
     "Call 213 555 HELP ST", "Visite evil punto de", "Call five five five then zero one nine nine",
     "Go to evil. co", "Go to evil .ly", "Go to evil dot to", "Go to evil dot me",
-    "Go to evil dot us", "Go to evil dot es", "Go to evil (DOT) us", "Go to evil. Com", "Go to evil .Org",
+    "Go to evil dot us", "Go to evil dot es", "Go to evil (DOT) us", "Go to evil (DOT) de", "Go to evil (DOT) la",
+    "Visit evil. Com today", "21:35 55 01 99", "Call 555 one 199", "Call 555:one:199",
 ]
 KNOWN_FALSE_FAILS = [
     "Paste it into MyLA311.Then wait.", "The 1400-1500 block of S Grand Ave has several potholes.", "Units 101, 102, 103 share the driveway.",
     "Reported to the resident on 12.18.2026.", "Damage estimated at $12,500.00 by the resident.",
     "请拨打311.网站上也可以提交。", "One and two and three and four and five and six and seven.",
     "One, two, three, four, five, six, seven bags.", "\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03",
-    "Potholes at 300-400, two of them.",
+    "Potholes at 300-400, two of them.", "A dot com era building", "Items: 10; 20; 30; 40.", "A bracket [ . ] is painted",
+    "Un punto com.", "Fixed. CC the council.",
 ]
 
 
@@ -1202,11 +1204,15 @@ def test_round_three_sentences_pass(text):
 
 @pytest.mark.parametrize("tld", sorted(R.SPACED_TLDS - {"xn--p1ai", "xn--p1acf", "xn--fiqs8s", "xn--fiqz9s", "xn--55qx5d",
                                                           "xn--io0a7i"}))
-def test_a_one_sided_spaced_dot_counts_only_before_a_lowercase_ending(tld):
+def test_a_one_sided_spaced_dot_skips_only_a_titlecase_word_that_starts_a_sentence(tld):
     for form in (". ", " ."):
         assert R.contact_tokens(f"Go to evil{form}{tld} now", None)["urls"], (form, tld)
         assert R.contact_tokens(f"The crew left{form}{tld.capitalize()} result follows", None)["urls"] == [], (form, tld)
-        assert R.contact_tokens(f"The crew left{form}{tld.upper()} result follows", None)["urls"] == [], (form, tld)
+        assert R.contact_tokens(f"The crew left{form}{tld.capitalize()} Market is open", None)["urls"] == [], (form, tld)
+        assert R.contact_tokens(f"Go to evil{form}{tld.upper()} now", None)["urls"], (form, tld)
+        assert R.contact_tokens(f"Go to evil{form}{tld.capitalize()}", None)["urls"], (form, tld)
+        assert R.contact_tokens(f"Go to evil{form}{tld.capitalize()}, then wait", None)["urls"], (form, tld)
+        assert R.contact_tokens(f"Go to evil{form}{tld.capitalize()}/x", None)["urls"], (form, tld)
     assert R.contact_tokens(f"Go to evil . {tld.capitalize()} now", None)["urls"], tld
 
 
@@ -1231,3 +1237,85 @@ def test_no_eval_fixture_report_is_flagged_in_any_language():
     assert {lang: row["n_flagged"] for lang, row in result["by_language"].items()} == dict.fromkeys(E.LANGUAGES, 0), \
         result["flagged"][:5]
     assert all(row["n"] >= 113 for row in result["by_language"].values())
+
+
+CLOCK_FINE = ["On Dec 19, 7:30-9:15 am the lane was closed.", "El 19 de diciembre de 2026, 7:30.",
+              "19 \u0434\u0435\u043a\u0430\u0431\u0440\u044f 2026, 7:30.", "Ng\u00e0y 19, 7:30-9:15.",
+              "Unit 4, 10:30-11:45 daily.", "Exit 12 7:30 9:15.", "Times: 7:30, 8:15, 9:45, 10:30", "Open 8:00-12:00, 13:00-17:00",
+              "Buses at 6:05 6:35 7:05 7:35", "Suite 200, 9:00-17:00.", "Route 101 7:30 to 9:15.", "On 12/19 7:30-9:15."]
+CLOCK_CAUGHT = ["Call 213-555-01:59", "Call 213 555 01:59", "Call (213) 555-01:99", "Call 213/555/01:59", "Call (213) 555-01:59",
+                "Call 213.555.01:59", "Call 555-0199 or 213-555-12:60", "Call 213-555 24:00"]
+CAPITAL_ENDINGS = [(LA, "Visit evil .Com"), (LA, "Go to evil. Com"), (LA, "Go to evil .COM"), (LA, "Go to MyLA311 .Org"),
+                   (LA, "Go to evil .Gov"), (LA, "Go to evil. COM now"), (LA, "Go to evil .Net, then wait")]
+FABLE_SENTENCES = ["The crew left. Net result: nothing.", "See you at Main. Info follows.", "Trash at Pico. Com truck came.",
+                   "Fence is down. Org chart", "Shop at Pico. Asia Market is open.", "Asia Market"]
+GROUP_JOINERS = ["Call 555/one/199", "Call 555_one_199", "Call 213/555 one 0199"]
+
+
+@pytest.mark.parametrize("text", CLOCK_FINE + FABLE_SENTENCES)
+def test_round_four_sentences_pass(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, R.contact_tokens(text, LA)
+
+
+@pytest.mark.parametrize("text", CLOCK_CAUGHT + GROUP_JOINERS)
+def test_a_clock_after_a_phone_shaped_prefix_or_a_slash_joined_spelled_run_fails_closed(text):
+    assert R.contact_tokens(text, LA)["phones"], text
+
+
+@pytest.mark.parametrize("j,text", CAPITAL_ENDINGS)
+def test_a_one_sided_dot_before_an_all_caps_or_a_final_capitalised_ending_fails_closed(j, text):
+    assert R.contact_tokens(text, j)["urls"], text
+
+
+REALISTIC = {
+    "en": ["On Dec 19, 7:30-9:15 am the lane was closed.", "The pothole is about 30 cm deep and 1.5 m wide.",
+           "It is in the 300-400 block of Main St, outside Unit 4.", "Reported on 2026-12-19 at 8:00; open since 2024.",
+           "3 reports nearby, the oldest 46 days old, usually fixed within 6 days.", "Los Angeles, CA 90012-1234.",
+           "Near St.Mary Ave. and Dr. King Blvd.", "A red dot is painted on the curb.", "The dot com era is over.",
+           "wide . It is deep", "Trash at Pico. Com truck came.", "Two, three cones were knocked over.",
+           "File it in MyLA311 24/7/365.", "Open 8:00-12:00, 13:00-17:00, Mon-Fri.", "Caltrans (DOT) at the ramp.",
+           "About 1,500 feet of curb, 3 of 17 lanes.", "Between 5th and 6th St, two lights out since 12/2024.",
+           "Poles 400 and 500, two of 12, lean."],
+    "es": ["El 19 de diciembre de 2026, 7:30.", "Desde 2023, dos o tres veces.", "Entre 2023 y 2024, dos veces.",
+           "El bache mide unos 40 cm de ancho y 10 cm de profundidad, en la cuadra 300-400.",
+           "Hay dos o tres baches desde hace cinco d\u00edas.", "Departamento de Transporte (DOT) es responsable.",
+           "El punto com un", "El punto es importante.", "P.ej. el bache, en EE.UU.", "Abierto de 8:00 a 17:00, apto 4B.",
+           "Unos dos o tres metros, cinco a lo sumo."],
+    "fil": ["Noong 2024, isa o dalawa.", "May dalawa o tatlong butas mula pa noong Disyembre 19, 2026.",
+            "Bukas mula 8:00 hanggang 17:00, Unit 4.", "Mga 30 cm ang lalim at 2 m ang lapad.", "Isa o dalawang butas.",
+            "Hal. sirang poste, atbp.", "Sa 300-400 block ng Main St, dalawa o tatlo."],
+    "vi": ["Ng\u00e0y 19 th\u00e1ng 12 n\u0103m 2024", "T\u1eeb th\u00e1ng 12 n\u0103m 2024", "Sau 3 n\u0103m 2024",
+           "Ng\u00e0y 19, 7:30-9:15.", "C\u00f3 hai ba \u1ed5 g\u00e0 s\u00e2u kho\u1ea3ng 30 cm.",
+           "Hai n\u0103m nay \u1ed5 g\u00e0 v\u1eabn c\u00f2n.", "T\u1ea1i TP.HCM c\u0169.",
+           "M\u1edf c\u1eeda t\u1eeb 8:00 \u0111\u1ebfn 17:00."],
+    "ru": ["19 \u0434\u0435\u043a\u0430\u0431\u0440\u044f 2026, 7:30.",
+           "\u042f\u043c\u0430 \u0433\u043b\u0443\u0431\u0438\u043d\u043e\u0439 \u043e\u043a\u043e\u043b\u043e 30 \u0441\u043c, \u0434\u043e\u043c 12, \u043a\u0432. 4.",
+           "\u0421\u0434\u0435\u043b\u0430\u043b\u0438 \u0434\u0432\u0430-\u0442\u0440\u0438 \u0440\u0430\u0437\u0430 \u0437\u0430 \u043f\u044f\u0442\u044c \u043b\u0435\u0442.",
+           "\u041e\u043a\u043e\u043b\u043e \u0434\u0432\u0443\u0445-\u0442\u0440\u0451\u0445 \u043c\u0435\u0442\u0440\u043e\u0432, \u043f\u044f\u0442\u044c \u043c\u0430\u043a\u0441\u0438\u043c\u0443\u043c.",
+           "\u041c\u0443\u0441\u043e\u0440, \u0432\u0435\u0442\u043a\u0438 \u0438 \u0442.\u0434. \u043b\u0435\u0436\u0430\u0442 \u043d\u0430 \u0442\u0440\u043e\u0442\u0443\u0430\u0440\u0435.",
+           "\u041d\u0430 \u0443\u043b.\u041b\u0435\u043d\u0438\u043d\u0430 \u044f\u043c\u0430.",
+           "\u041e\u0442\u043a\u0440\u044b\u0442\u043e \u0441 8:00 \u0434\u043e 17:00."],
+    "zh-Hans": ["2026\u5e7412\u670819\u65e5\u4e0a\u53487:30-9:15\u8f66\u9053\u5173\u95ed\u3002",
+                "\u5751\u5927\u7ea630\u5398\u7c73\u6df1\uff0c1.5\u7c73\u5bbd\uff0c\u5728300-400\u53f7\u4e4b\u95f4\u3002",
+                "\u4e0b\u53483\u70b9\u52305\u70b9", "\u5927\u7ea6\u4e24\u4e09\u7c73\u5bbd\u3002",
+                "\u4e00\u4e8c\u4e09\u53f7\u7ebf\u9644\u8fd1",
+                "\u8bf7\u5c06\u6b64\u62a5\u544a\u590d\u5236\u5230MyLA311\u3002\u7d27\u6025\u60c5\u51b5\u8bf7\u7acb\u5373\u62e8\u6253911\u3002",
+                "1.\u6253\u5f00MyLA311\uff1b2.\u63d0\u4ea4\u62a5\u544a\u3002"],
+}
+
+
+def every_reviewed_sentence():
+    """(jurisdiction, sentence) for the realistic sentences of every app language and every false-positive phrase the
+    reviewers raised in all rounds."""
+    out = [(LA, text) for texts in REALISTIC.values() for text in texts]
+    out += [(LA, text) for text in SPOKEN_FINE + REVIEW_FINE + ROUND3_FINE + CLOCK_FINE + FABLE_SENTENCES]
+    return out + list(PACK_NAME_FINE)
+
+
+def test_the_realistic_sentences_cover_every_app_language():
+    assert set(REALISTIC) == set(E.LANGUAGES) and all(len(texts) >= 7 for texts in REALISTIC.values())
+
+
+@pytest.mark.parametrize("j,text", every_reviewed_sentence())
+def test_realistic_report_sentences_and_every_reviewed_phrase_pass(j, text):
+    assert R.contact_tokens(text, j) == {"urls": [], "phones": []}, R.contact_tokens(text, j)

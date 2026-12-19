@@ -618,7 +618,9 @@ SERVER_SHAPES_RE = re.compile(
     r"|(?<![\d/])\d{1,2}/\d{1,2}/\d{4}(?![\d/])"
     r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)")
 CLOCK_RE = re.compile(r"(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])")
-NUMBER_BEFORE_RE = re.compile(r"\d" + JOINERS + r"{0,3}$")
+PHONE_PREFIX_RE = re.compile(r"(?<![\d:])(\d+(?:[-./ ()]{1,3}\d+)+)[-./ ()]{1,3}$")
+PHONE_PREFIX_DIGITS = 6
+PHONE_PREFIX_SCAN = 32
 ABBREVIATION_RE = re.compile(
     r"(?<![^\W_])(?<!\.)(?:" + "|".join(re.escape(a) for a in sorted(
         {x for v in ABBREVIATIONS.values() for a in v for x in (a, a[:1].upper() + a[1:])}, key=len, reverse=True))
@@ -640,7 +642,7 @@ SPACED_TLDS = frozenset(
     "xn--p1ai xn--p1acf xn--fiqs8s xn--fiqz9s xn--55qx5d xn--io0a7i".split())
 SPOKEN_LABEL_STOPS = frozenset(("the", "el"))
 ACRONYM_DOT = "(DOT)"
-PHONE_GROUP_RE = re.compile(r"(?<!\d)\d{3}[-.](?=[^\W_])")
+PHONE_GROUP_RE = re.compile(r"(?<!\d)\d{3}[-./_](?=[^\W_])")
 LABEL_END = r"(?<=[^\W_]|\x00)"
 SPOKEN_DOT_RE = re.compile(
     LABEL_END + r"(?:\s*[\[({<]\s*(?P<bracket>\.|" + "|".join(ANY_TLD_DOTS + LISTED_DOTS) + r")\s*[\])}>]\s*"
@@ -795,9 +797,13 @@ def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
 
 
 def _clock(m: re.Match) -> str:
-    """A clock time (hour 0 to 23, minutes 00 to 59) blanked, unless digits and at most 3 JOINERS come right before
-    it: then it is the end of a number ("213-555-01:59"), and it stays for the phone check."""
-    if NUMBER_BEFORE_RE.search(m.string, max(0, m.start() - 4), m.start()):
+    """A clock time (hour 0 to 23, minutes 00 to 59) blanked, unless a phone-shaped prefix comes right before it:
+    two or more digit groups of PHONE_PREFIX_DIGITS or more digits in all, joined by "-", ".", "/", a space or
+    parentheses, then such a joiner ("213-555-01:59", "(213) 555-01:59"). Then it is the end of a number and stays
+    for the phone check. A single number or another clock before it is no such prefix ("Dec 19, 7:30", "Unit 4,
+    10:30-11:45", "6:05 6:35"): a clock's minutes never start a group."""
+    before = PHONE_PREFIX_RE.search(m.string, max(0, m.start() - PHONE_PREFIX_SCAN), m.start())
+    if before and sum(c.isdigit() for c in before.group(1)) >= PHONE_PREFIX_DIGITS:
         return m.group(0)
     return _keep_length(m)
 
@@ -930,6 +936,14 @@ def _label_before(raw: str, at: int) -> str:
     return raw[start:at]
 
 
+def _starts_sentence(raw: str, start: int, end: int) -> bool:
+    """Whether raw[start:end], the ending after a one-sided spaced dot, reads as the first word of a sentence: a
+    Titlecase word (one capital, then small letters) followed by a space and a letter."""
+    letters = [c for c in raw[start:end] if c.isalpha()]
+    return (bool(letters) and letters[0].isupper() and all(c.islower() for c in letters[1:])
+            and end + 1 < len(raw) and raw[end].isspace() and raw[end + 1].isalpha())
+
+
 def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
     """(start, end) for every web address written with a spoken, bracketed or spaced dot, or an e-mail
     address with a bracketed or spoken "at", in raw, _normal's copy with the defanged forms kept. The
@@ -939,8 +953,10 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
       acronym "(DOT)" in capitals ("Department of Transportation (DOT) is aware") skips WORD_TLDS too.
     - "evil dot com": the word "dot" with space on both sides, before any top-level domain that is not
       a common word (WORD_TLDS: "a red dot is painted", "evil dot us" passes).
-    - "evil . com", "evil .com", "evil. com": a "." with space on both sides, or on one side before a
-      lowercase ending (real links are written in lowercase, so "The crew left. Net result" passes),
+    - "evil . com", "evil .com", "evil. com": a "." with space on both sides, or on one side unless the
+      ending is a Titlecase word that starts a sentence (_starts_sentence: "The crew left. Net result",
+      "Pico. Asia Market"); an all-caps ending, or one at the end of the text or before punctuation, is
+      a link ("evil .COM", "evil. Com"),
       and "evil point com", "evil punto com", "evil tuldok com", "evil chấm com", "evil точка com",
       "百度点com", "evil ドット com": only before one of SPACED_TLDS, a curated list of endings used in
       links that are no word in the app languages, or an imitated one ("сом"), so "wide. It is" and
@@ -964,7 +980,7 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
         listed_only = spaced is not None or m.group("cjk") is not None or word in LISTED_DOTS
         if listed_only and key not in SPACED_TLDS and not _imitates(ending):
             continue
-        if spaced is not None and not (spaced[0].isspace() and spaced[-1].isspace()) and any(c.isupper() for c in ending):
+        if spaced is not None and not (spaced[0].isspace() and spaced[-1].isspace()) and _starts_sentence(raw, m.end(), tld):
             continue
         bracketed = m.group("bracket") is not None and word in ("dot", ".")
         acronym = bracketed and m.group(0).strip() == ACRONYM_DOT
@@ -987,8 +1003,9 @@ def _spelled_spans(copy: str) -> list[tuple[int, int]]:
     - "o" and "oh" count 1 but are not enough on their own, so "2023 o 2024" is no phone number.
     - "and" and "y" join two number words and count nothing; they never start or end a run.
     - Digits may not carry a run: it needs SPELLED_WORDS_MIN number words, words that stand for at
-      least as many digits as its digits do, or a group of 3 digits joined to the next by "-" or "."
-      as a phone number writes it (PHONE_GROUP_RE: "555-one-199", "213-555 one 0199"). So a year and a
+      least as many digits as its digits do, or a group of 3 digits joined to the next by "-", ".", "/"
+      or "_" as a phone number writes it (PHONE_GROUP_RE: "555-one-199", "555/one/199", "213-555 one
+      0199"). A space or ":" after the group is not enough ("555 one 199" passes). So a year and a
       word or two pass ("Từ tháng 12 năm 2024", "Desde 2023, dos o tres veces", "Since 12/2024, two of 6
       lights"), and "555 zero one nine nine" fails.
     Words are compared case-folded on the detection copy, which has dropped every mark ("năm" is "nam")."""
