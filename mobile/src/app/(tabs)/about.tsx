@@ -6,16 +6,17 @@ import { Text } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { aboutStepLabel, inScreenOrder } from '../../a11yText';
 import { ACCURACY, type Accuracy, count, percent } from '../../accuracy';
-import { AUTHORITIES, AUTHORITY_COUNT, CATEGORY_COUNT } from '../../categories';
+import { CATEGORY_COUNT } from '../../categories';
 import { BRAND, GroupedList, SectionHead, StatRow, TextLink } from '../../components/ui';
 import { coverageRows } from '../../coverage';
+import { PIN_MARKS } from '../../mapPlace';
 import { PLACE_CITIES } from '../../place';
 import { figures, hairline, space, themed, useTheme } from '../../theme';
 import { dashMark, stackedButton } from '../../textScale';
 
 const NAME = BRAND.name;
 
-const PIN_LETTERS = `${AUTHORITIES.slice(0, -1).map((authority) => authority.letter).join(', ')} or ${AUTHORITIES[AUTHORITIES.length - 1].letter}`;
+const PIN_GROUPS = `${PIN_MARKS.slice(0, -1).map((mark) => mark.name).join(', ')}, and ${PIN_MARKS[PIN_MARKS.length - 1].name}`;
 
 const HEADLINE = 'Its top guess matches the category the 311 report was filed under.';
 
@@ -26,7 +27,7 @@ const DOES = [
   "Names the agency that usually handles that kind of problem, from San Francisco's own 311 history.",
   'Checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.',
   'Claude writes the report in your language, with an English copy for the city, and flags anything dangerous.',
-  `Adds it to the live map if you choose. Pins are colored by agency, ${AUTHORITY_COUNT} groups, each with its own letter: ${PIN_LETTERS}.`,
+  `Adds it to the live map if you choose. Pins are colored by kind of work, ${PIN_MARKS.length} groups, each with its own symbol: ${PIN_GROUPS}.`,
 ];
 
 const DOES_NOT = [

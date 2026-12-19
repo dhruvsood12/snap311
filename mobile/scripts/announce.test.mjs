@@ -119,7 +119,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     locationFoundText: ['3601 Lyon St'],
     locationFailedText: [true],
     matchesText: [0],
-    legendLabel: ['SFPUC', 2],
+    legendLabel: ['Water and sewer', 2],
     pinLabel: ['Pothole', 1, 'Main St', 'Other', false],
     areaLabel: [3, 2],
     zoomedText: [3],
@@ -267,9 +267,9 @@ test('map marker labels have no em dash and no Snap311', () => {
 
 test('legendLabel is singular for one report and plural otherwise', async () => {
   const { legendLabel } = await import('../src/a11yText.ts');
-  assert.equal(legendLabel('SFPUC', 1), 'SFPUC, 1 report');
-  assert.equal(legendLabel('Public Works', 4), 'Public Works, 4 reports');
-  assert.equal(legendLabel('SFPUC', 0), 'SFPUC, 0 reports');
+  assert.equal(legendLabel('Water and sewer', 1), 'Water and sewer, 1 report');
+  assert.equal(legendLabel('Streets and sidewalks', 4), 'Streets and sidewalks, 4 reports');
+  assert.equal(legendLabel('Water and sewer', 0), 'Water and sewer, 0 reports');
 });
 
 test('sortPlaces orders by count, then most recent, without mutating', async () => {

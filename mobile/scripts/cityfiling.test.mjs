@@ -223,7 +223,7 @@ function routedCard(fontScale) {
     'RoutedCard.tsx',
   );
   const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
-  const names = ['React', 'useStyles', 'useTheme', 'useWindowDimensions', 'textScale', 'STACK_SCALE', 'authorityOf', 'View', 'Text', 'Label', 'Badge', 'Dot', 'GroupTile', 'groupName'];
+  const names = ['React', 'useStyles', 'useTheme', 'useWindowDimensions', 'textScale', 'STACK_SCALE', 'authorityOf', 'View', 'Text', 'Label', 'Badge', 'GroupTile', 'groupName'];
   const values = [
     React,
     () => ({ who: { flexDirection: 'row', alignItems: 'center' } }),
@@ -236,7 +236,6 @@ function routedCard(fontScale) {
     'Text',
     'Label',
     'Badge',
-    'Dot',
     'GroupTile',
     () => 'Streets',
   ];

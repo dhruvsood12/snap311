@@ -181,7 +181,7 @@ export function addressNotFoundLabel(query: string) {
   return `${query}, not found in SF, send as text`;
 }
 
-export function pinLabel(name: string, count: number | null, place: string | null, agency: string | null, selected: boolean) {
+export function pinLabel(name: string, count: number | null, place: string | null, tail: string | null, selected: boolean) {
   const parts = [name];
   if (count !== null) {
     parts.push(count === 1 ? '1 report' : `${count} reports`);
@@ -189,8 +189,8 @@ export function pinLabel(name: string, count: number | null, place: string | nul
   if (place) {
     parts.push(`near ${place}`);
   }
-  if (agency) {
-    parts.push(agency);
+  if (tail) {
+    parts.push(tail);
   }
   if (selected) {
     parts.push('selected');
