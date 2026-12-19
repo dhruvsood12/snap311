@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
-import { type CityId, PLACE_CITIES, cityAt } from './place';
+import { type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt } from './place';
 
 export type LocationSource = 'gps' | 'photo' | 'typed';
 
@@ -138,11 +138,8 @@ export async function locateHere(): Promise<GeoFix | 'denied'> {
   };
 }
 
-function geocodeQueries(address: string) {
-  if (address.includes(',') || PLACE_CITIES.some((city) => city.named.test(address))) {
-    return [address];
-  }
-  return [address, ...PLACE_CITIES.map((city) => `${address}, ${city.name}, CA`)];
+function cityTries(address: string): readonly PlaceCity[] {
+  return address.includes(',') || PLACE_CITIES.some((city) => city.named.test(address)) ? [] : PLACE_CITIES;
 }
 
 function inCities(results: Location.LocationGeocodedLocation[], address: string): GeoFix[] {
@@ -175,10 +172,37 @@ async function namesPlace(address: string, result: Location.LocationGeocodedLoca
   return !!city && endsWithPlace(address, city);
 }
 
-export async function geocodeAddress(text: string): Promise<GeoFix[] | 'outside'> {
+const FALLBACK_M = 30;
+const FALLBACK_LOOKUP_MS = 5_000;
+const CITY_FALLBACKS = new Map<CityId, Point | null>();
+
+function metresApart(a: Point, b: Point) {
+  const x = (a.lng - b.lng) * 111_320 * Math.cos((a.lat * Math.PI) / 180);
+  const y = (a.lat - b.lat) * 110_540;
+  return Math.hypot(x, y);
+}
+
+async function fallbackPoint(city: PlaceCity, fallbacks: Map<CityId, Point | null>) {
+  if (!fallbacks.has(city.id)) {
+    const results = (await settleWithin(Location.geocodeAsync(`${city.name}, CA`), FALLBACK_LOOKUP_MS)) ?? [];
+    const inside = results.find((result) => city.contains(result.latitude, result.longitude));
+    fallbacks.set(city.id, inside ? { lat: inside.latitude, lng: inside.longitude } : null);
+  }
+  return fallbacks.get(city.id) ?? null;
+}
+
+async function cityTry(address: string, city: PlaceCity, fallbacks: Map<CityId, Point | null>) {
+  const results = await Location.geocodeAsync(`${address}, ${city.name}, CA`).catch(() => []);
+  if (!results.some((result) => city.contains(result.latitude, result.longitude))) {
+    return results;
+  }
+  const fallback = await fallbackPoint(city, fallbacks);
+  return fallback ? results.filter((result) => metresApart({ lat: result.latitude, lng: result.longitude }, fallback) > FALLBACK_M) : results;
+}
+
+export async function geocodeAddress(text: string, fallbacks: Map<CityId, Point | null> = CITY_FALLBACKS): Promise<GeoFix[] | 'outside'> {
   const address = text.trim();
-  const [asTyped, ...tries] = geocodeQueries(address);
-  const typed = await Location.geocodeAsync(asTyped).catch(() => []);
+  const typed = await Location.geocodeAsync(address).catch(() => []);
   const here = inCities(typed, address);
   if (here.length > 0) {
     return here;
@@ -187,8 +211,8 @@ export async function geocodeAddress(text: string): Promise<GeoFix[] | 'outside'
     return 'outside';
   }
   const tried: Location.LocationGeocodedLocation[] = [];
-  for (const query of tries) {
-    tried.push(...(await Location.geocodeAsync(query).catch(() => [])));
+  for (const city of cityTries(address)) {
+    tried.push(...(await cityTry(address, city, fallbacks)));
   }
   const found = inCities(tried, address);
   return found.length > 0 ? found : typed.length > 0 ? 'outside' : [];

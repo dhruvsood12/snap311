@@ -1289,8 +1289,8 @@ test('a typed address is offered in every enabled city that places it, and is ou
 
   byQuery({ '2 Castro St': [MOUNTAIN_VIEW], '2 Castro St, San Francisco, CA': [CASTRO] });
   reset();
-  assert.deepEqual(await geocodeAddress('2 Castro St'), [fixAt(CASTRO, '2 Castro St')], 'an SF resident whose geocoder answers Mountain View still gets the San Francisco match (review round 3, medium 1)');
-  assert.deepEqual(queries, ['2 Castro St', '2 Castro St, San Francisco, CA', '2 Castro St, Los Angeles, CA', '2 Castro St, San Diego, CA'], 'the resident did not name Mountain View, so every enabled city is tried');
+  assert.deepEqual(await geocodeAddress('2 Castro St', new Map()), [fixAt(CASTRO, '2 Castro St')], 'an SF resident whose geocoder answers Mountain View still gets the San Francisco match (review round 3, medium 1)');
+  assert.deepEqual(queries, ['2 Castro St', '2 Castro St, San Francisco, CA', 'San Francisco, CA', '2 Castro St, Los Angeles, CA', '2 Castro St, San Diego, CA'], 'the resident did not name Mountain View, so every enabled city is tried, and the city that placed it is looked up once for its fallback point');
   assert.deepEqual(reversed, [[MOUNTAIN_VIEW.latitude, MOUNTAIN_VIEW.longitude]], 'one reverse lookup of the outside match');
 
   answer([OAKLAND]);
@@ -1345,12 +1345,84 @@ test('a typed address is offered in every enabled city that places it, and is ou
   };
   assert.deepEqual(await geocodeAddress('2 Castro St'), [], 'a geocoder failure reads as not found');
   globalThis.appStubs = {
-    geocodeAsync: async (query) => (query === '2 Castro St' ? [MOUNTAIN_VIEW] : query.endsWith('San Francisco, CA') ? [CASTRO] : []),
+    geocodeAsync: async (query) => (query === '2 Castro St' ? [MOUNTAIN_VIEW] : query === '2 Castro St, San Francisco, CA' ? [CASTRO] : []),
     reverseGeocodeAsync: async () => {
       throw new Error('reverse offline');
     },
   };
   assert.deepEqual(await geocodeAddress('2 Castro St'), [fixAt(CASTRO, '2 Castro St')], 'a failed reverse lookup counts as not named, so the cities are tried');
+});
+
+test("a suffixed try that lands on its city's own fallback point is dropped, so junk text reads as not found instead of filing at City Hall (iOS device evidence)", async () => {
+  const { geocodeAddress } = await appModule('location.ts');
+  const SF_DEFAULT = geocoded(37.7749, -122.4194);
+  const LA_DEFAULT = geocoded(34.0522, -118.2437);
+  const SD_DEFAULT = geocoded(32.7157, -117.1611);
+  const DEFAULTS = { 'San Francisco, CA': [SF_DEFAULT], 'Los Angeles, CA': [LA_DEFAULT], 'San Diego, CA': [SD_DEFAULT] };
+  const fix = (place, address) => ({ lat: place.latitude, lng: place.longitude, accuracy: null, address, source: 'typed' });
+  let queries = [];
+  const stub = (table) => {
+    globalThis.appStubs = {
+      geocodeAsync: async (query) => {
+        queries.push(query);
+        const answer = table[query] ?? [];
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
+      reverseGeocodeAsync: async () => [],
+    };
+  };
+  const lookups = () => queries.filter((query) => Object.hasOwn(DEFAULTS, query));
+
+  const junk = 'Qqqq Zzzz 9999';
+  stub({ ...DEFAULTS, [`${junk}, San Francisco, CA`]: [SF_DEFAULT], [`${junk}, Los Angeles, CA`]: [LA_DEFAULT], [`${junk}, San Diego, CA`]: [SD_DEFAULT] });
+  const session = new Map();
+  assert.deepEqual(await geocodeAddress(junk, session), [], 'each city answers its own fallback point, so nothing is offered and not found shows');
+  assert.deepEqual(lookups(), ['San Francisco, CA', 'Los Angeles, CA', 'San Diego, CA'], 'one lookup per city');
+  assert.deepEqual(queries.filter((query) => !query.startsWith(`${junk}, `) && query !== junk), ['San Francisco, CA', 'Los Angeles, CA', 'San Diego, CA'], 'the city lookups send only the city name, never what the resident typed');
+  queries = [];
+  assert.deepEqual(await geocodeAddress(junk, session), []);
+  assert.deepEqual(lookups(), [], 'the fallback points are cached for the session');
+  assert.equal(queries.length, 4);
+
+  const NEAR = geocoded(LA_DEFAULT.latitude + 25 / 110540, LA_DEFAULT.longitude);
+  const CITY_HALL = geocoded(34.0537, -118.2428);
+  queries = [];
+  stub({ ...DEFAULTS, 'Spring St, Los Angeles, CA': [NEAR], '200 N Spring St, Los Angeles, CA': [CITY_HALL] });
+  assert.deepEqual(await geocodeAddress('Spring St', new Map()), [], 'a point 25 m from the fallback is the fallback');
+  assert.deepEqual(await geocodeAddress('200 N Spring St', new Map()), [fix(CITY_HALL, '200 N Spring St')], 'City Hall, about 185 m from the fallback, is a real address and is kept');
+
+  stub({ ...DEFAULTS, 'Los Angeles City Hall': [LA_DEFAULT] });
+  assert.deepEqual(await geocodeAddress('Los Angeles City Hall', new Map()), [fix(LA_DEFAULT, 'Los Angeles City Hall')], 'an address found as typed is never dropped, even at the fallback point');
+
+  stub({ [`${junk}, Los Angeles, CA`]: [LA_DEFAULT], 'Los Angeles, CA': new Error('geocoder offline') });
+  assert.deepEqual(await geocodeAddress(junk, new Map()), [fix(LA_DEFAULT, junk)], 'a failed city lookup keeps the result, as before');
+  stub({ [`${junk}, Los Angeles, CA`]: [LA_DEFAULT] });
+  assert.deepEqual(await geocodeAddress(junk, new Map()), [fix(LA_DEFAULT, junk)], 'a city lookup with no answer keeps the result, as before');
+  stub({ [`${junk}, Los Angeles, CA`]: [LA_DEFAULT], 'Los Angeles, CA': [SF_DEFAULT] });
+  assert.deepEqual(await geocodeAddress(junk, new Map()), [fix(LA_DEFAULT, junk)], 'a city lookup that lands outside its own city is not a fallback point');
+
+  const entry = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8');
+  assert.match(entry, /const found = await geocodeAddress\(query\);/, 'the app shares one cache for the session');
+});
+
+test('a city fallback lookup that never answers times out and keeps the result, with no wait longer than the lookup timeout', async (t) => {
+  const { geocodeAddress } = await appModule('location.ts');
+  const LA_DEFAULT = geocoded(34.0522, -118.2437);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  globalThis.appStubs = {
+    geocodeAsync: (query) => (query === 'Los Angeles, CA' ? new Promise(() => {}) : Promise.resolve(query === 'Qqqq Zzzz 9999, Los Angeles, CA' ? [LA_DEFAULT] : [])),
+    reverseGeocodeAsync: async () => [],
+  };
+  const answer = geocodeAddress('Qqqq Zzzz 9999', new Map());
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(5_000);
+  assert.deepEqual(await answer, [{ lat: LA_DEFAULT.latitude, lng: LA_DEFAULT.longitude, accuracy: null, address: 'Qqqq Zzzz 9999', source: 'typed' }], 'a lookup that times out keeps the result, as before');
+  const location = readFileSync(join(SRC, 'location.ts'), 'utf8');
+  assert.match(location, /^const FALLBACK_LOOKUP_MS = 5_000;$/m);
+  assert.match(location, /await settleWithin\(Location\.geocodeAsync\(`\$\{city\.name\}, CA`\), FALLBACK_LOOKUP_MS\)/, 'the lookup sends only the city name, with a timeout');
+  assert.match(location, /^const CITY_FALLBACKS = new Map<CityId, Point \| null>\(\);$/m, 'the cache lives in memory only');
+  assert.doesNotMatch(location, /AsyncStorage|SecureStore|FileSystem|Paths\./, 'nothing is persisted');
 });
 
 test('an SF street named after a place is not naming that place: the city suffixes still run and the SF match is offered, never the outside message', async () => {
@@ -1508,12 +1580,13 @@ test('on No, focus reaches the address field before the refusal is said, and an 
 test('location.ts has no gate of its own: geocoding reads the same PLACE_CITIES list as placeFix, About and the outside note', () => {
   const location = readFileSync(join(SRC, 'location.ts'), 'utf8');
   assert.doesNotMatch(location, /CITY_SUFFIX|San Francisco|inSanFrancisco|\bsf\b/i, 'no city is written into location.ts');
-  assert.match(location, /^import \{ type CityId, PLACE_CITIES, cityAt \} from '\.\/place';$/m);
+  assert.match(location, /^import \{ type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt \} from '\.\/place';$/m);
   assert.match(location, /const city = cityAt\(result\.latitude, result\.longitude\);/);
   assert.match(location, /if \(typed\.length > 0 && \(await namesPlace\(address, typed\[0\]\)\)\) \{\s*return 'outside';\s*\}/, 'an address found only outside every city stops there only when the resident named that place');
   assert.match(location, /return found\.length > 0 \? found : typed\.length > 0 \? 'outside' : \[\];/);
   assert.match(location, /PLACE_CITIES\.some\(\(city\) => city\.named\.test\(address\)\)/);
-  assert.match(location, /PLACE_CITIES\.map\(\(city\) => `\$\{address\}, \$\{city\.name\}, CA`\)/);
+  assert.match(location, /Location\.geocodeAsync\(`\$\{address\}, \$\{city\.name\}, CA`\)/);
+  assert.match(location, /return address\.includes\(','\) \|\| PLACE_CITIES\.some\(\(city\) => city\.named\.test\(address\)\) \? \[\] : PLACE_CITIES;/);
 });
 
 test('groupOf puts each of the 17 labels in its work group from contracts/work_groups.json, Other for anything else, and the map pins wear the same group', async () => {
