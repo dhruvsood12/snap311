@@ -275,7 +275,7 @@ def _report_request_problem(body):
             on_map = False
         if not on_map:
             return 400, f"location.{name} is not a point on the map"
-    if (loc.get("lat") is None) != (loc.get("lng") is None):
+    if body.get("location") is not None and (loc.get("lat") is None or loc.get("lng") is None):
         return 400, "location needs both lat and lng, or neither"
     return None
 
@@ -756,7 +756,7 @@ def _report_v2_open(place):
 
 @app.post("/report")
 def report(body: dict, request: Request):
-    """v1 for San Francisco and for a body with neither lat nor lng (one without the other is a 400, in
+    """v1 for San Francisco and for a body with no location (a location without both lat and lng is a 400, in
     _report_request_problem): write_report(body, context=...) as before, so the messages and the answer are v1's. Any
     other point answers REPORT_NOT_YET before the key check, the rate limit, a city data call or a client, unless
     _report_v2_open; then write_report gets the jurisdiction, so its pack fields, its contact gate and its department
