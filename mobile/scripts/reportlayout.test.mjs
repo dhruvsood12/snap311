@@ -89,7 +89,7 @@ test('the language row is aligned like the address row: top padded by the pad, l
 test('Identify is blocked with a spoken reason while the address is being edited', () => {
   assert.match(report, /const blockedReason = identifyBlockedReason\(\{ hasPhoto: !!photo, editing, locationKind: location\.kind \}\);/);
   assert.match(report, /disabled=\{!!blockedReason\} accessibilityHint=\{blockedReason \?\? undefined\}/);
-  assert.match(report, /function identify\(\) \{ if \(!photo \|\| blockedReason \|\| editingRef\.current\) \{ return; \}/);
+  assert.match(report, /function identify\(\) \{ if \(!photo \|\| blockedReason \|\| editingRef\.current \|\| submitted\.current\) \{ return; \}/);
 });
 
 test('identifyBlockedReason gives each reason, with editing winning over a ready location', () => {
@@ -144,10 +144,11 @@ test('identify() returns early on the live editing ref, so a stale closure canno
   assert.match(report, /const editingRef = useRef\(false\); function setEditing\(next: boolean\) \{ editingRef\.current = next; setEditingState\(next\); \}/);
   assert.equal(report.match(/setEditingState\(/g)?.length, 1);
   const guard = report.match(/function identify\(\) \{ if \((.+?)\) \{ return; \}/)[1];
-  const sends = new Function('photo', 'blockedReason', 'editingRef', `return !(${guard});`);
+  const sends = new Function('photo', 'blockedReason', 'editingRef', 'submitted', `return !(${guard});`);
   const staleClosure = { photo: { uri: 'x' }, blockedReason: null };
-  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: false }), true);
-  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: true }), false);
+  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: false }, { current: false }), true);
+  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: true }, { current: false }), false);
+  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: false }, { current: true }), false);
 });
 
 const TABLE = [
