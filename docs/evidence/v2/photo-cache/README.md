@@ -1,6 +1,6 @@
 # Photo cache cleanup, device check
 
-Head under test: 7bf66ed. Expo Go on the iOS 26.3 simulator (iPhone 17 Pro), own Metro on 8091 with `--offline`, the Convex URL empty, a library photo, simulator location set to a fixed point and cleared afterwards. Classified runs used the app's built-in mock (no API base URL). The error runs pointed the API base URL at a closed local port. No report was saved, posted or filed. Only names and sizes were read; no image was opened.
+Head under test: 7bf66ed. This run predates the name-only journal (entries are now bare file names) and the Android guard, so the journal contents described below are the old form, and no Android behaviour is covered by it. Expo Go on the iOS 26.3 simulator (iPhone 17 Pro), own Metro on 8091 with `--offline`, the Convex URL empty, a library photo, simulator location set to a fixed point and cleared afterwards. Classified runs used the app's built-in mock (no API base URL). The error runs pointed the API base URL at a closed local port. No report was saved, posted or filed. Only names and sizes were read; no image was opened.
 
 ## Where the library pick lands
 
@@ -8,7 +8,7 @@ Under Expo Go, `Paths.cache` is `Library/Caches/ExponentExperienceData/@anonymou
 
 `Library/Caches/ImagePicker/<UUID>.jpg`
 
-Example from this run: `Library/Caches/ImagePicker/2ABA8352-BEEE-4EF6-9FE1-75B5D9317A42.jpg`. The picked URI is recorded at pick time in `Documents/ExponentExperienceData/@anonymous/<project>/picked-photos.json` (URIs only). Only that one exact journaled file was stat-ed; the shared folder was never listed. The resized JPEG goes to the scoped `.../ImageManipulator/` folder inside `Paths.cache`.
+Example from this run: `Library/Caches/ImagePicker/2ABA8352-BEEE-4EF6-9FE1-75B5D9317A42.jpg`. The picked URI is recorded at pick time in `Documents/ExponentExperienceData/@anonymous/<project>/picked-photos.json` (URIs only at 7bf66ed, on iOS; the journal now stores bare file names). Only that one exact journaled file was stat-ed; the shared folder was never listed. The resized JPEG goes to the scoped `.../ImageManipulator/` folder inside `Paths.cache`.
 
 ## Run 1: classified result, then back
 
@@ -37,7 +37,7 @@ The capture screen after "Back to the photo" is intact: the photo, the location 
 | --- | --- | --- |
 | On the error Result (second Identify) | present, 275349 bytes, `701D021F-10C8-4E0B-B517-B2C0089AAD90.jpg` | 247853 bytes, `0F82C064-9D5C-44D1-9AED-2E4D4A8F5AAC.jpg` |
 | After `xcrun simctl terminate` | present, 275349 bytes | 247853 bytes |
-| After relaunch (start-up sweep) | gone (`absent`), journal empty | empty |
+| After relaunch (start-up sweep, observed on iOS only) | gone (`absent`), journal empty | empty |
 
 A direct stat of both picker names from runs 1 and 3 after the relaunch reported `absent`. iOS accepted every delete; nothing was refused.
 
