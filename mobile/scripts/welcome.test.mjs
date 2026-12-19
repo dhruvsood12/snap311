@@ -172,11 +172,20 @@ test('markSeen writes the flag and swallows a failed write', async () => {
   assert.doesNotThrow(() => broken.markSeen());
 });
 
+test('photo.ts touches Paths.document only for its journal file', () => {
+  const code = source('photo.ts');
+  const uses = code.match(/Paths\.document/g) ?? [];
+  const journal = code.match(/new File\(Paths\.document, (?:JOURNAL_NAME|`\$\{JOURNAL_NAME\}\.tmp`)\)/g) ?? [];
+  assert.ok(uses.length >= 3);
+  assert.equal(journal.length, uses.length, 'photo.ts uses Paths.document for something other than the journal file');
+  assert.match(code, /const JOURNAL_NAME = 'picked-photos\.json';/);
+});
+
 test('only welcomeStore.ts reads the flag file', () => {
   const files = readdirSync(SRC, { recursive: true }).filter((path) => /\.tsx?$/.test(path));
   assert.ok(files.length > 20, 'the source walk found too few files');
   const importers = files.filter((path) => /from 'expo-file-system'/.test(source(path))).sort();
-  assert.deepEqual(importers, [join('api', 'http.ts'), 'welcomeStore.ts']);
+  assert.deepEqual(importers, [join('api', 'http.ts'), 'photo.ts', 'welcomeStore.ts']);
   const code = source('welcomeStore.ts');
   assert.match(code, /new File\(Paths\.document, 'welcome-seen'\)/);
   assert.match(flat(code), /seen: \(\) => flag\(\)\.exists,/, 'an inverted check would also contain .exists');

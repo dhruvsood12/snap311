@@ -89,7 +89,7 @@ import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { onMap } from '../mapSave';
-import { preparePhoto } from '../photo';
+import { discardPhoto, endFlow, finishPhoto, holdPhoto, preparePhoto } from '../photo';
 import { sanFranciscoDate } from '../place';
 import { useReduceMotion } from '../reduceMotion';
 import { revealOffset } from '../scroll';
@@ -491,6 +491,13 @@ function Result({ input }: { input: IdentifyRequest }) {
     reveal.current.done = reveal.current.layout && reveal.current.size;
   }
 
+  const resizedUri = useRef<string | null>(null);
+  const classified = useRef(false);
+  useEffect(() => {
+    holdPhoto(photoUri);
+    return () => endFlow(photoUri, resizedUri.current, classified.current);
+  }, []);
+
   const classifying = !classification && !error;
   const elapsed = useElapsed(timing.started, classifying);
 
@@ -502,13 +509,18 @@ function Result({ input }: { input: IdentifyRequest }) {
       try {
         const prepared = await preparePhoto(photoUri, input.key);
         if (cancelled) {
+          discardPhoto(prepared.uri);
           return;
         }
+        discardPhoto(resizedUri.current);
+        resizedUri.current = prepared.uri;
         setTiming((current) => ({ ...current, prepared: Date.now() }));
         const result = await api.classify(prepared, location);
         if (cancelled) {
           return;
         }
+        classified.current = true;
+        finishPhoto(photoUri);
         setPhoto(prepared);
         setClassification(result);
         if (result.abstain) {
