@@ -867,3 +867,20 @@ def test_a_listed_generic_pack_runs_v2_end_to_end_for_an_unincorporated_point(ap
     assert out["request_type"] == packs.request_type("ca_generic", "graffiti")
     assert out["pack_version"] == packs.pack_version("ca_generic")
     assert spies["contacts"] == [j]
+
+
+def test_two_flag_read_failure_classes_warn_once_each(api, synthetic, made, spies, city, monkeypatch, caplog):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    kinds = iter([RuntimeError, OSError, RuntimeError, OSError])
+
+    def raising(*args):
+        raise next(kinds)("the flag could not be read")
+
+    monkeypatch.setattr(R, "v2_enabled", raising)
+    with caplog.at_level(logging.INFO, logger="snap311"):
+        replies = [api.post("/report", json=body(*at(name), chosen_label="graffiti"))
+                   for name in ("la", "la_enclave", "la", "la_enclave")]
+    assert [(r.status_code, r.json()) for r in replies] == [(503, NOT_YET)] * 4
+    assert_no_call(made, spies, city)
+    assert snap311_lines(caplog) == [(logging.WARNING, FLAG_LINE),
+                                     (logging.WARNING, "report could not read REPORT_V2_CITIES: OSError")]
