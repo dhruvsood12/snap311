@@ -158,10 +158,21 @@ function inCities(results: Location.LocationGeocodedLocation[], address: string)
   return fixes;
 }
 
+const TRAILING_STATE = /^(?:ca|calif|california|usa|us|\d{5}(?:-\d{4})?)$/;
+
+function endsWithPlace(address: string, place: string) {
+  const words = address.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  while (words.length > 0 && TRAILING_STATE.test(words[words.length - 1])) {
+    words.pop();
+  }
+  const name = place.toLowerCase().split(/\s+/).filter(Boolean);
+  return name.length > 0 && words.length > name.length && name.every((word, index) => words[words.length - name.length + index] === word);
+}
+
 async function namesPlace(address: string, result: Location.LocationGeocodedLocation) {
   const places = await Location.reverseGeocodeAsync({ latitude: result.latitude, longitude: result.longitude }).catch(() => []);
-  const city = places[0]?.city?.trim().toLowerCase();
-  return !!city && address.toLowerCase().includes(city);
+  const city = places[0]?.city?.trim();
+  return !!city && endsWithPlace(address, city);
 }
 
 export async function geocodeAddress(text: string): Promise<GeoFix[] | 'outside'> {

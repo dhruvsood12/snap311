@@ -1353,6 +1353,46 @@ test('a typed address is offered in every enabled city that places it, and is ou
   assert.deepEqual(await geocodeAddress('2 Castro St'), [fixAt(CASTRO, '2 Castro St')], 'a failed reverse lookup counts as not named, so the cities are tried');
 });
 
+test('an SF street named after a place is not naming that place: the city suffixes still run and the SF match is offered, never the outside message', async () => {
+  const { geocodeAddress } = await appModule('location.ts');
+  const CASTRO = geocoded(37.7614, -122.4313);
+  const OAKLAND = geocoded(37.8044, -122.2712);
+  const namesakes = [
+    ['2000 Sacramento St', 'Sacramento', geocoded(38.5816, -121.4944)],
+    ['1500 California St', 'California', geocoded(36.7783, -119.4179)],
+    ['500 San Jose Ave', 'San Jose', geocoded(37.3382, -121.8863)],
+    ['100 Alameda St', 'Alameda', geocoded(37.7652, -122.2416)],
+    ['50 Berkeley Way', 'Berkeley', geocoded(37.8715, -122.273)],
+    ['1000 Geneva Ave', 'Geneva', geocoded(46.2044, 6.1432)],
+    ['200 Brazil Ave', 'Brazil', geocoded(-15.7939, -47.8828)],
+    ['300 Monterey Blvd', 'Monterey', geocoded(36.6002, -121.8947)],
+    ['500 Oakland Ave', 'Oakland', OAKLAND],
+  ];
+  for (const [address, city, namesake] of namesakes) {
+    assert.equal(inCalifornia(CASTRO.latitude, CASTRO.longitude), true);
+    const queries = [];
+    globalThis.appStubs = {
+      geocodeAsync: async (query) => (queries.push(query), query === address ? [namesake] : query === `${address}, San Francisco, CA` ? [CASTRO] : []),
+      reverseGeocodeAsync: async () => [{ city, region: 'CA' }],
+    };
+    const found = await geocodeAddress(address);
+    assert.notEqual(found, 'outside', `${address}: a street named after ${city} must not read as outside`);
+    assert.deepEqual(found, [{ lat: CASTRO.latitude, lng: CASTRO.longitude, accuracy: null, address, source: 'typed' }], address);
+    assert.ok(queries.includes(`${address}, San Francisco, CA`), `${address}: the SF suffix runs`);
+  }
+  for (const [address, city, place] of [
+    ['123 Broadway Oakland', 'Oakland', OAKLAND],
+    ['123 Broadway Oakland CA 94607', 'Oakland', OAKLAND],
+    ['1 Capitol Mall Sacramento', 'Sacramento', namesakes[0][2]],
+    ['200 E Santa Clara St San Jose', 'San Jose', namesakes[2][2]],
+  ]) {
+    const queries = [];
+    globalThis.appStubs = { geocodeAsync: async (query) => (queries.push(query), query === address ? [place] : [CASTRO]), reverseGeocodeAsync: async () => [{ city, region: 'CA' }] };
+    assert.equal(await geocodeAddress(address), 'outside', `${address}: the city named after the street is named, so it is outside`);
+    assert.deepEqual(queries, [address], `${address}: one query, no suffix tries`);
+  }
+});
+
 test('typed text the geocoder cannot place is used only after the resident confirms it is in San Francisco, so it never reaches the v1 SF writer as a Los Angeles or San Diego report (#207 review, design copy round 2)', async () => {
   const texts = await import('../src/a11yText.ts');
   const text = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8');
