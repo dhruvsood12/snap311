@@ -303,6 +303,14 @@ test('the legend shows the same glyph dot as the pins, at the single pin size, w
   assert.doesNotMatch(summary, /<Dot\b|AUTHORITIES|authorityOf|mark\.(?:code|short|letter)\b/);
 });
 
+test('each legend chip wraps its group name inside itself at large text, so a long name never runs past the summary', () => {
+  const code = flat(source('app/(tabs)/map.tsx'));
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
+  assert.match(styles, / legend: \{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 \},/, 'the chips wrap onto new lines');
+  assert.match(styles, / legendItem: \{[^}]*\bmaxWidth: '100%',[^}]*\},/, 'a chip is never wider than the summary');
+  assert.match(styles, / legendText: \{[^}]*\bflexShrink: 1\b[^}]*\},/, 'the name shrinks and wraps inside its chip, beside the fixed dot');
+});
+
 test('the list rows and the card header wear the same glyph dot as the pins, at the single pin size, with the group named in text', () => {
   for (const path of ['components/PlaceList.tsx', 'components/ClusterCard.tsx']) {
     const code = flat(source(path));

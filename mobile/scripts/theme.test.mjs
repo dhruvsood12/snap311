@@ -53,10 +53,11 @@ test('text tokens reach 4.5:1 on every surface they sit on, in both themes (WCAG
   assert.deepEqual(failures, []);
 });
 
-test('UI parts and agency colours reach 3:1 against the surfaces they sit on, in both themes (WCAG 1.4.11)', () => {
+test('UI parts and work-group colours reach 3:1 against the surfaces they sit on, in both themes (WCAG 1.4.11); the agency colours are retired', () => {
   const failures = [];
   for (const scheme of SCHEMES) {
     const t = tokens.TOKENS[scheme];
+    assert.deepEqual(Object.keys(t).filter((name) => /authority/i.test(name)), [], `${scheme}: work groups are the one colour code (row 13)`);
     for (const fg of tokens.CONTRAST_UI) {
       for (const bg of tokens.CONTRAST_UI_GROUNDS) {
         const ratio = contrast(t[fg], t[bg]);
@@ -67,7 +68,7 @@ test('UI parts and agency colours reach 3:1 against the surfaces they sit on, in
   assert.deepEqual(failures, []);
 });
 
-test('the pair lists cover every text, fill and agency token, so a new token cannot skip the check', () => {
+test('the pair lists cover every text, fill and group token, so a new token cannot skip the check', () => {
   const t = tokens.TOKENS.dark;
   const checked = new Set([
     ...tokens.CONTRAST_TEXT,

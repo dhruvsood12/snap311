@@ -1295,12 +1295,12 @@ function sfAgencyWords(authorities) {
     }
     const authority = authorities.find((a) => a.key === prefix);
     if (authority) {
-      for (const name of [authority.name, authority.short, authority.code]) {
+      for (const name of [authority.name, authority.code]) {
         words.add(name);
       }
     }
   }
-  for (const extra of ['Public Utilities', 'Healthy Streets', "SF's own 311 history", 'sf311']) {
+  for (const extra of ['Public Works', 'SFPUC', 'Public Utilities', 'Healthy Streets', "SF's own 311 history", 'sf311']) {
     words.add(extra);
   }
   return [...words];

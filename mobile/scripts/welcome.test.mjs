@@ -535,13 +535,14 @@ test('About keeps the non-affiliation line and the Claude (AI) note, and links n
   assert.doesNotMatch(code, /privacy|terms of|lorem|TODO|placeholder/i);
 });
 
-test('About states the pin colours as the map draws them: by kind of work, with the group names from the map PIN_MARKS, and no agency letters', async () => {
+test('About states the pin colours as the map draws them: by kind of work, with the group names exactly as the legend shows them, and no agency letters', async () => {
   const groups = JSON.parse(readFileSync(join(SRC, '..', '..', 'contracts', 'work_groups.json'), 'utf8')).groups.map((group) => group.display_name);
   assert.deepEqual(groups, ['Streets and sidewalks', 'Traffic and parking', 'Water and sewer', 'Cleanliness', 'Other']);
   assert.match(flat(source('mapPlace.ts')), /export const PIN_MARKS: readonly PinMark\[\] = \(Object\.keys\(GROUP_GLYPHS\) as WorkGroup\[\]\)\.map\(/);
   const about = flat(source('app/(tabs)/about.tsx'));
   assert.match(about, /import \{ PIN_MARKS \} from '\.\.\/\.\.\/mapPlace';/);
-  assert.match(about, /const PIN_GROUPS = `\$\{PIN_MARKS\.slice\(0, -1\)\.map\(\(mark\) => mark\.name\.toLowerCase\(\)\)\.join\(', '\)\} or \$\{PIN_MARKS\[PIN_MARKS\.length - 1\]\.name\.toLowerCase\(\)\}`;/);
+  assert.match(about, /const PIN_GROUPS = `\$\{PIN_MARKS\.slice\(0, -1\)\.map\(\(mark\) => mark\.name\)\.join\(', '\)\}, and \$\{PIN_MARKS\[PIN_MARKS\.length - 1\]\.name\}`;/, 'the legend names, in order, with a serial "and"');
+  assert.doesNotMatch(about, /toLowerCase|toUpperCase/, 'the names read exactly as the legend shows them');
   assert.match(about, /Pins are colored by kind of work, \$\{PIN_MARKS\.length\} groups, each with its own symbol: \$\{PIN_GROUPS\}\./);
   assert.doesNotMatch(about, /AUTHORITIES|AUTHORITY_COUNT|PIN_LETTERS|\.letter\b|colored by agency/, 'About no longer describes the retired agency letters');
   assert.doesNotMatch(source('categories.ts'), /\bletter\b|AUTHORITY_COUNT/, 'the agency letters and their count went with the letter pins');
