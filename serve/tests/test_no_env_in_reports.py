@@ -301,10 +301,45 @@ def leaks(source, path):
             continue
         aliases = scopes.at(node)
         for n in ast.walk(node):
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("items", "values") \
+                    and _holds_values(n.func.value, aliases):
+                found.append(f"{path}:{node.lineno} the values of an environment in an assert")
             if _is_environ(n):
                 found.append(f"{path}:{node.lineno} os.environ in an assert")
             elif _whole_env(n, aliases) and not _shown_safely(n, parents, node) and not _callee(n, parents):
                 found.append(f"{path}:{node.lineno} a whole environment in an assert")
+    return found
+
+
+def _one_value(node, parents):
+    """node is indexed or asked for one name (os.environ["A"], os.environ.get("A")), not read whole."""
+    up = parents.get(id(node))
+    if isinstance(up, ast.Subscript) and up.value is node:
+        return True
+    return isinstance(up, ast.Attribute) and up.attr in ("get", "pop", "setdefault")
+
+
+def whole_parent_environments(source, path):
+    """Environment(...) built from all of os.environ (or an alias of it): Environment(os.environ), Environment(
+    **os.environ), Environment(environ) after from os import environ, an alias, os.environ inside a larger
+    expression. Exempt only when the call is itself an argument of os.posix_spawn or os.posix_spawnp, which the
+    network guard refuses before it spawns. Known limit: a child started with env omitted inherits the parent's
+    environment, and this scan does not look for that."""
+    tree = ast.parse(source)
+    parents = _parents(tree)
+    scopes = Scopes(tree, parents)
+    found = []
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Call) and _called(n) == "Environment"):
+            continue
+        aliases = scopes.at(n, direct=True) | scopes.at(n)
+        given = n.args + [k.value for k in n.keywords]
+        if not any(_environ_like(x, aliases) and not _one_value(x, parents) for g in given for x in ast.walk(g)):
+            continue
+        up = parents.get(id(n))
+        if isinstance(up, ast.Call) and _called(up) in ("posix_spawn", "posix_spawnp") and n in up.args:
+            continue
+        found.append(f"{path}:{n.lineno} an Environment of the whole parent environment")
     return found
 
 
@@ -510,3 +545,53 @@ def test_no_config_turns_on_showlocals():
     found = [str(p.relative_to(ROOT)) for p in configs
              if p.is_file() and turned_on.search(p.read_text(encoding="utf-8"))]
     assert found == []
+
+
+def test_no_child_in_the_tests_is_given_the_whole_parent_environment():
+    found = []
+    for source, path in scanned():
+        if path != "serve/tests/api_harness.py":
+            found += whole_parent_environments(source, path)
+    assert found == []
+
+
+WHOLE = [
+    "import os\nfrom serve.tests.api_harness import Environment\ndef f():\n    return Environment(os.environ)\n",
+    "import os\nfrom serve.tests.api_harness import Environment\ndef f():\n    return Environment(**os.environ)\n",
+    "import os\nfrom serve.tests.api_harness import Environment\ndef f():\n    return Environment({**os.environ})\n",
+    "from os import environ\nfrom serve.tests.api_harness import Environment\ndef f():\n    return Environment(environ)\n",
+    "from os import environ as E\nfrom serve.tests.api_harness import Environment\ndef f():\n    return Environment(E)\n",
+    "import os\nfrom serve.tests.api_harness import Environment\ndef f():\n    e = os.environ\n    return Environment(e)\n",
+    "import os\nfrom serve.tests.api_harness import Environment\n"
+    "def f():\n    return Environment({k: v for k, v in os.environ.items()})\n",
+    "import os\nfrom serve.tests.api_harness import Environment\n"
+    "def f():\n    return os.posix_spawn('x', ['x'], Environment(os.environ))  # posix_spawn\n"
+    "def g():\n    return Environment(os.environ)  # posix_spawn\n",
+    "import os\nfrom serve.tests.api_harness import Environment\n"
+    "def f():\n    s = 'posix_spawn'; return Environment(os.environ)\n",
+]
+
+
+@pytest.mark.parametrize("source", WHOLE)
+def test_the_scan_flags_an_environment_of_the_whole_parent_environment(source):
+    assert whole_parent_environments(source, "x.py")
+
+
+def test_the_scan_exempts_only_an_environment_passed_to_posix_spawn():
+    ok = ("import os\nfrom serve.tests.api_harness import Environment\n"
+          "def f():\n    os.posix_spawn('x', ['x'], Environment(os.environ))\n"
+          "def g():\n    return Environment({'A': os.environ['A']}), Environment()\n")
+    assert whole_parent_environments(ok, "x.py") == []
+
+
+ENV_VALUES = [
+    "from serve.tests.api_harness import Environment\ndef f():\n    e = Environment()\n    assert sorted(e.items()) == []\n",
+    "from serve.tests.api_harness import Environment\ndef f():\n    e = Environment()\n    assert list(e.values()) == []\n",
+    "import os\ndef f():\n    assert list(os.environ.items()) == []\n",
+    "from serve.tests.api_harness import Environment\ndef f():\n    e = Environment()\n    assert 'A' in dict(e.items())\n",
+]
+
+
+@pytest.mark.parametrize("source", ENV_VALUES)
+def test_an_assert_on_the_items_or_values_of_an_environment_is_flagged(source):
+    assert leaks(source, "x.py")

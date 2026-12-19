@@ -440,11 +440,11 @@ def test_a_failed_assert_on_a_derived_environment_prints_no_value(name, shape):
 
 def test_the_views_iterate_the_real_values_for_a_caller_that_needs_them():
     built = hidden_env()
-    assert sorted(built.items()) == sorted(MARKS.items())
-    assert sorted(built.values()) == sorted(MARKS.values())
+    pairs, values = sorted(built.items()), sorted(built.values())
+    assert pairs == sorted(MARKS.items()) and values == sorted(MARKS.values())
     assert len(built.items()) == len(built.values()) == 2
-    assert ("A", MARKS["A"]) in built.items() and MARKS["B"] in built.values()
-    assert dict(built.items()) == MARKS
+    found = [("A", MARKS["A"]) in built.items(), MARKS["B"] in built.values(), dict(built.items()) == MARKS]
+    assert all(found)
 
 
 def test_dict_of_an_environment_is_a_plain_dict_that_shows_its_values():
@@ -517,25 +517,29 @@ def test_a_child_without_the_flag_writes_bytecode_so_the_check_above_can_fail(tm
     assert (tmp_path / "__pycache__").exists() is (not flag)
 
 
-def custom_handlers():
-    return [signal.getsignal(sig) not in (signal.SIG_DFL, signal.SIG_IGN, signal.default_int_handler)
-            for sig in api_harness.FORWARDED]
-
-
 def run_main(monkeypatch, *, at_directory=None, at_popen=None):
-    child, events = FakeChild(False), {}
+    child, events = FakeChild(False), {"leaked": []}
     real_directory = api_harness.tempfile.TemporaryDirectory
+
+    def sentinel(signum, frame):
+        events["leaked"].append(signum)
+
+    previous = {sig: signal.signal(sig, sentinel) for sig in api_harness.FORWARDED}
+
+    def installed():
+        return [signal.getsignal(sig) not in (sentinel, signal.SIG_DFL, signal.SIG_IGN, signal.default_int_handler)
+                for sig in api_harness.FORWARDED]
 
     class Directory(real_directory):
         def __init__(self, *args, **kwargs):
-            events["handlers_at_directory"] = custom_handlers()
+            events["handlers_at_directory"] = installed()
             super().__init__(*args, **kwargs)
             events["cache"] = Path(self.name)
             if at_directory:
                 at_directory()
 
     def popen(args, env):
-        events["handlers_at_popen"] = custom_handlers()
+        events["handlers_at_popen"] = installed()
         events["popen"] = True
         if at_popen:
             at_popen()
@@ -544,10 +548,14 @@ def run_main(monkeypatch, *, at_directory=None, at_popen=None):
     monkeypatch.setattr(api_harness.tempfile, "TemporaryDirectory", Directory)
     monkeypatch.setattr(api_harness.subprocess, "Popen", popen)
     try:
-        events["result"] = api_harness.main(["8765"])
-    except BaseException as error:
-        events["result"] = error
-    events["after"] = custom_handlers()
+        try:
+            events["result"] = api_harness.main(["8765"])
+        except BaseException as error:
+            events["result"] = error
+        events["restored"] = [signal.getsignal(sig) is sentinel for sig in api_harness.FORWARDED]
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
     return child, events
 
 
@@ -555,13 +563,15 @@ def test_main_has_its_handlers_in_place_before_it_makes_the_cache_directory_and_
         monkeypatch):
     child, events = run_main(monkeypatch)
     assert events["handlers_at_directory"] == [True] * 3 and events["handlers_at_popen"] == [True] * 3
-    assert events["result"] == 0 and not events["cache"].exists() and events["after"] == [False] * 3
+    assert events["result"] == 0 and not events["cache"].exists() and events["restored"] == [True] * 3
+    assert events["leaked"] == []
 
 
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
 def test_a_signal_after_the_cache_directory_exists_removes_it_and_starts_no_child(monkeypatch, sig):
     child, events = run_main(monkeypatch, at_directory=lambda: signal.raise_signal(sig))
     assert events["result"] == 128 + sig
+    assert events["leaked"] == []
     assert not events["cache"].exists() and "popen" not in events and child.signals == []
 
 
@@ -569,22 +579,6 @@ def test_a_signal_after_the_cache_directory_exists_removes_it_and_starts_no_chil
 def test_a_signal_while_the_child_starts_stops_the_child_and_removes_the_cache(monkeypatch, sig):
     child, events = run_main(monkeypatch, at_popen=lambda: signal.raise_signal(sig))
     assert events["result"] == 0
+    assert events["leaked"] == []
     assert child.signals == [signal.SIGTERM] and not events["cache"].exists()
-    assert events["after"] == [False] * 3
-
-
-def test_no_test_hands_a_child_the_whole_parent_environment():
-    import ast
-
-    found = []
-    for path in sorted(Path(__file__).parent.glob("test_*.py")):
-        if path.name == "test_no_env_in_reports.py":
-            continue
-        lines = path.read_text(encoding="utf-8").splitlines()
-        for node in ast.walk(ast.parse("\n".join(lines))):
-            whole = isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) \
-                == "Environment" and any(isinstance(n, ast.Attribute) and n.attr == "environ"
-                                         for a in node.args for n in ast.walk(a))
-            if whole and "posix_spawn" not in lines[node.lineno - 1]:
-                found.append(f"{path.name}:{node.lineno}")
-    assert found == []
+    assert events["restored"] == [True] * 3

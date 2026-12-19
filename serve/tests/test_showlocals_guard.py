@@ -232,16 +232,53 @@ def test_an_assert_on_the_output_itself_would_print_it():
     assert LOCAL in str(failed.value)
 
 
-def test_no_assert_in_the_child_pytest_tests_mentions_the_child_output():
+OWN = {"test_a_failed_check_shows_the_fixed_message_and_none_of_the_child_output",
+       "test_an_assert_on_the_output_itself_would_print_it"}
+
+
+def child_output_asserts(source, path, functions=None):
+    """Asserts that name a child's output: a variable bound from a .stdout or .stderr attribute, from the text half
+    of a pytest_child or run_child result, or called out, or a .stdout or .stderr attribute itself."""
     import ast
 
-    own = {"test_a_failed_check_shows_the_fixed_message_and_none_of_the_child_output",
-           "test_an_assert_on_the_output_itself_would_print_it"}
+    tree = ast.parse(source)
+    if functions is not None:
+        tree = ast.Module([f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.name in functions], [])
+    named = {"out"}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign):
+            reads = any(isinstance(x, ast.Attribute) and x.attr in ("stdout", "stderr") for x in ast.walk(n.value))
+            call = n.value if isinstance(n.value, ast.Call) else None
+            func = getattr(call, "attr", None) or getattr(getattr(call, "func", None), "attr", None) \
+                or getattr(getattr(call, "func", None), "id", None)
+            for t in n.targets:
+                if isinstance(t, ast.Name) and reads:
+                    named.add(t.id)
+                if isinstance(t, ast.Tuple) and func in ("pytest_child", "run_child") and len(t.elts) == 2 \
+                        and isinstance(t.elts[1], ast.Name):
+                    named.add(t.elts[1].id)
+    skipped = {id(x) for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.name in OWN for x in ast.walk(f)}
+    return [f"{path}:{a.lineno}" for a in ast.walk(tree) if isinstance(a, ast.Assert) and id(a) not in skipped
+            and any((isinstance(n, ast.Name) and n.id in named)
+                    or (isinstance(n, ast.Attribute) and n.attr in ("stdout", "stderr")) for n in ast.walk(a))]
+
+
+@pytest.mark.parametrize("body", [
+    "assert 'x' in out", "assert r.stdout == ''", "assert 'x' in r.stderr, 'm'",
+    "text = r.stdout + r.stderr\n    assert 'x' in text", "code, got = pytest_child(1, 2)\n    assert 'x' in got, 'm'",
+    "assert code == 0, out", "assert 'x' in (r.stdout + r.stderr)[-3000:]"])
+def test_the_output_scan_flags_each_way_to_assert_on_a_childs_output(body):
+    assert child_output_asserts(f"def f(r, out, code):\n    {body}\n", "x.py")
+
+
+def test_the_output_scan_passes_a_boolean_and_a_return_code():
+    source = "def f(r, out):\n    ok = 'x' in out\n    assert ok, 'fixed'\n    assert r.returncode == 0\n"
+    assert child_output_asserts(source, "x.py") == []
+
+
+def test_no_assert_in_the_child_pytest_tests_mentions_the_child_output():
     shown = []
-    for name in ("test_showlocals_guard.py", "test_assert_environment.py"):
-        tree = ast.parse(Path(__file__).with_name(name).read_text(encoding="utf-8"))
-        skipped = {id(a) for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.name in own
-                   for a in ast.walk(f)}
-        shown += [f"{name}:{a.lineno}" for a in ast.walk(tree) if isinstance(a, ast.Assert) and id(a) not in skipped
-                  and any(isinstance(n, ast.Name) and n.id == "out" for n in ast.walk(a))]
+    for name, functions in (("test_showlocals_guard.py", None), ("test_assert_environment.py", None),
+                            ("test_network_guard.py", {"test_the_old_form_is_a_hard_error"})):
+        shown += child_output_asserts(Path(__file__).with_name(name).read_text(encoding="utf-8"), name, functions)
     assert shown == []

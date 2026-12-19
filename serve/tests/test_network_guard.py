@@ -268,12 +268,14 @@ def test_the_old_form_is_a_hard_error(allow_subprocess, tmp_path):
                        cwd=tmp_path, env=child_env(PYTHONPATH=str(ROOT)), capture_output=True,
                        text=True, timeout=120)
     out = r.stdout + r.stderr
-    assert r.returncode != 0, out
-    assert "OldFormError: allow_subprocess without a list of executables is no longer allowed" in out, out
-    assert "FAILED test_forms.py::test_old_form_spawns" in out, out
-    for name in ("spawns", "idle", "spawn_then_listed"):
-        assert f"ERROR test_forms.py::test_old_form_{name}" in out, out
-    assert "test_new_form" not in out.split("short test summary info")[-1], out
+    summary = out.split("short test summary info")[-1]
+    reported = [r.returncode != 0,
+                "OldFormError: allow_subprocess without a list of executables is no longer allowed" in out,
+                "FAILED test_forms.py::test_old_form_spawns" in out,
+                *[f"ERROR test_forms.py::test_old_form_{name}" in out
+                  for name in ("spawns", "idle", "spawn_then_listed")],
+                "test_new_form" not in summary]
+    assert all(reported), f"the child pytest did not report the old form as an error: {reported} (output withheld)"
 
 
 def test_a_spawn_before_the_list_is_refused(allow_subprocess, no_network):
