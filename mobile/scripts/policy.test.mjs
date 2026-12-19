@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { appModule } from './appModules.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SRC = join(HERE, '..', 'src');
+const DOCS = join(HERE, '..', '..', 'docs');
+const POLICY_FILES = ['policyText.ts'];
+const DOC_FILES = ['PRIVACY.md', 'TERMS.md', 'DATA_SOURCES.md', 'TRADEMARKS.md'];
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+const PHONES = [
+  /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]\d{4}\b/g,
+  /\b\d{3}[\s.-]\d{4}\b/g,
+  /\+\d[\d\s().-]{6,}\d/g,
+  /\b\d{10,15}\b/g,
+];
+const DEPLOY_WORDS = [/\bround(?:ed|s|ing)?\b/i, /expir/i, /\b90 days?\b/i, /\bby hand\b/i, /\bmap service stores\b/i, /\bnot rounded\b/i];
+const CLAIMS = [/complian/i, /\bcertif/i, /\bsecure\b/i, /\bguarantee/i, /\bCCPA\b/, /\bGDPR\b/];
+
+const policy = await appModule('policyText.ts');
+const { PRIVACY, TERMS, OPERATOR, CONTACT, DEPLOY_DEPENDENT_MAP_SECTION, MAP_BACKEND_DESCRIBED } = policy;
+
+const source = (path) => readFileSync(join(SRC, path), 'utf8');
+const doc = (name) => readFileSync(join(DOCS, name), 'utf8');
+
+function blockText(block) {
+  if (typeof block === 'string') {
+    return [block];
+  }
+  if ('bullets' in block) {
+    return [...block.bullets];
+  }
+  return block.links.map((link) => `${link.label}: ${link.url}`);
+}
+
+function allText(document) {
+  return [document.title, document.short, document.updated, OPERATOR, ...document.intro, ...document.sections.flatMap(sectionText)];
+}
+
+function sectionText(section) {
+  return [section.heading, ...section.body.flatMap(blockText)];
+}
+
+function markdown(document) {
+  const parts = [`# ${document.title}`, OPERATOR, document.updated, ...document.intro];
+  for (const section of document.sections) {
+    parts.push(`## ${section.heading}`);
+    for (const block of section.body) {
+      if (typeof block === 'string') {
+        parts.push(block);
+      } else if ('bullets' in block) {
+        parts.push(block.bullets.map((item) => `- ${item}`).join('\n'));
+      } else {
+        parts.push(block.links.map((link) => `- ${link.label}: ${link.url}`).join('\n'));
+      }
+    }
+  }
+  return `${parts.join('\n\n')}\n`;
+}
+
+function phoneLike(text) {
+  const found = new Set();
+  for (const pattern of PHONES) {
+    for (const [hit] of text.matchAll(pattern)) {
+      if (![...found].some((seen) => seen.includes(hit))) {
+        found.add(hit);
+      }
+    }
+  }
+  return [...found];
+}
+
+function section(document, id) {
+  const found = document.sections.filter((item) => item.id === id);
+  assert.equal(found.length, 1, `${document.title}: one "${id}" section`);
+  return sectionText(found[0]).join(' ');
+}
+
+test('the operator line and the visible contact placeholder are exact, and appear in both documents', () => {
+  assert.equal(OPERATOR, 'Fixline, an independent project by Dhruv Sood');
+  assert.equal(CONTACT, 'Contact: to be added before release');
+  for (const document of [PRIVACY, TERMS]) {
+    const contact = document.sections.find((item) => item.id === 'contact');
+    assert.ok(contact, `${document.title}: a contact section`);
+    assert.deepEqual(contact.body, [OPERATOR, CONTACT], `${document.title}: the contact section is the operator line, then the placeholder`);
+  }
+});
+
+test('no email address and no phone number anywhere in the policy text, the screens or the four docs', () => {
+  const texts = [
+    ...[PRIVACY, TERMS].map((document) => [document.title, allText(document).join('\n')]),
+    ...POLICY_FILES.map((path) => [path, source(path)]),
+    ...DOC_FILES.map((name) => [name, doc(name)]),
+  ];
+  assert.ok(EMAIL.test('someone@example.org'), 'the email pattern catches an address');
+  for (const number of ['415-555-0100', '(213) 555 0199', '+1 619 555 0123', '555-0100', '+44 20 7946 0958', '4155550100']) {
+    assert.ok(phoneLike(`call ${number} today`).length > 0, `the phone patterns catch ${number}`);
+  }
+  assert.deepEqual(
+    phoneLike('call 911, +1 this report, 1280 pixels, up to 500 characters, under 13, December 19, 2026, 2026-12-17, app.py:1054-1065, 9500df9'),
+    [],
+    'short numbers, dates and line ranges are not phone numbers',
+  );
+  for (const [name, text] of texts) {
+    assert.doesNotMatch(text, EMAIL, `${name}: no email address`);
+    assert.deepEqual(phoneLike(text), [], `${name}: no phone number`);
+  }
+});
+
+test('the privacy policy has every required section, in order, with the facts each must state', () => {
+  assert.deepEqual(
+    PRIVACY.sections.map((item) => item.id),
+    ['summary', 'collect', 'recipients', 'live-map', 'photo', 'retention', 'not-do', 'choices', 'california', 'children', 'safety', 'changes', 'contact', 'other-policies'],
+  );
+  const recipients = section(PRIVACY, 'recipients');
+  for (const who of ['Our server', 'Anthropic', 'DataSF', 'Los Angeles', 'San Diego', 'Convex', 'Apple', 'Google', 'Expo', 'tunnel']) {
+    assert.ok(recipients.includes(who), `who receives what names ${who}`);
+  }
+  assert.match(recipients, /only when you tap Write my report/);
+  assert.match(section(PRIVACY, 'photo'), /deletes/);
+  assert.match(section(PRIVACY, 'retention'), /own policies/);
+  assert.match(section(PRIVACY, 'children'), /not directed at children under 13/);
+  const california = section(PRIVACY, 'california');
+  for (const right of ['know', 'delete', 'correct']) {
+    assert.match(california, new RegExp(`\\b${right}\\b`), `the California section names the right to ${right}`);
+  }
+  assert.match(california, /don't sell your personal information/);
+  assert.match(california, /contact details below/);
+  const links = PRIVACY.sections.find((item) => item.id === 'other-policies').body.flatMap((block) => (typeof block === 'object' && 'links' in block ? block.links : []));
+  assert.deepEqual(links.map((link) => link.label), ['Anthropic', 'Convex', 'Apple', 'Google', 'Expo', 'Cloudflare']);
+  for (const link of links) {
+    assert.match(link.url, /^https:\/\/[a-z0-9.-]+\//, `${link.label}: an https link`);
+  }
+});
+
+test('the terms have every required section, in order, with the facts each must state', () => {
+  assert.deepEqual(
+    TERMS.sections.map((item) => item.id),
+    ['what', 'affiliation', 'emergencies', 'you-file', 'ai', 'use', 'content', 'data', 'names', 'warranty', 'liability', 'changes', 'law', 'contact'],
+  );
+  assert.match(section(TERMS, 'affiliation'), /not made, run or endorsed by/);
+  assert.match(section(TERMS, 'affiliation'), /311/);
+  assert.match(section(TERMS, 'emergencies'), /call 911/);
+  const ai = section(TERMS, 'ai');
+  assert.match(ai, /Claude/);
+  assert.match(ai, /wrong/);
+  assert.match(ai, /responsible for what you file/);
+  assert.match(section(TERMS, 'you-file'), /never files/);
+  const use = section(TERMS, 'use');
+  assert.match(use, /false/);
+  assert.match(use, /personal information about other people/);
+  assert.match(section(TERMS, 'warranty'), /"as is"/);
+  assert.match(section(TERMS, 'liability'), /not liable/);
+  assert.match(section(TERMS, 'law'), /^Governing law California law governs these terms/);
+  assert.match(section(TERMS, 'data'), /DataSF/);
+  assert.match(section(TERMS, 'names'), /trademarks of Anthropic/);
+});
+
+test('everything that depends on the map backend deploy sits in the one live map section', () => {
+  assert.match(MAP_BACKEND_DESCRIBED, /^[0-9a-f]{7,40}$/, 'the section names the deployed commit it describes');
+  assert.equal(DEPLOY_DEPENDENT_MAP_SECTION.id, 'live-map');
+  assert.equal(PRIVACY.sections.filter((item) => item === DEPLOY_DEPENDENT_MAP_SECTION).length, 1, 'the privacy policy uses the constant itself, once');
+  const live = sectionText(DEPLOY_DEPENDENT_MAP_SECTION).join(' ');
+  assert.match(live, /not rounded/, 'today the map keeps the location as sent');
+  assert.match(live, /no automatic expiry today/, 'today nothing expires');
+  for (const document of [PRIVACY, TERMS]) {
+    for (const other of document.sections.filter((item) => item !== DEPLOY_DEPENDENT_MAP_SECTION)) {
+      const text = sectionText(other).join(' ');
+      for (const word of DEPLOY_WORDS) {
+        assert.doesNotMatch(text, word, `${document.title} / ${other.id}: deploy-dependent wording belongs in the live map section`);
+      }
+    }
+  }
+  const code = source('policyText.ts');
+  assert.equal(code.split('not rounded').length - 1, 1, 'policyText.ts says it in one place');
+  const privacy = doc('PRIVACY.md');
+  assert.equal(privacy.split(`## ${DEPLOY_DEPENDENT_MAP_SECTION.heading}\n`).length - 1, 1, 'PRIVACY.md has the section once');
+});
+
+test('docs/PRIVACY.md and docs/TERMS.md mirror the in-app text exactly, above their maintainer notes', () => {
+  for (const [name, document] of [['PRIVACY.md', PRIVACY], ['TERMS.md', TERMS]]) {
+    const text = doc(name);
+    assert.ok(text.startsWith(`${markdown(document)}\n---\n`), `${name} starts with the in-app text, then a rule: regenerate it from mobile/src/policyText.ts`);
+  }
+});
+
+test('no em dashes, no certification or guarantee claims, and no draft placeholders in the policy text, screens or docs', () => {
+  const texts = [
+    ...[PRIVACY, TERMS].map((document) => [document.title, allText(document).join('\n')]),
+    ...POLICY_FILES.map((path) => [path, source(path)]),
+    ...DOC_FILES.map((name) => [name, doc(name)]),
+  ];
+  for (const [name, text] of texts) {
+    assert.doesNotMatch(text, /—/, `${name}: no em dash`);
+    assert.doesNotMatch(text, /\[(?:NAME|OPERATOR NAME|CONTACT EMAIL|EFFECTIVE DATE|EDGE PROVIDER|counsel|gate \d+)\]/, `${name}: no draft placeholder`);
+  }
+  for (const document of [PRIVACY, TERMS]) {
+    const text = allText(document).join('\n');
+    assert.doesNotMatch(text, /–/, `${document.title}: no en dash`);
+    for (const claim of CLAIMS) {
+      assert.doesNotMatch(text, claim, `${document.title}: no claim like ${claim}`);
+    }
+  }
+});

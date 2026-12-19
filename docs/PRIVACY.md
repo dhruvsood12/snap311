@@ -1,0 +1,196 @@
+# Privacy Policy
+
+Fixline, an independent project by Dhruv Sood
+
+Last updated: December 19, 2026
+
+In this policy, "we" means Dhruv Sood, who runs Fixline. It explains what Fixline collects, who receives it, how long it is kept and what you can do about it.
+
+Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, and it can draft a report for you. You decide whether to file the report with your city. Fixline never files anything for you.
+
+This policy covers the Fixline app and its server. It doesn't cover your city's website or app, which have their own policies.
+
+## The short version
+
+- We don't sell your personal information. We don't use ads, analytics or tracking tools, and there are no accounts.
+- Your photo, location and note go to our server so it can answer your request. The server doesn't keep them afterward.
+- They go to Anthropic, which makes the AI Claude, only if you tap Write my report.
+- Nothing goes on the live map unless you tap Add to map.
+
+## What we collect
+
+- Photo: the photo you take or choose. The app sends a smaller copy, at most 1280 pixels on its longest side.
+- Location: your phone's location, the location saved in a photo you choose, or an address you type. If you choose a photo from your library, the app reads the location and time saved in it, on your phone, to suggest where the problem is.
+- Note: anything you type in the note box, up to 500 characters.
+- Report language: the language you pick for the report.
+- Your choices: for example, the category you pick, and whether you confirm that the problem matches an open city report.
+- IP address: your phone's internet address. Every server your phone connects to sees it.
+
+We never ask for your name, email address, phone number or contacts.
+
+## Who receives what
+
+This is everything that leaves your phone, and who receives it.
+
+- Our server, when you tap Identify: the photo and the location. Then the kind of problem and the location, to look up city data. It also receives your IP address with every request.
+- Our server, when you tap Write my report: the photo, the location and the street address shown in the app, your note, the report language, the suggested categories with their confidence, and the category you chose. The app adds lines to your note when they apply, such as an address you typed or that you confirmed a match with an open city report.
+- Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address.
+- DataSF, San Francisco's open-data service: our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.
+- Los Angeles and San Diego open data: nothing from this version of the app, which works in San Francisco only. For a point in Los Angeles, our server would send a small area around it and the kind of problem. For San Diego, our server searches its own copy of the city's public file, so nothing about you is sent.
+- Convex, which runs the live map service: only what The live map, below, describes. Convex also sees your IP address when the app connects to the map.
+- Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type, and adds San Francisco, CA if you didn't name the city. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.
+- Apple Maps on iPhone, or Google Maps on Android: the map area you look at, to draw the live map.
+- A tunnel service, such as Cloudflare, may carry traffic between the app and our server. If one is used, it can see that traffic and your IP address.
+- Expo: for now, Fixline runs inside Expo Go, an app made by Expo. Expo Go loads Fixline's code from a development server that we run. Fixline's own code sends nothing to Expo. Expo's policy covers Expo Go itself.
+
+Nothing goes to your city's 311 service unless you file the report yourself. Fixline can open the city's website for you. Once you file, the city's own policy applies.
+
+## The live map
+
+Nothing goes on the live map unless you tap Add to map after a report is written. When you do, the map service stores:
+
+- the kind of problem and the agency that usually handles it
+- the exact location the app used, not rounded
+- how the location was found: your phone, the photo or an address you typed
+- the report's language
+- how the category was chosen: the app's top guess and its confidence, the category you picked, whether the written report agreed, and the model version
+- how many open city reports were nearby, if that was checked
+- the time it was added
+
+It does not store your photo, your note, the report text, the street address or anything that names you. Entries saved by earlier versions of the app may also hold a street address or a report title.
+
+When you tap +1 this report, the map service adds one to that entry's count. It does not record who tapped.
+
+Anyone can see the map. Anyone who asks the map service directly can read every stored detail of recent entries, including the exact location and the time.
+
+The app doesn't offer to add encampment reports to the map.
+
+Map entries have no automatic expiry today. They stay until they are deleted by hand. To ask us to remove an entry, use the contact details below, and tell us the place, the day and the kind of problem. We can't tell who added an entry.
+
+## Your photo on your phone
+
+- Fixline doesn't save photos to your photo library, and it never changes or deletes photos there.
+- To send a photo, the app makes two working copies in its own storage: the one your phone hands it, and a smaller one.
+- After Fixline identifies the photo, both copies are deleted when you leave the result screen.
+- If the photo couldn't be identified, or you went back before a result, the smaller copy is deleted when you leave the result screen. The other stays so you can try again, and is deleted when you pick your next photo or the next time the app starts.
+- If the app closes suddenly, it deletes leftover copies the next time it starts. To find them, it keeps a short list of where the copies are, not the photos themselves.
+- In some test setups, such as Expo Go on Android, the app can't delete these copies. They stay in the app's cache until the cache is cleared.
+- This covers copies on your phone only. For copies sent to our server, Anthropic or others, see How long we keep it.
+
+## How long we keep it
+
+- Our server keeps your photo, location and note only while it answers your request. A large photo may sit in a temporary file during the request. None of them is saved after the answer.
+- Our server keeps your IP address in memory to limit how often one device can ask. Counters for written reports are dropped after about a day without use, and others after about a minute, the next time the server checks. All of them are lost when the server restarts.
+- Our server's log lines name the kind of problem and any errors. Location details are removed from logged web addresses. If the server's access log is turned on, it also records your IP address and which part of the server you used. There is no set schedule for deleting these logs.
+- Map entries: see The live map, above.
+- Anthropic, the city data services, Convex, Apple, Google, Expo and any tunnel service keep what they receive under their own policies. Links are at the end of this policy. We can't delete what they hold.
+- On your phone, Fixline keeps a marker that you've seen the welcome screens. It remembers the +1s you gave only until the app closes. A report you copy stays on your clipboard until you copy something else.
+
+## What we don't do
+
+- We don't sell your personal information.
+- We don't share it for advertising.
+- We don't use ads, analytics or tracking tools, and we don't build profiles.
+- We don't file reports or contact the city for you.
+
+Because we don't track you across apps or websites, a Do Not Track or Global Privacy Control signal doesn't change how Fixline works.
+
+## Your choices
+
+- Location access is optional. If you say no, you can type a San Francisco address instead. Fixline needs a location or an address to route a report.
+- Nothing goes to Anthropic unless you tap Write my report.
+- Nothing goes on the live map unless you tap Add to map.
+- You can turn off camera, photo and location access in your phone's settings. While Fixline runs inside Expo Go, these settings belong to Expo Go.
+
+## Your California privacy rights
+
+If you live in California, you have the right to:
+
+- know what personal information we collect about you, where it comes from, why we use it and who receives it
+- ask us to delete personal information we hold about you
+- ask us to correct personal information about you that is wrong
+- not be treated differently for using these rights
+
+We don't sell your personal information, and we don't share it for advertising.
+
+To make a request, use the contact details below. Someone you authorize can also make a request for you. Our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the place, the day and the kind of problem.
+
+## Children
+
+Fixline is not directed at children under 13, and we don't knowingly collect personal information from children under 13. If you believe a child under 13 has used Fixline, contact us, and we will delete what we can find.
+
+## Protecting your information
+
+- The key that lets our server use Claude stays on the server. It is never in the app.
+- The server limits the size of each request and how often one device can ask.
+- No way of sending or storing data is completely safe, and we can't promise that yours will be.
+
+## Changes to this policy
+
+If this policy changes, we will update it in the app, with a new date at the top. If a change means Fixline would collect or share more, we will tell you in the app before the change takes effect.
+
+## Contact
+
+Fixline, an independent project by Dhruv Sood
+
+Contact: to be added before release
+
+## Other companies' policies
+
+- Anthropic: https://www.anthropic.com/legal/privacy
+- Convex: https://www.convex.dev/legal/documents/privacy.html
+- Apple: https://www.apple.com/legal/privacy/
+- Google: https://policies.google.com/privacy
+- Expo: https://expo.dev/privacy
+- Cloudflare: https://www.cloudflare.com/privacypolicy/
+
+---
+
+## Notes for maintainers (not part of the policy)
+
+- Everything above the rule is `PRIVACY` in `mobile/src/policyText.ts`, which the Privacy screen (`mobile/src/app/privacy.tsx`) shows. Change that file first, then copy the text here. `mobile/scripts/policy.test.mjs` fails if the two differ.
+- This is draft text, not legal advice. A lawyer should review it before any app-store release. The contact line is a placeholder until Dhruv gives a contact.
+- Checked against `main` at `219a1c8` on 2026-12-19. The map statements were checked against the Convex functions deployed today, at `9500df9`.
+
+### The one deploy-dependent section
+
+"The live map" is `DEPLOY_DEPENDENT_MAP_SECTION` in `mobile/src/policyText.ts`, and `MAP_BACKEND_DESCRIBED` names the deployed commit it describes (`9500df9`). It is the only part of either document whose truth depends on the map backend deploy: what the map stores, how precise the stored location is, who can read it, and how long it stays. No other section mentions rounding or expiry, and the test enforces that. After PR #160's Convex functions are deployed, its backfill has run and `RETENTION_ENABLED` is `true` on the deployment, one commit replaces that section, this mirror and `MAP_BACKEND_DESCRIBED`. Until then the section must keep describing `9500df9`.
+
+### Where each statement comes from
+
+| Statement | Code |
+|---|---|
+| Smaller copy, at most 1280 px, JPEG | `mobile/src/photo.ts` (`MAX_SIDE`, `saveAsync` with `compress: 0.8`) |
+| Library photos are read with their saved location and time | `mobile/src/app/(tabs)/index.tsx` (`LIBRARY_OPTIONS` with `exif: true`), `mobile/src/location.ts` (`exifCoordinates`, `photoLocation`) |
+| Identify sends the photo and location | `mobile/src/api/http.ts` (`classify`: `image`, `lat`, `lng`), called from `mobile/src/app/result.tsx` |
+| City data lookup sends the kind of problem and the location | `mobile/src/api/http.ts` (`context`: `label`, `lat`, `lng` in the query string) |
+| Write my report sends photo, location, address, note, language, guesses and choice | `mobile/src/app/result.tsx` (`writeReport`, the `ReportRequest` and the `extras` lines added to the note) |
+| The app works in San Francisco only | `mobile/src/place.ts` (`PLACE_CITIES` is `sf` only), `mobile/src/location.ts` (`geocodeAddress` adds `San Francisco, CA` and keeps only San Francisco results) |
+| Anthropic receives the image, address, coordinates to 5 decimals, note, language, guesses, choice and city context | `serve/claude_report.py` (`build_messages`, `build_prompt`, `_fmt_classification`, `_fmt_context`); `serve/app.py` (`report` calls `write_report` with the San Francisco context) |
+| Anthropic is called by the server, with the server's key | `serve/claude_report.py` (`_client`, `_call`; server-side fallbacks stay inside Anthropic's models) |
+| DataSF receives the point to 6 decimals and a category filter | `serve/citydata.py` (`nearby_open`, `nearest_address`, `_soql` with User-Agent `calhacks-snap311-context`) |
+| Los Angeles would receive a box about 75 m around the point and a type filter | `serve/cities/la.py` (`nearby_open`, `_soql` with User-Agent `snap311-la-context`) |
+| San Diego receives nothing about the user | `serve/cities/sd.py` (`offline = True`; `warm` downloads the open-requests file; `context` reads the local index) |
+| Elsewhere, no city service is asked | `serve/cities/generic.py` (`offline = True`, unchecked body) |
+| The map save sends exact lat and lng, no address, no title | `mobile/src/app/result.tsx` (`mapDraft`: `address: null`, `title_en: ''`), `mobile/src/live.ts` (`NewReport`) |
+| The deployed map stores the save as sent, and returns whole entries | `git show 9500df9:convex/functions/reports.ts` (`save` inserts `args`; `listRecent` and `clusters` return whole documents with `_creationTime`) |
+| +1 stores only a count | `git show 9500df9:convex/functions/reports.ts` (`confirm` patches `confirmations`); `writeLimits.ts` counts per minute with no IP |
+| No automatic expiry today | `git ls-tree 9500df9 convex/functions/` has no `crons.ts`. On `main`, `convex/functions/crons.ts` and `expireOld` exist but are not deployed, and `expireOld` deletes nothing unless `RETENTION_ENABLED` is `true` |
+| Encampment reports are not offered for the map | `mobile/src/mapSave.ts` (`NOT_MAPPED`, `onMap`), used for `mapped` in `mobile/src/app/result.tsx` |
+| Geocoding by Apple or the phone's service | `mobile/src/location.ts` (`reverseGeocodeAsync`, `geocodeAsync`); `mobile/src/components/AddressEntry.tsx` searches as you type |
+| Map tiles from Apple Maps or Google Maps | `mobile/src/app/(tabs)/map.tsx` (`MapView` with no `provider`) |
+| Photo copies deleted when the flow ends, at the next pick, or at start | `mobile/src/photo.ts` (`endFlow`, `discardPhoto`, `sweepPhotoCache`, journal `picked-photos.json`), `mobile/src/app/result.tsx` (`holdPhoto`, `endFlow`), `mobile/src/app/_layout.tsx` (sweep at start), from PR #194 |
+| Android Expo Go deletes nothing | PR #194's known limits: the guard refuses any `%`, and that cache path contains one |
+| Server keeps photo, location and note only during the request | `serve/app.py` (`classify` reads the upload into memory; nothing writes it to disk on purpose; the multipart parser may spool a large upload to a temporary file) |
+| IP counters in memory | `serve/app.py` (`_client_ip`, `_client_key`, `_report_retry_after` keeps a day per client, `_rate_wait` drops idle buckets after a minute, `CLIENTS_MAX`) |
+| Logs | `serve/app.py` log lines carry labels and error classes; `serve/logfilter.py` replaces the query string of `/context`, `/jurisdiction` and `/classify` in uvicorn's lines; `serve/README.md` says to run with `--no-access-log` |
+| On the phone | `mobile/src/welcomeStore.ts` (`welcome-seen`), `mobile/src/plusOnes.ts` (memory only), `expo-clipboard` in `mobile/src/app/result.tsx` |
+| No ads or analytics libraries, no updates service | `mobile/package.json` dependencies; `mobile/app.json` has no `updates` block |
+
+### Not confirmed from code
+
+- Which tunnel, if any, carries traffic to the server in practice. `serve/README.md` names cloudflared as an example. The policy says "such as Cloudflare" and "if one is used".
+- Whether the live server runs with the access log off. The policy describes both cases.
+- What Expo Go itself collects. The policy says only that Fixline's code sends nothing to Expo and links Expo's policy.
+- Which geocoding backend an Android phone uses. The policy says "usually Google's".
+- The policy links were checked on 2026-12-17 in the earlier draft round, except Expo's, which was not checked. None were checked in this round, which had no network access.
