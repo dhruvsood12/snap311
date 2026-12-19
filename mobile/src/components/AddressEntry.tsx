@@ -22,7 +22,7 @@ type Props = {
 type Search =
   | { kind: 'idle' }
   | { kind: 'searching'; query: string }
-  | { kind: 'found'; query: string; fix: GeoFix }
+  | { kind: 'found'; query: string; fixes: GeoFix[] }
   | { kind: 'not_found'; query: string }
   | { kind: 'outside'; query: string };
 
@@ -53,9 +53,9 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   async function find(query: string) {
     const id = ++request.current;
     setSearch({ kind: 'searching', query });
-    const fix = await geocodeAddress(query);
+    const found = await geocodeAddress(query);
     if (id === request.current) {
-      setSearch(fix === 'outside' ? { kind: 'outside', query } : fix ? { kind: 'found', query, fix } : { kind: 'not_found', query });
+      setSearch(found === 'outside' ? { kind: 'outside', query } : found.length > 0 ? { kind: 'found', query, fixes: found } : { kind: 'not_found', query });
     }
   }
 
@@ -111,6 +111,10 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   }
 
   useEffect(() => {
+    setConfirming(null);
+  }, [text]);
+
+  useEffect(() => {
     if (confirming === null) {
       return;
     }
@@ -126,9 +130,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     const timer = setTimeout(() => {
       field.current?.focus();
       moveFocus(field.current);
-      if (Platform.OS === 'ios') {
-        spoken = setTimeout(() => announce(textOnlyRefusedText()), SPEECH_AFTER_FOCUS_MS);
-      }
+      spoken = setTimeout(() => announce(textOnlyRefusedText()), SPEECH_AFTER_FOCUS_MS);
     }, FOCUS_DELAY_MS);
     return () => {
       clearTimeout(timer);
@@ -138,7 +140,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
 
   useEffect(() => {
     if (Platform.OS === 'ios' && search.kind === 'found') {
-      announce(matchesText(1));
+      announce(matchesText(search.fixes.length));
     } else if (Platform.OS === 'ios' && search.kind === 'not_found') {
       announce(matchesText(0));
     } else if (Platform.OS === 'ios' && search.kind === 'outside') {
@@ -147,7 +149,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   }, [search]);
 
   const current = search.kind !== 'idle' && search.query === address ? search : null;
-  const foundCity = current?.kind === 'found' ? (cityAt(current.fix.lat, current.fix.lng)?.name ?? '') : '';
+  const quiet = current?.kind === 'searching' || (current?.kind === 'not_found' && (confirming === current.query || refused === current.query));
 
   return (
     <View style={styles.box}>
@@ -179,26 +181,32 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
         />
         {text.length >= ADDRESS_LIMIT ? <Text style={type.small}>{addressLimitText(ADDRESS_LIMIT)}</Text> : null}
         {current ? (
-          <View style={styles.results} accessibilityLiveRegion={current.kind === 'searching' ? 'none' : 'polite'}>
+          <View style={styles.results} accessibilityLiveRegion={quiet ? 'none' : 'polite'}>
             {current.kind === 'searching' ? (
               <View style={[styles.result, styles.resultRow]}>
                 <ActivityIndicator size="small" color={colors.muted} />
                 <Text style={type.bodyMuted}>Looking up {current.query}…</Text>
               </View>
             ) : null}
-            {current.kind === 'found' ? (
-              <Pressable
-                style={({ pressed }) => [styles.result, styles.resultTop, pressed && styles.resultPressed]}
-                onPress={() => onResolved(current.fix)}
-                accessibilityRole="button"
-                accessibilityLabel={addressFoundLabel(current.fix.address, foundCity)}
-              >
-                <Text style={type.body}>
-                  <Text style={styles.strong}>{current.fix.address}</Text>
-                  <Text style={styles.muted}>, {foundCity}</Text>
-                </Text>
-              </Pressable>
-            ) : null}
+            {current.kind === 'found'
+              ? current.fixes.map((fix) => {
+                  const city = cityAt(fix.lat, fix.lng)?.name ?? '';
+                  return (
+                    <Pressable
+                      key={`${fix.lat},${fix.lng}`}
+                      style={({ pressed }) => [styles.result, styles.resultTop, pressed && styles.resultPressed]}
+                      onPress={() => onResolved(fix)}
+                      accessibilityRole="button"
+                      accessibilityLabel={addressFoundLabel(fix.address, city)}
+                    >
+                      <Text style={type.body}>
+                        <Text style={styles.strong}>{fix.address}</Text>
+                        <Text style={styles.muted}>, {city}</Text>
+                      </Text>
+                    </Pressable>
+                  );
+                })
+              : null}
             {current.kind === 'not_found' && confirming !== current.query ? (
               <Pressable
                 style={({ pressed }) => [styles.result, pressed && styles.resultPressed]}

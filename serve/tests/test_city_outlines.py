@@ -10,6 +10,7 @@ scripts/build_city_outlines.py and the server's resolver (serve/geo/resolver.py)
   answers the city, or the reverse; a point the app counts as Los Angeles or San Diego but the server does not goes to
   /report as a point the server resolves, and a city REPORT_V2_CITIES does not list answers 503. No point the app
   counts as Los Angeles or San Diego resolves to San Francisco, so none reaches the v1 SF writer."""
+import hashlib
 import importlib.util
 import math
 from pathlib import Path
@@ -84,6 +85,18 @@ def test_place_ts_carries_the_outlines_the_script_records():
         assert all(len(ring) >= B.MIN_RING for ring in rings), name
     assert len(outlines["LOS_ANGELES"]) > 1, "Los Angeles keeps its enclaves as holes"
     assert len(outlines["SAN_DIEGO"]) > 1, "San Diego keeps its separate parts"
+
+
+def test_each_outline_block_in_place_ts_matches_the_script_pin_without_the_boundary_file():
+    """Runs in CI too. A hand-edited coordinate changes the block's sha256, so it fails here even where the cached file
+    (and so the rebuild check) is absent. scripts/build_city_outlines.py prints these hashes and --check compares them."""
+    text = PLACE_TS.read_text()
+    assert set(B.OUTLINE_SHA256) == set(B.OUTLINES)
+    for name in B.OUTLINES:
+        found = B.block(text, name)
+        assert found, f"{name} is missing from mobile/src/place.ts"
+        assert hashlib.sha256(found.encode()).hexdigest() == B.OUTLINE_SHA256[name], (
+            f"{name} in mobile/src/place.ts is not the block scripts/build_city_outlines.py pins; rebuild it, never edit it")
 
 
 def test_the_script_pins_its_source_and_fetches_nothing():

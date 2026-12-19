@@ -635,6 +635,7 @@ function LiveMap() {
         ref={map}
         style={StyleSheet.absoluteFill}
         initialRegion={startRegion}
+        onMapReady={() => opening.current.ready()}
         onRegionChangeComplete={(next) => {
           setRegion(next);
           saveCamera(next);

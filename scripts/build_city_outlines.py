@@ -9,7 +9,9 @@ and a ring keeps at least MIN_RING distinct points. It prints the TypeScript con
 
 - **Source.** /Users/dhruvsood/snap311-wt/v2-cache/ca_boundaries.v1.geojson, or serve/cache/ca_boundaries.v1.geojson
   after scripts/fetch_boundaries.sh, sha256 944c6758...a63a5 (SOURCE_SHA256).
-- **Result.** VERTICES is the vertex count of each constant at TOLERANCE_M; --check fails if it drifts.
+- **Result.** VERTICES is the vertex count of each constant at TOLERANCE_M, and OUTLINE_SHA256 the sha256 of each
+  constant's TypeScript block as place.ts carries it; --check fails if either drifts. serve/tests/test_city_outlines.py
+  checks the hashes against place.ts even without the boundary file.
 - **Use.** place.ts tests a point against each constant by even-odd ray casting over all its rings, so holes (Los
   Angeles' enclaves) and separate parts (San Diego's) need no structure beyond the ring list. The server's resolver
   stays the final word on a point (docs/V2-MUST-LAND.md row 1); near a city line the two can disagree, which
@@ -37,6 +39,10 @@ MIN_RING = 3
 PER_LINE = 5
 OUTLINES = {"LOS_ANGELES": "0644000", "SAN_DIEGO": "0666000"}
 VERTICES = {"LOS_ANGELES": 764, "SAN_DIEGO": 608}
+OUTLINE_SHA256 = {
+    "LOS_ANGELES": "90af2bdcd6be9e16bad6d60cdf761d84445a45d6045168f7faf1caed37c45e45",
+    "SAN_DIEGO": "f404c6bf31dff9ed0f59bfdd4a98d2b4d4cfb52be0eb26cb19edbd2cf29dac34",
+}
 M_PER_DEG_LAT = 110540.0
 M_PER_DEG_LNG = 111320.0
 
@@ -157,6 +163,10 @@ def parse_block(text, name):
     return json.loads(re.sub(r",(\s*\])", r"\1", body))
 
 
+def block_sha256(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 def vertex_count(rings):
     return sum(len(ring) for ring in rings)
 
@@ -168,10 +178,12 @@ def main(argv=None):
     args = ap.parse_args(argv)
     outlines = build(load(args.source))
     counts = {name: vertex_count(rings) for name, rings in outlines.items()}
+    hashes = {name: block_sha256(typescript(name, rings)) for name, rings in outlines.items()}
     if not args.check:
         print("\n\n".join(typescript(name, rings) for name, rings in outlines.items()))
         print(json.dumps({"source_sha256": SOURCE_SHA256, "tolerance_m": TOLERANCE_M, "geoids": OUTLINES,
-                          "vertices": counts, "rings": {name: len(rings) for name, rings in outlines.items()}}),
+                          "vertices": counts, "rings": {name: len(rings) for name, rings in outlines.items()},
+                          "block_sha256": hashes}),
               file=sys.stderr)
         return 0
     text = PLACE_TS.read_text()
@@ -181,6 +193,8 @@ def main(argv=None):
             problems.append(f"{name} in mobile/src/place.ts is not what this script builds")
         if counts[name] != VERTICES[name]:
             problems.append(f"{name} has {counts[name]} vertices, VERTICES says {VERTICES[name]}")
+        if hashes[name] != OUTLINE_SHA256[name]:
+            problems.append(f"{name} hashes to {hashes[name]}, OUTLINE_SHA256 says {OUTLINE_SHA256[name]}")
     for line in problems:
         print(line, file=sys.stderr)
     return 1 if problems else 0

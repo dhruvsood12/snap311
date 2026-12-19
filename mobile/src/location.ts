@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
-import { PLACE_CITIES, cityAt } from './place';
+import { type CityId, PLACE_CITIES, cityAt } from './place';
 
 export type LocationSource = 'gps' | 'photo' | 'typed';
 
@@ -145,25 +145,42 @@ function geocodeQueries(address: string) {
   return [address, ...PLACE_CITIES.map((city) => `${address}, ${city.name}, CA`)];
 }
 
-function placed(results: Location.LocationGeocodedLocation[], address: string): GeoFix | null {
-  const best = results.find((result) => cityAt(result.latitude, result.longitude) !== null);
-  return best ? { lat: best.latitude, lng: best.longitude, accuracy: null, address, source: 'typed' } : null;
-}
-
-export async function geocodeAddress(text: string): Promise<GeoFix | 'outside' | null> {
-  const address = text.trim();
-  const [asTyped, ...inCities] = geocodeQueries(address);
-  const typed = await Location.geocodeAsync(asTyped).catch(() => []);
-  if (typed.length > 0) {
-    return placed(typed, address) ?? 'outside';
-  }
-  for (const query of inCities) {
-    const best = placed(await Location.geocodeAsync(query).catch(() => []), address);
-    if (best) {
-      return best;
+function inCities(results: Location.LocationGeocodedLocation[], address: string): GeoFix[] {
+  const seen = new Set<CityId>();
+  const fixes: GeoFix[] = [];
+  for (const result of results) {
+    const city = cityAt(result.latitude, result.longitude);
+    if (city && !seen.has(city.id)) {
+      seen.add(city.id);
+      fixes.push({ lat: result.latitude, lng: result.longitude, accuracy: null, address, source: 'typed' });
     }
   }
-  return null;
+  return fixes;
+}
+
+async function namesPlace(address: string, result: Location.LocationGeocodedLocation) {
+  const places = await Location.reverseGeocodeAsync({ latitude: result.latitude, longitude: result.longitude }).catch(() => []);
+  const city = places[0]?.city?.trim().toLowerCase();
+  return !!city && address.toLowerCase().includes(city);
+}
+
+export async function geocodeAddress(text: string): Promise<GeoFix[] | 'outside'> {
+  const address = text.trim();
+  const [asTyped, ...tries] = geocodeQueries(address);
+  const typed = await Location.geocodeAsync(asTyped).catch(() => []);
+  const here = inCities(typed, address);
+  if (here.length > 0) {
+    return here;
+  }
+  if (typed.length > 0 && (await namesPlace(address, typed[0]))) {
+    return 'outside';
+  }
+  const tried: Location.LocationGeocodedLocation[] = [];
+  for (const query of tries) {
+    tried.push(...(await Location.geocodeAsync(query).catch(() => [])));
+  }
+  const found = inCities(tried, address);
+  return found.length > 0 ? found : typed.length > 0 ? 'outside' : [];
 }
 
 export const SOURCE_LABEL: Record<LocationSource, string> = {

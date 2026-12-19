@@ -168,7 +168,7 @@ export function duplicateCheckFailedText() {
 
 export function matchesText(count: number) {
   if (count === 0) {
-    return 'No match found. You can use the address as typed.';
+    return 'No match found. In San Francisco, you can use the address as typed.';
   }
   return count === 1 ? '1 match found.' : `${count} matches found.`;
 }

@@ -96,7 +96,7 @@ test('photo and location messages', () => {
 });
 
 test('address matches are counted', () => {
-  assert.equal(matchesText(0), 'No match found. You can use the address as typed.');
+  assert.equal(matchesText(0), 'No match found. In San Francisco, you can use the address as typed.');
   assert.equal(matchesText(1), '1 match found.');
   assert.equal(matchesText(3), '3 matches found.');
 });
@@ -328,7 +328,7 @@ test('address result names start with the visible text and say what a tap does (
 test('source guard: each address result row is named by its a11yText builder and shows the same words', () => {
   const code = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
   const rows = [
-    { builder: 'addressFoundLabel', args: 'current.fix.address, foundCity', value: 'current.fix.address', suffix: ', \\{foundCity\\}', sample: ['2121 Mission St', 'San Diego'], shown: '2121 Mission St, San Diego' },
+    { builder: 'addressFoundLabel', args: 'fix.address, city', value: 'fix.address', suffix: ', \\{city\\}', sample: ['2121 Mission St', 'San Diego'], shown: '2121 Mission St, San Diego' },
     { builder: 'addressNotFoundLabel', args: 'current.query', value: 'current.query', suffix: '([^<{]*)', sample: ['123 Fake Lane'], shown: null },
   ];
   for (const { builder, args, value, suffix, sample, shown } of rows) {
@@ -344,7 +344,8 @@ test('source guard: each address result row is named by its a11yText builder and
     const visible = shown ?? sample[0] + row[1];
     assert.ok(name.startsWith(visible), `${builder}: "${name}" must start with the visible "${visible}"`);
   }
-  assert.match(code, /const foundCity = current\?\.kind === 'found' \? \(cityAt\(current\.fix\.lat, current\.fix\.lng\)\?\.name \?\? ''\) : '';/, 'the found row names the city that contains the match, from PLACE_CITIES');
+  assert.match(code, /current\.fixes\.map\(\(fix\) => \{ const city = cityAt\(fix\.lat, fix\.lng\)\?\.name \?\? ''; return \( <Pressable key=\{`\$\{fix\.lat\},\$\{fix\.lng\}`\}/, 'each found row names the city that contains its match, from PLACE_CITIES');
+  assert.match(code, /announce\(matchesText\(search\.fixes\.length\)\);/, 'iOS hears how many matches there are');
 });
 
 test('the duplicate check result is announced with the count and the buttons it needs', () => {

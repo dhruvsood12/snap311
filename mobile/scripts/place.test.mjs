@@ -1199,7 +1199,7 @@ test('sanFranciscoDate is only an alias of pacificDate, kept while a screen stil
 
 const STUBS = {
   'expo-file-system': 'export class File { constructor(uri) { this.uri = uri; } }',
-  'expo-location': 'export const Accuracy = { Balanced: 3, High: 4 }; export const geocodeAsync = (query) => globalThis.appStubs.geocodeAsync(query);',
+  'expo-location': 'export const Accuracy = { Balanced: 3, High: 4 }; export const geocodeAsync = (query) => globalThis.appStubs.geocodeAsync(query); export const reverseGeocodeAsync = (point) => globalThis.appStubs.reverseGeocodeAsync(point);',
   'react-native': "export const Platform = { OS: 'ios' };",
 };
 
@@ -1236,12 +1236,10 @@ async function appModule(path) {
 
 const geocoded = (lat, lng) => ({ latitude: lat, longitude: lng, altitude: null, accuracy: null });
 
-test('a typed address is placed in whichever enabled city contains it, and among several matches the first one in an enabled city wins', async () => {
+test('a typed address is offered in every enabled city that places it, and is outside only when the resident named the outside place (review round 3)', async () => {
   const { geocodeAddress } = await appModule('location.ts');
   const queries = [];
-  const answer = (results) => {
-    globalThis.appStubs = { geocodeAsync: async (query) => (queries.push(query), results) };
-  };
+  const reversed = [];
   const MOUNTAIN_VIEW = geocoded(37.3893889, -122.0832101);
   const OAKLAND = geocoded(37.8044, -122.2712);
   const DALY_CITY = geocoded(37.6879, -122.4702);
@@ -1250,78 +1248,109 @@ test('a typed address is placed in whichever enabled city contains it, and among
   const NORTH_BEACH = geocoded(37.8024, -122.4058);
   const LA_CITY_HALL = geocoded(34.0537, -118.2428);
   const SD_CITY_HALL = geocoded(32.7157, -117.1611);
+  const CITY_OF = new Map([[MOUNTAIN_VIEW, 'Mountain View'], [OAKLAND, 'Oakland'], [DALY_CITY, 'Daly City'], [SANTA_MONICA, 'Santa Monica']]);
   for (const place of [MOUNTAIN_VIEW, OAKLAND, DALY_CITY, SANTA_MONICA]) {
     assert.equal(inSanFrancisco(place.latitude, place.longitude), false);
     assert.equal(inCalifornia(place.latitude, place.longitude), true);
   }
+  const reverse = async ({ latitude, longitude }) => {
+    reversed.push([latitude, longitude]);
+    const hit = [...CITY_OF].find(([place]) => place.latitude === latitude && place.longitude === longitude);
+    return hit ? [{ city: hit[1], region: 'CA' }] : [];
+  };
+  const answer = (results) => {
+    globalThis.appStubs = { geocodeAsync: async (query) => (queries.push(query), results), reverseGeocodeAsync: reverse };
+  };
+  const byQuery = (table) => {
+    globalThis.appStubs = { geocodeAsync: async (query) => (queries.push(query), table[query] ?? []), reverseGeocodeAsync: reverse };
+  };
+  const reset = () => {
+    queries.length = 0;
+    reversed.length = 0;
+  };
+  const fixAt = (place, address) => ({ lat: place.latitude, lng: place.longitude, accuracy: null, address, source: 'typed' });
 
   answer([MOUNTAIN_VIEW, CASTRO]);
-  queries.length = 0;
-  assert.deepEqual(await geocodeAddress('  2 Castro St  '), { lat: 37.7614, lng: -122.4313, accuracy: null, address: '2 Castro St', source: 'typed' }, 'Mountain View comes first, but the San Francisco match is kept');
+  reset();
+  assert.deepEqual(await geocodeAddress('  2 Castro St  '), [fixAt(CASTRO, '2 Castro St')], 'Mountain View comes first, but the San Francisco match is kept');
   assert.deepEqual(queries, ['2 Castro St'], 'sent as typed, with no city added');
+  assert.deepEqual(reversed, [], 'a match in an enabled city needs no reverse lookup');
 
   answer([OAKLAND, MOUNTAIN_VIEW, NORTH_BEACH, CASTRO]);
-  assert.equal((await geocodeAddress('1 Grant Ave')).lat, 37.8024, 'the first match in an enabled city, not a later one');
+  assert.deepEqual(await geocodeAddress('1 Grant Ave'), [fixAt(NORTH_BEACH, '1 Grant Ave')], 'one match per city: the first in San Francisco, not a later one');
 
   answer([SANTA_MONICA, LA_CITY_HALL]);
-  queries.length = 0;
-  assert.deepEqual(await geocodeAddress('200 N Spring St'), { lat: 34.0537, lng: -118.2428, accuracy: null, address: '200 N Spring St', source: 'typed' }, 'Santa Monica comes first, but the Los Angeles match is kept');
+  reset();
+  assert.deepEqual(await geocodeAddress('200 N Spring St'), [fixAt(LA_CITY_HALL, '200 N Spring St')], 'Santa Monica comes first, but the Los Angeles match is kept');
   assert.deepEqual(queries, ['200 N Spring St'], 'a Los Angeles address gets no San Francisco suffix');
 
   answer([SD_CITY_HALL, CASTRO]);
-  assert.equal((await geocodeAddress('1200 Third Ave')).lat, 32.7157, 'San Diego counts like the others, in the order the geocoder answers');
+  assert.deepEqual(await geocodeAddress('1200 Third Ave'), [fixAt(SD_CITY_HALL, '1200 Third Ave'), fixAt(CASTRO, '1200 Third Ave')], 'matches in two cities are both offered, in the order the geocoder answers');
 
-  answer([MOUNTAIN_VIEW, OAKLAND, DALY_CITY, SANTA_MONICA]);
-  queries.length = 0;
-  assert.equal(await geocodeAddress('1 Main St'), 'outside', 'matches that all fall outside every enabled city are outside, not placed');
-  assert.deepEqual(queries, ['1 Main St'], 'an address the geocoder found somewhere else is never retried in an enabled city');
+  byQuery({ '2 Castro St': [MOUNTAIN_VIEW], '2 Castro St, San Francisco, CA': [CASTRO] });
+  reset();
+  assert.deepEqual(await geocodeAddress('2 Castro St'), [fixAt(CASTRO, '2 Castro St')], 'an SF resident whose geocoder answers Mountain View still gets the San Francisco match (review round 3, medium 1)');
+  assert.deepEqual(queries, ['2 Castro St', '2 Castro St, San Francisco, CA', '2 Castro St, Los Angeles, CA', '2 Castro St, San Diego, CA'], 'the resident did not name Mountain View, so every enabled city is tried');
+  assert.deepEqual(reversed, [[MOUNTAIN_VIEW.latitude, MOUNTAIN_VIEW.longitude]], 'one reverse lookup of the outside match');
 
   answer([OAKLAND]);
-  queries.length = 0;
-  assert.equal(await geocodeAddress('123 Broadway Oakland'), 'outside', 'an Oakland address is outside, and never lands on Broadway in San Francisco');
-  assert.deepEqual(queries, ['123 Broadway Oakland']);
+  reset();
+  assert.equal(await geocodeAddress('123 Broadway Oakland'), 'outside', 'the resident named Oakland, so it is outside and never lands on Broadway in San Francisco');
+  assert.deepEqual(queries, ['123 Broadway Oakland'], 'one geocoder query');
+  assert.equal(reversed.length, 1);
 
   answer([]);
-  queries.length = 0;
-  assert.equal(await geocodeAddress('123 Main St'), null);
-  assert.deepEqual(queries, ['123 Main St', '123 Main St, San Francisco, CA', '123 Main St, Los Angeles, CA', '123 Main St, San Diego, CA'], 'only when the address as typed finds nothing at all is it tried in each enabled city, in list order');
+  reset();
+  assert.deepEqual(await geocodeAddress('123 Main St'), [], 'found nowhere');
+  assert.deepEqual(queries, ['123 Main St', '123 Main St, San Francisco, CA', '123 Main St, Los Angeles, CA', '123 Main St, San Diego, CA'], 'with no match as typed, every enabled city is tried, in list order');
+  assert.deepEqual(reversed, []);
 
-  const byQuery = { '2 Castro St, San Francisco, CA': [CASTRO], '2 Castro St, Los Angeles, CA': [LA_CITY_HALL] };
-  globalThis.appStubs = { geocodeAsync: async (query) => (queries.push(query), byQuery[query] ?? []) };
-  queries.length = 0;
-  assert.equal((await geocodeAddress('2 Castro St')).lat, 37.7614, 'when the address as typed finds nothing, the first city that places it wins');
-  assert.deepEqual(queries, ['2 Castro St', '2 Castro St, San Francisco, CA'], 'it stops at the first city that places it');
-  const outsideOnly = { '9 Elm St, San Francisco, CA': [OAKLAND], '9 Elm St, Los Angeles, CA': [LA_CITY_HALL] };
-  globalThis.appStubs = { geocodeAsync: async (query) => (queries.push(query), outsideOnly[query] ?? []) };
-  queries.length = 0;
-  assert.equal((await geocodeAddress('9 Elm St')).lat, 34.0537, 'a suffixed match outside its city is skipped, and the next city is tried');
-  assert.deepEqual(queries, ['9 Elm St', '9 Elm St, San Francisco, CA', '9 Elm St, Los Angeles, CA']);
+  answer([MOUNTAIN_VIEW, OAKLAND, DALY_CITY, SANTA_MONICA]);
+  reset();
+  assert.equal(await geocodeAddress('1 Main St'), 'outside', 'matches only outside every city, and none in a city when tried, read as outside');
+  assert.equal(queries.length, 4);
+
+  byQuery({ '2 Castro St, San Francisco, CA': [CASTRO], '2 Castro St, Los Angeles, CA': [LA_CITY_HALL] });
+  reset();
+  assert.deepEqual(await geocodeAddress('2 Castro St'), [fixAt(CASTRO, '2 Castro St'), fixAt(LA_CITY_HALL, '2 Castro St')], 'each city that places it is offered, and each row names its city');
+  byQuery({ '9 Elm St, San Francisco, CA': [OAKLAND], '9 Elm St, Los Angeles, CA': [LA_CITY_HALL] });
+  assert.deepEqual(await geocodeAddress('9 Elm St'), [fixAt(LA_CITY_HALL, '9 Elm St')], 'a tried match outside every city is skipped');
 
   answer([]);
-  queries.length = 0;
-  await geocodeAddress('123 Broadway, Oakland');
+  reset();
+  assert.deepEqual(await geocodeAddress('123 Broadway, Oakland'), []);
   assert.deepEqual(queries, ['123 Broadway, Oakland'], 'an address with a comma already names its place, so no city is added');
-  queries.length = 0;
+  answer([OAKLAND]);
+  assert.equal(await geocodeAddress('123 Broadway, Oakland'), 'outside');
+  answer([]);
+  reset();
   await geocodeAddress('600 W Broadway San Diego');
   assert.deepEqual(queries, ['600 W Broadway San Diego'], 'an address that names an enabled city is sent as typed');
-  queries.length = 0;
+  reset();
   await geocodeAddress('6300 La Jolla Blvd');
   assert.equal(queries.length, 4, '"La" in a street name is not Los Angeles');
 
   answer([NORTH_BEACH]);
+  reset();
   await geocodeAddress('1 Grant Ave, SF');
   assert.equal(queries.at(-1), '1 Grant Ave, SF', 'an address that names the city is sent as typed');
   await geocodeAddress('1 Grant Ave, San Francisco');
   assert.equal(queries.at(-1), '1 Grant Ave, San Francisco');
 
-  answer([]);
-  assert.equal(await geocodeAddress('nowhere at all'), null);
   globalThis.appStubs = {
     geocodeAsync: async () => {
       throw new Error('geocoder offline');
     },
+    reverseGeocodeAsync: reverse,
   };
-  assert.equal(await geocodeAddress('2 Castro St'), null, 'a geocoder failure reads as not found');
+  assert.deepEqual(await geocodeAddress('2 Castro St'), [], 'a geocoder failure reads as not found');
+  globalThis.appStubs = {
+    geocodeAsync: async (query) => (query === '2 Castro St' ? [MOUNTAIN_VIEW] : query.endsWith('San Francisco, CA') ? [CASTRO] : []),
+    reverseGeocodeAsync: async () => {
+      throw new Error('reverse offline');
+    },
+  };
+  assert.deepEqual(await geocodeAddress('2 Castro St'), [fixAt(CASTRO, '2 Castro St')], 'a failed reverse lookup counts as not named, so the cities are tried');
 });
 
 test('typed text the geocoder cannot place is used only after the resident confirms it is in San Francisco, so it never reaches the v1 SF writer as a Los Angeles or San Diego report (#207 review, design copy round 2)', async () => {
@@ -1369,22 +1398,80 @@ test('typed text the geocoder cannot place is used only after the resident confi
   assert.match(code, /<SecondaryButton label="Yes, it's in San Francisco" onPress=\{\(\) => confirmText\(current\.query\)\} \/>/);
   assert.match(code, /<SecondaryButton label="No, change the address" onPress=\{\(\) => refuseText\(current\.query\)\} \/>/);
   assert.match(code, /useEffect\(\(\) => \{ if \(confirming === null\) \{ return; \} const timer = setTimeout\(\(\) => moveFocus\(question\.current\), FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\); \}, \[confirming\]\);/, 'the question takes focus when it replaces the row that had it');
-  assert.match(code, /useEffect\(\(\) => \{ if \(refused === null\) \{ return; \} let spoken: ReturnType<typeof setTimeout> \| undefined; const timer = setTimeout\(\(\) => \{ field\.current\?\.focus\(\); moveFocus\(field\.current\); if \(Platform\.OS === 'ios'\) \{ spoken = setTimeout\(\(\) => announce\(textOnlyRefusedText\(\)\), SPEECH_AFTER_FOCUS_MS\); \} \}, FOCUS_DELAY_MS\); return \(\) => \{ clearTimeout\(timer\); clearTimeout\(spoken\); \}; \}, \[refused\]\);/, 'No moves focus to the address field with the text kept; iOS then says why, Android reads the live region');
+  assert.match(code, /useEffect\(\(\) => \{ if \(refused === null\) \{ return; \} let spoken: ReturnType<typeof setTimeout> \| undefined; const timer = setTimeout\(\(\) => \{ field\.current\?\.focus\(\); moveFocus\(field\.current\); spoken = setTimeout\(\(\) => announce\(textOnlyRefusedText\(\)\), SPEECH_AFTER_FOCUS_MS\); \}, FOCUS_DELAY_MS\); return \(\) => \{ clearTimeout\(timer\); clearTimeout\(spoken\); \}; \}, \[refused\]\);/, 'No moves focus to the address field with the text kept, then says why, on both platforms');
+  assert.match(code, /const quiet = current\?\.kind === 'searching' \|\| \(current\?\.kind === 'not_found' && \(confirming === current\.query \|\| refused === current\.query\)\);/, 'the results go quiet while the question or the refusal is up');
+  assert.match(code, /<View style=\{styles\.results\} accessibilityLiveRegion=\{quiet \? 'none' : 'polite'\}>/, 'so the question is never in a live region when it takes focus, and the refusal is said once, after the focus move');
+  assert.match(code, /useEffect\(\(\) => \{ setConfirming\(null\); \}, \[text\]\);/, 'an edit drops a pending question');
   assert.match(code, /<TextInput ref=\{field\} /, 'the field is the focus target');
   assert.match(code, /value=\{text\}/, 'the text stays in the field');
   assert.equal(texts.textOnlyAskText(), "Fixline couldn't find this address on the map. It can still use it as typed, but only in San Francisco. Is this address in San Francisco?");
   assert.equal(texts.textOnlyRefusedText(), 'Outside San Francisco, Fixline needs an address it can find. Check the spelling, or add the city.');
   assert.equal((await import('../src/place.ts')).addressOutsideText('123 Broadway Oakland'), `123 Broadway Oakland is outside the cities Fixline covers. Fixline works in San Francisco, Los Angeles and San Diego, so enter an address in one of them.`);
   assert.match(code, /\{current\.kind === 'outside' \? \( <Text style=\{\[type\.body, styles\.result\]\}>\{addressOutsideText\(current\.query\)\}<\/Text> \) : null\}/, 'an address found outside every city says so, with nothing to tap');
-  assert.match(code, /setSearch\(fix === 'outside' \? \{ kind: 'outside', query \} : fix \? \{ kind: 'found', query, fix \} : \{ kind: 'not_found', query \}\);/);
+  assert.match(code, /setSearch\(found === 'outside' \? \{ kind: 'outside', query \} : found\.length > 0 \? \{ kind: 'found', query, fixes: found \} : \{ kind: 'not_found', query \}\);/);
+});
+
+test('on No, focus reaches the address field before the refusal is said, and an edit drops a pending question (review round 3)', () => {
+  const text = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8');
+  const file = ts.createSourceFile('AddressEntry.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const effects = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments.length === 2) {
+      effects.push({ deps: node.arguments[1].getText(file), body: node.arguments[0].getText(file) });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  const effect = (deps) => {
+    const found = effects.find((item) => item.deps === deps);
+    assert.ok(found, `no effect on ${deps}`);
+    return ts.transpile(`return (${found.body});`, { target: ts.ScriptTarget.ES2022 });
+  };
+  for (const os of ['ios', 'android']) {
+    const events = [];
+    let now = 0;
+    const timers = [];
+    const fake = {
+      setTimeout: (fn, ms) => (timers.push({ at: now + ms, fn }), timers.length),
+      clearTimeout: () => {},
+    };
+    const run = new Function('refused', 'field', 'moveFocus', 'announce', 'Platform', 'textOnlyRefusedText', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'setTimeout', 'clearTimeout', effect('[refused]'))(
+      '200 N Spring St',
+      { current: { focus: () => events.push(['focus', now]) } },
+      (target) => events.push(['moveFocus', now, !!target]),
+      (said) => events.push(['say', now, said]),
+      { OS: os },
+      () => 'Outside San Francisco, Fixline needs an address it can find. Check the spelling, or add the city.',
+      250,
+      500,
+      fake.setTimeout,
+      fake.clearTimeout,
+    );
+    run();
+    while (timers.length) {
+      timers.sort((a, b) => a.at - b.at);
+      const next = timers.shift();
+      now = next.at;
+      next.fn();
+    }
+    assert.deepEqual(events, [
+      ['focus', 250],
+      ['moveFocus', 250, true],
+      ['say', 750, 'Outside San Francisco, Fixline needs an address it can find. Check the spelling, or add the city.'],
+    ], `${os}: the field takes focus, then the refusal is said once the focus speech has started`);
+  }
+  const reset = [];
+  new Function('setConfirming', effect('[text]'))((value) => reset.push(value))();
+  assert.deepEqual(reset, [null], 'changing the text drops the question');
 });
 
 test('location.ts has no gate of its own: geocoding reads the same PLACE_CITIES list as placeFix, About and the outside note', () => {
   const location = readFileSync(join(SRC, 'location.ts'), 'utf8');
   assert.doesNotMatch(location, /CITY_SUFFIX|San Francisco|inSanFrancisco|\bsf\b/i, 'no city is written into location.ts');
-  assert.match(location, /^import \{ PLACE_CITIES, cityAt \} from '\.\/place';$/m);
-  assert.match(location, /results\.find\(\(result\) => cityAt\(result\.latitude, result\.longitude\) !== null\)/);
-  assert.match(location, /if \(typed\.length > 0\) \{\s*return placed\(typed, address\) \?\? 'outside';\s*\}/, 'an address found only outside every city is outside, and is not retried with a city');
+  assert.match(location, /^import \{ type CityId, PLACE_CITIES, cityAt \} from '\.\/place';$/m);
+  assert.match(location, /const city = cityAt\(result\.latitude, result\.longitude\);/);
+  assert.match(location, /if \(typed\.length > 0 && \(await namesPlace\(address, typed\[0\]\)\)\) \{\s*return 'outside';\s*\}/, 'an address found only outside every city stops there only when the resident named that place');
+  assert.match(location, /return found\.length > 0 \? found : typed\.length > 0 \? 'outside' : \[\];/);
   assert.match(location, /PLACE_CITIES\.some\(\(city\) => city\.named\.test\(address\)\)/);
   assert.match(location, /PLACE_CITIES\.map\(\(city\) => `\$\{address\}, \$\{city\.name\}, CA`\)/);
 });

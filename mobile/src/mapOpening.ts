@@ -44,18 +44,27 @@ export async function openingRegion(location: LocationReader): Promise<Region> {
 }
 
 export function openingCamera(move: (region: Region) => void) {
-  let settled = false;
+  let touched = false;
+  let ready = false;
+  let moved = false;
+  let pending: Region | null = null;
+  const apply = () => {
+    if (!moved && !touched && ready && pending) {
+      moved = true;
+      move(pending);
+    }
+  };
   return {
     touched() {
-      settled = true;
+      touched = true;
+    },
+    ready() {
+      ready = true;
+      apply();
     },
     arrive(region: Region) {
-      if (settled) {
-        return false;
-      }
-      settled = true;
-      move(region);
-      return true;
+      pending = region;
+      apply();
     },
   };
 }

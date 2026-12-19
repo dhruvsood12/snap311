@@ -1373,15 +1373,32 @@ test('the map opens on the city the phone is in only when location is already al
 
 test('the opening frame moves the camera once, with no animation, only before any touch, and coming back to the tab keeps the last camera (map opening frame)', async () => {
   const { LOS_ANGELES, SAN_DIEGO, SAN_FRANCISCO, openingCamera, saveCamera, savedCamera } = await appModule('mapOpening.ts');
-  const moves = [];
-  const early = openingCamera((region) => moves.push(region));
-  assert.equal(early.arrive(LOS_ANGELES), true);
-  assert.equal(early.arrive(SAN_DIEGO), false, 'it moves once');
-  assert.deepEqual(moves, [LOS_ANGELES]);
-  const late = openingCamera((region) => moves.push(region));
+  const camera = () => {
+    const moves = [];
+    return { moves, ...openingCamera((region) => moves.push(region)) };
+  };
+  const early = camera();
+  early.arrive(LOS_ANGELES);
+  assert.deepEqual(early.moves, [], 'an answer before the map is ready waits, so Android cannot drop the move (review round 3)');
+  early.ready();
+  assert.deepEqual(early.moves, [LOS_ANGELES], 'it moves once the map is ready');
+  early.arrive(SAN_DIEGO);
+  early.ready();
+  assert.deepEqual(early.moves, [LOS_ANGELES], 'it moves once');
+  const ready = camera();
+  ready.ready();
+  ready.arrive(SAN_DIEGO);
+  assert.deepEqual(ready.moves, [SAN_DIEGO], 'a ready map moves when the answer lands');
+  const touchedFirst = camera();
+  touchedFirst.arrive(LOS_ANGELES);
+  touchedFirst.touched();
+  touchedFirst.ready();
+  assert.deepEqual(touchedFirst.moves, [], 'a touch before the map is ready keeps the camera where the person put it');
+  const late = camera();
+  late.ready();
   late.touched();
-  assert.equal(late.arrive(LOS_ANGELES), false, 'after a touch the camera never moves for the opening frame');
-  assert.deepEqual(moves, [LOS_ANGELES]);
+  late.arrive(LOS_ANGELES);
+  assert.deepEqual(late.moves, [], 'after a touch the camera never moves for the opening frame');
   assert.equal(savedCamera(), null);
   const moved = { ...SAN_FRANCISCO, latitude: 37.78 };
   saveCamera(moved);
@@ -1392,6 +1409,7 @@ test('the opening frame moves the camera once, with no animation, only before an
   assert.match(code, /useEffect\(\(\) => \{ if \(savedCamera\(\)\) \{ opening\.current\.touched\(\); return; \} let live = true; void openingRegion\(Location\)\.then\(\(to\) => \{ if \(live && to !== SAN_FRANCISCO\) \{ opening\.current\.arrive\(to\); \} \}\); return \(\) => \{ live = false; \}; \}, \[\]\);/);
   assert.match(code, /onTouchStart=\{\(\) => opening\.current\.touched\(\)\}/, 'any touch on the map counts before the answer lands');
   assert.match(code, /initialRegion=\{startRegion\}/);
+  assert.match(code, /onMapReady=\{\(\) => opening\.current\.ready\(\)\}/, 'the opening move waits for the map');
   assert.match(code, /onRegionChangeComplete=\{\(next\) => \{ setRegion\(next\); saveCamera\(next\); \}\}/);
 });
 
