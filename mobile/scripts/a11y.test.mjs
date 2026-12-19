@@ -515,7 +515,8 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
   );
   assert.match(normalized(styleEntry(styles, 'pinBox')), /^\{ width: 48, height: 48,/);
   assert.match(code, /import \{ areaCell, areaGeometry, pinGeometry(?:, \w+)* \} from '\.\.\/\.\.\/textScale';/);
-  assert.match(source('components/PinDot.tsx'), /import \{ PIN_LETTER \} from '\.\.\/textScale';/);
+  assert.match(normalized(source('components/PinDot.tsx')), /<Icon name=\{mark\.glyph\} size=\{Math\.round\(diameter \* GLYPH_SHARE\)\} color=\{colors\.onGroup\} \/>/, 'the glyph grows with the dot pinGeometry sizes');
+  assert.doesNotMatch(source('components/PinDot.tsx'), /PIN_LETTER|textScale/, 'no fixed letter size is left in the dot');
 });
 
 test('source guard: both markers anchor at their centre, so on Android each dot sits on its point instead of 24 dp above it', () => {
@@ -620,7 +621,7 @@ test('source guard: map markers are buttons, the label carries selected and the 
     assert.doesNotMatch(tag, /accessibilityState/, tag);
     assert.doesNotMatch(tag, /accessibilityLabel=\{`/);
   }
-  assert.match(markers[0], /pinLabel\( placeName\(mark\.cluster\.latest\), mark\.cluster\.count, placeAddress\(mark\.cluster\.latest\), placeOrAgency\(mark\.cluster\.latest\), mark\.cluster\.id === activeId,? \)/);
+  assert.match(markers[0], /pinLabel\( placeName\(mark\.cluster\.latest\), mark\.cluster\.count, placeAddress\(mark\.cluster\.latest\), placeOrGroup\(mark\.cluster\.latest\), mark\.cluster\.id === activeId,? \)/);
   assert.equal((markers[0].match(/pinLabel\(/g) ?? []).length, 2, 'the label and the Android title');
   assert.doesNotMatch(code, /agencyTitle|authorityOf|latest\.(?:display_name|address|agency)\b/, 'the pin reads the place through mapPlace, which fills what the privacy projection drops');
 });
@@ -3045,7 +3046,7 @@ test('from the 1.3 text scale up, the place chip moves below the photo and shows
   }
 });
 
-test('SF\'s route card keeps its agency code chip (DPW, MTA, PUC or OTH) as on main and in the map legend, until Dhruv decides the pin letters (ruling 6 on #169, must-land row 7)', () => {
+test('SF\'s route card keeps its agency code chip (DPW, MTA, PUC or OTH) as on main (ruling 6 on #169); the map legend names work groups instead', () => {
   const card = normalized(declaration(source('components/ResultParts.tsx'), 'RoutedCard'));
   assert.match(card, /agency\?: string;/);
   assert.match(card, /const authority = agency \? authorityOf\(agency\) : null;/);
@@ -3063,8 +3064,9 @@ test('SF\'s route card keeps its agency code chip (DPW, MTA, PUC or OTH) as on m
   assert.match(ui, /export function Dot\(/);
   const categories = normalized(source('categories.ts'));
   for (const code of ["code: 'DPW'", "code: 'MTA'", "code: 'PUC'", "code: 'OTH'"]) {
-    assert.ok(categories.includes(code), `${code} is the map legend's code`);
+    assert.ok(categories.includes(code), `${code} is the route card's agency code`);
   }
+  assert.doesNotMatch(normalized(source('app/(tabs)/map.tsx')), /mark\.code|AUTHORITIES|authorityOf/, 'the map legend no longer shows the agency codes');
 });
 
 function fakeMotionInfo() {

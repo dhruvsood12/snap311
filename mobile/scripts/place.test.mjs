@@ -1095,8 +1095,9 @@ test('a typed address stays scoped to San Francisco, and among several matches t
   assert.equal(await geocodeAddress('2 Castro St'), null, 'a geocoder failure reads as not found');
 });
 
-test('groupOf puts each of the 17 labels in its work group from contracts/work_groups.json, Other for anything else, and leaves the agency pins alone', async () => {
-  const { AUTHORITIES, authorityOf, groupOf } = await appModule('categories.ts');
+test('groupOf puts each of the 17 labels in its work group from contracts/work_groups.json, Other for anything else, and the map pins wear the same group', async () => {
+  const { authorityOf, groupOf } = await appModule('categories.ts');
+  const { pinMarkOf } = await appModule('mapPlace.ts');
   const groups = JSON.parse(readFileSync(join(ROOT, 'contracts', 'work_groups.json'), 'utf8'));
   const labels = JSON.parse(readFileSync(join(ROOT, 'contracts', 'categories.json'), 'utf8')).classes.map((c) => c.label);
   assert.deepEqual(Object.keys(groups.labels).sort(), [...labels].sort(), 'every one of the 17 labels has a group');
@@ -1114,8 +1115,10 @@ test('groupOf puts each of the 17 labels in its work group from contracts/work_g
   for (const stray of ['', 'PW - Street and Sewer Repair', 'constructor', '__proto__', 'toString', undefined, null]) {
     assert.equal(groupOf(stray), 'other', String(stray));
   }
-  assert.deepEqual(AUTHORITIES.map((a) => a.letter), ['D', 'M', 'U', 'H'], 'the pins keep their agency letters');
-  assert.equal(authorityOf('PW - Street and Sewer Repair').key, 'PW', 'pins still take the SF agency');
+  for (const label of labels) {
+    assert.equal(pinMarkOf({ category: label, lat: 0, lng: 0 }).key, groupOf(label), `${label}: the pin wears its work group`);
+  }
+  assert.equal(authorityOf('PW - Street and Sewer Repair').key, 'PW', 'the Result card still names the SF agency');
   const categories = readFileSync(join(SRC, 'categories.ts'), 'utf8');
   assert.match(categories, /^const LABEL_GROUPS = new Map<string, WorkGroup>\(Object\.entries\(workGroups\.labels as Record<string, WorkGroup>\)\);$/m, 'the label to group map is read from the contract, never copied');
   assert.doesNotMatch(categories.slice(categories.indexOf('const LABEL_GROUPS')), /letter|tone/, 'work groups carry no letters or tones yet');
