@@ -239,7 +239,7 @@ Gate 1 and the design round, also in session `local_4f13b12d-8816-4841-82f5-12ed
   - 44 pt targets on the photo chip and the sheet close button;
   - one Result template for every city.
 - **The name: a new naming round, because none of round 1's survivors (Patchra, Tarmend, Pavra) is strong enough: Dhruv** ("New naming round (Recommended)").
-  - The new round's pick was "Lupa (Recommended)" (Dhruv). It is superseded on 2026-12-19 by "Keep Fixline for V2" (see "2026-12-19, V2 decisions" below). The cone icon and the "Lupa cone" asset names stay.
+  - The new round's pick was "Lupa (Recommended)" (Dhruv). It is superseded on 2026-12-19 by "Keep Fixline for V2" (see "2026-12-19" below). The cone icon stays.
 - **The city tiers, accepted as measured: Dhruv** ("Accept as measured (Recommended)").
   - Measured in `docs/evidence/v2/la_tiers.md` and `sd_tiers.md` (#155).
   - Los Angeles: 10 categories have the live check and fix time, 3 have a filing link only, and 4 are not handled.
@@ -292,14 +292,14 @@ V2 report prompt (#159), in the coordinator session.
     - A failed run is not repeated on the same prompt. A change to the prompt is decided on val and recorded here first, and the next run is a new pre-registered run reported beside the failed one.
   - The per-row report is a change to `eval/city_report_eval.py`, so it waits for the same approval.
 
-## 2026-12-19, V2 decisions (question cards, about 17:20 UTC)
-Dhruv answered eight question cards on 2026-12-19, about 17:20 UTC. Each question is recorded as asked, and each answer is copied exactly, in quotes. Q8 (the simulator cleanup) is operational and is left out.
+## 2026-12-19
+V2 decisions on question cards in the V2 head session, answered at about 17:20 UTC. Each question is recorded as asked, and each answer is copied exactly, in quotes. Q8 (the simulator cleanup) is operational and is left out.
 - **Q1. Rule 10 in CLAUDE.md still says the app is named Fixline (lockup "Fixline SF"), and app.json still says "Fixline SF". V2 picked the name Lupa. Claude can't edit CLAUDE.md, so the in-app rename waits on you. What should happen?** Dhruv: "Keep Fixline for V2"
 - **Q2. The Lupa launch splash needs the expo-splash-screen package (~58.0.15). It isn't installed, so adding it means downloading it from the npm registry. Add it?** Dhruv: "Yes, add expo-splash-screen"
-  - The splash still needs a check that a custom splash shows in Expo Go, and the coordinator's package conditions, before any download.
+  - Coordinator condition, 2026-12-19: before any download, check that a custom splash shows in Expo Go on iOS and Android; if it doesn't, the question goes back to Dhruv.
 - **Q3. The Result card uses the 5 kind-of-work group colours, but the map still uses agency colours with the D/M/U/H pin letters. Before release both must use one scheme, so a report never wears two colour codes. Which one?** Dhruv: "Work groups everywhere"
 - **Q4. LA and San Diego reports stay switched off until the new report writer passes its pre-registered test on val photos. That takes real Claude calls, at about $5 to $15 a run with a hard cap on calls. CLAUDE.md says to ask you before spending Anthropic credit. Approve one run?** Dhruv: "Yes, one run up to $15"
-  - The run waits for an approved run plan and for Dhruv's spend-limit confirmation.
+  - Coordinator condition, 2026-12-19: the run waits for an approved run plan and for Dhruv's spend-limit confirmation.
 - **Q5. Before the map privacy change goes live, each map row and pin label needs a coarse place name, so reports in the same city can be told apart without looking at the map. Where should it come from?** Dhruv: "Server, from the rounded point"
 - **Q6. The public map is live and newest-first, so anyone watching it sees each new report within seconds of its being saved. Keep that, or delay what the map shows?** Dhruv: "Keep it live"
 - **Q7. The in-app Privacy and Terms screens need an operator name and a contact. What should they say?** Dhruv: "My name plus an email I give"
