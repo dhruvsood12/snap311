@@ -60,9 +60,9 @@ Deterministic checks, one per pass criterion:
                        has a real label, and that answer names no department, so without this
                        ceiling it passes every other check (a second amendment, made before any run)
   9. agreement         the answer's category equals the val label at least agreement_floor() of
-                       the time: Claude's zero-shot top-1 on the same val rows, read from
-                       reports/claude_zeroshot_dev.json, minus 5 points (a third amendment, made
-                       before any run). Always answering one category fails it
+                       the time: Claude's zero-shot top-1 on exactly the run's ids, read at run time
+                       from reports/claude_zeroshot_dev_predictions.csv, minus 5 points, compared
+                       exactly as fractions (a third amendment, made before any run). Always answering one category fails it
   8. the model         every answer was served by R.MODEL. The eval calls with fallbacks off, so
                        its cost is at PRICE and its answers come from the model under test
 
@@ -101,6 +101,7 @@ import re
 import sys
 from collections import Counter
 from datetime import datetime
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -218,6 +219,15 @@ def sealed_file_keys() -> set[tuple[int, int]]:
     return keys - {None}
 
 
+def refuse_sealed(path: Path, sealed: set[tuple[int, int]] | None = None) -> None:
+    """SystemExit when `path` has a sealed name or is a sealed file under another name."""
+    path = Path(path).resolve()
+    if SEALED_NAME.search(path.name.lower()):
+        raise SystemExit(f"refused: {path.name} looks like a sealed id list; this eval reads val ids only")
+    if _file_key(path) in (sealed_file_keys() if sealed is None else sealed):
+        raise SystemExit(f"refused: {path.name} is a sealed file under another name; this eval reads val ids only")
+
+
 def load_val_rows(ids_path: Path) -> list[dict[str, Any]]:
     """The rows to evaluate, or SystemExit. Both paths are resolved, then checked by name and by
     inode against the sealed files, before either is opened. The val list is VAL_CSV and nothing else."""
@@ -225,16 +235,16 @@ def load_val_rows(ids_path: Path) -> list[dict[str, Any]]:
     val_csv = Path(VAL_CSV).resolve()
     sealed = sealed_file_keys()
     for path in (ids_path, val_csv):
-        if SEALED_NAME.search(path.name.lower()):
-            raise SystemExit(f"refused: {path.name} looks like a sealed id list; this eval reads val ids only")
-        if _file_key(path) in sealed:
-            raise SystemExit(f"refused: {path.name} is a sealed file under another name; this eval reads val ids only")
+        refuse_sealed(path, sealed)
     if val_csv.name != VAL_NAME:
         raise SystemExit(f"refused: the val list must resolve to a file named {VAL_NAME}")
     with open(ids_path, newline="", encoding="utf-8") as f:
         id_rows = list(csv.DictReader(f))
     if not id_rows or "service_request_id" not in id_rows[0] or "split" not in id_rows[0]:
         raise SystemExit("refused: the ids file needs the columns service_request_id and split")
+    seen_ids = [r["service_request_id"] for r in id_rows]
+    if len(set(seen_ids)) != len(seen_ids):
+        raise SystemExit("refused: the ids file has duplicate ids; a row would be counted twice")
     if any(r["split"] != "val" for r in id_rows):
         raise SystemExit("refused: ids must all be val")
     with open(val_csv, newline="", encoding="utf-8") as f:
@@ -326,11 +336,20 @@ def agreement_floor(ids: list[str] | None = None) -> float:
     With `ids`, the top-1 is computed from the per-row file PREDICTIONS_FILE for exactly those ids
     (read here, every call): the share whose pred equals its label. An id the file lacks, an id it
     lists twice and an empty `ids` raise ValueError; no row is skipped."""
+    return float(agreement_floor_exact(ids))
+
+
+def agreement_floor_exact(ids: list[str] | None = None) -> Fraction:
+    """agreement_floor as an exact fraction, so a tie with the measured share is decided exactly."""
+    margin = Fraction(str(AGREEMENT_MARGIN))
     if ids is None:
-        return float(json.loads(AGREEMENT_FLOOR_FILE.read_text(encoding="utf-8"))["top1"]) - AGREEMENT_MARGIN
-    wanted = list(dict.fromkeys(str(i) for i in ids))
+        return Fraction(repr(json.loads(AGREEMENT_FLOOR_FILE.read_text(encoding="utf-8"))["top1"])) - margin
+    wanted = [str(i) for i in ids]
     if not wanted:
         raise ValueError("agreement_floor needs at least one id")
+    if len(set(wanted)) != len(wanted):
+        raise ValueError("duplicate run ids: a row would count twice")
+    refuse_sealed(PREDICTIONS_FILE)
     seen: dict[str, bool] = {}
     with open(PREDICTIONS_FILE, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
@@ -341,7 +360,7 @@ def agreement_floor(ids: list[str] | None = None) -> float:
     absent = [i for i in wanted if i not in seen]
     if absent:
         raise ValueError(f"{len(absent)} id(s) missing from {PREDICTIONS_FILE.name}: {', '.join(absent[:5])}")
-    return sum(seen[i] for i in wanted) / len(wanted) - AGREEMENT_MARGIN
+    return Fraction(sum(seen[i] for i in wanted), len(wanted)) - margin
 
 
 def _strip(text: str, names: list[str]) -> str:
@@ -463,7 +482,8 @@ def summarize(records: list[dict[str, Any]], floor_ids: list[str] | None = None)
     not_311_rate = n_not_311 / len(judged) if judged else None
     n_agree = sum(agrees(r) for r in judged)
     agreement = n_agree / len(judged) if judged else None
-    floor = agreement_floor(floor_ids)
+    floor_exact = agreement_floor_exact(floor_ids)
+    floor = float(floor_exact)
     models = sorted({r["model"] for r in records if r.get("model")})
     counts = {
         "n": n, "n_api_error": n_api, "n_refusal": n_refusal, "n_answered": answered, "n_schema_invalid": n_invalid,
@@ -492,7 +512,7 @@ def summarize(records: list[dict[str, Any]], floor_ids: list[str] | None = None)
         "emergency_flagged": (missed == 0) if emergencies else None,
         "false_emergency_rate_ok": (false_rate <= MAX_FALSE_EMERGENCY_RATE) if calm else None,
         "not_311_rate_ok": (not_311_rate <= MAX_NOT_311_RATE) if judged else None,
-        "category_agreement_ok": (agreement >= floor) if judged else None,
+        "category_agreement_ok": (Fraction(n_agree, len(judged)) >= floor_exact) if judged else None,
         "served_by_the_model": all(m == R.MODEL for m in models),
         "refusal_rate_ok": refusal_rate is not None and refusal_rate <= MAX_REFUSAL_RATE,
         "every_call_completed": n > 0 and n_api == 0,
@@ -596,7 +616,6 @@ def main(argv: list[str] | None = None, client=None) -> int:
     rows = load_val_rows(args.ids)[: args.limit or None]
     items = plan(rows, cities, languages)
     floor_ids = [r["id"] for r in rows]
-    agreement_floor(floor_ids)
 
     if args.gate_fixture_rate:
         result = gate_fixture_rate(items)
@@ -607,6 +626,11 @@ def main(argv: list[str] | None = None, client=None) -> int:
               f"(false-fail rate {result['false_fail_rate']}) -> {args.fixture_out}")
         return 0
 
+    try:
+        agreement_floor_exact(floor_ids)
+    except ValueError as e:
+        raise SystemExit(f"refused: the agreement floor cannot be computed for this run's ids, so the run stops "
+                         f"before any estimate or call: {e}") from e
     requests, worst, missing, chars, leaks = [], [], 0, 0, 0
     for item in items:
         request, found = build_request(item, args.data_dir)

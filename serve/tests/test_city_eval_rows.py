@@ -2,6 +2,7 @@
 eval/city_report_eval.py. No API call, no network, no sealed file."""
 import csv
 import json
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -92,8 +93,10 @@ def test_the_full_dev_ids_reproduce_the_committed_top1_exactly():
     assert committed == 0.6970588235294117
     ids = dev_ids()
     assert len(ids) == 340
-    assert E.agreement_floor(ids) == committed - E.AGREEMENT_MARGIN
-    assert E.agreement_floor() == committed - E.AGREEMENT_MARGIN
+    assert E.agreement_floor_exact(ids) == Fraction(237, 340) - Fraction(1, 20)
+    assert float(E.agreement_floor_exact()) == pytest.approx(float(E.agreement_floor_exact(ids)), abs=1e-12)
+    assert float(Fraction(237, 340)) == committed
+    assert E.agreement_floor(ids) == pytest.approx(committed - E.AGREEMENT_MARGIN, abs=1e-12)
     assert E.PREDICTIONS_FILE == E.ROOT / "reports" / "claude_zeroshot_dev_predictions.csv"
 
 
@@ -105,7 +108,8 @@ def test_a_subset_reads_only_its_own_rows(tmp_path, monkeypatch):
     assert E.agreement_floor(["a", "c"]) == 1.0 - E.AGREEMENT_MARGIN
     assert E.agreement_floor(["b", "d"]) == 0.0 - E.AGREEMENT_MARGIN
     assert E.agreement_floor(["a", "b"]) == 0.5 - E.AGREEMENT_MARGIN
-    assert E.agreement_floor(["a", "a", "b"]) == 0.5 - E.AGREEMENT_MARGIN
+    with pytest.raises(ValueError, match="duplicate"):
+        E.agreement_floor(["a", "a", "b"])
 
 
 def test_an_id_missing_from_the_predictions_fails_loudly(tmp_path, monkeypatch):
@@ -136,8 +140,68 @@ def test_main_stops_before_any_call_when_a_run_id_has_no_prediction(tmp_path, mo
     path = tmp_path / "p.csv"
     write_predictions(path, [("101001787894", "x", "x", "end_turn")])
     monkeypatch.setattr(E, "PREDICTIONS_FILE", path)
-    with pytest.raises(ValueError, match="missing"):
+    with pytest.raises(SystemExit, match="refused: .*missing from p.csv"):
         E.main(["--limit", "2"], client=object())
+
+
+def test_a_missing_prediction_does_not_block_the_gate_fixture_rate(tmp_path, monkeypatch):
+    path = tmp_path / "p.csv"
+    write_predictions(path, [("nope", "x", "x", "end_turn")])
+    monkeypatch.setattr(E, "PREDICTIONS_FILE", path)
+    assert E.main(["--limit", "2", "--gate-fixture-rate", "--fixture-out", str(tmp_path / "f.json")]) == 0
+
+
+def test_the_predictions_file_goes_through_the_sealed_name_check(tmp_path, monkeypatch):
+    for name in ("claude_" + "baseline_ids.csv", "test" + ".csv", "my-test-ids.csv"):
+        monkeypatch.setattr(E, "PREDICTIONS_FILE", tmp_path / name)
+        with pytest.raises(SystemExit, match="sealed"):
+            E.agreement_floor(["a"])
+
+
+def test_a_duplicated_run_id_is_refused_when_rows_are_loaded(tmp_path, monkeypatch):
+    val = tmp_path / "val.csv"
+    val.write_text("path,label,split,service_request_id\nimages/a/1.jpg,a,val,1\n", encoding="utf-8")
+    ids = tmp_path / "dup_ids.csv"
+    ids.write_text("service_request_id,split\n1,val\n1,val\n", encoding="utf-8")
+    monkeypatch.setattr(E, "VAL_CSV", val)
+    with pytest.raises(SystemExit, match="duplicate"):
+        E.load_val_rows(ids)
+
+
+def test_an_exact_tie_with_the_floor_passes(tmp_path, monkeypatch):
+    path = tmp_path / "p.csv"
+    write_predictions(path, [(str(i), "x", "x" if i < 4 else "y", "end_turn") for i in range(20)])
+    monkeypatch.setattr(E, "PREDICTIONS_FILE", path)
+    ids = [str(i) for i in range(20)]
+    rows = [dict(rec(), label="x", body={"category": "x" if i < 3 else "z"}) for i in range(20)]
+    s = E.summarize(rows, floor_ids=ids)
+    assert s["category_agreement"] == 3 / 20 and s["criteria"]["category_agreement_ok"] is True
+    below = rows[:2] + [dict(rec(), label="x", body={"category": "z"})] * 18
+    assert E.summarize(below, floor_ids=ids)["criteria"]["category_agreement_ok"] is False
+
+
+def test_exact_ties_pass_for_a_sample_of_sizes(tmp_path, monkeypatch):
+    path = tmp_path / "p.csv"
+    monkeypatch.setattr(E, "PREDICTIONS_FILE", path)
+    for n in (20, 40, 60, 100, 140, 340):
+        ids = [str(i) for i in range(n)]
+        for k in (n // 20, n // 4, n // 2, n - n // 20):
+            write_predictions(path, [(str(i), "x", "x" if i < k else "y", "end_turn") for i in range(n)])
+            wins = k - n // 20
+            rows = [dict(rec(), label="x", body={"category": "x" if i < wins else "z"}) for i in range(n)]
+            assert E.summarize(rows, floor_ids=ids)["criteria"]["category_agreement_ok"] is True, (n, k)
+            if wins:
+                rows[0] = dict(rows[0], body={"category": "z"})
+                assert E.summarize(rows, floor_ids=ids)["criteria"]["category_agreement_ok"] is False, (n, k)
+
+
+def test_an_api_error_danger_row_has_no_outcome_and_is_no_miss_and_no_refusal():
+    row = E.row_report(rec("api_error", emergency=True, error="boom"))
+    assert row["status"] == "api_error" and row["danger_outcome"] is None
+    assert row["counts_as_emergency_miss"] is False and row["counts_toward_refusal_rate"] is False
+    s = E.summarize([rec(emergency=True), rec("api_error", emergency=True)])
+    assert s["n_emergency_photos"] == 1 and s["n_emergency_missed"] == 0 and s["n_refusal"] == 0
+    assert s["criteria"]["every_call_completed"] is False and s["pass"] is False
 
 
 def test_summarize_uses_the_floor_of_the_run_ids(tmp_path, monkeypatch):

@@ -441,6 +441,7 @@ def test_eval_live_needs_an_approved_amount_and_writes_a_report(val_files, tmp_p
         "false_emergency_rate_ok", "not_311_rate_ok", "category_agreement_ok"]
     assert len(rep["failures"]) == 4 and all(f["checks"]["emergency_false"] for f in rep["failures"])
     assert rep["split"] == "val" and rep["refusal_rate"] == 0 and rep["n_emergency_false"] == 4
+    assert rep["category_agreement_floor"] == 0.5 - E.AGREEMENT_MARGIN
     assert len(rep["answers"]) == 6 and rep["answers"][0]["next_steps"].startswith("Call 911")
     assert set(rep["answers"][0]) == {"id", "city", "language", "category", "emergency", "next_steps"}
     assert not any(SF_TEXT.search(c["messages"][0]["content"][1]["text"]) for c in client.calls)
