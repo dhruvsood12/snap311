@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { handOff, handedOff } from '../src/handoff.ts';
 import { MAP_TEXT_LIMIT, clipForMap } from '../src/mapText.ts';
+import { stubModule, appModule } from './appModules.mjs';
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app');
 const source = (path) => readFileSync(join(APP, path), 'utf8');
@@ -252,5 +254,75 @@ test('the save sends a jurisdiction only when the Convex save knows it, so a new
   }
   for (const id of ['caltrans', 'SF', '', null, undefined]) {
     assert.equal(mapJurisdiction(id), null, String(id));
+  }
+});
+
+const SRC = join(APP, '..');
+const sandbox = mkdtempSync(join(tmpdir(), 'photo-cache-'));
+const cacheDir = join(sandbox, 'cache');
+const elsewhere = join(sandbox, 'elsewhere');
+const sibling = join(sandbox, 'cache-evil');
+for (const dir of [cacheDir, elsewhere, sibling]) {
+  mkdirSync(dir);
+}
+const cacheUri = `${pathToFileURL(cacheDir).href}/`;
+
+stubModule('expo-file-system', {
+  Paths: { cache: { uri: cacheUri } },
+  File: class {
+    constructor(uri) {
+      this.uri = uri;
+    }
+    delete() {
+      unlinkSync(new URL(this.uri));
+    }
+  },
+});
+stubModule('react-native', { Platform: { OS: 'ios' } });
+stubModule('expo-image-manipulator', {
+  SaveFormat: { JPEG: 'jpeg' },
+  ImageManipulator: {
+    manipulate: () => ({
+      renderAsync: async () => ({
+        saveAsync: async () => {
+          const path = join(cacheDir, `resized-${Date.now()}.jpg`);
+          writeFileSync(path, 'jpeg');
+          return { uri: pathToFileURL(path).href, base64: 'anBlZw==' };
+        },
+      }),
+    }),
+  },
+});
+
+const photoModule = await appModule('photo.ts');
+
+function cacheFile(name, dir = cacheDir) {
+  const path = join(dir, name);
+  writeFileSync(path, 'pixels');
+  return path;
+}
+
+test('the picker copy and the resized JPEG are gone once the report flow ends', async () => {
+  const pickerCopy = cacheFile('picked.jpg');
+  const prepared = await photoModule.preparePhoto(pathToFileURL(pickerCopy).href, 'asset-1');
+  const resized = new URL(prepared.uri);
+  assert.ok(existsSync(pickerCopy) && existsSync(resized), 'both files exist while the flow is running');
+  photoModule.discardPhoto?.(pathToFileURL(pickerCopy).href);
+  photoModule.discardPhoto?.(prepared.uri);
+  assert.equal(existsSync(pickerCopy), false, 'the picker copy is still in the cache');
+  assert.equal(existsSync(resized), false, 'the resized JPEG is still in the cache');
+});
+
+test('result.tsx and the capture screen discard the flow files', () => {
+  const flat = (text) => text.replace(/\s+/g, ' ');
+  const result = source('result.tsx');
+  assert.equal(result.match(/discardPhoto\(photoUri\)/g)?.length, 1, 'the picker copy is discarded once, on unmount');
+  assert.match(flat(result), /useEffect\(\(\) => \(\) => \{[^}]*discardPhoto\(photoUri\)/);
+  const capture = source('(tabs)/index.tsx');
+  const camera = capture.slice(capture.indexOf('async function takePhoto'), capture.indexOf('async function choosePhoto'));
+  const library = capture.slice(capture.indexOf('async function choosePhoto'), capture.indexOf('function retake'));
+  for (const [body, launch] of [[camera, 'launchCameraAsync'], [library, 'launchImageLibraryAsync']]) {
+    assert.ok(body.includes(launch), `${launch} not found`);
+    assert.match(body, /discardPhoto\(photo\?\.uri\)/, `${launch} does not discard the previous photo`);
   }
 });
