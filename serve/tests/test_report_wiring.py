@@ -15,6 +15,8 @@ import copy
 import hashlib
 import json
 import logging
+import math
+import operator
 import re
 import sys
 import threading
@@ -30,7 +32,7 @@ from serve import packs
 from serve.geo import resolver
 from serve.tests.test_contracts import validate
 from serve.tests.test_report_v2 import V1_MESSAGES_SHA256, StubClient, report
-from serve.tests.test_resolver import SYNTHETIC_POINTS, install, synthetic_collection
+from serve.tests.test_resolver import SYNTHETIC_POINTS, county, install, place, square, synthetic_collection
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "contracts" / "examples"
@@ -51,6 +53,10 @@ UNRESOLVED_OUTSIDE_SF = {"la_city_hall": (34.0537, -118.2428), "sd_city_admin": 
                          "null_island": (0.0, 0.0)}
 UNRESOLVED_IN_SF = {"lyon_st": REAL_SF, "city_hall": (37.7793, -122.4193), "county_line": (37.7081, -122.4489),
                     "yerba_buena": (37.8100, -122.3640)}
+DALY_CITY_IN_THE_BOX = (37.73, -122.47)
+FALLBACK_LINE = ("no boundary file: /context answers as v1, /jurisdiction is 503 and /report counts only points inside the "
+                 "app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
+RESOLVE_FAILED_LINE = "report could not resolve a point: RuntimeError; the v1 San Francisco box fallback is in effect for it"
 
 
 class Stub(StubClient):
@@ -136,6 +142,7 @@ def api(monkeypatch, city, made):
     import serve.app as appmod
 
     monkeypatch.setattr(appmod, "ENV_PATH", Path("/nonexistent/snap311-tests-never-read-the-real.env"))
+    monkeypatch.setattr(appmod, "_fallback_warned", set(), raising=False)
     appmod._report_hits.clear()
     yield TestClient(appmod.app)
     appmod._report_hits.clear()
@@ -219,6 +226,24 @@ def capture_stubs(monkeypatch, made):
 def assert_no_call(made, spies, city):
     assert made.built == [] and made.sdk == []
     assert spies["context"] == [] and spies["write"] == [] and city == []
+
+
+def snap311_lines(caplog):
+    return [(rec.levelno, rec.getMessage()) for rec in caplog.records if rec.name == "snap311"]
+
+
+def assert_no_point_logged(caplog, points):
+    for lat, lng in points:
+        assert str(lat) not in caplog.text and str(lng) not in caplog.text
+
+
+def daly_city_collection():
+    """The synthetic file with a made-up Daly City inside the app's v1 San Francisco box, listed before San Francisco,
+    so the resolver answers Daly City there."""
+    collection = synthetic_collection()
+    ring = square(-122.50, 37.71, -122.45, 37.75)
+    collection["features"][:0] = [county("06081", "San Mateo", ring), place("0617918", "Daly City", "06081", [ring])]
+    return collection
 
 
 def no_budget_used():
@@ -309,8 +334,8 @@ def test_without_the_boundary_file_a_point_in_sf_keeps_v1(api, absent, made, spi
 
 @pytest.mark.parametrize("where", [REAL_SF, UNRESOLVED_OUTSIDE_SF["la_city_hall"], at("la")],
                          ids=["sf", "la", "synthetic_la"])
-def test_a_resolver_that_fails_counts_as_unresolved_and_is_logged_by_class_only(api, synthetic, made, spies, city,
-                                                                               monkeypatch, caplog, where):
+def test_a_resolver_that_fails_counts_as_unresolved_and_warns_once_by_class_only(api, synthetic, made, spies, city,
+                                                                                monkeypatch, caplog, where):
     def broken(lat, lng):
         raise RuntimeError(f"boundary lookup failed at {lat}, {lng}")
 
@@ -318,23 +343,108 @@ def test_a_resolver_that_fails_counts_as_unresolved_and_is_logged_by_class_only(
     made.answer = report("pavement_defect", "x")
     stubs = capture_stubs(monkeypatch, made)
     with caplog.at_level(logging.INFO, logger="snap311"):
-        r = api.post("/report", json=body(*where))
-    lines = [rec.getMessage() for rec in caplog.records if rec.name == "snap311"]
-    assert "report could not resolve the point: RuntimeError" in lines
-    assert not any(str(where[0]) in line or str(where[1]) in line for line in lines)
+        replies = [api.post("/report", json=body(*where)) for _ in range(2)]
+    assert snap311_lines(caplog) == [(logging.WARNING, RESOLVE_FAILED_LINE)]
+    assert_no_point_logged(caplog, [where])
     if where == REAL_SF:
-        assert r.status_code == 200 and only_call(made, stubs)["messages"] == R.build_messages(
-            body(*where), v1_context("pavement_defect"))
+        assert [r.status_code for r in replies] == [200, 200] and len(made.built) == 2
+        assert all(stub.calls[0]["messages"] == R.build_messages(body(*where), v1_context("pavement_defect"))
+                   for stub in stubs)
+    else:
+        assert [(r.status_code, r.json()) for r in replies] == [(503, NOT_YET)] * 2
+        assert_no_call(made, spies, city)
+
+
+PRECEDENCE = {
+    "loaded_not_sf_inside_the_box": ("daly_city", False, DALY_CITY_IN_THE_BOX, False),
+    "loaded_sf_outside_the_box": ("synthetic", False, at("sf"), True),
+    "unavailable_inside_the_box": ("absent", False, REAL_SF, True),
+    "unavailable_outside_the_box": ("absent", False, UNRESOLVED_OUTSIDE_SF["la_city_hall"], False),
+    "raises_inside_the_box": ("synthetic", True, REAL_SF, True),
+    "raises_where_the_resolver_would_say_sf_outside_the_box": ("synthetic", True, at("sf"), False),
+}
+
+
+@pytest.mark.parametrize("case", sorted(PRECEDENCE))
+def test_the_resolver_decides_whenever_it_answers_and_the_box_only_when_it_cannot(api, made, spies, city, monkeypatch,
+                                                                                tmp_path, case):
+    import serve.app as appmod
+
+    boundaries, raises, where, v1 = PRECEDENCE[case]
+    if boundaries == "absent":
+        install(monkeypatch, tmp_path / "missing.geojson")
+    else:
+        install(monkeypatch, tmp_path / "file.geojson",
+                daly_city_collection() if boundaries == "daly_city" else synthetic_collection())
+    if raises:
+        def broken(lat, lng):
+            raise RuntimeError("boundary lookup failed")
+
+        monkeypatch.setattr(resolver, "resolve", broken)
+    if boundaries == "daly_city":
+        answer = resolver.Boundaries(daly_city_collection()).resolve(*where)
+        assert (answer.id, answer.kind, answer.name) == ("ca_generic", "ca_city", "Daly City")
+        assert appmod._in_v1_sf(*where)
+    if case == "loaded_sf_outside_the_box":
+        assert not appmod._in_v1_sf(*where)
+    made.answer = report("pavement_defect", "x")
+    stubs = capture_stubs(monkeypatch, made)
+    r = api.post("/report", json=body(*where))
+    if v1:
+        assert r.status_code == 200, r.text
+        assert only_call(made, stubs)["messages"] == R.build_messages(body(*where), v1_context("pavement_defect"))
+        assert spies["write"] == [{"context": v1_context("pavement_defect")}]
     else:
         assert r.status_code == 503 and r.json() == NOT_YET
         assert_no_call(made, spies, city)
 
 
-@pytest.mark.parametrize("location", [None, {"address": "3601 Lyon St"}, {"lat": 34.0537, "address": None},
-                                      {"lng": -118.2428}, {}], ids=["null", "address_only", "lat_only", "lng_only",
-                                                                    "empty"])
+def test_without_the_boundary_file_report_warns_once_and_logs_no_point(api, absent, made, spies, city, monkeypatch,
+                                                                      caplog):
+    made.answer = report("pavement_defect", "x")
+    capture_stubs(monkeypatch, made)
+    points = [REAL_SF, UNRESOLVED_OUTSIDE_SF["la_city_hall"], UNRESOLVED_OUTSIDE_SF["daly_city"], REAL_SF]
+    with caplog.at_level(logging.INFO, logger="snap311"):
+        codes = [api.post("/report", json=body(*p)).status_code for p in points]
+    assert codes == [200, 503, 503, 200]
+    assert snap311_lines(caplog) == [(logging.WARNING, FALLBACK_LINE)]
+    assert_no_point_logged(caplog, points)
+
+
+def test_the_startup_warning_is_the_one_warning(api, absent, made, spies, city, monkeypatch, caplog):
+    import serve.app as appmod
+    import serve.cities
+
+    class Quiet:
+        def warm(self):
+            pass
+
+    monkeypatch.setattr(serve.cities, "ADAPTERS", {"sf": Quiet()})
+    with caplog.at_level(logging.INFO, logger="snap311"):
+        appmod._warm_city_cache()
+        r = api.post("/report", json=body(*UNRESOLVED_OUTSIDE_SF["la_city_hall"]))
+    assert r.status_code == 503 and r.json() == NOT_YET
+    assert [line for line in snap311_lines(caplog) if line[0] >= logging.WARNING] == [(logging.WARNING, FALLBACK_LINE)]
+
+
+@pytest.mark.parametrize("boundaries, version, answering", [("absent", None, ["sf"]),
+                                                            ("synthetic", "geo-boundaries-v1",
+                                                             ["ca_generic", "la", "sd", "sf"])])
+def test_health_says_whether_the_boundary_data_loaded(api, made, spies, city, monkeypatch, request, boundaries,
+                                                      version, answering):
+    request.getfixturevalue(boundaries)
+    made.answer = report("pavement_defect", "x")
+    capture_stubs(monkeypatch, made)
+    assert api.post("/report", json=body(*REAL_SF)).status_code == 200
+    health = api.get("/health").json()
+    validate(health, "health.response.schema.json")
+    assert health["boundaries_version"] == version and sorted(health["jurisdictions"]) == answering
+
+
+@pytest.mark.parametrize("location", [None, {"address": "3601 Lyon St"}, {"address": None}, {}],
+                         ids=["null", "address_only", "null_address", "empty"])
 @pytest.mark.parametrize("boundaries", ["synthetic", "absent"])
-def test_missing_lat_or_lng_keeps_v1_exactly(api, made, spies, city, monkeypatch, request, location, boundaries):
+def test_missing_lat_and_lng_keeps_v1_exactly(api, made, spies, city, monkeypatch, request, location, boundaries):
     request.getfixturevalue(boundaries)
     made.answer = report("pavement_defect", "x")
     stubs = capture_stubs(monkeypatch, made)
@@ -345,6 +455,21 @@ def test_missing_lat_or_lng_keeps_v1_exactly(api, made, spies, city, monkeypatch
     assert spies["resolve"] == [] and spies["context"] == [] and city == []
     assert spies["write"] == [{"context": None}]
     assert not V2_FIELDS & set(r.json())
+
+
+@pytest.mark.parametrize("location", [{"lat": 34.0537, "address": None}, {"lng": -118.2428},
+                                      {"lat": REAL_SF[0], "address": "3601 Lyon St"}, {"lng": REAL_SF[1], "address": None}],
+                         ids=["la_lat_only", "la_lng_only", "sf_lat_only", "sf_lng_only"])
+@pytest.mark.parametrize("boundaries", ["synthetic", "absent"])
+def test_a_half_point_is_a_bad_request_and_never_reaches_a_writer(api, made, spies, city, monkeypatch, request,
+                                                                  location, boundaries):
+    request.getfixturevalue(boundaries)
+    r = api.post("/report", json=body(location=location))
+    assert r.status_code == 400
+    assert r.json() == {"error": "bad_request", "detail": "location needs both lat and lng, or neither"}
+    assert spies["resolve"] == []
+    assert_no_call(made, spies, city)
+    assert no_budget_used()
 
 
 def test_a_body_without_location_keeps_v1_exactly(api, synthetic, made, spies, city, monkeypatch):
@@ -508,16 +633,93 @@ def test_a_writer_that_says_unavailable_after_the_flag_check_is_still_not_yet(ap
     assert made.built == [] and spies["write"][0]["jurisdiction"]["id"] == "la"
 
 
-def test_the_unresolved_sf_check_is_the_apps_v1_check():
-    import serve.app as appmod
+@pytest.mark.parametrize("broken", ["v2_enabled", "v2_pack"])
+def test_a_flag_read_that_raises_keeps_the_city_closed(api, synthetic, made, spies, city, monkeypatch, caplog, broken):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    made.answer = report()
 
+    def raising(*args):
+        raise RuntimeError("the flag could not be read")
+
+    monkeypatch.setattr(R, broken, raising)
+    with caplog.at_level(logging.INFO, logger="snap311"):
+        r = api.post("/report", json=body(*at("la"), chosen_label="graffiti"))
+    assert r.status_code == 503 and r.json() == NOT_YET
+    assert_no_call(made, spies, city)
+    assert snap311_lines(caplog) == [(logging.WARNING, "report could not read REPORT_V2_CITIES: RuntimeError")]
+
+
+def test_a_writer_error_that_subclasses_report_unavailable_is_still_not_yet(api, synthetic, made, spies, city,
+                                                                           monkeypatch):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+
+    class ClosedForThisCity(R.ReportUnavailable):
+        pass
+
+    def closed(request, context=None, **kwargs):
+        spies["write"].append(kwargs)
+        raise ClosedForThisCity("the report writer is not yet available for this city")
+
+    monkeypatch.setattr(R, "write_report", closed)
+    r = api.post("/report", json=body(*at("la"), chosen_label="graffiti"))
+    assert r.status_code == 503 and r.json() == NOT_YET
+    assert made.built == [] and spies["write"][0]["jurisdiction"]["id"] == "la"
+
+
+@pytest.mark.parametrize("named", ["ReportUnavailable", "report_unavailable"])
+def test_only_the_report_unavailable_type_answers_not_yet(api, synthetic, made, spies, city, monkeypatch, named):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    impostor = type(named, (R.ReportError,), {})
+
+    def failing(request, context=None, **kwargs):
+        spies["write"].append(kwargs)
+        raise impostor("a different failure")
+
+    monkeypatch.setattr(R, "write_report", failing)
+    r = api.post("/report", json=body(*at("la"), chosen_label="graffiti"))
+    assert r.status_code == 503 and r.json() == DOWN
+
+
+def place_ts_rule():
+    """inSanFrancisco as mobile/src/place.ts writes it, read from the file: SF_BOUNDS, MARIN_HEADLANDS, each comparison
+    and the Marin Headlands exclusion, as a Python function. No number or operator here is a copy of the app's."""
     text = (ROOT / "mobile" / "src" / "place.ts").read_text()
     number = r"(-?\d+(?:\.\d+)?)"
-    bounds = re.search(rf"SF_BOUNDS = \{{ south: {number}, north: {number}, west: {number}, east: {number} \}}", text)
-    marin = re.search(rf"MARIN_HEADLANDS = \{{ south: {number}, east: {number} \}}", text)
-    assert bounds and marin
-    assert appmod.V1_SF_BOUNDS == tuple(float(x) for x in bounds.groups())
-    assert appmod.V1_SF_MARIN_HEADLANDS == tuple(float(x) for x in marin.groups())
-    assert "lat > MARIN_HEADLANDS.south && lng < MARIN_HEADLANDS.east" in text
-    assert all(appmod._in_v1_sf(*p) for p in UNRESOLVED_IN_SF.values())
-    assert not any(appmod._in_v1_sf(*p) for p in UNRESOLVED_OUTSIDE_SF.values())
+    bounds = re.search(rf"export const SF_BOUNDS = \{{ south: {number}, north: {number}, west: {number}, east: {number} \}};",
+                       text)
+    marin = re.search(rf"const MARIN_HEADLANDS = \{{ south: {number}, east: {number} \}};", text)
+    rule = re.search(r"export function inSanFrancisco\(lat: number, lng: number\) \{\s*return \((.*?)\);\s*\}", text, re.S)
+    assert bounds and marin and rule, "inSanFrancisco in mobile/src/place.ts changed shape"
+    named = dict(zip(("south", "north", "west", "east"), map(float, bounds.groups())))
+    marin_south, marin_east = map(float, marin.groups())
+    ops = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
+    compare = re.compile(r"(lat|lng) (>=|<=|>|<) SF_BOUNDS\.(south|north|west|east)")
+    exclude = re.compile(r"!\(lat (>=|<=|>|<) MARIN_HEADLANDS\.south && lng (>=|<=|>|<) MARIN_HEADLANDS\.east\)")
+    clauses = compare.findall(rule[1])
+    excluded = exclude.search(rule[1])
+    rest = exclude.sub("", compare.sub("", rule[1])).replace("Number.isFinite(lat)", "").replace("Number.isFinite(lng)", "")
+    assert excluded and sorted((v, k) for v, _, k in clauses) == [("lat", "north"), ("lat", "south"), ("lng", "east"),
+                                                                  ("lng", "west")]
+    assert rest.replace("&&", "").split() == [], "inSanFrancisco has a clause this test does not read"
+
+    def in_sf(lat, lng):
+        point = {"lat": lat, "lng": lng}
+        return (math.isfinite(lat) and math.isfinite(lng)
+                and all(ops[op](point[var], named[key]) for var, op, key in clauses)
+                and not (ops[excluded[1]](lat, marin_south) and ops[excluded[2]](lng, marin_east)))
+
+    return in_sf, (named["south"], named["north"], marin_south), (named["west"], named["east"], marin_east)
+
+
+def test_the_unresolved_sf_check_is_the_apps_v1_check_read_from_place_ts():
+    import serve.app as appmod
+
+    in_sf, lats, lngs = place_ts_rule()
+    steps = (-1e-6, 0.0, 1e-6)
+    grid_lats = sorted({v + d for v in lats for d in steps} | {(lats[0] + lats[1]) / 2, lats[0] - 0.5, lats[1] + 0.5})
+    grid_lngs = sorted({v + d for v in lngs for d in steps} | {(lngs[0] + lngs[1]) / 2, lngs[0] - 0.5, lngs[1] + 0.5})
+    grid = [(lat, lng) for lat in grid_lats for lng in grid_lngs]
+    assert [p for p in grid if appmod._in_v1_sf(*p) != in_sf(*p)] == []
+    assert 0 < sum(in_sf(*p) for p in grid) < len(grid)
+    assert all(in_sf(*p) for p in UNRESOLVED_IN_SF.values()) and in_sf(*DALY_CITY_IN_THE_BOX)
+    assert not any(in_sf(*p) for p in UNRESOLVED_OUTSIDE_SF.values())
