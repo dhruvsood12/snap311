@@ -7,18 +7,23 @@ record on any logger, its message, args or exception info, may contain any part 
 - the real adapters the request path calls: SFAdapter.context (serve/cities/sf.py), la._live_check and
   SDAdapter.context, whose own except clauses catch first;
 - off the request path: the LA refreshes and warm-up, the SD refresh, warm-up and cache checks, and app.py's startup
-  warm-up (_warm_city_cache)."""
+  warm-up (_warm_city_cache);
+- the same rule elsewhere: the boundary file load (serve/geo/resolver.py) and /classify, both for an unreadable
+  image and for an unexpected classifier error, which logs where it was raised and never a traceback."""
 import logging
 import sys
 import types
 import urllib.error
 
 import pytest
+from fastapi.testclient import TestClient
 
 import serve.app as appmod
+import serve.classifier
 from serve import citydata
 from serve.cities import la, sd
 from serve.cities.sf import SFAdapter
+from serve.geo import resolver
 
 SECRET = "SENTINEL-7f3a https://data.sf.gov/resource/x.json?lat=37.7749&lng=-122.4194 1 Main St"
 PIECES = ("SENTINEL-7f3a", "data.sf.gov", "37.7749", "-122.4194", "Main St")
@@ -273,3 +278,36 @@ def test_the_startup_warm_up_logs_only_the_class(monkeypatch, logs):
 def test_the_sentinel_check_would_see_a_message_that_was_logged(logs):
     logging.getLogger("snap311").warning("/context failed for %s: %s", "graffiti", Boom(SECRET))
     assert leaked(logs) == list(PIECES)
+
+
+def test_a_boundary_file_that_fails_to_load_logs_only_the_class(tmp_path, monkeypatch, logs):
+    path = tmp_path / "ca_boundaries.v1.geojson"
+    path.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(resolver, "BOUNDARIES_PATH", path)
+    monkeypatch.setattr(resolver, "_index", None)
+    monkeypatch.setattr(resolver, "_refused", None)
+    monkeypatch.setattr(resolver.Boundaries, "from_file", classmethod(lambda cls, p, sha: raising(ValueError)()))
+    assert resolver.available() is False
+    assert leaked(logs) == []
+    assert f"boundary file {path.name} not used: ValueError" in said(logs)
+
+
+def classify(image=b"not an image"):
+    return TestClient(appmod.app).post("/classify", files={"image": ("p.jpg", image, "image/jpeg")})
+
+
+def test_an_unreadable_image_logs_only_the_class(monkeypatch, logs):
+    monkeypatch.setattr(serve.classifier.Image, "open", raising(OSError))
+    r = classify()
+    assert r.status_code == 400 and "SENTINEL" not in r.text
+    assert leaked(logs) == [] and "classify: unreadable image: BadImage" in said(logs)
+
+
+def test_an_unexpected_classifier_error_logs_the_class_and_where_never_a_traceback(monkeypatch, logs):
+    monkeypatch.setattr(appmod.classifier, "classify", raising())
+    r = classify()
+    assert r.status_code == 500 and "SENTINEL" not in r.text
+    assert leaked(logs) == []
+    [line] = [m for m in said(logs) if m.startswith("classify failed")]
+    assert line.startswith("classify failed at test_context_log_classes.py:") and line.endswith(": Boom")
+    assert all(r.exc_info is None for r in logs.records if r.name == "snap311")

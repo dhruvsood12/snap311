@@ -624,10 +624,10 @@ async def classify(image: UploadFile = File(...), lat: float | None = Form(None)
     try:
         return await run_in_threadpool(classifier.classify, data, latlng)
     except BadImage as e:
-        log.warning("classify: unreadable image: %s", e)
+        log.warning("classify: unreadable image: %s", type(e).__name__)
         raise HTTPException(400, "could not read the image (send JPEG, PNG or WebP)")
-    except Exception:
-        log.exception("classify failed")
+    except Exception as e:
+        log.error("classify failed at %s: %s", _raised_at(e), type(e).__name__)
         raise HTTPException(500, "classifier failed")
 
 
