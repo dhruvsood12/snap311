@@ -530,6 +530,9 @@ test('sweepPhotoCache survives missing and throwing folders and still sweeps the
     behaviour.throwOn = null;
   }
   rmSync(pickerDir, { recursive: true });
+  const other = picked(resizedDir);
+  assert.doesNotThrow(() => photoModule.sweepPhotoCache());
+  assert.equal(existsSync(other), false, 'a missing folder stopped the sweep of the next one');
   rmSync(resizedDir, { recursive: true });
   assert.doesNotThrow(() => photoModule.sweepPhotoCache());
   mkdirSync(pickerDir);
