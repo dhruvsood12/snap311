@@ -96,7 +96,7 @@ test('photo and location messages', () => {
 });
 
 test('address matches are counted', () => {
-  assert.equal(matchesText(0), 'No match found. You can send the address as text.');
+  assert.equal(matchesText(0), 'No match found. You can use the address as typed.');
   assert.equal(matchesText(1), '1 match found.');
   assert.equal(matchesText(3), '3 matches found.');
 });
@@ -322,7 +322,7 @@ test('optionLabel skips an empty source', () => {
 test('address result names start with the visible text and say what a tap does (gate copy d)', () => {
   assert.equal(texts.addressFoundLabel?.('2121 Mission St', 'San Francisco'), '2121 Mission St, San Francisco. Use this address');
   assert.equal(texts.addressFoundLabel?.('200 N Spring St', 'Los Angeles'), '200 N Spring St, Los Angeles. Use this address');
-  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane, not found, send as text');
+  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane, not found, use as typed');
 });
 
 test('source guard: each address result row is named by its a11yText builder and shows the same words', () => {

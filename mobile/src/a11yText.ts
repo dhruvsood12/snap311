@@ -168,7 +168,7 @@ export function duplicateCheckFailedText() {
 
 export function matchesText(count: number) {
   if (count === 0) {
-    return 'No match found. You can send the address as text.';
+    return 'No match found. You can use the address as typed.';
   }
   return count === 1 ? '1 match found.' : `${count} matches found.`;
 }
@@ -178,11 +178,11 @@ export function addressFoundLabel(address: string | null, city: string) {
 }
 
 export function addressNotFoundLabel(query: string) {
-  return `${query}, not found, send as text`;
+  return `${query}, not found, use as typed`;
 }
 
 export function textOnlyAskText() {
-  return "Fixline couldn't find this address. It can send an address as text only in San Francisco. Is this address in San Francisco?";
+  return "Fixline couldn't find this address on the map. It can still use it as typed, but only in San Francisco. Is this address in San Francisco?";
 }
 
 export function textOnlyRefusedText() {

@@ -511,6 +511,10 @@ export function cityList(join: 'and' | 'or') {
 
 export const OUTSIDE_LABEL = "Outside Fixline's cities";
 
+function worksIn() {
+  return `Fixline works in ${cityList('and')}, so enter an address in one of them.`;
+}
+
 export function placeFix<T extends Point & { source: string }>(fix: T, chosenPhoto = false): Placed<T> {
   const phoneForPhoto = chosenPhoto && fix.source === 'gps';
   return { kind: PLACE_CITIES.some((city) => city.contains(fix.lat, fix.lng)) ? 'ready' : 'outside', fix, phoneForPhoto };
@@ -523,7 +527,11 @@ export function outsideNote(source: string, phoneForPhoto = false) {
       : phoneForPhoto
         ? "This photo's location couldn't be read, and your phone is outside the cities Fixline covers."
         : 'Your phone is outside the cities Fixline covers.';
-  return `${where} Fixline works in ${cityList('and')}, so enter an address in one of them.`;
+  return `${where} ${worksIn()}`;
+}
+
+export function addressOutsideText(query: string) {
+  return `${query} is outside the cities Fixline covers. ${worksIn()}`;
 }
 
 export function phoneForPhotoNote() {

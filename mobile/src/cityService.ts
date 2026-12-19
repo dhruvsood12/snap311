@@ -1,3 +1,5 @@
+import type { Jurisdiction, RequestType } from './api/types';
+import { type FilingPlan, routeDetailText, routeWhyText } from './filing';
 import type { CityId } from './place';
 
 export type CityService = { channel: string; requestTypes: Readonly<Record<string, string>> };
@@ -47,5 +49,14 @@ export function cityServiceOf(jurisdiction: unknown): CityService | null {
 
 export function serviceWhyText(service: CityService, label: unknown) {
   const requestType = typeof label === 'string' && Object.prototype.hasOwnProperty.call(service.requestTypes, label) ? service.requestTypes[label] : null;
-  return requestType ? `${service.channel} lists this as ${requestType}.` : `${service.channel} has no request type for this.`;
+  return requestType
+    ? `${service.channel} lists this as ${requestType}.`
+    : `${service.channel} has no matching category for this. Pick the closest one if you file.`;
+}
+
+export function routeTexts(plan: FilingPlan, where: Jurisdiction | null | undefined, requestType: RequestType | null | undefined, label: string) {
+  const service = cityServiceOf(where?.id);
+  return service
+    ? { detail: null, why: serviceWhyText(service, label) }
+    : { detail: routeDetailText(requestType), why: routeWhyText(plan, requestType) };
 }

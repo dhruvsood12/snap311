@@ -81,9 +81,8 @@ import {
   filingPlan,
   openFilingLabel,
   reportFailedHintText,
-  routeDetailText,
-  routeWhyText,
 } from '../filing';
+import { cityServiceOf, routeTexts } from '../cityService';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
@@ -155,7 +154,7 @@ function placeText(address: string | undefined, location: GeoPoint | null) {
   return address && point ? `${address} (${point})` : address || point || '';
 }
 
-function reportText(report: Report, categoryName: string, address: string | undefined, location: GeoPoint | null) {
+function reportText(report: Report, categoryName: string, address: string | undefined, location: GeoPoint | null, agency: string | null) {
   const where = placeText(address, location);
   return [
     report.title_en,
@@ -163,7 +162,7 @@ function reportText(report: Report, categoryName: string, address: string | unde
     report.description_en,
     '',
     `Category: ${categoryName}`,
-    report.agency ? `Usually handled by: ${report.agency}` : null,
+    agency ? `Usually handled by: ${agency}` : null,
     where ? `Location: ${where}` : null,
   ]
     .filter((line) => line !== null)
@@ -937,6 +936,8 @@ function Result({ input }: { input: IdentifyRequest }) {
   const claudeSaid = notCityIssue ? 'not a city issue' : (reportName ?? report?.category ?? '').toLowerCase();
   const englishCopy = !!report && report.language !== 'en';
   const group = plan ? (city?.request_type?.authority_group ?? groupOf(selected)) : groupOf(selected);
+  const service = cityServiceOf(city?.jurisdiction?.id);
+  const route = plan ? routeTexts(plan, city?.jurisdiction, city?.request_type, city === report && report ? report.category : selected) : null;
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;
   const filingLink = plan ? (
@@ -1021,12 +1022,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         place={where}
       />
       {plan ? (
-        <RoutedCard
-          name={plan.place}
-          detail={routeDetailText(city?.request_type)}
-          group={group}
-          why={routeWhyText(plan, city?.request_type)}
-        />
+        <RoutedCard name={plan.place} detail={route?.detail} group={group} why={route?.why} />
       ) : chosen.agency ? (
         <RoutedCard
           name={agencyTitle(chosen.agency)}
@@ -1148,7 +1144,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         {report && !report.emergency ? (
           <>
             <CopyButton
-              text={reportText(report, reportName ?? (notCityIssue ? 'Not a city issue' : chosen.name), input.address, location)}
+              text={reportText(report, reportName ?? (notCityIssue ? 'Not a city issue' : chosen.name), input.address, location, service ? null : report.agency)}
               label={englishCopy ? 'Copy English report for the city' : 'Copy report'}
               primary
             />
@@ -1199,7 +1195,7 @@ function Result({ input }: { input: IdentifyRequest }) {
             <View style={styles.grid}>
               <CopyButton
                 text={detailsText(
-                  { name: chosen.name, agency: plan ? (city?.request_type?.department ?? null) : chosen.agency },
+                  { name: chosen.name, agency: service ? null : plan ? (city?.request_type?.department ?? null) : chosen.agency },
                   input.address,
                   location,
                   input.note,

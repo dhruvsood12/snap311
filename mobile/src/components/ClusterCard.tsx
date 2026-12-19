@@ -29,7 +29,7 @@ import { arriveAt } from '../arrival';
 import { cityServiceOf, serviceWhyText } from '../cityService';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
-import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCount, placeInSF, placeName, shapeOf } from '../mapPlace';
+import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeInSF, placeName, shapeOf } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
 import { MAX_TEXT_SCALE, labelWidth, pinGeometry } from '../textScale';
@@ -200,7 +200,7 @@ export function ClusterCard({
   const confirmations = cluster.confirmations ?? 0;
   const mark = pinMarkOf(report);
   const sf = placeInSF(report);
-  const service = sf ? null : cityServiceOf(report.jurisdiction);
+  const service = sf ? null : cityServiceOf(placeCity(report));
   const agency = placeAgency(report);
   const unit = sf ? agencyUnit(agency) : null;
   const name = placeName(report);

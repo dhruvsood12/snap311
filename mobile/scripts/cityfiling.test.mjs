@@ -207,6 +207,39 @@ for (const city of CITIES) {
   });
 }
 
+test("Result's route card names the same 311 service and request type as the place card for LA and SD, with no department code; SF and other places are unchanged (round 2)", async () => {
+  const { appModule } = await import('./appModules.mjs');
+  const { routeTexts } = await appModule('cityService.ts');
+  const { routeDetailText, routeWhyText } = await import('../src/filing.ts');
+  const departments = /\b(?:BSS|LASAN|OCB|LADOT|RAP|DPW|BSL|LSD|SMD|IED|UFD)\b|[Dd]epartment/;
+  for (const city of CITIES) {
+    const { where, data, general } = plansFor(city);
+    for (const [label, type] of Object.entries(data.types)) {
+      const fromServer = { name: type.request_type[0], department: type.department[0] ?? null, authority_group: 'streets', live_check: type.live_check };
+      const route = routeTexts(filingPlan(where, general, fromServer), where, fromServer, label);
+      assert.equal(route.detail, null, `${city.id} ${label}: no department line`);
+      assert.equal(route.why, `${city.service} lists this as ${type.request_type[0]}.`, `${city.id} ${label}`);
+      assert.doesNotMatch(route.why, departments, `${city.id} ${label}`);
+    }
+    for (const label of Object.keys(data.not_handled)) {
+      const route = routeTexts(filingPlan(where, general, null), where, null, label);
+      assert.deepEqual(route, { detail: null, why: `${city.service} has no matching category for this. Pick the closest one if you file.` }, `${city.id} ${label}: the service only, never a guess`);
+    }
+  }
+  const sd = plansFor(CITIES[1]);
+  assert.equal(routeTexts(filingPlan(sd.where, sd.general, requestType), sd.where, requestType, 'curb_ramp_defect').why, 'Get It Done lists this as Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE.');
+  const fontana = { id: 'ca_generic', kind: 'ca_city', name: 'Fontana', county: 'San Bernardino', near_boundary: false };
+  const generic = { name: 'Request', department: 'Public Works', authority_group: 'streets', live_check: false };
+  const plan = filingPlan(fontana, { name: 'City of Fontana', url: null, phone: null, app: null, verified_on: null }, generic);
+  assert.deepEqual(routeTexts(plan, fontana, generic, 'graffiti'), { detail: routeDetailText(generic), why: routeWhyText(plan, generic) }, 'other California places keep the server request type');
+  const result = RESULT.replace(/\s+/g, ' ');
+  assert.match(result, /const route = plan \? routeTexts\(plan, city\?\.jurisdiction, city\?\.request_type, city === report && report \? report\.category : selected\) : null;/);
+  assert.match(result, /\{plan \? \( <RoutedCard name=\{plan\.place\} detail=\{route\?\.detail\} group=\{group\} why=\{route\?\.why\} \/>/);
+  assert.match(result, /agency: service \? null : plan \? \(city\?\.request_type\?\.department \?\? null\) : chosen\.agency/, 'the copied details name no LA or SD department either');
+  assert.match(result, /text=\{reportText\(report, reportName \?\? \(notCityIssue \? 'Not a city issue' : chosen\.name\), input\.address, location, service \? null : report\.agency\)\}/, 'nor does the copied report');
+  assert.doesNotMatch(result, /routeDetailText\(city/, 'Result reads the route through routeTexts');
+});
+
 test('the Result screen falls back to the SF button only when there is no city plan', () => {
   const { links } = build();
   const sf = expand(links(null).filingLink);

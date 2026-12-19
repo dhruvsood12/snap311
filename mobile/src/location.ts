@@ -145,13 +145,22 @@ function geocodeQueries(address: string) {
   return [address, ...PLACE_CITIES.map((city) => `${address}, ${city.name}, CA`)];
 }
 
-export async function geocodeAddress(text: string): Promise<GeoFix | null> {
+function placed(results: Location.LocationGeocodedLocation[], address: string): GeoFix | null {
+  const best = results.find((result) => cityAt(result.latitude, result.longitude) !== null);
+  return best ? { lat: best.latitude, lng: best.longitude, accuracy: null, address, source: 'typed' } : null;
+}
+
+export async function geocodeAddress(text: string): Promise<GeoFix | 'outside' | null> {
   const address = text.trim();
-  for (const query of geocodeQueries(address)) {
-    const results = await Location.geocodeAsync(query).catch(() => []);
-    const best = results.find((result) => cityAt(result.latitude, result.longitude) !== null);
+  const [asTyped, ...inCities] = geocodeQueries(address);
+  const typed = await Location.geocodeAsync(asTyped).catch(() => []);
+  if (typed.length > 0) {
+    return placed(typed, address) ?? 'outside';
+  }
+  for (const query of inCities) {
+    const best = placed(await Location.geocodeAsync(query).catch(() => []), address);
     if (best) {
-      return { lat: best.latitude, lng: best.longitude, accuracy: null, address, source: 'typed' };
+      return best;
     }
   }
   return null;

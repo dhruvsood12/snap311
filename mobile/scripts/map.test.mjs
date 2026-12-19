@@ -1263,7 +1263,7 @@ test("render: a Los Angeles or San Diego place names its city's 311 service and 
   ]) {
     const html = await card(at(jurisdiction, null, category));
     const whys = labels(html).filter((label) => label.startsWith('Why: '));
-    assert.deepEqual(whys, [`Why: ${channel} has no request type for this.`], `${jurisdiction} ${category}: no request type in the pack names the 311 service only, never a guess`);
+    assert.deepEqual(whys, [`Why: ${channel} has no matching category for this. Pick the closest one if you file.`], `${jurisdiction} ${category}: no request type in the pack names the 311 service only, never a guess`);
     assert.ok(shownText(html).endsWith(`To tell the city, file it with ${channel}.`), `${jurisdiction} ${category}`);
   }
 });
@@ -1271,7 +1271,7 @@ test("render: a Los Angeles or San Diego place names its city's 311 service and 
 test('the Summary heading names the one city every place shown is in, and California when they span cities or none are shown (gate copy b)', async () => {
   const { placeSetName } = await appModule('mapPlace.ts');
   const { shownText } = await import('./renderApp.mjs');
-  const report = (jurisdiction) => ({ category: 'pavement_defect', lat: 0, lng: 0, jurisdiction });
+  const report = (jurisdiction, lat = 37.781, lng = -122.421) => ({ category: 'pavement_defect', lat, lng, jurisdiction });
   assert.equal(placeSetName(V1.clusters.map((cluster) => cluster.latest)), 'San Francisco', 'v1 rows carry no jurisdiction and are San Francisco');
   assert.equal(placeSetName(PUBLIC.clusters.map((cluster) => cluster.latest)), 'San Francisco');
   assert.equal(placeSetName([report('la'), report('la')]), 'Los Angeles');
@@ -1288,6 +1288,48 @@ test('the Summary heading names the one city every place shown is in, and Califo
   const code = readFileSync(join(dirname(SERVER), '..', '..', 'mobile', 'src', 'app', '(tabs)', 'map.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(code, /const heading = placeSetName\(clusters\.map\(\(cluster\) => cluster\.latest\)\);/);
   assert.match(code, /<Text ref=\{header\} accessibilityRole="header" style=\{type\.category\}>\{heading\}<\/Text>/, 'the heading keeps its header role');
+});
+
+test('a live map row with no jurisdiction takes its city from its rounded point, and a point in no enabled city is unknown, never SF (interim until row 17)', async () => {
+  const { placeCity, placeInSF, placeSetName, readPlaces } = await appModule('mapPlace.ts');
+  const { labels, shownText } = await import('./renderApp.mjs');
+  const base = V1.clusters[0];
+  const at = (lat, lng, extra = {}) => ({ ...base, id: `p-${lat}-${lng}`, lat, lng, latest: { ...base.latest, _id: `p-${lat}-${lng}`, lat, lng, ...extra } });
+  const card = async (row) => rendered('components/ClusterCard.tsx', 'ClusterCard', { cluster: readPlaces([row])[0], reportId: row.id, focusKey: 1, onClose() {} }, undefined);
+  const cases = [
+    ['San Francisco', at(37.781, -122.421), 'sf'],
+    ['Los Angeles', at(34.0537, -118.2428), 'la'],
+    ['Van Nuys', at(34.1867, -118.4487), 'la'],
+    ['San Diego', at(32.7157, -117.1611), 'sd'],
+    ['Oakland', at(37.8044, -122.2712), null],
+    ['Santa Monica', at(34.0195, -118.4912), null],
+    ['open sea', at(0, 0), null],
+  ];
+  for (const [where, row, city] of cases) {
+    const [place] = readPlaces([row]);
+    assert.equal(place.latest.jurisdiction, undefined, `${where}: the row carries no jurisdiction`);
+    assert.equal(placeCity(place.latest), city, where);
+    assert.equal(placeInSF(place.latest), city === 'sf', `${where}: only a point in San Francisco is SF`);
+  }
+  assert.equal(placeCity({ ...at(37.781, -122.421).latest, jurisdiction: 'la' }), 'la', 'a jurisdiction the row carries wins');
+  assert.equal(placeCity({ ...at(37.781, -122.421).latest, jurisdiction: 'ca_generic' }), null, 'a jurisdiction that is not an enabled city is unknown');
+  const la = await card(at(34.0537, -118.2428));
+  assert.ok(labels(la).includes('Why: MyLA311 lists this as Street Pavement Issues.'), 'a Los Angeles row with no jurisdiction names MyLA311');
+  assert.doesNotMatch(shownText(la), /SF Public Works|sf311|SF's own 311 history/);
+  assert.ok(shownText(la).endsWith('To tell the city, file it with MyLA311.'));
+  for (const [lat, lng] of [[37.8044, -122.2712], [0, 0]]) {
+    const html = await card(at(lat, lng));
+    assert.doesNotMatch(shownText(html), /SF Public Works|sf311|SF's own 311 history|Street and Sewer Repair/, `${lat}, ${lng}: an unknown place gets no SF agency`);
+    assert.ok(!labels(html).some((label) => /^(?:Unit|Why):/.test(label)), `${lat}, ${lng}`);
+    assert.ok(shownText(html).endsWith('+1 counts on this map only.'), `${lat}, ${lng}`);
+  }
+  const sf = await card(at(37.781, -122.421));
+  assert.match(sf, /<span>SF Public Works<\/span>/, 'a San Francisco row reads exactly as before');
+  const latest = (row) => readPlaces([row])[0].latest;
+  assert.equal(placeSetName([latest(at(34.0537, -118.2428)), latest(at(34.1867, -118.4487))]), 'Los Angeles');
+  assert.equal(placeSetName([latest(at(32.7157, -117.1611))]), 'San Diego');
+  assert.equal(placeSetName([latest(at(37.781, -122.421)), latest(at(37.8044, -122.2712))]), 'California', 'a row in no enabled city is not counted as San Francisco');
+  assert.equal(placeSetName(readPlaces(V1.clusters).map((place) => place.latest)), 'San Francisco', 'the live v1 rows all sit in San Francisco');
 });
 
 test('the map opens on the city the phone is in only when location is already allowed and the last known position is in an enabled city, else on San Francisco, and never asks (map opening frame)', async () => {

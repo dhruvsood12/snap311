@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { ComponentRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { addressFoundLabel, addressFullText, addressLimitText, addressNotFoundLabel, matchesText, textOnlyAskText, textOnlyRefusedText } from '../a11yText';
 import { MAP_TEXT_LIMIT } from '../mapText';
@@ -6,9 +6,9 @@ import { LIMIT_SETTLE_MS, keyRefused, type TextSelection } from '../typingLimit'
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
-import { cityAt } from '../place';
+import { addressOutsideText, cityAt } from '../place';
 import { hairline, radius, themed, useTheme } from '../theme';
-import { Label, SecondaryButton, TextLink } from './ui';
+import { FOCUS_DELAY_MS, Label, SecondaryButton, TextLink, moveFocus } from './ui';
 
 type Props = {
   initial: string;
@@ -23,11 +23,13 @@ type Search =
   | { kind: 'idle' }
   | { kind: 'searching'; query: string }
   | { kind: 'found'; query: string; fix: GeoFix }
-  | { kind: 'not_found'; query: string };
+  | { kind: 'not_found'; query: string }
+  | { kind: 'outside'; query: string };
 
 const SEARCH_DELAY_MS = 700;
 const MIN_CHARS = 4;
 const ADDRESS_LIMIT = MAP_TEXT_LIMIT;
+const SPEECH_AFTER_FOCUS_MS = 500;
 
 export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel, autoFocus }: Props) {
   const styles = useStyles();
@@ -42,6 +44,8 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   const length = useRef(initial.length);
   const selection = useRef<TextSelection>({ start: 0, end: 0 });
   const fullTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const question = useRef<ComponentRef<typeof Text>>(null);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const address = text.trim();
 
   useEffect(() => () => clearTimeout(fullTimer.current), []);
@@ -51,7 +55,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     setSearch({ kind: 'searching', query });
     const fix = await geocodeAddress(query);
     if (id === request.current) {
-      setSearch(fix ? { kind: 'found', query, fix } : { kind: 'not_found', query });
+      setSearch(fix === 'outside' ? { kind: 'outside', query } : fix ? { kind: 'found', query, fix } : { kind: 'not_found', query });
     }
   }
 
@@ -94,9 +98,6 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   function askToSend(query: string) {
     setRefused(null);
     setConfirming(query);
-    if (Platform.OS === 'ios') {
-      announce(textOnlyAskText());
-    }
   }
 
   function confirmText(query: string) {
@@ -107,16 +108,41 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   function refuseText(query: string) {
     setConfirming(null);
     setRefused(query);
-    if (Platform.OS === 'ios') {
-      announce(textOnlyRefusedText());
-    }
   }
+
+  useEffect(() => {
+    if (confirming === null) {
+      return;
+    }
+    const timer = setTimeout(() => moveFocus(question.current), FOCUS_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [confirming]);
+
+  useEffect(() => {
+    if (refused === null) {
+      return;
+    }
+    let spoken: ReturnType<typeof setTimeout> | undefined;
+    const timer = setTimeout(() => {
+      field.current?.focus();
+      moveFocus(field.current);
+      if (Platform.OS === 'ios') {
+        spoken = setTimeout(() => announce(textOnlyRefusedText()), SPEECH_AFTER_FOCUS_MS);
+      }
+    }, FOCUS_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(spoken);
+    };
+  }, [refused]);
 
   useEffect(() => {
     if (Platform.OS === 'ios' && search.kind === 'found') {
       announce(matchesText(1));
     } else if (Platform.OS === 'ios' && search.kind === 'not_found') {
       announce(matchesText(0));
+    } else if (Platform.OS === 'ios' && search.kind === 'outside') {
+      announce(addressOutsideText(search.query));
     }
   }, [search]);
 
@@ -128,6 +154,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
       <Label nativeID="address-label">Street address</Label>
       <View>
         <TextInput
+          ref={field}
           style={[styles.input, focused && styles.inputFocused]}
           value={text}
           autoFocus={autoFocus}
@@ -181,16 +208,19 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
               >
                 <Text style={type.body}>
                   <Text style={styles.strong}>{current.query}</Text>
-                  <Text style={styles.muted}>, not found, send as text</Text>
+                  <Text style={styles.muted}>, not found, use as typed</Text>
                 </Text>
               </Pressable>
             ) : null}
             {current.kind === 'not_found' && confirming === current.query ? (
               <View style={styles.confirm}>
-                <Text style={type.body}>{textOnlyAskText()}</Text>
+                <Text ref={question} style={type.body}>{textOnlyAskText()}</Text>
                 <SecondaryButton label="Yes, it's in San Francisco" onPress={() => confirmText(current.query)} />
                 <SecondaryButton label="No, change the address" onPress={() => refuseText(current.query)} />
               </View>
+            ) : null}
+            {current.kind === 'outside' ? (
+              <Text style={[type.body, styles.result]}>{addressOutsideText(current.query)}</Text>
             ) : null}
             {current.kind === 'not_found' && refused === current.query ? (
               <Text style={[type.small, styles.refused]}>{textOnlyRefusedText()}</Text>
