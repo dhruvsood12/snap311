@@ -140,12 +140,12 @@ FAILURES = {
                     "report failed: ReportError from FalsyError: the report writer failed"),
     "cause_whose_bool_raises": (lambda: caused_by(BoolRaisesError(MESSAGE)),
                                 "report failed: ReportError from BoolRaisesError: the report writer failed"),
+    "status_code_out_of_range": (lambda: caused_by(APIStatusError(MESSAGE, 10 ** 5000), ReportApiError),
+                                 "report failed: ReportApiError from APIStatusError: the Claude API call failed"),
 }
 UNPRINTABLE = {
     "dict_property_raises": (lambda: DictRaisesError(MESSAGE), "report failed: <unprintable error>"),
     "class_name_raises": (lambda: NameRaisesError(MESSAGE), "report failed: <unprintable error>"),
-    "status_code_too_long_to_print": (lambda: caused_by(APIStatusError(MESSAGE, 10 ** 5000), ReportApiError),
-                                      "report failed: <unprintable error>"),
 }
 
 

@@ -379,7 +379,10 @@ def test_error_classes_names_the_chain_and_an_http_status_and_nothing_else():
         link.__cause__ = kind(SECRET)
         link = link.__cause__
     assert logfilter.error_classes(top) == "TypeError from ValueError from KeyError from OSError"
-    assert logfilter.error_classes(StatusError(SECRET, 10 ** 5000)) == logfilter.UNPRINTABLE
+    for out_of_range in (-1, 0, 99, 600, 10 ** 40, 10 ** 5000):
+        assert logfilter.error_classes(StatusError(SECRET, out_of_range)) == "StatusError", out_of_range
+    assert logfilter.error_classes(StatusError(SECRET, 100)) == "StatusError (HTTP 100)"
+    assert logfilter.error_classes(StatusError(SECRET, 599)) == "StatusError (HTTP 599)"
 
 
 def test_the_la_failures_log_the_http_status_and_never_the_message(monkeypatch, logs):

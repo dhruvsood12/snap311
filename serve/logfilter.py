@@ -47,6 +47,7 @@ UNREADABLE_LINE = ("-", "-", "<redacted>", "-", 0)
 UNPRINTABLE = "<unprintable error>"
 CHAIN_MAX = 4
 STATUS_ATTRIBUTES = ("status_code", "code")
+HTTP_STATUSES = range(100, 600)
 
 
 def raised_from(error):
@@ -60,11 +61,12 @@ def raised_from(error):
 
 def _http_status(error):
     """The int an exception holds in its own status_code (an Anthropic API status error) or code (urllib's HTTPError),
-    read from its instance dict, so no property runs; None when neither is an int (a bool is not)."""
+    read from its instance dict, so no property runs; None when neither is an int from 100 to 599 (a bool is not one,
+    and an errno or other code outside that range is not an HTTP status)."""
     held = vars(error)
     for name in STATUS_ATTRIBUTES:
         value = held.get(name)
-        if type(value) is int:
+        if type(value) is int and value in HTTP_STATUSES:
             return value
     return None
 
