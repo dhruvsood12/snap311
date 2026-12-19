@@ -272,13 +272,17 @@ for (const dir of [cacheDir, elsewhere, sibling, documentDir, pickerDir, resized
 }
 const cacheUri = `${pathToFileURL(cacheDir).href}/`;
 const fileLog = { writes: [], moves: [] };
-const behaviour = { listAsPrivate: false, throwOn: null, gate: null };
+const behaviour = { listAsPrivate: false, throwOn: null, gate: null, failDelete: false, normalize: null };
 
 stubModule('expo-file-system', {
   Paths: { cache: { uri: cacheUri }, document: { uri: `${pathToFileURL(documentDir).href}/` } },
   File: class File {
     constructor(...parts) {
       this.uri = parts.length > 1 ? `${parts[0].uri}${parts.slice(1).join('/')}` : parts[0];
+      this.requested = this.uri;
+      if (behaviour.normalize) {
+        this.uri = behaviour.normalize(this.uri);
+      }
     }
     get name() {
       return decodeURIComponent(this.uri.split('/').pop());
@@ -298,6 +302,9 @@ stubModule('expo-file-system', {
       renameSync(new URL(this.uri), new URL(destination.uri));
     }
     delete() {
+      if (behaviour.failDelete) {
+        throw new Error('delete failed');
+      }
       unlinkSync(new URL(this.uri));
     }
   },
@@ -781,7 +788,7 @@ function mountResult({ photoUri, classify }) {
   const state = { error: null, classification: null };
   const scope = {
     photoUri,
-    input: { key: 'asset' },
+    input: { key: 'asset', uri: photoUri },
     location: null,
     api: { classify },
     preparePhoto: photoModule.preparePhoto,
@@ -1032,4 +1039,146 @@ test('capture journals the pick, discards the previous photo and sweeps; handoff
   const identify = flat(capture).slice(flat(capture).indexOf('function identify()'), flat(capture).indexOf('const located ='));
   assert.doesNotMatch(identify, /setPhoto\(null\)/);
   assert.match(flat(source('_layout.tsx')), /useEffect\(\(\) => \{ loadJournal\(\); sweepPhotoCache\(\); \}, \[\]\)/);
+});
+
+test('a delete that throws keeps the journal entry, and a file that is already gone drops it', async () => {
+  underExpoGo();
+  await freshJournal();
+  const file = picked(sharedPicker);
+  photoModule.recordPicked(asUri(file));
+  behaviour.failDelete = true;
+  try {
+    photoModule.discardPhoto(asUri(file));
+  } finally {
+    behaviour.failDelete = false;
+  }
+  await photoModule.flushJournal();
+  assert.ok(existsSync(file));
+  assert.deepEqual(journalOnDisk(), [asUri(file)], 'a failed delete dropped the entry');
+  unlinkSync(file);
+  photoModule.discardPhoto(asUri(file));
+  await photoModule.flushJournal();
+  assert.deepEqual(journalOnDisk(), [], 'a file that is gone kept its entry');
+  standalone();
+});
+
+test('a refused uri never drops a journal entry', async () => {
+  underExpoGo();
+  const file = picked(sharedPicker);
+  await freshJournal([asUri(file)]);
+  const refused = `${asUri(file)}?x=1`;
+  photoModule.discardPhoto(refused);
+  photoModule.discardPhoto(null);
+  await photoModule.flushJournal();
+  assert.deepEqual(JSON.parse(readFileSync(documentJournal, 'utf8')), [asUri(file)]);
+  photoModule.discardPhoto(asUri(file));
+  standalone();
+});
+
+test('a killed write cannot lose journal entries: a valid temp file is used and promoted', async () => {
+  underExpoGo();
+  const first = picked(sharedPicker);
+  const second = picked(sharedPicker);
+  const temp = `${documentJournal}.tmp`;
+  rmSync(temp, { force: true });
+
+  await freshJournal();
+  writeFileSync(temp, JSON.stringify([asUri(first)]));
+  rmSync(documentJournal, { force: true });
+  photoModule.loadJournal();
+  photoModule.discardPhoto(asUri(first));
+  assert.equal(existsSync(first), false, 'a kill between remove and move lost the entry');
+  await photoModule.flushJournal();
+  assert.ok(existsSync(documentJournal), 'the temp journal was not promoted');
+  assert.equal(existsSync(temp), false);
+
+  const older = picked(sharedPicker);
+  writeFileSync(documentJournal, JSON.stringify([asUri(older)]));
+  writeFileSync(temp, JSON.stringify([asUri(older), asUri(second)]));
+  photoModule.loadJournal();
+  photoModule.discardPhoto(asUri(second));
+  assert.equal(existsSync(second), false, 'the newer temp journal was ignored');
+  await photoModule.flushJournal();
+
+  writeFileSync(documentJournal, JSON.stringify([asUri(older)]));
+  writeFileSync(temp, '["file:///half');
+  photoModule.loadJournal();
+  photoModule.discardPhoto(asUri(older));
+  assert.equal(existsSync(older), false, 'a partial temp file hid a valid journal');
+
+  const stranger = picked(sharedPicker);
+  writeFileSync(documentJournal, '{broken');
+  writeFileSync(temp, '[broken');
+  photoModule.loadJournal();
+  photoModule.discardPhoto(asUri(stranger));
+  photoModule.sweepPhotoCache();
+  assert.ok(existsSync(stranger), 'two corrupt files were read as something to sweep');
+  unlinkSync(stranger);
+  rmSync(temp, { force: true });
+  standalone();
+});
+
+test('a normalised uri that escapes the allowlist is refused even though the raw uri passes', () => {
+  const inside = picked(pickerDir);
+  const outside = picked(elsewhere);
+  const raw = asUri(inside);
+  behaviour.normalize = (uri) => (uri === raw ? asUri(outside) : uri);
+  try {
+    photoModule.discardPhoto(raw);
+  } finally {
+    behaviour.normalize = null;
+  }
+  assert.ok(existsSync(outside), 'a normalised path outside the cache was deleted');
+  assert.ok(existsSync(inside));
+  photoModule.discardPhoto(raw);
+  assert.equal(existsSync(inside), false);
+});
+
+test('an Expo Go style root that is not under Library/Caches gets no extra root', async () => {
+  const root = join(sandbox, 'Library', 'Other');
+  const scopedOther = join(root, 'ExponentExperienceData', '@anonymous', 'proj');
+  const shared = join(root, 'ImagePicker');
+  mkdirSync(scopedOther, { recursive: true });
+  mkdirSync(shared, { recursive: true });
+  fsStub.Paths.cache.uri = `${asUri(scopedOther)}/`;
+  try {
+    const file = picked(shared);
+    await freshJournal([asUri(file)]);
+    photoModule.recordPicked(asUri(file));
+    photoModule.discardPhoto(asUri(file));
+    photoModule.sweepPhotoCache();
+    assert.ok(existsSync(file), 'a root outside Library/Caches was accepted');
+    unlinkSync(file);
+  } finally {
+    standalone();
+  }
+});
+
+test('a journal longer than the cap is cut to the newest 20 entries on load', async () => {
+  underExpoGo();
+  const files = Array.from({ length: 30 }, () => picked(sharedPicker));
+  await freshJournal(files.map(asUri));
+  for (const file of files) {
+    photoModule.discardPhoto(asUri(file));
+  }
+  assert.ok(files.slice(0, 10).every((file) => existsSync(file)), 'entries beyond the cap were honoured');
+  assert.ok(files.slice(10).every((file) => !existsSync(file)));
+  for (const file of files.slice(0, 10)) {
+    unlinkSync(file);
+  }
+  standalone();
+});
+
+test('discardPhoto releases the hold even when the delete fails, so a later sweep can reach the file', () => {
+  const file = picked(pickerDir);
+  photoModule.holdPhoto(asUri(file));
+  behaviour.failDelete = true;
+  try {
+    photoModule.discardPhoto(asUri(file));
+  } finally {
+    behaviour.failDelete = false;
+  }
+  assert.ok(existsSync(file));
+  photoModule.sweepPhotoCache();
+  assert.equal(existsSync(file), false, 'the hold survived the discard');
 });
