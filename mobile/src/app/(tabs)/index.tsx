@@ -17,7 +17,7 @@ import { NOTE_LIMIT } from '../../api/types';
 import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
 import { announce } from '../../components/announce';
-import { discardPhoto } from '../../photo';
+import { discardPhoto, sweepPhotoCache } from '../../photo';
 import { Icon } from '../../components/Icon';
 import { BrandBar, FOCUS_DELAY_MS, GroupedList, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, moveFocus } from '../../components/ui';
 import { IdentifyRequest, handOff } from '../../handoff';
@@ -194,6 +194,7 @@ export default function CaptureScreen() {
       const result = await ImagePicker.launchCameraAsync(CAMERA_OPTIONS);
       if (!result.canceled) {
         discardPhoto(photo?.uri);
+        sweepPhotoCache([result.assets[0].uri]);
         setPhoto(result.assets[0]);
         locate(null, true, photoAddedText());
       }
@@ -215,6 +216,7 @@ export default function CaptureScreen() {
       const result = await ImagePicker.launchImageLibraryAsync(LIBRARY_OPTIONS);
       if (!result.canceled) {
         discardPhoto(photo?.uri);
+        sweepPhotoCache([result.assets[0].uri]);
         setPhoto(result.assets[0]);
         locate(result.assets[0], true, photoAddedText());
       }

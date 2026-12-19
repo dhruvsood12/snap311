@@ -1,10 +1,13 @@
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 import { PreparedPhoto } from './api';
 
 const MAX_SIDE = 1280;
 const PREPARE_TIMEOUT_MS = 15_000;
+const SWEPT_FOLDERS = ['ImagePicker', 'ImageManipulator'];
+const SWEPT_NAME = /^[\w-]+\.(jpe?g|png|heic|heif|webp|gif)$/i;
+const held = new Set<string>();
 const TRAVERSAL = /%2e|%2f|%5c|%00|\\|\0/i;
 
 function insideCache(uri: unknown) {
@@ -21,7 +24,16 @@ function insideCache(uri: unknown) {
   );
 }
 
+export function holdPhoto(uri: string | null | undefined) {
+  if (uri) {
+    held.add(uri);
+  }
+}
+
 export function discardPhoto(uri: string | null | undefined) {
+  if (uri) {
+    held.delete(uri);
+  }
   if (!insideCache(uri)) {
     return;
   }
@@ -60,7 +72,24 @@ async function resize(uri: string, key: string): Promise<PreparedPhoto> {
     });
   });
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
+  holdPhoto(saved.uri);
   return { uri: saved.uri, base64: saved.base64 ?? '', key };
+}
+
+export function sweepPhotoCache(keep: string[] = []) {
+  for (const folder of SWEPT_FOLDERS) {
+    try {
+      const directory = new Directory(Paths.cache, folder);
+      if (!directory.exists) {
+        continue;
+      }
+      for (const entry of directory.list()) {
+        if (entry instanceof File && SWEPT_NAME.test(entry.name) && !held.has(entry.uri) && !keep.includes(entry.uri)) {
+          discardPhoto(entry.uri);
+        }
+      }
+    } catch {}
+  }
 }
 
 export function preparePhoto(uri: string, key: string): Promise<PreparedPhoto> {
