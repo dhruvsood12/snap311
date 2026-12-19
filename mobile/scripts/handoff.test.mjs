@@ -465,7 +465,7 @@ test('sweepPhotoCache never throws, even when the folders are missing', () => {
 });
 
 test('the sweep runs at app start and after a new capture, and the result screen holds its files', () => {
-  assert.match(source('_layout.tsx'), /useEffect\(\(\) => \{\s*sweepPhotoCache\(\);\s*\}, \[\]\)/);
+  assert.match(source('_layout.tsx'), /useEffect\(\(\) => \{\s*loadJournal\(\);\s*sweepPhotoCache\(\);\s*\}, \[\]\)/);
   const capture = source('(tabs)/index.tsx');
   const camera = capture.slice(capture.indexOf('async function takePhoto'), capture.indexOf('async function choosePhoto'));
   const library = capture.slice(capture.indexOf('async function choosePhoto'), capture.indexOf('function retake'));

@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { convex } from '../live';
-import { sweepPhotoCache } from '../photo';
+import { loadJournal, sweepPhotoCache } from '../photo';
 import { useReduceMotion } from '../reduceMotion';
 import { useTheme } from '../theme';
 
@@ -35,6 +35,7 @@ function Screens() {
 
 export default function RootLayout() {
   useEffect(() => {
+    loadJournal();
     sweepPhotoCache();
   }, []);
   const { scheme, colors } = useTheme();
