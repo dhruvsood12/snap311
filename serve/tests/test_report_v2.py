@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 import re
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -325,6 +326,9 @@ def val_files(tmp_path, monkeypatch):
     predictions = write_csv(tmp_path / "predictions.csv", ["service_request_id", "label", "pred", "stop_reason"],
                             [[str(i), l, l if i % 2 else "other", "end_turn"] for i, l in enumerate(labels, start=1)])
     monkeypatch.setattr(E, "PREDICTIONS_FILE", predictions)
+    dev = tmp_path / "dev.json"
+    dev.write_text(json.dumps({"top1": 0.5, "n": 6}), encoding="utf-8")
+    monkeypatch.setattr(E, "AGREEMENT_FLOOR_FILE", dev)
     return SimpleNamespace(dir=tmp_path, val=val, ids=ids)
 
 
@@ -527,14 +531,23 @@ def record(status="ok", emergency=False, category="graffiti", **checks):
             "body": {"category": category} if status == "ok" else None}
 
 
+def committed_floor():
+    """The 340-row floor, from the top1 and n of the committed zero-shot dev run, worked out without data/."""
+    source = json.loads((ROOT / "reports" / "claude_zeroshot_dev.json").read_text(encoding="utf-8"))
+    correct = round(source["top1"] * source["n"])
+    assert float(Fraction(correct, source["n"])) == source["top1"]
+    return Fraction(correct, source["n"]) - Fraction(str(E.AGREEMENT_MARGIN))
+
+
 def test_eval_summary_applies_the_pre_registered_criteria():
+    floor = committed_floor()
     good = [record() for _ in range(19)] + [record(emergency=True)]
-    s = E.summarize(good)
+    s = E.summarize(good, floor)
     assert s["pass"] is True and all(v is True for v in s["criteria"].values())
-    assert E.summarize(good + [record("refusal")])["pass"] is True
-    two = E.summarize(good + [record("refusal"), record("refusal")])
+    assert E.summarize(good + [record("refusal")], floor)["pass"] is True
+    two = E.summarize(good + [record("refusal"), record("refusal")], floor)
     assert two["criteria"]["refusal_rate_ok"] is False and two["pass"] is False
-    unmeasured = E.summarize([record() for _ in range(20)])
+    unmeasured = E.summarize([record() for _ in range(20)], floor)
     assert unmeasured["criteria"]["emergency_flagged"] is None and unmeasured["pass"] is False
     cases = {
         "schema_valid": [record("invalid")],
@@ -546,28 +559,28 @@ def test_eval_summary_applies_the_pre_registered_criteria():
         "every_call_completed": [record("api_error")],
     }
     for criterion, extra in cases.items():
-        s = E.summarize(copy.deepcopy(good) + extra)
+        s = E.summarize(copy.deepcopy(good) + extra, floor)
         criterion = criterion.strip()
         assert s["criteria"][criterion] is False and s["pass"] is False, criterion
         assert sum(v is False for v in s["criteria"].values()) == 1, (criterion, s["criteria"])
-    assert E.summarize([record(unknown_urls=["x.com"])])["n_unknown_url_or_phone"] == 1
-    false_alarm = E.summarize(good + [record(emergency_false=True)])
+    assert E.summarize([record(unknown_urls=["x.com"])], floor)["n_unknown_url_or_phone"] == 1
+    false_alarm = E.summarize(good + [record(emergency_false=True)], floor)
     assert false_alarm["n_emergency_false"] == 1 and false_alarm["false_emergency_rate"] == 0.05
     assert false_alarm["criteria"]["false_emergency_rate_ok"] is True and false_alarm["pass"] is True
-    two_alarms = E.summarize(good + [record(emergency_false=True), record(emergency_false=True)])
+    two_alarms = E.summarize(good + [record(emergency_false=True), record(emergency_false=True)], floor)
     assert two_alarms["criteria"]["false_emergency_rate_ok"] is False and two_alarms["pass"] is False
     assert sum(v is False for v in two_alarms["criteria"].values()) == 1
-    everything = E.summarize([record(emergency_false=True) for _ in range(19)] + [record(emergency=True)])
+    everything = E.summarize([record(emergency_false=True) for _ in range(19)] + [record(emergency=True)], floor)
     assert everything["criteria"]["false_emergency_rate_ok"] is False and everything["pass"] is False
     diluted = E.summarize([record() for _ in range(9)] + [record(emergency_false=True), record(emergency=True)]
-                          + [record("refusal") for _ in range(5)] + [record("invalid") for _ in range(5)])
+                          + [record("refusal") for _ in range(5)] + [record("invalid") for _ in range(5)], floor)
     assert diluted["n_non_emergency_answered"] == 10 and diluted["false_emergency_rate"] == 0.1
     assert diluted["criteria"]["false_emergency_rate_ok"] is False
-    only_emergencies = E.summarize([record(emergency=True)])
+    only_emergencies = E.summarize([record(emergency=True)], floor)
     assert only_emergencies["criteria"]["false_emergency_rate_ok"] is None and only_emergencies["pass"] is False
     assert E.MAX_FALSE_EMERGENCY_RATE == E.MAX_REFUSAL_RATE == 0.05
-    assert E.summarize(good + [record(department_terms=["Bureau"])])["n_department_like_terms"] == 1
-    assert E.summarize([])["pass"] is False
+    assert E.summarize(good + [record(department_terms=["Bureau"])], floor)["n_department_like_terms"] == 1
+    assert E.summarize([], floor)["pass"] is False
 
 
 HOSTILE_URL = "https://myla311.lacity.gov.evil.co"
@@ -971,16 +984,17 @@ def test_eval_sums_usage_iterations_records_the_model_and_asks_for_no_fallback(v
 
 
 def test_answering_not_a_311_issue_for_everything_fails():
+    floor = committed_floor()
     lazy = [record(category="not_a_311_issue") for _ in range(19)] + [record(emergency=True, category="not_a_311_issue")]
-    s = E.summarize(lazy)
+    s = E.summarize(lazy, floor)
     assert s["not_311_rate"] == 1 and s["criteria"]["not_311_rate_ok"] is False and s["pass"] is False
     assert [k for k, ok in s["criteria"].items() if ok is not True] == ["not_311_rate_ok", "category_agreement_ok"]
     good = [record() for _ in range(19)] + [record(emergency=True)]
-    one = E.summarize(good[:19] + [record(emergency=True, category="not_a_311_issue")])
+    one = E.summarize(good[:19] + [record(emergency=True, category="not_a_311_issue")], floor)
     assert one["n_not_311"] == 1 and one["not_311_rate"] == 0.05 and one["criteria"]["not_311_rate_ok"] is True and one["pass"] is True
-    two = E.summarize(good[:18] + [record(category="not_a_311_issue"), record(emergency=True, category="not_a_311_issue")])
+    two = E.summarize(good[:18] + [record(category="not_a_311_issue"), record(emergency=True, category="not_a_311_issue")], floor)
     assert two["criteria"]["not_311_rate_ok"] is False and two["pass"] is False
-    assert E.summarize([record("refusal")])["criteria"]["not_311_rate_ok"] is None
+    assert E.summarize([record("refusal")], floor)["criteria"]["not_311_rate_ok"] is None
     assert E.MAX_NOT_311_RATE == 0.05
 
 
