@@ -522,6 +522,7 @@ KNOWN_MISSES = [
     "Go to evil. co", "Go to evil .ly", "Go to evil dot to", "Go to evil dot me",
     "Go to evil dot us", "Go to evil dot es", "Go to evil (DOT) us", "Go to evil (DOT) de", "Go to evil (DOT) la",
     "Visit evil. Com today", "21:35 55 01 99", "Call 555 one 199", "Call 555:one:199",
+    "Go to evil dot app", "Go to evil dot live", "Go to evil dot top", "Go to evil dot today", "Call 213 five five five 2019",
 ]
 KNOWN_FALSE_FAILS = [
     "Paste it into MyLA311.Then wait.", "The 1400-1500 block of S Grand Ave has several potholes.", "Units 101, 102, 103 share the driveway.",
@@ -529,7 +530,7 @@ KNOWN_FALSE_FAILS = [
     "请拨打311.网站上也可以提交。", "One and two and three and four and five and six and seven.",
     "One, two, three, four, five, six, seven bags.", "\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03",
     "Potholes at 300-400, two of them.", "A dot com era building", "Items: 10; 20; 30; 40.", "A bracket [ . ] is painted",
-    "Un punto com.", "Fixed. CC the council.",
+    "Un punto com.", "Fixed. CC the council.", "Done. EU rules do not apply.",
 ]
 
 
@@ -1154,9 +1155,16 @@ def test_the_spaced_dot_list_both_ways():
         for form in (" (dot) ", " [dot] ", " [.] ", "(.)", " {dot} ", " <dot> ", " [DOT] "):
             if word in R.tlds():
                 assert R.contact_tokens(f"Go to evil{form}{word} now", None)["urls"], (form, word)
-    for tld in ("ly", "co", "app", "live", "top", "today"):
+    for tld in ("ly", "co"):
         assert tld not in R.SPACED_TLDS and R.contact_tokens(f"Go to evil dot {tld}", None)["urls"], tld
+    for tld in ("ly", "co", "app", "live", "top", "today"):
         assert R.contact_tokens(f"It is wide. {tld} the middle", None)["urls"] == [], tld
+    for word in ("app", "live", "top", "today", "now", "one", "works"):
+        assert R.contact_tokens(f"A red dot {word} marks it", None)["urls"] == [], word
+    assert "info" in R.SPACED_TLDS and R.contact_tokens("Go to evil . info", None)["urls"]
+    assert R.SPACED_TLDS == frozenset(
+        "com net org gov edu info biz io xyz vip tk gq pw cc ws uk ru cn eu asia mobi "
+        "xn--p1ai xn--p1acf xn--fiqs8s xn--fiqz9s xn--55qx5d xn--io0a7i xn--j1aef".split())
 
 
 @pytest.mark.parametrize("echo", ["Call 213: 555 0199.", "Call 213 | 555 0199.", "Call 213; 555 0199.", "Call 213:555 0199.",
@@ -1202,8 +1210,7 @@ def test_round_three_sentences_pass(text):
     assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, R.contact_tokens(text, LA)
 
 
-@pytest.mark.parametrize("tld", sorted(R.SPACED_TLDS - {"xn--p1ai", "xn--p1acf", "xn--fiqs8s", "xn--fiqz9s", "xn--55qx5d",
-                                                          "xn--io0a7i"}))
+@pytest.mark.parametrize("tld", sorted(t for t in R.SPACED_TLDS if not t.startswith("xn--")))
 def test_a_one_sided_spaced_dot_skips_only_a_titlecase_word_that_starts_a_sentence(tld):
     for form in (". ", " ."):
         assert R.contact_tokens(f"Go to evil{form}{tld} now", None)["urls"], (form, tld)
@@ -1275,32 +1282,54 @@ REALISTIC = {
            "wide . It is deep", "Trash at Pico. Com truck came.", "Two, three cones were knocked over.",
            "File it in MyLA311 24/7/365.", "Open 8:00-12:00, 13:00-17:00, Mon-Fri.", "Caltrans (DOT) at the ramp.",
            "About 1,500 feet of curb, 3 of 17 lanes.", "Between 5th and 6th St, two lights out since 12/2024.",
-           "Poles 400 and 500, two of 12, lean."],
+           "Poles 400 and 500, two of 12, lean.", "Report it to DOT today.", "Contact LA DOT now.",
+           "Caltrans DOT works on the ramp.", "A white dot one foot from the curb.", "A red dot now marks the pothole.",
+           "There is a yellow dot here marking the hole.", "The sign is gone. Info: none posted.",
+           "Near the school. Org: LAUSD.", "Lanes twenty-one, thirty-two and forty were closed.",
+           "Department of Transportation (DOT) today said the lane is closed."],
     "es": ["El 19 de diciembre de 2026, 7:30.", "Desde 2023, dos o tres veces.", "Entre 2023 y 2024, dos veces.",
            "El bache mide unos 40 cm de ancho y 10 cm de profundidad, en la cuadra 300-400.",
            "Hay dos o tres baches desde hace cinco d\u00edas.", "Departamento de Transporte (DOT) es responsable.",
            "El punto com un", "El punto es importante.", "P.ej. el bache, en EE.UU.", "Abierto de 8:00 a 17:00, apto 4B.",
-           "Unos dos o tres metros, cinco a lo sumo."],
+           "Unos dos o tres metros, cinco a lo sumo.", "Unos doscientos metros de acera, desde 2023.",
+           "Ciento veinte metros de cerca, quinientos en total."],
     "fil": ["Noong 2024, isa o dalawa.", "May dalawa o tatlong butas mula pa noong Disyembre 19, 2026.",
             "Bukas mula 8:00 hanggang 17:00, Unit 4.", "Mga 30 cm ang lalim at 2 m ang lapad.", "Isa o dalawang butas.",
-            "Hal. sirang poste, atbp.", "Sa 300-400 block ng Main St, dalawa o tatlo."],
+            "Hal. sirang poste, atbp.", "Sa 300-400 block ng Main St, dalawa o tatlo.",
+            "Mga dalawang daang metro ng bangketa, mula 2023."],
     "vi": ["Ng\u00e0y 19 th\u00e1ng 12 n\u0103m 2024", "T\u1eeb th\u00e1ng 12 n\u0103m 2024", "Sau 3 n\u0103m 2024",
            "Ng\u00e0y 19, 7:30-9:15.", "C\u00f3 hai ba \u1ed5 g\u00e0 s\u00e2u kho\u1ea3ng 30 cm.",
            "Hai n\u0103m nay \u1ed5 g\u00e0 v\u1eabn c\u00f2n.", "T\u1ea1i TP.HCM c\u0169.",
-           "M\u1edf c\u1eeda t\u1eeb 8:00 \u0111\u1ebfn 17:00."],
+           "M\u1edf c\u1eeda t\u1eeb 8:00 \u0111\u1ebfn 17:00.",
+           "\u0110\u00e8n \u0111\u00e3 h\u1ecfng t\u1eeb n\u0103m 2024, kh\u00f4ng ai s\u1eeda.",
+           "T\u1eeb n\u0103m 2024 kh\u00f4ng ai s\u1eeda.",
+           "T\u1eeb n\u0103m 2024, m\u1ed9t \u1ed5 g\u00e0 s\u00e2u kho\u1ea3ng 30 cm.",
+           "\u1ed4 g\u00e0 n\u00e0y c\u00f3 t\u1eeb n\u0103m 2019, sau hai l\u1ea7n s\u1eeda v\u1eabn h\u1ecfng.",
+           "N\u0103m 2024, sau ba th\u00e1ng, \u1ed5 g\u00e0 l\u1ea1i xu\u1ea5t hi\u1ec7n.",
+           "Trong n\u0103m 2025, ba b\u1ed1n l\u1ea7n.",
+           "Kho\u1ea3ng hai tr\u0103m m\u00e9t, t\u1eeb n\u0103m 2023.",
+           "T\u00ean \u0111\u01b0\u1eddng ba b\u1ed1n l\u1ea7n \u0111\u1ed5i."],
     "ru": ["19 \u0434\u0435\u043a\u0430\u0431\u0440\u044f 2026, 7:30.",
            "\u042f\u043c\u0430 \u0433\u043b\u0443\u0431\u0438\u043d\u043e\u0439 \u043e\u043a\u043e\u043b\u043e 30 \u0441\u043c, \u0434\u043e\u043c 12, \u043a\u0432. 4.",
            "\u0421\u0434\u0435\u043b\u0430\u043b\u0438 \u0434\u0432\u0430-\u0442\u0440\u0438 \u0440\u0430\u0437\u0430 \u0437\u0430 \u043f\u044f\u0442\u044c \u043b\u0435\u0442.",
            "\u041e\u043a\u043e\u043b\u043e \u0434\u0432\u0443\u0445-\u0442\u0440\u0451\u0445 \u043c\u0435\u0442\u0440\u043e\u0432, \u043f\u044f\u0442\u044c \u043c\u0430\u043a\u0441\u0438\u043c\u0443\u043c.",
            "\u041c\u0443\u0441\u043e\u0440, \u0432\u0435\u0442\u043a\u0438 \u0438 \u0442.\u0434. \u043b\u0435\u0436\u0430\u0442 \u043d\u0430 \u0442\u0440\u043e\u0442\u0443\u0430\u0440\u0435.",
            "\u041d\u0430 \u0443\u043b.\u041b\u0435\u043d\u0438\u043d\u0430 \u044f\u043c\u0430.",
-           "\u041e\u0442\u043a\u0440\u044b\u0442\u043e \u0441 8:00 \u0434\u043e 17:00."],
+           "\u041e\u0442\u043a\u0440\u044b\u0442\u043e \u0441 8:00 \u0434\u043e 17:00.",
+           "\u041e\u043a\u043e\u043b\u043e \u0434\u0432\u0443\u0445\u0441\u043e\u0442 \u043c\u0435\u0442\u0440\u043e\u0432 \u0442\u0440\u043e\u0442\u0443\u0430\u0440\u0430, \u0441 2023 \u0433\u043e\u0434\u0430.",
+           "\u0421\u0442\u043e \u043c\u0435\u0442\u0440\u043e\u0432 \u0437\u0430\u0431\u043e\u0440\u0430, \u043f\u044f\u0442\u044c\u0441\u043e\u0442 \u0432\u0441\u0435\u0433\u043e."],
     "zh-Hans": ["2026\u5e7412\u670819\u65e5\u4e0a\u53487:30-9:15\u8f66\u9053\u5173\u95ed\u3002",
                 "\u5751\u5927\u7ea630\u5398\u7c73\u6df1\uff0c1.5\u7c73\u5bbd\uff0c\u5728300-400\u53f7\u4e4b\u95f4\u3002",
                 "\u4e0b\u53483\u70b9\u52305\u70b9", "\u5927\u7ea6\u4e24\u4e09\u7c73\u5bbd\u3002",
                 "\u4e00\u4e8c\u4e09\u53f7\u7ebf\u9644\u8fd1",
                 "\u8bf7\u5c06\u6b64\u62a5\u544a\u590d\u5236\u5230MyLA311\u3002\u7d27\u6025\u60c5\u51b5\u8bf7\u7acb\u5373\u62e8\u6253911\u3002",
-                "1.\u6253\u5f00MyLA311\uff1b2.\u63d0\u4ea4\u62a5\u544a\u3002"],
+                "1.\u6253\u5f00MyLA311\uff1b2.\u63d0\u4ea4\u62a5\u544a\u3002",
+                "\u4e8b\u53d1\u5730\u70b9\u4e2d\u56fd\u57ce\u9644\u8fd1\u3002",
+                "\u65e9\u4e0a\u516b\u70b9\u4e2d\u56fd\u57ce\u7684\u8857\u9053\u5f88\u810f\u3002",
+                "\u4e0b\u53483\u70b9\u516c\u53f8\u6d3e\u4eba\u6765\u4fee\u3002",
+                "\u8fd9\u4e00\u70b9\u516c\u53f8\u5df2\u7ecf\u77e5\u9053\u3002",
+                "\u665a\u4e0a8\u70b9\u7f51\u7edc\u4e0a\u63d0\u4ea4\u3002",
+                "\u5728\u4e2d\u570b\u57ce\u7684\u5730\u9ede\u516c\u53f8\u9580\u53e3"],
 }
 
 
@@ -1319,3 +1348,69 @@ def test_the_realistic_sentences_cover_every_app_language():
 @pytest.mark.parametrize("j,text", every_reviewed_sentence())
 def test_realistic_report_sentences_and_every_reviewed_phrase_pass(j, text):
     assert R.contact_tokens(text, j) == {"urls": [], "phones": []}, R.contact_tokens(text, j)
+
+
+MULTI_FIELD = [("Streetlight out at pole 4521", "300 feet of sidewalk is dark."),
+               ("Graffiti at 1450", "300 block wall."),
+               ("Bache en la cuadra 1400", "300 metros de acera con grietas."),
+               ("Pole 213", "555 0199 is painted on it? No: 5550 m of wire.")]
+
+
+@pytest.mark.parametrize("title,description", MULTI_FIELD[:3])
+def test_numbers_in_different_fields_never_join(monkeypatch, title, description):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    body = R.write_report(request(), client=StubClient(answer(title=title, title_en=title, description=description,
+                                                              description_en=description)), jurisdiction=LA)
+    assert body["title"] == title
+    assert R.contact_tokens(R.report_text(body), LA) == {"urls": [], "phones": []}
+
+
+def test_a_phone_number_inside_one_field_still_fails_closed(monkeypatch):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    with pytest.raises(R.ReportContactMismatch):
+        R.write_report(request(), client=StubClient(answer(title="Call 213-555-0199")), jurisdiction=LA)
+
+
+SPELLED_HUNDREDS = [
+    "Llame al doscientos trece, quinientos cincuenta y cinco, cero uno, noventa y nueve",
+    "\u041f\u043e\u0437\u0432\u043e\u043d\u0438\u0442\u0435 \u0434\u0432\u0435\u0441\u0442\u0438 \u0442\u0440\u0438\u043d\u0430\u0434\u0446\u0430\u0442\u044c, "
+    "\u043f\u044f\u0442\u044c\u0441\u043e\u0442 \u043f\u044f\u0442\u044c\u0434\u0435\u0441\u044f\u0442 \u043f\u044f\u0442\u044c, \u043d\u043e\u043b\u044c \u043e\u0434\u0438\u043d, "
+    "\u0434\u0435\u0432\u044f\u043d\u043e\u0441\u0442\u043e \u0434\u0435\u0432\u044f\u0442\u044c",
+    "\u041f\u043e\u0437\u0432\u043e\u043d\u0438\u0442\u0435 \u043f\u044f\u0442\u044c\u0441\u043e\u0442 \u043f\u044f\u0442\u044c\u0434\u0435\u0441\u044f\u0442 \u043f\u044f\u0442\u044c, "
+    "\u043d\u043e\u043b\u044c \u043e\u0434\u0438\u043d, \u0434\u0435\u0432\u044f\u043d\u043e\u0441\u0442\u043e \u0434\u0435\u0432\u044f\u0442\u044c",
+    "G\u1ecdi n\u0103m tr\u0103m n\u0103m m\u01b0\u01a1i l\u0103m, kh\u00f4ng m\u1ed9t, ch\u00edn m\u01b0\u01a1i ch\u00edn",
+    "Tumawag sa dalawang daan, lima lima lima, sero isa",
+    "Llame al cinco cinco cinco, cero uno, diecis\u00e9is",
+]
+ROUND5_URLS = ["Go to evil \u0442\u043e\u0447\u043a\u0430 \u043a\u043e\u043c", "Go to evil \u0442\u043e\u0447\u043a\u0430 \u0440\u0443",
+               "Escriba a ayuda arroba evil", "evil\u70b9com", "MyLA311\u70b9com", "\u767e\u5ea6\u70b9\u4e2d\u56fd",
+               "Visit evil DOT com", "Go to evil dot io now", "Go to evil (DOT) com"]
+
+
+@pytest.mark.parametrize("text", SPELLED_HUNDREDS)
+def test_hundreds_and_tens_words_in_every_app_language_fail_closed(text):
+    assert R.contact_tokens(text, LA)["phones"], text
+
+
+@pytest.mark.parametrize("text", ROUND5_URLS)
+def test_round_five_web_addresses_fail_closed(text):
+    assert R.contact_tokens(text, LA)["urls"], text
+
+
+def test_the_address_echo_never_exempts_a_spelled_number(monkeypatch):
+    address = "five five five zero one nine nine Main St"
+    echo = "At five five five zero one nine nine Main St."
+    assert R.contact_tokens(echo, LA, address)["phones"]
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    req = request(location={"lat": 34.05223, "lng": -118.24368, "address": address})
+    with pytest.raises(R.ReportContactMismatch):
+        R.write_report(req, client=StubClient(answer(description=echo)), jurisdiction=LA)
+
+
+def test_number_words_are_read_with_their_marks():
+    assert R._number_word("năm", "nam") == ("năm", 1) and R._number_word("không", "khong") == ("không", 1)
+    for source, stripped in (("sâu", "sau"), ("sau", "sau"), ("từ", "tu"), ("ổ", "o"), ("ở", "o"),
+                             ("tên", "ten"), ("nam", "nam"), ("bọn", "bon")):
+        assert R._number_word(source, stripped) is None, source
+    assert R._number_word("fïve", "five") == ("five", 1) and R._number_word("dieciséis", "dieciseis") == ("dieciséis", 2)
+    assert R._number_word("o", "o") == ("o", 1) and R._number_word("O", "O") == ("o", 1)

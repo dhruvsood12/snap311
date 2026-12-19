@@ -604,7 +604,7 @@ def test_a_listed_city_runs_the_v2_writer_with_the_resolved_jurisdiction_and_the
     assert out["request_type"] == packs.request_type("la", "graffiti")
     assert out["agency"] == LA_PACK["types"]["graffiti"]["department"][0] != report().agency
     assert out["pack_version"] == LA_PACK["pack_version"]
-    assert spies["contacts"] == [j]
+    assert spies["contacts"] == [j] * len(R.TEXT_FIELDS)
 
 
 @pytest.mark.parametrize("leak", ["Visit www.evil-example.com today.", "Go to https://myla311.lacity.gov now.",
@@ -866,7 +866,7 @@ def test_a_listed_generic_pack_runs_v2_end_to_end_for_an_unincorporated_point(ap
     assert out["filing"] == packs.filing(place, "graffiti")
     assert out["request_type"] == packs.request_type("ca_generic", "graffiti")
     assert out["pack_version"] == packs.pack_version("ca_generic")
-    assert spies["contacts"] == [j]
+    assert spies["contacts"] == [j] * len(R.TEXT_FIELDS)
 
 
 def test_two_flag_read_failure_classes_warn_once_each(api, synthetic, made, spies, city, monkeypatch, caplog):

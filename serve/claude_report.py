@@ -639,8 +639,10 @@ WORD_TLDS = frozenset(
     "at is in to so my no me as be am pm us st by it on or an do go he we up es de la se si sa na ng ba vi va".split())
 SPACED_TLDS = frozenset(
     "com net org gov edu info biz io xyz vip tk gq pw cc ws uk ru cn eu asia mobi "
-    "xn--p1ai xn--p1acf xn--fiqs8s xn--fiqz9s xn--55qx5d xn--io0a7i".split())
+    "xn--p1ai xn--p1acf xn--fiqs8s xn--fiqz9s xn--55qx5d xn--io0a7i xn--j1aef".split())
 SPOKEN_LABEL_STOPS = frozenset(("the", "el"))
+SPOKEN_ENDINGS = {"\u043a\u043e\u043c": "com", "\u0440\u0443": "ru", "\u043e\u0440\u0433": "org"}
+REPORT_TEXT_SEPARATOR = " \u00a6 "
 ACRONYM_DOT = "(DOT)"
 PHONE_GROUP_RE = re.compile(r"(?<!\d)\d{3}[-./_](?=[^\W_])")
 LABEL_END = r"(?<=[^\W_]|\x00)"
@@ -651,21 +653,25 @@ SPOKEN_DOT_RE = re.compile(
     r"|\s*(?P<cjk>" + "|".join(CJK_DOTS) + r")\s*)(?=[^\W_])", re.IGNORECASE)
 KOREAN_DOT_RE = re.compile(LABEL_END + r"\s*(?:" + "|".join(KOREAN_DOT_COM) + ")")
 SPOKEN_AT_RE = re.compile(LABEL_END + r"(?:\s*[\[({<]\s*at\s*[\])}>]\s*|\s+arroba\s+)(?=[^\W_]|\x00)", re.IGNORECASE)
-SPELLED_ZEROS = ("zero", "nought", "cero", "sero", "khong", "linh", "\u043d\u043e\u043b\u044c", "\u043d\u0443\u043b\u044c")
+SPELLED_ZEROS = ("zero", "nought", "cero", "sero", "kh\u00f4ng", "linh", "l\u1ebb", "\u043d\u043e\u043b\u044c", "\u043d\u0443\u043b\u044c")
 SPELLED_UNITS = (
     "zero nought one two three four five six seven eight nine "
     "cero uno dos tres cuatro cinco seis siete ocho nueve "
     "sero isa dalawa tatlo apat lima anim pito walo siyam kuwatro kwatro singko sais siyete otso nuwebe "
-    "khong linh mot hai ba bon tu nam sau bay tam chin "
-    "\u043d\u043e\u043b\u044c \u043d\u0443\u043b\u044c \u043e\u0434\u0438\u043d \u043e\u0434\u043d\u0430 "
-    "\u043e\u0434\u043d\u043e \u0434\u0432\u0430 \u0434\u0432\u0435 \u0442\u0440\u0438 "
-    "\u0447\u0435\u0442\u044b\u0440\u0435 \u043f\u044f\u0442\u044c \u0448\u0435\u0441\u0442\u044c "
-    "\u0441\u0435\u043c\u044c \u0432\u043e\u0441\u0435\u043c\u044c \u0434\u0435\u0432\u044f\u0442\u044c").split()
+    "dalawang tatlong limang pitong walong "
+    "\u043d\u043e\u043b\u044c \u043d\u0443\u043b\u044c \u043e\u0434\u0438\u043d \u043e\u0434\u043d\u0430 \u043e\u0434\u043d\u043e \u0434\u0432\u0430 \u0434\u0432\u0435 \u0442\u0440\u0438 \u0447\u0435\u0442\u044b\u0440\u0435 \u043f\u044f\u0442\u044c \u0448\u0435\u0441\u0442\u044c \u0441\u0435\u043c\u044c \u0432\u043e\u0441\u0435\u043c\u044c \u0434\u0435\u0432\u044f\u0442\u044c").split()
+SPELLED_VI_UNITS = "kh\u00f4ng linh l\u1ebb m\u1ed9t m\u1ed1t hai ba b\u1ed1n t\u01b0 n\u0103m l\u0103m s\u00e1u b\u1ea3y t\u00e1m ch\u00edn m\u01b0\u1eddi".split()
+SPELLED_VI_SILENT = "m\u01b0\u01a1i tr\u0103m".split()
+SPELLED_HUNDREDS = (
+    "ciento doscientos doscientas trescientos trescientas cuatrocientos cuatrocientas quinientos quinientas "
+    "seiscientos seiscientas setecientos setecientas ochocientos ochocientas novecientos novecientas "
+    "\u0441\u0442\u043e \u0434\u0432\u0435\u0441\u0442\u0438 \u0442\u0440\u0438\u0441\u0442\u0430 \u0447\u0435\u0442\u044b\u0440\u0435\u0441\u0442\u0430 \u043f\u044f\u0442\u044c\u0441\u043e\u0442 \u0448\u0435\u0441\u0442\u044c\u0441\u043e\u0442 \u0441\u0435\u043c\u044c\u0441\u043e\u0442 \u0432\u043e\u0441\u0435\u043c\u044c\u0441\u043e\u0442 \u0434\u0435\u0432\u044f\u0442\u044c\u0441\u043e\u0442").split()
 SPELLED_WEAK = ("o", "oh")
 SPELLED_PAIRS = (
-    "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen hundred "
-    "diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve "
-    "veintiuno veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve "
+    "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen hundred daan raan "
+    "diez once doce trece catorce quince dieciseis diecis\u00e9is diecisiete dieciocho diecinueve "
+    "veintiuno veintidos veintid\u00f3s veintitres veintitr\u00e9s veinticuatro veinticinco veintiseis veintis\u00e9is "
+    "veintisiete veintiocho veintinueve "
     "\u0434\u0435\u0441\u044f\u0442\u044c \u043e\u0434\u0438\u043d\u043d\u0430\u0434\u0446\u0430\u0442\u044c "
     "\u0434\u0432\u0435\u043d\u0430\u0434\u0446\u0430\u0442\u044c \u0442\u0440\u0438\u043d\u0430\u0434\u0446\u0430\u0442\u044c "
     "\u0447\u0435\u0442\u044b\u0440\u043d\u0430\u0434\u0446\u0430\u0442\u044c "
@@ -679,11 +685,14 @@ SPELLED_TENS = (
     "\u0441\u043e\u0440\u043e\u043a \u043f\u044f\u0442\u044c\u0434\u0435\u0441\u044f\u0442 "
     "\u0448\u0435\u0441\u0442\u044c\u0434\u0435\u0441\u044f\u0442 \u0441\u0435\u043c\u044c\u0434\u0435\u0441\u044f\u0442 "
     "\u0432\u043e\u0441\u0435\u043c\u044c\u0434\u0435\u0441\u044f\u0442 \u0434\u0435\u0432\u044f\u043d\u043e\u0441\u0442\u043e").split()
-SPELLED_TIMES = {"double": 1, "triple": 2}
+SPELLED_TIMES = {"double": 1, "triple": 2, "cien": 3}
 SPELLED_JOINS = ("and", "y")
 SPELLED_CJK = "\u3007\u96f6\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5e7a"
-SPELLED_WEIGHTS = {**dict.fromkeys(SPELLED_UNITS + list(SPELLED_WEAK), 1), **dict.fromkeys(SPELLED_PAIRS + SPELLED_TENS, 2),
-                   **SPELLED_TIMES, **dict.fromkeys(SPELLED_JOINS, 0)}
+SPELLED_STRIPPED = {**dict.fromkeys(SPELLED_UNITS + list(SPELLED_WEAK) + SPELLED_HUNDREDS, 1),
+                    **dict.fromkeys(SPELLED_PAIRS + SPELLED_TENS, 2), **SPELLED_TIMES, **dict.fromkeys(SPELLED_JOINS, 0)}
+SPELLED_WEIGHTS = {**SPELLED_STRIPPED, **dict.fromkeys(SPELLED_VI_UNITS, 1), **dict.fromkeys(SPELLED_VI_SILENT, 0)}
+SPELLED_STRIP_SKIP = frozenset(("o", "ten"))
+YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 SPELLED_TOKEN_RE = re.compile(r"\d|[" + SPELLED_CJK + r"]|[^\W\d_" + SPELLED_CJK + r"]+")
 SPELLED_GAP_RE = re.compile(r"[\s.\-/,_()\u3001]{0,3}")
 SPELLED_MIN = 7
@@ -938,10 +947,12 @@ def _label_before(raw: str, at: int) -> str:
 
 def _starts_sentence(raw: str, start: int, end: int) -> bool:
     """Whether raw[start:end], the ending after a one-sided spaced dot, reads as the first word of a sentence: a
-    Titlecase word (one capital, then small letters) followed by a space and a letter."""
+    Titlecase word (one capital, then small letters) followed by a space and a letter, or by ": " as a label
+    ("Info: none posted")."""
     letters = [c for c in raw[start:end] if c.isalpha()]
-    return (bool(letters) and letters[0].isupper() and all(c.islower() for c in letters[1:])
-            and end + 1 < len(raw) and raw[end].isspace() and raw[end + 1].isalpha())
+    if not (letters and letters[0].isupper() and all(c.islower() for c in letters[1:])) or end + 1 >= len(raw):
+        return False
+    return (raw[end].isspace() and raw[end + 1].isalpha()) or (raw[end] == ":" and raw[end + 1].isspace())
 
 
 def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
@@ -951,8 +962,13 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
     - "evil [dot] us", "evil (.) de": a bracketed "." or "dot", with any space around it, before any
       top-level domain (_tld_after). A bracketed dot is no natural language, with one exception: the
       acronym "(DOT)" in capitals ("Department of Transportation (DOT) is aware") skips WORD_TLDS too.
-    - "evil dot com": the word "dot" with space on both sides, before any top-level domain that is not
-      a common word (WORD_TLDS: "a red dot is painted", "evil dot us" passes).
+    - "evil dot com", "bit dot ly": the word "dot" with space on both sides, before one of SPACED_TLDS
+      or a two-letter country ending that is not a common word (WORD_TLDS), so "a red dot is painted",
+      "a red dot now marks it" and "evil dot us" pass. A capital "DOT", or the acronym "(DOT)", before
+      a lowercase word takes only SPACED_TLDS ("Report it to DOT today", "Caltrans (DOT) works").
+    - "evil точка ком", "точка ру": a Russian ending spelled in Cyrillic (SPOKEN_ENDINGS).
+    - After a CJK dot, a CJK ending counts only when no more CJK text follows it, as _stop_as_dot
+      reads it: "事发地点中国城附近" and "下午3点公司派人来修" pass, "evil点com" and "百度点中国" do not.
     - "evil . com", "evil .com", "evil. com": a "." with space on both sides, or on one side unless the
       ending is a Titlecase word that starts a sentence (_starts_sentence: "The crew left. Net result",
       "Pico. Asia Market"); an all-caps ending, or one at the end of the text or before punctuation, is
@@ -970,20 +986,33 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
         label = _label_before(raw, m.start())
         if _label_key(label) in SPOKEN_LABEL_STOPS:
             continue
-        tld = _tld_after(raw, m.end())
-        if tld == -1:
+        spoken = re.match(r"[^\W\d_]+", raw[m.end():])
+        if spoken and _label_key(spoken.group(0)) in SPOKEN_ENDINGS:
+            ending, tld = spoken.group(0), m.end() + len(spoken.group(0))
+            key = SPOKEN_ENDINGS[_label_key(ending)]
+        else:
+            tld = _tld_after(raw, m.end())
+            if tld == -1:
+                continue
+            ending = re.match(r"[^\W\d_]*", raw[m.end():tld]).group(0)
+            key = _tld_key(ending)
+        if UNSPACED_RE.match(raw[m.end()]) and tld < len(raw) and UNSPACED_RE.match(raw[tld]):
             continue
-        ending = re.match(r"[^\W\d_]*", raw[m.end():tld]).group(0)
-        key = _tld_key(ending)
         word = (m.group("bracket") or m.group("word") or "").casefold()
         spaced = m.group("spaced")
+        listed = key in SPACED_TLDS or _imitates(ending)
         listed_only = spaced is not None or m.group("cjk") is not None or word in LISTED_DOTS
-        if listed_only and key not in SPACED_TLDS and not _imitates(ending):
+        if listed_only and not listed:
             continue
         if spaced is not None and not (spaced[0].isspace() and spaced[-1].isspace()) and _starts_sentence(raw, m.end(), tld):
             continue
         bracketed = m.group("bracket") is not None and word in ("dot", ".")
         acronym = bracketed and m.group(0).strip() == ACRONYM_DOT
+        capital = acronym or (m.group("word") == "DOT")
+        if capital and ending[:1].islower() and not listed:
+            continue
+        if not listed_only and not bracketed and not listed and not (len(key) == 2 and key.isascii()):
+            continue
         if not listed_only and (not bracketed or acronym) and key in WORD_TLDS:
             continue
         spans.append((m.start() - len(label), tld))
@@ -992,7 +1021,23 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
     return sorted(spans)
 
 
-def _spelled_spans(copy: str) -> list[tuple[int, int]]:
+@functools.lru_cache(maxsize=4096)
+def _number_word(source: str, stripped: str) -> tuple[str, int] | None:
+    """(the key, the weight) of a number word, or None. source is the word as written, stripped its detection copy
+    (marks dropped). The word is looked up with its marks first (_label_key), so Vietnamese reads as written: "năm",
+    "sáu" and "không" are numbers, "sâu", "sau", "từ" and the "ổ" of "ổ gà" are not. Only then, and never for a
+    Vietnamese word, "o" or "ten" (which a mark-stripped "ổ" or "tên" would match), the mark-stripped copy, so a
+    number word with a stray mark still counts ("fïve")."""
+    key = _label_key(source)
+    if key in SPELLED_WEIGHTS:
+        return key, SPELLED_WEIGHTS[key]
+    loose = stripped.casefold()
+    if loose in SPELLED_STRIPPED and loose not in SPELLED_STRIP_SKIP:
+        return loose, SPELLED_STRIPPED[loose]
+    return None
+
+
+def _spelled_spans(copy: str, text: str | None = None, index: list[int] | None = None) -> list[tuple[int, int]]:
     """(start, end) for every phone number written out in words, wholly or in part: a run of number
     words, CJK numerals and digits, each joined to the next by at most 3 of space, . - / , _ ( ) or
     "、", that stands for SPELLED_MIN or more digits and has at least one number word.
@@ -1002,15 +1047,28 @@ def _spelled_spans(copy: str) -> list[tuple[int, int]]:
       "triple" 2.
     - "o" and "oh" count 1 but are not enough on their own, so "2023 o 2024" is no phone number.
     - "and" and "y" join two number words and count nothing; they never start or end a run.
+    - Hundreds words count 1 ("doscientos", "пятьсот"; "cien" 3), and so does a Vietnamese unit
+      ("năm", "lăm", "mười"); "mươi" and "trăm" count nothing, the digits around them do.
+    - A year (a 4-digit group from 1900 to 2099) ends a run and counts nothing, so "Trong năm 2025, ba
+      bốn lần" and "Entre 2023 y 2024, dos veces" pass.
     - Digits may not carry a run: it needs SPELLED_WORDS_MIN number words, words that stand for at
       least as many digits as its digits do, or a group of 3 digits joined to the next by "-", ".", "/"
       or "_" as a phone number writes it (PHONE_GROUP_RE: "555-one-199", "555/one/199", "213-555 one
       0199"). A space or ":" after the group is not enough ("555 one 199" passes). So a year and a
       word or two pass ("Từ tháng 12 năm 2024", "Desde 2023, dos o tres veces", "Since 12/2024, two of 6
       lights"), and "555 zero one nine nine" fails.
-    Words are compared case-folded on the detection copy, which has dropped every mark ("năm" is "nam")."""
+    Words are read as written (_number_word): text and index are the source and _normal's map, and
+    without them the detection copy stands for the source."""
     spans: list[tuple[int, int]] = []
     run: dict[str, Any] = {}
+    years = {at for m in YEAR_RE.finditer(copy) for at in range(m.start(), m.end())}
+
+    def source(a: int, b: int) -> str:
+        if text is None:
+            return copy[a:b]
+        if index is None:
+            return text[a:b]
+        return text[index[a]:index[b - 1] + 1]
 
     def flush() -> None:
         if (run and run["weight"] >= SPELLED_MIN and run["words"]
@@ -1022,8 +1080,9 @@ def _spelled_spans(copy: str) -> list[tuple[int, int]]:
     for m in SPELLED_TOKEN_RE.finditer(copy):
         token = m.group(0)
         number = token.isdigit() or token in SPELLED_CJK
-        key = token if number else token.casefold()
-        value = 1 if number else SPELLED_WEIGHTS.get(key)
+        found = None if number else _number_word(source(m.start(), m.end()), token)
+        key = token if number else (found[0] if found else token.casefold())
+        value = (None if m.start() in years else 1) if number else (found[1] if found else None)
         gap = copy[run["pos"]:m.start()] if run else ""
         joins = key in SPELLED_JOINS
         if value is None or not run or not SPELLED_GAP_RE.fullmatch(gap) or (joins and run["last"] in SPELLED_JOINS):
@@ -1065,12 +1124,13 @@ def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, addres
       call): "Apt 302, 1450 W Sunset Blvd". It exempts no vanity number, no phone-shaped run ("555-0199
       4"), nothing spelled out and nothing URL-like."""
     names = tuple(pack_contacts(jurisdiction)["names"]) if jurisdiction else ()
-    copy = _blanked(_normal(text)[0], names)
+    normal, index = _normal(text)
+    copy = _blanked(normal, names)
     raw = _blanked(_normal(text, defang=False)[0], names)
     echoes = _address_runs(address, names) if address else frozenset()
     return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)] + [raw[a:b] for a, b in _spoken_url_spans(raw)],
             "phones": [copy[a:b] for a, b, _ in _phone_spans(copy) if copy[a:b] not in echoes]
-            + [copy[a:b] for a, b in _spelled_spans(copy)]}
+            + [copy[a:b] for a, b in _spelled_spans(copy, str(text), index)]}
 
 
 @functools.lru_cache(maxsize=1)
@@ -1287,7 +1347,9 @@ def pack_contacts(jurisdiction: dict[str, Any]) -> dict[str, list[str]]:
 
 
 def report_text(body: dict[str, Any]) -> str:
-    return " | ".join(str(body.get(k) or "") for k in TEXT_FIELDS)
+    """Every text field in one string for the eval, joined by REPORT_TEXT_SEPARATOR, which joins no digits, words or
+    web address (a "|" would join "pole 4521" in one field to "300 feet" in the next)."""
+    return REPORT_TEXT_SEPARATOR.join(str(body.get(k) or "") for k in TEXT_FIELDS)
 
 
 # ----------------------------------------------------------------------------
@@ -1495,10 +1557,12 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
             raise ReportUnavailable("the report writer is not yet available for this city")
         require_jurisdiction(j)
         out = _draft_v2(request, context, j, client, timeout)
-        found = contact_tokens(report_text(out), j, sanitized_address(request))
-        if found["urls"] or found["phones"]:
-            raise ReportContactMismatch(f"the report text has {len(found['urls'])} URL-like and "
-                                        f"{len(found['phones'])} phone-like piece(s); v2 text carries none")
+        address = sanitized_address(request)
+        found = [contact_tokens(str(out.get(k) or ""), j, address) for k in TEXT_FIELDS]
+        urls, phones = sum(len(f["urls"]) for f in found), sum(len(f["phones"]) for f in found)
+        if urls or phones:
+            raise ReportContactMismatch(f"the report text has {urls} URL-like and {phones} phone-like piece(s); "
+                                        "v2 text carries none")
         problem = department_problem(out["next_steps"], j["id"], out["category"], out["emergency"])
         if problem:
             raise ReportDepartmentMismatch(problem)
