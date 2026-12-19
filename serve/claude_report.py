@@ -18,10 +18,17 @@
   are enabled when the SDK accepts them (betas=["server-side-fallback-2026-07-01"], fallbacks="default"),
   else the same call without them.
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
-- ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on 127.0.0.1 or ::1 (serve/overrides.py). Any
-  other value is a ReportError before a client is built, and the app treats the writer as not configured. The
-  client never follows a redirect, so a 307 or 308 can't send the request body (photo, address, note) anywhere else;
-  a redirect is an API error. A client this module builds is closed once its call returns.
+- ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on 127.0.0.1 or ::1, with no path, query or
+  fragment (serve/overrides.py). Any other value is a ReportError before a client is built, and the app treats the
+  writer as not configured. The client never follows a redirect, so a 307 or 308 can't send the request body (photo,
+  address, note) anywhere else; a redirect is an API error. A client this module builds is closed once its call
+  returns.
+- The client reads no network setting from the environment: no proxy (HTTPS_PROXY, ALL_PROXY or the macOS system
+  proxy) and no SSL_CERT_FILE or SSL_CERT_DIR, so neither can route the key and the request through another host or
+  decide which certificate is trusted. trust_env=False covers the CA settings; the SDK's default HTTP client mounts
+  the environment's proxies itself, whatever trust_env says, so every scheme it could mount one for (DIRECT) is
+  mounted as direct. Its OpenTelemetry spans are off (open_telemetry=False) when the
+  installed SDK takes that option, and the SDK_LOGGERS are held at WARNING, so ANTHROPIC_LOG=debug can't log a request.
 - Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, Pydantic
   validation inside parse, contract validation. The app never sees a 500 from this module.
 
@@ -55,7 +62,9 @@ from __future__ import annotations
 import contextlib
 import functools
 import hashlib
+import inspect
 import json
+import logging
 import os
 import re
 import unicodedata
@@ -97,6 +106,8 @@ V2_FLAG = "REPORT_V2_CITIES"
 JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
 JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_ca")
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
+SDK_LOGGERS = ("anthropic", "httpx", "httpx2")
+DIRECT = ("all://", "http://", "https://")
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
 TIMEOUT_S = 30.0
@@ -1058,22 +1069,38 @@ def _validate_request(request: dict[str, Any]) -> None:
             raise ReportError("classification.top_k items need label and prob")
 
 
+def _sdk_takes(sdk, name: str) -> bool:
+    """Whether the SDK client class names the keyword argument name in its signature."""
+    try:
+        return name in inspect.signature(sdk).parameters
+    except (TypeError, ValueError):
+        return False
+
+
 def _client(timeout: float):
     """Authenticates with ANTHROPIC_API_KEY and nothing else. Passing api_key explicitly stops the SDK
     reading ANTHROPIC_AUTH_TOKEN, a profile or federation settings, so a server without the key can't spend.
     The base URL is serve.overrides.anthropic_base_url(), passed explicitly too, so the SDK never picks one of its
     own. A refused ANTHROPIC_BASE_URL is a ReportError before the key is read or a client is built. The HTTP client
-    is the SDK's own default with follow_redirects=False, so no redirect is followed."""
+    is the SDK's own default with follow_redirects=False, so no redirect is followed, trust_env=False, so no CA bundle
+    comes from the environment, and every scheme in DIRECT mounted as direct, since the SDK's default client mounts
+    the environment's proxies on its own (anthropic 2.3.0, _DefaultHttpxClient). max_retries=0, so the live path
+    answers or fails within about timeout. open_telemetry=False only when the SDK's signature names it (2.3.0 and
+    2.17.0 do). The SDK_LOGGERS are set to WARNING after the import, which is when the SDK applies ANTHROPIC_LOG."""
     import anthropic
+    for name in SDK_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
     base_url = overrides.anthropic_base_url()
     if base_url is None:
         raise ReportError("ANTHROPIC_BASE_URL is refused")
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key:
         raise ReportError("ANTHROPIC_API_KEY is not set")
-    # max_retries=0: the live path must answer (or 503) within ~timeout, not timeout x retries
+    options = {"open_telemetry": False} if _sdk_takes(anthropic.Anthropic, "open_telemetry") else {}
     return anthropic.Anthropic(api_key=key, base_url=base_url, timeout=timeout, max_retries=0,
-                               http_client=anthropic.DefaultHttpxClient(follow_redirects=False))
+                               http_client=anthropic.DefaultHttpxClient(follow_redirects=False, trust_env=False,
+                                                                        mounts=dict.fromkeys(DIRECT)),
+                               **options)
 
 
 @contextlib.contextmanager

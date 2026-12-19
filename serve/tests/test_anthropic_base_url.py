@@ -14,11 +14,18 @@ the resident's text go wherever it points.
   path: a live loopback https server that redirects gets one request, and the target none.
 - A client the writer builds is closed once its call returns; one the caller passes is left open.
 - No exception's text reaches a ReportError: the writer's wrappers and the API error branches carry the class, or
-  fixed text and a status code, so a sentinel in the exception message never shows in the error."""
+  fixed text and a status code, so a sentinel in the exception message never shows in the error.
+- The client ignores the environment's network settings: a proxy (HTTPS_PROXY, ALL_PROXY or the macOS system proxy)
+  never sees the request, and SSL_CERT_FILE or SSL_CERT_DIR never decides which certificate is trusted
+  (docs/OVERVIEW.md). Its OpenTelemetry spans are off when the installed SDK takes open_telemetry, and the anthropic,
+  httpx and httpx2 loggers are held at WARNING, so ANTHROPIC_LOG=debug can't log a request body."""
 import contextlib
+import functools
 import http.server
+import inspect
 import logging
 import os
+import socketserver
 import ssl
 import threading
 import types
@@ -205,12 +212,24 @@ def https_server(cert, status=500):
         t.join(5)
 
 
+def trusting(monkeypatch, cert):
+    """anthropic.DefaultHttpxClient trusting the loopback test certificate, after checking that _client asked for
+    exactly the settings it documents."""
+    real = anthropic.DefaultHttpxClient
+
+    def build(**kwargs):
+        assert kwargs == {"follow_redirects": False, "trust_env": False, "mounts": dict.fromkeys(claude_report.DIRECT)}, kwargs
+        return real(verify=ssl.create_default_context(cafile=str(cert)), **kwargs)
+
+    monkeypatch.setattr(anthropic, "DefaultHttpxClient", build)
+
+
 @pytest.mark.parametrize("status", [302, 307, 308])
 @pytest.mark.parametrize("where", ["another origin", "the same origin"])
 def test_the_report_writer_never_follows_a_redirect(status, where, tls_cert, monkeypatch):
     for name in [k for k in os.environ if k.lower().endswith("_proxy")]:
         monkeypatch.delenv(name)
-    monkeypatch.setenv("SSL_CERT_FILE", str(tls_cert[0]))
+    trusting(monkeypatch, tls_cert[0])
     monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
     with https_server(tls_cert) as target, https_server(tls_cert, status) as first:
         first.location = (f"https://127.0.0.1:{target.server_address[1]}/v1/messages" if where == "another origin"
@@ -331,3 +350,106 @@ def test_no_exception_text_reaches_the_report_error(case):
     shown = str(failed.value) + repr(failed.value)
     assert [p for p in PIECES if p in shown] == []
     assert str(failed.value) == expected
+
+
+class Counting(socketserver.BaseRequestHandler):
+    def handle(self):
+        self.server.hits.append(self.client_address)
+
+
+@contextlib.contextmanager
+def proxy_server():
+    srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Counting)
+    srv.daemon_threads, srv.hits = True, []
+    t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, name="loopback-proxy", daemon=True)
+    t.start()
+    try:
+        yield srv
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(5)
+
+
+def test_a_proxy_from_the_environment_never_sees_the_report_request(tls_cert, monkeypatch):
+    no_proxies(monkeypatch)
+    trusting(monkeypatch, tls_cert[0])
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    with proxy_server() as proxy, https_server(tls_cert) as api:
+        for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
+            monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.server_address[1]}")
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{api.server_address[1]}")
+        with pytest.raises(claude_report.ReportError):
+            claude_report.write_report(dict(REQUEST), timeout=5)
+    assert proxy.hits == [] and len(api.hits) == 1 and api.hits[0].startswith("/v1/messages"), (proxy.hits, api.hits)
+
+
+def test_ssl_cert_file_never_decides_which_certificate_the_report_client_trusts(tls_cert, monkeypatch):
+    no_proxies(monkeypatch)
+    monkeypatch.setenv("SSL_CERT_FILE", str(tls_cert[0]))
+    monkeypatch.setenv("SSL_CERT_DIR", str(tls_cert[0].parent))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    with https_server(tls_cert) as api:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{api.server_address[1]}")
+        with pytest.raises(claude_report.ReportApiError):
+            claude_report.write_report(dict(REQUEST), timeout=5)
+    assert api.hits == []
+
+
+def test_the_report_client_reads_no_network_setting_from_the_environment(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    made = claude_report._client(3)
+    try:
+        assert made._client.trust_env is False and made._client.follow_redirects is False
+    finally:
+        made.close()
+
+
+class Recording(anthropic.Anthropic):
+    seen: list = []
+
+    @functools.wraps(anthropic.Anthropic.__init__)
+    def __init__(self, *args, **kwargs):
+        Recording.seen.append(kwargs)
+        super().__init__(*args, **kwargs)
+
+
+def test_open_telemetry_is_off_whenever_the_installed_sdk_takes_the_option(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    monkeypatch.setattr(Recording, "seen", [])
+    monkeypatch.setattr(anthropic, "Anthropic", Recording)
+    claude_report._client(3).close()
+    [kwargs] = Recording.seen
+    takes = "open_telemetry" in inspect.signature(Recording).parameters
+    assert takes == ("open_telemetry" in inspect.signature(anthropic.Client).parameters)
+    assert kwargs.get("open_telemetry", "not passed") is (False if takes else "not passed")
+
+
+class Takes:
+    def __init__(self, *, api_key, base_url, timeout, max_retries, http_client, open_telemetry=None):
+        self.kwargs = dict(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=max_retries,
+                           http_client=http_client, open_telemetry=open_telemetry)
+
+
+class Lacks:
+    def __init__(self, *, api_key, base_url, timeout, max_retries, http_client):
+        self.kwargs = dict(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=max_retries,
+                           http_client=http_client)
+
+
+@pytest.mark.parametrize("sdk", [Takes, Lacks])
+def test_open_telemetry_is_passed_only_to_an_sdk_that_takes_it(sdk, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    monkeypatch.setattr(anthropic, "Anthropic", sdk)
+    made = claude_report._client(3)
+    assert made.kwargs.get("open_telemetry", "not passed") is (False if sdk is Takes else "not passed")
+    made.kwargs["http_client"].close()
+
+
+def test_the_sdk_and_http_loggers_are_held_at_warning(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    names = ("anthropic", "httpx", "httpx2")
+    for name in names:
+        monkeypatch.setattr(logging.getLogger(name), "level", logging.DEBUG)
+    claude_report._client(3).close()
+    assert [logging.getLogger(name).level for name in names] == [logging.WARNING] * 3

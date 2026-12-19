@@ -56,11 +56,12 @@ Put the Convex URL in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`, and the API URL
 **API (model, city data, Claude):** FastAPI in `serve/` ([serve/README.md](../serve/README.md)).
 - **Model:** download the `val-logits` release and rename the three served files into `artifacts/ens2-siglip2-dinov2-s13/` as `member_0.pt`, `member_1.pt` and `model_meta.json` (exact names in [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Claude reports:** put `ANTHROPIC_API_KEY` in the repo-root `.env`. `/report` allows 5 reports per IP per 10 minutes, and 30 per hour and 100 per day in all (`REPORT_LIMIT_*` in `serve/app.py`).
+- **Network settings:** the Claude client reads none from the environment. It ignores `HTTPS_PROXY`, `ALL_PROXY`, the macOS system proxy, `SSL_CERT_FILE` and `SSL_CERT_DIR`, connects straight to the Anthropic API and checks its certificate against the system trust store, because the key, the photo, the address and the note go wherever that connection goes. On a network that reaches the internet only through a proxy, `/report` answers 503 (`_client` in `serve/claude_report.py`). The Los Angeles data call does use a proxy from the environment (`serve/cities/la.py`).
 - **Run** from the repo root (`MODEL_ARTIFACT_DIR` is relative to it):
 ```bash
 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 ```
-`GET /health` reports `model_version` (`stub` without `CLASSIFIER=model`) and `report_ready` (whether a key is set). The server binds `127.0.0.1`, so the iOS simulator reaches it at `http://127.0.0.1:8000`, and the Android emulator does after `adb reverse tcp:8000 tcp:8000`. For a physical phone on the same Wi-Fi, follow [docs/PHONE_RUN.md](PHONE_RUN.md). Behind a Cloudflare tunnel, drop `--no-proxy-headers` and set `TRUST_CF_CONNECTING_IP=1` ([serve/README.md](../serve/README.md)).
+`GET /health` reports `model_version` (`stub` without `CLASSIFIER=model`) and `report_ready`: whether `ANTHROPIC_API_KEY` is set and `ANTHROPIC_BASE_URL` is unset or a value `serve/overrides.py` allows (https on `api.anthropic.com`, or on `127.0.0.1` or `::1` for a test, with no path, query or fragment). The server binds `127.0.0.1`, so the iOS simulator reaches it at `http://127.0.0.1:8000`, and the Android emulator does after `adb reverse tcp:8000 tcp:8000`. For a physical phone on the same Wi-Fi, follow [docs/PHONE_RUN.md](PHONE_RUN.md). Behind a Cloudflare tunnel, drop `--no-proxy-headers` and set `TRUST_CF_CONNECTING_IP=1` ([serve/README.md](../serve/README.md)).
 
 ## What is real and what is mocked
 | Part | Status |
