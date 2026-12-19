@@ -9,15 +9,20 @@ the resident's text go wherever it points.
 - The refusal is logged once per value, by the setting's name, never the value.
 - The allowed value is handed to the SDK explicitly, so the SDK never picks a base URL of its own.
 - The client never follows a redirect, so a 307 or 308 can't send the request body to another origin, or another
-  path: a live loopback https server that redirects gets one request, and the target none."""
+  path: a live loopback https server that redirects gets one request, and the target none.
+- A client the writer builds is closed once its call returns; one the caller passes is left open.
+- No exception's text reaches a ReportError: the writer's wrappers and the API error branches carry the class, or
+  fixed text and a status code, so a sentinel in the exception message never shows in the error."""
 import contextlib
 import http.server
 import logging
 import os
 import ssl
 import threading
+import types
 
 import anthropic
+import httpx2
 import pytest
 
 from serve import claude_report, overrides
@@ -38,6 +43,11 @@ REFUSED_LINE = ("ANTHROPIC_BASE_URL is refused: it must be an https URL on api.a
                 "the report writer is off")
 REQUEST = {"image_b64": "AAAA", "media_type": "image/jpeg", "language": "en",
            "classification": {"top_k": [{"label": "graffiti", "prob": 0.9}]}}
+V2_REQUEST = {**REQUEST, "chosen_label": None, "user_note": "Cars swerve around it",
+              "location": {"lat": 34.0537, "lng": -118.2428, "address": "200 N Spring St"}}
+LA = {"id": "la", "kind": "adapter_city", "name": "Los Angeles", "county": "Los Angeles", "near_boundary": False}
+SECRET = "SENTINEL-7f3a https://api.anthropic.com/v1/messages?lat=37.7749&lng=-122.4194 1 Main St"
+PIECES = ("SENTINEL-7f3a", "37.7749", "-122.4194", "Main St")
 
 
 class Recorder:
@@ -213,3 +223,80 @@ def test_report_ready_needs_the_key_and_an_allowed_base_url(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     assert appmod._report_ready() is False
+
+
+def no_proxies(monkeypatch):
+    for name in [k for k in os.environ if k.lower().endswith("_proxy")]:
+        monkeypatch.delenv(name)
+
+
+@pytest.mark.parametrize("path", ["v1", "v2"])
+def test_a_client_the_writer_builds_is_closed_after_its_call(path, monkeypatch):
+    no_proxies(monkeypatch)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://127.0.0.1:9")
+    real, made = claude_report._client, []
+    monkeypatch.setattr(claude_report, "_client", lambda timeout: made.append(real(timeout)) or made[-1])
+    with pytest.raises(claude_report.ReportApiError):
+        if path == "v1":
+            claude_report.write_report(dict(REQUEST), timeout=3)
+        else:
+            claude_report.draft_report_v2(dict(V2_REQUEST), None, LA, timeout=3)
+    [built] = made
+    assert built.is_closed()
+
+
+def test_a_client_the_caller_passes_is_left_open(monkeypatch):
+    no_proxies(monkeypatch)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://127.0.0.1:9")
+    passed = claude_report._client(3)
+    with pytest.raises(claude_report.ReportApiError):
+        claude_report.write_report(dict(REQUEST), client=passed, timeout=3)
+    assert not passed.is_closed()
+    passed.close()
+
+
+class Failing:
+    """A client whose call raises error, as the SDK would."""
+
+    def __init__(self, error):
+        self.error = error
+        raw = types.SimpleNamespace(parse=self.parse)
+        self.beta = types.SimpleNamespace(messages=types.SimpleNamespace(with_raw_response=raw))
+
+    def parse(self, **kwargs):
+        raise self.error
+
+
+def api_request():
+    return httpx2.Request("POST", "https://127.0.0.1:9/v1/messages")
+
+
+def write_v1(client):
+    return claude_report.write_report(dict(REQUEST), client=client)
+
+
+def draft_v2(client):
+    return claude_report.draft_report_v2(dict(V2_REQUEST), None, LA, client=client)
+
+
+TEXT_CASES = {
+    "write_report wrapper": (lambda: RuntimeError(SECRET), write_v1, "RuntimeError"),
+    "draft_report_v2 wrapper": (lambda: RuntimeError(SECRET), draft_v2, "RuntimeError"),
+    "connection error": (lambda: anthropic.APIConnectionError(message=SECRET, request=api_request()), write_v1,
+                         "claude connection error"),
+    "status error": (lambda: anthropic.APIStatusError(SECRET, response=httpx2.Response(500, request=api_request()),
+                                                      body={"error": {"message": SECRET}}), draft_v2,
+                     "claude api error 500"),
+}
+
+
+@pytest.mark.parametrize("case", list(TEXT_CASES))
+def test_no_exception_text_reaches_the_report_error(case):
+    make, call, expected = TEXT_CASES[case]
+    with pytest.raises(claude_report.ReportError) as failed:
+        call(Failing(make()))
+    shown = str(failed.value) + repr(failed.value)
+    assert [p for p in PIECES if p in shown] == []
+    assert str(failed.value) == expected

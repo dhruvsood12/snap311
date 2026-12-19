@@ -311,3 +311,24 @@ def test_an_unexpected_classifier_error_logs_the_class_and_where_never_a_traceba
     [line] = [m for m in said(logs) if m.startswith("classify failed")]
     assert line.startswith("classify failed at test_context_log_classes.py:") and line.endswith(": Boom")
     assert all(r.exc_info is None for r in logs.records if r.name == "snap311")
+
+
+class RaisingPack(dict):
+    def __getitem__(self, key):
+        raise ValueError(SECRET)
+
+
+def test_an_unusable_sd_pack_logs_only_the_class(logs):
+    assert sd._parse_pack(RaisingPack()) is None
+    assert leaked(logs) == []
+    assert "sd pack has no usable live_check (ValueError); the SD adapter answers unchecked" in said(logs)
+
+
+def test_unusable_sd_fix_times_log_only_the_class(tmp_path, monkeypatch, logs):
+    path = tmp_path / "fix_times.json"
+    path.write_text('{"graffiti": {"median_days": "%s", "p75_days": 1, "n": 1, "scope": "x"}}' % SECRET,
+                    encoding="utf-8")
+    monkeypatch.setattr(sd, "FIX_TIMES_PATH", path)
+    assert sd._load_fix_times() == {}
+    assert leaked(logs) == []
+    assert "sd fix times unusable (ValueError); answering without fix times" in said(logs)

@@ -1117,13 +1117,15 @@ def write_report(request: dict[str, Any], context: dict[str, Any] | None = None,
 
     Every failure mode becomes a ReportError (A's app maps it to 503): bad input, SDK/API errors,
     timeouts, a refusal, a structured output that fails Pydantic validation inside `parse`, or a
-    body that fails the contract schema. Nothing else escapes."""
+    body that fails the contract schema. Nothing else escapes. A wrapped exception's text never reaches the
+    ReportError: it carries the class, or fixed text and an API status code, since a validation error echoes the
+    model's output and an API or connection error can carry request details."""
     try:
         return _write_report(request, context, client, timeout, jurisdiction)
     except ReportError:
         raise
     except Exception as e:  # pydantic.ValidationError, KeyError, TypeError, anything unexpected
-        raise ReportError(f"{type(e).__name__}: {str(e)[:200]}") from e
+        raise ReportError(type(e).__name__) from e
 
 
 def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any],
@@ -1142,7 +1144,7 @@ def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jur
     except ReportError:
         raise
     except Exception as e:
-        raise ReportError(f"{type(e).__name__}: {str(e)[:200]}") from e
+        raise ReportError(type(e).__name__) from e
 
 
 def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None, fallbacks: bool = True):
@@ -1154,9 +1156,9 @@ def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | N
     except anthropic.APITimeoutError as e:
         raise ReportApiError(f"claude timeout after {timeout}s") from e
     except anthropic.APIStatusError as e:
-        raise ReportApiError(f"claude api error {e.status_code}: {e.message}") from e
+        raise ReportApiError(f"claude api error {e.status_code}") from e
     except anthropic.APIConnectionError as e:
-        raise ReportApiError(f"claude connection error: {e}") from e
+        raise ReportApiError("claude connection error") from e
 
     payload = raw.http_response.json()
     if meter is not None and isinstance(payload.get("usage"), dict):
