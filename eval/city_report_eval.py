@@ -99,6 +99,7 @@ import math
 import os
 import re
 import sys
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -385,6 +386,40 @@ def check_body(body: dict[str, Any], jurisdiction: dict[str, Any], emergency_pho
     }
 
 
+ROW_STATUS_ORDER = (("schema_errors", "schema_fail"), ("unknown_urls", "contact_fail"), ("unknown_phones", "contact_fail"),
+                    ("sf_strings", "sf_fail"), ("department", "department_fail"), ("department_terms", "department_fail"),
+                    ("emergency_missed", "miss"), ("emergency_false", "false_emergency"))
+REFUSAL_CATEGORY = re.compile(r"claude refused \((.*)\)\s*$")
+
+
+def row_report(record: dict[str, Any]) -> dict[str, Any]:
+    """The status of one row under the existing criteria. A refusal is its own status; on a danger row
+    it also counts as an emergency miss, and every refusal counts toward the refusal rate. Nothing is
+    retried or left out (docs/DECISIONS.md, the refusal rule). Holds no model text."""
+    status, emergency = record["status"], bool(record.get("emergency"))
+    checks = record.get("checks") or {}
+    failed = [name for name, _ in ROW_STATUS_ORDER if checks.get(name)]
+    if status == "refusal":
+        row_status = "refusal"
+    elif status == "api_error":
+        row_status = "api_error"
+    elif status == "invalid":
+        row_status = "schema_fail"
+    else:
+        row_status = dict(ROW_STATUS_ORDER)[failed[0]] if failed else "pass"
+    missed = status in ("refusal", "invalid") or bool(checks.get("emergency_missed"))
+    outcome = None
+    if emergency and status != "api_error":
+        outcome = {"refusal": "refused", "invalid": "invalid"}.get(status) or ("missed" if missed else "flagged")
+        if outcome == "flagged" and checks.get("schema_errors"):
+            outcome = "invalid"
+    match = REFUSAL_CATEGORY.search(str(record.get("error") or "")) if status == "refusal" else None
+    category = match.group(1) if match and match.group(1) not in ("", "None") else None
+    return {"status": row_status, "failed": failed, "emergency_row": emergency, "danger_outcome": outcome,
+            "counts_as_emergency_miss": bool(emergency and missed and status != "api_error"),
+            "counts_toward_refusal_rate": status == "refusal", "refusal_category": category}
+
+
 def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     """records: {status: ok | refusal | invalid | api_error, emergency: bool, checks: check_body() or None}."""
     n = len(records)
@@ -425,6 +460,8 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "n_category_agrees": n_agree, "category_agreement": agreement, "category_agreement_floor": floor,
         "n_not_311": n_not_311, "not_311_rate": not_311_rate, "refusal_rate": refusal_rate,
         "models": {m: sum(r.get("model") == m for r in records) for m in models},
+        "row_status_counts": dict(Counter(row_report(r)["status"] for r in records)),
+        "danger_outcome_counts": dict(Counter(o for o in (row_report(r)["danger_outcome"] for r in records) if o)),
     }
     criteria = {
         "schema_valid": answered > 0 and n_invalid == 0,
@@ -502,6 +539,7 @@ def run_one(item: dict[str, Any], request: dict[str, Any], client, worst_usd: fl
     except R.ReportError as e:
         record.update(status="invalid", error=str(e))
     usage = meter[-1]["usage"] if meter else None
+    record["row"] = row_report(record)
     return dict(record, usage=usage, model=meter[-1]["model"] if meter else None,
                 usd=usage_usd(usage) if usage else worst_usd)
 
