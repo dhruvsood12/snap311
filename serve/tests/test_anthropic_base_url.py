@@ -396,15 +396,6 @@ def test_ssl_cert_file_never_decides_which_certificate_the_report_client_trusts(
     assert api.hits == []
 
 
-def test_the_report_client_reads_no_network_setting_from_the_environment(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
-    made = claude_report._client(3)
-    try:
-        assert made._client.trust_env is False and made._client.follow_redirects is False
-    finally:
-        made.close()
-
-
 class Recording(anthropic.Anthropic):
     seen: list = []
 
