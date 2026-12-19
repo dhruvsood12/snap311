@@ -70,7 +70,8 @@ TRUST_CF_CONNECTING_IP=1 python -m uvicorn serve.app:app --host 127.0.0.1 --port
 - `/context` is v1, unchanged: `serve/citydata.py` (DataSF) answers for any point.
 - `/jurisdiction` answers 503 with `{"error": "jurisdiction_unavailable"}`.
 - `/health` has `boundaries_version: null` and `jurisdictions: ["sf"]`.
-- `/report` is v1 for a point inside the app's v1 San Francisco check (`inSanFrancisco` in `mobile/src/place.ts`, mirrored as `_in_v1_sf` in `serve/app.py`) and answers 503 `{"error": "report_unavailable", "detail": "the report writer is not yet available for this city"}` for any other point. A lookup that fails counts as no file.
+- `/report` is v1 for a point inside the app's v1 San Francisco check (`inSanFrancisco` in `mobile/src/place.ts`, mirrored as `_in_v1_sf` in `serve/app.py`) and answers 503 `{"error": "report_unavailable", "detail": "the report writer is not yet available for this city"}` for any other point. A lookup that raises counts as no file for that point. The box only narrows v1 when the resolver can't answer and never grants a jurisdiction: whenever the resolver answers, its answer decides, inside the box too.
+- The API logs one warning that this fallback is in effect, at startup or at the first `/report`, and one per exception class for a lookup that raises. Neither names a point. `/health` shows `boundaries_version: null` until the file loads.
 
 **With the file:**
 - `serve/geo/resolver.py` resolves the point offline: a city or unincorporated county in California, or `outside_ca`.
@@ -93,6 +94,6 @@ TRUST_CF_CONNECTING_IP=1 python -m uvicorn serve.app:app --host 127.0.0.1 --port
   - San Francisco keeps v1: the same `write_report(body, context=...)` call with v1's context, so the same messages and the same answer, without the four fields.
   - Any other place, `outside_ca` included, answers 503 `{"error": "report_unavailable", "detail": "the report writer is not yet available for this city"}`. That runs before the key check, the rate limit, a city data call or an Anthropic client, so it uses no budget and makes no call.
   - The exception is a place whose pack id `REPORT_V2_CITIES` lists (comma-separated, empty by default). It gets its own city's context and goes through `write_report` with the jurisdiction, so `filing` comes from the pack and any URL-like or phone-like piece of the model's text is a 503 (`serve.claude_report.contact_tokens`).
-  - A body without both `lat` and `lng` is v1, and the resolver is not asked (`tests/test_report_wiring.py`).
+  - A body with neither `lat` nor `lng` is v1, and the resolver is not asked. One with only one of them is a 400 `{"error": "bad_request", "detail": "location needs both lat and lng, or neither"}` (`tests/test_report_wiring.py`).
 
 `tests/conftest.py` points `SNAP311_ENV` at a file that does not exist and drops `ANTHROPIC_API_KEY`, so the tests never load a developer's `.env` or key. It runs first when pytest is given `serve/tests`, as CI and `scripts/check_all.sh` do. A bare `pytest` from the repo root collects other folders first, so if one of their modules ever imports `app.py` at import time, `test_the_app_under_test_never_loads_a_developer_key` fails.

@@ -275,6 +275,8 @@ def _report_request_problem(body):
             on_map = False
         if not on_map:
             return 400, f"location.{name} is not a point on the map"
+    if (loc.get("lat") is None) != (loc.get("lng") is None):
+        return 400, "location needs both lat and lng, or neither"
     return None
 
 
@@ -514,11 +516,27 @@ def _lane(pack_id):
         return _lanes[pack_id]
 
 
+NO_BOUNDARIES_LINE = ("no boundary file: /context answers as v1, /jurisdiction is 503 and /report counts only points inside "
+                      "the app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
+_fallback_warned = set()
+_fallback_lock = threading.Lock()
+
+
+def _warn_once(key, message, *args):
+    """Logs a warning the first time key is seen in this process, and never again. It carries no point."""
+    with _fallback_lock:
+        if key in _fallback_warned:
+            return
+        _fallback_warned.add(key)
+    log.warning(message, *args)
+
+
 def _warm_city_cache():
-    """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1. A failed
-    warm-up is logged by its exception's class only."""
+    """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1, and the one
+    NO_BOUNDARIES_LINE warning is logged here (or at the first /report, without a startup). A failed warm-up is logged
+    by its exception's class only."""
     if not resolver.available():
-        log.warning("no boundary file: /context answers as v1 and /jurisdiction is 503 (scripts/fetch_boundaries.sh)")
+        _warn_once("no boundaries", NO_BOUNDARIES_LINE)
     try:
         from serve.cities import ADAPTERS
     except Exception as e:
@@ -704,15 +722,19 @@ def _in_v1_sf(lat, lng):
 
 def _report_place(lat, lng):
     """(whether a /report point is San Francisco, its Jurisdiction or None), from lat and lng alone and never from
-    /context, resolved as GET /jurisdiction resolves it. A point the resolver cannot answer, without the boundary file
-    or when the lookup fails, has no Jurisdiction and is San Francisco only inside _in_v1_sf. A failed lookup is
-    logged by its exception's class only."""
+    /context, resolved as GET /jurisdiction resolves it. Whenever the resolver answers, its answer decides, inside the
+    v1 box too. Only a point it cannot answer, without the boundary file or when the lookup raises, has no Jurisdiction
+    and is San Francisco only inside _in_v1_sf: the box narrows v1 and never grants a jurisdiction. Each of those two
+    cases is warned about once, by class, with no point."""
     try:
         if resolver.available():
             place = resolver.resolve(lat, lng)
             return place.id == SF_PACK, place
+        _warn_once("no boundaries", NO_BOUNDARIES_LINE)
     except Exception as e:
-        log.warning("report could not resolve the point: %s", type(e).__name__)
+        _warn_once(("resolve", type(e).__name__),
+                   "report could not resolve a point: %s; the v1 San Francisco box fallback is in effect for it",
+                   type(e).__name__)
     return _in_v1_sf(lat, lng), None
 
 
@@ -734,10 +756,11 @@ def _report_v2_open(place):
 
 @app.post("/report")
 def report(body: dict, request: Request):
-    """v1 for San Francisco and for a body without both lat and lng: write_report(body, context=...) as before, so the
-    messages and the answer are v1's. Any other point answers REPORT_NOT_YET before the key check, the rate limit, a
-    city data call or a client, unless _report_v2_open; then write_report gets the jurisdiction, so its pack fields,
-    its contact gate and its department check run."""
+    """v1 for San Francisco and for a body with neither lat nor lng (one without the other is a 400, in
+    _report_request_problem): write_report(body, context=...) as before, so the messages and the answer are v1's. Any
+    other point answers REPORT_NOT_YET before the key check, the rate limit, a city data call or a client, unless
+    _report_v2_open; then write_report gets the jurisdiction, so its pack fields, its contact gate and its department
+    check run."""
     problem = _report_request_problem(body)
     if problem:
         return JSONResponse(status_code=problem[0], content={"error": "bad_request", "detail": problem[1]})
@@ -754,7 +777,7 @@ def report(body: dict, request: Request):
     if retry_after:
         return JSONResponse(status_code=429, headers={"retry-after": str(retry_after)},
                             content={"error": "rate_limited", "detail": f"too many reports, try again in {_how_long(retry_after)}"})
-    from serve.claude_report import ReportError, write_report  # B
+    from serve.claude_report import ReportError, ReportUnavailable, write_report  # B
 
     ctx = None
     label = body.get("chosen_label") or ((body.get("classification") or {}).get("top_k") or [{}])[0].get("label")
@@ -769,7 +792,7 @@ def report(body: dict, request: Request):
         return write_report(body, context=ctx, jurisdiction={**place.to_contract(), "county_fips": place.county_fips})
     except ReportError as e:
         log.warning("report failed: %s", _failure_line(e))
-        if not in_sf and type(e).__name__ == "ReportUnavailable":
+        if not in_sf and isinstance(e, ReportUnavailable):
             return JSONResponse(status_code=503, content=REPORT_NOT_YET)
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
     except Exception as e:  # e.g. a structured-output validation error: still a clean 503, never a 500
