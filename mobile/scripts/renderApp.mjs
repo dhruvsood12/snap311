@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { Fragment, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { appModule, stubModule } from './appModules.mjs';
+
+const ICONS = readFileSync(new URL('../src/components/Icon.tsx', import.meta.url), 'utf8');
+const GLYPH_PATHS = new Map([...ICONS.matchAll(/(\w+): \(?\s*<Path\s+(?:fillRule="evenodd"\s+)?d="([^"]+)"/g)].map(([, name, d]) => [d, name]));
 
 const hidden = (props) =>
   props.accessibilityElementsHidden || props.importantForAccessibility === 'no' || props.importantForAccessibility === 'no-hide-descendants'
@@ -19,7 +23,7 @@ const flatStyle = (style) => (Array.isArray(style) ? Object.assign({}, ...style.
 
 const View = (props) => {
   const style = flatStyle(props.style);
-  return createElement('div', attrs(props, { 'data-align': style.alignItems, 'data-mt': style.marginTop, 'data-w': style.width }), props.children);
+  return createElement('div', attrs(props, { 'data-align': style.alignItems, 'data-mt': style.marginTop, 'data-w': style.width, 'data-bg': style.backgroundColor }), props.children);
 };
 const Text = (props) => createElement('span', attrs(props), props.children);
 const Pressable = (props) =>
@@ -54,7 +58,12 @@ stubModule('react-native', {
   BackHandler: quiet,
   PanResponder: { create: () => ({ panHandlers: {} }) },
 });
-stubModule('react-native-svg', { default: (props) => createElement('svg', null, props.children), Circle: none, Path: none, Rect: none });
+stubModule('react-native-svg', {
+  default: (props) => createElement('svg', { 'data-size': props.width, 'data-fill': props.fill }, props.children),
+  Circle: none,
+  Path: (props) => createElement('path', { d: props.d }),
+  Rect: none,
+});
 stubModule('react-native-maps', {
   default: (props) => createElement('div', attrs(props, { 'data-map': 'true' }), props.children),
   Marker: (props) => createElement('div', attrs(props, { 'data-marker': 'true', 'data-lat': props.coordinate?.latitude, 'data-lng': props.coordinate?.longitude }), props.children),
@@ -89,6 +98,16 @@ export function labels(html) {
 
 export function letters(html) {
   return [...html.matchAll(/<span data-hidden="true">([A-Z])<\/span>/g)].map(([, letter]) => letter);
+}
+
+export function dots(html) {
+  return [...html.matchAll(/<div data-align="center" data-w="([\d.]+)" data-bg="([^"]+)"><div data-hidden="true"><svg data-size="([\d.]+)" data-fill="([^"]+)"><path d="([^"]+)"><\/path><\/svg><\/div><\/div>/g)].map(
+    ([, diameter, tone, size, ink, d]) => ({ glyph: GLYPH_PATHS.get(d) ?? null, diameter: Number(diameter), size: Number(size), tone, ink }),
+  );
+}
+
+export function glyphs(html) {
+  return dots(html).map((dot) => dot.glyph);
 }
 
 export function rows(html) {

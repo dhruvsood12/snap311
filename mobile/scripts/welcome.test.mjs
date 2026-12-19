@@ -535,11 +535,17 @@ test('About keeps the non-affiliation line and the Claude (AI) note, and links n
   assert.doesNotMatch(code, /privacy|terms of|lorem|TODO|placeholder/i);
 });
 
-test('About states the pin colours as main draws them: by agency, with the letters from AUTHORITIES', async () => {
-  const letters = [...source('categories.ts').matchAll(/letter: '(\w)'/g)].map((match) => match[1]).join('');
-  assert.equal(letters, 'DMUH');
-  assert.match(flat(source('app/(tabs)/about.tsx')), /AUTHORITIES\.slice\(0, -1\)\.map\(\(authority\) => authority\.letter\)/);
-  assert.match(flat(source('app/(tabs)/about.tsx')), /Pins are colored by agency, \$\{AUTHORITY_COUNT\} groups, each with its own letter: \$\{PIN_LETTERS\}\./);
+test('About states the pin colours as the map draws them: by kind of work, with the group names exactly as the legend shows them, and no agency letters', async () => {
+  const groups = JSON.parse(readFileSync(join(SRC, '..', '..', 'contracts', 'work_groups.json'), 'utf8')).groups.map((group) => group.display_name);
+  assert.deepEqual(groups, ['Streets and sidewalks', 'Traffic and parking', 'Water and sewer', 'Cleanliness', 'Other']);
+  assert.match(flat(source('mapPlace.ts')), /export const PIN_MARKS: readonly PinMark\[\] = \(Object\.keys\(GROUP_GLYPHS\) as WorkGroup\[\]\)\.map\(/);
+  const about = flat(source('app/(tabs)/about.tsx'));
+  assert.match(about, /import \{ PIN_MARKS \} from '\.\.\/\.\.\/mapPlace';/);
+  assert.match(about, /const PIN_GROUPS = `\$\{PIN_MARKS\.slice\(0, -1\)\.map\(\(mark\) => mark\.name\)\.join\(', '\)\}, and \$\{PIN_MARKS\[PIN_MARKS\.length - 1\]\.name\}`;/, 'the legend names, in order, with a serial "and"');
+  assert.doesNotMatch(about, /toLowerCase|toUpperCase/, 'the names read exactly as the legend shows them');
+  assert.match(about, /Pins are colored by kind of work, \$\{PIN_MARKS\.length\} groups, each with its own symbol: \$\{PIN_GROUPS\}\./);
+  assert.doesNotMatch(about, /AUTHORITIES|AUTHORITY_COUNT|PIN_LETTERS|\.letter\b|colored by agency/, 'About no longer describes the retired agency letters');
+  assert.doesNotMatch(source('categories.ts'), /\bletter\b|AUTHORITY_COUNT/, 'the agency letters and their count went with the letter pins');
 });
 
 test('the welcome step line stays whole at large text: the row wraps and the progress group does not shrink', () => {
@@ -862,7 +868,7 @@ const LIVE_MAP_FIELDS = {
   category: { about: 'It keeps the category', welcome: 'the map keeps the problem type' },
   display_name: { folded: 'category', why: "the category's readable name" },
   agency: { about: 'agency and location', welcome: 'department and place' },
-  authority_group: { folded: 'agency', why: "the agency's colour group on the map" },
+  authority_group: { folded: 'category', why: "the category's kind of work, which colours its map pin" },
   lat: { about: 'and location', welcome: 'and place' },
   lng: { about: 'and location', welcome: 'and place' },
   jurisdiction: { folded: 'lat', why: 'the city the location is in' },

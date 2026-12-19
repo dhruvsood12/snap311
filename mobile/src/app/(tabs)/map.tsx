@@ -44,7 +44,7 @@ import { PlaceList } from '../../components/PlaceList';
 import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
 import { mapLayout, validRegion } from '../../mapLayout';
-import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrAgency, readPlaces } from '../../mapPlace';
+import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrGroup, readPlaces } from '../../mapPlace';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { useReduceMotion } from '../../reduceMotion';
 import { areaCell, areaGeometry, pinGeometry, textScale } from '../../textScale';
@@ -292,11 +292,11 @@ function Summary({
                 key={mark.key}
                 style={styles.legendItem}
                 accessible
-                accessibilityLabel={legendLabel(mark.short, counts.get(mark.key) ?? 0)}
+                accessibilityLabel={legendLabel(mark.name, counts.get(mark.key) ?? 0)}
               >
                 <PinDot mark={mark} diameter={legendDot} />
                 <Text style={styles.legendText}>
-                  {mark.code} <Text style={styles.legendCount}>{counts.get(mark.key) ?? 0}</Text>
+                  {mark.name} <Text style={styles.legendCount}>{counts.get(mark.key) ?? 0}</Text>
                 </Text>
               </View>
             ))}
@@ -646,7 +646,7 @@ function LiveMap() {
                 placeName(mark.cluster.latest),
                 mark.cluster.count,
                 placeAddress(mark.cluster.latest),
-                placeOrAgency(mark.cluster.latest),
+                placeOrGroup(mark.cluster.latest),
                 mark.cluster.id === activeId,
               )}
               title={
@@ -655,7 +655,7 @@ function LiveMap() {
                       placeName(mark.cluster.latest),
                       mark.cluster.count,
                       placeAddress(mark.cluster.latest),
-                      placeOrAgency(mark.cluster.latest),
+                      placeOrGroup(mark.cluster.latest),
                       mark.cluster.id === activeId,
                     )
                   : undefined
@@ -827,6 +827,7 @@ const useStyles = themed(({ colors }) =>
     alignItems: 'center',
     gap: 6,
     minHeight: 28,
+    maxWidth: '100%',
     paddingLeft: 4,
     paddingRight: 8,
     borderRadius: radius.sm,
@@ -834,7 +835,7 @@ const useStyles = themed(({ colors }) =>
     borderColor: colors.border,
     backgroundColor: colors.raised,
   },
-  legendText: { fontWeight: '500', fontSize: 12, color: colors.textMuted, fontVariant: figures },
+  legendText: { flexShrink: 1, fontWeight: '500', fontSize: 12, color: colors.textMuted, fontVariant: figures },
   legendCount: { color: colors.text },
   stale: {
     position: 'absolute',
