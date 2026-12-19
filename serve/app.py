@@ -53,6 +53,10 @@ REPORT_FAILURE_REASONS = {
 REPORT_FAILURE_DEFAULT = "the report writer failed"
 REPORT_FAILURE_UNPRINTABLE = "<unprintable error>"
 REPORT_FAILURE_CHAIN_MAX = 4
+REPORT_NOT_YET = {"error": "report_unavailable", "detail": "the report writer is not yet available for this city"}
+SF_PACK = "sf"
+V1_SF_BOUNDS = (37.708, 37.84, -122.53, -122.34)
+V1_SF_MARIN_HEADLANDS = (37.812, -122.44)
 REPORT_IMAGE_B64_MAX = 7_000_000
 REPORT_FIELDS_MAX = 8_000
 MAX_BODY_BYTES = 11 * 1024 * 1024
@@ -690,13 +694,60 @@ def _raised_at(error):
         return REPORT_FAILURE_UNPRINTABLE
 
 
+def _in_v1_sf(lat, lng):
+    """The app's v1 San Francisco check (inSanFrancisco in mobile/src/place.ts): the county's box without the Marin
+    Headlands. /report uses it only for a point the resolver cannot answer."""
+    south, north, west, east = V1_SF_BOUNDS
+    marin_south, marin_east = V1_SF_MARIN_HEADLANDS
+    return south <= lat <= north and west <= lng <= east and not (lat > marin_south and lng < marin_east)
+
+
+def _report_place(lat, lng):
+    """(whether a /report point is San Francisco, its Jurisdiction or None), from lat and lng alone and never from
+    /context, resolved as GET /jurisdiction resolves it. A point the resolver cannot answer, without the boundary file
+    or when the lookup fails, has no Jurisdiction and is San Francisco only inside _in_v1_sf. A failed lookup is
+    logged by its exception's class only."""
+    try:
+        if resolver.available():
+            place = resolver.resolve(lat, lng)
+            return place.id == SF_PACK, place
+    except Exception as e:
+        log.warning("report could not resolve the point: %s", type(e).__name__)
+    return _in_v1_sf(lat, lng), None
+
+
+def _report_v2_open(place):
+    """True only when serve.claude_report would write a report for place: REPORT_V2_CITIES lists its pack id and the
+    pack is a city or generic pack (v2_enabled, v2_pack). write_report checks the same again before it builds a client;
+    this check keeps a closed city from a city data call and the rate limit. An unresolved point, or any failure, is
+    False."""
+    if place is None:
+        return False
+    try:
+        from serve.claude_report import v2_enabled, v2_pack
+
+        return v2_pack(place.id) is not None and place.id in v2_enabled()
+    except Exception as e:
+        log.warning("report could not read REPORT_V2_CITIES: %s", type(e).__name__)
+        return False
+
+
 @app.post("/report")
 def report(body: dict, request: Request):
+    """v1 for San Francisco and for a body without both lat and lng: write_report(body, context=...) as before, so the
+    messages and the answer are v1's. Any other point answers REPORT_NOT_YET before the key check, the rate limit, a
+    city data call or a client, unless _report_v2_open; then write_report gets the jurisdiction, so its pack fields,
+    its contact gate and its department check run."""
     problem = _report_request_problem(body)
     if problem:
         return JSONResponse(status_code=problem[0], content={"error": "bad_request", "detail": problem[1]})
     if not os.environ.get("ANTHROPIC_API_KEY"):
         load_env()  # the key can be added to .env while the server runs
+    loc = body.get("location") or {}
+    point = (loc["lat"], loc["lng"]) if loc.get("lat") is not None and loc.get("lng") is not None else None
+    in_sf, place = _report_place(*point) if point else (True, None)
+    if not in_sf and not _report_v2_open(place):
+        return JSONResponse(status_code=503, content=REPORT_NOT_YET)
     if not _report_ready():
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
     retry_after = _report_retry_after(request)
@@ -706,17 +757,20 @@ def report(body: dict, request: Request):
     from serve.claude_report import ReportError, write_report  # B
 
     ctx = None
-    loc = body.get("location") or {}
     label = body.get("chosen_label") or ((body.get("classification") or {}).get("top_k") or [{}])[0].get("label")
-    if loc.get("lat") is not None and loc.get("lng") is not None and label in LABELS:
+    if point and label in LABELS:
         try:
-            ctx = _context_or_fallback(label, loc["lat"], loc["lng"], v2=False)
+            ctx = _context_or_fallback(label, *point, v2=not in_sf)
         except Exception as e:  # context is a nice-to-have for the report text
             log.warning("context for report failed: %s", _failure_line(e, "writing the report without city data"))
     try:
-        return write_report(body, context=ctx)
+        if in_sf:
+            return write_report(body, context=ctx)
+        return write_report(body, context=ctx, jurisdiction={**place.to_contract(), "county_fips": place.county_fips})
     except ReportError as e:
         log.warning("report failed: %s", _failure_line(e))
+        if not in_sf and type(e).__name__ == "ReportUnavailable":
+            return JSONResponse(status_code=503, content=REPORT_NOT_YET)
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
     except Exception as e:  # e.g. a structured-output validation error: still a clean 503, never a 500
         log.error("report crashed at %s: %s", _raised_at(e), _failure_line(e, "unexpected error, traceback not logged"))

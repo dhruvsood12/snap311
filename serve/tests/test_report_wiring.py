@@ -369,7 +369,7 @@ def test_a_failed_context_never_decides_the_city(api, synthetic, made, spies, ci
     r = api.post("/report", json=body(*at("la"), chosen_label="graffiti"))
     assert r.status_code == 503 and r.json() == NOT_YET
     assert spies["resolve"] == [at("la")]
-    assert made.built == [] and spies["write"] == []
+    assert made.built == [] and spies["write"] == [] and spies["context"] == []
 
 
 @pytest.mark.parametrize("ctx", ["empty", "claims_sf"])
@@ -460,7 +460,7 @@ def test_a_listed_city_runs_the_v2_writer_with_the_resolved_jurisdiction_and_the
     assert out["request_type"] == packs.request_type("la", "graffiti")
     assert out["agency"] == LA_PACK["types"]["graffiti"]["department"][0] != report().agency
     assert out["pack_version"] == LA_PACK["pack_version"]
-    assert spies["contacts"] and all(c is j for c in spies["contacts"])
+    assert spies["contacts"] == [j]
 
 
 @pytest.mark.parametrize("leak", ["Visit www.evil-example.com today.", "Go to https://myla311.lacity.gov now.",
