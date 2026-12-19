@@ -5,18 +5,19 @@ other way runs outside both, and the API calls four hosts on its own: its startu
 background refreshes call the three city APIs, and /report calls the Claude API. OUTBOUND names the setting for each:
 - SNAP311_SF_API_URL, SNAP311_LA_API_URL, SNAP311_SD_FILE_URL: DataSF, MyLA311 and San Diego's open-requests file,
   read at import through serve/overrides.py, which takes only an https URL on a loopback IP literal.
-- ANTHROPIC_BASE_URL: the Claude API, read by the anthropic SDK when serve/claude_report.py makes a client.
+- ANTHROPIC_BASE_URL: the Claude API, read through serve/overrides.py when serve/claude_report.py makes a client;
+  it takes only an https URL on api.anthropic.com or on loopback, and any other value turns the report writer off.
 Unset, each is the real host.
 
 loopback_env(base) is the environment for an API child, built from an allowlist rather than by copying base
 (default os.environ): only PATH, HOME, TMPDIR, LANG, LC_*, TZ, PYTHONDONTWRITEBYTECODE and PYTHONPYCACHEPREFIX come
-from base. To them it adds every OUTBOUND setting on 127.0.0.1 port 9, where nothing listens, so a call fails at once
-(https for the three cities, http for ANTHROPIC_BASE_URL); NO_PROXY=*; and SNAP311_ENV at a file that does not exist,
+from base. To them it adds every OUTBOUND setting as an https URL on 127.0.0.1 port 9, where nothing listens, so a
+call fails at once; NO_PROXY=*; and SNAP311_ENV at a file that does not exist,
 so serve.app reads no dotenv file. Keyword overrides can set anything else the caller names, and point an OUTBOUND
 setting at a fake server, on loopback only. The result is an Environment, whose repr hides its values. It ends with
 assert_loopback, which raises NotLoopback, naming variables and never their values, for a proxy variable, for a
-SNAP311_ENV that is unset or exists, and for an OUTBOUND setting that is missing or is not a URL on a loopback IP
-literal.
+SNAP311_ENV that is unset or exists, and for an OUTBOUND setting that is missing or is not an https URL on a
+loopback IP literal.
 
 api_process(port, cache_dir) gives subprocess.Popen(**api_process(port, cache_dir)) both halves: loopback_env(),
 and a child that runs under the network guard (guarded_child), so a host OUTBOUND misses is refused as well. The
@@ -54,7 +55,7 @@ OUTBOUND = {
     "SNAP311_SF_API_URL": f"https://{DEAD}/resource/vw6y-z8j6.json",
     "SNAP311_LA_API_URL": f"https://{DEAD}/resource",
     "SNAP311_SD_FILE_URL": f"https://{DEAD}/get_it_done_requests_open_datasd.csv",
-    "ANTHROPIC_BASE_URL": f"http://{DEAD}",
+    "ANTHROPIC_BASE_URL": f"https://{DEAD}",
 }
 NO_DOTENV = "/nonexistent/snap311-api-harness-reads-no-dotenv"
 FIXED = {"SNAP311_ENV": NO_DOTENV, "NO_PROXY": "*", "no_proxy": "*"}
@@ -95,14 +96,10 @@ def _dropped(name: str) -> bool:
     return name == "SODA_APP_TOKEN" or (name.startswith("ANTHROPIC_") and name != "ANTHROPIC_BASE_URL")
 
 
-def _schemes(name: str) -> tuple:
-    return ("http", "https") if name == "ANTHROPIC_BASE_URL" else ("https",)
-
-
 def assert_loopback(env) -> None:
     """NotLoopback unless env keeps the API on loopback. The message names variables, never their values."""
-    bad = [f"{name} is missing or not a URL on a loopback IP literal" for name in OUTBOUND
-           if not loopback_url(env.get(name), _schemes(name))]
+    bad = [f"{name} is missing or not an https URL on a loopback IP literal" for name in OUTBOUND
+           if not loopback_url(env.get(name))]
     bad += [f"{name} is set" for name in env if _proxy(name)]
     dotenv = env.get("SNAP311_ENV")
     if not dotenv or Path(dotenv).exists():

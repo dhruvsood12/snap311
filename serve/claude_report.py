@@ -18,6 +18,10 @@
   are enabled when the SDK accepts them (betas=["server-side-fallback-2026-07-01"], fallbacks="default"),
   else the same call without them.
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
+- ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on 127.0.0.1 or ::1 (serve/overrides.py). Any
+  other value is a ReportError before a client is built, and the app treats the writer as not configured. The
+  client never follows a redirect, so a 307 or 308 can't send the request body (photo, address, note) anywhere else;
+  a redirect is an API error. A client this module builds is closed once its call returns.
 - Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, Pydantic
   validation inside parse, contract validation. The app never sees a 500 from this module.
 
@@ -48,6 +52,7 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
 """
 from __future__ import annotations
 
+import contextlib
 import functools
 import hashlib
 import json
@@ -62,6 +67,8 @@ from types import SimpleNamespace
 from typing import Any
 
 from pydantic import BaseModel, Field
+
+from serve import overrides
 
 ROOT = Path(__file__).resolve().parent.parent
 PROMPT_PATH = Path(__file__).resolve().parent / "prompts" / "report_v1.txt"
@@ -1053,13 +1060,33 @@ def _validate_request(request: dict[str, Any]) -> None:
 
 def _client(timeout: float):
     """Authenticates with ANTHROPIC_API_KEY and nothing else. Passing api_key explicitly stops the SDK
-    reading ANTHROPIC_AUTH_TOKEN, a profile or federation settings, so a server without the key can't spend."""
+    reading ANTHROPIC_AUTH_TOKEN, a profile or federation settings, so a server without the key can't spend.
+    The base URL is serve.overrides.anthropic_base_url(), passed explicitly too, so the SDK never picks one of its
+    own. A refused ANTHROPIC_BASE_URL is a ReportError before the key is read or a client is built. The HTTP client
+    is the SDK's own default with follow_redirects=False, so no redirect is followed."""
     import anthropic
+    base_url = overrides.anthropic_base_url()
+    if base_url is None:
+        raise ReportError("ANTHROPIC_BASE_URL is refused")
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key:
         raise ReportError("ANTHROPIC_API_KEY is not set")
     # max_retries=0: the live path must answer (or 503) within ~timeout, not timeout x retries
-    return anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=0)
+    return anthropic.Anthropic(api_key=key, base_url=base_url, timeout=timeout, max_retries=0,
+                               http_client=anthropic.DefaultHttpxClient(follow_redirects=False))
+
+
+@contextlib.contextmanager
+def _owned(client, timeout: float):
+    """client when the caller passed one, else a client from _client(timeout), closed when the block ends."""
+    if client is not None:
+        yield client
+        return
+    made = _client(timeout)
+    try:
+        yield made
+    finally:
+        made.close()
 
 
 def _call(client, messages: list[dict[str, Any]], fallbacks: bool = True):
@@ -1090,13 +1117,15 @@ def write_report(request: dict[str, Any], context: dict[str, Any] | None = None,
 
     Every failure mode becomes a ReportError (A's app maps it to 503): bad input, SDK/API errors,
     timeouts, a refusal, a structured output that fails Pydantic validation inside `parse`, or a
-    body that fails the contract schema. Nothing else escapes."""
+    body that fails the contract schema. Nothing else escapes. A wrapped exception's text never reaches the
+    ReportError: it carries the class, or fixed text and an API status code, since a validation error echoes the
+    model's output and an API or connection error can carry request details."""
     try:
         return _write_report(request, context, client, timeout, jurisdiction)
     except ReportError:
         raise
     except Exception as e:  # pydantic.ValidationError, KeyError, TypeError, anything unexpected
-        raise ReportError(f"{type(e).__name__}: {str(e)[:200]}") from e
+        raise ReportError(type(e).__name__) from e
 
 
 def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any],
@@ -1115,7 +1144,7 @@ def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jur
     except ReportError:
         raise
     except Exception as e:
-        raise ReportError(f"{type(e).__name__}: {str(e)[:200]}") from e
+        raise ReportError(type(e).__name__) from e
 
 
 def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None, fallbacks: bool = True):
@@ -1127,9 +1156,9 @@ def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | N
     except anthropic.APITimeoutError as e:
         raise ReportApiError(f"claude timeout after {timeout}s") from e
     except anthropic.APIStatusError as e:
-        raise ReportApiError(f"claude api error {e.status_code}: {e.message}") from e
+        raise ReportApiError(f"claude api error {e.status_code}") from e
     except anthropic.APIConnectionError as e:
-        raise ReportApiError(f"claude connection error: {e}") from e
+        raise ReportApiError("claude connection error") from e
 
     payload = raw.http_response.json()
     if meter is not None and isinstance(payload.get("usage"), dict):
@@ -1175,8 +1204,8 @@ def _checked(out: dict[str, Any]) -> dict[str, Any]:
 def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any], client,
               timeout: float, meter: list | None = None, fallbacks: bool = True) -> dict[str, Any]:
     messages = build_messages_v2(request, context, jurisdiction)
-    client = client or _client(timeout)
-    parsed, resp = _ask(client, messages, timeout, meter, fallbacks)
+    with _owned(client, timeout) as owned:
+        parsed, resp = _ask(owned, messages, timeout, meter, fallbacks)
     fields = v2_fields(jurisdiction, _category(parsed))
     out = _body(request, parsed, resp, (fields["request_type"] or {}).get("department") or "")
     out.update(fields)
@@ -1203,8 +1232,8 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
 
     if j is not None:
         require_jurisdiction(j)
-    client = client or _client(timeout)
-    parsed, resp = _ask(client, build_messages(request, context), timeout)
+    with _owned(client, timeout) as owned:
+        parsed, resp = _ask(owned, build_messages(request, context), timeout)
     category = _category(parsed)
     out = _body(request, parsed, resp, AGENCY.get(category, "") if category != NOT_311 else "")
     if j is not None:

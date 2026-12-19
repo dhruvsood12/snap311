@@ -77,6 +77,10 @@ class _Feature:
     __slots__ = ("geoid", "name", "kind", "county_fips", "bbox", "bands")
 
 
+class _NotPinned(ValueError):
+    """The file's sha256 is not the pinned one. Its own class, since a load failure is logged by class only."""
+
+
 class Boundaries:
     """An index over one boundary FeatureCollection. Read-only once built, so lookups are thread-safe."""
 
@@ -109,7 +113,7 @@ class Boundaries:
         raw = Path(path).read_bytes()
         digest = hashlib.sha256(raw).hexdigest()
         if digest != sha256:
-            raise ValueError(f"sha256 {digest} is not the pinned {sha256}")
+            raise _NotPinned(f"sha256 {digest} is not the pinned {sha256}")
         return cls(json.loads(raw))
 
     def _index_feature(self, index: int, feature: dict) -> _Feature:
@@ -236,7 +240,8 @@ def _stamp() -> tuple | None:
 
 
 def _boundaries() -> Boundaries | None:
-    """The loaded index, loading it on first use. A file that failed is not read again until it changes."""
+    """The loaded index, loading it on first use. A file that failed is not read again until it changes, and the
+    failure is logged by its exception's class only."""
     global _index, _refused
     if _index is not None:
         return _index
@@ -250,7 +255,7 @@ def _boundaries() -> Boundaries | None:
                 log.info("boundary file %s loaded (%s)", BOUNDARIES_PATH.name, BOUNDARIES_VERSION)
             except Exception as e:
                 _refused = stamp
-                log.warning("boundary file %s not used: %s", BOUNDARIES_PATH.name, e)
+                log.warning("boundary file %s not used: %s", BOUNDARIES_PATH.name, type(e).__name__)
         return _index
 
 

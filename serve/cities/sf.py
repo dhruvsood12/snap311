@@ -1,4 +1,5 @@
-"""San Francisco: serve.citydata (DataSF vw6y-z8j6), unchanged. The body is exactly v1's."""
+"""San Francisco: serve.citydata (DataSF vw6y-z8j6), unchanged. The body is exactly v1's. A failure is logged by
+its exception's class only, never its message, which can carry a DataSF URL with the point in its query."""
 from __future__ import annotations
 
 import logging
@@ -18,7 +19,7 @@ class SFAdapter:
 
             return get_context(label, lat, lng)
         except Exception as e:
-            log.warning("sf context failed for %s: %s", label, e)
+            log.warning("sf context failed for %s: %s", label, type(e).__name__)
             return unchecked(label)
 
     def unchecked(self, label: str) -> dict:
