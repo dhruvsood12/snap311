@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
-import { ComponentRef, useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -17,6 +17,7 @@ import { NOTE_LIMIT } from '../../api/types';
 import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
 import { announce } from '../../components/announce';
+import { discardPhoto, photoFinished, recordPicked, releasePhoto, sweepPhotoCache } from '../../photo';
 import { Icon } from '../../components/Icon';
 import { BrandBar, FOCUS_DELAY_MS, GroupedList, Label, PrimaryButton, SecondaryButton, SectionHead, TextLink, moveFocus } from '../../components/ui';
 import { IdentifyRequest, handOff } from '../../handoff';
@@ -192,6 +193,9 @@ export default function CaptureScreen() {
       }
       const result = await ImagePicker.launchCameraAsync(CAMERA_OPTIONS);
       if (!result.canceled) {
+        recordPicked(result.assets[0].uri);
+        discardPhoto(photo?.uri);
+        sweepPhotoCache([result.assets[0].uri]);
         setPhoto(result.assets[0]);
         locate(null, true, photoAddedText());
       }
@@ -212,6 +216,9 @@ export default function CaptureScreen() {
     try {
       const result = await ImagePicker.launchImageLibraryAsync(LIBRARY_OPTIONS);
       if (!result.canceled) {
+        recordPicked(result.assets[0].uri);
+        discardPhoto(photo?.uri);
+        sweepPhotoCache([result.assets[0].uri]);
         setPhoto(result.assets[0]);
         locate(result.assets[0], true, photoAddedText());
       }
@@ -249,6 +256,25 @@ export default function CaptureScreen() {
     clearTimeout(noteFullTimer.current);
     noteFullTimer.current = setTimeout(() => announce(noteFullText(NOTE_LIMIT)), LIMIT_SETTLE_MS);
   }
+
+  function resetCapture() {
+    setPhoto(null);
+    locateRequest.current += 1;
+    setLocation({ kind: 'idle' });
+    setNote('');
+    noteLength.current = 0;
+    setEditing(false);
+    setLanguageOpen(false);
+  }
+
+  useFocusEffect(
+    useCallback(() => {
+      if (photo && photoFinished(photo.uri)) {
+        releasePhoto(photo.uri);
+        resetCapture();
+      }
+    }, [photo]),
+  );
 
   function identify() {
     if (!photo || blockedReason || editingRef.current) {
