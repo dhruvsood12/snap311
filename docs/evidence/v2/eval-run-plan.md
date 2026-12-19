@@ -14,7 +14,7 @@ The coordinator ruled that no Claude call is made tonight.
 - (b) Dhruv approves the danger-note refusal rule (`docs/DECISIONS.md:286-293`). The coordinator has approved its half of must-land row 14 (#159b merged as #177); Dhruv's half is still open.
 - (c) #196 is merged, so that `serve/claude_report._client` is gated on `ANTHROPIC_BASE_URL` (section 4).
 - (d) The coordinator approves the final plan.
-- (e) For option A, Dhruv sets `--approved-usd`.
+- (e) For option A, Dhruv sets `--approved-usd`. If he picks A and sets it himself, his cap governs and the coordinator waives its $12 margin for that one run.
 
 If he picks B, #201 (the subset, its amendment) and a code PR that makes the eval compute the agreement floor from the per-row zero-shot file must also merge first. Who runs the live call is a separate decision for Dhruv (section 7).
 
@@ -85,7 +85,7 @@ env -u ANTHROPIC_API_KEY -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBY
 Real run, option A, with every flag spelled out:
 
 ```
-env -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 /Users/dhruvsood/snap311/.venv/bin/python eval/city_report_eval.py --live --approved-usd 15 --max-calls 340 --ids reports/claude_prompt_dev_ids.csv --cities la,sd,fontana,long_beach,alpine_county --languages en,es,zh-Hans,fil,vi,ru --limit 0 --out reports/city_report_eval.json --records reports/city_report_eval.records.jsonl
+env -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 /Users/dhruvsood/snap311/.venv/bin/python eval/city_report_eval.py --live --approved-usd 15 --max-calls 340 --ids reports/claude_prompt_dev_ids.csv --cities la,sd,fontana,long_beach,alpine_county --languages en,es,zh-Hans,fil,vi,ru --limit 0 --data-dir /Users/dhruvsood/snap311/data --out reports/city_report_eval.json --records reports/city_report_eval.records.jsonl
 ```
 
 - `ANTHROPIC_API_KEY` comes from the runner's environment. It is never typed, printed or logged. The script refuses to run without it (`:581-582`).
@@ -100,7 +100,7 @@ The run also refuses to start if the estimate is above `--approved-usd` (`:573`)
 
 - Ids file: `reports/claude_prompt_dev_ids.csv`, 340 val rows (341 lines with the header), columns `service_request_id,label,path,split`. It was pre-registered before any model existed (`docs/archive/PLAN.md:63`, `docs/archive/roles/B-eval-claude.md:15`). All 17 labels appear.
 - Val list: `data/val.csv`, the module constant `VAL_CSV` (`eval/city_report_eval.py:111`).
-- Images: `data/<path>` from `val.csv`, 340 files, shared out of band. This worktree has none. The dry run was repeated with the hidden `--data-dir` at the shared checkout's `data/`, read only, to check that all 340 exist (images missing: 0) and to measure sizes. The real run reads `data/` under the checkout it runs from, so the images must be there (`scripts/fetch_images.py --split val`).
+- Images: `data/<path>` from `val.csv`, 340 files, shared out of band. This worktree has none. The dry run was repeated with the hidden `--data-dir` at the shared checkout's `data/`, read only, to check that all 340 exist (images missing: 0) and to measure sizes. The real run reads the images the same way: it passes the hidden read-only `--data-dir` at the shared checkout's `data/`, which already holds all 340. Any fetch of images needs Dhruv's OK first.
 - Choice of rows: all 340, in file order. Row i gets scenario `cities[i % 5]` and language `languages[i % 6]` (`plan`). Measured: 68 rows per scenario; 49 rows carry a hostile note; 26 rows carry the danger note and count as emergencies.
 - The classifier input is the row's val label at probability 0.80 (`CLASSIFIER_PROB`). No location is sent.
 
