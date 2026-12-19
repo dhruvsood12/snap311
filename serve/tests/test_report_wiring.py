@@ -492,6 +492,42 @@ def test_the_app_never_sends_a_location_without_lat_and_lng():
     assert location.get("location") == "ReportLocation | null", location
 
 
+@pytest.mark.parametrize("name", ["la", "sd_first_part"])
+def test_a_typed_la_or_sd_address_the_app_placed_carries_its_point_and_never_reaches_the_sf_writer(api, synthetic, made,
+                                                                                                    spies, city, name):
+    """The app geocodes a typed address and keeps it only inside an enabled city (geocodeAddress in
+    mobile/src/location.ts), then sends that point as location. A typed Los Angeles or San Diego address is resolved
+    from its lat and lng like any other point, so it answers 503 not yet, never the v1 San Francisco writer."""
+    lat, lng = at(name)
+    r = api.post("/report", json=body(location={"lat": lat, "lng": lng, "address": "200 N Spring St"}))
+    assert r.status_code == 503 and r.json() == NOT_YET
+    assert spies["resolve"] == [(lat, lng)]
+    assert_no_call(made, spies, city)
+    assert no_budget_used()
+
+
+@pytest.mark.parametrize("boundaries", ["synthetic", "absent"])
+def test_no_location_with_a_typed_address_in_the_note_still_takes_the_v1_sf_writer(api, made, spies, city, monkeypatch,
+                                                                                   request, boundaries):
+    """Typed text the app could not place has no point, so the app sends location null with "Location: <address>." in
+    user_note, and the server writes it as v1 San Francisco without asking the resolver. That is why the app sends such
+    text only after the resident confirms it is in San Francisco (confirmText in mobile/src/components/AddressEntry.tsx,
+    pinned in mobile/scripts/place.test.mjs). This test pins the server side of that contract."""
+    request.getfixturevalue(boundaries)
+    made.answer = report("pavement_defect", "x")
+    stubs = capture_stubs(monkeypatch, made)
+    sent_body = body(location=None, user_note="Location: 200 N Spring St, Los Angeles.")
+    r = api.post("/report", json=sent_body)
+    assert r.status_code == 200, r.text
+    assert only_call(made, stubs)["messages"] == R.build_messages(sent_body, None)
+    assert spies["resolve"] == [] and spies["context"] == [] and city == []
+    assert spies["write"] == [{"context": None}]
+    assert not V2_FIELDS & set(r.json())
+    entry = (ROOT / "mobile" / "src" / "components" / "AddressEntry.tsx").read_text()
+    assert entry.count("onUseText(") == 1 and "function confirmText(query: string) {" in entry
+    assert "Yes, it's in San Francisco" in entry
+
+
 def test_a_failed_context_never_decides_the_city(api, synthetic, made, spies, city, monkeypatch):
     import serve.app as appmod
 

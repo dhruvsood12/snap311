@@ -173,12 +173,20 @@ export function matchesText(count: number) {
   return count === 1 ? '1 match found.' : `${count} matches found.`;
 }
 
-export function addressFoundLabel(address: string | null) {
-  return `${address ?? ''}, San Francisco. Use this address`;
+export function addressFoundLabel(address: string | null, city: string) {
+  return `${address ?? ''}, ${city}. Use this address`;
 }
 
 export function addressNotFoundLabel(query: string) {
-  return `${query}, not found in SF, send as text`;
+  return `${query}, not found, send as text`;
+}
+
+export function textOnlyAskText() {
+  return "Fixline couldn't find this address. It can send an address as text only in San Francisco. Is this address in San Francisco?";
+}
+
+export function textOnlyRefusedText() {
+  return 'Outside San Francisco, Fixline needs an address it can find. Check the spelling, or add the city.';
 }
 
 export function pinLabel(name: string, count: number | null, place: string | null, tail: string | null, selected: boolean) {

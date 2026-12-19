@@ -319,28 +319,32 @@ test('optionLabel skips an empty source', () => {
   assert.equal(optionLabel({ label: 'Pothole', source: '', confidence: '82%' }), 'Pothole, 82%');
 });
 
-test('address result names start with the visible text and say what a tap does', () => {
-  assert.equal(texts.addressFoundLabel?.('2121 Mission St'), '2121 Mission St, San Francisco. Use this address');
-  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane, not found in SF, send as text');
+test('address result names start with the visible text and say what a tap does (gate copy d)', () => {
+  assert.equal(texts.addressFoundLabel?.('2121 Mission St', 'San Francisco'), '2121 Mission St, San Francisco. Use this address');
+  assert.equal(texts.addressFoundLabel?.('200 N Spring St', 'Los Angeles'), '200 N Spring St, Los Angeles. Use this address');
+  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane, not found, send as text');
 });
 
 test('source guard: each address result row is named by its a11yText builder and shows the same words', () => {
   const code = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
   const rows = [
-    { builder: 'addressFoundLabel', value: 'current.fix.address', sample: '2121 Mission St' },
-    { builder: 'addressNotFoundLabel', value: 'current.query', sample: '123 Fake Lane' },
+    { builder: 'addressFoundLabel', args: 'current.fix.address, foundCity', value: 'current.fix.address', suffix: ', \\{foundCity\\}', sample: ['2121 Mission St', 'San Diego'], shown: '2121 Mission St, San Diego' },
+    { builder: 'addressNotFoundLabel', args: 'current.query', value: 'current.query', suffix: '([^<{]*)', sample: ['123 Fake Lane'], shown: null },
   ];
-  for (const { builder, value, sample } of rows) {
+  for (const { builder, args, value, suffix, sample, shown } of rows) {
     const v = value.replace(/\./g, '\\.');
+    const a = args.replace(/\./g, '\\.');
     const row = code.match(
       new RegExp(
-        `accessibilityLabel=\\{${builder}\\(${v}\\)\\}[^<]*<Text style=\\{type\\.body\\}> <Text style=\\{styles\\.strong\\}>\\{${v}\\}</Text> <Text style=\\{styles\\.muted\\}>([^<{]*)</Text> </Text>`,
+        `accessibilityLabel=\\{${builder}\\(${a}\\)\\}[^<]*<Text style=\\{type\\.body\\}> <Text style=\\{styles\\.strong\\}>\\{${v}\\}</Text> <Text style=\\{styles\\.muted\\}>${suffix}</Text> </Text>`,
       ),
     );
-    assert.ok(row, `${builder}: the row must be named by ${builder}(${value}) and show ${value}, then a plain-text suffix`);
-    const name = texts[builder](sample);
-    assert.ok(name.startsWith(sample + row[1]), `${builder}: "${name}" must start with the visible "${sample}${row[1]}"`);
+    assert.ok(row, `${builder}: the row must be named by ${builder}(${args}) and show ${value}, then its suffix`);
+    const name = texts[builder](...sample);
+    const visible = shown ?? sample[0] + row[1];
+    assert.ok(name.startsWith(visible), `${builder}: "${name}" must start with the visible "${visible}"`);
   }
+  assert.match(code, /const foundCity = current\?\.kind === 'found' \? \(cityAt\(current\.fix\.lat, current\.fix\.lng\)\?\.name \?\? ''\) : '';/, 'the found row names the city that contains the match, from PLACE_CITIES');
 });
 
 test('the duplicate check result is announced with the count and the buttons it needs', () => {

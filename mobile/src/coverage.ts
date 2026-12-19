@@ -1,12 +1,14 @@
-const FIRST_CLASS: { id: string; name: string }[] = [
+import type { CityId } from './place';
+
+const FIRST_CLASS: readonly { id: CityId; name: string }[] = [
   { id: 'sf', name: 'San Francisco' },
   { id: 'la', name: 'Los Angeles' },
   { id: 'sd', name: 'San Diego' },
 ];
 
-const MEASURED_ID = 'sf';
+const MEASURED_ID: CityId = 'sf';
 
-export function coverageRows(liveIds: readonly string[]) {
+export function coverageRows(liveIds: readonly CityId[]) {
   return FIRST_CLASS.map((city) => {
     const live = liveIds.includes(city.id);
     const status = live ? 'available' : 'not available in this version';

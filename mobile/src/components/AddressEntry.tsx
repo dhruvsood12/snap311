@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { addressFoundLabel, addressFullText, addressLimitText, addressNotFoundLabel, matchesText } from '../a11yText';
+import { addressFoundLabel, addressFullText, addressLimitText, addressNotFoundLabel, matchesText, textOnlyAskText, textOnlyRefusedText } from '../a11yText';
 import { MAP_TEXT_LIMIT } from '../mapText';
 import { LIMIT_SETTLE_MS, keyRefused, type TextSelection } from '../typingLimit';
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
+import { cityAt } from '../place';
 import { hairline, radius, themed, useTheme } from '../theme';
-import { Label, TextLink } from './ui';
+import { Label, SecondaryButton, TextLink } from './ui';
 
 type Props = {
   initial: string;
@@ -34,6 +35,8 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   const [text, setText] = useState(initial);
   const [focused, setFocused] = useState(false);
   const [search, setSearch] = useState<Search>({ kind: 'idle' });
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const request = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const length = useRef(initial.length);
@@ -88,6 +91,27 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     if (address) find(address);
   }
 
+  function askToSend(query: string) {
+    setRefused(null);
+    setConfirming(query);
+    if (Platform.OS === 'ios') {
+      announce(textOnlyAskText());
+    }
+  }
+
+  function confirmText(query: string) {
+    setConfirming(null);
+    onUseText(query);
+  }
+
+  function refuseText(query: string) {
+    setConfirming(null);
+    setRefused(query);
+    if (Platform.OS === 'ios') {
+      announce(textOnlyRefusedText());
+    }
+  }
+
   useEffect(() => {
     if (Platform.OS === 'ios' && search.kind === 'found') {
       announce(matchesText(1));
@@ -97,6 +121,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
   }, [search]);
 
   const current = search.kind !== 'idle' && search.query === address ? search : null;
+  const foundCity = current?.kind === 'found' ? (cityAt(current.fix.lat, current.fix.lng)?.name ?? '') : '';
 
   return (
     <View style={styles.box}>
@@ -139,26 +164,36 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
                 style={({ pressed }) => [styles.result, styles.resultTop, pressed && styles.resultPressed]}
                 onPress={() => onResolved(current.fix)}
                 accessibilityRole="button"
-                accessibilityLabel={addressFoundLabel(current.fix.address)}
+                accessibilityLabel={addressFoundLabel(current.fix.address, foundCity)}
               >
                 <Text style={type.body}>
                   <Text style={styles.strong}>{current.fix.address}</Text>
-                  <Text style={styles.muted}>, San Francisco</Text>
+                  <Text style={styles.muted}>, {foundCity}</Text>
                 </Text>
               </Pressable>
             ) : null}
-            {current.kind === 'not_found' ? (
+            {current.kind === 'not_found' && confirming !== current.query ? (
               <Pressable
                 style={({ pressed }) => [styles.result, pressed && styles.resultPressed]}
-                onPress={() => onUseText(current.query)}
+                onPress={() => askToSend(current.query)}
                 accessibilityRole="button"
                 accessibilityLabel={addressNotFoundLabel(current.query)}
               >
                 <Text style={type.body}>
                   <Text style={styles.strong}>{current.query}</Text>
-                  <Text style={styles.muted}>, not found in SF, send as text</Text>
+                  <Text style={styles.muted}>, not found, send as text</Text>
                 </Text>
               </Pressable>
+            ) : null}
+            {current.kind === 'not_found' && confirming === current.query ? (
+              <View style={styles.confirm}>
+                <Text style={type.body}>{textOnlyAskText()}</Text>
+                <SecondaryButton label="Yes, it's in San Francisco" onPress={() => confirmText(current.query)} />
+                <SecondaryButton label="No, change the address" onPress={() => refuseText(current.query)} />
+              </View>
+            ) : null}
+            {current.kind === 'not_found' && refused === current.query ? (
+              <Text style={[type.small, styles.refused]}>{textOnlyRefusedText()}</Text>
             ) : null}
           </View>
         ) : null}
@@ -198,6 +233,8 @@ const useStyles = themed(({ colors }) =>
     overflow: 'hidden',
   },
   result: { minHeight: 48, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 12 },
+  confirm: { gap: 8, paddingVertical: 10, paddingHorizontal: 12 },
+  refused: { paddingBottom: 10, paddingHorizontal: 12 },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   resultTop: { backgroundColor: colors.raised },
   resultPressed: { backgroundColor: colors.pressed },

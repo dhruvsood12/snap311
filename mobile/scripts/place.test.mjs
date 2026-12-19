@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../src/a11yText.ts';
-import { inCalifornia, inSanFrancisco, noLocationNote, outsideNote, pacificDate, phoneForPhotoNote, placedNote, placeFix, sanFranciscoDate } from '../src/place.ts';
+import { OUTSIDE_LABEL, inCalifornia, inSanFrancisco, noLocationNote, outsideNote, pacificDate, phoneForPhotoNote, placedNote, placeFix, sanFranciscoDate } from '../src/place.ts';
 import { LIMIT_SETTLE_MS, keyRefused } from '../src/typingLimit.ts';
 
 const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', '(tabs)', 'index.tsx');
@@ -60,11 +60,29 @@ test('a GPS or photo fix outside the city is flagged, not ready', () => {
 });
 
 test('the note says where the fix came from and what to do', () => {
-  assert.match(outsideNote('gps'), /^Your phone is outside San Francisco\./);
-  assert.match(outsideNote('photo'), /^The photo was taken outside San Francisco\./);
+  assert.match(outsideNote('gps'), /^Your phone is outside the cities Fixline covers\./);
+  assert.match(outsideNote('photo'), /^The photo was taken outside the cities Fixline covers\./);
   for (const source of ['gps', 'photo']) {
-    assert.match(outsideNote(source), /enter a San Francisco address\.$/);
+    assert.match(outsideNote(source), /enter an address in one of them\.$/);
   }
+});
+
+test('outside every city, the notes, the label and the blocked reason name the enabled cities from the one list (design copy d)', async () => {
+  const { OUTSIDE_LABEL, cityList } = await import('../src/place.ts');
+  const { identifyBlockedReason } = await appModule('blockedReason.ts');
+  const then = ' Fixline works in San Francisco, Los Angeles and San Diego, so enter an address in one of them.';
+  assert.equal(outsideNote('photo'), `The photo was taken outside the cities Fixline covers.${then}`);
+  assert.equal(outsideNote('gps', true), `This photo's location couldn't be read, and your phone is outside the cities Fixline covers.${then}`);
+  assert.equal(outsideNote('gps'), `Your phone is outside the cities Fixline covers.${then}`);
+  assert.equal(OUTSIDE_LABEL, "Outside Fixline's cities");
+  assert.equal(cityList('and'), 'San Francisco, Los Angeles and San Diego');
+  assert.equal(cityList('or'), 'San Francisco, Los Angeles or San Diego');
+  assert.equal(identifyBlockedReason({ hasPhoto: true, editing: false, locationKind: 'outside' }), 'Needs a location in San Francisco, Los Angeles or San Diego. Enter an address above.');
+  const place = readFileSync(join(SRC, 'place.ts'), 'utf8');
+  assert.match(place, /\$\{cityList\('and'\)\}/, 'the note builds its list from PLACE_CITIES');
+  assert.match(readFileSync(join(SRC, 'blockedReason.ts'), 'utf8'), /\$\{cityList\('or'\)\}/, 'the blocked reason builds its list from PLACE_CITIES');
+  assert.match(readFileSync(CAPTURE, 'utf8'), /\{location\.kind === 'outside' \? OUTSIDE_LABEL : 'No location yet'\}/, 'the warning label reads the shared constant');
+  assert.doesNotMatch(readFileSync(CAPTURE, 'utf8'), /Outside San Francisco/);
 });
 
 test('the capture screen checks every GPS and photo fix against the city', () => {
@@ -97,9 +115,9 @@ test('the notes say when the phone stood in for the photo', () => {
     phoneForPhotoNote(),
     "This photo's location couldn't be read, so Fixline used your phone's. If you took the photo somewhere else, change the location.",
   );
-  assert.match(outsideNote('gps', true), /^This photo's location couldn't be read, and your phone is outside San Francisco\./);
-  assert.match(outsideNote('gps', true), /enter a San Francisco address\.$/);
-  assert.match(outsideNote('photo', true), /^The photo was taken outside San Francisco\./);
+  assert.match(outsideNote('gps', true), /^This photo's location couldn't be read, and your phone is outside the cities Fixline covers\./);
+  assert.match(outsideNote('gps', true), /enter an address in one of them\.$/);
+  assert.match(outsideNote('photo', true), /^The photo was taken outside the cities Fixline covers\./);
   assert.equal(placedNote(placeFix(fix(37.7614, -122.4313))), null);
   assert.equal(placedNote(placeFix(fix(37.7614, -122.4313), true)), phoneForPhotoNote());
   assert.equal(placedNote(placeFix(fix(39.2373, -123.15), true)), outsideNote('gps', true));
@@ -851,10 +869,11 @@ test('the location warning takes focus on its kicker heading and speaks its note
   const code = source.replace(/\s+/g, ' ');
   assert.match(code, /warning: warningHead,/);
   assert.match(code, /const warningHead = useRef<ComponentRef<typeof View>>\(null\);/);
-  const kicker = code.match(/<View ref=\{warningHead\} style=\{styles\.kicker\} accessible accessibilityRole="header"> <Icon name="pin" size=\{16\} color=\{colors\.accentText\} \/> <Label color=\{colors\.accentText\}>\{location\.kind === 'outside' \? '([^']+)' : '([^']+)'\}<\/Label> <\/View> <Text style=\{type\.note\}>/);
+  const kicker = code.match(/<View ref=\{warningHead\} style=\{styles\.kicker\} accessible accessibilityRole="header"> <Icon name="pin" size=\{16\} color=\{colors\.accentText\} \/> <Label color=\{colors\.accentText\}>\{location\.kind === 'outside' \? OUTSIDE_LABEL : '([^']+)'\}<\/Label> <\/View> <Text style=\{type\.note\}>/);
   assert.ok(kicker, 'the warning kicker is the focus target and the note has no ref');
   assert.doesNotMatch(code, /warningSummary/);
-  const [, outsideHead, noneHead] = kicker;
+  const [, noneHead] = kicker;
+  const outsideHead = OUTSIDE_LABEL;
   const sentences = (text) => text.split(/(?<=\.)\s+/).map((part) => part.trim().replace(/\.$/, '').toLowerCase());
   const cases = [
     [outsideHead, outsideNote('gps')],
@@ -898,21 +917,188 @@ const sources = (filter) =>
     .map((path) => readFileSync(join(SRC, path), 'utf8'))
     .join('\n');
 
-test('the readiness gate stays San Francisco: a fix elsewhere in California is still outside, and no screen uses the outline or /jurisdiction yet', () => {
+test('the readiness gate is the enabled cities: a fix elsewhere in California is still outside, and no screen uses the California outline or /jurisdiction yet', () => {
   for (const [lat, lng, where] of [
     [37.8044, -122.2712, 'Oakland'],
     [36.7378, -119.7871, 'Fresno'],
-    [34.0537, -118.2428, 'Los Angeles City Hall'],
+    [34.0195, -118.4912, 'Santa Monica'],
+    [32.6859, -117.1831, 'Coronado'],
   ]) {
     assert.equal(inCalifornia(lat, lng), true, where);
     assert.equal(placeFix(fix(lat, lng)).kind, 'outside', where);
   }
   const place = readFileSync(join(SRC, 'place.ts'), 'utf8');
-  assert.match(place, /PLACE_CITIES: .*\[\] = \[\{ id: 'sf', contains: inSanFrancisco \}\];/);
+  assert.match(place, /export const PLACE_CITIES: readonly PlaceCity\[\] = Object\.freeze\(\[\n {2}\{ id: 'sf', name: 'San Francisco', named: [^\n]+, contains: inSanFrancisco \},\n {2}\{ id: 'la', name: 'Los Angeles', named: [^\n]+, contains: inLosAngeles \},\n {2}\{ id: 'sd', name: 'San Diego', named: [^\n]+, contains: inSanDiego \},\n\]\);/);
   assert.match(place, /return \{ kind: PLACE_CITIES\.some\(\(city\) => city\.contains\(fix\.lat, fix\.lng\)\) \? 'ready' : 'outside', fix, phoneForPhoto \};/);
   const app = sources((path) => /\.tsx?$/.test(path) && !['place.ts', join('api', 'mock.ts')].includes(path));
   assert.doesNotMatch(app, /\binCalifornia\b/, 'only place.ts and the mock use the California outline');
   assert.doesNotMatch(sources((path) => path.endsWith('.tsx')), /\bgetJurisdiction\b/, 'no screen calls /jurisdiction yet');
+});
+
+test('one frozen list opens San Francisco, Los Angeles and San Diego, in that order, and names the city a point is in', async () => {
+  const { PLACE_CITIES, cityAt, placeFix: place } = await import('../src/place.ts');
+  assert.deepEqual(PLACE_CITIES.map((city) => [city.id, city.name]), [
+    ['sf', 'San Francisco'],
+    ['la', 'Los Angeles'],
+    ['sd', 'San Diego'],
+  ]);
+  assert.ok(Object.isFrozen(PLACE_CITIES), 'nothing can add a city at run time');
+  for (const [lat, lng, id] of [
+    [37.7614, -122.4313, 'sf'],
+    [34.0537, -118.2428, 'la'],
+    [34.1867, -118.4487, 'la'],
+    [32.7157, -117.1611, 'sd'],
+    [32.8328, -117.2713, 'sd'],
+  ]) {
+    assert.equal(cityAt(lat, lng)?.id, id, `${lat}, ${lng}`);
+    assert.equal(place(fix(lat, lng)).kind, 'ready', `${lat}, ${lng}`);
+    assert.equal(place(fix(lat, lng, 'photo')).kind, 'ready', `${lat}, ${lng}`);
+  }
+  for (const [lat, lng] of [[37.8044, -122.2712], [34.0239, -118.172], [32.6401, -117.0842], [...RENO], [Number.NaN, -118.25]]) {
+    assert.equal(cityAt(lat, lng), null, `${lat}, ${lng}`);
+  }
+  const place_ = readFileSync(join(SRC, 'place.ts'), 'utf8');
+  assert.match(place_, /^export type CityId = 'sf' \| 'la' \| 'sd';$/m);
+  assert.match(place_, /^export type PlaceCity = \{ id: CityId; name: string; named: RegExp; contains: \(lat: number, lng: number\) => boolean \};$/m);
+  const coverage = readFileSync(join(SRC, 'coverage.ts'), 'utf8');
+  assert.match(coverage, /^import type \{ CityId \} from '\.\/place';$/m, 'coverage.ts and place.ts share one city id type');
+  assert.match(coverage, /^const FIRST_CLASS: readonly \{ id: CityId; name: string \}\[\] = \[$/m);
+});
+
+test('the Los Angeles and San Diego outlines keep the enclaves and the neighbours out', async () => {
+  const { inLosAngeles, inSanDiego } = await import('../src/place.ts');
+  for (const [lat, lng, where] of [
+    [34.0537, -118.2428, 'Los Angeles City Hall'],
+    [34.1867, -118.4487, 'Van Nuys'],
+    [33.7361, -118.2923, 'San Pedro'],
+  ]) {
+    assert.equal(inLosAngeles(lat, lng), true, where);
+    assert.equal(inSanDiego(lat, lng), false, where);
+  }
+  for (const [lat, lng, where] of [
+    [34.0195, -118.4912, 'Santa Monica'],
+    [34.0736, -118.4004, 'Beverly Hills'],
+    [34.0835, -118.385, 'West Hollywood'],
+    [34.0128, -118.4, 'Culver City'],
+    [34.0239, -118.172, 'East Los Angeles, unincorporated'],
+    [Number.NaN, -118.25, 'no latitude'],
+  ]) {
+    assert.equal(inLosAngeles(lat, lng), false, where);
+  }
+  for (const [lat, lng, where] of [
+    [32.7157, -117.1611, 'San Diego City Hall'],
+    [32.8328, -117.2713, 'La Jolla'],
+  ]) {
+    assert.equal(inSanDiego(lat, lng), true, where);
+    assert.equal(inLosAngeles(lat, lng), false, where);
+  }
+  for (const [lat, lng, where] of [
+    [32.6859, -117.1831, 'Coronado'],
+    [32.6401, -117.0842, 'Chula Vista'],
+    [32.7157, Number.POSITIVE_INFINITY, 'an infinite longitude'],
+  ]) {
+    assert.equal(inSanDiego(lat, lng), false, where);
+  }
+});
+
+const CITY_OUTLINES = { LOS_ANGELES: { geoid: '0644000', contains: 'inLosAngeles' }, SAN_DIEGO: { geoid: '0666000', contains: 'inSanDiego' } };
+const OUTLINE_TOLERANCE_M = 100;
+
+const outlineBlock = (text, name) => {
+  const start = text.indexOf(`const ${name}: [number, number][][] = [\n`);
+  assert.ok(start >= 0, `no ${name} in place.ts`);
+  return text.slice(start, text.indexOf('\n];', start) + 3);
+};
+
+test('the city outlines are what scripts/build_city_outlines.py builds: its vertex counts, its rounding, and every vertex near its city', () => {
+  const place = readFileSync(join(SRC, 'place.ts'), 'utf8');
+  const script = readFileSync(join(ROOT, 'scripts', 'build_city_outlines.py'), 'utf8');
+  const expected = Object.fromEntries([...script.match(/^VERTICES = \{([^}]*)\}$/m)[1].matchAll(/"(\w+)": (\d+)/g)].map(([, name, count]) => [name, Number(count)]));
+  assert.match(script, /^SOURCE_SHA256 = "944c67588b1feba2e4540afb2d568a828ea3efaf1b8ef766f909091a8bea63a5"$/m);
+  assert.match(script, /^TOLERANCE_M = 50\.0$/m);
+  assert.match(script, /^OUTLINES = \{"LOS_ANGELES": "0644000", "SAN_DIEGO": "0666000"\}$/m);
+  const boxes = { LOS_ANGELES: [33.6, 34.4, -118.7, -118.1], SAN_DIEGO: [32.5, 33.2, -117.3, -116.5] };
+  for (const name of Object.keys(CITY_OUTLINES)) {
+    const block = outlineBlock(place, name);
+    const vertices = [...block.matchAll(/\[(-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?)\]/g)].map(([, lng, lat]) => [Number(lng), Number(lat)]);
+    assert.equal(vertices.length, expected[name], `${name} vertex count`);
+    const [south, north, west, east] = boxes[name];
+    for (const [lng, lat] of vertices) {
+      assert.ok(lat > south && lat < north && lng > west && lng < east, `${name} ${lng}, ${lat} stays near the city`);
+      assert.ok(/^-?\d+(\.\d{1,4})?$/.test(String(lng)) && /^-?\d+(\.\d{1,4})?$/.test(String(lat)), `${name} rounds to 4 places`);
+    }
+  }
+});
+
+const metres = (lat) => ({ x: 111320 * Math.cos((lat * Math.PI) / 180), y: 110540 });
+
+function ringsOf(feature) {
+  const polygons = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+  return polygons.flat();
+}
+
+function evenOdd(rings, lat, lng) {
+  let inside = false;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i];
+      const [xj, yj] = ring[j];
+      if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function lineDistance(rings, lat, lng) {
+  const k = metres(lat);
+  let best = Infinity;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const ax = (ring[j][0] - lng) * k.x;
+      const ay = (ring[j][1] - lat) * k.y;
+      const dx = (ring[i][0] - lng) * k.x - ax;
+      const dy = (ring[i][1] - lat) * k.y - ay;
+      const den = dx * dx + dy * dy;
+      const t = den === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / den));
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+  }
+  return best;
+}
+
+test('the Los Angeles and San Diego outlines agree with the cached CA boundary file everywhere but within 100 m of the city line (skips when the file is not cached)', async (t) => {
+  const file = join(ROOT, 'serve', 'cache', 'ca_boundaries.v1.geojson');
+  if (!existsSync(file)) {
+    t.skip('serve/cache/ca_boundaries.v1.geojson is not cached; scripts/fetch_boundaries.sh fetches it');
+    return;
+  }
+  const place = await import('../src/place.ts');
+  const { features } = JSON.parse(readFileSync(file, 'utf8'));
+  for (const [name, { geoid, contains }] of Object.entries(CITY_OUTLINES)) {
+    const [feature] = features.filter((f) => f.properties.kind === 'place' && String(f.properties.geoid) === geoid);
+    assert.ok(feature, `no place ${geoid} in the boundary file`);
+    const rings = ringsOf(feature);
+    const lats = rings.flat().map(([, lat]) => lat);
+    const lngs = rings.flat().map(([lng]) => lng);
+    const [south, north, west, east] = [Math.min(...lats) - 0.01, Math.max(...lats) + 0.01, Math.min(...lngs) - 0.01, Math.max(...lngs) + 0.01];
+    const step = 0.006;
+    let inside = 0;
+    let checked = 0;
+    const wrong = [];
+    for (let lat = south; lat <= north; lat += step) {
+      for (let lng = west; lng <= east; lng += step) {
+        checked += 1;
+        const truth = evenOdd(rings, lat, lng);
+        inside += truth ? 1 : 0;
+        if (truth !== place[contains](lat, lng)) {
+          const off = lineDistance(rings, lat, lng);
+          if (off > OUTLINE_TOLERANCE_M) wrong.push(`${lat.toFixed(4)}, ${lng.toFixed(4)} is ${Math.round(off)} m from the line`);
+        }
+      }
+    }
+    assert.ok(checked > 5000 && inside > 1000, `${name}: ${inside} of ${checked} grid points inside`);
+    assert.deepEqual(wrong, [], name);
+  }
 });
 
 test('the California outline holds points across the state: SF, other cities, islands, piers, the Big Sur coast and towns at every state line', () => {
@@ -974,7 +1160,7 @@ test('the California outline leaves out the towns just past each state line, and
 });
 
 test('the outline is the mainland plus seven island groups, and every vertex stays near California', () => {
-  const place = readFileSync(join(SRC, 'place.ts'), 'utf8');
+  const place = outlineBlock(readFileSync(join(SRC, 'place.ts'), 'utf8'), 'CALIFORNIA');
   const rings = [...place.matchAll(/^ {2}\[$/gm)].length;
   const vertices = [...place.matchAll(/\[(-1\d\d(?:\.\d+)?), (\d\d(?:\.\d+)?)\]/g)].map(([, lng, lat]) => [Number(lng), Number(lat)]);
   assert.equal(rings, 8);
@@ -1050,7 +1236,7 @@ async function appModule(path) {
 
 const geocoded = (lat, lng) => ({ latitude: lat, longitude: lng, altitude: null, accuracy: null });
 
-test('a typed address stays scoped to San Francisco, and among several matches the first one in San Francisco wins', async () => {
+test('a typed address is placed in whichever enabled city contains it, and among several matches the first one in an enabled city wins', async () => {
   const { geocodeAddress } = await appModule('location.ts');
   const queries = [];
   const answer = (results) => {
@@ -1059,25 +1245,53 @@ test('a typed address stays scoped to San Francisco, and among several matches t
   const MOUNTAIN_VIEW = geocoded(37.3893889, -122.0832101);
   const OAKLAND = geocoded(37.8044, -122.2712);
   const DALY_CITY = geocoded(37.6879, -122.4702);
+  const SANTA_MONICA = geocoded(34.0195, -118.4912);
   const CASTRO = geocoded(37.7614, -122.4313);
   const NORTH_BEACH = geocoded(37.8024, -122.4058);
-  for (const place of [MOUNTAIN_VIEW, OAKLAND, DALY_CITY]) {
+  const LA_CITY_HALL = geocoded(34.0537, -118.2428);
+  const SD_CITY_HALL = geocoded(32.7157, -117.1611);
+  for (const place of [MOUNTAIN_VIEW, OAKLAND, DALY_CITY, SANTA_MONICA]) {
     assert.equal(inSanFrancisco(place.latitude, place.longitude), false);
     assert.equal(inCalifornia(place.latitude, place.longitude), true);
   }
 
   answer([MOUNTAIN_VIEW, CASTRO]);
+  queries.length = 0;
   assert.deepEqual(await geocodeAddress('  2 Castro St  '), { lat: 37.7614, lng: -122.4313, accuracy: null, address: '2 Castro St', source: 'typed' }, 'Mountain View comes first, but the San Francisco match is kept');
-  assert.equal(queries.at(-1), '2 Castro St, San Francisco, CA');
+  assert.deepEqual(queries, ['2 Castro St'], 'sent as typed, with no city added');
 
   answer([OAKLAND, MOUNTAIN_VIEW, NORTH_BEACH, CASTRO]);
-  assert.equal((await geocodeAddress('1 Grant Ave')).lat, 37.8024, 'the first San Francisco match, not a later one');
+  assert.equal((await geocodeAddress('1 Grant Ave')).lat, 37.8024, 'the first match in an enabled city, not a later one');
 
-  answer([CASTRO, MOUNTAIN_VIEW]);
-  assert.equal((await geocodeAddress('2 Castro St')).lng, -122.4313);
+  answer([SANTA_MONICA, LA_CITY_HALL]);
+  queries.length = 0;
+  assert.deepEqual(await geocodeAddress('200 N Spring St'), { lat: 34.0537, lng: -118.2428, accuracy: null, address: '200 N Spring St', source: 'typed' }, 'Santa Monica comes first, but the Los Angeles match is kept');
+  assert.deepEqual(queries, ['200 N Spring St'], 'a Los Angeles address gets no San Francisco suffix');
 
-  answer([MOUNTAIN_VIEW, OAKLAND, DALY_CITY]);
-  assert.equal(await geocodeAddress('1 Main St'), null, 'California matches outside San Francisco are not placed while the gate is San Francisco');
+  answer([SD_CITY_HALL, CASTRO]);
+  assert.equal((await geocodeAddress('1200 Third Ave')).lat, 32.7157, 'San Diego counts like the others, in the order the geocoder answers');
+
+  answer([MOUNTAIN_VIEW, OAKLAND, DALY_CITY, SANTA_MONICA]);
+  queries.length = 0;
+  assert.equal(await geocodeAddress('1 Main St'), null, 'California matches outside every enabled city are not placed');
+  assert.deepEqual(queries, ['1 Main St', '1 Main St, San Francisco, CA', '1 Main St, Los Angeles, CA', '1 Main St, San Diego, CA'], 'an address that names no place is tried as typed, then in each enabled city, in list order');
+
+  const byQuery = { '2 Castro St': [MOUNTAIN_VIEW], '2 Castro St, San Francisco, CA': [CASTRO] };
+  globalThis.appStubs = { geocodeAsync: async (query) => (queries.push(query), byQuery[query] ?? []) };
+  queries.length = 0;
+  assert.equal((await geocodeAddress('2 Castro St')).lat, 37.7614, 'when the address as typed lands outside every city, the first city that places it wins');
+  assert.deepEqual(queries, ['2 Castro St', '2 Castro St, San Francisco, CA'], 'it stops at the first city that places it');
+
+  answer([]);
+  queries.length = 0;
+  await geocodeAddress('123 Broadway, Oakland');
+  assert.deepEqual(queries, ['123 Broadway, Oakland'], 'an address with a comma already names its place, so no city is added');
+  queries.length = 0;
+  await geocodeAddress('600 W Broadway San Diego');
+  assert.deepEqual(queries, ['600 W Broadway San Diego'], 'an address that names an enabled city is sent as typed');
+  queries.length = 0;
+  await geocodeAddress('6300 La Jolla Blvd');
+  assert.equal(queries.length, 4, '"La" in a street name is not Los Angeles');
 
   answer([NORTH_BEACH]);
   await geocodeAddress('1 Grant Ave, SF');
@@ -1093,6 +1307,66 @@ test('a typed address stays scoped to San Francisco, and among several matches t
     },
   };
   assert.equal(await geocodeAddress('2 Castro St'), null, 'a geocoder failure reads as not found');
+});
+
+test('typed text the geocoder cannot place is sent only after the resident confirms it is in San Francisco, so it never reaches the v1 SF writer as a Los Angeles or San Diego report (#207 review)', async () => {
+  const texts = await import('../src/a11yText.ts');
+  const text = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8');
+  const file = ts.createSourceFile('AddressEntry.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const find = (node, name) => (ts.isFunctionDeclaration(node) && node.name?.text === name ? node : ts.forEachChild(node, (child) => find(child, name)));
+  const js = ['askToSend', 'confirmText', 'refuseText']
+    .map((name) => {
+      const node = find(file, name);
+      assert.ok(node, `no ${name} in AddressEntry.tsx`);
+      return ts.transpile(node.getText(file), { target: ts.ScriptTarget.ES2022 });
+    })
+    .join('\n');
+  const calls = { used: [], confirming: [], refused: [], said: [] };
+  const { askToSend, confirmText, refuseText } = new Function(
+    'onUseText',
+    'setConfirming',
+    'setRefused',
+    'announce',
+    'Platform',
+    'textOnlyAskText',
+    'textOnlyRefusedText',
+    `${js}\nreturn { askToSend, confirmText, refuseText };`,
+  )(
+    (address) => calls.used.push(address),
+    (query) => calls.confirming.push(query),
+    (query) => calls.refused.push(query),
+    (said) => calls.said.push(said),
+    { OS: 'ios' },
+    texts.textOnlyAskText,
+    texts.textOnlyRefusedText,
+  );
+  askToSend('200 N Spring St');
+  assert.deepEqual(calls.used, [], 'choosing to send the address as text only asks');
+  assert.deepEqual(calls.confirming, ['200 N Spring St']);
+  assert.deepEqual(calls.said, [texts.textOnlyAskText()]);
+  refuseText('200 N Spring St');
+  assert.deepEqual(calls.used, [], 'saying it is not in San Francisco sends nothing');
+  assert.deepEqual(calls.refused, [null, '200 N Spring St'], 'asking clears an old refusal; saying no shows it');
+  assert.equal(calls.confirming.at(-1), null);
+  confirmText('3601 Lyon St');
+  assert.deepEqual(calls.used, ['3601 Lyon St'], 'only the San Francisco confirmation sends the text');
+  const code = text.replace(/\s+/g, ' ');
+  assert.equal(code.split('onUseText(').length - 1, 1, 'confirmText is the one place that sends typed text');
+  assert.match(code, /function confirmText\(query: string\) \{ setConfirming\(null\); onUseText\(query\); \}/);
+  assert.match(code, /onPress=\{\(\) => askToSend\(current\.query\)\}/, 'the not found row asks first');
+  assert.match(code, /<SecondaryButton label="Yes, it's in San Francisco" onPress=\{\(\) => confirmText\(current\.query\)\} \/>/);
+  assert.match(code, /<SecondaryButton label="No, change the address" onPress=\{\(\) => refuseText\(current\.query\)\} \/>/);
+  assert.equal(texts.textOnlyAskText(), "Fixline couldn't find this address. It can send an address as text only in San Francisco. Is this address in San Francisco?");
+  assert.equal(texts.textOnlyRefusedText(), 'Outside San Francisco, Fixline needs an address it can find. Check the spelling, or add the city.');
+});
+
+test('location.ts has no gate of its own: geocoding reads the same PLACE_CITIES list as placeFix, About and the outside note', () => {
+  const location = readFileSync(join(SRC, 'location.ts'), 'utf8');
+  assert.doesNotMatch(location, /CITY_SUFFIX|San Francisco|inSanFrancisco|\bsf\b/i, 'no city is written into location.ts');
+  assert.match(location, /^import \{ PLACE_CITIES, cityAt \} from '\.\/place';$/m);
+  assert.match(location, /results\.find\(\(result\) => cityAt\(result\.latitude, result\.longitude\) !== null\)/);
+  assert.match(location, /PLACE_CITIES\.some\(\(city\) => city\.named\.test\(address\)\)/);
+  assert.match(location, /PLACE_CITIES\.map\(\(city\) => `\$\{address\}, \$\{city\.name\}, CA`\)/);
 });
 
 test('groupOf puts each of the 17 labels in its work group from contracts/work_groups.json, Other for anything else, and the map pins wear the same group', async () => {

@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
-import { inSanFrancisco } from './place';
+import { PLACE_CITIES, cityAt } from './place';
 
 export type LocationSource = 'gps' | 'photo' | 'typed';
 
@@ -13,8 +13,6 @@ export type GeoFix = {
 };
 
 type Coordinates = { lat: number; lng: number; accuracy: number | null };
-
-const CITY_SUFFIX = 'San Francisco, CA';
 
 function formatAddress(place: Location.LocationGeocodedAddress | undefined) {
   if (!place) {
@@ -140,15 +138,23 @@ export async function locateHere(): Promise<GeoFix | 'denied'> {
   };
 }
 
+function geocodeQueries(address: string) {
+  if (address.includes(',') || PLACE_CITIES.some((city) => city.named.test(address))) {
+    return [address];
+  }
+  return [address, ...PLACE_CITIES.map((city) => `${address}, ${city.name}, CA`)];
+}
+
 export async function geocodeAddress(text: string): Promise<GeoFix | null> {
   const address = text.trim();
-  const query = /san francisco|\bsf\b/i.test(address) ? address : `${address}, ${CITY_SUFFIX}`;
-  const results = await Location.geocodeAsync(query).catch(() => []);
-  const best = results.find((result) => inSanFrancisco(result.latitude, result.longitude));
-  if (!best) {
-    return null;
+  for (const query of geocodeQueries(address)) {
+    const results = await Location.geocodeAsync(query).catch(() => []);
+    const best = results.find((result) => cityAt(result.latitude, result.longitude) !== null);
+    if (best) {
+      return { lat: best.latitude, lng: best.longitude, accuracy: null, address, source: 'typed' };
+    }
   }
-  return { lat: best.latitude, lng: best.longitude, accuracy: null, address, source: 'typed' };
+  return null;
 }
 
 export const SOURCE_LABEL: Record<LocationSource, string> = {

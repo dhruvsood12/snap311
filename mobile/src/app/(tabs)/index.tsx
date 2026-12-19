@@ -24,7 +24,7 @@ import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { LIMIT_SETTLE_MS, TextSelection, keyRefused } from '../../typingLimit';
-import { noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
+import { OUTSIDE_LABEL, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
 import { identifyBlockedReason } from '../../blockedReason';
 import { compactHeader, rowMetrics } from '../../reportLayout';
 import { hairline, radius, themed, useTheme } from '../../theme';
@@ -427,7 +427,7 @@ export default function CaptureScreen() {
             <View style={styles.warning}>
               <View ref={warningHead} style={styles.kicker} accessible accessibilityRole="header">
                 <Icon name="pin" size={16} color={colors.accentText} />
-                <Label color={colors.accentText}>{location.kind === 'outside' ? 'Outside San Francisco' : 'No location yet'}</Label>
+                <Label color={colors.accentText}>{location.kind === 'outside' ? OUTSIDE_LABEL : 'No location yet'}</Label>
               </View>
               <Text style={type.note}>
                 {location.kind === 'outside'
