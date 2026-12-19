@@ -1,8 +1,54 @@
 # Snap311 status
 
-Milestone: V2, California coverage and a full rebrand, started on Dec 17 2026 (`docs/DECISIONS.md`, 2026-12-17, V2 decisions). P0 setup and P1 research run first: the mockups, the name search, the Los Angeles, San Diego and statewide data checks, the boundary build and the policy drafts. Gate 1 is Dhruv's picks. v1.0 stays the latest release.
+Milestone: V2, California coverage and a redesign, started on Dec 17 2026 (`docs/DECISIONS.md`, 2026-12-17, V2 decisions). The app keeps the name Fixline (Dhruv, 2026-12-19: "Keep Fixline for V2"). The California back end, the Premium native screens and the map privacy functions are merged. The app's California gate is still closed, the map privacy functions aren't deployed, and v1.0 stays the latest release. Details are under "V2 milestone" below.
 
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
+
+## V2 milestone (Dec 19 2026, `main` at `de5826b`)
+Checked against `origin/main` at `de5826b`, the open PR list and `gh release list` on Dec 19. V2 counts as done when it is merged, checked on the iOS Simulator and the Android emulator in SF, LA, SD, Fresno, a small city off the filing list and unincorporated East LA, with README and STATUS updated and a v2.0 release (`docs/DECISIONS.md`, 2026-12-17). It isn't done by that bar yet.
+
+### Live
+- v1.0 (`5cb644c`), the San Francisco app, is the latest release. `geo-boundaries-v1` is a pre-release that holds the California boundary file.
+- The live map's Convex deployment runs the v1 functions (`docs/V2-MUST-LAND.md`, row 17). #160's functions aren't deployed (below).
+- The API runs on this Mac, bound to 127.0.0.1. It isn't hosted publicly.
+
+### Merged, and part of the app and API on `main`
+- The Premium native redesign (Dhruv's variant P, 2026-12-17): #163 the foundation (`817dcd7`), #165 the cone app icon (`e5fc4fb`), #166 Report (`5baf3ae`), #169 Result (`6334995`), #173 grouped-card edges (`9a38728`), #174 About and Welcome (`cde849b`) and #186 Map (`81d1cf2`), with the follow-ups #180 (`3af0654`), #182 (`c9b6746`), #185 (`f72c7da`), #192 (`d83f0ea`) and #193 (`dfa1b67`). For a non-SF report, Result shows the pack's `filing` name, link and phone (#169). Not checked on a physical phone.
+- API hardening:
+  - per-client rate limits on `/classify`, `/context` and `/jurisdiction` (#172, `684d158`);
+  - a per-client share of the daily `/report` budget, and failure logs that carry no model text (#189, `8a3fd8d`);
+  - coordinates redacted from access logs (#183, `ce84d15`), and `--no-access-log` on every documented API start (#188, `fad497e`);
+  - `ANTHROPIC_BASE_URL` accepted only as https on api.anthropic.com or loopback, userinfo redirects refused, class-only context logs, a fallback for the Cloudflare client IP and a monotonic report clock (#196, `6fc0c46`).
+- The app deletes its photo files when the report flow ends (#194, `219a1c8`; #205, `de5826b`).
+- Test and tooling guards: the test network guard (#179, `93d83ea`; #184, `4bbcfef`), loopback-only API subprocesses in tests (#191, `8f913cc`), test infra hardening 2a (#195, `4036332`), and `check_all.sh` refusing a symlinked `node_modules`, installing offline only and reaching `tsc` (#175, `ee2659f`; #187, `e14fa30`; #190, `ca3de0d`).
+- Dependabot bumps in `mobile/`: terser 5.51.4 (#198, `9978bd7`) and semver 6.3.2 (#199, `8a5b854`).
+- Docs and evidence: #154 (`cd8a800`), the city spike and boundary build #155 (`16813fb`), the must-land list #164 (`db58fe8`), Dhruv's Dec 19 decisions #197 (`84afb9a`) and the v2 eval run plan #200 (`ebf93c8`).
+
+### Merged, not enabled or not deployed
+- **The California back end, not enabled in the app.**
+  - #161 (`5e22566`): the offline jurisdiction resolver, the packs, the adapters' base and `GET /jurisdiction`. #171 (`f1aca93`) fetches and checks the boundary asset in CI. Without the file, `/context` answers as v1 and `/jurisdiction` answers 503.
+  - #156 (`8617ee6`): the contract freeze. `contracts/jurisdictions/ca_generic.json` is the statewide fallback, with filing links for 105 California cities and counties.
+  - Los Angeles, on MyLA311 Cases 2026 (`2cy6-i7zn`): #157 (`d6eb4ab`), #168 (`d178937`) and #178 (`4061ef1`). 10 categories have the live check and fix time, 3 a filing link only, and 4 aren't handled (`contracts/jurisdictions/la.json`).
+  - San Diego, on a daily copy of Get It Done data that the server keeps: #158 (`73a72e8`), #167 (`cd7cf2b`) and #176 (`866b4e8`). 13 categories have the check and fix time, and 4 aren't handled (`contracts/jurisdictions/sd.json`).
+  - Per-city slots, read deadlines and redirect caps: #170 (`a8f5891`) and #181 (`9acc701`).
+  - The app keeps v1's SF gate. `PLACE_CITIES` in `mobile/src/place.ts` lists `sf` only, so the app never sends a non-SF point. #162 (`b305058`) added the app's `/jurisdiction` client, `groupOf` and the California outline, with the gate kept.
+- **The v2 report prompt, off for every city.** #159 (`b35dd06`) and #177 (`bc77251`, #159b): contacts come only from the pack's `filing`, contacts in the note are redacted, and the deny-all `contact_tokens` check fails a v2 report closed with a 503. `REPORT_V2_CITIES` is empty by default, so `write_report` raises "not yet available for this city" for any non-SF jurisdiction before a client is built. `/report` on `main` doesn't resolve the jurisdiction yet: it builds its context with `v2=False`, so a direct `/report` call with a non-SF point would get the v1 SF prompt. The app can't send one. #207 fixes this (Pending).
+- **Map privacy, merged and not deployed.** #160 (`c14ccaa`): encampment reports never mapped, saved points rounded to about 100 m (`roundCoord`), a public projection, a 90-day expiry behind `RETENTION_ENABLED` (unset), and a backfill that rounds and strips old rows. In the app, #169 sends `address: null`, `title_en: ''` and no `jurisdiction` in the save, #186 reads both the v1 rows and the public shape, and #193 rounds every public point.
+  - The deploy waits for a phone build that includes #186, an `npx convex export`, a dry-run backfill count and Dhruv's yes (`docs/V2-MUST-LAND.md`, row 10), and for a coarse place name on rows and pins (row 18; Dhruv, 2026-12-19: "Server, from the rounded point").
+  - The retention cron stays off until an export, a dry-run count and Dhruv's yes, before about Jan 23 2027 (row 9).
+
+### Pending
+- #207 (open): `/report` resolves the jurisdiction, and a non-SF point answers 503 `report_unavailable` with no Claude call until its city is enabled (must-land rows 1 and 2).
+- #203 (open): work-group pins and legend on the Map (Dhruv, 2026-12-19: "Work groups everywhere"; rows 3, 7 and 13). Until it merges, the Map shows agency colours with the D, M, U and H letters while the Result card uses work-group colours. Once it merges, `docs/OVERVIEW.md` (line 13) and `docs/PHONE_RUN.md` (line 71) still describe the letters and need updating.
+- #204 (open): the Privacy and Terms screens. They wait for the operator contact (Dhruv, 2026-12-19: "My name plus an email I give").
+- The v2 report-writer eval on val photos has not run, and no Claude call has been made for it. The run plan is merged (#200, `docs/evidence/v2/eval-run-plan.md`). Dhruv approved one run up to $15 (2026-12-19, Q4), once the plan is approved and his spend limit is confirmed. Before it runs: his pick of option A or B, his approval of the danger-note refusal rule (`docs/DECISIONS.md`, 2026-12-18, PROPOSED), and #202 (open) or, for option B, #201 (open, draft). No city goes in `REPORT_V2_CITIES` before it passes.
+- #206 (open): test infra hardening 2b.
+- The coarse place name for map rows (row 18), then the #160 deploy and backfill (row 10).
+- The California gate PR, after #207 and a passing eval, with LA and SD Result device shots at default size and AX5, light and dark, on iOS and Android (rows 6, 12 and 19).
+- The launch splash: Dhruv said yes to `expo-splash-screen` (2026-12-19, Q2), on the condition that a custom splash shows in Expo Go first. Nothing is merged.
+- A physical-phone run (Next, item 1), the device checks in the places listed above, and the v2.0 release.
+- The LA 2027 dataset id by Jan 1 2027 (Next, item 6; row 11).
+- The README screenshots and demo show the v1.0 look and need reshooting in the V2 look.
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.
@@ -556,8 +602,7 @@ v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51
   - #153 fixes Dependabot's critical `vite` alert and both high `ws` alerts (Dhruv: "Fix vite and ws"). The 8 medium alerts stay open (Known limitations, security; `docs/evidence/deps-vite-ws/notes.md`).
 
 ## In progress (other sessions, per the finish plan)
-- V2 P0: this setup PR (DECISIONS and STATUS, plus `docs/proposals/claude-config-v2.patch` for Dhruv to apply).
-- V2 P1, nothing merged yet: three mockup directions on a private canvas, a name knockout search, the Los Angeles and San Diego data checks, the statewide filing-links table, the boundary build and the policy drafts. Each lands as its own PR or goes to Dhruv at Gate 1.
+- V2: the open PRs and the rest of "V2 milestone, Pending" above.
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations
