@@ -8,6 +8,16 @@ whitespace or a control character. Any other value is ignored, http and localhos
 to mean loopback). The real host stays, and a warning names the variable but not its value. An override that takes
 effect logs a warning naming the city and "loopback test override active", with no path or query, so a stray value
 shows in the server log. The city modules send the SODA app token only to their real host, never to an override.
+
+ANTHROPIC_BASE_URL, read by serve/claude_report.py and serve/app.py through anthropic_base_url(), is gated the same
+way, since the API key goes wherever it points: it takes effect only as an https URL on the official host
+(api.anthropic.com, port 443) or on loopback (a loopback IP literal as above, or the name localhost), with no user
+part, whitespace or control character. Unset or empty, it is the official URL. Any other value turns the report writer
+off, as a missing key does, with one warning per value that names the setting but not its value.
+
+has_userinfo() is the one check every redirect guard uses (serve/citydata.py, serve/cities/la.py, serve/cities/sd.py):
+urlsplit().hostname drops a user part, so a guard that compares hostnames alone would follow
+https://x@<its own host>/.
 """
 from __future__ import annotations
 
@@ -17,6 +27,11 @@ import os
 import urllib.parse
 
 log = logging.getLogger("snap311")
+ANTHROPIC_SETTING = "ANTHROPIC_BASE_URL"
+ANTHROPIC_HOST = "api.anthropic.com"
+ANTHROPIC_URL = f"https://{ANTHROPIC_HOST}"
+LOCAL_NAMES = ("localhost",)
+_anthropic_refused: set = set()
 
 
 def loopback_host(host) -> bool:
@@ -32,18 +47,58 @@ def loopback_host(host) -> bool:
     return ip.is_loopback or (mapped is not None and mapped.is_loopback)
 
 
-def loopback_url(value, schemes=("https",)) -> bool:
-    """True for a URL in schemes whose host is a loopback address, with nothing that urllib and http.client could
-    read as another host: no user part, whitespace or control character (urlsplit drops a tab or newline that
-    urllib keeps)."""
+def has_userinfo(value) -> bool:
+    """True when a URL, or a urlsplit() result, carries a user part: a username or a password, even an empty one, or
+    an "@" anywhere in its netloc."""
+    parts = urllib.parse.urlsplit(value) if isinstance(value, str) else value
+    return parts.username is not None or parts.password is not None or "@" in parts.netloc
+
+
+def _clean_parts(value):
+    """urlsplit(value) when value is a string with no whitespace or control character (urlsplit drops a tab or
+    newline that urllib keeps), no user part and a port that parses, else None."""
     if not isinstance(value, str) or any(c.isspace() or ord(c) < 32 for c in value):
-        return False
+        return None
     try:
         parts = urllib.parse.urlsplit(value)
         parts.port
     except ValueError:
+        return None
+    return None if has_userinfo(parts) else parts
+
+
+def loopback_url(value, schemes=("https",)) -> bool:
+    """True for a URL in schemes whose host is a loopback address, with nothing that urllib and http.client could
+    read as another host: no user part, whitespace or control character."""
+    parts = _clean_parts(value)
+    return parts is not None and parts.scheme in schemes and loopback_host(parts.hostname)
+
+
+def anthropic_url_allowed(value) -> bool:
+    """True for an https URL on ANTHROPIC_HOST at port 443, or on loopback: a loopback IP literal or one of
+    LOCAL_NAMES, at any port. No user part, whitespace or control character, as for loopback_url."""
+    parts = _clean_parts(value)
+    if parts is None or parts.scheme != "https":
         return False
-    return parts.scheme in schemes and "@" not in parts.netloc and loopback_host(parts.hostname)
+    if parts.hostname == ANTHROPIC_HOST:
+        return parts.port in (None, 443)
+    return parts.hostname in LOCAL_NAMES or loopback_host(parts.hostname)
+
+
+def anthropic_base_url():
+    """The base URL the Claude API client may use: ANTHROPIC_BASE_URL when anthropic_url_allowed takes it, ANTHROPIC_URL
+    when it is unset or empty, else None, which callers treat as a report writer that is not configured. A refused
+    value is warned about once, by the setting's name and never its value."""
+    value = os.environ.get(ANTHROPIC_SETTING)
+    if not value:
+        return ANTHROPIC_URL
+    if anthropic_url_allowed(value):
+        return value
+    if value not in _anthropic_refused:
+        _anthropic_refused.add(value)
+        log.warning("%s is refused: it must be an https URL on %s or on loopback; the report writer is off",
+                    ANTHROPIC_SETTING, ANTHROPIC_HOST)
+    return None
 
 
 def url(name: str, real: str, city: str) -> str:

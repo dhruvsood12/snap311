@@ -558,7 +558,7 @@ def test_the_report_idle_sweep_runs_at_most_once_every_few_seconds(reports_unlim
     import serve.app as appmod
 
     now = [20_000.0]
-    monkeypatch.setattr(appmod, "time", types.SimpleNamespace(time=lambda: now[0], monotonic=time.monotonic))
+    monkeypatch.setattr(appmod, "_clock", lambda: now[0])
     window = appmod.REPORT_PER_IP_KEEP_S
 
     def idle(prefix):
@@ -659,7 +659,7 @@ def report_clock(monkeypatch):
                  "REPORT_LIMIT_PER_IP_DAILY"):
         monkeypatch.delenv(name, raising=False)
     now = [50_000.0]
-    monkeypatch.setattr(appmod, "time", types.SimpleNamespace(time=lambda: now[0], monotonic=time.monotonic))
+    monkeypatch.setattr(appmod, "_clock", lambda: now[0])
     monkeypatch.setattr(appmod, "_report_swept_at", float("-inf"))
     appmod._report_hits.clear()
     yield now

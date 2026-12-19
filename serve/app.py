@@ -1,4 +1,4 @@
-"""Snap311 API (contracts/README.md). Run: uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
+"""Snap311 API (contracts/README.md). Run: uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 
 POST /classify      multipart `image` (+ optional `lat`, `lng`)  -> classify.response.schema.json
 GET  /context       ?label=&lat=&lng=                            -> context.response.schema.json  (serve/context.py)
@@ -29,7 +29,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from serve import logfilter, packs
+from serve import logfilter, overrides, packs
 from serve.classifier import LABELS, BadImage, make_classifier
 from serve.geo import resolver
 
@@ -57,6 +57,7 @@ REPORT_IMAGE_B64_MAX = 7_000_000
 REPORT_FIELDS_MAX = 8_000
 MAX_BODY_BYTES = 11 * 1024 * 1024
 CLIENTS_MAX = 4096
+IP_TEXT_MAX = 45
 IDLE_SWEEP_EVERY_S = 10.0
 CONTRACTS = Path(__file__).resolve().parent.parent / "contracts"
 
@@ -72,6 +73,7 @@ class _Counters(OrderedDict):
 _report_hits = _Counters()
 _report_lock = threading.Lock()
 _report_swept_at = float("-inf")
+_clock = time.monotonic
 
 
 def load_env():
@@ -90,10 +92,24 @@ def load_env():
 
 def _client_ip(request):
     """cf-connecting-ip only when TRUST_CF_CONNECTING_IP=1 (behind Cloudflare, which sets it); any client
-    can send the header, so otherwise the socket peer."""
-    if os.environ.get("TRUST_CF_CONNECTING_IP") == "1" and request.headers.get("cf-connecting-ip"):
-        return request.headers["cf-connecting-ip"]
+    can send the header, so otherwise the socket peer. The header counts only when, stripped, it is at most
+    IP_TEXT_MAX characters and an IP address the ipaddress module accepts; garbage, an empty value or a comma list
+    falls back to the socket peer, which the caller keys as it keys any peer (_client_key)."""
+    if os.environ.get("TRUST_CF_CONNECTING_IP") == "1":
+        value = (request.headers.get("cf-connecting-ip") or "").strip()
+        if value and len(value) <= IP_TEXT_MAX:
+            try:
+                return str(ipaddress.ip_address(value))
+            except ValueError:
+                pass
     return request.client.host if request.client else "?"
+
+
+def _report_ready():
+    """True when the report writer is configured: ANTHROPIC_API_KEY is set and ANTHROPIC_BASE_URL is unset or one
+    serve/overrides.py allows. /health reports it as report_ready, and /report answers 503 without it, before the
+    rate limit."""
+    return bool(os.environ.get("ANTHROPIC_API_KEY")) and overrides.anthropic_base_url() is not None
 
 
 def _report_limits():
@@ -173,7 +189,8 @@ def _report_retry_after(request):
     limits. The per-IP counters are kept least recently used first: past CLIENTS_MAX the oldest is dropped, and at
     most once every IDLE_SWEEP_EVERY_S the ones idle for a day at the old end are, so no request scans them all. A
     dropped IP starts again from zero; the hourly and daily caps are never dropped. The IP is keyed as the other
-    limits key it (_client_key), so an IPv6 client counts once for its whole /64."""
+    limits key it (_client_key), so an IPv6 client counts once for its whole /64. Every window is a duration, timed
+    on the monotonic clock (_clock), so setting the wall clock forward or back neither resets nor stretches one."""
     global _report_swept_at
     ip_key = f"ip:{_client_key(_client_ip(request))}"
     keys = (ip_key, "hour", "day")
@@ -181,7 +198,7 @@ def _report_retry_after(request):
     per_ip_hourly = _report_per_ip_hourly(hour[0])
     per_ip_daily = _report_per_ip_daily(day[0])
     with _report_lock:
-        now = time.time()
+        now = _clock()
         if now - _report_swept_at >= IDLE_SWEEP_EVERY_S:
             _report_swept_at = now
             while _report_hits:
@@ -347,7 +364,6 @@ _rate_buckets = OrderedDict()
 _rate_env_warned = set()
 _rate_lock = threading.Lock()
 _rate_swept_at = float("-inf")
-_clock = time.monotonic
 
 
 def _per_minute(path):
@@ -536,7 +552,7 @@ def _busy_context(adapter, label):
             offline = adapter.unchecked
         return offline(label)
     except Exception as e:
-        log.info("/context: no offline body for %s: %s", label, e)
+        log.info("/context: no offline body for %s: %s", label, type(e).__name__)
         return _empty_context(label)
 
 
@@ -547,7 +563,8 @@ def _context_or_fallback(label, lat, lng, v2=True):
     outside_ca, and sd) runs here, on no lane. v2=False, or no boundary file, is serve.citydata's get_context in the
     sf lane, as v1. When every slot of the lane is taken the answer is the city's offline body (_busy_context). On
     timeout or error, the lane included, the app still gets a valid, empty context. A call still queued when its
-    caller times out is cancelled, so it never reaches the city."""
+    caller times out is cancelled, so it never reaches the city. Every failure is logged by its exception's class only,
+    never its message, which can carry a city URL and its query, the point or an address."""
     fields = {}
     adapter = None
     try:
@@ -562,13 +579,13 @@ def _context_or_fallback(label, lat, lng, v2=True):
     except ValueError:
         raise
     except Exception as e:
-        log.warning("/context could not resolve %s: %s", label, e)
+        log.warning("/context could not resolve %s: %s", label, type(e).__name__)
         return _empty_context(label)
     if getattr(adapter, "offline", False):
         try:
             return {**get_context(label, lat, lng), **fields}
         except Exception as e:
-            log.warning("/context failed for %s: %s", label, e)
+            log.warning("/context failed for %s: %s", label, type(e).__name__)
             return {**_empty_context(label), **fields}
     lane_id = adapter.id if adapter is not None else "sf"
     try:
@@ -580,12 +597,12 @@ def _context_or_fallback(label, lat, lng, v2=True):
     except ValueError as e:
         if not fields:
             raise
-        log.warning("/context failed for %s: %s", label, e)
+        log.warning("/context failed for %s: %s", label, type(e).__name__)
     except FutureTimeout:
         future.cancel()
         log.warning("/context timed out after %.0fs for %s", CONTEXT_TIMEOUT_S, label)
     except Exception as e:
-        log.warning("/context failed for %s: %s", label, e)
+        log.warning("/context failed for %s: %s", label, type(e).__name__)
     return {**_empty_context(label), **fields}
 
 
@@ -593,7 +610,7 @@ def _context_or_fallback(label, lat, lng, v2=True):
 def health():
     boundaries = resolver.loaded_version()
     return {"status": "ok", "model_version": classifier.model_version, "num_classes": len(LABELS),
-            "report_ready": bool(os.environ.get("ANTHROPIC_API_KEY")),
+            "report_ready": _report_ready(),
             "jurisdictions": packs.answering(boundaries is not None), "boundaries_version": boundaries}
 
 
@@ -679,7 +696,7 @@ def report(body: dict, request: Request):
         return JSONResponse(status_code=problem[0], content={"error": "bad_request", "detail": problem[1]})
     if not os.environ.get("ANTHROPIC_API_KEY"):
         load_env()  # the key can be added to .env while the server runs
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    if not _report_ready():
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
     retry_after = _report_retry_after(request)
     if retry_after:

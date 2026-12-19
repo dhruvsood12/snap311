@@ -231,9 +231,9 @@ class _DeadlineHTTPSHandler(urllib.request.HTTPSHandler):
 
 
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to https on the city's own host and port, inside the same deadline; any other is refused,
-    and urllib raises HTTPError. A followed redirect's response is closed before urllib would read its body, which
-    it reads whole, without a cap."""
+    """Follows a redirect only to https on the city's own host and port, with no user part (overrides.has_userinfo),
+    inside the same deadline; any other is refused, and urllib raises HTTPError. A followed redirect's response is
+    closed before urllib would read its body, which it reads whole, without a cap."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
@@ -242,7 +242,7 @@ class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
             port = parts.port or 443
         except ValueError:
             port = None
-        if parts.scheme != "https" or parts.hostname != _HOSTNAME or port != _PORT:
+        if parts.scheme != "https" or parts.hostname != _HOSTNAME or port != _PORT or overrides.has_userinfo(parts):
             log.warning("la: refused a redirect from %s to %s://%s", _HOSTNAME, parts.scheme, parts.hostname)
             return None
         new = super().redirect_request(req, fp, code, msg, headers, target)

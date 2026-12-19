@@ -18,6 +18,8 @@
   are enabled when the SDK accepts them (betas=["server-side-fallback-2026-07-01"], fallbacks="default"),
   else the same call without them.
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
+- ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on loopback (serve/overrides.py). Any other
+  value is a ReportError before a client is built, and the app treats the writer as not configured.
 - Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, Pydantic
   validation inside parse, contract validation. The app never sees a 500 from this module.
 
@@ -62,6 +64,8 @@ from types import SimpleNamespace
 from typing import Any
 
 from pydantic import BaseModel, Field
+
+from serve import overrides
 
 ROOT = Path(__file__).resolve().parent.parent
 PROMPT_PATH = Path(__file__).resolve().parent / "prompts" / "report_v1.txt"
@@ -1053,13 +1057,18 @@ def _validate_request(request: dict[str, Any]) -> None:
 
 def _client(timeout: float):
     """Authenticates with ANTHROPIC_API_KEY and nothing else. Passing api_key explicitly stops the SDK
-    reading ANTHROPIC_AUTH_TOKEN, a profile or federation settings, so a server without the key can't spend."""
+    reading ANTHROPIC_AUTH_TOKEN, a profile or federation settings, so a server without the key can't spend.
+    The base URL is serve.overrides.anthropic_base_url(), passed explicitly too, so the SDK never picks one of its
+    own. A refused ANTHROPIC_BASE_URL is a ReportError before the key is read or a client is built."""
     import anthropic
+    base_url = overrides.anthropic_base_url()
+    if base_url is None:
+        raise ReportError("ANTHROPIC_BASE_URL is refused")
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key:
         raise ReportError("ANTHROPIC_API_KEY is not set")
     # max_retries=0: the live path must answer (or 503) within ~timeout, not timeout x retries
-    return anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=0)
+    return anthropic.Anthropic(api_key=key, base_url=base_url, timeout=timeout, max_retries=0)
 
 
 def _call(client, messages: list[dict[str, Any]], fallbacks: bool = True):
