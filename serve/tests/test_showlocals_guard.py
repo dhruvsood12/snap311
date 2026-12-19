@@ -120,12 +120,13 @@ def test_a_plugin_that_turns_showlocals_on_late_is_caught_in_the_real_suites(tes
 
 GLOBAL = "global-value-that-must-not-print"
 BYPASSES = {
-    "plain-makereport": "def pytest_runtest_makereport(item, call):\n    item.config.option.showlocals = True\n",
+    "plain-makereport": "def pytest_runtest_makereport(item, call):\n    if call.when == 'call':\n"
+                        "        item.config.option.showlocals = True\n",
     "inner-wrapper": "import pytest\n@pytest.hookimpl(hookwrapper=True)\ndef pytest_runtest_makereport(item, call):\n"
-                     "    item.config.option.showlocals = True\n    yield\n",
+                     "    if call.when == 'call':\n        item.config.option.showlocals = True\n    yield\n",
     "inner-wrapper-trylast": "import pytest\n@pytest.hookimpl(hookwrapper=True, trylast=True)\n"
-                             "def pytest_runtest_makereport(item, call):\n"
-                             "    yield\n    item.config.option.showlocals = True\n",
+                             "def pytest_runtest_makereport(item, call):\n    if call.when == 'call':\n"
+                             "        item.config.option.showlocals = True\n    yield\n",
 }
 
 
