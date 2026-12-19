@@ -23,6 +23,8 @@ from serve.cities import sd
 from serve.tests.netguard import subprocesses_allowed
 from serve.tests.netguard import guarded_child
 
+pytestmark = pytest.mark.filterwarnings("error::pytest.PytestUnhandledThreadExceptionWarning")
+
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "sd" / "open_requests.csv"
 NOW = datetime(2026, 12, 17, 12, 0, 0)
@@ -1506,26 +1508,40 @@ def test_a_name_lookup_that_never_returns_is_cut_at_the_deadline(tmp_path, monke
     assert lingering() == []
 
 
-class StuckSocket:
+class StuckSocket(socket.socket):
+    """A connect that never finishes on its own: it waits on one end of a socket pair that nothing writes to, so it
+    ends at its timeout, or at once when the watchdog shuts the socket down. It is a real socket.socket, because the
+    watchdog calls socket.socket.shutdown(sock, how) on it; a stand-in that was not one made that call raise
+    TypeError in the sd-watchdog thread whenever the deadline passed during a connect."""
     made = []
 
     def __init__(self, *a):
-        self.timeout = None
-        self.woken = threading.Event()
+        near, self.far = socket.socketpair()
+        super().__init__(fileno=near.detach())
         StuckSocket.made.append(self)
 
-    def settimeout(self, seconds):
-        self.timeout = seconds
-
     def connect(self, addr):
-        self.woken.wait(self.timeout)
-        raise TimeoutError("timed out")
-
-    def shutdown(self, how):
-        self.woken.set()
+        if self.recv(1) == b"":
+            raise ConnectionAbortedError("the watchdog shut the socket down")
+        raise AssertionError("nothing writes to the far end")
 
     def close(self):
-        pass
+        self.far.close()
+        super().close()
+
+
+def test_the_watchdog_wakes_the_stuck_connect_at_once_and_its_thread_raises_nothing():
+    sock = StuckSocket()
+    dog = sd._Watchdog(0.05)
+    try:
+        dog.track(sock)
+        sock.settimeout(10)
+        with pytest.raises(ConnectionAbortedError):
+            sock.connect(("127.0.0.1", 9))
+        assert dog.expired.is_set()
+    finally:
+        dog.close()
+        sock.close()
 
 
 def test_each_connect_is_capped_by_the_time_left_and_the_addresses_share_one_deadline(tmp_path, monkeypatch, real_open):

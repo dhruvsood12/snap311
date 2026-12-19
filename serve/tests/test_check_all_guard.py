@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from serve.tests.api_harness import Environment
+
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_all.sh"
 GIT = shutil.which("git")
 
@@ -32,8 +34,8 @@ def make_repo(tmp_path, name="repo"):
 
 
 def run_check_all(repo, bin_dir, log):
-    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPM_LOG": str(log),
-           "CHECK_ALL_LOCKED": "1"}
+    env = Environment({**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPM_LOG": str(log),
+           "CHECK_ALL_LOCKED": "1"})
     return subprocess.run(["/bin/bash", str(repo / "scripts" / "check_all.sh")], cwd=repo, env=env,
                           capture_output=True, text=True, timeout=120)
 
@@ -253,7 +255,7 @@ def test_the_tsc_line_passes_noemit_after_the_double_dash(tmp_path):
     stub.write_text('#!/bin/bash\necho "$@" >> "$NPX_LOG"\nexit 0\n')
     stub.chmod(0o755)
     log = tmp_path / "npx.log"
-    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPX_LOG": str(log), "ROOT": str(root)}
+    env = Environment({**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPX_LOG": str(log), "ROOT": str(root)})
     done = subprocess.run(["/bin/bash", "-c", tsc_in_source() + "tsc_in mobile"], env=env,
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0
@@ -286,8 +288,8 @@ def run_install(tmp_path, npm_output, npm_rc):
     stub.write_text(f'#!/bin/bash\necho "$@" >> "$NPM_LOG"\ncat "$NPM_OUT" >&2\nexit {npm_rc}\n')
     stub.chmod(0o755)
     log = tmp_path / "npm.log"
-    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPM_LOG": str(log),
-           "NPM_OUT": str(tmp_path / "npm.out"), "ROOT": str(root), "OUT": str(out)}
+    env = Environment({**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPM_LOG": str(log),
+           "NPM_OUT": str(tmp_path / "npm.out"), "ROOT": str(root), "OUT": str(out)})
     done = subprocess.run(["/bin/bash", "-c", install_source() + 'cd "$ROOT/mobile" || exit 9\nnpm_ci_offline mobile'],
                           env=env, capture_output=True, text=True, timeout=60)
     return done, npm_calls(log), out

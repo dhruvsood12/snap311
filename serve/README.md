@@ -44,6 +44,12 @@ python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
 - A failed `/report` logs the exception's class, the classes it was raised from, an API status code when there is one, and a fixed reason, such as `report failed: ReportError from ValidationError: the report writer failed`. It never logs the exception's message or a traceback, because those can repeat Claude's output or the request (`_failure_line` in `app.py`, `tests/test_report_logs.py`). An unexpected exception logs the file, line and function it was raised in instead of a traceback.
 - Known limits: a proxy or tunnel in front of the API keeps its own logs, which this filter can't reach. With `--log-level trace`, uvicorn's `uvicorn.asgi` logger writes every request's full ASGI scope, query string included, by design. Nothing filters it, so never run the API at trace level with real users.
 
+**Test and review overrides (never set them for real users).** `SNAP311_SF_API_URL`, `SNAP311_LA_API_URL` and `SNAP311_SD_FILE_URL` replace DataSF's URL, MyLA311's SODA host and San Diego's open-requests file, so a test or a review probe can point the API at a fake server (`serve/overrides.py`).
+- A value takes effect only if it is an https URL whose host is a loopback IP literal: `127.0.0.0/8`, `[::1]`, or an IPv4-mapped `127.0.0.0/8` address, with no user part, scope ID or whitespace. Anything else is ignored with a warning that names the variable, and the real host stays. That includes http and `localhost`.
+- An override that takes effect logs `<city>: loopback test override active` at startup, with the variable and the host and port, so a stray value in the server's environment shows in its log.
+- The SODA app token goes only to the real DataSF and MyLA311 hosts, never to an override. With an override, the redirect guard pins its host and port, and the response size caps still hold. No setting turns off TLS verification: a test trusts its own certificate in the test process.
+- To start the API with every outbound host on loopback, for a probe: `python -m serve.tests.api_harness PORT` (`serve/tests/api_harness.py`).
+
 **The boundary file.** Run `scripts/fetch_boundaries.sh` once from any folder.
 - It downloads `ca_boundaries.v1.geojson` from this repo's `geo-boundaries-v1` release with `gh release download`, into the gitignored `serve/cache/`. The release is private, so `gh` must be signed in.
 - It installs the file only when its sha256 matches the one pinned in the script. A second run does nothing when the file is already there.

@@ -1,12 +1,17 @@
 """serve.app reads SNAP311_ENV (default: the repo's .env) when it is imported. Point it at a file that does
 not exist, and drop any Anthropic key from the shell, before any test imports serve.app, so the API under
-test never loads a developer's secrets or spends their credit.
+test never loads a developer's secrets or spends their credit. The host overrides (ANTHROPIC_BASE_URL and the
+SNAP311_*_URL settings of serve/overrides.py) are dropped too, so every test starts from the real hosts, which the
+guard refuses.
 
 No test reaches the network or starts a process: the audit-hook guard in serve/tests/netguard.py, registered
-here, refuses both and fails the test that tried. City adapters are offline by default: a test that wants a fake city API
-monkeypatches the adapter's own network function itself. The session-scoped stubs stay in place underneath
-the per-test ones, so a background thread that outlives its test still finds them. serve.citydata has no session
-stubs: sf_isolated (serve/tests/sf_isolation.py) joins every SF thread a test starts before its stubs are undone.
+here, refuses both and fails the test that tried. A test that starts the API, in this process or as a child, does it
+through serve/tests/api_harness.py, which puts every host the API calls on loopback. City adapters are offline by
+default: a test that wants a fake city API monkeypatches the adapter's own network function itself. The session-scoped
+stubs stay in place underneath the per-test ones, so a background thread that outlives its test still finds them:
+LA's (_la_offline_session) and serve.citydata's cache path (_citydata_cache_session, here and in
+eval/tests/conftest.py). serve.citydata's network has no session stub: sf_isolated (serve/tests/sf_isolation.py),
+registered here and in eval/tests/conftest.py, joins every SF thread a test starts before its stubs are undone.
 
 Tests call /classify, /context and /jurisdiction far more often a minute than a phone does, so the per-client rate
 limit is lifted for every test; serve/tests/test_rate_limit.py sets the limits it tests."""
@@ -19,7 +24,9 @@ from serve.tests.netguard import allow_subprocess, no_network
 from serve.tests.sf_isolation import sf_isolated
 
 os.environ["SNAP311_ENV"] = "/nonexistent/snap311-tests-never-read-a-real.env"
-os.environ.pop("ANTHROPIC_API_KEY", None)
+for _name in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "SNAP311_SF_API_URL", "SNAP311_LA_API_URL",
+              "SNAP311_SD_FILE_URL"):
+    os.environ.pop(_name, None)
 
 
 class CityAPIStubbed(OSError):

@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import types
+from collections import OrderedDict
 
 import pytest
 from fastapi.testclient import TestClient
@@ -379,30 +380,126 @@ def test_a_hundred_thousand_addresses_keep_the_report_counters_at_the_cap(report
     assert {"hour", "day"} <= set(appmod._report_hits)
 
 
-def _mean_cost_s(fn, hosts):
-    t0 = time.perf_counter()
+TOUCH_BOUND = 32
+
+
+class _Touches:
+    """Mixed in ahead of a map of clients: counts in touched every entry a call reads or writes, each key, value or
+    item an iterator yields and each lookup, store, delete, pop or move by key. The count depends on the code path
+    alone, never on how fast the machine is, and any scan of the map adds one for each entry it passes.
+
+    It counts the map only. Work on a structure beside it, such as a list of clients scanned on each call, is not
+    counted. No wall-clock check is added for that: measured on this Mac, with 4,096 clients a C-speed side-list
+    scan made a report check about 2.1 times as slow and a Python loop about 3.1 times, while an unchanged check
+    varied from 0.94 to 1.04 times. A bound loose enough for shared CI runners would catch neither."""
+
+    touched = 0
+
+    def _iterate(self, entries):
+        for entry in entries:
+            self.touched += 1
+            yield entry
+
+    def __iter__(self):
+        return self._iterate(super().__iter__())
+
+    def __reversed__(self):
+        return self._iterate(super().__reversed__())
+
+    def keys(self):
+        return self._iterate(super().keys())
+
+    def values(self):
+        return self._iterate(super().values())
+
+    def items(self):
+        return self._iterate(super().items())
+
+    def __getitem__(self, key):
+        self.touched += 1
+        return super().__getitem__(key)
+
+    def __setitem__(self, key, value):
+        self.touched += 1
+        super().__setitem__(key, value)
+
+    def __delitem__(self, key):
+        self.touched += 1
+        super().__delitem__(key)
+
+    def __contains__(self, key):
+        self.touched += 1
+        return super().__contains__(key)
+
+    def get(self, key, default=None):
+        self.touched += 1
+        return super().get(key, default)
+
+    def pop(self, key, *default):
+        self.touched += 1
+        return super().pop(key, *default)
+
+    def popitem(self, last=True):
+        self.touched += 1
+        return super().popitem(last=last)
+
+    def move_to_end(self, key, last=True):
+        self.touched += 1
+        super().move_to_end(key, last=last)
+
+    def setdefault(self, key, default=None):
+        self.touched += 1
+        return super().setdefault(key, default)
+
+
+def touching(base):
+    return type(f"Touching{base.__name__}", (_Touches, base), {})()
+
+
+def _touches(clients, fn, hosts):
+    """Entries of clients that fn(host) touched, one count per host."""
+    out = []
     for host in hosts:
+        clients.touched = 0
         fn(host)
-    return (time.perf_counter() - t0) / len(hosts)
+        out.append(clients.touched)
+    return out
 
 
-def test_a_request_costs_the_same_with_the_rate_buckets_full():
+def _few_then_full(clients, fn):
+    """(touches a call with a few hundred clients, with CAP clients), each for 200 new clients."""
+    few = _touches(clients, fn, [f"198.19.0.{i}" for i in range(200)])
+    for i in range(CAP):
+        fn(f"198.18.{i // 256}.{i % 256}")
+    full = _touches(clients, fn, [in_own_64(i) for i in range(200)])
+    return few, full
+
+
+def test_a_request_touches_the_same_few_buckets_with_the_buckets_full(monkeypatch):
+    """Counted, not timed: a request touches the same few entries of the bucket map with 200 buckets kept or CAP
+    kept, never more than TOUCH_BOUND. A request that scanned the map would touch thousands (_Touches has the
+    limits)."""
     import serve.app as appmod
 
-    for i in range(CAP):
-        appmod._rate_wait("/context", f"198.18.{i // 256}.{i % 256}")
-    full = _mean_cost_s(lambda host: appmod._rate_wait("/context", host), [in_own_64(i) for i in range(5000)])
-    assert full < 50e-6, f"{full * 1e6:.1f} us a request with {len(appmod._rate_buckets)} buckets"
+    buckets = touching(OrderedDict)
+    monkeypatch.setattr(appmod, "_rate_buckets", buckets)
+    monkeypatch.setattr(appmod, "_clock", lambda: 10_000.0)
+    few, full = _few_then_full(buckets, lambda host: appmod._rate_wait("/context", host))
+    assert len(buckets) == CAP
+    assert 0 < max(few) <= TOUCH_BOUND and 0 < max(full) <= TOUCH_BOUND, (max(few), max(full))
 
 
-def test_a_report_check_costs_the_same_with_the_counters_full(reports_unlimited_overall):
+def test_a_report_check_touches_the_same_few_counters_with_the_counters_full(reports_unlimited_overall, monkeypatch):
+    """Counted, not timed: a report check touches the same few entries of the counter map with 200 clients kept or
+    CAP kept, never more than TOUCH_BOUND. A check that scanned the map would touch thousands (_Touches has the
+    limits)."""
     import serve.app as appmod
 
-    for i in range(CAP):
-        appmod._rate_limited(_report_request(f"198.18.{i // 256}.{i % 256}"))
-    full = _mean_cost_s(lambda host: appmod._rate_limited(_report_request(host)),
-                        [in_own_64(i) for i in range(5000)])
-    assert full < 50e-6, f"{full * 1e6:.1f} us a check with {len(appmod._report_hits)} counters"
+    counters = touching(appmod._Counters)
+    monkeypatch.setattr(appmod, "_report_hits", counters)
+    few, full = _few_then_full(counters, lambda host: appmod._rate_limited(_report_request(host)))
+    assert len([k for k in dict.keys(counters) if k.startswith("ip:")]) == CAP
+    assert 0 < max(few) <= TOUCH_BOUND and 0 < max(full) <= TOUCH_BOUND, (max(few), max(full))
 
 
 def test_an_evicted_address_simply_gets_a_fresh_bucket(monkeypatch):

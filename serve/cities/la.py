@@ -18,6 +18,9 @@ Fix time: whole-day histograms of Closed cases from this year's dataset and hist
 computed off the request path and cached in CACHE_PATH. A request only reads the cache. In a year the pack has no
 dataset for, history_dataset alone answers, and the scope says so.
 
+SNAP311_LA_API_URL replaces HOST for a test or review server, only with an https URL on a loopback address
+(serve/overrides.py); any other value is ignored. The app token goes only to OFFICIAL_HOST.
+
 Known limits:
 - data_as_of is the newest record's createddate (LA local time) in this year's dataset or, when the pack has none
   for this year, in the newest dataset it has for an earlier year. On a cold start, until the first newest-record
@@ -52,14 +55,15 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from serve import packs
+from serve import overrides, packs
 
 log = logging.getLogger("snap311")
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 CACHE_PATH = ROOT / "serve" / "cache" / "la_fix_times.json"
 
-HOST = "https://data.lacity.org/resource"
+OFFICIAL_HOST = "https://data.lacity.org/resource"
+HOST = overrides.url("SNAP311_LA_API_URL", OFFICIAL_HOST, "la")
 RADIUS_M = 75
 NEARBY_DAYS = 30
 NEARBY_MAX = 5
@@ -84,6 +88,7 @@ _PACK = packs.PACKS["la"]
 _LIVE = _PACK["live_check"]
 _F = _LIVE["fields"]
 _HOSTNAME = urllib.parse.urlsplit(HOST).hostname
+_PORT = urllib.parse.urlsplit(HOST).port or 443
 _lock = threading.Lock()
 _inflight: set[str] = set()
 _backoff: dict[str, tuple[int, float]] = {}
@@ -226,14 +231,18 @@ class _DeadlineHTTPSHandler(urllib.request.HTTPSHandler):
 
 
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to https on the city's own host, inside the same deadline; any other is refused,
+    """Follows a redirect only to https on the city's own host and port, inside the same deadline; any other is refused,
     and urllib raises HTTPError. A followed redirect's response is closed before urllib would read its body, which
     it reads whole, without a cap."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
         parts = urllib.parse.urlsplit(target)
-        if parts.scheme != "https" or parts.hostname != _HOSTNAME:
+        try:
+            port = parts.port or 443
+        except ValueError:
+            port = None
+        if parts.scheme != "https" or parts.hostname != _HOSTNAME or port != _PORT:
             log.warning("la: refused a redirect from %s to %s://%s", _HOSTNAME, parts.scheme, parts.hostname)
             return None
         new = super().redirect_request(req, fp, code, msg, headers, target)
@@ -256,7 +265,7 @@ def _soql(dataset: str, params: dict[str, Any], timeout: float) -> list[dict[str
     deadline = time.monotonic() + timeout
     headers = {"User-Agent": "snap311-la-context"}
     token = os.environ.get("SODA_APP_TOKEN")
-    if token:
+    if token and HOST == OFFICIAL_HOST:
         headers["X-App-Token"] = token
     req = urllib.request.Request(f"{HOST}/{dataset}.json?{urllib.parse.urlencode(params)}", headers=headers)
     req.deadline = deadline

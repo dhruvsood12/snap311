@@ -2,7 +2,8 @@
 location (serve/logfilter.py). The app is served by a real uvicorn on 127.0.0.1, in a thread of this process, over each
 HTTP and WebSocket implementation uvicorn has that is installed, and each test reads the records its requests produced,
 access records formatted with uvicorn's own default access format. The city data and the boundary file are the fakes
-test_contracts.py and test_context_v2.py use, so nothing leaves this machine."""
+test_contracts.py and test_context_v2.py use, so nothing leaves this machine, and every outbound host is on loopback
+(serve/tests/api_harness.py in_process) before uvicorn starts."""
 import contextlib
 import importlib
 import importlib.util
@@ -18,7 +19,7 @@ from uvicorn.config import LOGGING_CONFIG
 from uvicorn.logging import AccessFormatter
 
 from serve import logfilter
-from serve.tests import test_contracts, test_context_v2
+from serve.tests import api_harness, test_contracts, test_context_v2
 
 client = test_contracts.client
 synthetic = test_context_v2.synthetic
@@ -61,6 +62,11 @@ def captured(logger_name):
     logger.setLevel(level)
 
 
+@pytest.fixture(autouse=True)
+def api_on_loopback(monkeypatch):
+    api_harness.in_process(monkeypatch)
+
+
 @pytest.fixture()
 def access():
     yield from captured(logfilter.ACCESS_LOGGER)
@@ -75,6 +81,7 @@ def errors():
 def served(http, ws="auto"):
     import serve.app as appmod
 
+    api_harness.assert_in_process_loopback()
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", 0))
     server = uvicorn.Server(uvicorn.Config(appmod.app, loop="asyncio", http=http, ws=ws, lifespan="off",

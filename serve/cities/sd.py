@@ -11,6 +11,8 @@ context() reads only the in-memory index; a day of wall-clock time after the las
 index meanwhile. A failed refresh is retried after an hour of monotonic time; while an index is loaded and new
 files keep being rejected, the wait doubles up to a day. A broken SD pack turns this adapter off (every answer
 unchecked) without touching the other cities.
+SNAP311_SD_FILE_URL replaces the pack's live_check.file for a test or review server, only with an https URL on a
+loopback address (serve/overrides.py); any other value is ignored.
 """
 from __future__ import annotations
 
@@ -37,7 +39,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from serve import packs
+from serve import overrides, packs
 
 log = logging.getLogger(__name__)
 
@@ -113,6 +115,8 @@ def _parse_pack(pack: Any) -> _Pack | None:
 
 _PACK = packs.PACKS.get("sd")
 _CFG = _parse_pack(_PACK)
+if _CFG is not None:
+    _CFG = _CFG._replace(file_url=overrides.url("SNAP311_SD_FILE_URL", _CFG.file_url, "sd"))
 FILE_URL = _CFG.file_url if _CFG else None
 
 _DLAT = CELL_M / 111320.0

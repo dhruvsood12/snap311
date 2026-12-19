@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 
 from serve.cities import la
+from serve.tests import netguard
+from serve.tests.api_harness import Environment
 from serve.tests.netguard import guarded_child, subprocesses_allowed
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -185,7 +187,7 @@ def test_a_background_thread_is_refused_too(no_network):
     (lambda: subprocess.run([sys.executable, "-c", "pass"]), "subprocess.Popen"),
     (lambda: subprocess.Popen([sys.executable, "-c", "pass"]), "subprocess.Popen"),
     (lambda: os.system("true"), "os.system"),
-    (lambda: os.posix_spawn(sys.executable, [sys.executable, "-c", "pass"], os.environ), "os.posix_spawn"),
+    (lambda: os.posix_spawn(sys.executable, [sys.executable, "-c", "pass"], Environment(os.environ)), "os.posix_spawn"),
 ], ids=["subprocess.run", "subprocess.Popen", "os.system", "os.posix_spawn"])
 def test_subprocesses_are_refused(no_network, spawn, event):
     got = refused(no_network, spawn)
@@ -205,7 +207,7 @@ def test_only_the_listed_executables_start(allow_subprocess, no_network):
         (lambda: subprocess.run(["/bin/sh", "-c", "true"]), "subprocess.Popen"),
         (lambda: subprocess.run("true", shell=True), "subprocess.Popen"),
         (lambda: os.system("true"), "os.system"),
-        (lambda: os.posix_spawn("/bin/sh", ["/bin/sh", "-c", "true"], os.environ), "os.posix_spawn"),
+        (lambda: os.posix_spawn("/bin/sh", ["/bin/sh", "-c", "true"], Environment(os.environ)), "os.posix_spawn"),
     ]:
         assert [e for e, _ in refused(no_network, spawn)] == [event]
 
@@ -263,8 +265,8 @@ def test_the_old_form_is_a_hard_error(allow_subprocess, tmp_path):
     (tmp_path / "conftest.py").write_text("from serve.tests.netguard import allow_subprocess, no_network\n")
     (tmp_path / "test_forms.py").write_text(OLD_AND_NEW_FORMS)
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_forms.py"],
-                       cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True,
-                       timeout=120)
+                       cwd=tmp_path, env=Environment({**os.environ, "PYTHONPATH": str(ROOT)}), capture_output=True,
+                       text=True, timeout=120)
     out = r.stdout + r.stderr
     assert r.returncode != 0, out
     assert "OldFormError: allow_subprocess without a list of executables is no longer allowed" in out, out
@@ -405,8 +407,9 @@ def httpx_get(url):
 
 
 def test_proxies_are_stripped_when_the_guard_loads():
-    assert sorted(k for k in os.environ if k.lower().endswith("_proxy")) == ["NO_PROXY", "no_proxy"]
-    assert os.environ["NO_PROXY"] == os.environ["no_proxy"] == "*"
+    proxies = sorted(k for k in os.environ if k.lower().endswith("_proxy"))
+    no_proxy = (os.environ["NO_PROXY"], os.environ["no_proxy"])
+    assert proxies == ["NO_PROXY", "no_proxy"] and no_proxy == ("*", "*")
     assert urllib.request.getproxies() == {"no": "*"}
 
 
@@ -426,12 +429,13 @@ def test_a_child_started_with_proxies_has_them_stripped(allow_subprocess, tmp_pa
             "print(sorted(k for k in os.environ if k.lower().endswith('_proxy')), urllib.request.getproxies())\n"
             "urllib.request.urlopen('https://api.anthropic.com/v1/models', timeout=2)")
     with fake_proxy() as (url, seen):
-        env = {k: v for k, v in os.environ.items() if k.lower() != "no_proxy"}
+        env = Environment({k: v for k, v in os.environ.items() if k.lower() != "no_proxy"})
         env.update({name: url for name in PROXY_NAMES})
         r = subprocess.run(guarded_child(code), cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
     assert seen == [], r.stdout + r.stderr
     assert r.stdout.splitlines() == ["['NO_PROXY', 'no_proxy'] {'no': '*'}"], r.stdout + r.stderr
-    assert r.returncode == 3 and "('socket.getaddrinfo', ('api.anthropic.com', 443))" in r.stderr, r.stderr
+    assert r.returncode == netguard.REFUSED_EXIT, r.stderr
+    assert "('socket.getaddrinfo', ('api.anthropic.com', 443))" in r.stderr, r.stderr
 
 
 def test_la_is_offline_unless_a_test_fakes_it(tmp_path):

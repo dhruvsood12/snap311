@@ -16,6 +16,7 @@ from serve.tests.netguard import subprocesses_allowed
 
 DRIP_S = 0.05
 HUGE = 64 * 1024 * 1024
+OVERSIZE = 17 * 1024 * 1024
 BLOCK = 64 * 1024
 ROWS = b'[{"service_request_id": "1"}]'
 
@@ -55,14 +56,19 @@ class Server:
     - chunked_drip: chunked headers at once, then a chunk-size line one byte every DRIP_S.
     - silent: reads the request and never answers.
     - handshake_stall (TLS): never answers the ClientHello. handshake_drip (TLS): a TLS record one byte at a time.
+    - redirect: a 302 to location (default /next), the connection then held open.
+    - oversize: 200 with a body over MAX_STATS_RESPONSE_BYTES, sent as fast as the client takes it.
     - redirect_then_drip: a 302 to /next, which answers as body_drip.
     - redirect_huge: a 302 to /next with a HUGE body sent as fast as the client takes it, counted in
       redirect_body_sent; /next answers 200 with [].
     - proxy_ok (TLS): an HTTPS proxy. It records the CONNECT request, opens the tunnel, records the SNI name and
-      answers as ok."""
+      answers as ok.
+    heads holds each request's line and headers as received."""
 
-    def __init__(self, behaviour: str, cert=None):
+    def __init__(self, behaviour: str, cert=None, location: str = "/next"):
         self.behaviour = behaviour
+        self.location = location
+        self.heads: list[bytes] = []
         self.ctx = self.client_ctx = None
         if cert is not None:
             self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -139,7 +145,9 @@ class Server:
         return got
 
     def _request_path(self, conn) -> str:
-        return self._request(conn).split(b" ", 2)[1].decode("latin-1")
+        head = self._request(conn)
+        self.heads.append(head)
+        return head.split(b" ", 2)[1].decode("latin-1")
 
     def _handle(self, raw) -> None:
         conn = raw
@@ -168,8 +176,15 @@ class Server:
             elif behaviour == "empty":
                 conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n[]")
             elif behaviour == "redirect":
-                conn.sendall(b"HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\n\r\n")
+                conn.sendall(b"HTTP/1.1 302 Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n"
+                             % self.location.encode("latin-1"))
                 self._until_closed(conn)
+            elif behaviour == "oversize":
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % OVERSIZE)
+                block, sent = b" " * BLOCK, 0
+                while sent < OVERSIZE and not self.stop.is_set():
+                    conn.sendall(block)
+                    sent += BLOCK
             elif behaviour == "headers_drip":
                 self._drip(conn, b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Pad: " + b"a" * 400)
             elif behaviour == "body_drip":
