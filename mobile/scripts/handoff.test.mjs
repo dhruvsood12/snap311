@@ -1311,10 +1311,23 @@ test('a journal that lists one name several times loads it once, in first-seen o
   try {
     const first = picked(sharedPicker);
     const second = picked(sharedPicker);
-    await freshJournal([basename(first), asUri(first), basename(second), basename(first), basename(second)]);
-    assert.deepEqual(photoModule.loadJournal(), [basename(first), basename(second)]);
+    await freshJournal([basename(second), asUri(first), basename(second), basename(first), basename(second)]);
+    assert.deepEqual(photoModule.loadJournal(), [basename(second), basename(first)]);
     photoModule.discardPhoto(asUri(first));
     photoModule.discardPhoto(asUri(second));
+  } finally {
+    standalone();
+  }
+});
+
+test('with more than 20 entries and repeats, the 20 newest distinct names load in first-seen order', async () => {
+  underExpoGo();
+  try {
+    const names = Array.from({ length: 22 }, () => `${uuid()}.jpg`);
+    await freshJournal([...names, names[0], names[1], names[0]]);
+    const loaded = photoModule.loadJournal();
+    assert.equal(loaded.length, 20);
+    assert.deepEqual(loaded, names.slice(2));
   } finally {
     standalone();
   }
@@ -1587,6 +1600,8 @@ test('the picker quality stays below 1, so iOS never keeps a source extension th
   const library = capture.match(/const LIBRARY_OPTIONS[^;]*;/);
   assert.ok(library, 'no LIBRARY_OPTIONS');
   assert.doesNotMatch(library[0], /quality/, 'LIBRARY_OPTIONS overrides the CAMERA_OPTIONS quality');
+  assert.match(capture, /launchImageLibraryAsync\(LIBRARY_OPTIONS\)/, 'the library call must pass LIBRARY_OPTIONS itself, with no override');
+  assert.doesNotMatch(capture, /launch(?:ImageLibrary|Camera)Async\((?!LIBRARY_OPTIONS\)|CAMERA_OPTIONS\))/, 'a picker call passes options other than the pinned constants');
 });
 
 test('an old absolute journal entry is trusted only as a file uri inside Library/Caches/ImagePicker', async () => {
