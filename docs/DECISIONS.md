@@ -239,6 +239,7 @@ Gate 1 and the design round, also in session `local_4f13b12d-8816-4841-82f5-12ed
   - 44 pt targets on the photo chip and the sheet close button;
   - one Result template for every city.
 - **The name: a new naming round, because none of round 1's survivors (Patchra, Tarmend, Pavra) is strong enough: Dhruv** ("New naming round (Recommended)").
+  - The new round's pick was "Lupa (Recommended)" (Dhruv). It is superseded on 2026-12-19 by "Keep Fixline for V2" (see "2026-12-19, V2 decisions" below). The cone icon and the "Lupa cone" asset names stay.
 - **The city tiers, accepted as measured: Dhruv** ("Accept as measured (Recommended)").
   - Measured in `docs/evidence/v2/la_tiers.md` and `sd_tiers.md` (#155).
   - Los Angeles: 10 categories have the live check and fix time, 3 have a filing link only, and 4 are not handled.
@@ -254,7 +255,6 @@ Gate 1 and the design round, also in session `local_4f13b12d-8816-4841-82f5-12ed
   - The assets are in `mobile/assets/` and `docs/evidence/v2/brand/README.md` lists them.
   - The app name stays "Fixline SF" until his own edit of CLAUDE.md rule 10. This change doesn't touch the name, the slug or the scheme.
   - The native splash comes later, with the `expo-splash-screen` package, which isn't installed.
-  - Superseded on 2026-12-19 by "Keep Fixline for V2" (see "2026-12-19, V2 decisions" below). The app name stays Fixline, so this entry's "Lupa" name no longer applies.
 
 ## 2026-12-18
 V2 report prompt (#159), in the coordinator session.
