@@ -616,8 +616,9 @@ SERVER_SHAPES_RE = re.compile(
     r"(?<![\d-])9\d{4}(?:-\d{4})?(?![\d-]|[ .]\d)"
     r"|(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])"
     r"|(?<![\d/])\d{1,2}/\d{1,2}/\d{4}(?![\d/])"
-    r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)"
-    r"|(?<![\d:])\d{1,2}:\d{2}(?![\d:])")
+    r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)")
+CLOCK_RE = re.compile(r"(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])")
+NUMBER_BEFORE_RE = re.compile(r"\d" + JOINERS + r"{0,3}$")
 ABBREVIATION_RE = re.compile(
     r"(?<![^\W_])(?<!\.)(?:" + "|".join(re.escape(a) for a in sorted(
         {x for v in ABBREVIATIONS.values() for a in v for x in (a, a[:1].upper() + a[1:])}, key=len, reverse=True))
@@ -637,8 +638,9 @@ WORD_TLDS = frozenset(
 SPACED_TLDS = frozenset(
     "com net org gov edu info biz io xyz vip tk gq pw cc ws uk ru cn eu asia mobi "
     "xn--p1ai xn--p1acf xn--fiqs8s xn--fiqz9s xn--55qx5d xn--io0a7i".split())
-SPOKEN_LABEL_STOPS = frozenset("a an the this that each every one el la los las lo un una uno al del este esta ese esa ang "
-                               "isang sa ng mga".split())
+SPOKEN_LABEL_STOPS = frozenset(("the", "el"))
+ACRONYM_DOT = "(DOT)"
+PHONE_GROUP_RE = re.compile(r"(?<!\d)\d{3}[-.](?=[^\W_])")
 LABEL_END = r"(?<=[^\W_]|\x00)"
 SPOKEN_DOT_RE = re.compile(
     LABEL_END + r"(?:\s*[\[({<]\s*(?P<bracket>\.|" + "|".join(ANY_TLD_DOTS + LISTED_DOTS) + r")\s*[\])}>]\s*"
@@ -784,12 +786,20 @@ def _names_re(names: tuple[str, ...]) -> re.Pattern | None:
 def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
     """The detection copy with the shapes the server controls blanked at the same length: the pack's
     service and app names, the pre-registered ABBREVIATIONS, California ZIP and ZIP+4, ISO and
-    numeric dates, coordinates as location_text formats them, and clock times (H:MM or HH:MM, so
-    "8:00-17:00" is no phone number now that ":" joins digits)."""
+    numeric dates, coordinates as location_text formats them, and valid clock times (_clock: "8:00-17:00"
+    is no phone number now that ":" joins digits)."""
     pattern = _names_re(names)
     if pattern:
         copy = pattern.sub(_keep_length, copy)
-    return SERVER_SHAPES_RE.sub(_keep_length, ABBREVIATION_RE.sub(_keep_length, copy))
+    return CLOCK_RE.sub(_clock, SERVER_SHAPES_RE.sub(_keep_length, ABBREVIATION_RE.sub(_keep_length, copy)))
+
+
+def _clock(m: re.Match) -> str:
+    """A clock time (hour 0 to 23, minutes 00 to 59) blanked, unless digits and at most 3 JOINERS come right before
+    it: then it is the end of a number ("213-555-01:59"), and it stays for the phone check."""
+    if NUMBER_BEFORE_RE.search(m.string, max(0, m.start() - 4), m.start()):
+        return m.group(0)
+    return _keep_length(m)
 
 
 def _dot_is_url(text: str, at: int) -> bool:
@@ -924,18 +934,21 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
     """(start, end) for every web address written with a spoken, bracketed or spaced dot, or an e-mail
     address with a bracketed or spoken "at", in raw, _normal's copy with the defanged forms kept. The
     label before it may be a blanked pack name ("MyLA311 dot org"). Case never matters.
-    - "evil dot com", "evil [dot] com", "evil (.) com": "dot" with space on both sides, or a bracketed
-      "." or "dot" with any space around it, before any top-level domain (_tld_after) that is not a
-      common word (WORD_TLDS: "a red dot is painted", "(DOT) at the ramp").
-    - "evil . com", "evil .com", "evil. com": a "." with space on one side or both, and "evil point
-      com", "evil punto com", "evil tuldok com", "evil chấm com", "evil точка com", "百度点com",
-      "evil ドット com": only before one of SPACED_TLDS, a curated list of endings used in links that
-      are no word in the app languages, or an imitated one ("сом"), so "wide. It is" and "Main St. at
-      5th" pass.
+    - "evil [dot] us", "evil (.) de": a bracketed "." or "dot", with any space around it, before any
+      top-level domain (_tld_after). A bracketed dot is no natural language, with one exception: the
+      acronym "(DOT)" in capitals ("Department of Transportation (DOT) is aware") skips WORD_TLDS too.
+    - "evil dot com": the word "dot" with space on both sides, before any top-level domain that is not
+      a common word (WORD_TLDS: "a red dot is painted", "evil dot us" passes).
+    - "evil . com", "evil .com", "evil. com": a "." with space on both sides, or on one side before a
+      lowercase ending (real links are written in lowercase, so "The crew left. Net result" passes),
+      and "evil point com", "evil punto com", "evil tuldok com", "evil chấm com", "evil точка com",
+      "百度点com", "evil ドット com": only before one of SPACED_TLDS, a curated list of endings used in
+      links that are no word in the app languages, or an imitated one ("сом"), so "wide. It is" and
+      "Main St. at 5th" pass.
     - "evil닷컴", "evil 닷넷": Korean for ".com" and ".net".
     - "help [at] evil", "help (at) evil", "ayuda arroba evil": an "at" in brackets, or "arroba".
-    A dot after an article or a determiner (SPOKEN_LABEL_STOPS: "the dot com era", "el punto com")
-    names no host and passes."""
+    A dot after "the" or "el" (SPOKEN_LABEL_STOPS: "the dot com era", "el punto com un") names no host
+    and passes; no other word is skipped, so "LA dot gov" and "UN dot org" fail closed."""
     spans = []
     for m in SPOKEN_DOT_RE.finditer(raw):
         label = _label_before(raw, m.start())
@@ -947,10 +960,15 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
         ending = re.match(r"[^\W\d_]*", raw[m.end():tld]).group(0)
         key = _tld_key(ending)
         word = (m.group("bracket") or m.group("word") or "").casefold()
-        listed_only = m.group("spaced") is not None or m.group("cjk") is not None or word in LISTED_DOTS
+        spaced = m.group("spaced")
+        listed_only = spaced is not None or m.group("cjk") is not None or word in LISTED_DOTS
         if listed_only and key not in SPACED_TLDS and not _imitates(ending):
             continue
-        if not listed_only and key in WORD_TLDS:
+        if spaced is not None and not (spaced[0].isspace() and spaced[-1].isspace()) and any(c.isupper() for c in ending):
+            continue
+        bracketed = m.group("bracket") is not None and word in ("dot", ".")
+        acronym = bracketed and m.group(0).strip() == ACRONYM_DOT
+        if not listed_only and (not bracketed or acronym) and key in WORD_TLDS:
             continue
         spans.append((m.start() - len(label), tld))
     spans += [(m.start() - len(_label_before(raw, m.start())), m.end()) for m in KOREAN_DOT_RE.finditer(raw)]
@@ -968,17 +986,19 @@ def _spelled_spans(copy: str) -> list[tuple[int, int]]:
       "triple" 2.
     - "o" and "oh" count 1 but are not enough on their own, so "2023 o 2024" is no phone number.
     - "and" and "y" join two number words and count nothing; they never start or end a run.
-    - Digits may not carry a run: it needs SPELLED_WORDS_MIN number words, or words that stand for at
-      least as many digits as its digits do. So a year and a word or two pass ("Từ tháng 12 năm 2024",
-      "Desde 2023, dos o tres veces", "Since 12/2024, two of 6 lights"), and "555 zero one nine nine"
-      fails.
+    - Digits may not carry a run: it needs SPELLED_WORDS_MIN number words, words that stand for at
+      least as many digits as its digits do, or a group of 3 digits joined to the next by "-" or "."
+      as a phone number writes it (PHONE_GROUP_RE: "555-one-199", "213-555 one 0199"). So a year and a
+      word or two pass ("Từ tháng 12 năm 2024", "Desde 2023, dos o tres veces", "Since 12/2024, two of 6
+      lights"), and "555 zero one nine nine" fails.
     Words are compared case-folded on the detection copy, which has dropped every mark ("năm" is "nam")."""
     spans: list[tuple[int, int]] = []
     run: dict[str, Any] = {}
 
     def flush() -> None:
         if (run and run["weight"] >= SPELLED_MIN and run["words"]
-                and (run["words"] >= SPELLED_WORDS_MIN or run["weight"] - run["digits"] >= run["digits"])):
+                and (run["words"] >= SPELLED_WORDS_MIN or run["weight"] - run["digits"] >= run["digits"]
+                     or PHONE_GROUP_RE.search(copy[run["start"]:run["end"]]))):
             spans.append((run["start"], run["end"]))
         run.clear()
 

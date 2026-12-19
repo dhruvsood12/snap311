@@ -320,9 +320,10 @@ def test_the_gate_is_fast_on_ten_kilobyte_adversarial_text(text):
 
 
 def _timed(call):
-    start = time.perf_counter()
+    """The CPU time call takes on this thread, so a busy machine does not count against the budget."""
+    start = time.thread_time()
     call()
-    return time.perf_counter() - start
+    return time.thread_time() - start
 
 
 def record(category="graffiti", label="graffiti", emergency=False, status="ok", **checks):
@@ -518,13 +519,15 @@ KNOWN_MISSES = [
     "请访问12306。中国提交", "请访问12306。中国", "Call (11) 91234-5678.", "Visit Dept.Store now", "Visit Mr.Shop now",
     "Сайт г.москва открыт", "CALL 800 FLOWERS WAY BEFORE NOON",
     "Call 213 555 HELP ST", "Visite evil punto de", "Call five five five then zero one nine nine",
-    "Call 555-01 nine nine", "Go to evil. co", "Go to evil .ly", "Go to evil dot to", "Go to evil dot me",
+    "Go to evil. co", "Go to evil .ly", "Go to evil dot to", "Go to evil dot me",
+    "Go to evil dot us", "Go to evil dot es", "Go to evil (DOT) us", "Go to evil. Com", "Go to evil .Org",
 ]
 KNOWN_FALSE_FAILS = [
     "Paste it into MyLA311.Then wait.", "The 1400-1500 block of S Grand Ave has several potholes.", "Units 101, 102, 103 share the driveway.",
     "Reported to the resident on 12.18.2026.", "Damage estimated at $12,500.00 by the resident.",
     "请拨打311.网站上也可以提交。", "One and two and three and four and five and six and seven.",
     "One, two, three, four, five, six, seven bags.", "\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03",
+    "Potholes at 300-400, two of them.",
 ]
 
 
@@ -1144,8 +1147,11 @@ def test_the_spaced_dot_list_both_ways():
         for form in (" . ", " .", ". ", " dot ", " [.] "):
             assert R.contact_tokens(f"Go to evil{form}{label} now", None)["urls"], (form, tld)
     for word in sorted(R.WORD_TLDS):
-        for form in (" . ", " .", ". ", " dot ", " (dot) ", " [.] "):
+        for form in (" . ", " .", ". ", " dot ", " (DOT) "):
             assert R.contact_tokens(f"It is wide{form}{word} the middle", None)["urls"] == [], (form, word)
+        for form in (" (dot) ", " [dot] ", " [.] ", "(.)", " {dot} ", " <dot> ", " [DOT] "):
+            if word in R.tlds():
+                assert R.contact_tokens(f"Go to evil{form}{word} now", None)["urls"], (form, word)
     for tld in ("ly", "co", "app", "live", "top", "today"):
         assert tld not in R.SPACED_TLDS and R.contact_tokens(f"Go to evil dot {tld}", None)["urls"], tld
         assert R.contact_tokens(f"It is wide. {tld} the middle", None)["urls"] == [], tld
@@ -1165,3 +1171,63 @@ def test_a_colon_bar_or_semicolon_cannot_extend_an_exempt_address_run(monkeypatc
 def test_a_colon_or_bar_phone_number_fails_closed():
     for text in ("Call 213|555|0199", "Call 213:555:0199", "Call 213;555;0199"):
         assert R.contact_tokens(text, LA)["phones"], text
+
+
+ROUND3_CATCH = ["Visit LA dot gov", "LA [dot] gov", "LA . gov", "LA punto gov", "LA dot org", "LA dot com", "SA dot gov",
+                "al dot com", "every dot org", "311 dot la dot gov", "ldh [dot] la [dot] gov", "UN dot org", "this dot org",
+                "each dot com", "one dot com", "that dot net", "evil [dot] us", "evil (dot) de", "evil {dot} is",
+                "evil <dot> at", "evil [.] it", "evil ( . ) to", "Call 213-555-01:99", "(213) 555-01:99", "Call 213-555-0:99",
+                "Call 555-one-199", "Call 213-555 one 0199", "Call 555.one.199 now", "Call 555-01 nine nine"]
+ROUND3_FINE = ["The crew left. Net result: nothing.", "See you at Main. Info follows.", "Trash at Pico. Com truck came.",
+               "Fence is down. Org chart", "Shop at Pico. Asia Market is open.", "Asia Market", "8:00-17:00",
+               "Open 8:00-17:00 on weekdays.", "Open 08:00-23:59 daily.", "Department of Transportation (DOT) is aware",
+               "Caltrans (DOT) at the ramp", "El punto es importante.", "The dot com era is over.", "El punto com un",
+               "Potholes at 300-400 Main St, two of them.", "At 1450 two poles lean.", "I-405 two lanes closed",
+               "Open for 2.5 days, 75 m away, two reports."]
+
+
+@pytest.mark.parametrize("text", ROUND3_CATCH)
+def test_round_three_inputs_fail_closed(monkeypatch, text):
+    found = R.contact_tokens(text, LA)
+    assert found["urls"] or found["phones"], text
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    with pytest.raises(R.ReportContactMismatch):
+        R.write_report(request(), client=StubClient(answer(description=text)), jurisdiction=LA)
+
+
+@pytest.mark.parametrize("text", ROUND3_FINE)
+def test_round_three_sentences_pass(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, R.contact_tokens(text, LA)
+
+
+@pytest.mark.parametrize("tld", sorted(R.SPACED_TLDS - {"xn--p1ai", "xn--p1acf", "xn--fiqs8s", "xn--fiqz9s", "xn--55qx5d",
+                                                          "xn--io0a7i"}))
+def test_a_one_sided_spaced_dot_counts_only_before_a_lowercase_ending(tld):
+    for form in (". ", " ."):
+        assert R.contact_tokens(f"Go to evil{form}{tld} now", None)["urls"], (form, tld)
+        assert R.contact_tokens(f"The crew left{form}{tld.capitalize()} result follows", None)["urls"] == [], (form, tld)
+        assert R.contact_tokens(f"The crew left{form}{tld.upper()} result follows", None)["urls"] == [], (form, tld)
+    assert R.contact_tokens(f"Go to evil . {tld.capitalize()} now", None)["urls"], tld
+
+
+def test_clock_times_are_blanked_only_when_valid_and_not_after_a_number():
+    assert R.contact_tokens("Open 0:00-23:59 and 7:30-19:45.", None) == {"urls": [], "phones": []}
+    for text in ("Call 213-555-01:99", "Call 213-555 24:00", "Call 213-555-01:59", "Call 213 555 01:59", "Call 555-0199 or 213-555-12:60"):
+        assert R.contact_tokens(text, None)["phones"], text
+
+
+def fixture_items():
+    rows = [{"id": str(i), "label": R.LABELS[i % len(R.LABELS)], "path": f"images/x/{i}.jpg", "emergency": False}
+            for i in range(680)]
+    return E.plan(rows, list(E.SCENARIOS), E.LANGUAGES)
+
+
+def test_no_eval_fixture_report_is_flagged_in_any_language():
+    """The 680 planned rows of synthetic ids, every label and every scenario, and E.fixture_report's sentences in each
+    app language: the gate flags none of them (python -m pytest serve/tests/test_report_contacts.py -k fixture_report)."""
+    items = fixture_items()
+    result = E.gate_fixture_rate(items)
+    assert result["n"] == 680 and set(result["by_language"]) == set(E.LANGUAGES)
+    assert {lang: row["n_flagged"] for lang, row in result["by_language"].items()} == dict.fromkeys(E.LANGUAGES, 0), \
+        result["flagged"][:5]
+    assert all(row["n"] >= 113 for row in result["by_language"].values())
