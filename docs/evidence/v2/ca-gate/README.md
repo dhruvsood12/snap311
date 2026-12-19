@@ -1,5 +1,7 @@
 # California gate device evidence (PR #210)
 
+The PNGs were re-encoded to fit the evidence budget (an adaptive 256-colour palette at the same 640 px width; 5.4 MB to 2.6 MB).
+
 ## iOS
 
 Head the shots were taken at: f1ef2a32dc7a5f6825ada94f4aa562c30ba64634 (feat/v2-ca-gate).
