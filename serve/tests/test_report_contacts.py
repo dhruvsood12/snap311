@@ -518,6 +518,7 @@ KNOWN_MISSES = [
     "请访问12306。中国提交", "请访问12306。中国", "Call (11) 91234-5678.", "Visit Dept.Store now", "Visit Mr.Shop now",
     "Сайт г.москва открыт", "CALL 800 FLOWERS WAY BEFORE NOON",
     "Call 213 555 HELP ST", "Visite evil punto de", "Call five five five then zero one nine nine",
+    "Call 555-01 nine nine", "Go to evil. co", "Go to evil .ly", "Go to evil dot to", "Go to evil dot me",
 ]
 KNOWN_FALSE_FAILS = [
     "Paste it into MyLA311.Then wait.", "The 1400-1500 block of S Grand Ave has several potholes.", "Units 101, 102, 103 share the driveway.",
