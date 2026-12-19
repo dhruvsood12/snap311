@@ -28,6 +28,11 @@ attach() adds each filter to its logger once; serve/app.py calls it when it is i
 applied its logging config and before the first request. They are logger filters, so they run before every handler of
 those loggers, uvicorn's own and any a log config adds.
 
+error_classes() is what serve/app.py and the city adapters (serve/cities/la.py, serve/cities/sd.py) log about a failure:
+the exception's class, the classes it was raised from, and an HTTP status when one of them holds one, such as
+"TimeoutError from HTTPError (HTTP 504)". Never its message, its repr or a URL: a city error's text can carry a SODA URL
+with the point in its query, and a Claude API error's text can carry request data.
+
 Known limits: with --log-level trace, uvicorn's "uvicorn.asgi" logger writes every ASGI scope, query string included,
 by design (uvicorn/middleware/message_logger.py), and no filter here touches it; never run the API at trace level with
 real users. Logs kept by a proxy or tunnel in front of the API are out of reach too."""
@@ -39,6 +44,47 @@ ACCESS_FORMAT = '%s - "%s %s HTTP/%s" %d'
 REDACTED_PATHS = ("/context", "/jurisdiction", "/classify")
 REDACTED_QUERY = "?<redacted>"
 UNREADABLE_LINE = ("-", "-", "<redacted>", "-", 0)
+UNPRINTABLE = "<unprintable error>"
+CHAIN_MAX = 4
+STATUS_ATTRIBUTES = ("status_code", "code")
+
+
+def raised_from(error):
+    """The exception error was raised from, as a traceback shows it: __cause__ when it is set, else __context__ unless
+    it was suppressed (raise ... from None). Compared with None, never by truth value, so a falsy exception is still
+    followed and one whose __bool__ raises is never asked."""
+    if error.__cause__ is not None:
+        return error.__cause__
+    return None if error.__suppress_context__ else error.__context__
+
+
+def _http_status(error):
+    """The int an exception holds in its own status_code (an Anthropic API status error) or code (urllib's HTTPError),
+    read from its instance dict, so no property runs; None when neither is an int (a bool is not)."""
+    held = vars(error)
+    for name in STATUS_ATTRIBUTES:
+        value = held.get(name)
+        if type(value) is int:
+            return value
+    return None
+
+
+def error_classes(error, limit=CHAIN_MAX):
+    """error's class and the classes it was raised from (raised_from), outermost first and at most limit of them,
+    joined by " from ", then " (HTTP n)" with the first status one of them holds (_http_status). It stops on a cycle.
+    Never a message, a repr or a traceback. UNPRINTABLE when error can't be described this way: this runs in except
+    clauses, where raising would replace the failure being logged."""
+    try:
+        names, status, seen = [], None, set()
+        while error is not None and id(error) not in seen and len(names) < limit:
+            seen.add(id(error))
+            names.append(type(error).__name__)
+            if status is None:
+                status = _http_status(error)
+            error = raised_from(error)
+        return " from ".join(names) + (f" (HTTP {status})" if status is not None else "")
+    except Exception:
+        return UNPRINTABLE
 
 
 def redact_path(path_with_query):

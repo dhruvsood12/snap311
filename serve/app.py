@@ -51,8 +51,8 @@ REPORT_FAILURE_REASONS = {
     "ReportContactMismatch": "the text carried something URL-like or phone-like",
 }
 REPORT_FAILURE_DEFAULT = "the report writer failed"
-REPORT_FAILURE_UNPRINTABLE = "<unprintable error>"
-REPORT_FAILURE_CHAIN_MAX = 4
+REPORT_FAILURE_UNPRINTABLE = logfilter.UNPRINTABLE
+REPORT_FAILURE_CHAIN_MAX = logfilter.CHAIN_MAX
 REPORT_NOT_YET = {"error": "report_unavailable", "detail": "the report writer is not yet available for this city"}
 SF_PACK = "sf"
 V1_SF_BOUNDS = (37.708, 37.84, -122.53, -122.34)
@@ -289,13 +289,7 @@ class _BodyTooLarge(Exception):
     pass
 
 
-def _raised_from(error):
-    """The exception error was raised from, as a traceback shows it: __cause__ when it is set, else __context__ unless
-    it was suppressed (raise ... from None). Compared with None, never by truth value, so a falsy exception is still
-    followed and one whose __bool__ raises is never asked."""
-    if error.__cause__ is not None:
-        return error.__cause__
-    return None if error.__suppress_context__ else error.__context__
+_raised_from = logfilter.raised_from
 
 
 def _from_body_limit(error):
@@ -534,13 +528,13 @@ def _warn_once(key, message, *args):
 def _warm_city_cache():
     """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1, and the one
     NO_BOUNDARIES_LINE warning is logged here (or at the first /report, without a startup). A failed warm-up is logged
-    by its exception's class only."""
+    by logfilter.error_classes only: its classes and any HTTP status."""
     if not resolver.available():
         _warn_once("no boundaries", NO_BOUNDARIES_LINE)
     try:
         from serve.cities import ADAPTERS
     except Exception as e:
-        log.warning("city cache warm-up skipped: %s", type(e).__name__)
+        log.warning("city cache warm-up skipped: %s", logfilter.error_classes(e))
         return
     for pack_id, adapter in ADAPTERS.items():
         if pack_id != "sf" and resolver.loaded_version() is None:
@@ -549,7 +543,7 @@ def _warm_city_cache():
             adapter.warm()
             log.info("%s city cache warmed", pack_id)
         except Exception as e:
-            log.warning("%s city cache warm-up skipped: %s", pack_id, type(e).__name__)
+            log.warning("%s city cache warm-up skipped: %s", pack_id, logfilter.error_classes(e))
 
 
 @app.on_event("startup")
@@ -575,7 +569,7 @@ def _busy_context(adapter, label):
             offline = adapter.unchecked
         return offline(label)
     except Exception as e:
-        log.info("/context: no offline body for %s: %s", label, type(e).__name__)
+        log.info("/context: no offline body for %s: %s", label, logfilter.error_classes(e))
         return _empty_context(label)
 
 
@@ -586,8 +580,9 @@ def _context_or_fallback(label, lat, lng, v2=True):
     outside_ca, and sd) runs here, on no lane. v2=False, or no boundary file, is serve.citydata's get_context in the
     sf lane, as v1. When every slot of the lane is taken the answer is the city's offline body (_busy_context). On
     timeout or error, the lane included, the app still gets a valid, empty context. A call still queued when its
-    caller times out is cancelled, so it never reaches the city. Every failure is logged by its exception's class only,
-    never its message, which can carry a city URL and its query, the point or an address."""
+    caller times out is cancelled, so it never reaches the city. Every failure is logged by logfilter.error_classes
+    only (its classes and any HTTP status), never its message, which can carry a city URL and its query, the point or
+    an address."""
     fields = {}
     adapter = None
     try:
@@ -602,13 +597,13 @@ def _context_or_fallback(label, lat, lng, v2=True):
     except ValueError:
         raise
     except Exception as e:
-        log.warning("/context could not resolve %s: %s", label, type(e).__name__)
+        log.warning("/context could not resolve %s: %s", label, logfilter.error_classes(e))
         return _empty_context(label)
     if getattr(adapter, "offline", False):
         try:
             return {**get_context(label, lat, lng), **fields}
         except Exception as e:
-            log.warning("/context failed for %s: %s", label, type(e).__name__)
+            log.warning("/context failed for %s: %s", label, logfilter.error_classes(e))
             return {**_empty_context(label), **fields}
     lane_id = adapter.id if adapter is not None else "sf"
     try:
@@ -620,12 +615,12 @@ def _context_or_fallback(label, lat, lng, v2=True):
     except ValueError as e:
         if not fields:
             raise
-        log.warning("/context failed for %s: %s", label, type(e).__name__)
+        log.warning("/context failed for %s: %s", label, logfilter.error_classes(e))
     except FutureTimeout:
         future.cancel()
         log.warning("/context timed out after %.0fs for %s", CONTEXT_TIMEOUT_S, label)
     except Exception as e:
-        log.warning("/context failed for %s: %s", label, type(e).__name__)
+        log.warning("/context failed for %s: %s", label, logfilter.error_classes(e))
     return {**_empty_context(label), **fields}
 
 
@@ -675,26 +670,20 @@ def jurisdiction(lat: float = Query(...), lng: float = Query(...)):
 
 
 def _failure_line(error, reason=None):
-    """What a /report failure log line says about error: its class and the classes it was raised from, an HTTP status
-    when one of them holds an int status_code (an Anthropic API status error), and reason, which by default is the
-    class's entry in REPORT_FAILURE_REASONS. Never a message or a traceback: write_report's errors can carry Claude's
-    output (a validation error echoes the model's text, up to 200 characters of it) and request data, so their text
-    is not logged at all. An error that can't be described this way is REPORT_FAILURE_UNPRINTABLE: this runs in the
-    handler's except clauses, and raising there would turn the 503 into a 500 whose traceback uvicorn logs."""
+    """What a /report failure log line says about error: logfilter.error_classes (its class, the classes it was raised
+    from and an HTTP status when one of them holds one, such as an Anthropic API status error), then reason, which by
+    default is the class's entry in REPORT_FAILURE_REASONS. Never a message or a traceback: write_report's errors can
+    carry Claude's output (a validation error echoes the model's text, up to 200 characters of it) and request data, so
+    their text is not logged at all. An error that can't be described this way is REPORT_FAILURE_UNPRINTABLE alone:
+    this runs in the handler's except clauses, and raising there would turn the 503 into a 500 whose traceback uvicorn
+    logs."""
     try:
         if reason is None:
             reason = REPORT_FAILURE_REASONS.get(type(error).__name__, REPORT_FAILURE_DEFAULT)
-        names, status, seen = [], None, set()
-        while error is not None and id(error) not in seen and len(names) < REPORT_FAILURE_CHAIN_MAX:
-            seen.add(id(error))
-            names.append(type(error).__name__)
-            code = vars(error).get("status_code")
-            if status is None and type(code) is int:
-                status = code
-            error = _raised_from(error)
-        return f"{' from '.join(names)}{f' (HTTP {status})' if status is not None else ''}: {reason}"
     except Exception:
         return REPORT_FAILURE_UNPRINTABLE
+    classes = logfilter.error_classes(error, REPORT_FAILURE_CHAIN_MAX)
+    return classes if classes == REPORT_FAILURE_UNPRINTABLE else f"{classes}: {reason}"
 
 
 def _raised_at(error):
