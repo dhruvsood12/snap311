@@ -37,6 +37,7 @@ import {
   offMapText,
   reportFailedText,
   reportWrittenText,
+  writerOffText,
   writingReportText,
 } from '../a11yText';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo, groupOf } from '../categories';
@@ -78,11 +79,10 @@ import {
 import {
   callFilingLabel,
   fileHintText,
-  filingPlan,
   openFilingLabel,
   reportFailedHintText,
 } from '../filing';
-import { cityServiceOf, routeTexts } from '../cityService';
+import { cityServiceOf, pickerSourceText, resultPlan, routeCityId, routeTexts, routedName, serviceCategoryText } from '../cityService';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
@@ -154,7 +154,11 @@ function placeText(address: string | undefined, location: GeoPoint | null) {
   return address && point ? `${address} (${point})` : address || point || '';
 }
 
-function reportText(report: Report, categoryName: string, address: string | undefined, location: GeoPoint | null, agency: string | null) {
+function departmentLine(agency: string | null) {
+  return agency ? `Usually handled by: ${agency}` : null;
+}
+
+function reportText(report: Report, categoryName: string, address: string | undefined, location: GeoPoint | null, line: string | null) {
   const where = placeText(address, location);
   return [
     report.title_en,
@@ -162,7 +166,7 @@ function reportText(report: Report, categoryName: string, address: string | unde
     report.description_en,
     '',
     `Category: ${categoryName}`,
-    agency ? `Usually handled by: ${agency}` : null,
+    line,
     where ? `Location: ${where}` : null,
   ]
     .filter((line) => line !== null)
@@ -170,7 +174,7 @@ function reportText(report: Report, categoryName: string, address: string | unde
 }
 
 function detailsText(
-  category: { name: string; agency: string | null },
+  category: { name: string; line: string | null },
   address: string | undefined,
   location: GeoPoint | null,
   note: string | undefined,
@@ -178,7 +182,7 @@ function detailsText(
   const where = placeText(address, location);
   return [
     `Category: ${category.name}`,
-    category.agency ? `Usually handled by: ${category.agency}` : null,
+    category.line,
     where ? `Location: ${where}` : null,
     note ? `Note: ${note}` : null,
   ]
@@ -396,6 +400,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const [mapSaves, setMapSaves] = useState<ReadonlyMap<Report, MapSave>>(() => new Map());
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
+  const [notYet, setNotYet] = useState(false);
   const reportRequest = useRef(0);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const viewportHeight = useRef(0);
@@ -532,7 +537,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           setPicking(false);
           const top = result.top_k[0];
           const { name, agency } = describeCategory(top.label, result);
-          focusSoon('heading', [classificationText(name, top.prob, agency ? agencyTitle(agency) : null)]);
+          focusSoon('heading', [classificationText(name, top.prob, routedName(location, agency))]);
         }
       } catch (e) {
         if (!cancelled) {
@@ -658,6 +663,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     } catch (e) {
       if (id === reportRequest.current) {
         setReportError(reportFailure(e));
+        setNotYet(e instanceof ApiError && e.code === 'not_yet');
         setReportState('error');
       }
     }
@@ -826,7 +832,9 @@ function Result({ input }: { input: IdentifyRequest }) {
   const top = classification.top_k[0];
   const floor = classification.abstain_threshold.toFixed(2);
   const city = report?.jurisdiction ? report : context;
-  const plan = filingPlan(city?.jurisdiction, city?.filing, city?.request_type);
+  const plan = resultPlan(city, location);
+  const cityId = routeCityId(city, location);
+  const service = cityServiceOf(cityId);
 
   if (picking) {
     const suggested = new Set(classification.top_k.map((candidate) => candidate.label));
@@ -869,7 +877,7 @@ function Result({ input }: { input: IdentifyRequest }) {
                     option={{
                       id: category.label,
                       label: category.display_name,
-                      source: `Usually ${agencyTitle(category.primary_agency)}`,
+                      source: service ? pickerSourceText(service, category.label) : `Usually ${agencyTitle(category.primary_agency)}`,
                       confidence: '',
                     }}
                     selected={pending === category.label}
@@ -936,8 +944,8 @@ function Result({ input }: { input: IdentifyRequest }) {
   const claudeSaid = notCityIssue ? 'not a city issue' : (reportName ?? report?.category ?? '').toLowerCase();
   const englishCopy = !!report && report.language !== 'en';
   const group = plan ? (city?.request_type?.authority_group ?? groupOf(selected)) : groupOf(selected);
-  const service = cityServiceOf(city?.jurisdiction?.id);
-  const route = plan ? routeTexts(plan, city?.jurisdiction, city?.request_type, city === report && report ? report.category : selected) : null;
+  const routeLabel = city === report && report ? report.category : selected;
+  const route = plan ? routeTexts(plan, cityId ? { id: cityId } : null, city?.request_type, routeLabel) : null;
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;
   const filingLink = plan ? (
@@ -1135,7 +1143,11 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.section}>
           <FaultCard
             kicker="Couldn't write the report"
-            body={`${reportError ?? ''} Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()}
+            body={
+              notYet && service && plan
+                ? writerOffText(plan.place, service.channel)
+                : `${reportError ?? ''} Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()
+            }
           />
         </View>
       ) : null}
@@ -1144,7 +1156,13 @@ function Result({ input }: { input: IdentifyRequest }) {
         {report && !report.emergency ? (
           <>
             <CopyButton
-              text={reportText(report, reportName ?? (notCityIssue ? 'Not a city issue' : chosen.name), input.address, location, service ? null : report.agency)}
+              text={reportText(
+                report,
+                reportName ?? (notCityIssue ? 'Not a city issue' : chosen.name),
+                input.address,
+                location,
+                service ? serviceCategoryText(service, report.category) : departmentLine(report.agency),
+              )}
               label={englishCopy ? 'Copy English report for the city' : 'Copy report'}
               primary
             />
@@ -1195,7 +1213,10 @@ function Result({ input }: { input: IdentifyRequest }) {
             <View style={styles.grid}>
               <CopyButton
                 text={detailsText(
-                  { name: chosen.name, agency: service ? null : plan ? (city?.request_type?.department ?? null) : chosen.agency },
+                  {
+                    name: chosen.name,
+                    line: service ? serviceCategoryText(service, selected) : plan ? departmentLine(city?.request_type?.department ?? null) : departmentLine(chosen.agency),
+                  },
                   input.address,
                   location,
                   input.note,

@@ -575,6 +575,7 @@ function LiveMap() {
 
   function chooseFromList(cluster: ReportCluster) {
     open(cluster);
+    opening.current.touched();
     map.current?.animateToRegion(
       validRegion(
         {
@@ -658,7 +659,10 @@ function LiveMap() {
               key={mark.cluster.id}
               coordinate={{ latitude: mark.lat, longitude: mark.lng }}
               anchor={MARKER_CENTER}
-              onPress={() => open(mark.cluster)}
+              onPress={() => {
+                opening.current.touched();
+                open(mark.cluster);
+              }}
               accessibilityRole="button"
               accessibilityLabel={pinLabel(
                 placeName(mark.cluster.latest),
@@ -687,7 +691,10 @@ function LiveMap() {
               key={mark.area.id}
               coordinate={{ latitude: mark.area.lat, longitude: mark.area.lng }}
               anchor={MARKER_CENTER}
-              onPress={() => zoomInto(mark.area)}
+              onPress={() => {
+                opening.current.touched();
+                zoomInto(mark.area);
+              }}
               accessibilityRole="button"
               accessibilityLabel={areaLabel(mark.area.reports, mark.area.places)}
               title={Platform.OS === 'android' ? areaLabel(mark.area.reports, mark.area.places) : undefined}

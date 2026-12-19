@@ -2,7 +2,17 @@
 
 The PNGs were re-encoded to fit the evidence budget (an adaptive 256-colour palette at the same 640 px width; 5.4 MB to 2.6 MB).
 
-The SD Result shots predate the "X / X" collapse: a request type whose two halves are exactly equal, such as "Illegal Dumping / Illegal Dumping", now shows once.
+## Heads, and what changed since each shot
+
+| Shots | Taken at | Changed since, in the app |
+|---|---|---|
+| iOS Result (`ios-result-*`), `ios-address-confirm-ax5-light.png`, `ios-titlebar-ax5-light.png` | f1ef2a3 | The SD "Illegal Dumping / Illegal Dumping" line now reads "Illegal Dumping" (the exact "X / X" collapse, 8cf5da3). A label with several pack types now lists them all (round 7), so SD graffiti would read "Graffiti - Public or Graffiti - Private"; the LA and SD labels shown here have one type. The question and its buttons are unchanged. |
+| iOS address retake (`ios-address-qqqq-light.png`, `ios-address-sacramento-light.png`, `ios-address-castro-light.png`) | b874a5c | "Qqqq Zzzz 9999" showed the outside message ("... is outside the cities Fixline covers ..."), not the not-found row. Since 8cf5da3 an unnamed address found only outside the cities shows "Fixline couldn't find {address} in San Francisco, Los Angeles or San Diego. Check the spelling, or add the city." instead. Since round 7 an address that names no city is tried in every city (or the phone's city first), and a match at a city's fallback point is dropped as typed too, so the rows can differ. These shots are retaken at the final head in a separate iOS session. |
+| Android (`android-*`) | d0b5515 | Same changes as above. The LA and SD labels shown have one pack type, so their Result text is unchanged. |
+
+The iOS Result set was re-encoded at d0b5515, the Android set was added at f2be31c and the iOS address retakes at a108a23; no image has changed since.
+
+**Focus order is a manual RC item.** The TalkBack shot shows focus on the address field after "No"; no shot shows focus moving to the question, and the spoken order could not be read on the emulator.
 
 ## iOS
 
@@ -27,7 +37,7 @@ Device: iPhone 17 Pro Simulator (F9C88BAE), iOS 26.3, Expo Go 58.0.7. Modes: lig
 | ios-result-sd-light-ax5.png, ios-result-sd-dark-ax5.png | Same at AX5, first frame. Row 15 again. |
 | ios-result-sd-light-ax5-2.png, ios-result-sd-dark-ax5-2.png | Row 19, SD, AX5, scrolled: the full service line. |
 | ios-address-confirm-ax5-light.png | Row 6 (#207 review item): the "Is this address in San Francisco?" question with both buttons, "Yes, it's in San Francisco" and "No, change the address", at AX5, light. Reached with "Qqqq Zzzz 9999, 0000" and the not-found row. |
-| ios-address-qqqq-light.png | Row 6, retake taken at b874a5ca1d470dc566d31c0aa559d8ecda588bd4, after the fallback-point fix. "Qqqq Zzzz 9999" (no comma), Expo Go location revoked, light, default size: the not-found message "Qqqq Zzzz 9999 is outside the cities Fixline covers. Fixline works in San Francisco, Los Angeles and San Diego, so enter an address in one of them." No city rows. Expected result. |
+| ios-address-qqqq-light.png | Row 6, retake taken at b874a5ca1d470dc566d31c0aa559d8ecda588bd4, after the fallback-point fix. "Qqqq Zzzz 9999" (no comma), Expo Go location revoked, light, default size: the outside message "Qqqq Zzzz 9999 is outside the cities Fixline covers. Fixline works in San Francisco, Los Angeles and San Diego, so enter an address in one of them." No city rows. At the current head this case shows the "Fixline couldn't find ..." line instead (see the table above). |
 | ios-address-sacramento-light.png | Row 6, taken at b874a5ca1d470dc566d31c0aa559d8ecda588bd4, after the fallback-point fix. "2000 Sacramento St": two rows, "2000 Sacramento St, San Francisco" and "2000 Sacramento St, Los Angeles". The expectation was the SF row only; the LA row still appears. Recorded as seen, not retaken. |
 | ios-address-castro-light.png | Row 6, taken at b874a5ca1d470dc566d31c0aa559d8ecda588bd4, after the fallback-point fix. "2 Castro St": one row, "2 Castro St, San Francisco". Expected result. |
 | ios-titlebar-ax5-light.png | Row 15: the TitleBar at AX5, light, a crop of the top of ios-result-la-light-ax5.png: the time "20 Dec, 03:22" sits on its own line under "Step 2 of 2", indented past the Back tile. |
@@ -40,7 +50,7 @@ Permission revoked with `xcrun simctl privacy <udid> revoke location host.exp.Ex
 - "2000 Sacramento St": two rows, "2000 Sacramento St, San Francisco" and "2000 Sacramento St, Los Angeles".
 - Also seen: "Qqqq Zzzz 9999, Wwww" (a comma, so the as-typed answer is used) shows "Qqqq Zzzz 9999, Wwww is outside the cities Fixline covers. Fixline works in San Francisco, Los Angeles and San Diego, so enter an address in one of them."
 
-Retake (Dec 20, at b874a5ca, after the fallback-point fix, location revoked): "Qqqq Zzzz 9999" gives the not-found message and no city rows; "2 Castro St" gives the San Francisco row; "2000 Sacramento St" still gives both the San Francisco and the Los Angeles rows. The simulator was booted for the retake (it was shut down); appearance light and content size large were unchanged, and Expo Go location was granted again at the end.
+Retake (Dec 20, at b874a5ca, after the fallback-point fix, location revoked): "Qqqq Zzzz 9999" gives the outside message and no city rows; "2 Castro St" gives the San Francisco row; "2000 Sacramento St" still gives both the San Francisco and the Los Angeles rows. The simulator was booted for the retake (it was shut down); appearance light and content size large were unchanged, and Expo Go location was granted again at the end.
 
 ### Settings: recorded originals and restored values
 The simulator was shut down at the start, so I booted it. Originals read after boot: appearance light, content size large, simulated location unset. Expo Go's location permission could not be read; the app used the phone location without a prompt, so I restored it with `grant`. Restored: light, large, location cleared, Expo Go location granted, Expo Go terminated, Metro stopped, simulator shut down.

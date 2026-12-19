@@ -485,10 +485,16 @@ test('coverage rows for the enabled cities say each one is available, and only S
   const { coverageRows } = await import('../src/coverage.ts');
   const { PLACE_CITIES } = await import('../src/place.ts');
   assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [
-    'San Francisco: available. Photo accuracy is measured in this city.',
-    'Los Angeles: available. Photo accuracy is not measured in this city.',
-    'San Diego: available. Photo accuracy is not measured in this city.',
-  ]);
+    'San Francisco: Fixline suggests the problem, checks for open city reports nearby, writes the report and links to SF311. Photo accuracy is measured in this city.',
+    'Los Angeles: Fixline suggests the problem, checks for open city reports nearby and links to MyLA311. Photo accuracy is not measured in this city.',
+    'San Diego: Fixline suggests the problem, checks for open city reports nearby and links to Get It Done. Photo accuracy is not measured in this city.',
+  ], 'design round 7 L4: no written-report claim for a city whose writer the server controls');
+  const { appModule } = await import('./appModules.mjs');
+  const { CITY_SERVICES } = await appModule('cityService.ts');
+  const rows = coverageRows(['la', 'sd']);
+  assert.match(rows[1], new RegExp(`links to ${CITY_SERVICES.la.channel}\\.`), 'the LA row names the pack channel');
+  assert.match(rows[2], new RegExp(`links to ${CITY_SERVICES.sd.channel}\\.`), 'the SD row names the pack channel');
+  assert.deepEqual(coverageRows([])[1], 'Los Angeles: not available in this version. Photo accuracy is not measured in this city.');
   assert.doesNotMatch(coverageRows(PLACE_CITIES.map((city) => city.id)).join(' '), /coming|soon/i);
 });
 
@@ -505,7 +511,7 @@ test('coverage rows follow the place gate: a city reads available exactly when p
   for (const [name, point] of points) {
     const row = rows.find((text) => text.startsWith(`${name}: `));
     assert.ok(row, name);
-    assert.equal(/: available\./.test(row), placeFix(point).kind === 'ready', name);
+    assert.equal(!/not available in this version/.test(row), placeFix(point).kind === 'ready', name);
   }
   assert.match(coverageRows(['sf'])[1], /not available in this version/, 'a city left out of the list is not available');
 });

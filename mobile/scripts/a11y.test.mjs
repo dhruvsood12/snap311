@@ -650,7 +650,7 @@ test('source guard: closing the card moves focus to its row when the list shows 
   assert.match(remember, /rows\.current\.set\(id, node\)/);
   assert.match(remember, /rows\.current\.delete\(id\)/, 'an unmounted row must not be focused');
   assert.match(code, /function chooseFromList\(cluster: ReportCluster\) \{ open\(cluster\);/);
-  assert.match(code, /onPress=\{\(\) => open\(mark\.cluster\)\}/);
+  assert.match(code, /onPress=\{\(\) => \{ opening\.current\.touched\(\); open\(mark\.cluster\); \}\}/);
   assert.match(code, /setTimeout\(/);
   assert.match(code, /clearTimeout\(/);
   const close = code.match(/onClose=\{([^}]*)\}/)?.[1] ?? '';
@@ -1209,7 +1209,7 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.match(code, /setPicking\(true\); focusSoon\('heading', \[abstainText\(\)\]\);/);
   assert.match(
     code,
-    /setPicking\(false\); const top = result\.top_k\[0\]; const \{ name, agency \} = describeCategory\(top\.label, result\); focusSoon\('heading', \[classificationText\(name, top\.prob, agency \? agencyTitle\(agency\) : null\)\]\);/,
+    /setPicking\(false\); const top = result\.top_k\[0\]; const \{ name, agency \} = describeCategory\(top\.label, result\); focusSoon\('heading', \[classificationText\(name, top\.prob, routedName\(location, agency\)\)\]\);/,
   );
   assert.match(code, /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\); focusSoon\('heading', \[classifyFailedText\(e instanceof TimeoutError\)\]\);/);
   assert.doesNotMatch(code, /announce\((abstainText|classificationText|classifyFailedText|reportWrittenText)\(/);
@@ -2949,8 +2949,8 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
     'return <OpenFiling label="Open sf311.org" url="https://sf311.org" />;',
   ]);
   assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
-  assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()}"));
-  assert.ok(code.includes('const plan = filingPlan(city?.jurisdiction, city?.filing, city?.request_type);'));
+  assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim() }"));
+  assert.ok(code.includes('const plan = resultPlan(city, location);'), 'the plan is the server\'s, or the bundled pack\'s for an LA or SD point, so an LA or SD Result never takes the SF path');
   assert.ok(code.includes('const city = report?.jurisdiction ? report : context;'), 'the written report\'s filing wins over the earlier /context one');
   assert.doesNotMatch(source('filing.ts'), /sf311|SF311/);
 });

@@ -1,47 +1,52 @@
-import type { Jurisdiction, RequestType } from './api/types';
-import { type FilingPlan, routeDetailText, routeWhyText } from './filing';
-import type { CityId } from './place';
+import type { Filing, Jurisdiction, RequestType } from './api/types';
+import { agencyTitle } from './categories';
+import { type FilingPlan, filingPlan, routeDetailText, routeWhyText, safeUrl } from './filing';
+import { type CityId, type Point, cityAt } from './place';
 
-export type CityService = { channel: string; requestTypes: Readonly<Record<string, string>> };
+export type CityService = { channel: string; url: string; requestTypes: Readonly<Record<string, readonly string[]>> };
 
 export const CITY_SERVICES: Readonly<Record<Exclude<CityId, 'sf'>, CityService>> = {
   la: {
     channel: 'MyLA311',
+    url: 'https://myla311.lacity.gov',
     requestTypes: {
-      blocked_sidewalk: 'Obstructions',
-      curb_ramp_defect: 'Report a Sidewalk Problem',
-      encampment: 'Homeless Encampment',
-      garbage_debris: 'Illegal Dumping Item Pickup',
-      graffiti: 'Graffiti Removal',
-      illegal_posting: 'Illegal Sign Removal, News Rack Issues',
-      litter_receptacle: 'Public Street Receptacles',
-      pavement_defect: 'Street Pavement Issues',
-      sewer_flooding: 'Flooding',
-      sidewalk_defect: 'Report a Sidewalk Problem',
-      streetlight: 'Streetlight Repair Services',
-      traffic_sign: 'Traffic Sign Issues',
-      tree_issue: 'Tree Emergency',
+      blocked_sidewalk: ['Obstructions'],
+      curb_ramp_defect: ['Report a Sidewalk Problem'],
+      encampment: ['Homeless Encampment'],
+      garbage_debris: ['Illegal Dumping Item Pickup'],
+      graffiti: ['Graffiti Removal'],
+      illegal_posting: ['Illegal Sign Removal, News Rack Issues'],
+      litter_receptacle: ['Public Street Receptacles'],
+      pavement_defect: ['Street Pavement Issues'],
+      sewer_flooding: ['Flooding'],
+      sidewalk_defect: ['Report a Sidewalk Problem'],
+      streetlight: ['Streetlight Repair Services'],
+      traffic_sign: ['Traffic Sign Issues'],
+      tree_issue: ['Tree Emergency', 'Tree Obstruction', 'Street Tree Inspection'],
     },
   },
   sd: {
     channel: 'Get It Done',
+    url: 'https://www.sandiego.gov/get-it-done',
     requestTypes: {
-      abandoned_vehicle: 'Parking - 72-Hours',
-      blocking_driveway: 'Parking Violation / Blocked Driveway',
-      curb_ramp_defect: 'Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE',
-      encampment: 'Encampment',
-      garbage_debris: 'Illegal Dumping / Illegal Dumping',
-      graffiti: 'Graffiti - Public',
-      litter_receptacle: 'Trash/Recycling Collection / Street Litter Container',
-      parked_on_sidewalk: 'Parking Violation / Sidewalk',
-      pavement_defect: 'Pothole',
-      sidewalk_defect: 'Sidewalk Repair Issue (all details)',
-      streetlight: 'Street Light Maintenance (all details)',
-      traffic_sign: 'Traffic Sign Maintenance',
-      tree_issue: 'Tree Maintenance (all details)',
+      abandoned_vehicle: ['Parking - 72-Hours'],
+      blocking_driveway: ['Parking Violation / Blocked Driveway'],
+      curb_ramp_defect: ['Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE', 'Sidewalk Repair Issue / Curb Maintenance'],
+      encampment: ['Encampment'],
+      garbage_debris: ['Illegal Dumping / Illegal Dumping'],
+      graffiti: ['Graffiti - Public', 'Graffiti - Private'],
+      litter_receptacle: ['Trash/Recycling Collection / Street Litter Container'],
+      parked_on_sidewalk: ['Parking Violation / Sidewalk'],
+      pavement_defect: ['Pothole'],
+      sidewalk_defect: ['Sidewalk Repair Issue (all details)'],
+      streetlight: ['Street Light Maintenance (all details)'],
+      traffic_sign: ['Traffic Sign Maintenance', 'ROW Maintenance / SIGN - MAINT *'],
+      tree_issue: ['Tree Maintenance (all details)'],
     },
   },
 };
+
+type CityAnswer = { jurisdiction?: Jurisdiction | null; filing?: Filing | null; request_type?: RequestType | null };
 
 export function cityServiceOf(jurisdiction: unknown): CityService | null {
   return jurisdiction === 'la' || jurisdiction === 'sd' ? CITY_SERVICES[jurisdiction] : null;
@@ -52,16 +57,63 @@ function shownRequestType(requestType: string) {
   return halves.length === 2 && halves[0].trim() === halves[1].trim() ? halves[0].trim() : requestType;
 }
 
+function typeList(requestTypes: readonly string[]) {
+  const shown = requestTypes.map(shownRequestType);
+  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} or ${shown[shown.length - 1]}` : (shown[0] ?? null);
+}
+
+function serviceTypes(service: CityService, label: unknown) {
+  const listed = typeof label === 'string' && Object.prototype.hasOwnProperty.call(service.requestTypes, label) ? service.requestTypes[label] : [];
+  return typeList(listed);
+}
+
 export function serviceWhyText(service: CityService, label: unknown) {
-  const requestType = typeof label === 'string' && Object.prototype.hasOwnProperty.call(service.requestTypes, label) ? service.requestTypes[label] : null;
-  return requestType
-    ? `${service.channel} lists this as ${shownRequestType(requestType)}.`
+  const types = serviceTypes(service, label);
+  return types
+    ? `${service.channel} lists this as ${types}.`
     : `${service.channel} has no matching category for this. Pick the closest one if you file.`;
 }
 
-export function routeTexts(plan: FilingPlan, where: Jurisdiction | null | undefined, requestType: RequestType | null | undefined, label: string) {
+export function serviceCategoryText(service: CityService, label: unknown) {
+  const types = serviceTypes(service, label);
+  return types ? `${service.channel} category: ${types}` : null;
+}
+
+export function pickerSourceText(service: CityService, label: unknown) {
+  const types = serviceTypes(service, label);
+  return types ? `${service.channel}: ${types}` : `Not listed in ${service.channel}`;
+}
+
+export function routeTexts(plan: FilingPlan, where: { id: string } | null | undefined, requestType: RequestType | null | undefined, label: string) {
   const service = cityServiceOf(where?.id);
   return service
     ? { detail: null, why: serviceWhyText(service, label) }
     : { detail: routeDetailText(requestType), why: routeWhyText(plan, requestType) };
+}
+
+export function routeCityId(city: CityAnswer | null | undefined, location: Point | null | undefined): string | undefined {
+  if (city?.jurisdiction) {
+    return city.jurisdiction.id;
+  }
+  return location ? cityAt(location.lat, location.lng)?.id : undefined;
+}
+
+export function resultPlan(city: CityAnswer | null | undefined, location: Point | null | undefined): FilingPlan | null {
+  if (city?.jurisdiction) {
+    return filingPlan(city.jurisdiction, city.filing, city.request_type);
+  }
+  const here = location ? cityAt(location.lat, location.lng) : null;
+  const service = here ? cityServiceOf(here.id) : null;
+  if (!here || !service) {
+    return null;
+  }
+  return { place: here.name, name: service.channel, url: safeUrl(service.url), phone: null, tel: null, app: null, general: false, outside: false };
+}
+
+export function routedName(location: Point | null | undefined, agency: string | null) {
+  const here = location ? cityAt(location.lat, location.lng) : null;
+  if (here && here.id !== 'sf') {
+    return here.name;
+  }
+  return agency ? agencyTitle(agency) : null;
 }

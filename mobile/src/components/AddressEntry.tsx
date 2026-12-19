@@ -6,7 +6,7 @@ import { LIMIT_SETTLE_MS, keyRefused, type TextSelection } from '../typingLimit'
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
-import { addressOutsideText, addressUnplacedText, cityAt } from '../place';
+import { addressOutsideText, addressUnplacedText, cityAt, trailingCity } from '../place';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { FOCUS_DELAY_MS, Label, SecondaryButton, TextLink, moveFocus } from './ui';
 
@@ -155,6 +155,8 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
 
   const current = search.kind !== 'idle' && search.query === address ? search : null;
   const quiet = current?.kind === 'searching' || (current?.kind === 'not_found' && (confirming === current.query || refused === current.query));
+  const otherCity = current?.kind === 'not_found' ? trailingCity(current.query) : null;
+  const typedOnly = current?.kind === 'not_found' && (!otherCity || otherCity.id === 'sf');
 
   return (
     <View style={styles.box}>
@@ -212,7 +214,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
                   );
                 })
               : null}
-            {current.kind === 'not_found' && confirming !== current.query ? (
+            {typedOnly && confirming !== current.query ? (
               <Pressable
                 style={({ pressed }) => [styles.result, pressed && styles.resultPressed]}
                 onPress={() => askToSend(current.query)}
@@ -225,7 +227,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
                 </Text>
               </Pressable>
             ) : null}
-            {current.kind === 'not_found' && confirming === current.query ? (
+            {typedOnly && confirming === current.query ? (
               <View style={styles.confirm}>
                 <Text ref={question} style={type.body}>{textOnlyAskText()}</Text>
                 <SecondaryButton label="Yes, it's in San Francisco" onPress={() => confirmText(current.query)} />
@@ -235,7 +237,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
             {current.kind === 'outside' ? (
               <Text style={[type.body, styles.result]}>{addressOutsideText(current.query)}</Text>
             ) : null}
-            {current.kind === 'unplaced' ? (
+            {current.kind === 'unplaced' || (current.kind === 'not_found' && !typedOnly) ? (
               <Text style={[type.body, styles.result]}>{addressUnplacedText(current.query)}</Text>
             ) : null}
             {current.kind === 'not_found' && refused === current.query ? (

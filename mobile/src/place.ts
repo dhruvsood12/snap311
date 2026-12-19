@@ -511,6 +511,40 @@ export function cityList(join: 'and' | 'or') {
 
 export const OUTSIDE_LABEL = "Outside Fixline's cities";
 
+const UNIT = /(?:,\s*|\s+)(?:(?:apt|apartment|unit|ste|suite|rm|room|fl|floor)\.?\s*#?\s*|#\s*)[a-z0-9-]+\.?$/i;
+const TRAILING_STATE = /^(?:ca|calif|california|usa|us|\d{5}(?:-\d{4})?)$/;
+
+export function withoutUnit(text: string) {
+  let core = text.trim();
+  while (UNIT.test(core)) {
+    core = core.replace(UNIT, '').trim();
+  }
+  return core;
+}
+
+function normalWords(text: string) {
+  return text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .map((word) => word.replace(/\.+$/, ''))
+    .filter(Boolean);
+}
+
+export function endsWithPlace(text: string, place: string) {
+  const words = normalWords(withoutUnit(text));
+  while (words.length > 0 && TRAILING_STATE.test(words[words.length - 1])) {
+    words.pop();
+  }
+  const name = normalWords(place);
+  return name.length > 0 && words.length > name.length && name.every((word, index) => words[words.length - name.length + index] === word);
+}
+
+export function trailingCity(text: string) {
+  return PLACE_CITIES.find((city) => endsWithPlace(text, city.name)) ?? null;
+}
+
 function worksIn() {
   return `Fixline works in ${cityList('and')}, so enter an address in one of them.`;
 }

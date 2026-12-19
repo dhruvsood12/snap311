@@ -185,6 +185,10 @@ export function textOnlyAskText() {
   return "Fixline couldn't find this address on the map. It can still use it as typed, but only in San Francisco. Is this address in San Francisco?";
 }
 
+export function writerOffText(city: string, channel: string) {
+  return `Fixline can't write reports for ${city} yet. Copy the details and file them with ${channel}.`;
+}
+
 export function textOnlyRefusedText() {
   return 'Outside San Francisco, Fixline needs an address it can find. Check the spelling, or add the city.';
 }

@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
-import { type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt } from './place';
+import { type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt, endsWithPlace, withoutUnit } from './place';
 
 export type LocationSource = 'gps' | 'photo' | 'typed';
 
@@ -138,8 +138,33 @@ export async function locateHere(): Promise<GeoFix | 'denied'> {
   };
 }
 
-function cityTries(address: string): readonly PlaceCity[] {
-  return address.includes(',') || PLACE_CITIES.some((city) => city.named.test(address)) ? [] : PLACE_CITIES;
+function namedCities(core: string) {
+  return PLACE_CITIES.filter((city) => city.named.test(core));
+}
+
+function cityTries(core: string, bias: CityId | null): readonly PlaceCity[] {
+  const named = namedCities(core);
+  if (named.length === 1) {
+    return named;
+  }
+  if (core.includes(',') || named.length > 0) {
+    return [];
+  }
+  const first = PLACE_CITIES.find((city) => city.id === bias);
+  return first ? [first, ...PLACE_CITIES.filter((city) => city !== first)] : PLACE_CITIES;
+}
+
+async function phoneCity(): Promise<CityId | null> {
+  try {
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status !== 'granted') {
+      return null;
+    }
+    const last = await Location.getLastKnownPositionAsync();
+    return last ? (cityAt(last.coords.latitude, last.coords.longitude)?.id ?? null) : null;
+  } catch {
+    return null;
+  }
 }
 
 function inCities(results: Location.LocationGeocodedLocation[], address: string): GeoFix[] {
@@ -155,26 +180,19 @@ function inCities(results: Location.LocationGeocodedLocation[], address: string)
   return fixes;
 }
 
-const TRAILING_STATE = /^(?:ca|calif|california|usa|us|\d{5}(?:-\d{4})?)$/;
-
-function endsWithPlace(address: string, place: string) {
-  const words = address.toLowerCase().split(/[\s,]+/).filter(Boolean);
-  while (words.length > 0 && TRAILING_STATE.test(words[words.length - 1])) {
-    words.pop();
-  }
-  const name = place.toLowerCase().split(/\s+/).filter(Boolean);
-  return name.length > 0 && words.length > name.length && name.every((word, index) => words[words.length - name.length + index] === word);
-}
-
-async function namesPlace(address: string, result: Location.LocationGeocodedLocation) {
+async function namesPlace(core: string, result: Location.LocationGeocodedLocation) {
   const places = await Location.reverseGeocodeAsync({ latitude: result.latitude, longitude: result.longitude }).catch(() => []);
   const city = places[0]?.city?.trim();
-  return !!city && endsWithPlace(address, city);
+  return !!city && endsWithPlace(core, city);
 }
 
 const FALLBACK_M = 30;
 const FALLBACK_LOOKUP_MS = 5_000;
-const CITY_FALLBACKS = new Map<CityId, Promise<Point | null>>();
+const FALLBACK_RETRY_MS = 60_000;
+
+type Fallback = { lookup: Promise<Point | null>; settled: boolean; point: Point | null; at: number };
+
+const CITY_FALLBACKS = new Map<CityId, Fallback>();
 
 function metresApart(a: Point, b: Point) {
   const x = (a.lng - b.lng) * 111_320 * Math.cos((a.lat * Math.PI) / 180);
@@ -188,39 +206,65 @@ async function lookUpFallback(city: PlaceCity): Promise<Point | null> {
   return inside ? { lat: inside.latitude, lng: inside.longitude } : null;
 }
 
-function fallbackPoint(city: PlaceCity, fallbacks: Map<CityId, Promise<Point | null>>) {
-  let lookup = fallbacks.get(city.id);
-  if (!lookup) {
-    lookup = lookUpFallback(city);
-    fallbacks.set(city.id, lookup);
+function fallbackPoint(city: PlaceCity, fallbacks: Map<CityId, Fallback>) {
+  const known = fallbacks.get(city.id);
+  if (known && (!known.settled || known.point !== null || Date.now() - known.at < FALLBACK_RETRY_MS)) {
+    return known.lookup;
   }
-  return lookup;
+  const entry: Fallback = { lookup: Promise.resolve(null), settled: false, point: null, at: Date.now() };
+  entry.lookup = lookUpFallback(city).then((point) => {
+    entry.settled = true;
+    entry.point = point;
+    entry.at = Date.now();
+    return point;
+  });
+  fallbacks.set(city.id, entry);
+  return entry.lookup;
 }
 
-async function cityTry(address: string, city: PlaceCity, fallbacks: Map<CityId, Promise<Point | null>>) {
-  const results = await Location.geocodeAsync(`${address}, ${city.name}, CA`).catch(() => []);
-  if (!results.some((result) => city.contains(result.latitude, result.longitude))) {
-    return results;
+async function withoutFallbacks(results: Location.LocationGeocodedLocation[], fallbacks: Map<CityId, Fallback>) {
+  const kept: Location.LocationGeocodedLocation[] = [];
+  for (const result of results) {
+    const city = cityAt(result.latitude, result.longitude);
+    if (!city) {
+      continue;
+    }
+    const fallback = await fallbackPoint(city, fallbacks);
+    if (!fallback || metresApart({ lat: result.latitude, lng: result.longitude }, fallback) > FALLBACK_M) {
+      kept.push(result);
+    }
   }
-  const fallback = await fallbackPoint(city, fallbacks);
-  return fallback ? results.filter((result) => metresApart({ lat: result.latitude, lng: result.longitude }, fallback) > FALLBACK_M) : results;
+  return kept;
 }
 
-export async function geocodeAddress(text: string, fallbacks: Map<CityId, Promise<Point | null>> = CITY_FALLBACKS): Promise<GeoFix[] | 'outside' | 'unplaced'> {
+async function cityTry(core: string, city: PlaceCity, fallbacks: Map<CityId, Fallback>) {
+  const results = await Location.geocodeAsync(`${core}, ${city.name}, CA`).catch(() => []);
+  return withoutFallbacks(results, fallbacks);
+}
+
+export async function geocodeAddress(
+  text: string,
+  fallbacks: Map<CityId, Fallback> = CITY_FALLBACKS,
+  near?: CityId | null,
+): Promise<GeoFix[] | 'outside' | 'unplaced'> {
   const address = text.trim();
+  const core = withoutUnit(address);
+  const open = !core.includes(',') && namedCities(core).length === 0;
+  const bias = open ? (near === undefined ? await phoneCity() : near) : null;
   const typed = await Location.geocodeAsync(address).catch(() => []);
-  const here = inCities(typed, address);
-  if (here.length > 0) {
-    return here;
-  }
-  if (typed.length > 0 && (await namesPlace(address, typed[0]))) {
+  const bare = await withoutFallbacks(typed, fallbacks);
+  const away = typed.find((result) => cityAt(result.latitude, result.longitude) === null);
+  if (bare.length === 0 && away && (await namesPlace(core, away))) {
     return 'outside';
   }
   const tried: Location.LocationGeocodedLocation[] = [];
-  for (const city of cityTries(address)) {
-    tried.push(...(await cityTry(address, city, fallbacks)));
+  for (const city of cityTries(core, bias)) {
+    if (bias && (tried.length > 0 || bare.length > 0) && city.id !== bias) {
+      break;
+    }
+    tried.push(...(await cityTry(core, city, fallbacks)));
   }
-  const found = inCities(tried, address);
+  const found = inCities(bias ? [...tried, ...bare] : [...bare, ...tried], address);
   return found.length > 0 ? found : typed.length > 0 ? 'unplaced' : [];
 }
 

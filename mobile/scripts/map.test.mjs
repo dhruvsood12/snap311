@@ -1263,10 +1263,18 @@ test("render: a Los Angeles or San Diego place names its city's 311 service and 
     ['A / A / A', 'A / A / A'],
     ['Trash/Recycling Collection / Street Litter Container', 'Trash/Recycling Collection / Street Litter Container'],
   ]) {
-    assert.equal(serviceWhyText({ ...CITY_SERVICES.sd, requestTypes: { x: type } }, 'x'), `Get It Done lists this as ${shown}.`, type);
+    assert.equal(serviceWhyText({ ...CITY_SERVICES.sd, requestTypes: { x: [type] } }, 'x'), `Get It Done lists this as ${shown}.`, type);
+  }
+  for (const [types, shown] of [
+    [['Illegal Dumping / Illegal Dumping', 'Graffiti - Public'], 'Illegal Dumping or Graffiti - Public'],
+    [['A', 'B', 'C'], 'A, B or C'],
+  ]) {
+    assert.equal(serviceWhyText({ ...CITY_SERVICES.sd, requestTypes: { x: types } }, 'x'), `Get It Done lists this as ${shown}.`, 'the collapse applies per type, before the join');
   }
   const verbatim = await card(at('sd', 'San Diego', 'curb_ramp_defect'));
-  assert.ok(labels(verbatim).includes('Why: Get It Done lists this as Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE.'), "San Diego's slash value reads as Get It Done shows it");
+  assert.ok(labels(verbatim).includes('Why: Get It Done lists this as Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE or Sidewalk Repair Issue / Curb Maintenance.'), "San Diego's slash values read as Get It Done shows them, every type in pack order");
+  const trees = await card(at('la', 'Los Angeles', 'tree_issue'));
+  assert.ok(labels(trees).includes('Why: MyLA311 lists this as Tree Emergency, Tree Obstruction or Street Tree Inspection.'), 'one type of three never reads as the answer');
   for (const [jurisdiction, category, channel] of [
     ['la', 'abandoned_vehicle', 'MyLA311'],
     ['la', 'sewer_vent_cover', 'MyLA311'],
@@ -1423,6 +1431,9 @@ test('the opening frame moves the camera once, with no animation, only before an
   assert.match(code, /onTouchStart=\{\(\) => opening\.current\.touched\(\)\}/, 'any touch on the map counts before the answer lands');
   assert.match(code, /initialRegion=\{startRegion\}/);
   assert.match(code, /onMapReady=\{\(\) => opening\.current\.ready\(\)\}/, 'the opening move waits for the map');
+  assert.match(code, /function chooseFromList\(cluster: ReportCluster\) \{ open\(cluster\); opening\.current\.touched\(\);/, 'L1: choosing a place from the list moves the camera, so the opening frame must not move it again');
+  assert.match(code, /onPress=\{\(\) => \{ opening\.current\.touched\(\); open\(mark\.cluster\); \}\}/, 'L1: activating a pin, by touch or by VoiceOver or TalkBack, counts as a touch');
+  assert.match(code, /onPress=\{\(\) => \{ opening\.current\.touched\(\); zoomInto\(mark\.area\); \}\}/, 'L1: so does activating a ring');
   assert.match(code, /onRegionChangeComplete=\{\(next\) => \{ setRegion\(next\); saveCamera\(next\); \}\}/);
 });
 
@@ -1434,14 +1445,16 @@ test("the card's 311 service names and request types are the packs' own, verbati
     const pack = JSON.parse(readFileSync(join(packs, `${id}.json`), 'utf8'));
     const service = CITY_SERVICES[id];
     assert.equal(service.channel, pack.channels.web.name, `${id}: the service is the pack's web channel name`);
-    const fromPack = Object.fromEntries(Object.entries(pack.types).filter(([, type]) => type.request_type.length > 0).map(([label, type]) => [label, type.request_type[0]]));
-    assert.deepEqual({ ...service.requestTypes }, fromPack, `${id}: each request type is the pack's first, verbatim`);
+    const fromPack = Object.fromEntries(Object.entries(pack.types).filter(([, type]) => type.request_type.length > 0).map(([label, type]) => [label, type.request_type]));
+    assert.deepEqual(JSON.parse(JSON.stringify(service.requestTypes)), fromPack, `${id}: every request type the pack lists for each label, in pack order, verbatim`);
+    assert.equal(service.url, pack.channels.web.url, `${id}: the bundled filing link is the pack's web channel`);
     for (const label of Object.keys(pack.not_handled)) {
       assert.ok(!Object.hasOwn(service.requestTypes, label), `${id}: ${label} has no request type in the pack, so the card names none`);
     }
   }
   const code = readFileSync(join(dirname(SERVER), '..', '..', 'mobile', 'src', 'cityService.ts'), 'utf8');
-  assert.doesNotMatch(code, /department|https?:|\d{3}-\d{3}/i, 'the card copies no department, link or phone');
+  assert.doesNotMatch(code, /department|\d{3}-\d{3}/i, 'the app copies no department or phone');
+  assert.deepEqual([...code.matchAll(/https?:\/\/[^'\s]+/g)].map(([link]) => link), ['https://myla311.lacity.gov', 'https://www.sandiego.gov/get-it-done'], 'the only links are the two pack web channels');
 });
 
 test('render: a v1 row with a minute-level time and an exact point shows its Pacific day and its rounded point', async () => {
