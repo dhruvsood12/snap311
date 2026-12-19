@@ -43,4 +43,42 @@ Map opening frame: not reachable in mock mode (the live map isn't available); RC
 
 ## Android
 
-pending (separate session)
+Head the shots were taken at: d0b5515fd09f56d124dce5634afb716fa21b0f4a (feat/v2-ca-gate).
+
+Device: AVD fixline_pixel (Pixel 7 profile), Android 16 (API level 36), headless, Expo Go (host.exp.exponent). Modes: light and dark. Text sizes: default (font_scale 1.0) and 2.0 (Android's AX5 equivalent, "ax2" in the file names). Mock mode: private Metro on port 8092 started from the worktree's mobile/ with `CI=1 EXPO_PUBLIC_API_BASE_URL= EXPO_PUBLIC_CONVEX_URL= ./node_modules/.bin/expo start --port 8092 --offline`; every Result shot carries the "Mock data: no model or Claude call" badge. The app was opened with `adb shell am start -a android.intent.action.VIEW -d exp://10.0.2.2:8092`.
+
+### Recipe
+- Phone location with `adb emu geo fix <lng> <lat>` (longitude first): LA City Hall -118.2428 34.0537, SD City Hall -117.1611 32.7157. Expo Go's location permission was granted for the Result shots.
+- Report, Choose photo (a library test photo of a cracked sidewalk), then BACK on the Google "Location Accuracy" system dialog (not "Turn on", so no system setting changed), then Identify. The photo has no location, so the app used the phone's (200 North Spring Street for LA, 326 Broadway for SD). The mock's confident result "Pothole or street pavement damage" is shown, not the below-floor guess used on iOS.
+- Night mode with `adb shell cmd uimode night yes|no`; text size with `adb shell settings put system font_scale 2.0`. A font scale change restarts the app, so the 2.0 flow was repeated. Shots with `adb exec-out screencap -p`, scaled to 540 px wide and quantized to an adaptive palette with PIL (96 colours).
+- At 2.0 the service line is fully visible in the first frame on Android, so no scrolled frame was needed; `android-result-sd-dark-ax2-2.png` is one scrolled frame kept anyway.
+- The Expo Go gear floats top right on every shot; it is Expo Go, not the app.
+
+### Shots
+| File | What it proves |
+|---|---|
+| android-result-la-light-default.png, android-result-la-dark-default.png | Row 19, LA: "MyLA311 lists this as Street Pavement Issues." under Los Angeles / Streets and sidewalks. No department code, no San Francisco wording. |
+| android-result-la-light-ax2.png, android-result-la-dark-ax2.png | Same at font scale 2.0. Row 15: the time "20 Dec, 04:06" sits on its own line under "Step 2 of 2" at this size. |
+| android-result-sd-light-default.png, android-result-sd-dark-default.png | Row 19, SD: "Get It Done lists this as Pothole." under San Diego / Streets and sidewalks. No department code, no San Francisco wording. |
+| android-result-sd-light-ax2.png, android-result-sd-dark-ax2.png | Same at 2.0. Row 15 again. |
+| android-result-sd-dark-ax2-2.png | SD, dark, 2.0, scrolled: the service line and the action buttons. |
+| android-address-confirm-ax2-light.png | Row 6 (#207 review item): "Is this address in San Francisco?" with both buttons, "Yes, it's in San Francisco" and "No, change the address", at 2.0, light. Reached with "Qqqq Zzzz 9999, 0000" (the comma variant, as on iOS) and the not-found row. |
+| android-talkback-after-no-ax2-light.png | Check 4: after activating "No, change the address" with TalkBack on. The green focus box is on the address field, the text is kept, and the refusal line "Outside San Francisco, Fixline needs an address it can find. Check the spelling, or add the city." shows. |
+
+The addresses shown are public City Hall area streets.
+
+### Check 3 (location permission for Expo Go revoked)
+Permission revoked with `adb shell pm revoke host.exp.exponent android.permission.ACCESS_FINE_LOCATION` and ACCESS_COARSE_LOCATION. The app then shows "No location yet ... location access is off." Typed in the address entry; the emulator's own geocoder, no other network call:
+- "2 Castro St": one row, "2 Castro St, not found, use as typed". No San Francisco row.
+- "2000 Sacramento St": one row, "2000 Sacramento St, not found, use as typed". No San Francisco or Los Angeles row.
+- "Qqqq Zzzz 9999" (no comma): it now reaches the not-found row ("Qqqq Zzzz 9999, not found, use as typed"), as the fallback-point fix intends. On iOS it did not.
+- The emulator's geocoder returned nothing for these public addresses, so the SF and LA address rows seen on iOS are not reproducible on this emulator. That is a device limit, not a finding about the app; the real-phone check stays a manual item. (With location granted, the junk text "Qqqq Zzzz 9999, 0000" also produced only the not-found row.)
+
+### Check 4 (TalkBack)
+TalkBack is installed (com.google.android.marvin.talkback). Enabled with `settings put secure enabled_accessibility_services com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService` and `accessibility_enabled 1`. On the confirm question the focus box was already on the address field. One tap selected "No, change the address" and a double tap activated it: the refusal line appeared, the text was kept, and the focus box stayed on the address field (screenshot above). Spoken order: `adb logcat` only showed "TalkBack on" and "Street address" (TTS not ready at that point), nothing for the later announcements. Speech order not verifiable here; manual check.
+
+### Map opening frame
+Map opening frame: not reachable in mock mode; RC connected-run item.
+
+### Settings: recorded originals and restored values
+Originals read after the first boot: font_scale 1.0, night mode no, enabled_accessibility_services unset (null), accessibility_enabled 0, Expo Go location permissions (fine and coarse) not granted. Restored: font_scale 1.0, night no, the TalkBack service setting deleted and accessibility_enabled 0, both location permissions revoked, Expo Go stopped, Metro stopped, emulator killed. The emulator crashed once on a snapshot boot (a Google Play services and system "not responding" cascade, then a crash), so it was restarted headless; the Result shots at 2.0 and the address checks come from the restarted session.
