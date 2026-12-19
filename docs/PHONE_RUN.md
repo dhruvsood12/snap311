@@ -17,7 +17,7 @@ The shared API listens on `127.0.0.1:8000`, which the phone can't reach. Start a
 
 First run `ipconfig getifaddr en0`. It should print the Mac's Wi-Fi address (on this Mac, Wi-Fi is `en0`). If it prints nothing, the Mac isn't on Wi-Fi: connect it and run it again. `networksetup -listallhardwareports` shows which device is Wi-Fi. Then:
 ```bash
-IP="$(ipconfig getifaddr en0)" && [ -n "$IP" ] && unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_IDENTITY_TOKEN ANTHROPIC_IDENTITY_TOKEN_FILE ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_BASE_URL=https://127.0.0.1:9 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 SNAP311_ENV=/nonexistent/snap311-api-runs-without-a-key.env .venv/bin/python -m uvicorn serve.app:app --host "$IP" --port 8001 --no-access-log
+IP="$(ipconfig getifaddr en0)" && [ -n "$IP" ] && unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_IDENTITY_TOKEN ANTHROPIC_IDENTITY_TOKEN_FILE ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_BASE_URL=https://127.0.0.1:9 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 SNAP311_ENV=/nonexistent/snap311-api-runs-without-a-key.env .venv/bin/python -m uvicorn serve.app:app --host "$IP" --port 8001 --no-access-log --no-proxy-headers
 ```
 - If the address is empty, the command stops without a message instead of starting, so the API is never bound to every interface.
 - If macOS asks whether Python may accept incoming connections, allow it. macOS remembers that choice; you can remove it later in System Settings, Network, Firewall, Options. For §3a it may ask the same about Node (Expo).
@@ -40,7 +40,7 @@ Scan the QR code: on iPhone with the Camera app, on Android from inside Expo Go.
 ### 3b. Android over USB (the API isn't exposed on Wi-Fi)
 With USB debugging on, the `adb reverse` commands below let the phone reach the Mac's own `127.0.0.1`. The shared API on port 8000 is keyless too (its launch config points `SNAP311_ENV` at a missing file, `docs/RELEASE.md`), but Claude's sessions own it and may restart it while you test. Instead of §2, start the same keyless copy bound to `127.0.0.1`:
 ```bash
-unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_IDENTITY_TOKEN ANTHROPIC_IDENTITY_TOKEN_FILE ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_BASE_URL=https://127.0.0.1:9 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 SNAP311_ENV=/nonexistent/snap311-api-runs-without-a-key.env .venv/bin/python -m uvicorn serve.app:app --host 127.0.0.1 --port 8001 --no-access-log
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_IDENTITY_TOKEN ANTHROPIC_IDENTITY_TOKEN_FILE ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_BASE_URL=https://127.0.0.1:9 CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 SNAP311_ENV=/nonexistent/snap311-api-runs-without-a-key.env .venv/bin/python -m uvicorn serve.app:app --host 127.0.0.1 --port 8001 --no-access-log --no-proxy-headers
 ```
 Check it from a second terminal tab:
 ```bash
