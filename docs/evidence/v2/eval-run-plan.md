@@ -4,6 +4,25 @@ Status: DRAFT for the coordinator. No Claude API call of any kind was made to wr
 
 Basis: `main` at 84afb9a, `eval/city_report_eval.py` (623 lines), `serve/claude_report.py`, `docs/DECISIONS.md`.
 
+## Status: no run tonight
+
+The coordinator ruled that no Claude call is made tonight. The run waits for all three of these:
+
+- (a) Dhruv's pick of option A or option B (section 0), in the morning.
+- (b) Dhruv's approval of the danger-note refusal rule (`docs/DECISIONS.md:286-293`). The coordinator has approved its half of must-land row 14 (#159b merged as #177); Dhruv's half is still open.
+- (c) The merge of #196, so that `serve/claude_report._client` is gated on `ANTHROPIC_BASE_URL` (section 4).
+
+**The facts for option A (the full 340 rows):**
+
+- The script's dry-run expected cost is $13.90 (assumes 1,500 output tokens per call).
+- The worst case is $31 to $43: $30.61 to $31.17 by this plan's measure, about $42 to $44 by the script's own conservative measure.
+- Dhruv's Console spend limit is $100.
+- A run that stops early, at the dollar cap or at `--max-calls`, cannot pass, and it counts as the one failed attempt: it is not repeated on the same prompt (`docs/DECISIONS.md:292`).
+
+**Question for Dhruv if he picks A:** which `--approved-usd` should the full 340-row run use? The approved $15 covers the $13.90 estimate with $1.10 of room. The cap is checked before each call as spent so far plus that call's worst case (about $0.13), so a run whose real cost passes about $14.87 stops early and fails, and it cannot be redone. A higher value lowers that risk and raises the most the run can spend. He answered "one run up to $15" (`docs/DECISIONS.md:301`), so any figure above $15 is a new answer from him.
+
+**Option B (a stratified subset):** see the draft PR `docs/v2-eval-subset-b`. Its baseline can be recomputed from the committed per-row file `reports/claude_zeroshot_dev_predictions.csv`, which reproduces the committed `top1` exactly on the 340 rows. The eval would have to be changed to read it for the subset rows (a code change, not part of this plan).
+
 ## Coordinator checklist (added after the first draft)
 
 1. **Script and starting commit.** Script: `eval/city_report_eval.py`. `origin/main` was 9978bd7aefdd7ab730e93cdd7f55b843d7bb5af8 when this was written. Between 84afb9a and that commit, `eval/`, `serve/`, `docs/DECISIONS.md` and `reports/claude_prompt_dev_ids.csv` did not change. The run happens in a fresh `v2-` worktree (for example `/Users/dhruvsood/snap311-wt/v2-eval-run`) cut from `origin/main` after this plan's PR merges. The runner records that worktree's `git rev-parse HEAD` in the run log, and `reports/` must hold no `city_report_eval*` file.
