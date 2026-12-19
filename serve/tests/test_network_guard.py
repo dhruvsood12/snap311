@@ -19,7 +19,7 @@ import pytest
 
 from serve.cities import la
 from serve.tests import netguard
-from serve.tests.api_harness import Environment
+from serve.tests.api_harness import Environment, child_env
 from serve.tests.netguard import guarded_child, subprocesses_allowed
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -265,15 +265,17 @@ def test_the_old_form_is_a_hard_error(allow_subprocess, tmp_path):
     (tmp_path / "conftest.py").write_text("from serve.tests.netguard import allow_subprocess, no_network\n")
     (tmp_path / "test_forms.py").write_text(OLD_AND_NEW_FORMS)
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_forms.py"],
-                       cwd=tmp_path, env=Environment({**os.environ, "PYTHONPATH": str(ROOT)}), capture_output=True,
+                       cwd=tmp_path, env=child_env(PYTHONPATH=str(ROOT)), capture_output=True,
                        text=True, timeout=120)
     out = r.stdout + r.stderr
-    assert r.returncode != 0, out
-    assert "OldFormError: allow_subprocess without a list of executables is no longer allowed" in out, out
-    assert "FAILED test_forms.py::test_old_form_spawns" in out, out
-    for name in ("spawns", "idle", "spawn_then_listed"):
-        assert f"ERROR test_forms.py::test_old_form_{name}" in out, out
-    assert "test_new_form" not in out.split("short test summary info")[-1], out
+    summary = out.split("short test summary info")[-1]
+    reported = [r.returncode != 0,
+                "OldFormError: allow_subprocess without a list of executables is no longer allowed" in out,
+                "FAILED test_forms.py::test_old_form_spawns" in out,
+                *[f"ERROR test_forms.py::test_old_form_{name}" in out
+                  for name in ("spawns", "idle", "spawn_then_listed")],
+                "test_new_form" not in summary]
+    assert all(reported), f"the child pytest did not report the old form as an error: {reported} (output withheld)"
 
 
 def test_a_spawn_before_the_list_is_refused(allow_subprocess, no_network):
@@ -429,8 +431,7 @@ def test_a_child_started_with_proxies_has_them_stripped(allow_subprocess, tmp_pa
             "print(sorted(k for k in os.environ if k.lower().endswith('_proxy')), urllib.request.getproxies())\n"
             "urllib.request.urlopen('https://api.anthropic.com/v1/models', timeout=2)")
     with fake_proxy() as (url, seen):
-        env = Environment({k: v for k, v in os.environ.items() if k.lower() != "no_proxy"})
-        env.update({name: url for name in PROXY_NAMES})
+        env = child_env(**{name: url for name in PROXY_NAMES})
         r = subprocess.run(guarded_child(code), cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
     assert seen == [], r.stdout + r.stderr
     assert r.stdout.splitlines() == ["['NO_PROXY', 'no_proxy'] {'no': '*'}"], r.stdout + r.stderr
