@@ -25,7 +25,9 @@ Device: iPhone 17 Pro Simulator (F9C88BAE), iOS 26.3, Expo Go 58.0.7. Modes: lig
 | ios-result-sd-light-ax5.png, ios-result-sd-dark-ax5.png | Same at AX5, first frame. Row 15 again. |
 | ios-result-sd-light-ax5-2.png, ios-result-sd-dark-ax5-2.png | Row 19, SD, AX5, scrolled: the full service line. |
 | ios-address-confirm-ax5-light.png | Row 6 (#207 review item): the "Is this address in San Francisco?" question with both buttons, "Yes, it's in San Francisco" and "No, change the address", at AX5, light. Reached with "Qqqq Zzzz 9999, 0000" and the not-found row. |
-| ios-address-qqqq-rows-ax5-light.png | Row 6: "Qqqq Zzzz 9999" with no comma. The phone's geocoder resolves it through the suffix tries, so the app offers "Qqqq Zzzz 9999, Los Angeles" and "Qqqq Zzzz 9999, San Diego" rows and no not-found row. No San Francisco row. |
+| ios-address-qqqq-light.png | Row 6, retake taken at b874a5ca1d470dc566d31c0aa559d8ecda588bd4, after the fallback-point fix. "Qqqq Zzzz 9999" (no comma), Expo Go location revoked, light, default size: the not-found message "Qqqq Zzzz 9999 is outside the cities Fixline covers. Fixline works in San Francisco, Los Angeles and San Diego, so enter an address in one of them." No city rows. Expected result. |
+| ios-address-sacramento-light.png | Row 6, taken at b874a5ca1d470dc566d31c0aa559d8ecda588bd4, after the fallback-point fix. "2000 Sacramento St": two rows, "2000 Sacramento St, San Francisco" and "2000 Sacramento St, Los Angeles". The expectation was the SF row only; the LA row still appears. Recorded as seen, not retaken. |
+| ios-address-castro-light.png | Row 6, taken at b874a5ca1d470dc566d31c0aa559d8ecda588bd4, after the fallback-point fix. "2 Castro St": one row, "2 Castro St, San Francisco". Expected result. |
 | ios-titlebar-ax5-light.png | Row 15: the TitleBar at AX5, light, a crop of the top of ios-result-la-light-ax5.png: the time "20 Dec, 03:22" sits on its own line under "Step 2 of 2", indented past the Back tile. |
 
 The Result photo is a library test photo (a pothole); the addresses shown are public City Hall area streets.
@@ -35,6 +37,8 @@ Permission revoked with `xcrun simctl privacy <udid> revoke location host.exp.Ex
 - "2 Castro St": one row, "2 Castro St, San Francisco". A San Francisco row does appear.
 - "2000 Sacramento St": two rows, "2000 Sacramento St, San Francisco" and "2000 Sacramento St, Los Angeles".
 - Also seen: "Qqqq Zzzz 9999, Wwww" (a comma, so the as-typed answer is used) shows "Qqqq Zzzz 9999, Wwww is outside the cities Fixline covers. Fixline works in San Francisco, Los Angeles and San Diego, so enter an address in one of them."
+
+Retake (Dec 20, at b874a5ca, after the fallback-point fix, location revoked): "Qqqq Zzzz 9999" gives the not-found message and no city rows; "2 Castro St" gives the San Francisco row; "2000 Sacramento St" still gives both the San Francisco and the Los Angeles rows. The simulator was booted for the retake (it was shut down); appearance light and content size large were unchanged, and Expo Go location was granted again at the end.
 
 ### Settings: recorded originals and restored values
 The simulator was shut down at the start, so I booted it. Originals read after boot: appearance light, content size large, simulated location unset. Expo Go's location permission could not be read; the app used the phone location without a prompt, so I restored it with `grant`. Restored: light, large, location cleared, Expo Go location granted, Expo Go terminated, Metro stopped, simulator shut down.
