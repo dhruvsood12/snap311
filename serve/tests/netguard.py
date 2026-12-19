@@ -103,8 +103,8 @@ SHOWLOCALS_MESSAGE = ("showlocals is on (-l, --showlocals, an ini or toml file, 
 
 
 def pytest_configure(config):
-    """Fails the run at start when showlocals is on. Registered by the conftest.py of the repo root, serve/tests and
-    eval/tests, which import it from here. A conftest or plugin that turns it on later is caught per test below."""
+    """Fails the run at start, before any collection, when showlocals is on. The conftest.py of the repo root,
+    serve/tests and eval/tests import it from here, with the three hooks below, which catch what turns it on later."""
     if config.getoption("showlocals"):
         raise pytest.UsageError(SHOWLOCALS_MESSAGE)
 
@@ -115,19 +115,34 @@ def pytest_runtest_setup(item):
         pytest.fail(SHOWLOCALS_MESSAGE, pytrace=False)
 
 
-@pytest.hookimpl(hookwrapper=True, tryfirst=True)
-def pytest_runtest_makereport(item, call):
-    """Builds every report with showlocals off and fails it if it was on, so no frame's locals are ever printed."""
-    option = item.config.option
+def _report_without_locals(config):
+    """For a hookwrapper around a hook that builds a report: showlocals is turned off while it runs, and a report
+    that was built while it was on, before the hook or by something inside it (a plain hook, a wrapper nested
+    inside this one), is replaced by a failure that carries only the guard's message."""
+    option = config.option
     was_on = bool(option.showlocals)
     if was_on:
         option.showlocals = False
     outcome = yield
-    if was_on:
+    if was_on or option.showlocals:
         option.showlocals = True
         report = outcome.get_result()
         report.outcome = "failed"
         report.longrepr = SHOWLOCALS_MESSAGE
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_runtest_makereport(item, call):
+    """Every test report (setup, call and teardown) is built without locals, or replaced, whoever turned showlocals
+    on and when. A frame's locals reach the output only through a report, a collect report or an internal error;
+    the first two are covered here and below, an internal error (pytest's own crash report) is not."""
+    yield from _report_without_locals(item.config)
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_make_collect_report(collector):
+    """The same for a collect report, so a collection error never prints the module's globals."""
+    yield from _report_without_locals(collector.config)
 
 
 class NetworkBlocked(OSError):

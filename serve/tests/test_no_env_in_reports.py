@@ -38,7 +38,20 @@ def _called(node):
     return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else None
 
 
+def _constant_in(node, names):
+    return isinstance(node, ast.Constant) and node.value in names
+
+
 def _is_environ(node):
+    """os.environ however it is reached: the attribute, a name imported from os, getattr(os, "environ"),
+    vars(os)["environ"] and os.__dict__["environ"]."""
+    if isinstance(node, ast.Call):
+        return _called(node) == "getattr" and len(node.args) >= 2 and _constant_in(node.args[1], ("environ", "environb"))
+    if isinstance(node, ast.Subscript):
+        base = node.value
+        return _constant_in(node.slice, ("environ", "environb")) and (
+            (isinstance(base, ast.Attribute) and base.attr == "__dict__")
+            or (isinstance(base, ast.Call) and _called(base) == "vars"))
     return (isinstance(node, ast.Attribute) and node.attr in ("environ", "environb")) or \
         (isinstance(node, ast.Name) and node.id in ("environ", "environb"))
 
@@ -53,8 +66,13 @@ def _mentions_environ(node, aliases):
 
 def _mapping_of(node, aliases):
     """node is os.environ (or an alias), its items() or values(), or a copy of it: an expression whose value holds
-    the variables' values. Its keys alone (set(os.environ), a single get) are not."""
+    the variables' values. Its keys alone (set(os.environ), a single get) are not. An Environment built from one
+    is not wrapped here either, since dict(env), {**env} and env.copy() are plain dicts that print their values."""
     if _environ_like(node, aliases) or _copies_environ(node, aliases):
+        return True
+    if isinstance(node, ast.Name) and f"\0{node.id}" in aliases:
+        return True
+    if isinstance(node, ast.Call) and _called(node) == "Environment":
         return True
     return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
         and node.func.attr in ("items", "values", "copy") and _environ_like(node.func.value, aliases)
@@ -123,7 +141,7 @@ def _copies_environ(node, aliases=frozenset()):
                                                 for k in node.keywords)):
             return True
         f = node.func
-        return isinstance(f, ast.Attribute) and f.attr == "copy" and _environ_like(f.value, aliases)
+        return isinstance(f, ast.Attribute) and f.attr == "copy" and _mapping_of(f.value, aliases)
     return False
 
 
@@ -187,8 +205,8 @@ def _scope_names(scope, inherited, direct, imported):
     environment (direct: to os.environ itself only), through chains, plus those it inherits from the scopes around
     it. A name bound to Environment(...) is never one, and a name that gets x.update(os.environ) or |= os.environ
     is, unless it is such a wrapped one."""
-    names = set(inherited) | imported
-    wrapped = set()
+    names = {n for n in inherited if not n.startswith("\0")} | imported
+    wrapped = {n[1:] for n in inherited if n.startswith("\0")}
     nodes = list(_own_nodes(scope))
     for n in nodes:
         for name, value in _bindings(n):
@@ -215,7 +233,7 @@ def _scope_names(scope, inherited, direct, imported):
                 names.add(n.target.id)
         if len(names) == before:
             break
-    return names - wrapped
+    return (names - wrapped) | {f"\0{w}" for w in wrapped}
 
 
 class Scopes:
@@ -226,6 +244,12 @@ class Scopes:
         self.parents = parents
         imported = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "os"
                     for a in n.names if a.name in ("environ", "environb") and a.asname}
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                declared = {name for n in _own_nodes(fn) if isinstance(n, ast.Global) for name in n.names}
+                imported |= {name for n in _own_nodes(fn) for name, value in _bindings(n)
+                             if name in declared and (_is_environ(value) or isinstance(value, ast.Dict)
+                                                      and _copies_environ(value))}
         self.all, self.direct = {}, {}
         for scope in ast.walk(tree):
             if isinstance(scope, SCOPES):
@@ -350,6 +374,18 @@ BARE = [
     "import os\nE = os.environ\ndef f():\n    return dict(E)\n",
     "import os\ndef f():\n    return {k: v for k, v in os.environ.items()}\n",
     "import os\ndef f():\n    return [v for v in os.environ.values()]\n",
+    "import os\nfrom serve.tests.api_harness import Environment\ndef f():\n    return dict(Environment(os.environ))\n",
+    "import os\nfrom serve.tests.api_harness import Environment\ndef f():\n    return {**Environment(os.environ)}\n",
+    "import os\nfrom serve.tests.api_harness import Environment\n"
+    "def f():\n    e = Environment(os.environ)\n    return dict(e)\n",
+    "import os\nfrom serve.tests.api_harness import Environment\n"
+    "def f():\n    e = Environment(os.environ)\n    return e.copy()\n",
+    "import os, subprocess\nfrom serve.tests.api_harness import Environment\n"
+    "def f():\n    e = Environment(os.environ)\n    subprocess.run(['x'], env={**e})\n",
+    "import os\nE = None\ndef f():\n    global E\n    E = os.environ\ndef g():\n    return dict(E)\n",
+    "import os\ndef f():\n    return dict(getattr(os, 'environ'))\n",
+    "import os\ndef f():\n    return dict(vars(os)['environ'])\n",
+    "import os\ndef f():\n    return dict(os.__dict__['environ'])\n",
 ]
 WRAPPED = [
     "import os, subprocess\nfrom serve.tests.api_harness import Environment\n"
@@ -373,7 +409,7 @@ WRAPPED = [
     "import os\ndef f():\n    e = os.environ\n    return e['A']\ndef g(e):\n    return dict(e)\n",
     "import os\ndef f():\n    for e in os.environ:\n        print(e)\ndef g(e):\n    return dict(e)\n",
     "import os\nfrom serve.tests.api_harness import Environment\n"
-    "def f():\n    e = Environment()\n    e.update(os.environ)\n    e |= os.environ\n    return dict(e)\n",
+    "def f():\n    e = Environment()\n    e.update(os.environ)\n    e |= os.environ\n    return sorted(e)\n",
     "import os\ndef f():\n    return list(os.environ), sorted(os.environ), tuple(os.environ)\n",
     "import copy, os\ndef f():\n    return copy.copy(os.environ['X'])\n",
     "import os\ndef f():\n    a, b = os.environ['A'], 1\n    return dict(a)\n",
@@ -428,6 +464,7 @@ LEAKY = [
     "import os\ndef f():\n    e = {}\n    e.update(os.environ)\n    assert e == {}\n",
     "import os\ndef f():\n    for e in [os.environ]:\n        assert e == {}\n",
     "import os\nE = os.environ\ndef f():\n    assert E == {}\n",
+    "import os\ndef f():\n    assert getattr(os, 'environ') == {}\n",
 ]
 SAFE = [
     "def f(env):\n    assert env['PATH'] == '/usr/bin'\n",

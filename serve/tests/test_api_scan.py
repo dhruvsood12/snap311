@@ -125,7 +125,7 @@ def _root(node):
 
 def _harness_names(nodes):
     """Names bound only to api_process(...) or cli_process(...) in this unit. A name that is also bound to anything
-    else, rebound by a loop, with, walrus or augmented assignment, aliased (q = p), or has an item assigned, deleted
+    else, passed to a call that does not start a process (it could change the item), rebound by a loop, with, walrus or augmented assignment, aliased (q = p), or has an item assigned, deleted
     or updated through any chain (p["env"] = ..., p["env"].update(...), p.update(...), p |= ...), is not one: the
     scan does not follow the order of the statements."""
     good, spoiled = set(), set()
@@ -153,9 +153,13 @@ def _harness_names(nodes):
             root = _root(n.func.value)
             if root:
                 spoiled.add(root)
+        if isinstance(n, ast.Call) and _called(n) not in SPAWN_NAMES:
+            spoiled.update(a.id for a in n.args if isinstance(a, ast.Name))
+            spoiled.update(k.value.id for k in n.keywords if k.arg is not None and isinstance(k.value, ast.Name))
     return good - spoiled
 
 
+SPAWN_NAMES = {p.rsplit(".", 1)[1] for p in PROCESS_STARTS} | {"api_process", "cli_process"}
 SWALLOWING = {"suppress", "raises", "warns", "catch_warnings", "ExitStack"}
 
 
@@ -177,8 +181,6 @@ def _unconditional_before(unit, call, start):
     node = call
     while node is not scope and getattr(node, "parent", None) is not None and not isinstance(node.parent, ast.Module):
         parent = node.parent
-        if parent is scope:
-            pass
         if isinstance(parent, ast.If):
             if not (isinstance(parent.test, ast.Constant) and parent.test.value and node in parent.body):
                 return False
@@ -363,6 +365,9 @@ UNGUARDED = [
     "    subprocess.Popen(p['args'], env=p['env'])\n",
     "import subprocess, os\nfrom serve.tests import api_harness\nNOTE = 'uvicorn'\n"
     "def f(d):\n    p = api_harness.api_process(1, d)\n    p['env']['X'] = 'y'\n"
+    "    subprocess.Popen(p['args'], env=p['env'])\n",
+    "import subprocess\nfrom serve.tests import api_harness\nNOTE = 'uvicorn'\n"
+    "def f(d, mutate):\n    p = api_harness.api_process(1, d)\n    mutate(p)\n"
     "    subprocess.Popen(p['args'], env=p['env'])\n",
 ]
 GUARDED = [

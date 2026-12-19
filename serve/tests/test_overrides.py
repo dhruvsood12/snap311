@@ -299,40 +299,68 @@ def _verifying(node, kind):
 
 
 def _tls_kind(name):
-    low = (name or "").lower()
-    if low in ("check_hostname", "verify_mode"):
-        return low
-    if low == "verify" or low.startswith("verify_") or low.endswith("_verify") or low in ("ssl_verify", "tls_verify"):
-        return "verify"
-    return None
+    """Only the exact names count, in any case: verify, verify_mode, check_hostname."""
+    low = name.lower() if isinstance(name, str) else None
+    return low if low in TLS_NAMES else None
+
+
+def _literal_bindings(tree):
+    """Names bound anywhere in the file to a literal that is not True (flag = False; client(verify=flag))."""
+    return {t.id for n in ast.walk(tree) if isinstance(n, (ast.Assign, ast.AnnAssign))
+            and isinstance(n.value, ast.Constant) and n.value.value is not True
+            for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)}
 
 
 def tls_weakenings(text, path):
     """Every way the AST of a source file weakens TLS verification, as "path:line: what". Allowlist, not blocklist:
-    check_hostname may only be assigned True, verify_mode only CERT_REQUIRED, and verify (a keyword, a dict key or a
-    name, VERIFY included) only True or a name. setattr on those names, SSLContext(...), the unverified and stdlib
+    check_hostname may only be assigned True, verify_mode only CERT_REQUIRED, and verify (a keyword, a parameter
+    default, a dict key or item, a name, VERIFY included) only True or a name that is not bound to another literal.
+    Augmented assignment to these names, setattr and setdefault on them, SSLContext(...), the unverified and stdlib
     context builders, CERT_NONE and CERT_OPTIONAL, load_verify_locations, cadata=, capath=, cafile= other than
-    certifi.where(), and the SSL_CERT_*/REQUESTS_CA_BUNDLE/CURL_CA_BUNDLE names are refused outright."""
+    certifi.where(), a second positional argument to create_default_context, and the SSL_CERT_*/
+    REQUESTS_CA_BUNDLE/CURL_CA_BUNDLE names are refused outright."""
     tree = ast.parse(text)
+    literals = _literal_bindings(tree)
     found = []
 
     def flag(node, what):
         found.append(f"{path}:{node.lineno}: {what}")
 
+    def weak(node, kind):
+        return not _verifying(node, kind) or (kind == "verify" and isinstance(node, ast.Name) and node.id in literals)
+
+    def setting(target):
+        if isinstance(target, ast.Subscript):
+            key = target.slice
+            return _tls_kind(key.value) if isinstance(key, ast.Constant) else None
+        return _tls_kind(_tail(target))
+
     for n in ast.walk(tree):
-        if isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            args = n.args
+            positional = args.posonlyargs + args.args
+            pairs = list(zip(positional[len(positional) - len(args.defaults):], args.defaults))
+            pairs += [(a, d) for a, d in zip(args.kwonlyargs, args.kw_defaults) if d is not None]
+            for a, d in pairs:
+                kind = _tls_kind(a.arg)
+                if kind and weak(d, kind):
+                    flag(d, f"the default of {a.arg} is not a verifying value")
+        elif isinstance(n, ast.AugAssign):
+            if setting(n.target):
+                flag(n, f"augmented assignment to {_tail(n.target) or 'an item'}")
+        elif isinstance(n, (ast.Assign, ast.AnnAssign)):
             value = n.value
             targets = n.targets if isinstance(n, ast.Assign) else [n.target]
             for t in targets:
                 for e in (t.elts if isinstance(t, (ast.Tuple, ast.List)) else [t]):
-                    kind = _tls_kind(_tail(e))
-                    if kind and value is not None and not _verifying(value, kind):
-                        flag(n, f"{_tail(e)} is not set to a verifying value")
+                    kind = setting(e)
+                    if kind and value is not None and weak(value, kind):
+                        flag(n, f"{kind} is not set to a verifying value")
                     if _tail(e) == "_create_default_https_context":
                         flag(n, "the default HTTPS context is replaced")
         elif isinstance(n, ast.keyword):
             kind = _tls_kind(n.arg)
-            if kind and not _verifying(n.value, kind):
+            if kind and weak(n.value, kind):
                 flag(n.value, f"{n.arg}= is not a verifying value")
             if n.arg in CA_KEYWORDS:
                 flag(n.value, f"{n.arg}= adds a CA")
@@ -341,13 +369,19 @@ def tls_weakenings(text, path):
                 flag(n.value, "cafile= is not certifi.where()")
         elif isinstance(n, ast.Dict):
             for k, v in zip(n.keys, n.values):
-                kind = _tls_kind(k.value) if isinstance(k, ast.Constant) and isinstance(k.value, str) else None
-                if kind and not _verifying(v, kind):
+                kind = _tls_kind(k.value) if isinstance(k, ast.Constant) else None
+                if kind and weak(v, kind):
                     flag(n, f"the {k.value} item is not a verifying value")
         elif isinstance(n, ast.Call):
             name = _tail(n.func)
             if name == "SSLContext":
                 flag(n, "SSLContext(...) builds a context by hand")
+            if name == "create_default_context" and len(n.args) > 1:
+                flag(n, "create_default_context with a second positional argument")
+            if name == "setdefault" and len(n.args) == 2 and isinstance(n.args[0], ast.Constant):
+                kind = _tls_kind(n.args[0].value)
+                if kind and weak(n.args[1], kind):
+                    flag(n, f"setdefault of {kind} to a value that does not verify")
             if name in ("setattr", "__setattr__"):
                 names = [x for x in n.args[:2] if isinstance(x, ast.Constant) and isinstance(x.value, str)]
                 if any(_tls_kind(x.value) for x in names) or (name == "setattr" and len(names) != len(n.args[1:2])):
@@ -363,14 +397,24 @@ def tls_weakenings(text, path):
     return found
 
 
+def tls_scanned_files():
+    """Every non-test Python file under serve/ and ml/, as repo-relative paths."""
+    return [path.relative_to(ROOT).as_posix() for top in TLS_SCANNED for path in sorted((ROOT / top).rglob("*.py"))
+            if "tests" not in path.relative_to(ROOT).parts and "__pycache__" not in path.parts]
+
+
 def test_no_code_outside_the_tests_turns_tls_verification_off_or_adds_a_ca():
     found = []
-    for top in TLS_SCANNED:
-        for path in sorted((ROOT / top).rglob("*.py")):
-            rel = path.relative_to(ROOT).as_posix()
-            if "tests" not in path.relative_to(ROOT).parts and "__pycache__" not in path.parts:
-                found += tls_weakenings(path.read_text(encoding="utf-8"), rel)
+    for rel in tls_scanned_files():
+        found += tls_weakenings((ROOT / rel).read_text(encoding="utf-8"), rel)
     assert found == []
+
+
+def test_the_tls_scan_reads_serve_and_ml():
+    files = tls_scanned_files()
+    assert "serve/citydata.py" in files and "serve/cities/la.py" in files and "serve/cities/sd.py" in files
+    assert any(f.startswith("ml/") for f in files)
+    assert not any("/tests/" in f or f.startswith("tests/") for f in files)
 
 
 WEAKENING = [
@@ -389,10 +433,19 @@ WEAKENING = [
     "ssl.create_default_context(cadata=blob)", "ssl.create_default_context(capath=d)",
     "os.environ.get('SSL_CERT_FILE')", "os.environ['REQUESTS_CA_BUNDLE'] = p",
     "kwargs = {'verify': False}", "client(**{'verify': False})", "dict(verify=False)", "VERIFY = False",
-    "self.verify_ssl = False", "VERIFY = 0",
+    "VERIFY = 0",
     "ctx = ssl.create_default_context(\n    cafile=p,\n)",
     "ctx = make(\n    check_hostname=False,\n)",
     "ctx.verify_mode = (\n    ssl.CERT_NONE\n)",
+    "def fetch(url, verify=False):\n    pass", "def fetch(url, *, verify=None):\n    pass",
+    "def fetch(url, verify=0):\n    pass", "f = lambda url, verify=False: url",
+    "def make(check_hostname=False):\n    pass", "def make(verify_mode=0):\n    pass",
+    "opts['verify'] = False", "opts['verify'] = (False)", "opts['check_hostname'] = 0",
+    "opts.setdefault('verify', False)", "opts.setdefault('verify', '/tmp/ca.pem')",
+    "flag = False\nhttpx.Client(verify=flag)", "strict: bool = 0\nhttpx.get(u, verify=strict)",
+    "ctx.check_hostname ^= True", "ctx.verify_mode -= ssl.CERT_REQUIRED", "ctx.verify_mode |= 1",
+    "opts['verify'] |= False", "verify &= flag",
+    "ssl.create_default_context(ssl.Purpose.SERVER_AUTH, 'ca.pem')", "ssl.create_default_context(None, None)",
     "ctx.verify_mode = (\n    ssl.CERT_REQUIRED if x\n    else ssl.CERT_NONE\n)",
 ]
 CLEAN = [
@@ -401,7 +454,11 @@ CLEAN = [
     "httpx.Client(verify=ctx)", "httpx.Client(verify=True)", "httpx.Client(verify=self.context)",
     "VERIFY = True", "assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname is True",
     "Image.open(p).verify()", "setattr(obj, 'name', 1)", "kwargs = {'verify': True, 'timeout': 3}",
-    "def verify_data():\n    return 1", "if ctx.check_hostname is False:\n    raise ValueError",
+    "def verify_data():\n    return 1", "verify_token = compute()", "verify_ssl = False", "self.verify_ssl = False",
+    "def fetch(url, verify_token=None, verify=True):\n    pass", "def fetch(url, verify=ctx):\n    pass",
+    "opts['verify'] = True", "opts.setdefault('verify', True)", "flag = True\nhttpx.Client(verify=flag)",
+    "ssl.create_default_context(ssl.Purpose.SERVER_AUTH)", "ctx.verify_mode == ssl.CERT_REQUIRED",
+    "verify_mode = ssl.CERT_REQUIRED", "count += 1\nverify_count += 1", "if ctx.check_hostname is False:\n    raise ValueError",
 ]
 
 

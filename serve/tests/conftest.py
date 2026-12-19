@@ -20,8 +20,8 @@ import sys
 
 import pytest
 
-from serve.tests.netguard import (allow_subprocess, no_network, pytest_configure, pytest_runtest_makereport,
-                                  pytest_runtest_setup)
+from serve.tests.netguard import (allow_subprocess, no_network, pytest_configure, pytest_make_collect_report,
+                                  pytest_runtest_makereport, pytest_runtest_setup)
 from serve.tests.sf_isolation import sf_isolated
 
 os.environ["SNAP311_ENV"] = "/nonexistent/snap311-tests-never-read-a-real.env"
