@@ -1811,6 +1811,37 @@ test('source guard: at 2x the title bar title wraps beside the time, and button 
   assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
 });
 
+test('from STACK_SCALE the title bar puts the time on its own line under the title, so "Step 2 of 2" never wraps beside a two-line time at AX5 (row 15)', async () => {
+  const { renderApp, screen, shownText } = await import('./renderApp.mjs');
+  const saved = screen.fontScale;
+  const bar = (fontScale, props) => {
+    screen.fontScale = fontScale;
+    return renderApp('components/ui.tsx', 'TitleBar', props);
+  };
+  const props = { title: 'Step 2\u00A0of\u00A02', right: 'Dec 19, 9:41 PM', onBack() {} };
+  try {
+    for (const fontScale of [1, 1.15, 1.29]) {
+      const html = await bar(fontScale, props);
+      assert.match(html, /^<div data-align="center">/, `${fontScale}: below STACK_SCALE the time stays beside the title`);
+    }
+    for (const fontScale of [1.2999, 1.3, 1.5, 2, 3.1]) {
+      const html = await bar(fontScale, props);
+      assert.match(html, /^<div data-align="flex-start">/, `${fontScale}: from STACK_SCALE the bar stacks, Android's 1.3 that arrives just under it included`);
+      assert.ok(html.indexOf('Dec 19, 9:41 PM') > html.indexOf('Step 2'), `${fontScale}: the time comes after the title`);
+      assert.equal(shownText(html), 'Step 2 of 2 Dec 19, 9:41 PM', 'shownText folds the no-break spaces');
+    }
+    assert.match(await bar(2, { title: 'Step 2\u00A0of\u00A02', onBack() {} }), /^<div data-align="center">/, 'with no time there is nothing to stack');
+  } finally {
+    screen.fontScale = saved;
+  }
+  const ui = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const bar_ = ui.slice(ui.indexOf('export function TitleBar('), ui.indexOf('export function SectionHead('));
+  assert.match(bar_, /const stacked = !!right && stackedButton\(fontScale\);/);
+  assert.match(bar_, /<View style=\{\[styles\.titleBar, onBack \? styles\.titleBarBack : null, stacked \? styles\.titleBarStacked : null\]\}>/);
+  assert.match(ui, /titleBarStacked: \{ flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', rowGap: 2, paddingVertical: 6 \}/);
+  assert.match(ui, /titleRightStacked: \{ paddingLeft: 44 \}/, 'under a Back tile the time lines up with the title text, 36 + 8');
+});
+
 test('source guard: the step counters keep "2 of 2" on one line when the title wraps at 2x', () => {
   assert.ok(source('app/result.tsx').includes("const TITLE = 'Step 2\\u00A0of\\u00A02';"), 'Result title needs visible no-break-space escapes around "of"');
   assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'Step 1\\u00A0of\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
