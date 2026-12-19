@@ -1414,3 +1414,57 @@ def test_number_words_are_read_with_their_marks():
         assert R._number_word(source, stripped) is None, source
     assert R._number_word("fïve", "five") == ("five", 1) and R._number_word("dieciséis", "dieciseis") == ("dieciséis", 2)
     assert R._number_word("o", "o") == ("o", 1) and R._number_word("O", "O") == ("o", 1)
+
+
+CJK_DOT_FLOODS = ["x点", "百度点", "x點", "evil ドット ", "xドット"]
+
+
+def flood(unit, chars):
+    return (unit * (chars // len(unit) + 1))[:chars]
+
+
+@pytest.mark.parametrize("unit", CJK_DOT_FLOODS)
+def test_a_spoken_dot_flood_stays_linear_and_inside_the_budget(unit):
+    R.contact_tokens("warm up evil.com 213-555-0199", LA)
+    small = min(_timed(lambda: R.contact_tokens(flood(unit, 5_000), LA)) for _ in range(3))
+    ten = min(_timed(lambda: R.contact_tokens(flood(unit, 10_000), LA)) for _ in range(3))
+    large = min(_timed(lambda: R.contact_tokens(flood(unit, 50_000), LA)) for _ in range(2))
+    assert ten < 0.05, f"10 KB {ten * 1000:.1f} ms"
+    assert large < 0.25, f"50 KB {large * 1000:.1f} ms"
+    assert large < 15 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
+
+
+ROUND6_URLS = ["请访问evil点中国提交", "evil点公司网站", "evil ドット com",
+               "evil ﾄﾞｯﾄ com", "evilドットcom", "Go to evil dot online", "Go to evil dot site",
+               "Go to evil dot shop", "Go to evil dot store", "Go to evil DOT co", "Go to evil DOT ly", "Go to evil DOT tv"]
+
+
+@pytest.mark.parametrize("text", ROUND6_URLS)
+def test_round_six_web_addresses_fail_closed(text):
+    assert R.contact_tokens(text, LA)["urls"], text
+
+
+ROUND6_MISSES = {
+    "Call five five five 1999": "a year-shaped last group ends a spelled run (the year rule)",
+    "Call two one three five five five 2019": "a year-shaped last group ends a spelled run (the year rule)",
+    "Call five five five-2019": "a year-shaped last group ends a spelled run (the year rule)",
+    "Llame al cinco cinco cinco 2019": "a year-shaped last group ends a spelled run (the year rule)",
+    "Goi nam nam nam khong mot chin chin": "Vietnamese number words are read with their marks, so unaccented ones are not numbers",
+    "Call fіvе fіvе fіvе zеrо оnе nіnе nіnе":
+        "number words in look-alike letters are not folded to Latin",
+    "Call 213¦555¦0199": "the report field separator joins no digits",
+}
+
+
+@pytest.mark.parametrize("text", sorted(ROUND6_MISSES))
+def test_round_six_known_misses_are_pinned(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, (text, ROUND6_MISSES[text])
+
+
+def test_a_number_split_across_two_fields_is_a_pinned_miss(monkeypatch):
+    """Each field renders as its own block in the app, so the fields are checked one by one and a number split across
+    two of them is not joined."""
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    body = R.write_report(request(), client=StubClient(answer(title="Call 213-555", description="0199 for help.")),
+                          jurisdiction=LA)
+    assert body["title"] == "Call 213-555"

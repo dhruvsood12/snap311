@@ -633,7 +633,8 @@ PATH_MARK_RE = re.compile("[/:]")
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 ANY_TLD_DOTS = ("dot",)
 LISTED_DOTS = ("point", "ponto", "punto", "tuldok", "cham", "\u0442\u043e\u0447\u043a\u0430")
-CJK_DOTS = ("\u70b9", "\u9ede", "\u30c9\u30c3\u30c8")
+CJK_DOTS = tuple(dict.fromkeys(form for word in ("\u70b9", "\u9ede", "\u30c9\u30c3\u30c8") for form in (
+    word, "".join(c for c in unicodedata.normalize("NFKD", word) if not unicodedata.combining(c)))))
 KOREAN_DOT_COM = tuple(unicodedata.normalize("NFKD", word) for word in ("\ub2f7\ucef4", "\ub2f7\ub137"))
 WORD_TLDS = frozenset(
     "at is in to so my no me as be am pm us st by it on or an do go he we up es de la se si sa na ng ba vi va".split())
@@ -642,6 +643,9 @@ SPACED_TLDS = frozenset(
     "xn--p1ai xn--p1acf xn--fiqs8s xn--fiqz9s xn--55qx5d xn--io0a7i xn--j1aef".split())
 SPOKEN_LABEL_STOPS = frozenset(("the", "el"))
 SPOKEN_ENDINGS = {"\u043a\u043e\u043c": "com", "\u0440\u0443": "ru", "\u043e\u0440\u0433": "org"}
+SPOKEN_ENDING_MAX = max(map(len, SPOKEN_ENDINGS), default=0)
+BARE_DOT_ENDINGS = frozenset(("online", "site", "shop", "store"))
+CAPITAL_DOT_ENDINGS = frozenset(("co", "ly", "tv"))
 REPORT_TEXT_SEPARATOR = " \u00a6 "
 ACRONYM_DOT = "(DOT)"
 PHONE_GROUP_RE = re.compile(r"(?<!\d)\d{3}[-./_](?=[^\W_])")
@@ -962,13 +966,18 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
     - "evil [dot] us", "evil (.) de": a bracketed "." or "dot", with any space around it, before any
       top-level domain (_tld_after). A bracketed dot is no natural language, with one exception: the
       acronym "(DOT)" in capitals ("Department of Transportation (DOT) is aware") skips WORD_TLDS too.
-    - "evil dot com", "bit dot ly": the word "dot" with space on both sides, before one of SPACED_TLDS
-      or a two-letter country ending that is not a common word (WORD_TLDS), so "a red dot is painted",
-      "a red dot now marks it" and "evil dot us" pass. A capital "DOT", or the acronym "(DOT)", before
-      a lowercase word takes only SPACED_TLDS ("Report it to DOT today", "Caltrans (DOT) works").
+    - "evil dot com", "bit dot ly", "evil dot shop": the word "dot" with space on both sides, before
+      one of SPACED_TLDS or BARE_DOT_ENDINGS, or a two-letter country ending that is not a common word
+      (WORD_TLDS), so "a red dot is painted", "a red dot now marks it" and "evil dot us" pass. A capital
+      "DOT", or the acronym "(DOT)", before a lowercase word takes only SPACED_TLDS and
+      CAPITAL_DOT_ENDINGS ("Report it to DOT today" and "Caltrans (DOT) works" pass, "evil DOT co"
+      does not).
     - "evil точка ком", "точка ру": a Russian ending spelled in Cyrillic (SPOKEN_ENDINGS).
-    - After a CJK dot, a CJK ending counts only when no more CJK text follows it, as _stop_as_dot
-      reads it: "事发地点中国城附近" and "下午3点公司派人来修" pass, "evil点com" and "百度点中国" do not.
+    - A CJK ending with more CJK text right after it counts only when the label before the dot has an
+      ASCII letter, a host name: "事发地点中国城附近" and "下午3点公司派人来修" pass, "请访问evil点中国提交",
+      "evil点com" and "百度点中国" do not. "ドット" is matched as the detection copy writes it too,
+      without its dakuten.
+    Every look-ahead is bounded (LABEL_SCAN, _tld_after), so a flood of dots stays linear.
     - "evil . com", "evil .com", "evil. com": a "." with space on both sides, or on one side unless the
       ending is a Titlecase word that starts a sentence (_starts_sentence: "The crew left. Net result",
       "Pico. Asia Market"); an all-caps ending, or one at the end of the text or before punctuation, is
@@ -983,10 +992,7 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
     and passes; no other word is skipped, so "LA dot gov" and "UN dot org" fail closed."""
     spans = []
     for m in SPOKEN_DOT_RE.finditer(raw):
-        label = _label_before(raw, m.start())
-        if _label_key(label) in SPOKEN_LABEL_STOPS:
-            continue
-        spoken = re.match(r"[^\W\d_]+", raw[m.end():])
+        spoken = re.match(r"[^\W\d_]+", raw[m.end():m.end() + SPOKEN_ENDING_MAX + 1])
         if spoken and _label_key(spoken.group(0)) in SPOKEN_ENDINGS:
             ending, tld = spoken.group(0), m.end() + len(spoken.group(0))
             key = SPOKEN_ENDINGS[_label_key(ending)]
@@ -996,24 +1002,30 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
                 continue
             ending = re.match(r"[^\W\d_]*", raw[m.end():tld]).group(0)
             key = _tld_key(ending)
-        if UNSPACED_RE.match(raw[m.end()]) and tld < len(raw) and UNSPACED_RE.match(raw[tld]):
-            continue
         word = (m.group("bracket") or m.group("word") or "").casefold()
         spaced = m.group("spaced")
         listed = key in SPACED_TLDS or _imitates(ending)
         listed_only = spaced is not None or m.group("cjk") is not None or word in LISTED_DOTS
         if listed_only and not listed:
             continue
-        if spaced is not None and not (spaced[0].isspace() and spaced[-1].isspace()) and _starts_sentence(raw, m.end(), tld):
-            continue
         bracketed = m.group("bracket") is not None and word in ("dot", ".")
         acronym = bracketed and m.group(0).strip() == ACRONYM_DOT
         capital = acronym or (m.group("word") == "DOT")
-        if capital and ending[:1].islower() and not listed:
+        if capital and ending[:1].islower() and not listed and key not in CAPITAL_DOT_ENDINGS:
             continue
-        if not listed_only and not bracketed and not listed and not (len(key) == 2 and key.isascii()):
+        if (not listed_only and not bracketed and not listed and key not in BARE_DOT_ENDINGS
+                and not (len(key) == 2 and key.isascii())):
             continue
         if not listed_only and (not bracketed or acronym) and key in WORD_TLDS:
+            continue
+        if spaced is not None and not (spaced[0].isspace() and spaced[-1].isspace()) and _starts_sentence(raw, m.end(), tld):
+            continue
+        label = _label_before(raw, m.start())
+        if _label_key(label) in SPOKEN_LABEL_STOPS:
+            continue
+        host = re.search(r"[A-Za-z0-9]*$", label).group(0)
+        if (UNSPACED_RE.match(raw[m.end()]) and tld < len(raw) and UNSPACED_RE.match(raw[tld])
+                and not any(c.isalpha() for c in host)):
             continue
         spans.append((m.start() - len(label), tld))
     spans += [(m.start() - len(_label_before(raw, m.start())), m.end()) for m in KOREAN_DOT_RE.finditer(raw)]
@@ -1194,6 +1206,7 @@ def _longest_unspaced_tld() -> int:
     return max((len(t) for t in decoded if UNSPACED_RE.match(t)), default=0)
 
 
+@functools.lru_cache(maxsize=4096)
 def _label_key(label: str) -> str:
     """A label as a domain name compares it: ignorable and format characters dropped, NFKC, case folded.
     Marks stay, so "dây" is not "day". NFKC here uses the current Unicode tables, so a compatibility
