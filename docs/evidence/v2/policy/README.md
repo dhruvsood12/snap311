@@ -1,6 +1,6 @@
 # Privacy and Terms screens, device evidence (PR #204)
 
-Head under test: b8b3d88ddcb763036ea7236abd6d3dd2c7344fa1 (feat/v2-policy-screens). App: mobile/ (Expo SDK 58) in Expo Go on the iPhone 17 Pro Simulator (F9C88BAE, iOS 26.3), served by a private Metro on port 8091 started from the worktree's mobile/ with `CI=1 EXPO_PUBLIC_API_BASE_URL= EXPO_PUBLIC_CONVEX_URL= ./node_modules/.bin/expo start --port 8091 --offline`. Mock mode: no API, no Convex client, no live map reads or writes. The screens were opened by deep link (`xcrun simctl openurl booted exp://127.0.0.1:8091/--/privacy` and `/--/terms`), since About has no link yet. Appearance and content size via `xcrun simctl ui`, shots via `xcrun simctl io screenshot`, downscaled with `sips -Z 1400`.
+Head under test: b8b3d88ddcb763036ea7236abd6d3dd2c7344fa1 (feat/v2-policy-screens) for items 1 to 6; item 7 was re-shot at 3e910f386b290a0b07fc8058cf8b07f90adf63bd. App: mobile/ (Expo SDK 58) in Expo Go on the iPhone 17 Pro Simulator (F9C88BAE, iOS 26.3), served by a private Metro on port 8091 started from the worktree's mobile/ with `CI=1 EXPO_PUBLIC_API_BASE_URL= EXPO_PUBLIC_CONVEX_URL= ./node_modules/.bin/expo start --port 8091 --offline`. Mock mode: no API, no Convex client, no live map reads or writes. The screens were opened by deep link (`xcrun simctl openurl booted exp://127.0.0.1:8091/--/privacy` and `/--/terms`), since About has no link yet. Appearance and content size via `xcrun simctl ui`, shots via `xcrun simctl io screenshot`, downscaled with `sips -Z 1400`.
 
 Settings at boot: appearance light, content size large, Reduce Motion off. All restored at the end (light, large, off); the simulator was shut down.
 
@@ -22,17 +22,17 @@ One link: role Link, label "Apple privacy policy". Its hint is "Opens in your br
 The back control reads "Back. Privacy" on Privacy and "Back. Terms" on Terms.
 
 ## Item 7: Reduce Motion and the footer link
-Reduce Motion was turned on with `xcrun simctl spawn booted defaults write com.apple.Accessibility ReduceMotionEnabled -bool true` plus a notify post; Settings > Accessibility > Motion then showed Reduce Motion = on. I opened Privacy by deep link, scrolled to the footer, started `simctl io recordVideo`, and tapped "Read the Terms of Use" (router.replace). I extracted frames every 50 ms from the recording.
+Re-shot at head 3e910f386b290a0b07fc8058cf8b07f90adf63bd, after the animation option moved into `_layout.tsx`. The first run, at b8b3d88, slid Terms in from the right instead of fading.
 
-Observed: Terms did NOT fade in. It slid in horizontally from the right over about 0.4 s, pushing Privacy off to the left, which is the default stack transition. `ios-reducemotion-frames.png` shows nine frames of the transition left to right: Privacy, Privacy shifting left, then Terms taking over from the right edge. A cross-fade would show both screens overlaid in place with no horizontal movement.
+Method: cold boot, own Metro on 8091 in mock mode. Reduce Motion turned on with `xcrun simctl spawn booted defaults write com.apple.Accessibility ReduceMotionEnabled -bool true` plus a notify post (it was 0 at boot). Privacy opened by deep link, scrolled to the footer, `simctl io recordVideo` started, then "Read the Terms of Use" tapped (router.replace). Frames extracted every 50 ms.
 
-Likely cause, from reading PolicyScreen.tsx (not tested by changing code): the screen sets `animation: reduceMotion ? 'fade' : 'default'` in a `Stack.Screen` option, and `useReduceMotion()` starts as false and only becomes true after an async `isReduceMotionEnabled()` call resolves, so on the first render of Terms the option is 'default' and the transition starts before it updates. One earlier tap, with no frames recorded, also ended on Terms with no visible difference. This was one recorded run.
+Observed: Terms fades in place. In `ios-reducemotion-frames.png` (ten frames, left to right, 50 ms apart) Privacy stays where it is while Terms appears over it at the same position, getting stronger frame by frame until Privacy is gone. There is no horizontal movement in any frame, so it is a cross-fade and not the stack slide. The transition took about 0.45 s. This was one recorded run.
 
-Reduce Motion was turned back off afterwards (Settings showed 0, defaults 0).
+Reduce Motion was turned back off afterwards (defaults 0).
 
 ## Not done
 - No device check of the hint text itself (see item 6).
-- The slide result for item 7 is a single recorded run.
+- The item 7 result is a single recorded run.
 
 ## Cleanup
 Expo Go terminated, Metro stopped by its PID, no simulator location was set for this PR's shots, appearance light and content size large restored, Reduce Motion off, simulator shut down.
