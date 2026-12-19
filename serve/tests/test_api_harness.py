@@ -15,6 +15,7 @@
 - in_process does the same as loopback_env for a server in this process (test_access_log.py), and main serves until
   stopped and removes its cache directory."""
 import json
+import operator
 import os
 import re
 import shutil
@@ -58,7 +59,7 @@ def test_loopback_env_moves_every_outbound_setting_to_loopback_and_drops_proxies
     assert env["PATH"] == "/usr/bin" and env["NO_PROXY"] == env["no_proxy"] == "*"
     assert env["SNAP311_ENV"] == api_harness.NO_DOTENV and not Path(api_harness.NO_DOTENV).exists()
     names = set(env)
-    assert names == {"PATH", "NO_PROXY", "no_proxy", "SNAP311_ENV"} | set(api_harness.OUTBOUND)
+    assert names == {"PATH", "NO_PROXY", "no_proxy", "SNAP311_ENV", "PYTHONDONTWRITEBYTECODE", *api_harness.OUTBOUND}
     api_harness.assert_loopback(env)
     shown = (repr(env), str(env))
     assert all("values hidden" in text and "/usr/bin" not in text for text in shown)
@@ -252,7 +253,7 @@ def test_api_process_is_uvicorn_on_loopback_under_the_guard(tmp_path):
 
 def test_the_guard_lets_a_child_that_is_not_the_api_start_with_any_env(allow_subprocess):
     allow_subprocess([sys.executable])
-    done = subprocess.run(guarded_child("print('hello')"), env=api_harness.Environment(REAL), capture_output=True,
+    done = subprocess.run(guarded_child("print('hello')"), env=api_harness.child_env(**REAL), capture_output=True,
                           timeout=60)
     assert done.returncode == 0
 
@@ -372,3 +373,218 @@ def test_in_process_points_the_modules_and_the_env_at_loopback(monkeypatch):
         with pytest.raises(NotLoopback, match="_HOSTNAME"):
             api_harness.assert_in_process_loopback()
     assert citydata.API == REAL["SNAP311_SF_API_URL"] and la.HOST == REAL["SNAP311_LA_API_URL"]
+
+
+MARKS = {"A": "zz-secret-one", "B": "zz-secret-two"}
+THIRD = "zz-secret-three"
+
+
+def hidden_env():
+    return api_harness.Environment(MARKS)
+
+
+RESULTS = {
+    "copy": lambda: hidden_env().copy(),
+    "or": lambda: hidden_env() | {"C": THIRD},
+    "ror": lambda: {"C": THIRD} | hidden_env(),
+    "or-environment": lambda: operator.or_(hidden_env(), api_harness.Environment({"C": THIRD})),
+    "items": lambda: hidden_env().items(),
+    "values": lambda: hidden_env().values(),
+}
+
+
+def shows_a_value(text):
+    return any(value in text for value in [*MARKS.values(), THIRD])
+
+
+@pytest.mark.parametrize("name", sorted(RESULTS))
+def test_every_derived_environment_shows_names_and_never_values(name):
+    shown = repr(RESULTS[name]()) + str(RESULTS[name]())
+    assert "values hidden" in shown
+    assert not shows_a_value(shown)
+
+
+@pytest.mark.parametrize("name", ["copy", "or", "ror", "or-environment"])
+def test_copy_and_union_give_an_environment_with_the_right_content(name):
+    result = RESULTS[name]()
+    assert type(result) is api_harness.Environment
+    assert all(result[k] == v for k, v in MARKS.items())
+    assert (name == "copy") == ("C" not in result)
+    assert result is not RESULTS[name]()
+
+
+def test_union_with_a_non_mapping_is_a_type_error_and_a_copy_leaves_the_original_alone():
+    built = hidden_env()
+    with pytest.raises(TypeError):
+        built | 1
+    with pytest.raises(TypeError):
+        1 | built
+    copied = built.copy()
+    copied["C"] = "x"
+    assert "C" not in built
+
+
+@pytest.mark.parametrize("name", sorted(RESULTS))
+@pytest.mark.parametrize("shape", ["equal", "unequal", "in"])
+def test_a_failed_assert_on_a_derived_environment_prints_no_value(name, shape):
+    result = RESULTS[name]()
+    with pytest.raises(AssertionError) as failed:
+        if shape == "equal":
+            assert result == {"A": "x"}
+        elif shape == "unequal":
+            assert result != result
+        else:
+            assert "Z" in result
+    assert not shows_a_value(str(failed.value)), name
+
+
+def test_the_views_iterate_the_real_values_for_a_caller_that_needs_them():
+    built = hidden_env()
+    assert sorted(built.items()) == sorted(MARKS.items())
+    assert sorted(built.values()) == sorted(MARKS.values())
+    assert len(built.items()) == len(built.values()) == 2
+    assert ("A", MARKS["A"]) in built.items() and MARKS["B"] in built.values()
+    assert dict(built.items()) == MARKS
+
+
+def test_dict_of_an_environment_is_a_plain_dict_that_shows_its_values():
+    assert repr(dict(hidden_env())) == repr(MARKS)
+    assert type({**hidden_env()}) is dict
+
+
+@pytest.mark.parametrize("body", ["dict(e)", "{**e}", "dict(e.items())", "{k: v for k, v in e.items()}"])
+def test_the_scan_refuses_what_the_wrapper_cannot_hide(body):
+    from serve.tests.test_no_env_in_reports import bare_copies
+
+    source = ("import os\nfrom serve.tests.api_harness import Environment\n"
+              f"def f():\n    e = Environment(os.environ)\n    return {body}\n")
+    assert bare_copies(source, "x.py")
+
+
+UNKNOWN_LC = {"LC_FOO": "x", "LC_": "x", "LC_IDENTIFICATION": "x", "LC_ALL_X": "x", "lc_all": "x"}
+
+
+@pytest.mark.parametrize("make", [api_harness.loopback_env, api_harness.child_env])
+def test_the_allowlist_names_the_eight_locale_variables_and_passes_no_other_lc_name(make):
+    names = ("LANG", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME")
+    assert api_harness.LOCALE == names
+    passed = set(make({**{name: "C" for name in names}, **UNKNOWN_LC}))
+    assert set(names) <= passed
+    assert not passed & set(UNKNOWN_LC)
+
+
+def test_child_env_takes_only_the_allowlist_and_what_the_caller_names(monkeypatch):
+    monkeypatch.setenv("SNAP311_DECOY_VALUE", "canary")
+    base = {"PATH": "/usr/bin", "HTTPS_PROXY": "http://p:1", "SNAP311_ENV": "/etc/hosts", "GITHUB_TOKEN": "x"}
+    built = api_harness.child_env(base, PYTHONPATH="/r")
+    assert set(built) == {"PATH", "SNAP311_ENV", "PYTHONDONTWRITEBYTECODE", "PYTHONPATH"}
+    assert built["SNAP311_ENV"] == api_harness.NO_DOTENV and built["PYTHONDONTWRITEBYTECODE"] == "1"
+    assert "SNAP311_DECOY_VALUE" not in api_harness.child_env()
+    assert type(built) is api_harness.Environment
+
+
+@pytest.mark.parametrize("make", [api_harness.loopback_env, api_harness.child_env])
+def test_a_child_is_told_not_to_write_bytecode_whatever_its_parent_set(make):
+    assert make({})["PYTHONDONTWRITEBYTECODE"] == "1"
+    assert make({"PYTHONDONTWRITEBYTECODE": ""})["PYTHONDONTWRITEBYTECODE"] == "1"
+
+
+def pyc_files():
+    return {p for p in (ROOT / "serve").rglob("*") if p.name == "__pycache__" or p.suffix == ".pyc"}
+
+
+def test_children_started_by_the_harness_write_no_bytecode_under_serve(tmp_path, allow_subprocess):
+    allow_subprocess([sys.executable])
+    before = pyc_files()
+    base = {"PATH": os.environ["PATH"]}
+    r, out = run_child(api_harness.loopback_env(base), tmp_path, "sf")
+    assert r.returncode in (0, netguard.REFUSED_EXIT) and out is not None
+    imported = subprocess.run(guarded_child("import serve.app"), env=api_harness.loopback_env(base), cwd=tmp_path,
+                              capture_output=True, timeout=120)
+    assert imported.returncode == 0
+    assert pyc_files() - before == set()
+
+
+@pytest.mark.parametrize("flag", [True, False])
+def test_a_child_without_the_flag_writes_bytecode_so_the_check_above_can_fail(tmp_path, allow_subprocess, flag):
+    allow_subprocess([sys.executable])
+    (tmp_path / "scratch_mod.py").write_text("X = 1\n")
+    base = {"PATH": os.environ["PATH"], "PYTHONPATH": str(tmp_path)}
+    env = api_harness.child_env(base) if flag else api_harness.Environment(base)
+    done = subprocess.run([sys.executable, "-c", "import scratch_mod"], env=env, cwd=tmp_path,
+                          capture_output=True, timeout=60)
+    assert done.returncode == 0
+    assert (tmp_path / "__pycache__").exists() is (not flag)
+
+
+def custom_handlers():
+    return [signal.getsignal(sig) not in (signal.SIG_DFL, signal.SIG_IGN, signal.default_int_handler)
+            for sig in api_harness.FORWARDED]
+
+
+def run_main(monkeypatch, *, at_directory=None, at_popen=None):
+    child, events = FakeChild(False), {}
+    real_directory = api_harness.tempfile.TemporaryDirectory
+
+    class Directory(real_directory):
+        def __init__(self, *args, **kwargs):
+            events["handlers_at_directory"] = custom_handlers()
+            super().__init__(*args, **kwargs)
+            events["cache"] = Path(self.name)
+            if at_directory:
+                at_directory()
+
+    def popen(args, env):
+        events["handlers_at_popen"] = custom_handlers()
+        events["popen"] = True
+        if at_popen:
+            at_popen()
+        return child
+
+    monkeypatch.setattr(api_harness.tempfile, "TemporaryDirectory", Directory)
+    monkeypatch.setattr(api_harness.subprocess, "Popen", popen)
+    try:
+        events["result"] = api_harness.main(["8765"])
+    except BaseException as error:
+        events["result"] = error
+    events["after"] = custom_handlers()
+    return child, events
+
+
+def test_main_has_its_handlers_in_place_before_it_makes_the_cache_directory_and_before_it_starts_the_child(
+        monkeypatch):
+    child, events = run_main(monkeypatch)
+    assert events["handlers_at_directory"] == [True] * 3 and events["handlers_at_popen"] == [True] * 3
+    assert events["result"] == 0 and not events["cache"].exists() and events["after"] == [False] * 3
+
+
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+def test_a_signal_after_the_cache_directory_exists_removes_it_and_starts_no_child(monkeypatch, sig):
+    child, events = run_main(monkeypatch, at_directory=lambda: signal.raise_signal(sig))
+    assert events["result"] == 128 + sig
+    assert not events["cache"].exists() and "popen" not in events and child.signals == []
+
+
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+def test_a_signal_while_the_child_starts_stops_the_child_and_removes_the_cache(monkeypatch, sig):
+    child, events = run_main(monkeypatch, at_popen=lambda: signal.raise_signal(sig))
+    assert events["result"] == 0
+    assert child.signals == [signal.SIGTERM] and not events["cache"].exists()
+    assert events["after"] == [False] * 3
+
+
+def test_no_test_hands_a_child_the_whole_parent_environment():
+    import ast
+
+    found = []
+    for path in sorted(Path(__file__).parent.glob("test_*.py")):
+        if path.name == "test_no_env_in_reports.py":
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for node in ast.walk(ast.parse("\n".join(lines))):
+            whole = isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) \
+                == "Environment" and any(isinstance(n, ast.Attribute) and n.attr == "environ"
+                                         for a in node.args for n in ast.walk(a))
+            if whole and "posix_spawn" not in lines[node.lineno - 1]:
+                found.append(f"{path.name}:{node.lineno}")
+    assert found == []

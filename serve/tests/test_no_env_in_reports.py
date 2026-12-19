@@ -61,7 +61,7 @@ def _environ_like(node, aliases):
 
 
 def _mentions_environ(node, aliases):
-    return any(_environ_like(n, aliases) for n in ast.walk(node))
+    return any(_holds_values(n, aliases) for n in ast.walk(node))
 
 
 def _mapping_of(node, aliases):
@@ -75,7 +75,13 @@ def _mapping_of(node, aliases):
     if isinstance(node, ast.Call) and _called(node) == "Environment":
         return True
     return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
-        and node.func.attr in ("items", "values", "copy") and _environ_like(node.func.value, aliases)
+        and node.func.attr in ("items", "values", "copy") and _holds_values(node.func.value, aliases)
+
+
+def _holds_values(node, aliases):
+    """node is os.environ, an alias of it, or a name bound to an Environment: Environment hides its values in a
+    repr, but iterating its items() or values() hands them to the caller."""
+    return _environ_like(node, aliases) or (isinstance(node, ast.Name) and f"\0{node.id}" in aliases)
 
 
 def _whole_env(node, aliases=frozenset()):
@@ -147,7 +153,7 @@ def _copies_environ(node, aliases=frozenset()):
 
 def _reads_values(node, aliases):
     return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
-        and node.func.attr in ("items", "values") and _environ_like(node.func.value, aliases)
+        and node.func.attr in ("items", "values") and _holds_values(node.func.value, aliases)
 
 
 def _own_nodes(scope):
