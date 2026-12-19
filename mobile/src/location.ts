@@ -174,7 +174,7 @@ async function namesPlace(address: string, result: Location.LocationGeocodedLoca
 
 const FALLBACK_M = 30;
 const FALLBACK_LOOKUP_MS = 5_000;
-const CITY_FALLBACKS = new Map<CityId, Point | null>();
+const CITY_FALLBACKS = new Map<CityId, Promise<Point | null>>();
 
 function metresApart(a: Point, b: Point) {
   const x = (a.lng - b.lng) * 111_320 * Math.cos((a.lat * Math.PI) / 180);
@@ -182,16 +182,22 @@ function metresApart(a: Point, b: Point) {
   return Math.hypot(x, y);
 }
 
-async function fallbackPoint(city: PlaceCity, fallbacks: Map<CityId, Point | null>) {
-  if (!fallbacks.has(city.id)) {
-    const results = (await settleWithin(Location.geocodeAsync(`${city.name}, CA`), FALLBACK_LOOKUP_MS)) ?? [];
-    const inside = results.find((result) => city.contains(result.latitude, result.longitude));
-    fallbacks.set(city.id, inside ? { lat: inside.latitude, lng: inside.longitude } : null);
-  }
-  return fallbacks.get(city.id) ?? null;
+async function lookUpFallback(city: PlaceCity): Promise<Point | null> {
+  const results = (await settleWithin(Location.geocodeAsync(`${city.name}, CA`), FALLBACK_LOOKUP_MS)) ?? [];
+  const inside = results.find((result) => city.contains(result.latitude, result.longitude));
+  return inside ? { lat: inside.latitude, lng: inside.longitude } : null;
 }
 
-async function cityTry(address: string, city: PlaceCity, fallbacks: Map<CityId, Point | null>) {
+function fallbackPoint(city: PlaceCity, fallbacks: Map<CityId, Promise<Point | null>>) {
+  let lookup = fallbacks.get(city.id);
+  if (!lookup) {
+    lookup = lookUpFallback(city);
+    fallbacks.set(city.id, lookup);
+  }
+  return lookup;
+}
+
+async function cityTry(address: string, city: PlaceCity, fallbacks: Map<CityId, Promise<Point | null>>) {
   const results = await Location.geocodeAsync(`${address}, ${city.name}, CA`).catch(() => []);
   if (!results.some((result) => city.contains(result.latitude, result.longitude))) {
     return results;
@@ -200,7 +206,7 @@ async function cityTry(address: string, city: PlaceCity, fallbacks: Map<CityId, 
   return fallback ? results.filter((result) => metresApart({ lat: result.latitude, lng: result.longitude }, fallback) > FALLBACK_M) : results;
 }
 
-export async function geocodeAddress(text: string, fallbacks: Map<CityId, Point | null> = CITY_FALLBACKS): Promise<GeoFix[] | 'outside'> {
+export async function geocodeAddress(text: string, fallbacks: Map<CityId, Promise<Point | null>> = CITY_FALLBACKS): Promise<GeoFix[] | 'outside'> {
   const address = text.trim();
   const typed = await Location.geocodeAsync(address).catch(() => []);
   const here = inCities(typed, address);

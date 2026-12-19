@@ -1406,6 +1406,52 @@ test("a suffixed try that lands on its city's own fallback point is dropped, so 
   assert.match(entry, /const found = await geocodeAddress\(query\);/, 'the app shares one cache for the session');
 });
 
+test('two lookups in flight share one city fallback lookup, and a failed lookup stays cached for the session (Fable low on acbf7f8)', async () => {
+  const { geocodeAddress } = await appModule('location.ts');
+  const LA_DEFAULT = geocoded(34.0522, -118.2437);
+  const CITY_HALL = geocoded(34.0537, -118.2428);
+  let release;
+  const late = new Promise((resolve) => {
+    release = resolve;
+  });
+  const queries = [];
+  globalThis.appStubs = {
+    geocodeAsync: async (query) => {
+      queries.push(query);
+      if (query === 'Los Angeles, CA') {
+        await late;
+        return [LA_DEFAULT];
+      }
+      return query.endsWith(', Los Angeles, CA') ? [CITY_HALL] : [];
+    },
+    reverseGeocodeAsync: async () => [],
+  };
+  const session = new Map();
+  const first = geocodeAddress('200 N Spring St', session);
+  const second = geocodeAddress('201 N Spring St', session);
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.deepEqual(queries.filter((query) => query === 'Los Angeles, CA'), ['Los Angeles, CA'], 'two typing pauses in flight send one city lookup');
+  assert.equal(a.length, 1);
+  assert.equal(b.length, 1, 'both keep City Hall, about 185 m from the fallback');
+  let failures = 0;
+  globalThis.appStubs = {
+    geocodeAsync: async (query) => {
+      if (query === 'Los Angeles, CA') {
+        failures += 1;
+        throw new Error('geocoder offline');
+      }
+      return query.endsWith(', Los Angeles, CA') ? [LA_DEFAULT] : [];
+    },
+    reverseGeocodeAsync: async () => [],
+  };
+  const failing = new Map();
+  assert.equal((await geocodeAddress('Qqqq Zzzz 9999', failing)).length, 1, 'a failed lookup keeps the result');
+  assert.equal((await geocodeAddress('Qqqq Zzzz 9999', failing)).length, 1);
+  assert.equal(failures, 1, 'a failed lookup is not retried in the same session');
+});
+
 test('a city fallback lookup that never answers times out and keeps the result, with no wait longer than the lookup timeout', async (t) => {
   const { geocodeAddress } = await appModule('location.ts');
   const LA_DEFAULT = geocoded(34.0522, -118.2437);
@@ -1421,7 +1467,7 @@ test('a city fallback lookup that never answers times out and keeps the result, 
   const location = readFileSync(join(SRC, 'location.ts'), 'utf8');
   assert.match(location, /^const FALLBACK_LOOKUP_MS = 5_000;$/m);
   assert.match(location, /await settleWithin\(Location\.geocodeAsync\(`\$\{city\.name\}, CA`\), FALLBACK_LOOKUP_MS\)/, 'the lookup sends only the city name, with a timeout');
-  assert.match(location, /^const CITY_FALLBACKS = new Map<CityId, Point \| null>\(\);$/m, 'the cache lives in memory only');
+  assert.match(location, /^const CITY_FALLBACKS = new Map<CityId, Promise<Point \| null>>\(\);$/m, 'the cache lives in memory only, and holds the lookup itself so callers in flight share it');
   assert.doesNotMatch(location, /AsyncStorage|SecureStore|FileSystem|Paths\./, 'nothing is persisted');
 });
 
