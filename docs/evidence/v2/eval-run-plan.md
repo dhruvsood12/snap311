@@ -66,7 +66,7 @@ So the full run cannot meet "projected worst case at most $12". It also cannot b
 
 What does bound real spend: `--approved-usd` is a hard cap on actual spend, checked before every call (`:590`). With `--approved-usd 15` the run cannot spend more than $15, provided no single call costs more than its worst case. The cap holds. The "projected worst case at most $12" rule does not hold for the full plan. Dhruv picks A or B; A also needs the coordinator to waive the $12 rule for this run:
 
-- **A. Full 340 rows, `--approved-usd 15`.** Expected cost is about $13 (the script's $13.90 assumes 1,500 output tokens per call and is not a measurement). Needs the coordinator to waive the $12 worst-case rule for this run. His Console spend limit is $100, above any cap this plan would set. Dhruv approved "one run up to $15" (`docs/DECISIONS.md:301`).
+- **A. Full 340 rows, `--approved-usd 15`.** Expected cost is about $13 (the script's $13.90 assumes 1,500 output tokens per call and is not a measurement). Needs the coordinator to waive the $12 worst-case rule for this run. Dhruv's Console spend limit is $100, above any cap this plan would set. Dhruv approved "one run up to $15" (`docs/DECISIONS.md:301`).
 - **B. A stratified subset of at most 120 rows.** Worst case $11.00. Needs a new ids file, a recomputed agreement floor and a pre-registration amendment, each merged before the run, plus Dhruv's OK that a smaller run replaces the 340-row plan. Not drafted here.
 - **C. Stop, and raise the ceiling or change the approval.**
 
@@ -168,7 +168,7 @@ The realistic figure, 340 calls at 1,500 output tokens, is about $13. It is an e
 
 Who runs the live call is a decision for Dhruv, on the morning card. This plan does not pick. Both positions on record:
 
-- The script's docstring says the live run is Dhruv's: "Dhruv runs this himself, after he has seen the estimate and said yes" (`eval/city_report_eval.py:7-9`).
+- The script's docstring says the live run is Dhruv's: "Dhruv runs this himself, after he has seen the estimate and said yes" (`eval/city_report_eval.py:7-8`).
 - The coordinator proposed that one V2 agent runs it, using the script's own key loading. `docs/DECISIONS.md:216-217` already allows Claude to run committed scripts and commit their `reports/*.json` output.
 
 Whoever runs it:
