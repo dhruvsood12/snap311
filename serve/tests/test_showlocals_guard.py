@@ -1,8 +1,8 @@
 """pytest's showlocals option is refused however it is turned on. The hooks live in serve/tests/netguard.py
-(pytest_configure, pytest_runtest_setup, pytest_runtest_makereport, pytest_make_collect_report) and the conftest.py of the repo root, serve/tests
-and eval/tests import them, so the guard is on wherever pytest starts:
+(pytest_configure, pytest_runtest_setup, pytest_runtest_makereport, pytest_make_collect_report) and the
+conftest.py of the repo root, serve/tests and eval/tests import them, so the guard is on wherever pytest starts:
 - at start (pytest_configure): -l, -vl, --showlocals, an ini or toml file, PYTEST_ADDOPTS;
-- after start (the other two): a root conftest or a plugin that sets config.option.showlocals later, in its own
+- after start (the other hooks): a root conftest or a plugin that sets config.option.showlocals later, in its own
   pytest_configure, whichever order it runs in, or in pytest_sessionstart. Every test then fails with the guard's
   message and no frame's locals are printed.
 Each case runs a child pytest in a scratch directory under the list-form allowlist, with its environment taken from
@@ -169,7 +169,7 @@ def test_without_the_guard_that_collection_error_prints_the_globals(allow_subpro
 
 
 @pytest.mark.parametrize("case", ["flag-l", "flag-long", "ini", "addopts-env"])
-def test_the_start_check_refuses_the_run_as_a_usage_error_before_any_test_module_is_imported(case, allow_subprocess, tmp_path):
+def test_the_start_check_refuses_the_run_as_a_usage_error_before_collection(case, allow_subprocess, tmp_path):
     allow_subprocess([sys.executable])
     args, files, extra = AT_START[case]
     marker = tmp_path / "imported"
