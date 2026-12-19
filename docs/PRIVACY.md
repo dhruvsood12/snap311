@@ -70,7 +70,7 @@ Map entries have no automatic expiry today. They stay until they are deleted by 
 ## Your photo on your phone
 
 - Fixline doesn't save photos to your photo library. Your original photo there is never changed or deleted.
-- To send a photo, the app makes its own copies of it in the app's storage. The app deletes its copies when you leave the result screen, or at its next cleanup if a delete doesn't finish. It cleans up when it starts and each time you pick a photo.
+- To send a photo, the app makes its own copies of it in the app's storage. After Fixline identifies the photo, the app deletes its copies when you leave the result screen, or at its next cleanup if a delete doesn't finish. It cleans up when it starts and each time you pick a photo.
 - If the photo couldn't be identified, or you went back before a result, the app keeps one copy so you can try again. It deletes that copy when you pick your next photo or the next time the app starts.
 - To find leftover copies, the app keeps a short list of their file names, not the photos themselves.
 - In some test setups, such as Expo Go on Android, the app may not be able to delete these copies. They stay in the app's cache until the cache is cleared.
@@ -79,7 +79,7 @@ Map entries have no automatic expiry today. They stay until they are deleted by 
 ## How long we keep it
 
 - Our server keeps your photo, location and note only while it answers your request. A large photo may sit in a temporary file during the request. None of them is saved after the answer.
-- Our server keeps your IP address in memory to limit how often it answers each internet connection (IP address). Counters for written reports are dropped after about a day without use, and others after about a minute, the next time the server checks. All of them are lost when the server restarts.
+- Our server keeps your IP address in memory to limit how many requests it answers from each address. Counters for written reports are dropped after about a day without use, and others after about a minute, the next time the server checks. All of them are lost when the server restarts.
 - Our server's log lines name the kind of problem and any errors. Location details are removed from logged web addresses. If the server's access log is turned on, it also records your IP address and which part of the server you used. There is no set schedule for deleting these logs.
 - Map entries: see The live map, above.
 - Anthropic, the city data services, Convex, Apple, Google, Expo and any tunnel service keep what they receive under their own policies. Links are at the end of this policy. We can't delete what they hold.
@@ -121,7 +121,7 @@ Fixline is not directed at children under 13, and we don't knowingly collect per
 ## Protecting your information
 
 - The key that lets our server use Claude stays on the server. It is never in the app.
-- The server limits the size of each request and how often it answers each internet connection (IP address).
+- The server limits the size of each request and how many requests it answers from each IP address.
 - No way of sending or storing data is completely safe, and we can't promise that yours will be.
 
 ## Changes to this policy

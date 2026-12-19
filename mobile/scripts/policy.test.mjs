@@ -203,7 +203,7 @@ test('the terms have every required section, in order, with the facts each must 
   assert.match(section(TERMS, 'severability'), /the rest of these terms stays in effect/);
 });
 
-test('promises match a mechanism: changes are posted on the page, and limits are per internet connection, not per device', () => {
+test('promises match a mechanism: changes are posted on the page, and limits are per IP address, not per device', () => {
   assert.match(section(PRIVACY, 'changes'), /we update this page and the date at the top/);
   assert.match(section(TERMS, 'changes'), /we update this page and the date at the top/);
   for (const document of [PRIVACY, TERMS]) {
@@ -211,8 +211,8 @@ test('promises match a mechanism: changes are posted on the page, and limits are
     assert.doesNotMatch(text, /tell you in the app|before the change takes effect/, `${document.title}: no notice promise the app has no way to keep`);
     assert.doesNotMatch(text, /one device/, `${document.title}: the server counts by IP address, not by device`);
   }
-  assert.match(section(PRIVACY, 'retention'), /each internet connection \(IP address\)/);
-  assert.match(section(PRIVACY, 'safety'), /each internet connection \(IP address\)/);
+  assert.match(section(PRIVACY, 'retention'), /limit how many requests it answers from each address\./);
+  assert.match(section(PRIVACY, 'safety'), /how many requests it answers from each IP address\./);
 });
 
 test('everything that depends on the map backend deploy sits in the one live map section', () => {
@@ -292,6 +292,13 @@ test('render: the privacy links open each company policy, and the two screens li
   assert.deepEqual(hints, Array(6).fill('Opens in your browser.'), 'every external link says it opens the browser');
   assert.match(shownText(html), /Read the Terms of Use/);
   assert.match(shownText(await render('app/terms.tsx')), /Read the Privacy Policy/);
+});
+
+test('render: VoiceOver gets "Opens in your browser." on the host element of a link, so TextLink must pass the hint to Pressable (S06)', async () => {
+  const html = await render('app/privacy.tsx');
+  const host = html.match(/<div data-label="Anthropic privacy policy" data-role="link"[^>]*>/)?.[0];
+  assert.ok(host, 'the Anthropic link renders as one host element with the link role');
+  assert.match(host, / data-hint="Opens in your browser\."/, 'the hint sits on the rendered host element, the one VoiceOver reads');
 });
 
 test('goBack returns to the previous screen, or to About when there is none; the cross-links replace instead of stacking', async () => {
