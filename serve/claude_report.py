@@ -18,8 +18,10 @@
   are enabled when the SDK accepts them (betas=["server-side-fallback-2026-07-01"], fallbacks="default"),
   else the same call without them.
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
-- ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on loopback (serve/overrides.py). Any other
-  value is a ReportError before a client is built, and the app treats the writer as not configured.
+- ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on 127.0.0.1 or ::1 (serve/overrides.py). Any
+  other value is a ReportError before a client is built, and the app treats the writer as not configured. The
+  client never follows a redirect, so a 307 or 308 can't send the request body (photo, address, note) anywhere else;
+  a redirect is an API error. A client this module builds is closed once its call returns.
 - Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, Pydantic
   validation inside parse, contract validation. The app never sees a 500 from this module.
 
@@ -50,6 +52,7 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
 """
 from __future__ import annotations
 
+import contextlib
 import functools
 import hashlib
 import json
@@ -1059,7 +1062,8 @@ def _client(timeout: float):
     """Authenticates with ANTHROPIC_API_KEY and nothing else. Passing api_key explicitly stops the SDK
     reading ANTHROPIC_AUTH_TOKEN, a profile or federation settings, so a server without the key can't spend.
     The base URL is serve.overrides.anthropic_base_url(), passed explicitly too, so the SDK never picks one of its
-    own. A refused ANTHROPIC_BASE_URL is a ReportError before the key is read or a client is built."""
+    own. A refused ANTHROPIC_BASE_URL is a ReportError before the key is read or a client is built. The HTTP client
+    is the SDK's own default with follow_redirects=False, so no redirect is followed."""
     import anthropic
     base_url = overrides.anthropic_base_url()
     if base_url is None:
@@ -1068,7 +1072,21 @@ def _client(timeout: float):
     if not key:
         raise ReportError("ANTHROPIC_API_KEY is not set")
     # max_retries=0: the live path must answer (or 503) within ~timeout, not timeout x retries
-    return anthropic.Anthropic(api_key=key, base_url=base_url, timeout=timeout, max_retries=0)
+    return anthropic.Anthropic(api_key=key, base_url=base_url, timeout=timeout, max_retries=0,
+                               http_client=anthropic.DefaultHttpxClient(follow_redirects=False))
+
+
+@contextlib.contextmanager
+def _owned(client, timeout: float):
+    """client when the caller passed one, else a client from _client(timeout), closed when the block ends."""
+    if client is not None:
+        yield client
+        return
+    made = _client(timeout)
+    try:
+        yield made
+    finally:
+        made.close()
 
 
 def _call(client, messages: list[dict[str, Any]], fallbacks: bool = True):
@@ -1184,8 +1202,8 @@ def _checked(out: dict[str, Any]) -> dict[str, Any]:
 def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any], client,
               timeout: float, meter: list | None = None, fallbacks: bool = True) -> dict[str, Any]:
     messages = build_messages_v2(request, context, jurisdiction)
-    client = client or _client(timeout)
-    parsed, resp = _ask(client, messages, timeout, meter, fallbacks)
+    with _owned(client, timeout) as owned:
+        parsed, resp = _ask(owned, messages, timeout, meter, fallbacks)
     fields = v2_fields(jurisdiction, _category(parsed))
     out = _body(request, parsed, resp, (fields["request_type"] or {}).get("department") or "")
     out.update(fields)
@@ -1212,8 +1230,8 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
 
     if j is not None:
         require_jurisdiction(j)
-    client = client or _client(timeout)
-    parsed, resp = _ask(client, build_messages(request, context), timeout)
+    with _owned(client, timeout) as owned:
+        parsed, resp = _ask(owned, build_messages(request, context), timeout)
     category = _category(parsed)
     out = _body(request, parsed, resp, AGENCY.get(category, "") if category != NOT_311 else "")
     if j is not None:

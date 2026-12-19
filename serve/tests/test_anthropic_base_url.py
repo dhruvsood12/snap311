@@ -1,32 +1,43 @@
-"""ANTHROPIC_BASE_URL is gated as the city host overrides are (serve/overrides.py), because the API key goes wherever it
-points.
+"""ANTHROPIC_BASE_URL is gated as the city host overrides are (serve/overrides.py), because the API key, the photo and
+the resident's text go wherever it points.
 
-- Only an https URL on api.anthropic.com (port 443) or on loopback (a loopback IP literal or localhost) is taken, with
-  no user part, whitespace or control character. Unset or empty, it is the official URL.
+- Only an https URL on api.anthropic.com (port 443) or on loopback (exactly 127.0.0.1 or ::1, never a name such as
+  localhost) is taken, with no user part, whitespace or control character. Unset or empty, it is the official URL.
 - Any other value is refused before a client is built or the key is read: serve.claude_report._client raises a
   ReportError, and the API treats the report writer as not configured, exactly as without a key: /health says
   report_ready false, and /report answers the same 503 before the rate limit, so it uses no budget.
 - The refusal is logged once per value, by the setting's name, never the value.
-- The allowed value is handed to the SDK explicitly, so the SDK never picks a base URL of its own."""
+- The allowed value is handed to the SDK explicitly, so the SDK never picks a base URL of its own.
+- The client never follows a redirect, so a 307 or 308 can't send the request body to another origin, or another
+  path: a live loopback https server that redirects gets one request, and the target none."""
+import contextlib
+import http.server
 import logging
+import os
+import ssl
+import threading
 
 import anthropic
 import pytest
 
 from serve import claude_report, overrides
+from serve.tests.loopback import tls_cert
 from serve.tests.test_contracts import _claude_calls, _report_body, client
 
 REFUSED = ["http://127.0.0.1:9", "http://api.anthropic.com", "https://evil.example",
-           "https://api.anthropic.com.evil.example", "https://api.anthropic.com:8443", "https://x@api.anthropic.com", "https://:@api.anthropic.com",
-           "https://api.anthropic.com@evil.example", "https://evil.example\\@api.anthropic.com", "https://10.0.0.1",
-           "https://0.0.0.0:9", "https://[::1%25lo]:9", "https://api.anthropic.com/\tx", "https://api.anthropic.com.",
-           "ftp://127.0.0.1", "api.anthropic.com", "https://127.0.0.1:bad", "https://localhost.evil.example",
-           "https://x@localhost:9", "https://x@127.0.0.1:9", "https://[::ffff:10.0.0.1]", "https://127.1"]
+           "https://api.anthropic.com.evil.example", "https://api.anthropic.com:8443", "https://x@api.anthropic.com",
+           "https://:@api.anthropic.com", "https://api.anthropic.com@evil.example",
+           "https://evil.example\\@api.anthropic.com", "https://10.0.0.1", "https://0.0.0.0:9", "https://[::1%25lo]:9",
+           "https://api.anthropic.com/\tx", "https://api.anthropic.com.", "ftp://127.0.0.1", "api.anthropic.com",
+           "https://127.0.0.1:bad", "https://localhost:9", "https://LOCALHOST:9", "https://localhost.evil.example",
+           "https://x@localhost:9", "https://x@127.0.0.1:9", "https://127.0.0.2:8443/v", "https://[::ffff:127.0.0.1]:9",
+           "https://[::ffff:10.0.0.1]", "https://127.1"]
 ALLOWED = ["https://api.anthropic.com", "https://api.anthropic.com/", "https://api.anthropic.com:443",
-           "https://127.0.0.1:9", "https://127.0.0.2:8443/v", "https://[::1]:9", "https://localhost:9",
-           "https://[::ffff:127.0.0.1]:9"]
-REFUSED_LINE = ("ANTHROPIC_BASE_URL is refused: it must be an https URL on api.anthropic.com or on loopback; "
+           "https://127.0.0.1:9", "https://127.0.0.1:8443/v", "https://[::1]:9", "https://[0:0:0:0:0:0:0:1]:9"]
+REFUSED_LINE = ("ANTHROPIC_BASE_URL is refused: it must be an https URL on api.anthropic.com or on 127.0.0.1 or ::1; "
                 "the report writer is off")
+REQUEST = {"image_b64": "AAAA", "media_type": "image/jpeg", "language": "en",
+           "classification": {"top_k": [{"label": "graffiti", "prob": 0.9}]}}
 
 
 class Recorder:
@@ -88,6 +99,7 @@ def test_an_allowed_base_url_is_handed_to_the_sdk_explicitly(value, monkeypatch,
         claude_report._client(3)
     [kwargs] = made.calls
     assert kwargs["base_url"] == value and kwargs["api_key"] == "dummy-api-key" and kwargs["max_retries"] == 0
+    assert kwargs["http_client"].follow_redirects is False
     assert snap311_messages(caplog) == []
 
 
@@ -102,12 +114,71 @@ def test_unset_or_empty_is_the_official_host(value, monkeypatch, caplog):
         made = claude_report._client(3)
     assert str(made.base_url).rstrip("/") == "https://api.anthropic.com"
     assert snap311_messages(caplog) == []
+    made.close()
 
 
 def test_a_real_client_on_loopback_points_where_the_setting_says(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://127.0.0.1:9")
-    assert str(claude_report._client(3).base_url).rstrip("/") == "https://127.0.0.1:9"
+    made = claude_report._client(3)
+    assert str(made.base_url).rstrip("/") == "https://127.0.0.1:9"
+    made.close()
+
+
+class Redirecting(http.server.BaseHTTPRequestHandler):
+    """Reads each request whole and records its path. A /v1/ path gets the server's status and Location when it has
+    one; anything else gets a 500, so a client that follows a redirect stops at its first hop."""
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("content-length") or 0))
+        self.server.hits.append(self.path)
+        if self.server.location and self.path.startswith("/v1/"):
+            self.send_response(self.server.status)
+            self.send_header("Location", self.server.location)
+        else:
+            self.send_response(500)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_GET = do_POST
+
+    def log_message(self, *args):
+        pass
+
+
+@contextlib.contextmanager
+def https_server(cert, status=500):
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Redirecting)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(*cert)
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    srv.status, srv.location, srv.hits = status, None, []
+    t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, name="loopback-anthropic",
+                         daemon=True)
+    t.start()
+    try:
+        yield srv
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(5)
+
+
+@pytest.mark.parametrize("status", [302, 307, 308])
+@pytest.mark.parametrize("where", ["another origin", "the same origin"])
+def test_the_report_writer_never_follows_a_redirect(status, where, tls_cert, monkeypatch):
+    for name in [k for k in os.environ if k.lower().endswith("_proxy")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("SSL_CERT_FILE", str(tls_cert[0]))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    with https_server(tls_cert) as target, https_server(tls_cert, status) as first:
+        first.location = (f"https://127.0.0.1:{target.server_address[1]}/v1/messages" if where == "another origin"
+                          else "/elsewhere")
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{first.server_address[1]}")
+        with pytest.raises(claude_report.ReportError):
+            claude_report.write_report(dict(REQUEST), timeout=5)
+    assert len(first.hits) == 1 and first.hits[0].startswith("/v1/messages"), first.hits
+    assert target.hits == []
 
 
 def test_a_refused_base_url_makes_report_behave_as_without_a_key(client, monkeypatch, caplog):
@@ -137,5 +208,8 @@ def test_report_ready_needs_the_key_and_an_allowed_base_url(monkeypatch):
     assert appmod._report_ready() is False
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
     assert appmod._report_ready() is True
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://localhost:9")
+    assert appmod._report_ready() is False
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     assert appmod._report_ready() is False

@@ -13,6 +13,7 @@ files keep being rejected, the wait doubles up to a day. A broken SD pack turns 
 unchecked) without touching the other cities.
 SNAP311_SD_FILE_URL replaces the pack's live_check.file for a test or review server, only with an https URL on a
 loopback address (serve/overrides.py); any other value is ignored.
+Every failure is logged, and kept as last_error, by its exception's class only, never its message.
 """
 from __future__ import annotations
 
@@ -109,7 +110,7 @@ def _parse_pack(pack: Any) -> _Pack | None:
                 by_service[m["service_name"]].append((label, m["detail"], m["detail_prefix"]))
         return _Pack(file_url, fields, open_statuses, rules, dict(by_service))
     except Exception as e:
-        log.warning("sd pack has no usable live_check (%s: %s); the SD adapter answers unchecked", type(e).__name__, e)
+        log.warning("sd pack has no usable live_check (%s); the SD adapter answers unchecked", type(e).__name__)
         return None
 
 
@@ -137,7 +138,7 @@ def _load_fix_times() -> dict[str, dict[str, Any]]:
         raw = json.loads(FIX_TIMES_PATH.read_text(encoding="utf-8"))
         return {str(label): _fix_entry(ft) for label, ft in raw.items()}
     except Exception as e:
-        log.warning("sd fix times unusable (%s: %s); answering without fix times", type(e).__name__, e)
+        log.warning("sd fix times unusable (%s); answering without fix times", type(e).__name__)
         return {}
 
 
@@ -582,7 +583,7 @@ def build_index(path: Path) -> tuple[dict[tuple[int, int], list[Entry]], int]:
         raise ValueError("the sd pack has no usable live_check")
     lines, whole = _newlines(path)
     if not whole:
-        raise ValueError("the file is empty or does not end with a newline, so it was cut off")
+        raise _CutOff("the file is empty or does not end with a newline, so it was cut off")
     grid: dict[tuple[int, int], list[Entry]] = defaultdict(list)
     records = misshapen = 0
     try:
@@ -631,6 +632,11 @@ def build_index(path: Path) -> tuple[dict[tuple[int, int], list[Entry]], int]:
 
 class _Shrunk(ValueError):
     pass
+
+
+class _CutOff(ValueError):
+    """The file is empty or does not end with a newline: a download cut off. Its own class, since failures are logged
+    by class only."""
 
 
 class _Schema(ValueError):
@@ -692,7 +698,7 @@ class SDAdapter:
             if tmp is not None:
                 _unlink(tmp)
             _unlink(self.meta_path)
-            log.warning("sd could not save the ETag (%s); the next refresh is a full download", e)
+            log.warning("sd could not save the ETag (%s); the next refresh is a full download", type(e).__name__)
 
     def _data_as_of_from(self, meta: dict[str, Any]) -> str:
         when = _to_pacific_naive(meta["last_modified"]) if meta.get("last_modified") else None
@@ -725,7 +731,7 @@ class SDAdapter:
         try:
             outcome = self._refresh()
         except Exception as e:
-            outcome = self._fail(f"refresh failed: {type(e).__name__}: {e}")
+            outcome = self._fail(f"refresh failed: {type(e).__name__}")
         with self._lock:
             if outcome == _OK:
                 self._ok_wall, self._retry_at, self._rejections = _wall(), None, 0
@@ -762,10 +768,11 @@ class SDAdapter:
         try:
             index, rows = build_index(self.csv_path)
         except _Schema as e:
-            log.warning("sd cached open-requests file does not fit the pack (%s); kept it, answering unchecked", e)
+            log.warning("sd cached open-requests file does not fit the pack (%s); kept it, answering unchecked",
+                        type(e).__name__)
             return False
         except Exception as e:
-            log.warning("sd cached open-requests file rejected (%s); removed it and its ETag", e)
+            log.warning("sd cached open-requests file rejected (%s); removed it and its ETag", type(e).__name__)
             _unlink(self.csv_path)
             _unlink(self.meta_path)
             return False
@@ -851,7 +858,7 @@ class SDAdapter:
         except Exception as e:
             _unlink(part)
             self._load_cached(meta)
-            return self._fail(f"download failed: {type(e).__name__}: {e}")
+            return self._fail(f"download failed: {type(e).__name__}")
         if fresh is None:
             if self._load_cached(meta):
                 self._last_error = None
@@ -875,7 +882,7 @@ class SDAdapter:
                 self._shrunk = []
             _unlink(part)
             self._load_cached(meta)
-            return self._fail(f"new file rejected ({e}); kept the previous file", _REJECTED)
+            return self._fail(f"new file rejected ({type(e).__name__}); kept the previous file", _REJECTED)
         meta = {"etag": fresh.get("etag"), "last_modified": fresh.get("last_modified"), "rows": rows}
         with _locked(self.lock_path):
             os.replace(part, self.csv_path)
@@ -896,7 +903,7 @@ class SDAdapter:
             self._refresher = t
             t.start()
         except Exception as e:
-            log.warning("sd could not start a background refresh: %s", e)
+            log.warning("sd could not start a background refresh: %s", type(e).__name__)
             with self._lock:
                 self._refreshing = False
 
@@ -908,7 +915,7 @@ class SDAdapter:
                 if due:
                     self._warm()
         except Exception as e:
-            log.warning("sd background refresh failed: %s", e)
+            log.warning("sd background refresh failed: %s", type(e).__name__)
         finally:
             with self._lock:
                 self._refreshing = False

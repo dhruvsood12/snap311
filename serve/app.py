@@ -511,13 +511,14 @@ def _lane(pack_id):
 
 
 def _warm_city_cache():
-    """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1."""
+    """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1. A failed
+    warm-up is logged by its exception's class only."""
     if not resolver.available():
         log.warning("no boundary file: /context answers as v1 and /jurisdiction is 503 (scripts/fetch_boundaries.sh)")
     try:
         from serve.cities import ADAPTERS
     except Exception as e:
-        log.warning("city cache warm-up skipped: %s", e)
+        log.warning("city cache warm-up skipped: %s", type(e).__name__)
         return
     for pack_id, adapter in ADAPTERS.items():
         if pack_id != "sf" and resolver.loaded_version() is None:
@@ -526,7 +527,7 @@ def _warm_city_cache():
             adapter.warm()
             log.info("%s city cache warmed", pack_id)
         except Exception as e:
-            log.warning("%s city cache warm-up skipped: %s", pack_id, e)
+            log.warning("%s city cache warm-up skipped: %s", pack_id, type(e).__name__)
 
 
 @app.on_event("startup")

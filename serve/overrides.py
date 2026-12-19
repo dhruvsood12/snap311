@@ -11,8 +11,8 @@ shows in the server log. The city modules send the SODA app token only to their 
 
 ANTHROPIC_BASE_URL, read by serve/claude_report.py and serve/app.py through anthropic_base_url(), is gated the same
 way, since the API key goes wherever it points: it takes effect only as an https URL on the official host
-(api.anthropic.com, port 443) or on loopback (a loopback IP literal as above, or the name localhost), with no user
-part, whitespace or control character. Unset or empty, it is the official URL. Any other value turns the report writer
+(api.anthropic.com, port 443) or on exactly 127.0.0.1 or ::1, never a name such as localhost, with no user part,
+whitespace or control character. Unset or empty, it is the official URL. Any other value turns the report writer
 off, as a missing key does, with one warning per value that names the setting but not its value.
 
 has_userinfo() is the one check every redirect guard uses (serve/citydata.py, serve/cities/la.py, serve/cities/sd.py):
@@ -30,7 +30,7 @@ log = logging.getLogger("snap311")
 ANTHROPIC_SETTING = "ANTHROPIC_BASE_URL"
 ANTHROPIC_HOST = "api.anthropic.com"
 ANTHROPIC_URL = f"https://{ANTHROPIC_HOST}"
-LOCAL_NAMES = ("localhost",)
+ANTHROPIC_LOOPBACK = (ipaddress.ip_address("127.0.0.1"), ipaddress.ip_address("::1"))
 _anthropic_refused: set = set()
 
 
@@ -74,15 +74,25 @@ def loopback_url(value, schemes=("https",)) -> bool:
     return parts is not None and parts.scheme in schemes and loopback_host(parts.hostname)
 
 
+def _anthropic_loopback(host) -> bool:
+    """True for an address literal equal to 127.0.0.1 or ::1, with no scope ID. Never a name."""
+    if not isinstance(host, str) or "%" in host:
+        return False
+    try:
+        return ipaddress.ip_address(host) in ANTHROPIC_LOOPBACK
+    except ValueError:
+        return False
+
+
 def anthropic_url_allowed(value) -> bool:
-    """True for an https URL on ANTHROPIC_HOST at port 443, or on loopback: a loopback IP literal or one of
-    LOCAL_NAMES, at any port. No user part, whitespace or control character, as for loopback_url."""
+    """True for an https URL on ANTHROPIC_HOST at port 443, or on 127.0.0.1 or ::1 at any port. No user part,
+    whitespace or control character, as for loopback_url."""
     parts = _clean_parts(value)
     if parts is None or parts.scheme != "https":
         return False
     if parts.hostname == ANTHROPIC_HOST:
         return parts.port in (None, 443)
-    return parts.hostname in LOCAL_NAMES or loopback_host(parts.hostname)
+    return _anthropic_loopback(parts.hostname)
 
 
 def anthropic_base_url():
@@ -96,7 +106,7 @@ def anthropic_base_url():
         return value
     if value not in _anthropic_refused:
         _anthropic_refused.add(value)
-        log.warning("%s is refused: it must be an https URL on %s or on loopback; the report writer is off",
+        log.warning("%s is refused: it must be an https URL on %s or on 127.0.0.1 or ::1; the report writer is off",
                     ANTHROPIC_SETTING, ANTHROPIC_HOST)
     return None
 

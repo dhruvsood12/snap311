@@ -4,6 +4,7 @@ clock (app._clock): setting the wall clock forward can't reset a window, and set
 The /report caps (per IP per 10 minutes, per IP per hour, per IP per day, overall per hour, overall per day) are all
 rolling windows, not calendar days, so none needs a day key. Each test moves a fake wall clock and a fake monotonic
 clock separately and checks that only the monotonic one counts."""
+import time
 import types
 
 import pytest
@@ -96,3 +97,7 @@ def test_a_client_bucket_ignores_the_wall_clock(clocks, monkeypatch, jump):
     assert appmod._rate_wait("/context", PEER) == pytest.approx(30.0)
     clocks[1] += 30
     assert appmod._rate_wait("/context", PEER) == 0
+
+
+def test_the_limits_run_on_the_monotonic_clock():
+    assert appmod._clock is time.monotonic
