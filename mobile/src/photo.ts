@@ -6,7 +6,7 @@ import { PreparedPhoto } from './api';
 const MAX_SIDE = 1280;
 const PREPARE_TIMEOUT_MS = 15_000;
 const FOLDERS = ['ImagePicker', 'ImageManipulator'];
-const NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpe?g|png|heic|bmp)$/i;
+const NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpe?g|png|heic|webp|gif|bmp|tiff|avif)$/i;
 const UNSAFE = /[\u0000-\u001f\u007f%\\?#]/;
 const JOURNAL_NAME = 'picked-photos.json';
 const JOURNAL_CAP = 20;
@@ -46,12 +46,20 @@ function sharedPicker(uri: unknown): uri is string {
   return plain(uri) && dir !== null && inFolder(uri, dir);
 }
 
-export function loadJournal() {
+function readJournal(file: File) {
   try {
-    const parsed = JSON.parse(new File(Paths.document, JOURNAL_NAME).textSync());
-    journal = Array.isArray(parsed) ? parsed.filter(sharedPicker).slice(-JOURNAL_CAP) : [];
+    const parsed = JSON.parse(file.textSync());
+    return Array.isArray(parsed) ? parsed.filter(sharedPicker).slice(-JOURNAL_CAP) : null;
   } catch {
-    journal = [];
+    return null;
+  }
+}
+
+export function loadJournal() {
+  const recovered = readJournal(new File(Paths.document, `${JOURNAL_NAME}.tmp`));
+  journal = recovered ?? readJournal(new File(Paths.document, JOURNAL_NAME)) ?? [];
+  if (recovered) {
+    persist(recovered);
   }
   return journal;
 }
@@ -126,16 +134,28 @@ export function discardPhoto(uri: string | null | undefined) {
   if (uri) {
     held.delete(uri);
   }
+  if (typeof uri !== 'string') {
+    return;
+  }
   if (!scoped(uri) && !journaled(uri)) {
+    dropEntry(uri);
     return;
   }
   try {
-    const target = new File(uri as string);
+    const target = new File(uri);
     if (scoped(target.uri) || journaled(target.uri)) {
       target.delete();
     }
-  } catch {}
-  dropEntry(uri as string);
+  } catch {
+    try {
+      if (new File(uri).exists) {
+        return;
+      }
+    } catch {
+      return;
+    }
+  }
+  dropEntry(uri);
 }
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string) {

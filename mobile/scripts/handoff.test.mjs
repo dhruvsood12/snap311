@@ -1232,3 +1232,16 @@ test('a journal entry the guard refuses is dropped, so the journal cannot fill w
   assert.ok(existsSync(file), 'a file the guard refuses was deleted');
   unlinkSync(file);
 });
+
+test('a raw uri the guard refuses stays refused even when normalising would turn it into an allowed one', () => {
+  const inside = picked(pickerDir);
+  const raw = `${asUri(inside)}?x=1`;
+  behaviour.normalize = (uri) => (uri === raw ? asUri(inside) : uri);
+  try {
+    photoModule.discardPhoto(raw);
+  } finally {
+    behaviour.normalize = null;
+  }
+  assert.ok(existsSync(inside), 'the raw check was bypassed by the normalised one');
+  photoModule.discardPhoto(asUri(inside));
+});
