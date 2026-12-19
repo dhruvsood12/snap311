@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { appModule } from './appModules.mjs';
+import { appModule, stubModule } from './appModules.mjs';
+import { labels, renderApp, screen, shownText } from './renderApp.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, '..', 'src');
 const DOCS = join(HERE, '..', '..', 'docs');
-const POLICY_FILES = ['policyText.ts'];
+const POLICY_FILES = ['policyText.ts', 'app/privacy.tsx', 'app/terms.tsx', 'components/PolicyScreen.tsx'];
 const DOC_FILES = ['PRIVACY.md', 'TERMS.md', 'DATA_SOURCES.md', 'TRADEMARKS.md'];
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const PHONES = [
@@ -19,6 +20,16 @@ const PHONES = [
 ];
 const DEPLOY_WORDS = [/\bround(?:ed|s|ing)?\b/i, /expir/i, /\b90 days?\b/i, /\bby hand\b/i, /\bmap service stores\b/i, /\bnot rounded\b/i];
 const CLAIMS = [/complian/i, /\bcertif/i, /\bsecure\b/i, /\bguarantee/i, /\bCCPA\b/, /\bGDPR\b/];
+
+const opened = [];
+stubModule('react-native', {
+  ...globalThis.__appStubs['react-native'],
+  Linking: { openURL: async (url) => opened.push(url) },
+});
+stubModule('expo-router', {
+  ...globalThis.__appStubs['expo-router'],
+  Stack: { Screen: () => null },
+});
 
 const policy = await appModule('policyText.ts');
 const { PRIVACY, TERMS, OPERATOR, CONTACT, DEPLOY_DEPENDENT_MAP_SECTION, MAP_BACKEND_DESCRIBED } = policy;
@@ -77,6 +88,16 @@ function section(document, id) {
   const found = document.sections.filter((item) => item.id === id);
   assert.equal(found.length, 1, `${document.title}: one "${id}" section`);
   return sectionText(found[0]).join(' ');
+}
+
+async function render(path, scheme = 'light') {
+  const before = screen.scheme;
+  screen.scheme = scheme;
+  try {
+    return await renderApp(path, 'default');
+  } finally {
+    screen.scheme = before;
+  }
 }
 
 test('the operator line and the visible contact placeholder are exact, and appear in both documents', () => {
@@ -203,5 +224,46 @@ test('no em dashes, no certification or guarantee claims, and no draft placehold
     for (const claim of CLAIMS) {
       assert.doesNotMatch(text, claim, `${document.title}: no claim like ${claim}`);
     }
+  }
+});
+
+test('render: both screens show the title as a heading, every section heading as a heading, the operator line and the placeholder, in light and dark', async () => {
+  for (const [path, document] of [['app/privacy.tsx', PRIVACY], ['app/terms.tsx', TERMS]]) {
+    for (const scheme of ['light', 'dark']) {
+      const html = await render(path, scheme);
+      const text = shownText(html);
+      const headers = [...html.matchAll(/<span[^>]*data-role="header"[^>]*>([^<]*)<\/span>/g)].map(([, heading]) => heading.replace(/&#x27;/g, "'"));
+      assert.deepEqual(headers, [document.title, ...document.sections.map((item) => item.heading)], `${path} ${scheme}: headings`);
+      assert.ok(text.includes(OPERATOR), `${path} ${scheme}: operator line shown`);
+      assert.ok(text.includes(CONTACT), `${path} ${scheme}: contact placeholder shown`);
+      for (const item of document.sections.flatMap((entry) => entry.body.flatMap((block) => (typeof block === 'object' && 'links' in block ? [] : blockText(block))))) {
+        assert.ok(text.includes(item), `${path} ${scheme}: shows "${item.slice(0, 40)}"`);
+      }
+      assert.ok(labels(html).includes(`Back. ${document.short}`), `${path}: the title bar is a back button`);
+    }
+  }
+});
+
+test('render: the privacy links open each company policy, and the two screens link to each other', async () => {
+  const html = await render('app/privacy.tsx');
+  const links = [...html.matchAll(/data-label="([^"]*)" data-role="link"/g)].map(([, label]) => label);
+  assert.deepEqual(links, ['Anthropic privacy policy', 'Convex privacy policy', 'Apple privacy policy', 'Google privacy policy', 'Expo privacy policy', 'Cloudflare privacy policy']);
+  assert.match(shownText(html), /Read the Terms of Use/);
+  assert.match(shownText(await render('app/terms.tsx')), /Read the Privacy Policy/);
+});
+
+test('source guard: the policy screens follow the system text size, wrap instead of clipping, and switch the push for Reduce Motion', () => {
+  const screen = source('components/PolicyScreen.tsx');
+  assert.match(screen, /import \{ Text \} from '\.\/Text';/, 'text goes through the shared Text, which scales with Dynamic Type');
+  const native = screen.match(/import \{([^}]*)\} from 'react-native';/)?.[1] ?? '';
+  assert.doesNotMatch(native, /\bText\b/, 'no raw React Native Text');
+  assert.doesNotMatch(screen, /numberOfLines|maxFontSizeMultiplier|allowFontScaling|adjustsFontSizeToFit|minimumFontScale/, 'nothing caps or shrinks the text');
+  assert.doesNotMatch(screen, /\b(?:height|minHeight|maxHeight):\s*\d/, 'no fixed height that could clip wrapped text');
+  assert.match(screen, /<ScrollView/, 'long text scrolls');
+  assert.match(screen, /<Stack\.Screen options=\{\{ animation: reduceMotion \? 'fade' : 'default' \}\} \/>/, 'the push fades under Reduce Motion');
+  assert.match(screen, /accessibilityRole="header"/, 'the title is a heading');
+  assert.match(screen, /<SectionHead left=\{section\.heading\} \/>/, 'section headings use SectionHead, which is a heading');
+  for (const path of ['app/privacy.tsx', 'app/terms.tsx']) {
+    assert.match(source(path), /<PolicyScreen document=\{(PRIVACY|TERMS)\}/, `${path} renders its document through PolicyScreen`);
   }
 });
