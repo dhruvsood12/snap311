@@ -371,7 +371,7 @@ function picked(dir = pickerDir, extension = 'jpg') {
 }
 
 test('discardPhoto deletes an image file in the picker or resize folder and is safe to call twice', () => {
-  for (const [dir, extension] of [[pickerDir, 'jpg'], [resizedDir, 'JPEG'], [pickerDir, 'png'], [pickerDir, 'heic'], [pickerDir, 'bmp']]) {
+  for (const [dir, extension] of [[pickerDir, 'jpg'], [resizedDir, 'JPEG'], [pickerDir, 'png'], [pickerDir, 'heic'], [pickerDir, 'bmp'], [pickerDir, 'webp'], [pickerDir, 'GIF'], [pickerDir, 'tiff'], [pickerDir, 'avif']]) {
     const path = picked(dir, extension);
     photoModule.discardPhoto(asUri(path));
     assert.equal(existsSync(path), false, `${dir} ${extension}`);
@@ -384,7 +384,7 @@ test('discardPhoto refuses everything that is not a UUID-named image in the pick
   const lookalike = cacheFile(`${uuid()}.jpg`, sibling);
   const rootFile = cacheFile(`${uuid()}.jpg`, cacheDir);
   const named = cacheFile('keep.jpg', pickerDir);
-  const gif = cacheFile(`${uuid()}.gif`, pickerDir);
+  const gif = cacheFile(`${uuid()}.mov`, pickerDir);
   const text = cacheFile(`${uuid()}.txt`, pickerDir);
   const welcome = join(documentDir, 'welcome-seen');
   writeFileSync(welcome, '');
@@ -616,7 +616,7 @@ test('a shared-folder file that was not journaled, or that breaks the pattern, i
   underExpoGo();
   const stranger = picked(sharedPicker);
   const notes = cacheFile('notes.txt', sharedPicker);
-  const gif = picked(sharedPicker, 'gif');
+  const gif = picked(sharedPicker, 'mov');
   const wrongParent = picked(elsewhere);
   const nested = join(sharedPicker, 'sub');
   mkdirSync(nested, { recursive: true });
@@ -1181,4 +1181,54 @@ test('discardPhoto releases the hold even when the delete fails, so a later swee
   assert.ok(existsSync(file));
   photoModule.sweepPhotoCache();
   assert.equal(existsSync(file), false, 'the hold survived the discard');
+});
+
+const PICKER_EXTENSIONS = ['jpg', 'jpeg', 'png', 'heic', 'webp', 'gif', 'bmp', 'tiff', 'avif'];
+const OTHER_EXTENSIONS = ['txt', 'json', 'db', 'mov', 'mp4', 'heif', 'dng', 'svg', 'jpg.txt'];
+
+test('every extension the picker can write is accepted, in the scoped folders and in the journal', async () => {
+  underExpoGo();
+  await freshJournal();
+  for (const extension of PICKER_EXTENSIONS.flatMap((name) => [name, name.toUpperCase()])) {
+    const scopedFile = picked(scopedPicker, extension);
+    photoModule.discardPhoto(asUri(scopedFile));
+    assert.equal(existsSync(scopedFile), false, `scoped .${extension}`);
+    const shared = picked(sharedPicker, extension);
+    photoModule.recordPicked(asUri(shared));
+    photoModule.discardPhoto(asUri(shared));
+    assert.equal(existsSync(shared), false, `journaled .${extension}`);
+  }
+  standalone();
+});
+
+test('a non-picker extension or a name with no extension is refused, even when journaled', async () => {
+  underExpoGo();
+  const kept = [];
+  for (const extension of OTHER_EXTENSIONS) {
+    kept.push(picked(scopedPicker, extension), picked(sharedPicker, extension));
+  }
+  kept.push(cacheFile(uuid(), scopedPicker), cacheFile(uuid(), sharedPicker), cacheFile(`${uuid()}.`, sharedPicker));
+  await freshJournal(kept.map(asUri));
+  for (const file of kept) {
+    photoModule.recordPicked(asUri(file));
+    photoModule.discardPhoto(asUri(file));
+  }
+  photoModule.sweepPhotoCache();
+  for (const file of kept) {
+    assert.ok(existsSync(file), `${file} was deleted`);
+    unlinkSync(file);
+  }
+  standalone();
+});
+
+test('a journal entry the guard refuses is dropped, so the journal cannot fill with dead entries', async () => {
+  underExpoGo();
+  const file = picked(sharedPicker);
+  await freshJournal([asUri(file)]);
+  standalone();
+  photoModule.discardPhoto(asUri(file));
+  await photoModule.flushJournal();
+  assert.deepEqual(JSON.parse(readFileSync(documentJournal, 'utf8')), []);
+  assert.ok(existsSync(file), 'a file the guard refuses was deleted');
+  unlinkSync(file);
 });
