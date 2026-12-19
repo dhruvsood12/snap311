@@ -7,7 +7,6 @@ const MAX_SIDE = 1280;
 const PREPARE_TIMEOUT_MS = 15_000;
 const FOLDERS = ['ImagePicker', 'ImageManipulator'];
 const NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpe?g|png|heic|webp|gif|bmp|tiff|avif)$/i;
-const UNSAFE = /[\u0000-\u001f\u007f%\\?#]/;
 const JOURNAL_NAME = 'picked-photos.json';
 const JOURNAL_CAP = 20;
 const held = new Set<string>();
@@ -16,7 +15,19 @@ let journal: string[] | null = null;
 let pending: Promise<void> = Promise.resolve();
 
 function plain(uri: unknown): uri is string {
-  return typeof uri === 'string' && uri.startsWith('file://') && !UNSAFE.test(uri);
+  return typeof uri === 'string' && uri.startsWith('file://');
+}
+
+function leaf(uri: string) {
+  return uri.slice(uri.lastIndexOf('/') + 1);
+}
+
+function bareName(entry: unknown) {
+  if (typeof entry !== 'string') {
+    return null;
+  }
+  const name = leaf(entry);
+  return NAME.test(name) ? name : null;
 }
 
 function inFolder(uri: string, folder: string) {
@@ -49,7 +60,11 @@ function sharedPicker(uri: unknown): uri is string {
 function readJournal(file: File) {
   try {
     const parsed = JSON.parse(file.textSync());
-    return Array.isArray(parsed) ? parsed.filter(sharedPicker).slice(-JOURNAL_CAP) : null;
+    if (!Array.isArray(parsed)) {
+      return null;
+    }
+    const names = parsed.map(bareName).filter((name): name is string => name !== null);
+    return [...new Set(names)].slice(-JOURNAL_CAP);
   } catch {
     return null;
   }
@@ -87,16 +102,18 @@ export function recordPicked(uri: string | null | undefined) {
   if (!sharedPicker(uri)) {
     return;
   }
-  persist([...entries().filter((entry) => entry !== uri), uri].slice(-JOURNAL_CAP));
+  const name = leaf(uri);
+  persist([...entries().filter((entry) => entry !== name), name].slice(-JOURNAL_CAP));
 }
 
 function journaled(uri: unknown) {
-  return sharedPicker(uri) && entries().includes(uri);
+  return sharedPicker(uri) && entries().includes(leaf(uri));
 }
 
 function dropEntry(uri: string) {
-  if (entries().includes(uri)) {
-    persist(entries().filter((entry) => entry !== uri));
+  const name = leaf(uri);
+  if (entries().includes(name)) {
+    persist(entries().filter((entry) => entry !== name));
   }
 }
 
@@ -193,15 +210,18 @@ async function resize(uri: string, key: string): Promise<PreparedPhoto> {
 }
 
 export function sweepPhotoCache(keep: string[] = []) {
-  for (const entry of [...entries()]) {
-    if (held.has(entry) || keep.includes(entry)) {
+  const heldNames = new Set([...held].map(leaf));
+  const keepNames = new Set(keep.map(leaf));
+  const dir = sharedPickerDir();
+  for (const name of dir ? [...entries()] : []) {
+    if (heldNames.has(name) || keepNames.has(name)) {
       continue;
     }
     try {
-      if (new File(entry).exists) {
-        discardPhoto(entry);
+      if (new File(`${dir}${name}`).exists) {
+        discardPhoto(`${dir}${name}`);
       } else {
-        dropEntry(entry);
+        dropEntry(name);
       }
     } catch {}
   }
@@ -215,9 +235,8 @@ export function sweepPhotoCache(keep: string[] = []) {
         if (!(entry instanceof File) || !NAME.test(entry.name)) {
           continue;
         }
-        const uri = new File(directory, entry.name).uri;
-        if (!held.has(uri) && !keep.includes(uri)) {
-          discardPhoto(uri);
+        if (!heldNames.has(entry.name) && !keepNames.has(entry.name)) {
+          discardPhoto(new File(directory, entry.name).uri);
         }
       }
     } catch {}

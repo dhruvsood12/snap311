@@ -45,4 +45,8 @@ A direct stat of both picker names from runs 1 and 3 after the relaunch reported
 
 - Expo Go on Android (where its picker copy lands) was not looked at: no emulator run.
 - A standalone build, where `Paths.cache` is `Library/Caches` and `ImagePicker/` falls inside it, was not run.
-- A real device was not run. The simulator resolves no `/var` to `/private/var` symlink, which the sweep's name matching is written to handle.
+- A real device was not run. The simulator resolves no `/var` to `/private/var` symlink; the sweep compares the keep list and held photos by file name, not by full URI, so a differently spelled path cannot get a live photo swept.
+
+## Files that stay until the next pick or a cold start
+
+A picker copy from an error, a Cancel, or a pick that is never identified stays in the cache until the next pick (the discard and sweep that follow it) or the next cold start (the start-up sweep through the journal). Only a classified result deletes the picker copy when Result closes.

@@ -1376,7 +1376,7 @@ for (const [label, folder] of androidCaches) {
 
 test('a standalone cache never takes a root from the parent of Paths.cache', async () => {
   const parent = join(sandbox, 'standalone', 'Library', 'Caches');
-  const own = join(parent, 'ExponentExperienceDataX', 'proj');
+  const own = join(parent, 'proj');
   const neighbour = join(parent, 'ImagePicker');
   mkdirSync(own, { recursive: true });
   mkdirSync(neighbour, { recursive: true });
