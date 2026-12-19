@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { handOff, handedOff } from '../src/handoff.ts';
@@ -258,18 +258,21 @@ test('the save sends a jurisdiction only when the Convex save knows it, so a new
 });
 
 const SRC = join(APP, '..');
+const flat = (text) => text.replace(/\s+/g, ' ');
 const sandbox = mkdtempSync(join(tmpdir(), 'photo-cache-'));
+after(() => rmSync(sandbox, { recursive: true, force: true }));
 const cacheDir = join(sandbox, 'cache');
 const elsewhere = join(sandbox, 'elsewhere');
 const sibling = join(sandbox, 'cache-evil');
-for (const dir of [cacheDir, elsewhere, sibling, join(cacheDir, 'ImagePicker'), join(cacheDir, 'ImageManipulator')]) {
+const documentDir = join(sandbox, 'documents');
+const pickerDir = join(cacheDir, 'ImagePicker');
+const resizedDir = join(cacheDir, 'ImageManipulator');
+for (const dir of [cacheDir, elsewhere, sibling, documentDir, pickerDir, resizedDir]) {
   mkdirSync(dir);
 }
 const cacheUri = `${pathToFileURL(cacheDir).href}/`;
-
-const documentDir = join(sandbox, 'documents');
-mkdirSync(documentDir);
 const fileLog = { writes: [], moves: [] };
+const behaviour = { listAsPrivate: false, throwOn: null, gate: null };
 
 stubModule('expo-file-system', {
   Paths: { cache: { uri: cacheUri }, document: { uri: `${pathToFileURL(documentDir).href}/` } },
@@ -290,9 +293,6 @@ stubModule('expo-file-system', {
       fileLog.writes.push(this.uri);
       writeFileSync(new URL(this.uri), content);
     }
-    create() {
-      writeFileSync(new URL(this.uri), '');
-    }
     async move(destination, options) {
       fileLog.moves.push({ from: this.uri, to: destination.uri, overwrite: options?.overwrite === true });
       renameSync(new URL(this.uri), new URL(destination.uri));
@@ -304,12 +304,23 @@ stubModule('expo-file-system', {
   Directory: class Directory {
     constructor(base, name) {
       this.uri = `${base.uri}${name}/`;
+      this.folder = name;
     }
     get exists() {
       return existsSync(new URL(this.uri));
     }
     list() {
-      return readdirSync(new URL(this.uri)).map((entry) => new globalThis.__appStubs['expo-file-system'].File(`${this.uri}${entry}`));
+      if (behaviour.throwOn === this.folder) {
+        throw new Error('list failed');
+      }
+      const File = globalThis.__appStubs['expo-file-system'].File;
+      return readdirSync(new URL(this.uri)).map((entry) => {
+        const listed = new File(`${this.uri}${entry}`);
+        if (behaviour.listAsPrivate) {
+          listed.uri = listed.uri.replace('file://', 'file:///private');
+        }
+        return listed;
+      });
     }
   },
 });
@@ -320,7 +331,10 @@ stubModule('expo-image-manipulator', {
     manipulate: () => ({
       renderAsync: async () => ({
         saveAsync: async () => {
-          const path = join(cacheDir, 'ImageManipulator', `${crypto.randomUUID()}.jpg`);
+          if (behaviour.gate) {
+            await behaviour.gate;
+          }
+          const path = join(resizedDir, `${crypto.randomUUID()}.jpg`);
           writeFileSync(path, 'jpeg');
           return { uri: pathToFileURL(path).href, base64: 'anBlZw==' };
         },
@@ -330,76 +344,82 @@ stubModule('expo-image-manipulator', {
 });
 
 const photoModule = await appModule('photo.ts');
+const fsStub = globalThis.__appStubs['expo-file-system'];
+const uuid = () => crypto.randomUUID();
+const asUri = (path) => pathToFileURL(path).href;
+const settle = async () => {
+  for (let turn = 0; turn < 6; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
 
-function cacheFile(name, dir = cacheDir) {
+function cacheFile(name, dir = pickerDir) {
   const path = join(dir, name);
   writeFileSync(path, 'pixels');
   return path;
 }
 
-test('the picker copy and the resized JPEG are gone once the report flow ends', async () => {
-  const pickerCopy = cacheFile('picked.jpg');
-  const prepared = await photoModule.preparePhoto(pathToFileURL(pickerCopy).href, 'asset-1');
-  const resized = new URL(prepared.uri);
-  assert.ok(existsSync(pickerCopy) && existsSync(resized), 'both files exist while the flow is running');
-  photoModule.discardPhoto?.(pathToFileURL(pickerCopy).href);
-  photoModule.discardPhoto?.(prepared.uri);
-  assert.equal(existsSync(pickerCopy), false, 'the picker copy is still in the cache');
-  assert.equal(existsSync(resized), false, 'the resized JPEG is still in the cache');
-});
+function picked(dir = pickerDir, extension = 'jpg') {
+  return cacheFile(`${uuid()}.${extension}`, dir);
+}
 
-test('result.tsx and the capture screen discard the flow files', () => {
-  const flat = (text) => text.replace(/\s+/g, ' ');
-  const result = source('result.tsx');
-  assert.match(flat(result), /useEffect\(\(\) => \{ holdPhoto\(photoUri\); return \(\) => endFlow\(photoUri, resizedUri\.current, classified\.current\);/);
-  const capture = source('(tabs)/index.tsx');
-  const camera = capture.slice(capture.indexOf('async function takePhoto'), capture.indexOf('async function choosePhoto'));
-  const library = capture.slice(capture.indexOf('async function choosePhoto'), capture.indexOf('function retake'));
-  for (const [body, launch] of [[camera, 'launchCameraAsync'], [library, 'launchImageLibraryAsync']]) {
-    assert.ok(body.includes(launch), `${launch} not found`);
-    assert.match(body, /discardPhoto\(photo\?\.uri\)/, `${launch} does not discard the previous photo`);
+test('discardPhoto deletes an image file in the picker or resize folder and is safe to call twice', () => {
+  for (const [dir, extension] of [[pickerDir, 'jpg'], [resizedDir, 'JPEG'], [pickerDir, 'png'], [pickerDir, 'heic'], [pickerDir, 'bmp']]) {
+    const path = picked(dir, extension);
+    photoModule.discardPhoto(asUri(path));
+    assert.equal(existsSync(path), false, `${dir} ${extension}`);
+    assert.doesNotThrow(() => photoModule.discardPhoto(asUri(path)));
   }
 });
 
-test('discardPhoto deletes a file inside the cache and is safe to call twice', () => {
-  const path = cacheFile('once.jpg');
-  const uri = pathToFileURL(path).href;
-  photoModule.discardPhoto(uri);
-  assert.equal(existsSync(path), false);
-  assert.doesNotThrow(() => photoModule.discardPhoto(uri));
-  const nested = join(cacheDir, 'ImageManipulator');
-  mkdirSync(nested, { recursive: true });
-  const inner = cacheFile('a b.jpg', nested);
-  photoModule.discardPhoto(pathToFileURL(inner).href);
-  assert.equal(existsSync(inner), false);
-});
-
-test('discardPhoto refuses everything that is not a file inside the cache', () => {
-  const outside = cacheFile('library-original.jpg', elsewhere);
-  const lookalike = cacheFile('lookalike.jpg', sibling);
-  const inside = cacheFile('keep.jpg');
+test('discardPhoto refuses everything that is not a UUID-named image in the picker or resize folder', () => {
+  const outside = cacheFile(`${uuid()}.jpg`, elsewhere);
+  const lookalike = cacheFile(`${uuid()}.jpg`, sibling);
+  const rootFile = cacheFile(`${uuid()}.jpg`, cacheDir);
+  const named = cacheFile('keep.jpg', pickerDir);
+  const gif = cacheFile(`${uuid()}.gif`, pickerDir);
+  const text = cacheFile(`${uuid()}.txt`, pickerDir);
+  const welcome = join(documentDir, 'welcome-seen');
+  writeFileSync(welcome, '');
+  const nested = join(pickerDir, 'sub');
+  mkdirSync(nested);
+  const deep = cacheFile(`${uuid()}.jpg`, nested);
+  const id = uuid();
+  const inside = cacheFile(`${id}.jpg`, pickerDir);
+  const picker = `${cacheUri}ImagePicker/`;
   const refused = [
-    pathToFileURL(outside).href,
-    pathToFileURL(lookalike).href,
-    `${cacheUri}../elsewhere/library-original.jpg`,
-    `${cacheUri}sub/../../elsewhere/library-original.jpg`,
-    `${cacheUri}%2e%2e/elsewhere/library-original.jpg`,
-    `${cacheUri}%2E%2E%2Felsewhere%2Flibrary-original.jpg`,
-    `${cacheUri}..%2Felsewhere/library-original.jpg`,
-    `${cacheUri}..%5Celsewhere%5Clibrary-original.jpg`,
-    `${cacheUri}..\\elsewhere\\library-original.jpg`,
-    `${cacheUri}keep.jpg%00.png`,
-    `${cacheUri}./keep.jpg`,
-    `${cacheUri}/keep.jpg`,
-    `${cacheUri}`,
+    asUri(outside),
+    asUri(lookalike),
+    asUri(rootFile),
+    asUri(named),
+    asUri(gif),
+    asUri(text),
+    asUri(deep),
+    `${cacheUri}../elsewhere/${basename(outside)}`,
+    `${picker}../../elsewhere/${basename(outside)}`,
+    `${picker}%2e%2e/%2e%2e/elsewhere/${basename(outside)}`,
+    `${picker}%2E%2E%2Felsewhere%2F${basename(outside)}`,
+    `${picker}${id}.jpg%00.png`,
+    `${picker}${id}.jpg?x=1`,
+    `${picker}${id}.jpg#x`,
+    `${picker}/${id}.jpg`,
+    `${picker}./${id}.jpg`,
+    `${picker}${id}.jpg\\..\\x`,
+    `${cacheUri}.\t./documents/welcome-seen`,
+    `${cacheUri}ImagePicker/\t${id}.jpg`,
+    `${picker}${id}.jpg\n`,
+    `${picker}\r${id}.jpg`,
+    `${picker}${id}.jpg\u007f`,
+    `${cacheUri}ImagePicker`,
+    `${cacheUri}ImageManipulator`,
+    picker,
+    cacheUri,
     cacheUri.slice(0, -1),
     'content://media/external/images/media/42',
     'ph://9F983DBA-EC35-42B8-8773-B597CF782EDD/L0/001',
-    'assets-library://asset/asset.JPG?id=1',
-    'https://example.org/keep.jpg',
-    'file:/' + inside,
-    inside,
-    'keep.jpg',
+    'https://example.org/x.jpg',
+    asUri(inside).replace('file://', ''),
+    basename(inside),
     '',
     '   ',
     null,
@@ -408,114 +428,551 @@ test('discardPhoto refuses everything that is not a file inside the cache', () =
     {},
   ];
   for (const uri of refused) {
-    assert.doesNotThrow(() => photoModule.discardPhoto(uri), String(uri));
+    assert.doesNotThrow(() => photoModule.discardPhoto(uri), JSON.stringify(uri));
   }
-  assert.ok(existsSync(outside), 'the library original outside the cache was touched');
-  assert.ok(existsSync(lookalike), 'a sibling folder with the cache name as prefix was touched');
-  assert.ok(existsSync(inside), 'a refused uri deleted a file in the cache');
+  for (const file of [outside, lookalike, rootFile, named, gif, text, deep, inside, welcome]) {
+    assert.ok(existsSync(file), `${file} was touched`);
+  }
+  assert.ok(existsSync(pickerDir) && existsSync(resizedDir), 'a folder was removed');
+  rmSync(nested, { recursive: true });
+  for (const file of [named, gif, text, inside, rootFile]) {
+    unlinkSync(file);
+  }
 });
 
-test('a failed delete never throws into the screen', () => {
-  assert.doesNotThrow(() => photoModule.discardPhoto(pathToFileURL(join(cacheDir, 'missing.jpg')).href));
+function basename(path) {
+  return path.split('/').slice(-1)[0];
+}
+
+test('discardPhoto never throws into the screen when the delete itself fails', () => {
+  assert.doesNotThrow(() => photoModule.discardPhoto(asUri(join(pickerDir, `${uuid()}.jpg`))));
+});
+
+test('the finished and hold marks follow the flow', () => {
+  const uri = asUri(picked());
+  photoModule.holdPhoto(uri);
+  photoModule.finishPhoto(uri);
+  assert.equal(photoModule.photoFinished(uri), true);
+  photoModule.releasePhoto(uri);
+  assert.equal(photoModule.photoFinished(uri), false);
+  photoModule.discardPhoto(uri);
 });
 
 function sweepFixture() {
   return {
-    stalePicker: cacheFile('0b9c1a52-7d3e-4c1f-9a8b-1f2e3d4c5b6a.jpg', join(cacheDir, 'ImagePicker')),
-    stalePng: cacheFile('7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d.png', join(cacheDir, 'ImagePicker')),
-    staleResized: cacheFile('5f6e7d8c-9b0a-4c1d-8e2f-3a4b5c6d7e8f.jpg', join(cacheDir, 'ImageManipulator')),
-    unrelated: cacheFile('keep-me.jpg'),
-    unrelatedNested: cacheFile('thumb.jpg', cacheDir),
-    otherName: cacheFile('notes.txt', join(cacheDir, 'ImagePicker')),
-    libraryOriginal: cacheFile('0b9c1a52-7d3e-4c1f-9a8b-1f2e3d4c5b6a.jpg', elsewhere),
+    stalePicker: picked(),
+    stalePng: picked(pickerDir, 'png'),
+    staleResized: picked(resizedDir),
+    named: cacheFile('keep-me.jpg', pickerDir),
+    rootFile: cacheFile(`${uuid()}.jpg`, cacheDir),
+    otherName: cacheFile('notes.txt', pickerDir),
+    libraryOriginal: cacheFile(`${uuid()}.jpg`, elsewhere),
   };
 }
 
-test('sweepPhotoCache removes stale picker and resized files and nothing else', () => {
+function removeFixture(files) {
+  for (const file of Object.values(files)) {
+    rmSync(file, { force: true });
+  }
+}
+
+test('sweepPhotoCache removes stale UUID-named images from the two folders and nothing else', () => {
   const files = sweepFixture();
   photoModule.sweepPhotoCache();
   assert.equal(existsSync(files.stalePicker), false, 'a stale picker file survived');
   assert.equal(existsSync(files.stalePng), false, 'a stale picker png survived');
   assert.equal(existsSync(files.staleResized), false, 'a stale resized file survived');
-  assert.ok(existsSync(files.unrelated), 'an unrelated cache file was swept');
-  assert.ok(existsSync(files.unrelatedNested), 'an unrelated cache file was swept');
-  assert.ok(existsSync(files.otherName), 'a file with another name pattern was swept');
-  assert.ok(existsSync(files.libraryOriginal), 'a file outside the cache was swept');
+  for (const kept of ['named', 'rootFile', 'otherName', 'libraryOriginal']) {
+    assert.ok(existsSync(files[kept]), `${kept} was swept`);
+  }
+  removeFixture(files);
 });
 
-test('sweepPhotoCache keeps the files of a flow that is still live', async () => {
-  const files = sweepFixture();
-  const livePicker = cacheFile('11111111-2222-4333-8444-555555555555.jpg', join(cacheDir, 'ImagePicker'));
-  const justPicked = cacheFile('66666666-7777-4888-9999-000000000000.jpg', join(cacheDir, 'ImagePicker'));
-  photoModule.holdPhoto(pathToFileURL(livePicker).href);
-  const prepared = await photoModule.preparePhoto(pathToFileURL(livePicker).href, 'asset-live');
-  photoModule.sweepPhotoCache([pathToFileURL(justPicked).href]);
-  assert.equal(existsSync(files.stalePicker), false);
-  assert.ok(existsSync(livePicker), 'the live picker copy was swept');
+test('sweepPhotoCache keeps the files of a live flow and the photo just picked', async () => {
+  const stale = picked();
+  const live = picked();
+  const justPicked = picked();
+  photoModule.holdPhoto(asUri(live));
+  const prepared = await photoModule.preparePhoto(asUri(live), 'asset-live');
+  photoModule.sweepPhotoCache([asUri(justPicked)]);
+  assert.equal(existsSync(stale), false);
+  assert.ok(existsSync(live), 'the live picker copy was swept');
   assert.ok(existsSync(new URL(prepared.uri)), 'the live resized file was swept');
   assert.ok(existsSync(justPicked), 'the photo just picked was swept');
-  photoModule.discardPhoto(pathToFileURL(livePicker).href);
+  photoModule.discardPhoto(asUri(live));
   photoModule.discardPhoto(prepared.uri);
   photoModule.sweepPhotoCache();
   assert.equal(existsSync(justPicked), false, 'a photo nobody keeps is swept on the next run');
 });
 
-test('sweepPhotoCache never throws, even when the folders are missing', () => {
-  assert.doesNotThrow(() => photoModule.sweepPhotoCache());
-});
-
-test('the sweep runs at app start and after a new capture, and the result screen holds its files', () => {
-  assert.match(source('_layout.tsx'), /useEffect\(\(\) => \{\s*loadJournal\(\);\s*sweepPhotoCache\(\);\s*\}, \[\]\)/);
-  const capture = source('(tabs)/index.tsx');
-  const camera = capture.slice(capture.indexOf('async function takePhoto'), capture.indexOf('async function choosePhoto'));
-  const library = capture.slice(capture.indexOf('async function choosePhoto'), capture.indexOf('function retake'));
-  for (const body of [camera, library]) {
-    assert.match(body, /sweepPhotoCache\(\[result\.assets\[0\]\.uri\]\)/);
+test('sweepPhotoCache keeps matching when the listing resolves /var to /private/var', () => {
+  behaviour.listAsPrivate = true;
+  try {
+    const live = picked();
+    const stale = picked();
+    photoModule.holdPhoto(asUri(live));
+    photoModule.sweepPhotoCache();
+    assert.ok(existsSync(live), 'the live photo was swept because its listed uri differed');
+    assert.equal(existsSync(stale), false, 'a stale file survived because its listed uri differed');
+    photoModule.discardPhoto(asUri(live));
+  } finally {
+    behaviour.listAsPrivate = false;
   }
-  assert.match(source('result.tsx'), /holdPhoto\(photoUri\)/);
 });
 
-function pickedAndResized() {
-  const picked = cacheFile(`${crypto.randomUUID()}.jpg`, join(cacheDir, 'ImagePicker'));
-  const resized = cacheFile(`${crypto.randomUUID()}.jpg`, join(cacheDir, 'ImageManipulator'));
-  return { picked, resized, pickedUri: pathToFileURL(picked).href, resizedUri: pathToFileURL(resized).href };
+test('sweepPhotoCache survives missing and throwing folders and still sweeps the other one', () => {
+  const stale = picked(resizedDir);
+  behaviour.throwOn = 'ImagePicker';
+  try {
+    assert.doesNotThrow(() => photoModule.sweepPhotoCache());
+    assert.equal(existsSync(stale), false, 'a throwing folder stopped the sweep of the next one');
+  } finally {
+    behaviour.throwOn = null;
+  }
+  rmSync(pickerDir, { recursive: true });
+  rmSync(resizedDir, { recursive: true });
+  assert.doesNotThrow(() => photoModule.sweepPhotoCache());
+  mkdirSync(pickerDir);
+  mkdirSync(resizedDir);
+});
+
+test('a resize that finishes after the timeout is discarded', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let release;
+  behaviour.gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const attempt = photoModule.preparePhoto(asUri(picked()), 'slow');
+  const failure = assert.rejects(attempt, /took too long/);
+  await settle();
+  t.mock.timers.tick(15_000);
+  await failure;
+  behaviour.gate = null;
+  const before = readdirSync(resizedDir);
+  release();
+  await settle();
+  const remaining = readdirSync(resizedDir);
+  assert.equal(remaining.length, before.length, 'the late resized file is still in the cache');
+  assert.equal(remaining.length, 0);
+  photoModule.sweepPhotoCache();
+});
+
+const documentJournal = join(documentDir, 'picked-photos.json');
+const caches = join(sandbox, 'Library', 'Caches');
+const scopedCache = join(caches, 'ExponentExperienceData', '@anonymous', 'proj');
+const sharedPicker = join(caches, 'ImagePicker');
+const scopedPicker = join(scopedCache, 'ImagePicker');
+for (const dir of [scopedPicker, sharedPicker]) {
+  mkdirSync(dir, { recursive: true });
 }
 
-test('Result unmounting after a classification deletes both files and marks the photo finished', () => {
-  const flow = pickedAndResized();
-  photoModule.holdPhoto(flow.pickedUri);
-  photoModule.endFlow(flow.pickedUri, flow.resizedUri, true);
-  assert.equal(existsSync(flow.picked), false, 'the picker copy survived a classified result');
-  assert.equal(existsSync(flow.resized), false, 'the resized JPEG survived a classified result');
-  assert.equal(photoModule.photoFinished(flow.pickedUri), true);
-  photoModule.releasePhoto(flow.pickedUri);
-  assert.equal(photoModule.photoFinished(flow.pickedUri), false);
+function underExpoGo() {
+  fsStub.Paths.cache.uri = `${asUri(scopedCache)}/`;
+}
+
+function standalone() {
+  fsStub.Paths.cache.uri = cacheUri;
+}
+
+function journalOnDisk() {
+  return existsSync(documentJournal) ? JSON.parse(readFileSync(documentJournal, 'utf8')) : null;
+}
+
+async function freshJournal(contents) {
+  await photoModule.flushJournal();
+  rmSync(documentJournal, { force: true });
+  if (contents !== undefined) {
+    writeFileSync(documentJournal, typeof contents === 'string' ? contents : JSON.stringify(contents));
+  }
+  photoModule.loadJournal();
+}
+
+test('under Expo Go a journaled picker copy outside Paths.cache is deleted, and its entry is dropped', async () => {
+  underExpoGo();
+  await freshJournal();
+  const file = picked(sharedPicker);
+  photoModule.recordPicked(asUri(file));
+  await photoModule.flushJournal();
+  assert.deepEqual(journalOnDisk(), [asUri(file)]);
+  photoModule.discardPhoto(asUri(file));
+  assert.equal(existsSync(file), false, 'the journaled picker copy is still there');
+  await photoModule.flushJournal();
+  assert.deepEqual(journalOnDisk(), [], 'the entry outlived its file');
+  assert.doesNotThrow(() => photoModule.discardPhoto(asUri(file)));
+  standalone();
 });
 
-test('Result unmounting from the error state or while identifying deletes only the resized JPEG', () => {
-  for (const state of ['error', 'identifying']) {
-    const flow = pickedAndResized();
-    photoModule.holdPhoto(flow.pickedUri);
-    photoModule.endFlow(flow.pickedUri, flow.resizedUri, false);
-    assert.equal(existsSync(flow.resized), false, `${state}: the resized JPEG survived`);
-    assert.ok(existsSync(flow.picked), `${state}: the picker copy was deleted`);
-    assert.equal(photoModule.photoFinished(flow.pickedUri), false, `${state}: the photo was marked finished`);
-    assert.doesNotThrow(() => photoModule.endFlow(flow.pickedUri, null, false));
+test('a shared-folder file that was not journaled, or that breaks the pattern, is refused', async () => {
+  underExpoGo();
+  const stranger = picked(sharedPicker);
+  const notes = cacheFile('notes.txt', sharedPicker);
+  const gif = picked(sharedPicker, 'gif');
+  const wrongParent = picked(elsewhere);
+  const nested = join(sharedPicker, 'sub');
+  mkdirSync(nested, { recursive: true });
+  const deep = picked(nested);
+  const id = uuid();
+  const encoded = cacheFile(`${id}.jpg`, sharedPicker);
+  const dir = `${asUri(sharedPicker)}/`;
+  const hostile = [
+    asUri(notes),
+    asUri(gif),
+    asUri(wrongParent),
+    asUri(deep),
+    `${asUri(encoded)}?x=1`,
+    `${asUri(encoded)}#frag`,
+    `${dir}%2e%2e/elsewhere/${basename(wrongParent)}`,
+    `${dir}../elsewhere/${basename(wrongParent)}`,
+    `${dir}/${id}.jpg`,
+    `${dir}${id}%2ejpg`,
+    `${dir}\t${id}.jpg`,
+    `${dir}${id}.jpg\n`,
+    `${asUri(caches)}/ImagePicker`,
+  ];
+  await freshJournal(hostile);
+  for (const uri of [asUri(stranger), ...hostile]) {
+    photoModule.discardPhoto(uri);
+  }
+  photoModule.sweepPhotoCache();
+  for (const file of [stranger, notes, gif, wrongParent, deep, encoded]) {
+    assert.ok(existsSync(file), `${file} was deleted`);
+  }
+  assert.ok(existsSync(sharedPicker), 'the shared folder was removed');
+  rmSync(nested, { recursive: true });
+  for (const file of [stranger, notes, gif, wrongParent, encoded]) {
+    unlinkSync(file);
+  }
+  standalone();
+});
+
+test('a corrupt or unparsable journal is treated as empty and never swept', async () => {
+  underExpoGo();
+  const file = picked(sharedPicker);
+  for (const text of ['not json{', '{"a":1}', '"file:///x"', '[1,2,null]', '']) {
+    await freshJournal(text);
+    photoModule.discardPhoto(asUri(file));
+    photoModule.sweepPhotoCache();
+    assert.ok(existsSync(file), `a journal reading ${JSON.stringify(text)} deleted a file`);
+  }
+  unlinkSync(file);
+  standalone();
+});
+
+test('in a standalone build no extra root is allowed', async () => {
+  standalone();
+  await freshJournal();
+  const file = picked(sharedPicker);
+  photoModule.recordPicked(asUri(file));
+  await photoModule.flushJournal();
+  assert.ok(!existsSync(documentJournal) || JSON.parse(readFileSync(documentJournal, 'utf8')).length === 0, 'a journal entry was written');
+  await freshJournal([asUri(file)]);
+  photoModule.discardPhoto(asUri(file));
+  photoModule.sweepPhotoCache();
+  assert.ok(existsSync(file), 'a file outside Paths.cache was deleted in a standalone build');
+  unlinkSync(file);
+});
+
+test('the journal is capped at 20 entries and drops the oldest', async () => {
+  underExpoGo();
+  await freshJournal();
+  const files = Array.from({ length: 25 }, () => picked(sharedPicker));
+  for (const file of files) {
+    photoModule.recordPicked(asUri(file));
+  }
+  await photoModule.flushJournal();
+  assert.deepEqual(journalOnDisk(), files.slice(5).map(asUri));
+  for (const file of files) {
+    photoModule.discardPhoto(asUri(file));
+  }
+  standalone();
+});
+
+test('the journal is written to a temp file and moved into place', async () => {
+  underExpoGo();
+  await freshJournal();
+  fileLog.writes.length = 0;
+  fileLog.moves.length = 0;
+  const file = picked(sharedPicker);
+  photoModule.recordPicked(asUri(file));
+  await photoModule.flushJournal();
+  assert.ok(fileLog.writes.length > 0, 'nothing was written');
+  assert.ok(fileLog.writes.every((uri) => uri.endsWith('.tmp')), 'the journal was written in place');
+  assert.deepEqual(fileLog.moves.at(-1), { from: fileLog.writes.at(-1), to: asUri(documentJournal), overwrite: true });
+  photoModule.discardPhoto(asUri(file));
+  standalone();
+});
+
+test('the journal sweep deletes journal entries only and never the live flow', async () => {
+  underExpoGo();
+  const stale = picked(sharedPicker);
+  const gone = join(sharedPicker, `${uuid()}.jpg`);
+  const live = picked(sharedPicker);
+  const justPicked = picked(sharedPicker);
+  const bystander = picked(sharedPicker);
+  const scopedStale = picked(scopedPicker);
+  await freshJournal([stale, gone, live, justPicked].map(asUri));
+  photoModule.holdPhoto(asUri(live));
+  photoModule.sweepPhotoCache([asUri(justPicked)]);
+  await photoModule.flushJournal();
+  assert.equal(existsSync(stale), false, 'a stale journal entry survived');
+  assert.equal(existsSync(scopedStale), false, 'the scoped folder sweep stopped working');
+  assert.ok(existsSync(live), 'the live flow entry was swept');
+  assert.ok(existsSync(justPicked), 'the photo just picked was swept');
+  assert.ok(existsSync(bystander), 'a file that is not in the journal was swept');
+  assert.deepEqual(journalOnDisk(), [asUri(live), asUri(justPicked)]);
+  photoModule.releasePhoto(asUri(live));
+  photoModule.discardPhoto(asUri(live));
+  photoModule.discardPhoto(asUri(justPicked));
+  unlinkSync(bystander);
+  standalone();
+});
+
+function resultCallback(deps, params) {
+  const file = ts.createSourceFile('result.tsx', readFileSync(join(APP, 'result.tsx'), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let found = null;
+  const visit = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(file) === 'useEffect' &&
+      node.arguments[1]?.getText(file) === deps &&
+      node.arguments[0].getText(file).includes(params)
+    ) {
+      found = node;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(found, `no effect with ${deps} using ${params}`);
+  return ts.transpile(`const effect = ${found.arguments[0].getText(file)};`, { target: ts.ScriptTarget.ES2022 });
+}
+
+const PREPARE_NAMES = [
+  'photoUri',
+  'input',
+  'location',
+  'api',
+  'preparePhoto',
+  'discardPhoto',
+  'finishPhoto',
+  'resizedUri',
+  'classified',
+  'setTiming',
+  'setPhoto',
+  'setClassification',
+  'setSelected',
+  'setPending',
+  'setPicking',
+  'setError',
+  'focusSoon',
+  'abstainText',
+  'describeCategory',
+  'classificationText',
+  'agencyTitle',
+  'classifyFailedText',
+  'TimeoutError',
+];
+
+function mountResult({ photoUri, classify }) {
+  const resizedUri = { current: null };
+  const classified = { current: false };
+  const state = { error: null, classification: null };
+  const scope = {
+    photoUri,
+    input: { key: 'asset' },
+    location: null,
+    api: { classify },
+    preparePhoto: photoModule.preparePhoto,
+    discardPhoto: photoModule.discardPhoto,
+    finishPhoto: photoModule.finishPhoto,
+    holdPhoto: photoModule.holdPhoto,
+    endFlow: photoModule.endFlow,
+    resizedUri,
+    classified,
+    setTiming: () => {},
+    setPhoto: () => {},
+    setClassification: (value) => {
+      state.classification = value;
+    },
+    setSelected: () => {},
+    setPending: () => {},
+    setPicking: () => {},
+    setError: (value) => {
+      state.error = value;
+    },
+    focusSoon: () => {},
+    abstainText: () => '',
+    describeCategory: () => ({ name: '', agency: null }),
+    classificationText: () => '',
+    agencyTitle: () => '',
+    classifyFailedText: () => '',
+    TimeoutError: class TimeoutError extends Error {},
+  };
+  const run = (code, names) => new Function(...names, `${code}; return effect;`)(...names.map((name) => scope[name]));
+  const unmountEffect = run(resultCallback('[]', 'holdPhoto(photoUri)'), ['photoUri', 'holdPhoto', 'endFlow', 'resizedUri', 'classified']);
+  const prepareEffect = run(resultCallback('[photoUri, classifyAttempt]', 'preparePhoto'), PREPARE_NAMES);
+  const cleanups = [];
+  return {
+    state,
+    resizedUri,
+    classified,
+    mount() {
+      cleanups.push(unmountEffect());
+    },
+    prepare() {
+      const stop = prepareEffect();
+      return stop;
+    },
+    unmount() {
+      for (const stop of cleanups.splice(0)) {
+        stop?.();
+      }
+    },
+  };
+}
+
+const classifyOk = async () => ({ abstain: false, top_k: [{ label: 'pothole', prob: 0.9 }] });
+const classifyFails = async () => {
+  throw new Error('no network');
+};
+
+test('after a classification Result marks the photo finished at once and deletes both files on unmount', async () => {
+  const file = picked();
+  const flow = mountResult({ photoUri: asUri(file), classify: classifyOk });
+  flow.mount();
+  const stop = flow.prepare();
+  await settle();
+  const resized = new URL(flow.resizedUri.current);
+  assert.equal(photoModule.photoFinished(asUri(file)), true, 'not finished when classification succeeded');
+  assert.ok(existsSync(file) && existsSync(resized), 'files must survive while Result is mounted');
+  stop();
+  flow.unmount();
+  assert.equal(existsSync(file), false);
+  assert.equal(existsSync(resized), false);
+  photoModule.releasePhoto(asUri(file));
+});
+
+test('the capture screen sees a finished photo whichever unmounts first', async () => {
+  for (const focusFirst of [true, false]) {
+    const file = picked();
+    const flow = mountResult({ photoUri: asUri(file), classify: classifyOk });
+    flow.mount();
+    const stop = flow.prepare();
+    await settle();
+    const seen = [];
+    const focus = () => seen.push(photoModule.photoFinished(asUri(file)));
+    if (focusFirst) {
+      focus();
+      stop();
+      flow.unmount();
+    } else {
+      stop();
+      flow.unmount();
+      focus();
+    }
+    assert.deepEqual(seen, [true], focusFirst ? 'focus ran first and saw nothing' : 'focus ran last');
+    photoModule.releasePhoto(asUri(file));
   }
 });
 
-function captureFunction(name) {
+test('an error, then leaving Result, deletes only the resized file and releases the hold', async () => {
+  const file = picked();
+  const flow = mountResult({ photoUri: asUri(file), classify: classifyFails });
+  flow.mount();
+  const stop = flow.prepare();
+  await settle();
+  const resized = new URL(flow.resizedUri.current);
+  assert.equal(flow.state.error, 'no network');
+  assert.equal(photoModule.photoFinished(asUri(file)), false);
+  stop();
+  flow.unmount();
+  assert.equal(existsSync(resized), false, 'the resized file survived the error flow');
+  assert.ok(existsSync(file), 'the picker copy was deleted from the error state');
+  photoModule.sweepPhotoCache();
+  assert.equal(existsSync(file), false, 'the hold was not released, so the sweep never reaches it');
+});
+
+test('Cancel while identifying deletes only the resized file, and a late result changes nothing', async () => {
+  const file = picked();
+  let release;
+  const flow = mountResult({
+    photoUri: asUri(file),
+    classify: () =>
+      new Promise((resolve) => {
+        release = () => resolve({ abstain: false, top_k: [{ label: 'pothole', prob: 0.9 }] });
+      }),
+  });
+  flow.mount();
+  const stop = flow.prepare();
+  await settle();
+  const resized = new URL(flow.resizedUri.current);
+  assert.ok(existsSync(resized));
+  stop();
+  flow.unmount();
+  release();
+  await settle();
+  assert.equal(existsSync(resized), false);
+  assert.ok(existsSync(file), 'Cancel deleted the picker copy');
+  assert.equal(flow.state.classification, null);
+  assert.equal(photoModule.photoFinished(asUri(file)), false);
+  photoModule.discardPhoto(asUri(file));
+});
+
+test('Cancel during the resize deletes the file the resize writes afterwards', async () => {
+  const file = picked();
+  let release;
+  behaviour.gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const flow = mountResult({ photoUri: asUri(file), classify: classifyOk });
+  flow.mount();
+  const stop = flow.prepare();
+  await settle();
+  stop();
+  flow.unmount();
+  behaviour.gate = null;
+  release();
+  await settle();
+  assert.equal(readdirSync(resizedDir).length, 0, 'the late resized file leaked');
+  assert.ok(existsSync(file));
+  photoModule.discardPhoto(asUri(file));
+});
+
+test('Retry keeps the picker copy and deletes the resized file it replaces', async () => {
+  const file = picked();
+  const flow = mountResult({ photoUri: asUri(file), classify: classifyFails });
+  flow.mount();
+  let stop = flow.prepare();
+  await settle();
+  const first = new URL(flow.resizedUri.current);
+  stop();
+  stop = flow.prepare();
+  await settle();
+  const second = new URL(flow.resizedUri.current);
+  assert.notEqual(first.href, second.href);
+  assert.equal(existsSync(first), false, 'the replaced resized file leaked');
+  assert.ok(existsSync(second));
+  assert.ok(existsSync(file), 'Retry deleted the picker copy');
+  stop();
+  flow.unmount();
+  assert.equal(existsSync(second), false);
+  photoModule.discardPhoto(asUri(file));
+});
+
+function captureCallback(name) {
   const file = ts.createSourceFile('index.tsx', source('(tabs)/index.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let found = null;
   const visit = (node) => {
-    if (ts.isFunctionDeclaration(node) && node.name?.text === name) {
+    if (name === 'focus' && ts.isCallExpression(node) && node.expression.getText(file) === 'useFocusEffect') {
+      found = node.arguments[0].arguments[0];
+    }
+    if (name !== 'focus' && ts.isFunctionDeclaration(node) && node.name?.text === name) {
       found = node;
     }
     ts.forEachChild(node, visit);
   };
   visit(file);
   assert.ok(found, `no ${name} in the capture screen`);
-  return ts.transpile(found.getText(file), { target: ts.ScriptTarget.ES2022 });
+  return ts.transpile(name === 'focus' ? `const focus = ${found.getText(file)};` : found.getText(file), { target: ts.ScriptTarget.ES2022 });
 }
 
 test('a finished photo resets the capture screen to its first-open state and keeps the language', () => {
@@ -532,7 +989,7 @@ test('a finished photo resets the capture screen to its first-open state and kee
     'setLanguage',
     'locateRequest',
     'noteLength',
-    `${captureFunction('resetCapture')}; return resetCapture;`,
+    `${captureCallback('resetCapture')}; return resetCapture;`,
   )(rec('photo'), rec('location'), rec('note'), rec('editing'), rec('languageOpen'), rec('language'), locateRequest, noteLength);
   reset();
   assert.deepEqual(calls.sort((a, b) => a[0].localeCompare(b[0])), [
@@ -546,184 +1003,30 @@ test('a finished photo resets the capture screen to its first-open state and kee
   assert.equal(noteLength.current, 0);
 });
 
-test('the capture screen resets on focus only for a finished photo, and handoff no longer clears the photo', () => {
-  const capture = source('(tabs)/index.tsx').replace(/\s+/g, ' ');
-  assert.match(capture, /useFocusEffect\( useCallback\(\(\) => \{ if \(photo && photoFinished\(photo\.uri\)\) \{ releasePhoto\(photo\.uri\); resetCapture\(\); \}/);
-  const identify = capture.slice(capture.indexOf('function identify()'), capture.indexOf('const located ='));
-  assert.doesNotMatch(identify, /setPhoto\(null\)/);
-  assert.match(source('result.tsx').replace(/\s+/g, ' '), /endFlow\(photoUri, resizedUri\.current, classified\.current\)/);
-});
-
-const fsStub = globalThis.__appStubs['expo-file-system'];
-const caches = join(sandbox, 'Library', 'Caches');
-const scopedCache = join(caches, 'ExponentExperienceData', '@anonymous', 'proj');
-const sharedPicker = join(caches, 'ImagePicker');
-for (const dir of [scopedCache, sharedPicker]) {
-  mkdirSync(dir, { recursive: true });
-}
-const journalPath = join(documentDir, 'picked-photos.json');
-const asUri = (path) => pathToFileURL(path).href;
-const uuid = () => crypto.randomUUID();
-
-function underExpoGo() {
-  fsStub.Paths.cache.uri = `${asUri(scopedCache)}/`;
-}
-
-function standalone() {
-  fsStub.Paths.cache.uri = cacheUri;
-}
-
-function journalOnDisk() {
-  return existsSync(journalPath) ? JSON.parse(readFileSync(journalPath, 'utf8')) : null;
-}
-
-async function freshJournal(entries) {
-  await photoModule.flushJournal?.();
-  if (entries === undefined) {
-    if (existsSync(journalPath)) {
-      unlinkSync(journalPath);
-    }
-  } else {
-    writeFileSync(journalPath, typeof entries === 'string' ? entries : JSON.stringify(entries));
-  }
-  photoModule.loadJournal?.();
-}
-
-test('under Expo Go a journaled picker copy outside Paths.cache is deleted, and its entry is dropped', async () => {
-  underExpoGo();
-  await freshJournal();
-  const picked = cacheFile(`${uuid()}.jpg`, sharedPicker);
-  photoModule.recordPicked?.(asUri(picked));
-  await photoModule.flushJournal?.();
-  assert.deepEqual(journalOnDisk(), [asUri(picked)]);
-  photoModule.discardPhoto(asUri(picked));
-  assert.equal(existsSync(picked), false, 'the journaled picker copy is still there');
-  await photoModule.flushJournal?.();
-  assert.deepEqual(journalOnDisk(), [], 'the entry outlived its file');
-  assert.doesNotThrow(() => photoModule.discardPhoto(asUri(picked)));
-});
-
-test('a picker file that was not journaled is refused, and so is anything outside the pattern', async () => {
-  underExpoGo();
-  const stranger = cacheFile(`${uuid()}.jpg`, sharedPicker);
-  const notes = cacheFile('notes.txt', sharedPicker);
-  const wrongParent = cacheFile(`${uuid()}.jpg`, elsewhere);
-  const nested = join(sharedPicker, 'sub');
-  mkdirSync(nested, { recursive: true });
-  const deep = cacheFile(`${uuid()}.jpg`, nested);
-  const id = uuid();
-  const encoded = cacheFile(`${id}.jpg`, sharedPicker);
-  const hostile = [
-    asUri(notes),
-    asUri(wrongParent),
-    asUri(deep),
-    `${asUri(encoded)}?x=1`,
-    `${asUri(encoded)}#frag`,
-    `${asUri(sharedPicker)}/%2e%2e/elsewhere/${path(wrongParent)}`,
-    `${asUri(sharedPicker)}/../elsewhere/${path(wrongParent)}`,
-    `${asUri(sharedPicker)}//${id}.jpg`,
-    `${asUri(sharedPicker)}/${id}%2ejpg`,
-    `${asUri(sharedPicker)}/${id}.gif`,
-  ];
-  await freshJournal(hostile);
-  for (const uri of [asUri(stranger), ...hostile]) {
-    photoModule.discardPhoto(uri);
-  }
-  photoModule.sweepPhotoCache();
-  for (const file of [stranger, notes, wrongParent, deep, encoded]) {
-    assert.ok(existsSync(file), `${file} was deleted`);
+test('the focus effect resets only a finished photo', () => {
+  for (const [uri, finished] of [['file:///a.jpg', true], ['file:///b.jpg', false], [null, false]]) {
+    const calls = [];
+    const run = new Function(
+      'photo',
+      'photoFinished',
+      'releasePhoto',
+      'resetCapture',
+      `${captureCallback('focus')}; return focus;`,
+    )(uri ? { uri } : null, () => finished, (value) => calls.push(['release', value]), () => calls.push(['reset']));
+    run();
+    assert.deepEqual(calls, finished ? [['release', uri], ['reset']] : [], `${uri} finished=${finished}`);
   }
 });
 
-function path(file) {
-  return file.split('/').slice(-1)[0];
-}
-
-test('a corrupt or unparsable journal is treated as empty and never swept', async () => {
-  underExpoGo();
-  const picked = cacheFile(`${uuid()}.jpg`, sharedPicker);
-  for (const text of ['not json{', '{"a":1}', '"file:///x"', '[1,2,null]', '']) {
-    await freshJournal(text);
-    photoModule.discardPhoto(asUri(picked));
-    photoModule.sweepPhotoCache();
-    assert.ok(existsSync(picked), `a journal reading ${JSON.stringify(text)} deleted a file`);
-  }
-});
-
-test('in a standalone build no extra root is allowed', async () => {
-  standalone();
-  await freshJournal();
-  const picked = cacheFile(`${uuid()}.jpg`, sharedPicker);
-  photoModule.recordPicked?.(asUri(picked));
-  await photoModule.flushJournal?.();
-  assert.ok(!existsSync(journalPath) || JSON.parse(readFileSync(journalPath, 'utf8')).length === 0, 'a journal entry was written');
-  await freshJournal([asUri(picked)]);
-  photoModule.discardPhoto(asUri(picked));
-  photoModule.sweepPhotoCache();
-  assert.ok(existsSync(picked), 'a file outside Paths.cache was deleted in a standalone build');
-});
-
-test('the journal is capped at 20 entries and drops the oldest', async () => {
-  underExpoGo();
-  await freshJournal();
-  const files = Array.from({ length: 25 }, () => cacheFile(`${uuid()}.jpg`, sharedPicker));
-  for (const file of files) {
-    photoModule.recordPicked?.(asUri(file));
-  }
-  await photoModule.flushJournal?.();
-  assert.deepEqual(journalOnDisk(), files.slice(5).map(asUri));
-  for (const file of files) {
-    photoModule.discardPhoto(asUri(file));
-  }
-});
-
-test('the journal is written to a temp file and moved into place', async () => {
-  underExpoGo();
-  await freshJournal();
-  fileLog.writes.length = 0;
-  fileLog.moves.length = 0;
-  const picked = cacheFile(`${uuid()}.jpg`, sharedPicker);
-  photoModule.recordPicked?.(asUri(picked));
-  await photoModule.flushJournal?.();
-  assert.ok(fileLog.writes.length > 0, 'nothing was written');
-  assert.ok(fileLog.writes.every((uri) => uri.endsWith('.tmp')), 'the journal was written in place');
-  assert.deepEqual(fileLog.moves.at(-1), { from: fileLog.writes.at(-1), to: asUri(journalPath), overwrite: true });
-  photoModule.discardPhoto(asUri(picked));
-});
-
-test('the sweep deletes journal entries only and never the live flow', async () => {
-  underExpoGo();
-  const stale = cacheFile(`${uuid()}.jpg`, sharedPicker);
-  const gone = join(sharedPicker, `${uuid()}.jpg`);
-  const live = cacheFile(`${uuid()}.jpg`, sharedPicker);
-  const justPicked = cacheFile(`${uuid()}.jpg`, sharedPicker);
-  const bystander = cacheFile(`${uuid()}.jpg`, sharedPicker);
-  const scopedStale = cacheFile(`${uuid()}.jpg`, (() => {
-    const dir = join(scopedCache, 'ImagePicker');
-    mkdirSync(dir, { recursive: true });
-    return dir;
-  })());
-  await freshJournal([stale, gone, live, justPicked].map(asUri));
-  photoModule.holdPhoto(asUri(live));
-  photoModule.sweepPhotoCache([asUri(justPicked)]);
-  await photoModule.flushJournal?.();
-  assert.equal(existsSync(stale), false, 'a stale journal entry survived');
-  assert.equal(existsSync(scopedStale), false, 'the scoped folder sweep stopped working');
-  assert.ok(existsSync(live), 'the live flow entry was swept');
-  assert.ok(existsSync(justPicked), 'the photo just picked was swept');
-  assert.ok(existsSync(bystander), 'a file that is not in the journal was swept');
-  assert.deepEqual(journalOnDisk(), [asUri(live), asUri(justPicked)], 'entries for deleted or missing files stay in the journal');
-  photoModule.releasePhoto(asUri(live));
-  photoModule.discardPhoto(asUri(live));
-  photoModule.discardPhoto(asUri(justPicked));
-});
-
-test('the picked URI is journaled at pick time and the journal is read at app start', () => {
+test('capture journals the pick, discards the previous photo and sweeps; handoff no longer clears the photo', () => {
   const capture = source('(tabs)/index.tsx');
   const camera = capture.slice(capture.indexOf('async function takePhoto'), capture.indexOf('async function choosePhoto'));
   const library = capture.slice(capture.indexOf('async function choosePhoto'), capture.indexOf('function retake'));
-  for (const body of [camera, library]) {
-    assert.match(body, /recordPicked\(result\.assets\[0\]\.uri\)/);
+  for (const [body, launch] of [[camera, 'launchCameraAsync'], [library, 'launchImageLibraryAsync']]) {
+    assert.ok(body.includes(launch), `${launch} not found`);
+    assert.match(flat(body), /recordPicked\(result\.assets\[0\]\.uri\); discardPhoto\(photo\?\.uri\); sweepPhotoCache\(\[result\.assets\[0\]\.uri\]\);/);
   }
-  assert.match(source('_layout.tsx').replace(/\s+/g, ' '), /useEffect\(\(\) => \{ loadJournal\(\); sweepPhotoCache\(\); \}, \[\]\)/);
+  const identify = flat(capture).slice(flat(capture).indexOf('function identify()'), flat(capture).indexOf('const located ='));
+  assert.doesNotMatch(identify, /setPhoto\(null\)/);
+  assert.match(flat(source('_layout.tsx')), /useEffect\(\(\) => \{ loadJournal\(\); sweepPhotoCache\(\); \}, \[\]\)/);
 });
