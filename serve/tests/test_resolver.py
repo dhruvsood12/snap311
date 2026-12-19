@@ -216,7 +216,7 @@ def test_a_file_with_another_sha256_is_never_used(monkeypatch, tmp_path, caplog)
     install(monkeypatch, path, synthetic_collection(), sha256="f" * 64)
     with caplog.at_level("WARNING", logger="snap311"):
         assert resolver.available() is False
-    assert "not the pinned" in caplog.text
+    assert "not used: _NotPinned" in caplog.text
     assert resolver.loaded_version() is None
     with pytest.raises(RuntimeError):
         resolver.resolve(37.5, -122.5)
