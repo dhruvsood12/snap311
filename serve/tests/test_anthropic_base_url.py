@@ -2,7 +2,9 @@
 the resident's text go wherever it points.
 
 - Only an https URL on api.anthropic.com (port 443) or on loopback (exactly 127.0.0.1 or ::1, never a name such as
-  localhost) is taken, with no user part, whitespace or control character. Unset or empty, it is the official URL.
+  localhost) is taken, with no user part, whitespace or control character, an empty or "/" path, and no query or
+  fragment. Unset or empty, it is the official URL.
+- A loopback value that is taken is warned about once per value, naming the setting, so a stray one shows in the log.
 - Any other value is refused before a client is built or the key is read: serve.claude_report._client raises a
   ReportError, and the API treats the report writer as not configured, exactly as without a key: /health says
   report_ready false, and /report answers the same 503 before the rate limit, so it uses no budget.
@@ -36,11 +38,18 @@ REFUSED = ["http://127.0.0.1:9", "http://api.anthropic.com", "https://evil.examp
            "https://api.anthropic.com/\tx", "https://api.anthropic.com.", "ftp://127.0.0.1", "api.anthropic.com",
            "https://127.0.0.1:bad", "https://localhost:9", "https://LOCALHOST:9", "https://localhost.evil.example",
            "https://x@localhost:9", "https://x@127.0.0.1:9", "https://127.0.0.2:8443/v", "https://[::ffff:127.0.0.1]:9",
-           "https://[::ffff:10.0.0.1]", "https://127.1"]
+           "https://[::ffff:10.0.0.1]", "https://127.1", "https://127.0.0.1:8443/v", "https://api.anthropic.com/v1",
+           "https://api.anthropic.com/v1/messages", "https://api.anthropic.com//", "https://api.anthropic.com/;x",
+           "https://api.anthropic.com/?x=1", "https://api.anthropic.com?x=1", "https://api.anthropic.com?",
+           "https://api.anthropic.com/#x", "https://api.anthropic.com#", "https://127.0.0.1:9/?beta=1",
+           "https://127.0.0.1:9#x", "https://[::1]:9/proxy", "https://api.anthropic.com/%2e%2e"]
 ALLOWED = ["https://api.anthropic.com", "https://api.anthropic.com/", "https://api.anthropic.com:443",
-           "https://127.0.0.1:9", "https://127.0.0.1:8443/v", "https://[::1]:9", "https://[0:0:0:0:0:0:0:1]:9"]
+           "https://127.0.0.1:9", "https://127.0.0.1:9/", "https://[::1]:9", "https://[::1]:9/",
+           "https://[0:0:0:0:0:0:0:1]:9"]
 REFUSED_LINE = ("ANTHROPIC_BASE_URL is refused: it must be an https URL on api.anthropic.com or on 127.0.0.1 or ::1; "
                 "the report writer is off")
+LOOPBACK_LINE = ("ANTHROPIC_BASE_URL is a loopback test override ({}): the report writer sends the API key, the photo "
+                 "and the resident's text there")
 REQUEST = {"image_b64": "AAAA", "media_type": "image/jpeg", "language": "en",
            "classification": {"top_k": [{"label": "graffiti", "prob": 0.9}]}}
 V2_REQUEST = {**REQUEST, "chosen_label": None, "user_note": "Cars swerve around it",
@@ -66,6 +75,11 @@ def snap311_messages(caplog):
 @pytest.fixture(autouse=True)
 def fresh_warnings(monkeypatch):
     monkeypatch.setattr(overrides, "_anthropic_refused", set(), raising=False)
+    monkeypatch.setattr(overrides, "_anthropic_loopback_warned", set(), raising=False)
+
+
+def loopback(value):
+    return "anthropic.com" not in value
 
 
 @pytest.mark.parametrize("value", REFUSED)
@@ -110,7 +124,24 @@ def test_an_allowed_base_url_is_handed_to_the_sdk_explicitly(value, monkeypatch,
     [kwargs] = made.calls
     assert kwargs["base_url"] == value and kwargs["api_key"] == "dummy-api-key" and kwargs["max_retries"] == 0
     assert kwargs["http_client"].follow_redirects is False
-    assert snap311_messages(caplog) == []
+    origin = value.rstrip("/")
+    assert snap311_messages(caplog) == ([LOOPBACK_LINE.format(origin)] if loopback(value) else [])
+
+
+@pytest.mark.parametrize("value", ALLOWED)
+def test_a_loopback_base_url_is_warned_about_once_by_name_and_the_official_host_never(value, monkeypatch, caplog):
+    import serve.app as appmod
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", value)
+    monkeypatch.setattr(anthropic, "Anthropic", Recorder())
+    with caplog.at_level(logging.INFO):
+        for _ in range(3):
+            assert appmod._report_ready() is True
+            claude_report._client(3)
+    lines = [(r.name, r.levelno, r.getMessage()) for r in caplog.records]
+    expected = [("snap311", logging.WARNING, LOOPBACK_LINE.format(value.rstrip("/")))] if loopback(value) else []
+    assert lines == expected
 
 
 @pytest.mark.parametrize("value", [None, ""])
