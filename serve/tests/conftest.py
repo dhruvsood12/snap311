@@ -29,6 +29,25 @@ for _name in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "SNAP311_SF_API_URL", "
     os.environ.pop(_name, None)
 
 
+def pytest_configure(config):
+    if config.getoption("showlocals"):
+        raise pytest.UsageError("showlocals is on (-l, --showlocals, an ini file or PYTEST_ADDOPTS): a failing "
+                                "frame would print its locals, environment values among them. Turn it off.")
+
+
+def _names(side):
+    return ", ".join(sorted(map(str, side))) if isinstance(side, dict) else type(side).__name__
+
+
+def pytest_assertrepr_compare(config, op, left, right):
+    from serve.tests.api_harness import Environment
+
+    if isinstance(left, Environment) or isinstance(right, Environment):
+        return [f"environment comparison ({op}), values hidden",
+                f"left: <{type(left).__name__}: {_names(left)}>",
+                f"right: <{type(right).__name__}: {_names(right)}>"]
+
+
 class CityAPIStubbed(OSError):
     pass
 

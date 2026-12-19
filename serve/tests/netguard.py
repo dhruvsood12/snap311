@@ -26,8 +26,8 @@ urllib, http.client or a C extension that audits them, and refuses each one that
   allow_subprocess(["bash"]), or the code is inside with subprocesses_allowed(["openssl"]) (for one step, or a
   module-scoped fixture). Basenames are compared, so a full path such as sys.executable may be listed.
   os.system and shell=True start sh, so they need "sh". A listed process whose command line starts the API
-  (API_START: it names uvicorn, serve.app: or --app-dir serve, or runs -m serve or -m uvicorn, with or without a
-  space after -m) is refused as well unless its environment, or this process's
+  (API_START: it names uvicorn, serve.app: or --app-dir serve, runs -m serve, -m uvicorn or -m fastapi, with or
+  without a space after -m, runs fastapi run or fastapi dev, or runs serve/app.py) is refused as well unless its environment, or this process's
   for os.system and a child given none, passes serve/tests/api_harness.py assert_loopback: every outbound host on
   loopback. Start one with api_harness.api_process.
 A refusal raises NetworkBlocked in the caller and is recorded in BLOCKED, and no_network fails the test that was
@@ -87,7 +87,8 @@ _PROCESS_ARG = {"subprocess.Popen": 1, "os.system": 0, "os.posix_spawn": 1, "os.
 _PROCESS_EXECUTABLE = {"subprocess.Popen": 0, "os.posix_spawn": 0, "os.exec": 0, "os.spawn": 1}
 _PROCESS_ENV = {"subprocess.Popen": 3, "os.posix_spawn": 2, "os.exec": 2, "os.spawn": 3}
 _WATCHED = _SOCKET_EVENTS | _NAME_EVENTS | {"socket.getaddrinfo", "socket.getnameinfo"} | set(_PROCESS_ARG)
-API_START = re.compile(r"uvicorn\b|serve\.app\s*:|-m\s*(?:uvicorn|serve)\b|--app-dir[\s=]+serve\b")
+API_START = re.compile(r"uvicorn\b|serve\.app\s*:|-m\s*(?:uvicorn|serve|fastapi)\b|--app-dir[\s=]+serve\b"
+                       r"|\bfastapi\s+(?:run|dev)\b|(?<![\w.])(?:\./)?serve/app\.py\b")
 REFUSED_EXIT = 86
 _lock = threading.Lock()
 _OLD_FORM = ("allow_subprocess without a list of executables is no longer allowed: "

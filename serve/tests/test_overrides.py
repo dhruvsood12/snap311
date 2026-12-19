@@ -275,8 +275,10 @@ def test_la_refuses_a_redirect_to_its_own_host_on_another_port():
         assert handler.redirect_request(req, None, 302, "Found", {}, target) is not None, target
 
 
-WEAKENS_TLS = re.compile(r"verify\s*=\s*False|CERT_NONE|check_hostname\s*=\s*False|_create_unverified_context"
-                         r"|load_verify_locations|capath\s*=|cafile\s*=(?!\s*certifi\.where\(\))"
+WEAKENS_TLS = re.compile(r"verify\s*=\s*(False|0\b|[\"'])|CERT_NONE|check_hostname\s*=(?!=)\s*(False|0\b)"
+                         r"|_create_unverified_context|_create_stdlib_context|\bSSLContext\s*\("
+                         r"|verify_mode\s*=(?!=)(?!\s*(ssl\.)?CERT_REQUIRED\b)"
+                         r"|load_verify_locations|capath\s*=|cadata\s*=|cafile\s*=(?!\s*certifi\.where\(\))"
                          r"|SSL_CERT_FILE|SSL_CERT_DIR|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE")
 
 
@@ -296,7 +298,19 @@ def test_no_code_under_serve_turns_tls_verification_off_or_adds_a_ca():
 @pytest.mark.parametrize("line", ["httpx.Client(verify=False)", "ctx.verify_mode = ssl.CERT_NONE",
                                   "ctx.check_hostname = False", "ssl._create_unverified_context()",
                                   "ctx.load_verify_locations(os.environ['X'])", "ssl.create_default_context(cafile=p)",
-                                  "os.environ.get('SSL_CERT_FILE')"])
+                                  "os.environ.get('SSL_CERT_FILE')", "ctx = ssl.SSLContext()",
+                                  "ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)", "return ssl._create_stdlib_context()",
+                                  "ctx.verify_mode = 0", "ctx.verify_mode=ssl.CERT_OPTIONAL", "ctx.check_hostname = 0",
+                                  "ctx.check_hostname=False", "ssl.create_default_context(cadata=blob)",
+                                  "httpx.Client(verify='/tmp/ca.pem')", 'httpx.get(url, verify="ca.pem")',
+                                  "httpx.Client(verify=0)"])
 def test_the_tls_scan_flags_each_way_to_weaken_verification(line):
     assert len(tls_weakenings(line, "x.py")) == 1
     assert tls_weakenings("ssl.create_default_context(cafile=certifi.where())", "x.py") == []
+
+
+@pytest.mark.parametrize("line", ["ssl.create_default_context()", "ctx.verify_mode = ssl.CERT_REQUIRED",
+                                  "ctx.check_hostname = True",
+                                  "httpx.Client(verify=ctx)", "httpx.Client(verify=True)"])
+def test_the_tls_scan_passes_a_verifying_context(line):
+    assert tls_weakenings(line, "x.py") == []
