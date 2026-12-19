@@ -317,7 +317,7 @@ test('result.tsx and the capture screen discard the flow files', () => {
   const flat = (text) => text.replace(/\s+/g, ' ');
   const result = source('result.tsx');
   assert.equal(result.match(/discardPhoto\(photoUri\)/g)?.length, 1, 'the picker copy is discarded once, on unmount');
-  assert.match(flat(result), /useEffect\(\(\) => \(\) => \{[^}]*discardPhoto\(photoUri\)/);
+  assert.match(flat(result), /useEffect\( ?\(\) => \(\) => \{[^}]*discardPhoto\(photoUri\)/);
   const capture = source('(tabs)/index.tsx');
   const camera = capture.slice(capture.indexOf('async function takePhoto'), capture.indexOf('async function choosePhoto'));
   const library = capture.slice(capture.indexOf('async function choosePhoto'), capture.indexOf('function retake'));
@@ -325,4 +325,62 @@ test('result.tsx and the capture screen discard the flow files', () => {
     assert.ok(body.includes(launch), `${launch} not found`);
     assert.match(body, /discardPhoto\(photo\?\.uri\)/, `${launch} does not discard the previous photo`);
   }
+});
+
+test('discardPhoto deletes a file inside the cache and is safe to call twice', () => {
+  const path = cacheFile('once.jpg');
+  const uri = pathToFileURL(path).href;
+  photoModule.discardPhoto(uri);
+  assert.equal(existsSync(path), false);
+  assert.doesNotThrow(() => photoModule.discardPhoto(uri));
+  const nested = join(cacheDir, 'ImageManipulator');
+  mkdirSync(nested, { recursive: true });
+  const inner = cacheFile('a b.jpg', nested);
+  photoModule.discardPhoto(pathToFileURL(inner).href);
+  assert.equal(existsSync(inner), false);
+});
+
+test('discardPhoto refuses everything that is not a file inside the cache', () => {
+  const outside = cacheFile('library-original.jpg', elsewhere);
+  const lookalike = cacheFile('lookalike.jpg', sibling);
+  const inside = cacheFile('keep.jpg');
+  const refused = [
+    pathToFileURL(outside).href,
+    pathToFileURL(lookalike).href,
+    `${cacheUri}../elsewhere/library-original.jpg`,
+    `${cacheUri}sub/../../elsewhere/library-original.jpg`,
+    `${cacheUri}%2e%2e/elsewhere/library-original.jpg`,
+    `${cacheUri}%2E%2E%2Felsewhere%2Flibrary-original.jpg`,
+    `${cacheUri}..%2Felsewhere/library-original.jpg`,
+    `${cacheUri}..%5Celsewhere%5Clibrary-original.jpg`,
+    `${cacheUri}..\\elsewhere\\library-original.jpg`,
+    `${cacheUri}keep.jpg%00.png`,
+    `${cacheUri}./keep.jpg`,
+    `${cacheUri}/keep.jpg`,
+    `${cacheUri}`,
+    cacheUri.slice(0, -1),
+    'content://media/external/images/media/42',
+    'ph://9F983DBA-EC35-42B8-8773-B597CF782EDD/L0/001',
+    'assets-library://asset/asset.JPG?id=1',
+    'https://example.org/keep.jpg',
+    'file:/' + inside,
+    inside,
+    'keep.jpg',
+    '',
+    '   ',
+    null,
+    undefined,
+    42,
+    {},
+  ];
+  for (const uri of refused) {
+    assert.doesNotThrow(() => photoModule.discardPhoto(uri), String(uri));
+  }
+  assert.ok(existsSync(outside), 'the library original outside the cache was touched');
+  assert.ok(existsSync(lookalike), 'a sibling folder with the cache name as prefix was touched');
+  assert.ok(existsSync(inside), 'a refused uri deleted a file in the cache');
+});
+
+test('a failed delete never throws into the screen', () => {
+  assert.doesNotThrow(() => photoModule.discardPhoto(pathToFileURL(join(cacheDir, 'missing.jpg')).href));
 });

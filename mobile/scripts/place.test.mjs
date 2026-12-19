@@ -806,7 +806,7 @@ test('after the camera or the library returns a photo, focus moves to "Finding t
     ['async function choosePhoto(', 'function retake(', 'result\\.assets\\[0\\]'],
   ]) {
     const picker = between(source, from, to).replace(/\s+/g, ' ');
-    assert.match(picker, new RegExp(`if \\(!result\\.canceled\\) \\{ setPhoto\\(result\\.assets\\[0\\]\\); locate\\(${asset}, true, photoAddedText\\(\\)\\); \\}`), from);
+    assert.match(picker, new RegExp(`if \\(!result\\.canceled\\) \\{ discardPhoto\\(photo\\?\\.uri\\); setPhoto\\(result\\.assets\\[0\\]\\); locate\\(${asset}, true, photoAddedText\\(\\)\\); \\}`), from);
     assert.doesNotMatch(picker, /announce\(/, `${from} speaks only after the focus move`);
   }
   assert.equal(photoAddedText(), 'Photo added.');

@@ -1,9 +1,34 @@
+import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 import { PreparedPhoto } from './api';
 
 const MAX_SIDE = 1280;
 const PREPARE_TIMEOUT_MS = 15_000;
+const TRAVERSAL = /%2e|%2f|%5c|%00|\\|\0/i;
+
+function insideCache(uri: unknown) {
+  if (typeof uri !== 'string' || !uri.startsWith('file://') || TRAVERSAL.test(uri)) {
+    return false;
+  }
+  const root = Paths.cache.uri.endsWith('/') ? Paths.cache.uri : `${Paths.cache.uri}/`;
+  const rest = uri.slice(root.length);
+  return (
+    uri.startsWith(root) &&
+    rest.length > 0 &&
+    !rest.endsWith('/') &&
+    !rest.split('/').some((part) => part === '' || part === '.' || part === '..')
+  );
+}
+
+export function discardPhoto(uri: string | null | undefined) {
+  if (!insideCache(uri)) {
+    return;
+  }
+  try {
+    new File(uri as string).delete();
+  } catch {}
+}
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string) {
   return new Promise<T>((resolve, reject) => {
