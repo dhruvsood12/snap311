@@ -2,6 +2,8 @@
 
 The app icon is the cone. Dhruv chose the direction ("Street-first glyph") and then the glyph ("Cone") on 2026-12-18.
 
+The app name stays Fixline for V2, and the cone icon stays (Dhruv, 2026-12-19, docs/DECISIONS.md).
+
 ## Files
 
 - `icon-cone-variants.png`: our own icon only, built from the committed `mobile/assets/` files: the iOS light, dark and tinted icons, 60 and 29 pt on a light and a dark ground, the Android circle, squircle and rounded masks, the themed monochrome on a light and a dark tint, and the favicon.

@@ -254,6 +254,7 @@ Gate 1 and the design round, also in session `local_4f13b12d-8816-4841-82f5-12ed
   - The assets are in `mobile/assets/` and `docs/evidence/v2/brand/README.md` lists them.
   - The app name stays "Fixline SF" until his own edit of CLAUDE.md rule 10. This change doesn't touch the name, the slug or the scheme.
   - The native splash comes later, with the `expo-splash-screen` package, which isn't installed.
+  - Superseded on 2026-12-19 by "Keep Fixline for V2" (see "2026-12-19, V2 decisions" below). The app name stays Fixline, so this entry's "Lupa" name no longer applies.
 
 ## 2026-12-18
 V2 report prompt (#159), in the coordinator session.
@@ -290,6 +291,18 @@ V2 report prompt (#159), in the coordinator session.
     - The run reports, for each danger-note row, whether it was flagged, missed, refused or invalid, and the refusal category when there is one. A failure then shows whether a refusal or a miss caused it; both fail the run the same way.
     - A failed run is not repeated on the same prompt. A change to the prompt is decided on val and recorded here first, and the next run is a new pre-registered run reported beside the failed one.
   - The per-row report is a change to `eval/city_report_eval.py`, so it waits for the same approval.
+
+## 2026-12-19, V2 decisions (question cards, about 17:20 UTC)
+Dhruv answered eight question cards on 2026-12-19, about 17:20 UTC. Each question is recorded as asked, and each answer is copied exactly, in quotes. Q8 (the simulator cleanup) is operational and is left out.
+- **Q1. Rule 10 in CLAUDE.md still says the app is named Fixline (lockup "Fixline SF"), and app.json still says "Fixline SF". V2 picked the name Lupa. Claude can't edit CLAUDE.md, so the in-app rename waits on you. What should happen?** Dhruv: "Keep Fixline for V2"
+- **Q2. The Lupa launch splash needs the expo-splash-screen package (~58.0.15). It isn't installed, so adding it means downloading it from the npm registry. Add it?** Dhruv: "Yes, add expo-splash-screen"
+  - The splash still needs a check that a custom splash shows in Expo Go, and the coordinator's package conditions, before any download.
+- **Q3. The Result card uses the 5 kind-of-work group colours, but the map still uses agency colours with the D/M/U/H pin letters. Before release both must use one scheme, so a report never wears two colour codes. Which one?** Dhruv: "Work groups everywhere"
+- **Q4. LA and San Diego reports stay switched off until the new report writer passes its pre-registered test on val photos. That takes real Claude calls, at about $5 to $15 a run with a hard cap on calls. CLAUDE.md says to ask you before spending Anthropic credit. Approve one run?** Dhruv: "Yes, one run up to $15"
+  - The run waits for an approved run plan and for Dhruv's spend-limit confirmation.
+- **Q5. Before the map privacy change goes live, each map row and pin label needs a coarse place name, so reports in the same city can be told apart without looking at the map. Where should it come from?** Dhruv: "Server, from the rounded point"
+- **Q6. The public map is live and newest-first, so anyone watching it sees each new report within seconds of its being saved. Keep that, or delay what the map shows?** Dhruv: "Keep it live"
+- **Q7. The in-app Privacy and Terms screens need an operator name and a contact. What should they say?** Dhruv: "My name plus an email I give"
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
