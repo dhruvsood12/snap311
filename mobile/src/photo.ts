@@ -5,29 +5,26 @@ import { PreparedPhoto } from './api';
 
 const MAX_SIDE = 1280;
 const PREPARE_TIMEOUT_MS = 15_000;
-const SWEPT_FOLDERS = ['ImagePicker', 'ImageManipulator'];
-const SWEPT_NAME = /^[\w-]+\.(jpe?g|png|heic|heif|webp|gif)$/i;
-const held = new Set<string>();
-const finished = new Set<string>();
+const FOLDERS = ['ImagePicker', 'ImageManipulator'];
+const NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpe?g|png|heic|bmp)$/i;
+const UNSAFE = /[\u0000-\u001f\u007f%\\?#]/;
 const JOURNAL_NAME = 'picked-photos.json';
 const JOURNAL_CAP = 20;
-const PICKED = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpe?g|png|heic)$/i;
+const held = new Set<string>();
+const finished = new Set<string>();
 let journal: string[] | null = null;
 let pending: Promise<void> = Promise.resolve();
-const TRAVERSAL = /%2e|%2f|%5c|%00|\\|\0/i;
 
-function insideCache(uri: unknown) {
-  if (typeof uri !== 'string' || !uri.startsWith('file://') || TRAVERSAL.test(uri)) {
-    return false;
-  }
-  const root = Paths.cache.uri.endsWith('/') ? Paths.cache.uri : `${Paths.cache.uri}/`;
-  const rest = uri.slice(root.length);
-  return (
-    uri.startsWith(root) &&
-    rest.length > 0 &&
-    !rest.endsWith('/') &&
-    !rest.split('/').some((part) => part === '' || part === '.' || part === '..')
-  );
+function plain(uri: unknown): uri is string {
+  return typeof uri === 'string' && uri.startsWith('file://') && !UNSAFE.test(uri);
+}
+
+function inFolder(uri: string, folder: string) {
+  return uri.startsWith(folder) && NAME.test(uri.slice(folder.length));
+}
+
+function cacheRoot() {
+  return Paths.cache.uri.endsWith('/') ? Paths.cache.uri : `${Paths.cache.uri}/`;
 }
 
 function sharedPickerDir() {
@@ -40,18 +37,19 @@ function sharedPickerDir() {
   return root.endsWith('/Library/Caches/') ? `${root}ImagePicker/` : null;
 }
 
-function journalable(uri: unknown): uri is string {
+function scoped(uri: unknown) {
+  return plain(uri) && FOLDERS.some((folder) => inFolder(uri, `${cacheRoot()}${folder}/`));
+}
+
+function sharedPicker(uri: unknown): uri is string {
   const dir = sharedPickerDir();
-  if (!dir || typeof uri !== 'string' || !uri.startsWith('file://') || /[?#%\\\0]/.test(uri) || !uri.startsWith(dir)) {
-    return false;
-  }
-  return PICKED.test(uri.slice(dir.length));
+  return plain(uri) && dir !== null && inFolder(uri, dir);
 }
 
 export function loadJournal() {
   try {
     const parsed = JSON.parse(new File(Paths.document, JOURNAL_NAME).textSync());
-    journal = Array.isArray(parsed) ? parsed.filter(journalable).slice(-JOURNAL_CAP) : [];
+    journal = Array.isArray(parsed) ? parsed.filter(sharedPicker).slice(-JOURNAL_CAP) : [];
   } catch {
     journal = [];
   }
@@ -78,14 +76,14 @@ export function flushJournal() {
 }
 
 export function recordPicked(uri: string | null | undefined) {
-  if (!journalable(uri)) {
+  if (!sharedPicker(uri)) {
     return;
   }
   persist([...entries().filter((entry) => entry !== uri), uri].slice(-JOURNAL_CAP));
 }
 
 function journaled(uri: unknown) {
-  return journalable(uri) && entries().includes(uri);
+  return sharedPicker(uri) && entries().includes(uri);
 }
 
 function dropEntry(uri: string) {
@@ -111,10 +109,13 @@ export function photoFinished(uri: string | null | undefined) {
   return !!uri && finished.has(uri);
 }
 
+export function finishPhoto(uri: string) {
+  finished.add(uri);
+}
+
 export function endFlow(picked: string, resized: string | null, classified: boolean) {
   discardPhoto(resized);
   if (classified) {
-    finished.add(picked);
     discardPhoto(picked);
   } else {
     held.delete(picked);
@@ -125,11 +126,14 @@ export function discardPhoto(uri: string | null | undefined) {
   if (uri) {
     held.delete(uri);
   }
-  if (!insideCache(uri) && !journaled(uri)) {
+  if (!scoped(uri) && !journaled(uri)) {
     return;
   }
   try {
-    new File(uri as string).delete();
+    const target = new File(uri as string);
+    if (scoped(target.uri) || journaled(target.uri)) {
+      target.delete();
+    }
   } catch {}
   dropEntry(uri as string);
 }
@@ -181,15 +185,19 @@ export function sweepPhotoCache(keep: string[] = []) {
       }
     } catch {}
   }
-  for (const folder of SWEPT_FOLDERS) {
+  for (const folder of FOLDERS) {
     try {
       const directory = new Directory(Paths.cache, folder);
       if (!directory.exists) {
         continue;
       }
       for (const entry of directory.list()) {
-        if (entry instanceof File && SWEPT_NAME.test(entry.name) && !held.has(entry.uri) && !keep.includes(entry.uri)) {
-          discardPhoto(entry.uri);
+        if (!(entry instanceof File) || !NAME.test(entry.name)) {
+          continue;
+        }
+        const uri = new File(directory, entry.name).uri;
+        if (!held.has(uri) && !keep.includes(uri)) {
+          discardPhoto(uri);
         }
       }
     } catch {}
@@ -197,9 +205,22 @@ export function sweepPhotoCache(keep: string[] = []) {
 }
 
 export function preparePhoto(uri: string, key: string): Promise<PreparedPhoto> {
+  const work = resize(uri, key);
+  let late = false;
+  work.then(
+    (prepared) => {
+      if (late) {
+        discardPhoto(prepared.uri);
+      }
+    },
+    () => {},
+  );
   return withTimeout(
-    resize(uri, key),
+    work,
     PREPARE_TIMEOUT_MS,
     'Preparing the photo took too long. Tap Retry, or go back and pick it again.',
-  );
+  ).catch((error) => {
+    late = true;
+    throw error;
+  });
 }

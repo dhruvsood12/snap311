@@ -89,7 +89,7 @@ import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { onMap } from '../mapSave';
-import { discardPhoto, endFlow, holdPhoto, preparePhoto } from '../photo';
+import { discardPhoto, endFlow, finishPhoto, holdPhoto, preparePhoto } from '../photo';
 import { sanFranciscoDate } from '../place';
 import { useReduceMotion } from '../reduceMotion';
 import { revealOffset } from '../scroll';
@@ -520,6 +520,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           return;
         }
         classified.current = true;
+        finishPhoto(photoUri);
         setPhoto(prepared);
         setClassification(result);
         if (result.abstain) {
