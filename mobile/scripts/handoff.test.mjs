@@ -603,7 +603,7 @@ test('under Expo Go a journaled picker copy outside Paths.cache is deleted, and 
   const file = picked(sharedPicker);
   photoModule.recordPicked(asUri(file));
   await photoModule.flushJournal();
-  assert.deepEqual(journalOnDisk(), [asUri(file)]);
+  assert.deepEqual(journalOnDisk(), [basename(file)]);
   photoModule.discardPhoto(asUri(file));
   assert.equal(existsSync(file), false, 'the journaled picker copy is still there');
   await photoModule.flushJournal();
@@ -690,7 +690,7 @@ test('the journal is capped at 20 entries and drops the oldest', async () => {
     photoModule.recordPicked(asUri(file));
   }
   await photoModule.flushJournal();
-  assert.deepEqual(journalOnDisk(), files.slice(5).map(asUri));
+  assert.deepEqual(journalOnDisk(), files.slice(5).map(basename));
   for (const file of files) {
     photoModule.discardPhoto(asUri(file));
   }
@@ -729,7 +729,7 @@ test('the journal sweep deletes journal entries only and never the live flow', a
   assert.ok(existsSync(live), 'the live flow entry was swept');
   assert.ok(existsSync(justPicked), 'the photo just picked was swept');
   assert.ok(existsSync(bystander), 'a file that is not in the journal was swept');
-  assert.deepEqual(journalOnDisk(), [asUri(live), asUri(justPicked)]);
+  assert.deepEqual(journalOnDisk(), [basename(live), basename(justPicked)]);
   photoModule.releasePhoto(asUri(live));
   photoModule.discardPhoto(asUri(live));
   photoModule.discardPhoto(asUri(justPicked));
@@ -1016,14 +1016,17 @@ test('a finished photo resets the capture screen to its first-open state and kee
 test('the focus effect resets only a finished photo', () => {
   for (const [uri, finished] of [['file:///a.jpg', true], ['file:///b.jpg', false], [null, false]]) {
     const calls = [];
+    const submitted = { current: true };
     const run = new Function(
       'photo',
       'photoFinished',
       'releasePhoto',
       'resetCapture',
+      'submitted',
       `${captureCallback('focus')}; return focus;`,
-    )(uri ? { uri } : null, () => finished, (value) => calls.push(['release', value]), () => calls.push(['reset']));
+    )(uri ? { uri } : null, () => finished, (value) => calls.push(['release', value]), () => calls.push(['reset']), submitted);
     run();
+    assert.equal(submitted.current, false, 'the focus effect did not re-arm identify');
     assert.deepEqual(calls, finished ? [['release', uri], ['reset']] : [], `${uri} finished=${finished}`);
   }
 });
@@ -1054,7 +1057,7 @@ test('a delete that throws keeps the journal entry, and a file that is already g
   }
   await photoModule.flushJournal();
   assert.ok(existsSync(file));
-  assert.deepEqual(journalOnDisk(), [asUri(file)], 'a failed delete dropped the entry');
+  assert.deepEqual(journalOnDisk(), [basename(file)], 'a failed delete dropped the entry');
   unlinkSync(file);
   photoModule.discardPhoto(asUri(file));
   await photoModule.flushJournal();
@@ -1244,4 +1247,239 @@ test('a raw uri the guard refuses stays refused even when normalising would turn
   }
   assert.ok(existsSync(inside), 'the raw check was bypassed by the normalised one');
   photoModule.discardPhoto(asUri(inside));
+});
+
+const pickerNames = {
+  short: '0b9c1a52-7d3e-4c1f-9a8b-1f2e3d4c5b6.jpg',
+  long: '0b9c1a52-7d3e-4c1f-9a8b-1f2e3d4c5b6a7.jpg',
+  letter: '0b9c1a52-7d3e-4c1f-9a8b-1f2e3d4c5b6g.jpg',
+  prefixed: 'x0b9c1a52-7d3e-4c1f-9a8b-1f2e3d4c5b6a.jpg',
+  suffixed: '0b9c1a52-7d3e-4c1f-9a8b-1f2e3d4c5b6a.jpg.jpg',
+  dashless: '0b9c1a527d3e4c1f9a8b1f2e3d4c5b6a.jpg',
+  spaced: '0b9c1a52-7d3e-4c1f-9a8b-1f2e3d4c5b6a .jpg',
+};
+
+test('a name that is almost a UUID is refused in every allowed folder', async () => {
+  underExpoGo();
+  const files = [];
+  for (const dir of [pickerDir, resizedDir, scopedPicker, sharedPicker]) {
+    for (const name of Object.values(pickerNames)) {
+      files.push(cacheFile(name, dir));
+    }
+  }
+  await freshJournal(files.map(asUri));
+  for (const file of files) {
+    photoModule.recordPicked(asUri(file));
+    photoModule.discardPhoto(asUri(file));
+  }
+  photoModule.sweepPhotoCache();
+  for (const file of files) {
+    assert.ok(existsSync(file), `${file} was deleted`);
+  }
+  for (const file of new Set(files)) {
+    rmSync(file, { force: true });
+  }
+  standalone();
+});
+
+test('a journal entry survives the data container moving, because only the name is stored', async () => {
+  underExpoGo();
+  await freshJournal();
+  const name = `${uuid()}.jpg`;
+  const before = cacheFile(name, sharedPicker);
+  photoModule.recordPicked(asUri(before));
+  await photoModule.flushJournal();
+  assert.deepEqual(journalOnDisk(), [name]);
+  const movedCaches = join(sandbox, 'moved', 'Library', 'Caches');
+  const movedScoped = join(movedCaches, 'ExponentExperienceData', '@anonymous', 'proj');
+  const movedShared = join(movedCaches, 'ImagePicker');
+  mkdirSync(movedScoped, { recursive: true });
+  mkdirSync(movedShared, { recursive: true });
+  unlinkSync(before);
+  const after = cacheFile(name, movedShared);
+  fsStub.Paths.cache.uri = `${asUri(movedScoped)}/`;
+  photoModule.loadJournal();
+  photoModule.sweepPhotoCache();
+  assert.equal(existsSync(after), false, 'a moved container left the picker copy behind');
+  standalone();
+});
+
+test('old absolute journal entries are read by name, and a bad name is dropped', async () => {
+  underExpoGo();
+  const kept = picked(sharedPicker);
+  const bystander = picked(elsewhere);
+  await freshJournal([asUri(kept), `file:///old/container/Library/Caches/ImagePicker/${basename(bystander)}`, 'file:///old/ImagePicker/notes.txt', `${uuid()}.jpg`, 42, null]);
+  photoModule.sweepPhotoCache();
+  await photoModule.flushJournal();
+  assert.equal(existsSync(kept), false, 'an old absolute entry was not honoured');
+  assert.ok(existsSync(bystander), 'a file outside the shared folder was reached through an old entry');
+  for (const entry of journalOnDisk() ?? []) {
+    assert.match(entry, /^[0-9a-f-]{36}\.jpg$/, 'the journal kept something that is not a bare name');
+  }
+  unlinkSync(bystander);
+  standalone();
+});
+
+const androidCaches = [
+  ['double-encoded', '%40anonymous%2Fslug-0'],
+  ['decoded', '@anonymous/slug-1'],
+];
+
+for (const [label, folder] of androidCaches) {
+  test(`Android Expo Go style cache (${label}): delete and sweep work and the refusals still hold`, () => {
+    const root = join(sandbox, `android-${label}`, folder);
+    const picker = join(root, 'ImagePicker');
+    const manip = join(root, 'ImageManipulator');
+    mkdirSync(picker, { recursive: true });
+    mkdirSync(manip, { recursive: true });
+    const cacheForm = `${asUri(root)}/`;
+    assert.ok(label === 'double-encoded' ? cacheForm.includes('%2540anonymous%252F') : cacheForm.includes('%40anonymous%2F') || cacheForm.includes('@anonymous'));
+    fsStub.Paths.cache.uri = cacheForm;
+    try {
+      const delivered = cacheFile(`${uuid()}.jpeg`, picker);
+      photoModule.discardPhoto(`${cacheForm}ImagePicker/${basename(delivered)}`);
+      assert.equal(existsSync(delivered), false, 'the picker copy was not deleted');
+      const resized = cacheFile(`${uuid()}.jpg`, manip);
+      const stale = cacheFile(`${uuid()}.png`, picker);
+      const live = cacheFile(`${uuid()}.jpg`, picker);
+      photoModule.holdPhoto(`${cacheForm}ImagePicker/${basename(live)}`);
+      photoModule.sweepPhotoCache();
+      assert.equal(existsSync(resized), false, 'the sweep did not reach the resized file');
+      assert.equal(existsSync(stale), false, 'the sweep did not reach the stale picker file');
+      assert.ok(existsSync(live), 'the sweep deleted a held file');
+      const outside = cacheFile(`${uuid()}.jpg`, elsewhere);
+      const safe = cacheFile(`${uuid()}.jpg`, picker);
+      const id = basename(safe);
+      for (const uri of [
+        `${cacheForm}ImagePicker/../${basename(outside)}`,
+        `${cacheForm}ImagePicker/%2e%2e/%2e%2e/elsewhere/${basename(outside)}`,
+        `${cacheForm}ImagePicker//${id}`,
+        `${cacheForm}ImagePicker/${id}?x=1`,
+        `${cacheForm}ImagePicker/${id}#x`,
+        `${cacheForm}ImagePicker/\t${id}`,
+        `${cacheForm}ImagePicker/${id}\\x`,
+        `${cacheForm}ImagePicker/${id}%00`,
+        asUri(outside),
+      ]) {
+        photoModule.discardPhoto(uri);
+      }
+      assert.ok(existsSync(safe), 'a refusal let a delete through');
+      assert.ok(existsSync(outside), 'a file outside the cache was deleted');
+      photoModule.discardPhoto(`${cacheForm}ImagePicker/${id}`);
+      photoModule.discardPhoto(`${cacheForm}ImagePicker/${basename(live)}`);
+      assert.equal(existsSync(safe), false);
+    } finally {
+      standalone();
+    }
+  });
+}
+
+test('a standalone cache never takes a root from the parent of Paths.cache', async () => {
+  const parent = join(sandbox, 'standalone', 'Library', 'Caches');
+  const own = join(parent, 'ExponentExperienceDataX', 'proj');
+  const neighbour = join(parent, 'ImagePicker');
+  mkdirSync(own, { recursive: true });
+  mkdirSync(neighbour, { recursive: true });
+  fsStub.Paths.cache.uri = `${asUri(own)}/`;
+  try {
+    const file = picked(neighbour);
+    await freshJournal([asUri(file), basename(file)]);
+    photoModule.recordPicked(asUri(file));
+    photoModule.discardPhoto(asUri(file));
+    photoModule.sweepPhotoCache();
+    assert.ok(existsSync(file), 'a root derived from the parent of Paths.cache deleted a neighbour');
+    unlinkSync(file);
+  } finally {
+    standalone();
+  }
+});
+
+test('a temp journal that is valid JSON but not an array does not hide a valid main journal', async () => {
+  underExpoGo();
+  const file = picked(sharedPicker);
+  const temp = `${documentJournal}.tmp`;
+  await freshJournal([basename(file)]);
+  for (const text of ['{"a":1}', '"x"', '42', 'null']) {
+    writeFileSync(temp, text);
+    photoModule.loadJournal();
+    photoModule.discardPhoto(asUri(file));
+    assert.equal(existsSync(file), false, `${text} hid the main journal`);
+    writeFileSync(file, 'pixels');
+  }
+  unlinkSync(file);
+  rmSync(temp, { force: true });
+  standalone();
+});
+
+test('a valid temp journal is promoted to the main journal on its own', async () => {
+  underExpoGo();
+  const file = picked(sharedPicker);
+  const temp = `${documentJournal}.tmp`;
+  await freshJournal();
+  rmSync(documentJournal, { force: true });
+  writeFileSync(temp, JSON.stringify([basename(file)]));
+  photoModule.loadJournal();
+  await photoModule.flushJournal();
+  assert.deepEqual(journalOnDisk(), [basename(file)], 'the temp journal was not promoted');
+  assert.equal(existsSync(temp), false, 'the temp journal was left behind');
+  photoModule.discardPhoto(asUri(file));
+  standalone();
+});
+
+test('the sweep matches keep and held by name, so a differently spelled uri cannot get a live photo swept', () => {
+  behaviour.listAsPrivate = true;
+  try {
+    const kept = picked();
+    const live = picked();
+    photoModule.holdPhoto(`file:///private${asUri(live).slice('file://'.length)}`);
+    photoModule.sweepPhotoCache([`file:///private${asUri(kept).slice('file://'.length)}`]);
+    assert.ok(existsSync(kept), 'a keep spelled differently was swept');
+    assert.ok(existsSync(live), 'a hold spelled differently was swept');
+    photoModule.discardPhoto(asUri(kept));
+    photoModule.discardPhoto(asUri(live));
+  } finally {
+    behaviour.listAsPrivate = false;
+  }
+  photoModule.sweepPhotoCache();
+});
+
+test('identify() cannot hand off twice for one photo, and the focus effect re-arms it', () => {
+  const calls = [];
+  const submitted = { current: false };
+  const identify = new Function(
+    'photo',
+    'blockedReason',
+    'editingRef',
+    'location',
+    'language',
+    'note',
+    'router',
+    'handOff',
+    'submitted',
+    `${captureCallback('identify')}; return identify;`,
+  )(
+    { uri: 'file:///p.jpg', assetId: 'a' },
+    null,
+    { current: false },
+    { kind: 'idle' },
+    'en',
+    ' x ',
+    { navigate: (value) => calls.push(value) },
+    () => 'token',
+    submitted,
+  );
+  identify();
+  identify();
+  assert.equal(calls.length, 1, 'a double tap pushed two Results');
+  submitted.current = false;
+  identify();
+  assert.equal(calls.length, 2);
+});
+
+test('the picker quality stays below 1, so iOS never keeps a source extension the allowlist refuses', () => {
+  const capture = source('(tabs)/index.tsx');
+  const quality = capture.match(/const CAMERA_OPTIONS[^;]*quality: ([0-9.]+)/);
+  assert.ok(quality, 'no quality in CAMERA_OPTIONS');
+  assert.ok(Number(quality[1]) < 1);
+  assert.match(capture, /const LIBRARY_OPTIONS[^;]*\.\.\.CAMERA_OPTIONS/);
 });
