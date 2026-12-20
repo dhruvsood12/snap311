@@ -616,7 +616,10 @@ SERVER_SHAPES_RE = re.compile(
     r"(?<![\d-])9\d{4}(?:-\d{4})?(?![\d-]|[ .]\d)"
     r"|(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])"
     r"|(?<![\d/])\d{1,2}/\d{1,2}/\d{4}(?![\d/])"
-    r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)")
+    r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)"
+    r"|(?<!\d)(?<!\d\.)\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}(?!\d|\.\d)"
+    r"|[$\u20ac\u00a3\u00a5]\s?\d[\d,]*(?:\.\d+)?"
+    r"|(?<![\d,.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])")
 CLOCK_RE = re.compile(r"(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])")
 PHONE_PREFIX_RE = re.compile(r"(?<![\d:])(\d+(?:[-./ ()]{1,3}\d+)+)[-./ ()]{1,3}$")
 PHONE_PREFIX_DIGITS = 6
@@ -641,11 +644,15 @@ WORD_TLDS = frozenset(
 SPACED_TLDS = frozenset(
     "com net org gov edu info biz io xyz vip tk gq pw cc ws uk ru cn eu asia mobi "
     "xn--p1ai xn--p1acf xn--fiqs8s xn--fiqz9s xn--55qx5d xn--io0a7i xn--j1aef".split())
-SPOKEN_LABEL_STOPS = frozenset(("the", "el"))
-SPOKEN_ENDINGS = {"\u043a\u043e\u043c": "com", "\u0440\u0443": "ru", "\u043e\u0440\u0433": "org"}
+SPOKEN_LABEL_STOPS = frozenset(("the", "el", "a", "an"))
+SPOKEN_ENDINGS = {"\u043a\u043e\u043c": "com", "\u0440\u0443": "ru", "\u043e\u0440\u0433": "org",
+                  "\u0438\u043d\u0444\u043e": "info", "\u0431\u0438\u0437": "biz"}
 SPOKEN_ENDING_MAX = max(map(len, SPOKEN_ENDINGS), default=0)
 BARE_DOT_ENDINGS = frozenset(("online", "site", "shop", "store"))
-CAPITAL_DOT_ENDINGS = frozenset(("co", "ly", "tv"))
+HOST_LETTERS = 2
+BOUNDARY_MARKS = frozenset(".,;:!?)]}/\"'")
+LIST_GAP_RE = re.compile(r"\s*[,;|:]\s*")
+PHONE_SHAPES = ((3, 4), (3, 3, 4), (1, 3, 3, 4))
 REPORT_TEXT_SEPARATOR = " \u00a6 "
 ACRONYM_DOT = "(DOT)"
 PHONE_GROUP_RE = re.compile(r"(?<!\d)\d{3}[-./_](?=[^\W_])")
@@ -653,7 +660,8 @@ LABEL_END = r"(?<=[^\W_]|\x00)"
 SPOKEN_DOT_RE = re.compile(
     LABEL_END + r"(?:\s*[\[({<]\s*(?P<bracket>\.|" + "|".join(ANY_TLD_DOTS + LISTED_DOTS) + r")\s*[\])}>]\s*"
     r"|\s+(?P<word>" + "|".join(ANY_TLD_DOTS + LISTED_DOTS) + r")\s+"
-    r"|(?P<spaced>\s+\.\s*|\.\s+)"
+    r"|(?P<spaced>\s+[.\u3002]\s*|\.\s+)"
+    r"|(?P<hyphen>-dot-)"
     r"|\s*(?P<cjk>" + "|".join(CJK_DOTS) + r")\s*)(?=[^\W_])", re.IGNORECASE)
 KOREAN_DOT_RE = re.compile(LABEL_END + r"\s*(?:" + "|".join(KOREAN_DOT_COM) + ")")
 SPOKEN_AT_RE = re.compile(LABEL_END + r"(?:\s*[\[({<]\s*at\s*[\])}>]\s*|\s+arroba\s+)(?=[^\W_]|\x00)", re.IGNORECASE)
@@ -662,9 +670,10 @@ SPELLED_UNITS = (
     "zero nought one two three four five six seven eight nine "
     "cero uno dos tres cuatro cinco seis siete ocho nueve "
     "sero isa dalawa tatlo apat lima anim pito walo siyam kuwatro kwatro singko sais siyete otso nuwebe "
-    "dalawang tatlong limang pitong walong "
+    "dalawang tatlong limang pitong walong labing "
     "\u043d\u043e\u043b\u044c \u043d\u0443\u043b\u044c \u043e\u0434\u0438\u043d \u043e\u0434\u043d\u0430 \u043e\u0434\u043d\u043e \u0434\u0432\u0430 \u0434\u0432\u0435 \u0442\u0440\u0438 \u0447\u0435\u0442\u044b\u0440\u0435 \u043f\u044f\u0442\u044c \u0448\u0435\u0441\u0442\u044c \u0441\u0435\u043c\u044c \u0432\u043e\u0441\u0435\u043c\u044c \u0434\u0435\u0432\u044f\u0442\u044c").split()
-SPELLED_VI_UNITS = "kh\u00f4ng linh l\u1ebb m\u1ed9t m\u1ed1t hai ba b\u1ed1n t\u01b0 n\u0103m l\u0103m s\u00e1u b\u1ea3y t\u00e1m ch\u00edn m\u01b0\u1eddi".split()
+SPELLED_VI_UNITS = ("kh\u00f4ng linh l\u1ebb m\u1ed9t m\u1ed1t hai ba b\u1ed1n t\u01b0 n\u0103m l\u0103m s\u00e1u b\u1ea3y b\u1ea9y t\u00e1m "
+                    "ch\u00edn m\u01b0\u1eddi").split()
 SPELLED_VI_SILENT = "m\u01b0\u01a1i tr\u0103m".split()
 SPELLED_HUNDREDS = (
     "ciento doscientos doscientas trescientos trescientas cuatrocientos cuatrocientas quinientos quinientas "
@@ -672,7 +681,8 @@ SPELLED_HUNDREDS = (
     "\u0441\u0442\u043e \u0434\u0432\u0435\u0441\u0442\u0438 \u0442\u0440\u0438\u0441\u0442\u0430 \u0447\u0435\u0442\u044b\u0440\u0435\u0441\u0442\u0430 \u043f\u044f\u0442\u044c\u0441\u043e\u0442 \u0448\u0435\u0441\u0442\u044c\u0441\u043e\u0442 \u0441\u0435\u043c\u044c\u0441\u043e\u0442 \u0432\u043e\u0441\u0435\u043c\u044c\u0441\u043e\u0442 \u0434\u0435\u0432\u044f\u0442\u044c\u0441\u043e\u0442").split()
 SPELLED_WEAK = ("o", "oh")
 SPELLED_PAIRS = (
-    "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen hundred daan raan "
+    "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen hundred daan raan sampu "
+    "labingisa labindalawa labintatlo labingapat labinlima labinganim labimpito labingwalo labinsiyam "
     "diez once doce trece catorce quince dieciseis diecis\u00e9is diecisiete dieciocho diecinueve "
     "veintiuno veintidos veintid\u00f3s veintitres veintitr\u00e9s veinticuatro veinticinco veintiseis veintis\u00e9is "
     "veintisiete veintiocho veintinueve "
@@ -685,20 +695,26 @@ SPELLED_PAIRS = (
 SPELLED_TENS = (
     "twenty thirty forty fifty sixty seventy eighty ninety "
     "veinte treinta cuarenta cincuenta sesenta setenta ochenta noventa "
+    "dalawampu tatlumpu apatnapu limampu animnapu pitumpu walumpu siyamnapu "
     "\u0434\u0432\u0430\u0434\u0446\u0430\u0442\u044c \u0442\u0440\u0438\u0434\u0446\u0430\u0442\u044c "
     "\u0441\u043e\u0440\u043e\u043a \u043f\u044f\u0442\u044c\u0434\u0435\u0441\u044f\u0442 "
     "\u0448\u0435\u0441\u0442\u044c\u0434\u0435\u0441\u044f\u0442 \u0441\u0435\u043c\u044c\u0434\u0435\u0441\u044f\u0442 "
     "\u0432\u043e\u0441\u0435\u043c\u044c\u0434\u0435\u0441\u044f\u0442 \u0434\u0435\u0432\u044f\u043d\u043e\u0441\u0442\u043e").split()
 SPELLED_TIMES = {"double": 1, "triple": 2, "cien": 3}
-SPELLED_JOINS = ("and", "y")
-SPELLED_CJK = "\u3007\u96f6\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5e7a"
+SPELLED_JOINS = ("and", "y", "t")
+SPELLED_CJK = ("\u3007\u96f6\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5e7a"
+               "\u58f9\u8d30\u53c1\u8086\u4f0d\u9646\u67d2\u634c\u7396\u8cb3\u53c3\u9678")
 SPELLED_STRIPPED = {**dict.fromkeys(SPELLED_UNITS + list(SPELLED_WEAK) + SPELLED_HUNDREDS, 1),
                     **dict.fromkeys(SPELLED_PAIRS + SPELLED_TENS, 2), **SPELLED_TIMES, **dict.fromkeys(SPELLED_JOINS, 0)}
 SPELLED_WEIGHTS = {**SPELLED_STRIPPED, **dict.fromkeys(SPELLED_VI_UNITS, 1), **dict.fromkeys(SPELLED_VI_SILENT, 0)}
 SPELLED_STRIP_SKIP = frozenset(("o", "ten"))
+SPELLED_VI = frozenset(SPELLED_VI_UNITS + SPELLED_VI_SILENT)
+SPELLED_YEARS_WORD = "n\u0103m"
 YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 SPELLED_TOKEN_RE = re.compile(r"\d|[" + SPELLED_CJK + r"]|[^\W\d_" + SPELLED_CJK + r"]+")
-SPELLED_GAP_RE = re.compile(r"[\s.\-/,_()\u3001]{0,3}")
+SPELLED_GAP_RE = re.compile(r"[\s.\-/,_()\u3001'\u2019]{0,3}")
+SPELLED_LIST_MARKS = frozenset(",\u3001")
+VI_JOIN_RE = re.compile(r"[-./_]+")
 SPELLED_MIN = 7
 SPELLED_WORDS_MIN = 3
 ADDRESS_GAP_RE = re.compile(r"[ ,]+")
@@ -841,7 +857,10 @@ def _dot_is_url(text: str, at: int) -> bool:
             and not CJK_RE.match(text[start - 1]):
         start -= 1
     label = text[start:at]
-    return any(c.isalpha() for c in label) or (sum(c.isdigit() for c in label) > 1 and _tld_after(text, at + 1) != -1)
+    if any(c.isalpha() for c in label):
+        return True
+    tld = _tld_after(text, at + 1) if sum(c.isdigit() for c in label) > 1 else -1
+    return tld != -1 and not (tld < len(text) and UNSPACED_RE.match(text[tld]))
 
 
 def _url_spans(text: str) -> list[tuple[int, int, bool]]:
@@ -892,10 +911,24 @@ def _phone_spans(text: str) -> list[tuple[int, int, bool]]:
         street = re.search(r" \d{1,3}$", m.group(0)) if ORDINAL_RE.match(text, end) else None
         if street:
             end = m.start() + street.start()
-        if sum(c.isdigit() for c in text[m.start():end]) >= 7:
+        run = text[m.start():end]
+        if sum(c.isdigit() for c in run) >= 7 and _phone_shaped(run, text[m.start() - 1:m.start()] == "+"):
             spans.append((m.start(), end, False))
     spans += [m.span() + (True,) for m in VANITY_RE.finditer(text) if _is_vanity(m)]
     return sorted(spans)
+
+
+def _phone_shaped(run: str, plus: bool = False) -> bool:
+    """Whether a run of 7 or more digits can be a phone number. A house-number range is not ("1400-1500": two groups
+    of 4 to 6 digits joined by one "-"). Nor is a list, a run whose groups are all joined by "," ";" "|" or ":"
+    ("1450, 1452", "101, 102, 103", "10; 20; 30; 40"), unless its groups have a phone shape (PHONE_SHAPES: 3-4,
+    3-3-4, 1-3-3-4) or a "+" comes before it ("213, 555, 0199" is a phone number)."""
+    if HOUSE_RANGE_RE.fullmatch(run):
+        return False
+    gaps = re.split(r"\d+", run)[1:-1]
+    if plus or not gaps or not all(LIST_GAP_RE.fullmatch(gap) for gap in gaps):
+        return True
+    return tuple(len(group) for group in re.findall(r"\d+", run)) in PHONE_SHAPES
 
 
 def _address_shaped(run: str) -> bool:
@@ -949,51 +982,62 @@ def _label_before(raw: str, at: int) -> str:
     return raw[start:at]
 
 
-def _starts_sentence(raw: str, start: int, end: int) -> bool:
-    """Whether raw[start:end], the ending after a one-sided spaced dot, reads as the first word of a sentence: a
-    Titlecase word (one capital, then small letters) followed by a space and a letter, or by ": " as a label
-    ("Info: none posted")."""
+def _starts_sentence(raw: str, start: int, end: int, broken: bool) -> bool:
+    """Whether raw[start:end], the ending after a one-sided spaced dot, reads as the first word of a sentence.
+    broken is the sentence-break shape, a "." then a space ("gone. Info"): there a capitalised word, Titlecase or
+    all capitals, counts when a space and a letter, ", " or ": " follows ("Done. EU rules", "gone. Info, if any",
+    "gone. Info: none"). In the other shape, a space then "." ("evil .Net"), only a Titlecase word before a space
+    and a letter, or before ": ", counts. A lowercase ending never starts a sentence."""
     letters = [c for c in raw[start:end] if c.isalpha()]
-    if not (letters and letters[0].isupper() and all(c.islower() for c in letters[1:])) or end + 1 >= len(raw):
+    if not letters or not letters[0].isupper() or end + 1 >= len(raw):
         return False
-    return (raw[end].isspace() and raw[end + 1].isalpha()) or (raw[end] == ":" and raw[end + 1].isspace())
+    titlecase = all(c.islower() for c in letters[1:])
+    if not (titlecase or (broken and all(c.isupper() for c in letters))):
+        return False
+    if raw[end].isspace() and raw[end + 1].isalpha():
+        return True
+    return raw[end + 1].isspace() and (raw[end] == ":" or (broken and raw[end] == ","))
 
 
-def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
+def _spoken_url_spans(raw: str, text: str | None = None, index: list[int] | None = None) -> list[tuple[int, int]]:
     """(start, end) for every web address written with a spoken, bracketed or spaced dot, or an e-mail
-    address with a bracketed or spoken "at", in raw, _normal's copy with the defanged forms kept. The
-    label before it may be a blanked pack name ("MyLA311 dot org"). Case never matters.
+    address with a bracketed or spoken "at", in raw, _normal's copy with the defanged forms kept. text
+    and index are the source and _normal's map, so an ending is judged as written ("có" is no "co"). The
+    label before it may be a blanked pack name ("MyLA311 dot org"). Case never matters unless said.
     - "evil [dot] us", "evil (.) de": a bracketed "." or "dot", with any space around it, before any
-      top-level domain (_tld_after). A bracketed dot is no natural language, with one exception: the
-      acronym "(DOT)" in capitals ("Department of Transportation (DOT) is aware") skips WORD_TLDS too.
-    - "evil dot com", "bit dot ly", "evil dot shop": the word "dot" with space on both sides, before
-      one of SPACED_TLDS or BARE_DOT_ENDINGS, or a two-letter country ending that is not a common word
-      (WORD_TLDS), so "a red dot is painted", "a red dot now marks it" and "evil dot us" pass. A capital
-      "DOT", or the acronym "(DOT)", before a lowercase word takes only SPACED_TLDS and
-      CAPITAL_DOT_ENDINGS ("Report it to DOT today" and "Caltrans (DOT) works" pass, "evil DOT co"
-      does not).
-    - "evil точка ком", "точка ру": a Russian ending spelled in Cyrillic (SPOKEN_ENDINGS).
-    - A CJK ending with more CJK text right after it counts only when the label before the dot has an
-      ASCII letter, a host name: "事发地点中国城附近" and "下午3点公司派人来修" pass, "请访问evil点中国提交",
-      "evil点com" and "百度点中国" do not. "ドット" is matched as the detection copy writes it too,
-      without its dakuten.
-    Every look-ahead is bounded (LABEL_SCAN, _tld_after), so a flood of dots stays linear.
-    - "evil . com", "evil .com", "evil. com": a "." with space on both sides, or on one side unless the
-      ending is a Titlecase word that starts a sentence (_starts_sentence: "The crew left. Net result",
-      "Pico. Asia Market"); an all-caps ending, or one at the end of the text or before punctuation, is
-      a link ("evil .COM", "evil. Com"),
-      and "evil point com", "evil punto com", "evil tuldok com", "evil chấm com", "evil точка com",
-      "百度点com", "evil ドット com": only before one of SPACED_TLDS, a curated list of endings used in
-      links that are no word in the app languages, or an imitated one ("сом"), so "wide. It is" and
-      "Main St. at 5th" pass.
+      top-level domain (_tld_after). The capital acronym "(DOT)" is read as a capital "DOT", below.
+    - "evil dot com", "bit dot ly", "evil dot io now": the word "dot" with space on both sides, before
+      one of SPACED_TLDS or a two-letter ASCII country ending that is not a common word (WORD_TLDS);
+      before one of BARE_DOT_ENDINGS only at a boundary (the end of the text, punctuation, "/" or
+      "slash"), so "a dot online map" and "the polka dot shop on Main" pass.
+    - A capital "DOT", or "(DOT)", before a lowercase word takes SPACED_TLDS, and an ASCII country
+      ending or one of BARE_DOT_ENDINGS only at a boundary: "evil DOT ca" fails closed, "Report it to DOT
+      today", "LA DOT tv van" and "Caltrans (DOT) co workers" pass.
+    - "evil . com", "evil .com", "evil. com", "evil 。com", "evil-dot-com": a "." with space on one
+      side or both, and "evil point com", "evil punto com", "evil tuldok com", "evil chấm com", "evil
+      точка com", "百度点com", "evil ドット com": only before one of SPACED_TLDS or an imitated ending
+      ("сом"). A one-sided dot before a word that starts a sentence (_starts_sentence) passes.
+    - "evil точка ком", "точка ру", "точка инфо": a Russian ending spelled in Cyrillic (SPOKEN_ENDINGS).
     - "evil닷컴", "evil 닷넷": Korean for ".com" and ".net".
     - "help [at] evil", "help (at) evil", "ayuda arroba evil": an "at" in brackets, or "arroba".
-    A dot after "the" or "el" (SPOKEN_LABEL_STOPS: "the dot com era", "el punto com un") names no host
-    and passes; no other word is skipped, so "LA dot gov" and "UN dot org" fail closed."""
+    An ending that is not ASCII must be a top-level domain as written. A dot after "the", "el", "a" or
+    "an" (SPOKEN_LABEL_STOPS) names no host. A CJK ending is a host only after a label with HOST_LETTERS
+    ASCII letters, or at a boundary ("请访问evil点中国提交" and "百度点中国" fail closed, "事发地点中国城附近",
+    "下午两点公司3名工人" and "A1点公司门口" pass), and after a CJK label "点 Info" with a space before a
+    capitalised ending is a tap on a button, not a host. Every look-ahead is bounded (LABEL_SCAN,
+    SPOKEN_ENDING_MAX, _tld_after), so a flood of dots stays linear."""
+    def written(a: int, b: int) -> str:
+        if text is None or a >= b:
+            return raw[a:b]
+        if index is None:
+            return text[a:b]
+        return text[index[a]:index[b - 1] + 1]
+
     spans = []
     for m in SPOKEN_DOT_RE.finditer(raw):
         spoken = re.match(r"[^\W\d_]+", raw[m.end():m.end() + SPOKEN_ENDING_MAX + 1])
-        if spoken and _label_key(spoken.group(0)) in SPOKEN_ENDINGS:
+        translit = bool(spoken) and _label_key(spoken.group(0)) in SPOKEN_ENDINGS
+        if translit:
             ending, tld = spoken.group(0), m.end() + len(spoken.group(0))
             key = SPOKEN_ENDINGS[_label_key(ending)]
         else:
@@ -1002,31 +1046,45 @@ def _spoken_url_spans(raw: str) -> list[tuple[int, int]]:
                 continue
             ending = re.match(r"[^\W\d_]*", raw[m.end():tld]).group(0)
             key = _tld_key(ending)
+        source = written(m.end(), m.end() + len(ending))
+        ascii_ending = source.isascii()
+        if not translit and not ascii_ending and not _is_tld(source):
+            continue
         word = (m.group("bracket") or m.group("word") or "").casefold()
         spaced = m.group("spaced")
         listed = key in SPACED_TLDS or _imitates(ending)
-        listed_only = spaced is not None or m.group("cjk") is not None or word in LISTED_DOTS
+        listed_only = (spaced is not None or m.group("cjk") is not None or m.group("hyphen") is not None
+                       or word in LISTED_DOTS)
         if listed_only and not listed:
             continue
         bracketed = m.group("bracket") is not None and word in ("dot", ".")
         acronym = bracketed and m.group(0).strip() == ACRONYM_DOT
         capital = acronym or (m.group("word") == "DOT")
-        if capital and ending[:1].islower() and not listed and key not in CAPITAL_DOT_ENDINGS:
+        after = raw[tld:tld + 1]
+        boundary = (not after or after in BOUNDARY_MARKS or raw.startswith(" slash", tld)
+                    or (after.isspace() and not raw[tld + 1:tld + 2].isalpha()))
+        country = len(key) == 2 and key.isascii() and ascii_ending and key not in WORD_TLDS
+        extra = key in BARE_DOT_ENDINGS and ascii_ending
+        if capital and ending[:1].islower():
+            if not (listed or ((country or extra) and boundary)):
+                continue
+        elif not listed_only and not bracketed and not (listed or country or (extra and boundary)):
             continue
-        if (not listed_only and not bracketed and not listed and key not in BARE_DOT_ENDINGS
-                and not (len(key) == 2 and key.isascii())):
+        if not listed_only and not bracketed and key in WORD_TLDS:
             continue
-        if not listed_only and (not bracketed or acronym) and key in WORD_TLDS:
-            continue
-        if spaced is not None and not (spaced[0].isspace() and spaced[-1].isspace()) and _starts_sentence(raw, m.end(), tld):
+        if spaced is not None and not (spaced[0].isspace() and spaced[-1].isspace()) and _starts_sentence(
+                raw, m.end(), tld, spaced[-1].isspace()):
             continue
         label = _label_before(raw, m.start())
         if _label_key(label) in SPOKEN_LABEL_STOPS:
             continue
-        host = re.search(r"[A-Za-z0-9]*$", label).group(0)
-        if (UNSPACED_RE.match(raw[m.end()]) and tld < len(raw) and UNSPACED_RE.match(raw[tld])
-                and not any(c.isalpha() for c in host)):
-            continue
+        host = sum(c.isascii() and c.isalpha() for c in re.search(r"[A-Za-z0-9]*$", label).group(0))
+        if host < HOST_LETTERS:
+            if UNSPACED_RE.match(raw[m.end()]) and after and (after.isalnum() or UNSPACED_RE.match(after)):
+                continue
+            if (m.group("cjk") is not None and m.group(0)[-1].isspace() and not ending.islower()
+                    and (not label or not label[-1].isascii())):
+                continue
         spans.append((m.start() - len(label), tld))
     spans += [(m.start() - len(_label_before(raw, m.start())), m.end()) for m in KOREAN_DOT_RE.finditer(raw)]
     spans += [(m.start() - 1, m.end() + 1) for m in SPOKEN_AT_RE.finditer(raw)]
@@ -1063,6 +1121,12 @@ def _spelled_spans(copy: str, text: str | None = None, index: list[int] | None =
       ("năm", "lăm", "mười"); "mươi" and "trăm" count nothing, the digits around them do.
     - A year (a 4-digit group from 1900 to 2099) ends a run and counts nothing, so "Trong năm 2025, ba
       bốn lần" and "Entre 2023 y 2024, dos veces" pass.
+    - Digits and number words that only a comma joins are two runs ("Potholes at 300-400, two of them",
+      "En la cuadra 1600, tres, cuatro o cinco"), and Vietnamese words join digits only through "-",
+      ".", "/" or "_" ("Cột đèn số 82731 hai ba năm nay"). A run whose parts only commas join is a
+      counting list ("One, two, three, four, five, six, seven bags"). A final "năm" after another number
+      word reads as years and counts nothing ("mười hai năm nay").
+    - Filipino tens join their unit with "'t" ("limampu't lima"), as "y" and "and" do.
     - Digits may not carry a run: it needs SPELLED_WORDS_MIN number words, words that stand for at
       least as many digits as its digits do, or a group of 3 digits joined to the next by "-", ".", "/"
       or "_" as a phone number writes it (PHONE_GROUP_RE: "555-one-199", "555/one/199", "213-555 one
@@ -1083,8 +1147,9 @@ def _spelled_spans(copy: str, text: str | None = None, index: list[int] | None =
         return text[index[a]:index[b - 1] + 1]
 
     def flush() -> None:
-        if (run and run["weight"] >= SPELLED_MIN and run["words"]
-                and (run["words"] >= SPELLED_WORDS_MIN or run["weight"] - run["digits"] >= run["digits"]
+        weight = run.get("weight", 0) - run.get("tail", 0)
+        if (run and weight >= SPELLED_MIN and run["words"] and not (run["list"] and run["count"] > 1)
+                and (run["words"] >= SPELLED_WORDS_MIN or weight - run["digits"] >= run["digits"]
                      or PHONE_GROUP_RE.search(copy[run["start"]:run["end"]]))):
             spans.append((run["start"], run["end"]))
         run.clear()
@@ -1097,11 +1162,18 @@ def _spelled_spans(copy: str, text: str | None = None, index: list[int] | None =
         value = (None if m.start() in years else 1) if number else (found[1] if found else None)
         gap = copy[run["pos"]:m.start()] if run else ""
         joins = key in SPELLED_JOINS
-        if value is None or not run or not SPELLED_GAP_RE.fullmatch(gap) or (joins and run["last"] in SPELLED_JOINS):
+        kind = "digit" if token.isdigit() else ("vi" if key in SPELLED_VI else "word")
+        crossing = bool(run) and not joins and run["kind"] != kind and "digit" in (kind, run["kind"]) and (
+            any(c in SPELLED_LIST_MARKS for c in gap) or ("vi" in (kind, run["kind"]) and not VI_JOIN_RE.fullmatch(gap)))
+        if (value is None or not run or not SPELLED_GAP_RE.fullmatch(gap) or (joins and run["last"] in SPELLED_JOINS)
+                or crossing):
             flush()
             if value is None or joins:
                 continue
-            run.update(start=m.start(), end=m.end(), pos=m.end(), weight=0, words=0, digits=0, last="", real="")
+            run.update(start=m.start(), end=m.end(), pos=m.end(), weight=0, words=0, digits=0, last="", real="",
+                       kind=kind, tail=0, list=True, count=0)
+        elif not (gap == "" and kind == "digit" and run["kind"] == "digit") and gap.strip() not in SPELLED_LIST_MARKS:
+            run["list"] = False
         if (key in SPELLED_UNITS and key not in SPELLED_ZEROS and run["real"] in SPELLED_TENS
                 and (run["last"] in SPELLED_JOINS or gap in ("-", " "))):
             value = 0
@@ -1110,7 +1182,9 @@ def _spelled_spans(copy: str, text: str | None = None, index: list[int] | None =
         run["words"] += not token.isdigit() and key not in SPELLED_WEAK and not joins
         run["pos"] = m.end()
         if not joins:
-            run["end"], run["real"] = m.end(), key
+            run["tail"] = int(key == SPELLED_YEARS_WORD and bool(run["real"]) and run["kind"] != "digit")
+            run["count"] += not (kind == "digit" and run["kind"] == "digit" and gap == "")
+            run["end"], run["real"], run["kind"] = m.end(), key, kind
         run["last"] = key
     flush()
     return spans
@@ -1138,9 +1212,11 @@ def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, addres
     names = tuple(pack_contacts(jurisdiction)["names"]) if jurisdiction else ()
     normal, index = _normal(text)
     copy = _blanked(normal, names)
-    raw = _blanked(_normal(text, defang=False)[0], names)
+    loose, loose_index = _normal(text, defang=False)
+    raw = _blanked(loose, names)
     echoes = _address_runs(address, names) if address else frozenset()
-    return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)] + [raw[a:b] for a, b in _spoken_url_spans(raw)],
+    spoken = [raw[a:b] for a, b in _spoken_url_spans(raw, str(text), loose_index)]
+    return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)] + spoken,
             "phones": [copy[a:b] for a, b, _ in _phone_spans(copy) if copy[a:b] not in echoes]
             + [copy[a:b] for a, b in _spelled_spans(copy, str(text), index)]}
 
@@ -1173,21 +1249,29 @@ tlds()
 @functools.lru_cache(maxsize=4096)
 def _is_tld(label: str) -> bool:
     """Whether label is a top-level domain. As _label_key gives it, it must be in tlds: as it stands
-    when it is ASCII, otherwise in its IDNA (xn--) form. Case never matters ("CoM", "中国"); a label IDNA
-    cannot encode is not one. A label that only imitates one also counts: with Cyrillic and Greek
+    when it is ASCII, otherwise among the decoded internationalised ones (_unicode_tlds). Case never
+    matters ("CoM", "中国"). A label that only imitates one also counts: with Cyrillic and Greek
     look-alikes read as Latin (CONFUSABLES) and every mark dropped, it is one of the most imitated
     endings (IMITATED: "сом", "ćom", "cöm"). Only those, so "dây", "có" and "со" stay words."""
     key = _label_key(label)
     if key.isascii():
         if key in tlds():
             return True
-    else:
-        try:
-            if key.encode("idna").decode("ascii") in tlds():
-                return True
-        except UnicodeError:
-            pass
+    elif key in _unicode_tlds():
+        return True
+    if all(ord(c) >= LATIN_GREEK_CYRILLIC_END for c in key):
+        return False
     return _imitates(label)
+
+
+LATIN_GREEK_CYRILLIC_END = 0x530
+
+
+@functools.lru_cache(maxsize=1)
+def _unicode_tlds() -> frozenset[str]:
+    """Every internationalised top-level domain of tlds, decoded from its xn-- form once and keyed as _label_key keys
+    a label, so a look-up needs no IDNA encoding (which a flood of distinct CJK prefixes would pay for each time)."""
+    return frozenset(_label_key(name[4:].encode("ascii").decode("punycode")) for name in tlds() if name.startswith("xn--"))
 
 
 def _sentence_word(text: str, start: int, end: int) -> bool:
