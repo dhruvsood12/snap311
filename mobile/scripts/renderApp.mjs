@@ -49,6 +49,7 @@ stubModule('react-native', {
   ScrollView: View,
   FlatList,
   ActivityIndicator: none,
+  Image: (props) => createElement('img', attrs(props)),
   StyleSheet: { create: (styles) => styles, hairlineWidth: 1, absoluteFill: {} },
   Platform: { OS: 'ios', select: (choices) => choices.ios ?? choices.default },
   useWindowDimensions: () => ({ width: screen.width, height: screen.height, fontScale: screen.fontScale, scale: 3 }),
@@ -71,6 +72,10 @@ stubModule('react-native-maps', {
 });
 stubModule('react-native-safe-area-context', { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) });
 stubModule('expo-router', { router: { navigate() {}, back() {}, canGoBack: () => false }, useFocusEffect() {}, useIsFocused: () => true });
+stubModule('expo-location', {
+  getForegroundPermissionsAsync: async () => ({ status: 'undetermined' }),
+  getLastKnownPositionAsync: async () => null,
+});
 stubModule('expo-localization', { getLocales: () => [{ languageTag: 'en-US', languageCode: 'en' }] });
 stubModule('expo', { requireNativeView: none, requireOptionalNativeModule: none });
 stubModule('convex/react', {

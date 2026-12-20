@@ -33,7 +33,7 @@ export function mapSavedText() {
   return 'Added to the live map.';
 }
 
-function fileItText(filingName?: string) {
+export function fileItText(filingName?: string) {
   return filingName ? `file it with ${filingName}` : 'file it on sf311.org';
 }
 
@@ -168,17 +168,29 @@ export function duplicateCheckFailedText() {
 
 export function matchesText(count: number) {
   if (count === 0) {
-    return 'No match found. You can send the address as text.';
+    return 'No match found. In San Francisco, you can use the address as typed.';
   }
   return count === 1 ? '1 match found.' : `${count} matches found.`;
 }
 
-export function addressFoundLabel(address: string | null) {
-  return `${address ?? ''}, San Francisco. Use this address`;
+export function addressFoundLabel(address: string | null, city: string) {
+  return `${address ?? ''}, ${city}. Use this address`;
 }
 
 export function addressNotFoundLabel(query: string) {
-  return `${query}, not found in SF, send as text`;
+  return `${query}, not found, use as typed`;
+}
+
+export function textOnlyAskText() {
+  return "Fixline couldn't find this address on the map. It can still use it as typed, but only in San Francisco. Is this address in San Francisco?";
+}
+
+export function writerOffText(city: string, channel: string) {
+  return `Fixline can't write reports for ${city} yet. Copy the details and file them with ${channel}.`;
+}
+
+export function textOnlyRefusedText() {
+  return 'Outside San Francisco, Fixline needs an address it can find. Check the spelling, or add the city.';
 }
 
 export function pinLabel(name: string, count: number | null, place: string | null, tail: string | null, selected: boolean) {

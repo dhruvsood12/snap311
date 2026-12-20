@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { identifyBlockedReason } from '../src/blockedReason.ts';
+import { appModule } from './appModules.mjs';
 import { MAX_TEXT_SCALE, STACK_SCALE } from '../src/textScale.ts';
 import { COMPACT_STEP_SCALE, FONT_SCALE_CAP, TARGET, compactHeader, estimatedWidth, inlineHeaderFits, rowMetrics } from '../src/reportLayout.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+const { identifyBlockedReason } = await appModule('blockedReason.ts');
 const report = readFileSync(join(SRC, 'app', '(tabs)', 'index.tsx'), 'utf8').replace(/\s+/g, ' ');
 
 test('at font scale 2.0 on a 360 dp screen the brand and step label cannot share a row, so the header goes compact', () => {
@@ -100,7 +101,7 @@ test('identifyBlockedReason gives each reason, with editing winning over a ready
   assert.equal(gate({ editing: true, locationKind: 'address' }), 'Choose an address above or cancel the change first.');
   assert.equal(gate({ hasPhoto: false, editing: true }), 'Take or choose a photo first.');
   assert.equal(gate({ locationKind: 'locating' }), 'Finding the location…');
-  assert.equal(gate({ locationKind: 'outside' }), 'Needs a San Francisco location. Enter an address above.');
+  assert.equal(gate({ locationKind: 'outside' }), 'Needs a location in San Francisco, Los Angeles or San Diego. Enter an address above.');
   assert.equal(gate({ locationKind: 'denied' }), 'Needs a location to route. Enter an address above.');
   assert.equal(gate({ locationKind: 'failed' }), 'Needs a location to route. Enter an address above.');
 });
@@ -172,7 +173,7 @@ const TABLE = [
   [true, false, 'address', null],
   [true, false, 'denied', 'Needs a location to route. Enter an address above.'],
   [true, false, 'failed', 'Needs a location to route. Enter an address above.'],
-  [true, false, 'outside', 'Needs a San Francisco location. Enter an address above.'],
+  [true, false, 'outside', 'Needs a location in San Francisco, Los Angeles or San Diego. Enter an address above.'],
   [true, true, 'idle', 'Choose an address above or cancel the change first.'],
   [true, true, 'locating', 'Choose an address above or cancel the change first.'],
   [true, true, 'ready', 'Choose an address above or cancel the change first.'],

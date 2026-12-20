@@ -24,18 +24,18 @@ const MARKER = 32;
 
 const DOES = [
   `Reads your photo and names the problem, one of ${CATEGORY_COUNT} categories, with a confidence score. When it isn't sure, it says so and shows its best guesses.`,
-  "Names the agency that usually handles that kind of problem, from San Francisco's own 311 history.",
+  "Names the agency that usually handles that kind of problem in San Francisco, from the city's own 311 history. In Los Angeles and San Diego, it names the category to pick in the city's own 311 service.",
   'Checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.',
   'Claude writes the report in your language, with an English copy for the city, and flags anything dangerous.',
   `Adds it to the live map if you choose. Pins are colored by kind of work, ${PIN_MARKS.length} groups, each with its own symbol: ${PIN_GROUPS}.`,
 ];
 
 const DOES_NOT = [
-  'It never files for you. Copy the report into sf311.org or the SF311 app.',
+  "It never files for you. Copy the report into your city's 311 service: SF311, MyLA311 or Get It Done.",
   'It is not a City service. Agencies decide what gets fixed and when.',
   'It is not for emergencies. Call 911 if someone is in danger.',
   'Routing can be wrong. Every result lists the signals behind it.',
-  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby. The live map never stores the photo. It keeps the category, agency and location, and how the location was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
+  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check. The live map never stores the photo. It keeps the category, agency and location, and how the location was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
 ];
 
 function Row({ marker, text, muted, first }: { marker: string | null; text: string; muted?: boolean; first?: boolean }) {
@@ -86,7 +86,7 @@ function Measured({ accuracy }: { accuracy: Accuracy }) {
       <StatRow value={percent(accuracy.coverage)} label="Photos it answers on its own." />
       <StatRow value={percent(accuracy.selective_accuracy)} label="Matches the filed category when it answers on its own." />
       <Note
-        text={`Measured once on ${count(accuracy.n_test)} San Francisco 311 photos kept out of training and tuning, ${perClass} of each category. Filed categories are sometimes wrong, so these compare it with what was filed, not with a perfect answer. Read from ${accuracy.source} (${accuracy.model_version}, ${accuracy.run_on}).`}
+        text={`Measured once on ${count(accuracy.n_test)} San Francisco 311 photos kept out of training and tuning, ${perClass} of each category. Filed categories are sometimes wrong, so these compare it with what was filed, not with a perfect answer. Read from ${accuracy.source} (${accuracy.model_version}, ${accuracy.run_on}). It hasn't been measured in Los Angeles or San Diego.`}
       />
     </GroupedList>
   );
@@ -164,7 +164,7 @@ export default function AboutScreen() {
         </View>
 
         <Text style={styles.footer}>
-          Data: DataSF 311 Cases. Grew out of Cal Hacks 13.0, Oct 2026. Not affiliated with any city or 311 service.
+          Data: DataSF 311 Cases, MyLA311 Cases and San Diego's Get It Done requests. Grew out of Cal Hacks 13.0, Oct 2026. Not affiliated with any city or 311 service.
           {Constants.expoConfig?.version ? ` v${Constants.expoConfig.version}` : ''}
         </Text>
       </ScrollView>

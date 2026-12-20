@@ -6,6 +6,7 @@ import type { IconName } from './components/Icon';
 import { dayAgo, dayAgoSpoken, pacificDay } from './elapsed';
 import type { ListedCluster, MapReport, ReportCluster } from './live';
 import { onMap } from './mapSave';
+import { type CityId, PLACE_CITIES, cityAt } from './place';
 import type { Colors } from './tokens';
 
 export const V1_CLUSTER_RADIUS_M = 75;
@@ -67,8 +68,21 @@ export function placeAddress(report: MapReport) {
   return text(report.address);
 }
 
+export function placeCity(report: MapReport): CityId | null {
+  if (report.jurisdiction === undefined || report.jurisdiction === null) {
+    return cityAt(report.lat, report.lng)?.id ?? null;
+  }
+  return PLACE_CITIES.find((city) => city.id === report.jurisdiction)?.id ?? null;
+}
+
 export function placeInSF(report: MapReport) {
-  return report.jurisdiction === undefined || report.jurisdiction === null || report.jurisdiction === 'sf';
+  return placeCity(report) === 'sf';
+}
+
+export function placeSetName(reports: readonly MapReport[]) {
+  const names = new Set(reports.map((report) => PLACE_CITIES.find((city) => city.id === placeCity(report))?.name ?? null));
+  const [only] = names;
+  return names.size === 1 && only ? only : 'California';
 }
 
 export function pinMarkOf(report: MapReport): PinMark {
