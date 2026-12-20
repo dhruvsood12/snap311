@@ -589,8 +589,9 @@ DOT_SHAPED = frozenset(chr(c) for c in (0xa4f8, 0x16eb))
 DASHES = frozenset(chr(c) for c in (0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xfe58, 0xfe63, 0xff0d))
 SENTENCE_STOPS = "".join(chr(c) for c in (0x3002, 0x6d4, 0x589, 0x1362, 0x964))
 DROPPED = ("Cf", "Mn", "Me", "Cc")
-ASCII_ODD_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
-DEFANGED_DOT_RE = re.compile(r"[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
+DEFANGED_DOT = r"(?!\(\s?DOT\s?\))[\[({]\s?(?:\.|[dD][oO][tT])\s?[\])}]"
+ASCII_ODD_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|" + DEFANGED_DOT)
+DEFANGED_DOT_RE = re.compile(DEFANGED_DOT)
 SENTENCE_STOP_RE = re.compile("(?<=[A-Za-z0-9])[" + SENTENCE_STOPS + "]")
 CJK = (r"\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f\uac00-\ud7af\ud7b0-\ud7ff"
        r"\uf900-\ufaff\U00020000-\U0003ffff")
@@ -617,6 +618,7 @@ SERVER_SHAPES_RE = re.compile(
     r"|(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])"
     r"|(?<![\d/])\d{1,2}/\d{1,2}/\d{4}(?![\d/])"
     r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)"
+    r"|(?<![\d.])(?:-?\d{1,2}\.\d{3,}\s*,\s*-?\d{1,3}|-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,2})\.\d{3,}(?!\d|\.\d)"
     r"|(?<!\d)(?<!\d\.)\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}(?!\d|\.\d)"
     r"|[$\u20ac\u00a3\u00a5]\s?\d[\d,]*(?:\.\d+)?"
     r"|(?<![\d,.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])")
@@ -652,7 +654,16 @@ BARE_DOT_ENDINGS = frozenset(("online", "site", "shop", "store"))
 HOST_LETTERS = 2
 BOUNDARY_MARKS = frozenset(".,;:!?)]}/\"'")
 LIST_GAP_RE = re.compile(r"\s*[,;|:]\s*")
-PHONE_SHAPES = ((3, 4), (3, 3, 4), (1, 3, 3, 4))
+PHONE_SHAPES = ((3, 3, 4), (1, 3, 3, 4))
+PHONE_GROUP_MIN = 7
+ID_LABELS = (
+    r"pole(?:\s+(?:number|no\.?|#))?|case(?:\s+(?:number|no\.?|#))?|service\s+request(?:\s+(?:number|no\.?|#))?|sr"
+    r"|request(?:\s+(?:number|no\.?|#))?|ticket(?:\s+(?:number|no\.?|#))?|parcel(?:\s+(?:number|no\.?|#))?|apn"
+    r"|poste|caso|solicitud|folio|parcela|n\u00famero\s+de\s+(?:caso|solicitud|folio)"
+    r"|\u0441\u0442\u043e\u043b\u0431|\u0437\u0430\u044f\u0432\u043a\u0430|\u0437\u0430\u044f\u0432\u043a\u0438"
+    r"|c\u1ed9t|m\u00e3\s+h\u1ed3\s+s\u01a1|kaso|numero\s+ng\s+kaso")
+CJK_ID_LABELS = r"\u7f16\u53f7|\u5de5\u5355|\u5355\u53f7"
+ID_RE = re.compile(r"(?:(?<![^\W_])(?:" + ID_LABELS + r")|(?:" + CJK_ID_LABELS + r"))\s*[#:]?\s*(\d[\d-]*)", re.IGNORECASE)
 REPORT_TEXT_SEPARATOR = " \u00a6 "
 ACRONYM_DOT = "(DOT)"
 PHONE_GROUP_RE = re.compile(r"(?<!\d)\d{3}[-./_](?=[^\W_])")
@@ -817,12 +828,24 @@ def _names_re(names: tuple[str, ...]) -> re.Pattern | None:
 def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
     """The detection copy with the shapes the server controls blanked at the same length: the pack's
     service and app names, the pre-registered ABBREVIATIONS, California ZIP and ZIP+4, ISO and
-    numeric dates, coordinates as location_text formats them, and valid clock times (_clock: "8:00-17:00"
-    is no phone number now that ":" joins digits)."""
+    numeric dates, coordinates as location_text formats them, signed decimal pairs with 3 or more
+    decimals and one side of 2 or fewer whole digits ("34.0522, -118.2437", not "555.0199, 555.0198"),
+    dotted dates, money and numbers grouped in thousands, an ID right after an ID label (_ids: "Pole
+    number 1234567", "Case 24-00123456"), and valid clock times (_clock: "8:00-17:00" is no phone
+    number now that ":" joins digits)."""
     pattern = _names_re(names)
     if pattern:
         copy = pattern.sub(_keep_length, copy)
-    return CLOCK_RE.sub(_clock, SERVER_SHAPES_RE.sub(_keep_length, ABBREVIATION_RE.sub(_keep_length, copy)))
+    copy = ID_RE.sub(_ids, ABBREVIATION_RE.sub(_keep_length, copy))
+    return CLOCK_RE.sub(_clock, SERVER_SHAPES_RE.sub(_keep_length, copy))
+
+
+def _ids(m: re.Match) -> str:
+    """An ID label with the digit run right after it blanked: the run is the ID (a pole, case, service request,
+    ticket or parcel number), not a phone number. Only that run, up to the first character that is not a digit or
+    "-": "Pole 4521, 2135550199" keeps the phone number."""
+    a, b = m.span(1)
+    return m.group(0)[:a - m.start()] + "\x00" * (b - a)
 
 
 def _clock(m: re.Match) -> str:
@@ -921,14 +944,16 @@ def _phone_spans(text: str) -> list[tuple[int, int, bool]]:
 def _phone_shaped(run: str, plus: bool = False) -> bool:
     """Whether a run of 7 or more digits can be a phone number. A house-number range is not ("1400-1500": two groups
     of 4 to 6 digits joined by one "-"). Nor is a list, a run whose groups are all joined by "," ";" "|" or ":"
-    ("1450, 1452", "101, 102, 103", "10; 20; 30; 40"), unless its groups have a phone shape (PHONE_SHAPES: 3-4,
-    3-3-4, 1-3-3-4) or a "+" comes before it ("213, 555, 0199" is a phone number)."""
+    ("1450, 1452", "101, 102, 103", "Suite 300, 1200", "10; 20; 30; 40"), unless its groups have a phone shape
+    (PHONE_SHAPES: 3-3-4, 1-3-3-4), one group has PHONE_GROUP_MIN or more digits ("311, 2135550199"), or a "+"
+    comes before it ("213, 555, 0199" is a phone number)."""
     if HOUSE_RANGE_RE.fullmatch(run):
         return False
     gaps = re.split(r"\d+", run)[1:-1]
+    groups = re.findall(r"\d+", run)
     if plus or not gaps or not all(LIST_GAP_RE.fullmatch(gap) for gap in gaps):
         return True
-    return tuple(len(group) for group in re.findall(r"\d+", run)) in PHONE_SHAPES
+    return any(len(group) >= PHONE_GROUP_MIN for group in groups) or tuple(map(len, groups)) in PHONE_SHAPES
 
 
 def _address_shaped(run: str) -> bool:
