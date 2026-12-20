@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { CARD_SHARE, MIN_LIST_PT, mapLayout, sheetDismissed, sheetPulled } from '../src/mapLayout.ts';
+import { closedSummaryHeight, tabBarHeight } from './screenModel.mjs';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -100,6 +101,18 @@ test('in landscape at default text, a sliver of map above the card is covered, s
   assert.equal(layout.compact, false, 'the Summary stays whole');
   assert.equal(layout.cover, true);
   assert.equal(layout.cardTop, 0 + 4 + 120 + 8);
+});
+
+test('at text scale 2.0 with the key closed, a 360x640 phone keeps at least MIN_LIST_PT of map under the summary, about 350 pt', () => {
+  const screen = 640 - tabBarHeight(2, 0);
+  const summary = closedSummaryHeight(2);
+  assert.equal(screen, 530, 'the tab bar at 2x is 110 pt with no bottom inset');
+  assert.equal(summary, 148, 'padding 20, borders 2, header 32, gap 10, totals 36 and the 48 pt toggle on its own line');
+  const layout = mapLayout({ screen, top: 24, fullSummary: summary, summary, cardOpen: false, list: false });
+  const strip = screen - layout.mapTop;
+  assert.ok(strip >= MIN_LIST_PT, `the map keeps ${strip} pt`);
+  assert.ok(Math.abs(strip - 356) <= 12, `design estimated about 356 pt: ${strip}`);
+  assert.deepEqual(mapLayout({ screen, top: 24, fullSummary: summary, summary, cardOpen: true, list: false }).compact, false, 'a card opening over it leaves the closed summary whole');
 });
 
 test('before the screen is measured, nothing changes', () => {
