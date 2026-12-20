@@ -1627,29 +1627,60 @@ async function entryNotFoundText() {
     assert.ok(node, `AddressEntry has ${name}`);
     return ts.transpile(node.getText(file), { target: ts.ScriptTarget.ES2022 });
   };
-  return new Function('trailingCity', 'endsWithPlace', 'matchesText', 'addressUnplacedText', `${pick('offersTyped')}\n${pick('notFoundText')}\nreturn notFoundText;`)(place.trailingCity, place.endsWithPlace, texts.matchesText, place.addressUnplacedText);
+  return new Function('trailingCity', 'endsWithPlace', 'onlyCityName', 'matchesText', 'addressUnplacedText', 'addressCityOnlyText', `${pick('offersTyped')}\n${pick('notFoundText')}\nreturn Object.assign(notFoundText, { offersTyped });`)(place.trailingCity, place.endsWithPlace, place.onlyCityName, texts.matchesText, place.addressUnplacedText, place.addressCityOnlyText);
 }
 
-test('round 11 (Fable low): a city name typed alone sends no query and reads as a named-city not found, never the SF offer', async () => {
+test('round 12 (design): a city name alone, or SF alone, sends no query and reads "Enter a street address in {City}, not just the city." in the row and the speech', async () => {
   const place = await import('../src/place.ts');
+  const texts = await import('../src/a11yText.ts');
   const { geocodeAddress } = await appModule('location.ts');
   const notFoundText = await entryNotFoundText();
-  for (const text of ['Los Angeles', 'San Diego', 'San Francisco', 'Los Angeles, CA', 'san diego ca', 'san francisco, ca 94103']) {
+  for (const [text, city] of [
+    ['San Francisco', 'San Francisco'],
+    ['san francisco, ca 94103', 'San Francisco'],
+    ['SF', 'San Francisco'],
+    ['SF, CA', 'San Francisco'],
+    ['San Francisco CA USA', 'San Francisco'],
+    ['Los Angeles', 'Los Angeles'],
+    ['Los Angeles, CA', 'Los Angeles'],
+    ['Los Angeles 90012', 'Los Angeles'],
+    ['San Diego', 'San Diego'],
+    ['san diego ca', 'San Diego'],
+  ]) {
     const calls = geocoder({ [text]: [GEO.LA_DEFAULT], 'Los Angeles, CA': [GEO.LA_DEFAULT] });
     assert.deepEqual(await geocodeAddress(text, new Map()), [], text);
-    assert.deepEqual(calls.geocode, [], `${text}: 0 geocoder calls, so "Los Angeles, CA" is never sent twice`);
+    assert.deepEqual(calls.geocode, [], `${text}: 0 geocoder calls`);
     assert.equal(calls.reverse.length + calls.permission, 0, text);
-    assert.equal(notFoundText(text), `Fixline couldn't find ${text}. Check the spelling.`, `${text}: the named-city line, no SF offer`);
-    assert.equal(place.onlyCityName(text), true, text);
+    assert.equal(notFoundText(text), `Enter a street address in ${city}, not just the city.`, `${text}: design's line names the city, never the typed text`);
+    assert.equal(notFoundText.offersTyped(text), false, `${text}: no use-as-typed row beside it`);
+    assert.equal(place.onlyCityName(text)?.name, city, text);
+    assert.equal(place.addressCityOnlyText(place.onlyCityName(text)), `Enter a street address in ${city}, not just the city.`, text);
   }
-  for (const text of ['1 Los Angeles', 'Los Angeles St', 'East Los Angeles', 'Los Angeles City Hall', 'San Diego Ave', 'SF', '1 Grant Ave, San Francisco', 'Qqqq Zzzz 9999']) {
-    assert.equal(place.onlyCityName(text), false, `${text} is more than a city name`);
+  for (const text of ['1 Los Angeles', 'Los Angeles St', 'East Los Angeles', 'Los Angeles City Hall', 'San Diego Ave', 'South San Francisco', 'San Diego Country Estates', 'SF Giants', 'SF State', 'LA', 'LA, CA', '1 Grant Ave, San Francisco', '1200 Sacramento St SF', 'Qqqq Zzzz 9999']) {
+    assert.equal(place.onlyCityName(text), null, `${text} is more than a city name`);
   }
-  assert.equal(notFoundText('1 Grant Ave, San Francisco'), (await import('../src/a11yText.ts')).matchesText(0), 'an SF street with its city still offers use as typed');
+  for (const text of ['Los Angeles St', 'San Diego Ave', 'East Los Angeles', 'South San Francisco', 'San Diego Country Estates', 'SF Giants', 'SF State', 'LA, CA']) {
+    const calls = geocoder({});
+    await geocodeAddress(text, new Map());
+    assert.equal(calls.geocode[0], text, `${text}: still sent as typed`);
+  }
+  assert.equal(notFoundText('1 Grant Ave, San Francisco'), texts.matchesText(0), 'unchanged: an SF street with its city offers use as typed');
+  assert.deepEqual(['1 Grant Ave, San Francisco', '3601 Lyon St', '1200 Sacramento St SF', '200 N Spring St, Los Angeles', 'SF Giants'].map(notFoundText.offersTyped), [true, true, true, false, true], 'the use-as-typed row is unchanged for streets');
+  assert.equal(notFoundText('3601 Lyon St'), texts.matchesText(0), 'unchanged: unnamed text offers use as typed');
+  assert.equal(notFoundText('Qqqq Zzzz, Los Angeles'), "Fixline couldn't find Qqqq Zzzz, Los Angeles. Check the spelling.", 'unchanged: a named city with junk keeps its line');
+  assert.equal(notFoundText('200 N Spring St, Los Angeles'), place.addressUnplacedText('200 N Spring St, Los Angeles'));
+  assert.equal(place.addressUnplacedText('Qqqq Zzzz 9999'), "Fixline couldn't find Qqqq Zzzz 9999 in San Francisco, Los Angeles or San Diego. Check the spelling, or add the city.", 'unchanged: the unplaced line for unnamed text');
   assert.equal(place.trailingCity('Los Angeles')?.id, 'la');
   assert.equal(place.endsWithCity('San Diego, CA'), true);
   const location = readFileSync(join(SRC, 'location.ts'), 'utf8').replace(/\s+/g, ' ');
   assert.match(location, /const core = withoutUnit\(address\); if \(onlyCityName\(core\)\) \{ return \[\]; \} const open =/, 'before any query, the permission read included');
+  const placeCode = readFileSync(join(SRC, 'place.ts'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(placeCode, /export function addressUnplacedText\(query: string\) \{ .*? \} export function addressCityOnlyText\(city: PlaceCity\) \{ return `Enter a street address in \$\{city\.name\}, not just the city\.`; \}/, "defined beside addressUnplacedText, from the city's display name");
+  const entry = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(entry, /function notFoundText\(query: string\) \{ const city = onlyCityName\(query\); return city \? addressCityOnlyText\(city\) : offersTyped\(query\) \? matchesText\(0\) : addressUnplacedText\(query\); \}/);
+  assert.match(entry, /\} else if \(Platform\.OS === 'ios' && search\.kind === 'not_found'\) \{ announce\(notFoundText\(search\.query\)\); \}/, 'iOS speaks notFoundText');
+  assert.match(entry, /\{current\.kind === 'unplaced' \|\| \(current\.kind === 'not_found' && !typedOnly\) \? \( <Text style=\{\[type\.body, styles\.result\]\}>\{current\.kind === 'unplaced' \? addressUnplacedText\(current\.query\) : notFoundText\(current\.query\)\}<\/Text> \) : null\}/, 'and the not-found row shows the same notFoundText, so the row text equals the speech');
+  assert.match(entry, /\} else if \(Platform\.OS === 'ios' && search\.kind === 'unplaced'\) \{ announce\(addressUnplacedText\(search\.query\)\); \}/, 'the unplaced row and its speech share addressUnplacedText');
 });
 
 test('round 11: probe (a) end to end, nothing as typed and every city try at its own fallback point is not found, with the SF "use as typed" offer', async () => {
@@ -1680,7 +1711,7 @@ test('round 9: a not-found answer is spoken as the line it shows, the SF offer o
   assert.equal(notFoundText('200 N Spring St, Los Angeles'), place.addressUnplacedText('200 N Spring St, Los Angeles'), 'an LA address gets the line it shows, never the SF offer');
   const code = text.replace(/\s+/g, ' ');
   assert.match(code, /\} else if \(Platform\.OS === 'ios' && search\.kind === 'not_found'\) \{ announce\(notFoundText\(search\.query\)\); \}/);
-  assert.match(code, /function notFoundText\(query: string\) \{ return offersTyped\(query\) \? matchesText\(0\) : addressUnplacedText\(query\); \}/);
+  assert.match(code, /function notFoundText\(query: string\) \{ const city = onlyCityName\(query\); return city \? addressCityOnlyText\(city\) : offersTyped\(query\) \? matchesText\(0\) : addressUnplacedText\(query\); \}/);
   assert.match(code, /const typedOnly = current\?\.kind === 'not_found' && offersTyped\(current\.query\);/, 'the row and the speech come from one rule');
   assert.doesNotMatch(code, /announce\(matchesText\(0\)\)/, 'never the SF offer for every not found');
 });
@@ -1720,12 +1751,12 @@ test('trailing words name a city only after the street, so "use as typed" is nev
   assert.equal(withoutUnit('1200 Sacramento St, Ste. 5'), '1200 Sacramento St');
   assert.equal(withoutUnit('1200 Sacramento St'), '1200 Sacramento St');
   const code = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(code, /function offersTyped\(query: string\) \{ const other = trailingCity\(query\); return !other \|\| \(other\.id === 'sf' && endsWithPlace\(query, other\.name\)\); \}/);
+  assert.match(code, /function offersTyped\(query: string\) \{ const other = trailingCity\(query\); return !onlyCityName\(query\) && \(!other \|\| other\.id === 'sf'\); \}/);
   assert.match(code, /const typedOnly = current\?\.kind === 'not_found' && offersTyped\(current\.query\);/);
   assert.equal(code.split('use as typed').length - 1, 1, 'the "use as typed" row is drawn in one place');
   assert.match(code, /\{typedOnly && confirming !== current\.query \? \( <Pressable/, 'and only for a not_found answer that names no LA or SD');
   assert.match(code, /\{typedOnly && confirming === current\.query \? \( <View style=\{styles\.confirm\}>/);
-  assert.match(code, /\{current\.kind === 'unplaced' \|\| \(current\.kind === 'not_found' && !typedOnly\) \? \( <Text style=\{\[type\.body, styles\.result\]\}>\{addressUnplacedText\(current\.query\)\}<\/Text> \) : null\}/, 'an LA or SD address the geocoder cannot find gets the check-the-spelling line, never the SF question');
+  assert.match(code, /\{current\.kind === 'unplaced' \|\| \(current\.kind === 'not_found' && !typedOnly\) \? \( <Text style=\{\[type\.body, styles\.result\]\}>\{current\.kind === 'unplaced' \? addressUnplacedText\(current\.query\) : notFoundText\(current\.query\)\}<\/Text> \) : null\}/, 'an LA or SD address the geocoder cannot find gets the check-the-spelling line, never the SF question');
 });
 
 test('mutants: the SD hole stays out, and the outline blocks in place.ts match the sha256 the build script pins, without the boundary file', async () => {
@@ -1798,7 +1829,7 @@ test('typed text the geocoder cannot place is used only after the resident confi
   assert.equal((await import('../src/place.ts')).addressOutsideText('123 Broadway Oakland'), `123 Broadway Oakland is outside the cities Fixline covers. Fixline works in San Francisco, Los Angeles and San Diego, so enter an address in one of them.`);
   assert.match(code, /\{current\.kind === 'outside' \? \( <Text style=\{\[type\.body, styles\.result\]\}>\{addressOutsideText\(current\.query\)\}<\/Text> \) : null\}/, 'an address found outside every city says so, with nothing to tap');
   assert.match(code, /setSearch\( found === 'outside' \|\| found === 'unplaced' \? \{ kind: found, query \} : found\.length > 0 \? \{ kind: 'found', query, fixes: found \} : \{ kind: 'not_found', query \}, \);/);
-  assert.match(code, /\{current\.kind === 'unplaced' \|\| \(current\.kind === 'not_found' && !typedOnly\) \? \( <Text style=\{\[type\.body, styles\.result\]\}>\{addressUnplacedText\(current\.query\)\}<\/Text> \) : null\}/, 'an unnamed address found only outside the cities says to check it, with nothing to tap');
+  assert.match(code, /\{current\.kind === 'unplaced' \|\| \(current\.kind === 'not_found' && !typedOnly\) \? \( <Text style=\{\[type\.body, styles\.result\]\}>\{current\.kind === 'unplaced' \? addressUnplacedText\(current\.query\) : notFoundText\(current\.query\)\}<\/Text> \) : null\}/, 'an unnamed address found only outside the cities says to check it, with nothing to tap');
   assert.equal((await import('../src/place.ts')).addressUnplacedText('Qqqq Zzzz 9999'), "Fixline couldn't find Qqqq Zzzz 9999 in San Francisco, Los Angeles or San Diego. Check the spelling, or add the city.");
   assert.match(readFileSync(join(SRC, 'place.ts'), 'utf8'), /: `Fixline couldn't find \$\{query\} in \$\{cityList\('or'\)\}\. Check the spelling, or add the city\.`;/, 'the unnamed line builds its city list from PLACE_CITIES');
 });

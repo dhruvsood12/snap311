@@ -566,7 +566,7 @@ export function endsWithCity(text: string) {
 
 export function onlyCityName(text: string) {
   const words = placeWords(text).join(' ');
-  return PLACE_CITIES.some((city) => normalWords(city.name).join(' ') === words);
+  return PLACE_CITIES.find((city) => normalWords(city.name).join(' ') === words || new RegExp(`^(?:${city.named.source})$`, 'i').test(words)) ?? null;
 }
 
 export function trailingCity(text: string) {
@@ -601,6 +601,10 @@ export function addressUnplacedText(query: string) {
   return PLACE_CITIES.some((city) => city.named.test(query))
     ? `Fixline couldn't find ${query}. Check the spelling.`
     : `Fixline couldn't find ${query} in ${cityList('or')}. Check the spelling, or add the city.`;
+}
+
+export function addressCityOnlyText(city: PlaceCity) {
+  return `Enter a street address in ${city.name}, not just the city.`;
 }
 
 export function phoneForPhotoNote() {

@@ -6,7 +6,7 @@ import { LIMIT_SETTLE_MS, keyRefused, type TextSelection } from '../typingLimit'
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
-import { addressOutsideText, addressUnplacedText, cityAt, endsWithPlace, trailingCity } from '../place';
+import { addressCityOnlyText, addressOutsideText, addressUnplacedText, cityAt, onlyCityName, trailingCity } from '../place';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { FOCUS_DELAY_MS, Label, SecondaryButton, TextLink, moveFocus } from './ui';
 
@@ -34,11 +34,12 @@ const SPEECH_AFTER_FOCUS_MS = 500;
 
 function offersTyped(query: string) {
   const other = trailingCity(query);
-  return !other || (other.id === 'sf' && endsWithPlace(query, other.name));
+  return !onlyCityName(query) && (!other || other.id === 'sf');
 }
 
 function notFoundText(query: string) {
-  return offersTyped(query) ? matchesText(0) : addressUnplacedText(query);
+  const city = onlyCityName(query);
+  return city ? addressCityOnlyText(city) : offersTyped(query) ? matchesText(0) : addressUnplacedText(query);
 }
 
 export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel, autoFocus }: Props) {
@@ -246,7 +247,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
               <Text style={[type.body, styles.result]}>{addressOutsideText(current.query)}</Text>
             ) : null}
             {current.kind === 'unplaced' || (current.kind === 'not_found' && !typedOnly) ? (
-              <Text style={[type.body, styles.result]}>{addressUnplacedText(current.query)}</Text>
+              <Text style={[type.body, styles.result]}>{current.kind === 'unplaced' ? addressUnplacedText(current.query) : notFoundText(current.query)}</Text>
             ) : null}
             {current.kind === 'not_found' && refused === current.query ? (
               <Text style={[type.small, styles.refused]}>{textOnlyRefusedText()}</Text>
