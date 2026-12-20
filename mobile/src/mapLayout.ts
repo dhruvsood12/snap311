@@ -22,6 +22,10 @@ export const MIN_LIST_PT = 72;
 const SUMMARY_TOP_PT = 4;
 const SUMMARY_GAP_PT = 8;
 
+export function summaryMax(screen: number, top: number) {
+  return screen > 0 ? Math.max(0, screen - top - SUMMARY_TOP_PT - SUMMARY_GAP_PT) : null;
+}
+
 export type MapLayout = {
   compact: boolean;
   cover: boolean;

@@ -34,7 +34,7 @@ async function map(data = V1.clusters, fontScale = 1) {
   }
 }
 
-const summaryOf = (html) => html.slice(0, html.indexOf('data-map="true"'));
+const summaryOf = (html) => html.slice(0, html.lastIndexOf('<div', html.indexOf('data-map="true"')));
 
 function element(html, label) {
   const at = html.indexOf(`data-label="${label}"`);

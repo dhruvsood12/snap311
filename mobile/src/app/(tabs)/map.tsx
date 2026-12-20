@@ -1,13 +1,14 @@
 import { useConvexConnectionState, useQuery } from 'convex/react';
 import * as Location from 'expo-location';
 import { type ErrorBoundaryProps, useIsFocused } from 'expo-router';
-import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentRef, RefObject, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
   type HostInstance,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
   useWindowDimensions,
@@ -42,9 +43,10 @@ import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
 import { PinDot } from '../../components/PinDot';
 import { PlaceList } from '../../components/PlaceList';
-import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui';
+import { FOCUS_DELAY_MS, SecondaryButton, TextLink, moveFocus } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
-import { mapLayout, validRegion } from '../../mapLayout';
+import { HIDE_KEY, SHOW_KEY, chooseKey, keyShown, keyStacked } from '../../mapKey';
+import { mapLayout, summaryMax, validRegion } from '../../mapLayout';
 import { SAN_FRANCISCO, openingCamera, openingRegion, saveCamera, savedCamera } from '../../mapOpening';
 import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrGroup, placeSetName, readPlaces } from '../../mapPlace';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
@@ -233,6 +235,7 @@ function Summary({
   header,
   list,
   compact,
+  maxHeight,
   onToggle,
   onHeight,
 }: {
@@ -241,12 +244,16 @@ function Summary({
   header: RefObject<ComponentRef<typeof Text> | null>;
   list: boolean;
   compact: boolean;
+  maxHeight: number | null;
   onToggle: () => void;
   onHeight: (height: number, compact: boolean) => void;
 }) {
   const styles = useStyles();
   const { colors, type } = useTheme();
   const { fontScale } = useWindowDimensions();
+  const [, redraw] = useReducer((turn: number) => turn + 1, 0);
+  const stacked = keyStacked(fontScale);
+  const keyOpen = keyShown(fontScale);
   const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + (cluster.count ?? 1), 0);
   const heading = placeSetName(clusters.map((cluster) => cluster.latest));
@@ -256,8 +263,15 @@ function Summary({
     const key = pinMarkOf(cluster.latest).key;
     counts.set(key, (counts.get(key) ?? 0) + (cluster.count ?? 1));
   }
+  function toggleKey() {
+    chooseKey(!keyOpen);
+    redraw();
+  }
   return (
-    <View style={[styles.summary, { top: top + 4 }]} onLayout={(event) => onHeight(event.nativeEvent.layout.height, compact)}>
+    <View
+      style={[styles.summary, { top: top + 4 }, keyOpen && maxHeight !== null && { maxHeight }]}
+      onLayout={(event) => onHeight(event.nativeEvent.layout.height, compact)}
+    >
       <View style={styles.summaryHead}>
         <Text ref={header} accessibilityRole="header" style={type.category}>{heading}</Text>
         <Pressable
@@ -276,30 +290,43 @@ function Summary({
       </View>
       {compact ? null : (
         <>
-          <Text style={styles.totals}>
-            {reports}
-            <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} in </Text>
-            {clusters.length}
-            <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
-          </Text>
-          <View style={styles.legend}>
-            {PIN_MARKS.map((mark) => (
-              <View
-                key={mark.key}
-                style={styles.legendItem}
-                accessible
-                accessibilityLabel={legendLabel(mark.name, counts.get(mark.key) ?? 0)}
-              >
-                <PinDot mark={mark} diameter={legendDot} />
-                <Text style={styles.legendText}>
-                  {mark.name} <Text style={styles.legendCount}>{counts.get(mark.key) ?? 0}</Text>
-                </Text>
-              </View>
-            ))}
+          <View style={stacked ? styles.keyLineStacked : styles.keyLine}>
+            <Text style={[styles.totals, !stacked && styles.totalsBeside]}>
+              {reports}
+              <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} in </Text>
+              {clusters.length}
+              <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
+            </Text>
+            <TextLink
+              label={keyOpen ? HIDE_KEY : SHOW_KEY}
+              accessibilityLabel={keyOpen ? HIDE_KEY : SHOW_KEY}
+              accessibilityState={{ expanded: keyOpen }}
+              onPress={toggleKey}
+              style={styles.keyText}
+            />
           </View>
-          {radius === null ? null : (
-            <Text style={type.small}>Number on a pin = reports within {radius} m. A ring groups nearby places; tap it to zoom in.</Text>
-          )}
+          {keyOpen ? (
+            <ScrollView style={[styles.key, stacked && styles.keyRule]} contentContainerStyle={styles.keyContent} alwaysBounceVertical={false}>
+              <View style={styles.legend}>
+                {PIN_MARKS.map((mark) => (
+                  <View
+                    key={mark.key}
+                    style={styles.legendItem}
+                    accessible
+                    accessibilityLabel={legendLabel(mark.name, counts.get(mark.key) ?? 0)}
+                  >
+                    <PinDot mark={mark} diameter={legendDot} />
+                    <Text style={styles.legendText}>
+                      {mark.name} <Text style={styles.legendCount}>{counts.get(mark.key) ?? 0}</Text>
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              {radius === null ? null : (
+                <Text style={type.small}>Number on a pin = reports within {radius} m. A ring groups nearby places; tap it to zoom in.</Text>
+              )}
+            </ScrollView>
+          ) : null}
         </>
       )}
     </View>
@@ -619,6 +646,7 @@ function LiveMap() {
           header={header}
           list={list}
           compact={layout.compact}
+          maxHeight={summaryMax(screenHeight, insets.top)}
           onToggle={toggleList}
           onHeight={measureSummary}
         />
@@ -844,8 +872,15 @@ const useStyles = themed(({ colors }) =>
   togglePressed: { backgroundColor: colors.pressed },
   toggleText: { fontWeight: '600', fontSize: 13, color: colors.text },
   summaryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 8, marginVertical: -8 },
-  totals: { fontWeight: '500', fontSize: 13, color: colors.text, fontVariant: figures },
+  keyLine: { flexDirection: 'row', alignItems: 'center', columnGap: 8 },
+  keyLineStacked: { alignItems: 'flex-start' },
+  totals: { fontWeight: '500', fontSize: 13, lineHeight: 18, color: colors.text, fontVariant: figures },
+  totalsBeside: { flex: 1 },
   totalsWord: { color: colors.textMuted },
+  keyText: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  key: { flexGrow: 0 },
+  keyRule: { borderTopWidth: hairline, borderTopColor: colors.border },
+  keyContent: { gap: 10, paddingTop: 2 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   legendItem: {
     flexDirection: 'row',

@@ -999,11 +999,11 @@ test('render: the map summary, legend and pins for both shapes, with group glyph
     return { html, text: shownText(html), labels: labels(html), markers };
   };
   const v1 = await map(V1.clusters);
-  assert.match(v1.text, /^San Francisco List 7 reports in 4 places Streets and sidewalks 3 Traffic and parking 1 Water and sewer 0 Cleanliness 2 Other 1 Number on a pin = reports within 75 m\. A ring groups nearby places; tap it to zoom in\./);
-  assert.deepEqual(v1.labels.slice(0, 6), ['Show places as a list', 'Streets and sidewalks, 3 reports', 'Traffic and parking, 1 report', 'Water and sewer, 0 reports', 'Cleanliness, 2 reports', 'Other, 1 report']);
+  assert.match(v1.text, /^San Francisco List 7 reports in 4 places Hide key Streets and sidewalks 3 Traffic and parking 1 Water and sewer 0 Cleanliness 2 Other 1 Number on a pin = reports within 75 m\. A ring groups nearby places; tap it to zoom in\./);
+  assert.deepEqual(v1.labels.slice(0, 7), ['Show places as a list', 'Hide key', 'Streets and sidewalks, 3 reports', 'Traffic and parking, 1 report', 'Water and sewer, 0 reports', 'Cleanliness, 2 reports', 'Other, 1 report']);
   assert.deepEqual(glyphs(v1.html.slice(0, v1.html.indexOf('data-marker'))), PIN_MARKS.map((mark) => mark.glyph), 'the legend shows each group glyph beside its name');
   const pub = await map(PUBLIC.clusters);
-  assert.match(pub.text, /^San Francisco List 8 reports in 5 places Streets and sidewalks 3 Traffic and parking 2 Water and sewer 1 Cleanliness 1 Other 1 Number on a pin = reports within 160 m\./);
+  assert.match(pub.text, /^San Francisco List 8 reports in 5 places Hide key Streets and sidewalks 3 Traffic and parking 2 Water and sewer 1 Cleanliness 1 Other 1 Number on a pin = reports within 160 m\./);
   for (const [shape, shown, total] of [['v1', v1, 7], ['#160', pub, 8]]) {
     assert.ok(shown.markers.length >= 3, `${shape}: ${shown.markers.length} markers`);
     let reports = 0;
@@ -1764,7 +1764,7 @@ test('a count that is not a whole number from 1 to the server list size is unkno
       assert.equal(shownText(shown.list), shape === 'v1' ? 'Pothole or street pavement damage Streets and sidewalks 400 Van Ness Ave' : 'Pothole or street pavement damage Streets and sidewalks', where);
       assert.equal(labels(shown.cards[0])[0], 'today', `${where}: the card header speaks only the time`);
       assert.ok(labels(shown.map).includes(`Pothole or street pavement damage, ${tail}`), `${where}: the pin label leaves the count out`);
-      assert.match(shownText(shown.map), /^San Francisco List 1 report in 1 place Streets and sidewalks 1 /, `${where}: in the totals a place holds at least one report`);
+      assert.match(shownText(shown.map), /^San Francisco List 1 report in 1 place Hide key Streets and sidewalks 1 /, `${where}: in the totals a place holds at least one report`);
       const pin = shown.map.slice(shown.map.indexOf('>', shown.map.indexOf('data-marker="true"')) + 1);
       assert.equal(shownText(pin), '', `${where}: the pin shows no count badge`);
       assert.deepEqual(glyphs(pin), ['groupStreets'], `${where}: the pin shows its group glyph`);
@@ -1785,7 +1785,7 @@ test('with no places the map hint names no radius, since there is no row to read
   assert.equal(mapRadius([]), null);
   for (const data of [[], [V1.clusters.at(-1)]]) {
     const text = shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, data));
-    assert.equal(text, 'California List 0 reports in 0 places Streets and sidewalks 0 Traffic and parking 0 Water and sewer 0 Cleanliness 0 Other 0', 'an empty map, or one holding only an encampment');
+    assert.equal(text, 'California List 0 reports in 0 places Hide key Streets and sidewalks 0 Traffic and parking 0 Water and sewer 0 Cleanliness 0 Other 0', 'an empty map, or one holding only an encampment');
   }
   assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, V1.clusters)), /Number on a pin = reports within 75 m\. A ring groups nearby places; tap it to zoom in\./);
   assert.match(shownText(await rendered('app/(tabs)/map.tsx', 'default', {}, PUBLIC.clusters)), /Number on a pin = reports within 160 m\. A ring groups nearby places; tap it to zoom in\./);

@@ -166,14 +166,14 @@ test('the map feeds its measurements to mapLayout and uses every result', () => 
   assert.match(card, /maxHeight=\{layout\.cardMax \?\? undefined\} top=\{layout\.cardTop \?\? undefined\}/);
 });
 
-test('a collapsed Summary keeps the heading and the toggle and drops the totals, legend and hint', () => {
+test('a collapsed Summary keeps the heading and the toggle and drops the totals, the key toggle, the legend and hint', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
   const start = code.indexOf('function Summary(');
   const summary = code.slice(start, code.indexOf('function LiveStatus(', start));
   assert.match(summary, /onLayout=\{\(event\) => onHeight\(event\.nativeEvent\.layout\.height, compact\)\}/);
   assert.match(summary, /<Text ref=\{header\} accessibilityRole="header" style=\{type\.category\}>\{heading\}<\/Text> <Pressable/);
-  assert.match(summary, /\{compact \? null : \( <> <Text style=\{styles\.totals\}>.*<View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
-  assert.equal(summary.split('compact ? null').length - 1, 1, 'one switch drops the totals, legend and hint together');
+  assert.match(summary, /\{compact \? null : \( <> <View style=\{stacked \? styles\.keyLineStacked : styles\.keyLine\}> <Text style=\{\[styles\.totals, !stacked && styles\.totalsBeside\]\}>.*<TextLink .*\{keyOpen \? \( <ScrollView .*<View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
+  assert.equal(summary.split('compact ? null').length - 1, 1, 'one switch drops the totals, the key, the legend and hint together');
 });
 
 test('the card takes the height and top it is given', () => {

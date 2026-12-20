@@ -293,7 +293,7 @@ test('the pin draws its work-group glyph in the dot, hidden from screen readers 
 
 test('the legend shows the same glyph dot as the pins, at the single pin size, with each group named in text', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
-  const summary = code.slice(code.indexOf('function Summary('), code.indexOf('function ', code.indexOf('function Summary(') + 10));
+  const summary = code.slice(code.indexOf('function Summary('), code.indexOf('function useAppActive('));
   assert.match(summary, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(summary, /const legendDot = pinGeometry\(1, fontScale, false\)\.dot;/);
   assert.match(summary, /\{PIN_MARKS\.map\(\(mark\) => \(/);
