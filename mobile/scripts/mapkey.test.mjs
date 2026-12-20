@@ -157,6 +157,20 @@ test('the toggle is a 48 pt button that names its action and says whether the ke
   assert.match(source('mapKey.ts'), /export const SHOW_KEY = 'Show key';\nexport const HIDE_KEY = 'Hide key';/);
 });
 
+test('each legend chip is one screen reader element that names its group and count, and its dot and text are not read again', async () => {
+  await setKey(true);
+  for (const [data, chips] of [[V1.clusters, CHIPS], [PUBLIC.clusters, ['Streets and sidewalks, 3 reports', 'Traffic and parking, 2 reports', 'Water and sewer, 1 report', 'Cleanliness, 1 report', 'Other, 1 report']]]) {
+    const summary = summaryOf(await map(data, 1));
+    const found = [...summary.matchAll(/<div data-label="([^"]*)"[^>]*>/g)].filter(([tag]) => !tag.includes('data-role')).map(([tag, label]) => [label, /data-accessible="true"/.test(tag)]);
+    assert.deepEqual(found, chips.map((chip) => [chip, true]));
+    for (const chip of chips) {
+      const inner = subtree(summary, summary.indexOf(`data-label="${chip}"`));
+      assert.equal(labels(inner).length, 1, `${chip}: nothing inside it is labelled again`);
+      assert.match(inner, /<div data-hidden="true"><svg/, `${chip}: its glyph is hidden`);
+    }
+  }
+});
+
 test('open, the summary is capped at the space above the tab bar, and the chips and note scroll under the toggle row', async () => {
   assert.equal(layout.summaryMax(0, 47), null, 'before the screen is measured nothing is capped');
   for (const [width, height, top, bottom] of [[360, 640, 24, 0], [375, 667, 20, 0], [390, 844, 47, 34]]) {

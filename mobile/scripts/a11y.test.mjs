@@ -239,8 +239,36 @@ test('a fault card head wraps its action under the label at large text (1.4.10, 
   assert.match(head, /flexWrap:\s*'wrap'/, 'the fault card head must wrap');
   assert.match(head, /columnGap:\s*\d+/, 'the label and the action need a gap between them');
   const card = text.slice(text.indexOf('export function FaultCard('), text.indexOf('export function AckBox('));
-  assert.match(card, /<View style=\{\[styles\.code, styles\.faultCode\]\}>/, 'the label uses faultCode');
+  assert.match(card, /<View style=\{styles\.faultCode\}>/, 'the label uses faultCode');
   assert.match(styleEntry(styles, 'faultCode'), /flexShrink:\s*1/, 'the label must shrink so a long one wraps');
+  assert.match(styleEntry(styles, 'faultCode'), /flexDirection:\s*'row',\s*alignItems:\s*'center',\s*gap:\s*6/, 'the icon sits beside the label');
+  assert.doesNotMatch(styles, /^\s+code: \{/m, 'the agency code row style left with the agency dot; nothing else is named for it');
+  assert.doesNotMatch(text, /styles\.code\b/);
+});
+
+test('PrimaryButton hands its hint to the button a screen reader focuses, and adds none of its own', async () => {
+  const { renderApp } = await import('./renderApp.mjs');
+  const hinted = await renderApp('components/ui.tsx', 'PrimaryButton', { label: 'Write my report', onPress() {}, accessibilityHint: 'Pick a category above first' });
+  assert.match(hinted, /^<div data-label="Write my report" data-role="button"[^>]* data-hint="Pick a category above first"[^>]*>/);
+  assert.equal(hinted.split('data-hint=').length - 1, 1, 'only the button carries it');
+  const plain = await renderApp('components/ui.tsx', 'PrimaryButton', { label: 'Write my report', onPress() {} });
+  assert.doesNotMatch(plain, /data-hint/);
+  const busy = await renderApp('components/ui.tsx', 'PrimaryButton', { label: 'Write my report', onPress() {}, loading: true, accessibilityHint: 'Writing' });
+  assert.match(busy, /^<div data-label="Write my report" data-role="button"[^>]* data-hint="Writing"/, 'the hint stays while it loads');
+});
+
+test('ui.tsx no longer carries the agency Dot or the unused Chip, and every agency name left in categories.ts has a reader in the app', () => {
+  const ui = source('components/ui.tsx');
+  assert.doesNotMatch(ui, /export function (?:Dot|Chip)\(|\bchip(?:Selected|Text|TextSelected)?: \{/, 'Dot and Chip had no reader after the agency dot went (row 13)');
+  const files = readdirSync(SRC, { recursive: true }).filter((name) => /\.tsx?$/.test(name)).map((name) => name.split('\\').join('/'));
+  for (const path of files) {
+    assert.doesNotMatch(source(path), /<(?:Dot|Chip)\b|\b(?:Dot|Chip)\b[^\n]*from '\.\/ui'|import \{[^}]*\b(?:Dot|Chip)\b[^}]*\} from '[./]*components\/ui'/, path);
+  }
+  const readers = (name) => files.filter((path) => path !== 'categories.ts' && new RegExp(`\\b${name}\\b`).test(source(path)));
+  assert.deepEqual(readers('authorityOf'), ['components/ResultParts.tsx'], 'the Result route card shows the agency code');
+  assert.deepEqual(readers('agencyTitle').sort(), ['cityService.ts', 'components/ClusterCard.tsx']);
+  assert.deepEqual(readers('agencyUnit'), ['components/ClusterCard.tsx']);
+  assert.match(source('categories.ts'), /return AUTHORITIES\.find\(\(authority\) => authority\.key === prefix\)/, 'AUTHORITIES is read by authorityOf');
 });
 
 test('pressing Search cancels the pending delayed search, so one press is one lookup', () => {
@@ -2970,7 +2998,9 @@ test('the route row marks the kind of work with its glyph and names it in text, 
   assert.ok(card.indexOf('{groupName(group)}</Text>', tile) > tile, 'and names the group in text beside it');
   assert.equal(normalized(parts).split('<Dot').length - 1, 0, 'no colour dot on the Result card: the group glyph is its one colour code (row 13)');
   assert.doesNotMatch(normalized(parts), /authority\.tone|colors\[authority/, 'the agency code is text, with no agency colour');
-  const marks = normalized(parts.slice(parts.indexOf('const GROUP_MARKS'), parts.indexOf('const GROUP_NAMES')));
+  const marks = normalized(source('groupMarks.ts'));
+  assert.match(normalized(parts), /import \{ GROUP_MARKS \} from '\.\.\/groupMarks';/, 'the Result card reads the one shared glyph table');
+  assert.doesNotMatch(parts, /const GROUP_MARKS|GroupTone/, 'and keeps no copy of its own');
   for (const [group, glyph] of [
     ['streets', 'groupStreets'],
     ['traffic', 'groupTraffic'],
@@ -2978,11 +3008,11 @@ test('the route row marks the kind of work with its glyph and names it in text, 
     ['cleanliness', 'groupCleanliness'],
     ['other', 'groupOther'],
   ]) {
-    assert.ok(marks.includes(`${group}: { icon: '${glyph}', tone: '${glyph}' }`), group);
+    assert.ok(marks.includes(`${group}: { glyph: '${glyph}', tone: '${glyph}' }`), group);
   }
   assert.match(normalized(parts), /new Map\(workGroups\.groups\.map\(\(group\) => \[group\.id, group\.display_name\]\)\)/, 'group names come from contracts/work_groups.json');
   const groupTile = normalized(declaration(parts, 'GroupTile'));
-  assert.match(groupTile, /<Icon name=\{mark\.icon\} size=\{22\} color=\{colors\.onGroup\} \/>/, 'the glyph is drawn in onGroup, checked at 4.5:1 on every group tone');
+  assert.match(groupTile, /<Icon name=\{mark\.glyph\} size=\{22\} color=\{colors\.onGroup\} \/>/, 'the glyph is drawn in onGroup, checked at 4.5:1 on every group tone');
   assert.match(groupTile, /accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/, 'the glyph is decoration; the group name is read as text');
   const result = normalized(source('app/result.tsx'));
   assert.equal(result.split('<RoutedCard').length - 1, 4, 'the picker for SF and for a city with a service, the SF route and another city\'s route');

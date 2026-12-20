@@ -694,11 +694,14 @@ test('every dot wears the Result card glyph and colour for its work group, and t
   const groups = JSON.parse(readFileSync(join(dirname(SERVER), '..', '..', 'contracts', 'work_groups.json'), 'utf8')).groups;
   assert.deepEqual(PIN_MARKS.map((mark) => [mark.key, mark.name]), groups.map((g) => [g.id, g.display_name]));
   assert.deepEqual(PIN_MARKS.map((mark) => mark.tone), [...GROUP_TONES]);
-  const parts = readFileSync(join(dirname(CLIENT), 'components', 'ResultParts.tsx'), 'utf8');
-  const result = Object.fromEntries(
-    [...parts.slice(parts.indexOf('const GROUP_MARKS'), parts.indexOf('const GROUP_NAMES')).matchAll(/(\w+): \{ icon: '(\w+)', tone: '(\w+)' \}/g)].map(([, id, icon, tone]) => [id, [icon, tone]]),
-  );
+  const { GROUP_MARKS } = await appModule('groupMarks.ts');
+  const result = Object.fromEntries(Object.entries(GROUP_MARKS).map(([id, mark]) => [id, [mark.glyph, mark.tone]]));
   assert.deepEqual(Object.fromEntries(PIN_MARKS.map((mark) => [mark.key, [mark.glyph, mark.tone]])), result, 'one report never wears two colour codes (row 13)');
+  for (const path of ['mapPlace.ts', 'components/ResultParts.tsx']) {
+    const code = readFileSync(join(dirname(CLIENT), path), 'utf8');
+    assert.match(code, /import \{ GROUP_MARKS \} from '\.{1,2}\/groupMarks';/, `${path} reads the one shared glyph table`);
+    assert.doesNotMatch(code, /const GROUP_(?:MARKS|GLYPHS)\b|: \{ (?:icon|glyph): 'group\w+', tone: 'group\w+' \}/, `${path} keeps no copy of it`);
+  }
   const keys = (data) => readPlaces(data.clusters).map((place) => pinMarkOf(place.latest).key);
   assert.deepEqual(keys(PUBLIC), ['streets', 'cleanliness', 'traffic', 'other', 'water_sewer']);
   assert.deepEqual(keys(V1), ['streets', 'traffic', 'cleanliness', 'other']);
@@ -1168,12 +1171,40 @@ test('render: an unknown category shows a neutral name, never its raw label, in 
   for (const raw of RAW_LABELS) {
     assert.ok(!shown.all.includes(raw), `${raw} reached the screen`);
   }
-  assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Other, 2 reports, Other', 'Other, 1 report, Other', 'Other, 1 report, Other'], 'an unknown category wears the Other group, whatever agency was saved');
+  assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Other, 2 reports', 'Other, 1 report', 'Other, 1 report'], 'an unknown category wears the Other group, whatever agency was saved, and names it once');
   const odd4 = labels(shown.cards[2]);
   assert.ok(odd4.includes("Issue: Other, Claude's pick"), odd4.join(' | '));
   assert.ok(odd4.includes("Why: The usual agency for this category in SF's own 311 history. Picked by the resident. The model's top guess was Other, 0.41. Claude changed it from Other to Other"), odd4.join(' | '));
   const markers = labels(shown.map).filter((l) => l.includes(" report") && !/^[^,]+, \d+ reports?$/.test(l));
-  assert.ok(markers.length >= 2 && markers.every((l) => /^Other, \d+ reports?, Other$|places nearby\. Zoom in$/.test(l)), markers.join(" | "));
+  assert.ok(markers.length >= 2 && markers.every((l) => /^Other, \d+ reports?$|places nearby\. Zoom in$/.test(l)), markers.join(" | "));
+});
+
+test('a place whose name is its group name says the group once: in its row, its pin label and its card, in and outside San Francisco', async () => {
+  const { shownText, labels } = await import('./renderApp.mjs');
+  const { placeOrGroup } = await appModule('mapPlace.ts');
+  const vehicle = PUBLIC.clusters[2];
+  const odd = (id, latest) => ({ ...vehicle, id, latest: { ...vehicle.latest, category: 'not_a_category', authority_group: null, ...latest } });
+  const la = { lat: 34.05, lng: -118.25, jurisdiction: 'la' };
+  const rows = [odd('sf', {}), { ...odd('la', { ...la, place: 'Downtown' }), lat: 34.05, lng: -118.25 }, { ...odd('la2', { ...la, place: null }), lat: 34.05, lng: -118.25 }];
+  const shown = await renderAll(rows);
+  assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Other, 2 reports', 'Other, 2 reports, Downtown', 'Other, 2 reports']);
+  assert.equal(shownText(shown.list), 'Other 2 reports Other 2 reports, Downtown Other 2 reports', 'each row names its group once');
+  for (const card of shown.cards.slice(1)) {
+    assert.match(shownText(card), /Close Other Why /, 'the card title names the group, so the line under it does not repeat it');
+  }
+  assert.match(shownText(shown.cards[0]), /Close Other \(incl\. Healthy Streets\) Other Issue /, 'an SF card titled by its agency still names the group under it');
+  assert.equal(placeOrGroup({ category: 'graffiti', lat: 34.05, lng: -118.25, jurisdiction: 'la', place: 'Downtown' }), 'Downtown, Cleanliness', 'a named category keeps its group');
+});
+
+test('pinMarkOf takes a known authority_group as sent, and any other value falls back to the category, never to Other by default', async () => {
+  const { pinMarkOf } = await appModule('mapPlace.ts');
+  const at = { lat: 37.78, lng: -122.42 };
+  assert.equal(pinMarkOf({ ...at, category: 'graffiti', authority_group: 'traffic' }).key, 'traffic', 'a known group wins over the category');
+  for (const odd of ['parks', 'STREETS', 'Streets', ' streets', '', 'constructor', '__proto__', 'toString', 7, true, {}, ['streets'], null, undefined]) {
+    assert.equal(pinMarkOf({ ...at, category: 'graffiti', authority_group: odd }).key, 'cleanliness', `${JSON.stringify(odd)}: the category decides`);
+    assert.equal(pinMarkOf({ ...at, category: 'pavement_defect', authority_group: odd }).key, 'streets', JSON.stringify(odd));
+    assert.equal(pinMarkOf({ ...at, category: 'not_a_category', authority_group: odd }).key, 'other', `${JSON.stringify(odd)}: an unknown category is Other`);
+  }
 });
 
 test('a wrong-typed agency, name or address never throws on either shape; the group always comes from the category, never the saved agency', async () => {
