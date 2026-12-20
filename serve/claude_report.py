@@ -618,9 +618,10 @@ SERVER_SHAPES_RE = re.compile(
     r"|(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])"
     r"|(?<![\d/])\d{1,2}/\d{1,2}/\d{4}(?![\d/])"
     r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)"
-    r"|(?<![\d.])(?:-?\d{1,2}\.\d{3,}\s*,\s*-?\d{1,3}|-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,2})\.\d{3,}(?!\d|\.\d)"
-    r"|(?<![^\W_])(?i:lat(?:itude)?)\s*[:=]?\s*-?(?:90|[0-8]?\d)\.\d+\s*[,;]?\s*(?i:lng|lon(?:g(?:itude)?)?)\s*[:=]?\s*"
-    r"-?(?:180|1[0-7]\d|\d{1,2})\.\d+(?!\d|\.\d)"
+    r"|(?<![\d.])(?:-?\d{1,2}\.\d{3,8}\s{0,3},\s{0,3}-?\d{1,3}|-?\d{1,3}\.\d{3,8}\s{0,3},\s{0,3}-?\d{1,2})\.\d{3,8}"
+    r"(?!\d|\.\d)"
+    r"|(?<![^\W_])(?i:lat(?:itude)?)\s{0,3}[:=]?\s{0,3}-?(?:90|[0-8]?\d)\.\d{1,8}\s{0,3}[,;]?\s{0,3}"
+    r"(?i:lng|lon(?:g(?:itude)?)?)\s{0,3}[:=]?\s{0,3}-?(?:180|1[0-7]\d|\d{1,2})\.\d{1,8}(?!\d|\.\d)"
     r"|(?<!\d)(?<!\d\.)\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}(?!\d|\.\d)"
     r"|[$\u20ac\u00a3\u00a5]\s?\d[\d,]*(?:\.\d+)?"
     r"|(?<![\d,.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])")
@@ -659,15 +660,19 @@ LIST_GAP_RE = re.compile(r"\s*[,;|:]\s*")
 PHONE_SHAPES = ((3, 3, 4), (1, 3, 3, 4))
 PHONE_GROUP_MIN = 7
 ID_LABELS = (
-    r"pole(?:\s+(?:number|no\.?|#))?|case(?:\s+(?:number|no\.?|#))?|service\s+request(?:\s+(?:number|no\.?|#))?|sr"
-    r"|request(?:\s+(?:number|no\.?|#))?|ticket(?:\s+(?:number|no\.?|#))?|parcel(?:\s+(?:number|no\.?|#))?|apn"
-    r"|hydrant|meter|poste|caso|solicitud|folio|parcela|numero\s+de\s+(?:caso|solicitud|folio)|hidrante|medidor"
-    r"|\u0441\u0442\u043e\u043b\u0431|\u0437\u0430\u044f\u0432\u043a\u0430|\u0437\u0430\u044f\u0432\u043a\u0438"
-    r"|\u0433\u0438\u0434\u0440\u0430\u043d\u0442|\u0441\u0447\u0435\u0442\u0447\u0438\u043a"
-    r"|cot|ma\s+ho\s+so|tru\s+cuu\s+hoa|\u0111ong\s+ho(?:\s+nuoc)?|kaso|numero\s+ng\s+kaso")
+    r"(?:pole|case|service\s{1,3}request|sr|request|ticket|parcel|apn|hydrant|meter)(?:\s{1,3}(?:number|no\.?|#))?"
+    r"|(?:poste|caso|solicitud|folio|parcela|numero\s{1,3}de\s{1,3}(?:caso|solicitud|folio)|hidrante|medidor)"
+    r"(?:\s{1,3}(?:numero|no\.?|n\.o|#))?"
+    r"|(?:\u0441\u0442\u043e\u043b\u0431|\u0437\u0430\u044f\u0432\u043a[\u0430\u0438]|\u0433\u0438\u0434\u0440\u0430\u043d\u0442"
+    r"|\u0441\u0447\u0435\u0442\u0447\u0438\u043a)(?:\s{0,3}(?:no\.?|\u043d\u043e\u043c\u0435\u0440|#))?"
+    r"|(?:cot|ma\s{1,3}ho\s{1,3}so|tru\s{1,3}cuu\s{1,3}hoa|\u0111ong\s{1,3}ho(?:\s{1,3}nuoc)?)(?:\s{1,3}(?:so|#))?"
+    r"|(?:kaso|numero\s{1,3}ng\s{1,3}kaso)(?:\s{1,3}(?:numero|#))?")
 CJK_ID_LABELS = r"\u7f16\u53f7|\u5de5\u5355|\u5355\u53f7|\u6d88\u9632\u6813|\u6c34\u8868|\u7535\u8868|\u8868\u53f7"
 ID_PHONE_RE = re.compile(r"(?:(?:1[-.\s]?)?(?:\(\d{3}\)\s?|\d{3}[-.\s])\d{3}[-.\s]|\d{3}[-.\s])\d{4}(?![-.]?\d)")
-ID_RE = re.compile(r"(?:(?<![^\W_])(?:" + ID_LABELS + r")|(?:" + CJK_ID_LABELS + r"))\s*[#:]?\s*(\d[\d-]*)", re.IGNORECASE)
+ID_PHONE_RU_RE = re.compile(r"(?:(?:[78][-.\s]?)?(?:\(\d{3}\)\s?|\d{3}[-.\s]))?\d{3}[-.\s]\d{2}[-.\s]\d{2}(?![-.]?\d)")
+CYRILLIC_RE = re.compile(r"[\u0400-\u04ff]")
+ID_RE = re.compile(r"(?:(?<![^\W_])(?:" + ID_LABELS + r")|(?:" + CJK_ID_LABELS + r"))\s{0,3}[#:]?\s{0,3}(\d[\d-]*)",
+                   re.IGNORECASE)
 REPORT_TEXT_SEPARATOR = " \u00a6 "
 ACRONYM_DOT = "(DOT)"
 PHONE_GROUP_RE = re.compile(r"(?<!\d)\d{3}[-./_](?=[^\W_])")
@@ -840,7 +845,7 @@ def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
     pattern = _names_re(names)
     if pattern:
         copy = pattern.sub(_keep_length, copy)
-    copy = ID_RE.sub(_ids, ABBREVIATION_RE.sub(_keep_length, copy))
+    copy = ABBREVIATION_RE.sub(_keep_length, ID_RE.sub(_ids, copy))
     return CLOCK_RE.sub(_clock, SERVER_SHAPES_RE.sub(_keep_length, copy))
 
 
@@ -850,9 +855,13 @@ def _ids(m: re.Match) -> str:
     not a digit or "-": "Pole 4521, 2135550199" keeps the phone number. A run that starts like a phone number
     (ID_PHONE_RE: 213-555-0199, 1-213-555-0199, 555-0199, and their dotted, spaced and parenthesised forms) stays,
     so "Case 213-555-0199" and "SR 1-213-555-0199" fail closed while "SR 1-1234567890" and "Case 24-00123456" pass.
-    The labels are written as the detection copy reads them, without marks ("cot", "ma ho so")."""
+    After a Russian label the Russian shapes stay too (ID_PHONE_RU_RE: 555-01-99, 213-555-01-99, 8 (495) 123-45-67);
+    after a Latin label 3-3-2-2 is a San Diego APN. The labels are written as the detection copy reads them, without
+    marks ("cot", "ma ho so", "numero"; "\u2116" reads "No"), and every space in them is bounded, so a run of spaces
+    after a label costs linear time."""
     a, b = m.span(1)
-    if ID_PHONE_RE.match(m.string, a):
+    label = m.group(0)[:a - m.start()]
+    if ID_PHONE_RE.match(m.string, a) or (CYRILLIC_RE.search(label) and ID_PHONE_RU_RE.match(m.string, a)):
         return m.group(0)
     return m.group(0)[:a - m.start()] + "\x00" * (b - a)
 

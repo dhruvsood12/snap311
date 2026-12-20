@@ -1256,7 +1256,7 @@ CLOCK_CAUGHT = ["Call 213-555-01:59", "Call 213 555 01:59", "Call (213) 555-01:9
 CAPITAL_ENDINGS = [(LA, "Visit evil .Com"), (LA, "Go to evil. Com"), (LA, "Go to evil .COM"), (LA, "Go to MyLA311 .Org"),
                    (LA, "Go to evil .Gov"), (LA, "Go to evil .COM now"), (LA, "Go to evil .Net, then wait")]
 FABLE_SENTENCES = ["The crew left. Net result: nothing.", "See you at Main. Info follows.", "Trash at Pico. Com truck came.",
-                   "Fence is down. Org chart", "Shop at Pico. Asia Market is open.", "Asia Market"]
+                   "Fence is down. Org chart", "Shop at Pico. Asia Market is open.", "Asia Market", "Case 555-0199-12"]
 GROUP_JOINERS = ["Call 555/one/199", "Call 555_one_199", "Call 213/555 one 0199"]
 
 
@@ -1321,7 +1321,10 @@ REALISTIC = {
            "At 37.8031, -122.4492.",
            "Pole 4521 leans; case 24-00123456 was closed.",
            "SR 1-1234567890 was closed.", "APN 5555-012-034", "Pole 2210-B is leaning.",
-           "Hydrant 1234567 is leaking.", "Meter 12-3456-78 is broken.", "Lat 34.0522 lon -118.2437"],
+           "Hydrant 1234567 is leaking.", "Meter 12-3456-78 is broken.", "Lat 34.0522 lon -118.2437",
+           "Water meter number 12345678 is leaking.", "Hydrant number 1234567 is open.", "Meter no. 12345678 is broken.",
+           "Lat 34.05223456 lon -118.24368123", "Meter No. 12345678 is broken.", "Case No. 24-00123456 was closed.",
+           "APN 760-123-45-00 has illegal dumping.", "Latitude 34.0522, longitude -118.2437"],
     "es": ["El 19 de diciembre de 2026, 7:30.", "Desde 2023, dos o tres veces.", "Entre 2023 y 2024, dos veces.",
            "El bache mide unos 40 cm de ancho y 10 cm de profundidad, en la cuadra 300-400.",
            "Hay dos o tres baches desde hace cinco d\u00edas.", "Departamento de Transporte (DOT) es responsable.",
@@ -1330,7 +1333,8 @@ REALISTIC = {
            "Ciento veinte metros de cerca, quinientos en total.",
            "En la cuadra 1600, tres, cuatro o cinco luces est\u00e1n apagadas.",
            "En 2024 dos, tres o cuatro veces se report\u00f3.",
-           "El hidrante 1234567 tiene una fuga.", "El medidor 12-3456-78 est\u00e1 roto."],
+           "El hidrante 1234567 tiene una fuga.", "El medidor 12-3456-78 est\u00e1 roto.",
+           "Medidor n\u00famero 12345678 est\u00e1 roto."],
     "fil": ["Noong 2024, isa o dalawa.", "May dalawa o tatlong butas mula pa noong Disyembre 19, 2026.",
             "Bukas mula 8:00 hanggang 17:00, Unit 4.", "Mga 30 cm ang lalim at 2 m ang lapad.", "Isa o dalawang butas.",
             "Hal. sirang poste, atbp.", "Sa 300-400 block ng Main St, dalawa o tatlo.",
@@ -1361,7 +1365,8 @@ REALISTIC = {
            "V\u1ec9a h\u00e8 tr\u01b0\u1edbc s\u1ed1 1450, n\u0103m s\u00e1u n\u0103m ch\u01b0a ai s\u1eeda.",
            "Kho\u1ea3ng ba tr\u0103m n\u0103m m\u01b0\u01a1i l\u0103m, b\u1ed1n tr\u0103m m\u00e9t v\u1ec9a h\u00e8 b\u1ecb n\u1ee9t.",
            "C\u1ed9t 1234567 b\u1ecb nghi\u00eang.", "M\u00e3 h\u1ed3 s\u01a1 2400123456.",
-           "Tr\u1ee5 c\u1ee9u h\u1ecfa 1234567 b\u1ecb r\u00f2 r\u1ec9.", "\u0110\u1ed3ng h\u1ed3 n\u01b0\u1edbc 12-3456-78 b\u1ecb h\u1ecfng."],
+           "Tr\u1ee5 c\u1ee9u h\u1ecfa 1234567 b\u1ecb r\u00f2 r\u1ec9.", "\u0110\u1ed3ng h\u1ed3 n\u01b0\u1edbc 12-3456-78 b\u1ecb h\u1ecfng.",
+           "\u0110\u1ed3ng h\u1ed3 n\u01b0\u1edbc s\u1ed1 12345678 b\u1ecb r\u00f2 r\u1ec9."],
     "ru": ["19 \u0434\u0435\u043a\u0430\u0431\u0440\u044f 2026, 7:30.",
            "\u042f\u043c\u0430 \u0433\u043b\u0443\u0431\u0438\u043d\u043e\u0439 \u043e\u043a\u043e\u043b\u043e 30 \u0441\u043c, \u0434\u043e\u043c 12, \u043a\u0432. 4.",
            "\u0421\u0434\u0435\u043b\u0430\u043b\u0438 \u0434\u0432\u0430-\u0442\u0440\u0438 \u0440\u0430\u0437\u0430 \u0437\u0430 \u043f\u044f\u0442\u044c \u043b\u0435\u0442.",
@@ -1372,7 +1377,9 @@ REALISTIC = {
            "\u041e\u043a\u043e\u043b\u043e \u0434\u0432\u0443\u0445\u0441\u043e\u0442 \u043c\u0435\u0442\u0440\u043e\u0432 \u0442\u0440\u043e\u0442\u0443\u0430\u0440\u0430, \u0441 2023 \u0433\u043e\u0434\u0430.",
            "\u0421\u0442\u043e \u043c\u0435\u0442\u0440\u043e\u0432 \u0437\u0430\u0431\u043e\u0440\u0430, \u043f\u044f\u0442\u044c\u0441\u043e\u0442 \u0432\u0441\u0435\u0433\u043e.",
            "\u0413\u0438\u0434\u0440\u0430\u043d\u0442 1234567 \u043f\u0440\u043e\u0442\u0435\u043a\u0430\u0435\u0442.",
-           "\u0421\u0447\u0451\u0442\u0447\u0438\u043a 12-3456-78 \u0441\u043b\u043e\u043c\u0430\u043d."],
+           "\u0421\u0447\u0451\u0442\u0447\u0438\u043a 12-3456-78 \u0441\u043b\u043e\u043c\u0430\u043d.",
+           "\u0421\u0447\u0435\u0442\u0447\u0438\u043a \u2116 12345678 \u0441\u043b\u043e\u043c\u0430\u043d.",
+           "\u0421\u0447\u0435\u0442\u0447\u0438\u043a \u043d\u043e\u043c\u0435\u0440 12345678 \u0441\u043b\u043e\u043c\u0430\u043d."],
     "zh-Hans": ["2026\u5e7412\u670819\u65e5\u4e0a\u53487:30-9:15\u8f66\u9053\u5173\u95ed\u3002",
                 "\u5751\u5927\u7ea630\u5398\u7c73\u6df1\uff0c1.5\u7c73\u5bbd\uff0c\u5728300-400\u53f7\u4e4b\u95f4\u3002",
                 "\u4e0b\u53483\u70b9\u52305\u70b9", "\u5927\u7ea6\u4e24\u4e09\u7c73\u5bbd\u3002",
@@ -1391,7 +1398,8 @@ REALISTIC = {
                 "A1\u70b9\u516c\u53f8\u95e8\u53e3",
                 "\u4ea4\u901a\u5c40\uff08DOT\uff09\u5df2\u7ecf\u653e\u4e86\u4e00\u4e2a\u9525\u6876\u3002", "\u7f8e\u56fd\u4ea4\u901a\u90e8(DOT)\u8d1f\u8d23\u8fd9\u6761\u8def\u3002",
                 "\u5de5\u5355\u7f16\u53f7 101002345678 \u5df2\u5173\u95ed\u3002",
-                "\u6d88\u9632\u6813 1234567 \u6f0f\u6c34\u3002", "\u6c34\u8868 12-3456-78 \u574f\u4e86\u3002"],
+                "\u6d88\u9632\u6813 1234567 \u6f0f\u6c34\u3002", "\u6c34\u8868 12-3456-78 \u574f\u4e86\u3002",
+                "\u6c34\u8868\u7f16\u53f712345678\u6f0f\u6c34\u3002", "\u6c34\u8868\u53f7 12345678 \u574f\u4e86\u3002"],
 }
 
 
@@ -1650,7 +1658,6 @@ ROUND9_CATCH = ["Call Ms. Case 213-555-0199", "Ann Pole 213-555-0199", "Request:
                 "Case 555.0199", "Case 213.555.0199", "Meter 213-555-0199", "SR 555 0199", "Case 213-555 0199",
                 "Lat 21.3 lon 555.0199", "Contact: Ann Walpole 2135550199"]
 ROUND9_MISSES = {
-    "\u0417\u0430\u044f\u0432\u043a\u0430 213-555-01-99": "a 3-3-2-2 run after an ID label reads as the ID",
     "Case 2135550199": "a digit run right after an ID label reads as the ID",
     "SR# 2135550199": "a digit run right after an ID label reads as the ID",
 }
@@ -1665,6 +1672,69 @@ def test_a_phone_number_after_an_id_label_fails_closed(text):
 @pytest.mark.parametrize("text", sorted(ROUND9_MISSES))
 def test_round_nine_known_misses_are_pinned(text):
     assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, (text, ROUND9_MISSES[text])
+
+
+ROUND10_CATCH = ["Meter number 213-555-0199", "Medidor n\u00famero 213-555-0199", "\u0110\u1ed3ng h\u1ed3 n\u01b0\u1edbc s\u1ed1 213-555-0199",
+                 "\u0421\u0447\u0435\u0442\u0447\u0438\u043a \u2116 213-555-0199", "\u6c34\u8868\u7f16\u53f7213-555-0199", "Hydrant no. 213-555-0199",
+                 "Water meter # 555-0199", "\u0421\u0447\u0435\u0442\u0447\u0438\u043a 555-01-99", "\u0421\u0447\u0435\u0442\u0447\u0438\u043a 213-555-01-99",
+                 "\u0417\u0430\u044f\u0432\u043a\u0430 213-555-01-99", "\u0421\u0447\u0435\u0442\u0447\u0438\u043a \u2116 8 (495) 123-45-67",
+                 "lat 34.2135550199 lon -118.2437", "At 34.2135550199, -118.2437"]
+ROUND10_LATIN_RU_SHAPE = {"Case 213-555-01-99": "a 3-3-2-2 run after a Latin label reads as a San Diego APN"}
+ROUND10_MISSES = {text: "an unformatted 10-digit run right after an ID label reads as the ID" for text in [
+    "Meter 2135550199", "Hydrant 2135550199", "Medidor 2135550199", "\u0413\u0438\u0434\u0440\u0430\u043d\u0442 2135550199",
+    "\u0421\u0447\u0451\u0442\u0447\u0438\u043a 2135550199", "Tr\u1ee5 c\u1ee9u h\u1ecfa 2135550199", "\u0110\u1ed3ng h\u1ed3 2135550199",
+    "\u6d88\u9632\u68132135550199", "\u7535\u8868\u53f72135550199", "M\u00e3 h\u1ed3 s\u01a1 2135550199",
+    "C\u1ed1t 2135550199"]}
+
+
+@pytest.mark.parametrize("text", ROUND10_CATCH)
+def test_round_ten_inputs_fail_closed(text):
+    found = R.contact_tokens(text, LA)
+    assert found["phones"], (text, found)
+
+
+@pytest.mark.parametrize("text", sorted(ROUND10_MISSES))
+def test_round_ten_known_misses_are_pinned(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, (text, ROUND10_MISSES[text])
+
+
+@pytest.mark.parametrize("text", sorted(ROUND10_LATIN_RU_SHAPE))
+def test_a_russian_shape_after_a_latin_label_is_a_pinned_miss(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, (text, ROUND10_LATIN_RU_SHAPE[text])
+
+
+ID_LABEL_WORDS = ["pole", "pole number", "case no.", "service request", "sr", "request #", "ticket", "parcel", "apn", "hydrant",
+                  "hydrant number", "water meter number", "meter no.", "poste", "caso", "solicitud", "folio", "parcela",
+                  "n\u00famero de caso", "hidrante", "medidor n\u00famero", "\u0441\u0442\u043e\u043b\u0431",
+                  "\u0437\u0430\u044f\u0432\u043a\u0430", "\u0433\u0438\u0434\u0440\u0430\u043d\u0442",
+                  "\u0441\u0447\u0435\u0442\u0447\u0438\u043a \u2116", "c\u1ed9t s\u1ed1", "m\u00e3 h\u1ed3 s\u01a1",
+                  "tr\u1ee5 c\u1ee9u h\u1ecfa", "\u0111\u1ed3ng h\u1ed3 n\u01b0\u1edbc s\u1ed1", "kaso", "numero ng kaso",
+                  "\u7f16\u53f7", "\u5de5\u5355", "\u5355\u53f7", "\u6d88\u9632\u6813", "\u6c34\u8868", "\u7535\u8868",
+                  "\u8868\u53f7"]
+COORDINATE_LABELS = ["lat", "lat 1.5", "lat 1.5 lon", "latitude: 34.05,", "lat 34.0522 lon:", "34.0522,"]
+
+
+@pytest.mark.parametrize("call", ["contact_tokens", "sanitized"])
+@pytest.mark.parametrize("label", ID_LABEL_WORDS + COORDINATE_LABELS)
+def test_a_whitespace_flood_after_a_label_stays_inside_the_budget(label, call):
+    check = (lambda text: R.contact_tokens(text, LA)) if call == "contact_tokens" else (
+        lambda text: R.redact_contacts(text, address=True))
+    check("warm up evil.com 213-555-0199")
+    single = min(_timed(lambda: check(label + " " * 10_000)) for _ in range(2))
+    repeated = min(_timed(lambda: check(((label + " " * 200) * 60)[:12_000])) for _ in range(2))
+    assert single < 0.05, f"{label!r} and 10,000 spaces: {single * 1000:.1f} ms"
+    assert repeated < 0.1, f"{label!r} repeated with 200 spaces: {repeated * 1000:.1f} ms"
+
+
+def test_the_labelled_coordinate_rule_needs_a_word_and_a_range():
+    for text in ("Lat 34.0522 lon -118.2437", "Latitude: 34.0522, Longitude: -118.2437", "Lat 34.05223456 lon -118.24368123"):
+        assert not re.search(r"\d", R._blanked(text)), text
+    for text, kept in (("flat 34.0522 lon -118.2437", "-118.2437"), ("Lat 95.0522 lon 13.5550", "95.0522"),
+                       ("Lat 34.0522 lon 181.5", "181.5"), ("lat 34.2135550199 lon -118.2437", "34.2135550199"),
+                       ("Lat 34.0522 lon -118.123456789", "118.123456789")):
+        assert kept in R._blanked(text), text
+    for text in ("flat 34.0522 lon -118.2437", "Lat 95.5550199 lon 13.5550", "Lat 34.0522 lon 181.5550199"):
+        assert R.contact_tokens(text, LA)["phones"], text
 
 
 def test_a_reordered_address_echo_passes(monkeypatch):
