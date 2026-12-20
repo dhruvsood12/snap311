@@ -1051,6 +1051,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     checkingText: { current: null },
     duplicateRow: { current: null },
     retryLink: { current: null },
+    faultLine: { current: 'fault' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1126,7 +1127,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
   assert.equal(timers.length, 0);
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'fault';/);
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
@@ -1154,6 +1155,7 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     checkingText: { current: null },
     duplicateRow: { current: null },
     retryLink: { current: null },
+    faultLine: { current: 'fault' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1632,7 +1634,7 @@ test('source guard: text in the report language goes through LangText, so VoiceO
   const card = result.slice(result.indexOf('<FaultCard', result.indexOf('title="This looks dangerous. Call 911."') - 200));
   assert.match(card.slice(0, card.indexOf('>')), /\bbodyLanguage=\{report\.language\}/, "the 911 card's body is the report description, in the report language");
   const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
-  assert.match(parts, /<LangText lang=\{bodyLanguage\} style=\{title \? type\.bodyMuted : type\.body\}>\{body\}<\/LangText>/, 'FaultCard must pass bodyLanguage to its body');
+  assert.match(parts, /<LangText ref=\{bodyRef\} lang=\{bodyLanguage\} style=\{title \? type\.bodyMuted : type\.body\}>\{body\}<\/LangText>/, 'FaultCard must pass bodyLanguage to its body');
 });
 
 test('source guard: only LangText and SecondaryButton set accessibilityLanguage, so no tagged text skips the Android path (3.1.2)', () => {
@@ -2697,7 +2699,7 @@ test('"Couldn\'t write the report" goes through the speech queue, so it is said 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else \{ say\(line\); \} \}, \[reportState\]\);/,
+    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
   );
   assert.doesNotMatch(code, /announce\(reportFailedText\(\)\)/);
 });
@@ -2721,6 +2723,7 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
     checkingText: { current: 'checking' },
     duplicateRow: { current: 'row' },
     retryLink: { current: null },
+    faultLine: { current: 'fault' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -2760,6 +2763,10 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
   commit();
   advance(750);
   assert.deepEqual(log, ['250 focus checking', '1005 focus row', '1505 say Choose Same issue or Different.']);
+  focusSoon('fault');
+  commit();
+  advance(750);
+  assert.deepEqual(log.slice(3), ['1755 focus fault'], 'a not yet moves focus to the error line and says nothing else, so the line is read once (round 10)');
 });
 
 test('source guard: every About row, figure and the headline result is one screen reader stop (1.3.1)', () => {

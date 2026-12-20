@@ -110,12 +110,30 @@ test('DuplicateRow puts rowRef on the element that is read, and FaultCard puts a
   assert.match(code, /<TextLink linkRef=\{actionRef\} label=\{action\.label\} onPress=\{action\.onPress\} \/>/);
 });
 
+test('round 10 (design L-c focus): after a 503 not yet the unmounted Write button hands focus to the error line, read once, and Copy details is next', () => {
+  const code = flat(source('app/result.tsx'));
+  const effect = code.match(/useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \}(.*?)\}, \[reportState\]\);/)?.[1];
+  assert.ok(effect, 'no report-failed effect');
+  const notYet = effect.match(/else if \(notYetLine\) \{(.*?)\}/)?.[1];
+  assert.equal(notYet?.trim(), "focusSoon('fault');", 'the not yet branch moves focus to the card line and passes no speech, so the line is read once');
+  assert.doesNotMatch(notYet, /say\(|announce/, 'and never speaks it as well');
+  assert.match(effect, /if \(pickerOpen\.current\) \{ reportFailed\.current = line; \}/, 'with the picker open the line waits for it to close, as before');
+  assert.match(effect, /else \{ say\(line\); \} ?$/, 'other failures keep the button and its focus, and only speak');
+  assert.match(code, /const faultLine = useRef<ComponentRef<typeof Text>>\(null\);/);
+  assert.match(code, /<FaultCard kicker="Couldn't write the report" bodyRef=\{faultLine\} body=\{/, 'the report error card puts the ref on its line');
+  const card = code.slice(code.indexOf('<FaultCard kicker="Couldn\'t write the report"'));
+  assert.ok(card.indexOf('<CopyButton text={detailsText(') > 0, 'Copy details follows the card');
+  const parts = flat(source('components/ResultParts.tsx'));
+  assert.match(parts, /bodyRef\?: ComponentProps<typeof LangText>\['ref'\];/);
+  assert.match(parts, /<LangText ref=\{bodyRef\} lang=\{bodyLanguage\}/);
+});
+
 test('result.tsx wires the three focus targets to the checking row, the result row and Retry check', () => {
   const code = flat(source('app/result.tsx'));
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'fault';/);
   assert.match(
     code,
-    /\{ heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink \}\[target\]/,
+    /\{ heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, fault: faultLine \}\[target\]/,
   );
   assert.match(code, /<Text ref=\{checkingText\} style=\{type\.bodyMuted\}>Checking open city reports within/);
   assert.match(code, /<DuplicateRow rowRef=\{duplicateRow\}/);

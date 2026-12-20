@@ -1595,6 +1595,27 @@ test('round 9: a city the bare answer already placed is not tried again, a city 
   assert.deepEqual(await geocodeAddress('Qqqq Zzzz 9999', new Map()), [], 'L-b: every in-city answer dropped as a centroid reads as not found, not unplaced');
 });
 
+test('round 9 (Fable MEDIUM): a city name counts as the city only at the end, so a street named after a city still gets that city try', async () => {
+  const { geocodeAddress } = await appModule('location.ts');
+  let calls = geocoder({ '100 N Los Angeles St, Los Angeles, CA': [GEO.LA_CITY_HALL] });
+  assert.deepEqual(await geocodeAddress('100 N Los Angeles St', new Map()), [typedFix(GEO.LA_CITY_HALL, '100 N Los Angeles St')], 'a bare miss tries LA and offers the LA match');
+  assert.deepEqual(calls.geocode, ['100 N Los Angeles St', '100 N Los Angeles St, Los Angeles, CA', 'Los Angeles, CA'], 'one LA try, its fallback lookup, nothing else');
+  calls = geocoder({ '2400 San Diego Ave': [geocoded(39.5296, -119.8138)], '2400 San Diego Ave, San Diego, CA': [GEO.LA_JOLLA] }, { reverse: { '39.5296,-119.8138': 'Reno' } });
+  assert.deepEqual(await geocodeAddress('2400 San Diego Ave', new Map()), [typedFix(GEO.LA_JOLLA, '2400 San Diego Ave')], 'answered elsewhere, it tries SD and offers the SD match, never unplaced');
+  assert.deepEqual(calls.geocode, ['2400 San Diego Ave', '2400 San Diego Ave, San Diego, CA', 'San Diego, CA']);
+  calls = geocoder({ '123 Main St, Los Angeles': [GEO.LA_CITY_HALL] });
+  assert.deepEqual(await geocodeAddress('123 Main St, Los Angeles', new Map()), [typedFix(GEO.LA_CITY_HALL, '123 Main St, Los Angeles')]);
+  assert.deepEqual(calls.geocode, ['123 Main St, Los Angeles', 'Los Angeles, CA'], 'a trailing city is never appended again');
+  for (const text of ['123 Main St, Los Angeles', '123 Main St Los Angeles CA 90012', 'Los Angeles, CA', '1 San Diego Ave, Los Angeles', '100 N Los Angeles St, Los Angeles']) {
+    calls = geocoder({});
+    await geocodeAddress(text, new Map());
+    assert.deepEqual(calls.geocode, [text], `${text}: a bare miss adds no try when the text ends with its city`);
+  }
+  calls = geocoder({});
+  await geocodeAddress('1 San Francisco St SF', new Map());
+  assert.deepEqual(calls.geocode, ['1 San Francisco St SF', '1 San Francisco St, San Francisco, CA'], 'the short name goes, a street named after the city stays');
+});
+
 test('round 9: a not-found answer is spoken as the line it shows, the SF offer only when it is shown', async () => {
   const texts = await import('../src/a11yText.ts');
   const place = await import('../src/place.ts');
@@ -1792,13 +1813,13 @@ test('on No, focus reaches the address field before the refusal is said, and an 
 test('location.ts has no gate of its own: geocoding reads the same PLACE_CITIES list as placeFix, About and the outside note', () => {
   const location = readFileSync(join(SRC, 'location.ts'), 'utf8');
   assert.doesNotMatch(location, /CITY_SUFFIX|San Francisco|inSanFrancisco|\bsf\b/i, 'no city is written into location.ts');
-  assert.match(location, /^import \{ type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt, endsWithPlace, withoutCityName, withoutUnit \} from '\.\/place';$/m);
+  assert.match(location, /^import \{ type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt, endsWithCity, endsWithPlace, withoutShortName, withoutUnit \} from '\.\/place';$/m);
   assert.match(location, /const city = cityAt\(result\.latitude, result\.longitude\);/);
   assert.match(location, /if \(bare\.length === 0 && away && \(await namesPlace\(core, away\)\)\) \{\s*return 'outside';\s*\}/, 'an address found only outside every city stops there only when the resident named that place');
   assert.match(location, /return found\.length > 0 \? found : away \? 'unplaced' : \[\];/, 'found only outside and not named is unplaced, never outside; in-city answers all dropped as fallback points read as not found (round 9, L-b)');
   assert.match(location, /return PLACE_CITIES\.filter\(\(city\) => city\.named\.test\(core\)\);/);
   assert.match(location, /Location\.geocodeAsync\(`\$\{query\}, \$\{city\.name\}, CA`\)/);
-  assert.match(location, /if \(named\.length > 1 \|\| named\.some\(\(city\) => lower\.includes\(city\.name\.toLowerCase\(\)\)\)\) \{\s*return \[\];\s*\}\s*if \(named\.length === 1\) \{\s*const query = withoutCityName\(core, named\[0\]\);\s*return placed\.has\(named\[0\]\.id\) \|\| !query \? \[\] : \[\{ city: named\[0\], query \}\];\s*\}\s*if \(core\.includes\(','\)\) \{\s*return \[\];\s*\}/, 'a city named in full or two names add no try; a short name is swapped for the city; a comma adds none (round 9)');
+  assert.match(location, /if \(named\.length > 1 \|\| endsWithCity\(core\)\) \{\s*return \[\];\s*\}\s*if \(named\.length === 1\) \{\s*const query = withoutShortName\(core, named\[0\]\);\s*return placed\.has\(named\[0\]\.id\) \|\| !query \? \[\] : \[\{ city: named\[0\], query \}\];\s*\}\s*if \(core\.includes\(','\)\) \{\s*return \[\];\s*\}/, 'a text that ends with its city, or names two, adds no try; a city name inside a street name still gets its try, with a short name swapped for the city; a comma adds none (round 9)');
   assert.match(location, /return order\.filter\(\(city\) => !placed\.has\(city\.id\)\)\.map\(\(city\) => \(\{ city, query: core \}\)\);/, 'a city the bare answer placed is not tried again');
   const geocoding = location.slice(location.indexOf('function namedCities('), location.indexOf('export const SOURCE_LABEL'));
   assert.ok(geocoding.includes('async function phoneCity()') && geocoding.includes('getForegroundPermissionsAsync'));

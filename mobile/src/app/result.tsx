@@ -306,7 +306,7 @@ function CallFiling({ label, tel }: { label: string; tel: string }) {
 
 const SPEECH_AFTER_FOCUS_MS = 500;
 
-type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry';
+type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry' | 'fault';
 
 function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentProps<typeof Text>['ref'] }) {
   const styles = useStyles();
@@ -422,6 +422,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const reportTitle = useRef<ComponentRef<typeof Text>>(null);
   const firstMore = useRef<ComponentRef<typeof View>>(null);
   const checkingText = useRef<ComponentRef<typeof Text>>(null);
+  const faultLine = useRef<ComponentRef<typeof Text>>(null);
   const duplicateRow = useRef<ComponentRef<typeof View>>(null);
   const retryLink = useRef<HostInstance>(null);
   const retrying = useRef(false);
@@ -452,7 +453,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     }
     const { target } = focusRequest;
     focusTimer.current = setTimeout(() => {
-      const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink }[target];
+      const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, fault: faultLine }[target];
       moveFocus(ref.current);
       focusTimer.current = setTimeout(() => {
         const said = pendingSpeech.current ?? [];
@@ -569,6 +570,8 @@ function Result({ input }: { input: IdentifyRequest }) {
     const line = notYetLine ?? reportFailedText();
     if (pickerOpen.current) {
       reportFailed.current = line;
+    } else if (notYetLine) {
+      focusSoon('fault');
     } else {
       say(line);
     }
@@ -1164,6 +1167,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.section}>
           <FaultCard
             kicker="Couldn't write the report"
+            bodyRef={faultLine}
             body={
               notYetLine ??
               `${reportError ?? ''} Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()

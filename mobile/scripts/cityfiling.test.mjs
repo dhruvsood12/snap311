@@ -358,7 +358,7 @@ test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, 
 
 test('round 9: a 503 not yet speaks the writer-off line and offers no Try again (L-c)', () => {
   const result = RESULT.replace(/\s+/g, ' ');
-  assert.match(result, /const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else \{ say\(line\); \}/, 'the spoken failure is the writer-off line for not yet');
+  assert.match(result, /const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \}/, 'the spoken failure is the writer-off line for not yet');
   assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/, 'the line is the one the error card shows');
   assert.match(result, /\{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton label=\{reportState === 'error' \? 'Try again' : 'Write my report'\} onPress=\{writeReport\} disabled=\{!canWrite\} loading=\{reportState === 'loading'\} accessibilityHint=\{canWrite \? undefined : hint\} \/> <Text style=\{\[type\.small, styles\.center\]\}>\{hint\}<\/Text> <\/> \)\}/, 'no Try again after a not yet, since it can only fail again, and no "Claude writes it" hint beside it');
   assert.match(result, /<CopyButton text=\{detailsText\(/, 'Copy details stays, the way to file it yourself');

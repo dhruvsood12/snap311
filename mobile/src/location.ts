@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
-import { type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt, endsWithPlace, withoutCityName, withoutUnit } from './place';
+import { type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt, endsWithCity, endsWithPlace, withoutShortName, withoutUnit } from './place';
 
 export type LocationSource = 'gps' | 'photo' | 'typed';
 
@@ -144,12 +144,11 @@ function namedCities(core: string) {
 
 function cityTries(core: string, bias: CityId | null, placed: ReadonlySet<CityId>): { city: PlaceCity; query: string }[] {
   const named = namedCities(core);
-  const lower = core.toLowerCase();
-  if (named.length > 1 || named.some((city) => lower.includes(city.name.toLowerCase()))) {
+  if (named.length > 1 || endsWithCity(core)) {
     return [];
   }
   if (named.length === 1) {
-    const query = withoutCityName(core, named[0]);
+    const query = withoutShortName(core, named[0]);
     return placed.has(named[0].id) || !query ? [] : [{ city: named[0], query }];
   }
   if (core.includes(',')) {

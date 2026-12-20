@@ -514,9 +514,10 @@ export const OUTSIDE_LABEL = "Outside Fixline's cities";
 const UNIT = /(?:,\s*|\s+)(?:(?:apt|apartment|unit|ste|suite|rm|room|fl|floor)(?![a-z])\.?\s*#?\s*|#\s*)[a-z0-9-]+\.?$/i;
 const TRAILING_STATE = /^(?:ca|calif|california|usa|us|\d{5}(?:-\d{4})?)$/;
 
-export function withoutCityName(text: string, city: PlaceCity) {
+export function withoutShortName(text: string, city: PlaceCity) {
+  const full = normalWords(city.name).join(' ');
   return text
-    .replace(new RegExp(city.named.source, 'gi'), ' ')
+    .replace(new RegExp(city.named.source, 'gi'), (match) => (normalWords(match).join(' ') === full ? match : ' '))
     .replace(/\s+/g, ' ')
     .replace(/\s+,/g, ',')
     .replace(/,(?:\s*,)+/g, ',')
@@ -541,13 +542,27 @@ function normalWords(text: string) {
     .filter(Boolean);
 }
 
-export function endsWithPlace(text: string, place: string) {
+function placeWords(text: string) {
   const words = normalWords(withoutUnit(text));
   while (words.length > 0 && TRAILING_STATE.test(words[words.length - 1])) {
     words.pop();
   }
+  return words;
+}
+
+function endsWithWords(words: readonly string[], place: string) {
   const name = normalWords(place);
-  return name.length > 0 && words.length > name.length && name.every((word, index) => words[words.length - name.length + index] === word);
+  return name.length > 0 && words.length >= name.length && name.every((word, index) => words[words.length - name.length + index] === word);
+}
+
+export function endsWithPlace(text: string, place: string) {
+  const words = placeWords(text);
+  return words.length > normalWords(place).length && endsWithWords(words, place);
+}
+
+export function endsWithCity(text: string) {
+  const words = placeWords(text);
+  return PLACE_CITIES.some((city) => endsWithWords(words, city.name));
 }
 
 export function trailingCity(text: string) {
