@@ -1638,6 +1638,41 @@ test('a v1-like row whose last_reported_at is missing, null or a string reads as
   }
 });
 
+test('a #160 row keeps a first, last or latest day only when it is a real calendar day; anything else never reaches the map', async () => {
+  const { readPlaces, placeWhen } = await appModule('mapPlace.ts');
+  const base = PUBLIC.clusters[0];
+  for (const bad of ['2026-02-31', '2026-13-01', '2026-00-10', '2026-12-18T00:00', ' 2026-12-18', '20261218', '', 'today', '9999-99-99', 'x'.repeat(5000), 20261218, null, {}, ['2026-12-18'], true]) {
+    const [place] = readPlaces([{ ...base, first_day: bad, last_day: bad, latest: { ...base.latest, day: bad } }]);
+    const where = JSON.stringify(bad)?.slice(0, 40);
+    assert.equal(place.shape, 'public', where);
+    assert.deepEqual([place.first_day, place.last_day, place.latest.day], [undefined, undefined, undefined], where);
+    assert.equal(placeWhen(place, NOW), null, `${where}: no time is shown`);
+  }
+  for (const good of ['2026-12-18', '2024-02-29', '2026-12-01']) {
+    const [place] = readPlaces([{ ...base, first_day: good, last_day: good, latest: { ...base.latest, day: good } }]);
+    assert.deepEqual([place.first_day, place.last_day, place.latest.day], [good, good, good], good);
+  }
+  const [mixed] = readPlaces([{ ...base, first_day: '2026-02-30', last_day: '2026-12-18' }]);
+  assert.deepEqual([mixed.first_day, mixed.last_day], [undefined, '2026-12-18']);
+  assert.equal(placeWhen(mixed, NOW)?.first, placeWhen(mixed, NOW)?.last, 'a broken first day falls back to the last');
+});
+
+test('readPlaces keeps only the first readable map row of an id the server sends twice, so no two pins or list rows share a key', async () => {
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const { rows } = await import('./renderApp.mjs');
+  const [a, b] = PUBLIC.clusters;
+  const places = readPlaces([a, { ...b, id: a.id }, b, { ...a }, { ...b, latest: { ...b.latest, category: 'pavement_defect' } }]);
+  assert.deepEqual(places.map((place) => place.id), [a.id, b.id]);
+  assert.deepEqual(places.map((place) => place.latest.category), [a.latest.category, b.latest.category], 'the first row of each id wins');
+  const [v1] = V1.clusters;
+  assert.deepEqual(readPlaces([v1, { ...v1, count: 9 }]).map((place) => [place.id, place.count]), [[v1.id, v1.count]]);
+  const camp = { ...b, id: 'shared', latest: { ...b.latest, category: 'encampment' } };
+  const broken = { ...a, id: 'shared', lat: 'x' };
+  assert.deepEqual(readPlaces([camp, broken, { ...a, id: 'shared' }]).map((place) => place.latest.category), [a.latest.category], 'a dropped row never hides the readable map row after it');
+  const html = await rendered('components/PlaceList.tsx', 'PlaceList', { clusters: readPlaces([a, { ...a }, b]), selectedId: null, onSelect() {}, top: 0, bottom: 0 }, undefined);
+  assert.equal(rows(html).length, 2, 'one list row per place');
+});
+
 test('readPlaces skips a row it cannot read, so the map never shows its error screen for one bad row', async () => {
   const { readPlaces } = await appModule('mapPlace.ts');
   const { shownText } = await import('./renderApp.mjs');

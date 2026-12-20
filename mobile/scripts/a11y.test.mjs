@@ -3324,7 +3324,7 @@ function motionProblems(path, text) {
   return { problems, found };
 }
 
-test('the Reduce Motion guard catches each kind of motion, and passes each switched or still form', () => {
+test('the Reduce Motion guard catches each kind of motion, including a switch that runs the wrong way, and passes each switched or still form', () => {
   const bad = {
     'a fixed map move': "map.current?.animateToRegion(region, 350);",
     'a map move with no duration': 'map.current?.animateToRegion(region);',
@@ -3337,6 +3337,17 @@ test('the Reduce Motion guard catches each kind of motion, and passes each switc
     'a sliding modal': '<Modal visible animationType="slide" />',
     'a timed animation': 'Animated.timing(value, { toValue: 1, useNativeDriver: true }).start();',
     'a layout animation': 'LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
+    'a backwards map move': 'map.current?.animateToRegion(region, reduceMotion ? 350 : 0);',
+    'a negated backwards map move': 'map.current?.animateToRegion(region, !reduceMotion ? 0 : 350);',
+    'a backwards scroll': 'scroller.current?.scrollTo({ y: 10, animated: reduceMotion });',
+    'a doubly negated scroll': 'scroller.current?.scrollTo({ y: 10, animated: !!reduceMotion });',
+    'a backwards push': "<Stack.Screen name=\"result\" options={{ animation: reduceMotion ? 'default' : 'fade' }} />",
+    'a backwards modal': "<Modal visible animationType={reduceMotion ? 'slide' : 'none'} />",
+    'a backwards animation': 'if (reduceMotion) { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
+    'an animation in the else of the still branch': 'if (!reduceMotion) { jump(); } else { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
+    'a backwards layout animation': 'reduceMotion && LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
+    'a backwards or-guard': '!reduceMotion || LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
+    'a check the guard cannot read': 'map.current?.animateToRegion(region, reduceMotion && other ? 0 : 350);',
   };
   for (const [name, text] of Object.entries(bad)) {
     assert.ok(motionProblems('bad.tsx', text).problems.length > 0, name);
@@ -3352,6 +3363,10 @@ test('the Reduce Motion guard catches each kind of motion, and passes each switc
     'a switched modal': "<Modal visible animationType={reduceMotion ? 'none' : 'slide'} />",
     'a guarded animation': 'if (!reduceMotion) { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
     'a guarded layout animation': '!reduceMotion && LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
+    'a negated switched map move': 'map.current?.animateToRegion(region, !reduceMotion ? 350 : 0);',
+    'an animation in the else of the reduced branch': 'if (reduceMotion) { jump(); } else { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
+    'an or-guarded animation': 'reduceMotion || Animated.timing(value, { toValue: 1, useNativeDriver: true }).start();',
+    'a fading switched push': "<Stack.Screen name=\"result\" options={{ animation: !reduceMotion ? 'default' : 'none' }} />",
   };
   for (const [name, text] of Object.entries(good)) {
     assert.deepEqual(motionProblems('good.tsx', text).problems, [], name);
