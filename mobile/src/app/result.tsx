@@ -82,7 +82,16 @@ import {
   openFilingLabel,
   reportFailedHintText,
 } from '../filing';
-import { cityServiceOf, pickerSourceText, resultPlan, routeCityId, routeTexts, routedName, serviceCategoryText } from '../cityService';
+import {
+  cityServiceOf,
+  pickerSourceText,
+  resultPlan,
+  routeCityId,
+  routeTexts,
+  routedName,
+  serviceCategoryText,
+  serviceWhyText,
+} from '../cityService';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { NewReport, convex } from '../live';
@@ -900,7 +909,16 @@ function Result({ input }: { input: IdentifyRequest }) {
             />
           )}
         </View>
-        {pending && pendingInfo?.agency && !plan ? (
+        {pending && service && plan ? (
+          <RoutedCard
+            label="Routes to"
+            right={pending === top.label ? 'Model pick' : 'Your pick'}
+            name={plan.place}
+            detail={null}
+            group={groupOf(pending)}
+            why={serviceWhyText(service, pending)}
+          />
+        ) : pending && pendingInfo?.agency && !plan ? (
           <RoutedCard
             label="Routes to"
             right={pending === top.label ? 'Model pick' : 'Your pick'}

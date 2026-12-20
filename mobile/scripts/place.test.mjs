@@ -1537,6 +1537,22 @@ test('an address found only outside the cities is outside only when named; other
   assert.deepEqual(await geocodeAddress('Qqqq Zzzz 9999', new Map()), []);
 });
 
+test('round 8: a named city keeps only the tried matches inside it, and an address that names a city gets the short not-found line', async () => {
+  const { geocodeAddress } = await appModule('location.ts');
+  const { addressUnplacedText } = await import('../src/place.ts');
+  let calls = geocoder({ '500 Main St SF, San Francisco, CA': [GEO.LA_CITY_HALL] });
+  assert.deepEqual(await geocodeAddress('500 Main St SF', new Map()), [], '"500 Main St SF" can never offer an LA row');
+  assert.deepEqual(calls.geocode, ['500 Main St SF', '500 Main St SF, San Francisco, CA']);
+  geocoder({ '500 Main St SF, San Francisco, CA': [GEO.LA_CITY_HALL, GEO.CASTRO] });
+  assert.deepEqual(await geocodeAddress('500 Main St SF', new Map()), [typedFix(GEO.CASTRO, '500 Main St SF')], 'only the SF match is kept');
+  calls = geocoder({ '9 Elm St, San Francisco, CA': [GEO.LA_CITY_HALL], '9 Elm St, Los Angeles, CA': [GEO.LA_JOLLA] });
+  assert.deepEqual(await geocodeAddress('9 Elm St', new Map()), [], 'each city try keeps only matches inside that city');
+  assert.equal(addressUnplacedText('Qqqq Zzzz 9999'), "Fixline couldn't find Qqqq Zzzz 9999 in San Francisco, Los Angeles or San Diego. Check the spelling, or add the city.");
+  for (const query of ['Qqqq Zzzz, Los Angeles', '200 N Spring St, Los Angeles', 'Qqqq St SF', '600 W Broadway San Diego']) {
+    assert.equal(addressUnplacedText(query), `Fixline couldn't find ${query}. Check the spelling.`, `${query}: it already names the city`);
+  }
+});
+
 test('trailing words name a city only after the street, so "use as typed" is never offered for an address that names LA or SD (L2)', async () => {
   const { trailingCity, withoutUnit } = await import('../src/place.ts');
   for (const [text, id] of [
@@ -1634,7 +1650,7 @@ test('typed text the geocoder cannot place is used only after the resident confi
   assert.match(code, /setSearch\( found === 'outside' \|\| found === 'unplaced' \? \{ kind: found, query \} : found\.length > 0 \? \{ kind: 'found', query, fixes: found \} : \{ kind: 'not_found', query \}, \);/);
   assert.match(code, /\{current\.kind === 'unplaced' \|\| \(current\.kind === 'not_found' && !typedOnly\) \? \( <Text style=\{\[type\.body, styles\.result\]\}>\{addressUnplacedText\(current\.query\)\}<\/Text> \) : null\}/, 'an unnamed address found only outside the cities says to check it, with nothing to tap');
   assert.equal((await import('../src/place.ts')).addressUnplacedText('Qqqq Zzzz 9999'), "Fixline couldn't find Qqqq Zzzz 9999 in San Francisco, Los Angeles or San Diego. Check the spelling, or add the city.");
-  assert.match(readFileSync(join(SRC, 'place.ts'), 'utf8'), /return `Fixline couldn't find \$\{query\} in \$\{cityList\('or'\)\}\. Check the spelling, or add the city\.`;/);
+  assert.match(readFileSync(join(SRC, 'place.ts'), 'utf8'), /: `Fixline couldn't find \$\{query\} in \$\{cityList\('or'\)\}\. Check the spelling, or add the city\.`;/, 'the unnamed line builds its city list from PLACE_CITIES');
 });
 
 test('on No, focus reaches the address field before the refusal is said, and an edit drops a pending question (review round 3)', () => {

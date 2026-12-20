@@ -481,7 +481,7 @@ test('once the flag is set, the tabs render straight away', async () => {
   assert.notEqual(tabsLayout(welcomeGate(store({ seen: () => true })))().type, 'Redirect');
 });
 
-test('coverage rows for the enabled cities say each one is available, and only San Francisco is measured', async () => {
+test('coverage rows for the enabled cities say what Fixline does in each, with no written-report claim for LA or SD, and only San Francisco is measured', async () => {
   const { coverageRows } = await import('../src/coverage.ts');
   const { PLACE_CITIES } = await import('../src/place.ts');
   assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [

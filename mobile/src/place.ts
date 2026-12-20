@@ -569,7 +569,9 @@ export function addressOutsideText(query: string) {
 }
 
 export function addressUnplacedText(query: string) {
-  return `Fixline couldn't find ${query} in ${cityList('or')}. Check the spelling, or add the city.`;
+  return PLACE_CITIES.some((city) => city.named.test(query))
+    ? `Fixline couldn't find ${query}. Check the spelling.`
+    : `Fixline couldn't find ${query} in ${cityList('or')}. Check the spelling, or add the city.`;
 }
 
 export function phoneForPhotoNote() {

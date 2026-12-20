@@ -239,7 +239,10 @@ async function withoutFallbacks(results: Location.LocationGeocodedLocation[], fa
 
 async function cityTry(core: string, city: PlaceCity, fallbacks: Map<CityId, Fallback>) {
   const results = await Location.geocodeAsync(`${core}, ${city.name}, CA`).catch(() => []);
-  return withoutFallbacks(results, fallbacks);
+  return withoutFallbacks(
+    results.filter((result) => city.contains(result.latitude, result.longitude)),
+    fallbacks,
+  );
 }
 
 export async function geocodeAddress(

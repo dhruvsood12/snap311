@@ -2978,7 +2978,7 @@ test('the route row marks the kind of work with its glyph and names it in text, 
   assert.match(groupTile, /<Icon name=\{mark\.icon\} size=\{22\} color=\{colors\.onGroup\} \/>/, 'the glyph is drawn in onGroup, checked at 4.5:1 on every group tone');
   assert.match(groupTile, /accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/, 'the glyph is decoration; the group name is read as text');
   const result = normalized(source('app/result.tsx'));
-  assert.equal(result.split('<RoutedCard').length - 1, 3, 'the picker, the SF route and another city\'s route');
+  assert.equal(result.split('<RoutedCard').length - 1, 4, 'the picker for SF and for a city with a service, the SF route and another city\'s route');
   assert.equal(result.split('group={group}').length - 1, 2);
   assert.ok(result.includes('group={groupOf(pending)}'));
 });

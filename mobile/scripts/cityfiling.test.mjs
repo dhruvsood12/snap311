@@ -301,6 +301,55 @@ test('round 7 B1: an LA or SD Result routes from bundled pack data at once, with
   assert.match(result, /setNotYet\(e instanceof ApiError && e\.code === 'not_yet'\);/);
 });
 
+test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, and the SF card only when there is no city plan', async () => {
+  const { appModule } = await import('./appModules.mjs');
+  const S = await appModule('cityService.ts');
+  const { groupOf, agencyTitle, agencyUnit } = await appModule('categories.ts');
+  const { renderApp, shownText } = await import('./renderApp.mjs');
+  const start = RESULT.indexOf('{pending && service && plan ? (');
+  assert.ok(start >= 0, 'the picker card first checks for a city plan');
+  const end = RESULT.indexOf('<View style={styles.footer}>', start);
+  const expression = RESULT.slice(start + 1, RESULT.lastIndexOf('}', end));
+  const js = ts.transpile(`return (${expression});`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'card.tsx');
+  const RoutedCard = 'RoutedCard';
+  const React = { createElement: (type, props) => ({ type, props: props ?? {} }) };
+  const card = (scope) =>
+    new Function('React', 'RoutedCard', 'pending', 'service', 'plan', 'pendingInfo', 'top', 'groupOf', 'serviceWhyText', 'agencyTitle', 'agencyUnit', 'routeWhy', js)(
+      React,
+      RoutedCard,
+      scope.pending,
+      scope.service,
+      scope.plan,
+      scope.pendingInfo,
+      { label: 'pavement_defect' },
+      groupOf,
+      S.serviceWhyText,
+      agencyTitle,
+      agencyUnit,
+      (agency) => `SF why for ${agency}`,
+    );
+  const van = { lat: 34.1867, lng: -118.4487 };
+  const la = { service: S.cityServiceOf('la'), plan: S.resultPlan(null, van), pendingInfo: { agency: 'PW - Street and Sewer Repair' } };
+  const shown = card({ ...la, pending: 'pavement_defect' });
+  assert.equal(shown.type, RoutedCard);
+  assert.deepEqual(shown.props, { label: 'Routes to', right: 'Model pick', name: 'Los Angeles', detail: null, group: 'streets', why: 'MyLA311 lists this as Street Pavement Issues.' });
+  assert.equal(card({ ...la, pending: 'graffiti' }).props.right, 'Your pick');
+  assert.equal(card({ ...la, pending: 'graffiti', pendingInfo: { agency: null } }).props.name, 'Los Angeles', 'whenever a pick is pending, even with no SF agency');
+  assert.equal(card({ ...la, pending: null }), null);
+  const html = await renderApp('components/ResultParts.tsx', 'RoutedCard', shown.props);
+  const text = shownText(html);
+  assert.match(text, /Routes to/);
+  assert.match(text, /Los Angeles/);
+  assert.match(text, /MyLA311 lists this as Street Pavement Issues\./);
+  assert.doesNotMatch(text, /San Francisco|Public Works|Street and Sewer Repair|DPW|SF why/, 'no SF agency on an LA pick');
+  const sf = card({ pending: 'pavement_defect', service: null, plan: null, pendingInfo: { agency: 'PW - Street and Sewer Repair' } });
+  assert.equal(sf.props.name, agencyTitle('PW - Street and Sewer Repair'), 'SF keeps its card');
+  assert.equal(sf.props.why, 'SF why for PW - Street and Sewer Repair');
+  const fontana = { id: 'ca_generic', kind: 'ca_city', name: 'Fontana', county: 'San Bernardino', near_boundary: false };
+  const generic = S.resultPlan({ jurisdiction: fontana, filing: null, request_type: null }, van);
+  assert.equal(card({ pending: 'pavement_defect', service: null, plan: generic, pendingInfo: { agency: 'PW - Street and Sewer Repair' } }), null, '`!plan` is pinned: a non-SF plan with no city service never shows the SF card');
+});
+
 test('round 7 L5: every request type a label lists stays short enough to join, so the list never reads ambiguously', async () => {
   for (const city of CITIES) {
     const data = pack(city.id);
