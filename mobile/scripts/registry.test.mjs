@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import test from 'node:test';
@@ -51,9 +51,10 @@ test('the test-file pattern catches every common orphan name', () => {
   }
 });
 
-test('an unlisted test in a subfolder or named .spec is reported, and a listed or imported one is not', () => {
+test('an unlisted test in a subfolder or named .spec is reported, and a listed or imported one is not', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'registry-'));
   made.push(dir);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'sub', 'deep'), { recursive: true });
   mkdirSync(join(dir, 'node_modules', 'pkg'), { recursive: true });
   for (const name of ['a.test.mjs', 'b.spec.mjs', 'sub/c.test.mjs', 'sub/d.spec.mjs', 'sub/deep/e.test.mjs', 'node_modules/pkg/x.test.mjs']) {
