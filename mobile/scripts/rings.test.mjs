@@ -193,7 +193,7 @@ test('the map passes the scaled cell to the grouping and the scaled geometry to 
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId, size\.fontScale\]/);
   assert.doesNotMatch(code, /AREA_CELL_PT/);
   const ring = code.slice(code.indexOf('function AreaMark('), code.indexOf('function PinDot('));
-  assert.match(ring, /const geometry = areaGeometry\(reports, fontScale, GROW_PIN_BOX\);/);
+  assert.match(ring, /const geometry = areaGeometry\(reports, fontScale, GROW_PIN_BOX, partial\);/);
   assert.match(ring, /<View style=\{\[styles\.pinBox, \{ width: geometry\.box, height: geometry\.box \}\]\}>/);
   assert.match(ring, /\{ width: geometry\.size, height: geometry\.size, borderRadius: geometry\.size \/ 2 \}/);
 });
@@ -205,7 +205,7 @@ test('on iOS the ring count is lowered by the measured rise of SF Pro digits, gr
   assert.equal(areaGeometry(7, 3.12).inkDrop, 2.67, 'the shared Text caps at 2, so the drop does too');
   const code = flat(source(MAP));
   const ring = code.slice(code.indexOf('function AreaMark('), code.indexOf('function PinDot('));
-  assert.match(ring, /<Text style=\{\[styles\.areaText, Platform\.OS === 'ios' && \{ transform: \[\{ translateY: geometry\.inkDrop \}\] \}\]\}>\{reports\}<\/Text>/);
+  assert.match(ring, /<Text style=\{\[styles\.areaText, Platform\.OS === 'ios' && \{ transform: \[\{ translateY: geometry\.inkDrop \}\] \}\]\}>\{floorCount\(reports, partial\)\}<\/Text>/);
 });
 
 const ZOOMED_OUT = { latitude: 37.78, longitude: -122.42, latitudeDelta: 0.16, longitudeDelta: 0.08 };
@@ -287,7 +287,7 @@ test('the moved pin and ring keep their places in the screen reader order and th
   assert.deepEqual([pins[1].lat, pins[1].lng], [37.781, -122.421], 'the place itself is not moved');
   const code = flat(source(MAP));
   assert.match(code, /\{marks\.map\(\(mark\) => mark\.kind === 'pin' \? \( <Marker key=\{mark\.cluster\.id\} coordinate=\{\{ latitude: mark\.lat, longitude: mark\.lng \}\}/);
-  assert.match(code, /<Marker key=\{mark\.area\.id\} coordinate=\{\{ latitude: mark\.area\.lat, longitude: mark\.area\.lng \}\} anchor=\{MARKER_CENTER\} onPress=\{\(\) => \{ opening\.current\.touched\(\); zoomInto\(mark\.area\); \}\} accessibilityRole="button" accessibilityLabel=\{areaLabel\(mark\.area\.reports, mark\.area\.places\)\}/);
+  assert.match(code, /<Marker key=\{mark\.area\.id\} coordinate=\{\{ latitude: mark\.area\.lat, longitude: mark\.area\.lng \}\} anchor=\{MARKER_CENTER\} onPress=\{\(\) => \{ opening\.current\.touched\(\); zoomInto\(mark\.area\); \}\} accessibilityRole="button" accessibilityLabel=\{areaLabel\(mark\.area\.reports, mark\.area\.places, mark\.area\.partial\)\}/);
 });
 
 test('a ring of places with unknown counts still sits between them, and counts an unknown place as one report', () => {

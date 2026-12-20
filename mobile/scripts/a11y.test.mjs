@@ -529,7 +529,7 @@ test('source guard: both markers anchor at their centre, so on Android each dot 
     assert.match(tag, /\banchor=\{MARKER_CENTER\}/, tag);
   }
   assert.match(markers[0], /<Pin cluster=\{mark\.cluster\}/);
-  assert.match(markers[1], /<AreaMark reports=\{mark\.area\.reports\} \/>/);
+  assert.match(markers[1], /<AreaMark reports=\{mark\.area\.reports\} partial=\{mark\.area\.partial\} \/>/);
   for (const name of ['pinBox', 'area']) {
     assert.doesNotMatch(normalized(styleEntry(code.slice(code.indexOf('StyleSheet.create(')), name)), /position|top|left|margin/, `${name} stays centred in its box`);
   }

@@ -18,7 +18,9 @@ import { Icon } from '../../components/Icon';
 import MapView, { Callout, Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  AT_LEAST,
   areaLabel,
+  floorCount,
   legendLabel,
   mapFailedMessage,
   mapFailedText,
@@ -78,7 +80,7 @@ const GROW_PIN_BOX = Platform.OS === 'android';
 const SPEECH_AFTER_FOCUS_MS = 500;
 const AREA_MIN_LNG_DELTA = 0.015;
 
-type Area = { id: string; lat: number; lng: number; reports: number; places: number };
+type Area = { id: string; lat: number; lng: number; reports: number; places: number; partial: boolean };
 
 type Mark = { kind: 'pin'; cluster: ReportCluster; lat: number; lng: number } | { kind: 'area'; area: Area };
 
@@ -121,6 +123,7 @@ function groupIntoAreas(
           lng: members.reduce((total, member) => total + member.lng * (member.count ?? 1), 0) / reports,
           reports,
           places: members.length,
+          partial: members.some((member) => member.count === null),
         },
       });
     }
@@ -182,14 +185,14 @@ function groupIntoAreas(
   return marks;
 }
 
-function AreaMark({ reports }: { reports: number }) {
+function AreaMark({ reports, partial }: { reports: number; partial: boolean }) {
   const styles = useStyles();
   const { fontScale } = useWindowDimensions();
-  const geometry = areaGeometry(reports, fontScale, GROW_PIN_BOX);
+  const geometry = areaGeometry(reports, fontScale, GROW_PIN_BOX, partial);
   return (
     <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
       <View style={[styles.area, { width: geometry.size, height: geometry.size, borderRadius: geometry.size / 2 }]}>
-        <Text style={[styles.areaText, Platform.OS === 'ios' && { transform: [{ translateY: geometry.inkDrop }] }]}>{reports}</Text>
+        <Text style={[styles.areaText, Platform.OS === 'ios' && { transform: [{ translateY: geometry.inkDrop }] }]}>{floorCount(reports, partial)}</Text>
       </View>
     </View>
   );
@@ -256,12 +259,17 @@ function Summary({
   const keyOpen = keyShown(fontScale);
   const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + (cluster.count ?? 1), 0);
+  const partial = clusters.some((cluster) => cluster.count === null);
   const heading = placeSetName(clusters.map((cluster) => cluster.latest));
   const radius = mapRadius(clusters);
   const counts = new Map<string, number>();
+  const unknown = new Set<string>();
   for (const cluster of clusters) {
     const key = pinMarkOf(cluster.latest).key;
     counts.set(key, (counts.get(key) ?? 0) + (cluster.count ?? 1));
+    if (cluster.count === null) {
+      unknown.add(key);
+    }
   }
   function toggleKey() {
     chooseKey(!keyOpen);
@@ -292,6 +300,7 @@ function Summary({
         <>
           <View style={stacked ? styles.keyLineStacked : styles.keyLine}>
             <Text style={[styles.totals, !stacked && styles.totalsBeside]}>
+              {partial ? <Text style={styles.totalsWord}>{AT_LEAST} </Text> : null}
               {reports}
               <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} in </Text>
               {clusters.length}
@@ -313,11 +322,11 @@ function Summary({
                     key={mark.key}
                     style={styles.legendItem}
                     accessible
-                    accessibilityLabel={legendLabel(mark.name, counts.get(mark.key) ?? 0)}
+                    accessibilityLabel={legendLabel(mark.name, counts.get(mark.key) ?? 0, unknown.has(mark.key))}
                   >
                     <PinDot mark={mark} diameter={legendDot} />
                     <Text style={styles.legendText}>
-                      {mark.name} <Text style={styles.legendCount}>{counts.get(mark.key) ?? 0}</Text>
+                      {mark.name} <Text style={styles.legendCount}>{floorCount(counts.get(mark.key) ?? 0, unknown.has(mark.key))}</Text>
                     </Text>
                   </View>
                 ))}
@@ -724,10 +733,10 @@ function LiveMap() {
                 zoomInto(mark.area);
               }}
               accessibilityRole="button"
-              accessibilityLabel={areaLabel(mark.area.reports, mark.area.places)}
-              title={Platform.OS === 'android' ? areaLabel(mark.area.reports, mark.area.places) : undefined}
+              accessibilityLabel={areaLabel(mark.area.reports, mark.area.places, mark.area.partial)}
+              title={Platform.OS === 'android' ? areaLabel(mark.area.reports, mark.area.places, mark.area.partial) : undefined}
             >
-              <AreaMark reports={mark.area.reports} />
+              <AreaMark reports={mark.area.reports} partial={mark.area.partial} />
               {Platform.OS === 'android' ? <SilentCallout /> : null}
             </Marker>
           ),

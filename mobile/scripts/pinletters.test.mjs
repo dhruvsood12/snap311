@@ -299,7 +299,7 @@ test('the legend shows the same glyph dot as the pins, at the single pin size, w
   assert.match(summary, /\{PIN_MARKS\.map\(\(mark\) => \(/);
   assert.match(summary, /<PinDot mark=\{mark\} diameter=\{legendDot\} \/>/);
   assert.match(summary, /const key = pinMarkOf\(cluster\.latest\)\.key;/, 'the legend counts each place under the mark its pin wears');
-  assert.match(summary, /accessibilityLabel=\{legendLabel\(mark\.name, counts\.get\(mark\.key\) \?\? 0\)\} > <PinDot mark=\{mark\} diameter=\{legendDot\} \/> <Text style=\{styles\.legendText\}> \{mark\.name\} <Text style=\{styles\.legendCount\}>/, 'the group name sits beside its dot and is spoken with its count');
+  assert.match(summary, /accessibilityLabel=\{legendLabel\(mark\.name, counts\.get\(mark\.key\) \?\? 0, unknown\.has\(mark\.key\)\)\} > <PinDot mark=\{mark\} diameter=\{legendDot\} \/> <Text style=\{styles\.legendText\}> \{mark\.name\} <Text style=\{styles\.legendCount\}>/, 'the group name sits beside its dot and is spoken with its count');
   assert.doesNotMatch(summary, /<Dot\b|AUTHORITIES|authorityOf|mark\.(?:code|short|letter)\b/);
 });
 
