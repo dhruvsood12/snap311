@@ -1764,7 +1764,7 @@ test('a count that is not a whole number from 1 to the server list size is unkno
       assert.equal(shownText(shown.list), shape === 'v1' ? 'Pothole or street pavement damage Streets and sidewalks 400 Van Ness Ave' : 'Pothole or street pavement damage Streets and sidewalks', where);
       assert.equal(labels(shown.cards[0])[0], 'today', `${where}: the card header speaks only the time`);
       assert.ok(labels(shown.map).includes(`Pothole or street pavement damage, ${tail}`), `${where}: the pin label leaves the count out`);
-      assert.match(shownText(shown.map), /^San Francisco List 1 report in 1 place Hide key Streets and sidewalks 1 /, `${where}: in the totals a place holds at least one report`);
+      assert.match(shownText(shown.map), /^San Francisco List At least 1 report in 1 place Hide key Streets and sidewalks 1\+ /, `${where}: in the totals a place holds at least one report, and the floor says so`);
       const pin = shown.map.slice(shown.map.indexOf('>', shown.map.indexOf('data-marker="true"')) + 1);
       assert.equal(shownText(pin), '', `${where}: the pin shows no count badge`);
       assert.deepEqual(glyphs(pin), ['groupStreets'], `${where}: the pin shows its group glyph`);
@@ -1772,11 +1772,11 @@ test('a count that is not a whole number from 1 to the server list size is unkno
   }
   const { mapLoadedText, sortPlaces } = await appModule('a11yText.ts');
   assert.deepEqual(sortPlaces([{ id: 'a', count: null }, { id: 'b', count: 2 }, { id: 'c', count: 1 }]).map((place) => place.id), ['b', 'a', 'c'], 'an unknown count sorts as one report');
-  assert.equal(mapLoadedText([{ count: null }, { count: 2 }]), 'Live map loaded. 3 reports at 2 places.');
+  assert.equal(mapLoadedText([{ count: null }, { count: 2 }]), 'Live map loaded. At least 3 reports at 2 places.');
   const zero = { ...PUBLIC.clusters[0], count: 0 };
   assert.equal(readPlaces([zero])[0].count, null, 'a place with no reports is a broken count');
   assert.deepEqual(placeCount(zero, NOW), { count: null, time: 'today', spoken: 'today' });
-  assert.equal(mapLoadedText(readPlaces([zero])), 'Live map loaded. 1 report at 1 place.', 'never "No reports yet" over a pin');
+  assert.equal(mapLoadedText(readPlaces([zero])), 'Live map loaded. At least 1 report at 1 place.', 'never "No reports yet" over a pin');
 });
 
 test('with no places the map hint names no radius, since there is no row to read the grouping from; v1 places keep 75 m and #160 places 160 m', async () => {
