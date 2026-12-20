@@ -122,9 +122,17 @@ function pointOf(cluster: ListedCluster) {
   };
 }
 
+function calendarDay(day: unknown) {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    return undefined;
+  }
+  const at = Date.parse(day);
+  return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === day ? day : undefined;
+}
+
 function publicOnly(cluster: ListedCluster): ListedCluster {
-  const { id, count, confirmations, first_day, last_day, latest } = cluster;
-  const { category, authority_group, jurisdiction, place, day } = latest;
+  const { id, count, confirmations, latest } = cluster;
+  const { category, authority_group, jurisdiction, place } = latest;
   const at = pointOf(cluster);
   return {
     id,
@@ -132,8 +140,8 @@ function publicOnly(cluster: ListedCluster): ListedCluster {
     lng: at.lng,
     count,
     confirmations,
-    first_day,
-    last_day,
+    first_day: calendarDay(cluster.first_day),
+    last_day: calendarDay(cluster.last_day),
     shape: 'public',
     latest: {
       category,
@@ -142,7 +150,7 @@ function publicOnly(cluster: ListedCluster): ListedCluster {
       lat: at.latestLat,
       lng: at.latestLng,
       place,
-      day,
+      day: calendarDay(latest.day),
       confirmations: latest.confirmations,
     },
   };
@@ -202,10 +210,12 @@ export function readPlaces(listed: unknown): ReportCluster[] | null | undefined 
   if (!Array.isArray(listed)) {
     return null;
   }
+  const seen = new Set<string>();
   return readClusters(
     listed
       .filter(readable)
       .filter((cluster) => onMap(cluster.latest.category))
+      .filter((cluster) => !seen.has(cluster.id) && !!seen.add(cluster.id))
       .map((cluster) => ({
         ...(detectShape(cluster) === 'public' ? publicOnly(cluster) : v1Display(cluster)),
         count: reportCount(cluster.count),

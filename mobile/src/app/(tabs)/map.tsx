@@ -48,7 +48,16 @@ import { PlaceList } from '../../components/PlaceList';
 import { FOCUS_DELAY_MS, SecondaryButton, TextLink, moveFocus } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
 import { HIDE_KEY, SHOW_KEY, chooseKey, keyShown, keyStacked } from '../../mapKey';
-import { mapLayout, summaryMax, validRegion } from '../../mapLayout';
+import {
+  MERCATOR_EDGE,
+  mapLayout,
+  mercatorLatitude,
+  mercatorY,
+  screenDegrees,
+  summaryMax,
+  validRegion,
+  wrapLongitude,
+} from '../../mapLayout';
 import { SAN_FRANCISCO, openingCamera, openingRegion, saveCamera, savedCamera } from '../../mapOpening';
 import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrGroup, placeSetName, readPlaces } from '../../mapPlace';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
@@ -95,18 +104,19 @@ function groupIntoAreas(
 ): Mark[] {
   const pin = (cluster: ReportCluster): Mark => ({ kind: 'pin', cluster, lat: cluster.lat, lng: cluster.lng });
   const marks: Mark[] = [];
+  const { perLng, perY } = screenDegrees(region, size);
   if (region.longitudeDelta < AREA_MIN_LNG_DELTA) {
     marks.push(...clusters.map(pin));
   } else {
-    const cellLng = (region.longitudeDelta / size.width) * cell;
-    const cellLat = (region.latitudeDelta / size.height) * cell;
+    const cellLng = perLng * cell;
+    const cellY = perY * cell;
     const cells = new Map<string, ReportCluster[]>();
     for (const cluster of clusters) {
       if (cluster.id === keep) {
         marks.push(pin(cluster));
         continue;
       }
-      const key = `${Math.floor(cluster.lat / cellLat)}:${Math.floor(cluster.lng / cellLng)}`;
+      const key = `${Math.floor(mercatorY(cluster.lat) / cellY)}:${Math.floor(cluster.lng / cellLng)}`;
       cells.set(key, [...(cells.get(key) ?? []), cluster]);
     }
     for (const [key, members] of cells) {
@@ -140,28 +150,25 @@ function groupIntoAreas(
       continue;
     }
     const reach = cell / 2 / Math.sin(Math.PI / shared.length);
-    const reachLat = reach * (region.latitudeDelta / size.height);
-    const reachLng = reach * (region.longitudeDelta / size.width);
+    const reachY = reach * perY;
+    const reachLng = reach * perLng;
     shared.sort((a, b) => (a.cluster.id < b.cluster.id ? -1 : a.cluster.id > b.cluster.id ? 1 : 0));
     shared.forEach((mark, index) => {
       const turn = (2 * Math.PI * index) / shared.length;
-      const lat = Math.min(90 - reachLat, Math.max(-90 + reachLat, roundCoord(mark.cluster.lat)));
-      const lng = Math.min(180 - reachLng, Math.max(-180 + reachLng, roundCoord(mark.cluster.lng)));
-      mark.lat = lat + Math.cos(turn) * reachLat;
-      mark.lng = lng + Math.sin(turn) * reachLng;
+      const y = Math.min(MERCATOR_EDGE - reachY, Math.max(reachY - MERCATOR_EDGE, mercatorY(roundCoord(mark.cluster.lat))));
+      mark.lat = mercatorLatitude(y + Math.cos(turn) * reachY);
+      mark.lng = wrapLongitude(roundCoord(mark.cluster.lng) + Math.sin(turn) * reachLng);
     });
   }
   const open = marks.find((mark): mark is Extract<Mark, { kind: 'pin' }> => mark.kind === 'pin' && mark.cluster.id === keep);
-  const perLat = region.latitudeDelta / size.height;
-  const perLng = region.longitudeDelta / size.width;
-  if (open && Number.isFinite(perLat) && Number.isFinite(perLng) && perLat > 0 && perLng > 0) {
+  if (open && Number.isFinite(perY) && Number.isFinite(perLng) && perY > 0 && perLng > 0) {
     let pair: { area: Area; east: number; north: number; apart: number } | null = null;
     for (const mark of marks) {
       if (mark.kind !== 'area') {
         continue;
       }
-      const east = (open.lng - mark.area.lng) / perLng;
-      const north = (open.lat - mark.area.lat) / perLat;
+      const east = wrapLongitude(open.lng - mark.area.lng) / perLng;
+      const north = (mercatorY(open.lat) - mercatorY(mark.area.lat)) / perY;
       const apart = Math.hypot(east, north);
       if (apart < cell && (!pair || apart < pair.apart)) {
         pair = { area: mark.area, east, north, apart };
@@ -169,12 +176,12 @@ function groupIntoAreas(
     }
     if (pair) {
       const [unitEast, unitNorth] = pair.apart > 0 ? [pair.east / pair.apart, pair.north / pair.apart] : [0, 1];
-      const midLat = (open.lat + pair.area.lat) / 2;
-      const midLng = (open.lng + pair.area.lng) / 2;
-      open.lat = midLat + (unitNorth * cell * perLat) / 2;
-      open.lng = midLng + (unitEast * cell * perLng) / 2;
-      pair.area.lat = midLat - (unitNorth * cell * perLat) / 2;
-      pair.area.lng = midLng - (unitEast * cell * perLng) / 2;
+      const midY = (mercatorY(open.lat) + mercatorY(pair.area.lat)) / 2;
+      const midLng = pair.area.lng + (pair.east * perLng) / 2;
+      open.lat = mercatorLatitude(midY + (unitNorth * cell * perY) / 2);
+      open.lng = wrapLongitude(midLng + (unitEast * cell * perLng) / 2);
+      pair.area.lat = mercatorLatitude(midY - (unitNorth * cell * perY) / 2);
+      pair.area.lng = wrapLongitude(midLng - (unitEast * cell * perLng) / 2);
     }
   }
   for (const mark of marks) {

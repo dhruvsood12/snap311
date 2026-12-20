@@ -3255,24 +3255,47 @@ test('Reduce Motion reaches all three motions: the ring zoom, the 911 scroll and
 const MAP_MOVES = ['animateToRegion', 'animateCamera', 'animateToCoordinate', 'fitToCoordinates', 'fitToElements', 'fitToSuppliedMarkers'];
 const SCROLLS = ['scrollTo', 'scrollToEnd', 'scrollToIndex', 'scrollToOffset', 'scrollToLocation'];
 const STILL = ["'none'", "'fade'", '"none"', '"fade"'];
+const STILL_VALUES = ['none', 'fade'];
 
 function motionProblems(path, text) {
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const said = (node) => node.getText(file).replace(/\s+/g, ' ');
   const switched = (node) => /\breduceMotion\b/.test(node.getText(file));
+  const reduced = (node) => {
+    try {
+      return { value: new Function('reduceMotion', `return (${node.getText(file)});`)(true) };
+    } catch {
+      return null;
+    }
+  };
+  const stillWhenReduced = (node, still) => {
+    const seen = switched(node) ? reduced(node) : null;
+    return seen !== null && still(seen.value);
+  };
+  const inside = (outer, inner) => !!outer && inner.pos >= outer.pos && inner.end <= outer.end;
+  const branch = (at, node) => {
+    if (ts.isIfStatement(at)) {
+      return inside(at.thenStatement, node) ? [at.expression, true] : inside(at.elseStatement, node) ? [at.expression, false] : null;
+    }
+    if (ts.isConditionalExpression(at)) {
+      return inside(at.whenTrue, node) ? [at.condition, true] : inside(at.whenFalse, node) ? [at.condition, false] : null;
+    }
+    if (ts.isBinaryExpression(at) && inside(at.right, node)) {
+      const operator = at.operatorToken.kind;
+      return operator === ts.SyntaxKind.AmpersandAmpersandToken ? [at.left, true] : operator === ts.SyntaxKind.BarBarToken ? [at.left, false] : null;
+    }
+    return null;
+  };
   const guarded = (node) => {
-    for (let at = node; at && !ts.isSourceFile(at); at = at.parent) {
-      if (switched(at) && at !== node && (ts.isIfStatement(at) || ts.isConditionalExpression(at) || ts.isBinaryExpression(at))) {
-        const test = ts.isIfStatement(at) ? at.expression : ts.isConditionalExpression(at) ? at.condition : at.left;
-        if (switched(test)) {
-          return true;
-        }
-      }
-      if (ts.isFunctionLike(at)) {
-        break;
+    for (let at = node.parent; at && !ts.isSourceFile(at) && !ts.isFunctionLike(at); at = at.parent) {
+      const found = branch(at, node);
+      if (found && switched(found[0])) {
+        const [test, runsWhenTrue] = found;
+        const seen = reduced(test);
+        return seen !== null && Boolean(seen.value) !== runsWhenTrue;
       }
     }
-    return switched(node);
+    return false;
   };
   const problems = [];
   const found = { moves: 0, scrolls: 0, animations: 0 };
@@ -3285,7 +3308,7 @@ function motionProblems(path, text) {
         const duration = node.arguments[1];
         if (name !== 'animateToRegion') {
           problems.push(`${path}: ${name} needs a Reduce Motion check before it is used: ${said(node)}`);
-        } else if (!duration || !(duration.getText(file) === '0' || switched(duration))) {
+        } else if (!duration || !(duration.getText(file) === '0' || stillWhenReduced(duration, (value) => value === 0))) {
           problems.push(`${path}: animateToRegion passes a fixed duration: ${said(node)}`);
         }
       }
@@ -3295,7 +3318,7 @@ function motionProblems(path, text) {
         const animated = options && ts.isObjectLiteralExpression(options) ? options.properties.find((property) => property.name?.getText(file) === 'animated') : null;
         if (!animated || !ts.isPropertyAssignment(animated)) {
           problems.push(`${path}: ${name} animates by default, so it must say animated: ${said(node)}`);
-        } else if (!(animated.initializer.getText(file) === 'false' || switched(animated.initializer))) {
+        } else if (!(animated.initializer.getText(file) === 'false' || stillWhenReduced(animated.initializer, (value) => value === false))) {
           problems.push(`${path}: ${name} animates without the switch: ${said(node)}`);
         }
       }
@@ -3308,7 +3331,7 @@ function motionProblems(path, text) {
       found.animations += 1;
       const value = ts.isJsxAttribute(node) ? node.initializer : node.initializer;
       const shown = value ? (ts.isJsxExpression(value) && value.expression ? value.expression : value) : null;
-      if (!shown || !(STILL.includes(shown.getText(file)) || switched(shown))) {
+      if (!shown || !(STILL.includes(shown.getText(file)) || stillWhenReduced(shown, (value) => STILL_VALUES.includes(value)))) {
         problems.push(`${path}: ${node.name.getText(file)} moves without the Reduce Motion switch: ${said(node)}`);
       }
     }

@@ -305,7 +305,7 @@ test('the map reads the places through readPlaces, which hands them to readClust
   const place = readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8').replace(/\s+/g, ' ');
   assert.match(
     place,
-    /if \(!Array\.isArray\(listed\)\) \{ return null; \} return readClusters\( listed \.filter\(readable\) \.filter\(\(cluster\) => onMap\(cluster\.latest\.category\)\) \.map\(\(cluster\) => \(\{ \.\.\.\(detectShape\(cluster\) === 'public' \? publicOnly\(cluster\) : v1Display\(cluster\)\), count: reportCount\(cluster\.count\), confirmations: confirmationCount\(cluster\.confirmations\), \}\)\), \);/,
+    /if \(!Array\.isArray\(listed\)\) \{ return null; \} const seen = new Set<string>\(\); return readClusters\( listed \.filter\(readable\) \.filter\(\(cluster\) => onMap\(cluster\.latest\.category\)\) \.filter\(\(cluster\) => !seen\.has\(cluster\.id\) && !!seen\.add\(cluster\.id\)\) \.map\(\(cluster\) => \(\{ \.\.\.\(detectShape\(cluster\) === 'public' \? publicOnly\(cluster\) : v1Display\(cluster\)\), count: reportCount\(cluster\.count\), confirmations: confirmationCount\(cluster\.confirmations\), \}\)\), \);/,
   );
 });
 
@@ -956,7 +956,7 @@ test('render: the place card shows the group glyph, title, group name, rows and 
   assert.match(v1.j57v1pothole.text, /^3 reports within 75 m first 3 d ago Close SF Public Works Streets and sidewalks Plus 2 open city reports nearby \+1 added once on this map /);
   assert.deepEqual([v1.j57v1vehicle.glyphs, v1.j57v1light.glyphs], [['groupTraffic'], ['groupOther']]);
   assert.ok(v1.j57v1light.labels.includes('Model: Mock data: no model or Claude call was made, report in English'));
-  const pub = Object.fromEntries(await Promise.all(readPlaces([...PUBLIC.clusters, LEAKY]).map(async (place, i) => [i === PUBLIC.clusters.length ? 'leaky' : place.id, await card(place)])));
+  const pub = Object.fromEntries(await Promise.all(readPlaces([...PUBLIC.clusters, { ...LEAKY, id: 'leaky' }]).map(async (place, i) => [i === PUBLIC.clusters.length ? 'leaky' : place.id, await card(place)])));
   assert.deepEqual(pub.k97pubpothole.labels, [
     '3 reports within 160 meters, first 3 days ago',
     'Close',
