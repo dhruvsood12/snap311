@@ -6,7 +6,7 @@ import { LIMIT_SETTLE_MS, keyRefused, type TextSelection } from '../typingLimit'
 import { announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
-import { addressOutsideText, addressUnplacedText, cityAt, trailingCity } from '../place';
+import { addressOutsideText, addressUnplacedText, cityAt, endsWithPlace, trailingCity } from '../place';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { FOCUS_DELAY_MS, Label, SecondaryButton, TextLink, moveFocus } from './ui';
 
@@ -34,7 +34,7 @@ const SPEECH_AFTER_FOCUS_MS = 500;
 
 function offersTyped(query: string) {
   const other = trailingCity(query);
-  return !other || other.id === 'sf';
+  return !other || (other.id === 'sf' && endsWithPlace(query, other.name));
 }
 
 function notFoundText(query: string) {

@@ -121,8 +121,14 @@ test('round 10 (design L-c focus): after a 503 not yet the unmounted Write butto
   assert.match(effect, /else \{ say\(line\); \} ?$/, 'other failures keep the button and its focus, and only speak');
   assert.match(code, /const faultLine = useRef<ComponentRef<typeof Text>>\(null\);/);
   assert.match(code, /<FaultCard kicker="Couldn't write the report" bodyRef=\{faultLine\} body=\{/, 'the report error card puts the ref on its line');
-  const card = code.slice(code.indexOf('<FaultCard kicker="Couldn\'t write the report"'));
-  assert.ok(card.indexOf('<CopyButton text={detailsText(') > 0, 'Copy details follows the card');
+  const card = code.indexOf('<FaultCard kicker="Couldn\'t write the report"');
+  const footer = code.indexOf(') : !report ? (', card);
+  assert.ok(card > 0 && footer > card, 'the error card comes before the footer');
+  assert.match(
+    code.slice(footer),
+    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{detailsText\([^]*?\)\} label="Copy details for the city" \/>/,
+    'with no report yet, the next control after the hidden Write button is "Copy details for the city", not the report branch\'s "Copy report"',
+  );
   const parts = flat(source('components/ResultParts.tsx'));
   assert.match(parts, /bodyRef\?: ComponentProps<typeof LangText>\['ref'\];/);
   assert.match(parts, /<LangText ref=\{bodyRef\} lang=\{bodyLanguage\}/);

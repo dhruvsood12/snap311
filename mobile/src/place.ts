@@ -561,12 +561,17 @@ export function endsWithPlace(text: string, place: string) {
 }
 
 export function endsWithCity(text: string) {
-  const words = placeWords(text);
-  return PLACE_CITIES.some((city) => endsWithWords(words, city.name));
+  return trailingCity(text) !== null;
+}
+
+export function onlyCityName(text: string) {
+  const words = placeWords(text).join(' ');
+  return PLACE_CITIES.some((city) => normalWords(city.name).join(' ') === words);
 }
 
 export function trailingCity(text: string) {
-  return PLACE_CITIES.find((city) => endsWithPlace(text, city.name)) ?? null;
+  const words = placeWords(text);
+  return PLACE_CITIES.find((city) => endsWithWords(words, city.name)) ?? null;
 }
 
 function worksIn() {

@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
-import { type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt, endsWithCity, endsWithPlace, withoutShortName, withoutUnit } from './place';
+import { type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt, endsWithCity, endsWithPlace, onlyCityName, withoutShortName, withoutUnit } from './place';
 
 export type LocationSource = 'gps' | 'photo' | 'typed';
 
@@ -257,6 +257,9 @@ export async function geocodeAddress(
 ): Promise<GeoFix[] | 'outside' | 'unplaced'> {
   const address = text.trim();
   const core = withoutUnit(address);
+  if (onlyCityName(core)) {
+    return [];
+  }
   const open = !core.includes(',') && namedCities(core).length === 0;
   const bias = open ? (near === undefined ? await phoneCity() : near) : null;
   const typed = await Location.geocodeAsync(address).catch(() => []);
