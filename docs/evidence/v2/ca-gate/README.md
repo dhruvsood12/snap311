@@ -2,6 +2,8 @@
 
 The PNGs were re-encoded to fit the evidence budget (an adaptive 256-colour palette at the same 640 px width; 5.4 MB to 2.6 MB).
 
+Eleven of the largest PNGs (the five iOS address shots and six iOS Result shots) were then re-encoded to 128 colours to fit the evidence budget, at the same 640 px width; the folder went from 4,078,011 to 3,775,472 bytes, this README included.
+
 ## Heads, and what changed since each shot
 
 | Shots | Taken at | Changed since, in the app |
