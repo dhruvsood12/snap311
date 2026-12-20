@@ -311,15 +311,14 @@ test('glass is checked as an opaque colour, so it may only sit on a solid ground
   assert.match(bar, /<View style=\{\[styles\.dock, \{ paddingBottom: insets\.bottom \}\]\}> <View style=\{styles\.capsule\}> <View style=\{styles\.glass\} \/>/, 'the glass layer sits inside the dock');
 });
 
-test('the design nits: a firmer light border, a dark destructive fill that holds on a pressed row, chips that mark selection by weight, and no control under 48', () => {
+test('the design nits: a firmer light border, a dark destructive fill that holds on a pressed row, and no control under 48', () => {
   const { light, dark } = tokens.TOKENS;
   assert.equal(light.borderStrong, '#848489');
   assert.ok(contrast(light.borderStrong, light.pressed) >= 3, `light borderStrong on pressed ${contrast(light.borderStrong, light.pressed).toFixed(2)}`);
   assert.ok(contrast(dark.dangerFill, dark.pressed) >= 3, `dark dangerFill on pressed ${contrast(dark.dangerFill, dark.pressed).toFixed(2)}`);
   assert.ok(tokens.CONTRAST_UI_GROUNDS.includes('pressed'), 'every UI part is checked on pressed');
   const ui = source(join('components', 'ui.tsx')).replace(/\s+/g, ' ');
-  assert.match(ui, /chipText: \{[^}]*fontWeight: '600' \}/);
-  assert.match(ui, /chipTextSelected: \{ fontWeight: '700' \}/);
+  assert.doesNotMatch(ui, /export function Chip\(/, 'the selectable Chip had no reader and is gone; the map legend chip marks nothing selected');
   const sizes = source('theme.ts').match(/export const control = \{([^}]*)\}/)?.[1] ?? '';
   const values = [...sizes.matchAll(/: (\d+)/g)].map((match) => Number(match[1]));
   assert.ok(values.length >= 3 && Math.min(...values) >= 48, `control sizes ${values.join(', ')}`);

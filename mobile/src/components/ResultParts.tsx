@@ -6,9 +6,10 @@ import { duplicateRowLabel, optionLabel, pipelineStepLabel } from '../a11yText';
 import type { WorkGroup } from '../api';
 import { authorityOf } from '../categories';
 import { stepTime } from '../elapsed';
+import { GROUP_MARKS } from '../groupMarks';
 import { labelWidth, STACK_SCALE, textScale } from '../textScale';
 import { type Colors, hairline, radius as corner, space, themed, useTheme } from '../theme';
-import { Icon, type IconName } from './Icon';
+import { Icon } from './Icon';
 import { LangText } from './LangText';
 import { Badge, Card, Label, SectionHead, TextLink, toggleAction } from './ui';
 
@@ -159,16 +160,6 @@ export function CategoryHeader({
   );
 }
 
-type GroupTone = 'groupStreets' | 'groupTraffic' | 'groupWater' | 'groupCleanliness' | 'groupOther';
-
-const GROUP_MARKS: Record<WorkGroup, { icon: IconName; tone: GroupTone }> = {
-  streets: { icon: 'groupStreets', tone: 'groupStreets' },
-  traffic: { icon: 'groupTraffic', tone: 'groupTraffic' },
-  water_sewer: { icon: 'groupWater', tone: 'groupWater' },
-  cleanliness: { icon: 'groupCleanliness', tone: 'groupCleanliness' },
-  other: { icon: 'groupOther', tone: 'groupOther' },
-};
-
 const GROUP_NAMES: ReadonlyMap<string, string> = new Map(workGroups.groups.map((group) => [group.id, group.display_name]));
 
 export function groupName(group: WorkGroup) {
@@ -185,7 +176,7 @@ export function GroupTile({ group }: { group: WorkGroup }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Icon name={mark.icon} size={22} color={colors.onGroup} />
+      <Icon name={mark.glyph} size={22} color={colors.onGroup} />
     </View>
   );
 }
@@ -409,7 +400,7 @@ export function FaultCard({
   return (
     <View style={[styles.fault, compact && styles.faultCompact]}>
       <View style={styles.faultHead}>
-        <View style={[styles.code, styles.faultCode]}>
+        <View style={styles.faultCode}>
           <Icon name="alert" size={compact ? 16 : 18} color={colors.danger} />
           <Label color={colors.danger}>{kicker}</Label>
         </View>
@@ -500,7 +491,6 @@ const useStyles = themed(({ colors, type, shadow }) =>
     whoText: { flex: 1, gap: 2 },
     whoDetail: { ...type.subhead, color: colors.textMuted },
     groupTile: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-    code: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     codeText: { ...type.small, fontWeight: '600', color: colors.textMuted },
     routedWhy: { marginTop: 2 },
     skeletonTitle: { width: '72%', height: 26, marginTop: 8, borderRadius: corner.sm, backgroundColor: colors.raised },
@@ -583,7 +573,7 @@ const useStyles = themed(({ colors, type, shadow }) =>
       columnGap: 16,
       rowGap: 4,
     },
-    faultCode: { flexShrink: 1 },
+    faultCode: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
     ack: {
       minHeight: 48,
       flexDirection: 'row',

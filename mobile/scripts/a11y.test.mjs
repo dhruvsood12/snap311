@@ -266,8 +266,8 @@ test('ui.tsx no longer carries the agency Dot or the unused Chip, and every agen
   }
   const readers = (name) => files.filter((path) => path !== 'categories.ts' && new RegExp(`\\b${name}\\b`).test(source(path)));
   assert.deepEqual(readers('authorityOf'), ['components/ResultParts.tsx'], 'the Result route card shows the agency code');
-  assert.deepEqual(readers('agencyTitle').sort(), ['cityService.ts', 'components/ClusterCard.tsx']);
-  assert.deepEqual(readers('agencyUnit'), ['components/ClusterCard.tsx']);
+  assert.deepEqual(readers('agencyTitle').sort(), ['app/result.tsx', 'cityService.ts', 'components/ClusterCard.tsx']);
+  assert.deepEqual(readers('agencyUnit').sort(), ['app/result.tsx', 'components/ClusterCard.tsx']);
   assert.match(source('categories.ts'), /return AUTHORITIES\.find\(\(authority\) => authority\.key === prefix\)/, 'AUTHORITIES is read by authorityOf');
 });
 
@@ -1446,7 +1446,7 @@ test('source guard: each screen is padded clear of the side safe areas, so the s
 
 test('source guard: TextLink is a button by default and passes a role and state through (4.1.2)', () => {
   const code = source('components/ui.tsx').replace(/\s+/g, ' ');
-  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Dot('));
+  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Square('));
   assert.match(fn, /accessibilityRole = 'button'/, 'every TextLink runs an action in the app, so a screen reader must call it a button, not a link');
   assert.match(fn, /accessibilityRole\?: 'link' \| 'button'/, 'TextLink takes only the link or button role');
   assert.match(fn, /<Pressable [^>]*accessibilityRole=\{accessibilityRole\}/);
@@ -1531,7 +1531,7 @@ test('a TextLink with an expanded state runs its own Expand or Collapse from the
   assert.equal(toggleAction(undefined, 'android'), null, 'a TextLink with nothing to expand gets no action');
   assert.equal(toggleAction(false, 'ios'), null, 'iOS would list it as a custom action beside double-tap');
   const code = text.replace(/\s+/g, ' ');
-  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Dot('));
+  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Square('));
   assert.match(fn, /const toggle = toggleAction\(accessibilityState\?\.expanded, Platform\.OS\);/);
   assert.match(fn, /<Pressable [^>]*accessibilityActions=\{toggle \? \[\{ name: toggle \}\] : undefined\}/, 'React Native sends Expand or Collapse to JS only for listed actions');
   assert.match(

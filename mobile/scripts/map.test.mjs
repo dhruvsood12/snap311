@@ -699,14 +699,14 @@ test('every dot wears the Result card glyph and colour for its work group, and t
   assert.deepEqual(Object.fromEntries(PIN_MARKS.map((mark) => [mark.key, [mark.glyph, mark.tone]])), result, 'one report never wears two colour codes (row 13)');
   for (const path of ['mapPlace.ts', 'components/ResultParts.tsx']) {
     const code = readFileSync(join(dirname(CLIENT), path), 'utf8');
-    assert.match(code, /import \{ GROUP_MARKS \} from '\.{1,2}\/groupMarks';/, `${path} reads the one shared glyph table`);
+    assert.match(code, /import \{ GROUP_MARKS\b[^}]*\} from '\.{1,2}\/groupMarks';/, `${path} reads the one shared glyph table`);
     assert.doesNotMatch(code, /const GROUP_(?:MARKS|GLYPHS)\b|: \{ (?:icon|glyph): 'group\w+', tone: 'group\w+' \}/, `${path} keeps no copy of it`);
   }
   const keys = (data) => readPlaces(data.clusters).map((place) => pinMarkOf(place.latest).key);
   assert.deepEqual(keys(PUBLIC), ['streets', 'cleanliness', 'traffic', 'other', 'water_sewer']);
   assert.deepEqual(keys(V1), ['streets', 'traffic', 'cleanliness', 'other']);
   const card = readFileSync(join(dirname(CLIENT), 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(card, /<\/View> <Text style=\{type\.footnote\}>\{mark\.name\}<\/Text> <\/View>/, 'every card dot has its group name beside it');
+  assert.match(card, /<\/View> \{mark\.name === title \? null : <Text style=\{type\.footnote\}>\{mark\.name\}<\/Text>\} <\/View>/, 'every card dot has its group name beside it, in its title or under it');
   assert.doesNotMatch(card, /mark\.kind/);
 });
 
@@ -1047,7 +1047,7 @@ test('every pin label names the place through mapPlace, and each pin marker sits
   assert.match(list, /const mark = pinMarkOf\(item\.latest\); const name = placeName\(item\.latest\); const address = placeAddress\(item\.latest\); const tail = placeOrGroup\(item\.latest\);/);
   assert.match(list, /const reports = item\.count === null \? null : item\.count === 1 \? '1 report' : `\$\{item\.count\} reports`; const line = \[reports, tail\]\.filter\(Boolean\)\.join\(', '\);/, 'the row text names the same count, place and group as its label');
   assert.match(list, /\{line \? <Text style=\{type\.small\}>\{line\}<\/Text> : null\}/);
-  assert.match(readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8'), /export function placeOrGroup\(report: MapReport\) \{\n {2}return \[placeInSF\(report\) \? null : text\(report\.place\), pinMarkOf\(report\)\.name\]\.filter\(Boolean\)\.join\(', '\);\n\}/, 'every pin and row names its group, and outside SF its place first');
+  assert.match(readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8'), /export function placeOrGroup\(report: MapReport\) \{\n {2}const group = pinMarkOf\(report\)\.name;\n {2}return \[placeInSF\(report\) \? null : text\(report\.place\), group === placeName\(report\) \? null : group\]\.filter\(Boolean\)\.join\(', '\);\n\}/, 'every pin and row names its group, and outside SF its place first, unless its name already is the group');
   assert.match(list, /<Text style=\{type\.data\}>\{name\}<\/Text>/);
   assert.doesNotMatch(list, /latest\.(?:display_name|address|agency)\b/, 'a #160 row has none of these, so a screen reader would hear no category');
 });
@@ -1175,7 +1175,7 @@ test('render: an unknown category shows a neutral name, never its raw label, in 
   const odd4 = labels(shown.cards[2]);
   assert.ok(odd4.includes("Issue: Other, Claude's pick"), odd4.join(' | '));
   assert.ok(odd4.includes("Why: The usual agency for this category in SF's own 311 history. Picked by the resident. The model's top guess was Other, 0.41. Claude changed it from Other to Other"), odd4.join(' | '));
-  const markers = labels(shown.map).filter((l) => l.includes(" report") && !/^[^,]+, \d+ reports?$/.test(l));
+  const markers = [...shown.map.matchAll(/<div data-label="([^"]*)" data-role="button" data-marker="true"/g)].map(([, label]) => labels(`<div data-label="${label}">`)[0]);
   assert.ok(markers.length >= 2 && markers.every((l) => /^Other, \d+ reports?$|places nearby\. Zoom in$/.test(l)), markers.join(" | "));
 });
 
