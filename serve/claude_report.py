@@ -619,6 +619,8 @@ SERVER_SHAPES_RE = re.compile(
     r"|(?<![\d/])\d{1,2}/\d{1,2}/\d{4}(?![\d/])"
     r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)"
     r"|(?<![\d.])(?:-?\d{1,2}\.\d{3,}\s*,\s*-?\d{1,3}|-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,2})\.\d{3,}(?!\d|\.\d)"
+    r"|(?<![^\W_])(?i:lat(?:itude)?)\s*[:=]?\s*-?(?:90|[0-8]?\d)\.\d+\s*[,;]?\s*(?i:lng|lon(?:g(?:itude)?)?)\s*[:=]?\s*"
+    r"-?(?:180|1[0-7]\d|\d{1,2})\.\d+(?!\d|\.\d)"
     r"|(?<!\d)(?<!\d\.)\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}(?!\d|\.\d)"
     r"|[$\u20ac\u00a3\u00a5]\s?\d[\d,]*(?:\.\d+)?"
     r"|(?<![\d,.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])")
@@ -659,10 +661,12 @@ PHONE_GROUP_MIN = 7
 ID_LABELS = (
     r"pole(?:\s+(?:number|no\.?|#))?|case(?:\s+(?:number|no\.?|#))?|service\s+request(?:\s+(?:number|no\.?|#))?|sr"
     r"|request(?:\s+(?:number|no\.?|#))?|ticket(?:\s+(?:number|no\.?|#))?|parcel(?:\s+(?:number|no\.?|#))?|apn"
-    r"|poste|caso|solicitud|folio|parcela|n\u00famero\s+de\s+(?:caso|solicitud|folio)"
+    r"|hydrant|meter|poste|caso|solicitud|folio|parcela|numero\s+de\s+(?:caso|solicitud|folio)|hidrante|medidor"
     r"|\u0441\u0442\u043e\u043b\u0431|\u0437\u0430\u044f\u0432\u043a\u0430|\u0437\u0430\u044f\u0432\u043a\u0438"
-    r"|c\u1ed9t|m\u00e3\s+h\u1ed3\s+s\u01a1|kaso|numero\s+ng\s+kaso")
-CJK_ID_LABELS = r"\u7f16\u53f7|\u5de5\u5355|\u5355\u53f7"
+    r"|\u0433\u0438\u0434\u0440\u0430\u043d\u0442|\u0441\u0447\u0435\u0442\u0447\u0438\u043a"
+    r"|cot|ma\s+ho\s+so|tru\s+cuu\s+hoa|\u0111ong\s+ho(?:\s+nuoc)?|kaso|numero\s+ng\s+kaso")
+CJK_ID_LABELS = r"\u7f16\u53f7|\u5de5\u5355|\u5355\u53f7|\u6d88\u9632\u6813|\u6c34\u8868|\u7535\u8868|\u8868\u53f7"
+ID_PHONE_RE = re.compile(r"(?:(?:1[-.\s]?)?(?:\(\d{3}\)\s?|\d{3}[-.\s])\d{3}[-.\s]|\d{3}[-.\s])\d{4}(?![-.]?\d)")
 ID_RE = re.compile(r"(?:(?<![^\W_])(?:" + ID_LABELS + r")|(?:" + CJK_ID_LABELS + r"))\s*[#:]?\s*(\d[\d-]*)", re.IGNORECASE)
 REPORT_TEXT_SEPARATOR = " \u00a6 "
 ACRONYM_DOT = "(DOT)"
@@ -829,8 +833,8 @@ def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
     """The detection copy with the shapes the server controls blanked at the same length: the pack's
     service and app names, the pre-registered ABBREVIATIONS, California ZIP and ZIP+4, ISO and
     numeric dates, coordinates as location_text formats them, signed decimal pairs with 3 or more
-    decimals and one side of 2 or fewer whole digits ("34.0522, -118.2437", not "555.0199, 555.0198"),
-    dotted dates, money and numbers grouped in thousands, an ID right after an ID label (_ids: "Pole
+    decimals and one side of 2 or fewer whole digits ("34.0522, -118.2437", not "555.0199, 555.0198"), a
+    labelled latitude and longitude in range ("Lat 34.0522 lon -118.2437"), dotted dates, money and numbers grouped in thousands, an ID right after an ID label (_ids: "Pole
     number 1234567", "Case 24-00123456"), and valid clock times (_clock: "8:00-17:00" is no phone
     number now that ":" joins digits)."""
     pattern = _names_re(names)
@@ -842,9 +846,14 @@ def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
 
 def _ids(m: re.Match) -> str:
     """An ID label with the digit run right after it blanked: the run is the ID (a pole, case, service request,
-    ticket or parcel number), not a phone number. Only that run, up to the first character that is not a digit or
-    "-": "Pole 4521, 2135550199" keeps the phone number."""
+    ticket, parcel, hydrant or meter number), not a phone number. Only that run, up to the first character that is
+    not a digit or "-": "Pole 4521, 2135550199" keeps the phone number. A run that starts like a phone number
+    (ID_PHONE_RE: 213-555-0199, 1-213-555-0199, 555-0199, and their dotted, spaced and parenthesised forms) stays,
+    so "Case 213-555-0199" and "SR 1-213-555-0199" fail closed while "SR 1-1234567890" and "Case 24-00123456" pass.
+    The labels are written as the detection copy reads them, without marks ("cot", "ma ho so")."""
     a, b = m.span(1)
+    if ID_PHONE_RE.match(m.string, a):
+        return m.group(0)
     return m.group(0)[:a - m.start()] + "\x00" * (b - a)
 
 
