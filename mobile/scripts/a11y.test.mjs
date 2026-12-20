@@ -3401,6 +3401,8 @@ test('the Reduce Motion guard catches each kind of motion, including a switch th
     'a backwards layout animation': 'reduceMotion && LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
     'a backwards or-guard': '!reduceMotion || LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
     'a check the guard cannot read': 'map.current?.animateToRegion(region, reduceMotion && other ? 0 : 350);',
+    'a scroll switch the guard cannot read': 'scroller.current?.scrollTo({ y: 10, animated: reduceMotion && other });',
+    'a guard the check cannot read': 'if (!(reduceMotion && other)) { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
   };
   for (const [name, text] of Object.entries(bad)) {
     assert.ok(motionProblems('bad.tsx', text).problems.length > 0, name);

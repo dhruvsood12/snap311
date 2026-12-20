@@ -403,6 +403,7 @@ test('fanned pins, a paired pin and ring, and every other mark stay on the globe
     assert.deepEqual(fanned.map((m) => m.kind), ['pin', 'pin', 'pin', 'pin'], `${lat}, ${lng}`);
     assert.ok(fanned.every(onGlobe), `${lat}, ${lng}: ${fanned.map((m) => `${m.lat},${m.lng}`).join(' ')}`);
     assert.equal(new Set(fanned.map((m) => `${m.lat},${m.lng}`)).size, 4, `${lat}, ${lng}: the four pins still sit apart`);
+    assert.ok(fanned.every((m) => Math.abs(m.lat) <= POLE + 1e-9), `${lat}, ${lng}: every fanned pin stays on the Mercator map, which ends at ${POLE} degrees, so each can be tapped: ${fanned.map((m) => m.lat).join(' ')}`);
     const paired = group(pins, { latitude: lat, longitude: lng, ...ZOOMED_OUT, latitude: lat, longitude: lng }, SIZE, 'f2', 56);
     assert.deepEqual(paired.map((m) => m.kind), ['pin', 'area'], `${lat}, ${lng}`);
     assert.ok(paired.every(onGlobe), `${lat}, ${lng}: ${paired.map((m) => (m.kind === 'pin' ? `${m.lat},${m.lng}` : `${m.area.lat},${m.area.lng}`)).join(' ')}`);
@@ -489,6 +490,8 @@ test('a fan at 180 degrees wraps across the antimeridian, centred on its point, 
   const [pin, ring] = group([shared('a1', 10, 179.9995), shared('a2', 10, 179.9995), shared('p', 10, -179.9995)], region, SIZE, 'p', 56);
   assert.equal(pin.kind, 'pin');
   assert.ok(Math.abs(gap(region, SIZE)(pin, ring.area) - 56) < 1e-6, 'an open pin across the line from a ring is pushed one cell from it the short way round');
+  const pt = gap(region, SIZE);
+  assert.ok(pt(pin, { lat: 10, lng: -179.9995 }) <= 28 + 1e-6 && pt(ring.area, { lat: 10, lng: 179.9995 }) <= 28 + 1e-6, 'and each moves under half a cell, staying by the line instead of jumping to the far side of the globe');
 });
 
 test('every region the map moves to keeps its centre inside the poles by half its span, so MapKit never gets a region past them', async () => {
