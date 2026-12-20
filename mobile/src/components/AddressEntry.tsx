@@ -32,6 +32,15 @@ const MIN_CHARS = 4;
 const ADDRESS_LIMIT = MAP_TEXT_LIMIT;
 const SPEECH_AFTER_FOCUS_MS = 500;
 
+function offersTyped(query: string) {
+  const other = trailingCity(query);
+  return !other || other.id === 'sf';
+}
+
+function notFoundText(query: string) {
+  return offersTyped(query) ? matchesText(0) : addressUnplacedText(query);
+}
+
 export function AddressEntry({ initial, onResolved, onUseText, locationLinks, onCancel, autoFocus }: Props) {
   const styles = useStyles();
   const { colors, type } = useTheme();
@@ -145,7 +154,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     if (Platform.OS === 'ios' && search.kind === 'found') {
       announce(matchesText(search.fixes.length));
     } else if (Platform.OS === 'ios' && search.kind === 'not_found') {
-      announce(matchesText(0));
+      announce(notFoundText(search.query));
     } else if (Platform.OS === 'ios' && search.kind === 'outside') {
       announce(addressOutsideText(search.query));
     } else if (Platform.OS === 'ios' && search.kind === 'unplaced') {
@@ -155,8 +164,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
 
   const current = search.kind !== 'idle' && search.query === address ? search : null;
   const quiet = current?.kind === 'searching' || (current?.kind === 'not_found' && (confirming === current.query || refused === current.query));
-  const otherCity = current?.kind === 'not_found' ? trailingCity(current.query) : null;
-  const typedOnly = current?.kind === 'not_found' && (!otherCity || otherCity.id === 'sf');
+  const typedOnly = current?.kind === 'not_found' && offersTyped(current.query);
 
   return (
     <View style={styles.box}>

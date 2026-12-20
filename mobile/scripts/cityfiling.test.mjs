@@ -218,12 +218,18 @@ test("Result's route card names the same 311 service and request type as the pla
       const fromServer = { name: type.request_type[0], department: type.department[0] ?? null, authority_group: 'streets', live_check: type.live_check };
       const route = routeTexts(filingPlan(where, general, fromServer), where, fromServer, label);
       assert.equal(route.detail, null, `${city.id} ${label}: no department line`);
-      const each = type.request_type.map((one) => {
-        const halves = one.split('/');
-        return halves.length === 2 && halves[0].trim() === halves[1].trim() ? halves[0].trim() : one;
-      });
+      const each = type.request_type
+        .flatMap((one) => {
+          const name = one.replace(/ \(all details\)$| \*$/, '');
+          const parts = city.id === 'sd' ? type.match.filter((m) => m.detail && name.startsWith(`${m.service_name} / `)) : [];
+          return parts.length > 1 ? parts.map((m) => `${m.service_name} / ${m.detail}`) : [name];
+        })
+        .map((one) => {
+          const halves = one.split('/');
+          return `“${halves.length === 2 && halves[0].trim() === halves[1].trim() ? halves[0].trim() : one}”`;
+        });
       const shown = each.length > 1 ? `${each.slice(0, -1).join(', ')} or ${each.at(-1)}` : each[0];
-      assert.equal(route.why, `${city.service} lists this as ${shown}.`, `${city.id} ${label}: every pack type, in pack order, verbatim except an exact "X / X" shows once`);
+      assert.equal(route.why, `${city.service} lists this as ${shown}.`, `${city.id} ${label}: every pack type, in pack order, verbatim but for the match notes and an exact "X / X", one quoted option per filing-app choice (round 9)`);
       assert.doesNotMatch(route.why, departments, `${city.id} ${label}`);
     }
     for (const label of Object.keys(data.not_handled)) {
@@ -232,9 +238,9 @@ test("Result's route card names the same 311 service and request type as the pla
     }
   }
   const sd = plansFor(CITIES[1]);
-  assert.equal(routeTexts(filingPlan(sd.where, sd.general, requestType), sd.where, requestType, 'curb_ramp_defect').why, 'Get It Done lists this as Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE or Sidewalk Repair Issue / Curb Maintenance.');
-  assert.equal(routeTexts(filingPlan(sd.where, sd.general, requestType), sd.where, requestType, 'garbage_debris').why, 'Get It Done lists this as Illegal Dumping.', 'an exact "Illegal Dumping / Illegal Dumping" shows once');
-  assert.equal(routeTexts(filingPlan(sd.where, sd.general, requestType), sd.where, requestType, 'litter_receptacle').why, 'Get It Done lists this as Trash/Recycling Collection / Street Litter Container.', 'halves that differ stay verbatim');
+  assert.equal(routeTexts(filingPlan(sd.where, sd.general, requestType), sd.where, requestType, 'curb_ramp_defect').why, 'Get It Done lists this as “Pavement Maintenance / DAMAGED CURB”, “Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE” or “Sidewalk Repair Issue / Curb Maintenance”.');
+  assert.equal(routeTexts(filingPlan(sd.where, sd.general, requestType), sd.where, requestType, 'garbage_debris').why, 'Get It Done lists this as “Illegal Dumping”.', 'an exact "Illegal Dumping / Illegal Dumping" shows once');
+  assert.equal(routeTexts(filingPlan(sd.where, sd.general, requestType), sd.where, requestType, 'litter_receptacle').why, 'Get It Done lists this as “Trash/Recycling Collection / Street Litter Container”.', 'halves that differ stay verbatim');
   const fontana = { id: 'ca_generic', kind: 'ca_city', name: 'Fontana', county: 'San Bernardino', near_boundary: false };
   const generic = { name: 'Request', department: 'Public Works', authority_group: 'streets', live_check: false };
   const plan = filingPlan(fontana, { name: 'City of Fontana', url: null, phone: null, app: null, verified_on: null }, generic);
@@ -255,8 +261,8 @@ test('round 7 B1: an LA or SD Result routes from bundled pack data at once, with
   const SF_WORDS = /San Francisco|sf311|SF311|DPW|\bMTA\b|\bPUC\b|Public Works|Street and Environmental Services|Usually handled by/;
   const SF_POINT = { lat: 37.7614, lng: -122.4313 };
   for (const [point, id, place, channel, url, label, types] of [
-    [{ lat: 34.1867, lng: -118.4487 }, 'la', 'Los Angeles', 'MyLA311', 'https://myla311.lacity.gov', 'garbage_debris', 'Illegal Dumping Item Pickup'],
-    [{ lat: 32.8328, lng: -117.2713 }, 'sd', 'San Diego', 'Get It Done', 'https://www.sandiego.gov/get-it-done', 'graffiti', 'Graffiti - Public or Graffiti - Private'],
+    [{ lat: 34.1867, lng: -118.4487 }, 'la', 'Los Angeles', 'MyLA311', 'https://myla311.lacity.gov', 'garbage_debris', '“Illegal Dumping Item Pickup”'],
+    [{ lat: 32.8328, lng: -117.2713 }, 'sd', 'San Diego', 'Get It Done', 'https://www.sandiego.gov/get-it-done', 'graffiti', '“Graffiti - Public” or “Graffiti - Private”'],
   ]) {
     for (const [state, city] of [['pending', null], ['failed', undefined], ['a body with no jurisdiction', { jurisdiction: null }]]) {
       const where = `${id} ${state}`;
@@ -290,15 +296,15 @@ test('round 7 B1: an LA or SD Result routes from bundled pack data at once, with
   const la = S.cityServiceOf('la');
   assert.equal(S.serviceCategoryText(la, 'abandoned_vehicle'), null, 'no type in the pack: the copied line is omitted');
   assert.equal(S.pickerSourceText(la, 'abandoned_vehicle'), 'Not listed in MyLA311');
-  assert.equal(S.serviceWhyText(la, 'tree_issue'), 'MyLA311 lists this as Tree Emergency, Tree Obstruction or Street Tree Inspection.');
+  assert.equal(S.serviceWhyText(la, 'tree_issue'), 'MyLA311 lists this as “Tree Emergency”, “Tree Obstruction” or “Street Tree Inspection”.');
   assert.equal(S.cityServiceOf('sf'), null);
   const result = RESULT.replace(/\s+/g, ' ');
   assert.match(result, /const plan = resultPlan\(city, location\);/, 'the plan falls back to the bundled pack for an LA or SD point');
   assert.match(result, /const cityId = routeCityId\(city, location\); const service = cityServiceOf\(cityId\);/);
   assert.match(result, /focusSoon\('heading', \[classificationText\(name, top\.prob, routedName\(location, agency\)\)\]\);/, 'the city name is spoken, never an SF agency');
   assert.match(result, /source: service \? pickerSourceText\(service, category\.label\) : `Usually \$\{agencyTitle\(category\.primary_agency\)\}`,/, 'the picker names the city category for LA and SD; SF keeps Usually');
-  assert.match(result, /body=\{ notYet && service && plan \? writerOffText\(plan\.place, service\.channel\) : `\$\{reportError \?\? ''\} Your photo, category and choices are kept\. \$\{plan \? reportFailedHintText\(plan\) : SF_FAILED_HINT\}`\.trim\(\) \}/, 'a 503 not yet for LA or SD reads design line as the whole error body');
-  assert.match(result, /setNotYet\(e instanceof ApiError && e\.code === 'not_yet'\);/);
+  assert.match(result, /body=\{ notYetLine \?\? `\$\{reportError \?\? ''\} Your photo, category and choices are kept\. \$\{plan \? reportFailedHintText\(plan\) : SF_FAILED_HINT\}`\.trim\(\) \}/, 'a 503 not yet for LA or SD reads design line as the whole error body');
+  assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/);
 });
 
 test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, and the SF card only when there is no city plan', async () => {
@@ -332,7 +338,7 @@ test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, 
   const la = { service: S.cityServiceOf('la'), plan: S.resultPlan(null, van), pendingInfo: { agency: 'PW - Street and Sewer Repair' } };
   const shown = card({ ...la, pending: 'pavement_defect' });
   assert.equal(shown.type, RoutedCard);
-  assert.deepEqual(shown.props, { label: 'Routes to', right: 'Model pick', name: 'Los Angeles', detail: null, group: 'streets', why: 'MyLA311 lists this as Street Pavement Issues.' });
+  assert.deepEqual(shown.props, { label: 'Routes to', right: 'Model pick', name: 'Los Angeles', detail: null, group: 'streets', why: 'MyLA311 lists this as “Street Pavement Issues”.' });
   assert.equal(card({ ...la, pending: 'graffiti' }).props.right, 'Your pick');
   assert.equal(card({ ...la, pending: 'graffiti', pendingInfo: { agency: null } }).props.name, 'Los Angeles', 'whenever a pick is pending, even with no SF agency');
   assert.equal(card({ ...la, pending: null }), null);
@@ -340,7 +346,7 @@ test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, 
   const text = shownText(html);
   assert.match(text, /Routes to/);
   assert.match(text, /Los Angeles/);
-  assert.match(text, /MyLA311 lists this as Street Pavement Issues\./);
+  assert.match(text, /MyLA311 lists this as “Street Pavement Issues”\./);
   assert.doesNotMatch(text, /San Francisco|Public Works|Street and Sewer Repair|DPW|SF why/, 'no SF agency on an LA pick');
   const sf = card({ pending: 'pavement_defect', service: null, plan: null, pendingInfo: { agency: 'PW - Street and Sewer Repair' } });
   assert.equal(sf.props.name, agencyTitle('PW - Street and Sewer Repair'), 'SF keeps its card');
@@ -348,6 +354,56 @@ test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, 
   const fontana = { id: 'ca_generic', kind: 'ca_city', name: 'Fontana', county: 'San Bernardino', near_boundary: false };
   const generic = S.resultPlan({ jurisdiction: fontana, filing: null, request_type: null }, van);
   assert.equal(card({ pending: 'pavement_defect', service: null, plan: generic, pendingInfo: { agency: 'PW - Street and Sewer Repair' } }), null, '`!plan` is pinned: a non-SF plan with no city service never shows the SF card');
+});
+
+test('round 9: a 503 not yet speaks the writer-off line and offers no Try again (L-c)', () => {
+  const result = RESULT.replace(/\s+/g, ' ');
+  assert.match(result, /const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else \{ say\(line\); \}/, 'the spoken failure is the writer-off line for not yet');
+  assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/, 'the line is the one the error card shows');
+  assert.match(result, /\{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton label=\{reportState === 'error' \? 'Try again' : 'Write my report'\} onPress=\{writeReport\} disabled=\{!canWrite\} loading=\{reportState === 'loading'\} accessibilityHint=\{canWrite \? undefined : hint\} \/> <Text style=\{\[type\.small, styles\.center\]\}>\{hint\}<\/Text> <\/> \)\}/, 'no Try again after a not yet, since it can only fail again, and no "Claude writes it" hint beside it');
+  assert.match(result, /<CopyButton text=\{detailsText\(/, 'Copy details stays, the way to file it yourself');
+});
+
+test("round 9 L-d: design's separator rule, one quoted option per filing-app choice, in the why line, the picker and Copy details", async () => {
+  const { appModule } = await import('./appModules.mjs');
+  const S = await appModule('cityService.ts');
+  const la = S.cityServiceOf('la');
+  const sd = S.cityServiceOf('sd');
+  for (const [service, label, line] of [
+    [sd, 'curb_ramp_defect', 'Get It Done lists this as “Pavement Maintenance / DAMAGED CURB”, “Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE” or “Sidewalk Repair Issue / Curb Maintenance”.'],
+    [sd, 'traffic_sign', 'Get It Done lists this as “Traffic Sign Maintenance” or “ROW Maintenance / SIGN - MAINT”.'],
+    [sd, 'sidewalk_defect', 'Get It Done lists this as “Sidewalk Repair Issue”.'],
+    [sd, 'streetlight', 'Get It Done lists this as “Street Light Maintenance”.'],
+    [sd, 'tree_issue', 'Get It Done lists this as “Tree Maintenance”.'],
+    [sd, 'garbage_debris', 'Get It Done lists this as “Illegal Dumping”.'],
+    [sd, 'litter_receptacle', 'Get It Done lists this as “Trash/Recycling Collection / Street Litter Container”.'],
+    [sd, 'graffiti', 'Get It Done lists this as “Graffiti - Public” or “Graffiti - Private”.'],
+    [la, 'illegal_posting', 'MyLA311 lists this as “Illegal Sign Removal, News Rack Issues”.'],
+    [la, 'tree_issue', 'MyLA311 lists this as “Tree Emergency”, “Tree Obstruction” or “Street Tree Inspection”.'],
+  ]) {
+    assert.equal(S.serviceWhyText(service, label), line, label);
+  }
+  assert.equal(S.pickerSourceText(sd, 'curb_ramp_defect'), 'Get It Done: “Pavement Maintenance / DAMAGED CURB”, “Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE” or “Sidewalk Repair Issue / Curb Maintenance”');
+  assert.equal(S.serviceCategoryText(sd, 'traffic_sign'), 'Get It Done category: “Traffic Sign Maintenance” or “ROW Maintenance / SIGN - MAINT”');
+  assert.equal(S.serviceWhyText(la, 'abandoned_vehicle'), 'MyLA311 has no matching category for this. Pick the closest one if you file.', 'the empty cases are unchanged');
+  assert.equal(S.pickerSourceText(la, 'abandoned_vehicle'), 'Not listed in MyLA311');
+  assert.equal(S.serviceCategoryText(la, 'abandoned_vehicle'), null);
+  const options = (text) => (text.match(/“[^”]*”/g) ?? []).length;
+  const pack = JSON.parse(readFileSync(join(ROOT, 'contracts', 'jurisdictions', 'sd.json'), 'utf8'));
+  for (const [label, type] of Object.entries(pack.types)) {
+    if (type.request_type.length > 0) {
+      assert.equal(options(S.serviceWhyText(sd, label)), type.match.length, `sd ${label}: one option per match entry`);
+      assert.equal(options(S.pickerSourceText(sd, label)), type.match.length, `sd ${label}: the picker too`);
+      assert.equal(options(S.serviceCategoryText(sd, label)), type.match.length, `sd ${label}: and Copy details`);
+    }
+  }
+  assert.equal(options(S.serviceWhyText(la, 'illegal_posting')), 1, 'a comma inside one LA name never splits it');
+  assert.equal(S.serviceWhyText({ ...sd, requestTypes: { x: ['A / B, C'] }, matches: {} }, 'x'), 'Get It Done lists this as “A / B, C”.', 'the split comes from the match entries, never from a comma');
+  assert.equal(S.serviceWhyText({ ...sd, requestTypes: { x: ['A / B, C'] }, matches: { x: [['A', 'B'], ['A', 'D']] } }, 'x'), 'Get It Done lists this as “A / B, C”.', 'entries that do not rebuild the name leave it whole');
+  assert.equal(S.serviceWhyText({ ...sd, requestTypes: { x: ['A (all details) *'] } }, 'x'), 'Get It Done lists this as “A (all details)”.', 'one trailing note is dropped, nothing more');
+  const code = readFileSync(join(ROOT, 'mobile', 'src', 'cityService.ts'), 'utf8');
+  assert.equal((code.match(/\bformatType\b/g) ?? []).length, 2, 'one formatter, used once, for all three lines');
+  assert.match(code, /const shown = requestTypes\.map\(formatType\);/);
 });
 
 test('round 7 L5: every request type a label lists stays short enough to join, so the list never reads ambiguously', async () => {

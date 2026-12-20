@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import * as texts from '../src/a11yText.ts';
 import { validRegion } from '../src/mapLayout.ts';
+import { appModule } from './appModules.mjs';
+
+const { contextFits } = await appModule('cityService.ts');
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -145,7 +148,7 @@ test('tell moves focus with the speech queued behind it, or just speaks', () => 
   assert.deepEqual(calls, [['focus', 'duplicate', ['a']], ['say', 'b'], ['say', 'c']]);
 });
 
-function checkRun({ retry, outcome }) {
+function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, saved = [] }) {
   const calls = [];
   const retrying = { current: retry };
   const states = [];
@@ -153,7 +156,7 @@ function checkRun({ retry, outcome }) {
   const say = (line) => calls.push(['say', line]);
   const scope = {
     reportRequest: { current: 0 },
-    setContext: () => {},
+    setContext: (value) => saved.push(value),
     setContextError: () => {},
     setDuplicate: () => {},
     setReport: () => {},
@@ -162,7 +165,8 @@ function checkRun({ retry, outcome }) {
     setReportState: () => {},
     setReportError: () => {},
     selected: 'potholes',
-    location: { lat: 37.77, lng: -122.42 },
+    location,
+    contextFits,
     setContextState: (state) => states.push(state),
     retrying,
     NEARBY_RADIUS_M: RADIUS,
@@ -224,6 +228,26 @@ test('a first check that fails only speaks, both ways it can fail', async () => 
       ['say', texts.duplicateCheckFailedText()],
     ], outcome);
   }
+});
+
+test('round 9 L-f: an LA or SD point given a /context body with no jurisdiction keeps no SF data and reads as an unchecked check', async () => {
+  for (const location of [{ lat: 34.1867, lng: -118.4487 }, { lat: 32.8328, lng: -117.2713 }]) {
+    const saved = [];
+    const run = checkRun({ retry: false, outcome: 2, location, saved });
+    await run.settle();
+    assert.deepEqual(saved, [null, null], 'cleared at the start, and the SF body is never kept');
+    assert.deepEqual(run.states, ['loading', 'error']);
+    assert.deepEqual(run.calls, [
+      ['say', texts.duplicateCheckStartText(RADIUS)],
+      ['say', texts.duplicateCheckFailedText()],
+    ], 'never "2 open reports nearby" from SF data');
+  }
+  const saved = [];
+  const sf = checkRun({ retry: false, outcome: 2, saved });
+  await sf.settle();
+  assert.equal(saved.length, 2);
+  assert.equal(saved[1].nearby_open.length, 2, 'an SF point keeps its v1 body');
+  assert.deepEqual(sf.states, ['loading', 'ready']);
 });
 
 test('a check started by a new category after a retry is not treated as a retry', async () => {

@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
-import { type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt, endsWithPlace, withoutUnit } from './place';
+import { type CityId, PLACE_CITIES, type PlaceCity, type Point, cityAt, endsWithPlace, withoutCityName, withoutUnit } from './place';
 
 export type LocationSource = 'gps' | 'photo' | 'typed';
 
@@ -142,16 +142,22 @@ function namedCities(core: string) {
   return PLACE_CITIES.filter((city) => city.named.test(core));
 }
 
-function cityTries(core: string, bias: CityId | null): readonly PlaceCity[] {
+function cityTries(core: string, bias: CityId | null, placed: ReadonlySet<CityId>): { city: PlaceCity; query: string }[] {
   const named = namedCities(core);
-  if (named.length === 1) {
-    return named;
+  const lower = core.toLowerCase();
+  if (named.length > 1 || named.some((city) => lower.includes(city.name.toLowerCase()))) {
+    return [];
   }
-  if (core.includes(',') || named.length > 0) {
+  if (named.length === 1) {
+    const query = withoutCityName(core, named[0]);
+    return placed.has(named[0].id) || !query ? [] : [{ city: named[0], query }];
+  }
+  if (core.includes(',')) {
     return [];
   }
   const first = PLACE_CITIES.find((city) => city.id === bias);
-  return first ? [first, ...PLACE_CITIES.filter((city) => city !== first)] : PLACE_CITIES;
+  const order = first ? [first, ...PLACE_CITIES.filter((city) => city !== first)] : PLACE_CITIES;
+  return order.filter((city) => !placed.has(city.id)).map((city) => ({ city, query: core }));
 }
 
 async function phoneCity(): Promise<CityId | null> {
@@ -237,8 +243,8 @@ async function withoutFallbacks(results: Location.LocationGeocodedLocation[], fa
   return kept;
 }
 
-async function cityTry(core: string, city: PlaceCity, fallbacks: Map<CityId, Fallback>) {
-  const results = await Location.geocodeAsync(`${core}, ${city.name}, CA`).catch(() => []);
+async function cityTry(query: string, city: PlaceCity, fallbacks: Map<CityId, Fallback>) {
+  const results = await Location.geocodeAsync(`${query}, ${city.name}, CA`).catch(() => []);
   return withoutFallbacks(
     results.filter((result) => city.contains(result.latitude, result.longitude)),
     fallbacks,
@@ -260,15 +266,16 @@ export async function geocodeAddress(
   if (bare.length === 0 && away && (await namesPlace(core, away))) {
     return 'outside';
   }
+  const placed = new Set(bare.map((result) => cityAt(result.latitude, result.longitude)?.id).filter((id): id is CityId => !!id));
   const tried: Location.LocationGeocodedLocation[] = [];
-  for (const city of cityTries(core, bias)) {
+  for (const { city, query } of cityTries(core, bias, placed)) {
     if (bias && (tried.length > 0 || bare.length > 0) && city.id !== bias) {
       break;
     }
-    tried.push(...(await cityTry(core, city, fallbacks)));
+    tried.push(...(await cityTry(query, city, fallbacks)));
   }
   const found = inCities(bias ? [...tried, ...bare] : [...bare, ...tried], address);
-  return found.length > 0 ? found : typed.length > 0 ? 'unplaced' : [];
+  return found.length > 0 ? found : away ? 'unplaced' : [];
 }
 
 export const SOURCE_LABEL: Record<LocationSource, string> = {

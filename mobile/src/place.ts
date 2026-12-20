@@ -511,8 +511,17 @@ export function cityList(join: 'and' | 'or') {
 
 export const OUTSIDE_LABEL = "Outside Fixline's cities";
 
-const UNIT = /(?:,\s*|\s+)(?:(?:apt|apartment|unit|ste|suite|rm|room|fl|floor)\.?\s*#?\s*|#\s*)[a-z0-9-]+\.?$/i;
+const UNIT = /(?:,\s*|\s+)(?:(?:apt|apartment|unit|ste|suite|rm|room|fl|floor)(?![a-z])\.?\s*#?\s*|#\s*)[a-z0-9-]+\.?$/i;
 const TRAILING_STATE = /^(?:ca|calif|california|usa|us|\d{5}(?:-\d{4})?)$/;
+
+export function withoutCityName(text: string, city: PlaceCity) {
+  return text
+    .replace(new RegExp(city.named.source, 'gi'), ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+,/g, ',')
+    .replace(/,(?:\s*,)+/g, ',')
+    .replace(/^[\s,]+|[\s,]+$/g, '');
+}
 
 export function withoutUnit(text: string) {
   let core = text.trim();

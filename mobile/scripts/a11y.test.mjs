@@ -2697,7 +2697,7 @@ test('"Couldn\'t write the report" goes through the speech queue, so it is said 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} if \(pickerOpen\.current\) \{ reportFailed\.current = reportFailedText\(\); \} else \{ say\(reportFailedText\(\)\); \} \}, \[reportState\]\);/,
+    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else \{ say\(line\); \} \}, \[reportState\]\);/,
   );
   assert.doesNotMatch(code, /announce\(reportFailedText\(\)\)/);
 });

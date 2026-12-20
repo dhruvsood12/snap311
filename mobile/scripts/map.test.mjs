@@ -1222,8 +1222,8 @@ test("render: a Los Angeles or San Diego place names its city's 311 service and 
   const at = (jurisdiction, place, category = base.latest.category) => ({ ...base, id: `in-${jurisdiction}`, latest: { ...base.latest, jurisdiction, place, category } });
   const card = async (row) => rendered('components/ClusterCard.tsx', 'ClusterCard', { cluster: readPlaces([row])[0], reportId: row.id, focusKey: 1, onClose() {} }, undefined);
   for (const [jurisdiction, place, where, why, footer] of [
-    ['la', 'Los Angeles', 'Los Angeles, pin', 'Why: MyLA311 lists this as Street Pavement Issues.', '+1 counts on this map only. To tell the city, file it with MyLA311.'],
-    ['sd', 'San Diego', 'San Diego, pin', 'Why: Get It Done lists this as Pothole.', '+1 counts on this map only. To tell the city, file it with Get It Done.'],
+    ['la', 'Los Angeles', 'Los Angeles, pin', 'Why: MyLA311 lists this as “Street Pavement Issues”.', '+1 counts on this map only. To tell the city, file it with MyLA311.'],
+    ['sd', 'San Diego', 'San Diego, pin', 'Why: Get It Done lists this as “Pothole”.', '+1 counts on this map only. To tell the city, file it with Get It Done.'],
     ['ca_generic', null, 'Pin', null, '+1 counts on this map only.'],
     ['outside_ca', null, 'Pin', null, '+1 counts on this map only.'],
   ]) {
@@ -1253,28 +1253,31 @@ test("render: a Los Angeles or San Diego place names its city's 311 service and 
     assert.match(shownText(html), /To tell the city, file on sf311\.org\./);
   }
   const collapsed = await card(at('sd', 'San Diego', 'garbage_debris'));
-  assert.ok(labels(collapsed).includes('Why: Get It Done lists this as Illegal Dumping.'), 'an exact "X / X" shows once (coordinator OK)');
+  assert.ok(labels(collapsed).includes('Why: Get It Done lists this as “Illegal Dumping”.'), 'an exact "X / X" shows once (coordinator OK)');
   const { serviceWhyText, CITY_SERVICES } = await appModule('cityService.ts');
   for (const [type, shown] of [
-    ['Illegal Dumping / Illegal Dumping', 'Illegal Dumping'],
-    ['Illegal Dumping /  Illegal Dumping ', 'Illegal Dumping'],
-    ['Illegal Dumping / illegal dumping', 'Illegal Dumping / illegal dumping'],
-    ['Illegal Dumping / Illegal Dumpings', 'Illegal Dumping / Illegal Dumpings'],
-    ['A / A / A', 'A / A / A'],
-    ['Trash/Recycling Collection / Street Litter Container', 'Trash/Recycling Collection / Street Litter Container'],
+    ['Illegal Dumping / Illegal Dumping', '“Illegal Dumping”'],
+    ['Illegal Dumping /  Illegal Dumping ', '“Illegal Dumping”'],
+    ['Illegal Dumping / illegal dumping', '“Illegal Dumping / illegal dumping”'],
+    ['Illegal Dumping / Illegal Dumpings', '“Illegal Dumping / Illegal Dumpings”'],
+    ['A / A / A', '“A / A / A”'],
+    ['Trash/Recycling Collection / Street Litter Container', '“Trash/Recycling Collection / Street Litter Container”'],
+    ['Sidewalk Repair Issue (all details)', '“Sidewalk Repair Issue”'],
+    ['ROW Maintenance / SIGN - MAINT *', '“ROW Maintenance / SIGN - MAINT”'],
+    ['Illegal Dumping / Illegal Dumping *', '“Illegal Dumping”'],
   ]) {
     assert.equal(serviceWhyText({ ...CITY_SERVICES.sd, requestTypes: { x: [type] } }, 'x'), `Get It Done lists this as ${shown}.`, type);
   }
   for (const [types, shown] of [
-    [['Illegal Dumping / Illegal Dumping', 'Graffiti - Public'], 'Illegal Dumping or Graffiti - Public'],
-    [['A', 'B', 'C'], 'A, B or C'],
+    [['Illegal Dumping / Illegal Dumping', 'Graffiti - Public'], '“Illegal Dumping” or “Graffiti - Public”'],
+    [['A', 'B', 'C'], '“A”, “B” or “C”'],
   ]) {
-    assert.equal(serviceWhyText({ ...CITY_SERVICES.sd, requestTypes: { x: types } }, 'x'), `Get It Done lists this as ${shown}.`, 'the collapse applies per type, before the join');
+    assert.equal(serviceWhyText({ ...CITY_SERVICES.sd, requestTypes: { x: types } }, 'x'), `Get It Done lists this as ${shown}.`, 'the notes go and the collapse applies per type, then each is quoted, before the join (round 9 L-d)');
   }
   const verbatim = await card(at('sd', 'San Diego', 'curb_ramp_defect'));
-  assert.ok(labels(verbatim).includes('Why: Get It Done lists this as Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE or Sidewalk Repair Issue / Curb Maintenance.'), "San Diego's slash values read as Get It Done shows them, every type in pack order");
+  assert.ok(labels(verbatim).includes('Why: Get It Done lists this as “Pavement Maintenance / DAMAGED CURB”, “Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE” or “Sidewalk Repair Issue / Curb Maintenance”.'), "San Diego's slash values read as Get It Done shows them, one option per match entry, in pack order (round 9 L-d)");
   const trees = await card(at('la', 'Los Angeles', 'tree_issue'));
-  assert.ok(labels(trees).includes('Why: MyLA311 lists this as Tree Emergency, Tree Obstruction or Street Tree Inspection.'), 'one type of three never reads as the answer');
+  assert.ok(labels(trees).includes('Why: MyLA311 lists this as “Tree Emergency”, “Tree Obstruction” or “Street Tree Inspection”.'), 'one type of three never reads as the answer');
   for (const [jurisdiction, category, channel] of [
     ['la', 'abandoned_vehicle', 'MyLA311'],
     ['la', 'sewer_vent_cover', 'MyLA311'],
@@ -1335,7 +1338,7 @@ test('a live map row with no jurisdiction takes its city from its rounded point,
   assert.equal(placeCity({ ...at(37.781, -122.421).latest, jurisdiction: 'la' }), 'la', 'a jurisdiction the row carries wins');
   assert.equal(placeCity({ ...at(37.781, -122.421).latest, jurisdiction: 'ca_generic' }), null, 'a jurisdiction that is not an enabled city is unknown');
   const la = await card(at(34.0537, -118.2428));
-  assert.ok(labels(la).includes('Why: MyLA311 lists this as Street Pavement Issues.'), 'a Los Angeles row with no jurisdiction names MyLA311');
+  assert.ok(labels(la).includes('Why: MyLA311 lists this as “Street Pavement Issues”.'), 'a Los Angeles row with no jurisdiction names MyLA311');
   assert.doesNotMatch(shownText(la), /SF Public Works|sf311|SF's own 311 history/);
   assert.ok(shownText(la).endsWith('To tell the city, file it with MyLA311.'));
   for (const [lat, lng] of [[37.8044, -122.2712], [0, 0]]) {
@@ -1448,6 +1451,8 @@ test("the card's 311 service names and request types are the packs' own, verbati
     const fromPack = Object.fromEntries(Object.entries(pack.types).filter(([, type]) => type.request_type.length > 0).map(([label, type]) => [label, type.request_type]));
     assert.deepEqual(JSON.parse(JSON.stringify(service.requestTypes)), fromPack, `${id}: every request type the pack lists for each label, in pack order, verbatim`);
     assert.equal(service.url, pack.channels.web.url, `${id}: the bundled filing link is the pack's web channel`);
+    const matches = id === 'sd' ? Object.fromEntries(Object.entries(pack.types).filter(([, type]) => type.request_type.length > 0).map(([label, type]) => [label, type.match.map((m) => [m.service_name, m.detail])])) : undefined;
+    assert.deepEqual(service.matches === undefined ? undefined : JSON.parse(JSON.stringify(service.matches)), matches, `${id}: the bundled match entries (service and detail) are the pack's own; LA's pack matches are queries, so it has none`);
     for (const label of Object.keys(pack.not_handled)) {
       assert.ok(!Object.hasOwn(service.requestTypes, label), `${id}: ${label} has no request type in the pack, so the card names none`);
     }

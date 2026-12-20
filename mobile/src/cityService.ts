@@ -3,7 +3,14 @@ import { agencyTitle } from './categories';
 import { type FilingPlan, filingPlan, routeDetailText, routeWhyText, safeUrl } from './filing';
 import { type CityId, type Point, cityAt } from './place';
 
-export type CityService = { channel: string; url: string; requestTypes: Readonly<Record<string, readonly string[]>> };
+type Match = readonly [service: string, detail: string | null];
+
+export type CityService = {
+  channel: string;
+  url: string;
+  requestTypes: Readonly<Record<string, readonly string[]>>;
+  matches?: Readonly<Record<string, readonly Match[]>>;
+};
 
 export const CITY_SERVICES: Readonly<Record<Exclude<CityId, 'sf'>, CityService>> = {
   la: {
@@ -43,6 +50,21 @@ export const CITY_SERVICES: Readonly<Record<Exclude<CityId, 'sf'>, CityService>>
       traffic_sign: ['Traffic Sign Maintenance', 'ROW Maintenance / SIGN - MAINT *'],
       tree_issue: ['Tree Maintenance (all details)'],
     },
+    matches: {
+      abandoned_vehicle: [['Parking - 72-Hours', null]],
+      blocking_driveway: [['Parking Violation', 'Blocked Driveway']],
+      curb_ramp_defect: [['Pavement Maintenance', 'DAMAGED CURB'], ['Pavement Maintenance', 'CONCRETE CURB RAMPS REPAIR ISSUE'], ['Sidewalk Repair Issue', 'Curb Maintenance']],
+      encampment: [['Encampment', null]],
+      garbage_debris: [['Illegal Dumping', 'Illegal Dumping']],
+      graffiti: [['Graffiti - Public', null], ['Graffiti - Private', null]],
+      litter_receptacle: [['Trash/Recycling Collection', 'Street Litter Container']],
+      parked_on_sidewalk: [['Parking Violation', 'Sidewalk']],
+      pavement_defect: [['Pothole', null]],
+      sidewalk_defect: [['Sidewalk Repair Issue', null]],
+      streetlight: [['Street Light Maintenance', null]],
+      traffic_sign: [['Traffic Sign Maintenance', null], ['ROW Maintenance', null]],
+      tree_issue: [['Tree Maintenance', null]],
+    },
   },
 };
 
@@ -57,14 +79,29 @@ function shownRequestType(requestType: string) {
   return halves.length === 2 && halves[0].trim() === halves[1].trim() ? halves[0].trim() : requestType;
 }
 
+const MATCH_NOTE = / (?:\(all details\)|\*)$/;
+
+function typeOptions(requestType: string, matches: readonly Match[]) {
+  const name = requestType.replace(MATCH_NOTE, '');
+  const parts = matches.filter(([service, detail]) => detail !== null && name.startsWith(`${service} / `));
+  const joined = parts.length > 1 ? `${parts[0][0]} / ${parts.map(([, detail]) => detail).join(', ')}` : null;
+  return joined === name ? parts.map(([service, detail]) => `${service} / ${detail}`) : [name];
+}
+
+function formatType(requestType: string) {
+  return `\u201c${shownRequestType(requestType)}\u201d`;
+}
+
 function typeList(requestTypes: readonly string[]) {
-  const shown = requestTypes.map(shownRequestType);
+  const shown = requestTypes.map(formatType);
   return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} or ${shown[shown.length - 1]}` : (shown[0] ?? null);
 }
 
 function serviceTypes(service: CityService, label: unknown) {
-  const listed = typeof label === 'string' && Object.prototype.hasOwnProperty.call(service.requestTypes, label) ? service.requestTypes[label] : [];
-  return typeList(listed);
+  const known = typeof label === 'string' && Object.prototype.hasOwnProperty.call(service.requestTypes, label);
+  const listed = known ? service.requestTypes[label] : [];
+  const matches = known ? (service.matches?.[label] ?? []) : [];
+  return typeList(listed.flatMap((requestType) => typeOptions(requestType, matches)));
 }
 
 export function serviceWhyText(service: CityService, label: unknown) {
@@ -108,6 +145,13 @@ export function resultPlan(city: CityAnswer | null | undefined, location: Point 
     return null;
   }
   return { place: here.name, name: service.channel, url: safeUrl(service.url), phone: null, tel: null, app: null, general: false, outside: false };
+}
+
+export function contextFits(context: { jurisdiction?: Jurisdiction | null }, location: Point | null | undefined) {
+  if (context.jurisdiction || !location) {
+    return true;
+  }
+  return cityAt(location.lat, location.lng)?.id === 'sf';
 }
 
 export function routedName(location: Point | null | undefined, agency: string | null) {

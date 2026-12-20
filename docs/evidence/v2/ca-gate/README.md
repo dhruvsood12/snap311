@@ -14,6 +14,8 @@ Eleven of the largest PNGs (the five iOS address shots and six iOS Result shots)
 
 The iOS Result set was re-encoded at d0b5515, the Android set was added at f2be31c and the iOS address retakes at a108a23. The four iOS address shots were retaken at 226a12d.
 
+Round 9 (after every shot) puts each request type in curly quotes and drops the pack's trailing match notes (design's separator rule); design asked for no new shot. The server-side render tests and source pins in `mobile/scripts/cityfiling.test.mjs` cover the other Result states (pending, a /context body with no jurisdiction, a 503 not yet), and the device shot covers an LA Result with /context failing.
+
 **Focus order is a manual RC item.** The TalkBack shot shows focus on the address field after "No"; no shot shows focus moving to the question, and the spoken order could not be read on the emulator.
 
 ## iOS

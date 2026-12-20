@@ -84,6 +84,7 @@ import {
 } from '../filing';
 import {
   cityServiceOf,
+  contextFits,
   pickerSourceText,
   resultPlan,
   routeCityId,
@@ -409,7 +410,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const [mapSaves, setMapSaves] = useState<ReadonlyMap<Report, MapSave>>(() => new Map());
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
-  const [notYet, setNotYet] = useState(false);
+  const [notYetLine, setNotYetLine] = useState<string | null>(null);
   const reportRequest = useRef(0);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const viewportHeight = useRef(0);
@@ -565,10 +566,11 @@ function Result({ input }: { input: IdentifyRequest }) {
     if (reportState !== 'error') {
       return;
     }
+    const line = notYetLine ?? reportFailedText();
     if (pickerOpen.current) {
-      reportFailed.current = reportFailedText();
+      reportFailed.current = line;
     } else {
-      say(reportFailedText());
+      say(line);
     }
   }, [reportState]);
 
@@ -595,8 +597,9 @@ function Result({ input }: { input: IdentifyRequest }) {
       .context(selected, location)
       .then((result) => {
         if (!cancelled) {
-          setContext(result);
-          if (result.nearby_checked === false) {
+          const fits = contextFits(result, location);
+          setContext(fits ? result : null);
+          if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
             tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry));
@@ -672,7 +675,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     } catch (e) {
       if (id === reportRequest.current) {
         setReportError(reportFailure(e));
-        setNotYet(e instanceof ApiError && e.code === 'not_yet');
+        setNotYetLine(e instanceof ApiError && e.code === 'not_yet' && plan && service ? writerOffText(plan.place, service.channel) : null);
         setReportState('error');
       }
     }
@@ -1162,9 +1165,8 @@ function Result({ input }: { input: IdentifyRequest }) {
           <FaultCard
             kicker="Couldn't write the report"
             body={
-              notYet && service && plan
-                ? writerOffText(plan.place, service.channel)
-                : `${reportError ?? ''} Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()
+              notYetLine ??
+              `${reportError ?? ''} Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()
             }
           />
         </View>
@@ -1220,14 +1222,18 @@ function Result({ input }: { input: IdentifyRequest }) {
           </>
         ) : !report ? (
           <>
-            <PrimaryButton
-              label={reportState === 'error' ? 'Try again' : 'Write my report'}
-              onPress={writeReport}
-              disabled={!canWrite}
-              loading={reportState === 'loading'}
-              accessibilityHint={canWrite ? undefined : hint}
-            />
-            <Text style={[type.small, styles.center]}>{hint}</Text>
+            {reportState === 'error' && notYetLine ? null : (
+              <>
+                <PrimaryButton
+                  label={reportState === 'error' ? 'Try again' : 'Write my report'}
+                  onPress={writeReport}
+                  disabled={!canWrite}
+                  loading={reportState === 'loading'}
+                  accessibilityHint={canWrite ? undefined : hint}
+                />
+                <Text style={[type.small, styles.center]}>{hint}</Text>
+              </>
+            )}
             <View style={styles.grid}>
               <CopyButton
                 text={detailsText(
