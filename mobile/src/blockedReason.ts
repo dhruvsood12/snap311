@@ -1,3 +1,5 @@
+import { cityList } from './place';
+
 export type IdentifyGate = {
   hasPhoto: boolean;
   editing: boolean;
@@ -18,6 +20,6 @@ export function identifyBlockedReason({ hasPhoto, editing, locationKind }: Ident
     return null;
   }
   return locationKind === 'outside'
-    ? 'Needs a San Francisco location. Enter an address above.'
+    ? `Needs a location in ${cityList('or')}. Enter an address above.`
     : 'Needs a location to route. Enter an address above.';
 }

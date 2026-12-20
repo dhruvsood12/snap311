@@ -62,7 +62,7 @@ test('capture screen title is a heading', () => {
 });
 
 test('map summary title is a heading', () => {
-  assertHeader('app/(tabs)/map.tsx', 'San Francisco</Text>');
+  assertHeader('app/(tabs)/map.tsx', '{heading}</Text>');
 });
 
 test('source guard: SectionHead puts nativeID on its title Text', () => {
@@ -650,7 +650,7 @@ test('source guard: closing the card moves focus to its row when the list shows 
   assert.match(remember, /rows\.current\.set\(id, node\)/);
   assert.match(remember, /rows\.current\.delete\(id\)/, 'an unmounted row must not be focused');
   assert.match(code, /function chooseFromList\(cluster: ReportCluster\) \{ open\(cluster\);/);
-  assert.match(code, /onPress=\{\(\) => open\(mark\.cluster\)\}/);
+  assert.match(code, /onPress=\{\(\) => \{ opening\.current\.touched\(\); open\(mark\.cluster\); \}\}/);
   assert.match(code, /setTimeout\(/);
   assert.match(code, /clearTimeout\(/);
   const close = code.match(/onClose=\{([^}]*)\}/)?.[1] ?? '';
@@ -1051,6 +1051,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     checkingText: { current: null },
     duplicateRow: { current: null },
     retryLink: { current: null },
+    faultLine: { current: 'fault' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1126,7 +1127,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
   assert.equal(timers.length, 0);
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'fault';/);
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
@@ -1154,6 +1155,7 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     checkingText: { current: null },
     duplicateRow: { current: null },
     retryLink: { current: null },
+    faultLine: { current: 'fault' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1209,7 +1211,7 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.match(code, /setPicking\(true\); focusSoon\('heading', \[abstainText\(\)\]\);/);
   assert.match(
     code,
-    /setPicking\(false\); const top = result\.top_k\[0\]; const \{ name, agency \} = describeCategory\(top\.label, result\); focusSoon\('heading', \[classificationText\(name, top\.prob, agency \? agencyTitle\(agency\) : null\)\]\);/,
+    /setPicking\(false\); const top = result\.top_k\[0\]; const \{ name, agency \} = describeCategory\(top\.label, result\); focusSoon\('heading', \[classificationText\(name, top\.prob, routedName\(location, agency\)\)\]\);/,
   );
   assert.match(code, /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\); focusSoon\('heading', \[classifyFailedText\(e instanceof TimeoutError\)\]\);/);
   assert.doesNotMatch(code, /announce\((abstainText|classificationText|classifyFailedText|reportWrittenText)\(/);
@@ -1632,7 +1634,7 @@ test('source guard: text in the report language goes through LangText, so VoiceO
   const card = result.slice(result.indexOf('<FaultCard', result.indexOf('title="This looks dangerous. Call 911."') - 200));
   assert.match(card.slice(0, card.indexOf('>')), /\bbodyLanguage=\{report\.language\}/, "the 911 card's body is the report description, in the report language");
   const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
-  assert.match(parts, /<LangText lang=\{bodyLanguage\} style=\{title \? type\.bodyMuted : type\.body\}>\{body\}<\/LangText>/, 'FaultCard must pass bodyLanguage to its body');
+  assert.match(parts, /<LangText ref=\{bodyRef\} lang=\{bodyLanguage\} style=\{title \? type\.bodyMuted : type\.body\}>\{body\}<\/LangText>/, 'FaultCard must pass bodyLanguage to its body');
 });
 
 test('source guard: only LangText and SecondaryButton set accessibilityLanguage, so no tagged text skips the Android path (3.1.2)', () => {
@@ -1809,6 +1811,37 @@ test('source guard: at 2x the title bar title wraps beside the time, and button 
   assert.match(style('title'), /\bflexShrink: 1\b/, 'a long title must wrap, not run under the time on the right');
   assert.match(style('titleBar'), /\bcolumnGap: 12\b/, 'the title and the time need a gap');
   assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
+});
+
+test('from STACK_SCALE the title bar puts the time on its own line under the title, so "Step 2 of 2" never wraps beside a two-line time at AX5 (row 15)', async () => {
+  const { renderApp, screen, shownText } = await import('./renderApp.mjs');
+  const saved = screen.fontScale;
+  const bar = (fontScale, props) => {
+    screen.fontScale = fontScale;
+    return renderApp('components/ui.tsx', 'TitleBar', props);
+  };
+  const props = { title: 'Step 2\u00A0of\u00A02', right: 'Dec 19, 9:41 PM', onBack() {} };
+  try {
+    for (const fontScale of [1, 1.15, 1.29]) {
+      const html = await bar(fontScale, props);
+      assert.match(html, /^<div data-align="center">/, `${fontScale}: below STACK_SCALE the time stays beside the title`);
+    }
+    for (const fontScale of [1.2999, 1.3, 1.5, 2, 3.1]) {
+      const html = await bar(fontScale, props);
+      assert.match(html, /^<div data-align="flex-start">/, `${fontScale}: from STACK_SCALE the bar stacks, Android's 1.3 that arrives just under it included`);
+      assert.ok(html.indexOf('Dec 19, 9:41 PM') > html.indexOf('Step 2'), `${fontScale}: the time comes after the title`);
+      assert.equal(shownText(html), 'Step 2 of 2 Dec 19, 9:41 PM', 'shownText folds the no-break spaces');
+    }
+    assert.match(await bar(2, { title: 'Step 2\u00A0of\u00A02', onBack() {} }), /^<div data-align="center">/, 'with no time there is nothing to stack');
+  } finally {
+    screen.fontScale = saved;
+  }
+  const ui = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const bar_ = ui.slice(ui.indexOf('export function TitleBar('), ui.indexOf('export function SectionHead('));
+  assert.match(bar_, /const stacked = !!right && stackedButton\(fontScale\);/);
+  assert.match(bar_, /<View style=\{\[styles\.titleBar, onBack \? styles\.titleBarBack : null, stacked \? styles\.titleBarStacked : null\]\}>/);
+  assert.match(ui, /titleBarStacked: \{ flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', rowGap: 2, paddingVertical: 6 \}/);
+  assert.match(ui, /titleRightStacked: \{ paddingLeft: 44 \}/, 'under a Back tile the time lines up with the title text, 36 + 8');
 });
 
 test('source guard: the step counters keep "2 of 2" on one line when the title wraps at 2x', () => {
@@ -2666,7 +2699,7 @@ test('"Couldn\'t write the report" goes through the speech queue, so it is said 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} if \(pickerOpen\.current\) \{ reportFailed\.current = reportFailedText\(\); \} else \{ say\(reportFailedText\(\)\); \} \}, \[reportState\]\);/,
+    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
   );
   assert.doesNotMatch(code, /announce\(reportFailedText\(\)\)/);
 });
@@ -2690,6 +2723,7 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
     checkingText: { current: 'checking' },
     duplicateRow: { current: 'row' },
     retryLink: { current: null },
+    faultLine: { current: 'fault' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -2729,6 +2763,10 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
   commit();
   advance(750);
   assert.deepEqual(log, ['250 focus checking', '1005 focus row', '1505 say Choose Same issue or Different.']);
+  focusSoon('fault');
+  commit();
+  advance(750);
+  assert.deepEqual(log.slice(3), ['1755 focus fault'], 'a not yet moves focus to the error line and says nothing else, so the line is read once (round 10)');
 });
 
 test('source guard: every About row, figure and the headline result is one screen reader stop (1.3.1)', () => {
@@ -2918,8 +2956,8 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
     'return <OpenFiling label="Open sf311.org" url="https://sf311.org" />;',
   ]);
   assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
-  assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()}"));
-  assert.ok(code.includes('const plan = filingPlan(city?.jurisdiction, city?.filing, city?.request_type);'));
+  assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim() }"));
+  assert.ok(code.includes('const plan = resultPlan(city, location);'), 'the plan is the server\'s, or the bundled pack\'s for an LA or SD point, so an LA or SD Result never takes the SF path');
   assert.ok(code.includes('const city = report?.jurisdiction ? report : context;'), 'the written report\'s filing wins over the earlier /context one');
   assert.doesNotMatch(source('filing.ts'), /sf311|SF311/);
 });
@@ -2947,7 +2985,7 @@ test('the route row marks the kind of work with its glyph and names it in text, 
   assert.match(groupTile, /<Icon name=\{mark\.icon\} size=\{22\} color=\{colors\.onGroup\} \/>/, 'the glyph is drawn in onGroup, checked at 4.5:1 on every group tone');
   assert.match(groupTile, /accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/, 'the glyph is decoration; the group name is read as text');
   const result = normalized(source('app/result.tsx'));
-  assert.equal(result.split('<RoutedCard').length - 1, 3, 'the picker, the SF route and another city\'s route');
+  assert.equal(result.split('<RoutedCard').length - 1, 4, 'the picker for SF and for a city with a service, the SF route and another city\'s route');
   assert.equal(result.split('group={group}').length - 1, 2);
   assert.ok(result.includes('group={groupOf(pending)}'));
 });
@@ -3341,5 +3379,5 @@ test('source guard: no map move, scroll, scene change or animation in the app mo
       total[key] += found[key];
     }
   }
-  assert.deepEqual(total, { moves: 2, scrolls: 1, animations: 3 }, 'two map moves, one scroll and three Stack animations are checked');
+  assert.deepEqual(total, { moves: 3, scrolls: 1, animations: 3 }, 'three map moves (the ring zoom, the list jump and the opening frame, which always has duration 0), one scroll and three Stack animations are checked');
 });

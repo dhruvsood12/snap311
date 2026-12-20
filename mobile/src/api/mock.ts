@@ -6,7 +6,7 @@ import laPack from '../../../contracts/jurisdictions/la.json';
 import sdPack from '../../../contracts/jurisdictions/sd.json';
 import sfPack from '../../../contracts/jurisdictions/sf.json';
 import { categoryInfo, groupOf } from '../categories';
-import { inCalifornia, inSanFrancisco } from '../place';
+import { type CityId, cityAt, inCalifornia, inSanFrancisco } from '../place';
 import type {
   Api,
   CityContext,
@@ -31,11 +31,7 @@ type Pack = {
   not_handled: Record<string, { redirect: { name: string; url: string | null; phone: string | null } }>;
 };
 
-type Box = { south: number; north: number; west: number; east: number };
-
-type PackId = 'sf' | 'la' | 'sd';
-
-const PACKS: Record<PackId, Pack> = { sf: sfPack, la: laPack, sd: sdPack };
+const PACKS: Record<CityId, Pack> = { sf: sfPack, la: laPack, sd: sdPack };
 
 const MOCK_JURISDICTION: Jurisdiction = {
   id: 'sf',
@@ -45,18 +41,10 @@ const MOCK_JURISDICTION: Jurisdiction = {
   near_boundary: false,
 };
 
-const MOCK_CITIES: { id: Exclude<PackId, 'sf'>; box: Box; jurisdiction: Jurisdiction }[] = [
-  {
-    id: 'la',
-    box: { south: 34.02, north: 34.11, west: -118.32, east: -118.21 },
-    jurisdiction: { id: 'la', kind: 'adapter_city', name: 'Los Angeles', county: 'Los Angeles', near_boundary: false },
-  },
-  {
-    id: 'sd',
-    box: { south: 32.7, north: 32.8, west: -117.25, east: -117.1 },
-    jurisdiction: { id: 'sd', kind: 'adapter_city', name: 'San Diego', county: 'San Diego', near_boundary: false },
-  },
-];
+const MOCK_CITIES: Record<Exclude<CityId, 'sf'>, Jurisdiction> = {
+  la: { id: 'la', kind: 'adapter_city', name: 'Los Angeles', county: 'Los Angeles', near_boundary: false },
+  sd: { id: 'sd', kind: 'adapter_city', name: 'San Diego', county: 'San Diego', near_boundary: false },
+};
 
 const OUTSIDE_CALIFORNIA: Jurisdiction = {
   id: 'outside_ca',
@@ -68,12 +56,9 @@ const OUTSIDE_CALIFORNIA: Jurisdiction = {
 
 const MOCK_BOUNDARIES = 'mock';
 
-function inBox(box: Box, lat: number, lng: number) {
-  return lat >= box.south && lat <= box.north && lng >= box.west && lng <= box.east;
-}
-
 function mockCity(lat: number, lng: number) {
-  return MOCK_CITIES.find((city) => inBox(city.box, lat, lng)) ?? null;
+  const city = cityAt(lat, lng);
+  return city && city.id !== 'sf' ? { id: city.id, jurisdiction: MOCK_CITIES[city.id] } : null;
 }
 
 function requestType(pack: Pack, label: string): RequestType | null {
@@ -110,7 +95,7 @@ function filing(pack: Pack, label: string): Filing {
   };
 }
 
-function packFields(id: PackId, jurisdiction: Jurisdiction, label: string): JurisdictionFields {
+function packFields(id: CityId, jurisdiction: Jurisdiction, label: string): JurisdictionFields {
   const pack = PACKS[id];
   return {
     jurisdiction,
@@ -154,7 +139,7 @@ function mockJurisdiction(lat: number, lng: number): JurisdictionResponse | Juri
   }
   return {
     error: 'jurisdiction_unavailable',
-    detail: 'the mock knows San Francisco, central Los Angeles and central San Diego only, not other California places',
+    detail: 'the mock knows San Francisco, Los Angeles and San Diego only, not other California places',
   };
 }
 

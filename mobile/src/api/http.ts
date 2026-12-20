@@ -15,6 +15,7 @@ const CONTEXT_TIMEOUT_MS = 9_000;
 const REPORT_TIMEOUT_MS = 45_000;
 const JURISDICTION_TIMEOUT_MS = 5_000;
 const JURISDICTION_ERROR_BODIES = new Set([400, 503]);
+const REPORT_NOT_YET = 'the report writer is not yet available for this city';
 
 export class TimeoutError extends Error {}
 
@@ -79,6 +80,13 @@ export function httpApi(baseUrl: string): Api {
         },
         REPORT_TIMEOUT_MS,
       );
+      if (res.status === 503) {
+        const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+        if (body?.detail === REPORT_NOT_YET) {
+          throw new ApiError(503, 'The report writer is not yet available for this city.', 'not_yet');
+        }
+        throw statusError(res);
+      }
       return readJson<Report>(res);
     },
 
