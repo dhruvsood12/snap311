@@ -1506,13 +1506,26 @@ def flood(unit, chars):
     return (unit * (chars // len(unit) + 1))[:chars]
 
 
+PLAIN_REPORT_TEXT = "Pothole outside 1450 W Sunset Blvd, about 30 cm deep. "
+SPOKEN_DOT_MULTIPLE = 3.5
+BUSTING_MULTIPLE = 8
+
+
+def plain_cost(call, chars):
+    """The CPU time call takes on plain ASCII report text of the same size, the least of 3 runs, measured in the same
+    run as the flood it is compared with, so the budget follows the speed of the machine (issue #239)."""
+    text = flood(PLAIN_REPORT_TEXT, chars)
+    return min(_timed(lambda: call(text)) for _ in range(3))
+
+
 @pytest.mark.parametrize("unit", CJK_DOT_FLOODS)
 def test_a_spoken_dot_flood_stays_linear_and_inside_the_budget(unit):
     R.contact_tokens("warm up evil.com 213-555-0199", LA)
     small = min(_timed(lambda: R.contact_tokens(flood(unit, 5_000), LA)) for _ in range(3))
     ten = min(_timed(lambda: R.contact_tokens(flood(unit, 10_000), LA)) for _ in range(3))
     large = min(_timed(lambda: R.contact_tokens(flood(unit, 50_000), LA)) for _ in range(2))
-    assert ten < 0.05, f"10 KB {ten * 1000:.1f} ms"
+    plain = plain_cost(lambda text: R.contact_tokens(text, LA), 10_000)
+    assert ten < SPOKEN_DOT_MULTIPLE * plain, f"10 KB {ten * 1000:.1f} ms against plain text {plain * 1000:.1f} ms"
     assert large < 0.5, f"50 KB {large * 1000:.1f} ms"
     assert large < 25 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
 
@@ -1624,7 +1637,8 @@ def test_a_cache_busting_cjk_flood_stays_linear_and_inside_the_budget(unit, call
     small = min(_timed(lambda: check(busting(unit, 5_000, next(seeds)))) for _ in range(3))
     ten = min(_timed(lambda: check(busting(unit, 10_000, next(seeds)))) for _ in range(3))
     large = min(_timed(lambda: check(busting(unit, 50_000, next(seeds)))) for _ in range(2))
-    assert ten < 0.15, f"10 KB {ten * 1000:.1f} ms"
+    plain = plain_cost(check, 10_000)
+    assert ten < BUSTING_MULTIPLE * plain, f"10 KB {ten * 1000:.1f} ms against plain text {plain * 1000:.1f} ms"
     assert large < 0.5, f"50 KB {large * 1000:.1f} ms"
     assert large < 40 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
 
