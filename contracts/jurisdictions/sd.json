@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "id": "sd",
   "name": "San Diego",
   "kind": "adapter_city",
@@ -106,7 +106,8 @@
     },
     "curb_ramp_defect": {
       "request_type": [
-        "Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE",
+        "Pavement Maintenance / DAMAGED CURB",
+        "Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE",
         "Sidewalk Repair Issue / Curb Maintenance"
       ],
       "match": [
