@@ -265,8 +265,17 @@ test('everything that depends on the map backend deploy sits in the one live map
   assert.equal(DEPLOY_DEPENDENT_MAP_SECTION.id, 'live-map');
   assert.equal(PRIVACY.sections.filter((item) => item === DEPLOY_DEPENDENT_MAP_SECTION).length, 1, 'the privacy policy uses the constant itself, once');
   const live = sectionText(DEPLOY_DEPENDENT_MAP_SECTION).join(' ');
-  assert.match(live, /not rounded/, 'today the map keeps the location as sent');
-  assert.match(live, /no automatic expiry today/, 'today nothing expires');
+  assert.match(live, /the location the app used, rounded to about 100 meters/, 'the map service stores the point rounded to 3 decimals (roundCoord)');
+  assert.match(
+    live,
+    /The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added and the \+1 count\./,
+    'listRecent and clusters return publicReport, not whole documents',
+  );
+  assert.match(live, /and the map service refuses them\./, 'save throws encampment_not_mapped');
+  assert.match(live, /Map entries are hidden from the map after 90 days and deleted within about a day after that\./, 'the 90-day query window and the daily expireOld with RETENTION_ENABLED true');
+  for (const gone of [/not rounded/, /no automatic expiry/, /by hand/, /earlier versions/i, /every stored detail/, /exact location/]) {
+    assert.doesNotMatch(live, gone, `the post-#160 section drops the v1 wording ${gone}`);
+  }
   assert.ok(live.includes(MAP_REMOVAL), 'the post-#160 replacement keeps this sentence unchanged (docs/V2-MUST-LAND.md row 22)');
   for (const document of [PRIVACY, TERMS]) {
     for (const other of document.sections.filter((item) => item !== DEPLOY_DEPENDENT_MAP_SECTION)) {
@@ -277,7 +286,7 @@ test('everything that depends on the map backend deploy sits in the one live map
     }
   }
   const code = source('policyText.ts');
-  assert.equal(code.split('not rounded').length - 1, 1, 'policyText.ts says it in one place');
+  assert.equal(code.split('rounded to about 100 meters').length - 1, 1, 'policyText.ts says it in one place');
   const privacy = doc('PRIVACY.md');
   assert.equal(privacy.split(`## ${DEPLOY_DEPENDENT_MAP_SECTION.heading}\n`).length - 1, 1, 'PRIVACY.md has the section once');
 });

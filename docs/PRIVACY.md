@@ -50,22 +50,22 @@ Nothing goes to your city's 311 service unless you file the report yourself. Fix
 Nothing goes on the live map unless you tap Add to map after a report is written. When you do, the map service stores:
 
 - the kind of problem and the agency that usually handles it
-- the exact location the app used, not rounded
+- the location the app used, rounded to about 100 meters
 - how the location was found: your phone, the photo or an address you typed
 - the report's language
 - how the category was chosen: the app's top guess and its confidence, the category you picked, whether the written report agreed, and the model version
 - how many open city reports were nearby, if that was checked
 - the time it was added
 
-It does not store your photo, your note, the report text, the street address or anything that names you. Entries saved by earlier versions of the app may also hold a street address or a report title.
+It does not store your photo, your note, the report text, the street address or anything that names you.
 
 When you tap +1 this report, the map service adds one to that entry's count. It does not record who tapped.
 
-Anyone can see the map. Anyone who asks the map service directly can read every stored detail of recent entries, including the exact location and the time.
+Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added and the +1 count.
 
-The app doesn't offer to add encampment reports to the map.
+The app doesn't offer to add encampment reports to the map, and the map service refuses them.
 
-Map entries have no automatic expiry today. They stay until they are deleted by hand. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. We can't tell who added an entry.
+Map entries are hidden from the map after 90 days and deleted within about a day after that. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. We can't tell who added an entry.
 
 ## Your photo on your phone
 
@@ -152,13 +152,13 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 - Everything above the rule is `PRIVACY` in `mobile/src/policyText.ts`, which the Privacy screen (`mobile/src/app/privacy.tsx`) shows. Change that file first, then copy the text here. `mobile/scripts/policy.test.mjs` fails if the two differ.
 - This is draft text, not legal advice. A lawyer should review it before any app-store release.
 - The contact is the repo's GitHub Issues page, Dhruv's decision on 2026-12-21; there is no email or phone. The link works for others only once the repo is public. While it is private, visitors see GitHub's 404.
-- Checked against `main` at `de5826b` on 2026-12-19, which includes PR #205 (photo-cache 2) and PR #196 (class-only server logs, a validated `cf-connecting-ip`, and no redirects on the Claude client). The map statements were checked against the Convex functions deployed today, at `9500df9`.
+- Checked against `main` at `de5826b` on 2026-12-19, which includes PR #205 (photo-cache 2) and PR #196 (class-only server logs, a validated `cf-connecting-ip`, and no redirects on the Claude client). The map statements were re-checked on 2026-12-21 against `convex/functions` at `5637288` (PR #160's map-privacy functions; `convex/` is unchanged from there to `043476e`).
 - The city lines, the contact and the date were re-checked on 2026-12-21 against `main` at `0d35287`, which includes PR #210 (the California gate: San Francisco, Los Angeles and San Diego) and PR #212.
 - The city lines (DataSF for a point in San Francisco; Los Angeles's small area; San Diego's daily copy, with nothing about you sent) assume the boundary file is loaded (no "no boundary file:" line at startup, `NO_BOUNDARIES_LINE` in `serve/app.py`). Without it, `/context` answers as v1. See issue #222.
 
 ### The one deploy-dependent section
 
-"The live map" is `DEPLOY_DEPENDENT_MAP_SECTION` in `mobile/src/policyText.ts`, and `MAP_BACKEND_DESCRIBED` names the deployed commit it describes (`9500df9`). It is the only part of either document whose truth depends on the map backend deploy: what the map stores, how precise the stored location is, who can read it, and how long it stays. No other section mentions rounding or expiry, and the test enforces that. After PR #160's Convex functions are deployed, its backfill has run and `RETENTION_ENABLED` is `true` on the deployment, one commit replaces that section, this mirror and `MAP_BACKEND_DESCRIBED`. The new section keeps the removal sentence ("To ask us to remove an entry, ...") unchanged (`docs/V2-MUST-LAND.md` row 22). Until then the section must keep describing `9500df9`.
+"The live map" is `DEPLOY_DEPENDENT_MAP_SECTION` in `mobile/src/policyText.ts`, and `MAP_BACKEND_DESCRIBED` names the deployed commit it describes (`5637288`). It is the only part of either document whose truth depends on the map backend deploy: what the map stores, how precise the stored location is, who can read it, and how long it stays. No other section mentions rounding or expiry, and the test enforces that. The section describes PR #160's functions as deployed, with its backfill run and `RETENTION_ENABLED` set to `true` on the deployment (`docs/V2-MUST-LAND.md` row 22). If the deployed map functions change again, one commit replaces that section, this mirror and `MAP_BACKEND_DESCRIBED`, and keeps the removal sentence ("To ask us to remove an entry, ...") unchanged.
 
 ### Where each statement comes from
 
@@ -178,10 +178,12 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 | San Diego receives nothing about the user; the copy is refreshed daily | `serve/cities/sd.py` (`offline = True`; `warm` downloads the open-requests file; `context` reads the local index; `REFRESH_S` is a day) |
 | Elsewhere, no city service is asked | `serve/cities/generic.py` (`offline = True`, unchecked body) |
 | The map save sends exact lat and lng, no address, no title | `mobile/src/app/result.tsx` (`mapDraft`: `address: null`, `title_en: ''`), `mobile/src/live.ts` (`NewReport`) |
-| The deployed map stores the save as sent, and returns whole entries | `git show 9500df9:convex/functions/reports.ts` (`save` inserts `args`; `listRecent` and `clusters` return whole documents with `_creationTime`) |
-| +1 stores only a count | `git show 9500df9:convex/functions/reports.ts` (`confirm` patches `confirmations`); `writeLimits.ts` counts per minute with no IP |
-| No automatic expiry today | `git ls-tree 9500df9 convex/functions/` has no `crons.ts`. On `main`, `convex/functions/crons.ts` and `expireOld` exist but are not deployed, and `expireOld` deletes nothing unless `RETENTION_ENABLED` is `true` |
-| Encampment reports are not offered for the map | `mobile/src/mapSave.ts` (`NOT_MAPPED`, `onMap`), used for `mapped` in `mobile/src/app/result.tsx` |
+| The deployed map stores a point rounded to about 100 meters, with no address or title | `git show 5637288:convex/functions/reports.ts` (`save` drops `address` and `title_en` and stores `roundCoord(lat)` and `roundCoord(lng)`, 3 decimals) |
+| The map service gives out only public fields | `git show 5637288:convex/functions/reports.ts` (`listRecent` and `clusters` return `publicReport`: category, `authority_group`, `jurisdiction`, rounded point, `place`, Pacific `day`, `confirmations`; a cluster adds its `_id`, count and first and last day). The app sends no `jurisdiction` yet (row 17), so `jurisdiction` and `place` are null |
+| Earlier entries cleaned | `git show 5637288:convex/functions/backfill.ts` (`run` drops `address` and `title_en`, rounds the point and deletes rows outside `MAPPED`); it runs right after the deploy, before this section merges |
+| +1 stores only a count | `git show 5637288:convex/functions/reports.ts` (`confirm` patches `confirmations` and refuses a hidden entry); `writeLimits.ts` counts per minute with no IP |
+| Hidden after 90 days, deleted within about a day after that | `git show 5637288:convex/functions/reports.ts` (`newestMapped` reads only entries newer than `RETENTION_MS`, 90 days; `expireOld` deletes older ones when `RETENTION_ENABLED` is `true`); `convex/functions/crons.ts` runs `expireOld` daily at 11:00 UTC |
+| Encampment reports are not offered for the map, and the map service refuses them | `mobile/src/mapSave.ts` (`NOT_MAPPED`, `onMap`), used for `mapped` in `mobile/src/app/result.tsx`; `git show 5637288:convex/functions/reports.ts` (`save` throws `encampment_not_mapped`; `hidden` and `newestMapped` skip categories outside `MAPPED`) |
 | Geocoding by Apple or the phone's service | `mobile/src/location.ts` (`reverseGeocodeAsync`, `geocodeAsync`); `mobile/src/components/AddressEntry.tsx` searches as you type |
 | Map tiles from Apple Maps or Google Maps | `mobile/src/app/(tabs)/map.tsx` (`MapView` with no `provider`) |
 | Photo copies deleted when the flow ends, or at the next cleanup | `mobile/src/photo.ts` (`endFlow`, `discardPhoto`, `sweepPhotoCache`, journal `picked-photos.json`), `mobile/src/app/result.tsx` (`holdPhoto`, `endFlow`), `mobile/src/app/_layout.tsx` (sweep at start), from PR #194. `discardPhoto` swallows a failed delete. `sweepPhotoCache` runs at start and after each pick, and a journal entry stays until its delete succeeds |

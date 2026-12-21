@@ -21,7 +21,7 @@ export const CONTACT_LINK: PolicyLink = { label: 'snap311 issues on GitHub', url
 
 export const UPDATED = 'Last updated: December 21, 2026';
 
-export const MAP_BACKEND_DESCRIBED = '9500df9';
+export const MAP_BACKEND_DESCRIBED = '5637288';
 
 export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
   id: 'live-map',
@@ -31,7 +31,7 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
     {
       bullets: [
         'the kind of problem and the agency that usually handles it',
-        'the exact location the app used, not rounded',
+        'the location the app used, rounded to about 100 meters',
         'how the location was found: your phone, the photo or an address you typed',
         "the report's language",
         "how the category was chosen: the app's top guess and its confidence, the category you picked, whether the written report agreed, and the model version",
@@ -39,11 +39,11 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
         'the time it was added',
       ],
     },
-    'It does not store your photo, your note, the report text, the street address or anything that names you. Entries saved by earlier versions of the app may also hold a street address or a report title.',
+    'It does not store your photo, your note, the report text, the street address or anything that names you.',
     "When you tap +1 this report, the map service adds one to that entry's count. It does not record who tapped.",
-    'Anyone can see the map. Anyone who asks the map service directly can read every stored detail of recent entries, including the exact location and the time.',
-    "The app doesn't offer to add encampment reports to the map.",
-    "Map entries have no automatic expiry today. They stay until they are deleted by hand. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. We can't tell who added an entry.",
+    'Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added and the +1 count.',
+    "The app doesn't offer to add encampment reports to the map, and the map service refuses them.",
+    "Map entries are hidden from the map after 90 days and deleted within about a day after that. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. We can't tell who added an entry.",
   ],
 };
 
