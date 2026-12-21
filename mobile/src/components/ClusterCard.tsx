@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {
+  fileItText,
   plusOneBusyLabel,
   plusOneDoneLabel,
   plusOneDoneText,
@@ -25,9 +26,10 @@ import { announce } from './announce';
 import { Text } from './Text';
 import { agencyTitle, agencyUnit } from '../categories';
 import { arriveAt } from '../arrival';
+import { cityServiceOf, serviceWhyText } from '../cityService';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
-import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCount, placeInSF, placeName, shapeOf } from '../mapPlace';
+import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeInSF, placeName, shapeOf } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
 import { MAX_TEXT_SCALE, labelWidth, pinGeometry } from '../textScale';
@@ -198,6 +200,7 @@ export function ClusterCard({
   const confirmations = cluster.confirmations ?? 0;
   const mark = pinMarkOf(report);
   const sf = placeInSF(report);
+  const service = sf ? null : cityServiceOf(placeCity(report));
   const agency = placeAgency(report);
   const unit = sf ? agencyUnit(agency) : null;
   const name = placeName(report);
@@ -222,7 +225,11 @@ export function ClusterCard({
       : report.agrees_with_classifier
         ? 'Claude agreed with the category'
         : `Claude changed it from ${submittedName} to ${name}`;
-  const why = sf ? ["The usual agency for this category in SF's own 311 history", category, claude].filter(Boolean).join('. ') : null;
+  const why = sf
+    ? ["The usual agency for this category in SF's own 311 history", category, claude].filter(Boolean).join('. ')
+    : service
+      ? serviceWhyText(service, report.category)
+      : null;
   const issueNote = !decided
     ? null
     : !report.agrees_with_classifier
@@ -272,7 +279,7 @@ export function ClusterCard({
             {title}
           </Text>
         </View>
-        {mark.kind === 'group' ? <Text style={type.footnote}>{mark.short}</Text> : null}
+        <Text style={type.footnote}>{mark.name}</Text>
       </View>
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} alwaysBounceVertical={false}>
         {cluster.city_open_nearby ? (
@@ -301,7 +308,13 @@ export function ClusterCard({
           <PlusOne key={reportId} reportId={reportId} cluster={cluster} />
           <SecondaryButton label="Report it too" onPress={reportItToo} style={styles.action} />
         </View>
-        <Text style={type.small}>{sf ? '+1 counts on this map only. To tell the city, file on sf311.org.' : '+1 counts on this map only.'}</Text>
+        <Text style={type.small}>
+          {sf
+            ? '+1 counts on this map only. To tell the city, file on sf311.org.'
+            : service
+              ? `+1 counts on this map only. To tell the city, ${fileItText(service.channel)}.`
+              : '+1 counts on this map only.'}
+        </Text>
       </ScrollView>
     </View>
   );

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from serve.tests.test_showlocals_guard import pytest_child
+from serve.tests.test_showlocals_guard import CHILD_FAILED, check, pytest_child
 
 CONFTEST = Path(__file__).with_name("conftest.py")
 MARK = "zz-secret-marker-value"
@@ -35,6 +35,4 @@ def test_a_failed_comparison_with_an_environment_shows_names_only(case, allow_su
         "from serve.tests.api_harness import Environment\n\n\nclass Sub(Environment):\n    pass\n\n\n"
         f"MARK = {MARK!r}\n\n\ndef test_x():\n    {BODIES[case]}\n")
     code, out = pytest_child(tmp_path, ["--assert=rewrite", "test_x.py"])
-    assert code == 1, "the child did not fail as built"
-    assert "values hidden" in out
-    assert MARK not in out
+    check(code == 1 and "values hidden" in out and MARK not in out, CHILD_FAILED)

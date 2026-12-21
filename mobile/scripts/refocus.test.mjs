@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import * as texts from '../src/a11yText.ts';
 import { validRegion } from '../src/mapLayout.ts';
+import { appModule } from './appModules.mjs';
+
+const { contextFits } = await appModule('cityService.ts');
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -107,12 +110,36 @@ test('DuplicateRow puts rowRef on the element that is read, and FaultCard puts a
   assert.match(code, /<TextLink linkRef=\{actionRef\} label=\{action\.label\} onPress=\{action\.onPress\} \/>/);
 });
 
+test('round 10 (design L-c focus): after a 503 not yet the unmounted Write button hands focus to the error line, read once, and Copy details is next', () => {
+  const code = flat(source('app/result.tsx'));
+  const effect = code.match(/useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \}(.*?)\}, \[reportState\]\);/)?.[1];
+  assert.ok(effect, 'no report-failed effect');
+  const notYet = effect.match(/else if \(notYetLine\) \{(.*?)\}/)?.[1];
+  assert.equal(notYet?.trim(), "focusSoon('fault');", 'the not yet branch moves focus to the card line and passes no speech, so the line is read once');
+  assert.doesNotMatch(notYet, /say\(|announce/, 'and never speaks it as well');
+  assert.match(effect, /if \(pickerOpen\.current\) \{ reportFailed\.current = line; \}/, 'with the picker open the line waits for it to close, as before');
+  assert.match(effect, /else \{ say\(line\); \} ?$/, 'other failures keep the button and its focus, and only speak');
+  assert.match(code, /const faultLine = useRef<ComponentRef<typeof Text>>\(null\);/);
+  assert.match(code, /<FaultCard kicker="Couldn't write the report" bodyRef=\{faultLine\} body=\{/, 'the report error card puts the ref on its line');
+  const card = code.indexOf('<FaultCard kicker="Couldn\'t write the report"');
+  const footer = code.indexOf(') : !report ? (', card);
+  assert.ok(card > 0 && footer > card, 'the error card comes before the footer');
+  assert.match(
+    code.slice(footer),
+    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{detailsText\([^]*?\)\} label="Copy details for the city" \/>/,
+    'with no report yet, the next control after the hidden Write button is "Copy details for the city", not the report branch\'s "Copy report"',
+  );
+  const parts = flat(source('components/ResultParts.tsx'));
+  assert.match(parts, /bodyRef\?: ComponentProps<typeof LangText>\['ref'\];/);
+  assert.match(parts, /<LangText ref=\{bodyRef\} lang=\{bodyLanguage\}/);
+});
+
 test('result.tsx wires the three focus targets to the checking row, the result row and Retry check', () => {
   const code = flat(source('app/result.tsx'));
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'fault';/);
   assert.match(
     code,
-    /\{ heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink \}\[target\]/,
+    /\{ heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, fault: faultLine \}\[target\]/,
   );
   assert.match(code, /<Text ref=\{checkingText\} style=\{type\.bodyMuted\}>Checking open city reports within/);
   assert.match(code, /<DuplicateRow rowRef=\{duplicateRow\}/);
@@ -145,7 +172,7 @@ test('tell moves focus with the speech queued behind it, or just speaks', () => 
   assert.deepEqual(calls, [['focus', 'duplicate', ['a']], ['say', 'b'], ['say', 'c']]);
 });
 
-function checkRun({ retry, outcome }) {
+function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, saved = [] }) {
   const calls = [];
   const retrying = { current: retry };
   const states = [];
@@ -153,7 +180,7 @@ function checkRun({ retry, outcome }) {
   const say = (line) => calls.push(['say', line]);
   const scope = {
     reportRequest: { current: 0 },
-    setContext: () => {},
+    setContext: (value) => saved.push(value),
     setContextError: () => {},
     setDuplicate: () => {},
     setReport: () => {},
@@ -162,7 +189,8 @@ function checkRun({ retry, outcome }) {
     setReportState: () => {},
     setReportError: () => {},
     selected: 'potholes',
-    location: { lat: 37.77, lng: -122.42 },
+    location,
+    contextFits,
     setContextState: (state) => states.push(state),
     retrying,
     NEARBY_RADIUS_M: RADIUS,
@@ -224,6 +252,26 @@ test('a first check that fails only speaks, both ways it can fail', async () => 
       ['say', texts.duplicateCheckFailedText()],
     ], outcome);
   }
+});
+
+test('round 9 L-f: an LA or SD point given a /context body with no jurisdiction keeps no SF data and reads as an unchecked check', async () => {
+  for (const location of [{ lat: 34.1867, lng: -118.4487 }, { lat: 32.8328, lng: -117.2713 }]) {
+    const saved = [];
+    const run = checkRun({ retry: false, outcome: 2, location, saved });
+    await run.settle();
+    assert.deepEqual(saved, [null, null], 'cleared at the start, and the SF body is never kept');
+    assert.deepEqual(run.states, ['loading', 'error']);
+    assert.deepEqual(run.calls, [
+      ['say', texts.duplicateCheckStartText(RADIUS)],
+      ['say', texts.duplicateCheckFailedText()],
+    ], 'never "2 open reports nearby" from SF data');
+  }
+  const saved = [];
+  const sf = checkRun({ retry: false, outcome: 2, saved });
+  await sf.settle();
+  assert.equal(saved.length, 2);
+  assert.equal(saved[1].nearby_open.length, 2, 'an SF point keeps its v1 body');
+  assert.deepEqual(sf.states, ['loading', 'ready']);
 });
 
 test('a check started by a new category after a retry is not treated as a retry', async () => {

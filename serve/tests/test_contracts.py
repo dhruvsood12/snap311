@@ -43,6 +43,7 @@ def client(monkeypatch):
                                                        "label": label}
     fake_report = types.ModuleType("serve.claude_report")
     fake_report.ReportError = ReportError
+    fake_report.ReportUnavailable = type("ReportUnavailable", (ReportError,), {})
     fake_report.write_report = lambda body, context=None: json.loads((EXAMPLES / "report.response.json").read_text())
     monkeypatch.setitem(sys.modules, "serve.citydata", fake_city)
     monkeypatch.setitem(sys.modules, "serve.claude_report", fake_report)
