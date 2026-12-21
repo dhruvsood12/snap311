@@ -53,6 +53,12 @@ export function summaryMax(screen: number, top: number) {
   return screen > 0 ? Math.max(0, screen - top - SUMMARY_TOP_PT - SUMMARY_GAP_PT) : null;
 }
 
+const ROUNDING_PT = 1;
+
+export function roomAboveCard(screen: number, top: number) {
+  return screen > 0 ? screen - screen * CARD_SHARE - top - SUMMARY_TOP_PT - SUMMARY_GAP_PT - ROUNDING_PT : null;
+}
+
 export type MapLayout = {
   compact: boolean;
   cover: boolean;

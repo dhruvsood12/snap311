@@ -22,6 +22,8 @@ function Screens() {
     >
       <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
       <Stack.Screen name="result" options={{ animation: reduceMotion ? 'fade' : 'default' }} />
+      <Stack.Screen name="privacy" options={{ animation: reduceMotion ? 'fade' : 'default' }} />
+      <Stack.Screen name="terms" options={{ animation: reduceMotion ? 'fade' : 'default' }} />
       <Stack.Screen
         name="welcome"
         options={({ route }) => ({

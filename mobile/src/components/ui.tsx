@@ -317,6 +317,7 @@ export function TextLink({
   onPress,
   style,
   accessibilityLabel,
+  accessibilityHint,
   accessibilityRole = 'button',
   accessibilityState,
   linkRef,
@@ -325,6 +326,7 @@ export function TextLink({
   onPress: () => void;
   style?: StyleProp<TextStyle>;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
   accessibilityRole?: 'link' | 'button';
   accessibilityState?: AccessibilityState;
   linkRef?: Ref<HostInstance>;
@@ -338,6 +340,7 @@ export function TextLink({
       onPress={onPress}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
       accessibilityState={accessibilityState}
       accessibilityActions={toggle ? [{ name: toggle }] : undefined}
       onAccessibilityAction={

@@ -8,6 +8,9 @@
 - A listed city goes through write_report with the jurisdiction, so its filing comes from the pack and any URL-like
   or phone-like piece of the model's text fails closed (serve.claude_report.contact_tokens).
 - Missing lat or lng keeps v1 exactly.
+- Defence in depth: an SF report drops any "jurisdiction" a context carries before write_report, so v1 runs with v1's
+  bytes; a resolver answer that is not a resolver.Jurisdiction counts as unresolved; a resolver or flag-read failure
+  warns once per class, whatever the point.
 
 Every test runs on the synthetic boundary file from test_resolver.py, or with none, so it runs the same with or without
 the real file. serve.citydata is a fake and the Anthropic client is a stub: nothing reaches a city or the Claude API."""
@@ -57,6 +60,13 @@ DALY_CITY_IN_THE_BOX = (37.73, -122.47)
 FALLBACK_LINE = ("no boundary file: /context answers as v1, /jurisdiction is 503 and /report counts only points inside the "
                  "app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
 RESOLVE_FAILED_LINE = "report could not resolve a point: RuntimeError; the v1 San Francisco box fallback is in effect for it"
+RESOLVE_LINE = "report could not resolve a point: {}; the v1 San Francisco box fallback is in effect for it"
+FLAG_LINE = "report could not read REPORT_V2_CITIES: RuntimeError"
+EVERY_PACK = "la,sd,ca_generic,sf"
+LA_JURISDICTION = {"id": "la", "kind": "adapter_city", "name": "Los Angeles", "county": "Los Angeles", "near_boundary": False}
+SF_JURISDICTION = {"id": "sf", "kind": "adapter_city", "name": "San Francisco", "county": "San Francisco",
+                   "near_boundary": False}
+GENERIC_STEPS = "Contact the county directly, using the filing details shown below the report."
 
 
 class Stub(StubClient):
@@ -630,7 +640,7 @@ def test_a_listed_city_runs_the_v2_writer_with_the_resolved_jurisdiction_and_the
     assert out["request_type"] == packs.request_type("la", "graffiti")
     assert out["agency"] == LA_PACK["types"]["graffiti"]["department"][0] != report().agency
     assert out["pack_version"] == LA_PACK["pack_version"]
-    assert spies["contacts"] == [j]
+    assert spies["contacts"] == [j] * len(R.TEXT_FIELDS)
 
 
 @pytest.mark.parametrize("leak", ["Visit www.evil-example.com today.", "Go to https://myla311.lacity.gov now.",
@@ -688,10 +698,11 @@ def test_a_flag_read_that_raises_keeps_the_city_closed(api, synthetic, made, spi
 
     monkeypatch.setattr(R, broken, raising)
     with caplog.at_level(logging.INFO, logger="snap311"):
-        r = api.post("/report", json=body(*at("la"), chosen_label="graffiti"))
-    assert r.status_code == 503 and r.json() == NOT_YET
+        replies = [api.post("/report", json=body(*at(name), chosen_label="graffiti"))
+                   for name in ("la", "la_enclave", "sd_first_part", "la")]
+    assert [(r.status_code, r.json()) for r in replies] == [(503, NOT_YET)] * 4
     assert_no_call(made, spies, city)
-    assert snap311_lines(caplog) == [(logging.WARNING, "report could not read REPORT_V2_CITIES: RuntimeError")]
+    assert snap311_lines(caplog) == [(logging.WARNING, FLAG_LINE)]
 
 
 def test_a_writer_error_that_subclasses_report_unavailable_is_still_not_yet(api, synthetic, made, spies, city,
@@ -768,3 +779,144 @@ def test_the_unresolved_sf_check_is_the_apps_v1_check_read_from_place_ts():
     assert 0 < sum(in_sf(*p) for p in grid) < len(grid)
     assert all(in_sf(*p) for p in UNRESOLVED_IN_SF.values()) and in_sf(*DALY_CITY_IN_THE_BOX)
     assert not any(in_sf(*p) for p in UNRESOLVED_OUTSIDE_SF.values())
+
+
+@pytest.mark.parametrize("forced", [LA_JURISDICTION, SF_JURISDICTION, {"id": "la"}, "la"],
+                         ids=["la", "sf", "partial", "not_an_object"])
+@pytest.mark.parametrize("boundaries", ["synthetic", "absent"])
+def test_sf_drops_a_jurisdiction_the_context_carries_and_sends_the_v1_bytes(api, made, spies, city, monkeypatch, request,
+                                                                          forced, boundaries):
+    import serve.app as appmod
+
+    request.getfixturevalue(boundaries)
+    monkeypatch.setenv(R.V2_FLAG, EVERY_PACK)
+
+    def carrying(label, lat, lng, v2=True):
+        spies["context"].append((label, lat, lng, v2))
+        return {**v1_context(label), "jurisdiction": copy.deepcopy(forced)}
+
+    monkeypatch.setattr(appmod, "_context_or_fallback", carrying)
+    made.answer = report("pavement_defect", "Copie este reporte en sf311.org.")
+    stubs = capture_stubs(monkeypatch, made)
+    sent_body = body(*REAL_SF)
+    r = api.post("/report", json=sent_body)
+    assert r.status_code == 200, r.text
+    call = only_call(made, stubs)
+    assert call["messages"] == R.build_messages(sent_body, v1_context("pavement_defect"))
+    assert sha(call["messages"]) == V1_MESSAGES_SHA256
+    assert spies["context"] == [("pavement_defect", *REAL_SF, False)]
+    assert spies["write"] == [{"context": v1_context("pavement_defect")}] and spies["contacts"] == []
+    assert not V2_FIELDS & set(r.json()) and r.json()["agency"] == R.AGENCY["pavement_defect"]
+    validate(r.json(), "report.response.schema.json")
+
+
+class LooksLikeOne:
+    """Every attribute and method of a resolver.Jurisdiction, without being one."""
+
+    def __init__(self, pack_id):
+        self.id, self.kind, self.name, self.county, self.near_boundary = pack_id, "adapter_city", "X", "X", False
+        self.place_geoid, self.county_fips = None, None
+
+    def to_contract(self):
+        return {"id": self.id, "kind": self.kind, "name": self.name, "county": self.county,
+                "near_boundary": self.near_boundary}
+
+
+NOT_A_JURISDICTION = {"sf_lookalike": lambda: LooksLikeOne("sf"), "la_lookalike": lambda: LooksLikeOne("la"),
+                      "dict": lambda: {"id": "sf"}, "none": lambda: None, "string": lambda: "sf"}
+
+
+@pytest.mark.parametrize("answer", sorted(NOT_A_JURISDICTION))
+@pytest.mark.parametrize("where", ["inside_the_box", "outside_the_box"])
+def test_a_resolver_answer_that_is_not_a_jurisdiction_counts_as_unresolved(api, synthetic, made, spies, city,
+                                                                           monkeypatch, caplog, answer, where):
+    monkeypatch.setenv(R.V2_FLAG, EVERY_PACK)
+    monkeypatch.setattr(resolver, "resolve", lambda lat, lng: NOT_A_JURISDICTION[answer]())
+    made.answer = report("pavement_defect", "x")
+    stubs = capture_stubs(monkeypatch, made)
+    point = REAL_SF if where == "inside_the_box" else at("sf")
+    with caplog.at_level(logging.INFO, logger="snap311"):
+        r = api.post("/report", json=body(*point))
+    assert snap311_lines(caplog) == [(logging.WARNING, RESOLVE_LINE.format("TypeError"))]
+    if where == "inside_the_box":
+        assert r.status_code == 200, r.text
+        assert only_call(made, stubs)["messages"] == R.build_messages(body(*point), v1_context("pavement_defect"))
+        assert spies["write"] == [{"context": v1_context("pavement_defect")}] and not V2_FIELDS & set(r.json())
+    else:
+        assert r.status_code == 503 and r.json() == NOT_YET
+        assert_no_call(made, spies, city)
+
+
+@pytest.mark.parametrize("kind", [ValueError, OSError, RuntimeError])
+def test_a_failing_resolver_warns_once_for_its_class_across_different_points(api, synthetic, made, spies, city,
+                                                                             monkeypatch, caplog, kind):
+    def broken(lat, lng):
+        raise kind(f"boundary lookup failed at {lat}, {lng}")
+
+    monkeypatch.setattr(resolver, "resolve", broken)
+    made.answer = report("pavement_defect", "x")
+    capture_stubs(monkeypatch, made)
+    points = [REAL_SF, UNRESOLVED_IN_SF["city_hall"], UNRESOLVED_OUTSIDE_SF["la_city_hall"], at("la")]
+    with caplog.at_level(logging.INFO, logger="snap311"):
+        codes = [api.post("/report", json=body(*p)).status_code for p in points]
+    assert codes == [200, 200, 503, 503]
+    assert snap311_lines(caplog) == [(logging.WARNING, RESOLVE_LINE.format(kind.__name__))]
+    assert_no_point_logged(caplog, points)
+
+
+def test_two_resolver_failure_classes_warn_once_each(api, synthetic, made, spies, city, monkeypatch, caplog):
+    kinds = iter([ValueError, OSError, ValueError, OSError])
+
+    def broken(lat, lng):
+        raise next(kinds)("boundary lookup failed")
+
+    monkeypatch.setattr(resolver, "resolve", broken)
+    with caplog.at_level(logging.INFO, logger="snap311"):
+        codes = [api.post("/report", json=body(*UNRESOLVED_OUTSIDE_SF[name])).status_code
+                 for name in ("la_city_hall", "oakland", "sd_city_admin", "daly_city")]
+    assert codes == [503] * 4
+    assert snap311_lines(caplog) == [(logging.WARNING, RESOLVE_LINE.format("ValueError")),
+                                     (logging.WARNING, RESOLVE_LINE.format("OSError"))]
+
+
+@pytest.mark.parametrize("name", ["san_bernardino_unincorporated", "la_unincorporated", "fresno_unincorporated"])
+def test_a_listed_generic_pack_runs_v2_end_to_end_for_an_unincorporated_point(api, synthetic, made, spies, city,
+                                                                             monkeypatch, name):
+    monkeypatch.setenv(R.V2_FLAG, "ca_generic")
+    made.answer = report(next_steps=GENERIC_STEPS)
+    stubs = capture_stubs(monkeypatch, made)
+    lat, lng = at(name)
+    sent_body = body(lat, lng, chosen_label="graffiti")
+    r = api.post("/report", json=sent_body)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    validate(out, "report.response.schema.json")
+    place = resolver.Boundaries(synthetic_collection()).resolve(lat, lng)
+    assert (place.id, place.kind) == ("ca_generic", "ca_unincorporated")
+    [write] = spies["write"]
+    j = write["jurisdiction"]
+    assert j == {**place.to_contract(), "county_fips": place.county_fips}
+    assert only_call(made, stubs)["messages"] == R.build_messages_v2(sent_body, write["context"], j)
+    assert spies["context"] == [("graffiti", lat, lng, True)] and city == []
+    assert out["jurisdiction"] == place.to_contract()
+    assert out["filing"] == packs.filing(place, "graffiti")
+    assert out["request_type"] == packs.request_type("ca_generic", "graffiti")
+    assert out["pack_version"] == packs.pack_version("ca_generic")
+    assert spies["contacts"] == [j] * len(R.TEXT_FIELDS)
+
+
+def test_two_flag_read_failure_classes_warn_once_each(api, synthetic, made, spies, city, monkeypatch, caplog):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    kinds = iter([RuntimeError, OSError, RuntimeError, OSError])
+
+    def raising(*args):
+        raise next(kinds)("the flag could not be read")
+
+    monkeypatch.setattr(R, "v2_enabled", raising)
+    with caplog.at_level(logging.INFO, logger="snap311"):
+        replies = [api.post("/report", json=body(*at(name), chosen_label="graffiti"))
+                   for name in ("la", "la_enclave", "la", "la_enclave")]
+    assert [(r.status_code, r.json()) for r in replies] == [(503, NOT_YET)] * 4
+    assert_no_call(made, spies, city)
+    assert snap311_lines(caplog) == [(logging.WARNING, FLAG_LINE),
+                                     (logging.WARNING, "report could not read REPORT_V2_CITIES: OSError")]

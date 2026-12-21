@@ -21,8 +21,9 @@ dataset for, history_dataset alone answers, and the scope says so.
 SNAP311_LA_API_URL replaces HOST for a test or review server, only with an https URL on a loopback address
 (serve/overrides.py); any other value is ignored. The app token goes only to OFFICIAL_HOST.
 
-Every failure, of the open check, a refresh or the warm-up, is logged by its exception's class only, never its
-message, which can carry a SODA URL with the point in its query.
+Every failure, of the open check, a refresh or the warm-up, is logged by serve.logfilter.error_classes only: its
+classes and any HTTP status ("HTTPError (HTTP 503)"), never its message, which can carry a SODA URL with the point in
+its query.
 
 Known limits:
 - data_as_of is the newest record's createddate (LA local time) in this year's dataset or, when the pack has none
@@ -58,7 +59,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from serve import overrides, packs
+from serve import logfilter, overrides, packs
 
 log = logging.getLogger("snap311")
 
@@ -491,7 +492,7 @@ def compute_fix_time(label: str, timeout: float = TIMEOUT_STATS_S) -> dict[str, 
             scope = SCOPE
         except Exception as e:
             log.warning("la: fix time for %s: history dataset %s failed, using %s only: %s",
-                        label, history, primary, type(e).__name__)
+                        label, history, primary, logfilter.error_classes(e))
     n = sum(hist.values())
     if not n:
         return None
@@ -552,7 +553,7 @@ def _refresh_async(key: str, fn) -> None:
             fn()
             ok = True
         except Exception as e:
-            log.warning("la: refresh of %s failed: %s", key, type(e).__name__)
+            log.warning("la: refresh of %s failed: %s", key, logfilter.error_classes(e))
         finally:
             settle(ok)
 
@@ -690,7 +691,7 @@ def _live_check(label: str, lat: float, lng: float) -> list[dict[str, Any]] | No
         try:
             result.append(nearby_open(label, lat, lng))
         except Exception as e:
-            log.info("la: open check for %s failed: %s", label, type(e).__name__)
+            log.info("la: open check for %s failed: %s", label, logfilter.error_classes(e))
         finally:
             slots.release()
 
@@ -711,7 +712,7 @@ def warm_cache(labels: list[str] | None = None) -> dict[str, Any]:
     try:
         meta = _meta_entry(_meta_dataset(_now()))
     except Exception as e:
-        log.warning("la: newest record lookup failed: %s", type(e).__name__)
+        log.warning("la: newest record lookup failed: %s", logfilter.error_classes(e))
         meta = None
     if meta:
         out[META_KEY] = meta
@@ -720,7 +721,7 @@ def warm_cache(labels: list[str] | None = None) -> dict[str, Any]:
         try:
             entry = compute_fix_time(label)
         except Exception as e:
-            log.warning("la: fix time for %s failed: %s", label, type(e).__name__)
+            log.warning("la: fix time for %s failed: %s", label, logfilter.error_classes(e))
             continue
         if entry:
             out[label] = entry

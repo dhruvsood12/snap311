@@ -13,7 +13,9 @@ files keep being rejected, the wait doubles up to a day. A broken SD pack turns 
 unchecked) without touching the other cities.
 SNAP311_SD_FILE_URL replaces the pack's live_check.file for a test or review server, only with an https URL on a
 loopback address (serve/overrides.py); any other value is ignored.
-Every failure is logged, and kept as last_error, by its exception's class only, never its message.
+Every failure is logged by its exception's class only, never its message. A refresh's failure, which health_status
+reports as last_error, is logged and kept by serve.logfilter.error_classes: its classes and any HTTP status
+("HTTPError (HTTP 404)").
 """
 from __future__ import annotations
 
@@ -40,7 +42,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from serve import overrides, packs
+from serve import logfilter, overrides, packs
 
 log = logging.getLogger(__name__)
 
@@ -731,7 +733,7 @@ class SDAdapter:
         try:
             outcome = self._refresh()
         except Exception as e:
-            outcome = self._fail(f"refresh failed: {type(e).__name__}")
+            outcome = self._fail(f"refresh failed: {logfilter.error_classes(e)}")
         with self._lock:
             if outcome == _OK:
                 self._ok_wall, self._retry_at, self._rejections = _wall(), None, 0
@@ -858,7 +860,7 @@ class SDAdapter:
         except Exception as e:
             _unlink(part)
             self._load_cached(meta)
-            return self._fail(f"download failed: {type(e).__name__}")
+            return self._fail(f"download failed: {logfilter.error_classes(e)}")
         if fresh is None:
             if self._load_cached(meta):
                 self._last_error = None
@@ -882,7 +884,7 @@ class SDAdapter:
                 self._shrunk = []
             _unlink(part)
             self._load_cached(meta)
-            return self._fail(f"new file rejected ({type(e).__name__}); kept the previous file", _REJECTED)
+            return self._fail(f"new file rejected ({logfilter.error_classes(e)}); kept the previous file", _REJECTED)
         meta = {"etag": fresh.get("etag"), "last_modified": fresh.get("last_modified"), "rows": rows}
         with _locked(self.lock_path):
             os.replace(part, self.csv_path)

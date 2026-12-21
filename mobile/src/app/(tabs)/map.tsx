@@ -53,6 +53,7 @@ import {
   mapLayout,
   mercatorLatitude,
   mercatorY,
+  roomAboveCard,
   screenDegrees,
   summaryMax,
   validRegion,
@@ -245,7 +246,9 @@ function Summary({
   header,
   list,
   compact,
-  maxHeight,
+  cardOpen,
+  maxHeight: belowTabs,
+  cardRoom,
   onToggle,
   onHeight,
 }: {
@@ -254,7 +257,9 @@ function Summary({
   header: RefObject<ComponentRef<typeof Text> | null>;
   list: boolean;
   compact: boolean;
+  cardOpen: boolean;
   maxHeight: number | null;
+  cardRoom: number | null;
   onToggle: () => void;
   onHeight: (height: number, compact: boolean) => void;
 }) {
@@ -263,7 +268,9 @@ function Summary({
   const { fontScale } = useWindowDimensions();
   const [, redraw] = useReducer((turn: number) => turn + 1, 0);
   const stacked = keyStacked(fontScale);
-  const keyOpen = keyShown(fontScale);
+  const offerKey = !(cardOpen && stacked);
+  const keyOpen = offerKey && keyShown(fontScale);
+  const maxHeight = cardRoom ?? belowTabs;
   const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + (cluster.count ?? 1), 0);
   const partial = clusters.some((cluster) => cluster.count === null);
@@ -313,13 +320,15 @@ function Summary({
               {clusters.length}
               <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
             </Text>
-            <TextLink
-              label={keyOpen ? HIDE_KEY : SHOW_KEY}
-              accessibilityLabel={keyOpen ? HIDE_KEY : SHOW_KEY}
-              accessibilityState={{ expanded: keyOpen }}
-              onPress={toggleKey}
-              style={styles.keyText}
-            />
+            {offerKey ? (
+              <TextLink
+                label={keyOpen ? HIDE_KEY : SHOW_KEY}
+                accessibilityLabel={keyOpen ? HIDE_KEY : SHOW_KEY}
+                accessibilityState={{ expanded: keyOpen }}
+                onPress={toggleKey}
+                style={styles.keyText}
+              />
+            ) : null}
           </View>
           {keyOpen ? (
             <ScrollView style={[styles.key, stacked && styles.keyRule]} contentContainerStyle={styles.keyContent} alwaysBounceVertical={false}>
@@ -662,7 +671,9 @@ function LiveMap() {
           header={header}
           list={list}
           compact={layout.compact}
+          cardOpen={!!(selected && opened)}
           maxHeight={summaryMax(screenHeight, insets.top)}
+          cardRoom={selected && opened && !layout.compact ? roomAboveCard(screenHeight, insets.top) : null}
           onToggle={toggleList}
           onHeight={measureSummary}
         />
