@@ -1,6 +1,6 @@
 # Snap311 status
 
-Milestone: V2, California coverage and a redesign, started on Dec 17 2026 (`docs/DECISIONS.md`, 2026-12-17, V2 decisions). The app keeps the name Fixline (Dhruv, 2026-12-19: "Keep Fixline for V2"). The California back end, the app's California gate (#210), the Premium native screens and the map privacy functions are merged. The map privacy functions aren't deployed, the v2.0 tag is pending, and v1.0 stays the latest release until then. Details are under "V2 milestone" below.
+Milestone: V2, California coverage and a redesign, started on Dec 17 2026 (`docs/DECISIONS.md`, 2026-12-17, V2 decisions). The app keeps the name Fixline (Dhruv, 2026-12-19: "Keep Fixline for V2"). The California back end, the app's California gate (#210), the Premium native screens and the map privacy functions are merged. The map privacy functions are deployed (Dec 21), the v2.0 tag is pending, and v1.0 stays the latest release until then. Details are under "V2 milestone" below.
 
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
@@ -9,7 +9,7 @@ Checked against `origin/main` at `76fe558`, `gh pr list` and `gh issue list` on 
 
 ### Live
 - v1.0 (`5cb644c`), the San Francisco app, is the latest release. `geo-boundaries-v1` is a pre-release that holds the California boundary file.
-- The live map's Convex deployment runs the v1 functions (`docs/V2-MUST-LAND.md`, row 17). #160's functions aren't deployed (below).
+- The live map's Convex deployment runs #160's functions: ready at 2026-12-21T09:17:42Z from `5637288` (`convex/` is identical to `043476e`), backfill at 09:18:05Z, `RETENTION_ENABLED` set at 09:18:21Z (`docs/V2-MUST-LAND.md`, row 17 still applies to the app's `jurisdiction` field).
 - The API runs on this Mac, bound to 127.0.0.1, plus a keyless copy on the Wi-Fi address during a phone run. It isn't hosted publicly.
 
 ### Merged, and part of the app and API on `main`
@@ -31,15 +31,17 @@ Checked against `origin/main` at `76fe558`, `gh pr list` and `gh issue list` on 
   - San Diego, on a daily copy of Get It Done data that the server keeps: #158 (`73a72e8`), #167 (`cd7cf2b`) and #176 (`866b4e8`). 13 categories have the check and fix time, and 4 aren't handled (`contracts/jurisdictions/sd.json`).
   - Per-city slots, read deadlines and redirect caps: #170 (`a8f5891`) and #181 (`9acc701`).
 
-### Merged, not enabled or not deployed
+### Merged, not enabled
 - **The v2 report prompt, off for every city.** #159 (`b35dd06`) and #177 (`bc77251`): contacts come only from the pack's `filing`, contacts in the note are redacted, and the deny-all `contact_tokens` check fails a v2 report closed with a 503. `REPORT_V2_CITIES` is empty by default. No city is listed until the pre-registered eval passes.
-- **Map privacy, merged and not deployed.** #160 (`c14ccaa`): encampment reports never mapped, saved points rounded to about 100 m, a public projection, a 90-day expiry behind `RETENTION_ENABLED` (unset), and a backfill that rounds and strips old rows. In the app, #169 sends `address: null`, `title_en: ''` and no `jurisdiction` in the save, #186 reads both the v1 rows and the public shape, and #193 rounds every public point.
-  - The deploy waits for a phone build that includes #186, an `npx convex export`, a dry-run backfill count and Dhruv's yes (`docs/V2-MUST-LAND.md`, row 10), and for a coarse place name on rows and pins (row 18; Dhruv, 2026-12-19: "Server, from the rounded point").
-  - The retention cron stays off until an export, a dry-run count and Dhruv's yes, before about Jan 23 2027 (row 9).
+- **Map privacy, deployed (Dec 21 2026).** #160 (`c14ccaa`): encampment reports never mapped, saved points rounded to about 100 m, a public projection, and a backfill that rounds and strips old rows. In the app, #169 sends `address: null`, `title_en: ''` and no `jurisdiction` in the save, and #193 rounds every public point.
+  - Deployed from `5637288`: functions ready at 09:17:42Z, backfill at 09:18:05Z, `RETENTION_ENABLED` set to true at 09:18:21Z. The map hides entries older than 90 days, and the daily job deletes them within about a day after that.
+  - The lead's read-only checks after the deploy: `listRecent` returned 7 and `clusters` 5, summing to 7. Both return public keys only (`authority_group`, `category`, `confirmations`, `day`, `jurisdiction`, `lat`, `lng`, `place`). The 7 stored rows have 0 with an address, 0 with `title_en`, 0 unrounded and 0 encampment.
+  - #238 (draft, in review) is the in-app policy swap, so the policy text describes the deployed functions.
+  - Still open: the coarse place name on rows and pins (row 18).
 
 ### In review, expected before the tag
 - #211: serve hardening, follow-up 2.
-- #204: in-app Privacy and Terms, with contact through the repo's GitHub Issues page. Its map section describes the deployed v1 functions (exact location, whole entries, no automatic expiry) and changes only after #160 deploys.
+- #204: in-app Privacy and Terms, with contact through the repo's GitHub Issues page. Its map section still describes the v1 functions until #238 (draft, the policy swap) lands after it.
 - #223: the Map Key toggle stays put when a place card is open (fixes #218).
 - #217 (draft): records the report-writer enable rule and the post-eval value; off by default, on after a passing eval.
 - #208 (draft): the README and this section.
@@ -54,9 +56,9 @@ Checked against `origin/main` at `76fe558`, `gh pr list` and `gh issue list` on 
 
 ### Release
 - The v2.0 tag is pending. It waits for the in-review PRs, the eval result, the release-candidate device pass and README screenshots in the V2 look. The README and demo show v1.0 screens until then.
-- The #160 deploy: Dhruv answered "not yet" on Dec 21 (as relayed by the coordinator; not recorded in a committed file yet). Row 18 (the coarse place name) is a precondition, with the app build, the export, the dry-run count and his yes.
+- The #160 deploy is done (above). Still open from it: row 18, the coarse place name for map rows.
 - The v2 report-writer eval has not run. Dhruv approved one run up to $15 (2026-12-19, Q4) and the danger-note refusal rule (2026-12-21). No city goes in `REPORT_V2_CITIES` before it passes.
-- Still open from earlier: the coarse place name for map rows (row 18), then the #160 deploy and backfill (row 10); the LA 2027 dataset id by Jan 1 2027 (row 11); a physical-phone run, and VoiceOver on a device.
+- Still open from earlier: the coarse place name for map rows (row 18); the LA 2027 dataset id by Jan 1 2027 (row 11); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.

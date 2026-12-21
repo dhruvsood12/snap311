@@ -151,7 +151,7 @@ V2 started on Dec 17 2026 with two goals: cover California, not only San Francis
 - **Premium native redesign** (#163, #165, #166, #169, #174, #186). Report, Result, Map, About and the welcome were rebuilt in a style based on Apple's iOS 26 design kit, with light and dark themes, a raspberry accent and a new cone app icon.
 - **Work-group pins** (#203). Map pins, the legend, the list and the place card use the Result card's five work-group colours, each with its own symbol, so one report never wears two colour codes.
 - **A per-row report for the evaluation** (#202). The v2 report evaluation writes a status for every row and computes its agreement floor for exactly the rows it runs.
-- **Map privacy.** The app sends no address or report title with a save to the map, shows every public point rounded to about 100 m (#169, #186, #193), and reads both the old rows and the new shape. It still sends the exact location, which the deployed v1 functions store. The server functions (#160, not deployed) round saved points, keep encampment reports off the public map, return only the fields the map needs, can expire rows after 90 days, and include a one-time backfill that rounds and strips old rows.
+- **Map privacy.** The app sends no address or report title with a save to the map, shows every public point rounded to about 100 m (#169, #186, #193). The map service (#160, deployed on Dec 21 2026) rounds saved points, keeps encampment reports off the public map, returns only the fields the map needs, hides entries after 90 days and deletes them within about a day after that, and a one-time backfill cleaned earlier entries to the same shape.
 - **Security hardening.**
   - Per-client rate limits on `/classify`, `/context` and `/jurisdiction` (#172), and a per-client share of the daily `/report` budget (#189).
   - Coordinates stay out of the access log (#183), and every documented API start uses `--no-access-log` (#188) except the one in CLAUDE.md, which waits for Dhruv.
@@ -163,8 +163,7 @@ V2 started on Dec 17 2026 with two goals: cover California, not only San Francis
 ## Privacy
 - **The photo.** Fixline doesn't save it. The server reads it to classify it and, for a report, sends it to Claude. The app is built to delete its own photo files when the report flow ends; the Android Expo Go device check of that is still to pass. The live map never stores a photo.
 - **The location.** It goes to the server for the address check, the nearby-report check and the report. The phone's map service, Apple or Google, turns it into an address. Coordinates stay out of the server's access log.
-- **The live map today.** Adding a report to the map is your choice. The save carries the category, agency, the exact location the app used (not rounded), the report's language and how each decision was made. It carries no address and no report title. The deployed map functions are the v1 ones: they store the save as sent, return whole entries with exact coordinates to anyone who asks the map service directly, and expire nothing automatically. This matches the policy text in #204.
-- **After #160 deploys.** The server functions in #160 round saved points to about 100 m, return only the fields the map needs, keep encampment reports off the public map, can expire rows after 90 days, and include a backfill that rounds and strips old rows. Dhruv's answer on Dec 21 was "not yet" on that deploy. It waits for a phone build that reads the new shape, a data export, a dry-run backfill count, a coarse place name on rows and pins, and his yes ([V2-MUST-LAND](docs/V2-MUST-LAND.md), rows 9, 10 and 18). The 90-day expiry stays off until then.
+- **The live map.** Adding a report to the map is your choice. The save carries the category, agency, the report's language and how each decision was made, with no address and no report title. The map service stores the point rounded to about 100 m and gives out only the fields the map needs. Encampment reports are not mapped. The map hides entries older than 90 days, and the server deletes them within about a day after that. A one-time backfill cleaned earlier entries to the same shape. The in-app privacy policy is brought into line with this by #238 ([docs/V2-MUST-LAND.md](docs/V2-MUST-LAND.md), rows 9, 10 and 22).
 - **The California boundary file.** Los Angeles and San Diego routing needs the `geo-boundaries-v1` file on the server (`scripts/fetch_boundaries.sh`). Without it, `/context` answers as v1 and sends LA and SD points to DataSF (issue #222), so the policy's city lines would not be true. Operators must have the file in place.
 - **Claude.** A report call sends the photo, category, location, address and note to the Anthropic API. In cities outside San Francisco, web addresses and phone numbers in the note are removed first.
 
@@ -183,13 +182,13 @@ The full account of what is sent where is the privacy paragraph in [docs/OVERVIE
 
 **Live**
 - [v1.0](https://github.com/dhruvsood12/snap311/releases/tag/v1.0), the San Francisco app, tagged on Dec 11 2026.
-- The live map on a Convex cloud deployment, running the v1 functions, with seeded demo reports.
+- The live map on a Convex cloud deployment, running the #160 privacy functions since Dec 21 2026, with seeded demo reports.
 - There is no public hosted API. The model API runs on a Mac, bound to 127.0.0.1, plus a keyless copy on the Mac's Wi-Fi address during a phone run.
 
 **On `main`**
 - The app, the resolver, the Los Angeles and San Diego adapters and the statewide fallback, as listed in [What V2 adds](#what-v2-adds).
 - The v2 report prompt, off for every city until it passes its pre-registered test.
-- The map privacy functions (#160), not yet deployed.
+- The map privacy functions (#160), deployed on Dec 21 2026 and live.
 
 **Still to do**
 - The pre-registered test of the v2 report prompt on validation photos, then enabling the cities that pass.
