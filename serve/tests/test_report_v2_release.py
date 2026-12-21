@@ -1,9 +1,10 @@
 """REPORT_V2_CITIES around the report-writer eval (docs/DECISIONS.md, Open): v2.0 ships with it empty, the code
-default, and one pre-registered pass allows Los Angeles and San Diego to be turned on together, as `la,sd`, when and
-if Dhruv chooses (not a tag gate). The value reaches the code only through the process environment, so these tests
-set it with monkeypatch and never read an env file.
+default. The one approved eval failed on 2026-12-21, so it stays empty and Los Angeles and San Diego written reports
+stay off. Only a future passing run would allow both to be turned on together, as `la,sd`, when and if Dhruv chooses
+(not a tag gate). The value reaches the code only through the process environment, so these tests set it with
+monkeypatch and never read an env file.
 
-With the post-pass value each city goes through write_report for its own pack. On a keyless server a listed city
+With that value each city goes through write_report for its own pack. On a keyless server a listed city
 answers the writer-down 503, not "not yet available", with no client built, which is why the docs say only a keyed
 server gets the value. The /report fixtures are test_report_wiring's: a synthetic boundary file, a fake
 serve.citydata and a stubbed Anthropic client, so nothing reaches a city or the Claude API."""

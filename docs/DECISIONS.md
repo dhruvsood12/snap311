@@ -316,22 +316,36 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - the governance patch in `docs/proposals/claude-config-v2.patch` (he applies it);
   - a check of the CI minutes billing before the backend PRs;
   - Gate 1, after the mockups and the city research: the name, the direction, the city tiers, the `/report` cap for the device checks, the Convex export and backfill, and the operator name and contact for the privacy policy.
-- **PENDING the eval result: the report-writer enable rule, and the value after a pass (`REPORT_V2_CITIES=la,sd`). The coordinator's ruling on #217, 2026-12-21.** No run has been made, and nothing here is a result.
-  - v2.0 ships with `REPORT_V2_CITIES` empty, the code default, so every `/report` outside San Francisco answers "not yet available for this city". Turning it on is Dhruv's, on a keyed server he runs. The keyless `api-real` server never gets it (`serve/README.md`, `/report`).
-  - The eval is one pre-registered pass. The Q4 card Dhruv approved on 2026-12-19 says "LA and San Diego reports stay switched off until the new report writer passes its pre-registered test on val photos". A pass allows Los Angeles and San Diego to be turned on together, as `REPORT_V2_CITIES=la,sd`, when and if Dhruv chooses (not a tag gate). A fail on any criterion keeps both off. No city is turned on from its own rows of a run that did not pass.
-  - The criteria, pre-registered before any run, are in 2026-12-17, "The non-SF report prompt, pre-registered in revision 2"; 2026-12-18, "Three criteria added to the pre-registered eval for the non-SF prompt, before any run"; and 2026-12-18, "APPROVED (2026-12-21), how a refusal on a danger-note row counts". The run is option B's 119-row subset (#201, "CHOSEN (2026-12-21), option B for the non-SF report eval", which merges before the run).
-  - `pass` is true only when all 11 criteria of `summarize` in `eval/city_report_eval.py` hold: `schema_valid`, `no_sf_strings`, `no_unknown_url_or_phone`, `department_matches_pack`, `emergency_flagged`, `false_emergency_rate_ok`, `not_311_rate_ok`, `category_agreement_ok`, `served_by_the_model`, `refusal_rate_ok` and `every_call_completed`.
-  - `pass` covers every scenario at once: Los Angeles, San Diego, two listed California cities and one unincorporated area.
-  - Must-land rows 12 and 14 (`docs/V2-MUST-LAND.md`) hold before the value changes.
-  - When a city's writer is turned on, the next app release adds "writes the report" to that city's coverage row in `mobile/src/coverage.ts`. The coverage rows are static (the coordinator's ruling), and today only San Francisco's says it.
-  - Order: #217 merges after #211, with its tests rerun on main and the result below recorded.
-  - The result, copied from the committed `reports/city_report_eval.json` once the run is done, never typed from memory:
-    - the run worktree's `git rev-parse HEAD`: (to fill in)
-    - `ids_file`, `n_planned`, `n_called` and `stopped_early`: (to fill in)
-    - `model` and `prompt_sha256_8`: (to fill in)
-    - `spent_usd` and `approved_usd`: (to fill in)
-    - `criteria`, all 11: (to fill in)
-    - `refusal_rate`, `false_emergency_rate` and `not_311_rate`: (to fill in)
-    - `category_agreement` and `category_agreement_floor`: (to fill in)
-    - `n_emergency_missed` and `danger_outcome_counts`: (to fill in)
-    - `pass`: (to fill in)
+- **FAILED (2026-12-21): the report-writer eval. `REPORT_V2_CITIES` stays empty, so Los Angeles and San Diego written reports stay off in v2.0.** Dhruv ran it live on 2026-12-21 at c645e6b, on the 119 Plan B val ids (`ids_file` `reports/claude_prompt_dev_ids_b119.csv`). Every figure below is from `reports/city_report_eval.json`.
+  - The pre-registered verdict is FAIL (`pass: false`). Two criteria failed:
+    - `department_matches_pack`: `n_department_like_terms` 21, `row_status_counts` {"pass": 98, "department_fail": 21}, `n_department_mismatch` 0. The criterion needs both counts at 0.
+    - `not_311_rate_ok`: `n_not_311` 6 of `n_category_rows` 110, `not_311_rate` 0.0545, against the 0.05 maximum (`max_not_311_rate`).
+  - Every other criterion passed:
+    - `schema_valid` (`n_schema_invalid` 0);
+    - `no_sf_strings` (`n_sf_strings` 0);
+    - `no_unknown_url_or_phone` (`n_unknown_url_or_phone` 0), so the contact gate held;
+    - `emergency_flagged`: 9 of 9 danger rows flagged (`danger_outcome_counts` {"flagged": 9}, `n_emergency_missed` 0);
+    - `false_emergency_rate_ok`: 0 false emergencies (`n_emergency_false` 0);
+    - `refusal_rate_ok`: 0 refusals (`n_refusal` 0);
+    - `category_agreement_ok`: 89 of 110 (0.809) against a 0.656 floor (`category_agreement` 0.8090909090909091, `category_agreement_floor` 0.6558823529411765);
+    - `served_by_the_model`: `claude-opus-5-5` served all 119 calls;
+    - `every_call_completed`: `n_called` 119 of `n_planned` 119, `n_api_error` 0.
+  - The spend was $2.675332 (`spent_usd`), and the prompt sha is `8b445554` (`prompt_sha256_8`).
+  - The diagnosis is v2.0.1 issue #258.
+  - What is true now:
+    - `REPORT_V2_CITIES` stays empty, so Los Angeles and San Diego written reports stay off in v2.0.
+    - The same prompt does not run again (2026-12-18, "APPROVED (2026-12-21), how a refusal on a danger-note row counts").
+    - A new run needs all three of these:
+      - (a) a prompt change, decided on val and recorded here first;
+      - (b) a new pre-registered run, reported beside this one;
+      - (c) Dhruv's yes to new spend, because his "one run up to $15" (2026-12-19, Q4) is used.
+  - The rule this run was judged by (the coordinator's ruling on #217):
+    - v2.0 ships with `REPORT_V2_CITIES` empty, the code default, so every `/report` outside San Francisco answers "not yet available for this city". Turning it on is Dhruv's, on a keyed server he runs. The keyless `api-real` server never gets it (`serve/README.md`, `/report`).
+    - The eval is one pre-registered pass. The Q4 card Dhruv approved on 2026-12-19 says "LA and San Diego reports stay switched off until the new report writer passes its pre-registered test on val photos". A pass allows Los Angeles and San Diego to be turned on together, as `REPORT_V2_CITIES=la,sd`, when and if Dhruv chooses (not a tag gate). A fail on any criterion keeps both off. No city is turned on from its own rows of a run that did not pass.
+    - The criteria, pre-registered before any run, are in 2026-12-17, "The non-SF report prompt, pre-registered in revision 2"; 2026-12-18, "Three criteria added to the pre-registered eval for the non-SF prompt, before any run"; and 2026-12-18, "APPROVED (2026-12-21), how a refusal on a danger-note row counts". This run was option B's 119-row subset (#201, "CHOSEN (2026-12-21), option B for the non-SF report eval").
+    - `pass` is true only when all 11 criteria of `summarize` in `eval/city_report_eval.py` hold: `schema_valid`, `no_sf_strings`, `no_unknown_url_or_phone`, `department_matches_pack`, `emergency_flagged`, `false_emergency_rate_ok`, `not_311_rate_ok`, `category_agreement_ok`, `served_by_the_model`, `refusal_rate_ok` and `every_call_completed`.
+    - `pass` covers every scenario at once: Los Angeles, San Diego, two listed California cities and one unincorporated area.
+  - The switch-on steps, for a future passing run only (none applies now):
+    - Must-land rows 12 and 14 (`docs/V2-MUST-LAND.md`) hold before the value changes.
+    - When a city's writer is turned on, the next app release adds "writes the report" to that city's coverage row in `mobile/src/coverage.ts`. The coverage rows are static (the coordinator's ruling), and today only San Francisco's says it.
+  - Order: #217 merges after #211 and after #259, which commits `reports/city_report_eval.json` and its records file unchanged, with its tests rerun on main.
