@@ -40,6 +40,7 @@ Checked against `origin/main` at `c9027e1`, `gh pr list` and `gh issue list` on 
   - Still open: the coarse place name on rows and pins (row 18).
 
 ### Also merged since the milestone began
+- #217 (`4575999`): records the eval result (FAIL). `REPORT_V2_CITIES` stays empty, and the report writer stays off for Los Angeles and San Diego.
 - #259 (`c9027e1`): the city report eval result (FAIL), the committed `reports/city_report_eval.json` and its records file.
 - #257 (`84ac76f`): the CJK dot-flood test fix (#239).
 - #211 (`c645e6b`): serve hardening, follow-up 2.
@@ -49,7 +50,6 @@ Checked against `origin/main` at `c9027e1`, `gh pr list` and `gh issue list` on 
 
 ### In review
 - #260: the v2.0 release polish (SD phone, no-check line, report promises, v2.0.0 and the Fixline name).
-- #217 (draft): records the eval result (FAIL). `REPORT_V2_CITIES` stays empty, and the report writer stays off for Los Angeles and San Diego.
 - #208 (draft): the README and this section.
 
 ### The report-writer evaluation (Dec 21 2026)
