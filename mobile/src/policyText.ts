@@ -14,9 +14,12 @@ export type PolicyDocument = {
 
 export const OPERATOR = 'Fixline, an independent project by Dhruv Sood';
 
-export const CONTACT = 'Contact: to be added before release';
+export const CONTACT =
+  "To contact us, open an issue in the snap311 project on GitHub, where Fixline's code lives. You need a GitHub account to open one. Issues are public, so don't include personal information.";
 
-export const UPDATED = 'Last updated: December 19, 2026';
+export const CONTACT_LINK: PolicyLink = { label: 'snap311 issues on GitHub', url: 'https://github.com/dhruvsood12/snap311/issues' };
+
+export const UPDATED = 'Last updated: December 21, 2026';
 
 export const MAP_BACKEND_DESCRIBED = '9500df9';
 
@@ -95,10 +98,10 @@ export const PRIVACY: PolicyDocument = {
             'Our server, when you tap Identify: the photo and the location. Then the kind of problem and the location, to look up city data. It also receives your IP address with every request.',
             'Our server, when you tap Write my report: the photo, the location and the street address shown in the app, your note, the report language, the suggested categories with their confidence, and the category you chose. The app adds lines to your note when they apply, such as an address you typed or that you confirmed a match with an open city report.',
             'Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address.',
-            "DataSF, San Francisco's open-data service: our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.",
-            "Los Angeles and San Diego open data: nothing from this version of the app, which works in San Francisco only. For a point in Los Angeles, our server would send a small area around it and the kind of problem. For San Diego, our server searches its own copy of the city's public file, so nothing about you is sent.",
+            "DataSF, San Francisco's open-data service: for a point in San Francisco, our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.",
+            "Los Angeles and San Diego open data: for a point in Los Angeles, our server sends a small area around it and the kind of problem to the city's open-data service, which publishes MyLA311 cases, to find similar open reports nearby. Los Angeles does not get your photo, your note or your IP address. For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent.",
             'Convex, which runs the live map service: only what The live map, below, describes. Convex also sees your IP address when the app connects to the map.',
-            "Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type, and adds San Francisco, CA if you didn't name the city. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.",
+            "Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it with San Francisco, Los Angeles or San Diego added. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.",
             'Apple Maps on iPhone, or Google Maps on Android: the map area you look at, to draw the live map.',
             'A tunnel service, such as Cloudflare, may carry traffic between the app and our server. If one is used, it can see that traffic and your IP address.',
             "Expo: for now, Fixline runs inside Expo Go, an app made by Expo. Expo Go loads Fixline's code from a development server that we run. Fixline's own code sends nothing to Expo. Expo's policy covers Expo Go itself.",
@@ -161,7 +164,7 @@ export const PRIVACY: PolicyDocument = {
       body: [
         {
           bullets: [
-            'Location access is optional. If you say no, you can type a San Francisco address instead. Fixline needs a location or an address to route a report.',
+            'Location access is optional. If you say no, you can type an address in San Francisco, Los Angeles or San Diego instead. Fixline needs a location or an address to route a report.',
             'Nothing goes to Anthropic unless you tap Write my report.',
             'Nothing goes on the live map unless you tap Add to map.',
             "You can turn off camera, photo and location access in your phone's settings. While Fixline runs inside Expo Go, these settings belong to Expo Go.",
@@ -216,7 +219,7 @@ export const PRIVACY: PolicyDocument = {
     {
       id: 'contact',
       heading: 'Contact',
-      body: [OPERATOR, CONTACT],
+      body: [OPERATOR, CONTACT, { links: [CONTACT_LINK] }],
     },
     {
       id: 'other-policies',
@@ -224,12 +227,12 @@ export const PRIVACY: PolicyDocument = {
       body: [
         {
           links: [
-            { label: 'Anthropic', url: 'https://www.anthropic.com/legal/privacy' },
-            { label: 'Convex', url: 'https://www.convex.dev/legal/documents/privacy.html' },
-            { label: 'Apple', url: 'https://www.apple.com/legal/privacy/' },
-            { label: 'Google', url: 'https://policies.google.com/privacy' },
-            { label: 'Expo', url: 'https://expo.dev/privacy' },
-            { label: 'Cloudflare', url: 'https://www.cloudflare.com/privacypolicy/' },
+            { label: 'Anthropic privacy policy', url: 'https://www.anthropic.com/legal/privacy' },
+            { label: 'Convex privacy policy', url: 'https://www.convex.dev/legal/documents/privacy.html' },
+            { label: 'Apple privacy policy', url: 'https://www.apple.com/legal/privacy/' },
+            { label: 'Google privacy policy', url: 'https://policies.google.com/privacy' },
+            { label: 'Expo privacy policy', url: 'https://expo.dev/privacy' },
+            { label: 'Cloudflare privacy policy', url: 'https://www.cloudflare.com/privacypolicy/' },
           ],
         },
       ],
@@ -249,7 +252,7 @@ export const TERMS: PolicyDocument = {
       id: 'what',
       heading: 'What Fixline is',
       body: [
-        'Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, checks public city data and can draft a report for you to file. This version works in San Francisco only.',
+        'Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, checks public city data and can draft a report for you to file. This version works in San Francisco, Los Angeles and San Diego. For now it drafts reports only in San Francisco.',
       ],
     },
     {
@@ -261,7 +264,7 @@ export const TERMS: PolicyDocument = {
       id: 'affiliation',
       heading: 'Not affiliated with any city or 311',
       body: [
-        'Fixline is not made, run or endorsed by the City and County of San Francisco, any other city or county, or the State of California. It is not part of SF311 or any other 311 service. City and service names appear only to tell you where you can file.',
+        'Fixline is not made, run or endorsed by the City and County of San Francisco, the City of Los Angeles, the City of San Diego, any other city or county, or the State of California. It is not part of SF311, MyLA311, Get It Done or any other 311 service. City and service names appear only to tell you where you can file.',
       ],
     },
     {
@@ -312,7 +315,7 @@ export const TERMS: PolicyDocument = {
       id: 'data',
       heading: 'City data',
       body: [
-        "Fixline uses public open data published by cities, such as San Francisco's 311 Cases on DataSF, as the cities publish it. City data can be incomplete, late or wrong. Fix times are past averages, not promises. Cities decide what gets fixed and when. No city checks or endorses what Fixline shows.",
+        "Fixline uses public open data as the cities publish it: San Francisco's 311 Cases on DataSF, Los Angeles's MyLA311 Cases and San Diego's Get It Done requests. City data can be incomplete, late or wrong. Fix times are past averages, not promises. Cities decide what gets fixed and when. No city checks or endorses what Fixline shows.",
       ],
     },
     {
@@ -357,7 +360,7 @@ export const TERMS: PolicyDocument = {
     {
       id: 'contact',
       heading: 'Contact',
-      body: [OPERATOR, CONTACT],
+      body: [OPERATOR, CONTACT, { links: [CONTACT_LINK] }],
     },
   ],
 };

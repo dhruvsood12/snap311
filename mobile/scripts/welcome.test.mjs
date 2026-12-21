@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -549,11 +549,18 @@ test('no About row style is the absolute hairline, which would pull the row out 
   assert.equal(uses.length, asOwnView.length, 'the separator only ever draws as its own empty View');
 });
 
-test('About keeps the non-affiliation line and the Claude (AI) note, and links no policy it cannot back', () => {
+test('About keeps the non-affiliation line and the Claude (AI) note, and links only the policies the app has', () => {
   const code = flat(source('app/(tabs)/about.tsx'));
   assert.match(code, /Not affiliated with any city or 311 service\./);
   assert.match(code, /Claude writes the report in your language/);
-  assert.doesNotMatch(code, /privacy|terms of|lorem|TODO|placeholder/i);
+  assert.doesNotMatch(code, /lorem|TODO|placeholder/i);
+  const pushed = [...code.matchAll(/openPolicy\('([^']*)'\)/g)].map(([, path]) => path);
+  assert.deepEqual(pushed, ['/privacy', '/terms']);
+  for (const path of pushed) {
+    assert.ok(existsSync(join(SRC, 'app', `${path.slice(1)}.tsx`)), `${path} is a screen in the app`);
+  }
+  const typed = code.replace(/import \{ PRIVACY, TERMS \} from '\.\.\/\.\.\/policyText';|PRIVACY\.title|TERMS\.title|'\/privacy'|'\/terms'/g, '');
+  assert.doesNotMatch(typed, /privacy|terms of/i, 'the link text comes from the policy titles, never typed into About');
 });
 
 test('About states the pin colours as the map draws them: by kind of work, with the group names exactly as the legend shows them, and no agency letters', async () => {

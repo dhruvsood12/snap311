@@ -11,13 +11,13 @@ The licence facts below were read from each city's own dataset page or catalog r
 | City | Dataset | Licence | Used by this version of the app |
 |---|---|---|---|
 | San Francisco | 311 Cases (DataSF) | Open Data Commons Public Domain Dedication and License (PDDL) 1.0 | Yes |
-| Los Angeles | MyLA311 Cases 2026 | Creative Commons 1.0 Universal (CC0 1.0, Public Domain Dedication) | No. The server can query it, but the app accepts San Francisco locations only |
-| San Diego | Get It Done reports | Open Data Commons PDDL | No. The server can load it, but the app accepts San Francisco locations only |
+| Los Angeles | MyLA311 Cases 2026 | Creative Commons 1.0 Universal (CC0 1.0, Public Domain Dedication) | Yes |
+| San Diego | Get It Done reports | Open Data Commons PDDL | Yes |
 | Elsewhere | None | Not applicable | No city service is asked |
 
-The app accepts only San Francisco locations: `PLACE_CITIES` in `mobile/src/place.ts` lists `sf` only, and `geocodeAddress` in `mobile/src/location.ts` keeps only San Francisco results.
+The app accepts locations in San Francisco, Los Angeles and San Diego: `PLACE_CITIES` in `mobile/src/place.ts` lists `sf`, `la` and `sd`, and `geocodeAddress` in `mobile/src/location.ts` keeps only results inside one of them. The server picks each point's city from the boundary file (`adapter_for` in `serve/context.py`). Checked on 2026-12-21 against `main` at `0d35287`, after PR #210.
 
-Neither PDDL nor CC0 requires attribution. Fixline credits each city anyway, so people know where the data comes from. The About screen today says "Data: DataSF 311 Cases."
+Neither PDDL nor CC0 requires attribution. Fixline credits each city anyway, so people know where the data comes from. The About screen says "Data: DataSF 311 Cases, MyLA311 Cases and San Diego's Get It Done requests."
 
 ## San Francisco: 311 Cases (DataSF)
 
@@ -39,8 +39,8 @@ Neither PDDL nor CC0 requires attribution. Fixline credits each city anyway, so 
 - **Its attribution fields:** `attribution` "City of Los Angeles - Information Technology Agency", `attributionLink` https://myla311.lacity.gov.
 - **Licence text:** https://creativecommons.org/publicdomain/zero/1.0/legalcode [200]. CC0 keeps trademark and patent rights with the City, so the MyLA311 name stays the City's.
 - **Terms of use:** https://data.lacity.org/terms-of-use [200], dated May 2014. Data is provided "as is", and the City makes no warranty of its completeness or accuracy. Users may not misrepresent their affiliation with any person or entity.
-- **What Fixline's server would send:** a box of about 75 m each way around the point, as `between` conditions on the latitude and longitude columns to 6 decimal places, plus the case type, status and date filters (`nearby_open` in `serve/cities/la.py`). The User-Agent is `snap311-la-context`. The resident's photo, note and IP address are never sent.
-- **When:** only for a point the server places in Los Angeles. This version of the app never sends one.
+- **What Fixline's server sends:** a box of about 75 m each way around the point, as `between` conditions on the latitude and longitude columns to 6 decimal places, plus the case type, status and date filters (`nearby_open` in `serve/cities/la.py`). The User-Agent is `snap311-la-context`. The resident's photo, note and IP address are never sent.
+- **When:** for each nearby check (`/context`) at a point the server places in Los Angeles. Reports are not written for Los Angeles yet, so `report` in `serve/app.py` answers not yet before any Los Angeles call.
 
 ## San Diego: Get It Done
 
@@ -63,8 +63,8 @@ These are links the app can open. Nothing is sent to them. Their names appear on
 | City | Destination | In this version of the app |
 |---|---|---|
 | San Francisco | SF311, https://sf311.org | Yes (`OpenSf311` in `mobile/src/app/result.tsx`) |
-| Los Angeles | MyLA311, https://myla311.lacity.gov | No |
-| San Diego | Get It Done, https://www.sandiego.gov/get-it-done | No |
+| Los Angeles | MyLA311, https://myla311.lacity.gov | Yes (`OpenFiling` in `mobile/src/app/result.tsx`, `CITY_SERVICES` in `mobile/src/cityService.ts`) |
+| San Diego | Get It Done, https://www.sandiego.gov/get-it-done | Yes (`OpenFiling` in `mobile/src/app/result.tsx`, `CITY_SERVICES` in `mobile/src/cityService.ts`) |
 | State highways | Caltrans Customer Service Request, https://csr.dot.ca.gov | No |
 
 ## Notes for the lawyer's review

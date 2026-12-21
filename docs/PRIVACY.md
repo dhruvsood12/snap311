@@ -2,7 +2,7 @@
 
 Fixline, an independent project by Dhruv Sood
 
-Last updated: December 19, 2026
+Last updated: December 21, 2026
 
 In this policy, "we" means Dhruv Sood, who runs Fixline. It explains what Fixline collects, who receives it, how long it is kept and what you can do about it.
 
@@ -35,10 +35,10 @@ This is everything that leaves your phone, and who receives it.
 - Our server, when you tap Identify: the photo and the location. Then the kind of problem and the location, to look up city data. It also receives your IP address with every request.
 - Our server, when you tap Write my report: the photo, the location and the street address shown in the app, your note, the report language, the suggested categories with their confidence, and the category you chose. The app adds lines to your note when they apply, such as an address you typed or that you confirmed a match with an open city report.
 - Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address.
-- DataSF, San Francisco's open-data service: our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.
-- Los Angeles and San Diego open data: nothing from this version of the app, which works in San Francisco only. For a point in Los Angeles, our server would send a small area around it and the kind of problem. For San Diego, our server searches its own copy of the city's public file, so nothing about you is sent.
+- DataSF, San Francisco's open-data service: for a point in San Francisco, our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.
+- Los Angeles and San Diego open data: for a point in Los Angeles, our server sends a small area around it and the kind of problem to the city's open-data service, which publishes MyLA311 cases, to find similar open reports nearby. Los Angeles does not get your photo, your note or your IP address. For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent.
 - Convex, which runs the live map service: only what The live map, below, describes. Convex also sees your IP address when the app connects to the map.
-- Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type, and adds San Francisco, CA if you didn't name the city. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.
+- Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it with San Francisco, Los Angeles or San Diego added. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.
 - Apple Maps on iPhone, or Google Maps on Android: the map area you look at, to draw the live map.
 - A tunnel service, such as Cloudflare, may carry traffic between the app and our server. If one is used, it can see that traffic and your IP address.
 - Expo: for now, Fixline runs inside Expo Go, an app made by Expo. Expo Go loads Fixline's code from a development server that we run. Fixline's own code sends nothing to Expo. Expo's policy covers Expo Go itself.
@@ -96,7 +96,7 @@ Because we don't track you across apps or websites, a Do Not Track or Global Pri
 
 ## Your choices
 
-- Location access is optional. If you say no, you can type a San Francisco address instead. Fixline needs a location or an address to route a report.
+- Location access is optional. If you say no, you can type an address in San Francisco, Los Angeles or San Diego instead. Fixline needs a location or an address to route a report.
 - Nothing goes to Anthropic unless you tap Write my report.
 - Nothing goes on the live map unless you tap Add to map.
 - You can turn off camera, photo and location access in your phone's settings. While Fixline runs inside Expo Go, these settings belong to Expo Go.
@@ -132,24 +132,28 @@ If this policy changes, we update this page and the date at the top.
 
 Fixline, an independent project by Dhruv Sood
 
-Contact: to be added before release
+To contact us, open an issue in the snap311 project on GitHub, where Fixline's code lives. You need a GitHub account to open one. Issues are public, so don't include personal information.
+
+- snap311 issues on GitHub: https://github.com/dhruvsood12/snap311/issues
 
 ## Other companies' policies
 
-- Anthropic: https://www.anthropic.com/legal/privacy
-- Convex: https://www.convex.dev/legal/documents/privacy.html
-- Apple: https://www.apple.com/legal/privacy/
-- Google: https://policies.google.com/privacy
-- Expo: https://expo.dev/privacy
-- Cloudflare: https://www.cloudflare.com/privacypolicy/
+- Anthropic privacy policy: https://www.anthropic.com/legal/privacy
+- Convex privacy policy: https://www.convex.dev/legal/documents/privacy.html
+- Apple privacy policy: https://www.apple.com/legal/privacy/
+- Google privacy policy: https://policies.google.com/privacy
+- Expo privacy policy: https://expo.dev/privacy
+- Cloudflare privacy policy: https://www.cloudflare.com/privacypolicy/
 
 ---
 
 ## Notes for maintainers (not part of the policy)
 
 - Everything above the rule is `PRIVACY` in `mobile/src/policyText.ts`, which the Privacy screen (`mobile/src/app/privacy.tsx`) shows. Change that file first, then copy the text here. `mobile/scripts/policy.test.mjs` fails if the two differ.
-- This is draft text, not legal advice. A lawyer should review it before any app-store release. The contact line is a placeholder until Dhruv gives a contact.
+- This is draft text, not legal advice. A lawyer should review it before any app-store release.
+- The contact is the repo's GitHub Issues page, Dhruv's decision on 2026-12-21; there is no email or phone. The link works for others only once the repo is public. While it is private, visitors see GitHub's 404.
 - Checked against `main` at `de5826b` on 2026-12-19, which includes PR #205 (photo-cache 2) and PR #196 (class-only server logs, a validated `cf-connecting-ip`, and no redirects on the Claude client). The map statements were checked against the Convex functions deployed today, at `9500df9`.
+- The city lines, the contact and the date were re-checked on 2026-12-21 against `main` at `0d35287`, which includes PR #210 (the California gate: San Francisco, Los Angeles and San Diego) and PR #212.
 
 ### The one deploy-dependent section
 
@@ -164,12 +168,13 @@ Contact: to be added before release
 | Identify sends the photo and location | `mobile/src/api/http.ts` (`classify`: `image`, `lat`, `lng`), called from `mobile/src/app/result.tsx` |
 | City data lookup sends the kind of problem and the location | `mobile/src/api/http.ts` (`context`: `label`, `lat`, `lng` in the query string) |
 | Write my report sends photo, location, address, note, language, guesses and choice | `mobile/src/app/result.tsx` (`writeReport`, the `ReportRequest` and the `extras` lines added to the note) |
-| The app works in San Francisco only | `mobile/src/place.ts` (`PLACE_CITIES` is `sf` only), `mobile/src/location.ts` (`geocodeAddress` adds `San Francisco, CA` and keeps only San Francisco results) |
+| The app works in San Francisco, Los Angeles and San Diego | `mobile/src/place.ts` (`PLACE_CITIES` lists `sf`, `la` and `sd`; `placeFix` calls any other point `outside`), `mobile/src/location.ts` (`geocodeAddress` sends the text as typed, then `cityTry` adds `<city>, CA` for the cities the text didn't name, and it keeps only results inside one of the three) |
 | Anthropic receives the image, address, coordinates to 5 decimals, note, language, guesses, choice and city context | `serve/claude_report.py` (`build_messages`, `build_prompt`, `_fmt_classification`, `_fmt_context`); `serve/app.py` (`report` calls `write_report` with the San Francisco context) |
+| Reports are written only in San Francisco for now | `serve/app.py` (`report` answers `report_unavailable`, not yet, for a point outside San Francisco before the key check, the rate limit, a city data call or a client, unless `_report_v2_open`); `serve/claude_report.py` (`v2_enabled` reads `REPORT_V2_CITIES`, empty by default); `docs/DECISIONS.md` (2026-12-19, Q4: Los Angeles and San Diego reports stay off until the new report writer passes its pre-registered test) |
 | Anthropic is called by the server, with the server's key | `serve/claude_report.py` (`_client`, `_call`; server-side fallbacks stay inside Anthropic's models) |
-| DataSF receives the point to 6 decimals and a category filter | `serve/citydata.py` (`nearby_open`, `nearest_address`, `_soql` with User-Agent `calhacks-snap311-context`) |
-| Los Angeles would receive a box about 75 m around the point and a type filter | `serve/cities/la.py` (`nearby_open`, `_soql` with User-Agent `snap311-la-context`) |
-| San Diego receives nothing about the user | `serve/cities/sd.py` (`offline = True`; `warm` downloads the open-requests file; `context` reads the local index) |
+| DataSF receives the point to 6 decimals and a category filter, for a point in San Francisco | `serve/citydata.py` (`nearby_open`, `nearest_address`, `_soql` with User-Agent `calhacks-snap311-context`); `serve/cities/sf.py` calls it |
+| Los Angeles receives a box about 75 m around the point and a type filter, for a point in Los Angeles | `serve/cities/la.py` (`nearby_open`, `_soql` with User-Agent `snap311-la-context`); `serve/context.py` (`adapter_for` picks the city's adapter from the resolved point) |
+| San Diego receives nothing about the user; the copy is refreshed daily | `serve/cities/sd.py` (`offline = True`; `warm` downloads the open-requests file; `context` reads the local index; `REFRESH_S` is a day) |
 | Elsewhere, no city service is asked | `serve/cities/generic.py` (`offline = True`, unchecked body) |
 | The map save sends exact lat and lng, no address, no title | `mobile/src/app/result.tsx` (`mapDraft`: `address: null`, `title_en: ''`), `mobile/src/live.ts` (`NewReport`) |
 | The deployed map stores the save as sent, and returns whole entries | `git show 9500df9:convex/functions/reports.ts` (`save` inserts `args`; `listRecent` and `clusters` return whole documents with `_creationTime`) |

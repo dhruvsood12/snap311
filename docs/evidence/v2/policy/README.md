@@ -2,6 +2,8 @@
 
 Head under test: b8b3d88ddcb763036ea7236abd6d3dd2c7344fa1 (feat/v2-policy-screens) for items 1 to 6; item 7 was re-shot at 3e910f386b290a0b07fc8058cf8b07f90adf63bd. App: mobile/ (Expo SDK 58) in Expo Go on the iPhone 17 Pro Simulator (F9C88BAE, iOS 26.3), served by a private Metro on port 8091 started from the worktree's mobile/ with `CI=1 EXPO_PUBLIC_API_BASE_URL= EXPO_PUBLIC_CONVEX_URL= ./node_modules/.bin/expo start --port 8091 --offline`. Mock mode: no API, no Convex client, no live map reads or writes. The screens were opened by deep link (`xcrun simctl openurl booted exp://127.0.0.1:8091/--/privacy` and `/--/terms`), since About has no link yet. Appearance and content size via `xcrun simctl ui`, shots via `xcrun simctl io screenshot`, downscaled with `sips -Z 1400`.
 
+These shots predate the Dec 21 round, which added the GitHub Issues contact and its link, the three-city lines, the December 21 date and the About links to Privacy and Terms. They show the old placeholder contact and the San Francisco-only lines. The fade from About and the link checks go to the single RC device pass.
+
 Settings at boot: appearance light, content size large, Reduce Motion off. All restored at the end (light, large, off); the simulator was shut down.
 
 ## Shots

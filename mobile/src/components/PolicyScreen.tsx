@@ -38,13 +38,12 @@ function PolicyRow({ row, first }: { row: Row; first: boolean }) {
   const { type } = useTheme();
   const { fontScale } = useWindowDimensions();
   if (row.kind === 'link') {
-    const label = `${row.label} privacy policy`;
     return (
       <View style={styles.row}>
         {first ? null : <View style={styles.separator} />}
         <TextLink
-          label={label}
-          accessibilityLabel={label}
+          label={row.label}
+          accessibilityLabel={row.label}
           accessibilityHint={EXTERNAL_HINT}
           accessibilityRole="link"
           onPress={() => Linking.openURL(row.url)}

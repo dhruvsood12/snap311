@@ -3,9 +3,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cloneElement } from 'react';
+import { cloneElement, createElement } from 'react';
 import { appModule, stubModule } from './appModules.mjs';
-import { labels, renderApp, screen, shownText } from './renderApp.mjs';
+import { labels, presses, renderApp, screen, shownText } from './renderApp.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, '..', 'src');
@@ -24,6 +24,7 @@ const CLAIMS = [/complian/i, /\bcertif/i, /\bsecure\b/i, /\bguarantee/i, /\bCCPA
 
 const opened = [];
 const nav = { canGoBack: false, calls: [] };
+const focusEffects = [];
 const basePressable = globalThis.__appStubs['react-native'].Pressable;
 stubModule('react-native', {
   ...globalThis.__appStubs['react-native'],
@@ -33,8 +34,14 @@ stubModule('react-native', {
   },
   Linking: { openURL: async (url) => opened.push(url) },
 });
+stubModule('react-native-safe-area-context', {
+  ...globalThis.__appStubs['react-native-safe-area-context'],
+  SafeAreaView: (props) => createElement('div', {}, props.children),
+});
+stubModule('expo-constants', { default: { expoConfig: { version: '1.0.0' } } });
 stubModule('expo-router', {
   ...globalThis.__appStubs['expo-router'],
+  useFocusEffect: (effect) => focusEffects.push(effect),
   router: {
     navigate: (path) => nav.calls.push(['navigate', path]),
     back: () => nav.calls.push(['back']),
@@ -45,7 +52,10 @@ stubModule('expo-router', {
 });
 
 const policy = await appModule('policyText.ts');
-const { PRIVACY, TERMS, OPERATOR, CONTACT, DEPLOY_DEPENDENT_MAP_SECTION, MAP_BACKEND_DESCRIBED } = policy;
+const { PRIVACY, TERMS, OPERATOR, CONTACT, CONTACT_LINK, UPDATED, DEPLOY_DEPENDENT_MAP_SECTION, MAP_BACKEND_DESCRIBED } = policy;
+const { PLACE_CITIES } = await appModule('place.ts');
+const COMPANY_LINKS = ['Anthropic privacy policy', 'Convex privacy policy', 'Apple privacy policy', 'Google privacy policy', 'Expo privacy policy', 'Cloudflare privacy policy'];
+const HINT = 'Opens in your browser.';
 
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const doc = (name) => readFileSync(join(DOCS, name), 'utf8');
@@ -103,6 +113,14 @@ function section(document, id) {
   return sectionText(found[0]).join(' ');
 }
 
+function linkHosts(html) {
+  return [...html.matchAll(/<div data-label="([^"]*)" data-role="link"[^>]*?(?: data-hint="([^"]*)")?>(.*?)<\/div>/g)].map(([, label, hint, inner]) => ({
+    label: label.replace(/&#x27;/g, "'"),
+    hint: hint ?? null,
+    shown: shownText(inner),
+  }));
+}
+
 async function render(path, scheme = 'light') {
   const before = screen.scheme;
   screen.scheme = scheme;
@@ -113,13 +131,32 @@ async function render(path, scheme = 'light') {
   }
 }
 
-test('the operator line and the visible contact placeholder are exact, and appear in both documents', () => {
+test('the operator line, the contact paragraph and its GitHub Issues link are exact, and close the contact section of both documents', () => {
   assert.equal(OPERATOR, 'Fixline, an independent project by Dhruv Sood');
-  assert.equal(CONTACT, 'Contact: to be added before release');
+  assert.equal(
+    CONTACT,
+    "To contact us, open an issue in the snap311 project on GitHub, where Fixline's code lives. You need a GitHub account to open one. Issues are public, so don't include personal information.",
+  );
+  assert.deepEqual(CONTACT_LINK, { label: 'snap311 issues on GitHub', url: 'https://github.com/dhruvsood12/snap311/issues' });
   for (const document of [PRIVACY, TERMS]) {
     const contact = document.sections.find((item) => item.id === 'contact');
     assert.ok(contact, `${document.title}: a contact section`);
-    assert.deepEqual(contact.body, [OPERATOR, CONTACT], `${document.title}: the contact section is the operator line, then the placeholder`);
+    assert.deepEqual(contact.body, [OPERATOR, CONTACT, { links: [CONTACT_LINK] }], `${document.title}: the operator line, the paragraph, then the one link`);
+    assert.equal(contact.body[2].links[0], CONTACT_LINK, `${document.title}: the link is the shared constant`);
+  }
+  assert.equal(UPDATED, 'Last updated: December 21, 2026', 'the date moves with the contact, as the policy promises');
+  assert.equal(PRIVACY.updated, UPDATED);
+  assert.equal(TERMS.updated, UPDATED);
+});
+
+test('docs/TRADEMARKS.md closes with the same contact paragraph and link, in the docs\' link-list style', () => {
+  const text = doc('TRADEMARKS.md');
+  assert.ok(text.includes(`## Contact\n\n${OPERATOR}\n\n${CONTACT}\n\n- ${CONTACT_LINK.label}: ${CONTACT_LINK.url}\n\n---\n`), 'TRADEMARKS.md: operator, paragraph, link line, then the rule');
+  for (const name of DOC_FILES) {
+    assert.doesNotMatch(doc(name), /to be added before release/, `${name}: no contact placeholder`);
+  }
+  for (const [path, code] of POLICY_FILES.map((item) => [item, source(item)])) {
+    assert.doesNotMatch(code, /to be added before release/, `${path}: no contact placeholder`);
   }
 });
 
@@ -171,7 +208,7 @@ test('the privacy policy has every required section, in order, with the facts ea
   assert.match(california, /don't sell your personal information/);
   assert.match(california, /contact details below/);
   const links = PRIVACY.sections.find((item) => item.id === 'other-policies').body.flatMap((block) => (typeof block === 'object' && 'links' in block ? block.links : []));
-  assert.deepEqual(links.map((link) => link.label), ['Anthropic', 'Convex', 'Apple', 'Google', 'Expo', 'Cloudflare']);
+  assert.deepEqual(links.map((link) => link.label), COMPANY_LINKS, 'each label is the whole visible text, so the screen adds nothing to it');
   for (const link of links) {
     assert.match(link.url, /^https:\/\/[a-z0-9.-]+\//, `${link.label}: an https link`);
   }
@@ -269,7 +306,7 @@ test('render: both screens show the title as a heading, every section heading as
       const headers = [...html.matchAll(/<span[^>]*data-role="header"[^>]*>([^<]*)<\/span>/g)].map(([, heading]) => heading.replace(/&#x27;/g, "'"));
       assert.deepEqual(headers, [document.title, ...document.sections.map((item) => item.heading)], `${path} ${scheme}: headings`);
       assert.ok(text.includes(OPERATOR), `${path} ${scheme}: operator line shown`);
-      assert.ok(text.includes(CONTACT), `${path} ${scheme}: contact placeholder shown`);
+      assert.ok(text.includes(CONTACT), `${path} ${scheme}: contact paragraph shown`);
       for (const item of document.sections.flatMap((entry) => entry.body.flatMap((block) => (typeof block === 'object' && 'links' in block ? [] : blockText(block))))) {
         assert.ok(text.includes(item), `${path} ${scheme}: shows "${item.slice(0, 40)}"`);
       }
@@ -286,11 +323,43 @@ test('render: both screens show the title as a heading, every section heading as
 test('render: the privacy links open each company policy, and the two screens link to each other', async () => {
   const html = await render('app/privacy.tsx');
   const links = [...html.matchAll(/data-label="([^"]*)" data-role="link"/g)].map(([, label]) => label);
-  assert.deepEqual(links, ['Anthropic privacy policy', 'Convex privacy policy', 'Apple privacy policy', 'Google privacy policy', 'Expo privacy policy', 'Cloudflare privacy policy']);
+  assert.deepEqual(links, [CONTACT_LINK.label, ...COMPANY_LINKS]);
   const hints = [...html.matchAll(/data-role="link"[^>]*data-hint="([^"]*)"/g)].map(([, hint]) => hint);
-  assert.deepEqual(hints, Array(6).fill('Opens in your browser.'), 'every external link says it opens the browser');
+  assert.deepEqual(hints, Array(7).fill(HINT), 'every external link says it opens the browser');
   assert.match(shownText(html), /Read the Terms of Use/);
   assert.match(shownText(await render('app/terms.tsx')), /Read the Privacy Policy/);
+});
+
+test('render: the six company links look and sound exactly as before the suffix moved into the data', async () => {
+  const hosts = linkHosts(await render('app/privacy.tsx')).filter((host) => host.label !== 'snap311 issues on GitHub');
+  assert.deepEqual(
+    hosts,
+    COMPANY_LINKS.map((label) => ({ label, hint: HINT, shown: label })),
+    'the same visible text, the same spoken label and the same hint, in the same order',
+  );
+});
+
+test('render: the contact link on both screens is a link whose label is its visible text, with the browser hint, and it opens the GitHub Issues page', async () => {
+  for (const path of ['app/privacy.tsx', 'app/terms.tsx']) {
+    const hosts = linkHosts(await render(path)).filter((host) => host.label === CONTACT_LINK.label);
+    assert.deepEqual(hosts, [{ label: 'snap311 issues on GitHub', hint: HINT, shown: 'snap311 issues on GitHub' }], `${path}: one contact link`);
+    opened.length = 0;
+    presses.get(CONTACT_LINK.label)();
+    assert.deepEqual(opened, ['https://github.com/dhruvsood12/snap311/issues'], `${path}: it opens the Issues page`);
+  }
+  assert.deepEqual(linkHosts(await render('app/terms.tsx')).map((host) => host.label), [CONTACT_LINK.label], 'the terms have no other external link');
+});
+
+test('render: PolicyScreen shows a link label as written, with no suffix, so any link reads exactly as its data', async () => {
+  const document = {
+    title: 'Sample',
+    short: 'Sample',
+    updated: UPDATED,
+    intro: [],
+    sections: [{ id: 'links', heading: 'Links', body: [{ links: [{ label: 'Example label', url: 'https://example.org/' }] }] }],
+  };
+  const html = await renderApp('components/PolicyScreen.tsx', 'PolicyScreen', { document });
+  assert.deepEqual(linkHosts(html), [{ label: 'Example label', hint: HINT, shown: 'Example label' }]);
 });
 
 test('render: VoiceOver gets "Opens in your browser." on the host element of a link, so TextLink must pass the hint to Pressable (S06)', async () => {
@@ -354,4 +423,94 @@ test('source guard: the policy screens follow the system text size and wrap inst
   for (const path of ['app/privacy.tsx', 'app/terms.tsx']) {
     assert.match(source(path), /<PolicyScreen document=\{(PRIVACY|TERMS)\}/, `${path} renders its document through PolicyScreen`);
   }
+});
+
+test('the policy text and docs describe the three cities the app covers, not San Francisco alone', () => {
+  const names = PLACE_CITIES.map((city) => city.name);
+  assert.deepEqual(names, ['San Francisco', 'Los Angeles', 'San Diego'], 'the cities place.ts opens');
+  const everywhere = [
+    ...[PRIVACY, TERMS].map((document) => [document.title, allText(document).join('\n')]),
+    ...DOC_FILES.map((name) => [name, doc(name)]),
+  ];
+  for (const [name, text] of everywhere) {
+    assert.doesNotMatch(text, /San Francisco only|accepts San Francisco locations only|accepts only San Francisco|`sf` only|never sends one|would send|would receive/, `${name}: no San Francisco-only claim`);
+  }
+  const what = section(TERMS, 'what');
+  assert.match(what, /This version works in San Francisco, Los Angeles and San Diego\./);
+  assert.match(what, /For now it drafts reports only in San Francisco\./, 'Los Angeles and San Diego reports wait for the pre-registered eval');
+  for (const name of names) {
+    assert.ok(section(PRIVACY, 'choices').includes(name), `Your choices names ${name}`);
+  }
+  const recipients = section(PRIVACY, 'recipients');
+  assert.match(recipients, /it may also send it with San Francisco, Los Angeles or San Diego added/, 'the address search tries each city');
+  assert.doesNotMatch(recipients, /adds San Francisco, CA/);
+  assert.match(recipients, /for a point in Los Angeles, our server sends a small area around it/);
+  assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\./);
+  const data = section(TERMS, 'data');
+  for (const source of ['DataSF', 'MyLA311', 'Get It Done']) {
+    assert.ok(data.includes(source), `City data names ${source}`);
+  }
+  const affiliation = section(TERMS, 'affiliation');
+  for (const owner of ['City and County of San Francisco', 'City of Los Angeles', 'City of San Diego', 'SF311', 'MyLA311', 'Get It Done']) {
+    assert.ok(affiliation.includes(owner), `the affiliation line names ${owner}`);
+  }
+});
+
+test('docs/DATA_SOURCES.md marks all three city datasets and filing links as used by this version', () => {
+  const text = doc('DATA_SOURCES.md');
+  assert.match(text, /\| San Francisco \| 311 Cases \(DataSF\) \| [^|]+ \| Yes \|/);
+  assert.match(text, /\| Los Angeles \| MyLA311 Cases 2026 \| [^|]+ \| Yes \|/);
+  assert.match(text, /\| San Diego \| Get It Done reports \| [^|]+ \| Yes \|/);
+  assert.match(text, /\| Los Angeles \| MyLA311, https:\/\/myla311\.lacity\.gov \| Yes /);
+  assert.match(text, /\| San Diego \| Get It Done, https:\/\/www\.sandiego\.gov\/get-it-done \| Yes /);
+  assert.match(text, /The About screen says "Data: DataSF 311 Cases, MyLA311 Cases and San Diego's Get It Done requests\."/);
+});
+
+async function renderAbout() {
+  focusEffects.length = 0;
+  return renderApp('app/(tabs)/about.tsx', 'default');
+}
+
+test('About: Privacy Policy, then Terms of Use, sit after the accuracy group and before the footer, as stacked buttons with their visible text as the label', async () => {
+  const html = await renderAbout();
+  const text = shownText(html);
+  const accuracy = text.indexOf('How accurate is it?');
+  const privacy = text.indexOf(PRIVACY.title);
+  const terms = text.indexOf(TERMS.title);
+  const footer = text.indexOf('Data: DataSF 311 Cases');
+  assert.ok(accuracy >= 0 && privacy >= 0 && terms >= 0 && footer >= 0, 'all four are shown');
+  assert.ok(accuracy < privacy && privacy < terms && terms < footer, 'the accuracy group, Privacy Policy, Terms of Use, then the footer');
+  const hosts = [...html.matchAll(/<div data-label="([^"]*)" data-role="([^"]*)"([^>]*)>(.*?)<\/div>/g)]
+    .filter(([, label]) => label === PRIVACY.title || label === TERMS.title)
+    .map(([, label, role, rest, inner]) => ({ label, role, minh: rest.match(/data-minh="(\d+)"/)?.[1], hint: /data-hint/.test(rest), shown: shownText(inner) }));
+  assert.deepEqual(hosts, [
+    { label: 'Privacy Policy', role: 'button', minh: '48', hint: false, shown: 'Privacy Policy' },
+    { label: 'Terms of Use', role: 'button', minh: '48', hint: false, shown: 'Terms of Use' },
+  ]);
+  const code = source('app/(tabs)/about.tsx').replace(/\s+/g, ' ');
+  assert.match(code, /import \{ PRIVACY, TERMS \} from '\.\.\/\.\.\/policyText';/, 'the text comes from the policy titles, so it cannot drift');
+  assert.match(code, /<View style=\{styles\.policies\}> <TextLink label=\{PRIVACY\.title\} accessibilityLabel=\{PRIVACY\.title\} onPress=\{\(\) => openPolicy\('\/privacy'\)\} \/> <TextLink label=\{TERMS\.title\} accessibilityLabel=\{TERMS\.title\} onPress=\{\(\) => openPolicy\('\/terms'\)\} \/> <\/View>/);
+  assert.match(code, /policies: \{ paddingHorizontal: 4 \}/, 'inset like the intro and the footer, and a column, so the two always stack');
+});
+
+test('About: each policy press pushes its own screen, a double press pushes once, and coming back to About allows the next open', async () => {
+  await renderAbout();
+  nav.calls.length = 0;
+  presses.get(PRIVACY.title)();
+  presses.get(PRIVACY.title)();
+  presses.get(TERMS.title)();
+  assert.deepEqual(nav.calls, [['push', '/privacy']], 'one screen per tap burst, shared with How Fixline works');
+  assert.equal(focusEffects.length, 1, 'About resets the guard on focus');
+  focusEffects[0]();
+  presses.get(TERMS.title)();
+  presses.get(TERMS.title)();
+  assert.deepEqual(nav.calls, [['push', '/privacy'], ['push', '/terms']]);
+  const code = source('app/(tabs)/about.tsx');
+  assert.match(code.replace(/\s+/g, ' '), /function openPolicy\(path: '\/privacy' \| '\/terms'\) \{ if \(opening\.current\) \{ return; \} opening\.current = true; router\.push\(path\); \}/, 'the same opening guard as openWelcome');
+});
+
+test('source guard: About sets no animation; the policy screens fade from the layout', () => {
+  const code = source('app/(tabs)/about.tsx');
+  assert.ok(!setsOwnAnimation(code));
+  assert.doesNotMatch(code, /animation|useReduceMotion|Animated|LayoutAnimation/);
 });
