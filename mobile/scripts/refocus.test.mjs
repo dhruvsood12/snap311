@@ -87,6 +87,12 @@ test('a retried check that finds nothing focuses the result row and adds nothing
   assert.deepEqual(texts.checkNews({ state: 'ready', count: 0, capped: false }, RADIUS, true), { focus: 'duplicate', speech: [] });
 });
 
+test('round 2 S-1 (a): a check with no live check speaks its line on a first load, and after Retry focuses the line and says nothing more', () => {
+  const line = "Fixline can't check open city reports for this kind of problem in Los Angeles.";
+  assert.deepEqual(texts.checkNews({ state: 'none', line }, RADIUS, false), { focus: null, speech: [line] });
+  assert.deepEqual(texts.checkNews({ state: 'none', line }, RADIUS, true), { focus: 'noCheck', speech: [] });
+});
+
 test('a retried check that fails again puts focus back on Retry check and says why', () => {
   assert.deepEqual(texts.checkNews({ state: 'error' }, RADIUS, true), {
     focus: 'retry',
@@ -134,13 +140,16 @@ test('round 10 (design L-c focus): after a 503 not yet the unmounted Write butto
   assert.match(parts, /<LangText ref=\{bodyRef\} lang=\{bodyLanguage\}/);
 });
 
-test('result.tsx wires the three focus targets to the checking row, the result row and Retry check', () => {
+test('result.tsx wires the focus targets to the checking row, the result row, Retry check and the no-check line', () => {
   const code = flat(source('app/result.tsx'));
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'fault';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'noCheck' \| 'fault';/);
   assert.match(
     code,
-    /\{ heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, fault: faultLine \}\[target\]/,
+    /\{ heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, noCheck: noCheckMessage, fault: faultLine \}\[target\]/,
   );
+  assert.match(code, /const noCheckMessage = useRef<ComponentRef<typeof Text>>\(null\);/);
+  assert.match(code, /<View style=\{styles\.noCheck\}> <Text ref=\{noCheckMessage\} style=\{type\.bodyMuted\}>\{noCheckLine\(context, location\)\}<\/Text> <\/View>/, 'a plain Text: no accessible, role or live region');
+  assert.match(code, /tell\(checkNews\(\{ state: 'none', line: noCheckLine\(result, location\) \}, NEARBY_RADIUS_M, retry\)\);/);
   assert.match(code, /<Text ref=\{checkingText\} style=\{type\.bodyMuted\}>Checking open city reports within/);
   assert.match(code, /<DuplicateRow rowRef=\{duplicateRow\}/);
   assert.match(code, /kicker="Duplicate check failed"[^>]*actionRef=\{retryLink\}/);
@@ -172,7 +181,7 @@ test('tell moves focus with the speech queued behind it, or just speaks', () => 
   assert.deepEqual(calls, [['focus', 'duplicate', ['a']], ['say', 'b'], ['say', 'c']]);
 });
 
-function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, saved = [] }) {
+function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, saved = [], body, told = [] }) {
   const calls = [];
   const retrying = { current: retry };
   const states = [];
@@ -199,7 +208,9 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     NEARBY_MAX: MAX,
     api: {
       context: () =>
-        outcome === 'fail'
+        body
+          ? Promise.resolve(body)
+          : outcome === 'fail'
           ? Promise.reject(new Error('offline'))
           : Promise.resolve(
               outcome === 'unchecked'
@@ -211,7 +222,11 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     say,
     tell: undefined,
   };
-  scope.tell = resultFunction('tell', { focusSoon, say });
+  const tell = resultFunction('tell', { focusSoon, say });
+  scope.tell = (news) => {
+    told.push(news);
+    tell(news);
+  };
   const effect = resultEffect('[selected, contextAttempt]', scope);
   effect();
   return { calls, retrying, states, settle: () => new Promise((resolve) => setTimeout(resolve, 0)) };
@@ -274,6 +289,68 @@ test('round 9 L-f: an LA or SD point given a /context body with no jurisdiction 
   assert.equal(saved.length, 2);
   assert.equal(saved[1].nearby_open.length, 2, 'an SF point keeps its v1 body');
   assert.deepEqual(sf.states, ['loading', 'ready']);
+});
+
+function focusRun(target) {
+  const refs = {
+    heading: { current: 'heading node' },
+    firstMore: { current: 'more node' },
+    reportTitle: { current: 'report node' },
+    checkingText: { current: 'checking node' },
+    duplicateRow: { current: 'duplicate node' },
+    retryLink: { current: 'retry node' },
+    faultLine: { current: 'fault node' },
+    noCheckMessage: { current: 'no-check line node' },
+  };
+  const moved = [];
+  const timers = [];
+  const scope = {
+    ...refs,
+    focusRequest: { target },
+    focusTimer: { current: undefined },
+    pendingSpeech: { current: null },
+    setTimeout: (fn) => timers.push(fn),
+    clearTimeout: () => {},
+    moveFocus: (node) => moved.push(node),
+    announce: () => {},
+    SPEECH_AFTER_FOCUS_MS: 500,
+    FOCUS_DELAY_MS: 100,
+  };
+  resultEffect('[focusRequest]', scope)();
+  timers.shift()();
+  return moved;
+}
+
+test('round 2 S-1 (b): first check throws, Retry, then request_type null: focus goes to the checking row, then lands on the no-check line, with no extra speech', async () => {
+  const LA_POINT = { lat: 34.0537, lng: -118.2428 };
+  const LA_PLACE = { id: 'la', kind: 'adapter_city', name: 'Los Angeles', county: 'Los Angeles', near_boundary: false };
+  const body = {
+    label: 'abandoned_vehicle',
+    address: null,
+    nearby_open: [],
+    nearby_checked: false,
+    fix_time: null,
+    data_as_of: '2026-12-21T00:00:00',
+    jurisdiction: LA_PLACE,
+    request_type: null,
+    filing: { name: 'MyLA311', url: 'https://myla311.lacity.gov', phone: '311', phone_label: 'Inside Los Angeles', app: null, verified_on: '2026-12-17' },
+    pack_version: '1.2.0',
+  };
+  const first = checkRun({ retry: false, outcome: 'fail', location: LA_POINT });
+  await first.settle();
+  assert.deepEqual(first.states, ['loading', 'error'], 'no body: the first check failed, so Retry check shows');
+  const told = [];
+  const again = checkRun({ retry: true, outcome: 'unused', location: LA_POINT, body, told });
+  await again.settle();
+  assert.deepEqual(again.states, ['loading', 'none']);
+  assert.deepEqual(told, [texts.checkNews({ state: 'loading' }, RADIUS, true), { focus: 'noCheck', speech: [] }]);
+  assert.deepEqual(told[0], { focus: 'checking', speech: [] });
+  assert.deepEqual(again.calls, [['focus', 'checking', []], ['focus', 'noCheck', []]], 'the line is read when focus lands on it, once');
+  assert.deepEqual(focusRun('noCheck'), ['no-check line node'], 'noCheck resolves to the mounted line, never to nothing');
+  assert.deepEqual(focusRun('checking'), ['checking node']);
+  const fresh = checkRun({ retry: false, outcome: 'unused', location: LA_POINT, body, told: [] });
+  await fresh.settle();
+  assert.deepEqual(fresh.calls, [['say', texts.duplicateCheckStartText(RADIUS)], ['say', "Fixline can't check open city reports for this kind of problem in Los Angeles."]], 'a first load only speaks, as before');
 });
 
 test('a check started by a new category after a retry is not treated as a retry', async () => {

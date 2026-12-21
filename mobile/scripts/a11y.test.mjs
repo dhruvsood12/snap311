@@ -1077,6 +1077,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     firstMore: { current: 'more' },
     reportTitle: { current: null },
     checkingText: { current: null },
+    noCheckMessage: { current: null },
     duplicateRow: { current: null },
     retryLink: { current: null },
     faultLine: { current: 'fault' },
@@ -1155,7 +1156,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
   assert.equal(timers.length, 0);
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'fault';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'noCheck' \| 'fault';/);
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
@@ -1181,6 +1182,7 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     firstMore: { current: 'more' },
     reportTitle: { current: null },
     checkingText: { current: null },
+    noCheckMessage: { current: null },
     duplicateRow: { current: null },
     retryLink: { current: null },
     faultLine: { current: 'fault' },
@@ -2771,6 +2773,7 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
     firstMore: { current: 'more' },
     reportTitle: { current: null },
     checkingText: { current: 'checking' },
+    noCheckMessage: { current: 'noCheck' },
     duplicateRow: { current: 'row' },
     retryLink: { current: null },
     faultLine: { current: 'fault' },

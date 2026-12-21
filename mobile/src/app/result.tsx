@@ -317,7 +317,7 @@ function CallFiling({ label, name, caption, tel }: { label: string; name: string
 
 const SPEECH_AFTER_FOCUS_MS = 500;
 
-type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry' | 'fault';
+type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry' | 'noCheck' | 'fault';
 
 function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentProps<typeof Text>['ref'] }) {
   const styles = useStyles();
@@ -433,6 +433,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const reportTitle = useRef<ComponentRef<typeof Text>>(null);
   const firstMore = useRef<ComponentRef<typeof View>>(null);
   const checkingText = useRef<ComponentRef<typeof Text>>(null);
+  const noCheckMessage = useRef<ComponentRef<typeof Text>>(null);
   const faultLine = useRef<ComponentRef<typeof Text>>(null);
   const duplicateRow = useRef<ComponentRef<typeof View>>(null);
   const retryLink = useRef<HostInstance>(null);
@@ -464,7 +465,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     }
     const { target } = focusRequest;
     focusTimer.current = setTimeout(() => {
-      const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, fault: faultLine }[target];
+      const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, noCheck: noCheckMessage, fault: faultLine }[target];
       moveFocus(ref.current);
       focusTimer.current = setTimeout(() => {
         const said = pendingSpeech.current ?? [];
@@ -616,7 +617,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           if (fits && noLiveCheck(result)) {
             setContextError(null);
             setContextState('none');
-            tell({ focus: null, speech: [noCheckLine(result, location)] });
+            tell(checkNews({ state: 'none', line: noCheckLine(result, location) }, NEARBY_RADIUS_M, retry));
           } else if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
@@ -812,7 +813,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         state: location ? after : 'skipped',
         note: location ? undefined : 'no map point',
       },
-      { label: 'Claude writes the report', state: after, note: error ? undefined : 'when you ask' },
+      { label: 'Claude writes the report, where Fixline can', state: after, note: error ? undefined : 'when you ask' },
     ];
 
     if (error) {
@@ -1047,7 +1048,9 @@ function Result({ input }: { input: IdentifyRequest }) {
               ? 'Duplicate check skipped. This may already be open with the city.'
               : hasDuplicate && !duplicate
                 ? 'Say whether yours is the same issue first.'
-                : `Claude writes it in ${languageName(input.language)}, with an English copy for the city.`;
+                : plan
+                  ? `Where Fixline can, Claude writes it in ${languageName(input.language)}, with an English copy for the city.`
+                  : `Claude writes it in ${languageName(input.language)}, with an English copy for the city.`;
 
   return shell(
     <ScrollView
@@ -1109,7 +1112,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           ) : null}
           {contextState === 'none' ? (
             <View style={styles.noCheck}>
-              <Text style={type.bodyMuted}>{noCheckLine(context, location)}</Text>
+              <Text ref={noCheckMessage} style={type.bodyMuted}>{noCheckLine(context, location)}</Text>
             </View>
           ) : null}
           {contextState === 'ready' && hasDuplicate ? (

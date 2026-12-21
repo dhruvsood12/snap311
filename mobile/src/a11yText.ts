@@ -116,9 +116,13 @@ export function duplicateCheckText(count: number, capped: boolean, radius: numbe
   return `${openReportsText(count, capped, radius)} ${duplicateChoiceText()}`;
 }
 
-export type CheckOutcome = { state: 'loading' } | { state: 'ready'; count: number; capped: boolean } | { state: 'error' };
+export type CheckOutcome =
+  | { state: 'loading' }
+  | { state: 'ready'; count: number; capped: boolean }
+  | { state: 'none'; line: string }
+  | { state: 'error' };
 
-export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | null; speech: string[] };
+export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | 'noCheck' | null; speech: string[] };
 
 export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean): CheckNews {
   if (outcome.state === 'loading') {
@@ -129,6 +133,9 @@ export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean)
       return { focus: 'duplicate', speech: outcome.count > 0 ? [duplicateChoiceText()] : [] };
     }
     return { focus: null, speech: [duplicateCheckText(outcome.count, outcome.capped, radius)] };
+  }
+  if (outcome.state === 'none') {
+    return retry ? { focus: 'noCheck', speech: [] } : { focus: null, speech: [outcome.line] };
   }
   return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText()] };
 }

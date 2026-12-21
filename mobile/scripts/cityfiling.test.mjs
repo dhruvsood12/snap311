@@ -745,12 +745,15 @@ function checkCard(state, context, location, extra = {}) {
       setContextState: () => {},
       report: null,
       reportState: 'idle',
+      noCheckMessage: NO_CHECK_REF,
       ...extra,
       ...S,
     };
     return new Function(...Object.keys(scope), js)(...Object.values(scope));
   });
 }
+
+const NO_CHECK_REF = { current: null };
 
 function nodes(tree, out = []) {
   if (Array.isArray(tree)) {
@@ -776,6 +779,8 @@ async function assertNoCheck(body, location, line) {
   assert.equal(row.type, 'Text');
   assert.equal(row.props.style, 'bodyMuted');
   assert.equal(row.props.accessibilityLiveRegion, undefined, 'plain text in reading order, not a live region');
+  assert.equal(row.props.ref, NO_CHECK_REF, 'round 2 S-1: the focus target after a retry is this Text');
+  assert.deepEqual(Object.keys(row.props).sort(), ['ref', 'style'], 'a plain Text: no accessible, role or live region');
   assert.equal(all.find((node) => node.type === 'GroupedList')?.children[0]?.children[0], row, 'the line sits in the check card, in the open-reports slot');
   for (const type of ['FaultCard', 'AckBox', 'DuplicateRow', 'SecondaryButton', 'ActivityIndicator']) {
     assert.ok(!all.some((node) => node.type === type), `${line}: no ${type}`);
@@ -888,7 +893,17 @@ test('S4: "no check" settles the check, so Write my report is enabled and the hi
   const run = (expr, scope) => new Function(...Object.keys(scope), `return (${expr});`)(...Object.values(scope));
   assert.equal(run(settled, { location: S4_SCREEN.la, contextState: 'none' }), true);
   assert.equal(run(settled, { location: S4_SCREEN.la, contextState: 'error' }), false);
-  const scope = { reportState: 'idle', languageName: () => 'English', input: { language: 'en' }, location: S4_SCREEN.la, contextState: 'none', hasDuplicate: false, duplicate: null };
-  assert.equal(run(hint, scope), 'Claude writes it in English, with an English copy for the city.');
+  const laPlan = filingPlan(LA_WHERE, filingFor('la'), null);
+  const scope = { reportState: 'idle', languageName: () => 'English', input: { language: 'en' }, location: S4_SCREEN.la, contextState: 'none', hasDuplicate: false, duplicate: null, plan: laPlan };
+  assert.equal(run(hint, scope), 'Where Fixline can, Claude writes it in English, with an English copy for the city.', 'round 2: a plan means LA, SD or another place, where the writer may be off');
+  assert.equal(run(hint, { ...scope, plan: null }), 'Claude writes it in English, with an English copy for the city.', 'round 2: no plan means San Francisco, which keeps its promise');
+  assert.equal(run(hint, { ...scope, contextState: 'ready', plan: null }), 'Claude writes it in English, with an English copy for the city.');
+  assert.equal(run(hint, { ...scope, contextState: 'ready' }), 'Where Fixline can, Claude writes it in English, with an English copy for the city.');
   assert.equal(run(hint, { ...scope, contextState: 'error' }), 'Tick the box above to file without the check.');
+});
+
+test('round 2: the pipeline step promises the report only where Fixline can write one, with the short note kept', () => {
+  const code = RESULT.replace(/\s+/g, ' ');
+  assert.ok(code.includes("{ label: 'Claude writes the report, where Fixline can', state: after, note: error ? undefined : 'when you ask' }, ];"), 'design\'s step object, exactly, as the last step');
+  assert.ok(!code.includes("{ label: 'Claude writes the report', state"), 'the old label is gone');
 });
