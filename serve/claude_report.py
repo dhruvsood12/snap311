@@ -911,9 +911,10 @@ def _ids(m: re.Match, note: bool) -> str:
     is an unformatted 10 digits, or 11 starting with 1 (ID_BARE_PHONE_RE), unless an explicit number marker comes
     between the noun and the run with no word in between ("Case number 2135550199"; "Just in case: 2135550199" and
     "Case 2135550199" fail closed); a later item of a list never inherits that marker ("Pole number 4521 and
-    2135550199" fails closed). With note=True such a run always stays. A marker may touch the digits ("No.12345678",
-    "№12345678", "số12345678"). The labels are written as the detection copy reads them, without marks ("cot",
-    "ma ho so", "numero"; "\u2116" reads "No")."""
+    2135550199" fails closed). With note=True such a run always stays. A run where a vanity number starts
+    (VANITY_RE, _is_vanity) stays too ("Poles 1-800-FIX-POLE"; "pole 7734412-S" is an ID). A marker
+    may touch the digits ("No.12345678", "№12345678", "số12345678"). The labels are written as the detection copy
+    reads them, without marks ("cot", "ma ho so", "numero"; "\u2116" reads "No")."""
     tag = next(t for t in ID_TAGS if m.group("run_" + t) is not None)
     groups = {key.rsplit("_", 1)[0]: value for key, value in m.groupdict().items() if key.endswith("_" + tag)}
     a, b = m.span("run_" + tag)
@@ -937,6 +938,9 @@ def _ids(m: re.Match, note: bool) -> str:
     out = list(m.group(0))
     for x, y in pieces:
         if ID_PHONE_RE.match(m.string, x) or (tag == "ru" and ID_PHONE_RU_RE.match(m.string, x)):
+            continue
+        vanity = VANITY_RE.match(m.string, x)
+        if vanity is not None and _is_vanity(vanity):
             continue
         if ID_BARE_PHONE_RE.fullmatch(m.string, x, y) and (note or gap or not marker or x != a):
             continue

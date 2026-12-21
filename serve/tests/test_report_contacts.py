@@ -2186,3 +2186,30 @@ def test_round_twelve_inputs_fail_closed(text):
 @pytest.mark.parametrize("text", sorted(ROUND12_MISSES))
 def test_round_twelve_known_misses_are_pinned(text):
     assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, (text, ROUND12_MISSES[text])
+
+
+ROUND13_VANITY = ["To report broken street lights: 1-800-FIX-LITE", "To report downed poles: 1-800-FIX-POLE",
+                  "To report a downed pole: 1-800-FIX-POLE", "Report broken streetlights: 1-800-555-LITE",
+                  "Solar street lights 1-800-SUN-LITE", "Need permits? Permits: 1-800-GET-PRMT", "For tickets: 1-800-PAY-TKTS",
+                  "Pay your tickets: 1-800-PAY-TKTS", "Para postes ca\u00eddos: 1-800-ARREGLA", "Para solicitudes: 1-800-AYUDA-YA",
+                  "\u0414\u043b\u044f \u0437\u0430\u044f\u0432\u043e\u043a: 8-800-555-\u0410\u0411\u0412",
+                  "Lights out? 1-800-FIX-LITE", "Broken lights? Call 1-800-FIX-LITE", "Junk removal: 1-800-GOT-JUNK",
+                  "The sticker on the pole advertises solar lights 1-800-SUN-LITE.",
+                  "A flyer on the pole says: Street lights 1-800-FIX-LITE.", "Signals 1-800-FIX-SGNL", "Graffiti tags 1-800-NO-TAGS"]
+VANITY_NOUNS = ["Solar lights", "LED street lights", "Lights:", "Permits:", "Signals", "Tags", "Poles", "Cases:", "Tickets", "Requests:",
+                "Lamp posts", "Pole", "Case", "Ticket", "SR", "Meter", "Postes", "Solicitudes:", "\u041e\u043f\u043e\u0440\u044b"]
+VANITY_FORMS = ["1-800-GOT-JUNK", "800-GOT-JUNK", "1-800-555-JUNK", "1-888-SOLAR-99", "(800) GOT-JUNK", "1.800.GOT.JUNK",
+                "1-800-SUN-LITE", "1-213-SOLAR-01"]
+
+
+@pytest.mark.parametrize("text", ROUND13_VANITY + [f"{noun} {form}" for noun in VANITY_NOUNS for form in VANITY_FORMS])
+def test_a_vanity_number_after_an_id_noun_fails_closed_and_leaves_a_note(text):
+    found = R.contact_tokens(text, LA)
+    assert found["phones"] or found["urls"], (text, found)
+    assert R.redact_contacts(text) != text, text
+
+
+@pytest.mark.parametrize("text", ["The streetlight on pole 7734412-S is out.", "Pole 4471823-B leans.", "Permit 26010-10000-01234-A is posted."])
+def test_an_id_with_a_letter_suffix_still_passes(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, text
+
