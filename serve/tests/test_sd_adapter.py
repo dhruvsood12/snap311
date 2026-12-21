@@ -539,6 +539,99 @@ def test_redirects_only_to_the_same_https_host():
             handler.redirect_request(req, io.BytesIO(), 302, "Found", http.client.HTTPMessage(), bad)
 
 
+@pytest.mark.parametrize("location,followed", [
+    ("/b/open.csv", "https://seshat.datasd.org/b/open.csv"),
+    ("open2.csv", "https://seshat.datasd.org/a/open2.csv"),
+    ("//seshat.datasd.org/c/open.csv", "https://seshat.datasd.org/c/open.csv"),
+    ("//seshat.datasd.org:443/c/open.csv", "https://seshat.datasd.org:443/c/open.csv")])
+def test_a_relative_redirect_is_joined_to_the_request_url_and_followed(location, followed):
+    req = urllib.request.Request("https://seshat.datasd.org/a/open.csv")
+    new = sd._SameHostRedirect().redirect_request(req, None, 302, "Found", http.client.HTTPMessage(), location)
+    assert new.full_url == followed
+
+
+@pytest.mark.parametrize("location", ["//evil.example/open.csv", "//seshat.datasd.org:8443/open.csv",
+                                      "//x@seshat.datasd.org/open.csv", "//seshat.datasd.org.evil.example/open.csv"])
+def test_a_relative_redirect_off_the_host_is_still_refused(location):
+    req = urllib.request.Request("https://seshat.datasd.org/a/open.csv")
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        sd._SameHostRedirect().redirect_request(req, None, 302, "Found", http.client.HTTPMessage(), location)
+    assert refused.value.code == 302
+
+
+class CityReply(io.BytesIO):
+    def __init__(self, status, body, headers=()):
+        super().__init__(body)
+        self.status = self.code = status
+        self.msg = http.client.responses[status]
+        self.headers = http.client.HTTPMessage()
+        for k, v in headers:
+            self.headers[k] = v
+        self.read_open = 0
+
+    def info(self):
+        return self.headers
+
+    def read(self, n=-1):
+        if self.closed:
+            return b""
+        data = super().read(n)
+        self.read_open += len(data)
+        return data
+
+
+class FollowRecorder:
+    def __init__(self):
+        self.opened = []
+
+    def open(self, req, timeout=None):
+        self.opened.append(req.full_url)
+        return "followed"
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+def test_a_followed_redirect_is_closed_before_urllib_reads_its_body(code):
+    handler = sd._SameHostRedirect()
+    handler.parent = FollowRecorder()
+    req = urllib.request.Request("https://seshat.datasd.org/a/open.csv")
+    req.timeout = 5
+    reply = CityReply(code, bytes(sd.CHUNK), [("Location", "https://seshat.datasd.org/b/open.csv")])
+    assert getattr(handler, f"http_error_{code}")(req, reply, code, reply.msg, reply.headers) == "followed"
+    assert handler.parent.opened == ["https://seshat.datasd.org/b/open.csv"]
+    assert reply.closed and reply.read_open == 0
+
+
+def test_a_refused_redirect_body_is_not_read_either():
+    handler = sd._SameHostRedirect()
+    handler.parent = FollowRecorder()
+    req = urllib.request.Request("https://seshat.datasd.org/a/open.csv")
+    req.timeout = 5
+    reply = CityReply(302, bytes(sd.CHUNK), [("Location", "https://evil.example/open.csv")])
+    with pytest.raises(urllib.error.HTTPError):
+        handler.http_error_302(req, reply, 302, reply.msg, reply.headers)
+    assert handler.parent.opened == [] and reply.read_open == 0
+
+
+def test_download_follows_a_same_host_redirect_without_reading_its_body(tmp_path, monkeypatch, real_open):
+    redirect = CityReply(302, bytes(sd.CHUNK), [("Location", "/b/open.csv")])
+    final = CityReply(200, GOOD, [("ETag", '"e1"'), ("Last-Modified", LAST_MODIFIED),
+                                  ("Content-Length", str(len(GOOD)))])
+    replies, seen = [redirect, final], []
+
+    class FakeCityHTTPS(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            seen.append(req.full_url)
+            return replies.pop(0)
+
+    monkeypatch.setattr(sd, "_TrackedHTTPSHandler", lambda context, dog: FakeCityHTTPS(context=context))
+    dest = tmp_path / "f.part"
+    info = sd._download("https://seshat.datasd.org/a/open.csv", dest, None, None)
+    assert seen == ["https://seshat.datasd.org/a/open.csv", "https://seshat.datasd.org/b/open.csv"]
+    assert info == {"etag": '"e1"', "last_modified": LAST_MODIFIED}
+    assert dest.read_bytes() == GOOD
+    assert redirect.closed and redirect.read_open == 0
+
+
 def test_the_opener_verifies_tls_and_uses_the_redirect_guard(monkeypatch):
     import ssl
 

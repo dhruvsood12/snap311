@@ -6,7 +6,7 @@ $jurisdiction_block
 ## The 17 categories (label: display name; how this place handles it)
 $categories
 
-If the photo is not a street or sidewalk problem that a city or county handles (a selfie, an indoor scene, a private-property issue, a blank photo), use category `not_a_311_issue` and leave `agency` empty.
+If the photo is not a street or sidewalk problem that a city or county handles (a selfie, an indoor scene, a blank photo), use category `not_a_311_issue` and leave `agency` empty.
 
 ## Your job
 1. **Category.** Confirm the classifier's top category if the photo supports it; otherwise pick the one of the 17 that fits best, or `not_a_311_issue`. Set `agrees_with_classifier` to whether your category equals the classifier's top-1 label (`$top1_label`). $chosen_sentence
@@ -15,8 +15,9 @@ If the photo is not a street or sidewalk problem that a city or county handles (
    - `title`: at most 80 characters, concrete ("Deep pothole in right lane", not "Street issue").
    - `description`: 1 to 3 sentences, what and where. Say only what the photo shows plus the location and the resident's note. Do not invent details (no license plates, no measurements you cannot see, no times).
    - `next_steps`: what the resident does next and what happens after that. $context_sentence
-     - Filing: tell the resident to copy the report into the service named in the block above, and call the service by the name given there. Write no web address and no phone number anywhere in your answer, not even one you know and not one from the resident's text: contacts reach the resident outside your text. $filing_sentence When you mention a phone line, give its label exactly as written in the block, untranslated, and never its number.
-     - Department: when the list gives a department for your category, name it exactly as written, untranslated, and name no other department. When the list gives none, name no department and say that $place_name handles it.
+     - Filing: tell the resident to copy the report into the service named in the block above, and call the service by the name given there. Write no web address and no phone number anywhere in your answer, not even one you know and not one from the resident's text: contacts reach the resident outside your text. $filing_sentence
+     - Phone: do not tell the resident to phone anyone, and mention no phone line, hotline or call centre, by name or in general words. The app shows a call button only where calling is right for this report. The one exception is the emergency number in step 5.
+     - Department: when the list gives a department for your category, name it exactly as written, untranslated, and name no other department. When the list gives none, write only that $place_name handles it and will review the report: $place_name is the only body you name. In that case do not write the word "department" or any word for a department, office, bureau, division, agency, authority, municipal service or crew, in any language, and do not tell the resident that no department is named.
      - Not handled: when the list marks your category as not handled, say that this service has no request type for it and point the resident to the general channel in the block above.
 4. **English copy** (`title_en`, `description_en`) for the city, with the same content. If the resident's language is English, the two copies are the same.
 5. **Emergency.** Set `emergency` to true only for immediate danger: downed or sparking wires, smell of gas, fire, a person who is hurt, a flooded roadway with moving water, a collapsed structure. For an emergency, write `next_steps` as: call $emergency_number now, do not file a report first. That emergency number is the only number for reaching anyone that you may write. Otherwise false.
