@@ -112,7 +112,7 @@ def _client_ip(request):
 def _report_ready():
     """True when the report writer is configured: ANTHROPIC_API_KEY is set and ANTHROPIC_BASE_URL is unset or one
     serve/overrides.py allows. /health reports it as report_ready, and /report answers 503 without it, before the
-    rate limit."""
+    report budget."""
     return bool(os.environ.get("ANTHROPIC_API_KEY")) and overrides.anthropic_base_url() is not None
 
 
@@ -734,7 +734,7 @@ def _report_place(lat, lng):
 def _report_v2_open(place):
     """True only when serve.claude_report would write a report for place: REPORT_V2_CITIES lists its pack id and the
     pack is a city or generic pack (v2_enabled, v2_pack). write_report checks the same again before it builds a client;
-    this check keeps a closed city from a city data call and the rate limit. An unresolved point, or any failure, is
+    this check keeps a closed city from a city data call and the report budget. An unresolved point, or any failure, is
     False; a failure is warned about once per class."""
     if place is None:
         return False

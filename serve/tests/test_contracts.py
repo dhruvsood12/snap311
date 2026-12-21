@@ -507,7 +507,7 @@ def test_report_without_an_api_key_never_reaches_the_writer(client, monkeypatch)
     assert calls == []
 
 
-def test_keyless_report_is_always_503_and_never_uses_the_rate_limit(client, monkeypatch):
+def test_keyless_report_is_503_and_never_uses_the_report_budget(client, monkeypatch):
     import serve.app as appmod
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     calls = _claude_calls(monkeypatch)
@@ -516,6 +516,26 @@ def test_keyless_report_is_always_503_and_never_uses_the_rate_limit(client, monk
     assert [r.status_code for r in replies] == [503] * 8
     assert all(r.json() == {"error": "report_unavailable", "detail": "the report writer is unavailable"}
                for r in replies)
+    assert calls == []
+    assert not any(appmod._report_hits.values())
+
+
+def test_keyless_report_at_the_defaults_is_503_ten_times_a_minute_then_the_bucket_429(client, monkeypatch):
+    """The key check runs after the per-client /report bucket (RATE_LIMIT_REPORT, 10 a minute), so a keyless server
+    answers a client's first 10 calls in a minute with 503 and the next with the bucket's 429 and Retry-After. Neither
+    reaches the writer or the report budget."""
+    import serve.app as appmod
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("RATE_LIMIT_REPORT", raising=False)
+    monkeypatch.setattr(appmod, "_clock", lambda: 4000.0)
+    calls = _claude_calls(monkeypatch)
+    body = _report_body(client)
+    replies = [client.post("/report", json=body) for _ in range(12)]
+    assert [r.status_code for r in replies] == [503] * 10 + [429] * 2
+    assert all(r.json() == {"error": "report_unavailable", "detail": "the report writer is unavailable"}
+               for r in replies[:10])
+    assert all(r.json() == {"error": "rate_limited", "detail": "too many requests, try again shortly"}
+               and r.headers["retry-after"] == "6" for r in replies[10:])
     assert calls == []
     assert not any(appmod._report_hits.values())
 
