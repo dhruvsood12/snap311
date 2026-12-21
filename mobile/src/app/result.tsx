@@ -86,6 +86,8 @@ import {
 import {
   cityServiceOf,
   contextFits,
+  noCheckLine,
+  noLiveCheck,
   pickerSourceText,
   resultPlan,
   routeCityId,
@@ -109,7 +111,7 @@ type Duplicate = 'confirm' | 'file' | null;
 
 type MapSave = { state: SaveState; heard: boolean; run: SaveRun | null };
 
-type ContextState = 'idle' | 'loading' | 'ready' | 'error' | 'skipped';
+type ContextState = 'idle' | 'loading' | 'ready' | 'none' | 'error' | 'skipped';
 
 type Timing = { started: number; prepared: number | null; failed: number | null; timedOut: boolean };
 
@@ -611,7 +613,11 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           const fits = contextFits(result, location);
           setContext(fits ? result : null);
-          if (!fits || result.nearby_checked === false) {
+          if (fits && noLiveCheck(result)) {
+            setContextError(null);
+            setContextState('none');
+            tell({ focus: null, speech: [noCheckLine(result, location)] });
+          } else if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
             tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry));
@@ -968,7 +974,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const nearest = closest(nearby);
   const newest = nearby[0];
   const hasDuplicate = nearby.length > 0;
-  const contextSettled = !location || contextState === 'ready' || contextState === 'skipped';
+  const contextSettled = !location || contextState === 'ready' || contextState === 'none' || contextState === 'skipped';
   const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
   const notCityIssue = report?.category === 'not_a_311_issue';
   const knownReportLabel =
@@ -1086,7 +1092,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         </GroupedList>
       ) : null}
 
-      {location && context && (contextState === 'ready' || context.fix_time) ? (
+      {location && context && (contextState === 'ready' || contextState === 'none' || context.fix_time) ? (
         <GroupedList style={styles.check}>
           {contextState === 'ready' ? (
             <DuplicateRow
@@ -1100,6 +1106,11 @@ function Result({ input }: { input: IdentifyRequest }) {
                   : 'Same kind, last 30 days'
               }
             />
+          ) : null}
+          {contextState === 'none' ? (
+            <View style={styles.noCheck}>
+              <Text style={type.bodyMuted}>{noCheckLine(context, location)}</Text>
+            </View>
           ) : null}
           {contextState === 'ready' && hasDuplicate ? (
             <View style={styles.dupChoice} accessibilityRole="radiogroup" collapsable={false}>
@@ -1125,7 +1136,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               accessible
               accessibilityLabel={`Similar issues are typically fixed in about ${days(context.fix_time.median_days)}, most within ${days(context.fix_time.p75_days)}. ${context.fix_time.scope}`}
             >
-              {contextState === 'ready' ? <View style={styles.rule} /> : null}
+              {contextState === 'ready' || contextState === 'none' ? <View style={styles.rule} /> : null}
               <View style={styles.fixText}>
                 <Text style={styles.fixKey}>Usually fixed in about</Text>
                 <Text style={type.footnote}>
@@ -1297,6 +1308,7 @@ const useStyles = themed(({ colors, type }) =>
     section: { paddingTop: 20 },
     check: { marginTop: space.roomy },
     dupLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 72, paddingHorizontal: space.roomy, paddingVertical: space.md },
+    noCheck: { justifyContent: 'center', minHeight: 72, paddingHorizontal: space.roomy, paddingVertical: space.md },
     dupChoice: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: space.roomy, paddingBottom: space.md },
     fixRow: {
       flexDirection: 'row',

@@ -1,7 +1,7 @@
 import type { Filing, Jurisdiction, RequestType } from './api/types';
 import { agencyTitle } from './categories';
 import { type FilingPlan, filingPlan, routeDetailText, routeWhyText, safeUrl } from './filing';
-import { type CityId, type Point, cityAt } from './place';
+import { type CityId, PLACE_CITIES, type Point, cityAt } from './place';
 
 export type CityService = {
   channel: string;
@@ -126,6 +126,29 @@ export function contextFits(context: { jurisdiction?: Jurisdiction | null }, loc
     return true;
   }
   return cityAt(location.lat, location.lng)?.id === 'sf';
+}
+
+export function noLiveCheck(context: { nearby_checked: boolean; request_type?: RequestType | null }) {
+  return (
+    context.nearby_checked === false &&
+    Object.prototype.hasOwnProperty.call(context, 'request_type') &&
+    (context.request_type === null || context.request_type?.live_check === false)
+  );
+}
+
+export function noCheckText(plan: FilingPlan | null, jurisdictionId: string | null | undefined) {
+  const generic = !!jurisdictionId && !PLACE_CITIES.some((city) => city.id === jurisdictionId);
+  const place = plan && !plan.outside ? plan.place : null;
+  if (generic) {
+    return place ? `Fixline can't check open city reports in ${place}.` : "Fixline can't check open city reports here.";
+  }
+  return place
+    ? `Fixline can't check open city reports for this kind of problem in ${place}.`
+    : "Fixline can't check open city reports for this kind of problem here.";
+}
+
+export function noCheckLine(context: CityAnswer, location: Point | null | undefined) {
+  return noCheckText(resultPlan(context, location), context.jurisdiction?.id);
 }
 
 export function routedName(location: Point | null | undefined, agency: string | null) {

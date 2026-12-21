@@ -639,3 +639,256 @@ test('the group tile falls back to the neutral tile for a group it does not know
     assert.equal(tile.children[0].props.name, 'groupOther');
   }
 });
+
+const S4_SCREEN = { sf: { lat: 37.7614, lng: -122.4313 }, la: { lat: 34.0537, lng: -118.2428 }, sd: { lat: 32.7157, lng: -117.1611 }, fontana: { lat: 34.0922, lng: -117.435 } };
+const SF_JURISDICTION = { id: 'sf', kind: 'adapter_city', name: 'San Francisco', county: 'San Francisco', near_boundary: false };
+const FONTANA = { id: 'ca_generic', kind: 'ca_city', name: 'Fontana', county: 'San Bernardino', near_boundary: false };
+const OUTSIDE = { id: 'outside_ca', kind: 'outside_ca', name: 'Outside California', county: null, near_boundary: false };
+const V1_BODY = JSON.parse(readFileSync(join(ROOT, 'contracts', 'examples', 'context.response.json'), 'utf8'));
+
+function serverBody(where, label, nearbyChecked) {
+  const data = pack(where.id);
+  const entry = data.types?.[label];
+  const request_type = entry ? { name: entry.request_type[0], department: entry.department[0] ?? null, authority_group: 'streets', live_check: entry.live_check } : null;
+  return { ...V1_BODY, label, nearby_open: [], nearby_checked: nearbyChecked, fix_time: null, jurisdiction: where, request_type, filing: filingFor(where.id, data.not_handled?.[label]?.redirect, label), pack_version: data.pack_version };
+}
+
+function contextEffect() {
+  const file = ts.createSourceFile('result.tsx', RESULT, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let effect = null;
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(file) === 'useEffect' && node.arguments[1]?.getText(file) === '[selected, contextAttempt]') {
+      effect = node.arguments[0].getText(file);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  assert.ok(effect, 'the duplicate check runs in the effect on [selected, contextAttempt]');
+  return effect;
+}
+
+async function runCheck(body, location, label = body.label) {
+  const S = await import('./appModules.mjs').then(({ appModule }) => appModule('cityService.ts'));
+  const A = await import('../src/a11yText.ts');
+  const states = [];
+  const told = [];
+  const contexts = [];
+  const scope = {
+    reportRequest: { current: 0 },
+    setContext: (value) => contexts.push(value),
+    setContextError: () => {},
+    setDuplicate: () => {},
+    setReport: () => {},
+    emergencyTop: { current: null },
+    reveal: { current: {} },
+    setReportState: () => {},
+    setReportError: () => {},
+    selected: label,
+    location,
+    setContextState: (state) => states.push(state),
+    retrying: { current: false },
+    tell: (news) => told.push(news),
+    checkNews: A.checkNews,
+    NEARBY_RADIUS_M: 75,
+    NEARBY_MAX: 5,
+    api: { context: async () => body },
+    ...S,
+  };
+  const js = ts.transpile(`return (${contextEffect()});`, { target: ts.ScriptTarget.ES2022 });
+  const effect = new Function(...Object.keys(scope), js)(...Object.values(scope));
+  effect();
+  await new Promise((resolve) => setImmediate(resolve));
+  return { states, told, context: contexts.at(-1), S };
+}
+
+function checkCard(state, context, location, extra = {}) {
+  const start = RESULT.indexOf("{location && contextState === 'loading' ? (");
+  const end = RESULT.indexOf('<View style={styles.section}>', RESULT.indexOf("{location && contextState === 'skipped' && (report || reportState === 'loading') ? ("));
+  assert.ok(start > 0 && end > start, 'the check card and its fault card sit between the route card and the evidence table');
+  const js = ts.transpile(`return (<>${RESULT.slice(start, end)}</>);`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'card.tsx');
+  return import('./appModules.mjs').then(async ({ appModule }) => {
+    const S = await appModule('cityService.ts');
+    const React = {
+      createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat().filter((child) => child !== null && child !== undefined && child !== false) }),
+      Fragment: 'Fragment',
+    };
+    const scope = {
+      React,
+      location,
+      contextState: state,
+      styles: {},
+      type: { bodyMuted: 'bodyMuted' },
+      ActivityIndicator: 'ActivityIndicator',
+      checkingText: {},
+      NEARBY_RADIUS_M: 75,
+      NEARBY_MAX: 5,
+      GroupedList: 'GroupedList',
+      View: 'View',
+      Text: 'Text',
+      context,
+      DuplicateRow: 'DuplicateRow',
+      duplicateRow: {},
+      nearby: context?.nearby_open ?? [],
+      nearest: null,
+      newest: undefined,
+      days: (n) => `${n} days`,
+      sentence: (text) => text,
+      hasDuplicate: (context?.nearby_open ?? []).length > 0,
+      SecondaryButton: 'SecondaryButton',
+      duplicate: null,
+      setDuplicate: () => {},
+      FaultCard: 'FaultCard',
+      contextError: null,
+      retryCheck: () => {},
+      retryLink: {},
+      AckBox: 'AckBox',
+      setContextState: () => {},
+      report: null,
+      reportState: 'idle',
+      ...extra,
+      ...S,
+    };
+    return new Function(...Object.keys(scope), js)(...Object.values(scope));
+  });
+}
+
+function nodes(tree, out = []) {
+  if (Array.isArray(tree)) {
+    tree.forEach((one) => nodes(one, out));
+  } else if (tree && typeof tree === 'object') {
+    out.push(tree);
+    nodes(tree.children, out);
+  }
+  return out;
+}
+
+const shown = (tree) => nodes(tree).flatMap((node) => node.children.filter((child) => typeof child === 'string'));
+
+async function assertNoCheck(body, location, line) {
+  const { states, told, context } = await runCheck(body, location);
+  assert.deepEqual(states, ['loading', 'none'], `${line}: the check ends as "no check", never as an error`);
+  assert.deepEqual(told, [{ focus: null, speech: ['Checking open city reports within 75 m.'] }, { focus: null, speech: [line] }], 'announced once, through the polite tell, with no focus move');
+  assert.equal(context, body);
+  const card = await checkCard('none', body, location);
+  const all = nodes(card);
+  assert.deepEqual(shown(card), [line], 'the card shows only the line');
+  const row = all.find((node) => node.children.includes(line));
+  assert.equal(row.type, 'Text');
+  assert.equal(row.props.style, 'bodyMuted');
+  assert.equal(row.props.accessibilityLiveRegion, undefined, 'plain text in reading order, not a live region');
+  assert.equal(all.find((node) => node.type === 'GroupedList')?.children[0]?.children[0], row, 'the line sits in the check card, in the open-reports slot');
+  for (const type of ['FaultCard', 'AckBox', 'DuplicateRow', 'SecondaryButton', 'ActivityIndicator']) {
+    assert.ok(!all.some((node) => node.type === type), `${line}: no ${type}`);
+  }
+  assert.ok(!JSON.stringify(all.map((node) => node.props)).includes('Retry'), 'no Retry');
+  const written = await checkCard('none', body, location, { report: {}, reportState: 'idle' });
+  assert.ok(!shown(written).includes('Written without the duplicate check.'));
+}
+
+async function assertCheckFailed(body, location, why) {
+  const { states, told } = await runCheck(body, location);
+  const A = await import('../src/a11yText.ts');
+  assert.deepEqual(states, ['loading', 'error'], why);
+  assert.deepEqual(told, [A.checkNews({ state: 'loading' }, 75, false), A.checkNews({ state: 'error' }, 75, false)], why);
+  const card = await checkCard('error', body, location);
+  const fault = nodes(card).find((node) => node.type === 'FaultCard');
+  assert.ok(fault, `${why}: today's fault card stays`);
+  assert.equal(fault.props.kicker, 'Duplicate check failed', why);
+  assert.equal(fault.props.action.label, 'Retry check', `${why}: Retry stays`);
+  assert.ok(nodes(card).some((node) => node.type === 'AckBox'), why);
+  assert.ok(!shown(card).some((text) => text.startsWith("Fixline can't check")), why);
+}
+
+test('S4 case 1: a v1 body (no request_type key, the server has no boundary file) that failed keeps "Duplicate check failed" and Retry', async () => {
+  const body = { ...V1_BODY, label: 'graffiti', nearby_checked: false, nearby_open: [] };
+  assert.ok(!('request_type' in body));
+  await assertCheckFailed(body, S4_SCREEN.sf, 'v1 body');
+});
+
+test('S4 case 2: a San Francisco failure keeps "Duplicate check failed" and Retry (all 17 SF types have a live check)', async () => {
+  const sf = pack('sf');
+  assert.equal(Object.values(sf.types).filter((entry) => entry.live_check).length, 17);
+  await assertCheckFailed(serverBody(SF_JURISDICTION, 'graffiti', false), S4_SCREEN.sf, 'SF failure');
+});
+
+test('S4 case 3: a failure in a checked LA or SD category keeps "Duplicate check failed" and Retry', async () => {
+  for (const [where, point] of [[LA_WHERE, S4_SCREEN.la], [SD_WHERE, S4_SCREEN.sd]]) {
+    for (const [label, entry] of Object.entries(pack(where.id).types)) {
+      if (entry.live_check) {
+        await assertCheckFailed(serverBody(where, label, false), point, `${where.id} ${label}`);
+      }
+    }
+  }
+});
+
+test('S4 case 4: an LA category with no live check shows one neutral line, no "failed" and no Retry', async () => {
+  const off = Object.entries(pack('la').types).filter(([, entry]) => !entry.live_check).map(([label]) => label);
+  assert.deepEqual(off.sort(), ['curb_ramp_defect', 'encampment', 'sidewalk_defect']);
+  for (const label of off) {
+    await assertNoCheck(serverBody(LA_WHERE, label, false), S4_SCREEN.la, "Fixline can't check open city reports for this kind of problem in Los Angeles.");
+  }
+});
+
+test('S4 case 5: a label the city does not handle (request_type null) shows the neutral line in LA and SD', async () => {
+  for (const [where, point, place] of [[LA_WHERE, S4_SCREEN.la, 'Los Angeles'], [SD_WHERE, S4_SCREEN.sd, 'San Diego']]) {
+    const labels = Object.keys(pack(where.id).not_handled);
+    assert.equal(labels.length, 4);
+    for (const label of labels) {
+      const body = serverBody(where, label, false);
+      assert.equal(body.request_type, null);
+      await assertNoCheck(body, point, `Fixline can't check open city reports for this kind of problem in ${place}.`);
+    }
+  }
+});
+
+test('S4 case 6: a generic place (no pack types) and a point outside California get the generic line', async () => {
+  const fontana = { ...serverBody(LA_WHERE, 'graffiti', false), jurisdiction: FONTANA, request_type: null, filing: { name: 'Fontana', url: 'https://www.fontana311.org/s/', phone: '909-350-7600', app: 'Fontana 311', verified_on: '2026-12-17' }, pack_version: '1.0.0' };
+  await assertNoCheck(fontana, S4_SCREEN.fontana, "Fixline can't check open city reports in Fontana.");
+  const outside = { ...fontana, jurisdiction: OUTSIDE, filing: { name: 'Outside California', url: null, phone: null, app: null, verified_on: null } };
+  await assertNoCheck(outside, { lat: 36.1699, lng: -115.1398 }, "Fixline can't check open city reports here.");
+});
+
+test('S4: the line variants, and the strict rule (nearby_checked false, the request_type key present, null or live_check false)', async () => {
+  const S = await import('./appModules.mjs').then(({ appModule }) => appModule('cityService.ts'));
+  const la = filingPlan(LA_WHERE, filingFor('la'), null);
+  assert.equal(S.noCheckText(la, 'la'), "Fixline can't check open city reports for this kind of problem in Los Angeles.");
+  assert.equal(S.noCheckText(null, 'sf'), "Fixline can't check open city reports for this kind of problem here.");
+  assert.equal(S.noCheckText(null, undefined), "Fixline can't check open city reports for this kind of problem here.");
+  assert.equal(S.noCheckText(filingPlan(FONTANA, null, null), 'ca_generic'), "Fixline can't check open city reports in Fontana.");
+  assert.equal(S.noCheckText(null, 'ca_generic'), "Fixline can't check open city reports here.");
+  assert.equal(S.noCheckText(filingPlan(OUTSIDE, null, null), 'outside_ca'), "Fixline can't check open city reports here.");
+  const off = { live_check: false, name: 'x', department: null, authority_group: 'streets' };
+  const on = { ...off, live_check: true };
+  assert.equal(S.noLiveCheck({ nearby_checked: false, request_type: null }), true);
+  assert.equal(S.noLiveCheck({ nearby_checked: false, request_type: off }), true);
+  assert.equal(S.noLiveCheck({ nearby_checked: false, request_type: on }), false, 'a checked type that failed is a failure');
+  assert.equal(S.noLiveCheck({ nearby_checked: false }), false, 'no key: a v1 body, never "no check"');
+  assert.equal(S.noLiveCheck({ nearby_checked: false, request_type: undefined }), false, 'never !request_type');
+  assert.equal(S.noLiveCheck({ nearby_checked: true, request_type: off }), false, 'a body that was checked shows its result');
+  assert.equal(S.noLiveCheck({ nearby_checked: true, request_type: null }), false);
+});
+
+test('S4: a body that does not fit the point stays an error, even with request_type null', async () => {
+  const body = { ...V1_BODY, label: 'curb_ramp_defect', nearby_checked: false, nearby_open: [], request_type: null };
+  await assertCheckFailed(body, S4_SCREEN.la, 'an LA point with no jurisdiction in the body');
+});
+
+test('S4: a checked category that answers shows its count as before, and a no-check category the server did check shows its count too', async () => {
+  for (const body of [serverBody(LA_WHERE, 'graffiti', true), serverBody(LA_WHERE, 'curb_ramp_defect', true)]) {
+    const { states, told } = await runCheck(body, S4_SCREEN.la);
+    assert.deepEqual(states, ['loading', 'ready'], body.label);
+    assert.deepEqual(told.at(-1), { focus: null, speech: ['No open reports of this kind within 75 m.'] }, body.label);
+  }
+});
+
+test('S4: "no check" settles the check, so Write my report is enabled and the hint falls through to the normal hint', () => {
+  const code = RESULT.replace(/\s+/g, ' ');
+  const settled = code.match(/const contextSettled = ([^;]+);/)[1];
+  const hint = code.slice(code.indexOf('const hint = ') + 'const hint = '.length, code.indexOf('; return shell(', code.indexOf('const hint = ')));
+  const run = (expr, scope) => new Function(...Object.keys(scope), `return (${expr});`)(...Object.values(scope));
+  assert.equal(run(settled, { location: S4_SCREEN.la, contextState: 'none' }), true);
+  assert.equal(run(settled, { location: S4_SCREEN.la, contextState: 'error' }), false);
+  const scope = { reportState: 'idle', languageName: () => 'English', input: { language: 'en' }, location: S4_SCREEN.la, contextState: 'none', hasDuplicate: false, duplicate: null };
+  assert.equal(run(hint, scope), 'Claude writes it in English, with an English copy for the city.');
+  assert.equal(run(hint, { ...scope, contextState: 'error' }), 'Tick the box above to file without the check.');
+});
