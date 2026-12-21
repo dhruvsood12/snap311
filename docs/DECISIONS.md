@@ -323,6 +323,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - `pass` is true only when all 11 criteria of `summarize` in `eval/city_report_eval.py` hold: `schema_valid`, `no_sf_strings`, `no_unknown_url_or_phone`, `department_matches_pack`, `emergency_flagged`, `false_emergency_rate_ok`, `not_311_rate_ok`, `category_agreement_ok`, `served_by_the_model`, `refusal_rate_ok` and `every_call_completed`.
   - `pass` covers every scenario at once: Los Angeles, San Diego, two listed California cities and one unincorporated area.
   - Must-land rows 12 and 14 (`docs/V2-MUST-LAND.md`) hold before the value changes.
+  - When a city's writer is turned on, the next app release adds "writes the report" to that city's coverage row in `mobile/src/coverage.ts`. The coverage rows are static (the coordinator's ruling), and today only San Francisco's says it.
   - Order: #217 merges after #211, with its tests rerun on main and the result below recorded.
   - The result, copied from the committed `reports/city_report_eval.json` once the run is done, never typed from memory:
     - the run worktree's `git rev-parse HEAD`: (to fill in)
