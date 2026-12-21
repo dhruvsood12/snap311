@@ -614,17 +614,24 @@ URL_MARK_RE = re.compile(r"://|www\.|[^\W_]@[^\W_]", re.IGNORECASE)
 IPV4_RE = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])")
 URL_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&*+=%")
 SERVER_SHAPES_RE = re.compile(
-    r"(?<![\d-])9\d{4}(?:-\d{4})?(?![\d-]|[ .]\d)"
+    r"(?=[\d(\-$\u20ac\u00a3\u00a5NSLl\u5317\u5357])(?:(?<![\d-])9\d{4}(?:-\d{4})?(?![\d-]|[ .]\d)"
     r"|(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])"
     r"|(?<![\d/])\d{1,2}/\d{1,2}/\d{4}(?![\d/])"
     r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)"
     r"|(?<![\d.])(?:-?\d{1,2}\.\d{3,8}\s{0,3},\s{0,3}-?\d{1,3}|-?\d{1,3}\.\d{3,8}\s{0,3},\s{0,3}-?\d{1,2})\.\d{3,8}"
     r"(?!\d|\.\d)"
     r"|(?<![^\W_])(?i:lat(?:itude)?)\s{0,3}[:=]?\s{0,3}-?(?:90|[0-8]?\d)\.\d{1,8}\s{0,3}[,;]?\s{0,3}"
-    r"(?i:lng|lon(?:g(?:itude)?)?)\s{0,3}[:=]?\s{0,3}-?(?:180|1[0-7]\d|\d{1,2})\.\d{1,8}(?!\d|\.\d)"
+    r"(?:(?i:and|y)\s{1,3})?(?i:lng|lon(?:g(?:itude)?)?)\s{0,3}[:=]?\s{0,3}-?(?:180|1[0-7]\d|\d{1,2})\.\d{1,8}(?!\d|\.\d)"
+    r"|(?<![\d.,])(?:\u5317\u7eac|\u5357\u7eac|(?<![^\W_])[NS]\s?)?-?(?:90|[0-8]?\d)[.,]\d{3,8}(?:\s?\u00b0|\u5ea6)?"
+    r"(?:\s?[NS](?![^\W_]))?(?:\s{0,3}[,;/\u3001]\s{0,3}|\s{1,3})(?:(?i:and|y|va|\u0438)\s{1,3})?"
+    r"(?:\u4e1c\u7ecf|\u897f\u7ecf|(?<![^\W_])[EW]\s?)?-?(?:180|1[0-7]\d|\d{1,2})[.,]\d{3,8}(?:\s?\u00b0|\u5ea6)?"
+    r"(?:\s?[EW](?![^\W_]))?(?!\d|[.,]\d)"
     r"|(?<!\d)(?<!\d\.)\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}(?!\d|\.\d)"
+    r"|(?<![\d-])[0-3]?\d-[0-3]?\d-(?:19|20)\d{2}(?![\d-])"
+    r"|(?<![\d/])(?:19|20)\d{2}/[01]?\d/[0-3]?\d(?![\d/])"
+    r"|(?<!\d)(?<!\d\.)(?:19|20)\d{2}\.[01]?\d\.[0-3]?\d(?!\d|\.\d)"
     r"|[$\u20ac\u00a3\u00a5]\s?\d[\d,]*(?:\.\d+)?"
-    r"|(?<![\d,.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])")
+    r"|(?<![\d,.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,]))")
 CLOCK_RE = re.compile(r"(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])")
 PHONE_PREFIX_RE = re.compile(r"(?<![\d:])(\d+(?:[-./ ()]{1,3}\d+)+)[-./ ()]{1,3}$")
 PHONE_PREFIX_DIGITS = 6
@@ -659,20 +666,51 @@ BOUNDARY_MARKS = frozenset(".,;:!?)]}/\"'")
 LIST_GAP_RE = re.compile(r"\s*[,;|:]\s*")
 PHONE_SHAPES = ((3, 3, 4), (1, 3, 3, 4))
 PHONE_GROUP_MIN = 7
-ID_LABELS = (
-    r"(?:pole|case|service\s{1,3}request|sr|request|ticket|parcel|apn|hydrant|meter)(?:\s{1,3}(?:number|no\.?|#))?"
-    r"|(?:poste|caso|solicitud|folio|parcela|numero\s{1,3}de\s{1,3}(?:caso|solicitud|folio)|hidrante|medidor)"
-    r"(?:\s{1,3}(?:numero|no\.?|n\.o|#))?"
-    r"|(?:\u0441\u0442\u043e\u043b\u0431|\u0437\u0430\u044f\u0432\u043a[\u0430\u0438]|\u0433\u0438\u0434\u0440\u0430\u043d\u0442"
-    r"|\u0441\u0447\u0435\u0442\u0447\u0438\u043a)(?:\s{0,3}(?:no\.?|\u043d\u043e\u043c\u0435\u0440|#))?"
-    r"|(?:cot|ma\s{1,3}ho\s{1,3}so|tru\s{1,3}cuu\s{1,3}hoa|\u0111ong\s{1,3}ho(?:\s{1,3}nuoc)?)(?:\s{1,3}(?:so|#))?"
-    r"|(?:kaso|numero\s{1,3}ng\s{1,3}kaso)(?:\s{1,3}(?:numero|#))?")
-CJK_ID_LABELS = r"\u7f16\u53f7|\u5de5\u5355|\u5355\u53f7|\u6d88\u9632\u6813|\u6c34\u8868|\u7535\u8868|\u8868\u53f7"
-ID_PHONE_RE = re.compile(r"(?:(?:1[-.\s]?)?(?:\(\d{3}\)\s?|\d{3}[-.\s])\d{3}[-.\s]|\d{3}[-.\s])\d{4}(?![-.]?\d)")
-ID_PHONE_RU_RE = re.compile(r"(?:(?:[78][-.\s]?)?(?:\(\d{3}\)\s?|\d{3}[-.\s]))?\d{3}[-.\s]\d{2}[-.\s]\d{2}(?![-.]?\d)")
-CYRILLIC_RE = re.compile(r"[\u0400-\u04ff]")
-ID_RE = re.compile(r"(?:(?<![^\W_])(?:" + ID_LABELS + r")|(?:" + CJK_ID_LABELS + r"))\s{0,3}[#:]?\s{0,3}(\d[\d-]*)",
-                   re.IGNORECASE)
+DIGIT_RE = re.compile(r"\d")
+ID_GAP_STOPS = (r"call|calls|dial|text|phone|contact|reach|at|or|llame|llamar|llama|marque|al|goi|tumawag|tawagan"
+                r"|\u0437\u0432\u043e\u043d\u0438\u0442\u0435|\u043f\u043e\u0437\u0432\u043e\u043d\u0438\u0442\u0435|\u043f\u043e")
+ID_WORD = (r"(?:(?!(?:" + ID_GAP_STOPS + r")(?![^\W_]))[^\W\d_](?:[^\W\d_]|&(?=[^\W\d_])){0,19}|\x00{1,40})")
+ID_GAP = r"(?:\s{1,3}" + ID_WORD + r"){0,3}"
+ID_ZH_SEP = r"[\u548c\u3001\u53ca\u4e0e]"
+
+
+def _id_branch(tag: str, pre: str, nouns: str, markers: str, copulas: str, conj: str) -> str:
+    return (r"(?P<pre_" + tag + ">" + pre + r")?(?P<noun_" + tag + ">" + nouns + r")(?:(?P<gap_" + tag + ">" + ID_GAP
+            + r")\s{1,3}\(?(?P<marker_" + tag + ">" + markers + r")(?![^\W_]))?(?:\s{1,3}(?:" + copulas
+            + r")(?![^\W_]))?\s{0,3}(?:(?P<hash_" + tag + r">#)|:)?\s{0,3}(?P<run_" + tag + r">\d[\d-]*)"
+            + r"(?P<more_" + tag + r">(?:\s{0,3}(?:,|&|(?:" + conj + r")(?=\s))\s{0,3}(?:(?:" + conj
+            + r")\s{1,3})?(?:#\s{0,3})?\d[\d-]*){0,5})")
+
+
+ID_RE = re.compile(r"(?=[^\W_])(?:(?<![^\W_])(?:" + "|".join((
+    _id_branch("en", r"(?!)", r"poles?|cases?|service\s{1,3}requests?|sr|requests?|tickets?|parcels?|apn|ain|hydrants?"
+               r"|meters?|street\s{0,3}lights?|lights?|lamp\s{0,3}posts?|signals?|tags?|permits?",
+               r"numbers?|nos?\.?|#|ids?", r"is|was|are|were|reads|says|shows", r"and"),
+    _id_branch("es", r"numero\s{1,3}de\s{1,3}", r"postes?|casos?|solicitud(?:es)?|folios?|parcelas?|hidrantes?|medidor(?:es)?",
+               r"numeros?|nos?\.?|n\.o|#", r"es|era", r"y"),
+    _id_branch("fil", r"numero\s{1,3}ng\s{1,3}", r"kaso|poste", r"numero|numerong|bilang|blg\.?|#", r"ay", r"at"),
+    _id_branch("vi", r"so\s{1,3}", r"cot(?:\s{1,3}(?:\u0111en|\u0111ien))?|ma\s{1,3}ho\s{1,3}so|ho\s{1,3}so"
+               r"|tru\s{1,3}cuu\s{1,3}hoa|tru\s{1,3}nuoc|\u0111ong\s{1,3}ho(?:\s{1,3}nuoc)?|yeu\s{1,3}cau", r"so|#", r"la", r"va"),
+    _id_branch("ru", r"\u043d\u043e\u043c\u0435\u0440\s{1,3}",
+               r"\u0441\u0442\u043e\u043b\u0431[\u0430-\u044f]{0,3}|\u0437\u0430\u044f\u0432\u043a[\u0430-\u044f]{0,3}"
+               r"|\u0433\u0438\u0434\u0440\u0430\u043d\u0442[\u0430-\u044f]{0,3}|\u0441\u0447\u0435\u0442\u0447\u0438\u043a[\u0430-\u044f]{0,3}"
+               r"|\u043e\u043f\u043e\u0440[\u0430-\u044f]{0,3}|\u043e\u0431\u0440\u0430\u0449\u0435\u043d\u0438[\u0430-\u044f]{0,3}",
+               r"no\.?|\u043d\u043e\u043c\u0435\u0440|#", r"(?!)", r"\u0438"))) + r")"
+    r"|(?P<noun_zh>\u7f16\u53f7|\u5de5\u5355\u53f7?|\u5355\u53f7|\u670d\u52a1\u8bf7\u6c42(?:\u7f16\u53f7|\u53f7)?|\u8bf7\u6c42\u7f16\u53f7"
+    r"|\u6848\u4ef6(?:\u7f16\u53f7|\u53f7)?|(?:\u6d88\u9632\u6813|\u6c34\u8868|\u7535\u8868|\u8def\u706f\u6746?|\u7535\u7ebf\u6746|\u706f\u6746)"
+    r"(?:\u7f16\u53f7|\u53f7)?|\u8868\u53f7)(?:\u4e3a|\u662f)?\s{0,3}(?:(?P<hash_zh>#)|:)?\s{0,3}(?P<run_zh>\d[\d-]*)"
+    r"(?P<more_zh>(?:" + ID_ZH_SEP + r"\d[\d-]*){0,5})"
+    r"|(?<![\d-])(?P<run_zp>\d[\d-]*)(?P<noun_zp>\u53f7)(?P<more_zp>(?:" + ID_ZH_SEP + r"\d[\d-]*\u53f7){0,5})"
+    r"(?=\u8def\u706f\u6746|\u8def\u706f|\u706f\u6746|\u7535\u7ebf\u6746|\u7535\u6746|\u6746|\u6c34\u8868|\u7535\u8868"
+    r"|\u6d88\u9632\u6813|\u4e95\u76d6|\u5de5\u5355))", re.IGNORECASE)
+ID_TAGS = ("en", "es", "fil", "vi", "ru", "zh", "zp")
+ID_PHONE_RE = re.compile(r"(?:(?:1[-.\s]?)?\d{3}[-.\s]\d{3}[-.\s]|\d{3}[-.\s])\d{4}(?![-.]?\d)")
+ID_PHONE_RU_RE = re.compile(r"(?:(?:[78][-.\s]?)?\d{3}[-.\s])?\d{3}[-.\s]\d{2}[-.\s]\d{2}(?![-.]?\d)")
+ID_BARE_PHONE_RE = re.compile(r"1?\d{10}")
+ID_PIECE_RE = re.compile(r"\d[\d-]*")
+ID_PLURAL_MARKERS = frozenset(("numbers", "nos", "nos.", "numeros", "ids"))
+ID_PLURAL_ENDINGS = ("s", "\u044b", "\u0438", "\u044f")
+ID_CONJUNCTION_RE = re.compile(r"[^\W\d_]|&")
 REPORT_TEXT_SEPARATOR = " \u00a6 "
 ACRONYM_DOT = "(DOT)"
 PHONE_GROUP_RE = re.compile(r"(?<!\d)\d{3}[-./_](?=[^\W_])")
@@ -738,7 +776,8 @@ VI_JOIN_RE = re.compile(r"[-./_]+")
 SPELLED_MIN = 7
 SPELLED_WORDS_MIN = 3
 ADDRESS_GAP_RE = re.compile(r"[ ,]+")
-HOUSE_RANGE_RE = re.compile(r"\d{4,6}-\d{4,6}")
+HOUSE_RANGE_RE = re.compile(r"\d{4,6} ?- ?\d{4,6}")
+HALF_HOUSE_RE = re.compile(r"(?<=\d)[ -]1/2$")
 
 
 @functools.lru_cache(maxsize=4096)
@@ -834,36 +873,72 @@ def _names_re(names: tuple[str, ...]) -> re.Pattern | None:
     return re.compile("|".join(parts), re.IGNORECASE) if parts else None
 
 
-def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
+def _blanked(copy: str, names: tuple[str, ...] = (), note: bool = False) -> str:
     """The detection copy with the shapes the server controls blanked at the same length: the pack's
     service and app names, the pre-registered ABBREVIATIONS, California ZIP and ZIP+4, ISO and
     numeric dates, coordinates as location_text formats them, signed decimal pairs with 3 or more
     decimals and one side of 2 or fewer whole digits ("34.0522, -118.2437", not "555.0199, 555.0198"), a
-    labelled latitude and longitude in range ("Lat 34.0522 lon -118.2437"), dotted dates, money and numbers grouped in thousands, an ID right after an ID label (_ids: "Pole
-    number 1234567", "Case 24-00123456"), and valid clock times (_clock: "8:00-17:00" is no phone
-    number now that ":" joins digits)."""
+    labelled latitude and longitude in range ("Lat 34.0522 lon -118.2437"), a latitude and longitude in
+    range written with degrees, hemisphere letters, "and", a space or a decimal comma ("34.0522 N, 118.2437
+    W", "北纬34.0522°，西经118.2437°", "34,05220, -118,24370"), dotted, dashed and year-first dates, money
+    and numbers grouped in thousands, an ID after an ID label (_ids: "Pole number 1234567", "Case
+    24-00123456"), and valid clock times (_clock: "8:00-17:00" is no phone number now that ":" joins
+    digits). note=True is for resident text (redact_contacts): there a 10-digit run after an ID label
+    is never an ID."""
     pattern = _names_re(names)
     if pattern:
         copy = pattern.sub(_keep_length, copy)
-    copy = ABBREVIATION_RE.sub(_keep_length, ID_RE.sub(_ids, copy))
+    if DIGIT_RE.search(copy) is None:
+        return ABBREVIATION_RE.sub(_keep_length, copy)
+    copy = ABBREVIATION_RE.sub(_keep_length, ID_RE.sub(functools.partial(_ids, note=note), copy))
     return CLOCK_RE.sub(_clock, SERVER_SHAPES_RE.sub(_keep_length, copy))
 
 
-def _ids(m: re.Match) -> str:
-    """An ID label with the digit run right after it blanked: the run is the ID (a pole, case, service request,
-    ticket, parcel, hydrant or meter number), not a phone number. Only that run, up to the first character that is
-    not a digit or "-": "Pole 4521, 2135550199" keeps the phone number. A run that starts like a phone number
-    (ID_PHONE_RE: 213-555-0199, 1-213-555-0199, 555-0199, and their dotted, spaced and parenthesised forms) stays,
-    so "Case 213-555-0199" and "SR 1-213-555-0199" fail closed while "SR 1-1234567890" and "Case 24-00123456" pass.
-    After a Russian label the Russian shapes stay too (ID_PHONE_RU_RE: 555-01-99, 213-555-01-99, 8 (495) 123-45-67);
-    after a Latin label 3-3-2-2 is a San Diego APN. The labels are written as the detection copy reads them, without
-    marks ("cot", "ma ho so", "numero"; "\u2116" reads "No"), and every space in them is bounded, so a run of spaces
-    after a label costs linear time."""
-    a, b = m.span(1)
-    label = m.group(0)[:a - m.start()]
-    if ID_PHONE_RE.match(m.string, a) or (CYRILLIC_RE.search(label) and ID_PHONE_RU_RE.match(m.string, a)):
-        return m.group(0)
-    return m.group(0)[:a - m.start()] + "\x00" * (b - a)
+def _ids(m: re.Match, note: bool) -> str:
+    """An ID label with the digit run after it blanked: the run is the ID (a pole, streetlight, signal, case,
+    service request, ticket, permit, parcel, hydrant or meter number), not a phone number. The label is an ID noun
+    (ID_RE, one branch per language group), optionally with a number marker after it ("number", "no.", "#", "ID",
+    "número", "số", "№", "bilang"), with up to 3 words between the noun and the marker ("poste de luz número",
+    "Cột đèn số", "poste ng ilaw na numero", "Счётчик воды №") and a copula after it ("The parcel number is");
+    Russian nouns take their case endings, and Chinese reads "编号为4471823" and "4471823号路灯杆". IDs listed
+    after the first are blanked too, after a conjunction ("and", "y", "at", "và", "и", "和", "、") or, after a plural
+    noun or marker, a comma ("Poles 4471823, 4471824", "Case nos. 24-00187342 and 24-00187343"); "Pole 4521,
+    5550199" keeps the phone number. Every space is bounded,
+    so a run of spaces after a label costs linear time; no gap word is a call word ("call", "at", "llame").
+    A run stays, for the phone check, when it starts like a phone number (ID_PHONE_RE: 213-555-0199, 1-213-555-0199,
+    555-0199, dotted or spaced; after a Russian label also ID_PHONE_RU_RE: 555-01-99, 213-555-01-99), and when it
+    is an unformatted 10 digits, or 11 starting with 1 (ID_BARE_PHONE_RE), unless an explicit number marker comes
+    between the noun and the run with no word in between ("Case number 2135550199"; "Just in case: 2135550199" and
+    "Case 2135550199" fail closed). With note=True such a run always stays. The labels are written as the
+    detection copy reads them, without marks ("cot", "ma ho so", "numero"; "\u2116" reads "No")."""
+    tag = next(t for t in ID_TAGS if m.group("run_" + t) is not None)
+    groups = {key.rsplit("_", 1)[0]: value for key, value in m.groupdict().items() if key.endswith("_" + tag)}
+    a, b = m.span("run_" + tag)
+    noun = groups["noun"]
+    if tag in ("zh", "zp"):
+        marker = "\u53f7" in noun or bool(groups.get("hash"))
+        gap = False
+    else:
+        marker = bool(groups.get("marker") or groups.get("pre") or groups.get("hash"))
+        gap = bool(groups.get("gap"))
+    pieces = [(a, b)]
+    if groups.get("more"):
+        plural = (tag == "zh" or noun.casefold().endswith(ID_PLURAL_ENDINGS)
+                  or (groups.get("marker") or "").casefold() in ID_PLURAL_MARKERS)
+        end = b
+        for x in ID_PIECE_RE.finditer(m.string, m.start("more_" + tag), m.end("more_" + tag)):
+            if not (plural or ID_CONJUNCTION_RE.search(m.string, end, x.start())):
+                break
+            pieces.append(x.span())
+            end = x.end()
+    out = list(m.group(0))
+    for x, y in pieces:
+        if ID_PHONE_RE.match(m.string, x) or (tag == "ru" and ID_PHONE_RU_RE.match(m.string, x)):
+            continue
+        if ID_BARE_PHONE_RE.fullmatch(m.string, x, y) and (note or gap or not marker):
+            continue
+        out[x - m.start():y - m.start()] = "\x00" * (y - x)
+    return "".join(out)
 
 
 def _clock(m: re.Match) -> str:
@@ -960,11 +1035,17 @@ def _phone_spans(text: str) -> list[tuple[int, int, bool]]:
 
 
 def _phone_shaped(run: str, plus: bool = False) -> bool:
-    """Whether a run of 7 or more digits can be a phone number. A house-number range is not ("1400-1500": two groups
-    of 4 to 6 digits joined by one "-"). Nor is a list, a run whose groups are all joined by "," ";" "|" or ":"
+    """Whether a run of 7 or more digits can be a phone number. A house-number range is not ("1400-1500", "12000 -
+    12400": two groups of 4 to 6 digits joined by one "-", spaced or not), nor a house number with a half
+    (HALF_HOUSE_RE: "14501 1/2", "14501-1/2"), whose "1/2" is dropped before the rest is judged. Nor is a list, a run whose groups are all joined by "," ";" "|" or ":"
     ("1450, 1452", "101, 102, 103", "Suite 300, 1200", "10; 20; 30; 40"), unless its groups have a phone shape
     (PHONE_SHAPES: 3-3-4, 1-3-3-4), one group has PHONE_GROUP_MIN or more digits ("311, 2135550199"), or a "+"
     comes before it ("213, 555, 0199" is a phone number)."""
+    half = HALF_HOUSE_RE.search(run)
+    if half:
+        run = run[:half.start()]
+        if sum(c.isdigit() for c in run) < 7:
+            return False
     if HOUSE_RANGE_RE.fullmatch(run):
         return False
     gaps = re.split(r"\d+", run)[1:-1]
@@ -979,7 +1060,11 @@ def _address_shaped(run: str) -> bool:
     more digits, and its groups joined only by spaces and commas ("Apt 302, 1450", "Units 101, 102, 103",
     "302 1450") or by one "-" after a group of 1 or 2 digits, a building-unit number ("Apt 3-302,
     1450"); or exactly two groups of 4 to 6 digits joined by one "-", a house-number range
-    ("1450-1452"). "555-0199 4", "555.0199", "5550199" and "555O0199" are not."""
+    ("1450-1452"). A final " 1/2" or "-1/2" is a half house number and is dropped first ("14501 1/2").
+    "555-0199 4", "555.0199", "5550199" and "555O0199" are not."""
+    half = HALF_HOUSE_RE.search(run)
+    if half:
+        run = run[:half.start()]
     groups = re.findall(r"\d+", run)
     if any(len(group) >= SPELLED_MIN for group in groups):
         return False
@@ -1242,8 +1327,9 @@ def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, addres
       IPv4 address.
     - Phone-like: 7 or more digits joined by at most 3 of space, line break, . - / ( ) + _ , or a
       letter O; and a vanity number (_is_vanity).
-    - Blanked first: the pack's service and app names, ABBREVIATIONS, California ZIPs, dates and
-      server-formatted coordinates. Short codes such as 911 and 311 have under 7 digits and pass.
+    - Blanked first (_blanked): the pack's service and app names, ABBREVIATIONS, California ZIPs, dates,
+      coordinates, money, and an ID after an ID label (_ids). Short codes such as 911 and 311 have under
+      7 digits and pass.
     - Spoken and bracketed: a web address written with "dot", a bracketed dot or a spaced "." before a
       top-level domain, or with another app language's word for dot before an imitated ending, and an
       "at" in brackets or "arroba" (_spoken_url_spans); a phone number written out in number words of
@@ -1405,11 +1491,12 @@ def redact_contacts(text: str, address: bool = False) -> str:
       cut as a URL.
     - Of two pieces that start at the same place, the longer is cut ("1-800-555-help", not "1-800-555").
       A web address that starts where the last cut ended joins that cut ("1-800-got-junk.com").
-    - address=True is for the address field: of the digit runs, only one of LONG_NUMBER or more digits,
-      or one with "+" or parentheses, is removed, so a street number, unit and ZIP stay. A vanity
+    - address=True is for the address field: of the digit runs, only one of LONG_NUMBER or more digits
+      (a final "1/2" of a house number not counted), or one with "+" or parentheses, is removed, so a street
+      number, unit and ZIP stay. A vanity
       number is always removed."""
     copy, index = _normal(text)
-    blank = _blanked(copy)
+    blank = _blanked(copy, note=True)
     source = (lambda i: index[i]) if index is not None else (lambda i: i)
     spans = [(a, b, "dot" if only_dot else "url") for a, b, only_dot in _url_spans(blank)]
     spans += [(a, b, "vanity" if vanity else "phone") for a, b, vanity in _phone_spans(blank)]
@@ -1420,7 +1507,9 @@ def redact_contacts(text: str, address: bool = False) -> str:
         thai, tld = False, -1
         if kind == "phone":
             run = blank[a:b]
-            if address and sum(c.isdigit() for c in run) < LONG_NUMBER and not any(c in "+()" for c in run):
+            half = HALF_HOUSE_RE.search(run)
+            whole = run[:half.start()] if half else run
+            if address and sum(c.isdigit() for c in whole) < LONG_NUMBER and not any(c in "+()" for c in run):
                 continue
         elif kind == "dot" and text[source(a)] in JOIN_DOTS:
             tld = _tld_after(text, source(a) + 1)

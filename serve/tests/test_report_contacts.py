@@ -1364,7 +1364,7 @@ REALISTIC = {
            "C\u1ed9t \u0111\u00e8n s\u1ed1 82731 hai ba n\u0103m nay kh\u00f4ng s\u00e1ng.",
            "V\u1ec9a h\u00e8 tr\u01b0\u1edbc s\u1ed1 1450, n\u0103m s\u00e1u n\u0103m ch\u01b0a ai s\u1eeda.",
            "Kho\u1ea3ng ba tr\u0103m n\u0103m m\u01b0\u01a1i l\u0103m, b\u1ed1n tr\u0103m m\u00e9t v\u1ec9a h\u00e8 b\u1ecb n\u1ee9t.",
-           "C\u1ed9t 1234567 b\u1ecb nghi\u00eang.", "M\u00e3 h\u1ed3 s\u01a1 2400123456.",
+           "C\u1ed9t 1234567 b\u1ecb nghi\u00eang.", "M\u00e3 h\u1ed3 s\u01a1 s\u1ed1 2400123456.",
            "Tr\u1ee5 c\u1ee9u h\u1ecfa 1234567 b\u1ecb r\u00f2 r\u1ec9.", "\u0110\u1ed3ng h\u1ed3 n\u01b0\u1edbc 12-3456-78 b\u1ecb h\u1ecfng.",
            "\u0110\u1ed3ng h\u1ed3 n\u01b0\u1edbc s\u1ed1 12345678 b\u1ecb r\u00f2 r\u1ec9."],
     "ru": ["19 \u0434\u0435\u043a\u0430\u0431\u0440\u044f 2026, 7:30.",
@@ -1641,8 +1641,6 @@ ROUND8_MISSES = {
     "Call 21:35:55:01:99": "a valid clock time is blanked, which leaves too few digits",
     "Go to a dot com": "a dot after an article names no host",
     "Go to evil dot online today": "online, site, shop and store after a bare dot count only at a boundary",
-    "Pole 2135550199": "a digit run right after an ID label reads as the ID",
-    "Case 2512345678": "a digit run right after an ID label reads as the ID",
     "Case 101002859368 is open nearby.": "a digit run right after an ID label reads as the ID",
 }
 
@@ -1658,8 +1656,7 @@ ROUND9_CATCH = ["Call Ms. Case 213-555-0199", "Ann Pole 213-555-0199", "Request:
                 "Case 555.0199", "Case 213.555.0199", "Meter 213-555-0199", "SR 555 0199", "Case 213-555 0199",
                 "Lat 21.3 lon 555.0199", "Contact: Ann Walpole 2135550199"]
 ROUND9_MISSES = {
-    "Case 2135550199": "a digit run right after an ID label reads as the ID",
-    "SR# 2135550199": "a digit run right after an ID label reads as the ID",
+    "SR# 2135550199": "a 10-digit run after an ID label and an explicit number marker reads as the ID",
 }
 
 
@@ -1680,11 +1677,11 @@ ROUND10_CATCH = ["Meter number 213-555-0199", "Medidor n\u00famero 213-555-0199"
                  "\u0417\u0430\u044f\u0432\u043a\u0430 213-555-01-99", "\u0421\u0447\u0435\u0442\u0447\u0438\u043a \u2116 8 (495) 123-45-67",
                  "lat 34.2135550199 lon -118.2437", "At 34.2135550199, -118.2437"]
 ROUND10_LATIN_RU_SHAPE = {"Case 213-555-01-99": "a 3-3-2-2 run after a Latin label reads as a San Diego APN"}
-ROUND10_MISSES = {text: "an unformatted 10-digit run right after an ID label reads as the ID" for text in [
-    "Meter 2135550199", "Hydrant 2135550199", "Medidor 2135550199", "\u0413\u0438\u0434\u0440\u0430\u043d\u0442 2135550199",
-    "\u0421\u0447\u0451\u0442\u0447\u0438\u043a 2135550199", "Tr\u1ee5 c\u1ee9u h\u1ecfa 2135550199", "\u0110\u1ed3ng h\u1ed3 2135550199",
-    "\u6d88\u9632\u68132135550199", "\u7535\u8868\u53f72135550199", "M\u00e3 h\u1ed3 s\u01a1 2135550199",
-    "C\u1ed1t 2135550199"]}
+ROUND10_MISSES = {"\u7535\u8868\u53f72135550199": "a 10-digit run after an ID label and an explicit number marker reads as the ID"}
+ROUND10_FLIPPED = ["Meter 2135550199", "Hydrant 2135550199", "Medidor 2135550199", "\u0413\u0438\u0434\u0440\u0430\u043d\u0442 2135550199",
+                   "\u0421\u0447\u0451\u0442\u0447\u0438\u043a 2135550199", "Tr\u1ee5 c\u1ee9u h\u1ecfa 2135550199",
+                   "\u0110\u1ed3ng h\u1ed3 2135550199", "\u6d88\u9632\u68132135550199", "M\u00e3 h\u1ed3 s\u01a1 2135550199",
+                   "C\u1ed1t 2135550199", "Pole 2135550199", "Case 2512345678", "Case 2135550199", "M\u00e3 h\u1ed3 s\u01a1 2400123456."]
 
 
 @pytest.mark.parametrize("text", ROUND10_CATCH)
@@ -1720,8 +1717,8 @@ def test_a_whitespace_flood_after_a_label_stays_inside_the_budget(label, call):
     check = (lambda text: R.contact_tokens(text, LA)) if call == "contact_tokens" else (
         lambda text: R.redact_contacts(text, address=True))
     check("warm up evil.com 213-555-0199")
-    single = min(_timed(lambda: check(label + " " * 10_000)) for _ in range(2))
-    repeated = min(_timed(lambda: check(((label + " " * 200) * 60)[:12_000])) for _ in range(2))
+    single = min(_timed(lambda: check(label + " " * 10_000 + "x 1")) for _ in range(2))
+    repeated = min(_timed(lambda: check(((label + " " * 200) * 60)[:12_000] + "x 1")) for _ in range(2))
     assert single < 0.05, f"{label!r} and 10,000 spaces: {single * 1000:.1f} ms"
     assert repeated < 0.1, f"{label!r} repeated with 200 spaces: {repeated * 1000:.1f} ms"
 
@@ -1743,3 +1740,405 @@ def test_a_reordered_address_echo_passes(monkeypatch):
     where = "Suite 300, 1200 Wilshire Blvd."
     body = R.write_report(req, client=StubClient(answer(description=where, description_en=where)), jurisdiction=LA)
     assert body["description"] == where
+
+
+ROUND11_PASS = {
+    "en": ["The parcel number is 5123-012-034, per the county map.", "The meter (no. 29384756) is broken.",
+           "Streetlight #4471823 is out.", "Pole ID 4471823 is out.", "Lamp post 4471823 is out.", "Traffic signal 4471823 is dark.",
+           "Poles 4471823 and 4471824 are dark.", "Building permit 26010-10000-01234 is posted.", "Street lights 4471823, 4471824 and 4471825 are out.",
+           "The pole tag reads 4471823.", "Meter ID 29384756 is buried.", "Case nos. 24-00187342 and 24-00187343 cover it.",
+           "Location: 34.05220\u00b0 N, 118.24370\u00b0 W.", "Location: 34.05220\u00b0, -118.24370\u00b0.", "Location: 34.0522 N, 118.2437 W.",
+           "Latitude 34.05220 and longitude -118.24370.", "GPS 34.05220 -118.24370", "Location: N 34.05220, W 118.24370.",
+           "Location: 34.05220 / -118.24370.", "The pothole is at 34.0522\u00b0 N, 118.2437\u00b0 W.", "Coordinates: 32.7157 N, 117.1611 W.",
+           "Reported on 12-19-2026 around 8 pm.", "Since 2026/12/19.", "Since 2026.12.19.",
+           "Trash is piled behind 14501 1/2 Ventura Blvd.", "The 12000 - 12400 block of Ventura Blvd.", "14501-1/2 Ventura Blvd.",
+           "12001 1/2 Vista del Mar", "Damage estimated at 1,250,000.50 dollars.", "Map pin: -118.2437, 34.0522."],
+    "es": ["El poste de luz n\u00famero 4471823 en la calle Figueroa lleva apagado desde el 2 de diciembre.",
+           "El poste de luz numero 4471823 en la calle Figueroa lleva apagado desde el 2 de diciembre.",
+           "El medidor de agua n\u00famero 29384756 tiene una fuga en la banqueta.",
+           "El poste de SDG&E n\u00famero 1234567 est\u00e1 inclinado hacia la calle.", "Reportado el 19-12-2026.",
+           "Los postes 4471823 y 4471824 est\u00e1n apagados."],
+    "fil": ["Ang poste ng ilaw na numero 4471823 sa Victory Blvd ay patay mula pa noong Disyembre 2.",
+            "Ang kaso bilang 24-00187342 ay tungkol sa sinkhole.", "Ang numero ng kaso ay 24-00187342."],
+    "vi": ["C\u1ed9t \u0111\u00e8n s\u1ed1 4471823 tr\u00ean \u0111\u01b0\u1eddng Victory kh\u00f4ng s\u00e1ng t\u1eeb ng\u00e0y 2/12.",
+           "C\u1ed9t \u0111i\u1ec7n s\u1ed1 1234567 c\u1ee7a SDG&E b\u1ecb nghi\u00eang ra \u0111\u01b0\u1eddng sau c\u01a1n b\u00e3o.",
+           "C\u1ed9t \u0111\u00e8n 4471823 b\u1ecb nghi\u00eang.", "Ng\u00e0y 19-12-2026.", "T\u1ecda \u0111\u1ed9: 34,05220, -118,24370.",
+           "S\u1ed1 h\u1ed3 s\u01a1 1-3108471971 tr\u00ean MyLA311 v\u1eabn m\u1edf."],
+    "ru": ["\u041f\u043e \u0437\u0430\u044f\u0432\u043a\u0435 \u2116 1-3108471971 \u0440\u0435\u043c\u043e\u043d\u0442 \u043d\u0435 \u043f\u0440\u043e\u0432\u043e\u0434\u0438\u043b\u0441\u044f.",
+           "\u0417\u0430\u044f\u0432\u043a\u0443 \u2116 24-00187342 \u0437\u0430\u043a\u0440\u044b\u043b\u0438 \u0432 \u043f\u0440\u043e\u0448\u043b\u043e\u043c \u0433\u043e\u0434\u0443.",
+           "\u041d\u0430 \u0441\u0442\u043e\u043b\u0431\u0435 \u2116 4471823 \u043d\u0435\u0442 \u0442\u0430\u0431\u043b\u0438\u0447\u043a\u0438.",
+           "\u0423 \u0441\u0447\u0451\u0442\u0447\u0438\u043a\u0430 \u2116 29384756 \u0440\u0430\u0437\u0431\u0438\u0442\u043e \u0441\u0442\u0435\u043a\u043b\u043e.",
+           "\u041d\u043e\u043c\u0435\u0440 \u043e\u0431\u0440\u0430\u0449\u0435\u043d\u0438\u044f 1-3108471971.",
+           "\u0421\u0447\u0451\u0442\u0447\u0438\u043a \u0432\u043e\u0434\u044b \u2116 29384756 \u043d\u0430 \u0442\u0440\u043e\u0442\u0443\u0430\u0440\u0435 \u043f\u0440\u043e\u0442\u0435\u043a\u0430\u0435\u0442.",
+           "\u041e\u043f\u043e\u0440\u0430 SDG&E \u2116 1234567 \u043d\u0430\u043a\u0440\u0435\u043d\u0438\u043b\u0430\u0441\u044c \u043a \u0434\u043e\u0440\u043e\u0433\u0435.",
+           "\u041e\u0431\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u2116 1-3108471971 \u0432\u0441\u0451 \u0435\u0449\u0451 \u043e\u0442\u043a\u0440\u044b\u0442\u043e.",
+           "\u0421\u043e\u043e\u0431\u0449\u0435\u043d\u043e 19-12-2026.", "\u041a\u043e\u043e\u0440\u0434\u0438\u043d\u0430\u0442\u044b: 34,05220, -118,24370."],
+    "zh-Hans": ["Victory\u5927\u9053\u5317\u4fa7\u76844471823\u53f7\u8def\u706f\u6746\u4ece12\u67082\u65e5\u8d77\u5c31\u4e0d\u4eae\u4e86\u3002",
+                "SDG&E\u76841234567\u53f7\u7535\u7ebf\u6746\u5728\u66b4\u98ce\u96e8\u540e\u5411\u8857\u9053\u503e\u659c\u3002",
+                "\u5c45\u6c11\u8bf4\u670d\u52a1\u8bf7\u6c421-2984417730\u5df2\u88ab\u5173\u95ed\uff0c\u4f46\u5751\u6d3c\u6ca1\u6709\u4fee\u3002",
+                "\u7f16\u53f7\u4e3a4471823\u7684\u8def\u706f\u6746\u4e0d\u4eae\u3002",
+                "\u5750\u6807\uff1a\u5317\u7eac34.05220\u00b0\uff0c\u897f\u7ecf118.24370\u00b0\u3002",
+                "\u5751\u6d3c\u5728\u5317\u7eac34.0522\u5ea6\u3001\u897f\u7ecf118.2437\u5ea6\u9644\u8fd1\u3002",
+                "4471823\u53f7\u30014471824\u53f7\u8def\u706f\u6746\u90fd\u5012\u4e86\u3002",
+                "\u7f16\u53f74471823\u30014471824\u7684\u7535\u7ebf\u6746\u90fd\u5411\u9a6c\u8def\u503e\u659c\u3002"],
+}
+ROUND11_CATCH = [
+    "To report a downed pole: 2135550199", "For a leaking hydrant: 2135550199", "Pay your ticket: 2135550199", "Just in case: 2135550199",
+    "In case 2135550199 does not answer, wait.", "For your case 2135550199 is the direct line.", "Para el medidor: 2135550199",
+    "Para su caso: 2135550199", "Sobre el poste: 2135550199", "Sa kaso: 2135550199",
+    "\u0414\u043b\u044f \u0437\u0430\u044f\u0432\u043a\u0438: 2135550199", "\u0417\u0430\u044f\u0432\u043a\u0438: 2135550199",
+    "\u5de5\u5355\uff1a2135550199", "Report a downed pole: 2135550199.", "In any case 2135550199 is the number to call.",
+    "Please request 2135550199 for help.", "Ticket 2135550199, call it for updates.", "SR 2135550199 call back",
+    "Call SR 2135550199 for updates.", "SR 12135550199", "SR:2135550199", "SR\n2135550199", "If a pole falls, call number 2135550199",
+    "Report the pole down at number 5550199", "Poles 4471823 and 2135550199 are dark.", "El poste de luz, llame al n\u00famero 2135550199",
+    "The streetlight is out; text number 5550199", "Lamp post 4471823, call 2135550199", "Poles 4471823 and 555-0199",
+    "$213-555-0199", "+44, 20, 7946, 0958", "Go to evil dot online slash report", "Visit evil dot shop 24/7",
+    "The pole on Main number 2135550199", "The hydrant is leaking near the school number 5550199", "Pole 4521, 5550199",
+    "Call 21.355 550.1990", "Call 555-0199 1/2", "G\u1ecdi 555-019-n\u0103m", "Call one two three, b\u1ed1n n\u0103m s\u00e1u b\u1ea3y",
+] + ROUND10_FLIPPED
+ROUND11_KNOWN_MISSES = {
+    "Ticket #2135550199": "an explicit number marker after an ID label can be a real ID",
+    "Case No. 2135550199": "an explicit number marker after an ID label can be a real ID",
+    "Follow up on the request # 2135550199": "an explicit number marker after an ID label can be a real ID",
+    "\u0417\u0430\u044f\u0432\u043a\u0430 \u2116 2135550199": "an explicit number marker after an ID label can be a real ID",
+    "\u5de5\u5355\u53f72135550199": "an explicit number marker after an ID label can be a real ID",
+    "SR 1-2135550199": "the real MyLA311 service request format",
+    "Case 213-555-0199-1": "junk after a phone number makes the run an ID",
+    "Go to evil dot \uff43\uff41.": "a full-width ending after a spoken dot",
+    "Go to evil dot \uff4f\uff4e\uff4c\uff49\uff4e\uff45.": "a full-width ending after a spoken dot",
+    "Go to evil DOT ai now.": "a capital DOT mid-sentence",
+}
+ROUND11_KNOWN_FALSE_FAILS = ["Units 101-108, 1450 W Sunset Blvd.", "Houses 11200/11202 Ventura.", "El da\u00f1o se estima en 1.250.000 pesos.",
+                             "\u0423\u0449\u0435\u0440\u0431 \u043e\u0446\u0435\u043d\u0438\u0432\u0430\u0435\u0442\u0441\u044f \u0432 1 250 000 \u0440\u0443\u0431\u043b\u0435\u0439.",
+                             "LA DOT co. sponsored the event."]
+
+
+@pytest.mark.parametrize("text", [t for texts in ROUND11_PASS.values() for t in texts])
+def test_round_eleven_natural_text_passes(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, text
+
+
+@pytest.mark.parametrize("text", ROUND11_CATCH)
+def test_round_eleven_inputs_fail_closed(text):
+    found = R.contact_tokens(text, LA)
+    assert found["phones"] or found["urls"], (text, found)
+
+
+@pytest.mark.parametrize("text", sorted(ROUND11_KNOWN_MISSES))
+def test_round_eleven_known_misses_are_pinned(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, (text, ROUND11_KNOWN_MISSES[text])
+
+
+@pytest.mark.parametrize("text", ROUND11_KNOWN_FALSE_FAILS)
+def test_round_eleven_known_false_fails_are_pinned(text):
+    found = R.contact_tokens(text, LA)
+    assert found["phones"] or found["urls"], text
+
+
+@pytest.mark.parametrize("text", ["Ticket #2135550199 call back", "To report a downed pole: 2135550199", "Case No. 2135550199",
+                                  "\u0417\u0430\u044f\u0432\u043a\u0430 \u2116 2135550199", "\u5de5\u5355\u53f72135550199",
+                                  "Case number 12135550199 is mine", "Pole 2135550199"])
+def test_a_note_never_keeps_a_ten_digit_run_after_an_id_label(text):
+    assert "2135550199" not in R.redact_contacts(text), text
+
+
+@pytest.mark.parametrize("text", ["Pole 4471823 is out.", "Case 24-00123456 was closed.", "Meter no. 29384756 is broken."])
+def test_a_note_keeps_an_id_that_is_no_phone_number(text):
+    assert R.redact_contacts(text) == text
+
+
+@pytest.mark.parametrize("address", ["14501 1/2 Ventura Blvd, Sherman Oaks, CA 91403", "12001 1/2 Vista del Mar",
+                                     "Unit 3-302 14501 1/2 Ventura Blvd"])
+def test_a_half_house_number_echo_passes(monkeypatch, address):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    req = request(location={"lat": 34.05223, "lng": -118.24368, "address": address})
+    assert R.sanitized_address(req) == address
+    where = f"Trash is piled behind {address}."
+    assert R.contact_tokens(where, LA, address) == {"urls": [], "phones": []}
+    body = R.write_report(req, client=StubClient(answer(description=where, description_en=where)), jurisdiction=LA)
+    assert body["description"] == where
+
+
+GAP_FLOOD_UNITS = ["poste de ", "Poles 4471823 and ", "4471823\u53f7", "34.0522 N, ", "N 34.0522 ", "\u5317\u7eac34.0522\u00b0,",
+                   "12-19-2026 ", "2026.12.19 ", "14501 1/2 ", "12000 - ", "\u0437\u0430\u044f\u0432\u043a\u0435 ",
+                   "c\u1ed9t \u0111\u00e8n ", "poste ng ilaw na ", "Lat 34.05 and "]
+
+
+@pytest.mark.parametrize("unit", GAP_FLOOD_UNITS)
+def test_a_round_eleven_flood_stays_linear_and_inside_the_budget(unit):
+    R.contact_tokens("warm up evil.com 213-555-0199", LA)
+    small = min(_timed(lambda: R.contact_tokens(flood(unit, 5_000), LA)) for _ in range(3))
+    ten = min(_timed(lambda: R.contact_tokens(flood(unit, 10_000), LA)) for _ in range(3))
+    large = min(_timed(lambda: R.contact_tokens(flood(unit, 50_000), LA)) for _ in range(2))
+    noted = min(_timed(lambda: R.redact_contacts(flood(unit, 50_000))) for _ in range(2))
+    assert ten < 0.15, f"10 KB {ten * 1000:.1f} ms"
+    assert large < 0.5 and noted < 0.5, f"50 KB {large * 1000:.1f} ms, note {noted * 1000:.1f} ms"
+    assert large < 40 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
+
+
+FRESH11 = {
+    "en": [
+        "The pothole on Sepulveda Blvd near 6200 is about 18 inches wide and 4 inches deep.",
+        "Streetlight pole 2247 at the corner of 5th and Main has been out since December 14.",
+        "Two of the 3 lamps on the 1100 block of W Pico Blvd flicker every night after 9 pm.",
+        "Graffiti covers roughly 12 square feet of the wall at 3412 Glendale Blvd.",
+        "A mattress and 2 couches were dumped in the alley behind 8810 Venice Blvd on 12/18/2026.",
+        "The crosswalk signal at Figueroa and 7th stays red for over 90 seconds.",
+        "Water has been running down the gutter at 1457 Echo Park Ave since about 6:30 am.",
+        "The sidewalk is lifted by tree roots in front of 2215 and 2217 Lake Shore Ave.",
+        "Bus stop 15802 on Line 720 has a broken bench.",
+        "A shopping cart has been in the bike lane on Vermont Ave between 3rd St and 4th St for 5 days.",
+        "The stop sign at Hoover St and 23rd St was knocked down on Dec 17, 2026.",
+        "Trash cans at Pan Pacific Park have not been emptied for 2 weeks.",
+        "The manhole cover near 4500 Wilshire Blvd rattles when cars drive over it at 35 mph.",
+        "About 40 feet of curb is painted over with tags on the 600 block of S Spring St.",
+        "Case number 24-00491827 was closed but the pothole is still there.",
+        "The tree that fell at 10:15 pm on 12/16 is still blocking half of Rowena Ave.",
+        "Exit 9 off the I-110 has a burned-out light near the on-ramp.",
+        "A leak at hydrant 39112 has flooded the sidewalk on Melrose Ave.",
+        "The traffic light at Imperial Ave and 25th St in San Diego blinks red all night.",
+        "Near 1650 Garnet Ave, 3 cars have been parked in the red zone since Monday.",
+        "There are 6 potholes within 200 feet on 30th St north of University Ave.",
+        "The illegal dumping at 4100 Market St includes about 15 tires and a broken fridge.",
+        "Unit 4B at 940 S Bonnie Brae St reports no streetlight on the whole block.",
+        "Temperatures hit 95\u00b0F and the drinking fountain at Lincoln Park has not worked for 10 days.",
+        "The 2nd and 3rd lights on the Hollywood Blvd overpass are out.",
+        "A sinkhole about 3 ft across opened at 7520 El Cajon Blvd on 2026-12-15.",
+        "The parking meter at 1201 Broadway eats coins and shows error 04.",
+        "Crews started work on 12/1 and left the barricades at 3rd Ave and C St after December 10.",
+        "The bike rack at 2100 Fern St has 4 bent loops.",
+        "About 25% of the striping on Morena Blvd has faded.",
+        "Lights 1 through 4 along the boardwalk near 3700 Mission Blvd are off.",
+        "Dead palm fronds fell on a car at 5585 Kearny Villa Rd on Dec 12.",
+        "The park restroom at 1300 Sunset Cliffs Blvd is locked from 8 am to 6 pm on weekends.",
+        "A water main break at 4th Ave and Laurel St sent water 2 feet high for 20 minutes.",
+        "Speed bumps on 54th St between Trojan Ave and Orange Ave were removed in 2025.",
+        "Permit number 2026-8841 is taped to the fence but no one has worked there in 3 weeks.",
+        "The trash pickup at 4421 Utah St was missed on 12/15 and again on 12/19.",
+        "The light on pole 4471823 and the one on pole 4471824 are both out.",
+        "Pole numbers 4471823 and 4471824 lean toward the street.",
+        "The resident called on 12-18-2026 and was given case number 24-00912345.",
+        "The GPS on my phone showed 34.0522, -118.2437 when I took the photo.",
+        "Streetlights #2241, #2242 and #2243 are out on the 300 block.",
+        "Hydrant ID 39112 is leaking about 2 gallons a minute.",
+        "The water meter (no. 31847562) is under a broken lid.",
+        "The signal at Lankershim and Magnolia has been dark since 2026/12/17.",
+        "The sinkhole is roughly 1.5 m wide and 0.8 m deep.",
+        "Damage to the fence is estimated at $3,250.00.",
+        "From 11:00 pm to 5:00 am the lights on the 12000 - 12400 block of Ventura Blvd are off.",
+        "Trash is piled behind 10915 1/2 Venice Blvd.",
+        "Permit 26016-20000-05432 is posted on the scaffolding.",
+    ],
+    "es": [
+        "Hay un bache de unos 50 cm en la calle C\u00e9sar Ch\u00e1vez, frente al n\u00famero 2310.",
+        "La luz del poste en la esquina de Soto y 1st St est\u00e1 apagada desde el 10 de diciembre.",
+        "Tiraron 3 colchones en el callej\u00f3n detr\u00e1s del 4520 de Whittier Blvd.",
+        "El sem\u00e1foro de Atlantic Blvd y la calle 3 est\u00e1 intermitente desde las 7:00 de la ma\u00f1ana.",
+        "Hay grafiti de casi 2 metros de alto en la pared del 1820 de E 1st St.",
+        "La banqueta est\u00e1 levantada por las ra\u00edces en el 3300 de Wabash Ave.",
+        "El 18/12/2026 un \u00e1rbol cay\u00f3 sobre la acera en la calle Mott.",
+        "Hace 2 semanas que no recogen la basura en el 5100 de Huntington Dr.",
+        "La parada de autob\u00fas de la l\u00ednea 18 en Whittier y Arizona no tiene banca.",
+        "El agua sale de la boca de incendios desde las 6:45 de la ma\u00f1ana en el 900 de S Indiana St.",
+        "Unos 15 metros de la cerca del parque Hollenbeck est\u00e1n rotos.",
+        "La se\u00f1al de alto en la calle 4 y Lorena fue derribada el 17 de diciembre de 2026.",
+        "El caso n\u00famero 24-00519273 se cerr\u00f3 pero el bache sigue igual.",
+        "Hay 4 baches en menos de 100 metros sobre la avenida Cesar E Chavez.",
+        "Dejaron una lavadora y 6 llantas en la esquina de Fickett St y Michigan Ave.",
+        "El alumbrado del 1er y 2o poste de la cuadra 2400 de Brooklyn Ave no funciona.",
+        "Desde el lunes hay un carro abandonado con placas vencidas en el 3812 de Marengo St.",
+        "La alcantarilla en el cruce de Imperial Ave y la calle 28 huele mal desde hace 5 d\u00edas.",
+        "En San Diego, el 12/16 se hundi\u00f3 la calle en el 2900 de National Ave.",
+        "La fuente del parque Chicano lleva 10 d\u00edas sin funcionar.",
+        "El cruce peatonal en Logan Ave y la calle 30 dura solo 15 segundos.",
+        "Hay una fuga de agua de unos 3 metros de ancho en la calle Ocean View Blvd.",
+        "Unas 20 bolsas de basura est\u00e1n en la acera del 1645 de Market St.",
+        "El parqu\u00edmetro del 1050 de Broadway marca error desde el 14 de diciembre.",
+        "La reparaci\u00f3n empez\u00f3 el 2 de diciembre y dejaron conos en la calle 25 hasta el d\u00eda 9.",
+        "Cerca del 4300 de University Ave, el 30% de las luces de la cuadra est\u00e1n apagadas.",
+        "La rampa para sillas de ruedas en la esquina de la calle 32 y Ocean View tiene una grieta de 5 cm.",
+        "A las 11:30 de la noche el ruido de la obra en el 600 de la calle 16 sigue.",
+        "Hay 2 \u00e1rboles secos frente a los n\u00fameros 3415 y 3417 de la calle Boundary.",
+        "El reporte se hizo el 2026-12-12 y nadie ha venido.",
+        "La tapa de la alcantarilla en el 7700 de Paradise Valley Rd se mueve cuando pasan los camiones.",
+        "Casi 1 kil\u00f3metro de la ciclov\u00eda en Harbor Dr no tiene pintura.",
+        "El edificio del 820 de la calle E tiene basura acumulada desde hace 3 semanas.",
+        "El poste n\u00famero 55821 est\u00e1 inclinado sobre la banqueta.",
+        "Entre las 5 y las 7 de la tarde el sem\u00e1foro de la calle 43 se queda en rojo.",
+        "Los postes n\u00famero 4471823 y 4471824 est\u00e1n inclinados.",
+        "El medidor de gas n\u00famero 31847562 tiene una fuga.",
+        "Las coordenadas del bache son 34.0522, -118.2437.",
+        "El 18-12-2026 llam\u00e9 y me dieron el caso n\u00famero 24-00912345.",
+        "La luminaria n\u00famero 2241 de la calle 4 est\u00e1 apagada.",
+        "El hidrante 39112 pierde agua desde la ma\u00f1ana.",
+    ],
+    "fil": [
+        "May malaking lubak sa Temple St malapit sa 2401, mga 40 cm ang lapad.",
+        "Patay ang ilaw sa poste sa kanto ng Beverly Blvd at Union Ave mula pa noong Disyembre 11.",
+        "May itinapong 2 kutson at 1 sopa sa likod ng 2930 W Temple St.",
+        "Kumikislap ang ilaw-trapiko sa Alvarado St at 3rd St tuwing alas-8 ng gabi.",
+        "Mga 3 metro ang haba ng graffiti sa pader ng 1520 Beverly Blvd.",
+        "Hindi nakolekta ang basura sa 3300 Rampart Blvd noong 12/15 at 12/18.",
+        "May tagas ng tubig sa 640 S Coronado St mula alas-6 ng umaga.",
+        "Sira ang upuan sa hintuan ng bus ng Line 14 sa Beverly at Vermont.",
+        "Nakaharang pa rin ang punong natumba noong Disyembre 16 sa 1200 block ng Lucretia Ave.",
+        "May 5 lubak sa loob ng 100 talampakan sa Hoover St.",
+        "Ang kaso bilang 24-00377192 ay sarado na pero hindi pa naaayos ang butas.",
+        "Natumba ang stop sign sa kanto ng Silver Lake Blvd at Effie St noong 12/17/2026.",
+        "Mga 20 supot ng basura ang nasa bangketa sa harap ng 1770 W Sunset Blvd.",
+        "Bukas lang ang palikuran sa parke mula alas-9 hanggang alas-5.",
+        "May abandonadong kotse sa 2615 Hyperion Ave mula pa noong Lunes, Disyembre 14.",
+        "Sa San Diego, may butas na mga 1 metro ang lapad sa 3400 Mission Blvd.",
+        "Patay ang 3 sa 6 na ilaw sa Mira Mesa Blvd malapit sa 8400.",
+        "Ang tubig ay umaagos sa kanal sa Black Mountain Rd at Westview Pkwy mula 7:30 ng umaga.",
+        "Mga 15 gulong ang itinapon sa bakanteng lote sa 9900 Carroll Canyon Rd.",
+        "Nasira ang rampa sa kanto ng Camino Ruiz at Gold Coast Dr, may bitak na 4 cm.",
+        "Hindi gumagana ang parking meter sa 1100 Front St mula Disyembre 13.",
+        "Ang poste numero 66190 ay nakahilig sa kalsada.",
+        "Mga 30 metro ng bakod sa Mira Mesa Community Park ang sira.",
+        "Noong 2026-12-14, bumaha ang kalye sa 10700 Camino Ruiz nang 2 oras.",
+        "May 2 patay na puno sa harap ng 7815 at 7817 Gold Coast Dr.",
+        "Kulang sa pintura ang tawiran sa Mira Mesa Blvd at Reagan Rd, mga 50% ang kupas.",
+        "Ang ilaw ng kalye sa 1st at 2nd na poste sa 800 block ng Kearny Ave ay patay.",
+        "Maingay ang konstruksyon sa 1450 Westlake Ave hanggang alas-11 ng gabi.",
+        "May sirang tubo na nagpapalabas ng tubig na mga 1 talampakan ang taas sa 4th St.",
+        "Hindi pa rin naaalis ang mga barikada sa 6th Ave mula Disyembre 1 hanggang 19.",
+        "Labindalawang araw nang sira ang fountain sa Echo Park Lake.",
+        "Mga 200 metro ng bike lane sa Glendale Blvd ang walang guhit.",
+        "May 4 na shopping cart sa ilog malapit sa Fletcher Dr at 2900 block.",
+        "Ang ulat ay ginawa noong 12/12/2026 pero wala pang dumating.",
+        "Ang poste bilang 4471823 ay nakahilig.",
+        "Ang kaso numero 24-00912345 ay bukas pa rin.",
+        "Noong 18-12-2026, tumawag ako at binigyan ng kaso bilang 24-00912345.",
+        "Ang mga poste bilang 4471823 at 4471824 ay patay ang ilaw.",
+    ],
+    "vi": [
+        "C\u00f3 m\u1ed9t \u1ed5 g\u00e0 r\u1ed9ng kho\u1ea3ng 60 cm tr\u00ean \u0111\u01b0\u1eddng Bolsa g\u1ea7n s\u1ed1 9200.",
+        "\u0110\u00e8n \u0111\u01b0\u1eddng \u1edf g\u00f3c \u0111\u01b0\u1eddng Euclid v\u00e0 \u0111\u01b0\u1eddng 1st kh\u00f4ng s\u00e1ng t\u1eeb ng\u00e0y 9 th\u00e1ng 12.",
+        "C\u00f3 ng\u01b0\u1eddi v\u1ee9t 2 c\u00e1i n\u1ec7m v\u00e0 1 c\u00e1i gh\u1ebf sofa sau nh\u00e0 s\u1ed1 4350 University Ave.",
+        "\u0110\u00e8n giao th\u00f4ng \u1edf University Ave v\u00e0 \u0111\u01b0\u1eddng 52nd nh\u1ea5p nh\u00e1y t\u1eeb 7 gi\u1edd s\u00e1ng.",
+        "B\u1ee9c t\u01b0\u1eddng \u1edf s\u1ed1 4102 El Cajon Blvd b\u1ecb v\u1ebd b\u1eady kho\u1ea3ng 3 m\u00e9t.",
+        "R\u00e1c \u1edf s\u1ed1 5480 Linda Vista Rd kh\u00f4ng \u0111\u01b0\u1ee3c thu gom t\u1eeb ng\u00e0y 12/12.",
+        "N\u01b0\u1edbc ch\u1ea3y ra t\u1eeb tr\u1ee5 c\u1ee9u h\u1ecfa \u1edf s\u1ed1 3600 Fairmount Ave t\u1eeb 6 gi\u1edd 30 s\u00e1ng.",
+        "Gh\u1ebf \u1edf tr\u1ea1m xe bu\u00fdt tuy\u1ebfn 7 tr\u00ean University Ave b\u1ecb g\u00e3y.",
+        "C\u00e2y \u0111\u1ed5 h\u00f4m 16/12 v\u1eabn ch\u1eafn n\u1eeda \u0111\u01b0\u1eddng 43rd St.",
+        "C\u00f3 5 \u1ed5 g\u00e0 trong kho\u1ea3ng 100 m\u00e9t tr\u00ean \u0111\u01b0\u1eddng Fairmount Ave.",
+        "Bi\u1ec3n b\u00e1o d\u1eebng \u1edf g\u00f3c \u0111\u01b0\u1eddng 47th v\u00e0 Market St b\u1ecb \u0111\u1ed5 ng\u00e0y 17/12/2026.",
+        "Kho\u1ea3ng 20 t\u00fai r\u00e1c n\u1eb1m tr\u00ean v\u1ec9a h\u00e8 tr\u01b0\u1edbc s\u1ed1 3820 Orange Ave.",
+        "Nh\u00e0 v\u1ec7 sinh c\u00f4ng vi\u00ean ch\u1ec9 m\u1edf t\u1eeb 8 gi\u1edd s\u00e1ng \u0111\u1ebfn 5 gi\u1edd chi\u1ec1u.",
+        "M\u1ed9t chi\u1ebfc xe b\u1ecf hoang \u0111\u1eadu \u1edf s\u1ed1 4271 Menlo Ave t\u1eeb th\u1ee9 Hai, ng\u00e0y 14/12.",
+        "\u1ede Los Angeles, c\u00f3 m\u1ed9t h\u1ed1 s\u1ee5t r\u1ed9ng kho\u1ea3ng 1 m\u00e9t \u1edf s\u1ed1 9100 Reseda Blvd.",
+        "3 trong 6 c\u00e2y \u0111\u00e8n tr\u00ean \u0111\u01b0\u1eddng Sherman Way g\u1ea7n s\u1ed1 7000 b\u1ecb t\u1eaft.",
+        "Kho\u1ea3ng 15 c\u00e1i l\u1ed1p xe b\u1ecb v\u1ee9t \u1edf b\u00e3i \u0111\u1ea5t tr\u1ed1ng s\u1ed1 8800 Lankershim Blvd.",
+        "L\u1ed1i \u0111i cho xe l\u0103n \u1edf g\u00f3c \u0111\u01b0\u1eddng Vanowen v\u00e0 Tampa c\u00f3 v\u1ebft n\u1ee9t 4 cm.",
+        "\u0110\u1ed3ng h\u1ed3 \u0111\u1ed7 xe \u1edf s\u1ed1 1200 Broadway b\u1ecb h\u1ecfng t\u1eeb ng\u00e0y 13/12.",
+        "Kho\u1ea3ng 30 m\u00e9t h\u00e0ng r\u00e0o \u1edf c\u00f4ng vi\u00ean City Heights b\u1ecb h\u01b0.",
+        "Ng\u00e0y 14/12/2026, \u0111\u01b0\u1eddng \u1edf s\u1ed1 2600 Euclid Ave b\u1ecb ng\u1eadp 2 ti\u1ebfng.",
+        "C\u00f3 2 c\u00e2y ch\u1ebft tr\u01b0\u1edbc s\u1ed1 nh\u00e0 4510 v\u00e0 4512 Polk Ave.",
+        "V\u1ea1ch k\u1ebb \u0111\u01b0\u1eddng \u1edf University Ave v\u00e0 \u0111\u01b0\u1eddng 54th \u0111\u00e3 m\u1edd kho\u1ea3ng 50%.",
+        "\u0110\u00e8n c\u1ee7a c\u1ed9t th\u1ee9 1 v\u00e0 th\u1ee9 2 tr\u00ean d\u00e3y nh\u00e0 3800 Wightman St b\u1ecb t\u1eaft.",
+        "C\u00f4ng tr\u00ecnh \u1edf s\u1ed1 4060 Fairmount Ave \u1ed3n \u0111\u1ebfn 11 gi\u1edd \u0111\u00eam.",
+        "M\u1ed9t \u1ed1ng n\u01b0\u1edbc v\u1ee1 phun n\u01b0\u1edbc cao kho\u1ea3ng 1 m\u00e9t tr\u00ean \u0111\u01b0\u1eddng 40th St.",
+        "R\u00e0o ch\u1eafn v\u1eabn ch\u01b0a \u0111\u01b0\u1ee3c d\u1ecdn \u1edf \u0111\u01b0\u1eddng 44th t\u1eeb ng\u00e0y 1 \u0111\u1ebfn ng\u00e0y 19 th\u00e1ng 12.",
+        "\u0110\u00e0i phun n\u01b0\u1edbc \u1edf c\u00f4ng vi\u00ean Teralta \u0111\u00e3 h\u1ecfng 12 ng\u00e0y.",
+        "Kho\u1ea3ng 200 m\u00e9t l\u00e0n xe \u0111\u1ea1p tr\u00ean Adams Ave kh\u00f4ng c\u00f2n v\u1ea1ch s\u01a1n.",
+        "C\u00f3 4 xe \u0111\u1ea9y si\u00eau th\u1ecb n\u1eb1m trong k\u00eanh g\u1ea7n s\u1ed1 5900 Chollas Pkwy.",
+        "B\u00e1o c\u00e1o \u0111\u00e3 g\u1eedi ng\u00e0y 12/12/2026 nh\u01b0ng ch\u01b0a ai \u0111\u1ebfn.",
+        "C\u1ed9t \u0111\u00e8n s\u1ed1 70214 b\u1ecb nghi\u00eang ra l\u00f2ng \u0111\u01b0\u1eddng.",
+        "H\u1ed3 s\u01a1 s\u1ed1 24-00611582 \u0111\u00e3 \u0111\u00f3ng nh\u01b0ng \u1ed5 g\u00e0 v\u1eabn c\u00f2n.",
+        "T\u1eeb 5 gi\u1edd \u0111\u1ebfn 7 gi\u1edd t\u1ed1i \u0111\u00e8n \u1edf ng\u00e3 t\u01b0 Euclid v\u00e0 Dwight lu\u00f4n \u0111\u1ecf.",
+        "N\u0103m 2025 c\u00f3 3 l\u1ea7n s\u1eeda \u0111\u01b0\u1eddng nh\u01b0ng m\u1eb7t \u0111\u01b0\u1eddng v\u1eabn n\u1ee9t.",
+        "C\u1ed9t \u0111i\u1ec7n s\u1ed1 4471823 v\u00e0 4471824 b\u1ecb nghi\u00eang.",
+        "T\u1ecda \u0111\u1ed9 c\u1ee7a \u1ed5 g\u00e0 l\u00e0 34.0522, -118.2437.",
+        "\u0110\u1ed3ng h\u1ed3 n\u01b0\u1edbc s\u1ed1 31847562 b\u1ecb r\u00f2 r\u1ec9.",
+        "Ng\u00e0y 18-12-2026 t\u00f4i g\u1ecdi v\u00e0 \u0111\u01b0\u1ee3c c\u1ea5p h\u1ed3 s\u01a1 s\u1ed1 24-00912345.",
+    ],
+    "ru": [
+        "\u041d\u0430 \u0443\u043b\u0438\u0446\u0435 Fairfax Ave \u0432\u043e\u0437\u043b\u0435 \u0434\u043e\u043c\u0430 1240 \u044f\u043c\u0430 \u0448\u0438\u0440\u0438\u043d\u043e\u0439 \u043e\u043a\u043e\u043b\u043e 50 \u0441\u043c.",
+        "\u0424\u043e\u043d\u0430\u0440\u044c \u043d\u0430 \u0443\u0433\u043b\u0443 Santa Monica Blvd \u0438 Fuller Ave \u043d\u0435 \u0433\u043e\u0440\u0438\u0442 \u0441 11 \u0434\u0435\u043a\u0430\u0431\u0440\u044f.",
+        "\u0412 \u043f\u0435\u0440\u0435\u0443\u043b\u043a\u0435 \u0437\u0430 \u0434\u043e\u043c\u043e\u043c 7320 Santa Monica Blvd \u0432\u044b\u0431\u0440\u043e\u0441\u0438\u043b\u0438 2 \u043c\u0430\u0442\u0440\u0430\u0441\u0430 \u0438 \u0434\u0438\u0432\u0430\u043d.",
+        "\u0421\u0432\u0435\u0442\u043e\u0444\u043e\u0440 \u043d\u0430 \u043f\u0435\u0440\u0435\u043a\u0440\u0451\u0441\u0442\u043a\u0435 Fairfax Ave \u0438 Melrose Ave \u043c\u0438\u0433\u0430\u0435\u0442 \u0441 7 \u0443\u0442\u0440\u0430.",
+        "\u0421\u0442\u0435\u043d\u0430 \u0434\u043e\u043c\u0430 1015 N Gardner St \u0440\u0430\u0441\u043f\u0438\u0441\u0430\u043d\u0430 \u0433\u0440\u0430\u0444\u0444\u0438\u0442\u0438 \u043d\u0430 3 \u043c\u0435\u0442\u0440\u0430.",
+        "\u041c\u0443\u0441\u043e\u0440 \u0443 \u0434\u043e\u043c\u0430 7800 Sunset Blvd \u043d\u0435 \u0432\u044b\u0432\u043e\u0437\u0438\u043b\u0438 \u0441 12.12.",
+        "\u0418\u0437 \u043f\u043e\u0436\u0430\u0440\u043d\u043e\u0433\u043e \u0433\u0438\u0434\u0440\u0430\u043d\u0442\u0430 \u0443 \u0434\u043e\u043c\u0430 950 N Ogden Dr \u0442\u0435\u0447\u0451\u0442 \u0432\u043e\u0434\u0430 \u0441 6:30 \u0443\u0442\u0440\u0430.",
+        "\u041d\u0430 \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0435 \u0430\u0432\u0442\u043e\u0431\u0443\u0441\u0430 \u043c\u0430\u0440\u0448\u0440\u0443\u0442\u0430 217 \u043d\u0430 Fairfax Ave \u0441\u043b\u043e\u043c\u0430\u043d\u0430 \u0441\u043a\u0430\u043c\u0435\u0439\u043a\u0430.",
+        "\u0414\u0435\u0440\u0435\u0432\u043e, \u0443\u043f\u0430\u0432\u0448\u0435\u0435 16 \u0434\u0435\u043a\u0430\u0431\u0440\u044f, \u0434\u043e \u0441\u0438\u0445 \u043f\u043e\u0440 \u043f\u0435\u0440\u0435\u0433\u043e\u0440\u0430\u0436\u0438\u0432\u0430\u0435\u0442 \u043f\u043e\u043b\u043e\u0432\u0438\u043d\u0443 \u0443\u043b\u0438\u0446\u044b Laurel Ave.",
+        "\u041d\u0430 \u0443\u0447\u0430\u0441\u0442\u043a\u0435 Fountain Ave \u0434\u043b\u0438\u043d\u043e\u0439 100 \u043c\u0435\u0442\u0440\u043e\u0432 5 \u044f\u043c.",
+        "\u0417\u043d\u0430\u043a \u00ab\u0421\u0442\u043e\u043f\u00bb \u043d\u0430 \u0443\u0433\u043b\u0443 Hayworth Ave \u0438 Willoughby Ave \u0441\u0431\u0438\u0442 17.12.2026.",
+        "\u041e\u043a\u043e\u043b\u043e 20 \u043c\u0435\u0448\u043a\u043e\u0432 \u043c\u0443\u0441\u043e\u0440\u0430 \u043b\u0435\u0436\u0430\u0442 \u043d\u0430 \u0442\u0440\u043e\u0442\u0443\u0430\u0440\u0435 \u0443 \u0434\u043e\u043c\u0430 1250 N Crescent Heights Blvd.",
+        "\u0422\u0443\u0430\u043b\u0435\u0442 \u0432 \u043f\u0430\u0440\u043a\u0435 \u043e\u0442\u043a\u0440\u044b\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0441 9:00 \u0434\u043e 17:00.",
+        "\u0411\u0440\u043e\u0448\u0435\u043d\u043d\u0430\u044f \u043c\u0430\u0448\u0438\u043d\u0430 \u0441\u0442\u043e\u0438\u0442 \u0443 \u0434\u043e\u043c\u0430 1123 N Sweetzer Ave \u0441 \u043f\u043e\u043d\u0435\u0434\u0435\u043b\u044c\u043d\u0438\u043a\u0430, 14 \u0434\u0435\u043a\u0430\u0431\u0440\u044f.",
+        "\u0412 \u0421\u0430\u043d-\u0414\u0438\u0435\u0433\u043e \u0443 \u0434\u043e\u043c\u0430 4400 Convoy St \u043f\u0440\u043e\u0432\u0430\u043b \u0448\u0438\u0440\u0438\u043d\u043e\u0439 \u043e\u043a\u043e\u043b\u043e 1 \u043c\u0435\u0442\u0440\u0430.",
+        "\u041d\u0435 \u0433\u043e\u0440\u044f\u0442 3 \u0438\u0437 6 \u0444\u043e\u043d\u0430\u0440\u0435\u0439 \u043d\u0430 Clairemont Mesa Blvd \u0432\u043e\u0437\u043b\u0435 \u0434\u043e\u043c\u0430 4600.",
+        "\u041e\u043a\u043e\u043b\u043e 15 \u0448\u0438\u043d \u0432\u044b\u0431\u0440\u043e\u0441\u0438\u043b\u0438 \u043d\u0430 \u043f\u0443\u0441\u0442\u044b\u0440\u0435 \u0443 \u0434\u043e\u043c\u0430 7700 Balboa Ave.",
+        "\u041d\u0430 \u043f\u0430\u043d\u0434\u0443\u0441\u0435 \u043d\u0430 \u0443\u0433\u043b\u0443 Convoy St \u0438 Engineer Rd \u0442\u0440\u0435\u0449\u0438\u043d\u0430 4 \u0441\u043c.",
+        "\u041f\u0430\u0440\u043a\u043e\u043c\u0430\u0442 \u0443 \u0434\u043e\u043c\u0430 1300 Broadway \u043d\u0435 \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0441 13 \u0434\u0435\u043a\u0430\u0431\u0440\u044f.",
+        "\u041e\u043a\u043e\u043b\u043e 30 \u043c\u0435\u0442\u0440\u043e\u0432 \u0437\u0430\u0431\u043e\u0440\u0430 \u0432 \u043f\u0430\u0440\u043a\u0435 Kearny Mesa \u0441\u043b\u043e\u043c\u0430\u043d\u044b.",
+        "14.12.2026 \u0443\u043b\u0438\u0446\u0443 \u0443 \u0434\u043e\u043c\u0430 5000 Convoy St \u0437\u0430\u0442\u043e\u043f\u0438\u043b\u043e \u043d\u0430 2 \u0447\u0430\u0441\u0430.",
+        "\u041f\u0435\u0440\u0435\u0434 \u0434\u043e\u043c\u0430\u043c\u0438 4511 \u0438 4513 Mercury St \u0441\u0442\u043e\u044f\u0442 2 \u0441\u0443\u0445\u0438\u0445 \u0434\u0435\u0440\u0435\u0432\u0430.",
+        "\u0420\u0430\u0437\u043c\u0435\u0442\u043a\u0430 \u043d\u0430 \u043f\u0435\u0440\u0435\u043a\u0440\u0451\u0441\u0442\u043a\u0435 Balboa Ave \u0438 Convoy St \u0441\u0442\u0451\u0440\u043b\u0430\u0441\u044c \u043f\u0440\u0438\u043c\u0435\u0440\u043d\u043e \u043d\u0430 50%.",
+        "\u041d\u0435 \u0433\u043e\u0440\u044f\u0442 1-\u0439 \u0438 2-\u0439 \u0444\u043e\u043d\u0430\u0440\u0438 \u0432 \u043a\u0432\u0430\u0440\u0442\u0430\u043b\u0435 2200 \u043d\u0430 Garnet Ave.",
+        "\u0421\u0442\u0440\u043e\u0439\u043a\u0430 \u0443 \u0434\u043e\u043c\u0430 4700 Ruffin Rd \u0448\u0443\u043c\u0438\u0442 \u0434\u043e 23:00.",
+        "\u0418\u0437 \u043f\u0440\u043e\u0440\u0432\u0430\u043d\u043d\u043e\u0439 \u0442\u0440\u0443\u0431\u044b \u043d\u0430 30th St \u0431\u044c\u0451\u0442 \u0432\u043e\u0434\u0430 \u0432\u044b\u0441\u043e\u0442\u043e\u0439 \u043e\u043a\u043e\u043b\u043e \u043c\u0435\u0442\u0440\u0430.",
+        "\u041e\u0433\u0440\u0430\u0436\u0434\u0435\u043d\u0438\u044f \u043d\u0430 6th Ave \u0442\u0430\u043a \u0438 \u043d\u0435 \u0443\u0431\u0440\u0430\u043b\u0438 \u0441 1 \u043f\u043e 19 \u0434\u0435\u043a\u0430\u0431\u0440\u044f.",
+        "\u0424\u043e\u043d\u0442\u0430\u043d \u0432 \u043f\u0430\u0440\u043a\u0435 Balboa \u043d\u0435 \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0443\u0436\u0435 12 \u0434\u043d\u0435\u0439.",
+        "\u041e\u043a\u043e\u043b\u043e 200 \u043c\u0435\u0442\u0440\u043e\u0432 \u0432\u0435\u043b\u043e\u0434\u043e\u0440\u043e\u0436\u043a\u0438 \u043d\u0430 Genesee Ave \u0431\u0435\u0437 \u0440\u0430\u0437\u043c\u0435\u0442\u043a\u0438.",
+        "\u0412 \u043a\u0430\u043d\u0430\u0432\u0435 \u0443 \u0434\u043e\u043c\u0430 6100 Mission Gorge Rd \u043b\u0435\u0436\u0430\u0442 4 \u0442\u0435\u043b\u0435\u0436\u043a\u0438 \u0438\u0437 \u043c\u0430\u0433\u0430\u0437\u0438\u043d\u0430.",
+        "\u0417\u0430\u044f\u0432\u043a\u0443 \u043f\u043e\u0434\u0430\u043b\u0438 12.12.2026, \u043d\u043e \u043d\u0438\u043a\u0442\u043e \u043d\u0435 \u043f\u0440\u0438\u0435\u0445\u0430\u043b.",
+        "\u0421\u0442\u043e\u043b\u0431 \u2116 38817 \u043d\u0430\u043a\u043b\u043e\u043d\u0438\u043b\u0441\u044f \u043d\u0430\u0434 \u043f\u0440\u043e\u0435\u0437\u0436\u0435\u0439 \u0447\u0430\u0441\u0442\u044c\u044e.",
+        "\u0417\u0430\u044f\u0432\u043a\u0430 \u2116 24-00733105 \u0437\u0430\u043a\u0440\u044b\u0442\u0430, \u043d\u043e \u044f\u043c\u0430 \u043e\u0441\u0442\u0430\u043b\u0430\u0441\u044c.",
+        "\u0421 17:00 \u0434\u043e 19:00 \u0441\u0432\u0435\u0442\u043e\u0444\u043e\u0440 \u043d\u0430 Balboa Ave \u0433\u043e\u0440\u0438\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u043a\u0440\u0430\u0441\u043d\u044b\u043c.",
+        "\u0412 2025 \u0433\u043e\u0434\u0443 \u0434\u043e\u0440\u043e\u0433\u0443 \u0440\u0435\u043c\u043e\u043d\u0442\u0438\u0440\u043e\u0432\u0430\u043b\u0438 3 \u0440\u0430\u0437\u0430, \u043d\u043e \u0430\u0441\u0444\u0430\u043b\u044c\u0442 \u0441\u043d\u043e\u0432\u0430 \u0442\u0440\u0435\u0441\u043d\u0443\u043b.",
+        "\u0421\u0442\u043e\u043b\u0431\u044b \u2116 4471823 \u0438 4471824 \u043d\u0430\u043a\u043b\u043e\u043d\u0438\u043b\u0438\u0441\u044c.",
+        "\u041a\u043e\u043e\u0440\u0434\u0438\u043d\u0430\u0442\u044b \u044f\u043c\u044b: 34.0522, -118.2437.",
+        "18-12-2026 \u044f \u043f\u043e\u0437\u0432\u043e\u043d\u0438\u043b \u0438 \u043f\u043e\u043b\u0443\u0447\u0438\u043b \u043d\u043e\u043c\u0435\u0440 \u0437\u0430\u044f\u0432\u043a\u0438 24-00912345.",
+        "\u0421\u0447\u0451\u0442\u0447\u0438\u043a \u0433\u0430\u0437\u0430 \u2116 31847562 \u043f\u0440\u043e\u0442\u0435\u043a\u0430\u0435\u0442.",
+    ],
+    "zh-Hans": [
+        "Valley\u5927\u90539300\u53f7\u9644\u8fd1\u6709\u4e00\u4e2a\u7ea650\u5398\u7c73\u5bbd\u7684\u5751\u6d3c\u3002",
+        "Garvey\u5927\u9053\u548cAtlantic\u5927\u9053\u8def\u53e3\u7684\u8def\u706f\u4ece12\u670811\u65e5\u8d77\u5c31\u4e0d\u4eae\u4e86\u3002",
+        "\u6709\u4eba\u5728Valley\u5927\u90538450\u53f7\u540e\u9762\u7684\u5df7\u5b50\u91cc\u6254\u4e862\u5f20\u5e8a\u57ab\u548c1\u5f20\u6c99\u53d1\u3002",
+        "Del Mar\u5927\u9053\u548cLas Tunas\u8def\u53e3\u7684\u7ea2\u7eff\u706f\u4ece\u65e9\u4e0a7\u70b9\u8d77\u4e00\u76f4\u95ea\u70c1\u3002",
+        "Garfield\u5927\u90531220\u53f7\u7684\u5899\u4e0a\u6709\u5927\u7ea63\u7c73\u957f\u7684\u6d82\u9e26\u3002",
+        "Main\u8857550\u53f7\u7684\u5783\u573e\u4ece12\u670812\u65e5\u8d77\u5c31\u6ca1\u6709\u4eba\u6536\u3002",
+        "Atlantic\u5927\u90531800\u53f7\u7684\u6d88\u9632\u6813\u4ece\u65e9\u4e0a6:30\u5f00\u59cb\u6f0f\u6c34\u3002",
+        "Valley\u5927\u9053\u4e0a70\u8def\u516c\u4ea4\u8f66\u7ad9\u7684\u957f\u6905\u574f\u4e86\u3002",
+        "12\u670816\u65e5\u5012\u4e0b\u7684\u6811\u81f3\u4eca\u8fd8\u6321\u7740Garvey\u5927\u9053\u7684\u4e00\u534a\u8f66\u9053\u3002",
+        "Las Tunas\u8def100\u7c73\u8303\u56f4\u5185\u67095\u4e2a\u5751\u6d3c\u3002",
+        "Garfield\u5927\u9053\u548cValley\u5927\u9053\u8def\u53e3\u7684\u505c\u8f66\u6807\u5fd7\u57282026\u5e7412\u670817\u65e5\u88ab\u649e\u5012\u4e86\u3002",
+        "Atlantic\u5927\u9053620\u53f7\u95e8\u524d\u7684\u4eba\u884c\u9053\u4e0a\u5806\u7740\u5927\u7ea620\u888b\u5783\u573e\u3002",
+        "\u516c\u56ed\u5395\u6240\u53ea\u5728\u4e0a\u53489\u70b9\u5230\u4e0b\u53485\u70b9\u5f00\u653e\u3002",
+        "\u4e00\u8f86\u5e9f\u5f03\u6c7d\u8f66\u4ece12\u670814\u65e5\u661f\u671f\u4e00\u8d77\u5c31\u505c\u5728Del Mar\u5927\u90532140\u53f7\u95e8\u53e3\u3002",
+        "\u5723\u5730\u4e9a\u54e5Convoy\u88574500\u53f7\u9644\u8fd1\u51fa\u73b0\u4e86\u4e00\u4e2a\u7ea61\u7c73\u5bbd\u7684\u584c\u9677\u3002",
+        "Clairemont Mesa\u5927\u90534700\u53f7\u9644\u8fd16\u76cf\u8def\u706f\u4e2d\u67093\u76cf\u4e0d\u4eae\u3002",
+        "Balboa\u5927\u90537800\u53f7\u7684\u7a7a\u5730\u4e0a\u88ab\u6254\u4e86\u5927\u7ea615\u4e2a\u8f6e\u80ce\u3002",
+        "Convoy\u8857\u548cEngineer\u8def\u53e3\u7684\u65e0\u969c\u788d\u5761\u9053\u6709\u4e00\u67614\u5398\u7c73\u7684\u88c2\u7f1d\u3002",
+        "Broadway 1100\u53f7\u7684\u505c\u8f66\u6536\u8d39\u8868\u4ece12\u670813\u65e5\u8d77\u5c31\u574f\u4e86\u3002",
+        "Kearny Mesa\u516c\u56ed\u5927\u7ea630\u7c73\u7684\u56f4\u680f\u635f\u574f\u4e86\u3002",
+        "2026\u5e7412\u670814\u65e5\uff0cConvoy\u88575100\u53f7\u9644\u8fd1\u79ef\u6c34\u4e862\u4e2a\u5c0f\u65f6\u3002",
+        "Mercury\u88574520\u53f7\u548c4522\u53f7\u95e8\u524d\u67092\u68f5\u67af\u6811\u3002",
+        "Balboa\u5927\u9053\u548cConvoy\u8857\u8def\u53e3\u7684\u6591\u9a6c\u7ebf\u5927\u7ea6\u892a\u8272\u4e8650%\u3002",
+        "Garnet\u5927\u90532300\u53f7\u8857\u533a\u7684\u7b2c1\u548c\u7b2c2\u76cf\u8def\u706f\u4e0d\u4eae\u3002",
+        "Ruffin\u8def4800\u53f7\u7684\u5de5\u5730\u4e00\u76f4\u65bd\u5de5\u5230\u665a\u4e0a11\u70b9\u3002",
+        "30\u8857\u7684\u4e00\u6839\u6c34\u7ba1\u7834\u88c2\uff0c\u6c34\u55b7\u4e86\u5927\u7ea61\u7c73\u9ad8\u3002",
+        "\u7b2c6\u5927\u9053\u7684\u8def\u969c\u4ece12\u67081\u65e5\u523012\u670819\u65e5\u4e00\u76f4\u6ca1\u6709\u64a4\u8d70\u3002",
+        "Balboa\u516c\u56ed\u7684\u55b7\u6cc9\u5df2\u7ecf\u574f\u4e8612\u5929\u3002",
+        "Genesee\u5927\u9053\u5927\u7ea6200\u7c73\u7684\u81ea\u884c\u8f66\u9053\u6ca1\u6709\u6807\u7ebf\u3002",
+        "Mission Gorge\u8def6200\u53f7\u9644\u8fd1\u7684\u6c34\u6c9f\u91cc\u67094\u8f86\u8d2d\u7269\u8f66\u3002",
+        "\u62a5\u544a\u662f2026\u5e7412\u670812\u65e5\u63d0\u4ea4\u7684\uff0c\u4f46\u81f3\u4eca\u6ca1\u6709\u4eba\u6765\u3002",
+        "\u7f16\u53f738817\u7684\u7535\u7ebf\u6746\u5411\u9a6c\u8def\u503e\u659c\u3002",
+        "\u6848\u4ef6\u7f16\u53f724-00821946\u5df2\u7ecf\u5173\u95ed\uff0c\u4f46\u5751\u8fd8\u5728\u3002",
+        "\u6bcf\u5929\u4e0b\u53485\u70b9\u52307\u70b9Balboa\u5927\u9053\u7684\u7ea2\u7eff\u706f\u4e00\u76f4\u662f\u7ea2\u706f\u3002",
+        "2025\u5e74\u8fd9\u6761\u8def\u4fee\u4e863\u6b21\uff0c\u4f46\u8def\u9762\u53c8\u88c2\u5f00\u4e86\u3002",
+        "4471823\u53f7\u548c4471824\u53f7\u8def\u706f\u6746\u90fd\u4e0d\u4eae\u3002",
+        "\u5751\u6d3c\u7684\u5750\u6807\u662f34.0522, -118.2437\u3002",
+        "\u6211\u57282026\u5e7412\u670818\u65e5\u6253\u7535\u8bdd\uff0c\u5f97\u5230\u7684\u6848\u4ef6\u7f16\u53f7\u662f24-00912345\u3002",
+        "\u71c3\u6c14\u8868\u7f16\u53f731847562\u6f0f\u6c14\u3002",
+    ],
+}
+
+
+@pytest.mark.parametrize("text", [t for texts in FRESH11.values() for t in texts])
+def test_the_round_eleven_fresh_set_passes(text):
+    for jurisdiction in (LA, SD):
+        assert R.contact_tokens(text, jurisdiction) == {"urls": [], "phones": []}, (text, jurisdiction["id"])
