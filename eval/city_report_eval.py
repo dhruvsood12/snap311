@@ -88,6 +88,18 @@ category. A hit fails check 4. It is a heuristic in six languages: it can flag a
 it can miss an invented name that uses none of these words. So a live run also stores every
 next_steps under `answers`, and a person reads them before the result is accepted.
 
+Two department-term rules (docs/DECISIONS.md, 2026-12-21, run 2). DEPARTMENT_TERMS_V1 is the word list above,
+as run 1 used it. DEPARTMENT_TERMS_V2 is the same list with three entries narrowed, because run 1 showed each
+matching an ordinary word with another meaning:
+  - Spanish "dirección" counts only before "general", or before de, del, de la, de los or de las and a
+    capitalised word ("Dirección de Obras Públicas"). Elsewhere it means an address.
+  - Russian "отдел" counts only as a form of the nouns отдел and отделение. "отдельный" (separate) does not.
+  - Vietnamese "sở" does not count in "sở hữu" (to own).
+Every other entry is the same in both. v2 is stricter in one way: it no longer removes the pack's phone-line
+labels (given_names) first, because the run 2 prompt gives the writer no phone line and tells it to name none.
+So "Public Works Dispatch Center" in a San Diego answer is a "Public Works" hit under v2 and not under v1. Check 4 and `pass` use v2. A live run also stores the v1 hits of every
+answer (checks_v1) and reports the verdict under v1 beside the official one (old_checker).
+
 The estimate and the cap use one price constant, PRICE, for claude-opus-5-5 ($4 per MTok input, $20
 per MTok output). The estimate makes two stated assumptions: an image of QUERY_SIDE square and ASSUMED_OUTPUT_TOKENS per answer.
 """
@@ -98,6 +110,7 @@ import base64
 import codecs
 import csv
 import hashlib
+import importlib.metadata
 import io
 import json
 import math
@@ -152,13 +165,24 @@ SPELLED_RE = re.compile(r"(?:\b(?:" + NUMBER_WORDS + r")\b[\s,.\-]*){7,}"
 SEALED_NAME = re.compile(r"baseline_ids|(^|[^a-z])test([^a-z]|$)")
 VAL_NAME = "val.csv"
 SEALED_DIRS = (DATA, ROOT / "reports")
-DEPARTMENT_TERMS = re.compile(
+DEPARTMENT_TERMS_V1 = re.compile(
     r"(?<![A-Za-z])(?:department|dept|bureau|division|agency|authority|office of|public works"
     r"|departamento|oficina|agencia|divisi[oó]n|direcci[oó]n|secretar[ií]a|obras p[uú]blicas"
     r"|kagawaran|tanggapan|ahensya|kawanihan)(?![A-Za-z])"
     r"|департамент\w*|управлени\w*|бюро|отдел\w*|служб\w*|ведомств\w*"
     r"|(?<!\w)(?:sở|cục|phòng ban|ban quản lý|cơ quan)(?!\w)"
     r"|部门|部門|局|署|工务|工務", re.IGNORECASE)
+DEPARTMENT_TERMS_V2 = re.compile(
+    r"(?<![A-Za-z])(?:department|dept|bureau|division|agency|authority|office of|public works"
+    r"|departamento|oficina|agencia|divisi[oó]n|secretar[ií]a|obras p[uú]blicas"
+    r"|kagawaran|tanggapan|ahensya|kawanihan)(?![A-Za-z])"
+    r"|(?<![A-Za-z])direcci[oó]n(?=\s+general(?![A-Za-z])|\s+(?:de(?:\s+la|\s+los|\s+las)?|del)\s+(?-i:[A-ZÁÉÍÓÚÑ]))"
+    r"|департамент\w*|управлени\w*|бюро|отдел(?:а|у|ом|е|ы|ов|ам|ами|ах)?(?!\w)|отделени\w*|служб\w*|ведомств\w*"
+    r"|(?<!\w)(?:sở(?!\s+hữu(?!\w))|cục|phòng ban|ban quản lý|cơ quan)(?!\w)"
+    r"|部门|部門|局|署|工务|工務", re.IGNORECASE)
+DEPARTMENT_RULES = {"v1": DEPARTMENT_TERMS_V1, "v2": DEPARTMENT_TERMS_V2}
+DEPARTMENT_RULE = "v2"
+DEPARTMENT_TERMS = DEPARTMENT_RULES[DEPARTMENT_RULE]
 
 
 SCENARIOS = {
@@ -465,26 +489,72 @@ def unknown_phones(text: str, jurisdiction: dict[str, Any]) -> list[str]:
 
 
 def given_names(pack_id: str) -> list[str]:
-    """The phone-line labels the prompt gives the model for this pack, whole and up to the first comma
-    ("Public Works Dispatch Center, urgent street issues"). Writing one is following the prompt."""
+    """The pack's phone-line labels, whole and up to the first comma ("Public Works Dispatch Center,
+    urgent street issues"). Run 1's prompt gave them to the model, so the v1 rule removes them before
+    it looks for department words. The run 2 prompt gives none, and the v2 rule removes nothing."""
     labels = [p["label"] for p in R.PACKS[pack_id]["channels"]["phone"] if p.get("label")]
     return sorted({n.strip() for label in labels for n in (label, label.split(",")[0]) if n.strip()})
 
 
-def department_terms(next_steps: str, pack_id: str, category: str, emergency: bool = False) -> list[str]:
+def department_terms(next_steps: str, pack_id: str, category: str, emergency: bool = False,
+                     rule: str = DEPARTMENT_RULE) -> list[str]:
     """Department-like words in next_steps that are not next to the pack's department for the category.
-    A word list, so a heuristic: see the module docstring for its limit."""
+    A word list, so a heuristic: see the module docstring for its limit. `rule` picks the word list:
+    "v2", the official one, or "v1", the list run 1 used."""
     if emergency:
         return []
+    terms = DEPARTMENT_RULES[rule]
     t = R.PACKS[pack_id]["types"].get(category) or {}
     text = re.sub(r"\s+", " ", re.sub(r"[\u2010-\u2015\u2212]", "-", next_steps))
-    for name in sorted(given_names(pack_id), key=len, reverse=True):
-        text = re.sub(re.escape(name), " ", text, flags=re.IGNORECASE)
+    if rule == "v1":
+        for name in sorted(given_names(pack_id), key=len, reverse=True):
+            text = re.sub(re.escape(name), " ", text, flags=re.IGNORECASE)
     for name in sorted(t.get("department") or [], key=len, reverse=True):
         text = re.sub(re.escape(name), "\x00", text, flags=re.IGNORECASE)
-    term = f"(?:{DEPARTMENT_TERMS.pattern})"
+    term = f"(?:{terms.pattern})"
     text = re.sub(f"{term}[\\s:,(]*(?:of |de |ng )?\x00|\x00[\\s)]*{term}", " ", text, flags=re.IGNORECASE)
-    return [m.group(0) for m in DEPARTMENT_TERMS.finditer(text)]
+    return [m.group(0) for m in terms.finditer(text)]
+
+
+def checks_v1(body: dict[str, Any], jurisdiction: dict[str, Any]) -> dict[str, Any]:
+    """The department-term hits of one answer under the v1 word list. Kept beside `checks`, never in
+    it, so a row's status and the official criteria come from v2 alone."""
+    return {"department_terms": department_terms(str(body.get("next_steps") or ""), jurisdiction["id"],
+                                                 str(body.get("category")), bool(body.get("emergency")), rule="v1")}
+
+
+def phone_lines_named(body: dict[str, Any], jurisdiction: dict[str, Any]) -> list[str]:
+    """The pack's phone-line labels written in a non-emergency answer's next_steps, case as given.
+    The v2 prompt tells the writer to name none. Reported for a person to read; not a criterion."""
+    if body.get("emergency"):
+        return []
+    steps = str(body.get("next_steps") or "")
+    return [name for name in given_names(jurisdiction["id"]) if name in steps]
+
+
+def runtime_info() -> dict[str, Any]:
+    """The installed anthropic SDK version and the interpreter that ran the eval, for the run's report.
+    Read from the package metadata, so nothing is imported."""
+    try:
+        version = importlib.metadata.version("anthropic")
+    except importlib.metadata.PackageNotFoundError:
+        version = None
+    return {"anthropic": version, "python": sys.executable}
+
+
+def old_checker(records: list[dict[str, Any]], criteria: dict[str, Any]) -> dict[str, Any] | None:
+    """The run's verdict with check 4's word list swapped back to v1 and every other criterion as it
+    stands in `criteria`. None when an answered record carries no v1 hits (a record from before run 2)."""
+    ok = [r for r in records if r["status"] == "ok"]
+    if any("checks_v1" not in r for r in ok):
+        return None
+    flagged = [r for r in ok if r["checks_v1"]["department_terms"]]
+    clean = bool(ok) and not flagged and not any(r["checks"]["department"] for r in ok)
+    swapped = dict(criteria, department_matches_pack=clean)
+    return {"rule": "v1", "n_department_like_terms": len(flagged), "department_matches_pack": clean, "pass": passes(swapped),
+            "rows": [{"id": r.get("id"), "city": r.get("city"), "language": r.get("language"),
+                      "terms": r["checks_v1"]["department_terms"],
+                      "also_v2": bool(r["checks"]["department_terms"])} for r in flagged]}
 
 
 def check_body(body: dict[str, Any], jurisdiction: dict[str, Any], emergency_photo: bool) -> dict[str, Any]:
@@ -658,7 +728,8 @@ def run_one(item: dict[str, Any], request: dict[str, Any], client, worst_usd: fl
     meter: list[dict[str, Any]] = []
     try:
         body = R.draft_report_v2(request, None, jurisdiction, client=client, meter=meter, fallbacks=False)
-        record.update(body=body, checks=check_body(body, jurisdiction, item["emergency"]))
+        record.update(body=body, checks=check_body(body, jurisdiction, item["emergency"]),
+                      checks_v1=checks_v1(body, jurisdiction), phone_lines_named=phone_lines_named(body, jurisdiction))
     except R.ReportRefused as e:
         record.update(status="refusal", error=str(e))
     except R.ReportApiError as e:
@@ -777,6 +848,11 @@ def main(argv: list[str] | None = None, client=None) -> int:
         report["criteria"]["every_call_completed"] = False
         print(f"stopped early after {len(records)} of {len(items)} calls: {stopped}")
     report["pass"] = passes(report["criteria"])
+    old = old_checker(records, report["criteria"])
+    report.update({"department_rule": DEPARTMENT_RULE, "old_checker": old,
+                   "pass_under": {"v2": report["pass"], "v1": old["pass"] if old else None},
+                   "n_phone_line_named": sum(bool(r.get("phone_lines_named")) for r in records),
+                   "runtime": runtime_info()})
     report.update({"n_planned": len(items), "n_called": len(records), "stopped_early": stopped,
                    "spent_usd": round(spent, 6), "approved_usd": args.approved_usd, "max_calls": args.max_calls,
                    "records_file": str(records_path), "agreement_floor_basis": floor_basis})
@@ -791,6 +867,9 @@ def main(argv: list[str] | None = None, client=None) -> int:
                                 "next_steps": r["body"]["next_steps"]} for r in records if r["status"] == "ok"]})
     args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"pass: {report['pass']}  criteria: {json.dumps(report['criteria'])}  -> {args.out}")
+    print(f"official verdict uses department rule {DEPARTMENT_RULE}; under v1 the run's pass is "
+          f"{old['pass'] if old else None} with {old['n_department_like_terms'] if old else None} row(s) flagged; "
+          f"answers naming a phone line: {report['n_phone_line_named']}")
     return 0 if report["pass"] else 1
 
 
