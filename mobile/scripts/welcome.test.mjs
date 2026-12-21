@@ -78,7 +78,7 @@ const APPROVED = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo, your phone or an address you type. Your phone's map service, Apple or Google, turns the location into an address, or a typed address into a location. Fixline's server checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when you added it and how many times people said they saw it too. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo, your phone or an address you type. Your phone's map service, Apple or Google, turns the location into an address, or a typed address into a location. Fixline's server checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when you added it and how many times people said they saw it too. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map.",
   },
 ];
 
@@ -389,7 +389,7 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address\. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check\. The live map never stores the photo\. It keeps the category, agency and location, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too\. Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address\. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check\. The live map never stores the photo\. It keeps the category, agency and location, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too\. Fixline doesn't send the address or the report's text to the live map\.",/,
   );
 });
 
@@ -607,10 +607,11 @@ test('About renders every coverage row from the coverage function, so no city no
   assert.match(code, /const rows = coverageRows\(PLACE_CITIES\.map\(\(city\) => city\.id\)\);/);
 });
 
-test('About and the welcome say the live map gets no address or report text, and that older reports on the map may still show an address', () => {
+test('About and the welcome say the live map gets no address or report text, and no longer warn about older addresses, which the #160 backfill removed', () => {
   for (const text of [source('app/(tabs)/about.tsx'), source('welcome.ts')]) {
     assert.doesNotMatch(text, /English title|sends no title and no address|still hold them|this change|department, place, the report's language|agency, location, the report's language|was made, never the photo|photo or your phone\.|turns it into an address|nearby and when (?:it was added|you added it)\.|For the rest it shows its best guesses/);
-    assert.match(text, /Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\./);
+    assert.match(text, /Fixline doesn't send the address or the report's text to the live map\./);
+    assert.doesNotMatch(text, /Older reports on the map|may still show an address/);
     assert.match(text, /Fixline sends your photo, location, address and any note/);
   }
 });

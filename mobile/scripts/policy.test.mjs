@@ -289,6 +289,11 @@ test('everything that depends on the map backend deploy sits in the one live map
   assert.equal(code.split('rounded to about 100 meters').length - 1, 1, 'policyText.ts says it in one place');
   const privacy = doc('PRIVACY.md');
   assert.equal(privacy.split(`## ${DEPLOY_DEPENDENT_MAP_SECTION.heading}\n`).length - 1, 1, 'PRIVACY.md has the section once');
+  assert.ok(
+    privacy.includes(`\`MAP_BACKEND_DESCRIBED\` names the deployed commit it describes (\`${MAP_BACKEND_DESCRIBED}\`)`),
+    'the PRIVACY.md maintainer note names the same deployed commit as MAP_BACKEND_DESCRIBED',
+  );
+  assert.notEqual(MAP_BACKEND_DESCRIBED, '9500df9', 'the v1 map functions were replaced on the deployment on 2026-12-21');
 });
 
 test('docs/PRIVACY.md and docs/TERMS.md mirror the in-app text exactly, above their maintainer notes', () => {
