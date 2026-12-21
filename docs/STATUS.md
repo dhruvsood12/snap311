@@ -4,8 +4,8 @@ Milestone: V2, three-city coverage (San Francisco, Los Angeles, San Diego) and a
 
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
-## V2 milestone (Dec 21 2026, `main` at `84ac76f`)
-Checked against `origin/main` at `84ac76f`, `gh pr list` and `gh issue list` on Dec 21. V2 counts as done when it is merged, checked on the iOS Simulator and the Android emulator in SF, LA, SD, Fresno, a small city off the filing list and unincorporated East LA, with README and STATUS updated and a v2.0 release (`docs/DECISIONS.md`, 2026-12-17). The v2.0 tag is pending. The README and this section are updated in #208 (draft) as the PRs below land.
+## V2 milestone (Dec 21 2026, `main` at `c9027e1`)
+Checked against `origin/main` at `c9027e1`, `gh pr list` and `gh issue list` on Dec 21. V2 counts as done when it is merged, checked on the iOS Simulator and the Android emulator in SF, LA, SD, Fresno, a small city off the filing list and unincorporated East LA, with README and STATUS updated and a v2.0 release (`docs/DECISIONS.md`, 2026-12-17). The v2.0 tag is pending. The README and this section are updated in #208 (draft) as the PRs below land.
 
 ### Live
 - v1.0 (`5cb644c`), the San Francisco app, is the latest release. `geo-boundaries-v1` is a pre-release that holds the California boundary file.
@@ -40,19 +40,21 @@ Checked against `origin/main` at `84ac76f`, `gh pr list` and `gh issue list` on 
   - Still open: the coarse place name on rows and pins (row 18).
 
 ### Also merged since the milestone began
+- #259 (`c9027e1`): the city report eval result (FAIL), the committed `reports/city_report_eval.json` and its records file.
+- #257 (`84ac76f`): the CJK dot-flood test fix (#239).
 - #211 (`c645e6b`): serve hardening, follow-up 2.
 - #204 (`4fddc13`): in-app Privacy and Terms, with contact through the repo's GitHub Issues page.
 - #223 (`043476e`): the Map Key toggle stays put when a place card is open (fixes #218).
 - #238 (`c328976`): the in-app policy's live map section, now describing the deployed #160 functions (must-land row 22; rows 9 and 10 for About and Welcome).
 
 ### In review
-- #259: the city report eval result (FAIL), the two files under `reports/`.
-- #217 (draft): records the report-writer enable rule and the post-eval value. The report writer stays off for Los Angeles and San Diego.
+- #260: the v2.0 release polish (SD phone, no-check line, report promises, v2.0.0 and the Fixline name).
+- #217 (draft): records the eval result (FAIL). `REPORT_V2_CITIES` stays empty, and the report writer stays off for Los Angeles and San Diego.
 - #208 (draft): the README and this section.
 
 ### The report-writer evaluation (Dec 21 2026)
 - The pre-registered run on 119 validation photos completed 119 of 119 calls and cost $2.675332 (`reports/city_report_eval.json`: `n_called`, `spent_usd`). It failed two criteria: `department_matches_pack` (`n_department_like_terms` 21, `n_department_mismatch` 0) and `not_311_rate_ok` (`not_311_rate` 0.0545, 6 of 110, against 0.05). The other criteria passed, including 9 of 9 danger rows flagged (`danger_outcome_counts`) and category agreement of 89 of 110 (`category_agreement` 0.809).
-- So v2.0 ships Los Angeles and San Diego routing, filing links and service names, and Claude writes reports in San Francisco only. `REPORT_V2_CITIES` stays empty. #258 is the diagnosis.
+- So v2.0 ships Los Angeles and San Diego routing, filing links and service names, and Claude writes reports in San Francisco only. `REPORT_V2_CITIES` stays empty. #258 is the diagnosis. A second run is planned, and its pre-registration PR is still to come.
 
 ### Not in v2.0
 - The launch splash (v2.0.1; Dhruv said yes to `expo-splash-screen` on 2026-12-19, Q2, on the condition that a custom splash shows in Expo Go first).
@@ -64,7 +66,7 @@ Checked against `origin/main` at `84ac76f`, `gh pr list` and `gh issue list` on 
 
 ### Release
 - The v2.0 tag is pending. It waits for the release-candidate device pass and the polish PR. v2.0 covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
-- The app name is "Fixline" in v2.0, by Dhruv's choice. v1.0 shipped as Fixline SF.
+- The app name is "Fixline" in v2.0, by Dhruv's choice, renamed in #260 (in review). v1.0 shipped as Fixline SF.
 - The README hero was rebuilt without "SF" from the v1 screens, and the README's other screenshots and demo are still v1; a v2 re-shoot is #248. The social preview files are at `/Users/dhruvsood/snap311-wt/readme-assets/brand/social-preview-{light,dark}.png` (1280x640). Dhruv re-uploads the social preview himself after the tag.
 - Known limit: San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in an SF report shown to the resident. Los Angeles and San Diego reports have the gate (#252).
 - #160 is deployed (above). Still open from it: row 18, the coarse place name for map rows.
