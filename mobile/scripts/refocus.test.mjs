@@ -97,7 +97,7 @@ test('a retried check that fails again puts focus back on Retry check and says w
 test('TextLink passes linkRef to its Pressable', () => {
   const code = flat(source('components/ui.tsx'));
   const start = code.indexOf('export function TextLink(');
-  const body = code.slice(start, code.indexOf('export function Dot(', start));
+  const body = code.slice(start, code.indexOf('export function Square(', start));
   assert.match(body, /linkRef\?: Ref<HostInstance>;/);
   assert.match(body, /<Pressable ref=\{linkRef\}/);
 });
