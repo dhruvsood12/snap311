@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "id": "la",
   "name": "Los Angeles",
   "kind": "adapter_city",
@@ -20,7 +20,8 @@
     "phone": [
       {
         "label": "Inside Los Angeles",
-        "number": "311"
+        "number": "311",
+        "reports_for": "all"
       },
       {
         "label": "Outside Los Angeles",

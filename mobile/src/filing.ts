@@ -5,6 +5,7 @@ export type FilingPlan = {
   name: string;
   url: string | null;
   phone: string | null;
+  phoneLabel: string | null;
   tel: string | null;
   app: string | null;
   general: boolean;
@@ -56,12 +57,15 @@ export function filingPlan(
     return null;
   }
   const place = text(where.name) ?? 'this city';
+  const phoneLabel = text(filing?.phone_label);
+  const phone = phoneLabel ? phoneText(filing?.phone) : null;
   return {
     place,
     name: text(filing?.name) ?? place,
     url: safeUrl(filing?.url),
-    phone: phoneText(filing?.phone),
-    tel: telUrl(filing?.phone),
+    phone,
+    phoneLabel: phone ? phoneLabel : null,
+    tel: phone ? telUrl(phone) : null,
     app: text(filing?.app),
     general: where.kind === 'adapter_city' && requestType === null,
     outside: where.kind === 'outside_ca',
@@ -74,6 +78,10 @@ export function openFilingLabel(plan: FilingPlan) {
 
 export function callFilingLabel(plan: FilingPlan) {
   return `Call ${plan.phone}`;
+}
+
+export function callFilingName(plan: FilingPlan) {
+  return `${callFilingLabel(plan)}, ${plan.phoneLabel}`;
 }
 
 function howToFile(plan: FilingPlan) {

@@ -94,7 +94,8 @@ def test_v2_contacts_come_from_the_server_filled_filing_field(monkeypatch):
     client = StubClient(answer())
     body = R.write_report(request(), client=client, jurisdiction=LA)
     pack = R.PACKS["la"]
-    assert body["filing"] == {"name": "MyLA311", "url": pack["channels"]["web"]["url"], "phone": "311", "app": "MyLA311",
+    assert body["filing"] == {"name": "MyLA311", "url": pack["channels"]["web"]["url"], "phone": "311",
+                              "phone_label": "Inside Los Angeles", "app": "MyLA311",
                               "verified_on": pack["last_verified"]}
     assert client.calls[0]["output_format"] is R.Report
     assert R.contact_tokens(R.report_text(body), LA) == {"urls": [], "phones": []}
