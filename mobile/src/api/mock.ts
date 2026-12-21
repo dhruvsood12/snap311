@@ -89,7 +89,7 @@ function filing(pack: Pack, label: string): Filing {
   const redirect = pack.not_handled[label]?.redirect;
   const { web, app_ios, app_android, phone } = pack.channels;
   if (redirect) {
-    const line = redirect.phone ? phone.find((one) => one.number === redirect.phone) : undefined;
+    const line = phone.find((one) => one.number === redirect.phone && markedFor(one, label));
     return filingWith(redirect.name, redirect.url, line, null, redirect.url ? pack.last_verified : null);
   }
   const line = phone.find((one) => markedFor(one, label));

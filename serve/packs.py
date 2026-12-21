@@ -57,15 +57,16 @@ def _filing_with(name: str, url: str | None, line: dict | None, app: str | None,
 
 def _adapter_filing(pack: dict, label: str | None) -> dict:
     """A city's own filing. A phone is offered only on a line the pack marks (`reports_for`) as taking reports
-    of this label, or on the not-handled redirect's line, and always with that line's label. An urgent,
-    police or relay line the pack does not mark is never offered."""
+    of this label, and always with that line's label. For a not-handled label it is the redirect's line, and
+    only if that line is marked for the label too. An urgent, police or relay line the pack does not mark is
+    never offered, through the redirect either."""
     channels = pack["channels"]
     web = channels.get("web") or {}
     app = channels.get("app_ios") or channels.get("app_android") or {}
     phones = channels.get("phone") or []
     redirect = (pack.get("not_handled") or {}).get(label, {}).get("redirect")
     if redirect:
-        line = next((p for p in phones if p["number"] == redirect["phone"]), None) if redirect["phone"] else None
+        line = next((p for p in phones if p["number"] == redirect["phone"] and _marked_for(p, label)), None)
         return _filing_with(redirect["name"], redirect["url"], line, None,
                             pack.get("last_verified") if redirect["url"] else None)
     line = next((p for p in phones if _marked_for(p, label)), None)

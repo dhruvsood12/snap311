@@ -65,7 +65,7 @@ def test_generic_places_keep_their_filing_and_get_no_label():
                    "verified_on": fontana["verified_on"]}
 
 
-def test_every_offered_phone_is_a_pack_line_marked_for_the_label_or_the_redirect_line():
+def test_every_offered_phone_is_a_pack_line_marked_for_the_label():
     for pack_id, doc in packs.PACKS.items():
         if doc["kind"] != "adapter_city":
             continue
@@ -77,10 +77,8 @@ def test_every_offered_phone_is_a_pack_line_marked_for_the_label_or_the_redirect
                 continue
             line = lines[out["phone"]]
             assert out["phone_label"] == line["label"]
-            redirect = doc["not_handled"].get(label, {}).get("redirect")
             marked = line.get("reports_for")
-            assert (redirect and redirect["phone"] == out["phone"]) or marked == "all" or label in (marked or []), \
-                (pack_id, label)
+            assert marked == "all" or label in (marked or []), (pack_id, label)
 
 
 def test_the_rule_follows_the_pack_field_not_the_city(monkeypatch):
@@ -88,11 +86,14 @@ def test_the_rule_follows_the_pack_field_not_the_city(monkeypatch):
     doc["channels"]["phone"] = [
         {"label": "Urgent", "number": "619-000-0001"},
         {"label": "Trees only", "number": "619-000-0002", "reports_for": ["tree_issue"]},
+        {"label": "Vent covers", "number": "619-000-0005", "reports_for": ["sewer_vent_cover"]},
         {"label": "Everything", "number": "619-000-0003", "reports_for": "all"},
         {"label": "Also everything", "number": "619-000-0004", "reports_for": "all"},
     ]
     doc["not_handled"]["sewer_flooding"]["redirect"]["phone"] = "619-000-0001"
     doc["not_handled"]["illegal_posting"]["redirect"]["phone"] = "619-000-0009"
+    doc["not_handled"]["blocked_sidewalk"]["redirect"]["phone"] = "619-000-0002"
+    doc["not_handled"]["sewer_vent_cover"]["redirect"]["phone"] = "619-000-0005"
     assert not list(Draft202012Validator(PACK_SCHEMA).iter_errors(doc))
     monkeypatch.setitem(packs.PACKS, "sd", doc)
     sd = city("sd")
@@ -100,13 +101,30 @@ def test_the_rule_follows_the_pack_field_not_the_city(monkeypatch):
     assert (tree["phone"], tree["phone_label"]) == ("619-000-0002", "Trees only")
     graffiti = packs.filing(sd, "graffiti")
     assert (graffiti["phone"], graffiti["phone_label"]) == ("619-000-0003", "Everything")
+    for label in ("sewer_flooding", "illegal_posting", "blocked_sidewalk"):
+        out = packs.filing(sd, label)
+        assert out["phone"] is None and "phone_label" not in out, (label, out)
+        assert out["name"] == "Get It Done" and out["url"] == "https://www.sandiego.gov/get-it-done", label
+    vent = packs.filing(sd, "sewer_vent_cover")
+    assert (vent["phone"], vent["phone_label"]) == ("619-000-0005", "Vent covers")
+    doc["not_handled"]["sewer_flooding"]["redirect"]["phone"] = "619-000-0003"
     sewer = packs.filing(sd, "sewer_flooding")
-    assert (sewer["phone"], sewer["phone_label"]) == ("619-000-0001", "Urgent")
-    posting = packs.filing(sd, "illegal_posting")
-    assert posting["phone"] is None and "phone_label" not in posting
-    doc["channels"]["phone"] = doc["channels"]["phone"][:2]
+    assert (sewer["phone"], sewer["phone_label"]) == ("619-000-0003", "Everything")
+    doc["channels"]["phone"] = doc["channels"]["phone"][:3]
     assert packs.filing(sd, "graffiti")["phone"] is None
     assert packs.filing(sd, "tree_issue")["phone"] == "619-000-0002"
+
+
+def test_a_redirect_to_the_sd_urgent_line_is_never_offered(monkeypatch):
+    doc = copy.deepcopy(pack("sd"))
+    for entry in doc["not_handled"].values():
+        entry["redirect"]["phone"] = DISPATCH
+    assert not list(Draft202012Validator(PACK_SCHEMA).iter_errors(doc))
+    monkeypatch.setitem(packs.PACKS, "sd", doc)
+    for label in doc["not_handled"]:
+        out = packs.filing(city("sd"), label)
+        assert out["phone"] is None and "phone_label" not in out, label
+        assert DISPATCH not in json.dumps(out), label
 
 
 @pytest.mark.parametrize("bad", ["some", [], ["Tree"], ["tree_issue", "tree_issue"], True])

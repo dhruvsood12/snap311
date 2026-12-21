@@ -121,7 +121,7 @@ function filingFor(id, redirect, label = 'graffiti') {
   const data = pack(id);
   const { web, app_ios, app_android, phone } = data.channels;
   if (redirect) {
-    const line = redirect.phone ? (phone.find((one) => one.number === redirect.phone) ?? null) : null;
+    const line = redirect.phone ? (phone.find((one) => one.number === redirect.phone && marked(one, label)) ?? null) : null;
     return withLine({ name: redirect.name, url: redirect.url, app: null, verified_on: redirect.url ? data.last_verified : null }, line);
   }
   const line = phone.find((one) => marked(one, label)) ?? null;
@@ -906,4 +906,63 @@ test('round 2: the pipeline step promises the report only where Fixline can writ
   const code = RESULT.replace(/\s+/g, ' ');
   assert.ok(code.includes("{ label: 'Claude writes the report, where Fixline can', state: after, note: error ? undefined : 'when you ask' }, ];"), 'design\'s step object, exactly, as the last step');
   assert.ok(!code.includes("{ label: 'Claude writes the report', state"), 'the old label is gone');
+});
+
+function mockFiling() {
+  const code = readFileSync(join(ROOT, 'mobile', 'src', 'api', 'mock.ts'), 'utf8');
+  const file = ts.createSourceFile('mock.ts', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const found = new Map();
+  ts.forEachChild(file, (node) => {
+    if (ts.isFunctionDeclaration(node) && node.name) {
+      found.set(node.name.text, node.getText(file));
+    }
+  });
+  const names = ['markedFor', 'filingWith', 'filing'];
+  for (const name of names) {
+    assert.ok(found.has(name), `mock.ts has ${name}`);
+  }
+  const js = ts.transpile(`${names.map((name) => found.get(name)).join('\n')}\nreturn filing;`, { target: ts.ScriptTarget.ES2022 });
+  return new Function(js)();
+}
+
+test('round 2 S-2: a not-handled redirect offers its phone only when that line is marked for the label, in the mock as in serve/packs.py', () => {
+  const filing = mockFiling();
+  const redirect = (phone) => ({ reason: "Not handled by this city's 311", detail: null, redirect: { name: 'Get It Done', url: 'https://www.sandiego.gov/get-it-done', phone } });
+  const sd = pack('sd');
+  const synthetic = {
+    ...sd,
+    channels: {
+      ...sd.channels,
+      phone: [
+        { label: 'Urgent', number: '619-000-0001' },
+        { label: 'Trees only', number: '619-000-0002', reports_for: ['tree_issue'] },
+        { label: 'Vent covers', number: '619-000-0005', reports_for: ['sewer_vent_cover'] },
+        { label: 'Everything', number: '619-000-0003', reports_for: 'all' },
+      ],
+    },
+    not_handled: {
+      sewer_flooding: redirect('619-000-0001'),
+      illegal_posting: redirect('619-000-0009'),
+      blocked_sidewalk: redirect('619-000-0002'),
+      sewer_vent_cover: redirect('619-000-0005'),
+    },
+  };
+  for (const label of ['sewer_flooding', 'illegal_posting', 'blocked_sidewalk']) {
+    const out = filing(synthetic, label);
+    assert.equal(out.phone, null, label);
+    assert.ok(!('phone_label' in out), label);
+    assert.equal(out.url, 'https://www.sandiego.gov/get-it-done', `${label}: the link stays`);
+  }
+  assert.deepEqual([filing(synthetic, 'sewer_vent_cover').phone, filing(synthetic, 'sewer_vent_cover').phone_label], ['619-000-0005', 'Vent covers']);
+  assert.deepEqual([filing(synthetic, 'tree_issue').phone, filing(synthetic, 'tree_issue').phone_label], ['619-000-0002', 'Trees only']);
+  assert.deepEqual([filing(synthetic, 'graffiti').phone, filing(synthetic, 'graffiti').phone_label], ['619-000-0003', 'Everything']);
+  const urgent = { ...synthetic, not_handled: Object.fromEntries(Object.keys(sd.not_handled).map((label) => [label, redirect('619-527-7500')])) };
+  for (const label of Object.keys(sd.not_handled)) {
+    assert.equal(filing(urgent, label).phone, null, `${label}: a redirect to the SD urgent line is never offered`);
+  }
+  const la = pack('la');
+  for (const label of Object.keys(la.not_handled)) {
+    assert.deepEqual([filing(la, label).phone, filing(la, label).phone_label], ['311', 'Inside Los Angeles'], `${label}: LA's redirects keep 311, which is marked "all"`);
+    assert.deepEqual(filing(la, label), filingFor('la', la.not_handled[label].redirect, label), `${label}: the mock equals the test's copy of the server rule`);
+  }
 });
