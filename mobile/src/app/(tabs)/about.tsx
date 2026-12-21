@@ -26,13 +26,13 @@ const MARKER = 32;
 const DOES = [
   `Reads your photo and names the problem, one of ${CATEGORY_COUNT} categories, with a confidence score. When it isn't sure, it says so and shows its best guesses.`,
   "Names the agency that usually handles that kind of problem in San Francisco, from the city's own 311 history. In Los Angeles and San Diego, it names the category to pick in the city's own 311 service.",
-  'Checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.',
-  'Claude writes the report in your language, with an English copy for the city, and flags anything dangerous.',
+  "Where the city's data allows, checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.",
+  "Where Fixline can, Claude writes the report in your language, with an English copy for the city, and flags anything dangerous. Where it can't yet, it says so.",
   `Adds it to the live map if you choose. Pins are colored by kind of work, ${PIN_MARKS.length} groups, each with its own symbol: ${PIN_GROUPS}.`,
 ];
 
 const DOES_NOT = [
-  "It never files for you. Copy the report into your city's 311 service: SF311, MyLA311 or Get It Done.",
+  "It never files for you. Copy the report or the details into your city's 311 service: SF311, MyLA311 or Get It Done.",
   'It is not a City service. Agencies decide what gets fixed and when.',
   'It is not for emergencies. Call 911 if someone is in danger.',
   'Routing can be wrong. Every result lists the signals behind it.',

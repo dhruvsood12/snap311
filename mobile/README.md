@@ -1,6 +1,6 @@
 # mobile/
 
-The Fixline app (shown as Fixline SF) for iOS and Android: Expo SDK 58, Expo Router, TypeScript. Live map data comes from Convex (functions in [`../convex/functions`](../convex/functions)).
+The Fixline app for iOS and Android: Expo SDK 58, Expo Router, TypeScript. Live map data comes from Convex (functions in [`../convex/functions`](../convex/functions)).
 
 ## Run it
 ```bash

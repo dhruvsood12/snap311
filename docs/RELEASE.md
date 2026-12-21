@@ -1,4 +1,4 @@
-# Release checklist: Fixline SF (Snap311)
+# Release checklist: Fixline (Snap311)
 
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 

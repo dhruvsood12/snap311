@@ -23,7 +23,7 @@ import { stackedButton, textScale } from '../textScale';
 import { takeArrival } from '../arrival';
 import { inScreenOrder } from '../a11yText';
 
-export const BRAND = { name: 'Fixline', suffix: 'SF' };
+export const BRAND = { name: 'Fixline' };
 
 export const FOCUS_DELAY_MS = 250;
 
@@ -466,10 +466,9 @@ export function BrandBar({ right }: { right?: string }) {
   );
   return (
     <View style={styles.brandBar}>
-      <View ref={brand} style={styles.brand} accessible accessibilityRole="header" accessibilityLabel={`${BRAND.name} ${BRAND.suffix}`}>
+      <View ref={brand} style={styles.brand} accessible accessibilityRole="header" accessibilityLabel={BRAND.name}>
         <Square />
         <Text style={styles.brandName} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{BRAND.name}</Text>
-        <Text style={styles.brandSuffix} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{BRAND.suffix}</Text>
       </View>
       {right ? (
         <Text style={[type.label, styles.barRight]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
@@ -671,7 +670,6 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
     },
     brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     brandName: { ...type.title2 },
-    brandSuffix: { ...type.title2, color: colors.textMuted },
     barRight: { flexShrink: 1, textAlign: 'right' },
     titleBar: {
       minHeight: 52,
