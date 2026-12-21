@@ -63,7 +63,7 @@ The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany
   </picture>
 </p>
 
-*v1 screens.  iPhone 17 Pro Simulator in Expo Go, in the phone's light or dark theme to match yours. The Result screen is real: a pothole photo from the validation split (DataSF 311 media), classified by the served model on a local API, with the nearby reports and fix time from live DataSF data for the Simulator's location at City Hall. That API had no Claude key, so its cross-check reads Pending. The written report is from the v1 demo recording, where Claude wrote it in one real call and agreed with the category. The map reads the live demo map, whose reports are seeded.*
+*v1 screens. iPhone 17 Pro Simulator in Expo Go, in the phone's light or dark theme to match yours. The Result screen is real: a pothole photo from the validation split (DataSF 311 media), classified by the served model on a local API, with the nearby reports and fix time from live DataSF data for the Simulator's location at City Hall. That API had no Claude key, so its cross-check reads Pending. The written report is from the v1 demo recording, where Claude wrote it in one real call and agreed with the category. The map reads the live demo map, whose reports are seeded.*
 
 ## Model demo
 <picture>
