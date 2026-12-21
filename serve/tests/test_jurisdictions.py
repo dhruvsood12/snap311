@@ -147,6 +147,32 @@ def test_the_accepted_tiers_are_what_the_packs_say():
     assert len(sd["types"]) == 13 and all(t["live_check"] and t["fix_time"] for t in sd["types"].values())
 
 
+def test_san_diego_lists_one_request_type_per_match_entry_read_from_the_evidence():
+    evidence = load(ROOT / "docs" / "evidence" / "v2" / "sd_mapping_check.json")["per_label"]
+    for label, entry in pack("sd")["types"].items():
+        assert entry["match"] == evidence[label]["mapped"], label
+        assert len(entry["request_type"]) == len(entry["match"]), label
+        for name, m in zip(entry["request_type"], entry["match"]):
+            if m["detail"] is not None:
+                assert name == f"{m['service_name']} / {m['detail']}", label
+            elif m["detail_prefix"] is not None:
+                assert name == f"{m['service_name']} / {m['detail_prefix']} *", label
+            else:
+                assert name in (m["service_name"], f"{m['service_name']} (all details)"), label
+
+
+def test_san_diego_curb_ramp_defect_names_each_get_it_done_detail_on_its_own_row_21():
+    entry = pack("sd")["types"]["curb_ramp_defect"]
+    assert entry["request_type"] == ["Pavement Maintenance / DAMAGED CURB",
+                                     "Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE",
+                                     "Sidewalk Repair Issue / Curb Maintenance"]
+    assert [(m["service_name"], m["detail"], m["detail_prefix"]) for m in entry["match"]] == [
+        ("Pavement Maintenance", "DAMAGED CURB", None),
+        ("Pavement Maintenance", "CONCRETE CURB RAMPS REPAIR ISSUE", None),
+        ("Sidewalk Repair Issue", "Curb Maintenance", None)]
+    assert (entry["department"], entry["live_check"], entry["fix_time"]) == ([], True, True)
+
+
 @pytest.mark.parametrize("pack_id", ["ca_generic", "caltrans"])
 def test_a_pack_without_an_adapter_names_no_types(pack_id):
     doc = pack(pack_id)

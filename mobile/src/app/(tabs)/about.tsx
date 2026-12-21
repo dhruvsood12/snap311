@@ -11,6 +11,7 @@ import { BRAND, GroupedList, SectionHead, StatRow, TextLink } from '../../compon
 import { coverageRows } from '../../coverage';
 import { PIN_MARKS } from '../../mapPlace';
 import { PLACE_CITIES } from '../../place';
+import { PRIVACY, TERMS } from '../../policyText';
 import { figures, hairline, space, themed, useTheme } from '../../theme';
 import { dashMark, stackedButton } from '../../textScale';
 
@@ -111,6 +112,14 @@ export default function AboutScreen() {
     router.push({ pathname: '/welcome', params: { from: 'about' } });
   }
 
+  function openPolicy(path: '/privacy' | '/terms') {
+    if (opening.current) {
+      return;
+    }
+    opening.current = true;
+    router.push(path);
+  }
+
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -163,6 +172,11 @@ export default function AboutScreen() {
           )}
         </View>
 
+        <View style={styles.policies}>
+          <TextLink label={PRIVACY.title} accessibilityLabel={PRIVACY.title} onPress={() => openPolicy('/privacy')} />
+          <TextLink label={TERMS.title} accessibilityLabel={TERMS.title} onPress={() => openPolicy('/terms')} />
+        </View>
+
         <Text style={styles.footer}>
           Data: DataSF 311 Cases, MyLA311 Cases and San Diego's Get It Done requests. Grew out of Cal Hacks 13.0, Oct 2026. Not affiliated with any city or 311 service.
           {Constants.expoConfig?.version ? ` v${Constants.expoConfig.version}` : ''}
@@ -188,6 +202,7 @@ const useStyles = themed(({ colors, type }) =>
     headlineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
     headlineText: { flex: 1, gap: 2 },
     headlineTextStacked: { alignSelf: 'stretch', gap: 2 },
+    policies: { paddingHorizontal: 4 },
     footer: { ...type.small, color: colors.textMuted, paddingHorizontal: 4 },
   }),
 );
