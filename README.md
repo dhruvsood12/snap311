@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.png">
-  <img src="docs/media/hero-light.png" alt="Fixline SF. Photograph a street problem. Fixline works out who usually handles it. It writes the report in your language. You decide what gets sent. Beside the text, three iPhone screens: the Report tab with a pothole photo, the result naming Pothole or street pavement damage at 0.97 and routing it to SF Public Works, and the live map of San Francisco.">
+  <img src="docs/media/hero-light.png" alt="The v1.0 hero image, from before V2, titled Fixline SF. Photograph a street problem. Fixline works out who usually handles it. It writes the report in your language. You decide what gets sent. Beside the text, three iPhone screens: the Report tab with a pothole photo, the result naming Pothole or street pavement damage at 0.97 and routing it to SF Public Works, and the live map of San Francisco.">
 </picture>
 
-<p align="center"><b>Fixline names the problem in a street photo, finds the San Francisco agency that usually handles it, checks whether it's already reported, and writes the report in your language. You file it.</b></p>
+<p align="center"><b>Fixline names the problem in a street photo, finds the city department that usually handles it in San Francisco, Los Angeles or San Diego, checks whether it's already reported, and writes the report in your language. You file it.</b></p>
 
 <p align="center">
   <a href="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml"><img src="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/demo.gif" width="280" alt="A 33-second screen recording of Fixline in the iPhone Simulator. A pothole photo from the validation split is chosen, and the location reads 400 Van Ness Ave from the phone. The model names Pothole or street pavement damage at 0.97 and routes it to SF Public Works. The live check finds 0 open reports within 75 m and a typical fix of about 4 days. Claude writes the report, Pothole opening through patched asphalt, and the cross-check turns to Agree. The recording ends on the read-only map, 7 reports in 5 places.">
+  <img src="docs/media/demo.gif" width="280" alt="A 33-second screen recording of the v1.0 app, San Francisco only, in the iPhone Simulator. A pothole photo from the validation split is chosen, and the location reads 400 Van Ness Ave from the phone. The model names Pothole or street pavement damage at 0.97 and routes it to SF Public Works. The live check finds 0 open reports within 75 m and a typical fix of about 4 days. Claude writes the report, Pothole opening through patched asphalt, and the cross-check turns to Agree. The recording ends on the read-only map, 7 reports in 5 places.">
 </p>
 
 <p align="center"><i>The served model, live DataSF data and one real Claude report, recorded in the iOS Simulator with the v1.0 app. The photo picker is cut, and some waits play faster.</i></p>
@@ -25,9 +25,9 @@ https://github.com/user-attachments/assets/d6d9042e-17c9-4b95-b225-9d1b0d87c532
 ## What it does
 - **Photo in, category out.** A fine-tuned SigLIP 2 + DINOv2 image ensemble names one of 17 street problems from the pixels alone, and the agency that usually handles it, or says it isn't sure and lets the resident pick. Location never enters the prediction ([DECISIONS, 2026-11-01](docs/DECISIONS.md#2026-11-01)).
 - **Live city data.** It checks DataSF for open reports of the same kind within 75 m, and shows how long that kind of problem usually takes to fix.
-- **Claude writes the report** in the resident's language (six languages) with an English copy for the city, gives a second opinion on the category, and flags danger with a Call 911 card.
-- **You file it.** Fixline never files to SF 311; it hands you the report and a link to sf311.org.
-- **San Francisco today. The rest of California is built but not switched on.** On the server, V2 adds Los Angeles, San Diego and a filing fallback for every other California address. The app still accepts San Francisco locations only ([What V2 adds](#what-v2-adds)).
+- **Claude writes the report** in the resident's language (six languages) with an English copy for the city, gives a second opinion on the category, and flags danger with a Call 911 card. Outside San Francisco, the Claude report is off for a city until it passes a pre-registered test ([Cities and routing](#cities-and-routing)).
+- **You file it.** Fixline never files to a city's 311; it hands you the report and a link to that city's service.
+- **Three cities, and a fallback for the rest of California.** San Francisco, Los Angeles and San Diego are first-class. The app accepts locations in those three cities. The server also returns where to file for any other California address ([Cities and routing](#cities-and-routing)).
 
 ## Headline numbers
 | | Result | Source (`reports/final_eval.json`) |
@@ -36,28 +36,28 @@ https://github.com/user-attachments/assets/d6d9042e-17c9-4b95-b225-9d1b0d87c532
 | Right when it answers on its own (68.6% of photos) | **89.5%** | `without_geo_prior.selective` |
 | Against Claude zero-shot on the same 1,020 photos | **79.8%** vs 71.0% | `subset_1020.model.top1`, `subset_1020.claude_zeroshot.top1` |
 
-These are San Francisco numbers. The model was trained on SF 311 photos and scored once on a sealed SF test set. No file in `reports/` measures it on Los Angeles or San Diego photos.
+These are San Francisco numbers. The model was trained on SF 311 photos and scored once on a sealed SF test set. Accuracy is not measured in Los Angeles or San Diego: no file in `reports/` scores the model on photos from either city.
 
 > **No physical phone has been tested yet.** Everything so far ran in the iOS Simulator and on the Android emulator. See the [known limits](docs/OVERVIEW.md#known-limits).
 
-The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany (model training and the first inference API) and Krishang Khandelwal (evaluation, calibration, city data and the first Claude report writer). Everything since the hackathon is Dhruv Sood's work, built with Claude Code. Snap311 is the repository's name; the app is Fixline.
+The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany (model training and the first inference API) and Krishang Khandelwal (evaluation, calibration, city data and the first Claude report writer). Everything since the hackathon is Dhruv Sood's work, built with Claude Code. Snap311 is the repository's name; the app is Fixline. V2 keeps the name Fixline ([DECISIONS, 2026-12-19](docs/DECISIONS.md#2026-12-19)).
 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/02-report-dark.png">
-    <img src="docs/media/02-report-light.png" width="200" alt="The Report tab with a pothole photo chosen. A chip on the photo reads Phone 37.7793, −122.4192. The location shows as 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English, and an optional note field follows.">
+    <img src="docs/media/02-report-light.png" width="200" alt="The v1.0 Report tab with a pothole photo chosen. A chip on the photo reads Phone 37.7793, −122.4192. The location shows as 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English, and an optional note field follows.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/03-result-dark.png">
-    <img src="docs/media/03-result-light.png" width="200" alt="The result for the pothole photo: Pothole or street pavement damage at 0.97 confidence, routed to SF Public Works. It shows 0 open reports within 75 m and a typical fix of about 4 days (most within 10 days, District 5, last 12 months). The Why this route panel lists the category, confidence 0.97 above the 0.78 floor, a pending Claude cross-check, no override and the phone location, above Write my report.">
+    <img src="docs/media/03-result-light.png" width="200" alt="The v1.0 result for the pothole photo: Pothole or street pavement damage at 0.97 confidence, routed to SF Public Works. It shows 0 open reports within 75 m and a typical fix of about 4 days (most within 10 days, District 5, last 12 months). The Why this route panel lists the category, confidence 0.97 above the 0.78 floor, a pending Claude cross-check, no override and the phone location, above Write my report.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/08-report-card-dark.png">
-    <img src="docs/media/08-report-card-light.png" width="200" alt="The end of the result after Claude wrote the report. The Why this route panel shows the cross-check as Agree (Claude: pothole or street pavement damage). Under Your report in English, the report is titled Pothole opening through patched asphalt: a pothole has opened in the middle of an older asphalt patch, with broken pavement at its edges, near 400 Van Ness Ave. A line says the report hasn't been sent and names Public Works, Street and Sewer Repair, usually fixed within about 4 days. Buttons: Copy report, Add to map and Open sf311.org, then We never file for you.">
+    <img src="docs/media/08-report-card-light.png" width="200" alt="The v1.0 end of the result after Claude wrote the report. The Why this route panel shows the cross-check as Agree (Claude: pothole or street pavement damage). Under Your report in English, the report is titled Pothole opening through patched asphalt: a pothole has opened in the middle of an older asphalt patch, with broken pavement at its edges, near 400 Van Ness Ave. A line says the report hasn't been sent and names Public Works, Street and Sewer Repair, usually fixed within about 4 days. Buttons: Copy report, Add to map and Open sf311.org, then We never file for you.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/04-map-dark.png">
-    <img src="docs/media/04-map-light.png" width="200" alt="The live map of San Francisco with lettered pins colored by agency. The header reads 7 reports in 5 places, with DPW 4, MTA 2, PUC 1 and OTH 0, and explains that the number on a pin counts reports within 75 m, the v1 grouping (the map now groups within 160 m).">
+    <img src="docs/media/04-map-light.png" width="200" alt="The v1.0 live map of San Francisco with lettered pins colored by agency. The header reads 7 reports in 5 places, with DPW 4, MTA 2, PUC 1 and OTH 0, and explains that the number on a pin counts reports within 75 m, the v1 grouping (the map now groups within 160 m).">
   </picture>
 </p>
 
@@ -95,6 +95,21 @@ When it isn't sure, it says so and the resident picks. That is the trade between
 
 The charts come from `reports/final_eval.json` only, made by [eval/readme_charts.py](eval/readme_charts.py). The model card is [reports/MODEL_CARD.md](reports/MODEL_CARD.md), and every decision behind it is in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+## Cities and routing
+| Place | What the app does | Where the resident files |
+|---|---|---|
+| San Francisco | Open-report check and typical fix time from DataSF, for all 17 categories. Claude writes the report. | SF311 (sf311.org) |
+| Los Angeles | Open-report check and fix time from MyLA311 Cases 2026 for 10 of the 17 categories. 3 get a filing link only, and 4 aren't handled by LA's 311. | MyLA311, under the request types listed in [la.json](contracts/jurisdictions/la.json) |
+| San Diego | Open-report check and fix time from a daily copy of Get It Done data that the server keeps, for 13 categories. 4 aren't handled. | Get It Done, under the request types listed in [sd.json](contracts/jurisdictions/sd.json) |
+| Other California | The server returns a filing link for any of 105 listed cities and counties, or the place's name alone. The app doesn't open these places yet. | The place's own link ([ca_generic.json](contracts/jurisdictions/ca_generic.json)) |
+
+How a report is routed:
+- **The place decides.** The app reads the photo's GPS, the phone's location or a typed address, and checks it against the outlines of the three cities in `PLACE_CITIES` ([mobile/src/place.ts](mobile/src/place.ts)). The server's own resolver, built from Census boundaries, has the final word.
+- **Each city has a pack.** A pack in [contracts/jurisdictions/](contracts/jurisdictions/) maps the 17 categories to that city's request types, names the channels and says which categories the city doesn't handle. [LA tiers](docs/evidence/v2/la_tiers.md) and [SD tiers](docs/evidence/v2/sd_tiers.md) show the measured result for each category.
+- **The card names the city's own service.** For Los Angeles and San Diego, the Result card says which 311 service to use and lists the pack's request types for the category, verbatim. If the pack has no match, it says so and asks the resident to pick the closest one.
+- **A report is for a city that is enabled.** `/report` resolves the city from the point. A point outside San Francisco answers 503 with no Claude call unless that city is in `REPORT_V2_CITIES`. Claude-written reports for Los Angeles are enabled only after a pre-registered evaluation on validation photos passes ([run plan](docs/evidence/v2/eval-run-plan.md)). Until a city is enabled, the app offers the copy-details card with that city's filing link.
+- **Fixline never files.** It produces the report and a link. The resident files it.
+
 ## How it works
 ```mermaid
 flowchart LR
@@ -102,11 +117,11 @@ flowchart LR
   App -->|category and location| Context["/context"]
   App -->|photo, category, language| Report["/report<br/>Claude"]
   App <-->|live query, add to map, +1| Convex["Convex live map"]
-  App -.->|link only| SF311["sf311.org<br/>(the resident files)"]
+  App -.->|link only| SF311["City 311 service<br/>(the resident files)"]
   Context --> Resolver["Jurisdiction resolver<br/>(offline, California boundaries)"]
   Resolver --> SF["San Francisco<br/>DataSF, live"]
-  Resolver -.-> LA["Los Angeles<br/>MyLA311, live"]
-  Resolver -.-> SD["San Diego<br/>daily Get It Done copy"]
+  Resolver --> LA["Los Angeles<br/>MyLA311, live"]
+  Resolver --> SD["San Diego<br/>daily Get It Done copy"]
   Resolver -.-> CA["Other California places<br/>filing link only"]
   subgraph API["FastAPI (serve/)"]
     Classify
@@ -116,54 +131,71 @@ flowchart LR
   end
 ```
 
-1. **Photo.** The resident takes or picks a photo. The app reads where it was taken (the photo's GPS, the phone's location or a typed address) and checks that it is in San Francisco.
+1. **Photo.** The resident takes or picks a photo. The app reads where it was taken (the photo's GPS, the phone's location or a typed address) and checks that it is in San Francisco, Los Angeles or San Diego.
 2. **Category.** `/classify` runs the image model on the pixels alone and returns its top 3 categories. Below a confidence floor fixed on validation, the app says it isn't sure and the resident picks.
 3. **City data.** `/context` resolves the point to a jurisdiction, then asks that city's data for open reports of the same kind within 75 m and the typical fix time.
 4. **Report.** `/report` sends the photo, category, location, address and note to Claude, which writes the report in the chosen language with an English copy, gives a second opinion on the category and flags danger.
-5. **Filing and the map.** The resident copies the report and files it on sf311.org. They can also add it to the live map, which stores no photo.
+5. **Filing and the map.** The resident copies the report and files it with the city's 311 service. They can also add it to the live map, which stores no photo.
 
-Dotted lines are merged on `main` but not yet reachable from the app, which accepts San Francisco locations only. Each step in detail, and what Fixline sends where, is in [docs/OVERVIEW.md](docs/OVERVIEW.md#how-it-works). Fixline doesn't save the photo, and the live map never stores it.
+Dotted lines are paths for other California places, which the server answers but the app doesn't open yet. Each step in detail, and what Fixline sends where, is in [docs/OVERVIEW.md](docs/OVERVIEW.md#how-it-works). Fixline doesn't save the photo, and the live map never stores it.
 
 ## What V2 adds
-V2 started on Dec 17 2026 with two goals: cover California, not only San Francisco, and redesign the app ([DECISIONS, 2026-12-17](docs/DECISIONS.md#2026-12-17)). Everything below is merged on `main`. The California pieces are built but not yet enabled: the app still accepts San Francisco locations only (`PLACE_CITIES` in [mobile/src/place.ts](mobile/src/place.ts)), and [Status](#status) lists what has to land first.
+V2 started on Dec 17 2026 with two goals: cover California, not only San Francisco, and redesign the app ([DECISIONS, 2026-12-17](docs/DECISIONS.md#2026-12-17)). Everything below is merged on `main`. The PR numbers are the record in [docs/STATUS.md](docs/STATUS.md).
 
 - **Jurisdiction resolver** (#161). An offline lookup, written with the Python standard library, that places a point in San Francisco, Los Angeles or San Diego, another California city, an unincorporated county area, or outside California. Its boundary file is built from US Census TIGER/Line places and counties by `scripts/build_boundaries.py`, published as the `geo-boundaries-v1` release asset, and loaded only if its sha256 matches. `GET /jurisdiction` returns the answer, and `/context` uses it to pick the city's data source ([serve/geo/resolver.py](serve/geo/resolver.py)).
-- **Los Angeles adapter** (#157, #168, #178). Reads the MyLA311 Cases 2026 dataset on data.lacity.org, which updates daily. Of the 17 categories, 10 get the open-report check and the typical fix time, 3 get a filing link only, and 4 aren't handled by LA's 311 ([la.json](contracts/jurisdictions/la.json), [la_tiers.md](docs/evidence/v2/la_tiers.md)).
-- **San Diego adapter** (#158, #167, #176). Reads a daily copy of the city's Get It Done open data that the server keeps, so no location leaves the server for this check. 13 categories get the check and the fix time, and 4 aren't handled ([sd.json](contracts/jurisdictions/sd.json), [sd_tiers.md](docs/evidence/v2/sd_tiers.md)).
-- **Statewide filing fallback** (#156, #161). For any other California address, the server returns where to file. [ca_generic.json](contracts/jurisdictions/ca_generic.json) lists filing links for 105 California cities and counties, and a place it doesn't list is shown by name only.
-- **A report prompt for other cities** (#159, #177). Outside SF, filing contacts come from the city's pack and are never written by the model. Web addresses and phone numbers in the resident's note are removed before the prompt is built, the prompt shows the model none, and a deny-all check turns any report text that looks like one into a 503. San Francisco keeps the v1 prompt. The v2 prompt is off for every city (`REPORT_V2_CITIES` is empty by default) until it passes a pre-registered test on validation photos, which hasn't run yet ([run plan](docs/evidence/v2/eval-run-plan.md)).
-- **Premium native redesign** (#163, #165, #166, #169, #174, #186). Report, Result, Map, About and the welcome were rebuilt in a style based on Apple's iOS 26 design kit, with light and dark themes, a raspberry accent and a new cone app icon. For a non-SF report, Result shows the city's own filing name, link and phone when the server returns them.
-- **Map privacy** (#160 on the server; #169, #186 and #193 in the app). The new Convex functions keep encampment reports off the public map, round saved points to about 100 m, return only the fields the map needs, can expire rows after 90 days, and include a one-time backfill that rounds and strips old rows. In the app, a save to the map no longer carries the address or the report's title, and the Map reads both the current rows and the new shape. The server side is merged but **not deployed**: the live map still runs the v1 functions.
+- **Los Angeles and San Diego adapters** (#157, #168, #178 for Los Angeles; #158, #167, #176 for San Diego). Los Angeles reads the MyLA311 Cases 2026 dataset on data.lacity.org, which updates daily. San Diego reads a daily copy of Get It Done open data that the server keeps, so no location leaves the server for this check.
+- **Statewide filing fallback** (#156, #161). For any other California address, the server returns where to file, from [ca_generic.json](contracts/jurisdictions/ca_generic.json). A place it doesn't list is shown by name only.
+- **The California place gate** (#210). The app opens San Francisco, Los Angeles and San Diego from one list, with outlines built from the boundary file by `scripts/build_city_outlines.py`. Typed addresses are placed by their own city name, and text the geocoder can't place is used only after the resident confirms it is in San Francisco, so it can't reach the San Francisco report writer as a Los Angeles or San Diego report. Result and the place card name the city's own 311 service and the pack's request types.
+- **`/report` resolves the city** (#207). A point outside San Francisco answers 503 with no Claude call and no budget spent, unless that city is listed in `REPORT_V2_CITIES`, which is empty by default.
+- **A report prompt for other cities** (#159, #177). Outside SF, filing contacts come from the city's pack and are never written by the model. Web addresses and phone numbers in the resident's note are removed before the prompt is built, the prompt shows the model none, and a deny-all check turns any report text that looks like one into a 503. San Francisco keeps the v1 prompt.
+- **Premium native redesign** (#163, #165, #166, #169, #174, #186). Report, Result, Map, About and the welcome were rebuilt in a style based on Apple's iOS 26 design kit, with light and dark themes, a raspberry accent and a new cone app icon.
+- **Work-group pins** (#203). Map pins, the legend, the list and the place card use the Result card's five work-group colours, each with its own symbol, so one report never wears two colour codes.
+- **A per-row report for the evaluation** (#202). The v2 report evaluation writes a status for every row and computes its agreement floor for exactly the rows it runs.
+- **Map privacy.** The app sends no address or report title with a save to the map, rounds every public point to about 100 m (#169, #186, #193), and reads both the old rows and the new shape. The server functions (#160) keep encampment reports off the public map, return only the fields the map needs, can expire rows after 90 days, and include a one-time backfill that rounds and strips old rows.
 - **Security hardening.**
-  - Per-client rate limits on `/classify`, `/context` and `/jurisdiction` (#172). By default one client can use at most a third of the hourly and the daily `/report` budgets (`serve/app.py`; #189 added the daily share).
+  - Per-client rate limits on `/classify`, `/context` and `/jurisdiction` (#172), and a per-client share of the daily `/report` budget (#189).
   - Coordinates stay out of the access log, and every documented API start uses `--no-access-log` (#183, #188).
   - City data calls run in per-city slots, with read deadlines and a cap on redirects (#170, #181).
   - The Anthropic client connects only to api.anthropic.com or a loopback address (#196), and follows no redirect (`serve/claude_report.py`).
-  - The app deletes its photo files when the report flow ends (#194, #205).
+  - The app deletes its photo files when the report flow ends (#194, #205, #209).
   - Python tests run under a guard that refuses any connection off the machine (#179, #184, #191).
 
+## Privacy
+- **The photo.** Fixline doesn't save it. The server reads it to classify it and, for a report, sends it to Claude. The app deletes its own photo files when the report flow ends. The live map never stores a photo.
+- **The location.** It goes to the server for the address check, the nearby-report check and the report. The phone's map service, Apple or Google, turns it into an address. Coordinates stay out of the server's access log.
+- **The live map.** A save to the map carries the category, agency, a point rounded to about 100 m, the report's language and how each decision was made. It carries no address and none of the report's text. Encampment reports never appear on the public map.
+- **What is deployed.** The live map's Convex deployment runs the v1 functions until the privacy functions (#160) are deployed. That waits for a phone build that reads the new shape, a data export, a dry-run backfill count and Dhruv's sign-off ([V2-MUST-LAND](docs/V2-MUST-LAND.md), rows 9 and 10). The 90-day expiry stays off until then.
+- **Claude.** A report call sends the photo, category, location, address and note to the Anthropic API. In cities outside San Francisco, web addresses and phone numbers in the note are removed first.
+
+The full account of what is sent where is the privacy paragraph in [docs/OVERVIEW.md](docs/OVERVIEW.md#how-it-works).
+
+## Not in v2.0
+- **The launch splash.** Planned for v2.0.1.
+- **Claude-written reports for San Diego.** Decided after the pre-registered evaluation. Until then, a San Diego report gets the copy-details card and the Get It Done link.
+- **Retraining the model.** A separate track. The model is the v1 model.
+- **Accuracy numbers for Los Angeles and San Diego.** Not measured in either city.
+- **Other California cities in the app.** The server answers for them; the app doesn't open them.
+- **A hosted API.** The API runs on a Mac, bound to 127.0.0.1.
+
 ## Status
-V2 is in progress on `main`. v1.0 is still the latest release. The full record is [docs/STATUS.md](docs/STATUS.md).
+`main` holds V2, the California release. v1.0 is the latest tagged release until v2.0 is tagged. The full record is [docs/STATUS.md](docs/STATUS.md).
 
 **Live**
 - [v1.0](https://github.com/dhruvsood12/snap311/releases/tag/v1.0), the San Francisco app, tagged on Dec 11 2026.
 - The live map on a Convex cloud deployment, running the v1 functions, with seeded demo reports.
 - There is no public hosted API. The model API runs on a Mac, bound to 127.0.0.1.
 
-**Merged, not yet enabled or deployed**
-- The California back end: the resolver, the Los Angeles and San Diego adapters and the statewide fallback. With the boundary file present, `/context` and `/jurisdiction` answer for any California point, but the app sends San Francisco points only.
-- The v2 report prompt, off for every city.
-- The map privacy functions (#160). They deploy only after a phone build that reads the new shape, a data export, a dry-run backfill count and a sign-off ([V2-MUST-LAND](docs/V2-MUST-LAND.md), row 10). The 90-day expiry stays off until then (row 9).
+**On `main`**
+- The app, the resolver, the Los Angeles and San Diego adapters and the statewide fallback, as listed in [What V2 adds](#what-v2-adds).
+- The v2 report prompt, off for every city until it passes its pre-registered test.
+- The map privacy functions (#160), not yet deployed.
 
-**Pending**
-- `/report` resolving the city, so that a Los Angeles or San Diego report answers 503 with no Claude call until that city is enabled (#207, open).
-- Work-group colours and marks on the Map's pins and legend, so the Map and the Result card use one colour scheme (#203, open).
-- In-app Privacy and Terms screens (#204, open).
-- The pre-registered test of the v2 report prompt on validation photos. The run plan is merged; no run has happened (#201 and #202, open).
-- A coarse place name on map rows and pins, from the rounded point on the server, before the privacy functions deploy (row 18).
-- Opening the California gate in the app, after the items above, with Los Angeles and San Diego device checks (rows 6, 12 and 19).
-- A physical-phone run, and VoiceOver on a device.
-- The v2.0 release.
+**Still to do**
+- The pre-registered test of the v2 report prompt on validation photos, then enabling the cities that pass.
+- A device pass on iOS and Android in each city, and on a physical phone. VoiceOver hasn't been checked on a device.
+- Screenshots and a demo in the V2 look. The images above are v1.0.
+- Deploying the map privacy functions, then the 90-day expiry.
+- The 2027 Los Angeles dataset id, which is needed from Jan 1 2027 ([V2-MUST-LAND](docs/V2-MUST-LAND.md), row 11).
 
 ## Tech stack
 | Part | Built with |
@@ -232,7 +264,7 @@ To run it on your own phone in Expo Go, follow [docs/PHONE_RUN.md](docs/PHONE_RU
 <summary><b>What is real, what is mocked, and the known limits</b></summary>
 
 - [What is real and what is mocked](docs/OVERVIEW.md#what-is-real-and-what-is-mocked)
-- [Known limits](docs/OVERVIEW.md#known-limits): no physical phone tested; the app accepts San Francisco locations only; Android library photos use the phone's location; Android in Expo Go has no language tag on a translated report; the live map's save endpoint has no sign-in.
+- [Known limits](docs/OVERVIEW.md#known-limits): no physical phone tested; Android library photos use the phone's location; Android in Expo Go has no language tag on a translated report; the live map's save endpoint has no sign-in.
 - [Who it is for](docs/OVERVIEW.md#who-it-is-for) and [the problem](docs/OVERVIEW.md#the-problem)
 - [Repository layout](docs/OVERVIEW.md#repository)
 </details>
