@@ -8,7 +8,7 @@ In these terms, "we" means Dhruv Sood, who runs Fixline. These terms are an agre
 
 ## What Fixline is
 
-Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, checks public city data and can draft a report for you to file. This version works in San Francisco, Los Angeles and San Diego. For now it drafts reports only in San Francisco.
+Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, checks public city data and can draft a report for you to file. This version works in San Francisco, Los Angeles and San Diego. Where Fixline can't draft a report yet, it says so.
 
 ## Who can use Fixline
 
@@ -95,7 +95,7 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 | Statement | Code |
 |---|---|
 | This version works in San Francisco, Los Angeles and San Diego | `mobile/src/place.ts` (`PLACE_CITIES` lists `sf`, `la` and `sd`) |
-| For now it drafts reports only in San Francisco | `serve/app.py` (`report` answers not yet for a point outside San Francisco unless `REPORT_V2_CITIES` lists its city, which `serve/claude_report.py` `v2_enabled` reads, empty by default); `docs/DECISIONS.md` (2026-12-19, Q4: Los Angeles and San Diego reports stay off until the new report writer passes its pre-registered test); the app shows `writerOffText` (`mobile/src/a11yText.ts`) |
+| Where Fixline can't draft a report yet, it says so | `serve/app.py` (`report` answers not yet for a point outside San Francisco unless `REPORT_V2_CITIES` lists its city, which `serve/claude_report.py` `v2_enabled` reads, empty by default); `docs/DECISIONS.md` (2026-12-19, Q4: Los Angeles and San Diego reports stay off until the new report writer passes its pre-registered test); the app shows `writerOffText` (`mobile/src/a11yText.ts`) |
 | Not part of SF311, MyLA311, Get It Done or any other 311 service | the filing links are the cities' own sites, opened with `Linking.openURL` (`OpenSf311`, `OpenFiling` in `mobile/src/app/result.tsx`) |
 | Fixline never files | `mobile/src/app/result.tsx` opens the city site with `Linking.openURL` (`OpenSf311`, `OpenFiling`) and copies text with `expo-clipboard`; nothing posts to a city. `CLAUDE.md` hard rule 7 |
 | Call 911 | `mobile/src/app/result.tsx` (the emergency card's Call 911 button dials `tel:911`); `serve/claude_report.py` sets `emergency` |

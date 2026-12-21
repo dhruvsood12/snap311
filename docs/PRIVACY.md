@@ -38,7 +38,7 @@ This is everything that leaves your phone, and who receives it.
 - DataSF, San Francisco's open-data service: for a point in San Francisco, our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.
 - Los Angeles and San Diego open data: for a point in Los Angeles, our server sends a small area around it and the kind of problem to the city's open-data service, which publishes MyLA311 cases, to find similar open reports nearby. Los Angeles does not get your photo, your note or your IP address. For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent.
 - Convex, which runs the live map service: only what The live map, below, describes. Convex also sees your IP address when the app connects to the map.
-- Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it with San Francisco, Los Angeles or San Diego added. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.
+- Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.
 - Apple Maps on iPhone, or Google Maps on Android: the map area you look at, to draw the live map.
 - A tunnel service, such as Cloudflare, may carry traffic between the app and our server. If one is used, it can see that traffic and your IP address.
 - Expo: for now, Fixline runs inside Expo Go, an app made by Expo. Expo Go loads Fixline's code from a development server that we run. Fixline's own code sends nothing to Expo. Expo's policy covers Expo Go itself.
@@ -65,7 +65,7 @@ Anyone can see the map. Anyone who asks the map service directly can read every 
 
 The app doesn't offer to add encampment reports to the map.
 
-Map entries have no automatic expiry today. They stay until they are deleted by hand. To ask us to remove an entry, use the contact details below, and tell us the place, the day and the kind of problem. We can't tell who added an entry.
+Map entries have no automatic expiry today. They stay until they are deleted by hand. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. We can't tell who added an entry.
 
 ## Your photo on your phone
 
@@ -112,7 +112,7 @@ If you live in California, you have the right to:
 
 We don't sell your personal information, and we don't share it for advertising.
 
-To make a request, use the contact details below. Someone you authorize can also make a request for you. Our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the place, the day and the kind of problem.
+To make a request, use the contact details below. Someone you authorize can also make a request for you. Our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.
 
 ## Children
 
@@ -154,10 +154,11 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 - The contact is the repo's GitHub Issues page, Dhruv's decision on 2026-12-21; there is no email or phone. The link works for others only once the repo is public. While it is private, visitors see GitHub's 404.
 - Checked against `main` at `de5826b` on 2026-12-19, which includes PR #205 (photo-cache 2) and PR #196 (class-only server logs, a validated `cf-connecting-ip`, and no redirects on the Claude client). The map statements were checked against the Convex functions deployed today, at `9500df9`.
 - The city lines, the contact and the date were re-checked on 2026-12-21 against `main` at `0d35287`, which includes PR #210 (the California gate: San Francisco, Los Angeles and San Diego) and PR #212.
+- The city lines (DataSF for a point in San Francisco; Los Angeles's small area; San Diego's daily copy, with nothing about you sent) assume the boundary file is loaded (no "no boundary file:" line at startup, `NO_BOUNDARIES_LINE` in `serve/app.py`). Without it, `/context` answers as v1. See issue #222.
 
 ### The one deploy-dependent section
 
-"The live map" is `DEPLOY_DEPENDENT_MAP_SECTION` in `mobile/src/policyText.ts`, and `MAP_BACKEND_DESCRIBED` names the deployed commit it describes (`9500df9`). It is the only part of either document whose truth depends on the map backend deploy: what the map stores, how precise the stored location is, who can read it, and how long it stays. No other section mentions rounding or expiry, and the test enforces that. After PR #160's Convex functions are deployed, its backfill has run and `RETENTION_ENABLED` is `true` on the deployment, one commit replaces that section, this mirror and `MAP_BACKEND_DESCRIBED`. Until then the section must keep describing `9500df9`.
+"The live map" is `DEPLOY_DEPENDENT_MAP_SECTION` in `mobile/src/policyText.ts`, and `MAP_BACKEND_DESCRIBED` names the deployed commit it describes (`9500df9`). It is the only part of either document whose truth depends on the map backend deploy: what the map stores, how precise the stored location is, who can read it, and how long it stays. No other section mentions rounding or expiry, and the test enforces that. After PR #160's Convex functions are deployed, its backfill has run and `RETENTION_ENABLED` is `true` on the deployment, one commit replaces that section, this mirror and `MAP_BACKEND_DESCRIBED`. The new section keeps the removal sentence ("To ask us to remove an entry, ...") unchanged (`docs/V2-MUST-LAND.md` row 22). Until then the section must keep describing `9500df9`.
 
 ### Where each statement comes from
 

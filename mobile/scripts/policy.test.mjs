@@ -56,6 +56,7 @@ const { PRIVACY, TERMS, OPERATOR, CONTACT, CONTACT_LINK, UPDATED, DEPLOY_DEPENDE
 const { PLACE_CITIES } = await appModule('place.ts');
 const COMPANY_LINKS = ['Anthropic privacy policy', 'Convex privacy policy', 'Apple privacy policy', 'Google privacy policy', 'Expo privacy policy', 'Cloudflare privacy policy'];
 const HINT = 'Opens in your browser.';
+const MAP_REMOVAL = 'To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.';
 
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const doc = (name) => readFileSync(join(DOCS, name), 'utf8');
@@ -207,6 +208,14 @@ test('the privacy policy has every required section, in order, with the facts ea
   }
   assert.match(california, /don't sell your personal information/);
   assert.match(california, /contact details below/);
+  assert.ok(
+    california.includes('If you ask about a map entry, tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.'),
+    'a California request about a map entry asks for a rough area, never a street address, since issues are public',
+  );
+  assert.ok(section(PRIVACY, 'live-map').includes(MAP_REMOVAL), 'the live map removal route asks for a rough area, never a street address');
+  for (const document of [PRIVACY, TERMS]) {
+    assert.doesNotMatch(allText(document).join('\n'), /tell us the place,/, `${document.title}: no request asks for the exact place`);
+  }
   const links = PRIVACY.sections.find((item) => item.id === 'other-policies').body.flatMap((block) => (typeof block === 'object' && 'links' in block ? block.links : []));
   assert.deepEqual(links.map((link) => link.label), COMPANY_LINKS, 'each label is the whole visible text, so the screen adds nothing to it');
   for (const link of links) {
@@ -258,6 +267,7 @@ test('everything that depends on the map backend deploy sits in the one live map
   const live = sectionText(DEPLOY_DEPENDENT_MAP_SECTION).join(' ');
   assert.match(live, /not rounded/, 'today the map keeps the location as sent');
   assert.match(live, /no automatic expiry today/, 'today nothing expires');
+  assert.ok(live.includes(MAP_REMOVAL), 'the post-#160 replacement keeps this sentence unchanged (docs/V2-MUST-LAND.md row 22)');
   for (const document of [PRIVACY, TERMS]) {
     for (const other of document.sections.filter((item) => item !== DEPLOY_DEPENDENT_MAP_SECTION)) {
       const text = sectionText(other).join(' ');
@@ -437,12 +447,13 @@ test('the policy text and docs describe the three cities the app covers, not San
   }
   const what = section(TERMS, 'what');
   assert.match(what, /This version works in San Francisco, Los Angeles and San Diego\./);
-  assert.match(what, /For now it drafts reports only in San Francisco\./, 'Los Angeles and San Diego reports wait for the pre-registered eval');
+  assert.match(what, /Where Fixline can't draft a report yet, it says so\./, 'true with Los Angeles and San Diego off, and once they are on');
+  assert.doesNotMatch(what, /drafts reports only in San Francisco/);
   for (const name of names) {
     assert.ok(section(PRIVACY, 'choices').includes(name), `Your choices names ${name}`);
   }
   const recipients = section(PRIVACY, 'recipients');
-  assert.match(recipients, /it may also send it with San Francisco, Los Angeles or San Diego added/, 'the address search tries each city');
+  assert.match(recipients, /If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added\./, 'the address search tries each city');
   assert.doesNotMatch(recipients, /adds San Francisco, CA/);
   assert.match(recipients, /for a point in Los Angeles, our server sends a small area around it/);
   assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\./);
@@ -454,6 +465,13 @@ test('the policy text and docs describe the three cities the app covers, not San
   for (const owner of ['City and County of San Francisco', 'City of Los Angeles', 'City of San Diego', 'SF311', 'MyLA311', 'Get It Done']) {
     assert.ok(affiliation.includes(owner), `the affiliation line names ${owner}`);
   }
+});
+
+test('docs/PRIVACY.md notes that the city lines assume the boundary file is loaded (issue #222)', () => {
+  const notes = doc('PRIVACY.md').split('\n---\n')[1];
+  assert.match(notes, /assume the boundary file is loaded/);
+  assert.match(notes, /no "no boundary file:" line at startup/);
+  assert.match(notes, /#222/);
 });
 
 test('docs/DATA_SOURCES.md marks all three city datasets and filing links as used by this version', () => {

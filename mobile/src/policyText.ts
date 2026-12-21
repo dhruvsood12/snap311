@@ -43,7 +43,7 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
     "When you tap +1 this report, the map service adds one to that entry's count. It does not record who tapped.",
     'Anyone can see the map. Anyone who asks the map service directly can read every stored detail of recent entries, including the exact location and the time.',
     "The app doesn't offer to add encampment reports to the map.",
-    "Map entries have no automatic expiry today. They stay until they are deleted by hand. To ask us to remove an entry, use the contact details below, and tell us the place, the day and the kind of problem. We can't tell who added an entry.",
+    "Map entries have no automatic expiry today. They stay until they are deleted by hand. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. We can't tell who added an entry.",
   ],
 };
 
@@ -101,7 +101,7 @@ export const PRIVACY: PolicyDocument = {
             "DataSF, San Francisco's open-data service: for a point in San Francisco, our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.",
             "Los Angeles and San Diego open data: for a point in Los Angeles, our server sends a small area around it and the kind of problem to the city's open-data service, which publishes MyLA311 cases, to find similar open reports nearby. Los Angeles does not get your photo, your note or your IP address. For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent.",
             'Convex, which runs the live map service: only what The live map, below, describes. Convex also sees your IP address when the app connects to the map.',
-            "Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it with San Francisco, Los Angeles or San Diego added. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.",
+            "Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.",
             'Apple Maps on iPhone, or Google Maps on Android: the map area you look at, to draw the live map.',
             'A tunnel service, such as Cloudflare, may carry traffic between the app and our server. If one is used, it can see that traffic and your IP address.',
             "Expo: for now, Fixline runs inside Expo Go, an app made by Expo. Expo Go loads Fixline's code from a development server that we run. Fixline's own code sends nothing to Expo. Expo's policy covers Expo Go itself.",
@@ -186,7 +186,7 @@ export const PRIVACY: PolicyDocument = {
           ],
         },
         "We don't sell your personal information, and we don't share it for advertising.",
-        "To make a request, use the contact details below. Someone you authorize can also make a request for you. Our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the place, the day and the kind of problem.",
+        "To make a request, use the contact details below. Someone you authorize can also make a request for you. Our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.",
       ],
     },
     {
@@ -252,7 +252,7 @@ export const TERMS: PolicyDocument = {
       id: 'what',
       heading: 'What Fixline is',
       body: [
-        'Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, checks public city data and can draft a report for you to file. This version works in San Francisco, Los Angeles and San Diego. For now it drafts reports only in San Francisco.',
+        "Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, checks public city data and can draft a report for you to file. This version works in San Francisco, Los Angeles and San Diego. Where Fixline can't draft a report yet, it says so.",
       ],
     },
     {
