@@ -400,7 +400,6 @@ def _jurisdiction_block(j: dict[str, Any]) -> tuple[str, str]:
         else:
             lines.append(f"- Reports here go to {shown} itself. No filing link or app is confirmed for it: "
                          f"tell the resident to contact {shown} directly.")
-        lines.append("- No department is named for this place.")
         lines.append(f"- Emergencies: {pack['emergency']['number']}.")
         return "\n".join(lines), shown
     ch = pack["channels"]
@@ -448,7 +447,7 @@ def _categories_v2(pack: dict[str, Any]) -> str:
         t = pack["types"].get(label)
         if t:
             dept = t["department"][0] if t["department"] else None
-            row += f"; request type \"{t['request_type'][0]}\"; " + (f"department {dept}" if dept else "no department named")
+            row += f"; request type \"{t['request_type'][0]}\"" + (f"; department {dept}" if dept else "")
         elif label in pack["not_handled"]:
             row += f"; not handled by {service}"
         rows.append(row)

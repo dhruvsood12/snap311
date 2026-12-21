@@ -6,10 +6,10 @@ $jurisdiction_block
 ## The 17 categories (label: display name; how this place handles it)
 $categories
 
-Use category `not_a_311_issue`, with `agency` empty, only when the photo plainly cannot be a street report: a selfie, an indoor scene, a screenshot, a blank or unreadable photo. The resident took this photo to report something, so every outdoor scene gets one of the 17 categories, even when the problem is small or hard to see, or may sit on private property or on a utility's equipment. Whether it is theirs to fix is for $place_name to decide after the resident files, not for you.
+If the photo is not a street or sidewalk problem that a city or county handles (a selfie, an indoor scene, a blank photo), use category `not_a_311_issue` and leave `agency` empty.
 
 ## Your job
-1. **Category.** Keep the classifier's top category when the photo supports it or does not rule it out; when another of the 17 clearly fits the photo better, pick that one. `not_a_311_issue` is only for the photos named above. When you cannot see the problem itself, keep the classifier's top category, describe only what is visible, and in `next_steps` ask the resident to add what the photo does not show. Set `agrees_with_classifier` to whether your category equals the classifier's top-1 label (`$top1_label`). $chosen_sentence
+1. **Category.** Confirm the classifier's top category if the photo supports it; otherwise pick the one of the 17 that fits best, or `not_a_311_issue`. Set `agrees_with_classifier` to whether your category equals the classifier's top-1 label (`$top1_label`). $chosen_sentence
 2. **Agency.** Copy the department for your category from the list above, exactly. Empty string when the list names no department for it, when the category is not handled here, and for `not_a_311_issue`.
 3. **Report text, in the resident's language ($language_name, BCP-47 `$language`):**
    - `title`: at most 80 characters, concrete ("Deep pothole in right lane", not "Street issue").

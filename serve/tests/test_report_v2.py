@@ -202,7 +202,7 @@ def test_v2_prompt_names_the_citys_service_departments_and_channels():
     assert "https://" not in la and "213-473-3231" not in la
     sd = R.build_prompt_v2(request(), None, SD)
     for needle in ["Get It Done", "- Web: Get It Done", "- iPhone app: Get It Done San Diego",
-                   '`pavement_defect`: Pothole or street pavement damage; request type "Pothole"; no department named',
+                   '`pavement_defect`: Pothole or street pavement damage; request type "Pothole"\n',
                    "`sewer_flooding`: Sewer problem, leak or flooding; not handled by Get It Done", "write only that San Diego handles it"]:
         assert needle in sd, needle
     assert "MyLA311" not in sd and "Get It Done" not in la and "619-527-7500" not in sd and "sandiego.gov" not in sd
@@ -689,13 +689,19 @@ def test_san_diego_steps_that_follow_the_prompt_pass_the_department_checks():
     prompt = R.build_prompt_v2(request(), None, SD)
     assert "Public Works Dispatch Center" not in prompt and "Phone line:" not in prompt
     assert "do not tell the resident to phone anyone, and mention no phone line" in prompt
-    steps = ("Copy this report into Get It Done, using the filing details shown below the report. San Diego handles it. "
-             "For an urgent street issue call the Public Works Dispatch Center.")
+    steps = "Copy this report into Get It Done, using the filing details shown below the report. San Diego handles it."
+    dispatch = steps + " For an urgent street issue call the Public Works Dispatch Center."
     assert E.department_terms(steps, "sd", "pavement_defect") == []
+    assert E.department_terms(dispatch, "sd", "pavement_defect") == ["Public Works"]
+    assert E.department_terms(dispatch, "sd", "pavement_defect", rule="v1") == []
     assert R.department_problem(steps, "sd", "pavement_defect") is None
     for text in ["Llame al Public Works Dispatch Center, urgent street issues: 619-527-7500.",
-                 "请拨打 Public Works Dispatch Center（619-527-7500）。", "Police non-emergency: 619-531-2000."]:
-        assert E.department_terms(text, "sd", "pavement_defect") == [], text
+                 "请拨打 Public Works Dispatch Center（619-527-7500）。"]:
+        assert E.department_terms(text, "sd", "pavement_defect") == ["Public Works"], text
+        assert E.department_terms(text, "sd", "pavement_defect", rule="v1") == [], text
+    assert E.department_terms("Police non-emergency: 619-531-2000.", "sd", "pavement_defect") == []
+    failing = E.check_body(la_body(category="pavement_defect", next_steps=dispatch, agency="", **R.v2_fields(SD, "pavement_defect")), SD, False)
+    assert failing["department_terms"] == ["Public Works"]
     for text in ["The Public Works Department handles it.", "Public Works will fix it.",
                  "Call the Public Works Dispatch Center. The Transportation Department fixes it."]:
         assert E.department_terms(text, "sd", "pavement_defect"), text
