@@ -62,7 +62,7 @@ test('capture screen title is a heading', () => {
 });
 
 test('map summary title is a heading', () => {
-  assertHeader('app/(tabs)/map.tsx', 'San Francisco</Text>');
+  assertHeader('app/(tabs)/map.tsx', '{heading}</Text>');
 });
 
 test('source guard: SectionHead puts nativeID on its title Text', () => {
@@ -239,8 +239,36 @@ test('a fault card head wraps its action under the label at large text (1.4.10, 
   assert.match(head, /flexWrap:\s*'wrap'/, 'the fault card head must wrap');
   assert.match(head, /columnGap:\s*\d+/, 'the label and the action need a gap between them');
   const card = text.slice(text.indexOf('export function FaultCard('), text.indexOf('export function AckBox('));
-  assert.match(card, /<View style=\{\[styles\.code, styles\.faultCode\]\}>/, 'the label uses faultCode');
+  assert.match(card, /<View style=\{styles\.faultCode\}>/, 'the label uses faultCode');
   assert.match(styleEntry(styles, 'faultCode'), /flexShrink:\s*1/, 'the label must shrink so a long one wraps');
+  assert.match(styleEntry(styles, 'faultCode'), /flexDirection:\s*'row',\s*alignItems:\s*'center',\s*gap:\s*6/, 'the icon sits beside the label');
+  assert.doesNotMatch(styles, /^\s+code: \{/m, 'the agency code row style left with the agency dot; nothing else is named for it');
+  assert.doesNotMatch(text, /styles\.code\b/);
+});
+
+test('PrimaryButton hands its hint to the button a screen reader focuses, and adds none of its own', async () => {
+  const { renderApp } = await import('./renderApp.mjs');
+  const hinted = await renderApp('components/ui.tsx', 'PrimaryButton', { label: 'Write my report', onPress() {}, accessibilityHint: 'Pick a category above first' });
+  assert.match(hinted, /^<div data-label="Write my report" data-role="button"[^>]* data-hint="Pick a category above first"[^>]*>/);
+  assert.equal(hinted.split('data-hint=').length - 1, 1, 'only the button carries it');
+  const plain = await renderApp('components/ui.tsx', 'PrimaryButton', { label: 'Write my report', onPress() {} });
+  assert.doesNotMatch(plain, /data-hint/);
+  const busy = await renderApp('components/ui.tsx', 'PrimaryButton', { label: 'Write my report', onPress() {}, loading: true, accessibilityHint: 'Writing' });
+  assert.match(busy, /^<div data-label="Write my report" data-role="button"[^>]* data-hint="Writing"/, 'the hint stays while it loads');
+});
+
+test('ui.tsx no longer carries the agency Dot or the unused Chip, and every agency name left in categories.ts has a reader in the app', () => {
+  const ui = source('components/ui.tsx');
+  assert.doesNotMatch(ui, /export function (?:Dot|Chip)\(|\bchip(?:Selected|Text|TextSelected)?: \{/, 'Dot and Chip had no reader after the agency dot went (row 13)');
+  const files = readdirSync(SRC, { recursive: true }).filter((name) => /\.tsx?$/.test(name)).map((name) => name.split('\\').join('/'));
+  for (const path of files) {
+    assert.doesNotMatch(source(path), /<(?:Dot|Chip)\b|\b(?:Dot|Chip)\b[^\n]*from '\.\/ui'|import \{[^}]*\b(?:Dot|Chip)\b[^}]*\} from '[./]*components\/ui'/, path);
+  }
+  const readers = (name) => files.filter((path) => path !== 'categories.ts' && new RegExp(`\\b${name}\\b`).test(source(path)));
+  assert.deepEqual(readers('authorityOf'), ['components/ResultParts.tsx'], 'the Result route card shows the agency code');
+  assert.deepEqual(readers('agencyTitle').sort(), ['app/result.tsx', 'cityService.ts', 'components/ClusterCard.tsx']);
+  assert.deepEqual(readers('agencyUnit').sort(), ['app/result.tsx', 'components/ClusterCard.tsx']);
+  assert.match(source('categories.ts'), /return AUTHORITIES\.find\(\(authority\) => authority\.key === prefix\)/, 'AUTHORITIES is read by authorityOf');
 });
 
 test('pressing Search cancels the pending delayed search, so one press is one lookup', () => {
@@ -515,7 +543,8 @@ test('source guard: the counted pin badge sizes from pinGeometry and sits in the
   );
   assert.match(normalized(styleEntry(styles, 'pinBox')), /^\{ width: 48, height: 48,/);
   assert.match(code, /import \{ areaCell, areaGeometry, pinGeometry(?:, \w+)* \} from '\.\.\/\.\.\/textScale';/);
-  assert.match(source('components/PinDot.tsx'), /import \{ PIN_LETTER \} from '\.\.\/textScale';/);
+  assert.match(normalized(source('components/PinDot.tsx')), /<Icon name=\{mark\.glyph\} size=\{Math\.round\(diameter \* GLYPH_SHARE\)\} color=\{colors\.onGroup\} \/>/, 'the glyph grows with the dot pinGeometry sizes');
+  assert.doesNotMatch(source('components/PinDot.tsx'), /PIN_LETTER|textScale/, 'no fixed letter size is left in the dot');
 });
 
 test('source guard: both markers anchor at their centre, so on Android each dot sits on its point instead of 24 dp above it', () => {
@@ -528,7 +557,7 @@ test('source guard: both markers anchor at their centre, so on Android each dot 
     assert.match(tag, /\banchor=\{MARKER_CENTER\}/, tag);
   }
   assert.match(markers[0], /<Pin cluster=\{mark\.cluster\}/);
-  assert.match(markers[1], /<AreaMark reports=\{mark\.area\.reports\} \/>/);
+  assert.match(markers[1], /<AreaMark reports=\{mark\.area\.reports\} partial=\{mark\.area\.partial\} \/>/);
   for (const name of ['pinBox', 'area']) {
     assert.doesNotMatch(normalized(styleEntry(code.slice(code.indexOf('StyleSheet.create(')), name)), /position|top|left|margin/, `${name} stays centred in its box`);
   }
@@ -620,7 +649,7 @@ test('source guard: map markers are buttons, the label carries selected and the 
     assert.doesNotMatch(tag, /accessibilityState/, tag);
     assert.doesNotMatch(tag, /accessibilityLabel=\{`/);
   }
-  assert.match(markers[0], /pinLabel\( placeName\(mark\.cluster\.latest\), mark\.cluster\.count, placeAddress\(mark\.cluster\.latest\), placeOrAgency\(mark\.cluster\.latest\), mark\.cluster\.id === activeId,? \)/);
+  assert.match(markers[0], /pinLabel\( placeName\(mark\.cluster\.latest\), mark\.cluster\.count, placeAddress\(mark\.cluster\.latest\), placeOrGroup\(mark\.cluster\.latest\), mark\.cluster\.id === activeId,? \)/);
   assert.equal((markers[0].match(/pinLabel\(/g) ?? []).length, 2, 'the label and the Android title');
   assert.doesNotMatch(code, /agencyTitle|authorityOf|latest\.(?:display_name|address|agency)\b/, 'the pin reads the place through mapPlace, which fills what the privacy projection drops');
 });
@@ -649,7 +678,7 @@ test('source guard: closing the card moves focus to its row when the list shows 
   assert.match(remember, /rows\.current\.set\(id, node\)/);
   assert.match(remember, /rows\.current\.delete\(id\)/, 'an unmounted row must not be focused');
   assert.match(code, /function chooseFromList\(cluster: ReportCluster\) \{ open\(cluster\);/);
-  assert.match(code, /onPress=\{\(\) => open\(mark\.cluster\)\}/);
+  assert.match(code, /onPress=\{\(\) => \{ opening\.current\.touched\(\); open\(mark\.cluster\); \}\}/);
   assert.match(code, /setTimeout\(/);
   assert.match(code, /clearTimeout\(/);
   const close = code.match(/onClose=\{([^}]*)\}/)?.[1] ?? '';
@@ -1050,6 +1079,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     checkingText: { current: null },
     duplicateRow: { current: null },
     retryLink: { current: null },
+    faultLine: { current: 'fault' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1125,7 +1155,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
   assert.equal(timers.length, 0);
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'fault';/);
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
@@ -1153,6 +1183,7 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     checkingText: { current: null },
     duplicateRow: { current: null },
     retryLink: { current: null },
+    faultLine: { current: 'fault' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1208,7 +1239,7 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.match(code, /setPicking\(true\); focusSoon\('heading', \[abstainText\(\)\]\);/);
   assert.match(
     code,
-    /setPicking\(false\); const top = result\.top_k\[0\]; const \{ name, agency \} = describeCategory\(top\.label, result\); focusSoon\('heading', \[classificationText\(name, top\.prob, agency \? agencyTitle\(agency\) : null\)\]\);/,
+    /setPicking\(false\); const top = result\.top_k\[0\]; const \{ name, agency \} = describeCategory\(top\.label, result\); focusSoon\('heading', \[classificationText\(name, top\.prob, routedName\(location, agency\)\)\]\);/,
   );
   assert.match(code, /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\); focusSoon\('heading', \[classifyFailedText\(e instanceof TimeoutError\)\]\);/);
   assert.doesNotMatch(code, /announce\((abstainText|classificationText|classifyFailedText|reportWrittenText)\(/);
@@ -1415,7 +1446,7 @@ test('source guard: each screen is padded clear of the side safe areas, so the s
 
 test('source guard: TextLink is a button by default and passes a role and state through (4.1.2)', () => {
   const code = source('components/ui.tsx').replace(/\s+/g, ' ');
-  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Dot('));
+  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Square('));
   assert.match(fn, /accessibilityRole = 'button'/, 'every TextLink runs an action in the app, so a screen reader must call it a button, not a link');
   assert.match(fn, /accessibilityRole\?: 'link' \| 'button'/, 'TextLink takes only the link or button role');
   assert.match(fn, /<Pressable [^>]*accessibilityRole=\{accessibilityRole\}/);
@@ -1500,7 +1531,7 @@ test('a TextLink with an expanded state runs its own Expand or Collapse from the
   assert.equal(toggleAction(undefined, 'android'), null, 'a TextLink with nothing to expand gets no action');
   assert.equal(toggleAction(false, 'ios'), null, 'iOS would list it as a custom action beside double-tap');
   const code = text.replace(/\s+/g, ' ');
-  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Dot('));
+  const fn = code.slice(code.indexOf('export function TextLink('), code.indexOf('export function Square('));
   assert.match(fn, /const toggle = toggleAction\(accessibilityState\?\.expanded, Platform\.OS\);/);
   assert.match(fn, /<Pressable [^>]*accessibilityActions=\{toggle \? \[\{ name: toggle \}\] : undefined\}/, 'React Native sends Expand or Collapse to JS only for listed actions');
   assert.match(
@@ -1631,7 +1662,7 @@ test('source guard: text in the report language goes through LangText, so VoiceO
   const card = result.slice(result.indexOf('<FaultCard', result.indexOf('title="This looks dangerous. Call 911."') - 200));
   assert.match(card.slice(0, card.indexOf('>')), /\bbodyLanguage=\{report\.language\}/, "the 911 card's body is the report description, in the report language");
   const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
-  assert.match(parts, /<LangText lang=\{bodyLanguage\} style=\{title \? type\.bodyMuted : type\.body\}>\{body\}<\/LangText>/, 'FaultCard must pass bodyLanguage to its body');
+  assert.match(parts, /<LangText ref=\{bodyRef\} lang=\{bodyLanguage\} style=\{title \? type\.bodyMuted : type\.body\}>\{body\}<\/LangText>/, 'FaultCard must pass bodyLanguage to its body');
 });
 
 test('source guard: only LangText and SecondaryButton set accessibilityLanguage, so no tagged text skips the Android path (3.1.2)', () => {
@@ -1808,6 +1839,37 @@ test('source guard: at 2x the title bar title wraps beside the time, and button 
   assert.match(style('title'), /\bflexShrink: 1\b/, 'a long title must wrap, not run under the time on the right');
   assert.match(style('titleBar'), /\bcolumnGap: 12\b/, 'the title and the time need a gap');
   assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
+});
+
+test('from STACK_SCALE the title bar puts the time on its own line under the title, so "Step 2 of 2" never wraps beside a two-line time at AX5 (row 15)', async () => {
+  const { renderApp, screen, shownText } = await import('./renderApp.mjs');
+  const saved = screen.fontScale;
+  const bar = (fontScale, props) => {
+    screen.fontScale = fontScale;
+    return renderApp('components/ui.tsx', 'TitleBar', props);
+  };
+  const props = { title: 'Step 2\u00A0of\u00A02', right: 'Dec 19, 9:41 PM', onBack() {} };
+  try {
+    for (const fontScale of [1, 1.15, 1.29]) {
+      const html = await bar(fontScale, props);
+      assert.match(html, /^<div data-align="center">/, `${fontScale}: below STACK_SCALE the time stays beside the title`);
+    }
+    for (const fontScale of [1.2999, 1.3, 1.5, 2, 3.1]) {
+      const html = await bar(fontScale, props);
+      assert.match(html, /^<div data-align="flex-start">/, `${fontScale}: from STACK_SCALE the bar stacks, Android's 1.3 that arrives just under it included`);
+      assert.ok(html.indexOf('Dec 19, 9:41 PM') > html.indexOf('Step 2'), `${fontScale}: the time comes after the title`);
+      assert.equal(shownText(html), 'Step 2 of 2 Dec 19, 9:41 PM', 'shownText folds the no-break spaces');
+    }
+    assert.match(await bar(2, { title: 'Step 2\u00A0of\u00A02', onBack() {} }), /^<div data-align="center">/, 'with no time there is nothing to stack');
+  } finally {
+    screen.fontScale = saved;
+  }
+  const ui = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const bar_ = ui.slice(ui.indexOf('export function TitleBar('), ui.indexOf('export function SectionHead('));
+  assert.match(bar_, /const stacked = !!right && stackedButton\(fontScale\);/);
+  assert.match(bar_, /<View style=\{\[styles\.titleBar, onBack \? styles\.titleBarBack : null, stacked \? styles\.titleBarStacked : null\]\}>/);
+  assert.match(ui, /titleBarStacked: \{ flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', rowGap: 2, paddingVertical: 6 \}/);
+  assert.match(ui, /titleRightStacked: \{ paddingLeft: 44 \}/, 'under a Back tile the time lines up with the title text, 36 + 8');
 });
 
 test('source guard: the step counters keep "2 of 2" on one line when the title wraps at 2x', () => {
@@ -2665,7 +2727,7 @@ test('"Couldn\'t write the report" goes through the speech queue, so it is said 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} if \(pickerOpen\.current\) \{ reportFailed\.current = reportFailedText\(\); \} else \{ say\(reportFailedText\(\)\); \} \}, \[reportState\]\);/,
+    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
   );
   assert.doesNotMatch(code, /announce\(reportFailedText\(\)\)/);
 });
@@ -2689,6 +2751,7 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
     checkingText: { current: 'checking' },
     duplicateRow: { current: 'row' },
     retryLink: { current: null },
+    faultLine: { current: 'fault' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -2728,6 +2791,10 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
   commit();
   advance(750);
   assert.deepEqual(log, ['250 focus checking', '1005 focus row', '1505 say Choose Same issue or Different.']);
+  focusSoon('fault');
+  commit();
+  advance(750);
+  assert.deepEqual(log.slice(3), ['1755 focus fault'], 'a not yet moves focus to the error line and says nothing else, so the line is read once (round 10)');
 });
 
 test('source guard: every About row, figure and the headline result is one screen reader stop (1.3.1)', () => {
@@ -2917,8 +2984,8 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
     'return <OpenFiling label="Open sf311.org" url="https://sf311.org" />;',
   ]);
   assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
-  assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()}"));
-  assert.ok(code.includes('const plan = filingPlan(city?.jurisdiction, city?.filing, city?.request_type);'));
+  assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim() }"));
+  assert.ok(code.includes('const plan = resultPlan(city, location);'), 'the plan is the server\'s, or the bundled pack\'s for an LA or SD point, so an LA or SD Result never takes the SF path');
   assert.ok(code.includes('const city = report?.jurisdiction ? report : context;'), 'the written report\'s filing wins over the earlier /context one');
   assert.doesNotMatch(source('filing.ts'), /sf311|SF311/);
 });
@@ -2929,10 +2996,11 @@ test('the route row marks the kind of work with its glyph and names it in text, 
   const tile = card.indexOf('<GroupTile group={group} />');
   assert.ok(tile >= 0, 'the route row draws the group glyph');
   assert.ok(card.indexOf('{groupName(group)}</Text>', tile) > tile, 'and names the group in text beside it');
-  const dots = normalized(parts).match(/<Dot\b[^>]*\/>[^<]*<Text[^>]*>[^<]*<\/Text>/g) ?? [];
-  assert.deepEqual(dots, ['<Dot color={colors[authority.tone]} size={8} /> <Text style={styles.codeText}>{authority.code}</Text>'], 'the one agency dot sits beside its code, never alone');
-  assert.equal(normalized(parts).split('<Dot').length - 1, 1);
-  const marks = normalized(parts.slice(parts.indexOf('const GROUP_MARKS'), parts.indexOf('const GROUP_NAMES')));
+  assert.equal(normalized(parts).split('<Dot').length - 1, 0, 'no colour dot on the Result card: the group glyph is its one colour code (row 13)');
+  assert.doesNotMatch(normalized(parts), /authority\.tone|colors\[authority/, 'the agency code is text, with no agency colour');
+  const marks = normalized(source('groupMarks.ts'));
+  assert.match(normalized(parts), /import \{ GROUP_MARKS \} from '\.\.\/groupMarks';/, 'the Result card reads the one shared glyph table');
+  assert.doesNotMatch(parts, /const GROUP_MARKS|GroupTone/, 'and keeps no copy of its own');
   for (const [group, glyph] of [
     ['streets', 'groupStreets'],
     ['traffic', 'groupTraffic'],
@@ -2940,14 +3008,14 @@ test('the route row marks the kind of work with its glyph and names it in text, 
     ['cleanliness', 'groupCleanliness'],
     ['other', 'groupOther'],
   ]) {
-    assert.ok(marks.includes(`${group}: { icon: '${glyph}', tone: '${glyph}' }`), group);
+    assert.ok(marks.includes(`${group}: { glyph: '${glyph}', tone: '${glyph}' }`), group);
   }
   assert.match(normalized(parts), /new Map\(workGroups\.groups\.map\(\(group\) => \[group\.id, group\.display_name\]\)\)/, 'group names come from contracts/work_groups.json');
   const groupTile = normalized(declaration(parts, 'GroupTile'));
-  assert.match(groupTile, /<Icon name=\{mark\.icon\} size=\{22\} color=\{colors\.onGroup\} \/>/, 'the glyph is drawn in onGroup, checked at 4.5:1 on every group tone');
+  assert.match(groupTile, /<Icon name=\{mark\.glyph\} size=\{22\} color=\{colors\.onGroup\} \/>/, 'the glyph is drawn in onGroup, checked at 4.5:1 on every group tone');
   assert.match(groupTile, /accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/, 'the glyph is decoration; the group name is read as text');
   const result = normalized(source('app/result.tsx'));
-  assert.equal(result.split('<RoutedCard').length - 1, 3, 'the picker, the SF route and another city\'s route');
+  assert.equal(result.split('<RoutedCard').length - 1, 4, 'the picker for SF and for a city with a service, the SF route and another city\'s route');
   assert.equal(result.split('group={group}').length - 1, 2);
   assert.ok(result.includes('group={groupOf(pending)}'));
 });
@@ -3045,13 +3113,13 @@ test('from the 1.3 text scale up, the place chip moves below the photo and shows
   }
 });
 
-test('SF\'s route card keeps its agency code chip (DPW, MTA, PUC or OTH) as on main and in the map legend, until Dhruv decides the pin letters (ruling 6 on #169, must-land row 7)', () => {
+test('SF\'s route card keeps its agency code (DPW, MTA, PUC or OTH) as text with no agency colour, so the card wears one colour code (ruling 6 on #169, row 13)', () => {
   const card = normalized(declaration(source('components/ResultParts.tsx'), 'RoutedCard'));
   assert.match(card, /agency\?: string;/);
   assert.match(card, /const authority = agency \? authorityOf\(agency\) : null;/);
   assert.ok(
-    card.includes('{right ? ( <Badge label={right} tone={right === \'Your pick\' ? \'accent\' : \'neutral\'} /> ) : authority ? ( <View style={styles.code}> <Dot color={colors[authority.tone]} size={8} /> <Text style={styles.codeText}>{authority.code}</Text> </View> ) : null}'),
-    'the head shows the agency code with its dot, as main did',
+    card.includes('{right ? ( <Badge label={right} tone={right === \'Your pick\' ? \'accent\' : \'neutral\'} /> ) : authority ? ( <Text style={styles.codeText}>{authority.code}</Text> ) : null}'),
+    'the head shows the agency code as text, with no agency colour dot beside the group glyph',
   );
   assert.ok(card.indexOf('{authority.code}') < card.indexOf('<GroupTile group={group} />'), 'the code sits in the head, above the group glyph');
   const result = normalized(source('app/result.tsx'));
@@ -3059,12 +3127,13 @@ test('SF\'s route card keeps its agency code chip (DPW, MTA, PUC or OTH) as on m
   assert.match(sf, /\bagency=\{chosen\.agency\}/, 'SF\'s card names its agency, so it shows the code');
   const city = result.slice(result.indexOf('{plan ? ( <RoutedCard'), result.indexOf('/>', result.indexOf('{plan ? ( <RoutedCard')));
   assert.doesNotMatch(city, /\bagency=/, 'another city has no SF agency code');
-  const ui = normalized(source('components/ui.tsx'));
-  assert.match(ui, /export function Dot\(/);
+  assert.doesNotMatch(card, /<Dot\b|colors\[/, 'nothing on the route head is coloured by agency');
   const categories = normalized(source('categories.ts'));
+  assert.match(categories, /export type Authority = \{ key: string; code: string; name: string \};/, 'an agency keeps its code and name, and no colour');
   for (const code of ["code: 'DPW'", "code: 'MTA'", "code: 'PUC'", "code: 'OTH'"]) {
-    assert.ok(categories.includes(code), `${code} is the map legend's code`);
+    assert.ok(categories.includes(code), `${code} is the route card's agency code`);
   }
+  assert.doesNotMatch(normalized(source('app/(tabs)/map.tsx')), /mark\.code|AUTHORITIES|authorityOf/, 'the map legend no longer shows the agency codes');
 });
 
 function fakeMotionInfo() {
@@ -3216,24 +3285,47 @@ test('Reduce Motion reaches all three motions: the ring zoom, the 911 scroll and
 const MAP_MOVES = ['animateToRegion', 'animateCamera', 'animateToCoordinate', 'fitToCoordinates', 'fitToElements', 'fitToSuppliedMarkers'];
 const SCROLLS = ['scrollTo', 'scrollToEnd', 'scrollToIndex', 'scrollToOffset', 'scrollToLocation'];
 const STILL = ["'none'", "'fade'", '"none"', '"fade"'];
+const STILL_VALUES = ['none', 'fade'];
 
 function motionProblems(path, text) {
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const said = (node) => node.getText(file).replace(/\s+/g, ' ');
   const switched = (node) => /\breduceMotion\b/.test(node.getText(file));
+  const reduced = (node) => {
+    try {
+      return { value: new Function('reduceMotion', `return (${node.getText(file)});`)(true) };
+    } catch {
+      return null;
+    }
+  };
+  const stillWhenReduced = (node, still) => {
+    const seen = switched(node) ? reduced(node) : null;
+    return seen !== null && still(seen.value);
+  };
+  const inside = (outer, inner) => !!outer && inner.pos >= outer.pos && inner.end <= outer.end;
+  const branch = (at, node) => {
+    if (ts.isIfStatement(at)) {
+      return inside(at.thenStatement, node) ? [at.expression, true] : inside(at.elseStatement, node) ? [at.expression, false] : null;
+    }
+    if (ts.isConditionalExpression(at)) {
+      return inside(at.whenTrue, node) ? [at.condition, true] : inside(at.whenFalse, node) ? [at.condition, false] : null;
+    }
+    if (ts.isBinaryExpression(at) && inside(at.right, node)) {
+      const operator = at.operatorToken.kind;
+      return operator === ts.SyntaxKind.AmpersandAmpersandToken ? [at.left, true] : operator === ts.SyntaxKind.BarBarToken ? [at.left, false] : null;
+    }
+    return null;
+  };
   const guarded = (node) => {
-    for (let at = node; at && !ts.isSourceFile(at); at = at.parent) {
-      if (switched(at) && at !== node && (ts.isIfStatement(at) || ts.isConditionalExpression(at) || ts.isBinaryExpression(at))) {
-        const test = ts.isIfStatement(at) ? at.expression : ts.isConditionalExpression(at) ? at.condition : at.left;
-        if (switched(test)) {
-          return true;
-        }
-      }
-      if (ts.isFunctionLike(at)) {
-        break;
+    for (let at = node.parent; at && !ts.isSourceFile(at) && !ts.isFunctionLike(at); at = at.parent) {
+      const found = branch(at, node);
+      if (found && switched(found[0])) {
+        const [test, runsWhenTrue] = found;
+        const seen = reduced(test);
+        return seen !== null && Boolean(seen.value) !== runsWhenTrue;
       }
     }
-    return switched(node);
+    return false;
   };
   const problems = [];
   const found = { moves: 0, scrolls: 0, animations: 0 };
@@ -3246,7 +3338,7 @@ function motionProblems(path, text) {
         const duration = node.arguments[1];
         if (name !== 'animateToRegion') {
           problems.push(`${path}: ${name} needs a Reduce Motion check before it is used: ${said(node)}`);
-        } else if (!duration || !(duration.getText(file) === '0' || switched(duration))) {
+        } else if (!duration || !(duration.getText(file) === '0' || stillWhenReduced(duration, (value) => value === 0))) {
           problems.push(`${path}: animateToRegion passes a fixed duration: ${said(node)}`);
         }
       }
@@ -3256,7 +3348,7 @@ function motionProblems(path, text) {
         const animated = options && ts.isObjectLiteralExpression(options) ? options.properties.find((property) => property.name?.getText(file) === 'animated') : null;
         if (!animated || !ts.isPropertyAssignment(animated)) {
           problems.push(`${path}: ${name} animates by default, so it must say animated: ${said(node)}`);
-        } else if (!(animated.initializer.getText(file) === 'false' || switched(animated.initializer))) {
+        } else if (!(animated.initializer.getText(file) === 'false' || stillWhenReduced(animated.initializer, (value) => value === false))) {
           problems.push(`${path}: ${name} animates without the switch: ${said(node)}`);
         }
       }
@@ -3269,7 +3361,7 @@ function motionProblems(path, text) {
       found.animations += 1;
       const value = ts.isJsxAttribute(node) ? node.initializer : node.initializer;
       const shown = value ? (ts.isJsxExpression(value) && value.expression ? value.expression : value) : null;
-      if (!shown || !(STILL.includes(shown.getText(file)) || switched(shown))) {
+      if (!shown || !(STILL.includes(shown.getText(file)) || stillWhenReduced(shown, (value) => STILL_VALUES.includes(value)))) {
         problems.push(`${path}: ${node.name.getText(file)} moves without the Reduce Motion switch: ${said(node)}`);
       }
     }
@@ -3285,7 +3377,7 @@ function motionProblems(path, text) {
   return { problems, found };
 }
 
-test('the Reduce Motion guard catches each kind of motion, and passes each switched or still form', () => {
+test('the Reduce Motion guard catches each kind of motion, including a switch that runs the wrong way, and passes each switched or still form', () => {
   const bad = {
     'a fixed map move': "map.current?.animateToRegion(region, 350);",
     'a map move with no duration': 'map.current?.animateToRegion(region);',
@@ -3298,6 +3390,19 @@ test('the Reduce Motion guard catches each kind of motion, and passes each switc
     'a sliding modal': '<Modal visible animationType="slide" />',
     'a timed animation': 'Animated.timing(value, { toValue: 1, useNativeDriver: true }).start();',
     'a layout animation': 'LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
+    'a backwards map move': 'map.current?.animateToRegion(region, reduceMotion ? 350 : 0);',
+    'a negated backwards map move': 'map.current?.animateToRegion(region, !reduceMotion ? 0 : 350);',
+    'a backwards scroll': 'scroller.current?.scrollTo({ y: 10, animated: reduceMotion });',
+    'a doubly negated scroll': 'scroller.current?.scrollTo({ y: 10, animated: !!reduceMotion });',
+    'a backwards push': "<Stack.Screen name=\"result\" options={{ animation: reduceMotion ? 'default' : 'fade' }} />",
+    'a backwards modal': "<Modal visible animationType={reduceMotion ? 'slide' : 'none'} />",
+    'a backwards animation': 'if (reduceMotion) { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
+    'an animation in the else of the still branch': 'if (!reduceMotion) { jump(); } else { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
+    'a backwards layout animation': 'reduceMotion && LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
+    'a backwards or-guard': '!reduceMotion || LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
+    'a check the guard cannot read': 'map.current?.animateToRegion(region, reduceMotion && other ? 0 : 350);',
+    'a scroll switch the guard cannot read': 'scroller.current?.scrollTo({ y: 10, animated: reduceMotion && other });',
+    'a guard the check cannot read': 'if (!(reduceMotion && other)) { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
   };
   for (const [name, text] of Object.entries(bad)) {
     assert.ok(motionProblems('bad.tsx', text).problems.length > 0, name);
@@ -3313,6 +3418,10 @@ test('the Reduce Motion guard catches each kind of motion, and passes each switc
     'a switched modal': "<Modal visible animationType={reduceMotion ? 'none' : 'slide'} />",
     'a guarded animation': 'if (!reduceMotion) { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
     'a guarded layout animation': '!reduceMotion && LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);',
+    'a negated switched map move': 'map.current?.animateToRegion(region, !reduceMotion ? 350 : 0);',
+    'an animation in the else of the reduced branch': 'if (reduceMotion) { jump(); } else { Animated.timing(value, { toValue: 1, useNativeDriver: true }).start(); }',
+    'an or-guarded animation': 'reduceMotion || Animated.timing(value, { toValue: 1, useNativeDriver: true }).start();',
+    'a fading switched push': "<Stack.Screen name=\"result\" options={{ animation: !reduceMotion ? 'default' : 'none' }} />",
   };
   for (const [name, text] of Object.entries(good)) {
     assert.deepEqual(motionProblems('good.tsx', text).problems, [], name);
@@ -3340,5 +3449,5 @@ test('source guard: no map move, scroll, scene change or animation in the app mo
       total[key] += found[key];
     }
   }
-  assert.deepEqual(total, { moves: 2, scrolls: 1, animations: 5 }, 'two map moves, one scroll and five Stack animations are checked');
+  assert.deepEqual(total, { moves: 3, scrolls: 1, animations: 5 }, 'three map moves (the ring zoom, the list jump and the opening frame, which always has duration 0), one scroll and five Stack animations are checked');
 });

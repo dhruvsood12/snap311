@@ -359,25 +359,9 @@ export function TextLink({
   );
 }
 
-export function Dot({ color, size = 10 }: { color: string; size?: number }) {
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
-}
-
 export function Square({ size = 10 }: { size?: number }) {
   const { colors } = useTheme();
   return <View style={{ width: size, height: size, borderRadius: Math.round(size / 3), backgroundColor: colors.tint }} />;
-}
-
-export function Chip({ label, selected, tone }: { label: string; selected?: boolean; tone?: string }) {
-  const styles = useStyles();
-  return (
-    <View style={[styles.chip, selected && styles.chipSelected]}>
-      {tone ? <Dot color={tone} size={8} /> : null}
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
-        {label}
-      </Text>
-    </View>
-  );
 }
 
 export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'accent' | 'danger' }) {
@@ -509,8 +493,10 @@ export function TitleBar({
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stacked = !!right && stackedButton(fontScale);
   return (
-    <View style={[styles.titleBar, onBack ? styles.titleBarBack : null]}>
+    <View style={[styles.titleBar, onBack ? styles.titleBarBack : null, stacked ? styles.titleBarStacked : null]}>
       <Pressable
         onPress={onBack}
         disabled={!onBack}
@@ -529,7 +515,10 @@ export function TitleBar({
         </Text>
       </Pressable>
       {right ? (
-        <Text style={[styles.titleRight, rightColor ? { color: rightColor, fontSize: 13 } : null]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+        <Text
+          style={[styles.titleRight, stacked && onBack ? styles.titleRightStacked : null, rightColor ? { color: rightColor, fontSize: 13 } : null]}
+          maxFontSizeMultiplier={CHROME_FONT_SCALE}
+        >
           {right}
         </Text>
       ) : null}
@@ -631,20 +620,6 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
       flexShrink: 1,
     },
     secondaryTextSelected: { color: colors.text, fontWeight: '600' },
-    chip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      minHeight: 32,
-      paddingHorizontal: 12,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.raised,
-      backgroundColor: colors.raised,
-    },
-    chipSelected: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
-    chipText: { ...type.footnote, color: colors.text, fontWeight: '600' },
-    chipTextSelected: { fontWeight: '700' },
     badge: {
       alignSelf: 'flex-start',
       paddingHorizontal: 8,
@@ -707,11 +682,13 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
       paddingHorizontal: space.margin,
     },
     titleBarBack: { paddingLeft: 12 },
+    titleBarStacked: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', rowGap: 2, paddingVertical: 6 },
     titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
     titleLeftBack: { minHeight: 48, minWidth: 48 },
     backTile: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.raised },
     title: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.text },
     titleRight: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: colors.textMuted, fontVariant: ['tabular-nums'] },
+    titleRightStacked: { paddingLeft: 44 },
     sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, paddingBottom: 8 },
   }),
 );

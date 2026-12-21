@@ -96,7 +96,7 @@ test('photo and location messages', () => {
 });
 
 test('address matches are counted', () => {
-  assert.equal(matchesText(0), 'No match found. You can send the address as text.');
+  assert.equal(matchesText(0), 'No match found. In San Francisco, you can use the address as typed.');
   assert.equal(matchesText(1), '1 match found.');
   assert.equal(matchesText(3), '3 matches found.');
 });
@@ -119,7 +119,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     locationFoundText: ['3601 Lyon St'],
     locationFailedText: [true],
     matchesText: [0],
-    legendLabel: ['SFPUC', 2],
+    legendLabel: ['Water and sewer', 2],
     pinLabel: ['Pothole', 1, 'Main St', 'Other', false],
     areaLabel: [3, 2],
     zoomedText: [3],
@@ -267,9 +267,9 @@ test('map marker labels have no em dash and no Snap311', () => {
 
 test('legendLabel is singular for one report and plural otherwise', async () => {
   const { legendLabel } = await import('../src/a11yText.ts');
-  assert.equal(legendLabel('SFPUC', 1), 'SFPUC, 1 report');
-  assert.equal(legendLabel('Public Works', 4), 'Public Works, 4 reports');
-  assert.equal(legendLabel('SFPUC', 0), 'SFPUC, 0 reports');
+  assert.equal(legendLabel('Water and sewer', 1), 'Water and sewer, 1 report');
+  assert.equal(legendLabel('Streets and sidewalks', 4), 'Streets and sidewalks, 4 reports');
+  assert.equal(legendLabel('Water and sewer', 0), 'Water and sewer, 0 reports');
 });
 
 test('sortPlaces orders by count, then most recent, without mutating', async () => {
@@ -319,28 +319,33 @@ test('optionLabel skips an empty source', () => {
   assert.equal(optionLabel({ label: 'Pothole', source: '', confidence: '82%' }), 'Pothole, 82%');
 });
 
-test('address result names start with the visible text and say what a tap does', () => {
-  assert.equal(texts.addressFoundLabel?.('2121 Mission St'), '2121 Mission St, San Francisco. Use this address');
-  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane, not found in SF, send as text');
+test('address result names start with the visible text and say what a tap does (gate copy d)', () => {
+  assert.equal(texts.addressFoundLabel?.('2121 Mission St', 'San Francisco'), '2121 Mission St, San Francisco. Use this address');
+  assert.equal(texts.addressFoundLabel?.('200 N Spring St', 'Los Angeles'), '200 N Spring St, Los Angeles. Use this address');
+  assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane, not found, use as typed');
 });
 
 test('source guard: each address result row is named by its a11yText builder and shows the same words', () => {
   const code = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
   const rows = [
-    { builder: 'addressFoundLabel', value: 'current.fix.address', sample: '2121 Mission St' },
-    { builder: 'addressNotFoundLabel', value: 'current.query', sample: '123 Fake Lane' },
+    { builder: 'addressFoundLabel', args: 'fix.address, city', value: 'fix.address', suffix: ', \\{city\\}', sample: ['2121 Mission St', 'San Diego'], shown: '2121 Mission St, San Diego' },
+    { builder: 'addressNotFoundLabel', args: 'current.query', value: 'current.query', suffix: '([^<{]*)', sample: ['123 Fake Lane'], shown: null },
   ];
-  for (const { builder, value, sample } of rows) {
+  for (const { builder, args, value, suffix, sample, shown } of rows) {
     const v = value.replace(/\./g, '\\.');
+    const a = args.replace(/\./g, '\\.');
     const row = code.match(
       new RegExp(
-        `accessibilityLabel=\\{${builder}\\(${v}\\)\\}[^<]*<Text style=\\{type\\.body\\}> <Text style=\\{styles\\.strong\\}>\\{${v}\\}</Text> <Text style=\\{styles\\.muted\\}>([^<{]*)</Text> </Text>`,
+        `accessibilityLabel=\\{${builder}\\(${a}\\)\\}[^<]*<Text style=\\{type\\.body\\}> <Text style=\\{styles\\.strong\\}>\\{${v}\\}</Text> <Text style=\\{styles\\.muted\\}>${suffix}</Text> </Text>`,
       ),
     );
-    assert.ok(row, `${builder}: the row must be named by ${builder}(${value}) and show ${value}, then a plain-text suffix`);
-    const name = texts[builder](sample);
-    assert.ok(name.startsWith(sample + row[1]), `${builder}: "${name}" must start with the visible "${sample}${row[1]}"`);
+    assert.ok(row, `${builder}: the row must be named by ${builder}(${args}) and show ${value}, then its suffix`);
+    const name = texts[builder](...sample);
+    const visible = shown ?? sample[0] + row[1];
+    assert.ok(name.startsWith(visible), `${builder}: "${name}" must start with the visible "${visible}"`);
   }
+  assert.match(code, /current\.fixes\.map\(\(fix\) => \{ const city = cityAt\(fix\.lat, fix\.lng\)\?\.name \?\? ''; return \( <Pressable key=\{`\$\{fix\.lat\},\$\{fix\.lng\}`\}/, 'each found row names the city that contains its match, from PLACE_CITIES');
+  assert.match(code, /announce\(matchesText\(search\.fixes\.length\)\);/, 'iOS hears how many matches there are');
 });
 
 test('the duplicate check result is announced with the count and the buttons it needs', () => {

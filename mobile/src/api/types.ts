@@ -2,10 +2,12 @@ export const NOTE_LIMIT = 500;
 
 export class ApiError extends Error {
   status: number;
+  code?: 'not_yet';
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: 'not_yet') {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 

@@ -44,7 +44,7 @@ test('the spoken and short times round the same way', () => {
 
 test('ClusterCard takes its times from elapsed.ts, through placeCount, and keeps no copy of its own', () => {
   const code = card();
-  assert.match(code, /import \{ categoryName, pinMarkOf, placeAddress, placeAgency, placeCount, placeInSF, placeName, shapeOf \} from '\.\.\/mapPlace';/);
+  assert.match(code, /import \{ categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeInSF, placeName, shapeOf \} from '\.\.\/mapPlace';/);
   assert.doesNotMatch(code, /function (?:ago|dayAgo)\w*\(|from '\.\.\/elapsed'/);
   const place = readFileSync(join(SRC, 'mapPlace.ts'), 'utf8');
   assert.match(place, /import \{ dayAgo, dayAgoSpoken, pacificDay \} from '\.\/elapsed';/, 'the map shows days, never clock times');
@@ -102,7 +102,7 @@ function cardRows(cluster) {
   const js = ts.transpile(`${body}\nreturn [${out}];`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React });
   const React = { Fragment: 'Fragment', createElement: (type, props, ...kids) => kids.flat().join('') };
   const flat = (value) => (typeof value === 'string' ? value : String(value));
-  const names = ['categoryName', 'pinMarkOf', 'placeAddress', 'placeAgency', 'placeCount', 'placeInSF', 'placeName', 'shapeOf', 'agencyTitle', 'agencyUnit', 'pinGeometry', 'MAX_TEXT_SCALE'];
+  const names = ['categoryName', 'pinMarkOf', 'placeAddress', 'placeAgency', 'placeCity', 'placeCount', 'placeInSF', 'placeName', 'shapeOf', 'agencyTitle', 'agencyUnit', 'cityServiceOf', 'serviceWhyText', 'pinGeometry', 'MAX_TEXT_SCALE'];
   return new Function('cluster', 'React', 'flat', 'styles', 'Text', 'fontScale', 'type', 'languageName', ...names, js)(
     cluster,
     React,
@@ -119,7 +119,7 @@ function cardRows(cluster) {
 let helpers;
 
 async function loadHelpers() {
-  helpers ??= { ...(await appModule('mapPlace.ts')), ...(await appModule('categories.ts')), ...(await appModule('textScale.ts')) };
+  helpers ??= { ...(await appModule('mapPlace.ts')), ...(await appModule('categories.ts')), ...(await appModule('cityService.ts')), ...(await appModule('textScale.ts')) };
 }
 
 const canon = (s) => s.replace(/\bconfidence /g, '').replace(/ · |, /g, ' ').replace(/\s+/g, ' ').trim();
@@ -155,6 +155,8 @@ test("each row's spoken value says what the row shows, with its separators read 
     location_source: 'photo',
     address: '3601 Lyon St',
     language: 'es',
+    lat: 37.801,
+    lng: -122.448,
   };
   const variants = [
     report,

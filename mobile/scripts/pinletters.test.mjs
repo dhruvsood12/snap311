@@ -8,19 +8,94 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const flat = (text) => text.replace(/\s+/g, ' ');
 
-const ADVANCE_EM = { D: 0.74, M: 0.896, U: 0.752, H: 0.77 };
-const CAP_EM = 0.74;
 const BADGE_DIGIT_EM = 0.68;
 const SCALES = [0.82, 1, Math.fround(1.15), Math.fround(1.3), 1.5, 1.75, 2, 2.35, 3.1];
 const COUNTS = [1, 2, 9, 12, 99, 100, 500, 1000, 9999];
 const textScale = (scale) => Math.min(2, Math.max(1, Math.round(scale * 100) / 100));
+const VIEW_BOX = 24;
+const PATH_ARGS = { M: 2, L: 2, H: 1, V: 1, C: 6, A: 7, Z: 0 };
 
-function authorities() {
-  const code = flat(source('categories.ts'));
-  const block = code.slice(code.indexOf('export const AUTHORITIES'), code.indexOf('];', code.indexOf('export const AUTHORITIES')));
-  return [...block.matchAll(/\{ key: '(\w+)', code: '(\w+)', letter: '(\w)', name: '([^']+)', short: '([^']+)', tone: '(\w+)' \}/g)].map(
-    ([, key, code, letter, name, short, tone]) => ({ key, code, letter, name, short, tone }),
-  );
+function pinGlyphs() {
+  const code = flat(source('groupMarks.ts'));
+  const block = code.slice(code.indexOf('export const GROUP_MARKS'), code.indexOf('};', code.indexOf('export const GROUP_MARKS')));
+  return [...block.matchAll(/(\w+): \{ glyph: '(\w+)', tone: '(\w+)' \}/g)].map(([, group, glyph, tone]) => ({ group, glyph, tone }));
+}
+
+function glyphShare() {
+  const found = source('components/PinDot.tsx').match(/^const GLYPH_SHARE = ([\d.]+);$/m);
+  assert.ok(found, 'PinDot sizes its glyph by GLYPH_SHARE');
+  return Number(found[1]);
+}
+
+function iconPath(name) {
+  const found = source('components/Icon.tsx').match(new RegExp(`\\b${name}: \\(?\\s*<Path\\s+(?:fillRule="evenodd"\\s+)?d="([^"]+)"`));
+  assert.ok(found, `${name} is a filled glyph in Icon.tsx`);
+  return found[1];
+}
+
+function inkPoints(d) {
+  const tokens = d.match(/[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)/g);
+  const points = [];
+  let [x, y, startX, startY, command, at] = [0, 0, 0, 0, '', 0];
+  const line = (toX, toY) => {
+    for (let step = 1; step <= 16; step += 1) {
+      points.push([x + ((toX - x) * step) / 16, y + ((toY - y) * step) / 16]);
+    }
+    [x, y] = [toX, toY];
+  };
+  while (at < tokens.length) {
+    if (/[A-Za-z]/.test(tokens[at])) {
+      command = tokens[at];
+      at += 1;
+    }
+    const upper = command.toUpperCase();
+    assert.ok(Object.hasOwn(PATH_ARGS, upper), `path command ${command} is measured`);
+    const [ox, oy] = command === upper ? [0, 0] : [x, y];
+    const n = tokens.slice(at, at + PATH_ARGS[upper]).map(Number);
+    at += PATH_ARGS[upper];
+    if (upper === 'Z') {
+      line(startX, startY);
+    } else if (upper === 'M') {
+      [x, y, startX, startY] = [ox + n[0], oy + n[1], ox + n[0], oy + n[1]];
+      points.push([x, y]);
+      command = command === upper ? 'L' : 'l';
+    } else if (upper === 'L') {
+      line(ox + n[0], oy + n[1]);
+    } else if (upper === 'H') {
+      line(ox + n[0], y);
+    } else if (upper === 'V') {
+      line(x, oy + n[0]);
+    } else if (upper === 'C') {
+      const [x1, y1, x2, y2, x3, y3] = [ox + n[0], oy + n[1], ox + n[2], oy + n[3], ox + n[4], oy + n[5]];
+      for (let step = 1; step <= 64; step += 1) {
+        const t = step / 64;
+        const u = 1 - t;
+        points.push([u ** 3 * x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3, u ** 3 * y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3]);
+      }
+      [x, y] = [x3, y3];
+    } else {
+      const [rx, ry, turn, large, sweep] = n;
+      const [toX, toY] = [ox + n[5], oy + n[6]];
+      assert.ok(rx === ry && turn === 0, 'the glyph arcs are circular');
+      const [dx, dy] = [(x - toX) / 2, (y - toY) / 2];
+      const r = Math.max(rx, Math.hypot(dx, dy));
+      const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, (r * r - dx * dx - dy * dy) / (dx * dx + dy * dy)));
+      const [cx, cy] = [k * dy + (x + toX) / 2, -k * dx + (y + toY) / 2];
+      const from = Math.atan2(y - cy, x - cx);
+      let span = Math.atan2(toY - cy, toX - cx) - from;
+      if (sweep && span < 0) span += 2 * Math.PI;
+      if (!sweep && span > 0) span -= 2 * Math.PI;
+      for (let step = 1; step <= 64; step += 1) {
+        points.push([cx + r * Math.cos(from + (span * step) / 64), cy + r * Math.sin(from + (span * step) / 64)]);
+      }
+      [x, y] = [toX, toY];
+    }
+  }
+  return points;
+}
+
+function glyphInk() {
+  return pinGlyphs().map(({ glyph }) => [glyph, inkPoints(iconPath(glyph))]);
 }
 
 function luminance(hex) {
@@ -34,42 +109,26 @@ const contrast = (a, b) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-test('each agency has its own letter, found in the code the legend shows, and none reads as a digit or as another agency', () => {
-  const list = authorities();
-  assert.deepEqual(list.map((a) => a.key), ['PW', 'MTA', 'PUC', 'OTHER']);
-  assert.deepEqual(list.map((a) => a.letter), ['D', 'M', 'U', 'H']);
-  assert.equal(new Set(list.map((a) => a.letter)).size, list.length);
-  for (const a of list) {
-    assert.ok(a.code.includes(a.letter), `${a.key}: ${a.letter} should appear in ${a.code}`);
-    assert.ok(!'OIQLSZBG'.includes(a.letter), `${a.key}: ${a.letter} could be read as a digit next to a count badge`);
-    for (const other of list.filter((o) => o !== a)) {
-      const words = `${other.name} ${other.short}`.split(/[^A-Za-z]+/).filter(Boolean);
-      assert.ok(!words.some((word) => word[0] === a.letter), `${a.key}: ${a.letter} starts a word in ${other.key}'s name, so it could point there`);
-      assert.ok(!other.code.includes(a.letter), `${a.key}: ${a.letter} should not also be in ${other.code}`);
-    }
-  }
-  const names = flat(source('categories.ts'));
-  assert.match(names, /letter: 'U', name: 'SF Public Utilities'/, 'U for Utilities, which covers both its sewer and its streetlight reports');
-  assert.match(names, /letter: 'H', name: 'Other \(incl\. Healthy Streets\)'/, 'H for Healthy Streets, the only other agency the categories route to');
-  assert.match(names, /export type Authority = \{ key: string; code: string; letter: string; name: string; short: string; tone: keyof Colors & `authority\$\{string\}` \};/);
-  assert.deepEqual(list.map((a) => a.tone), ['authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther'], 'each agency names its theme token, so pins follow the light or dark scheme');
-});
-
-test('the letter reads at 4.5:1 or better on every agency colour, in both themes', async () => {
-  const { TOKENS } = await import('../src/tokens.ts');
+test('each work group has its own glyph and its own colour, so no two pins share a mark and no pin carries a letter', async () => {
+  const { GROUP_TONES, TOKENS } = await import('../src/tokens.ts');
+  const list = pinGlyphs();
+  assert.deepEqual(list.map((g) => g.group), ['streets', 'traffic', 'water_sewer', 'cleanliness', 'other']);
+  assert.deepEqual(list.map((g) => g.glyph), ['groupStreets', 'groupTraffic', 'groupWater', 'groupCleanliness', 'groupOther']);
+  assert.deepEqual(list.map((g) => g.tone), [...GROUP_TONES], 'each group names its theme token, so pins follow the light or dark scheme');
+  assert.equal(new Set(list.map((g) => iconPath(g.glyph))).size, list.length, 'every glyph is its own shape');
+  const dark = TOKENS.dark;
+  assert.ok(contrast(dark.groupStreets, dark.groupCleanliness) < 3, 'dark Streets and Cleanliness differ by hue alone, so only the glyph tells them apart (WCAG 1.4.1)');
+  assert.notEqual(iconPath('groupStreets'), iconPath('groupCleanliness'));
+  const marks = flat(source('groupMarks.ts'));
+  assert.match(marks, /export type GroupTone = keyof Colors & `group\$\{string\}`;/);
+  assert.match(marks, /export type GroupMark = \{ glyph: IconName; tone: GroupTone \};/);
+  assert.match(flat(source('mapPlace.ts')), /export type PinMark = GroupMark & \{ key: WorkGroup; name: string \};/, 'a mark has a glyph and a group name, and no letter');
   for (const scheme of ['light', 'dark']) {
-    const t = TOKENS[scheme];
-    for (const tone of ['authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther']) {
-      assert.ok(contrast(t.onAuthority, t[tone]) >= 4.5, `${scheme} ${tone}: ${contrast(t.onAuthority, t[tone]).toFixed(2)}`);
-    }
+    assert.equal(Object.hasOwn(TOKENS[scheme], 'onAuthority'), false, `${scheme}: the letter ink went with the letters`);
   }
-  const dot = flat(source('components/PinDot.tsx'));
-  const styles = dot.slice(dot.indexOf('StyleSheet.create('));
-  assert.match(styles, /pinLetter: \{ fontWeight: '600', fontSize: PIN_LETTER, lineHeight: PIN_LETTER \+ 2, color: colors\.onAuthority, textAlign: 'center', includeFontPadding: false \}/);
-  assert.doesNotMatch(flat(source('app/(tabs)/map.tsx')), /pinLetter|function PinDot\(/, 'the map draws its dots only through the shared PinDot');
 });
 
-test('the glyph or letter reads at 4.5:1 or better on every kind-of-work colour: white in light mode, black on lighter tones in dark mode', async () => {
+test('the glyph reads at 4.5:1 or better on every kind-of-work colour: white in light mode, black on lighter tones in dark mode', async () => {
   const { TOKENS, GROUP_TONES, CONTRAST_ON } = await import('../src/tokens.ts');
   assert.deepEqual([...GROUP_TONES], ['groupStreets', 'groupTraffic', 'groupWater', 'groupCleanliness', 'groupOther']);
   for (const scheme of ['light', 'dark']) {
@@ -84,8 +143,8 @@ test('the glyph or letter reads at 4.5:1 or better on every kind-of-work colour:
 });
 
 test('pin dots grow with the text up to 2x, single and counted', async () => {
-  const { PIN_LETTER, pinGeometry } = await import('../src/textScale.ts');
-  assert.equal(PIN_LETTER, 10);
+  const { pinGeometry } = await import('../src/textScale.ts');
+  assert.equal(glyphShare(), 0.6);
   assert.equal(pinGeometry(1, 1).dot, 18);
   assert.equal(pinGeometry(1, 2).dot, 36);
   assert.equal(pinGeometry(1, 3.1).dot, 36);
@@ -96,29 +155,38 @@ test('pin dots grow with the text up to 2x, single and counted', async () => {
   assert.equal(pinGeometry(1, 2).ring, 44);
 });
 
-test('the letter fits inside the dot, inside its border, at every text size', async () => {
-  const { PIN_LETTER, pinGeometry } = await import('../src/textScale.ts');
-  assert.deepEqual(Object.keys(ADVANCE_EM).sort(), authorities().map((a) => a.letter).sort(), 'the measured widths cover exactly the letters in use');
-  const widest = Math.max(...Object.values(ADVANCE_EM));
+test('the glyph fits inside the dot, inside its border, at every text size, and is never smaller than the 10 pt letter it replaced', async () => {
+  const { pinGeometry } = await import('../src/textScale.ts');
+  const share = glyphShare();
+  const ink = glyphInk();
+  assert.equal(ink.length, 5, 'the measured ink covers exactly the glyphs in use');
   for (const scale of SCALES) {
-    const size = PIN_LETTER * textScale(scale);
-    const halfDiagonal = Math.hypot((widest * size) / 2, (CAP_EM * size) / 2);
     for (const count of COUNTS) {
       const { dot } = pinGeometry(count, scale);
-      assert.ok(halfDiagonal <= dot / 2 - 2, `count ${count} at ${scale}: ${halfDiagonal.toFixed(2)} vs ${dot / 2 - 2}`);
+      const size = Math.round(dot * share);
+      assert.ok(size >= 10, `count ${count} at ${scale}: a ${size} pt glyph`);
+      for (const [glyph, points] of ink) {
+        const reach = (Math.max(...points.map(([x, y]) => Math.hypot(x - VIEW_BOX / 2, y - VIEW_BOX / 2))) * size) / VIEW_BOX;
+        assert.ok(reach <= dot / 2 - 2, `${glyph}, count ${count} at ${scale}: ${reach.toFixed(2)} vs ${dot / 2 - 2}`);
+      }
     }
   }
 });
 
-test('the count badge never covers the letter, on either platform', async () => {
-  const { PIN_LETTER, pinGeometry } = await import('../src/textScale.ts');
-  const widest = Math.max(...Object.values(ADVANCE_EM));
+test('the count badge never covers the glyph, on either platform', async () => {
+  const { pinGeometry } = await import('../src/textScale.ts');
+  const share = glyphShare();
+  const ink = glyphInk();
   for (const scale of SCALES) {
-    const letterHalf = (widest * PIN_LETTER * textScale(scale)) / 2;
     for (const count of COUNTS.filter((n) => n > 1)) {
       for (const grow of [true, false]) {
-        const { box, badge } = pinGeometry(count, scale, grow);
-        assert.ok(badge.left - box / 2 >= letterHalf + 0.5, `count ${count} at ${scale}: badge edge ${badge.left - box / 2} vs letter ${letterHalf}`);
+        const { box, dot, badge } = pinGeometry(count, scale, grow);
+        const size = Math.round(dot * share);
+        const badgeBottom = VIEW_BOX / 2 + (0.5 * VIEW_BOX) / size;
+        for (const [glyph, points] of ink) {
+          const right = (Math.max(...points.filter(([, y]) => y <= badgeBottom).map(([x]) => x - VIEW_BOX / 2)) * size) / VIEW_BOX;
+          assert.ok(badge.left - box / 2 >= right + 0.5, `${glyph}, count ${count} at ${scale}: badge edge ${badge.left - box / 2} vs glyph ${right.toFixed(2)}`);
+        }
         assert.equal(box / 2 - badge.bottom, 0.5, 'the badge still starts at the dot centre line');
       }
     }
@@ -190,18 +258,21 @@ test('pin geometry at the sizes the evidence shows', async () => {
   });
 });
 
-test('the pin draws its agency letter in the dot, hidden from screen readers since the pin is labelled', () => {
+test('the pin draws its work-group glyph in the dot, hidden from screen readers since the pin is labelled, and no letter', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
   assert.match(code, /import \{ areaCell, areaGeometry, pinGeometry(?:, \w+)* \} from '\.\.\/\.\.\/textScale';/);
   assert.match(code, /import \{ PinDot \} from '\.\.\/\.\.\/components\/PinDot';/);
+  assert.doesNotMatch(code, /pinLetter|function PinDot\(/, 'the map draws its dots only through the shared PinDot');
   const shared = flat(source('components/PinDot.tsx'));
-  assert.match(shared, /import \{ PIN_LETTER \} from '\.\.\/textScale';/);
-  assert.match(shared, /import \{ Text \} from '\.\/Text';/, 'the shared Text caps the letter at 2x, as pinGeometry does');
+  assert.match(shared, /import \{ Icon \} from '\.\/Icon';/);
+  assert.doesNotMatch(shared, /PIN_LETTER|pinLetter|onAuthority|mark\.letter|from '\.\/Text'/, 'the agency letter is retired (row 7)');
   const dot = shared.slice(shared.indexOf('export function PinDot('), shared.indexOf('const useStyles'));
   assert.match(dot, /export function PinDot\(\{ mark, diameter \}: \{ mark: PinMark; diameter: number \}\)/);
-  assert.match(dot, /<View style=\{\[styles\.dot, \{ width: diameter, height: diameter, borderRadius: diameter \/ 2, backgroundColor: colors\[mark\.tone\] \}\]\}>/);
-  assert.match(dot, /<Text style=\{styles\.pinLetter\} accessibilityElementsHidden importantForAccessibility="no"> \{mark\.letter\} <\/Text>/);
-  assert.match(dot, /\{mark\.glyph \? \( <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> <Icon name=\{mark\.glyph\} size=\{Math\.round\(diameter \* GLYPH_SHARE\)\} color=\{colors\.onGroup\} \/> <\/View> \) : \(/, 'a work-group dot draws its glyph in onGroup, the ink its contrast is checked with');
+  assert.match(
+    dot,
+    /<View style=\{\[styles\.dot, \{ width: diameter, height: diameter, borderRadius: diameter \/ 2, backgroundColor: colors\[mark\.tone\] \}\]\}> <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> <Icon name=\{mark\.glyph\} size=\{Math\.round\(diameter \* GLYPH_SHARE\)\} color=\{colors\.onGroup\} \/> <\/View> <\/View>/,
+    'every dot draws its glyph in onGroup, the ink its contrast is checked with, and grows with the dot',
+  );
   const pin = code.slice(code.indexOf('function Pin('), code.indexOf('function SilentCallout('));
   assert.match(pin, /const count = cluster\.count \?\? 1; const geometry = pinGeometry\(count, fontScale, GROW_PIN_BOX\);/);
   assert.match(pin, /const mark = pinMarkOf\(cluster\.latest\);/);
@@ -221,18 +292,27 @@ test('the pin draws its agency letter in the dot, hidden from screen readers sin
   assert.doesNotMatch(pin, /size \+ 4|size \+ 8|backgroundColor: color \}/);
 });
 
-test('the legend shows the same lettered dot as the pins, at the single pin size', () => {
+test('the legend shows the same glyph dot as the pins, at the single pin size, with each group named in text', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
-  const summary = code.slice(code.indexOf('function Summary('), code.indexOf('function ', code.indexOf('function Summary(') + 10));
+  const summary = code.slice(code.indexOf('function Summary('), code.indexOf('function useAppActive('));
   assert.match(summary, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(summary, /const legendDot = pinGeometry\(1, fontScale, false\)\.dot;/);
   assert.match(summary, /\{PIN_MARKS\.map\(\(mark\) => \(/);
   assert.match(summary, /<PinDot mark=\{mark\} diameter=\{legendDot\} \/>/);
   assert.match(summary, /const key = pinMarkOf\(cluster\.latest\)\.key;/, 'the legend counts each place under the mark its pin wears');
-  assert.doesNotMatch(summary, /<Dot\b|AUTHORITIES|authorityOf/);
+  assert.match(summary, /accessibilityLabel=\{legendLabel\(mark\.name, counts\.get\(mark\.key\) \?\? 0, unknown\.has\(mark\.key\)\)\} > <PinDot mark=\{mark\} diameter=\{legendDot\} \/> <Text style=\{styles\.legendText\}> \{mark\.name\} <Text style=\{styles\.legendCount\}>/, 'the group name sits beside its dot and is spoken with its count');
+  assert.doesNotMatch(summary, /<Dot\b|AUTHORITIES|authorityOf|mark\.(?:code|short|letter)\b/);
 });
 
-test('the list rows and the card header wear the same lettered dot as the pins, at the single pin size', () => {
+test('each legend chip wraps its group name inside itself at large text, so a long name never runs past the summary', () => {
+  const code = flat(source('app/(tabs)/map.tsx'));
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
+  assert.match(styles, / legend: \{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 \},/, 'the chips wrap onto new lines');
+  assert.match(styles, / legendItem: \{[^}]*\bmaxWidth: '100%',[^}]*\},/, 'a chip is never wider than the summary');
+  assert.match(styles, / legendText: \{[^}]*\bflexShrink: 1\b[^}]*\},/, 'the name shrinks and wraps inside its chip, beside the fixed dot');
+});
+
+test('the list rows and the card header wear the same glyph dot as the pins, at the single pin size, with the group named in text', () => {
   for (const path of ['components/PlaceList.tsx', 'components/ClusterCard.tsx']) {
     const code = flat(source(path));
     assert.match(code, /import \{ PinDot \} from '\.\/PinDot';/, path);
@@ -240,8 +320,12 @@ test('the list rows and the card header wear the same lettered dot as the pins, 
     assert.match(code, /const markSize = pinGeometry\(1, fontScale, false\)\.dot;/, path);
     assert.match(code, /const mark = pinMarkOf\((?:item|cluster)\.latest\);|const mark = pinMarkOf\(report\);/, path);
     assert.match(code, /<PinDot mark=\{mark\} diameter=\{markSize\} \/>/, path);
-    assert.doesNotMatch(code, /<Dot\b|authorityOf|\.tone\]/, `${path}: no plain colour dot, so colour never carries the agency alone (row 3)`);
+    assert.doesNotMatch(code, /<Dot\b|authorityOf|\.tone\]|mark\.(?:kind|code|short|letter)\b/, `${path}: no plain colour dot, so colour never carries the group alone (row 3)`);
   }
+  const list = flat(source('components/PlaceList.tsx'));
+  assert.match(list, /const tail = placeOrGroup\(item\.latest\);.*const line = \[reports, tail\]\.filter\(Boolean\)\.join\(', '\);/, 'each row names its group in its second line');
+  const card = flat(source('components/ClusterCard.tsx'));
+  assert.match(card, /<PinDot mark=\{mark\} diameter=\{markSize\} \/> <\/View> <Text ref=\{focusTarget\} style=\{\[type\.title, styles\.agencyName\]\}> \{title\} <\/Text> <\/View> \{mark\.name === title \? null : <Text style=\{type\.footnote\}>\{mark\.name\}<\/Text>\}/, 'the card names the group under the title, beside the dot, unless the title already is the group');
 });
 
 test('the geometry rests on the badge style, the dot centring and the capped Text it was measured for', () => {
@@ -252,5 +336,5 @@ test('the geometry rests on the badge style, the dot centring and the capped Tex
   assert.match(styles, / badgeText: \{ fontWeight: '600', fontSize: 12, lineHeight: 15, color: colors\.onAccent, textAlign: 'center', fontVariant: figures, \},/, 'BADGE_DIGIT is 0.68 em of 12 pt semibold system digits, the widest SF Pro digit');
   const dot = flat(source('components/PinDot.tsx'));
   assert.doesNotMatch(dot, /import \{[^}]*\bText\b[^}]*\} from 'react-native';/);
-  assert.match(dot.slice(dot.indexOf('StyleSheet.create(')), / dot: \{ borderWidth: 2, borderColor: colors\.bg, alignItems: 'center', justifyContent: 'center' \},/, 'the letter sits in the middle of the dot');
+  assert.match(dot.slice(dot.indexOf('StyleSheet.create(')), / dot: \{ borderWidth: 2, borderColor: colors\.bg, alignItems: 'center', justifyContent: 'center' \},/, 'the glyph sits in the middle of the dot');
 });

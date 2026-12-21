@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { CARD_SHARE, MIN_LIST_PT, mapLayout, sheetDismissed, sheetPulled } from '../src/mapLayout.ts';
+import { closedSummaryHeight, tabBarHeight } from './screenModel.mjs';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -102,6 +103,18 @@ test('in landscape at default text, a sliver of map above the card is covered, s
   assert.equal(layout.cardTop, 0 + 4 + 120 + 8);
 });
 
+test('at text scale 2.0 with the key closed, a 360x640 phone keeps at least MIN_LIST_PT of map under the summary, about 350 pt', () => {
+  const screen = 640 - tabBarHeight(2, 0);
+  const summary = closedSummaryHeight(2);
+  assert.equal(screen, 530, 'the tab bar at 2x is 110 pt with no bottom inset');
+  assert.equal(summary, 148, 'padding 20, borders 2, header 32, gap 10, totals 36 and the 48 pt toggle on its own line');
+  const layout = mapLayout({ screen, top: 24, fullSummary: summary, summary, cardOpen: false, list: false });
+  const strip = screen - layout.mapTop;
+  assert.ok(strip >= MIN_LIST_PT, `the map keeps ${strip} pt`);
+  assert.ok(Math.abs(strip - 356) <= 12, `design estimated about 356 pt: ${strip}`);
+  assert.deepEqual(mapLayout({ screen, top: 24, fullSummary: summary, summary, cardOpen: true, list: false }).compact, false, 'a card opening over it leaves the closed summary whole');
+});
+
 test('before the screen is measured, nothing changes', () => {
   assert.deepEqual(mapLayout({ ...LANDSCAPE_LARGE, screen: 0, cardOpen: true, list: true }), {
     ...NOTHING,
@@ -153,14 +166,14 @@ test('the map feeds its measurements to mapLayout and uses every result', () => 
   assert.match(card, /maxHeight=\{layout\.cardMax \?\? undefined\} top=\{layout\.cardTop \?\? undefined\}/);
 });
 
-test('a collapsed Summary keeps the heading and the toggle and drops the totals, legend and hint', () => {
+test('a collapsed Summary keeps the heading and the toggle and drops the totals, the key toggle, the legend and hint', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
   const start = code.indexOf('function Summary(');
   const summary = code.slice(start, code.indexOf('function LiveStatus(', start));
   assert.match(summary, /onLayout=\{\(event\) => onHeight\(event\.nativeEvent\.layout\.height, compact\)\}/);
-  assert.match(summary, /<Text ref=\{header\} accessibilityRole="header" style=\{type\.category\}>San Francisco<\/Text> <Pressable/);
-  assert.match(summary, /\{compact \? null : \( <> <Text style=\{styles\.totals\}>.*<View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
-  assert.equal(summary.split('compact ? null').length - 1, 1, 'one switch drops the totals, legend and hint together');
+  assert.match(summary, /<Text ref=\{header\} accessibilityRole="header" style=\{type\.category\}>\{heading\}<\/Text> <Pressable/);
+  assert.match(summary, /\{compact \? null : \( <> <View style=\{stacked \? styles\.keyLineStacked : styles\.keyLine\}> <Text style=\{\[styles\.totals, !stacked && styles\.totalsBeside\]\}>.*<TextLink .*\{keyOpen \? \( <ScrollView .*<View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
+  assert.equal(summary.split('compact ? null').length - 1, 1, 'one switch drops the totals, the key, the legend and hint together');
 });
 
 test('the card takes the height and top it is given', () => {

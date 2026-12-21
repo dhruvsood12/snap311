@@ -53,10 +53,11 @@ test('text tokens reach 4.5:1 on every surface they sit on, in both themes (WCAG
   assert.deepEqual(failures, []);
 });
 
-test('UI parts and agency colours reach 3:1 against the surfaces they sit on, in both themes (WCAG 1.4.11)', () => {
+test('UI parts and work-group colours reach 3:1 against the surfaces they sit on, in both themes (WCAG 1.4.11); the agency colours are retired', () => {
   const failures = [];
   for (const scheme of SCHEMES) {
     const t = tokens.TOKENS[scheme];
+    assert.deepEqual(Object.keys(t).filter((name) => /authority/i.test(name)), [], `${scheme}: work groups are the one colour code (row 13)`);
     for (const fg of tokens.CONTRAST_UI) {
       for (const bg of tokens.CONTRAST_UI_GROUNDS) {
         const ratio = contrast(t[fg], t[bg]);
@@ -67,7 +68,7 @@ test('UI parts and agency colours reach 3:1 against the surfaces they sit on, in
   assert.deepEqual(failures, []);
 });
 
-test('the pair lists cover every text, fill and agency token, so a new token cannot skip the check', () => {
+test('the pair lists cover every text, fill and group token, so a new token cannot skip the check', () => {
   const t = tokens.TOKENS.dark;
   const checked = new Set([
     ...tokens.CONTRAST_TEXT,
@@ -144,11 +145,11 @@ test('no screen pins the keyboard to one appearance; the shared TextInput follow
   assert.match(source(join('components', 'Text.tsx')), /keyboardAppearance=\{scheme\}/);
 });
 
-test('the selected tint keeps its bar and agency dots readable: 3:1 for accentBorder and the agency tones on accentSoft and pressed', () => {
+test('the selected tint keeps its bar and pin dots readable: 3:1 for accentBorder and the work-group tones on accentSoft and pressed', () => {
   const failures = [];
   for (const scheme of SCHEMES) {
     const t = tokens.TOKENS[scheme];
-    const parts = ['accentBorder', 'authorityPW', 'authorityMTA', 'authorityPUC', 'authorityOther'];
+    const parts = ['accentBorder', ...tokens.GROUP_TONES];
     for (const part of parts) {
       for (const ground of ['accentSoft', 'pressed']) {
         if (part === 'accentBorder' && ground === 'pressed') continue;
@@ -310,15 +311,14 @@ test('glass is checked as an opaque colour, so it may only sit on a solid ground
   assert.match(bar, /<View style=\{\[styles\.dock, \{ paddingBottom: insets\.bottom \}\]\}> <View style=\{styles\.capsule\}> <View style=\{styles\.glass\} \/>/, 'the glass layer sits inside the dock');
 });
 
-test('the design nits: a firmer light border, a dark destructive fill that holds on a pressed row, chips that mark selection by weight, and no control under 48', () => {
+test('the design nits: a firmer light border, a dark destructive fill that holds on a pressed row, and no control under 48', () => {
   const { light, dark } = tokens.TOKENS;
   assert.equal(light.borderStrong, '#848489');
   assert.ok(contrast(light.borderStrong, light.pressed) >= 3, `light borderStrong on pressed ${contrast(light.borderStrong, light.pressed).toFixed(2)}`);
   assert.ok(contrast(dark.dangerFill, dark.pressed) >= 3, `dark dangerFill on pressed ${contrast(dark.dangerFill, dark.pressed).toFixed(2)}`);
   assert.ok(tokens.CONTRAST_UI_GROUNDS.includes('pressed'), 'every UI part is checked on pressed');
   const ui = source(join('components', 'ui.tsx')).replace(/\s+/g, ' ');
-  assert.match(ui, /chipText: \{[^}]*fontWeight: '600' \}/);
-  assert.match(ui, /chipTextSelected: \{ fontWeight: '700' \}/);
+  assert.doesNotMatch(ui, /export function Chip\(/, 'the selectable Chip had no reader and is gone; the map legend chip marks nothing selected');
   const sizes = source('theme.ts').match(/export const control = \{([^}]*)\}/)?.[1] ?? '';
   const values = [...sizes.matchAll(/: (\d+)/g)].map((match) => Number(match[1]));
   assert.ok(values.length >= 3 && Math.min(...values) >= 48, `control sizes ${values.join(', ')}`);

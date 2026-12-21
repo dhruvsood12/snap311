@@ -1,56 +1,26 @@
 import workGroups from '../../contracts/work_groups.json';
 import type { WorkGroup } from './api/types';
-import { AUTHORITIES, authorityOf, categoryInfo, groupOf } from './categories';
+import { categoryInfo, groupOf } from './categories';
 import { CLUSTER_RADIUS_M, readClusters, roundCoord } from './clusterMatch';
-import type { IconName } from './components/Icon';
 import { dayAgo, dayAgoSpoken, pacificDay } from './elapsed';
+import { GROUP_MARKS, type GroupMark } from './groupMarks';
 import type { ListedCluster, MapReport, ReportCluster } from './live';
 import { onMap } from './mapSave';
-import type { Colors } from './tokens';
-
-export type PinColours = 'agency' | 'group';
-
-export const PIN_COLOURS: PinColours = 'agency';
+import { type CityId, PLACE_CITIES, cityAt } from './place';
 
 export const V1_CLUSTER_RADIUS_M = 75;
 
 const DATE_LIMIT_MS = 8.64e15 - 24 * 3_600_000;
 
-type PinTone = keyof Colors & (`authority${string}` | `group${string}`);
-
-export type PinMark = { kind: PinColours; key: string; code: string; short: string; tone: PinTone } & (
-  | { letter: string; glyph?: undefined }
-  | { glyph: IconName; letter?: undefined }
-);
-
-const GROUP_GLYPHS: Record<WorkGroup, { glyph: IconName; tone: PinTone }> = {
-  streets: { glyph: 'groupStreets', tone: 'groupStreets' },
-  traffic: { glyph: 'groupTraffic', tone: 'groupTraffic' },
-  water_sewer: { glyph: 'groupWater', tone: 'groupWater' },
-  cleanliness: { glyph: 'groupCleanliness', tone: 'groupCleanliness' },
-  other: { glyph: 'groupOther', tone: 'groupOther' },
-};
+export type PinMark = GroupMark & { key: WorkGroup; name: string };
 
 const GROUP_NAMES: ReadonlyMap<string, string> = new Map(workGroups.groups.map((group) => [group.id, group.display_name]));
 
-const AGENCY_MARKS: readonly PinMark[] = AUTHORITIES.map(
-  (authority): PinMark => ({
-    kind: 'agency',
-    key: authority.key,
-    code: authority.code,
-    short: authority.short,
-    tone: authority.tone,
-    letter: authority.letter,
-  }),
-);
-
-const GROUP_MARKS: readonly PinMark[] = (Object.keys(GROUP_GLYPHS) as WorkGroup[]).map(
+export const PIN_MARKS: readonly PinMark[] = (Object.keys(GROUP_MARKS) as WorkGroup[]).map(
   (group): PinMark => ({
-    kind: 'group',
     key: group,
-    code: GROUP_NAMES.get(group) ?? group,
-    short: GROUP_NAMES.get(group) ?? group,
-    ...GROUP_GLYPHS[group],
+    name: GROUP_NAMES.get(group) ?? group,
+    ...GROUP_MARKS[group],
   }),
 );
 
@@ -80,35 +50,38 @@ export function placeAgency(report: MapReport) {
 
 export function placeGroup(report: MapReport): WorkGroup {
   const group = report.authority_group;
-  return typeof group === 'string' && Object.keys(GROUP_GLYPHS).includes(group) ? group : groupOf(report.category);
+  return typeof group === 'string' && Object.keys(GROUP_MARKS).includes(group) ? group : groupOf(report.category);
 }
 
 export function placeAddress(report: MapReport) {
   return text(report.address);
 }
 
+export function placeCity(report: MapReport): CityId | null {
+  if (report.jurisdiction === undefined || report.jurisdiction === null) {
+    return cityAt(report.lat, report.lng)?.id ?? null;
+  }
+  return PLACE_CITIES.find((city) => city.id === report.jurisdiction)?.id ?? null;
+}
+
 export function placeInSF(report: MapReport) {
-  return report.jurisdiction === undefined || report.jurisdiction === null || report.jurisdiction === 'sf';
+  return placeCity(report) === 'sf';
 }
 
-export function pinMarks(scheme: PinColours): readonly PinMark[] {
-  return scheme === 'group' ? GROUP_MARKS : AGENCY_MARKS;
+export function placeSetName(reports: readonly MapReport[]) {
+  const names = new Set(reports.map((report) => PLACE_CITIES.find((city) => city.id === placeCity(report))?.name ?? null));
+  const [only] = names;
+  return names.size === 1 && only ? only : 'California';
 }
 
-export function markFor(scheme: PinColours, report: MapReport): PinMark {
-  const marks = pinMarks(scheme);
-  const key = scheme === 'group' ? placeGroup(report) : authorityOf(placeAgency(report)).key;
-  return marks.find((mark) => mark.key === key) ?? marks[marks.length - 1];
+export function pinMarkOf(report: MapReport): PinMark {
+  const key = placeGroup(report);
+  return PIN_MARKS.find((mark) => mark.key === key) ?? PIN_MARKS[PIN_MARKS.length - 1];
 }
 
-export const PIN_MARKS = pinMarks(PIN_COLOURS);
-
-export function pinMarkOf(report: MapReport) {
-  return markFor(PIN_COLOURS, report);
-}
-
-export function placeOrAgency(report: MapReport) {
-  return placeInSF(report) ? pinMarkOf(report).short : text(report.place);
+export function placeOrGroup(report: MapReport) {
+  const group = pinMarkOf(report).name;
+  return [placeInSF(report) ? null : text(report.place), group === placeName(report) ? null : group].filter(Boolean).join(', ');
 }
 
 type Dated = Pick<ListedCluster, 'first_reported_at' | 'last_reported_at' | 'first_day' | 'last_day' | 'shape'>;
@@ -139,9 +112,17 @@ function pointOf(cluster: ListedCluster) {
   };
 }
 
+function calendarDay(day: unknown) {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    return undefined;
+  }
+  const at = Date.parse(day);
+  return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === day ? day : undefined;
+}
+
 function publicOnly(cluster: ListedCluster): ListedCluster {
-  const { id, count, confirmations, first_day, last_day, latest } = cluster;
-  const { category, authority_group, jurisdiction, place, day } = latest;
+  const { id, count, confirmations, latest } = cluster;
+  const { category, authority_group, jurisdiction, place } = latest;
   const at = pointOf(cluster);
   return {
     id,
@@ -149,8 +130,8 @@ function publicOnly(cluster: ListedCluster): ListedCluster {
     lng: at.lng,
     count,
     confirmations,
-    first_day,
-    last_day,
+    first_day: calendarDay(cluster.first_day),
+    last_day: calendarDay(cluster.last_day),
     shape: 'public',
     latest: {
       category,
@@ -159,7 +140,7 @@ function publicOnly(cluster: ListedCluster): ListedCluster {
       lat: at.latestLat,
       lng: at.latestLng,
       place,
-      day,
+      day: calendarDay(latest.day),
       confirmations: latest.confirmations,
     },
   };
@@ -219,10 +200,12 @@ export function readPlaces(listed: unknown): ReportCluster[] | null | undefined 
   if (!Array.isArray(listed)) {
     return null;
   }
+  const seen = new Set<string>();
   return readClusters(
     listed
       .filter(readable)
       .filter((cluster) => onMap(cluster.latest.category))
+      .filter((cluster) => !seen.has(cluster.id) && !!seen.add(cluster.id))
       .map((cluster) => ({
         ...(detectShape(cluster) === 'public' ? publicOnly(cluster) : v1Display(cluster)),
         count: reportCount(cluster.count),
