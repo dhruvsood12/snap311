@@ -860,6 +860,9 @@ def test_a_vanity_tail_needs_a_capital_and_a_street_is_no_vanity():
         assert R.REDACTED in R.redact_contacts(text) and R.contact_tokens(text, LA)["phones"], text
 
 
+CAPS_MULTIPLE = 2.5
+
+
 def test_the_gate_is_fast_at_the_request_caps():
     import serve.app as appmod
     note = ("1234567 x " * 60)[:500]
@@ -871,11 +874,19 @@ def test_the_gate_is_fast_at_the_request_caps():
     text = "1234567 x " * 1640
     clean = R.sanitized_address(req)
     assert clean == address and len(R.contact_tokens(text, LA, clean)["phones"]) == 1640
+    plain_note = flood(PLAIN_REPORT_TEXT, len(note))
+    plain_req = request(note=plain_note, location={"lat": 34.05223, "lng": -118.24368,
+                                                   "address": flood(PLAIN_REPORT_TEXT, len(address))})
+    plain_text = flood(PLAIN_REPORT_TEXT, len(text))
+    plain_clean = R.sanitized_address(plain_req)
     R.contact_tokens("warm up evil.com 213-555-0199", LA, "1 Main St")
-    for call in (lambda: R.contact_tokens(text, LA, clean), lambda: R.sanitized_address(req), lambda: R.redact_contacts(note),
-                 lambda: R.build_prompt_v2(req, None, LA)):
+    for call, plain in ((lambda: R.contact_tokens(text, LA, clean), lambda: R.contact_tokens(plain_text, LA, plain_clean)),
+                        (lambda: R.sanitized_address(req), lambda: R.sanitized_address(plain_req)),
+                        (lambda: R.redact_contacts(note), lambda: R.redact_contacts(plain_note)),
+                        (lambda: R.build_prompt_v2(req, None, LA), lambda: R.build_prompt_v2(plain_req, None, LA))):
         best = min(_timed(call) for _ in range(3))
-        assert best < 0.08, f"{best * 1000:.1f} ms"
+        base = min(_timed(plain) for _ in range(3))
+        assert best < CAPS_MULTIPLE * max(base, 0.002), f"{best * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
 
 
 DOT_FORMS = [0xa78f, 0x16eb, 0x2e31, 0x1427, 0x2981, 0x2e30, 0xa4f8, 0xb7, 0x2027, 0x30fb, 0x2e33, 0x701, 0x702, 0xa60e, 0x2e3c,
