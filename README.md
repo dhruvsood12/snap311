@@ -17,12 +17,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/demo.gif" width="280" alt="A 33-second screen recording of the v1 app, San Francisco only, in the iPhone Simulator. A pothole photo from the validation split is chosen, and the location reads 400 Van Ness Ave from the phone. The model names Pothole or street pavement damage at 0.97 and routes it to SF Public Works. The live check finds 0 open reports within 75 m and a typical fix of about 4 days. Claude writes the report, Pothole opening through patched asphalt, and the cross-check turns to Agree. The recording ends on the read-only map, 7 reports in 5 places.">
+  <img src="docs/media/demo.gif" width="280" alt="A 25-second screen recording of the Fixline v2.0 app in dark mode, San Francisco, in the iPhone Simulator. It opens with a pothole photo from the validation split already chosen, and the location reads 400 Van Ness Ave, the Simulator's location at City Hall. The model names Pothole or street pavement damage at 0.97 and routes it to SF Public Works, Street and Sewer Repair. The live check finds no open reports within 75 m and a typical fix of about 4 days. Claude writes the report, Pothole opening through old asphalt patch, and the cross-check reads Agree. The recording ends on the map's summary card, 7 reports in 5 places, with the map itself cropped out.">
 </p>
 
-<p align="center"><i>The served model, live DataSF data and one real Claude report, recorded in the iOS Simulator with the v1 app. The photo picker is cut, and some waits play faster.</i></p>
-
-https://github.com/user-attachments/assets/d6d9042e-17c9-4b95-b225-9d1b0d87c532
+<p align="center"><sub>Watch it as a 60 fps video (<a href="docs/media/demo.mp4">docs/media/demo.mp4</a>). Real: the served model, live DataSF data and one real Claude report. Edited: the photo picker, one scroll and idle waits are cut, the wait for Claude's report plays at 4x, and the map is cropped to its summary card.</sub></p>
 
 ## What it does
 - **Photo in, category out.** A fine-tuned SigLIP 2 + DINOv2 image ensemble names one of 17 street problems from the pixels alone, and the agency that usually handles it, or says it isn't sure and lets the resident pick. Location never enters the prediction ([DECISIONS, 2026-11-01](docs/DECISIONS.md#2026-11-01)).
@@ -65,7 +63,7 @@ The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany
   </picture>
 </p>
 
-*v1 screens.  iPhone 17 Pro Simulator in Expo Go, in the phone's light or dark theme to match yours. The Result screen is real: a pothole photo from the validation split (DataSF 311 media), classified by the served model on a local API, with the nearby reports and fix time from live DataSF data for the Simulator's location at City Hall. That API had no Claude key, so its cross-check reads Pending. The written report is from the demo recording, where Claude wrote it in one real call and agreed with the category. The map reads the live demo map, whose reports are seeded.*
+*v1 screens.  iPhone 17 Pro Simulator in Expo Go, in the phone's light or dark theme to match yours. The Result screen is real: a pothole photo from the validation split (DataSF 311 media), classified by the served model on a local API, with the nearby reports and fix time from live DataSF data for the Simulator's location at City Hall. That API had no Claude key, so its cross-check reads Pending. The written report is from the v1 demo recording, where Claude wrote it in one real call and agreed with the category. The map reads the live demo map, whose reports are seeded.*
 
 ## Model demo
 <picture>
@@ -200,7 +198,7 @@ The full account of what is sent where is the privacy paragraph in [docs/OVERVIE
 **Still to do**
 - A fix for the two failed criteria and a new pre-registered run, before Claude writes reports in Los Angeles or San Diego (#258).
 - A device pass on iOS and Android in each city, and on a physical phone. VoiceOver hasn't been checked on a device.
-- Screenshots and a demo in the v2.0 look (#248). The images above are from v1.
+- Screenshots in the v2.0 look (#248). The hero and screenshots above are from v1; the demo recording is from v2.0.
 - The 2027 Los Angeles dataset id, which is needed from Jan 1 2027 ([V2-MUST-LAND](docs/V2-MUST-LAND.md), row 11).
 
 ## Tech stack
