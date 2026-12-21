@@ -236,7 +236,7 @@ To run all of it (the model API, live city data, Claude reports and the live map
 
 To run it on your own phone in Expo Go, follow [docs/PHONE_RUN.md](docs/PHONE_RUN.md).
 
-Deploy the API with or before the 2.0.0 app. The app now needs the server's phone label, so a 2.0.0 app talking to an older API loses Los Angeles's Call 311 button.
+Deploy the API with or before the 2.0.0 app. The app now needs the server's phone label, so a 2.0.0 app talking to an older API loses the Call button for any city with a phone, such as Los Angeles's Call 311 button.
 
 ## Engineering
 - **A sealed, pre-registered test.** Splits are frozen and leakage-audited (`scripts/verify_data.py`), and the test set was scored once, after every choice was fixed on validation.
