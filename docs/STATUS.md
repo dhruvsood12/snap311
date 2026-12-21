@@ -66,6 +66,7 @@ Checked against `origin/main` at `c9027e1`, `gh pr list` and `gh issue list` on 
 
 ### Release
 - The v2.0 tag is pending. It waits for the release-candidate device pass and the polish PR. v2.0 covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
+- Deploy the API with or before the 2.0.0 app. The app now needs the server's phone label, so a 2.0.0 app talking to an older API loses Los Angeles's Call 311 button.
 - The app name is "Fixline" in v2.0, by Dhruv's choice, renamed in #260 (in review). v1.0 shipped as Fixline SF.
 - The README hero was rebuilt without "SF" from the v1 screens, and the README's other screenshots and demo are still v1; a v2 re-shoot is #248. Design built light and dark social previews (1280x640) locally; they are not in the repo. Dhruv re-uploads the social preview himself after the tag.
 - Known limit: San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in an SF report shown to the resident. Los Angeles and San Diego reports have the gate (#252).

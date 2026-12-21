@@ -236,6 +236,8 @@ To run all of it (the model API, live city data, Claude reports and the live map
 
 To run it on your own phone in Expo Go, follow [docs/PHONE_RUN.md](docs/PHONE_RUN.md).
 
+Deploy the API with or before the 2.0.0 app. The app now needs the server's phone label, so a 2.0.0 app talking to an older API loses Los Angeles's Call 311 button.
+
 ## Engineering
 - **A sealed, pre-registered test.** Splits are frozen and leakage-audited (`scripts/verify_data.py`), and the test set was scored once, after every choice was fixed on validation.
 - **Accessibility.** Reviewed against WCAG 2.1 AA; the last full review, of v1 at `9083088`, found no AA blocker in the source ([report](docs/evidence/a11y/review-final-9083088/report.md)). The V2 screens came after that review. Screen reader focus and announcements were checked with TalkBack on the Android emulator. VoiceOver hasn't been checked on a device, and in Expo Go Android has no language tag on a translated report.
