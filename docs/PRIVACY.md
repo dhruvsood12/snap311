@@ -73,7 +73,6 @@ Map entries are hidden from the map after 90 days and deleted within about a day
 - To send a photo, the app makes its own copies of it in the app's storage. After Fixline identifies the photo, the app deletes its copies when you leave the result screen, or at its next cleanup if a delete doesn't finish. It cleans up when it starts and each time you pick a photo.
 - If the photo couldn't be identified, or you went back before a result, the app keeps one copy so you can try again. It deletes that copy when you pick your next photo or the next time the app starts.
 - To find leftover copies, the app keeps a short list of their file names, not the photos themselves.
-- In some test setups, such as Expo Go on Android, the app may not be able to delete these copies. They stay in the app's cache until the cache is cleared.
 - This covers copies on your phone only. For copies sent to our server, Anthropic or others, see How long we keep it.
 
 ## How long we keep it
@@ -188,7 +187,7 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 | Map tiles from Apple Maps or Google Maps | `mobile/src/app/(tabs)/map.tsx` (`MapView` with no `provider`) |
 | Photo copies deleted when the flow ends, or at the next cleanup | `mobile/src/photo.ts` (`endFlow`, `discardPhoto`, `sweepPhotoCache`, journal `picked-photos.json`), `mobile/src/app/result.tsx` (`holdPhoto`, `endFlow`), `mobile/src/app/_layout.tsx` (sweep at start), from PR #194. `discardPhoto` swallows a failed delete. `sweepPhotoCache` runs at start and after each pick, and a journal entry stays until its delete succeeds |
 | One copy kept after an error or a back-out, until the next pick or start | PR #194: only the resized copy is deleted then; the picker copy is swept at the next pick or cold start |
-| The same on Android Expo Go, and the journal keeps file names | PR #205 (photo-cache 2, merged in `de5826b`): the `%` check applies only after the trusted `Paths.cache` prefix, and journal entries are bare `UUID.ext` names. The "Expo Go on Android" sentence stays as a hedge until the RC Android device check passes, then is dropped |
+| The same on Android Expo Go, and the journal keeps file names | PR #205 (photo-cache 2, merged in `de5826b`): the `%` check applies only after the trusted `Paths.cache` prefix, and journal entries are bare `UUID.ext` names. The v2.0 RC pass at `a23cfc7` checked this in Expo Go on an Android emulator: no copies after leaving a result, one picker copy after a back-out, and none after a restart (`docs/evidence/v2/rc-pass/README.md`, item 1). The "Expo Go on Android" sentence was dropped after that. |
 | Server keeps photo, location and note only during the request | `serve/app.py` (`classify` reads the upload into memory; nothing writes it to disk on purpose; the multipart parser may spool a large upload to a temporary file) |
 | IP counters in memory | `serve/app.py` (`_client_ip`, `_client_key`, `_report_retry_after` keeps a day per client, `_rate_wait` drops idle buckets after a minute, `CLIENTS_MAX`) |
 | Logs | `serve/app.py` log lines carry labels and error classes; `serve/logfilter.py` replaces the query string of `/context`, `/jurisdiction` and `/classify` in uvicorn's lines; `serve/README.md` says to run with `--no-access-log` |

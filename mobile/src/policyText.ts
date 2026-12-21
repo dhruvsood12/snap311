@@ -121,7 +121,6 @@ export const PRIVACY: PolicyDocument = {
             "To send a photo, the app makes its own copies of it in the app's storage. After Fixline identifies the photo, the app deletes its copies when you leave the result screen, or at its next cleanup if a delete doesn't finish. It cleans up when it starts and each time you pick a photo.",
             "If the photo couldn't be identified, or you went back before a result, the app keeps one copy so you can try again. It deletes that copy when you pick your next photo or the next time the app starts.",
             'To find leftover copies, the app keeps a short list of their file names, not the photos themselves.',
-            "In some test setups, such as Expo Go on Android, the app may not be able to delete these copies. They stay in the app's cache until the cache is cleared.",
             'This covers copies on your phone only. For copies sent to our server, Anthropic or others, see How long we keep it.',
           ],
         },
