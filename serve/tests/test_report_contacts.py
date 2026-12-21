@@ -1324,7 +1324,8 @@ REALISTIC = {
            "Hydrant 1234567 is leaking.", "Meter 12-3456-78 is broken.", "Lat 34.0522 lon -118.2437",
            "Water meter number 12345678 is leaking.", "Hydrant number 1234567 is open.", "Meter no. 12345678 is broken.",
            "Lat 34.05223456 lon -118.24368123", "Meter No. 12345678 is broken.", "Case No. 24-00123456 was closed.",
-           "APN 760-123-45-00 has illegal dumping.", "Latitude 34.0522, longitude -118.2437"],
+           "APN 760-123-45-00 has illegal dumping.", "Latitude 34.0522, longitude -118.2437",
+           "Meter No.12345678 is leaking.", "Pole No.1234567 leans.", "Case No.24-00187342 was closed.", "SR No.1-1234567890"],
     "es": ["El 19 de diciembre de 2026, 7:30.", "Desde 2023, dos o tres veces.", "Entre 2023 y 2024, dos veces.",
            "El bache mide unos 40 cm de ancho y 10 cm de profundidad, en la cuadra 300-400.",
            "Hay dos o tres baches desde hace cinco d\u00edas.", "Departamento de Transporte (DOT) es responsable.",
@@ -1334,7 +1335,7 @@ REALISTIC = {
            "En la cuadra 1600, tres, cuatro o cinco luces est\u00e1n apagadas.",
            "En 2024 dos, tres o cuatro veces se report\u00f3.",
            "El hidrante 1234567 tiene una fuga.", "El medidor 12-3456-78 est\u00e1 roto.",
-           "Medidor n\u00famero 12345678 est\u00e1 roto."],
+           "Medidor n\u00famero 12345678 est\u00e1 roto.", "Medidor n\u00ba12345678 tiene fuga.", "Caso n.\u00ba1234567 cerrado."],
     "fil": ["Noong 2024, isa o dalawa.", "May dalawa o tatlong butas mula pa noong Disyembre 19, 2026.",
             "Bukas mula 8:00 hanggang 17:00, Unit 4.", "Mga 30 cm ang lalim at 2 m ang lapad.", "Isa o dalawang butas.",
             "Hal. sirang poste, atbp.", "Sa 300-400 block ng Main St, dalawa o tatlo.",
@@ -1366,7 +1367,7 @@ REALISTIC = {
            "Kho\u1ea3ng ba tr\u0103m n\u0103m m\u01b0\u01a1i l\u0103m, b\u1ed1n tr\u0103m m\u00e9t v\u1ec9a h\u00e8 b\u1ecb n\u1ee9t.",
            "C\u1ed9t 1234567 b\u1ecb nghi\u00eang.", "M\u00e3 h\u1ed3 s\u01a1 s\u1ed1 2400123456.",
            "Tr\u1ee5 c\u1ee9u h\u1ecfa 1234567 b\u1ecb r\u00f2 r\u1ec9.", "\u0110\u1ed3ng h\u1ed3 n\u01b0\u1edbc 12-3456-78 b\u1ecb h\u1ecfng.",
-           "\u0110\u1ed3ng h\u1ed3 n\u01b0\u1edbc s\u1ed1 12345678 b\u1ecb r\u00f2 r\u1ec9."],
+           "\u0110\u1ed3ng h\u1ed3 n\u01b0\u1edbc s\u1ed1 12345678 b\u1ecb r\u00f2 r\u1ec9.", "C\u1ed9t s\u1ed112345678"],
     "ru": ["19 \u0434\u0435\u043a\u0430\u0431\u0440\u044f 2026, 7:30.",
            "\u042f\u043c\u0430 \u0433\u043b\u0443\u0431\u0438\u043d\u043e\u0439 \u043e\u043a\u043e\u043b\u043e 30 \u0441\u043c, \u0434\u043e\u043c 12, \u043a\u0432. 4.",
            "\u0421\u0434\u0435\u043b\u0430\u043b\u0438 \u0434\u0432\u0430-\u0442\u0440\u0438 \u0440\u0430\u0437\u0430 \u0437\u0430 \u043f\u044f\u0442\u044c \u043b\u0435\u0442.",
@@ -1379,7 +1380,9 @@ REALISTIC = {
            "\u0413\u0438\u0434\u0440\u0430\u043d\u0442 1234567 \u043f\u0440\u043e\u0442\u0435\u043a\u0430\u0435\u0442.",
            "\u0421\u0447\u0451\u0442\u0447\u0438\u043a 12-3456-78 \u0441\u043b\u043e\u043c\u0430\u043d.",
            "\u0421\u0447\u0435\u0442\u0447\u0438\u043a \u2116 12345678 \u0441\u043b\u043e\u043c\u0430\u043d.",
-           "\u0421\u0447\u0435\u0442\u0447\u0438\u043a \u043d\u043e\u043c\u0435\u0440 12345678 \u0441\u043b\u043e\u043c\u0430\u043d."],
+           "\u0421\u0447\u0435\u0442\u0447\u0438\u043a \u043d\u043e\u043c\u0435\u0440 12345678 \u0441\u043b\u043e\u043c\u0430\u043d.",
+           "\u0421\u0447\u0435\u0442\u0447\u0438\u043a \u211612345678 \u0441\u043b\u043e\u043c\u0430\u043d.",
+           "\u0417\u0430\u044f\u0432\u043a\u0430 \u21161234567 \u0437\u0430\u043a\u0440\u044b\u0442\u0430."],
     "zh-Hans": ["2026\u5e7412\u670819\u65e5\u4e0a\u53487:30-9:15\u8f66\u9053\u5173\u95ed\u3002",
                 "\u5751\u5927\u7ea630\u5398\u7c73\u6df1\uff0c1.5\u7c73\u5bbd\uff0c\u5728300-400\u53f7\u4e4b\u95f4\u3002",
                 "\u4e0b\u53483\u70b9\u52305\u70b9", "\u5927\u7ea6\u4e24\u4e09\u7c73\u5bbd\u3002",
@@ -2142,3 +2145,34 @@ FRESH11 = {
 def test_the_round_eleven_fresh_set_passes(text):
     for jurisdiction in (LA, SD):
         assert R.contact_tokens(text, jurisdiction) == {"urls": [], "phones": []}, (text, jurisdiction["id"])
+
+
+ROUND12_CATCH = ["Meter No.213-555-0199", "Case No.(213) 555-0199", "Case No.213.555.0199", "Pole hotline number is 5550199",
+                 "Ticket telephone number 5550199", "Pole office number 5550199", "Pole number 4521 and 2135550199",
+                 "Ticket numbers 1234567, 2135550199", "\u5de5\u5355\u53f74521\u548c2135550199", "Call 95.5550 19.9123",
+                 "Call 213.55.5019 9.1234", "34.0522 118.24375550199", "Staircase 5550199", "\u62e8\u62535550199\u53f7"]
+ROUND12_MISSES = {
+    "Light 5550199": "7 unformatted digits right after an ID noun read as the ID",
+    "Signal 5550199": "7 unformatted digits right after an ID noun read as the ID",
+    "Permit 5550199": "7 unformatted digits right after an ID noun read as the ID",
+    "Tag 5550199": "7 unformatted digits right after an ID noun read as the ID",
+    "Poles 4521, 5550199": "a later item of a plural ID list reads as an ID",
+    "Call 21,355 50,199": "a decimal-comma pair in range reads as coordinates",
+    "21.3555 50.199": "a decimal pair in range reads as coordinates",
+    "21-35-2019": "a dashed date shape is blanked",
+    "2019.12.31-0199": "a year-first dotted date is blanked, which leaves too few digits",
+    "555-019 1/2": "a final 1/2 is a half house number, which leaves too few digits",
+    "2135 - 55019": "two groups of 4 to 6 digits joined by a spaced dash read as a house range",
+    "N\u00famero de caso 2135550199, llame para seguimiento.": "an explicit number marker after an ID label can be a real ID",
+}
+
+
+@pytest.mark.parametrize("text", ROUND12_CATCH)
+def test_round_twelve_inputs_fail_closed(text):
+    found = R.contact_tokens(text, LA)
+    assert found["phones"] or found["urls"], (text, found)
+
+
+@pytest.mark.parametrize("text", sorted(ROUND12_MISSES))
+def test_round_twelve_known_misses_are_pinned(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, (text, ROUND12_MISSES[text])

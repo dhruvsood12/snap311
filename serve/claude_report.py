@@ -667,7 +667,8 @@ LIST_GAP_RE = re.compile(r"\s*[,;|:]\s*")
 PHONE_SHAPES = ((3, 3, 4), (1, 3, 3, 4))
 PHONE_GROUP_MIN = 7
 DIGIT_RE = re.compile(r"\d")
-ID_GAP_STOPS = (r"call|calls|dial|text|phone|contact|reach|at|or|llame|llamar|llama|marque|al|goi|tumawag|tawagan"
+ID_GAP_STOPS = (r"call|calls|dial|text|phone|telephone|tel|hotline|line|office|worker|contact|reach|at|or"
+                r"|llame|llamar|llama|marque|al|goi|tumawag|tawagan"
                 r"|\u0437\u0432\u043e\u043d\u0438\u0442\u0435|\u043f\u043e\u0437\u0432\u043e\u043d\u0438\u0442\u0435|\u043f\u043e")
 ID_WORD = (r"(?:(?!(?:" + ID_GAP_STOPS + r")(?![^\W_]))[^\W\d_](?:[^\W\d_]|&(?=[^\W\d_])){0,19}|\x00{1,40})")
 ID_GAP = r"(?:\s{1,3}" + ID_WORD + r"){0,3}"
@@ -676,7 +677,7 @@ ID_ZH_SEP = r"[\u548c\u3001\u53ca\u4e0e]"
 
 def _id_branch(tag: str, pre: str, nouns: str, markers: str, copulas: str, conj: str) -> str:
     return (r"(?P<pre_" + tag + ">" + pre + r")?(?P<noun_" + tag + ">" + nouns + r")(?:(?P<gap_" + tag + ">" + ID_GAP
-            + r")\s{1,3}\(?(?P<marker_" + tag + ">" + markers + r")(?![^\W_]))?(?:\s{1,3}(?:" + copulas
+            + r")\s{1,3}\(?(?P<marker_" + tag + ">" + markers + r")(?![^\W\d_]))?(?:\s{1,3}(?:" + copulas
             + r")(?![^\W_]))?\s{0,3}(?:(?P<hash_" + tag + r">#)|:)?\s{0,3}(?P<run_" + tag + r">\d[\d-]*)"
             + r"(?P<more_" + tag + r">(?:\s{0,3}(?:,|&|(?:" + conj + r")(?=\s))\s{0,3}(?:(?:" + conj
             + r")\s{1,3})?(?:#\s{0,3})?\d[\d-]*){0,5})")
@@ -903,14 +904,16 @@ def _ids(m: re.Match, note: bool) -> str:
     Russian nouns take their case endings, and Chinese reads "编号为4471823" and "4471823号路灯杆". IDs listed
     after the first are blanked too, after a conjunction ("and", "y", "at", "và", "и", "和", "、") or, after a plural
     noun or marker, a comma ("Poles 4471823, 4471824", "Case nos. 24-00187342 and 24-00187343"); "Pole 4521,
-    5550199" keeps the phone number. Every space is bounded,
-    so a run of spaces after a label costs linear time; no gap word is a call word ("call", "at", "llame").
+    5550199" keeps the phone number. Every space is bounded, so a run of spaces after a label costs linear time;
+    no gap word is a call word ("call", "hotline", "office", "at", "llame").
     A run stays, for the phone check, when it starts like a phone number (ID_PHONE_RE: 213-555-0199, 1-213-555-0199,
     555-0199, dotted or spaced; after a Russian label also ID_PHONE_RU_RE: 555-01-99, 213-555-01-99), and when it
     is an unformatted 10 digits, or 11 starting with 1 (ID_BARE_PHONE_RE), unless an explicit number marker comes
     between the noun and the run with no word in between ("Case number 2135550199"; "Just in case: 2135550199" and
-    "Case 2135550199" fail closed). With note=True such a run always stays. The labels are written as the
-    detection copy reads them, without marks ("cot", "ma ho so", "numero"; "\u2116" reads "No")."""
+    "Case 2135550199" fail closed); a later item of a list never inherits that marker ("Pole number 4521 and
+    2135550199" fails closed). With note=True such a run always stays. A marker may touch the digits ("No.12345678",
+    "№12345678", "số12345678"). The labels are written as the detection copy reads them, without marks ("cot",
+    "ma ho so", "numero"; "\u2116" reads "No")."""
     tag = next(t for t in ID_TAGS if m.group("run_" + t) is not None)
     groups = {key.rsplit("_", 1)[0]: value for key, value in m.groupdict().items() if key.endswith("_" + tag)}
     a, b = m.span("run_" + tag)
@@ -935,7 +938,7 @@ def _ids(m: re.Match, note: bool) -> str:
     for x, y in pieces:
         if ID_PHONE_RE.match(m.string, x) or (tag == "ru" and ID_PHONE_RU_RE.match(m.string, x)):
             continue
-        if ID_BARE_PHONE_RE.fullmatch(m.string, x, y) and (note or gap or not marker):
+        if ID_BARE_PHONE_RE.fullmatch(m.string, x, y) and (note or gap or not marker or x != a):
             continue
         out[x - m.start():y - m.start()] = "\x00" * (y - x)
     return "".join(out)
