@@ -40,9 +40,19 @@ stubModule('react-native-safe-area-context', {
 });
 const APP_JSON = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
 stubModule('expo-constants', { default: { expoConfig: APP_JSON.expo } });
+stubModule('expo-file-system', {
+  Paths: { document: { uri: 'file:///render-test/' } },
+  File: class File {
+    get exists() {
+      return false;
+    }
+    create() {}
+  },
+});
 stubModule('expo-router', {
   ...globalThis.__appStubs['expo-router'],
   useFocusEffect: (effect) => focusEffects.push(effect),
+  useLocalSearchParams: () => ({}),
   router: {
     navigate: (path) => nav.calls.push(['navigate', path]),
     back: () => nav.calls.push(['back']),
@@ -550,6 +560,30 @@ test('release polish S5: v2.0 is version 2.0.0, and About prints the version fro
   const code = source('app/(tabs)/about.tsx');
   assert.match(code.replace(/\s+/g, ' '), /\{Constants\.expoConfig\?\.version \? ` v\$\{Constants\.expoConfig\.version\}` : ''\}/);
   assert.doesNotMatch(code, /\b\d+\.\d+\.\d+\b/, 'no version number is typed into About');
+});
+
+test('round 2 MH: no "Fixline SF" is shown or spoken on About or Welcome, however the name is composed', async () => {
+  const SF_LOCKUP = /Fixline(?:\s| )*SF\b/;
+  const about = await renderAbout();
+  const aboutText = shownText(about);
+  assert.ok(aboutText.includes('How Fixline works'), 'About renders its name');
+  assert.doesNotMatch(aboutText, SF_LOCKUP, 'About, as shown');
+  for (const label of labels(about)) {
+    assert.doesNotMatch(label, SF_LOCKUP, `About, as spoken: ${label}`);
+  }
+  const welcome = await renderApp('app/welcome.tsx', 'default');
+  const welcomeText = shownText(welcome);
+  assert.ok(welcomeText.includes('Snap a street problem'), 'Welcome renders its first card');
+  assert.doesNotMatch(welcomeText, SF_LOCKUP, 'Welcome, as shown');
+  for (const label of labels(welcome)) {
+    assert.doesNotMatch(label, SF_LOCKUP, `Welcome, as spoken: ${label}`);
+  }
+  const { WELCOME_CARDS, welcomeHeadingLabel } = await import('../src/welcome.ts');
+  WELCOME_CARDS.forEach((card, index) => {
+    for (const text of [card.title, card.body, welcomeHeadingLabel(index)]) {
+      assert.doesNotMatch(text, SF_LOCKUP, text.slice(0, 40));
+    }
+  });
 });
 
 test('source guard: About sets no animation; the policy screens fade from the layout', () => {
