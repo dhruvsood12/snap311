@@ -27,8 +27,9 @@
     "name": "MyLA311",
     "url": "https://myla311.lacity.gov",
     "phone": "311",
+    "phone_label": "Inside Los Angeles",
     "app": "MyLA311",
     "verified_on": "2026-12-17"
   },
-  "pack_version": "1.1.0"
+  "pack_version": "1.2.0"
 }

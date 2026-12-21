@@ -52,6 +52,7 @@
         "name": {"type": "string"},
         "url": {"type": ["string", "null"], "pattern": "^https://"},
         "phone": {"type": ["string", "null"]},
+        "phone_label": {"type": "string", "minLength": 1, "description": "Optional (V2). Sent only with a phone from the city's own pack: the pack's label for that line, shown next to the number. Absent when phone is null, and for a place outside the city packs"},
         "app": {"type": ["string", "null"], "description": "App name"},
         "verified_on": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
       }
