@@ -5,6 +5,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { CARD_SHARE, MIN_LIST_PT, mapLayout, sheetDismissed, sheetPulled } from '../src/mapLayout.ts';
+import * as layouts from '../src/mapLayout.ts';
+import { closedSummaryHeight, tabBarHeight } from './screenModel.mjs';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -102,6 +104,76 @@ test('in landscape at default text, a sliver of map above the card is covered, s
   assert.equal(layout.cardTop, 0 + 4 + 120 + 8);
 });
 
+test('at text scale 2.0 with the key closed, a 360x640 phone keeps at least MIN_LIST_PT of map under the summary, about 350 pt', () => {
+  const screen = 640 - tabBarHeight(2, 0);
+  const summary = closedSummaryHeight(2);
+  assert.equal(screen, 530, 'the tab bar at 2x is 110 pt with no bottom inset');
+  assert.equal(summary, 148, 'padding 20, borders 2, header 32, gap 10, totals 36 and the 48 pt toggle on its own line');
+  const layout = mapLayout({ screen, top: 24, fullSummary: summary, summary, cardOpen: false, list: false });
+  const strip = screen - layout.mapTop;
+  assert.ok(strip >= MIN_LIST_PT, `the map keeps ${strip} pt`);
+  assert.ok(Math.abs(strip - 356) <= 12, `design estimated about 356 pt: ${strip}`);
+  assert.deepEqual(mapLayout({ screen, top: 24, fullSummary: summary, summary, cardOpen: true, list: false }).compact, false, 'a card opening over it leaves the closed summary whole');
+});
+
+function openKeyFloor(fontScale) {
+  const map = flat(source('app/(tabs)/map.tsx'));
+  const theme = flat(source('theme.ts'));
+  const styles = map.slice(map.indexOf('StyleSheet.create('));
+  const entry = (name) => styles.match(new RegExp(` ${name}: \\{([^}]*)\\}`))?.[1] ?? '';
+  const number = (text, pattern, what) => {
+    const found = text.match(pattern);
+    assert.ok(found, `${what} not found`);
+    return Number(found[1]);
+  };
+  const content = entry('keyContent');
+  return (
+    number(entry('summary'), /gap: (\d+)/, 'summary gap') +
+    number(content, /paddingTop: (\d+)/, 'keyContent paddingTop') +
+    number(entry('legendItem'), /minHeight: (\d+)/, 'chip minHeight') +
+    number(content, /gap: (\d+)/, 'keyContent gap') +
+    number(theme, /small: \{[^}]*lineHeight: (\d+)/, 'small lineHeight') * Math.min(Math.max(fontScale, 1), 2)
+  );
+}
+
+const PHONES = [
+  ['360x640', 640, 24, 0, 176, true],
+  ['iPhone SE 375x667', 667, 20, 0, 190.8, true],
+  ['iPhone 15 390x844', 844, 47, 34, 221, true],
+  ['Pro Max 430x932', 932, 59, 34, 244.2, false],
+];
+
+test('at text scale 2.0 with a card open, the smallest open key would collapse the summary on three of the four phones; held to the room above the card, it never does (#218)', () => {
+  const closed = closedSummaryHeight(2);
+  const open = closed + openKeyFloor(2);
+  assert.equal(open, 230, 'the smallest open summary at 2.0 is the closed 148 pt, a 10 pt gap, 2 pt of padding, one 28 pt chip row, a 10 pt gap and one 32 pt note line');
+  for (const [phone, height, top, bottom, threshold, collapsed] of PHONES) {
+    const screen = height - tabBarHeight(2, bottom);
+    const card = { screen, top, cardOpen: true, list: false };
+    assert.ok(Math.abs(screen - screen * CARD_SHARE - top - 4 - 8 - threshold) < 1e-9, `${phone}: the compact threshold is ${threshold} pt`);
+    assert.equal(mapLayout({ ...card, fullSummary: closed, summary: closed }).compact, false, `${phone}: the closed summary fits above the card`);
+    assert.equal(mapLayout({ ...card, fullSummary: open, summary: open }).compact, collapsed, `${phone}: the rule is unchanged, so an open key that is not held ${collapsed ? 'collapses' : 'keeps'} the summary`);
+    const room = layouts.roomAboveCard(screen, top);
+    assert.ok(Math.abs(room - (threshold - 1)) < 1e-9, `${phone}: the room is the threshold less 1 pt for pixel rounding, ${room}`);
+    const held = Math.min(open, room);
+    for (const measured of [held, held + 0.99]) {
+      assert.equal(mapLayout({ ...card, fullSummary: measured, summary: measured }).compact, false, `${phone}: held, the open summary stays whole, even rounded up to ${measured} pt`);
+    }
+    assert.ok(room - closed - 10 >= 0, `${phone}: the key gets ${room - closed - 10} pt above the card`);
+  }
+  assert.equal(layouts.roomAboveCard(0, 47), null, 'before the screen is measured there is no room to hold the key to');
+});
+
+test('below STACK_SCALE the key held above an open card keeps a window of at least 30 pt on all four phones', () => {
+  for (const fontScale of [1, 1.29]) {
+    for (const [phone, height, top, bottom] of PHONES) {
+      const screen = height - tabBarHeight(fontScale, bottom);
+      const window = layouts.roomAboveCard(screen, top) - closedSummaryHeight(fontScale) - 10;
+      assert.ok(window >= 30, `${phone} at ${fontScale}: ${window} pt`);
+    }
+  }
+});
+
 test('before the screen is measured, nothing changes', () => {
   assert.deepEqual(mapLayout({ ...LANDSCAPE_LARGE, screen: 0, cardOpen: true, list: true }), {
     ...NOTHING,
@@ -153,14 +225,14 @@ test('the map feeds its measurements to mapLayout and uses every result', () => 
   assert.match(card, /maxHeight=\{layout\.cardMax \?\? undefined\} top=\{layout\.cardTop \?\? undefined\}/);
 });
 
-test('a collapsed Summary keeps the heading and the toggle and drops the totals, legend and hint', () => {
+test('a collapsed Summary keeps the heading and the toggle and drops the totals, the key toggle, the legend and hint', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
   const start = code.indexOf('function Summary(');
   const summary = code.slice(start, code.indexOf('function LiveStatus(', start));
   assert.match(summary, /onLayout=\{\(event\) => onHeight\(event\.nativeEvent\.layout\.height, compact\)\}/);
   assert.match(summary, /<Text ref=\{header\} accessibilityRole="header" style=\{type\.category\}>\{heading\}<\/Text> <Pressable/);
-  assert.match(summary, /\{compact \? null : \( <> <Text style=\{styles\.totals\}>.*<View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
-  assert.equal(summary.split('compact ? null').length - 1, 1, 'one switch drops the totals, legend and hint together');
+  assert.match(summary, /\{compact \? null : \( <> <View style=\{stacked \? styles\.keyLineStacked : styles\.keyLine\}> <Text style=\{\[styles\.totals, !stacked && styles\.totalsBeside\]\}>.*<TextLink .*\{keyOpen \? \( <ScrollView .*<View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
+  assert.equal(summary.split('compact ? null').length - 1, 1, 'one switch drops the totals, the key, the legend and hint together');
 });
 
 test('the card takes the height and top it is given', () => {

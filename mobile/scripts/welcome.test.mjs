@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -78,7 +78,7 @@ const APPROVED = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo, your phone or an address you type. Your phone's map service, Apple or Google, turns the location into an address, or a typed address into a location. Fixline's server checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when you added it and how many times people said they saw it too. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo, your phone or an address you type. Your phone's map service, Apple or Google, turns the location into an address, or a typed address into a location. Fixline's server checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, rounded to about a hundred meters, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when you added it and how many times people said they saw it too. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map. Reports on the map are hidden after ninety days and deleted within about a day after that.",
   },
 ];
 
@@ -389,7 +389,7 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address\. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check\. The live map never stores the photo\. It keeps the category, agency and location, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too\. Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address\. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check\. The live map never stores the photo\. It keeps the category, agency and location, rounded to about 100 meters, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too\. Fixline doesn't send the address or the report's text to the live map\. Reports on the map are hidden after 90 days and deleted within about a day after that\.",/,
   );
 });
 
@@ -549,17 +549,24 @@ test('no About row style is the absolute hairline, which would pull the row out 
   assert.equal(uses.length, asOwnView.length, 'the separator only ever draws as its own empty View');
 });
 
-test('About keeps the non-affiliation line and the Claude (AI) note, and links no policy it cannot back', () => {
+test('About keeps the non-affiliation line and the Claude (AI) note, and links only the policies the app has', () => {
   const code = flat(source('app/(tabs)/about.tsx'));
   assert.match(code, /Not affiliated with any city or 311 service\./);
   assert.match(code, /Claude writes the report in your language/);
-  assert.doesNotMatch(code, /privacy|terms of|lorem|TODO|placeholder/i);
+  assert.doesNotMatch(code, /lorem|TODO|placeholder/i);
+  const pushed = [...code.matchAll(/openPolicy\('([^']*)'\)/g)].map(([, path]) => path);
+  assert.deepEqual(pushed, ['/privacy', '/terms']);
+  for (const path of pushed) {
+    assert.ok(existsSync(join(SRC, 'app', `${path.slice(1)}.tsx`)), `${path} is a screen in the app`);
+  }
+  const typed = code.replace(/import \{ PRIVACY, TERMS \} from '\.\.\/\.\.\/policyText';|PRIVACY\.title|TERMS\.title|'\/privacy'|'\/terms'/g, '');
+  assert.doesNotMatch(typed, /privacy|terms of/i, 'the link text comes from the policy titles, never typed into About');
 });
 
 test('About states the pin colours as the map draws them: by kind of work, with the group names exactly as the legend shows them, and no agency letters', async () => {
   const groups = JSON.parse(readFileSync(join(SRC, '..', '..', 'contracts', 'work_groups.json'), 'utf8')).groups.map((group) => group.display_name);
   assert.deepEqual(groups, ['Streets and sidewalks', 'Traffic and parking', 'Water and sewer', 'Cleanliness', 'Other']);
-  assert.match(flat(source('mapPlace.ts')), /export const PIN_MARKS: readonly PinMark\[\] = \(Object\.keys\(GROUP_GLYPHS\) as WorkGroup\[\]\)\.map\(/);
+  assert.match(flat(source('mapPlace.ts')), /export const PIN_MARKS: readonly PinMark\[\] = \(Object\.keys\(GROUP_MARKS\) as WorkGroup\[\]\)\.map\(/);
   const about = flat(source('app/(tabs)/about.tsx'));
   assert.match(about, /import \{ PIN_MARKS \} from '\.\.\/\.\.\/mapPlace';/);
   assert.match(about, /const PIN_GROUPS = `\$\{PIN_MARKS\.slice\(0, -1\)\.map\(\(mark\) => mark\.name\)\.join\(', '\)\}, and \$\{PIN_MARKS\[PIN_MARKS\.length - 1\]\.name\}`;/, 'the legend names, in order, with a serial "and"');
@@ -600,10 +607,19 @@ test('About renders every coverage row from the coverage function, so no city no
   assert.match(code, /const rows = coverageRows\(PLACE_CITIES\.map\(\(city\) => city\.id\)\);/);
 });
 
-test('About and the welcome say the live map gets no address or report text, and that older reports on the map may still show an address', () => {
+test('About and the welcome say the live map gets no address or report text, rounds the location and hides then deletes reports after 90 days, with no older-address warning', () => {
+  const retention = [
+    [source('app/(tabs)/about.tsx'), /agency and location, rounded to about 100 meters, and how the location was found:/, /to the live map\. Reports on the map are hidden after 90 days and deleted within about a day after that\./],
+    [source('welcome.ts'), /department and place, rounded to about a hundred meters, and how the place was found:/, /to the live map\. Reports on the map are hidden after ninety days and deleted within about a day after that\./],
+  ];
+  for (const [text, rounded, hidden] of retention) {
+    assert.match(text, rounded, 'row 10: the map location is rounded');
+    assert.match(text, hidden, 'row 9: hidden after 90 days, then deleted by the daily job');
+  }
   for (const text of [source('app/(tabs)/about.tsx'), source('welcome.ts')]) {
     assert.doesNotMatch(text, /English title|sends no title and no address|still hold them|this change|department, place, the report's language|agency, location, the report's language|was made, never the photo|photo or your phone\.|turns it into an address|nearby and when (?:it was added|you added it)\.|For the rest it shows its best guesses/);
-    assert.match(text, /Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\./);
+    assert.match(text, /Fixline doesn't send the address or the report's text to the live map\./);
+    assert.doesNotMatch(text, /Older reports on the map|may still show an address/);
     assert.match(text, /Fixline sends your photo, location, address and any note/);
   }
 });

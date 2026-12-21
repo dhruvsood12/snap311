@@ -11,6 +11,7 @@ import { BRAND, GroupedList, SectionHead, StatRow, TextLink } from '../../compon
 import { coverageRows } from '../../coverage';
 import { PIN_MARKS } from '../../mapPlace';
 import { PLACE_CITIES } from '../../place';
+import { PRIVACY, TERMS } from '../../policyText';
 import { figures, hairline, space, themed, useTheme } from '../../theme';
 import { dashMark, stackedButton } from '../../textScale';
 
@@ -35,7 +36,7 @@ const DOES_NOT = [
   'It is not a City service. Agencies decide what gets fixed and when.',
   'It is not for emergencies. Call 911 if someone is in danger.',
   'Routing can be wrong. Every result lists the signals behind it.',
-  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check. The live map never stores the photo. It keeps the category, agency and location, and how the location was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
+  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check. The live map never stores the photo. It keeps the category, agency and location, rounded to about 100 meters, and how the location was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too. Fixline doesn't send the address or the report's text to the live map. Reports on the map are hidden after 90 days and deleted within about a day after that.",
 ];
 
 function Row({ marker, text, muted, first }: { marker: string | null; text: string; muted?: boolean; first?: boolean }) {
@@ -111,6 +112,14 @@ export default function AboutScreen() {
     router.push({ pathname: '/welcome', params: { from: 'about' } });
   }
 
+  function openPolicy(path: '/privacy' | '/terms') {
+    if (opening.current) {
+      return;
+    }
+    opening.current = true;
+    router.push(path);
+  }
+
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -163,6 +172,11 @@ export default function AboutScreen() {
           )}
         </View>
 
+        <View style={styles.policies}>
+          <TextLink label={PRIVACY.title} accessibilityLabel={PRIVACY.title} onPress={() => openPolicy('/privacy')} />
+          <TextLink label={TERMS.title} accessibilityLabel={TERMS.title} onPress={() => openPolicy('/terms')} />
+        </View>
+
         <Text style={styles.footer}>
           Data: DataSF 311 Cases, MyLA311 Cases and San Diego's Get It Done requests. Grew out of Cal Hacks 13.0, Oct 2026. Not affiliated with any city or 311 service.
           {Constants.expoConfig?.version ? ` v${Constants.expoConfig.version}` : ''}
@@ -188,6 +202,7 @@ const useStyles = themed(({ colors, type }) =>
     headlineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
     headlineText: { flex: 1, gap: 2 },
     headlineTextStacked: { alignSelf: 'stretch', gap: 2 },
+    policies: { paddingHorizontal: 4 },
     footer: { ...type.small, color: colors.textMuted, paddingHorizontal: 4 },
   }),
 );

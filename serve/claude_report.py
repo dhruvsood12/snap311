@@ -18,10 +18,18 @@
   are enabled when the SDK accepts them (betas=["server-side-fallback-2026-07-01"], fallbacks="default"),
   else the same call without them.
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
-- ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on 127.0.0.1 or ::1 (serve/overrides.py). Any
-  other value is a ReportError before a client is built, and the app treats the writer as not configured. The
-  client never follows a redirect, so a 307 or 308 can't send the request body (photo, address, note) anywhere else;
-  a redirect is an API error. A client this module builds is closed once its call returns.
+- ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on 127.0.0.1 or ::1, with no path, query or
+  fragment (serve/overrides.py). Any other value is a ReportError before a client is built, and the app treats the
+  writer as not configured. The client never follows a redirect, so a 307 or 308 can't send the request body (photo,
+  address, note) anywhere else; a redirect is an API error. A client this module builds is closed once its call
+  returns.
+- The client reads no network setting from the environment: no proxy (HTTPS_PROXY, ALL_PROXY or the macOS system
+  proxy) and no SSL_CERT_FILE or SSL_CERT_DIR, so neither can route the key and the request through another host or
+  decide which certificate is trusted (docs/DECISIONS.md, 2026-12-19). The SDK's default HTTP client gets its own
+  transport with trust_env=False (_transport): given one, it never reads the environment's proxies, which it would
+  otherwise mount itself, whatever trust_env says, and a proxy value it can't parse (socks5://, ftp://) can't break
+  the client. Its OpenTelemetry spans are off (open_telemetry=False) when the
+  installed SDK takes that option, and the SDK_LOGGERS are held at WARNING, so ANTHROPIC_LOG=debug can't log a request.
 - Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, Pydantic
   validation inside parse, contract validation. The app never sees a 500 from this module.
 
@@ -43,7 +51,9 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
   its street number, unit and ZIP (`sanitized_address`).
 - After parsing, `agency`, `request_type`, `filing` and `pack_version` are copied from the pack.
   `contact_tokens` then checks every text field: anything URL-like or phone-like is a
-  ReportContactMismatch, whatever its value; only an exact echo of the sanitized address is exempt.
+  ReportContactMismatch, whatever its value, including a web address with a spoken or bracketed dot
+  or "at" ("evil dot com", "help [at] evil") and a phone number in number words ("five five five
+  ..."); only an exact echo of an address-shaped run of the sanitized address is exempt.
   Then `department_problem` checks that next_steps names the pack's department and no other known
   one; a mismatch is a ReportDepartmentMismatch. Both fail closed: the API answers 503 and nothing is
   stripped.
@@ -55,7 +65,10 @@ from __future__ import annotations
 import contextlib
 import functools
 import hashlib
+import importlib
+import inspect
 import json
+import logging
 import os
 import re
 import unicodedata
@@ -97,6 +110,7 @@ V2_FLAG = "REPORT_V2_CITIES"
 JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
 JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_ca")
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
+SDK_LOGGERS = ("anthropic", "httpx", "httpx2")
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
 TIMEOUT_S = 30.0
@@ -575,8 +589,9 @@ DOT_SHAPED = frozenset(chr(c) for c in (0xa4f8, 0x16eb))
 DASHES = frozenset(chr(c) for c in (0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xfe58, 0xfe63, 0xff0d))
 SENTENCE_STOPS = "".join(chr(c) for c in (0x3002, 0x6d4, 0x589, 0x1362, 0x964))
 DROPPED = ("Cf", "Mn", "Me", "Cc")
-ASCII_ODD_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
-DEFANGED_DOT_RE = re.compile(r"[\[({]\s?(?:\.|dot)\s?[\])}]", re.IGNORECASE)
+DEFANGED_DOT = r"(?!\(\s?DOT\s?\))[\[({]\s?(?:\.|[dD][oO][tT])\s?[\])}]"
+ASCII_ODD_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|" + DEFANGED_DOT)
+DEFANGED_DOT_RE = re.compile(DEFANGED_DOT)
 SENTENCE_STOP_RE = re.compile("(?<=[A-Za-z0-9])[" + SENTENCE_STOPS + "]")
 CJK = (r"\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f\uac00-\ud7af\ud7b0-\ud7ff"
        r"\uf900-\ufaff\U00020000-\U0003ffff")
@@ -584,7 +599,7 @@ CJK_RE = re.compile("[" + CJK + "]")
 THAI = r"\u0e00-\u0e7f"
 THAI_RE = re.compile("[" + THAI + "]")
 UNSPACED_RE = re.compile("[" + CJK + THAI + "]")
-JOINERS = r"[\s.\-/()+_,Oo]"
+JOINERS = r"[\s.\-/()+_,Oo:|;]"
 DIGIT_RUN_RE = re.compile(r"\d(?:" + JOINERS + r"{0,3}\d){6,}")
 VANITY_RE = re.compile(r"(?<![^\W_])(\+?1[-. ]?)?\(?(\d{3})\)?([-. ]?)((?:\d{3}[-. ]?)?)([^\W\d_](?:[^\W_]|-){2,13})(?![^\W_])")
 TOLL_FREE = ("800", "833", "844", "855", "866", "877", "888")
@@ -599,10 +614,28 @@ URL_MARK_RE = re.compile(r"://|www\.|[^\W_]@[^\W_]", re.IGNORECASE)
 IPV4_RE = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])")
 URL_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&*+=%")
 SERVER_SHAPES_RE = re.compile(
-    r"(?<![\d-])9\d{4}(?:-\d{4})?(?![\d-]|[ .]\d)"
+    r"(?=[\d(\-$\u20ac\u00a3\u00a5NSLl\u5317\u5357])(?:(?<![\d-])9\d{4}(?:-\d{4})?(?![\d-]|[ .]\d)"
     r"|(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])"
     r"|(?<![\d/])\d{1,2}/\d{1,2}/\d{4}(?![\d/])"
-    r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)")
+    r"|\(-?\d{1,3}\.\d{5}, -?\d{1,3}\.\d{5}\)"
+    r"|(?<![\d.])(?:-?\d{1,2}\.\d{3,8}\s{0,3},\s{0,3}-?\d{1,3}|-?\d{1,3}\.\d{3,8}\s{0,3},\s{0,3}-?\d{1,2})\.\d{3,8}"
+    r"(?!\d|\.\d)"
+    r"|(?<![^\W_])(?i:lat(?:itude)?)\s{0,3}[:=]?\s{0,3}-?(?:90|[0-8]?\d)\.\d{1,8}\s{0,3}[,;]?\s{0,3}"
+    r"(?:(?i:and|y)\s{1,3})?(?i:lng|lon(?:g(?:itude)?)?)\s{0,3}[:=]?\s{0,3}-?(?:180|1[0-7]\d|\d{1,2})\.\d{1,8}(?!\d|\.\d)"
+    r"|(?<![\d.,])(?:\u5317\u7eac|\u5357\u7eac|(?<![^\W_])[NS]\s?)?-?(?:90|[0-8]?\d)[.,]\d{3,8}(?:\s?\u00b0|\u5ea6)?"
+    r"(?:\s?[NS](?![^\W_]))?(?:\s{0,3}[,;/\u3001]\s{0,3}|\s{1,3})(?:(?i:and|y|va|\u0438)\s{1,3})?"
+    r"(?:\u4e1c\u7ecf|\u897f\u7ecf|(?<![^\W_])[EW]\s?)?-?(?:180|1[0-7]\d|\d{1,2})[.,]\d{3,8}(?:\s?\u00b0|\u5ea6)?"
+    r"(?:\s?[EW](?![^\W_]))?(?!\d|[.,]\d)"
+    r"|(?<!\d)(?<!\d\.)\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}(?!\d|\.\d)"
+    r"|(?<![\d-])[0-3]?\d-[0-3]?\d-(?:19|20)\d{2}(?![\d-])"
+    r"|(?<![\d/])(?:19|20)\d{2}/[01]?\d/[0-3]?\d(?![\d/])"
+    r"|(?<!\d)(?<!\d\.)(?:19|20)\d{2}\.[01]?\d\.[0-3]?\d(?!\d|\.\d)"
+    r"|[$\u20ac\u00a3\u00a5]\s?\d[\d,]*(?:\.\d+)?"
+    r"|(?<![\d,.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,]))")
+CLOCK_RE = re.compile(r"(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])")
+PHONE_PREFIX_RE = re.compile(r"(?<![\d:])(\d+(?:[-./ ()]{1,3}\d+)+)[-./ ()]{1,3}$")
+PHONE_PREFIX_DIGITS = 6
+PHONE_PREFIX_SCAN = 32
 ABBREVIATION_RE = re.compile(
     r"(?<![^\W_])(?<!\.)(?:" + "|".join(re.escape(a) for a in sorted(
         {x for v in ABBREVIATIONS.values() for a in v for x in (a, a[:1].upper() + a[1:])}, key=len, reverse=True))
@@ -612,6 +645,146 @@ JOIN_DOTS = frozenset("." + SENTENCE_STOPS + chr(0xff61) + chr(0xff0e))
 LONG_NUMBER = 10
 PATH_AHEAD_RE = re.compile(r"[^\s/:" + CJK + THAI + r"]{0,%d}[/:]" % (8 * LABEL_SCAN))
 PATH_MARK_RE = re.compile("[/:]")
+CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+ANY_TLD_DOTS = ("dot",)
+LISTED_DOTS = ("point", "ponto", "punto", "tuldok", "cham", "\u0442\u043e\u0447\u043a\u0430")
+CJK_DOTS = tuple(dict.fromkeys(form for word in ("\u70b9", "\u9ede", "\u30c9\u30c3\u30c8") for form in (
+    word, "".join(c for c in unicodedata.normalize("NFKD", word) if not unicodedata.combining(c)))))
+KOREAN_DOT_COM = tuple(unicodedata.normalize("NFKD", word) for word in ("\ub2f7\ucef4", "\ub2f7\ub137"))
+WORD_TLDS = frozenset(
+    "at is in to so my no me as be am pm us st by it on or an do go he we up es de la se si sa na ng ba vi va".split())
+SPACED_TLDS = frozenset(
+    "com net org gov edu info biz io xyz vip tk gq pw cc ws uk ru cn eu asia mobi "
+    "xn--p1ai xn--p1acf xn--fiqs8s xn--fiqz9s xn--55qx5d xn--io0a7i xn--j1aef".split())
+SPOKEN_LABEL_STOPS = frozenset(("the", "el", "a", "an"))
+SPOKEN_ENDINGS = {"\u043a\u043e\u043c": "com", "\u0440\u0443": "ru", "\u043e\u0440\u0433": "org",
+                  "\u0438\u043d\u0444\u043e": "info", "\u0431\u0438\u0437": "biz"}
+SPOKEN_ENDING_MAX = max(map(len, SPOKEN_ENDINGS), default=0)
+BARE_DOT_ENDINGS = frozenset(("online", "site", "shop", "store"))
+HOST_LETTERS = 2
+BOUNDARY_MARKS = frozenset(".,;:!?)]}/\"'")
+LIST_GAP_RE = re.compile(r"\s*[,;|:]\s*")
+PHONE_SHAPES = ((3, 3, 4), (1, 3, 3, 4))
+PHONE_GROUP_MIN = 7
+DIGIT_RE = re.compile(r"\d")
+ID_GAP_STOPS = (r"call|calls|dial|text|phone|telephone|tel|hotline|line|office|worker|contact|reach|at|or"
+                r"|llame|llamar|llama|marque|al|goi|tumawag|tawagan"
+                r"|\u0437\u0432\u043e\u043d\u0438\u0442\u0435|\u043f\u043e\u0437\u0432\u043e\u043d\u0438\u0442\u0435|\u043f\u043e")
+ID_WORD = (r"(?:(?!(?:" + ID_GAP_STOPS + r")(?![^\W_]))[^\W\d_](?:[^\W\d_]|&(?=[^\W\d_])){0,19}|\x00{1,40})")
+ID_GAP = r"(?:\s{1,3}" + ID_WORD + r"){0,3}"
+ID_NAME_WORD = r"(?:\x00{1,40}|[^\W\d_]{1,8}&[^\W\d_]{1,8})(?![^\W_])"
+ID_NAME_GAP = r"(?:\s{1,3}" + ID_WORD + r"){0,2}\s{1,3}" + ID_NAME_WORD + r"(?:\s{1,3}" + ID_WORD + r")?"
+ID_ZH_SEP = r"[\u548c\u3001\u53ca\u4e0e]"
+
+
+def _id_branch(tag: str, pre: str, nouns: str, markers: str, copulas: str, conj: str) -> str:
+    return (r"(?P<pre_" + tag + ">" + pre + r")?(?P<noun_" + tag + ">" + nouns + r")(?:(?P<gap_" + tag + ">" + ID_GAP
+            + r")\s{1,3}\(?(?P<marker_" + tag + ">" + markers + r")(?![^\W\d_])|(?P<name_" + tag + ">" + ID_NAME_GAP
+            + r"))?(?:\s{1,3}(?:" + copulas
+            + r")(?![^\W_]))?\s{0,3}(?:(?P<hash_" + tag + r">#)|:)?\s{0,3}(?P<run_" + tag + r">\d[\d-]*)"
+            + r"(?P<more_" + tag + r">(?:\s{0,3}(?:,|&|(?:" + conj + r")(?=\s))\s{0,3}(?:(?:" + conj
+            + r")\s{1,3})?(?:#\s{0,3})?\d[\d-]*){0,5})")
+
+
+ID_RE = re.compile(r"(?=[^\W_])(?:(?<![^\W_])(?:" + "|".join((
+    _id_branch("en", r"(?!)", r"poles?|cases?|service\s{1,3}requests?|sr|requests?|tickets?|parcels?|apn|ain|hydrants?"
+               r"|meters?|street\s{0,3}lights?|lights?|lamp\s{0,3}posts?|signals?|tags?|permits?|lots?|reports?",
+               r"numbers?|nos?\.?|#|ids?", r"is|was|are|were|reads|says|shows", r"and"),
+    _id_branch("es", r"numero\s{1,3}de\s{1,3}", r"postes?|casos?|solicitud(?:es)?|folios?|parcelas?|hidrantes?|medidor(?:es)?|lotes?|reportes?",
+               r"numeros?|nos?\.?|n\.o|#", r"es|era", r"y"),
+    _id_branch("fil", r"numero\s{1,3}ng\s{1,3}", r"kaso|poste|lote|report", r"numero|numerong|bilang|blg\.?|#", r"ay|na", r"at"),
+    _id_branch("vi", r"so\s{1,3}", r"cot(?:\s{1,3}(?:\u0111en|\u0111ien))?|ma\s{1,3}ho\s{1,3}so|ho\s{1,3}so"
+               r"|tru\s{1,3}cuu\s{1,3}hoa|tru\s{1,3}nuoc|\u0111ong\s{1,3}ho(?:\s{1,3}nuoc)?|yeu\s{1,3}cau|lo\s{1,3}\u0111at"
+               r"|thua\s{1,3}\u0111at|bao\s{1,3}cao", r"so|#", r"la", r"va"),
+    _id_branch("ru", r"\u043d\u043e\u043c\u0435\u0440\s{1,3}",
+               r"\u0441\u0442\u043e\u043b\u0431[\u0430-\u044f]{0,3}|\u0437\u0430\u044f\u0432\u043a[\u0430-\u044f]{0,3}"
+               r"|\u0433\u0438\u0434\u0440\u0430\u043d\u0442[\u0430-\u044f]{0,3}|\u0441\u0447\u0435\u0442\u0447\u0438\u043a[\u0430-\u044f]{0,3}"
+               r"|\u043e\u043f\u043e\u0440[\u0430-\u044f]{0,3}|\u043e\u0431\u0440\u0430\u0449\u0435\u043d\u0438[\u0430-\u044f]{0,3}"
+               r"|\u0443\u0447\u0430\u0441\u0442[\u0430-\u044f]{0,3}",
+               r"no\.?|\u043d\u043e\u043c\u0435\u0440|#", r"(?!)", r"\u0438"))) + r")"
+    r"|(?P<noun_zh>\u7f16\u53f7|\u5de5\u5355\u53f7?|\u5355\u53f7|\u670d\u52a1\u8bf7\u6c42(?:\u7f16\u53f7|\u53f7)?|\u8bf7\u6c42\u7f16\u53f7"
+    r"|\u6848\u4ef6(?:\u7f16\u53f7|\u53f7)?|(?:\u6d88\u9632\u6813|\u6c34\u8868|\u7535\u8868|\u8def\u706f\u6746?|\u7535\u7ebf\u6746|\u706f\u6746"
+    r"|\u8bf7\u6c42|\u62a5\u544a|\u5730\u5757|\u5b97\u5730)"
+    r"(?:\u7f16\u53f7|\u53f7)?|\u8868\u53f7)(?:\u4e3a|\u662f)?\s{0,3}(?:(?P<hash_zh>#)|:)?\s{0,3}(?P<run_zh>\d[\d-]*)"
+    r"(?P<more_zh>(?:" + ID_ZH_SEP + r"\d[\d-]*){0,5})"
+    r"|(?<![\d-])(?P<run_zp>\d[\d-]*)(?P<noun_zp>\u53f7)(?P<more_zp>(?:" + ID_ZH_SEP + r"\d[\d-]*\u53f7){0,5})"
+    r"(?=\u8def\u706f\u6746|\u8def\u706f|\u706f\u6746|\u7535\u7ebf\u6746|\u7535\u6746|\u6746|\u6c34\u8868|\u7535\u8868"
+    r"|\u6d88\u9632\u6813|\u4e95\u76d6|\u5de5\u5355|\u5730\u5757|\u5b97\u5730))", re.IGNORECASE)
+ID_TAGS = ("en", "es", "fil", "vi", "ru", "zh", "zp")
+ID_PHONE_RE = re.compile(r"(?:(?:1[-.\s]?)?\d{3}[-.\s]\d{3}[-.\s]|\d{3}[-.\s])\d{4}(?![-.]?\d)")
+ID_PHONE_RU_RE = re.compile(r"(?:(?:[78][-.\s]?)?\d{3}[-.\s])?\d{3}[-.\s]\d{2}[-.\s]\d{2}(?![-.]?\d)")
+ID_BARE_PHONE_RE = re.compile(r"1?\d{10}")
+ID_PIECE_RE = re.compile(r"\d[\d-]*")
+ID_PLURAL_MARKERS = frozenset(("numbers", "nos", "nos.", "numeros", "ids"))
+ID_PLURAL_ENDINGS = ("s", "\u044b", "\u0438", "\u044f")
+ID_CONJUNCTION_RE = re.compile(r"[^\W\d_]|&")
+REPORT_TEXT_SEPARATOR = " \u00a6 "
+ACRONYM_DOT = "(DOT)"
+PHONE_GROUP_RE = re.compile(r"(?<!\d)\d{3}[-./_](?=[^\W_])")
+LABEL_END = r"(?<=[^\W_]|\x00)"
+SPOKEN_DOT_RE = re.compile(
+    LABEL_END + r"(?:\s*[\[({<]\s*(?P<bracket>\.|" + "|".join(ANY_TLD_DOTS + LISTED_DOTS) + r")\s*[\])}>]\s*"
+    r"|\s+(?P<word>" + "|".join(ANY_TLD_DOTS + LISTED_DOTS) + r")\s+"
+    r"|(?P<spaced>\s+[.\u3002]\s*|\.\s+)"
+    r"|(?P<hyphen>-dot-)"
+    r"|\s*(?P<cjk>" + "|".join(CJK_DOTS) + r")\s*)(?=[^\W_])", re.IGNORECASE)
+KOREAN_DOT_RE = re.compile(LABEL_END + r"\s*(?:" + "|".join(KOREAN_DOT_COM) + ")")
+SPOKEN_AT_RE = re.compile(LABEL_END + r"(?:\s*[\[({<]\s*at\s*[\])}>]\s*|\s+arroba\s+)(?=[^\W_]|\x00)", re.IGNORECASE)
+SPELLED_ZEROS = ("zero", "nought", "cero", "sero", "kh\u00f4ng", "linh", "l\u1ebb", "\u043d\u043e\u043b\u044c", "\u043d\u0443\u043b\u044c")
+SPELLED_UNITS = (
+    "zero nought one two three four five six seven eight nine "
+    "cero uno dos tres cuatro cinco seis siete ocho nueve "
+    "sero isa dalawa tatlo apat lima anim pito walo siyam kuwatro kwatro singko sais siyete otso nuwebe "
+    "dalawang tatlong limang pitong walong labing "
+    "\u043d\u043e\u043b\u044c \u043d\u0443\u043b\u044c \u043e\u0434\u0438\u043d \u043e\u0434\u043d\u0430 \u043e\u0434\u043d\u043e \u0434\u0432\u0430 \u0434\u0432\u0435 \u0442\u0440\u0438 \u0447\u0435\u0442\u044b\u0440\u0435 \u043f\u044f\u0442\u044c \u0448\u0435\u0441\u0442\u044c \u0441\u0435\u043c\u044c \u0432\u043e\u0441\u0435\u043c\u044c \u0434\u0435\u0432\u044f\u0442\u044c").split()
+SPELLED_VI_UNITS = ("kh\u00f4ng linh l\u1ebb m\u1ed9t m\u1ed1t hai ba b\u1ed1n t\u01b0 n\u0103m l\u0103m s\u00e1u b\u1ea3y b\u1ea9y t\u00e1m "
+                    "ch\u00edn m\u01b0\u1eddi").split()
+SPELLED_VI_SILENT = "m\u01b0\u01a1i tr\u0103m".split()
+SPELLED_HUNDREDS = (
+    "ciento doscientos doscientas trescientos trescientas cuatrocientos cuatrocientas quinientos quinientas "
+    "seiscientos seiscientas setecientos setecientas ochocientos ochocientas novecientos novecientas "
+    "\u0441\u0442\u043e \u0434\u0432\u0435\u0441\u0442\u0438 \u0442\u0440\u0438\u0441\u0442\u0430 \u0447\u0435\u0442\u044b\u0440\u0435\u0441\u0442\u0430 \u043f\u044f\u0442\u044c\u0441\u043e\u0442 \u0448\u0435\u0441\u0442\u044c\u0441\u043e\u0442 \u0441\u0435\u043c\u044c\u0441\u043e\u0442 \u0432\u043e\u0441\u0435\u043c\u044c\u0441\u043e\u0442 \u0434\u0435\u0432\u044f\u0442\u044c\u0441\u043e\u0442").split()
+SPELLED_WEAK = ("o", "oh")
+SPELLED_PAIRS = (
+    "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen hundred daan raan sampu "
+    "labingisa labindalawa labintatlo labingapat labinlima labinganim labimpito labingwalo labinsiyam "
+    "diez once doce trece catorce quince dieciseis diecis\u00e9is diecisiete dieciocho diecinueve "
+    "veintiuno veintidos veintid\u00f3s veintitres veintitr\u00e9s veinticuatro veinticinco veintiseis veintis\u00e9is "
+    "veintisiete veintiocho veintinueve "
+    "\u0434\u0435\u0441\u044f\u0442\u044c \u043e\u0434\u0438\u043d\u043d\u0430\u0434\u0446\u0430\u0442\u044c "
+    "\u0434\u0432\u0435\u043d\u0430\u0434\u0446\u0430\u0442\u044c \u0442\u0440\u0438\u043d\u0430\u0434\u0446\u0430\u0442\u044c "
+    "\u0447\u0435\u0442\u044b\u0440\u043d\u0430\u0434\u0446\u0430\u0442\u044c "
+    "\u043f\u044f\u0442\u043d\u0430\u0434\u0446\u0430\u0442\u044c \u0448\u0435\u0441\u0442\u043d\u0430\u0434\u0446\u0430\u0442\u044c "
+    "\u0441\u0435\u043c\u043d\u0430\u0434\u0446\u0430\u0442\u044c \u0432\u043e\u0441\u0435\u043c\u043d\u0430\u0434\u0446\u0430\u0442\u044c "
+    "\u0434\u0435\u0432\u044f\u0442\u043d\u0430\u0434\u0446\u0430\u0442\u044c").split()
+SPELLED_TENS = (
+    "twenty thirty forty fifty sixty seventy eighty ninety "
+    "veinte treinta cuarenta cincuenta sesenta setenta ochenta noventa "
+    "dalawampu tatlumpu apatnapu limampu animnapu pitumpu walumpu siyamnapu "
+    "\u0434\u0432\u0430\u0434\u0446\u0430\u0442\u044c \u0442\u0440\u0438\u0434\u0446\u0430\u0442\u044c "
+    "\u0441\u043e\u0440\u043e\u043a \u043f\u044f\u0442\u044c\u0434\u0435\u0441\u044f\u0442 "
+    "\u0448\u0435\u0441\u0442\u044c\u0434\u0435\u0441\u044f\u0442 \u0441\u0435\u043c\u044c\u0434\u0435\u0441\u044f\u0442 "
+    "\u0432\u043e\u0441\u0435\u043c\u044c\u0434\u0435\u0441\u044f\u0442 \u0434\u0435\u0432\u044f\u043d\u043e\u0441\u0442\u043e").split()
+SPELLED_TIMES = {"double": 1, "triple": 2, "cien": 3}
+SPELLED_JOINS = ("and", "y", "t")
+SPELLED_CJK = ("\u3007\u96f6\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5e7a"
+               "\u58f9\u8d30\u53c1\u8086\u4f0d\u9646\u67d2\u634c\u7396\u8cb3\u53c3\u9678")
+SPELLED_STRIPPED = {**dict.fromkeys(SPELLED_UNITS + list(SPELLED_WEAK) + SPELLED_HUNDREDS, 1),
+                    **dict.fromkeys(SPELLED_PAIRS + SPELLED_TENS, 2), **SPELLED_TIMES, **dict.fromkeys(SPELLED_JOINS, 0)}
+SPELLED_WEIGHTS = {**SPELLED_STRIPPED, **dict.fromkeys(SPELLED_VI_UNITS, 1), **dict.fromkeys(SPELLED_VI_SILENT, 0)}
+SPELLED_STRIP_SKIP = frozenset(("o", "ten"))
+SPELLED_VI = frozenset(SPELLED_VI_UNITS + SPELLED_VI_SILENT)
+SPELLED_YEARS_WORD = "n\u0103m"
+YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+SPELLED_TOKEN_RE = re.compile(r"\d|[" + SPELLED_CJK + r"]|[^\W\d_" + SPELLED_CJK + r"]+")
+SPELLED_GAP_RE = re.compile(r"[\s.\-/,_()\u3001'\u2019]{0,3}")
+SPELLED_LIST_MARKS = frozenset(",\u3001")
+VI_JOIN_RE = re.compile(r"[-./_]+")
+SPELLED_MIN = 7
+SPELLED_WORDS_MIN = 3
+ADDRESS_GAP_RE = re.compile(r"[ ,]+")
+HOUSE_RANGE_RE = re.compile(r"\d{4,6} ?- ?\d{4,6}")
+HALF_HOUSE_RE = re.compile(r"(?<=\d)[ -]1/2$")
 
 
 @functools.lru_cache(maxsize=4096)
@@ -633,16 +806,17 @@ def _dot_like(c: str) -> bool:
     return kind[0] in "PS" and DOT_NAME_RE.search(head) is not None
 
 
-def _normal(text: str) -> tuple[str, list[int] | None]:
+def _normal(text: str, defang: bool = True) -> tuple[str, list[int] | None]:
     """(a copy of text to detect on, for each of its characters the index of its source character in
     text; None when the copy is text itself). The copy is NFKD with every Default_Ignorable_Code_Point,
     format character, combining mark and control character dropped; a blank-looking character as a
     space; a dot look-alike (_dot_like), and "[.]", "(.)", "{.}" or "(dot)", as "."; a sentence stop
     (SENTENCE_STOPS: the ideographic, Arabic, Armenian and Ethiopic full stops and the Devanagari danda)
     as "." only where _stop_as_dot says so; every dash as "-"; every digit as ASCII. The text itself is
-    never changed."""
+    never changed. With defang=False the defanged forms stay as written, for _spoken_url_spans, which
+    reads the space and brackets around them."""
     text = str(text)
-    if text.isascii() and not ASCII_ODD_RE.search(text):
+    if text.isascii() and not (ASCII_ODD_RE if defang else CONTROL_RE).search(text):
         return text, None
     chars, index = [], []
     for at, c in enumerate(text):
@@ -668,7 +842,7 @@ def _normal(text: str) -> tuple[str, list[int] | None]:
             chars.append(d)
             index.append(at)
     copy = SENTENCE_STOP_RE.sub(_stop_as_dot, "".join(chars))
-    if not DEFANGED_DOT_RE.search(copy):
+    if not defang or not DEFANGED_DOT_RE.search(copy):
         return copy, index
     out, kept, at = [], [], 0
     for m in DEFANGED_DOT_RE.finditer(copy):
@@ -706,14 +880,92 @@ def _names_re(names: tuple[str, ...]) -> re.Pattern | None:
     return re.compile("|".join(parts), re.IGNORECASE) if parts else None
 
 
-def _blanked(copy: str, names: tuple[str, ...] = ()) -> str:
+def _blanked(copy: str, names: tuple[str, ...] = (), note: bool = False) -> str:
     """The detection copy with the shapes the server controls blanked at the same length: the pack's
     service and app names, the pre-registered ABBREVIATIONS, California ZIP and ZIP+4, ISO and
-    numeric dates, and coordinates as location_text formats them."""
+    numeric dates, coordinates as location_text formats them, signed decimal pairs with 3 or more
+    decimals and one side of 2 or fewer whole digits ("34.0522, -118.2437", not "555.0199, 555.0198"), a
+    labelled latitude and longitude in range ("Lat 34.0522 lon -118.2437"), a latitude and longitude in
+    range written with degrees, hemisphere letters, "and", a space or a decimal comma ("34.0522 N, 118.2437
+    W", "北纬34.0522°，西经118.2437°", "34,05220, -118,24370"), dotted, dashed and year-first dates, money
+    and numbers grouped in thousands, an ID after an ID label (_ids: "Pole number 1234567", "Case
+    24-00123456"), and valid clock times (_clock: "8:00-17:00" is no phone number now that ":" joins
+    digits). note=True is for resident text (redact_contacts): there a 10-digit run after an ID label
+    is never an ID."""
     pattern = _names_re(names)
     if pattern:
         copy = pattern.sub(_keep_length, copy)
-    return SERVER_SHAPES_RE.sub(_keep_length, ABBREVIATION_RE.sub(_keep_length, copy))
+    if DIGIT_RE.search(copy) is None:
+        return ABBREVIATION_RE.sub(_keep_length, copy)
+    copy = ABBREVIATION_RE.sub(_keep_length, ID_RE.sub(functools.partial(_ids, note=note), copy))
+    return CLOCK_RE.sub(_clock, SERVER_SHAPES_RE.sub(_keep_length, copy))
+
+
+def _ids(m: re.Match, note: bool) -> str:
+    """An ID label with the digit run after it blanked: the run is the ID (a pole, streetlight, signal, case,
+    service request, report, ticket, permit, parcel, lot, hydrant or meter number), not a phone number. The label
+    is an ID noun (ID_RE, one branch per language group), optionally with a number marker after it ("number", "no.",
+    "#", "ID", "número", "số", "№", "bilang"), with up to 3 words between the noun and the marker ("poste de luz
+    número", "Cột đèn số", "poste ng ilaw na numero", "Счётчик воды №"), or with no marker when those words hold a
+    pack name (blanked) or an "&" acronym (ID_NAME_GAP: "El poste de SDG&E 2287731", "Заявку MyLA311
+    1-3215574408"), and a copula after it ("The parcel number is", "lote na");
+    Russian nouns take their case endings, and Chinese reads "编号为4471823" and "4471823号路灯杆". IDs listed
+    after the first are blanked too, after a conjunction ("and", "y", "at", "và", "и", "和", "、") or, after a plural
+    noun or marker, a comma ("Poles 4471823, 4471824", "Case nos. 24-00187342 and 24-00187343"); "Pole 4521,
+    5550199" keeps the phone number. Every space is bounded, so a run of spaces after a label costs linear time;
+    no gap word is a call word ("call", "hotline", "office", "at", "llame").
+    A run stays, for the phone check, when it starts like a phone number (ID_PHONE_RE: 213-555-0199, 1-213-555-0199,
+    555-0199, dotted or spaced; after a Russian label also ID_PHONE_RU_RE: 555-01-99, 213-555-01-99), and when it
+    is an unformatted 10 digits, or 11 starting with 1 (ID_BARE_PHONE_RE), unless an explicit number marker comes
+    between the noun and the run with no word in between ("Case number 2135550199"; "Just in case: 2135550199" and
+    "Case 2135550199" fail closed); a later item of a list never inherits that marker ("Pole number 4521 and
+    2135550199" fails closed). With note=True such a run always stays. A run where a vanity number starts
+    (VANITY_RE, _is_vanity) stays too ("Poles 1-800-FIX-POLE"; "pole 7734412-S" is an ID). A marker
+    may touch the digits ("No.12345678", "№12345678", "số12345678"). The labels are written as the detection copy
+    reads them, without marks ("cot", "ma ho so", "numero"; "\u2116" reads "No")."""
+    tag = next(t for t in ID_TAGS if m.group("run_" + t) is not None)
+    groups = {key.rsplit("_", 1)[0]: value for key, value in m.groupdict().items() if key.endswith("_" + tag)}
+    a, b = m.span("run_" + tag)
+    noun = groups["noun"]
+    if tag in ("zh", "zp"):
+        marker = "\u53f7" in noun or bool(groups.get("hash"))
+        gap = False
+    else:
+        marker = bool(groups.get("marker") or groups.get("pre") or groups.get("hash"))
+        gap = bool(groups.get("gap") or groups.get("name"))
+    pieces = [(a, b)]
+    if groups.get("more"):
+        plural = (tag == "zh" or noun.casefold().endswith(ID_PLURAL_ENDINGS)
+                  or (groups.get("marker") or "").casefold() in ID_PLURAL_MARKERS)
+        end = b
+        for x in ID_PIECE_RE.finditer(m.string, m.start("more_" + tag), m.end("more_" + tag)):
+            if not (plural or ID_CONJUNCTION_RE.search(m.string, end, x.start())):
+                break
+            pieces.append(x.span())
+            end = x.end()
+    out = list(m.group(0))
+    for x, y in pieces:
+        if ID_PHONE_RE.match(m.string, x) or (tag == "ru" and ID_PHONE_RU_RE.match(m.string, x)):
+            continue
+        vanity = VANITY_RE.match(m.string, x)
+        if vanity is not None and _is_vanity(vanity):
+            continue
+        if ID_BARE_PHONE_RE.fullmatch(m.string, x, y) and (note or gap or not marker or x != a):
+            continue
+        out[x - m.start():y - m.start()] = "\x00" * (y - x)
+    return "".join(out)
+
+
+def _clock(m: re.Match) -> str:
+    """A clock time (hour 0 to 23, minutes 00 to 59) blanked, unless a phone-shaped prefix comes right before it:
+    two or more digit groups of PHONE_PREFIX_DIGITS or more digits in all, joined by "-", ".", "/", a space or
+    parentheses, then such a joiner ("213-555-01:59", "(213) 555-01:59"). Then it is the end of a number and stays
+    for the phone check. A single number or another clock before it is no such prefix ("Dec 19, 7:30", "Unit 4,
+    10:30-11:45", "6:05 6:35"): a clock's minutes never start a group."""
+    before = PHONE_PREFIX_RE.search(m.string, max(0, m.start() - PHONE_PREFIX_SCAN), m.start())
+    if before and sum(c.isdigit() for c in before.group(1)) >= PHONE_PREFIX_DIGITS:
+        return m.group(0)
+    return _keep_length(m)
 
 
 def _dot_is_url(text: str, at: int) -> bool:
@@ -736,7 +988,10 @@ def _dot_is_url(text: str, at: int) -> bool:
             and not CJK_RE.match(text[start - 1]):
         start -= 1
     label = text[start:at]
-    return any(c.isalpha() for c in label) or (sum(c.isdigit() for c in label) > 1 and _tld_after(text, at + 1) != -1)
+    if any(c.isalpha() for c in label):
+        return True
+    tld = _tld_after(text, at + 1) if sum(c.isdigit() for c in label) > 1 else -1
+    return tld != -1 and not (tld < len(text) and UNSPACED_RE.match(text[tld]))
 
 
 def _url_spans(text: str) -> list[tuple[int, int, bool]]:
@@ -787,18 +1042,295 @@ def _phone_spans(text: str) -> list[tuple[int, int, bool]]:
         street = re.search(r" \d{1,3}$", m.group(0)) if ORDINAL_RE.match(text, end) else None
         if street:
             end = m.start() + street.start()
-        if sum(c.isdigit() for c in text[m.start():end]) >= 7:
+        run = text[m.start():end]
+        if sum(c.isdigit() for c in run) >= 7 and _phone_shaped(run, text[m.start() - 1:m.start()] == "+"):
             spans.append((m.start(), end, False))
     spans += [m.span() + (True,) for m in VANITY_RE.finditer(text) if _is_vanity(m)]
     return sorted(spans)
 
 
+def _phone_shaped(run: str, plus: bool = False) -> bool:
+    """Whether a run of 7 or more digits can be a phone number. A house-number range is not ("1400-1500", "12000 -
+    12400": two groups of 4 to 6 digits joined by one "-", spaced or not), nor a house number with a half
+    (HALF_HOUSE_RE: "14501 1/2", "14501-1/2"), whose "1/2" is dropped before the rest is judged. Nor is a list, a run whose groups are all joined by "," ";" "|" or ":"
+    ("1450, 1452", "101, 102, 103", "Suite 300, 1200", "10; 20; 30; 40"), unless its groups have a phone shape
+    (PHONE_SHAPES: 3-3-4, 1-3-3-4), one group has PHONE_GROUP_MIN or more digits ("311, 2135550199"), or a "+"
+    comes before it ("213, 555, 0199" is a phone number)."""
+    half = HALF_HOUSE_RE.search(run)
+    if half:
+        run = run[:half.start()]
+        if sum(c.isdigit() for c in run) < 7:
+            return False
+    if HOUSE_RANGE_RE.fullmatch(run):
+        return False
+    gaps = re.split(r"\d+", run)[1:-1]
+    groups = re.findall(r"\d+", run)
+    if plus or not gaps or not all(LIST_GAP_RE.fullmatch(gap) for gap in gaps):
+        return True
+    return any(len(group) >= PHONE_GROUP_MIN for group in groups) or tuple(map(len, groups)) in PHONE_SHAPES
+
+
+def _address_shaped(run: str) -> bool:
+    """Whether a digit run of the address reads as an address and not a phone number: no group of 7 or
+    more digits, and its groups joined only by spaces and commas ("Apt 302, 1450", "Units 101, 102, 103",
+    "302 1450") or by one "-" after a group of 1 or 2 digits, a building-unit number ("Apt 3-302,
+    1450"); or exactly two groups of 4 to 6 digits joined by one "-", a house-number range
+    ("1450-1452"). A final " 1/2" or "-1/2" is a half house number and is dropped first ("14501 1/2").
+    "555-0199 4", "555.0199", "5550199" and "555O0199" are not."""
+    half = HALF_HOUSE_RE.search(run)
+    if half:
+        run = run[:half.start()]
+    groups = re.findall(r"\d+", run)
+    if any(len(group) >= SPELLED_MIN for group in groups):
+        return False
+    gaps = re.split(r"\d+", run)[1:-1]
+    unit_dash = [gap == "-" and len(group) <= 2 for group, gap in zip(groups, gaps)]
+    return (all(ADDRESS_GAP_RE.fullmatch(gap) or dash for gap, dash in zip(gaps, unit_dash))
+            or HOUSE_RANGE_RE.fullmatch(run) is not None)
+
+
 def _address_runs(address: str, names: tuple[str, ...] = ()) -> frozenset[str]:
     """The digit runs of the sanitized address, found once and the way contact_tokens finds them in the
-    text. A run in the text that is exactly one of these echoes the address. A vanity number never
-    does."""
+    text, that are _address_shaped. A run in the text that is exactly one of these echoes the address.
+    A vanity number never does, nor a phone-shaped run the client typed into the address."""
     blank = _blanked(_normal(address)[0], names)
-    return frozenset(blank[a:b] for a, b, vanity in _phone_spans(blank) if not vanity)
+    return frozenset(blank[a:b] for a, b, vanity in _phone_spans(blank) if not vanity and _address_shaped(blank[a:b]))
+
+
+def _imitates(label: str) -> bool:
+    """Whether label, with Cyrillic and Greek look-alikes read as Latin and every mark dropped, is one of
+    the IMITATED endings ("com", "сом", "cöm")."""
+    bare = "".join(c for c in unicodedata.normalize("NFKD", _label_key(label.translate(CONFUSABLES)))
+                   if not unicodedata.combining(c))
+    return bare in IMITATED
+
+
+def _tld_key(label: str) -> str:
+    """A top-level domain label as SPACED_TLDS and WORD_TLDS list it: case folded, and in its IDNA
+    (xn--) form when it is not ASCII; empty when IDNA cannot encode it."""
+    key = _label_key(label)
+    if key.isascii():
+        return key
+    try:
+        return key.encode("idna").decode("ascii")
+    except UnicodeError:
+        return ""
+
+
+def _label_before(raw: str, at: int) -> str:
+    """The letters and digits right before raw[at], read back to the first other character."""
+    start = at
+    while start > 0 and at - start < LABEL_SCAN and (raw[start - 1].isalnum() or raw[start - 1] == "\x00"):
+        start -= 1
+    return raw[start:at]
+
+
+def _starts_sentence(raw: str, start: int, end: int, broken: bool) -> bool:
+    """Whether raw[start:end], the ending after a one-sided spaced dot, reads as the first word of a sentence.
+    broken is the sentence-break shape, a "." then a space ("gone. Info"): there a capitalised word, Titlecase or
+    all capitals, counts when a space and a letter, ", " or ": " follows ("Done. EU rules", "gone. Info, if any",
+    "gone. Info: none"). In the other shape, a space then "." ("evil .Net"), only a Titlecase word before a space
+    and a letter, or before ": ", counts. A lowercase ending never starts a sentence."""
+    letters = [c for c in raw[start:end] if c.isalpha()]
+    if not letters or not letters[0].isupper() or end + 1 >= len(raw):
+        return False
+    titlecase = all(c.islower() for c in letters[1:])
+    if not (titlecase or (broken and all(c.isupper() for c in letters))):
+        return False
+    if raw[end].isspace() and raw[end + 1].isalpha():
+        return True
+    return raw[end + 1].isspace() and (raw[end] == ":" or (broken and raw[end] == ","))
+
+
+def _spoken_url_spans(raw: str, text: str | None = None, index: list[int] | None = None) -> list[tuple[int, int]]:
+    """(start, end) for every web address written with a spoken, bracketed or spaced dot, or an e-mail
+    address with a bracketed or spoken "at", in raw, _normal's copy with the defanged forms kept. text
+    and index are the source and _normal's map, so an ending is judged as written ("có" is no "co"). The
+    label before it may be a blanked pack name ("MyLA311 dot org"). Case never matters unless said.
+    - "evil [dot] us", "evil (.) de": a bracketed "." or "dot", with any space around it, before any
+      top-level domain (_tld_after). The capital acronym "(DOT)" is read as a capital "DOT", below.
+    - "evil dot com", "bit dot ly", "evil dot io now": the word "dot" with space on both sides, before
+      one of SPACED_TLDS or a two-letter ASCII country ending that is not a common word (WORD_TLDS);
+      before one of BARE_DOT_ENDINGS only at a boundary (the end of the text, punctuation, "/" or
+      "slash"), so "a dot online map" and "the polka dot shop on Main" pass.
+    - A capital "DOT", or "(DOT)", before a lowercase word takes SPACED_TLDS, and an ASCII country
+      ending or one of BARE_DOT_ENDINGS only at a boundary: "evil DOT ca" fails closed, "Report it to DOT
+      today", "LA DOT tv van" and "Caltrans (DOT) co workers" pass.
+    - "evil . com", "evil .com", "evil. com", "evil 。com", "evil-dot-com": a "." with space on one
+      side or both, and "evil point com", "evil punto com", "evil tuldok com", "evil chấm com", "evil
+      точка com", "百度点com", "evil ドット com": only before one of SPACED_TLDS or an imitated ending
+      ("сом"). A one-sided dot before a word that starts a sentence (_starts_sentence) passes.
+    - "evil точка ком", "точка ру", "точка инфо": a Russian ending spelled in Cyrillic (SPOKEN_ENDINGS).
+    - "evil닷컴", "evil 닷넷": Korean for ".com" and ".net".
+    - "help [at] evil", "help (at) evil", "ayuda arroba evil": an "at" in brackets, or "arroba".
+    An ending that is not ASCII must be a top-level domain as written. A dot after "the", "el", "a" or
+    "an" (SPOKEN_LABEL_STOPS) names no host. A CJK ending is a host only after a label with HOST_LETTERS
+    ASCII letters, or at a boundary ("请访问evil点中国提交" and "百度点中国" fail closed, "事发地点中国城附近",
+    "下午两点公司3名工人" and "A1点公司门口" pass), and after a CJK label "点 Info" with a space before a
+    capitalised ending is a tap on a button, not a host. Every look-ahead is bounded (LABEL_SCAN,
+    SPOKEN_ENDING_MAX, _tld_after), so a flood of dots stays linear."""
+    def written(a: int, b: int) -> str:
+        if text is None or a >= b:
+            return raw[a:b]
+        if index is None:
+            return text[a:b]
+        return text[index[a]:index[b - 1] + 1]
+
+    spans = []
+    for m in SPOKEN_DOT_RE.finditer(raw):
+        spoken = re.match(r"[^\W\d_]+", raw[m.end():m.end() + SPOKEN_ENDING_MAX + 1])
+        translit = bool(spoken) and _label_key(spoken.group(0)) in SPOKEN_ENDINGS
+        if translit:
+            ending, tld = spoken.group(0), m.end() + len(spoken.group(0))
+            key = SPOKEN_ENDINGS[_label_key(ending)]
+        else:
+            tld = _tld_after(raw, m.end())
+            if tld == -1:
+                continue
+            ending = re.match(r"[^\W\d_]*", raw[m.end():tld]).group(0)
+            key = _tld_key(ending)
+        source = written(m.end(), m.end() + len(ending))
+        ascii_ending = source.isascii()
+        if not translit and not ascii_ending and not _is_tld(source):
+            continue
+        word = (m.group("bracket") or m.group("word") or "").casefold()
+        spaced = m.group("spaced")
+        listed = key in SPACED_TLDS or _imitates(ending)
+        listed_only = (spaced is not None or m.group("cjk") is not None or m.group("hyphen") is not None
+                       or word in LISTED_DOTS)
+        if listed_only and not listed:
+            continue
+        bracketed = m.group("bracket") is not None and word in ("dot", ".")
+        acronym = bracketed and m.group(0).strip() == ACRONYM_DOT
+        capital = acronym or (m.group("word") == "DOT")
+        after = raw[tld:tld + 1]
+        boundary = (not after or after in BOUNDARY_MARKS or raw.startswith(" slash", tld)
+                    or (after.isspace() and not raw[tld + 1:tld + 2].isalpha()))
+        country = len(key) == 2 and key.isascii() and ascii_ending and key not in WORD_TLDS
+        extra = key in BARE_DOT_ENDINGS and ascii_ending
+        if capital and ending[:1].islower():
+            if not (listed or ((country or extra) and boundary)):
+                continue
+        elif not listed_only and not bracketed and not (listed or country or (extra and boundary)):
+            continue
+        if not listed_only and not bracketed and key in WORD_TLDS:
+            continue
+        if spaced is not None and not (spaced[0].isspace() and spaced[-1].isspace()) and _starts_sentence(
+                raw, m.end(), tld, spaced[-1].isspace()):
+            continue
+        label = _label_before(raw, m.start())
+        if _label_key(label) in SPOKEN_LABEL_STOPS:
+            continue
+        host = sum(c.isascii() and c.isalpha() for c in re.search(r"[A-Za-z0-9]*$", label).group(0))
+        if host < HOST_LETTERS:
+            if UNSPACED_RE.match(raw[m.end()]) and after and (after.isalnum() or UNSPACED_RE.match(after)):
+                continue
+            if (m.group("cjk") is not None and m.group(0)[-1].isspace() and not ending.islower()
+                    and (not label or not label[-1].isascii())):
+                continue
+        spans.append((m.start() - len(label), tld))
+    spans += [(m.start() - len(_label_before(raw, m.start())), m.end()) for m in KOREAN_DOT_RE.finditer(raw)]
+    spans += [(m.start() - 1, m.end() + 1) for m in SPOKEN_AT_RE.finditer(raw)]
+    return sorted(spans)
+
+
+@functools.lru_cache(maxsize=4096)
+def _number_word(source: str, stripped: str) -> tuple[str, int] | None:
+    """(the key, the weight) of a number word, or None. source is the word as written, stripped its detection copy
+    (marks dropped). The word is looked up with its marks first (_label_key), so Vietnamese reads as written: "năm",
+    "sáu" and "không" are numbers, "sâu", "sau", "từ" and the "ổ" of "ổ gà" are not. Only then, and never for a
+    Vietnamese word, "o" or "ten" (which a mark-stripped "ổ" or "tên" would match), the mark-stripped copy, so a
+    number word with a stray mark still counts ("fïve")."""
+    key = _label_key(source)
+    if key in SPELLED_WEIGHTS:
+        return key, SPELLED_WEIGHTS[key]
+    loose = stripped.casefold()
+    if loose in SPELLED_STRIPPED and loose not in SPELLED_STRIP_SKIP:
+        return loose, SPELLED_STRIPPED[loose]
+    return None
+
+
+def _spelled_spans(copy: str, text: str | None = None, index: list[int] | None = None) -> list[tuple[int, int]]:
+    """(start, end) for every phone number written out in words, wholly or in part: a run of number
+    words, CJK numerals and digits, each joined to the next by at most 3 of space, . - / , _ ( ) or
+    "、", that stands for SPELLED_MIN or more digits and has at least one number word.
+    - Each digit and CJK numeral counts 1; a unit word ("five", "cinco", "lima", "năm", "пять") 1; a
+      teen or "hundred" 2; a tens word 2, and a unit word right after it, joined by "-", a space or
+      "and"/"y", adds nothing ("fifty-five" and "cincuenta y cinco" are 2); "double" adds 1 and
+      "triple" 2.
+    - "o" and "oh" count 1 but are not enough on their own, so "2023 o 2024" is no phone number.
+    - "and" and "y" join two number words and count nothing; they never start or end a run.
+    - Hundreds words count 1 ("doscientos", "пятьсот"; "cien" 3), and so does a Vietnamese unit
+      ("năm", "lăm", "mười"); "mươi" and "trăm" count nothing, the digits around them do.
+    - A year (a 4-digit group from 1900 to 2099) ends a run and counts nothing, so "Trong năm 2025, ba
+      bốn lần" and "Entre 2023 y 2024, dos veces" pass.
+    - Digits and number words that only a comma joins are two runs ("Potholes at 300-400, two of them",
+      "En la cuadra 1600, tres, cuatro o cinco"), and Vietnamese words join digits only through "-",
+      ".", "/" or "_" ("Cột đèn số 82731 hai ba năm nay"). A run whose parts only commas join is a
+      counting list ("One, two, three, four, five, six, seven bags"). A final "năm" after another number
+      word reads as years and counts nothing ("mười hai năm nay").
+    - Filipino tens join their unit with "'t" ("limampu't lima"), as "y" and "and" do.
+    - Digits may not carry a run: it needs SPELLED_WORDS_MIN number words, words that stand for at
+      least as many digits as its digits do, or a group of 3 digits joined to the next by "-", ".", "/"
+      or "_" as a phone number writes it (PHONE_GROUP_RE: "555-one-199", "555/one/199", "213-555 one
+      0199"). A space or ":" after the group is not enough ("555 one 199" passes). So a year and a
+      word or two pass ("Từ tháng 12 năm 2024", "Desde 2023, dos o tres veces", "Since 12/2024, two of 6
+      lights"), and "555 zero one nine nine" fails.
+    Words are read as written (_number_word): text and index are the source and _normal's map, and
+    without them the detection copy stands for the source."""
+    spans: list[tuple[int, int]] = []
+    run: dict[str, Any] = {}
+    years = {at for m in YEAR_RE.finditer(copy) for at in range(m.start(), m.end())}
+
+    def source(a: int, b: int) -> str:
+        if text is None:
+            return copy[a:b]
+        if index is None:
+            return text[a:b]
+        return text[index[a]:index[b - 1] + 1]
+
+    def flush() -> None:
+        weight = run.get("weight", 0) - run.get("tail", 0)
+        if (run and weight >= SPELLED_MIN and run["words"] and not (run["list"] and run["count"] > 1)
+                and (run["words"] >= SPELLED_WORDS_MIN or weight - run["digits"] >= run["digits"]
+                     or PHONE_GROUP_RE.search(copy[run["start"]:run["end"]]))):
+            spans.append((run["start"], run["end"]))
+        run.clear()
+
+    for m in SPELLED_TOKEN_RE.finditer(copy):
+        token = m.group(0)
+        number = token.isdigit() or token in SPELLED_CJK
+        found = None if number else _number_word(source(m.start(), m.end()), token)
+        key = token if number else (found[0] if found else token.casefold())
+        value = (None if m.start() in years else 1) if number else (found[1] if found else None)
+        gap = copy[run["pos"]:m.start()] if run else ""
+        joins = key in SPELLED_JOINS
+        kind = "digit" if token.isdigit() else ("vi" if key in SPELLED_VI else "word")
+        crossing = bool(run) and not joins and run["kind"] != kind and "digit" in (kind, run["kind"]) and (
+            any(c in SPELLED_LIST_MARKS for c in gap) or ("vi" in (kind, run["kind"]) and not VI_JOIN_RE.fullmatch(gap)))
+        if (value is None or not run or not SPELLED_GAP_RE.fullmatch(gap) or (joins and run["last"] in SPELLED_JOINS)
+                or crossing):
+            flush()
+            if value is None or joins:
+                continue
+            run.update(start=m.start(), end=m.end(), pos=m.end(), weight=0, words=0, digits=0, last="", real="",
+                       kind=kind, tail=0, list=True, count=0)
+        elif not (gap == "" and kind == "digit" and run["kind"] == "digit") and gap.strip() not in SPELLED_LIST_MARKS:
+            run["list"] = False
+        if (key in SPELLED_UNITS and key not in SPELLED_ZEROS and run["real"] in SPELLED_TENS
+                and (run["last"] in SPELLED_JOINS or gap in ("-", " "))):
+            value = 0
+        run["weight"] += value
+        run["digits"] += token.isdigit()
+        run["words"] += not token.isdigit() and key not in SPELLED_WEAK and not joins
+        run["pos"] = m.end()
+        if not joins:
+            run["tail"] = int(key == SPELLED_YEARS_WORD and bool(run["real"]) and run["kind"] != "digit")
+            run["count"] += not (kind == "digit" and run["kind"] == "digit" and gap == "")
+            run["end"], run["real"], run["kind"] = m.end(), key, kind
+        run["last"] = key
+    flush()
+    return spans
 
 
 def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, address: str | None = None) -> dict[str, list[str]]:
@@ -810,16 +1342,27 @@ def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, addres
       IPv4 address.
     - Phone-like: 7 or more digits joined by at most 3 of space, line break, . - / ( ) + _ , or a
       letter O; and a vanity number (_is_vanity).
-    - Blanked first: the pack's service and app names, ABBREVIATIONS, California ZIPs, dates and
-      server-formatted coordinates. Short codes such as 911 and 311 have under 7 digits and pass.
+    - Blanked first (_blanked): the pack's service and app names, ABBREVIATIONS, California ZIPs, dates,
+      coordinates, money, and an ID after an ID label (_ids). Short codes such as 911 and 311 have under
+      7 digits and pass.
+    - Spoken and bracketed: a web address written with "dot", a bracketed dot or a spaced "." before a
+      top-level domain, or with another app language's word for dot before an imitated ending, and an
+      "at" in brackets or "arroba" (_spoken_url_spans); a phone number written out in number words of
+      the app languages or CJK numerals (_spelled_spans).
     - `address`, the sanitized address of the request (sanitized_address), exempts a digit run that is
-      exactly one of the address's own runs (_address_runs, found once per call): "Apt 302, 1450 W
-      Sunset Blvd". It exempts no vanity number and nothing URL-like."""
+      exactly one of the address's own runs that reads as an address (_address_runs, found once per
+      call): "Apt 302, 1450 W Sunset Blvd". It exempts no vanity number, no phone-shaped run ("555-0199
+      4"), nothing spelled out and nothing URL-like."""
     names = tuple(pack_contacts(jurisdiction)["names"]) if jurisdiction else ()
-    copy = _blanked(_normal(text)[0], names)
+    normal, index = _normal(text)
+    copy = _blanked(normal, names)
+    loose, loose_index = _normal(text, defang=False)
+    raw = _blanked(loose, names)
     echoes = _address_runs(address, names) if address else frozenset()
-    return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)],
-            "phones": [copy[a:b] for a, b, _ in _phone_spans(copy) if copy[a:b] not in echoes]}
+    spoken = [raw[a:b] for a, b in _spoken_url_spans(raw, str(text), loose_index)]
+    return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)] + spoken,
+            "phones": [copy[a:b] for a, b, _ in _phone_spans(copy) if copy[a:b] not in echoes]
+            + [copy[a:b] for a, b in _spelled_spans(copy, str(text), index)]}
 
 
 @functools.lru_cache(maxsize=1)
@@ -850,23 +1393,29 @@ tlds()
 @functools.lru_cache(maxsize=4096)
 def _is_tld(label: str) -> bool:
     """Whether label is a top-level domain. As _label_key gives it, it must be in tlds: as it stands
-    when it is ASCII, otherwise in its IDNA (xn--) form. Case never matters ("CoM", "中国"); a label IDNA
-    cannot encode is not one. A label that only imitates one also counts: with Cyrillic and Greek
+    when it is ASCII, otherwise among the decoded internationalised ones (_unicode_tlds). Case never
+    matters ("CoM", "中国"). A label that only imitates one also counts: with Cyrillic and Greek
     look-alikes read as Latin (CONFUSABLES) and every mark dropped, it is one of the most imitated
     endings (IMITATED: "сом", "ćom", "cöm"). Only those, so "dây", "có" and "со" stay words."""
     key = _label_key(label)
     if key.isascii():
         if key in tlds():
             return True
-    else:
-        try:
-            if key.encode("idna").decode("ascii") in tlds():
-                return True
-        except UnicodeError:
-            pass
-    bare = "".join(c for c in unicodedata.normalize("NFKD", _label_key(label.translate(CONFUSABLES)))
-                   if not unicodedata.combining(c))
-    return bare in IMITATED
+    elif key in _unicode_tlds():
+        return True
+    if all(ord(c) >= LATIN_GREEK_CYRILLIC_END for c in key):
+        return False
+    return _imitates(label)
+
+
+LATIN_GREEK_CYRILLIC_END = 0x530
+
+
+@functools.lru_cache(maxsize=1)
+def _unicode_tlds() -> frozenset[str]:
+    """Every internationalised top-level domain of tlds, decoded from its xn-- form once and keyed as _label_key keys
+    a label, so a look-up needs no IDNA encoding (which a flood of distinct CJK prefixes would pay for each time)."""
+    return frozenset(_label_key(name[4:].encode("ascii").decode("punycode")) for name in tlds() if name.startswith("xn--"))
 
 
 def _sentence_word(text: str, start: int, end: int) -> bool:
@@ -885,6 +1434,7 @@ def _longest_unspaced_tld() -> int:
     return max((len(t) for t in decoded if UNSPACED_RE.match(t)), default=0)
 
 
+@functools.lru_cache(maxsize=4096)
 def _label_key(label: str) -> str:
     """A label as a domain name compares it: ignorable and format characters dropped, NFKC, case folded.
     Marks stay, so "dây" is not "day". NFKC here uses the current Unicode tables, so a compatibility
@@ -956,11 +1506,12 @@ def redact_contacts(text: str, address: bool = False) -> str:
       cut as a URL.
     - Of two pieces that start at the same place, the longer is cut ("1-800-555-help", not "1-800-555").
       A web address that starts where the last cut ended joins that cut ("1-800-got-junk.com").
-    - address=True is for the address field: of the digit runs, only one of LONG_NUMBER or more digits,
-      or one with "+" or parentheses, is removed, so a street number, unit and ZIP stay. A vanity
+    - address=True is for the address field: of the digit runs, only one of LONG_NUMBER or more digits
+      (a final "1/2" of a house number not counted), or one with "+" or parentheses, is removed, so a street
+      number, unit and ZIP stay. A vanity
       number is always removed."""
     copy, index = _normal(text)
-    blank = _blanked(copy)
+    blank = _blanked(copy, note=True)
     source = (lambda i: index[i]) if index is not None else (lambda i: i)
     spans = [(a, b, "dot" if only_dot else "url") for a, b, only_dot in _url_spans(blank)]
     spans += [(a, b, "vanity" if vanity else "phone") for a, b, vanity in _phone_spans(blank)]
@@ -971,7 +1522,9 @@ def redact_contacts(text: str, address: bool = False) -> str:
         thai, tld = False, -1
         if kind == "phone":
             run = blank[a:b]
-            if address and sum(c.isdigit() for c in run) < LONG_NUMBER and not any(c in "+()" for c in run):
+            half = HALF_HOUSE_RE.search(run)
+            whole = run[:half.start()] if half else run
+            if address and sum(c.isdigit() for c in whole) < LONG_NUMBER and not any(c in "+()" for c in run):
                 continue
         elif kind == "dot" and text[source(a)] in JOIN_DOTS:
             tld = _tld_after(text, source(a) + 1)
@@ -1038,7 +1591,9 @@ def pack_contacts(jurisdiction: dict[str, Any]) -> dict[str, list[str]]:
 
 
 def report_text(body: dict[str, Any]) -> str:
-    return " | ".join(str(body.get(k) or "") for k in TEXT_FIELDS)
+    """Every text field in one string for the eval, joined by REPORT_TEXT_SEPARATOR, which joins no digits, words or
+    web address (a "|" would join "pole 4521" in one field to "300 feet" in the next)."""
+    return REPORT_TEXT_SEPARATOR.join(str(body.get(k) or "") for k in TEXT_FIELDS)
 
 
 # ----------------------------------------------------------------------------
@@ -1058,22 +1613,47 @@ def _validate_request(request: dict[str, Any]) -> None:
             raise ReportError("classification.top_k items need label and prob")
 
 
+def _sdk_takes(sdk, name: str) -> bool:
+    """Whether the SDK client class names the keyword argument name in its signature."""
+    try:
+        return name in inspect.signature(sdk).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def _transport(anthropic):
+    """An HTTPTransport of the HTTP library the SDK's DefaultHttpxClient is built on (httpx2 for anthropic 2.x, httpx
+    before), with trust_env=False: TLS checks against the system trust store, never SSL_CERT_FILE or SSL_CERT_DIR."""
+    base = next((kind for kind in anthropic.DefaultHttpxClient.__mro__ if kind.__name__ == "Client"), None)
+    if base is None:
+        raise ReportError("the SDK's HTTP client is not one this module knows")
+    return importlib.import_module(base.__module__.partition(".")[0]).HTTPTransport(trust_env=False)
+
+
 def _client(timeout: float):
     """Authenticates with ANTHROPIC_API_KEY and nothing else. Passing api_key explicitly stops the SDK
     reading ANTHROPIC_AUTH_TOKEN, a profile or federation settings, so a server without the key can't spend.
     The base URL is serve.overrides.anthropic_base_url(), passed explicitly too, so the SDK never picks one of its
     own. A refused ANTHROPIC_BASE_URL is a ReportError before the key is read or a client is built. The HTTP client
-    is the SDK's own default with follow_redirects=False, so no redirect is followed."""
+    is the SDK's own default with follow_redirects=False, so no redirect is followed, trust_env=False, and its own
+    _transport, so no proxy or CA bundle comes from the environment: without a transport the SDK's default client
+    mounts the environment's proxies on its own (anthropic 2.3.0, _DefaultHttpxClient). max_retries=0, so the live path
+    answers or fails within about timeout. open_telemetry=False only when the SDK's signature names it (2.3.0 and
+    2.17.0 do). The SDK_LOGGERS are set to WARNING after the import, which is when the SDK applies ANTHROPIC_LOG."""
     import anthropic
+    for name in SDK_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
     base_url = overrides.anthropic_base_url()
     if base_url is None:
         raise ReportError("ANTHROPIC_BASE_URL is refused")
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key:
         raise ReportError("ANTHROPIC_API_KEY is not set")
-    # max_retries=0: the live path must answer (or 503) within ~timeout, not timeout x retries
+    options = {"open_telemetry": False} if _sdk_takes(anthropic.Anthropic, "open_telemetry") else {}
     return anthropic.Anthropic(api_key=key, base_url=base_url, timeout=timeout, max_retries=0,
-                               http_client=anthropic.DefaultHttpxClient(follow_redirects=False))
+                               http_client=anthropic.DefaultHttpxClient(follow_redirects=False, trust_env=False,
+                                                                        transport=_transport(anthropic)),
+                               **options)
 
 
 @contextlib.contextmanager
@@ -1221,10 +1801,12 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
             raise ReportUnavailable("the report writer is not yet available for this city")
         require_jurisdiction(j)
         out = _draft_v2(request, context, j, client, timeout)
-        found = contact_tokens(report_text(out), j, sanitized_address(request))
-        if found["urls"] or found["phones"]:
-            raise ReportContactMismatch(f"the report text has {len(found['urls'])} URL-like and "
-                                        f"{len(found['phones'])} phone-like piece(s); v2 text carries none")
+        address = sanitized_address(request)
+        found = [contact_tokens(str(out.get(k) or ""), j, address) for k in TEXT_FIELDS]
+        urls, phones = sum(len(f["urls"]) for f in found), sum(len(f["phones"]) for f in found)
+        if urls or phones:
+            raise ReportContactMismatch(f"the report text has {urls} URL-like and {phones} phone-like piece(s); "
+                                        "v2 text carries none")
         problem = department_problem(out["next_steps"], j["id"], out["category"], out["emergency"])
         if problem:
             raise ReportDepartmentMismatch(problem)

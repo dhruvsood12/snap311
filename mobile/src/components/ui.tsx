@@ -317,6 +317,7 @@ export function TextLink({
   onPress,
   style,
   accessibilityLabel,
+  accessibilityHint,
   accessibilityRole = 'button',
   accessibilityState,
   linkRef,
@@ -325,6 +326,7 @@ export function TextLink({
   onPress: () => void;
   style?: StyleProp<TextStyle>;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
   accessibilityRole?: 'link' | 'button';
   accessibilityState?: AccessibilityState;
   linkRef?: Ref<HostInstance>;
@@ -338,6 +340,7 @@ export function TextLink({
       onPress={onPress}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
       accessibilityState={accessibilityState}
       accessibilityActions={toggle ? [{ name: toggle }] : undefined}
       onAccessibilityAction={
@@ -356,25 +359,9 @@ export function TextLink({
   );
 }
 
-export function Dot({ color, size = 10 }: { color: string; size?: number }) {
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
-}
-
 export function Square({ size = 10 }: { size?: number }) {
   const { colors } = useTheme();
   return <View style={{ width: size, height: size, borderRadius: Math.round(size / 3), backgroundColor: colors.tint }} />;
-}
-
-export function Chip({ label, selected, tone }: { label: string; selected?: boolean; tone?: string }) {
-  const styles = useStyles();
-  return (
-    <View style={[styles.chip, selected && styles.chipSelected]}>
-      {tone ? <Dot color={tone} size={8} /> : null}
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
-        {label}
-      </Text>
-    </View>
-  );
 }
 
 export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'accent' | 'danger' }) {
@@ -633,20 +620,6 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
       flexShrink: 1,
     },
     secondaryTextSelected: { color: colors.text, fontWeight: '600' },
-    chip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      minHeight: 32,
-      paddingHorizontal: 12,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.raised,
-      backgroundColor: colors.raised,
-    },
-    chipSelected: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
-    chipText: { ...type.footnote, color: colors.text, fontWeight: '600' },
-    chipTextSelected: { fontWeight: '700' },
     badge: {
       alignSelf: 'flex-start',
       paddingHorizontal: 8,

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { Fragment, createElement } from 'react';
+import React, { Fragment, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { appModule, stubModule } from './appModules.mjs';
 
@@ -17,17 +17,40 @@ const attrs = (props, extra = {}) => ({
   'data-hidden': hidden(props),
   'data-selected': props.accessibilityState?.selected ? 'true' : undefined,
   ...extra,
+  'data-expanded': props.accessibilityState?.expanded === undefined ? undefined : String(props.accessibilityState.expanded),
+  'data-hint': props.accessibilityHint,
 });
 
 const flatStyle = (style) => (Array.isArray(style) ? Object.assign({}, ...style.map(flatStyle)) : style || {});
 
-const View = (props) => {
+const viewAttrs = (props, extra = {}) => {
   const style = flatStyle(props.style);
-  return createElement('div', attrs(props, { 'data-align': style.alignItems, 'data-mt': style.marginTop, 'data-w': style.width, 'data-bg': style.backgroundColor }), props.children);
+  return attrs(props, {
+    'data-align': style.alignItems,
+    'data-mt': style.marginTop,
+    'data-w': style.width,
+    'data-bg': style.backgroundColor,
+    'data-maxh': style.maxHeight,
+    'data-accessible': props.accessible ? 'true' : undefined,
+    ...extra,
+  });
 };
+const View = (props) => createElement('div', viewAttrs(props), props.children);
+const ScrollView = (props) =>
+  createElement('div', viewAttrs(props, { 'data-scroll': 'true', 'data-rule': flatStyle(props.style).borderTopWidth ? 'true' : undefined }), props.children);
 const Text = (props) => createElement('span', attrs(props), props.children);
-const Pressable = (props) =>
-  createElement('div', attrs(props), typeof props.children === 'function' ? props.children({ pressed: false }) : props.children);
+export const presses = new Map();
+const Pressable = (props) => {
+  const style = flatStyle(typeof props.style === 'function' ? props.style({ pressed: false }) : props.style);
+  if (props.accessibilityLabel) {
+    presses.set(props.accessibilityLabel, props.onPress);
+  }
+  return createElement(
+    'div',
+    attrs(props, { 'data-minh': style.minHeight, 'data-minw': style.minWidth }),
+    typeof props.children === 'function' ? props.children({ pressed: false }) : props.children,
+  );
+};
 const FlatList = ({ data, renderItem, keyExtractor, ListEmptyComponent, ...props }) =>
   createElement(
     'div',
@@ -46,7 +69,7 @@ stubModule('react-native', {
   Text,
   TextInput: Text,
   Pressable,
-  ScrollView: View,
+  ScrollView,
   FlatList,
   ActivityIndicator: none,
   Image: (props) => createElement('img', attrs(props)),
@@ -54,7 +77,13 @@ stubModule('react-native', {
   Platform: { OS: 'ios', select: (choices) => choices.ios ?? choices.default },
   useWindowDimensions: () => ({ width: screen.width, height: screen.height, fontScale: screen.fontScale, scale: 3 }),
   useColorScheme: () => screen.scheme,
-  AccessibilityInfo: { announceForAccessibility() {}, announceForAccessibilityWithOptions() {}, sendAccessibilityEvent() {} },
+  AccessibilityInfo: {
+    announceForAccessibility() {},
+    announceForAccessibilityWithOptions() {},
+    sendAccessibilityEvent() {},
+    isReduceMotionEnabled: async () => false,
+    ...quiet,
+  },
   AppState: { currentState: 'active', ...quiet },
   BackHandler: quiet,
   PanResponder: { create: () => ({ panHandlers: {} }) },
@@ -67,7 +96,8 @@ stubModule('react-native-svg', {
 });
 stubModule('react-native-maps', {
   default: (props) => createElement('div', attrs(props, { 'data-map': 'true' }), props.children),
-  Marker: (props) => createElement('div', attrs(props, { 'data-marker': 'true', 'data-lat': props.coordinate?.latitude, 'data-lng': props.coordinate?.longitude }), props.children),
+  Marker: (props) =>
+    createElement('div', attrs(props, { 'data-marker': 'true', 'data-lat': props.coordinate?.latitude, 'data-lng': props.coordinate?.longitude, 'data-title': props.title }), props.children),
   Callout: none,
 });
 stubModule('react-native-safe-area-context', { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) });
@@ -88,6 +118,231 @@ stubModule('convex/react', {
 export async function renderApp(path, name, props = {}) {
   const module = await appModule(path);
   return renderToStaticMarkup(createElement(module[name], props));
+}
+
+const internals = React.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+const escapeHtml = (text) =>
+  String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+const depsChanged = (last, next) => !last || !next || last.length !== next.length || next.some((value, at) => !Object.is(value, last[at]));
+
+function markup(nodes) {
+  return nodes
+    .map((node) => {
+      if (typeof node === 'string') {
+        return escapeHtml(node);
+      }
+      const attributes = Object.entries(node.props)
+        .filter(([name, value]) => name !== 'children' && name !== 'ref' && value !== undefined && value !== null && value !== false)
+        .map(([name, value]) => ` ${name}="${escapeHtml(value)}"`)
+        .join('');
+      return node.type === 'img' ? `<img${attributes}/>` : `<${node.type}${attributes}>${markup(node.children)}</${node.type}>`;
+    })
+    .join('');
+}
+
+export async function liveApp(path, name, props = {}, measure = () => null) {
+  const module = await appModule(path);
+  const stubbed = new Set(
+    Object.values(globalThis.__appStubs).flatMap((exports) => Object.values(exports).filter((value) => typeof value === 'function')),
+  );
+  const instances = new Map();
+  const sizes = new Map();
+  let tree = [];
+  let parts = [];
+  let effects = [];
+  let seen = new Set();
+  let current = null;
+  let dirty = true;
+  let busy = false;
+  let live = true;
+
+  const slot = (make) => {
+    const at = current.cursor++;
+    if (!(at in current.hooks)) {
+      current.hooks[at] = make();
+    }
+    return current.hooks[at];
+  };
+  const schedule = () => {
+    dirty = true;
+    if (!busy) {
+      flush();
+    }
+  };
+  const state = (initial, reduce) => {
+    const hook = slot(() => ({ value: !reduce && typeof initial === 'function' ? initial() : initial }));
+    hook.set ??= (action) => {
+      const next = reduce ? reduce(hook.value, action) : typeof action === 'function' ? action(hook.value) : action;
+      if (live && !Object.is(next, hook.value)) {
+        hook.value = next;
+        schedule();
+      }
+    };
+    return [hook.value, hook.set];
+  };
+  const effect = (run, deps) => {
+    const owner = current;
+    const hook = slot(() => ({}));
+    if (deps === undefined || depsChanged(hook.deps, deps)) {
+      owner.effects.push(() => {
+        hook.cleanup?.();
+        const cleanup = run();
+        hook.cleanup = typeof cleanup === 'function' ? cleanup : undefined;
+        hook.deps = deps;
+      });
+    }
+  };
+  const memo = (make, deps) => {
+    const hook = slot(() => ({}));
+    if (!('value' in hook) || depsChanged(hook.deps, deps)) {
+      hook.value = make();
+      hook.deps = deps;
+    }
+    return hook.value;
+  };
+  const dispatcher = {
+    useState: (initial) => state(initial),
+    useReducer: (reduce, initial) => state(initial, reduce),
+    useRef: (initial) => slot(() => ({ current: initial })),
+    useMemo: memo,
+    useCallback: (callback, deps) => memo(() => callback, deps),
+    useEffect: effect,
+    useLayoutEffect: effect,
+    useContext: (context) => context._currentValue,
+  };
+
+  function visit(node, path, out, owner) {
+    if (node === null || node === undefined || typeof node === 'boolean') {
+      return;
+    }
+    if (typeof node === 'string' || typeof node === 'number') {
+      out.push(String(node));
+      return;
+    }
+    if (Array.isArray(node)) {
+      node.forEach((child, at) => visit(child, `${path}.${child?.key ?? at}`, out, owner));
+      return;
+    }
+    const { type, props: given } = node;
+    if (type === Fragment) {
+      visit(given.children, path, out, owner);
+      return;
+    }
+    if (typeof type === 'string') {
+      const host = { type, props: given, children: [] };
+      visit(given.children, `${path}/${type}`, host.children, owner);
+      out.push(host);
+      return;
+    }
+    if (typeof type !== 'function') {
+      throw new Error(`liveApp cannot render ${String(type?.$$typeof ?? type)}`);
+    }
+    const id = `${path}/${type.name}${node.key === null || node.key === undefined ? '' : `#${node.key}`}`;
+    const instance = instances.get(id) ?? { hooks: [] };
+    instances.set(id, instance);
+    seen.add(id);
+    instance.cursor = 0;
+    instance.effects = [];
+    const outer = current;
+    const dispatching = internals.H;
+    current = instance;
+    internals.H = dispatcher;
+    let rendered;
+    try {
+      rendered = type(given);
+    } finally {
+      internals.H = dispatching;
+      current = outer;
+    }
+    const host = stubbed.has(type);
+    const part = { id, owner, host, props: given, hosts: [] };
+    parts.push(part);
+    const start = out.length;
+    visit(rendered, id, out, host ? owner : type.name);
+    part.hosts = out.slice(start);
+    effects.push(...instance.effects);
+  }
+
+  function unmount(instance) {
+    for (const hook of instance.hooks) {
+      hook?.cleanup?.();
+    }
+  }
+
+  function flush() {
+    busy = true;
+    try {
+      for (let round = 0; dirty; round += 1) {
+        if (round > 50) {
+          throw new Error('liveApp: the screen never settles');
+        }
+        dirty = false;
+        seen = new Set();
+        parts = [];
+        effects = [];
+        tree = [];
+        visit(createElement(module[name], props), '', tree, null);
+        for (const [id, instance] of instances) {
+          if (!seen.has(id)) {
+            unmount(instance);
+            instances.delete(id);
+          }
+        }
+        for (const run of effects) {
+          run();
+        }
+        const laidOut = parts.filter((part) => part.host && typeof part.props.onLayout === 'function');
+        for (const id of sizes.keys()) {
+          if (!laidOut.some((part) => part.id === id)) {
+            sizes.delete(id);
+          }
+        }
+        for (const part of laidOut) {
+          const size = measure({ owner: part.owner, props: part.props, html: markup(part.hosts) });
+          const last = sizes.get(part.id);
+          if (!size || (last && last.width === size.width && last.height === size.height)) {
+            continue;
+          }
+          sizes.set(part.id, size);
+          part.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: size.width, height: size.height } } });
+        }
+      }
+    } finally {
+      busy = false;
+    }
+  }
+
+  function act(run) {
+    busy = true;
+    try {
+      run();
+    } finally {
+      busy = false;
+    }
+    flush();
+  }
+
+  const pressable = (label) => parts.find((part) => part.props.accessibilityLabel === label && typeof part.props.onPress === 'function');
+
+  flush();
+  return {
+    html: () => markup(tree),
+    idOf: (label) => pressable(label)?.id ?? null,
+    press(label) {
+      const part = pressable(label);
+      if (!part) {
+        throw new Error(`liveApp: nothing to press is labelled ${label}`);
+      }
+      act(() => part.props.onPress());
+    },
+    unmount() {
+      live = false;
+      for (const instance of instances.values()) {
+        unmount(instance);
+      }
+      instances.clear();
+    },
+  };
 }
 
 const decode = (text) =>

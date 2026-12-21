@@ -219,11 +219,7 @@ test("Result's route card names the same 311 service and request type as the pla
       const route = routeTexts(filingPlan(where, general, fromServer), where, fromServer, label);
       assert.equal(route.detail, null, `${city.id} ${label}: no department line`);
       const each = type.request_type
-        .flatMap((one) => {
-          const name = one.replace(/ \(all details\)$| \*$/, '');
-          const parts = city.id === 'sd' ? type.match.filter((m) => m.detail && name.startsWith(`${m.service_name} / `)) : [];
-          return parts.length > 1 ? parts.map((m) => `${m.service_name} / ${m.detail}`) : [name];
-        })
+        .map((one) => one.replace(/ \(all details\)$| \*$/, ''))
         .map((one) => {
           const halves = one.split('/');
           return `“${halves.length === 2 && halves[0].trim() === halves[1].trim() ? halves[0].trim() : one}”`;
@@ -398,12 +394,26 @@ test("round 9 L-d: design's separator rule, one quoted option per filing-app cho
     }
   }
   assert.equal(options(S.serviceWhyText(la, 'illegal_posting')), 1, 'a comma inside one LA name never splits it');
-  assert.equal(S.serviceWhyText({ ...sd, requestTypes: { x: ['A / B, C'] }, matches: {} }, 'x'), 'Get It Done lists this as “A / B, C”.', 'the split comes from the match entries, never from a comma');
-  assert.equal(S.serviceWhyText({ ...sd, requestTypes: { x: ['A / B, C'] }, matches: { x: [['A', 'B'], ['A', 'D']] } }, 'x'), 'Get It Done lists this as “A / B, C”.', 'entries that do not rebuild the name leave it whole');
+  assert.equal(S.serviceWhyText({ ...sd, requestTypes: { x: ['A / B, C'] } }, 'x'), 'Get It Done lists this as “A / B, C”.', 'a comma never splits a pack string');
   assert.equal(S.serviceWhyText({ ...sd, requestTypes: { x: ['A (all details) *'] } }, 'x'), 'Get It Done lists this as “A (all details)”.', 'one trailing note is dropped, nothing more');
   const code = readFileSync(join(ROOT, 'mobile', 'src', 'cityService.ts'), 'utf8');
   assert.equal((code.match(/\bformatType\b/g) ?? []).length, 2, 'one formatter, used once, for all three lines');
   assert.match(code, /const shown = requestTypes\.map\(formatType\);/);
+});
+
+test("row 21: San Diego's pack names each Get It Done curb detail on its own, so the app shows each pack string as is and reads the bytes its display split produced", async () => {
+  const { appModule } = await import('./appModules.mjs');
+  const S = await appModule('cityService.ts');
+  const sd = S.cityServiceOf('sd');
+  assert.deepEqual(sd.requestTypes.curb_ramp_defect, ['Pavement Maintenance / DAMAGED CURB', 'Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE', 'Sidewalk Repair Issue / Curb Maintenance']);
+  assert.equal(S.serviceWhyText(sd, 'curb_ramp_defect'), 'Get It Done lists this as “Pavement Maintenance / DAMAGED CURB”, “Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE” or “Sidewalk Repair Issue / Curb Maintenance”.', 'the Why row, byte for byte what the display split produced');
+  assert.equal(S.pickerSourceText(sd, 'curb_ramp_defect'), 'Get It Done: “Pavement Maintenance / DAMAGED CURB”, “Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE” or “Sidewalk Repair Issue / Curb Maintenance”', 'the picker, unchanged');
+  assert.equal(S.serviceCategoryText(sd, 'curb_ramp_defect'), 'Get It Done category: “Pavement Maintenance / DAMAGED CURB”, “Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE” or “Sidewalk Repair Issue / Curb Maintenance”', 'Copy details, unchanged');
+  const combined = { ...sd, requestTypes: { curb_ramp_defect: ['Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE', 'Sidewalk Repair Issue / Curb Maintenance'] } };
+  assert.equal(S.serviceWhyText(combined, 'curb_ramp_defect'), 'Get It Done lists this as “Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE” or “Sidewalk Repair Issue / Curb Maintenance”.', 'the old combined string would now show whole: the split lives in the pack, not the app');
+  assert.ok(!Object.hasOwn(sd, 'matches'), 'the app bundles no match entries');
+  const code = readFileSync(join(ROOT, 'mobile', 'src', 'cityService.ts'), 'utf8');
+  assert.doesNotMatch(code, /\bmatches\b|typeOptions|\bMatch\b/, 'no display split is left');
 });
 
 test('round 7 L5: every request type a label lists stays short enough to join, so the list never reads ambiguously', async () => {
@@ -492,30 +502,31 @@ test('filing links and phone text are capped, and NUL is refused', async () => {
   assert.equal(filingPlan(where, filing({ name: 'My\0LA' }), null).name, 'Los Angeles');
 });
 
-function groupTile(group) {
-  const marks = between(PARTS, 'const GROUP_MARKS', '\n};\n') + '\n};\n';
+async function groupTile(group) {
+  const { GROUP_MARKS } = await import('../src/groupMarks.ts');
   const js = ts.transpile(
-    `${marks}\n${declaration(PARTS.replace(/^export function/gm, 'function'), 'GroupTile')}\nreturn GroupTile;`,
+    `${declaration(PARTS.replace(/^export function/gm, 'function'), 'GroupTile')}\nreturn GroupTile;`,
     { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
     'GroupTile.tsx',
   );
   const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
   const colors = { groupStreets: '#s', groupTraffic: '#t', groupWater: '#w', groupCleanliness: '#c', groupOther: '#o', onGroup: '#f' };
-  const tile = new Function('React', 'useStyles', 'useTheme', 'View', 'Icon', js)(
+  const tile = new Function('React', 'useStyles', 'useTheme', 'View', 'Icon', 'GROUP_MARKS', js)(
     React,
     () => ({ groupTile: {} }),
     () => ({ colors }),
     'View',
     'Icon',
+    GROUP_MARKS,
   );
   return tile({ group });
 }
 
-test('the group tile falls back to the neutral tile for a group it does not know', () => {
-  const known = groupTile('streets');
+test('the group tile falls back to the neutral tile for a group it does not know', async () => {
+  const known = await groupTile('streets');
   assert.equal(known.props.style[1].backgroundColor, '#s');
   for (const group of ['future_group', '', undefined, null]) {
-    const tile = groupTile(group);
+    const tile = await groupTile(group);
     assert.equal(tile.props.style[1].backgroundColor, '#o', String(group));
     assert.equal(tile.children[0].props.name, 'groupOther');
   }

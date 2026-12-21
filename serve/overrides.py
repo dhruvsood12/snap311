@@ -12,8 +12,11 @@ shows in the server log. The city modules send the SODA app token only to their 
 ANTHROPIC_BASE_URL, read by serve/claude_report.py and serve/app.py through anthropic_base_url(), is gated the same
 way, since the API key goes wherever it points: it takes effect only as an https URL on the official host
 (api.anthropic.com, port 443) or on exactly 127.0.0.1 or ::1, never a name such as localhost, with no user part,
-whitespace or control character. Unset or empty, it is the official URL. Any other value turns the report writer
-off, as a missing key does, with one warning per value that names the setting but not its value.
+whitespace or control character, an empty or "/" path, and no query or fragment (no "?" or "#" at all), so the SDK's
+request paths are never joined onto another path. Unset or empty, it is the official URL. Any other value turns the
+report writer off, as a missing key does, with one warning per value that names the setting but not its value. A
+loopback value that takes effect is warned about once per value too, naming the setting and the loopback origin, as a
+city override is, so a stray one shows in the server log.
 
 has_userinfo() is the one check every redirect guard uses (serve/citydata.py, serve/cities/la.py, serve/cities/sd.py):
 urlsplit().hostname drops a user part, so a guard that compares hostnames alone would follow
@@ -32,6 +35,7 @@ ANTHROPIC_HOST = "api.anthropic.com"
 ANTHROPIC_URL = f"https://{ANTHROPIC_HOST}"
 ANTHROPIC_LOOPBACK = (ipaddress.ip_address("127.0.0.1"), ipaddress.ip_address("::1"))
 _anthropic_refused: set = set()
+_anthropic_loopback_warned: set = set()
 
 
 def loopback_host(host) -> bool:
@@ -85,10 +89,10 @@ def _anthropic_loopback(host) -> bool:
 
 
 def anthropic_url_allowed(value) -> bool:
-    """True for an https URL on ANTHROPIC_HOST at port 443, or on 127.0.0.1 or ::1 at any port. No user part,
-    whitespace or control character, as for loopback_url."""
+    """True for an https URL on ANTHROPIC_HOST at port 443, or on 127.0.0.1 or ::1 at any port, whose path is empty or
+    "/" and which has no "?" or "#". No user part, whitespace or control character, as for loopback_url."""
     parts = _clean_parts(value)
-    if parts is None or parts.scheme != "https":
+    if parts is None or parts.scheme != "https" or parts.path not in ("", "/") or "?" in value or "#" in value:
         return False
     if parts.hostname == ANTHROPIC_HOST:
         return parts.port in (None, 443)
@@ -98,11 +102,17 @@ def anthropic_url_allowed(value) -> bool:
 def anthropic_base_url():
     """The base URL the Claude API client may use: ANTHROPIC_BASE_URL when anthropic_url_allowed takes it, ANTHROPIC_URL
     when it is unset or empty, else None, which callers treat as a report writer that is not configured. A refused
-    value is warned about once, by the setting's name and never its value."""
+    value is warned about once, by the setting's name and never its value. A loopback value that is taken is warned
+    about once, by the setting's name and its origin (https://127.0.0.1:port or https://[::1]:port)."""
     value = os.environ.get(ANTHROPIC_SETTING)
     if not value:
         return ANTHROPIC_URL
     if anthropic_url_allowed(value):
+        parts = urllib.parse.urlsplit(value)
+        if parts.hostname != ANTHROPIC_HOST and value not in _anthropic_loopback_warned:
+            _anthropic_loopback_warned.add(value)
+            log.warning("%s is a loopback test override (https://%s): the report writer sends the API key, the photo "
+                        "and the resident's text there", ANTHROPIC_SETTING, parts.netloc)
         return value
     if value not in _anthropic_refused:
         _anthropic_refused.add(value)

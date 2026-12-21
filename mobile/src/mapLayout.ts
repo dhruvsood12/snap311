@@ -11,16 +11,53 @@ function span(value: number, limit: number, fallback: number) {
 }
 
 export function validRegion(region: MapRegion, fallback: MapRegion): MapRegion {
+  const latitudeDelta = span(region.latitudeDelta, 180, fallback.latitudeDelta);
+  const longitudeDelta = span(region.longitudeDelta, 360, fallback.longitudeDelta);
   return {
-    latitude: within(region.latitude, 90, fallback.latitude),
+    latitude: within(within(region.latitude, 90, fallback.latitude), 90 - latitudeDelta / 2, 0),
     longitude: within(region.longitude, 180, fallback.longitude),
-    latitudeDelta: span(region.latitudeDelta, 180, fallback.latitudeDelta),
-    longitudeDelta: span(region.longitudeDelta, 360, fallback.longitudeDelta),
+    latitudeDelta,
+    longitudeDelta,
   };
+}
+
+const MERCATOR_LIMIT = 85.0511287798;
+const DEGREE = Math.PI / 180;
+
+export function mercatorY(latitude: number) {
+  const lat = Math.min(MERCATOR_LIMIT, Math.max(-MERCATOR_LIMIT, latitude));
+  return Math.log(Math.tan(Math.PI / 4 + (lat * DEGREE) / 2)) / DEGREE;
+}
+
+export function mercatorLatitude(y: number) {
+  return (2 * Math.atan(Math.exp(y * DEGREE)) - Math.PI / 2) / DEGREE;
+}
+
+export const MERCATOR_EDGE = mercatorY(90);
+
+export function wrapLongitude(longitude: number) {
+  return ((((longitude + 180) % 360) + 360) % 360) - 180;
+}
+
+export function screenDegrees(region: MapRegion, size: { width: number; height: number }) {
+  const perLng = region.longitudeDelta / size.width;
+  const spanY = mercatorY(region.latitude + region.latitudeDelta / 2) - mercatorY(region.latitude - region.latitudeDelta / 2);
+  const pastPole = region.latitudeDelta > 0 && !(spanY > 0);
+  return { perLng, perY: pastPole ? perLng : spanY / size.height };
 }
 export const MIN_LIST_PT = 72;
 const SUMMARY_TOP_PT = 4;
 const SUMMARY_GAP_PT = 8;
+
+export function summaryMax(screen: number, top: number) {
+  return screen > 0 ? Math.max(0, screen - top - SUMMARY_TOP_PT - SUMMARY_GAP_PT) : null;
+}
+
+const ROUNDING_PT = 1;
+
+export function roomAboveCard(screen: number, top: number) {
+  return screen > 0 ? screen - screen * CARD_SHARE - top - SUMMARY_TOP_PT - SUMMARY_GAP_PT - ROUNDING_PT : null;
+}
 
 export type MapLayout = {
   compact: boolean;

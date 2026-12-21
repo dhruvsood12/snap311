@@ -1,13 +1,14 @@
 import { useConvexConnectionState, useQuery } from 'convex/react';
 import * as Location from 'expo-location';
 import { type ErrorBoundaryProps, useIsFocused } from 'expo-router';
-import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentRef, RefObject, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
   type HostInstance,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
   useWindowDimensions,
@@ -17,7 +18,9 @@ import { Icon } from '../../components/Icon';
 import MapView, { Callout, Marker, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  AT_LEAST,
   areaLabel,
+  floorCount,
   legendLabel,
   mapFailedMessage,
   mapFailedText,
@@ -42,9 +45,20 @@ import { EmptyState } from '../../components/EmptyState';
 import { announce } from '../../components/announce';
 import { PinDot } from '../../components/PinDot';
 import { PlaceList } from '../../components/PlaceList';
-import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from '../../components/ui';
+import { FOCUS_DELAY_MS, SecondaryButton, TextLink, moveFocus } from '../../components/ui';
 import { ReportCluster, convex, listClusters } from '../../live';
-import { mapLayout, validRegion } from '../../mapLayout';
+import { HIDE_KEY, SHOW_KEY, chooseKey, keyShown, keyStacked } from '../../mapKey';
+import {
+  MERCATOR_EDGE,
+  mapLayout,
+  mercatorLatitude,
+  mercatorY,
+  roomAboveCard,
+  screenDegrees,
+  summaryMax,
+  validRegion,
+  wrapLongitude,
+} from '../../mapLayout';
 import { SAN_FRANCISCO, openingCamera, openingRegion, saveCamera, savedCamera } from '../../mapOpening';
 import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrGroup, placeSetName, readPlaces } from '../../mapPlace';
 import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
@@ -76,7 +90,7 @@ const GROW_PIN_BOX = Platform.OS === 'android';
 const SPEECH_AFTER_FOCUS_MS = 500;
 const AREA_MIN_LNG_DELTA = 0.015;
 
-type Area = { id: string; lat: number; lng: number; reports: number; places: number };
+type Area = { id: string; lat: number; lng: number; reports: number; places: number; partial: boolean };
 
 type Mark = { kind: 'pin'; cluster: ReportCluster; lat: number; lng: number } | { kind: 'area'; area: Area };
 
@@ -91,18 +105,19 @@ function groupIntoAreas(
 ): Mark[] {
   const pin = (cluster: ReportCluster): Mark => ({ kind: 'pin', cluster, lat: cluster.lat, lng: cluster.lng });
   const marks: Mark[] = [];
+  const { perLng, perY } = screenDegrees(region, size);
   if (region.longitudeDelta < AREA_MIN_LNG_DELTA) {
     marks.push(...clusters.map(pin));
   } else {
-    const cellLng = (region.longitudeDelta / size.width) * cell;
-    const cellLat = (region.latitudeDelta / size.height) * cell;
+    const cellLng = perLng * cell;
+    const cellY = perY * cell;
     const cells = new Map<string, ReportCluster[]>();
     for (const cluster of clusters) {
       if (cluster.id === keep) {
         marks.push(pin(cluster));
         continue;
       }
-      const key = `${Math.floor(cluster.lat / cellLat)}:${Math.floor(cluster.lng / cellLng)}`;
+      const key = `${Math.floor(mercatorY(cluster.lat) / cellY)}:${Math.floor(cluster.lng / cellLng)}`;
       cells.set(key, [...(cells.get(key) ?? []), cluster]);
     }
     for (const [key, members] of cells) {
@@ -119,6 +134,7 @@ function groupIntoAreas(
           lng: members.reduce((total, member) => total + member.lng * (member.count ?? 1), 0) / reports,
           reports,
           places: members.length,
+          partial: members.some((member) => member.count === null),
         },
       });
     }
@@ -135,28 +151,25 @@ function groupIntoAreas(
       continue;
     }
     const reach = cell / 2 / Math.sin(Math.PI / shared.length);
-    const reachLat = reach * (region.latitudeDelta / size.height);
-    const reachLng = reach * (region.longitudeDelta / size.width);
+    const reachY = reach * perY;
+    const reachLng = reach * perLng;
     shared.sort((a, b) => (a.cluster.id < b.cluster.id ? -1 : a.cluster.id > b.cluster.id ? 1 : 0));
     shared.forEach((mark, index) => {
       const turn = (2 * Math.PI * index) / shared.length;
-      const lat = Math.min(90 - reachLat, Math.max(-90 + reachLat, roundCoord(mark.cluster.lat)));
-      const lng = Math.min(180 - reachLng, Math.max(-180 + reachLng, roundCoord(mark.cluster.lng)));
-      mark.lat = lat + Math.cos(turn) * reachLat;
-      mark.lng = lng + Math.sin(turn) * reachLng;
+      const y = Math.min(MERCATOR_EDGE - reachY, Math.max(reachY - MERCATOR_EDGE, mercatorY(roundCoord(mark.cluster.lat))));
+      mark.lat = mercatorLatitude(y + Math.cos(turn) * reachY);
+      mark.lng = wrapLongitude(roundCoord(mark.cluster.lng) + Math.sin(turn) * reachLng);
     });
   }
   const open = marks.find((mark): mark is Extract<Mark, { kind: 'pin' }> => mark.kind === 'pin' && mark.cluster.id === keep);
-  const perLat = region.latitudeDelta / size.height;
-  const perLng = region.longitudeDelta / size.width;
-  if (open && Number.isFinite(perLat) && Number.isFinite(perLng) && perLat > 0 && perLng > 0) {
+  if (open && Number.isFinite(perY) && Number.isFinite(perLng) && perY > 0 && perLng > 0) {
     let pair: { area: Area; east: number; north: number; apart: number } | null = null;
     for (const mark of marks) {
       if (mark.kind !== 'area') {
         continue;
       }
-      const east = (open.lng - mark.area.lng) / perLng;
-      const north = (open.lat - mark.area.lat) / perLat;
+      const east = wrapLongitude(open.lng - mark.area.lng) / perLng;
+      const north = (mercatorY(open.lat) - mercatorY(mark.area.lat)) / perY;
       const apart = Math.hypot(east, north);
       if (apart < cell && (!pair || apart < pair.apart)) {
         pair = { area: mark.area, east, north, apart };
@@ -164,12 +177,12 @@ function groupIntoAreas(
     }
     if (pair) {
       const [unitEast, unitNorth] = pair.apart > 0 ? [pair.east / pair.apart, pair.north / pair.apart] : [0, 1];
-      const midLat = (open.lat + pair.area.lat) / 2;
-      const midLng = (open.lng + pair.area.lng) / 2;
-      open.lat = midLat + (unitNorth * cell * perLat) / 2;
-      open.lng = midLng + (unitEast * cell * perLng) / 2;
-      pair.area.lat = midLat - (unitNorth * cell * perLat) / 2;
-      pair.area.lng = midLng - (unitEast * cell * perLng) / 2;
+      const midY = (mercatorY(open.lat) + mercatorY(pair.area.lat)) / 2;
+      const midLng = pair.area.lng + (pair.east * perLng) / 2;
+      open.lat = mercatorLatitude(midY + (unitNorth * cell * perY) / 2);
+      open.lng = wrapLongitude(midLng + (unitEast * cell * perLng) / 2);
+      pair.area.lat = mercatorLatitude(midY - (unitNorth * cell * perY) / 2);
+      pair.area.lng = wrapLongitude(midLng - (unitEast * cell * perLng) / 2);
     }
   }
   for (const mark of marks) {
@@ -180,14 +193,14 @@ function groupIntoAreas(
   return marks;
 }
 
-function AreaMark({ reports }: { reports: number }) {
+function AreaMark({ reports, partial }: { reports: number; partial: boolean }) {
   const styles = useStyles();
   const { fontScale } = useWindowDimensions();
-  const geometry = areaGeometry(reports, fontScale, GROW_PIN_BOX);
+  const geometry = areaGeometry(reports, fontScale, GROW_PIN_BOX, partial);
   return (
     <View style={[styles.pinBox, { width: geometry.box, height: geometry.box }]}>
       <View style={[styles.area, { width: geometry.size, height: geometry.size, borderRadius: geometry.size / 2 }]}>
-        <Text style={[styles.areaText, Platform.OS === 'ios' && { transform: [{ translateY: geometry.inkDrop }] }]}>{reports}</Text>
+        <Text style={[styles.areaText, Platform.OS === 'ios' && { transform: [{ translateY: geometry.inkDrop }] }]}>{floorCount(reports, partial)}</Text>
       </View>
     </View>
   );
@@ -233,6 +246,9 @@ function Summary({
   header,
   list,
   compact,
+  cardOpen,
+  maxHeight: belowTabs,
+  cardRoom,
   onToggle,
   onHeight,
 }: {
@@ -241,23 +257,43 @@ function Summary({
   header: RefObject<ComponentRef<typeof Text> | null>;
   list: boolean;
   compact: boolean;
+  cardOpen: boolean;
+  maxHeight: number | null;
+  cardRoom: number | null;
   onToggle: () => void;
   onHeight: (height: number, compact: boolean) => void;
 }) {
   const styles = useStyles();
   const { colors, type } = useTheme();
   const { fontScale } = useWindowDimensions();
+  const [, redraw] = useReducer((turn: number) => turn + 1, 0);
+  const stacked = keyStacked(fontScale);
+  const offerKey = !(cardOpen && stacked);
+  const keyOpen = offerKey && keyShown(fontScale);
+  const maxHeight = cardRoom ?? belowTabs;
   const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + (cluster.count ?? 1), 0);
+  const partial = clusters.some((cluster) => cluster.count === null);
   const heading = placeSetName(clusters.map((cluster) => cluster.latest));
   const radius = mapRadius(clusters);
   const counts = new Map<string, number>();
+  const unknown = new Set<string>();
   for (const cluster of clusters) {
     const key = pinMarkOf(cluster.latest).key;
     counts.set(key, (counts.get(key) ?? 0) + (cluster.count ?? 1));
+    if (cluster.count === null) {
+      unknown.add(key);
+    }
+  }
+  function toggleKey() {
+    chooseKey(!keyOpen);
+    redraw();
   }
   return (
-    <View style={[styles.summary, { top: top + 4 }]} onLayout={(event) => onHeight(event.nativeEvent.layout.height, compact)}>
+    <View
+      style={[styles.summary, { top: top + 4 }, keyOpen && maxHeight !== null && { maxHeight }]}
+      onLayout={(event) => onHeight(event.nativeEvent.layout.height, compact)}
+    >
       <View style={styles.summaryHead}>
         <Text ref={header} accessibilityRole="header" style={type.category}>{heading}</Text>
         <Pressable
@@ -276,30 +312,46 @@ function Summary({
       </View>
       {compact ? null : (
         <>
-          <Text style={styles.totals}>
-            {reports}
-            <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} in </Text>
-            {clusters.length}
-            <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
-          </Text>
-          <View style={styles.legend}>
-            {PIN_MARKS.map((mark) => (
-              <View
-                key={mark.key}
-                style={styles.legendItem}
-                accessible
-                accessibilityLabel={legendLabel(mark.name, counts.get(mark.key) ?? 0)}
-              >
-                <PinDot mark={mark} diameter={legendDot} />
-                <Text style={styles.legendText}>
-                  {mark.name} <Text style={styles.legendCount}>{counts.get(mark.key) ?? 0}</Text>
-                </Text>
-              </View>
-            ))}
+          <View style={stacked ? styles.keyLineStacked : styles.keyLine}>
+            <Text style={[styles.totals, !stacked && styles.totalsBeside]}>
+              {partial ? <Text style={styles.totalsWord}>{AT_LEAST} </Text> : null}
+              {reports}
+              <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} in </Text>
+              {clusters.length}
+              <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
+            </Text>
+            {offerKey ? (
+              <TextLink
+                label={keyOpen ? HIDE_KEY : SHOW_KEY}
+                accessibilityLabel={keyOpen ? HIDE_KEY : SHOW_KEY}
+                accessibilityState={{ expanded: keyOpen }}
+                onPress={toggleKey}
+                style={styles.keyText}
+              />
+            ) : null}
           </View>
-          {radius === null ? null : (
-            <Text style={type.small}>Number on a pin = reports within {radius} m. A ring groups nearby places; tap it to zoom in.</Text>
-          )}
+          {keyOpen ? (
+            <ScrollView style={[styles.key, stacked && styles.keyRule]} contentContainerStyle={styles.keyContent} alwaysBounceVertical={false}>
+              <View style={styles.legend}>
+                {PIN_MARKS.map((mark) => (
+                  <View
+                    key={mark.key}
+                    style={styles.legendItem}
+                    accessible
+                    accessibilityLabel={legendLabel(mark.name, counts.get(mark.key) ?? 0, unknown.has(mark.key))}
+                  >
+                    <PinDot mark={mark} diameter={legendDot} />
+                    <Text style={styles.legendText}>
+                      {mark.name} <Text style={styles.legendCount}>{floorCount(counts.get(mark.key) ?? 0, unknown.has(mark.key))}</Text>
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              {radius === null ? null : (
+                <Text style={type.small}>Number on a pin = reports within {radius} m. A ring groups nearby places; tap it to zoom in.</Text>
+              )}
+            </ScrollView>
+          ) : null}
         </>
       )}
     </View>
@@ -619,6 +671,9 @@ function LiveMap() {
           header={header}
           list={list}
           compact={layout.compact}
+          cardOpen={!!(selected && opened)}
+          maxHeight={summaryMax(screenHeight, insets.top)}
+          cardRoom={selected && opened && !layout.compact ? roomAboveCard(screenHeight, insets.top) : null}
           onToggle={toggleList}
           onHeight={measureSummary}
         />
@@ -696,10 +751,10 @@ function LiveMap() {
                 zoomInto(mark.area);
               }}
               accessibilityRole="button"
-              accessibilityLabel={areaLabel(mark.area.reports, mark.area.places)}
-              title={Platform.OS === 'android' ? areaLabel(mark.area.reports, mark.area.places) : undefined}
+              accessibilityLabel={areaLabel(mark.area.reports, mark.area.places, mark.area.partial)}
+              title={Platform.OS === 'android' ? areaLabel(mark.area.reports, mark.area.places, mark.area.partial) : undefined}
             >
-              <AreaMark reports={mark.area.reports} />
+              <AreaMark reports={mark.area.reports} partial={mark.area.partial} />
               {Platform.OS === 'android' ? <SilentCallout /> : null}
             </Marker>
           ),
@@ -844,8 +899,15 @@ const useStyles = themed(({ colors }) =>
   togglePressed: { backgroundColor: colors.pressed },
   toggleText: { fontWeight: '600', fontSize: 13, color: colors.text },
   summaryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 8, marginVertical: -8 },
-  totals: { fontWeight: '500', fontSize: 13, color: colors.text, fontVariant: figures },
+  keyLine: { flexDirection: 'row', alignItems: 'center', columnGap: 8 },
+  keyLineStacked: { alignItems: 'flex-start' },
+  totals: { fontWeight: '500', fontSize: 13, lineHeight: 18, color: colors.text, fontVariant: figures },
+  totalsBeside: { flex: 1 },
   totalsWord: { color: colors.textMuted },
+  keyText: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  key: { flexGrow: 0 },
+  keyRule: { borderTopWidth: hairline, borderTopColor: colors.border },
+  keyContent: { gap: 10, paddingTop: 2 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   legendItem: {
     flexDirection: 'row',

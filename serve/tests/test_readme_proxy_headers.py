@@ -4,7 +4,10 @@ Cloudflare tunnel, and the commands they show are real uvicorn command lines.
 Each documented uvicorn command is parsed by the installed uvicorn's own command-line parser (nothing starts). A
 command for the tunnel sets TRUST_CF_CONNECTING_IP=1 and keeps proxy headers on, so uvicorn reads the client address
 Cloudflare appends to X-Forwarded-For; every other command turns them off, so the socket peer is the client. The
-README's claims about uvicorn's defaults are checked against the installed uvicorn's command line."""
+README's claims about uvicorn's defaults are checked against the installed uvicorn's command line.
+
+docs/OVERVIEW.md and docs/PHONE_RUN.md show no tunnel command: every uvicorn command in their fenced blocks spells out
+--no-proxy-headers and --no-access-log, and uvicorn's parser reads both as off (M40)."""
 import re
 import shlex
 from pathlib import Path
@@ -17,6 +20,8 @@ import serve.app as appmod
 ROOT = Path(__file__).resolve().parents[2]
 README = (ROOT / "serve" / "README.md").read_text(encoding="utf-8")
 ASSIGNMENT = re.compile(r"[A-Z_][A-Z0-9_]*=\S*")
+DOCS = {"OVERVIEW.md": 1, "PHONE_RUN.md": 2}
+SEPARATORS = {"&&", "||", ";", "|"}
 
 
 def documented_commands():
@@ -69,3 +74,39 @@ def test_the_readme_states_the_installed_uvicorns_proxy_defaults():
     assert parsed(["serve.app:app"])["proxy_headers"] is True
     [allow] = [p for p in uvicorn_cli.params if p.name == "forwarded_allow_ips"]
     assert "'127.0.0.1,::1'" in allow.help
+
+
+def fenced_uvicorn_commands(name):
+    """The uvicorn arguments of each command in a fenced block of docs/<name>. A line is split into shell words and at
+    &&, ||, ; and |; a part counts when, past its VAR=value words, it runs uvicorn or any python with -m uvicorn."""
+    text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+    out = []
+    for block in re.findall(r"```[^\n]*\n(.*?)```", text, re.S):
+        for line in block.splitlines():
+            if "uvicorn" not in line:
+                continue
+            part = []
+            for word in shlex.split(line) + [";"]:
+                if word not in SEPARATORS:
+                    part.append(word)
+                    continue
+                rest = [w for w in part if not ASSIGNMENT.fullmatch(w)]
+                if len(rest) > 2 and Path(rest[0]).name.startswith("python") and rest[1:3] == ["-m", "uvicorn"]:
+                    out.append(rest[3:])
+                elif rest[:1] == ["uvicorn"]:
+                    out.append(rest[1:])
+                part = []
+    return out
+
+
+@pytest.mark.parametrize("name", sorted(DOCS))
+def test_the_docs_show_their_uvicorn_commands(name):
+    assert len(fenced_uvicorn_commands(name)) >= DOCS[name], name
+
+
+@pytest.mark.parametrize("name,args", [pytest.param(name, args, id=f"{name}: {' '.join(args)}")
+                                       for name in sorted(DOCS) for args in fenced_uvicorn_commands(name)])
+def test_every_uvicorn_command_in_the_docs_turns_proxy_headers_and_the_access_log_off(name, args):
+    assert "--no-proxy-headers" in args and "--no-access-log" in args, (name, args)
+    params = parsed(args)
+    assert params["app"] == "serve.app:app" and params["proxy_headers"] is False and params["access_log"] is False

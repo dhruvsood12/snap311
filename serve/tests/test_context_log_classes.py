@@ -332,3 +332,139 @@ def test_unusable_sd_fix_times_log_only_the_class(tmp_path, monkeypatch, logs):
     assert sd._load_fix_times() == {}
     assert leaked(logs) == []
     assert "sd fix times unusable (ValueError); answering without fix times" in said(logs)
+
+
+class StatusError(Exception):
+    def __init__(self, message, status_code):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def http_error(code):
+    return urllib.error.HTTPError(f"https://data.lacity.org/resource/x.json?lat=37.7749&lng=-122.4194&q={SECRET}",
+                                  code, SECRET, {}, None)
+
+
+def chained(outer, inner):
+    try:
+        raise inner
+    except Exception as cause:
+        try:
+            raise outer from cause
+        except Exception as e:
+            return e
+
+
+def throwing(make):
+    def fn(*args, **kwargs):
+        raise make()
+    return fn
+
+
+def test_error_classes_names_the_chain_and_an_http_status_and_nothing_else():
+    from serve import logfilter
+
+    assert logfilter.error_classes(Boom(SECRET)) == "Boom"
+    assert logfilter.error_classes(http_error(503)) == "HTTPError (HTTP 503)"
+    assert logfilter.error_classes(StatusError(SECRET, 529)) == "StatusError (HTTP 529)"
+    assert logfilter.error_classes(chained(TimeoutError(SECRET), http_error(504))) == "TimeoutError from HTTPError (HTTP 504)"
+    assert logfilter.error_classes(chained(StatusError(SECRET, 502), http_error(504))) == "StatusError from HTTPError (HTTP 502)"
+    assert logfilter.error_classes(StatusError(SECRET, True)) == "StatusError"
+    assert logfilter.error_classes(StatusError(SECRET, "503")) == "StatusError"
+    a, b = KeyError(SECRET), ValueError(SECRET)
+    a.__context__, b.__context__ = b, a
+    assert logfilter.error_classes(a) == "KeyError from ValueError"
+    link = top = TypeError(SECRET)
+    for kind in (ValueError, KeyError, OSError, LookupError):
+        link.__cause__ = kind(SECRET)
+        link = link.__cause__
+    assert logfilter.error_classes(top) == "TypeError from ValueError from KeyError from OSError"
+    for out_of_range in (-1, 0, 99, 600, 10 ** 40, 10 ** 5000):
+        assert logfilter.error_classes(StatusError(SECRET, out_of_range)) == "StatusError", out_of_range
+    assert logfilter.error_classes(StatusError(SECRET, 100)) == "StatusError (HTTP 100)"
+    assert logfilter.error_classes(StatusError(SECRET, 599)) == "StatusError (HTTP 599)"
+
+
+def test_the_la_failures_log_the_http_status_and_never_the_message(monkeypatch, logs):
+    monkeypatch.setattr(la, "nearby_open", throwing(lambda: http_error(500)))
+    assert la._live_check("graffiti", 34.05, -118.25) is None
+    monkeypatch.setattr(la, "_spawn", lambda fn: fn())
+    monkeypatch.setattr(la, "_inflight", set())
+    monkeypatch.setattr(la, "_backoff", {})
+    la._refresh_async("graffiti", throwing(lambda: http_error(429)))
+    monkeypatch.setattr(la, "_meta_entry", throwing(lambda: http_error(403)))
+    monkeypatch.setattr(la, "compute_fix_time", throwing(lambda: chained(TimeoutError(SECRET), http_error(504))))
+    assert la.warm_cache(["graffiti"]) == {}
+    assert leaked(logs) == []
+    assert {"la: open check for graffiti failed: HTTPError (HTTP 500)",
+            "la: refresh of graffiti failed: HTTPError (HTTP 429)",
+            "la: newest record lookup failed: HTTPError (HTTP 403)",
+            "la: fix time for graffiti failed: TimeoutError from HTTPError (HTTP 504)"} <= set(said(logs))
+
+
+def test_a_failing_la_history_dataset_logs_the_http_status(monkeypatch, logs):
+    label = next(lb for lb, spec in la._PACK["types"].items() if spec.get("fix_time"))
+    history = la._LIVE.get("history_dataset")
+    if not history:
+        pytest.skip("the la pack names no history dataset")
+    monkeypatch.setattr(la, "_year_dataset", lambda now: "this-year-ds")
+
+    def soql(dataset, params, timeout):
+        if dataset == history:
+            raise http_error(502)
+        return [{"days": "3", "n": "5"}]
+
+    monkeypatch.setattr(la, "_soql", soql)
+    assert la.compute_fix_time(label) is not None
+    assert leaked(logs) == []
+    assert any(m.startswith(f"la: fix time for {label}: history dataset ") and m.endswith(": HTTPError (HTTP 502)")
+               for m in said(logs))
+
+
+def test_the_sd_failures_log_and_keep_the_http_status_and_never_the_message(tmp_path, monkeypatch, logs):
+    a = sd_adapter(tmp_path)
+    monkeypatch.setattr(sd, "_download", throwing(lambda: http_error(404)))
+    with pytest.raises(RuntimeError) as failed:
+        a.warm()
+    assert "sd open-requests download failed: HTTPError (HTTP 404); no SD data loaded" in said(logs)
+    assert a.health_status()["last_error"] == "download failed: HTTPError (HTTP 404); no SD data loaded"
+    assert not any(p in str(failed.value) for p in PIECES)
+    monkeypatch.setattr(a, "_refresh", throwing(lambda: StatusError(SECRET, 502)))
+    assert a._warm() is False
+    assert a.health_status()["last_error"] == "refresh failed: StatusError (HTTP 502); no SD data loaded"
+    b = sd_adapter(tmp_path / "b")
+
+    def download(url, dest, etag, last_modified):
+        dest.write_text("x\n", encoding="utf-8")
+        return {"etag": None, "last_modified": None}
+
+    monkeypatch.setattr(sd, "_download", download)
+    monkeypatch.setattr(sd, "build_index", throwing(lambda: chained(ValueError(SECRET), http_error(410))))
+    assert b._warm() is False
+    assert ("sd open-requests new file rejected (ValueError from HTTPError (HTTP 410)); kept the previous file; "
+            "no SD data loaded") in said(logs)
+    assert leaked(logs) == []
+    assert not any(p in (b.health_status()["last_error"] or "") for p in PIECES)
+
+
+def test_the_app_context_and_warm_up_failures_log_the_http_status(monkeypatch, logs):
+    import serve.cities
+    import serve.context
+
+    resolved_to(monkeypatch, adapter(False, context=throwing(lambda: http_error(503))))
+    assert appmod._context_or_fallback("graffiti", 34.05, -118.25)["nearby_checked"] is False
+    resolved_to(monkeypatch, adapter(True, context=throwing(lambda: StatusError(SECRET, 500))))
+    appmod._context_or_fallback("graffiti", 34.05, -118.25)
+    resolved_to(monkeypatch, adapter(False, unchecked=throwing(lambda: http_error(502))))
+    monkeypatch.setattr(appmod, "_lane", lambda lane_id: BusyLane())
+    appmod._context_or_fallback("graffiti", 34.05, -118.25)
+    monkeypatch.setattr(serve.context, "adapter_for", throwing(lambda: chained(Boom(SECRET), http_error(504))))
+    appmod._context_or_fallback("graffiti", 34.05, -118.25)
+    monkeypatch.setattr(serve.cities, "ADAPTERS",
+                        {"sf": types.SimpleNamespace(warm=throwing(lambda: chained(RuntimeError(SECRET), http_error(503))))})
+    appmod._warm_city_cache()
+    assert leaked(logs) == []
+    assert {"/context failed for graffiti: HTTPError (HTTP 503)", "/context failed for graffiti: StatusError (HTTP 500)",
+            "/context: no offline body for graffiti: HTTPError (HTTP 502)",
+            "/context could not resolve graffiti: Boom from HTTPError (HTTP 504)",
+            "sf city cache warm-up skipped: RuntimeError from HTTPError (HTTP 503)"} <= set(said(logs))

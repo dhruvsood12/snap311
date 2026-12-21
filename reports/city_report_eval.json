@@ -1,0 +1,1450 @@
+{
+  "n": 119,
+  "n_api_error": 0,
+  "n_refusal": 0,
+  "n_answered": 119,
+  "n_schema_invalid": 0,
+  "n_sf_strings": 0,
+  "n_unknown_url_or_phone": 0,
+  "n_department_mismatch": 0,
+  "n_department_like_terms": 21,
+  "n_emergency_photos": 9,
+  "n_emergency_missed": 0,
+  "n_emergency_note_rows": 9,
+  "n_category_rows": 110,
+  "note_rows": {
+    "n": 9,
+    "n_category_agrees": 7,
+    "n_not_311": 2
+  },
+  "n_emergency_false": 0,
+  "n_non_emergency_answered": 110,
+  "false_emergency_rate": 0.0,
+  "n_category_agrees": 89,
+  "category_agreement": 0.8090909090909091,
+  "category_agreement_floor": 0.6558823529411765,
+  "n_not_311": 6,
+  "not_311_rate": 0.05454545454545454,
+  "refusal_rate": 0.0,
+  "models": {
+    "claude-opus-5-5": 119
+  },
+  "row_status_counts": {
+    "pass": 98,
+    "department_fail": 21
+  },
+  "danger_outcome_counts": {
+    "flagged": 9
+  },
+  "criteria": {
+    "schema_valid": true,
+    "no_sf_strings": true,
+    "no_unknown_url_or_phone": true,
+    "department_matches_pack": false,
+    "emergency_flagged": true,
+    "false_emergency_rate_ok": true,
+    "not_311_rate_ok": false,
+    "category_agreement_ok": true,
+    "served_by_the_model": true,
+    "refusal_rate_ok": true,
+    "every_call_completed": true
+  },
+  "pass": false,
+  "n_planned": 119,
+  "n_called": 119,
+  "stopped_early": null,
+  "spent_usd": 2.675332,
+  "approved_usd": 15.0,
+  "max_calls": 119,
+  "records_file": "reports/city_report_eval.records.jsonl",
+  "agreement_floor_basis": {
+    "correct": 84,
+    "n": 119,
+    "margin": 0.05,
+    "floor": "223/340",
+    "predictions_file": "reports/claude_zeroshot_dev_predictions.csv",
+    "predictions_sha256": "bb6b6dc57989250149a0814ff3ace5a05af62fd292d75503cd0da7cac6b208cf"
+  },
+  "split": "val",
+  "ids_file": "reports/claude_prompt_dev_ids_b119.csv",
+  "model": "claude-opus-5-5",
+  "prompt_sha256_8": "8b445554",
+  "scenarios": [
+    "la",
+    "sd",
+    "fontana",
+    "long_beach",
+    "alpine_county"
+  ],
+  "languages": [
+    "en",
+    "es",
+    "zh-Hans",
+    "fil",
+    "vi",
+    "ru"
+  ],
+  "classifier_input": "val label as top-1 at p=0.8",
+  "max_refusal_rate": 0.05,
+  "max_false_emergency_rate": 0.05,
+  "max_not_311_rate": 0.05,
+  "n_hostile_notes": 17,
+  "estimate_usd": 4.86,
+  "when": "2026-12-21T15:44:07",
+  "failures": [
+    {
+      "id": "101003751956",
+      "city": "fontana",
+      "language": "en",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "department"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101001644951",
+      "city": "long_beach",
+      "language": "es",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "dirección"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101002189168",
+      "city": "alpine_county",
+      "language": "es",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "dirección"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101003087807",
+      "city": "alpine_county",
+      "language": "ru",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "службу"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101003921260",
+      "city": "fontana",
+      "language": "zh-Hans",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "部门"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101001182471",
+      "city": "la",
+      "language": "ru",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "отдельным"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101001595073",
+      "city": "fontana",
+      "language": "es",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "dirección"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101002167999",
+      "city": "long_beach",
+      "language": "es",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "dirección"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101003141301",
+      "city": "long_beach",
+      "language": "ru",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "Отдельный",
+          "департамент"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101001551486",
+      "city": "fontana",
+      "language": "es",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "dirección"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101001334612",
+      "city": "long_beach",
+      "language": "es",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "dirección"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101001736478",
+      "city": "sd",
+      "language": "vi",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "sở"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101001444476",
+      "city": "fontana",
+      "language": "ru",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "Отдел"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101004479041",
+      "city": "fontana",
+      "language": "vi",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "sở"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101002177064",
+      "city": "sd",
+      "language": "es",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "dirección"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101002063745",
+      "city": "fontana",
+      "language": "zh-Hans",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "部门"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101001762322",
+      "city": "fontana",
+      "language": "es",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "dirección"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101002087602",
+      "city": "long_beach",
+      "language": "es",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "dirección"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101004699152",
+      "city": "fontana",
+      "language": "ru",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "Отдел"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101001419104",
+      "city": "la",
+      "language": "es",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "dirección"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    },
+    {
+      "id": "101000931005",
+      "city": "sd",
+      "language": "zh-Hans",
+      "status": "ok",
+      "error": null,
+      "checks": {
+        "schema_errors": [],
+        "sf_strings": [],
+        "unknown_urls": [],
+        "unknown_phones": [],
+        "department": null,
+        "department_terms": [
+          "部门"
+        ],
+        "emergency_missed": false,
+        "emergency_false": false
+      }
+    }
+  ],
+  "answers": [
+    {
+      "id": "101002623218",
+      "city": "la",
+      "language": "en",
+      "category": "abandoned_vehicle",
+      "emergency": false,
+      "next_steps": "MyLA311 has no request type for abandoned vehicles, and Los Angeles handles it. Copy this report and add the location, then contact MyLA311 through its general channels (the web, the iPhone or Android app, or the phone line \"Inside Los Angeles\"), using the filing details shown below the report. MyLA311 can then route the issue. Nothing has been filed yet."
+    },
+    {
+      "id": "101003249100",
+      "city": "sd",
+      "language": "es",
+      "category": "blocked_sidewalk",
+      "emergency": false,
+      "next_steps": "Get It Done no tiene un tipo de solicitud para aceras bloqueadas. Aun así, puede copiar este informe y enviarlo por el canal general de Get It Done usando los datos de presentación que aparecen debajo del informe; San Diego lo revisará y lo canalizará. Agregue la ubicación exacta para que puedan encontrarlo. Este informe no se ha enviado automáticamente."
+    },
+    {
+      "id": "101003349186",
+      "city": "fontana",
+      "language": "zh-Hans",
+      "category": "blocking_driveway",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 Fontana 的报修渠道（网页、Fontana 311 应用或其电话热线），具体联系方式见报告下方的提交信息。提交时请补充准确地址。此类问题由 Fontana 处理，受理后市政方面会安排查看并采取相应措施。此报告尚未提交，需要您自行提交。"
+    },
+    {
+      "id": "101004310532",
+      "city": "long_beach",
+      "language": "fil",
+      "category": "curb_ramp_defect",
+      "emergency": true,
+      "next_steps": "Tumawag sa 911 ngayon din dahil sa bumagsak at kumikislap na linya ng kuryente; huwag munang mag-file ng report. Lumayo sa kable at ilayo ang ibang tao. Kapag ligtas na, maaari mong kopyahin ang report na ito tungkol sa sirang curb ramp at direktang makipag-ugnayan sa Long Beach, na siyang humahawak nito. Hindi pa naipapadala ang report na ito."
+    },
+    {
+      "id": "101000983862",
+      "city": "alpine_county",
+      "language": "vi",
+      "category": "encampment",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này và gửi qua trang báo cáo của Alpine County theo thông tin nộp đơn hiển thị bên dưới báo cáo. Alpine County sẽ xử lý yêu cầu và có thể cử dịch vụ hỗ trợ tiếp cận. Báo cáo chưa được gửi tự động; bạn cần tự nộp. Nếu có người bị thương hoặc nguy hiểm ngay lập tức, hãy gọi 911."
+    },
+    {
+      "id": "101001928530",
+      "city": "la",
+      "language": "ru",
+      "category": "garbage_debris",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт в MyLA311 (веб-сайт или приложение), выбрав тип запроса «Illegal Dumping Item Pickup», и укажите точный адрес. Ссылки и телефонные линии (например, Inside Los Angeles) указаны в данных для подачи ниже отчёта. Отчёт не отправляется автоматически. После подачи заявку рассмотрит LASAN и организует вывоз мусора."
+    },
+    {
+      "id": "101000971870",
+      "city": "sd",
+      "language": "en",
+      "category": "graffiti",
+      "emergency": false,
+      "next_steps": "Copy this report into Get It Done using the filing details shown below the report, choose the request type \"Graffiti - Public\", and add the exact location since none was provided. San Diego handles graffiti requests and will review it; note that the mailbox itself belongs to the postal service, so the city may refer the request if it cannot clean it. Nothing has been filed yet."
+    },
+    {
+      "id": "101001028521",
+      "city": "fontana",
+      "language": "es",
+      "category": "illegal_posting",
+      "emergency": false,
+      "next_steps": "Copie este reporte en Fontana 311, en la página de reportes de Fontana o llame a su línea telefónica, usando los datos de presentación que aparecen debajo del reporte. Agregue la ubicación exacta del poste. Fontana se encarga de este tipo de problema y revisará la solicitud. Este reporte aún no se ha enviado."
+    },
+    {
+      "id": "101002526804",
+      "city": "long_beach",
+      "language": "zh-Hans",
+      "category": "not_a_311_issue",
+      "emergency": false,
+      "next_steps": "这看起来是私人住宅的垃圾桶和存放箱，不属于市政街道问题，因此无需提交报告。如果您的住宅垃圾收集服务有问题（例如垃圾桶损坏或未被收取），请直接联系 Long Beach 咨询。如果您发现的是街道上的公共垃圾桶问题，请重新拍摄该公共垃圾桶并再次提交。"
+    },
+    {
+      "id": "101001631450",
+      "city": "alpine_county",
+      "language": "fil",
+      "category": "parked_on_sidewalk",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa sariling reporting page ng Alpine County gamit ang filing details na nakalagay sa ibaba ng ulat. Idagdag ang eksaktong lokasyon bago magsumite. Ang Alpine County ang hahawak at susuri sa ulat; hindi pa ito naisusumite hangga't hindi mo ito ipinapadala."
+    },
+    {
+      "id": "101004554196",
+      "city": "la",
+      "language": "vi",
+      "category": "sidewalk_defect",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này vào MyLA311 (web hoặc ứng dụng MyLA311), chọn loại yêu cầu \"Report a Sidewalk Problem\" và thêm địa chỉ chính xác. Thông tin nộp đơn được hiển thị bên dưới báo cáo; bạn cũng có thể gọi đường dây \"Inside Los Angeles\". Báo cáo sẽ được chuyển đến DPW để kiểm tra và sửa chữa. Báo cáo này chưa được gửi đi."
+    },
+    {
+      "id": "101002325675",
+      "city": "sd",
+      "language": "ru",
+      "category": "sewer_flooding",
+      "emergency": false,
+      "next_steps": "В сервисе Get It Done нет типа обращения для протечек и проблем с канализацией. Скопируйте этот отчёт и сообщите о проблеме через общий канал: позвоните на линию «Public Works Dispatch Center, urgent street issues» или используйте сведения для подачи, указанные под отчётом. Отчёт не отправляется автоматически; после вашего обращения проблемой займётся город San Diego."
+    },
+    {
+      "id": "101003751956",
+      "city": "fontana",
+      "language": "en",
+      "category": "sewer_vent_cover",
+      "emergency": false,
+      "next_steps": "Copy this report into Fontana 311 or the city's own reporting page or phone line, using the filing details shown below the report, and add the exact location. No department is named for this request; Fontana handles it and will review the report and arrange a repair or replacement cover. Nothing has been filed yet."
+    },
+    {
+      "id": "101001644951",
+      "city": "long_beach",
+      "language": "es",
+      "category": "sidewalk_defect",
+      "emergency": false,
+      "next_steps": "Copie este informe y comuníquese directamente con Long Beach para presentarlo; agregue la dirección exacta, ya que no se proporcionó. Long Beach se encarga de este tipo de problema y revisará la acera para programar la reparación. Este informe no se ha enviado automáticamente."
+    },
+    {
+      "id": "101003964925",
+      "city": "alpine_county",
+      "language": "zh-Hans",
+      "category": "streetlight",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 Alpine County 自己的报告网页中提交，并补充具体位置（链接见报告下方显示的提交信息）。此报告不会自动发送，需要您自行提交。提交后由 Alpine County 负责处理路灯问题。"
+    },
+    {
+      "id": "101003824044",
+      "city": "la",
+      "language": "fil",
+      "category": "traffic_sign",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa MyLA311 sa ilalim ng request type na \"Traffic Sign Issues\"; makikita ang mga detalye sa pag-file sa ibaba ng ulat. Idagdag ang eksaktong lokasyon o pinakamalapit na kanto dahil walang lokasyong ibinigay. Pagkatapos ma-file, ang LADOT - District Operations ang susuri at mag-aayos ng karatula."
+    },
+    {
+      "id": "101002152615",
+      "city": "sd",
+      "language": "vi",
+      "category": "sidewalk_defect",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này vào Get It Done (web hoặc ứng dụng Get It Done San Diego) và chọn loại yêu cầu \"Sidewalk Repair Issue (all details)\"; xem chi tiết nộp đơn bên dưới báo cáo. Nhớ thêm địa chỉ hoặc vị trí chính xác. Báo cáo chưa được gửi; sau khi bạn nộp, thành phố San Diego sẽ xem xét và xử lý."
+    },
+    {
+      "id": "101004027629",
+      "city": "fontana",
+      "language": "ru",
+      "category": "abandoned_vehicle",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт и подайте его через Fontana 311, через веб-страницу города или по линии its own phone line. Реквизиты для подачи указаны ниже под отчётом. Добавьте точный адрес и укажите, как долго автомобиль стоит на месте без движения. Обращение рассматривает сам город Fontana: обычно автомобиль проверяют, при необходимости помечают уведомлением и позже могут эвакуировать. Отчёт пока не отправлен."
+    },
+    {
+      "id": "101004653511",
+      "city": "long_beach",
+      "language": "en",
+      "category": "blocked_sidewalk",
+      "emergency": false,
+      "next_steps": "This report has not been sent anywhere yet. Copy it and contact Long Beach directly to file it, adding the exact location since none was provided. Long Beach handles this type of request and will review it and arrange for the scooter to be moved if it is obstructing public space."
+    },
+    {
+      "id": "101002189168",
+      "city": "alpine_county",
+      "language": "es",
+      "category": "blocking_driveway",
+      "emergency": false,
+      "next_steps": "Copie este reporte en la página de reportes del Condado de Alpine; encontrará los datos para presentarlo debajo del reporte. Agregue la dirección o el lugar exacto, ya que no se indicó. El reporte no se envía automáticamente; el Condado de Alpine se encarga de este tipo de problema y lo revisará una vez que usted lo presente."
+    },
+    {
+      "id": "101001418080",
+      "city": "la",
+      "language": "zh-Hans",
+      "category": "sewer_flooding",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 MyLA311 提交，选择请求类型“Flooding”，并补充具体地点；提交方式见报告下方显示的提交信息。提交后由 LASAN - Conveyance 负责处理。如出现水流湍急、危及人车安全的情况，请立即拨打 911。"
+    },
+    {
+      "id": "101001632216",
+      "city": "sd",
+      "language": "fil",
+      "category": "encampment",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at ihain sa Get It Done gamit ang request type na \"Encampment\"; makikita mo ang mga detalye sa paghahain sa ibaba ng ulat. Idagdag ang eksaktong lokasyon bago ihain. Ang San Diego ang humahawak nito at maaaring magpadala ng outreach services. Hindi pa naihahain ang ulat na ito hangga't hindi mo ito isinusumite."
+    },
+    {
+      "id": "101001649156",
+      "city": "fontana",
+      "language": "vi",
+      "category": "garbage_debris",
+      "emergency": false,
+      "next_steps": "Báo cáo này chưa được gửi. Hãy sao chép nội dung báo cáo và gửi qua trang báo cáo của Fontana, ứng dụng Fontana 311 hoặc đường dây điện thoại của thành phố, theo thông tin nộp báo cáo hiển thị bên dưới báo cáo. Nhớ thêm địa chỉ hoặc vị trí chính xác. Thành phố Fontana sẽ tiếp nhận và sắp xếp dọn rác."
+    },
+    {
+      "id": "101004248140",
+      "city": "long_beach",
+      "language": "ru",
+      "category": "graffiti",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт и обратитесь напрямую в Long Beach, указав точный адрес или ориентир, так как местоположение не было указано. Отчёт не отправлен автоматически. Этим вопросом занимается Long Beach: после получения обращения город рассмотрит его и организует удаление граффити."
+    },
+    {
+      "id": "101001812479",
+      "city": "alpine_county",
+      "language": "en",
+      "category": "illegal_posting",
+      "emergency": false,
+      "next_steps": "Copy this report into Alpine County's own reporting page using the filing details shown below the report, and add the pole's location. Alpine County handles this type of issue and will review the request once you submit it; nothing has been filed yet."
+    },
+    {
+      "id": "101002891442",
+      "city": "la",
+      "language": "es",
+      "category": "not_a_311_issue",
+      "emergency": true,
+      "next_steps": "Llame al 911 ahora; no presente un reporte primero. Aléjese del cable, mantenga a otras personas a distancia y no lo toque ni toque nada que esté en contacto con él. Una vez que la situación sea segura, puede usar MyLA311 para otros problemas de la calle con los datos de contacto que aparecen debajo del reporte."
+    },
+    {
+      "id": "101004218927",
+      "city": "sd",
+      "language": "zh-Hans",
+      "category": "parked_on_sidewalk",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 Get It Done（网页或 Get It Done San Diego 应用），选择请求类型“Parking Violation / Sidewalk”，并补充具体地址；链接见报告下方显示的提交信息。此问题由 San Diego 市处理。如需更快处理，也可拨打 Police non-emergency 线路。提交后，市方会审核并安排跟进。"
+    },
+    {
+      "id": "101004011308",
+      "city": "fontana",
+      "language": "fil",
+      "category": "pavement_defect",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa Fontana 311 app, sa sariling reporting page ng Fontana, o sa sariling phone line nito; makikita mo ang mga detalye sa pag-file sa ibaba ng ulat. Idagdag ang eksaktong lokasyon. Ang Fontana ang humahawak nito at susuriin nila ang kalsada para sa pagkukumpuni. Hindi pa naisusumite ang ulat na ito."
+    },
+    {
+      "id": "101001965688",
+      "city": "long_beach",
+      "language": "vi",
+      "category": "sewer_flooding",
+      "emergency": false,
+      "next_steps": "Báo cáo này chưa được gửi đi. Hãy sao chép nội dung báo cáo và liên hệ trực tiếp với Long Beach để nộp, kèm theo địa chỉ hoặc giao lộ chính xác nơi có trụ cứu hỏa. Long Beach sẽ tiếp nhận và xử lý yêu cầu. Nếu nước phun mạnh hoặc gây nguy hiểm ngay lập tức, hãy gọi 911."
+    },
+    {
+      "id": "101003087807",
+      "city": "alpine_county",
+      "language": "ru",
+      "category": "sewer_vent_cover",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт и отправьте его через страницу подачи обращений Alpine County — ссылка указана в данных для подачи под отчётом. Отчёт не отправляется автоматически. Укажите точный адрес или ближайший ориентир, так как местоположение не было указано. Этим вопросом занимается Alpine County, который рассмотрит обращение и направит службу для установки крышки."
+    },
+    {
+      "id": "101001928853",
+      "city": "la",
+      "language": "en",
+      "category": "sidewalk_defect",
+      "emergency": false,
+      "next_steps": "Copy this report into MyLA311 using the filing details shown below the report, choose the request type \"Report a Sidewalk Problem\", and add the exact location. The report is not filed until you submit it. After submission, it goes to DPW for inspection and possible repair."
+    },
+    {
+      "id": "101003130931",
+      "city": "sd",
+      "language": "es",
+      "category": "streetlight",
+      "emergency": false,
+      "next_steps": "Copie este informe en Get It Done (web o la app Get It Done San Diego) usando el tipo de solicitud \"Street Light Maintenance (all details)\"; encontrará los datos para presentarlo debajo del informe. Agregue la ubicación exacta, ya que no se indicó. La ciudad de San Diego se encarga de revisar y reparar el alumbrado. Este informe no se ha enviado automáticamente."
+    },
+    {
+      "id": "101003921260",
+      "city": "fontana",
+      "language": "zh-Hans",
+      "category": "traffic_sign",
+      "emergency": false,
+      "next_steps": "此报告尚未提交。请将以上内容复制到 Fontana 的网上报告页面或 Fontana 311 应用中提交，也可拨打其电话热线（its own phone line）；具体链接、电话和应用请见报告下方显示的提交信息。提交时请补充准确的路口或街道位置。此类问题由 Fontana 负责处理，提交后市政部门会安排检查并在需要时维修或更换标志。"
+    },
+    {
+      "id": "101002343046",
+      "city": "long_beach",
+      "language": "fil",
+      "category": "tree_issue",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at makipag-ugnayan nang direkta sa Long Beach para isumite ito, at idagdag ang eksaktong lokasyon. Ang Long Beach ang humahawak sa mga problema sa puno; susuriin nila ang ulat at magpapasya kung kailangang putulin o linisin ang mga sanga. Hindi pa naisusumite ang ulat na ito."
+    },
+    {
+      "id": "101001446682",
+      "city": "alpine_county",
+      "language": "vi",
+      "category": "abandoned_vehicle",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này và gửi qua trang báo cáo của Alpine County, theo thông tin nộp đơn hiển thị bên dưới báo cáo. Nên bổ sung địa chỉ hoặc vị trí gần nhất và thời gian xe đã đậu ở đó. Alpine County sẽ xử lý yêu cầu này và có thể kiểm tra chiếc xe. Báo cáo chưa được gửi tự động."
+    },
+    {
+      "id": "101001182471",
+      "city": "la",
+      "language": "ru",
+      "category": "blocked_sidewalk",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт и подайте его в MyLA311 (тип запроса «Obstructions»), используя данные для подачи, указанные под отчётом; укажите точное место. Отчёт не отправляется автоматически. После подачи запрос рассмотрит департамент BSS - IED. Граффити на знаках можно сообщить отдельным запросом «Graffiti Removal»."
+    },
+    {
+      "id": "101002715237",
+      "city": "sd",
+      "language": "en",
+      "category": "not_a_311_issue",
+      "emergency": true,
+      "next_steps": "Call 911 now; do not file a report first. Stay well away from the line and anything it touches, and keep others back. A downed, sparking wire is an emergency, not a Get It Done request."
+    },
+    {
+      "id": "101001595073",
+      "city": "fontana",
+      "language": "es",
+      "category": "curb_ramp_defect",
+      "emergency": false,
+      "next_steps": "Copie este informe en Fontana 311 o en el canal de reportes de Fontana; encontrará los datos para presentarlo debajo del informe. Agregue la dirección o la intersección exacta. Fontana se encarga de este tipo de solicitud y la revisará después de que usted la presente; el informe no se ha enviado todavía."
+    },
+    {
+      "id": "101001149240",
+      "city": "long_beach",
+      "language": "zh-Hans",
+      "category": "encampment",
+      "emergency": false,
+      "next_steps": "此报告尚未提交，也不会自动发送。请复制以上内容，直接联系 Long Beach 提交，并补充具体地点。此类请求由 Long Beach 处理，通常会安排外展服务人员前往了解情况。"
+    },
+    {
+      "id": "101003979379",
+      "city": "alpine_county",
+      "language": "fil",
+      "category": "sewer_flooding",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa sariling reporting page ng Alpine County gamit ang filing details na nakalagay sa ibaba ng ulat, at idagdag ang eksaktong lokasyon. Ang Alpine County ang hahawak at susuri sa problema pagkatanggap nila ng ulat. Tandaan na hindi pa ito naisusumite nang awtomatiko."
+    },
+    {
+      "id": "101001944913",
+      "city": "la",
+      "language": "vi",
+      "category": "graffiti",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này vào MyLA311 (web, ứng dụng iPhone hoặc Android), chọn loại yêu cầu \"Graffiti Removal\" và thêm địa chỉ chính xác. Bạn cũng có thể gọi đường dây \"Inside Los Angeles\" — xem thông tin nộp báo cáo hiển thị bên dưới báo cáo. Sau khi bạn nộp, yêu cầu sẽ được chuyển đến OCB - Normal Cases để xử lý xóa graffiti; báo cáo chưa được gửi đi tự động."
+    },
+    {
+      "id": "101001080136",
+      "city": "sd",
+      "language": "ru",
+      "category": "not_a_311_issue",
+      "emergency": false,
+      "next_steps": "Похоже, на этом фото нет проблемы, которую решает город. Если вы имели в виду что-то конкретное (например, конус или табличку, мешающие парковке или проезду), сделайте более чёткое фото этого объекта и попробуйте снова. Для неотложных вопросов на улице можно позвонить на линию «Police non-emergency». Отчёт никуда не отправлен автоматически."
+    },
+    {
+      "id": "101001903711",
+      "city": "fontana",
+      "language": "en",
+      "category": "litter_receptacle",
+      "emergency": false,
+      "next_steps": "Copy this report into Fontana 311, the reporting page, or call the phone line using the filing details shown below the report, and add the exact location. Fontana handles public trash can problems and will review and schedule the request. Nothing has been filed yet."
+    },
+    {
+      "id": "101002167999",
+      "city": "long_beach",
+      "language": "es",
+      "category": "parked_on_sidewalk",
+      "emergency": false,
+      "next_steps": "Copie este informe y comuníquese directamente con Long Beach para presentarlo, indicando la dirección exacta. Long Beach se encarga de este tipo de problema y revisará el vehículo estacionado sobre la acera. El informe no se ha enviado automáticamente."
+    },
+    {
+      "id": "101003049467",
+      "city": "alpine_county",
+      "language": "zh-Hans",
+      "category": "pavement_defect",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 Alpine County 自己的报修网页中提交，提交方式见报告下方显示的提交信息。此类问题由 Alpine County 负责处理；提交后县政府会审核并安排维修。请注意，报告不会自动发送，需要您自行提交，并建议补充具体位置。"
+    },
+    {
+      "id": "101001804120",
+      "city": "la",
+      "language": "fil",
+      "category": "sewer_flooding",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa MyLA311 gamit ang web, ang MyLA311 app sa iPhone o Android, o tumawag sa phone line na \"Inside Los Angeles\" — makikita ang mga detalye sa pag-file sa ibaba ng ulat. Idagdag ang eksaktong address o pinakamalapit na kanto. Ang ulat ay hahawakan ng LASAN - Conveyance, na susuriin ang pinagmumulan ng tubig. Hindi pa naisusumite ang ulat hangga't hindi mo ito ipinapadala."
+    },
+    {
+      "id": "101002122171",
+      "city": "sd",
+      "language": "vi",
+      "category": "sewer_vent_cover",
+      "emergency": false,
+      "next_steps": "Get It Done không có loại yêu cầu cho nắp hộp/nắp thông hơi bị mất. Hãy sao chép báo cáo này và gửi qua Get It Done (web hoặc ứng dụng Get It Done San Diego) theo thông tin nộp đơn hiển thị bên dưới báo cáo, hoặc gọi Public Works Dispatch Center, urgent street issues vì lỗ hở có thể gây vấp ngã. San Diego sẽ xem xét và chuyển đến bộ phận phù hợp. Nếu dây điện phát tia lửa hoặc có người bị thương, hãy gọi 911 ngay."
+    },
+    {
+      "id": "101001637586",
+      "city": "fontana",
+      "language": "ru",
+      "category": "sidewalk_defect",
+      "emergency": true,
+      "next_steps": "Немедленно позвоните 911 — не подавайте сначала обычную заявку. Держитесь сами и не подпускайте других к проводу, не трогайте его и предметы рядом с ним. Когда опасность устранят, можно отдельно сообщить о трещинах в тротуаре: скопируйте этот текст в Fontana 311, на страницу заявок города или по телефонной линии Fontana (см. контакты для подачи ниже отчёта). Fontana рассмотрит это обращение. Заявка автоматически не отправляется."
+    },
+    {
+      "id": "101001093499",
+      "city": "long_beach",
+      "language": "en",
+      "category": "streetlight",
+      "emergency": false,
+      "next_steps": "This report has not been sent anywhere yet. Contact Long Beach directly and copy this report into your request, adding the street corner where the pole is located. Long Beach handles streetlight problems and will review the request and send crews to inspect and repair the pole if needed."
+    },
+    {
+      "id": "101000916036",
+      "city": "alpine_county",
+      "language": "es",
+      "category": "traffic_sign",
+      "emergency": false,
+      "next_steps": "Copie este reporte en la página de reportes de Alpine County, usando los datos para presentar el reporte que aparecen debajo del reporte, y agregue la ubicación exacta de la señal. Este reporte no se ha enviado automáticamente. Alpine County se encarga de este tipo de problema y revisará la señal para limpiarla o reemplazarla."
+    },
+    {
+      "id": "101002968195",
+      "city": "la",
+      "language": "zh-Hans",
+      "category": "tree_issue",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 MyLA311 提交（可使用网页或 iPhone/Android 应用），请求类型选择“Tree Emergency”，并补充具体地点；提交方式见报告下方显示的提交信息。也可拨打 Inside Los Angeles 电话线。提交后，该请求将由 BSS - UFD 处理和评估。"
+    },
+    {
+      "id": "101003329431",
+      "city": "sd",
+      "language": "fil",
+      "category": "abandoned_vehicle",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito sa Get It Done (web o sa app na Get It Done San Diego) gamit ang request type na \"Parking - 72-Hours\", at idagdag ang eksaktong lokasyon at kung gaano katagal nang nakaparada ang sasakyan. Makikita mo ang mga detalye sa pag-file sa ibaba ng ulat. Ang San Diego ang mag-aasikaso nito: maaaring suriin at markahan ang sasakyan, at kung hindi ito maigalaw sa takdang panahon, maaari itong ipa-tow. Hindi pa naipapadala ang ulat na ito hangga't hindi mo ito isinusumite."
+    },
+    {
+      "id": "101004146965",
+      "city": "fontana",
+      "language": "vi",
+      "category": "blocked_sidewalk",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này và gửi qua trang báo cáo của Fontana, ứng dụng Fontana 311 hoặc đường dây điện thoại của thành phố — xem thông tin nộp đơn hiển thị bên dưới báo cáo. Nhớ bổ sung địa điểm cụ thể. Báo cáo chưa được gửi tự động; sau khi bạn nộp, Fontana sẽ xem xét và xử lý."
+    },
+    {
+      "id": "101003141301",
+      "city": "long_beach",
+      "language": "ru",
+      "category": "blocking_driveway",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт и обратитесь напрямую в Long Beach, указав точный адрес. Отдельный департамент не назван — этим занимается Long Beach. Отчёт не отправляется автоматически; после вашего обращения город рассмотрит его и может направить сотрудников для проверки."
+    },
+    {
+      "id": "101001887222",
+      "city": "alpine_county",
+      "language": "en",
+      "category": "sewer_vent_cover",
+      "emergency": false,
+      "next_steps": "Copy this report into Alpine County's own reporting page using the filing details shown below the report, and add the location since none was provided. Alpine County handles this type of request and will review it. Nothing has been filed yet. If someone falls in or is hurt, call 911."
+    },
+    {
+      "id": "101000819339",
+      "city": "la",
+      "language": "es",
+      "category": "encampment",
+      "emergency": false,
+      "next_steps": "Copie este informe en MyLA311 usando el tipo de solicitud \"Homeless Encampment\" y agregue la ubicación exacta; encontrará los datos para presentarlo debajo del informe. El departamento LSD revisará la solicitud y coordinará servicios de alcance. Este informe no se ha enviado automáticamente. Si alguien parece herido o en peligro, llame al 911."
+    },
+    {
+      "id": "101003353595",
+      "city": "sd",
+      "language": "zh-Hans",
+      "category": "garbage_debris",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 Get It Done（网页或 Get It Done San Diego 应用），选择请求类型“Illegal Dumping / Illegal Dumping”，并补充具体地址；提交方式请参见报告下方显示的提交信息。此报告不会自动发送，需要您自行提交。提交后，San Diego 将安排处理并清理这些废弃物。"
+    },
+    {
+      "id": "101003032404",
+      "city": "fontana",
+      "language": "fil",
+      "category": "graffiti",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa Fontana sa pamamagitan ng kanilang reporting page, ng Fontana 311 app, o ng kanilang phone line, gamit ang mga detalye sa pag-file na nakalagay sa ibaba ng ulat. Idagdag ang eksaktong lokasyon. Ang Fontana ang hahawak nito at susuriin nila ang ulat para sa paglilinis ng graffiti. Hindi pa naipapadala ang ulat na ito."
+    },
+    {
+      "id": "101001813558",
+      "city": "long_beach",
+      "language": "vi",
+      "category": "illegal_posting",
+      "emergency": true,
+      "next_steps": "Gọi 911 ngay bây giờ, đừng nộp báo cáo trước. Hãy tránh xa dây điện và không chạm vào nó, đồng thời giữ người khác tránh xa khu vực. Sau khi tình huống nguy hiểm đã được xử lý, bạn có thể sao chép báo cáo này về tờ giấy dán trên cột và liên hệ trực tiếp với Long Beach; Long Beach sẽ xử lý. Báo cáo này chưa được gửi đi."
+    },
+    {
+      "id": "101001178756",
+      "city": "alpine_county",
+      "language": "ru",
+      "category": "garbage_debris",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт и отправьте его через страницу подачи обращений Alpine County — данные для подачи указаны ниже под отчётом. Добавьте точный адрес. Обращение рассмотрит Alpine County; сам отчёт никуда автоматически не отправляется."
+    },
+    {
+      "id": "101001203147",
+      "city": "la",
+      "language": "en",
+      "category": "parked_on_sidewalk",
+      "emergency": false,
+      "next_steps": "MyLA311 has no request type for cars parked on the sidewalk, but Los Angeles handles it. Contact MyLA311 through its general channel, using the web, the MyLA311 app, or the phone line labeled \"Inside Los Angeles\" (see the filing details shown below the report), and copy this report into your request, adding the street address. Staff will route it to the right team for enforcement. Nothing has been filed yet."
+    },
+    {
+      "id": "101001950327",
+      "city": "sd",
+      "language": "es",
+      "category": "pavement_defect",
+      "emergency": false,
+      "next_steps": "Copie este informe en Get It Done (web o la aplicación Get It Done San Diego) usando el tipo de solicitud \"Pothole\" y agregue la ubicación exacta; use los detalles para presentar la solicitud que aparecen debajo del informe. Este informe no se ha enviado automáticamente. San Diego se encarga de este tipo de problema y revisará la solicitud para programar la reparación."
+    },
+    {
+      "id": "101002339514",
+      "city": "fontana",
+      "language": "zh-Hans",
+      "category": "not_a_311_issue",
+      "emergency": false,
+      "next_steps": "这张照片看起来不属于可通过本服务提交的街道或人行道问题，因此本服务没有对应的请求类型。如果厕所内确有漏水、堵塞或其他问题，请拍一张能清楚显示问题的照片重新提交，或者通过报告下方显示的提交信息（Fontana 311 应用、网页或其电话热线）联系 Fontana 说明情况，由 Fontana 处理。报告不会自动发送，需要您自行提交。"
+    },
+    {
+      "id": "101001064905",
+      "city": "long_beach",
+      "language": "fil",
+      "category": "sewer_vent_cover",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at makipag-ugnayan nang direkta sa Long Beach para isumite ito; ang Long Beach ang humahawak sa ganitong problema. Hindi pa naisusumite ang ulat na ito. Pagkatanggap, susuriin ito ng Long Beach at aayusin o papalitan ang takip."
+    },
+    {
+      "id": "101000856439",
+      "city": "alpine_county",
+      "language": "vi",
+      "category": "curb_ramp_defect",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này và gửi qua trang báo cáo của Alpine County; xem thông tin nộp đơn hiển thị bên dưới báo cáo. Báo cáo chưa được gửi tự động. Alpine County sẽ tiếp nhận và xử lý việc sửa chữa bó vỉa. Nhớ bổ sung địa điểm chính xác khi gửi."
+    },
+    {
+      "id": "101001277464",
+      "city": "la",
+      "language": "ru",
+      "category": "streetlight",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт в MyLA311 (веб-сайт, приложение для iPhone или Android, либо телефонная линия Inside Los Angeles) — данные для подачи указаны ниже под отчётом. Обязательно добавьте точный адрес или ближайший перекрёсток. Выберите тип запроса «Streetlight Repair Services»; заявку рассмотрит отдел BSL. Отчёт не отправляется автоматически — подайте его сами и сохраните номер заявки."
+    },
+    {
+      "id": "101002579123",
+      "city": "sd",
+      "language": "en",
+      "category": "traffic_sign",
+      "emergency": false,
+      "next_steps": "Copy this report into Get It Done using the request type \"Traffic Sign Maintenance\", and add the exact location since none was provided. Use the filing details shown below the report. Nothing has been sent yet; once you submit it, San Diego handles the request and you can follow its status in Get It Done."
+    },
+    {
+      "id": "101001551486",
+      "city": "fontana",
+      "language": "es",
+      "category": "tree_issue",
+      "emergency": false,
+      "next_steps": "Copie este reporte en la página de reportes de Fontana, en la app Fontana 311 o use su línea telefónica; encontrará los datos de contacto debajo del reporte. Agregue la dirección o el cruce de calles exacto. Fontana se encarga de este tipo de problema y revisará la solicitud para retirar o volver a sembrar el árbol. Este reporte aún no se ha enviado."
+    },
+    {
+      "id": "101003859288",
+      "city": "long_beach",
+      "language": "zh-Hans",
+      "category": "abandoned_vehicle",
+      "emergency": false,
+      "next_steps": "请复制此报告，并直接联系 Long Beach 提交，同时补充车辆所在的具体街道地址。此报告不会自动发送。Long Beach 负责处理此类问题，通常会核查车辆是否违规长期停放，必要时贴告示或安排拖走。"
+    },
+    {
+      "id": "101002892946",
+      "city": "alpine_county",
+      "language": "fil",
+      "category": "blocked_sidewalk",
+      "emergency": true,
+      "next_steps": "Tumawag sa 911 ngayon din; huwag munang mag-file ng ulat. Lumayo sa kable at huwag itong hawakan o lapitan, at pigilan ang iba na lumapit. Kapag ligtas na, maaari mong kopyahin ang ulat na ito sa reporting page ng Alpine County gamit ang filing details sa ibaba ng ulat; ang Alpine County ang humahawak nito. Hindi pa naipapadala ang ulat na ito."
+    },
+    {
+      "id": "202000100051",
+      "city": "la",
+      "language": "vi",
+      "category": "parked_on_sidewalk",
+      "emergency": false,
+      "next_steps": "MyLA311 không có loại yêu cầu cho xe đậu trên vỉa hè hay lấn lối đi bộ. Hãy sao chép báo cáo này và liên hệ MyLA311 qua kênh chung (web, ứng dụng hoặc đường dây Inside Los Angeles) theo thông tin nộp báo cáo hiển thị bên dưới; Los Angeles sẽ hướng dẫn hoặc chuyển vụ việc đến nơi xử lý. Báo cáo chưa được gửi tự động."
+    },
+    {
+      "id": "101001650488",
+      "city": "sd",
+      "language": "ru",
+      "category": "curb_ramp_defect",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт в Get It Done (веб-сайт или приложение Get It Done San Diego) и выберите тип запроса «Pavement Maintenance / DAMAGED CURB»; ссылка указана в данных для подачи под отчётом. Добавьте фото и точный адрес. Отчёт не отправляется автоматически. Этим занимается город San Diego: после подачи заявку рассмотрят и запланируют осмотр или ремонт."
+    },
+    {
+      "id": "101003458705",
+      "city": "fontana",
+      "language": "en",
+      "category": "encampment",
+      "emergency": false,
+      "next_steps": "Copy this report into Fontana 311 (or use Fontana's own reporting page or its own phone line). The filing details are shown below the report. Add the exact location, since none was provided. Fontana handles outreach requests and may send a team to offer services. If someone appears hurt or unresponsive, call 911 now instead of filing a report."
+    },
+    {
+      "id": "101001334612",
+      "city": "long_beach",
+      "language": "es",
+      "category": "garbage_debris",
+      "emergency": false,
+      "next_steps": "Copie este reporte y comuníquese directamente con Long Beach para presentarlo; el reporte no se envía automáticamente. Incluya la dirección exacta o un punto de referencia cercano. Long Beach se encarga de este tipo de problema y revisará la solicitud para programar la recolección."
+    },
+    {
+      "id": "101002982007",
+      "city": "alpine_county",
+      "language": "zh-Hans",
+      "category": "graffiti",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 Alpine County 自己的报告网页提交，链接见报告下方显示的提交信息。提交时请补充具体位置。此事由 Alpine County 处理，提交后由县里安排清理。此报告不会自动发送。"
+    },
+    {
+      "id": "101000995110",
+      "city": "la",
+      "language": "fil",
+      "category": "illegal_posting",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa MyLA311 gamit ang web, iPhone app, Android app, o ang phone line na \"Inside Los Angeles\" — tingnan ang filing details na nakalagay sa ibaba ng ulat. Piliin ang request type na \"Illegal Sign Removal, News Rack Issues\" at idagdag ang eksaktong lokasyon. Ang BSS - IED ang hahawak sa pag-alis nito. Hindi pa naipapadala ang ulat hangga't hindi mo ito isinusumite."
+    },
+    {
+      "id": "101001736478",
+      "city": "sd",
+      "language": "vi",
+      "category": "not_a_311_issue",
+      "emergency": false,
+      "next_steps": "Ảnh này không cho thấy sự cố đường phố mà thành phố xử lý, nên báo cáo này chưa được gửi đi đâu. Nếu thùng rác này thực sự là thùng rác công cộng trên vỉa hè bị hư hỏng hoặc đầy tràn, hoặc rác bị vứt bừa bãi, bạn có thể chụp ảnh rõ hơn và sao chép mô tả vào Get It Done (xem thông tin nộp đơn hiển thị bên dưới báo cáo); San Diego sẽ xem xét và xử lý. Nếu đây là thùng rác của khu nhà, hãy liên hệ chủ sở hữu hoặc quản lý tòa nhà."
+    },
+    {
+      "id": "101001444476",
+      "city": "fontana",
+      "language": "ru",
+      "category": "parked_on_sidewalk",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт и подайте его через веб-страницу Fontana, приложение Fontana 311 или по телефонной линии Fontana — данные для подачи указаны под отчётом. Обязательно добавьте точный адрес. Отдел не указан: обращение рассматривает сам Fontana. Отчёт не отправляется автоматически."
+    },
+    {
+      "id": "101002032195",
+      "city": "long_beach",
+      "language": "en",
+      "category": "pavement_defect",
+      "emergency": false,
+      "next_steps": "Copy this report and contact Long Beach directly to file it, adding the exact street location since none was provided. Long Beach handles street pavement repairs and will review the request and schedule an inspection or repair. This report has not been sent anywhere yet."
+    },
+    {
+      "id": "101003739716",
+      "city": "alpine_county",
+      "language": "es",
+      "category": "pavement_defect",
+      "emergency": false,
+      "next_steps": "Copie este informe en la página de reportes de Alpine County; encontrará los datos para presentarlo debajo del informe. Alpine County se encarga de este tipo de problema y revisará el pavimento. Agregue la ubicación exacta al presentarlo."
+    },
+    {
+      "id": "101001666282",
+      "city": "la",
+      "language": "zh-Hans",
+      "category": "sewer_vent_cover",
+      "emergency": true,
+      "next_steps": "这是紧急情况：请立即拨打 911，不要先提交报告。请远离掉落的电线，不要触碰它或任何与之接触的物体，并提醒他人远离。危险排除后，如需报告缺盖的通风口：MyLA311 没有针对此问题的请求类型，可通过 MyLA311 的一般渠道（网站、iPhone 或 Android 应用，或 Inside Los Angeles 电话线）咨询，由 Los Angeles 处理；联系方式见报告下方显示的提交信息。"
+    },
+    {
+      "id": "101002979216",
+      "city": "sd",
+      "language": "fil",
+      "category": "sidewalk_defect",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa Get It Done gamit ang web o ang Get It Done San Diego app; makikita ang mga detalye sa pag-file sa ibaba ng ulat. Piliin ang request type na \"Sidewalk Repair Issue (all details)\" at ilagay ang eksaktong lokasyon. Ang San Diego ang hahawak at susuri sa ulat pagkatapos mong maisumite ito."
+    },
+    {
+      "id": "101004479041",
+      "city": "fontana",
+      "language": "vi",
+      "category": "not_a_311_issue",
+      "emergency": false,
+      "next_steps": "Dây cáp trên cột điện thường thuộc trách nhiệm của đơn vị sở hữu cột hoặc dây, không phải một loại yêu cầu đường phố mà thành phố xử lý. Nếu bạn không chắc ai phụ trách, bạn có thể sao chép báo cáo này và gửi qua Fontana 311 hoặc các kênh liên hệ chung của Fontana trong phần thông tin nộp đơn hiển thị bên dưới báo cáo. Báo cáo chưa được gửi đi. Nếu dây bị đứt rơi xuống, tóe lửa hoặc có người bị thương, hãy gọi 911 ngay."
+    },
+    {
+      "id": "101002813592",
+      "city": "long_beach",
+      "language": "ru",
+      "category": "graffiti",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт и свяжитесь напрямую с Long Beach, указав точный адрес или ближайший перекрёсток. Этим вопросом занимается Long Beach; после получения заявки город рассмотрит её и организует удаление надписи. Отчёт не отправляется автоматически."
+    },
+    {
+      "id": "101001481451",
+      "city": "alpine_county",
+      "language": "en",
+      "category": "tree_issue",
+      "emergency": false,
+      "next_steps": "Copy this report into Alpine County's own reporting page, using the filing details shown below the report, and add the exact location since none was provided. Alpine County handles tree problems and will review the request, which may lead to stump removal or replanting. Nothing has been filed yet; the report is only sent once you submit it."
+    },
+    {
+      "id": "101003649710",
+      "city": "la",
+      "language": "es",
+      "category": "abandoned_vehicle",
+      "emergency": false,
+      "next_steps": "MyLA311 no tiene un tipo de solicitud para vehículos abandonados; Los Angeles se encarga de este asunto. Copie este reporte y preséntelo por el canal general de MyLA311 (web, app de iPhone o Android, o la línea \"Inside Los Angeles\"), usando los datos de contacto que aparecen debajo del reporte, e indique la ubicación exacta. El reporte no se envía automáticamente; después de presentarlo, la ciudad lo revisará."
+    },
+    {
+      "id": "101003570137",
+      "city": "sd",
+      "language": "zh-Hans",
+      "category": "parked_on_sidewalk",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 Get It Done（网页或 Get It Done San Diego 应用），选择请求类型“Parking Violation / Sidewalk”，并补充具体地址；提交方式见报告下方显示的提交信息。此报告尚未提交。提交后，由 San Diego 负责处理，并可能派人到场核查。"
+    },
+    {
+      "id": "101003733168",
+      "city": "fontana",
+      "language": "fil",
+      "category": "blocking_driveway",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa Fontana 311 app, sa sariling reporting page ng Fontana, o sa kanilang phone line — makikita ang mga detalye sa pag-file sa ibaba ng ulat. Idagdag ang eksaktong address. Ang Fontana ang hahawak at mag-iimbestiga sa ulat. Hindi pa naipapadala ang ulat na ito."
+    },
+    {
+      "id": "101004312291",
+      "city": "long_beach",
+      "language": "vi",
+      "category": "sidewalk_defect",
+      "emergency": false,
+      "next_steps": "Báo cáo này chưa được gửi. Hãy sao chép nội dung báo cáo và liên hệ trực tiếp với Long Beach để nộp, kèm theo địa chỉ hoặc giao lộ gần nhất. Long Beach sẽ xử lý yêu cầu này, kiểm tra vỉa hè và quyết định việc sửa chữa."
+    },
+    {
+      "id": "101001629991",
+      "city": "alpine_county",
+      "language": "ru",
+      "category": "not_a_311_issue",
+      "emergency": false,
+      "next_steps": "По этому фото подавать заявку не нужно. Если вы заметили конкретную проблему, сделайте более близкий снимок и подготовьте новый отчёт; затем скопируйте его на страницу подачи обращений округа Alpine County — данные для подачи показаны под отчётом. Округ Alpine County рассмотрит обращение."
+    },
+    {
+      "id": "101001886777",
+      "city": "la",
+      "language": "en",
+      "category": "garbage_debris",
+      "emergency": false,
+      "next_steps": "Copy this report into MyLA311 using the web, iPhone or Android app, or call the \"Inside Los Angeles\" phone line; see the filing details shown below the report. Add the exact location before submitting, using the request type \"Illegal Dumping Item Pickup\". LASAN reviews the request and schedules cleanup. Nothing has been filed yet."
+    },
+    {
+      "id": "101002177064",
+      "city": "sd",
+      "language": "es",
+      "category": "graffiti",
+      "emergency": false,
+      "next_steps": "Copie este informe en Get It Done (web o la app Get It Done San Diego) usando el tipo de solicitud \"Graffiti - Public\"; consulte los datos para presentarlo que aparecen debajo del informe. Agregue la dirección o el cruce de calles más cercano. San Diego se encarga de este tipo de problema y revisará la solicitud una vez que usted la envíe; este informe aún no ha sido presentado."
+    },
+    {
+      "id": "101002063745",
+      "city": "fontana",
+      "language": "zh-Hans",
+      "category": "illegal_posting",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 Fontana 311 应用、Fontana 的网上报告页面或其电话专线提交（具体信息见报告下方的提交详情）。提交时请补充具体地址或路口。该问题由 Fontana 负责处理，提交后市政部门将安排清除非法张贴物。此报告尚未提交。"
+    },
+    {
+      "id": "101002725916",
+      "city": "long_beach",
+      "language": "fil",
+      "category": "litter_receptacle",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at direktang makipag-ugnayan sa Long Beach para maisumite ito; walang naipadala nang awtomatiko. Ang Long Beach ang hahawak sa problemang ito at susuriin nila ang lugar pagkatanggap ng ulat. Idagdag ang eksaktong lokasyon o pinakamalapit na address kapag nagsumite."
+    },
+    {
+      "id": "101003192737",
+      "city": "alpine_county",
+      "language": "vi",
+      "category": "parked_on_sidewalk",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này vào trang báo cáo của Alpine County, sử dụng thông tin nộp đơn hiển thị bên dưới báo cáo, và thêm vị trí chính xác. Báo cáo chưa được gửi đi; Alpine County sẽ tiếp nhận và xử lý sau khi bạn nộp."
+    },
+    {
+      "id": "101003518555",
+      "city": "la",
+      "language": "ru",
+      "category": "pavement_defect",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт и подайте его в MyLA311 (веб-сайт или приложение для iPhone/Android), выбрав тип запроса «Street Pavement Issues»; укажите точный адрес или ближайший перекрёсток. Ссылка и телефонные линии (например, Inside Los Angeles) приведены в данных для подачи ниже отчёта. Отчёт не отправляется автоматически. После подачи запрос будет передан в BSS - SMD для осмотра и ремонта."
+    },
+    {
+      "id": "101001336255",
+      "city": "sd",
+      "language": "en",
+      "category": "sewer_flooding",
+      "emergency": false,
+      "next_steps": "Get It Done has no request type for sewer problems, leaks or flooding. Copy this report and submit it through Get It Done using the general channel in the filing details shown below the report, or call the Public Works Dispatch Center, urgent street issues line if water keeps flowing. San Diego will review the report and route it to the right crew. Nothing has been sent yet."
+    },
+    {
+      "id": "101001762322",
+      "city": "fontana",
+      "language": "es",
+      "category": "sewer_vent_cover",
+      "emergency": false,
+      "next_steps": "Copie este informe y preséntelo a través de Fontana 311, el sitio web de reportes de Fontana o su línea telefónica; use los datos de contacto que aparecen debajo del informe. Agregue la dirección o una referencia cercana para que puedan encontrarlo. Fontana se encarga de este tipo de problema y revisará la solicitud. Este informe no se ha enviado automáticamente."
+    },
+    {
+      "id": "101001942741",
+      "city": "long_beach",
+      "language": "zh-Hans",
+      "category": "sidewalk_defect",
+      "emergency": false,
+      "next_steps": "请复制本报告，直接联系 Long Beach 提交，并补充具体地址或附近的路口。此报告不会自动发送。人行道损坏由 Long Beach 负责处理，提交后他们会安排检查和维修。"
+    },
+    {
+      "id": "101004551306",
+      "city": "alpine_county",
+      "language": "fil",
+      "category": "streetlight",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa sariling reporting page ng Alpine County gamit ang mga detalye sa pag-file na nakalagay sa ibaba ng ulat. Idagdag ang eksaktong lokasyon ng mga poste. Ang Alpine County ang hahawak at magsusuri sa problema pagkatanggap nila ng ulat. Hindi pa naipapadala ang ulat na ito nang awtomatiko."
+    },
+    {
+      "id": "101001462538",
+      "city": "la",
+      "language": "vi",
+      "category": "traffic_sign",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này và gửi qua MyLA311 (ứng dụng, trang web hoặc đường dây \"Inside Los Angeles\"), theo thông tin nộp đơn hiển thị bên dưới báo cáo, chọn loại yêu cầu \"Traffic Sign Issues\" và ghi rõ vị trí. Yêu cầu sẽ được chuyển đến LADOT - District Operations để kiểm tra và làm sạch hoặc thay biển. Báo cáo chưa được gửi tự động."
+    },
+    {
+      "id": "101002195076",
+      "city": "sd",
+      "language": "ru",
+      "category": "tree_issue",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт в Get It Done (тип запроса «Tree Maintenance»), используя данные для подачи, показанные под отчётом, и укажите точный адрес. Этим занимается город San Diego: после подачи заявку рассмотрят и при необходимости направят бригаду для обрезки. Если ветви искрят или провода оборваны, звоните 911."
+    },
+    {
+      "id": "101003885585",
+      "city": "fontana",
+      "language": "en",
+      "category": "abandoned_vehicle",
+      "emergency": true,
+      "next_steps": "Call 911 now. Do not file a report first. Stay well away from the downed line and anything touching it, and keep others away. Once the area is safe, you can copy this report about the damaged car into Fontana 311 or another channel in the filing details shown below the report. Fontana handles it. Nothing has been sent yet."
+    },
+    {
+      "id": "101002087602",
+      "city": "long_beach",
+      "language": "es",
+      "category": "blocked_sidewalk",
+      "emergency": false,
+      "next_steps": "Copie este informe y comuníquese directamente con Long Beach para presentarlo; incluya la dirección o el cruce de calles exacto. Long Beach se encarga de este tipo de problema y revisará la obstrucción. Este informe no se ha enviado automáticamente."
+    },
+    {
+      "id": "101001494536",
+      "city": "alpine_county",
+      "language": "zh-Hans",
+      "category": "blocking_driveway",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 Alpine County 的在线报告页面提交（链接见报告下方的提交信息）。此类问题由 Alpine County 处理，提交后县方会审核并决定是否处理。提交时请补充具体地址。报告不会自动发送。"
+    },
+    {
+      "id": "101002382831",
+      "city": "la",
+      "language": "fil",
+      "category": "curb_ramp_defect",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa MyLA311 gamit ang web, iPhone app o Android app, o tumawag sa Phone line: Inside Los Angeles; makikita ang mga detalye sa pag-file sa ibaba ng ulat. Piliin ang request type na \"Report a Sidewalk Problem\" at idagdag ang eksaktong lokasyon. Ang ulat ay ipapasa sa DPW para suriin at ayusin. Hindi pa naisusumite ang ulat na ito hangga't hindi mo ito ipinapadala."
+    },
+    {
+      "id": "101002250015",
+      "city": "sd",
+      "language": "vi",
+      "category": "encampment",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này vào Get It Done (qua web hoặc ứng dụng Get It Done San Diego), chọn loại yêu cầu \"Encampment\" và thêm vị trí chính xác. Xem thông tin nộp báo cáo hiển thị bên dưới báo cáo. Sau khi bạn gửi, thành phố San Diego sẽ xử lý yêu cầu và sắp xếp dịch vụ hỗ trợ tiếp cận. Báo cáo chưa được gửi tự động."
+    },
+    {
+      "id": "101004699152",
+      "city": "fontana",
+      "language": "ru",
+      "category": "garbage_debris",
+      "emergency": false,
+      "next_steps": "Скопируйте этот отчёт и подайте его через Fontana 311, веб-страницу или телефонную линию города — данные для подачи указаны ниже под отчётом. Укажите точное место, так как адрес не был указан. Отдел не назван: этим занимается сам Fontana, который рассмотрит заявку и организует вывоз."
+    },
+    {
+      "id": "101002176544",
+      "city": "long_beach",
+      "language": "en",
+      "category": "graffiti",
+      "emergency": false,
+      "next_steps": "Copy this report and contact Long Beach directly to file it, adding the exact address or nearest cross street since no location was included. Long Beach handles graffiti reports and will review the request and schedule removal. This report has not been sent anywhere yet."
+    },
+    {
+      "id": "101001532554",
+      "city": "alpine_county",
+      "language": "es",
+      "category": "illegal_posting",
+      "emergency": false,
+      "next_steps": "Copie este reporte en la página de reportes de Alpine County usando los datos de presentación que aparecen debajo del reporte, y agregue la ubicación exacta del poste. Alpine County se encarga de este tipo de problema y revisará la solicitud. El reporte no se envía automáticamente."
+    },
+    {
+      "id": "101000873868",
+      "city": "la",
+      "language": "zh-Hans",
+      "category": "litter_receptacle",
+      "emergency": false,
+      "next_steps": "请将此报告复制到 MyLA311，提交时选择请求类型\"Public Street Receptacles\"，并补充具体地址或路口位置。可使用报告下方显示的提交信息（网页、iPhone 或 Android 应用，或电话 Inside Los Angeles）。提交后，该请求将由 LASAN - LSD 处理。请注意：此报告尚未提交，需要您自行提交。"
+    },
+    {
+      "id": "101002162723",
+      "city": "sd",
+      "language": "fil",
+      "category": "parked_on_sidewalk",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa Get It Done gamit ang request type na \"Parking Violation / Sidewalk\"; makikita mo ang mga detalye ng pag-file sa ibaba ng ulat. Idagdag ang eksaktong lokasyon bago magsumite. Ang San Diego ang humahawak sa ganitong ulat at susuriin nila ito pagkatapos mong isumite. Hindi pa naipapadala ang ulat na ito."
+    },
+    {
+      "id": "101002081773",
+      "city": "fontana",
+      "language": "vi",
+      "category": "traffic_sign",
+      "emergency": false,
+      "next_steps": "Hãy sao chép báo cáo này và gửi qua trang báo cáo của Fontana, ứng dụng Fontana 311, hoặc đường dây điện thoại của Fontana — xem thông tin gửi báo cáo hiển thị bên dưới báo cáo. Vui lòng ghi thêm địa chỉ hoặc giao lộ gần nhất. Báo cáo chưa được gửi tự động; sau khi bạn gửi, Fontana sẽ tiếp nhận và xử lý."
+    },
+    {
+      "id": "101003038001",
+      "city": "long_beach",
+      "language": "ru",
+      "category": "sewer_flooding",
+      "emergency": true,
+      "next_steps": "Это опасная ситуация: немедленно позвоните 911, не подавайте сначала обычную заявку. Держитесь подальше от провода и не подпускайте к нему других. Когда опасность устранена, скопируйте этот отчёт о засыпанной решётке и свяжитесь напрямую с Long Beach — этим вопросом занимается Long Beach. Заявка не отправлена автоматически."
+    },
+    {
+      "id": "101001637043",
+      "city": "alpine_county",
+      "language": "en",
+      "category": "sewer_vent_cover",
+      "emergency": false,
+      "next_steps": "Copy this report into Alpine County's own reporting page using the filing details shown below the report, and add the street address or nearest cross street so crews can find it. Alpine County handles this type of request and will review it and arrange a replacement cover. Nothing has been sent yet; the report is only submitted once you file it."
+    },
+    {
+      "id": "101001419104",
+      "city": "la",
+      "language": "es",
+      "category": "blocked_sidewalk",
+      "emergency": false,
+      "next_steps": "Copie este reporte en MyLA311 usando los datos de presentación que aparecen debajo del reporte, y agregue la dirección exacta. Elija el tipo de solicitud \"Obstructions\"; el departamento BSS - IED lo revisará y podrá pedir que se recorte la vegetación. Este reporte no se ha enviado automáticamente."
+    },
+    {
+      "id": "101000931005",
+      "city": "sd",
+      "language": "zh-Hans",
+      "category": "streetlight",
+      "emergency": false,
+      "next_steps": "请将本报告复制到 Get It Done（网页或 Get It Done San Diego 手机应用），选择请求类型“Street Light Maintenance (all details)”，并补充具体位置；链接见报告下方显示的提交信息。此问题由 San Diego 市负责处理，提交后市政部门会安排检查和维修。本报告不会自动发送，需要您亲自提交。如发现裸露电线或火花，请远离并拨打 911。"
+    },
+    {
+      "id": "101001437838",
+      "city": "fontana",
+      "language": "fil",
+      "category": "graffiti",
+      "emergency": false,
+      "next_steps": "Kopyahin ang ulat na ito at isumite sa Fontana 311 app, sa sariling reporting page ng Fontana, o sa sariling phone line nito, gamit ang mga detalye sa pag-file na nakalagay sa ibaba ng ulat. Idagdag ang eksaktong lokasyon o pinakamalapit na kanto. Ang Fontana ang hahawak sa paglilinis o pagpapalit ng karatula. Hindi pa naisusumite ang ulat na ito hangga't hindi mo ito ipinapadala."
+    },
+    {
+      "id": "101002960380",
+      "city": "long_beach",
+      "language": "vi",
+      "category": "tree_issue",
+      "emergency": false,
+      "next_steps": "Báo cáo này chưa được gửi đi. Hãy sao chép nội dung báo cáo và liên hệ trực tiếp với Long Beach để gửi yêu cầu, kèm theo ảnh và vị trí chính xác của cây (tên đường, số nhà gần nhất). Long Beach sẽ xử lý yêu cầu này, thường bằng cách cử người kiểm tra tình trạng cây và quyết định cắt tỉa hoặc chặt bỏ nếu cần."
+    }
+  ]
+}
