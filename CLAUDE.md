@@ -32,7 +32,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 7. **Never file to the real SF 311** and never call an SF write endpoint. DataSF reads only.
 8. **Contracts change together.** A schema change in `contracts/` updates `contracts/examples/`, `mobile/src/api/types.ts` and `serve/tests/` in the same PR.
 9. **Keep the original contributors' history.** Nirvaan Somany (model training and API) and Krishang Khandelwal (evaluation, calibration, city data, Claude report writer) contributed code to the original version. Never squash or rewrite their commits, and keep the README's credit line accurate about what they contributed. Dhruv owns the wording.
-10. **Style.** No inline code comments. No em-dashes in prose or UI copy. The app is named Fixline (lockup "Fixline SF", `BRAND` in `mobile/src/components/ui.tsx`), per Dhruv on 2026-11-03; Snap311 stays the project, repository, Expo slug and deep-link scheme name.
+10. **Style.** No inline code comments. No em-dashes in prose or UI copy. The app is named Fixline (lockup "Fixline", `BRAND` in `mobile/src/components/ui.tsx`), per Dhruv on 2026-11-03; Snap311 stays the project, repository, Expo slug and deep-link scheme name.
 
 ## Claude API conventions (`serve/claude_report.py`, `eval/claude_zeroshot.py`)
 - **Model:** `claude-opus-5-5`, through the official `anthropic` Python SDK.
@@ -47,7 +47,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 - Repo guard: `python3 scripts/guard_repo.py`
 - Python tests: `python3 -m pytest -q eval/tests serve/tests` (needs `eval/requirements.txt` and `serve/requirements.txt`)
 - TS checks: `(cd mobile && npx tsc --noEmit) && (cd convex && npx tsc --noEmit)`
-- Serve the real model (needs `serve/requirements.txt` and `ml/requirements.txt`): `CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000`. Without `CLASSIFIER=model` the API serves a stub.
+- Serve the real model (needs `serve/requirements.txt` and `ml/requirements.txt`): `CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers`. Without `CLASSIFIER=model` the API serves a stub. `--no-access-log` keeps report locations out of the server log; `--no-proxy-headers` stops clients from spoofing their IP past the rate limits (drop it only behind the Cloudflare tunnel, per `serve/README.md`).
 - Convex dev: `cd convex && npx convex dev` (only the lead session runs it).
 - Mobile: `cd mobile && npx expo start`, then press `i`.
 - Val images: `python3 scripts/fetch_images.py --split val --per-class 20`
