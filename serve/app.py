@@ -1,4 +1,4 @@
-"""Snap311 API (contracts/README.md). Run: uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
+"""Snap311 API (contracts/README.md). Run: uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 
 POST /classify      multipart `image` (+ optional `lat`, `lng`)  -> classify.response.schema.json
 GET  /context       ?label=&lat=&lng=                            -> context.response.schema.json  (serve/context.py)
@@ -29,7 +29,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from serve import logfilter, packs
+from serve import logfilter, overrides, packs
 from serve.classifier import LABELS, BadImage, make_classifier
 from serve.geo import resolver
 
@@ -53,10 +53,15 @@ REPORT_FAILURE_REASONS = {
 REPORT_FAILURE_DEFAULT = "the report writer failed"
 REPORT_FAILURE_UNPRINTABLE = "<unprintable error>"
 REPORT_FAILURE_CHAIN_MAX = 4
+REPORT_NOT_YET = {"error": "report_unavailable", "detail": "the report writer is not yet available for this city"}
+SF_PACK = "sf"
+V1_SF_BOUNDS = (37.708, 37.84, -122.53, -122.34)
+V1_SF_MARIN_HEADLANDS = (37.812, -122.44)
 REPORT_IMAGE_B64_MAX = 7_000_000
 REPORT_FIELDS_MAX = 8_000
 MAX_BODY_BYTES = 11 * 1024 * 1024
 CLIENTS_MAX = 4096
+IP_TEXT_MAX = 45
 IDLE_SWEEP_EVERY_S = 10.0
 CONTRACTS = Path(__file__).resolve().parent.parent / "contracts"
 
@@ -72,6 +77,7 @@ class _Counters(OrderedDict):
 _report_hits = _Counters()
 _report_lock = threading.Lock()
 _report_swept_at = float("-inf")
+_clock = time.monotonic
 
 
 def load_env():
@@ -90,10 +96,24 @@ def load_env():
 
 def _client_ip(request):
     """cf-connecting-ip only when TRUST_CF_CONNECTING_IP=1 (behind Cloudflare, which sets it); any client
-    can send the header, so otherwise the socket peer."""
-    if os.environ.get("TRUST_CF_CONNECTING_IP") == "1" and request.headers.get("cf-connecting-ip"):
-        return request.headers["cf-connecting-ip"]
+    can send the header, so otherwise the socket peer. The header counts only when, stripped, it is at most
+    IP_TEXT_MAX characters and an IP address the ipaddress module accepts; garbage, an empty value or a comma list
+    falls back to the socket peer, which the caller keys as it keys any peer (_client_key)."""
+    if os.environ.get("TRUST_CF_CONNECTING_IP") == "1":
+        value = (request.headers.get("cf-connecting-ip") or "").strip()
+        if value and len(value) <= IP_TEXT_MAX:
+            try:
+                return str(ipaddress.ip_address(value))
+            except ValueError:
+                pass
     return request.client.host if request.client else "?"
+
+
+def _report_ready():
+    """True when the report writer is configured: ANTHROPIC_API_KEY is set and ANTHROPIC_BASE_URL is unset or one
+    serve/overrides.py allows. /health reports it as report_ready, and /report answers 503 without it, before the
+    rate limit."""
+    return bool(os.environ.get("ANTHROPIC_API_KEY")) and overrides.anthropic_base_url() is not None
 
 
 def _report_limits():
@@ -173,7 +193,8 @@ def _report_retry_after(request):
     limits. The per-IP counters are kept least recently used first: past CLIENTS_MAX the oldest is dropped, and at
     most once every IDLE_SWEEP_EVERY_S the ones idle for a day at the old end are, so no request scans them all. A
     dropped IP starts again from zero; the hourly and daily caps are never dropped. The IP is keyed as the other
-    limits key it (_client_key), so an IPv6 client counts once for its whole /64."""
+    limits key it (_client_key), so an IPv6 client counts once for its whole /64. Every window is a duration, timed
+    on the monotonic clock (_clock), so setting the wall clock forward or back neither resets nor stretches one."""
     global _report_swept_at
     ip_key = f"ip:{_client_key(_client_ip(request))}"
     keys = (ip_key, "hour", "day")
@@ -181,7 +202,7 @@ def _report_retry_after(request):
     per_ip_hourly = _report_per_ip_hourly(hour[0])
     per_ip_daily = _report_per_ip_daily(day[0])
     with _report_lock:
-        now = time.time()
+        now = _clock()
         if now - _report_swept_at >= IDLE_SWEEP_EVERY_S:
             _report_swept_at = now
             while _report_hits:
@@ -254,6 +275,8 @@ def _report_request_problem(body):
             on_map = False
         if not on_map:
             return 400, f"location.{name} is not a point on the map"
+    if body.get("location") is not None and (loc.get("lat") is None or loc.get("lng") is None):
+        return 400, "location needs both lat and lng, or neither"
     return None
 
 
@@ -347,7 +370,6 @@ _rate_buckets = OrderedDict()
 _rate_env_warned = set()
 _rate_lock = threading.Lock()
 _rate_swept_at = float("-inf")
-_clock = time.monotonic
 
 
 def _per_minute(path):
@@ -494,14 +516,31 @@ def _lane(pack_id):
         return _lanes[pack_id]
 
 
+NO_BOUNDARIES_LINE = ("no boundary file: /context answers as v1, /jurisdiction is 503 and /report counts only points inside "
+                      "the app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
+_fallback_warned = set()
+_fallback_lock = threading.Lock()
+
+
+def _warn_once(key, message, *args):
+    """Logs a warning the first time key is seen in this process, and never again. It carries no point."""
+    with _fallback_lock:
+        if key in _fallback_warned:
+            return
+        _fallback_warned.add(key)
+    log.warning(message, *args)
+
+
 def _warm_city_cache():
-    """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1."""
+    """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1, and the one
+    NO_BOUNDARIES_LINE warning is logged here (or at the first /report, without a startup). A failed warm-up is logged
+    by its exception's class only."""
     if not resolver.available():
-        log.warning("no boundary file: /context answers as v1 and /jurisdiction is 503 (scripts/fetch_boundaries.sh)")
+        _warn_once("no boundaries", NO_BOUNDARIES_LINE)
     try:
         from serve.cities import ADAPTERS
     except Exception as e:
-        log.warning("city cache warm-up skipped: %s", e)
+        log.warning("city cache warm-up skipped: %s", type(e).__name__)
         return
     for pack_id, adapter in ADAPTERS.items():
         if pack_id != "sf" and resolver.loaded_version() is None:
@@ -510,7 +549,7 @@ def _warm_city_cache():
             adapter.warm()
             log.info("%s city cache warmed", pack_id)
         except Exception as e:
-            log.warning("%s city cache warm-up skipped: %s", pack_id, e)
+            log.warning("%s city cache warm-up skipped: %s", pack_id, type(e).__name__)
 
 
 @app.on_event("startup")
@@ -536,7 +575,7 @@ def _busy_context(adapter, label):
             offline = adapter.unchecked
         return offline(label)
     except Exception as e:
-        log.info("/context: no offline body for %s: %s", label, e)
+        log.info("/context: no offline body for %s: %s", label, type(e).__name__)
         return _empty_context(label)
 
 
@@ -547,7 +586,8 @@ def _context_or_fallback(label, lat, lng, v2=True):
     outside_ca, and sd) runs here, on no lane. v2=False, or no boundary file, is serve.citydata's get_context in the
     sf lane, as v1. When every slot of the lane is taken the answer is the city's offline body (_busy_context). On
     timeout or error, the lane included, the app still gets a valid, empty context. A call still queued when its
-    caller times out is cancelled, so it never reaches the city."""
+    caller times out is cancelled, so it never reaches the city. Every failure is logged by its exception's class only,
+    never its message, which can carry a city URL and its query, the point or an address."""
     fields = {}
     adapter = None
     try:
@@ -562,13 +602,13 @@ def _context_or_fallback(label, lat, lng, v2=True):
     except ValueError:
         raise
     except Exception as e:
-        log.warning("/context could not resolve %s: %s", label, e)
+        log.warning("/context could not resolve %s: %s", label, type(e).__name__)
         return _empty_context(label)
     if getattr(adapter, "offline", False):
         try:
             return {**get_context(label, lat, lng), **fields}
         except Exception as e:
-            log.warning("/context failed for %s: %s", label, e)
+            log.warning("/context failed for %s: %s", label, type(e).__name__)
             return {**_empty_context(label), **fields}
     lane_id = adapter.id if adapter is not None else "sf"
     try:
@@ -580,12 +620,12 @@ def _context_or_fallback(label, lat, lng, v2=True):
     except ValueError as e:
         if not fields:
             raise
-        log.warning("/context failed for %s: %s", label, e)
+        log.warning("/context failed for %s: %s", label, type(e).__name__)
     except FutureTimeout:
         future.cancel()
         log.warning("/context timed out after %.0fs for %s", CONTEXT_TIMEOUT_S, label)
     except Exception as e:
-        log.warning("/context failed for %s: %s", label, e)
+        log.warning("/context failed for %s: %s", label, type(e).__name__)
     return {**_empty_context(label), **fields}
 
 
@@ -593,7 +633,7 @@ def _context_or_fallback(label, lat, lng, v2=True):
 def health():
     boundaries = resolver.loaded_version()
     return {"status": "ok", "model_version": classifier.model_version, "num_classes": len(LABELS),
-            "report_ready": bool(os.environ.get("ANTHROPIC_API_KEY")),
+            "report_ready": _report_ready(),
             "jurisdictions": packs.answering(boundaries is not None), "boundaries_version": boundaries}
 
 
@@ -606,10 +646,10 @@ async def classify(image: UploadFile = File(...), lat: float | None = Form(None)
     try:
         return await run_in_threadpool(classifier.classify, data, latlng)
     except BadImage as e:
-        log.warning("classify: unreadable image: %s", e)
+        log.warning("classify: unreadable image: %s", type(e).__name__)
         raise HTTPException(400, "could not read the image (send JPEG, PNG or WebP)")
-    except Exception:
-        log.exception("classify failed")
+    except Exception as e:
+        log.error("classify failed at %s: %s", _raised_at(e), type(e).__name__)
         raise HTTPException(500, "classifier failed")
 
 
@@ -672,33 +712,88 @@ def _raised_at(error):
         return REPORT_FAILURE_UNPRINTABLE
 
 
+def _in_v1_sf(lat, lng):
+    """The app's v1 San Francisco check (inSanFrancisco in mobile/src/place.ts): the county's box without the Marin
+    Headlands. /report uses it only for a point the resolver cannot answer."""
+    south, north, west, east = V1_SF_BOUNDS
+    marin_south, marin_east = V1_SF_MARIN_HEADLANDS
+    return south <= lat <= north and west <= lng <= east and not (lat > marin_south and lng < marin_east)
+
+
+def _report_place(lat, lng):
+    """(whether a /report point is San Francisco, its Jurisdiction or None), from lat and lng alone and never from
+    /context, resolved as GET /jurisdiction resolves it. Whenever the resolver answers, its answer decides, inside the
+    v1 box too. Only a point it cannot answer, without the boundary file or when the lookup raises, has no Jurisdiction
+    and is San Francisco only inside _in_v1_sf: the box narrows v1 and never grants a jurisdiction. Each of those two
+    cases is warned about once, by class, with no point."""
+    try:
+        if resolver.available():
+            place = resolver.resolve(lat, lng)
+            return place.id == SF_PACK, place
+        _warn_once("no boundaries", NO_BOUNDARIES_LINE)
+    except Exception as e:
+        _warn_once(("resolve", type(e).__name__),
+                   "report could not resolve a point: %s; the v1 San Francisco box fallback is in effect for it",
+                   type(e).__name__)
+    return _in_v1_sf(lat, lng), None
+
+
+def _report_v2_open(place):
+    """True only when serve.claude_report would write a report for place: REPORT_V2_CITIES lists its pack id and the
+    pack is a city or generic pack (v2_enabled, v2_pack). write_report checks the same again before it builds a client;
+    this check keeps a closed city from a city data call and the rate limit. An unresolved point, or any failure, is
+    False."""
+    if place is None:
+        return False
+    try:
+        from serve.claude_report import v2_enabled, v2_pack
+
+        return v2_pack(place.id) is not None and place.id in v2_enabled()
+    except Exception as e:
+        log.warning("report could not read REPORT_V2_CITIES: %s", type(e).__name__)
+        return False
+
+
 @app.post("/report")
 def report(body: dict, request: Request):
+    """v1 for San Francisco and for a body with no location (a location without both lat and lng is a 400, in
+    _report_request_problem): write_report(body, context=...) as before, so the messages and the answer are v1's. Any
+    other point answers REPORT_NOT_YET before the key check, the rate limit, a city data call or a client, unless
+    _report_v2_open; then write_report gets the jurisdiction, so its pack fields, its contact gate and its department
+    check run."""
     problem = _report_request_problem(body)
     if problem:
         return JSONResponse(status_code=problem[0], content={"error": "bad_request", "detail": problem[1]})
     if not os.environ.get("ANTHROPIC_API_KEY"):
         load_env()  # the key can be added to .env while the server runs
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    loc = body.get("location") or {}
+    point = (loc["lat"], loc["lng"]) if loc.get("lat") is not None and loc.get("lng") is not None else None
+    in_sf, place = _report_place(*point) if point else (True, None)
+    if not in_sf and not _report_v2_open(place):
+        return JSONResponse(status_code=503, content=REPORT_NOT_YET)
+    if not _report_ready():
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
     retry_after = _report_retry_after(request)
     if retry_after:
         return JSONResponse(status_code=429, headers={"retry-after": str(retry_after)},
                             content={"error": "rate_limited", "detail": f"too many reports, try again in {_how_long(retry_after)}"})
-    from serve.claude_report import ReportError, write_report  # B
+    from serve.claude_report import ReportError, ReportUnavailable, write_report  # B
 
     ctx = None
-    loc = body.get("location") or {}
     label = body.get("chosen_label") or ((body.get("classification") or {}).get("top_k") or [{}])[0].get("label")
-    if loc.get("lat") is not None and loc.get("lng") is not None and label in LABELS:
+    if point and label in LABELS:
         try:
-            ctx = _context_or_fallback(label, loc["lat"], loc["lng"], v2=False)
+            ctx = _context_or_fallback(label, *point, v2=not in_sf)
         except Exception as e:  # context is a nice-to-have for the report text
             log.warning("context for report failed: %s", _failure_line(e, "writing the report without city data"))
     try:
-        return write_report(body, context=ctx)
+        if in_sf:
+            return write_report(body, context=ctx)
+        return write_report(body, context=ctx, jurisdiction={**place.to_contract(), "county_fips": place.county_fips})
     except ReportError as e:
         log.warning("report failed: %s", _failure_line(e))
+        if not in_sf and isinstance(e, ReportUnavailable):
+            return JSONResponse(status_code=503, content=REPORT_NOT_YET)
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
     except Exception as e:  # e.g. a structured-output validation error: still a clean 503, never a 500
         log.error("report crashed at %s: %s", _raised_at(e), _failure_line(e, "unexpected error, traceback not logged"))

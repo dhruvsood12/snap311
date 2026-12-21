@@ -74,11 +74,11 @@ const APPROVED = [
   },
   {
     title: 'You decide what gets sent',
-    body: 'Fixline never files a report for you. Read it, then copy it into sf311.org or the SF311 app if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.',
+    body: "Fixline never files a report for you. Read it, then copy it into your city's 311 service (SF311, MyLA311 or Get It Done) if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.",
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo, your phone or an address you type. Your phone's map service, Apple or Google, turns the location into an address, or a typed address into a location, and Fixline's server asks DataSF, the city's open data, for similar reports nearby.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when you added it and how many times people said they saw it too. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo, your phone or an address you type. Your phone's map service, Apple or Google, turns the location into an address, or a typed address into a location. Fixline's server checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when you added it and how many times people said they saw it too. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map. Older reports on the map may still show an address.",
   },
 ];
 
@@ -107,7 +107,7 @@ test('the welcome copy follows the copy rules', async () => {
   for (const card of WELCOME_CARDS) {
     const text = `${card.title} ${card.body}`;
     assert.doesNotMatch(text, /[—–]/, card.title);
-    assert.doesNotMatch(text.replace(/911|sf311\.org|SF311/g, ''), /\d/, card.title);
+    assert.doesNotMatch(text.replace(/911|SF311|MyLA311|311 service/g, ''), /\d/, card.title);
     assert.match(card.body, /Fixline/, card.title);
     assert.doesNotMatch(text, /\bwe\b|\bsubmit|never stores your photo|files? (it|the report|your report) (to|with)/i, card.title);
   }
@@ -116,11 +116,13 @@ test('the welcome copy follows the copy rules', async () => {
   assert.match(WELCOME_CARDS[2].body, /sends your photo, location, address and any note you add to its server and to Claude/, 'the location, the address and the note go with the photo (api/http.ts, serve/claude_report.py)');
   assert.match(WELCOME_CARDS[2].body, /Apple or Google/, 'the phone geocodes the location (location.ts)');
   assert.match(WELCOME_CARDS[2].body, /DataSF/, 'the server looks up nearby reports in DataSF (serve/citydata.py)');
+  assert.match(WELCOME_CARDS[2].body, /DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city\./, 'each enabled city names its own open-data source (serve/cities/la.py, serve/cities/sd.py)');
+  assert.match(WELCOME_CARDS[1].body, /your city's 311 service \(SF311, MyLA311 or Get It Done\)/, 'each enabled city names its own 311 service, as its pack does');
   assert.match(WELCOME_CARDS[2].body, /the report's language/, 'the live map keeps the report language (convex schema)');
   assert.match(WELCOME_CARDS[2].body, /how the place was found: the photo, your phone or an address you typed\./, 'the live map keeps where the location came from (location_source)');
   assert.match(WELCOME_CARDS[2].body, /how many open city reports were nearby, when you added it and how many times people said they saw it too\. It never keeps the photo\./, 'the live map keeps the nearby open count, when it was added and its +1 count');
   assert.match(WELCOME_CARDS[2].body, /The location comes from the photo, your phone or an address you type\./, 'a typed address is a location source too (index.tsx, location.ts)');
-  assert.match(WELCOME_CARDS[2].body, /turns the location into an address, or a typed address into a location,/, 'the phone geocodes both ways (location.ts)');
+  assert.match(WELCOME_CARDS[2].body, /turns the location into an address, or a typed address into a location\./, 'the phone geocodes both ways (location.ts)');
 });
 
 test('card position is in the heading name', async () => {
@@ -172,11 +174,20 @@ test('markSeen writes the flag and swallows a failed write', async () => {
   assert.doesNotThrow(() => broken.markSeen());
 });
 
+test('photo.ts touches Paths.document only for its journal file', () => {
+  const code = source('photo.ts');
+  const uses = code.match(/Paths\.document/g) ?? [];
+  const journal = code.match(/new File\(Paths\.document, (?:JOURNAL_NAME|`\$\{JOURNAL_NAME\}\.tmp`)\)/g) ?? [];
+  assert.ok(uses.length >= 3);
+  assert.equal(journal.length, uses.length, 'photo.ts uses Paths.document for something other than the journal file');
+  assert.match(code, /const JOURNAL_NAME = 'picked-photos\.json';/);
+});
+
 test('only welcomeStore.ts reads the flag file', () => {
   const files = readdirSync(SRC, { recursive: true }).filter((path) => /\.tsx?$/.test(path));
   assert.ok(files.length > 20, 'the source walk found too few files');
   const importers = files.filter((path) => /from 'expo-file-system'/.test(source(path))).sort();
-  assert.deepEqual(importers, [join('api', 'http.ts'), 'welcomeStore.ts']);
+  assert.deepEqual(importers, [join('api', 'http.ts'), 'photo.ts', 'welcomeStore.ts']);
   const code = source('welcomeStore.ts');
   assert.match(code, /new File\(Paths\.document, 'welcome-seen'\)/);
   assert.match(flat(code), /seen: \(\) => flag\(\)\.exists,/, 'an inverted check would also contain .exists');
@@ -378,7 +389,7 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address, and Fixline's server asks DataSF, the city's open data, for similar reports nearby\. The live map never stores the photo\. It keeps the category, agency and location, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too\. Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address\. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check\. The live map never stores the photo\. It keeps the category, agency and location, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too\. Fixline doesn't send the address or the report's text to the live map\. Older reports on the map may still show an address\.",/,
   );
 });
 
@@ -470,44 +481,63 @@ test('once the flag is set, the tabs render straight away', async () => {
   assert.notEqual(tabsLayout(welcomeGate(store({ seen: () => true })))().type, 'Redirect');
 });
 
-test('coverage rows with SF only claim nothing about Los Angeles or San Diego being available', async () => {
+test('coverage rows for the enabled cities say what Fixline does in each, with no written-report claim for LA or SD, and only San Francisco is measured', async () => {
   const { coverageRows } = await import('../src/coverage.ts');
   const { PLACE_CITIES } = await import('../src/place.ts');
   assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [
-    'San Francisco: available. Photo accuracy is measured in this city.',
-    'Los Angeles: not available in this version. Photo accuracy is not measured in this city.',
-    'San Diego: not available in this version. Photo accuracy is not measured in this city.',
-  ]);
+    'San Francisco: Fixline suggests the problem, checks for open city reports nearby, writes the report and links to SF311. Photo accuracy is measured in this city.',
+    'Los Angeles: Fixline suggests the problem, checks for open city reports nearby and links to MyLA311. Photo accuracy is not measured in this city.',
+    'San Diego: Fixline suggests the problem, checks for open city reports nearby and links to Get It Done. Photo accuracy is not measured in this city.',
+  ], 'design round 7 L4: no written-report claim for a city whose writer the server controls');
+  const { appModule } = await import('./appModules.mjs');
+  const { CITY_SERVICES } = await appModule('cityService.ts');
+  const rows = coverageRows(['la', 'sd']);
+  assert.match(rows[1], new RegExp(`links to ${CITY_SERVICES.la.channel}\\.`), 'the LA row names the pack channel');
+  assert.match(rows[2], new RegExp(`links to ${CITY_SERVICES.sd.channel}\\.`), 'the SD row names the pack channel');
+  assert.deepEqual(coverageRows([])[1], 'Los Angeles: not available in this version. Photo accuracy is not measured in this city.');
   assert.doesNotMatch(coverageRows(PLACE_CITIES.map((city) => city.id)).join(' '), /coming|soon/i);
 });
 
-test('coverage rows follow the place gate: a city the app starts accepting becomes available, not measured in this city', async () => {
+test('coverage rows follow the place gate: a city reads available exactly when placeFix accepts a point in it', async () => {
   const { coverageRows } = await import('../src/coverage.ts');
   const { PLACE_CITIES, placeFix } = await import('../src/place.ts');
-  const la = { lat: 34.05, lng: -118.25, source: 'gps' };
-  assert.equal(placeFix(la).kind, 'outside');
-  PLACE_CITIES.push({ id: 'la', contains: (lat, lng) => lat === 34.05 && lng === -118.25 });
-  try {
-    assert.equal(placeFix(la).kind, 'ready');
-    assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [
-      'San Francisco: available. Photo accuracy is measured in this city.',
-      'Los Angeles: available. Photo accuracy is not measured in this city.',
-      'San Diego: not available in this version. Photo accuracy is not measured in this city.',
-    ]);
-  } finally {
-    PLACE_CITIES.pop();
+  const rows = coverageRows(PLACE_CITIES.map((city) => city.id));
+  const points = [
+    ['San Francisco', { lat: 37.7614, lng: -122.4313, source: 'gps' }],
+    ['Los Angeles', { lat: 34.0537, lng: -118.2428, source: 'gps' }],
+    ['San Diego', { lat: 32.7157, lng: -117.1611, source: 'gps' }],
+  ];
+  assert.equal(rows.length, points.length);
+  for (const [name, point] of points) {
+    const row = rows.find((text) => text.startsWith(`${name}: `));
+    assert.ok(row, name);
+    assert.equal(!/not available in this version/.test(row), placeFix(point).kind === 'ready', name);
   }
-  assert.match(coverageRows(PLACE_CITIES.map((city) => city.id))[1], /not available in this version/);
+  assert.match(coverageRows(['sf'])[1], /not available in this version/, 'a city left out of the list is not available');
 });
 
-test('place.ts decides readiness from the same list About reads, and About names no city itself', () => {
+test('place.ts decides readiness from the same list About reads, and About and the welcome name only cities the gate has opened', async () => {
+  const { PLACE_CITIES } = await import('../src/place.ts');
   assert.match(flat(source('place.ts')), /kind: PLACE_CITIES\.some\(\(city\) => city\.contains\(fix\.lat, fix\.lng\)\) \? 'ready' : 'outside'/);
+  const open = PLACE_CITIES.map((city) => city.name);
   for (const path of ['app/(tabs)/about.tsx', 'app/welcome.tsx', 'welcome.ts']) {
-    assert.doesNotMatch(source(path), /Los Angeles|San Diego/, `${path} must not name a city the gate has not opened`);
+    const text = source(path);
+    for (const name of ['San Francisco', 'Los Angeles', 'San Diego', 'Oakland', 'San Jose', 'Sacramento', 'Fresno', 'Long Beach']) {
+      if (text.includes(name)) assert.ok(open.includes(name), `${path} names ${name}, which the gate has not opened`);
+    }
   }
   const about = flat(source('app/(tabs)/about.tsx'));
   assert.match(about, /const rows = coverageRows\(PLACE_CITIES\.map\(\(city\) => city\.id\)\);/);
   assert.match(about, /\{rows\.map\(\(text, index\) => \( <Note key=\{text\} first=\{index === 0\} text=\{text\} \/>/);
+});
+
+test("About names each enabled city's 311 service and open-data source, as design wrote it (gate copy a)", () => {
+  const code = source('app/(tabs)/about.tsx');
+  assert.match(code, /"Names the agency that usually handles that kind of problem in San Francisco, from the city's own 311 history\. In Los Angeles and San Diego, it names the category to pick in the city's own 311 service\.",/);
+  assert.match(code, /"It never files for you\. Copy the report into your city's 311 service: SF311, MyLA311 or Get It Done\.",/);
+  assert.match(code, /311 photos kept out of training and tuning, \$\{perClass\} of each category\. [^`]*\(\$\{accuracy\.model_version\}, \$\{accuracy\.run_on\}\)\. It hasn't been measured in Los Angeles or San Diego\.`\}/);
+  assert.match(flat(code), /Data: DataSF 311 Cases, MyLA311 Cases and San Diego's Get It Done requests\. Grew out of Cal Hacks 13\.0, Oct 2026\. Not affiliated with any city or 311 service\./);
+  assert.doesNotMatch(code, /sf311\.org or the SF311 app|Data: DataSF 311 Cases\. /);
 });
 
 test('no About row style is the absolute hairline, which would pull the row out of the flow', () => {
@@ -526,11 +556,17 @@ test('About keeps the non-affiliation line and the Claude (AI) note, and links n
   assert.doesNotMatch(code, /privacy|terms of|lorem|TODO|placeholder/i);
 });
 
-test('About states the pin colours as main draws them: by agency, with the letters from AUTHORITIES', async () => {
-  const letters = [...source('categories.ts').matchAll(/letter: '(\w)'/g)].map((match) => match[1]).join('');
-  assert.equal(letters, 'DMUH');
-  assert.match(flat(source('app/(tabs)/about.tsx')), /AUTHORITIES\.slice\(0, -1\)\.map\(\(authority\) => authority\.letter\)/);
-  assert.match(flat(source('app/(tabs)/about.tsx')), /Pins are colored by agency, \$\{AUTHORITY_COUNT\} groups, each with its own letter: \$\{PIN_LETTERS\}\./);
+test('About states the pin colours as the map draws them: by kind of work, with the group names exactly as the legend shows them, and no agency letters', async () => {
+  const groups = JSON.parse(readFileSync(join(SRC, '..', '..', 'contracts', 'work_groups.json'), 'utf8')).groups.map((group) => group.display_name);
+  assert.deepEqual(groups, ['Streets and sidewalks', 'Traffic and parking', 'Water and sewer', 'Cleanliness', 'Other']);
+  assert.match(flat(source('mapPlace.ts')), /export const PIN_MARKS: readonly PinMark\[\] = \(Object\.keys\(GROUP_GLYPHS\) as WorkGroup\[\]\)\.map\(/);
+  const about = flat(source('app/(tabs)/about.tsx'));
+  assert.match(about, /import \{ PIN_MARKS \} from '\.\.\/\.\.\/mapPlace';/);
+  assert.match(about, /const PIN_GROUPS = `\$\{PIN_MARKS\.slice\(0, -1\)\.map\(\(mark\) => mark\.name\)\.join\(', '\)\}, and \$\{PIN_MARKS\[PIN_MARKS\.length - 1\]\.name\}`;/, 'the legend names, in order, with a serial "and"');
+  assert.doesNotMatch(about, /toLowerCase|toUpperCase/, 'the names read exactly as the legend shows them');
+  assert.match(about, /Pins are colored by kind of work, \$\{PIN_MARKS\.length\} groups, each with its own symbol: \$\{PIN_GROUPS\}\./);
+  assert.doesNotMatch(about, /AUTHORITIES|AUTHORITY_COUNT|PIN_LETTERS|\.letter\b|colored by agency/, 'About no longer describes the retired agency letters');
+  assert.doesNotMatch(source('categories.ts'), /\bletter\b|AUTHORITY_COUNT/, 'the agency letters and their count went with the letter pins');
 });
 
 test('the welcome step line stays whole at large text: the row wraps and the progress group does not shrink', () => {
@@ -853,7 +889,7 @@ const LIVE_MAP_FIELDS = {
   category: { about: 'It keeps the category', welcome: 'the map keeps the problem type' },
   display_name: { folded: 'category', why: "the category's readable name" },
   agency: { about: 'agency and location', welcome: 'department and place' },
-  authority_group: { folded: 'agency', why: "the agency's colour group on the map" },
+  authority_group: { folded: 'category', why: "the category's kind of work, which colours its map pin" },
   lat: { about: 'and location', welcome: 'and place' },
   lng: { about: 'and location', welcome: 'and place' },
   jurisdiction: { folded: 'lat', why: 'the city the location is in' },

@@ -43,6 +43,7 @@ def client(monkeypatch):
                                                        "label": label}
     fake_report = types.ModuleType("serve.claude_report")
     fake_report.ReportError = ReportError
+    fake_report.ReportUnavailable = type("ReportUnavailable", (ReportError,), {})
     fake_report.write_report = lambda body, context=None: json.loads((EXAMPLES / "report.response.json").read_text())
     monkeypatch.setitem(sys.modules, "serve.citydata", fake_city)
     monkeypatch.setitem(sys.modules, "serve.claude_report", fake_report)
@@ -476,7 +477,7 @@ def test_idle_client_counters_are_dropped(client, monkeypatch):
     import serve.app as appmod
     _claude_calls(monkeypatch)
     for i in range(300):
-        appmod._report_hits[f"ip:10.9.{i // 256}.{i % 256}"].append(0.0)
+        appmod._report_hits[f"ip:10.9.{i // 256}.{i % 256}"].append(appmod._clock() - appmod.REPORT_PER_IP_KEEP_S - 1)
     assert client.post("/report", json=_report_body(client)).status_code == 200
     assert not any(k.startswith("ip:10.9.") for k in appmod._report_hits)
 

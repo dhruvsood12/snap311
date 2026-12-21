@@ -1,4 +1,5 @@
-"""Selects option B's val subset for the non-SF report eval (docs/DECISIONS.md, PROPOSED, 2026-12-19).
+"""Selects option B's val subset for the non-SF report eval (docs/DECISIONS.md, 2026-12-19, option B,
+chosen by Dhruv on 2026-12-21).
 
     python3 eval/select_subset_b.py          writes reports/claude_prompt_dev_ids_b119.csv
 

@@ -5,18 +5,19 @@ other way runs outside both, and the API calls four hosts on its own: its startu
 background refreshes call the three city APIs, and /report calls the Claude API. OUTBOUND names the setting for each:
 - SNAP311_SF_API_URL, SNAP311_LA_API_URL, SNAP311_SD_FILE_URL: DataSF, MyLA311 and San Diego's open-requests file,
   read at import through serve/overrides.py, which takes only an https URL on a loopback IP literal.
-- ANTHROPIC_BASE_URL: the Claude API, read by the anthropic SDK when serve/claude_report.py makes a client.
+- ANTHROPIC_BASE_URL: the Claude API, read through serve/overrides.py when serve/claude_report.py makes a client;
+  it takes only an https URL on api.anthropic.com or on loopback, and any other value turns the report writer off.
 Unset, each is the real host.
 
 loopback_env(base) is the environment for an API child, built from an allowlist rather than by copying base
 (default os.environ): only PATH, HOME, TMPDIR, LANG, LC_*, TZ, PYTHONDONTWRITEBYTECODE and PYTHONPYCACHEPREFIX come
-from base. To them it adds every OUTBOUND setting on 127.0.0.1 port 9, where nothing listens, so a call fails at once
-(https for the three cities, http for ANTHROPIC_BASE_URL); NO_PROXY=*; and SNAP311_ENV at a file that does not exist,
+from base. To them it adds every OUTBOUND setting as an https URL on 127.0.0.1 port 9, where nothing listens, so a
+call fails at once; NO_PROXY=*; and SNAP311_ENV at a file that does not exist,
 so serve.app reads no dotenv file. Keyword overrides can set anything else the caller names, and point an OUTBOUND
 setting at a fake server, on loopback only. The result is an Environment, whose repr hides its values. It ends with
 assert_loopback, which raises NotLoopback, naming variables and never their values, for a proxy variable, for a
-SNAP311_ENV that is unset or exists, and for an OUTBOUND setting that is missing or is not a URL on a loopback IP
-literal.
+SNAP311_ENV that is unset or exists, and for an OUTBOUND setting that is missing or is not an https URL on a
+loopback IP literal.
 
 api_process(port, cache_dir) gives subprocess.Popen(**api_process(port, cache_dir)) both halves: loopback_env(),
 and a child that runs under the network guard (guarded_child), so a host OUTBOUND misses is refused as well. The
@@ -37,6 +38,7 @@ For a probe outside pytest:  python -m serve.tests.api_harness PORT
 It serves until Ctrl-C, SIGTERM or SIGHUP, which it passes on to the API child; it never leaves the child running,
 and it removes its cache directory. cli_process(port) starts that command line for a test.
 """
+import collections.abc
 import importlib
 import os
 import signal
@@ -54,29 +56,82 @@ OUTBOUND = {
     "SNAP311_SF_API_URL": f"https://{DEAD}/resource/vw6y-z8j6.json",
     "SNAP311_LA_API_URL": f"https://{DEAD}/resource",
     "SNAP311_SD_FILE_URL": f"https://{DEAD}/get_it_done_requests_open_datasd.csv",
-    "ANTHROPIC_BASE_URL": f"http://{DEAD}",
+    "ANTHROPIC_BASE_URL": f"https://{DEAD}",
 }
 NO_DOTENV = "/nonexistent/snap311-api-harness-reads-no-dotenv"
 FIXED = {"SNAP311_ENV": NO_DOTENV, "NO_PROXY": "*", "no_proxy": "*"}
 APP = "serve.app:app"
 
 
-PASSED = ("PATH", "HOME", "TMPDIR", "LANG", "TZ", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")
-PASSED_PREFIXES = ("LC_",)
+LOCALE = ("LANG", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME")
+PASSED = ("PATH", "HOME", "TMPDIR", "TZ", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX", *LOCALE)
 
 
 class NotLoopback(ValueError):
     pass
 
 
+class _HiddenView:
+    """items() or values() of an Environment. A plain iterable on purpose: a Set or a Mapping view would make pytest
+    diff two of them element by element and print the values, while this one has a repr that names the variables and
+    an equality that is identity, so a failed comparison shows the repr alone."""
+
+    def __init__(self, env: "Environment", kind: str) -> None:
+        self._env, self._kind = env, kind
+
+    def _real(self):
+        return dict.items(self._env) if self._kind == "items" else dict.values(self._env)
+
+    def __iter__(self):
+        return iter(self._real())
+
+    def __len__(self) -> int:
+        return len(self._env)
+
+    def __contains__(self, item) -> bool:
+        return item in self._real()
+
+    def __repr__(self) -> str:
+        return f"<environment {self._kind}: {', '.join(sorted(self._env))}; values hidden>"
+
+    __str__ = __repr__
+
+
 class Environment(dict):
     """A child's environment. Its repr names the variables and hides their values, so an assertion or a traceback
-    that shows it never prints a value."""
+    that shows it never prints a value. copy(), env | x and x | env give an Environment, and items() and values()
+    give views with the same repr. dict(env) and {**env} cannot be intercepted: CPython builds the plain dict
+    itself, and a plain dict prints its values. They are not made safe here; test_no_env_in_reports.py fails any
+    test that builds one from a name bound to an Environment, and iterating items() or values() hands the values to
+    the caller, who must not put them in an assertion."""
 
     def __repr__(self) -> str:
         return f"<environment: {', '.join(sorted(self))}; values hidden>"
 
     __str__ = __repr__
+
+    def copy(self) -> "Environment":
+        return Environment(self)
+
+    def __or__(self, other):
+        if not isinstance(other, collections.abc.Mapping):
+            return NotImplemented
+        merged = Environment(self)
+        merged.update(other)
+        return merged
+
+    def __ror__(self, other):
+        if not isinstance(other, collections.abc.Mapping):
+            return NotImplemented
+        merged = Environment(other)
+        merged.update(self)
+        return merged
+
+    def items(self):
+        return _HiddenView(self, "items")
+
+    def values(self):
+        return _HiddenView(self, "values")
 
 
 def _proxy(name: str) -> bool:
@@ -84,10 +139,11 @@ def _proxy(name: str) -> bool:
 
 
 def _passed(name: str) -> bool:
-    """The only variables loopback_env takes from its base: what any process needs (PATH, HOME, TMPDIR, the locale
-    and TZ) and the bytecode settings, so a child that imports the checkout's modules writes no __pycache__ there
-    when its parent writes none."""
-    return name in PASSED or name.startswith(PASSED_PREFIXES)
+    """The only variables loopback_env takes from its base: what any process needs (PATH, HOME, TMPDIR, TZ and the
+    eight locale variables LANG, LC_ALL, LC_COLLATE, LC_CTYPE, LC_MESSAGES, LC_MONETARY, LC_NUMERIC and LC_TIME,
+    by name, so no other LC_* passes) and the bytecode settings, so a child that imports the checkout's modules
+    writes no __pycache__ there when its parent writes none."""
+    return name in PASSED
 
 
 def _dropped(name: str) -> bool:
@@ -95,14 +151,10 @@ def _dropped(name: str) -> bool:
     return name == "SODA_APP_TOKEN" or (name.startswith("ANTHROPIC_") and name != "ANTHROPIC_BASE_URL")
 
 
-def _schemes(name: str) -> tuple:
-    return ("http", "https") if name == "ANTHROPIC_BASE_URL" else ("https",)
-
-
 def assert_loopback(env) -> None:
     """NotLoopback unless env keeps the API on loopback. The message names variables, never their values."""
-    bad = [f"{name} is missing or not a URL on a loopback IP literal" for name in OUTBOUND
-           if not loopback_url(env.get(name), _schemes(name))]
+    bad = [f"{name} is missing or not an https URL on a loopback IP literal" for name in OUTBOUND
+           if not loopback_url(env.get(name))]
     bad += [f"{name} is set" for name in env if _proxy(name)]
     dotenv = env.get("SNAP311_ENV")
     if not dotenv or Path(dotenv).exists():
@@ -111,10 +163,22 @@ def assert_loopback(env) -> None:
         raise NotLoopback("the API would be able to reach a host that is not loopback: " + "; ".join(bad))
 
 
+def child_env(base=None, **extra) -> Environment:
+    """The environment for a child that is not the API (a child pytest, a shell script under test): the PASSED
+    variables of base (default os.environ), SNAP311_ENV at a file that does not exist, PYTHONDONTWRITEBYTECODE=1
+    and the extra variables the caller names. Nothing else of the parent's reaches it."""
+    env = Environment({k: v for k, v in (os.environ if base is None else base).items() if _passed(k)})
+    env["SNAP311_ENV"] = NO_DOTENV
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env.update(extra)
+    return env
+
+
 def loopback_env(base=None, **overrides) -> Environment:
     """Built from an allowlist: only the PASSED variables of base (default os.environ), then OUTBOUND, FIXED and
-    the overrides the caller names."""
+    the overrides the caller names. PYTHONDONTWRITEBYTECODE is always 1."""
     env = Environment({k: v for k, v in (os.environ if base is None else base).items() if _passed(k)})
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.update(OUTBOUND)
     env.update(FIXED)
     env.update(overrides)
@@ -206,7 +270,7 @@ def in_process(monkeypatch) -> None:
     assert_in_process_loopback()
 
 
-FORWARDED = (signal.SIGTERM, signal.SIGHUP)
+FORWARDED = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 def _stop(child) -> None:
@@ -223,28 +287,44 @@ def _stop(child) -> None:
 def main(argv=None) -> int:
     """Serves the API on 127.0.0.1:PORT until it is stopped, then removes its cache directory. Ctrl-C, SIGTERM and
     SIGHUP to this process are passed on to the API child as SIGTERM, which ends uvicorn gracefully, and the child is
-    stopped and reaped whatever ends the wait, so it never outlives this process."""
+    stopped and reaped whatever ends the wait, so it never outlives this process. The handlers are installed before
+    the cache directory is made and before the child is started: a signal in that window only records itself, the
+    directory is removed on the way out, and the child is either never started or is stopped at once."""
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1 or not args[0].isdigit():
         raise SystemExit("usage: python -m serve.tests.api_harness PORT")
     port = int(args[0])
-    with tempfile.TemporaryDirectory(prefix="snap311-api-harness-") as cache:
-        process = api_process(port, cache)
-        print(f"serving on http://127.0.0.1:{port}, every outbound host {DEAD}, caches in {cache}", file=sys.stderr)
-        with subprocesses_allowed([sys.executable]):
-            child = subprocess.Popen(**process)
-        previous = {sig: signal.signal(sig, lambda signum, frame: child.send_signal(signal.SIGTERM))
-                    for sig in FORWARDED}
-        try:
-            while True:
-                try:
-                    return child.wait()
-                except KeyboardInterrupt:
+    state = {"child": None, "signal": None}
+
+    def on_signal(signum, frame):
+        state["signal"] = signum
+        if state["child"] is not None:
+            state["child"].send_signal(signal.SIGTERM)
+
+    previous = {sig: signal.signal(sig, on_signal) for sig in FORWARDED}
+    try:
+        with tempfile.TemporaryDirectory(prefix="snap311-api-harness-") as cache:
+            process = api_process(port, cache)
+            print(f"serving on http://127.0.0.1:{port}, every outbound host {DEAD}, caches in {cache}",
+                  file=sys.stderr)
+            if state["signal"] is not None:
+                return 128 + state["signal"]
+            with subprocesses_allowed([sys.executable]):
+                child = subprocess.Popen(**process)
+            state["child"] = child
+            try:
+                if state["signal"] is not None:
                     child.send_signal(signal.SIGTERM)
-        finally:
-            for sig, handler in previous.items():
-                signal.signal(sig, handler)
-            _stop(child)
+                while True:
+                    try:
+                        return child.wait()
+                    except KeyboardInterrupt:
+                        child.send_signal(signal.SIGTERM)
+            finally:
+                _stop(child)
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 def cli_process(port, **overrides) -> dict:

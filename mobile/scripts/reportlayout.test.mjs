@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { identifyBlockedReason } from '../src/blockedReason.ts';
+import { appModule } from './appModules.mjs';
 import { MAX_TEXT_SCALE, STACK_SCALE } from '../src/textScale.ts';
 import { COMPACT_STEP_SCALE, FONT_SCALE_CAP, TARGET, compactHeader, estimatedWidth, inlineHeaderFits, rowMetrics } from '../src/reportLayout.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+const { identifyBlockedReason } = await appModule('blockedReason.ts');
 const report = readFileSync(join(SRC, 'app', '(tabs)', 'index.tsx'), 'utf8').replace(/\s+/g, ' ');
 
 test('at font scale 2.0 on a 360 dp screen the brand and step label cannot share a row, so the header goes compact', () => {
@@ -89,7 +90,7 @@ test('the language row is aligned like the address row: top padded by the pad, l
 test('Identify is blocked with a spoken reason while the address is being edited', () => {
   assert.match(report, /const blockedReason = identifyBlockedReason\(\{ hasPhoto: !!photo, editing, locationKind: location\.kind \}\);/);
   assert.match(report, /disabled=\{!!blockedReason\} accessibilityHint=\{blockedReason \?\? undefined\}/);
-  assert.match(report, /function identify\(\) \{ if \(!photo \|\| blockedReason \|\| editingRef\.current\) \{ return; \}/);
+  assert.match(report, /function identify\(\) \{ if \(!photo \|\| blockedReason \|\| editingRef\.current \|\| submitted\.current\) \{ return; \}/);
 });
 
 test('identifyBlockedReason gives each reason, with editing winning over a ready location', () => {
@@ -100,7 +101,7 @@ test('identifyBlockedReason gives each reason, with editing winning over a ready
   assert.equal(gate({ editing: true, locationKind: 'address' }), 'Choose an address above or cancel the change first.');
   assert.equal(gate({ hasPhoto: false, editing: true }), 'Take or choose a photo first.');
   assert.equal(gate({ locationKind: 'locating' }), 'Finding the location…');
-  assert.equal(gate({ locationKind: 'outside' }), 'Needs a San Francisco location. Enter an address above.');
+  assert.equal(gate({ locationKind: 'outside' }), 'Needs a location in San Francisco, Los Angeles or San Diego. Enter an address above.');
   assert.equal(gate({ locationKind: 'denied' }), 'Needs a location to route. Enter an address above.');
   assert.equal(gate({ locationKind: 'failed' }), 'Needs a location to route. Enter an address above.');
 });
@@ -144,10 +145,11 @@ test('identify() returns early on the live editing ref, so a stale closure canno
   assert.match(report, /const editingRef = useRef\(false\); function setEditing\(next: boolean\) \{ editingRef\.current = next; setEditingState\(next\); \}/);
   assert.equal(report.match(/setEditingState\(/g)?.length, 1);
   const guard = report.match(/function identify\(\) \{ if \((.+?)\) \{ return; \}/)[1];
-  const sends = new Function('photo', 'blockedReason', 'editingRef', `return !(${guard});`);
+  const sends = new Function('photo', 'blockedReason', 'editingRef', 'submitted', `return !(${guard});`);
   const staleClosure = { photo: { uri: 'x' }, blockedReason: null };
-  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: false }), true);
-  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: true }), false);
+  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: false }, { current: false }), true);
+  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: true }, { current: false }), false);
+  assert.equal(sends(staleClosure.photo, staleClosure.blockedReason, { current: false }, { current: true }), false);
 });
 
 const TABLE = [
@@ -171,7 +173,7 @@ const TABLE = [
   [true, false, 'address', null],
   [true, false, 'denied', 'Needs a location to route. Enter an address above.'],
   [true, false, 'failed', 'Needs a location to route. Enter an address above.'],
-  [true, false, 'outside', 'Needs a San Francisco location. Enter an address above.'],
+  [true, false, 'outside', 'Needs a location in San Francisco, Los Angeles or San Diego. Enter an address above.'],
   [true, true, 'idle', 'Choose an address above or cancel the change first.'],
   [true, true, 'locating', 'Choose an address above or cancel the change first.'],
   [true, true, 'ready', 'Choose an address above or cancel the change first.'],

@@ -1,9 +1,11 @@
 import { ConvexProvider } from 'convex/react';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { convex } from '../live';
+import { loadJournal, sweepPhotoCache } from '../photo';
 import { useReduceMotion } from '../reduceMotion';
 import { useTheme } from '../theme';
 
@@ -32,6 +34,10 @@ function Screens() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    loadJournal();
+    sweepPhotoCache();
+  }, []);
   const { scheme, colors } = useTheme();
   const navigation = scheme === 'dark' ? DarkTheme : DefaultTheme;
   return (

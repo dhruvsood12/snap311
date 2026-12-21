@@ -21,6 +21,9 @@ dataset for, history_dataset alone answers, and the scope says so.
 SNAP311_LA_API_URL replaces HOST for a test or review server, only with an https URL on a loopback address
 (serve/overrides.py); any other value is ignored. The app token goes only to OFFICIAL_HOST.
 
+Every failure, of the open check, a refresh or the warm-up, is logged by its exception's class only, never its
+message, which can carry a SODA URL with the point in its query.
+
 Known limits:
 - data_as_of is the newest record's createddate (LA local time) in this year's dataset or, when the pack has none
   for this year, in the newest dataset it has for an earlier year. On a cold start, until the first newest-record
@@ -231,9 +234,9 @@ class _DeadlineHTTPSHandler(urllib.request.HTTPSHandler):
 
 
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to https on the city's own host and port, inside the same deadline; any other is refused,
-    and urllib raises HTTPError. A followed redirect's response is closed before urllib would read its body, which
-    it reads whole, without a cap."""
+    """Follows a redirect only to https on the city's own host and port, with no user part (overrides.has_userinfo),
+    inside the same deadline; any other is refused, and urllib raises HTTPError. A followed redirect's response is
+    closed before urllib would read its body, which it reads whole, without a cap."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
@@ -242,7 +245,7 @@ class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
             port = parts.port or 443
         except ValueError:
             port = None
-        if parts.scheme != "https" or parts.hostname != _HOSTNAME or port != _PORT:
+        if parts.scheme != "https" or parts.hostname != _HOSTNAME or port != _PORT or overrides.has_userinfo(parts):
             log.warning("la: refused a redirect from %s to %s://%s", _HOSTNAME, parts.scheme, parts.hostname)
             return None
         new = super().redirect_request(req, fp, code, msg, headers, target)
@@ -488,7 +491,7 @@ def compute_fix_time(label: str, timeout: float = TIMEOUT_STATS_S) -> dict[str, 
             scope = SCOPE
         except Exception as e:
             log.warning("la: fix time for %s: history dataset %s failed, using %s only: %s",
-                        label, history, primary, e)
+                        label, history, primary, type(e).__name__)
     n = sum(hist.values())
     if not n:
         return None
@@ -549,7 +552,7 @@ def _refresh_async(key: str, fn) -> None:
             fn()
             ok = True
         except Exception as e:
-            log.warning("la: refresh of %s failed: %s", key, e)
+            log.warning("la: refresh of %s failed: %s", key, type(e).__name__)
         finally:
             settle(ok)
 
@@ -687,7 +690,7 @@ def _live_check(label: str, lat: float, lng: float) -> list[dict[str, Any]] | No
         try:
             result.append(nearby_open(label, lat, lng))
         except Exception as e:
-            log.info("la: open check for %s failed: %s", label, e)
+            log.info("la: open check for %s failed: %s", label, type(e).__name__)
         finally:
             slots.release()
 
@@ -708,7 +711,7 @@ def warm_cache(labels: list[str] | None = None) -> dict[str, Any]:
     try:
         meta = _meta_entry(_meta_dataset(_now()))
     except Exception as e:
-        log.warning("la: newest record lookup failed: %s", e)
+        log.warning("la: newest record lookup failed: %s", type(e).__name__)
         meta = None
     if meta:
         out[META_KEY] = meta
@@ -717,7 +720,7 @@ def warm_cache(labels: list[str] | None = None) -> dict[str, Any]:
         try:
             entry = compute_fix_time(label)
         except Exception as e:
-            log.warning("la: fix time for %s failed: %s", label, e)
+            log.warning("la: fix time for %s failed: %s", label, type(e).__name__)
             continue
         if entry:
             out[label] = entry

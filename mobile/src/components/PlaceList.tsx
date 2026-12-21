@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { FlatList, type HostInstance, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { pinLabel, sortPlaces } from '../a11yText';
 import { ReportCluster } from '../live';
-import { pinMarkOf, placeAddress, placeName, placeOrAgency } from '../mapPlace';
+import { pinMarkOf, placeAddress, placeName, placeOrGroup } from '../mapPlace';
 import { pinGeometry } from '../textScale';
 import { hairline, themed, useTheme } from '../theme';
 import { Icon } from './Icon';
@@ -43,7 +43,7 @@ export function PlaceList({
         const mark = pinMarkOf(item.latest);
         const name = placeName(item.latest);
         const address = placeAddress(item.latest);
-        const tail = placeOrAgency(item.latest);
+        const tail = placeOrGroup(item.latest);
         const reports = item.count === null ? null : item.count === 1 ? '1 report' : `${item.count} reports`;
         const line = [reports, tail].filter(Boolean).join(', ');
         return (

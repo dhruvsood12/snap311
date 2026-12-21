@@ -20,13 +20,27 @@ import sys
 
 import pytest
 
-from serve.tests.netguard import allow_subprocess, no_network
+from serve.tests.netguard import (allow_subprocess, no_network, pytest_configure, pytest_make_collect_report,
+                                  pytest_runtest_makereport, pytest_runtest_setup)
 from serve.tests.sf_isolation import sf_isolated
 
 os.environ["SNAP311_ENV"] = "/nonexistent/snap311-tests-never-read-a-real.env"
 for _name in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "SNAP311_SF_API_URL", "SNAP311_LA_API_URL",
               "SNAP311_SD_FILE_URL"):
     os.environ.pop(_name, None)
+
+
+def _names(side):
+    return ", ".join(sorted(map(str, side))) if isinstance(side, dict) else type(side).__name__
+
+
+def pytest_assertrepr_compare(config, op, left, right):
+    from serve.tests.api_harness import Environment
+
+    if isinstance(left, Environment) or isinstance(right, Environment):
+        return [f"environment comparison ({op}), values hidden",
+                f"left: <{type(left).__name__}: {_names(left)}>",
+                f"right: <{type(right).__name__}: {_names(right)}>"]
 
 
 class CityAPIStubbed(OSError):

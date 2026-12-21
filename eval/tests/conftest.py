@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from serve.tests.netguard import allow_subprocess, no_network
+from serve.tests.netguard import (allow_subprocess, no_network, pytest_configure, pytest_make_collect_report,
+                                  pytest_runtest_makereport, pytest_runtest_setup)
 from serve.tests.sf_isolation import sf_isolated
 
 for _name in ("ANTHROPIC_BASE_URL", "SNAP311_SF_API_URL", "SNAP311_LA_API_URL", "SNAP311_SD_FILE_URL"):
