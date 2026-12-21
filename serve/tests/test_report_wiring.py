@@ -635,7 +635,8 @@ def test_a_listed_city_runs_the_v2_writer_with_the_resolved_jurisdiction_and_the
     assert out["jurisdiction"] == place.to_contract()
     assert out["filing"] == packs.filing(place, "graffiti") == {
         "name": LA_PACK["channels"]["web"]["name"], "url": LA_PACK["channels"]["web"]["url"],
-        "phone": LA_PACK["channels"]["phone"][0]["number"], "app": LA_PACK["channels"]["app_ios"]["name"],
+        "phone": LA_PACK["channels"]["phone"][0]["number"], "phone_label": LA_PACK["channels"]["phone"][0]["label"],
+        "app": LA_PACK["channels"]["app_ios"]["name"],
         "verified_on": LA_PACK["last_verified"]}
     assert out["request_type"] == packs.request_type("la", "graffiti")
     assert out["agency"] == LA_PACK["types"]["graffiti"]["department"][0] != report().agency

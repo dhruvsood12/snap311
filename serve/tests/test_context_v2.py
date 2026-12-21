@@ -225,12 +225,13 @@ def test_a_label_the_city_does_not_handle_files_with_its_redirect_only(synthetic
     redirect = la["not_handled"]["abandoned_vehicle"]["redirect"]
     j = resolver.resolve(*point("la"))
     assert packs.filing(j, "abandoned_vehicle") == {"name": redirect["name"], "url": redirect["url"],
-                                                    "phone": redirect["phone"], "app": None,
-                                                    "verified_on": la["last_verified"]}
+                                                    "phone": redirect["phone"], "phone_label": "Inside Los Angeles",
+                                                    "app": None, "verified_on": la["last_verified"]}
     no_link = json.loads(PACK_TEXT["la"])
     no_link["not_handled"]["abandoned_vehicle"]["redirect"] = {"name": "Call 311", "url": None, "phone": "311"}
     monkeypatch.setitem(packs.PACKS, "la", no_link)
-    assert packs.filing(j, "abandoned_vehicle") == {"name": "Call 311", "url": None, "phone": "311", "app": None,
+    assert packs.filing(j, "abandoned_vehicle") == {"name": "Call 311", "url": None, "phone": "311",
+                                                    "phone_label": "Inside Los Angeles", "app": None,
                                                     "verified_on": None}
     assert packs.filing(j, "graffiti")["app"] == la["channels"]["app_ios"]["name"]
 
