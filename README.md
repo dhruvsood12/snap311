@@ -3,7 +3,7 @@
   <img src="docs/media/hero-light.png" alt="The v1.0 hero image, from before V2, titled Fixline SF. Photograph a street problem. Fixline works out who usually handles it. It writes the report in your language. You decide what gets sent. Beside the text, three iPhone screens: the Report tab with a pothole photo, the result naming Pothole or street pavement damage at 0.97 and routing it to SF Public Works, and the live map of San Francisco.">
 </picture>
 
-<p align="center"><b>Fixline names the problem in a street photo, finds the city department that usually handles it in San Francisco, Los Angeles or San Diego, checks whether it's already reported, and writes the report in your language. You file it.</b></p>
+<p align="center"><b>Fixline names the problem in a street photo, finds the agency that usually handles it in San Francisco, or names the city's 311 service and request type in Los Angeles and San Diego, checks whether it's already reported, and, in San Francisco, writes the report in your language. You file it.</b></p>
 
 <p align="center">
   <a href="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml"><img src="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -101,7 +101,7 @@ The charts come from `reports/final_eval.json` only, made by [eval/readme_charts
 | San Francisco | Open-report check and typical fix time from DataSF, for all 17 categories. Claude writes the report. | SF311 (sf311.org) |
 | Los Angeles | Open-report check and fix time from MyLA311 Cases 2026 for 10 of the 17 categories. 3 get a filing link only, and 4 aren't handled by LA's 311. | MyLA311, under the request types listed in [la.json](contracts/jurisdictions/la.json) |
 | San Diego | Open-report check and fix time from a daily copy of Get It Done data that the server keeps, for 13 categories. 4 aren't handled. | Get It Done, under the request types listed in [sd.json](contracts/jurisdictions/sd.json) |
-| Other California | The server returns a filing link for any of 105 listed cities and counties, or the place's name alone. The app doesn't open these places yet. | The place's own link ([ca_generic.json](contracts/jurisdictions/ca_generic.json)) |
+| Other California | The server returns a filing link for a filing contact for 49 of the 105 listed places (47 cities and 58 counties), and the place's name alone for the other 56. The app doesn't open these places yet. | The place's own link ([ca_generic.json](contracts/jurisdictions/ca_generic.json)) |
 
 How a report is routed:
 - **The place decides.** The app reads the photo's GPS, the phone's location or a typed address, and checks it against the outlines of the three cities in `PLACE_CITIES` ([mobile/src/place.ts](mobile/src/place.ts)). The server's own resolver, built from Census boundaries, has the final word.
@@ -151,20 +151,21 @@ V2 started on Dec 17 2026 with two goals: cover California, not only San Francis
 - **Premium native redesign** (#163, #165, #166, #169, #174, #186). Report, Result, Map, About and the welcome were rebuilt in a style based on Apple's iOS 26 design kit, with light and dark themes, a raspberry accent and a new cone app icon.
 - **Work-group pins** (#203). Map pins, the legend, the list and the place card use the Result card's five work-group colours, each with its own symbol, so one report never wears two colour codes.
 - **A per-row report for the evaluation** (#202). The v2 report evaluation writes a status for every row and computes its agreement floor for exactly the rows it runs.
-- **Map privacy.** The app sends no address or report title with a save to the map, rounds every public point to about 100 m (#169, #186, #193), and reads both the old rows and the new shape. The server functions (#160) keep encampment reports off the public map, return only the fields the map needs, can expire rows after 90 days, and include a one-time backfill that rounds and strips old rows.
+- **Map privacy.** The app sends no address or report title with a save to the map, shows every public point rounded to about 100 m (#169, #186, #193), and reads both the old rows and the new shape. It still sends the exact location, which the deployed v1 functions store. The server functions (#160, not deployed) round saved points, keep encampment reports off the public map, return only the fields the map needs, can expire rows after 90 days, and include a one-time backfill that rounds and strips old rows.
 - **Security hardening.**
   - Per-client rate limits on `/classify`, `/context` and `/jurisdiction` (#172), and a per-client share of the daily `/report` budget (#189).
-  - Coordinates stay out of the access log, and every documented API start uses `--no-access-log` (#183, #188).
+  - Coordinates stay out of the access log (#183), and every documented API start uses `--no-access-log` (#188) except the one in CLAUDE.md, which waits for Dhruv.
   - City data calls run in per-city slots, with read deadlines and a cap on redirects (#170, #181).
   - The Anthropic client connects only to api.anthropic.com or a loopback address (#196), and follows no redirect (`serve/claude_report.py`).
-  - The app deletes its photo files when the report flow ends (#194, #205, #209).
+  - The app is built to delete its photo files when the report flow ends (#194, #205, #209). The Android Expo Go photo-cache check on a device is still to pass before this is stated without a caveat.
   - Python tests run under a guard that refuses any connection off the machine (#179, #184, #191).
 
 ## Privacy
-- **The photo.** Fixline doesn't save it. The server reads it to classify it and, for a report, sends it to Claude. The app deletes its own photo files when the report flow ends. The live map never stores a photo.
+- **The photo.** Fixline doesn't save it. The server reads it to classify it and, for a report, sends it to Claude. The app is built to delete its own photo files when the report flow ends; the Android Expo Go device check of that is still to pass. The live map never stores a photo.
 - **The location.** It goes to the server for the address check, the nearby-report check and the report. The phone's map service, Apple or Google, turns it into an address. Coordinates stay out of the server's access log.
-- **The live map.** A save to the map carries the category, agency, a point rounded to about 100 m, the report's language and how each decision was made. It carries no address and none of the report's text. Encampment reports never appear on the public map.
-- **What is deployed.** The live map's Convex deployment runs the v1 functions until the privacy functions (#160) are deployed. That waits for a phone build that reads the new shape, a data export, a dry-run backfill count and Dhruv's sign-off ([V2-MUST-LAND](docs/V2-MUST-LAND.md), rows 9 and 10). The 90-day expiry stays off until then.
+- **The live map today.** Adding a report to the map is your choice. The save carries the category, agency, the exact location the app used (not rounded), the report's language and how each decision was made. It carries no address and no report title. The deployed map functions are the v1 ones: they store the save as sent, return whole entries with exact coordinates to anyone who asks the map service directly, and expire nothing automatically. This matches the policy text in #204.
+- **After #160 deploys.** The server functions in #160 round saved points to about 100 m, return only the fields the map needs, keep encampment reports off the public map, can expire rows after 90 days, and include a backfill that rounds and strips old rows. Dhruv's answer on Dec 21 was "not yet" on that deploy. It waits for a phone build that reads the new shape, a data export, a dry-run backfill count, a coarse place name on rows and pins, and his yes ([V2-MUST-LAND](docs/V2-MUST-LAND.md), rows 9, 10 and 18). The 90-day expiry stays off until then.
+- **The California boundary file.** Los Angeles and San Diego routing needs the `geo-boundaries-v1` file on the server (`scripts/fetch_boundaries.sh`). Without it, `/context` answers as v1 and sends LA and SD points to DataSF (issue #222), so the policy's city lines would not be true. Operators must have the file in place.
 - **Claude.** A report call sends the photo, category, location, address and note to the Anthropic API. In cities outside San Francisco, web addresses and phone numbers in the note are removed first.
 
 The full account of what is sent where is the privacy paragraph in [docs/OVERVIEW.md](docs/OVERVIEW.md#how-it-works).
@@ -175,7 +176,7 @@ The full account of what is sent where is the privacy paragraph in [docs/OVERVIE
 - **Retraining the model.** A separate track. The model is the v1 model.
 - **Accuracy numbers for Los Angeles and San Diego.** Not measured in either city.
 - **Other California cities in the app.** The server answers for them; the app doesn't open them.
-- **A hosted API.** The API runs on a Mac, bound to 127.0.0.1.
+- **A hosted API.** The API runs on a Mac, bound to 127.0.0.1, plus a keyless copy on the Wi-Fi address during a phone run.
 
 ## Status
 `main` holds V2, the California release. v1.0 is the latest tagged release until v2.0 is tagged. The full record is [docs/STATUS.md](docs/STATUS.md).
@@ -183,7 +184,7 @@ The full account of what is sent where is the privacy paragraph in [docs/OVERVIE
 **Live**
 - [v1.0](https://github.com/dhruvsood12/snap311/releases/tag/v1.0), the San Francisco app, tagged on Dec 11 2026.
 - The live map on a Convex cloud deployment, running the v1 functions, with seeded demo reports.
-- There is no public hosted API. The model API runs on a Mac, bound to 127.0.0.1.
+- There is no public hosted API. The model API runs on a Mac, bound to 127.0.0.1, plus a keyless copy on the Mac's Wi-Fi address during a phone run.
 
 **On `main`**
 - The app, the resolver, the Los Angeles and San Diego adapters and the statewide fallback, as listed in [What V2 adds](#what-v2-adds).

@@ -4,18 +4,19 @@ Milestone: V2, California coverage and a redesign, started on Dec 17 2026 (`docs
 
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
-## V2 milestone (Dec 21 2026, `main` at `800b788`)
-Checked against `origin/main` at `800b788` and the open PR list on Dec 21. V2 counts as done when it is merged, checked on the iOS Simulator and the Android emulator in SF, LA, SD, Fresno, a small city off the filing list and unincorporated East LA, with README and STATUS updated and a v2.0 release (`docs/DECISIONS.md`, 2026-12-17). The v2.0 tag is pending. The README and this section are updated in #208 (draft) as the PRs below land.
+## V2 milestone (Dec 21 2026, `main` at `76fe558`)
+Checked against `origin/main` at `76fe558`, `gh pr list` and `gh issue list` on Dec 21. V2 counts as done when it is merged, checked on the iOS Simulator and the Android emulator in SF, LA, SD, Fresno, a small city off the filing list and unincorporated East LA, with README and STATUS updated and a v2.0 release (`docs/DECISIONS.md`, 2026-12-17). The v2.0 tag is pending. The README and this section are updated in #208 (draft) as the PRs below land.
 
 ### Live
 - v1.0 (`5cb644c`), the San Francisco app, is the latest release. `geo-boundaries-v1` is a pre-release that holds the California boundary file.
 - The live map's Convex deployment runs the v1 functions (`docs/V2-MUST-LAND.md`, row 17). #160's functions aren't deployed (below).
-- The API runs on this Mac, bound to 127.0.0.1. It isn't hosted publicly.
+- The API runs on this Mac, bound to 127.0.0.1, plus a keyless copy on the Wi-Fi address during a phone run. It isn't hosted publicly.
 
 ### Merged, and part of the app and API on `main`
 - **The California gate (#210, `5637288`).** The app opens San Francisco, Los Angeles and San Diego from `PLACE_CITIES` in `mobile/src/place.ts`. Outlines come from `scripts/build_city_outlines.py`. Geocoding names each match's city, typed text is used only after the resident confirms San Francisco, and Result and the place card name the city's own 311 service and the pack's request types. Device shots for Los Angeles and San Diego are pending (must-land rows 6 and 19).
 - **`/report` resolves the jurisdiction (#207, `7efa268`).** A point outside San Francisco answers 503 `report_unavailable` with no Claude call unless its city is in `REPORT_V2_CITIES`, which is empty by default (rows 1 and 2).
 - **Work-group pins on the Map (#203, `aa4b858`).** Rows 3, 7 and 13. `docs/OVERVIEW.md` and `docs/PHONE_RUN.md` still describe the old pin letters and need updating.
+- **The map Key disclosure and unknown counts (#212, `0d35287`)**, **the San Diego curb split (#213, `76fe558`, row 21)** and **the v2 eval plan, option B, a seeded 119-row stratified subset (#201, `342129d`).** No live eval run has happened.
 - **The per-row eval report (#202, `800b788`).** Per-row status and an agreement floor computed for exactly the rows a run uses. No live run has happened.
 - Mobile follow-ups #209 (`00182f4`), test infra hardening 2b #206 (`58bc77b`), and photo-cache 2 #205 (`de5826b`).
 - The Premium native redesign (Dhruv's variant P, 2026-12-17): #163 (`817dcd7`), #165 (`e5fc4fb`), #166 (`5baf3ae`), #169 (`6334995`), #173 (`9a38728`), #174 (`cde849b`) and #186 (`81d1cf2`), with the follow-ups #180 (`3af0654`), #182 (`c9b6746`), #185 (`f72c7da`), #192 (`d83f0ea`) and #193 (`dfa1b67`). Not checked on a physical phone.
@@ -25,7 +26,7 @@ Checked against `origin/main` at `800b788` and the open PR list on Dec 21. V2 co
 - Docs and evidence: #154 (`cd8a800`), the city spike and boundary build #155 (`16813fb`), the must-land list #164 (`db58fe8`), Dhruv's Dec 19 decisions #197 (`84afb9a`) and the v2 eval run plan #200 (`ebf93c8`).
 - **The California back end** (merged earlier, now reachable from the app for the three cities).
   - #161 (`5e22566`): the offline jurisdiction resolver, the packs, the adapters' base and `GET /jurisdiction`. #171 (`f1aca93`) fetches and checks the boundary asset in CI. Without the file, `/context` answers as v1 and `/jurisdiction` answers 503.
-  - #156 (`8617ee6`): the contract freeze. `contracts/jurisdictions/ca_generic.json` is the statewide fallback, with filing links for 105 California cities and counties.
+  - #156 (`8617ee6`): the contract freeze. `contracts/jurisdictions/ca_generic.json` is the statewide fallback, which lists 105 places (47 cities and 58 counties, counted from the file). 49 have a filing contact (a link, phone or app) and 56 are named only.
   - Los Angeles, on MyLA311 Cases 2026 (`2cy6-i7zn`): #157 (`d6eb4ab`), #168 (`d178937`) and #178 (`4061ef1`). 10 categories have the live check and fix time, 3 a filing link only, and 4 aren't handled (`contracts/jurisdictions/la.json`).
   - San Diego, on a daily copy of Get It Done data that the server keeps: #158 (`73a72e8`), #167 (`cd7cf2b`) and #176 (`866b4e8`). 13 categories have the check and fix time, and 4 aren't handled (`contracts/jurisdictions/sd.json`).
   - Per-city slots, read deadlines and redirect caps: #170 (`a8f5891`) and #181 (`9acc701`).
@@ -37,12 +38,10 @@ Checked against `origin/main` at `800b788` and the open PR list on Dec 21. V2 co
   - The retention cron stays off until an export, a dry-run count and Dhruv's yes, before about Jan 23 2027 (row 9).
 
 ### In review, expected before the tag
-- #212: the map Key disclosure and unknown counts (B2b).
-- #213: the San Diego curb split, one request type per detail (row 21).
 - #211: serve hardening, follow-up 2.
-- #201: the v2 eval plan, option B, a seeded 119-row stratified subset (Dhruv chose it on 2026-12-21).
-- #204: in-app Privacy and Terms, with contact through the repo's GitHub Issues page.
-- #217 (draft): Claude-written reports for Los Angeles through `REPORT_V2_CITIES`, after the eval passes.
+- #204: in-app Privacy and Terms, with contact through the repo's GitHub Issues page. Its map section describes the deployed v1 functions (exact location, whole entries, no automatic expiry) and changes only after #160 deploys.
+- #223: the Map Key toggle stays put when a place card is open (fixes #218).
+- #217 (draft): records the report-writer enable rule and the post-eval value; off by default, on after a passing eval.
 - #208 (draft): the README and this section.
 
 ### Not in v2.0
@@ -51,10 +50,11 @@ Checked against `origin/main` at `800b788` and the open PR list on Dec 21. V2 co
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-- #214, #215 and #216, opened so far.
+- Open issues #214 to #222 (`gh issue list` on Dec 21): #214 list every pack request type in the v2 prompt, #215 pin the pack_version bump rule, #216 SD curb_ramp_defect /context assertion, #219 #212 review leftovers, #220 subset B selection test, #221 note the #213 split in the SD evidence files, #222 without the boundary file `/context` sends LA and SD points to DataSF. #217 is a PR and #218 is a v2.0 bug fixed by #223.
 
 ### Release
 - The v2.0 tag is pending. It waits for the in-review PRs, the eval result, the release-candidate device pass and README screenshots in the V2 look. The README and demo show v1.0 screens until then.
+- The #160 deploy: Dhruv answered "not yet" on Dec 21 (as relayed by the coordinator; not recorded in a committed file yet). Row 18 (the coarse place name) is a precondition, with the app build, the export, the dry-run count and his yes.
 - The v2 report-writer eval has not run. Dhruv approved one run up to $15 (2026-12-19, Q4) and the danger-note refusal rule (2026-12-21). No city goes in `REPORT_V2_CITIES` before it passes.
 - Still open from earlier: the coarse place name for map rows (row 18), then the #160 deploy and backfill (row 10); the LA 2027 dataset id by Jan 1 2027 (row 11); a physical-phone run, and VoiceOver on a device.
 
