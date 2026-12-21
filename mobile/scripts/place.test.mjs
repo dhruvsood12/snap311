@@ -2350,3 +2350,90 @@ test('the mock report carries the same jurisdiction fields, and SF stays SF with
   assert.equal(sfContext.address, contractExample('context.response.json').address, 'the SF mock is still the SF example');
 });
 
+
+async function entryShows(search, { confirming = null, refused = null } = {}) {
+  const texts = await import('../src/a11yText.ts');
+  const place = await import('../src/place.ts');
+  const code = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8').replace(/^import .*$/gm, '');
+  const js = ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React } }).outputText;
+  const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) }) };
+  const states = [search.query, false, search, confirming, refused];
+  let next = 0;
+  const anything = new Proxy({}, { get: () => ({}) });
+  const deps = {
+    React,
+    useState: (initial) => [next < states.length ? states[next++] : initial, () => {}],
+    useRef: (value) => ({ current: value ?? null }),
+    useEffect: () => {},
+    ActivityIndicator: 'ActivityIndicator',
+    Platform: { OS: 'ios' },
+    Pressable: 'Pressable',
+    StyleSheet: { create: (styles) => styles },
+    View: 'View',
+    ...texts,
+    MAP_TEXT_LIMIT: 200,
+    LIMIT_SETTLE_MS: 0,
+    keyRefused: () => false,
+    announce: () => {},
+    Text: 'Text',
+    TextInput: 'TextInput',
+    geocodeAddress: async () => [],
+    ...place,
+    hairline: 1,
+    radius: anything,
+    themed: () => () => anything,
+    useTheme: () => ({ colors: anything, type: anything }),
+    FOCUS_DELAY_MS: 0,
+    Label: 'Label',
+    SecondaryButton: 'SecondaryButton',
+    TextLink: 'TextLink',
+    moveFocus: () => {},
+  };
+  const module = { exports: {} };
+  new Function('module', 'exports', ...Object.keys(deps), js)(module, module.exports, ...Object.values(deps));
+  const tree = module.exports.AddressEntry({ initial: '', onResolved() {}, onUseText() {}, locationLinks: [] });
+  const said = [];
+  const walk = (node) => {
+    if (node === null || node === undefined || node === false) return;
+    if (typeof node === 'string' || typeof node === 'number') {
+      said.push(String(node));
+      return;
+    }
+    for (const key of ['accessibilityLabel', 'label']) {
+      if (typeof node.props?.[key] === 'string') said.push(node.props[key]);
+    }
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(tree);
+  return said.join(' | ');
+}
+
+test('"use as typed" is offered only for a not_found answer, never for an unplaced or outside one, even mid-question (#210 review)', async () => {
+  const ask = "Fixline couldn't find this address on the map. It can still use it as typed, but only in San Francisco. Is this address in San Francisco?";
+  for (const query of ['3601 Lyon St', '1 Grant Ave, San Francisco', 'Qqqq Zzzz 9999']) {
+    const shown = await entryShows({ kind: 'not_found', query });
+    assert.ok(shown.includes(`${query}, not found, use as typed`), `${query}: ${shown}`);
+    assert.ok((await entryShows({ kind: 'not_found', query }, { confirming: query })).includes(ask), `${query}: the SF question follows a tap`);
+  }
+  const cases = [
+    ['unplaced', 'Qqqq Zzzz 9999'],
+    ['unplaced', '1 Foo St, Oakland'],
+    ['unplaced', '3601 Lyon St'],
+    ['outside', '1 Main St, Oakland'],
+    ['outside', '3601 Lyon St'],
+    ['not_found', '200 N Spring St, Los Angeles'],
+    ['not_found', 'San Diego'],
+  ];
+  for (const [kind, query] of cases) {
+    for (const asked of [null, query]) {
+      const shown = await entryShows({ kind, query }, { confirming: asked, refused: asked });
+      assert.doesNotMatch(shown, /as typed/, `${kind} ${query}${asked ? ', with the question state set' : ''}: ${shown}`);
+      assert.ok(!shown.includes(ask), `${kind} ${query}`);
+    }
+  }
+  assert.match(await entryShows({ kind: 'outside', query: '1 Main St, Oakland' }), /1 Main St, Oakland is outside the cities Fixline covers\./);
+  assert.match(await entryShows({ kind: 'unplaced', query: 'Qqqq Zzzz 9999' }), /Fixline couldn't find Qqqq Zzzz 9999 in San Francisco, Los Angeles or San Diego\./);
+  for (const kind of ['found', 'searching']) {
+    assert.doesNotMatch(await entryShows({ kind, query: '3601 Lyon St', fixes: [] }), /as typed/, kind);
+  }
+});

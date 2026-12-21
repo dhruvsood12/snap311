@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import test from 'node:test';
@@ -10,6 +10,7 @@ const TEST_FILE = new RegExp(`\\.(?:tests?|spec)\\.${EXT}$`);
 const LISTED = new RegExp(`scripts/([\\w./-]+\\.(?:tests?|spec)\\.${EXT})`, 'g');
 const IMPORTED = new RegExp(`(?:import\\(\\s*|import\\s+|from\\s+)['"](\\.{1,2}/[\\w./-]+\\.(?:tests?|spec)\\.${EXT})['"]`, 'g');
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const made = [];
 
 function orphans(dir, listed) {
   const files = readdirSync(dir, { recursive: true })
@@ -50,8 +51,10 @@ test('the test-file pattern catches every common orphan name', () => {
   }
 });
 
-test('an unlisted test in a subfolder or named .spec is reported, and a listed or imported one is not', () => {
+test('an unlisted test in a subfolder or named .spec is reported, and a listed or imported one is not', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'registry-'));
+  made.push(dir);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'sub', 'deep'), { recursive: true });
   mkdirSync(join(dir, 'node_modules', 'pkg'), { recursive: true });
   for (const name of ['a.test.mjs', 'b.spec.mjs', 'sub/c.test.mjs', 'sub/d.spec.mjs', 'sub/deep/e.test.mjs', 'node_modules/pkg/x.test.mjs']) {
@@ -60,4 +63,9 @@ test('an unlisted test in a subfolder or named .spec is reported, and a listed o
   const listed = 'node --test scripts/a.test.mjs scripts/sub/c.test.mjs';
   assert.deepEqual(orphans(dir, listed), ['b.spec.mjs', 'sub/d.spec.mjs']);
   assert.deepEqual(orphans(dir, `${listed} scripts/b.spec.mjs scripts/sub/d.spec.mjs`), []);
+});
+
+test('the orphan check removes the temporary folder it made', () => {
+  assert.equal(made.length, 1);
+  assert.deepEqual(made.filter((dir) => existsSync(dir)), [], 'no registry- folder is left in the temp directory');
 });

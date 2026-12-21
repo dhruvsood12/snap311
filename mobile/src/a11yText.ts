@@ -214,12 +214,27 @@ export function zoomedText(places: number) {
   return `Zoomed in on ${places} ${places === 1 ? 'place' : 'places'}.`;
 }
 
-export function areaLabel(reports: number, places: number) {
-  return `${reports} ${reports === 1 ? 'report' : 'reports'} in ${places} ${places === 1 ? 'place' : 'places'} nearby. Zoom in`;
+export const AT_LEAST = 'At least';
+
+export const AT_LEAST_MID = 'at least';
+
+export const AT_LEAST_MARK = '+';
+
+export function floorCount(count: number, partial: boolean) {
+  return partial ? `${count}${AT_LEAST_MARK}` : String(count);
 }
 
-export function legendLabel(name: string, count: number) {
-  return `${name}, ${count} ${count === 1 ? 'report' : 'reports'}`;
+function reportsText(count: number) {
+  return `${count} ${count === 1 ? 'report' : 'reports'}`;
+}
+
+export function areaLabel(reports: number, places: number, partial = false) {
+  const lead = partial ? `${AT_LEAST} ${reportsText(reports)}` : reportsText(reports);
+  return `${lead} in ${places} ${places === 1 ? 'place' : 'places'} nearby. Zoom in`;
+}
+
+export function legendLabel(name: string, count: number, partial = false) {
+  return `${name}, ${partial ? `${AT_LEAST_MID} ` : ''}${reportsText(count)}`;
 }
 
 type Recent = { count: number | null; last_reported_at?: number; last_day?: string };
@@ -242,7 +257,8 @@ export function mapLoadedText(places: readonly { count: number | null }[]) {
   if (reports === 0) {
     return 'Live map loaded. No reports yet.';
   }
-  return `Live map loaded. ${reports} ${reports === 1 ? 'report' : 'reports'} at ${places.length} ${places.length === 1 ? 'place' : 'places'}.`;
+  const lead = places.some((place) => place.count === null) ? `${AT_LEAST} ${reportsText(reports)}` : reportsText(reports);
+  return `Live map loaded. ${lead} at ${places.length} ${places.length === 1 ? 'place' : 'places'}.`;
 }
 
 export function mapOfflineTitle() {
