@@ -22,7 +22,7 @@ jobs:
       - name: Install guard dependencies
         run: |
           pip install uv==0.13.7
-          uv pip install --system -r scripts/requirements.txt
+          uv pip install --system -c serve/constraints.txt -r scripts/requirements.txt
       - name: Data integrity and leakage audit
         run: python scripts/verify_data.py
       - name: Repo guardrails (test-set access, secrets, sizes, contracts)
@@ -31,7 +31,7 @@ jobs:
         run: python -m compileall -q scripts ml serve eval
       - name: Install test dependencies
         if: hashFiles('eval/tests/**/*.py', 'serve/tests/**/*.py') != ''
-        run: uv pip install --system -r eval/requirements.txt -r serve/requirements.txt pytest
+        run: uv pip install --system -c serve/constraints.txt -r eval/requirements.txt -r serve/requirements.txt pytest
       - name: Fetch the boundary file (release geo-boundaries-v1) and verify its sha256
         if: hashFiles('serve/tests/**/*.py') != ''
         env:
