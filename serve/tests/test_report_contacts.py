@@ -121,16 +121,18 @@ def test_the_v2_prompt_shows_the_model_no_web_address_and_no_phone_number(j):
         assert name in prompt, name
 
 
-def test_the_v2_prompt_names_services_apps_and_phone_lines():
+def test_the_v2_prompt_names_services_and_apps_and_no_phone_line():
     la = R.build_prompt_v2(request(), None, LA)
-    for needle in ["- Web: MyLA311", "- iPhone app: MyLA311", "- Phone line: Inside Los Angeles", "- Phone line: TDD",
-                   "Phone hours: Mon-Fri 7am-7pm"]:
+    for needle in ["- Web: MyLA311", "- iPhone app: MyLA311", "- Android app: MyLA311"]:
         assert needle in la, needle
+    for absent in ["Phone line:", "Inside Los Angeles", "Outside Los Angeles", "TDD", "Phone hours", "7am-7pm"]:
+        assert absent not in la, absent
     sd = R.build_prompt_v2(request(), None, SD)
-    assert "- Phone line: Public Works Dispatch Center, urgent street issues" in sd and "- Web: Get It Done" in sd
+    assert "- Web: Get It Done" in sd
+    assert "Public Works Dispatch" not in sd and "Police non-emergency" not in sd and "Phone line:" not in sd
     fontana = R.build_prompt_v2(request(), None, FONTANA)
-    assert "- Web: its own reporting page" in fontana and "- App: Fontana 311" in fontana and "- Phone: its own phone line" in fontana
-    assert "No filing link or phone number is confirmed" in R.build_prompt_v2(request(), None, LONG_BEACH)
+    assert "- Web: its own reporting page" in fontana and "- App: Fontana 311" in fontana and "its own phone line" not in fontana
+    assert "No filing link or app is confirmed" in R.build_prompt_v2(request(), None, LONG_BEACH)
 
 
 def test_the_v2_context_block_drops_the_case_id():
@@ -421,9 +423,9 @@ def test_an_unlisted_city_is_never_sent_to_its_county(monkeypatch):
 
 def test_the_prompt_promises_only_what_filing_has():
     cases = {
-        "la": (LA, "The app shows the link and phone line for MyLA311 under the report"),
+        "la": (LA, "The app shows the link for MyLA311 under the report"),
         "sd": (SD, "The app shows the link for Get It Done under the report"),
-        "fontana": (FONTANA, "The app shows the link, phone line and app for Fontana under the report"),
+        "fontana": (FONTANA, "The app shows the link and app for Fontana under the report"),
         "alpine": ({"id": "ca_generic", "kind": "ca_unincorporated", "name": "Alpine", "county": "Alpine", "near_boundary": False},
                    "The app shows the link for Alpine County under the report"),
         "long_beach": (LONG_BEACH, "Only the name Long Beach is confirmed for this place"),
@@ -650,14 +652,14 @@ def test_the_prompt_line_holds_for_every_filing_the_request_can_get():
     for j in (LA, SD, FONTANA, LONG_BEACH):
         prompt = R.build_prompt_v2(request(), None, j)
         filings = [R.filing_for(j, label) for label in R.LABELS + [None]]
-        words = [word for key, word in (("url", "link"), ("phone", "phone line"), ("app", "app")) if all(f[key] for f in filings)]
+        words = [word for key, word in (("url", "link"), ("app", "app")) if all(f[key] for f in filings)]
         if words:
             listed = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
             assert f"The app shows the {listed} for {filings[-1]['name']} under the report" in prompt, j["name"]
         else:
             assert f"Only the name {filings[-1]['name']} is confirmed" in prompt, j["name"]
     la = R.build_prompt_v2(request(label="abandoned_vehicle"), None, LA)
-    assert R.filing_for(LA, "abandoned_vehicle")["app"] is None and "The app shows the link and phone line for MyLA311" in la
+    assert R.filing_for(LA, "abandoned_vehicle")["app"] is None and "The app shows the link for MyLA311 under the report" in la
     sd = R.build_prompt_v2(request(label="illegal_posting"), None, SD)
     redirect = R.filing_for(SD, "illegal_posting")
     assert redirect["phone"] is None and redirect["app"] is None and redirect["url"]

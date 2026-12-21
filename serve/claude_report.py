@@ -361,10 +361,11 @@ def pack_version_for(pack_id: str) -> str:
 def _filing_sentence(j: dict[str, Any]) -> str:
     """What the prompt may say the app shows under the report: only what every filing this request
     can end with has. The category is not known yet, and a not-handled category gets a narrower filing
-    (no app in Los Angeles, a link only in San Diego)."""
+    (no app in Los Angeles, a link only in San Diego). A phone line is never promised: the app decides
+    whether a call button fits the report, and the writer is told to send nobody to a phone."""
     general = filing_for(j)
     possible = [general] + [filing_for(j, label) for label in LABELS]
-    shown = [word for key, word in (("url", "link"), ("phone", "phone line"), ("app", "app")) if all(f.get(key) for f in possible)]
+    shown = [word for key, word in (("url", "link"), ("app", "app")) if all(f.get(key) for f in possible)]
     if not shown:
         return (f"Only the name {general['name']} is confirmed for this place: tell the resident to contact {general['name']} "
                 "directly, and promise no link, no phone line and no app.")
@@ -381,24 +382,23 @@ def _place_line(j: dict[str, Any]) -> str:
 
 
 def _jurisdiction_block(j: dict[str, Any]) -> tuple[str, str]:
-    """(block for the prompt, the place name used in the instructions). It names the service, its
-    apps and its phone lines, and shows no web address and no phone number: those reach the resident
-    through the server-filled `filing` field, never through the model."""
+    """(block for the prompt, the place name used in the instructions). It names the service and its
+    apps, and shows no web address, no phone line and no phone number: contacts reach the resident
+    through the server-filled `filing` field, never through the model. Phone lines are left out so the
+    writer cannot send a resident to a line the app does not offer for the report."""
     pack = PACKS[j["id"]]
     lines = [_place_line(j)]
     if pack["kind"] == "generic":
         f = filing_for(j)
         shown = f["name"]
-        if f["url"] or f["phone"] or f["app"]:
+        if f["url"] or f["app"]:
             lines.append(f"- Reports here go to {shown} itself. Its confirmed channels:")
             if f["url"]:
                 lines.append("  - Web: its own reporting page")
             if f["app"]:
                 lines.append(f"  - App: {f['app']}")
-            if f["phone"]:
-                lines.append("  - Phone: its own phone line")
         else:
-            lines.append(f"- Reports here go to {shown} itself. No filing link or phone number is confirmed for it: "
+            lines.append(f"- Reports here go to {shown} itself. No filing link or app is confirmed for it: "
                          f"tell the resident to contact {shown} directly.")
         lines.append("- No department is named for this place.")
         lines.append(f"- Emergencies: {pack['emergency']['number']}.")
@@ -412,11 +412,6 @@ def _jurisdiction_block(j: dict[str, Any]) -> tuple[str, str]:
         lines.append(f"  - iPhone app: {ch['app_ios']['name']}")
     if ch.get("app_android"):
         lines.append(f"  - Android app: {ch['app_android']['name']}")
-    for phone in ch["phone"]:
-        lines.append(f"  - Phone line: {phone['label']}")
-    hours = ch.get("hours") or {}
-    if hours.get("phone"):
-        lines.append(f"  - Phone hours: {hours['phone']}")
     lines.append(f"- Emergencies: {pack['emergency']['number']}."
                  + (f" {pack['emergency']['note']}" if pack["emergency"].get("note") else ""))
     return "\n".join(lines), pack["name"]
