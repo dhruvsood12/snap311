@@ -75,7 +75,7 @@ def test_with_the_post_pass_value_each_city_goes_through_write_report_for_its_ow
     assert out["filing"] == packs.filing(place, "graffiti")
     assert out["request_type"] == packs.request_type(pack_id, "graffiti")
     assert out["pack_version"] == pack(pack_id)["pack_version"]
-    assert spies["contacts"] == [j]
+    assert spies["contacts"] == [j] * len(R.TEXT_FIELDS)
 
 
 @pytest.mark.parametrize("pack_id", sorted(POINTS))
