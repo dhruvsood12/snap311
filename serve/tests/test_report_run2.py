@@ -32,7 +32,7 @@ RUN1_ROWS = [
     ("101002167999", "long_beach", "es", "parked_on_sidewalk", ["dirección"], [],
      "Copie este informe y comuníquese directamente con Long Beach para presentarlo, indicando la dirección exacta."),
     ("101003141301", "long_beach", "ru", "blocking_driveway", ["Отдельный", "департамент"], ["департамент"],
-     "Отдельный департамент не назван — этим занимается Long Beach."),
+     "Отдельный департамент не назван."),
     ("101001551486", "fontana", "es", "tree_issue", ["dirección"], [],
      "Agregue la dirección o el cruce de calles exacto."),
     ("101001334612", "long_beach", "es", "garbage_debris", ["dirección"], [],
@@ -109,7 +109,7 @@ def test_the_v2_prompt_tells_the_writer_to_use_no_department_word_where_none_is_
     assert "write only that Fontana handles it and will review the report: Fontana is the only body you name" in prompt
     assert 'do not write the word "department" or any word for a department, office, bureau, division, agency, authority, municipal service or crew, in any language' in prompt
     assert "do not tell the resident that no department is named" in prompt
-    assert "—" not in R.PROMPT_V2_PATH.read_text(encoding="utf-8")
+    assert chr(0x2014) not in R.PROMPT_V2_PATH.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("row", RUN1_ROWS, ids=[r[0] for r in RUN1_ROWS])
@@ -221,3 +221,10 @@ def test_a_live_run_stores_both_verdicts(val_files, tmp_path):
     records = [json.loads(line) for line in out.with_suffix(".records.jsonl").read_text(encoding="utf-8").splitlines()]
     assert all(r["checks_v1"] == {"department_terms": ["dirección"]} and "department_terms_v1" not in r["checks"] for r in records)
     assert all(r["row"]["status"] != "department_fail" for r in records)
+
+
+def test_the_prompt_sha_and_the_run_terms_are_the_ones_pre_registered_in_decisions():
+    text = (R.PROMPT_V2_PATH.parent.parent.parent / "docs" / "DECISIONS.md").read_text(encoding="utf-8")
+    assert hashlib.sha256(R.PROMPT_V2_PATH.read_bytes()).hexdigest() in text
+    assert "$15 cap, pending Dhruv's exact yes" in text and "Dhruv runs it himself" in text
+    assert "--max-calls 119" in text
