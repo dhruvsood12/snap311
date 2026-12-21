@@ -1275,7 +1275,7 @@ test("render: a Los Angeles or San Diego place names its city's 311 service and 
     assert.equal(serviceWhyText({ ...CITY_SERVICES.sd, requestTypes: { x: types } }, 'x'), `Get It Done lists this as ${shown}.`, 'the notes go and the collapse applies per type, then each is quoted, before the join (round 9 L-d)');
   }
   const verbatim = await card(at('sd', 'San Diego', 'curb_ramp_defect'));
-  assert.ok(labels(verbatim).includes('Why: Get It Done lists this as “Pavement Maintenance / DAMAGED CURB”, “Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE” or “Sidewalk Repair Issue / Curb Maintenance”.'), "San Diego's slash values read as Get It Done shows them, one option per match entry, in pack order (round 9 L-d)");
+  assert.ok(labels(verbatim).includes('Why: Get It Done lists this as “Pavement Maintenance / DAMAGED CURB”, “Pavement Maintenance / CONCRETE CURB RAMPS REPAIR ISSUE” or “Sidewalk Repair Issue / Curb Maintenance”.'), "San Diego's slash values read as Get It Done shows them, one pack string per detail, in pack order, the bytes the display split produced (round 9 L-d, row 21)");
   const trees = await card(at('la', 'Los Angeles', 'tree_issue'));
   assert.ok(labels(trees).includes('Why: MyLA311 lists this as “Tree Emergency”, “Tree Obstruction” or “Street Tree Inspection”.'), 'one type of three never reads as the answer');
   for (const [jurisdiction, category, channel] of [
@@ -1451,8 +1451,12 @@ test("the card's 311 service names and request types are the packs' own, verbati
     const fromPack = Object.fromEntries(Object.entries(pack.types).filter(([, type]) => type.request_type.length > 0).map(([label, type]) => [label, type.request_type]));
     assert.deepEqual(JSON.parse(JSON.stringify(service.requestTypes)), fromPack, `${id}: every request type the pack lists for each label, in pack order, verbatim`);
     assert.equal(service.url, pack.channels.web.url, `${id}: the bundled filing link is the pack's web channel`);
-    const matches = id === 'sd' ? Object.fromEntries(Object.entries(pack.types).filter(([, type]) => type.request_type.length > 0).map(([label, type]) => [label, type.match.map((m) => [m.service_name, m.detail])])) : undefined;
-    assert.deepEqual(service.matches === undefined ? undefined : JSON.parse(JSON.stringify(service.matches)), matches, `${id}: the bundled match entries (service and detail) are the pack's own; LA's pack matches are queries, so it has none`);
+    assert.deepEqual(Object.keys(service).sort(), ['channel', 'requestTypes', 'url'], `${id}: the app bundles no match entries, so nothing can split a pack string (row 21)`);
+    if (id === 'sd') {
+      for (const [label, type] of Object.entries(pack.types)) {
+        assert.equal(type.request_type.length, type.match.length, `sd ${label}: the pack lists one request type per Get It Done match entry, so each pack string is one option as is (row 21)`);
+      }
+    }
     for (const label of Object.keys(pack.not_handled)) {
       assert.ok(!Object.hasOwn(service.requestTypes, label), `${id}: ${label} has no request type in the pack, so the card names none`);
     }
