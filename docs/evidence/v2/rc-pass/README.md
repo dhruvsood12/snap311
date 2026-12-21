@@ -32,7 +32,7 @@ These show live totals from the deployed map at the capture time. They are cropp
 | File | Shows | Captured (UTC) |
 |---|---|---|
 | `android-map-key-closed-200.png` | Design 2a. 360x640 dp, text 200%: the header, "7 reports in 5 places" and "Show key"; no chips | 2026-12-21T12:14:49Z |
-| `android-map-key-open-200-top.png` | Design 2b. After Show key: "Hide key" and the chips, with the card ending above the tab bar | 2026-12-21T12:15:15Z |
+| `android-map-key-open-200-top.png` | Design 2b. After Show key: "Hide key" at the top and the chips. The gap above the tab bar was checked on the device and is outside the crop | 2026-12-21T12:15:15Z |
 | `android-map-key-open-200-end.png` | Design 2b. Scrolled to the end inside the card: "Hide key" still at the top, and the radius note in full | 2026-12-21T12:15Z |
 | `android-map-legend-light-100.png` | Design 3. Default size and text, key open, light theme | 2026-12-21T12:13:59Z |
 | `android-map-legend-dark-100.png` | Design 3. The same in the dark theme | 2026-12-21T12:14:20Z |
