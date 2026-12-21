@@ -15,9 +15,9 @@ Checked against `origin/main` at `c9027e1`, `gh pr list` and `gh issue list` on 
 ### Merged, and part of the app and API on `main`
 - **The three-city gate (#210, `5637288`, titled the California gate).** The app covers three cities and opens San Francisco, Los Angeles and San Diego from `PLACE_CITIES` in `mobile/src/place.ts`. Outlines come from `scripts/build_city_outlines.py`. Geocoding names each match's city, typed text is used only after the resident confirms San Francisco, and Result and the place card name the city's own 311 service and the pack's request types. Device shots for Los Angeles and San Diego are pending (must-land rows 6 and 19).
 - **`/report` resolves the jurisdiction (#207, `7efa268`).** A point outside San Francisco answers 503 `report_unavailable` with no Claude call unless its city is in `REPORT_V2_CITIES`, which is empty by default (rows 1 and 2).
-- **Work-group pins on the Map (#203, `aa4b858`).** Rows 3, 7 and 13. `docs/OVERVIEW.md` and `docs/PHONE_RUN.md` still describe the old pin letters and need updating.
-- **The map Key disclosure and unknown counts (#212, `0d35287`)**, **the San Diego curb split (#213, `76fe558`, row 21)** and **the v2 eval plan, option B, a seeded 119-row stratified subset (#201, `342129d`).** No live eval run has happened.
-- **The per-row eval report (#202, `800b788`).** Per-row status and an agreement floor computed for exactly the rows a run uses. No live run has happened.
+- **Work-group pins on the Map (#203, `aa4b858`).** Rows 3, 7 and 13.
+- **The map Key disclosure and unknown counts (#212, `0d35287`)**, **the San Diego curb split (#213, `76fe558`, row 21)** and **the v2 eval plan, option B, a seeded 119-row stratified subset (#201, `342129d`).**
+- **The per-row eval report (#202, `800b788`).** Per-row status and an agreement floor computed for exactly the rows a run uses.
 - Mobile follow-ups #209 (`00182f4`), test infra hardening 2b #206 (`58bc77b`), and photo-cache 2 #205 (`de5826b`).
 - The Premium native redesign (Dhruv's variant P, 2026-12-17): #163 (`817dcd7`), #165 (`e5fc4fb`), #166 (`5baf3ae`), #169 (`6334995`), #173 (`9a38728`), #174 (`cde849b`) and #186 (`81d1cf2`), with the follow-ups #180 (`3af0654`), #182 (`c9b6746`), #185 (`f72c7da`), #192 (`d83f0ea`) and #193 (`dfa1b67`). Not checked on a physical phone.
 - API hardening: #172 (`684d158`), #189 (`8a3fd8d`), #183 (`ce84d15`), #188 (`fad497e`) and #196 (`6fc0c46`); the app deletes its photo files when the report flow ends (#194, `219a1c8`; #205).
@@ -27,8 +27,8 @@ Checked against `origin/main` at `c9027e1`, `gh pr list` and `gh issue list` on 
 - **The back end** (merged earlier; the app reaches it for the three cities).
   - #161 (`5e22566`): the offline jurisdiction resolver, the packs, the adapters' base and `GET /jurisdiction`. #171 (`f1aca93`) fetches and checks the boundary asset in CI. Without the file, `/context` answers as v1 and `/jurisdiction` answers 503.
   - #156 (`8617ee6`): the contract freeze. `contracts/jurisdictions/ca_generic.json` is the server's filing fallback (the app doesn't use it yet), which lists 105 places (47 cities and 58 counties, counted from the file). 49 have a filing contact (a link, phone or app) and 56 are named only.
-  - Los Angeles, on MyLA311 Cases 2026 (`2cy6-i7zn`): #157 (`d6eb4ab`), #168 (`d178937`) and #178 (`4061ef1`). 10 categories have the live check and fix time, 3 a filing link only, and 4 aren't handled (`contracts/jurisdictions/la.json`).
-  - San Diego, on a daily copy of Get It Done data that the server keeps: #158 (`73a72e8`), #167 (`cd7cf2b`) and #176 (`866b4e8`). 13 categories have the check and fix time, and 4 aren't handled (`contracts/jurisdictions/sd.json`).
+  - Los Angeles, on MyLA311 Cases 2026 (`2cy6-i7zn`): #157 (`d6eb4ab`), #168 (`d178937`) and #178 (`4061ef1`). 10 categories have the live check and fix time (fix time reads this year's dataset and `history_dataset`, `serve/cities/la.py`), 3 a filing link only, and 4 aren't handled (`contracts/jurisdictions/la.json`).
+  - San Diego: the open check reads a daily copy of Get It Done data that the server keeps, and fix times come from a committed 12-month snapshot (`serve/cities/data/sd_fix_times.json`, loaded by `_load_fix_times` in `serve/cities/sd.py`): #158 (`73a72e8`), #167 (`cd7cf2b`) and #176 (`866b4e8`). 13 categories have the check and fix time, and 4 aren't handled (`contracts/jurisdictions/sd.json`).
   - Per-city slots, read deadlines and redirect caps: #170 (`a8f5891`) and #181 (`9acc701`).
 
 ### Merged, not enabled
@@ -62,15 +62,15 @@ Checked against `origin/main` at `c9027e1`, `gh pr list` and `gh issue list` on 
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-- Open `v2.0.1` issues (`gh issue list` on Dec 21): #214 to #216, #219 to #222, #224 to #237, #241 to #258, listed by title in the tracker. Ones that touch this release's wording: #222 (without the boundary file, `/context` sends LA and SD points to DataSF), #241 (LA and SD always offer Write my report, which fails after a photo upload), #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate), #258 (diagnose the two failing eval criteria). #240, "LA open checks stop on Jan 1 2027", is due Dec 31. #217 is a PR and #218 was a v2.0 bug fixed by #223.
+- Open `v2.0.1` issues (`gh issue list` on Dec 21): #214 to #216, #219 to #222, #224 to #237, #241 to #256 and #258, listed by title in the tracker. Ones that touch this release's wording: #222 (without the boundary file, `/context` sends LA and SD points to DataSF), #241 (LA and SD always offer Write my report, which fails after a photo upload), #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate), #258 (diagnose the two failing eval criteria). #240, "LA open checks stop on Jan 1 2027", is due Dec 31. #217 is a PR and #218 was a v2.0 bug fixed by #223.
 
 ### Release
 - The v2.0 tag is pending. It waits for the release-candidate device pass and the polish PR. v2.0 covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
 - The app name is "Fixline" in v2.0, by Dhruv's choice, renamed in #260 (in review). v1.0 shipped as Fixline SF.
-- The README hero was rebuilt without "SF" from the v1 screens, and the README's other screenshots and demo are still v1; a v2 re-shoot is #248. The social preview files are at `/Users/dhruvsood/snap311-wt/readme-assets/brand/social-preview-{light,dark}.png` (1280x640). Dhruv re-uploads the social preview himself after the tag.
+- The README hero was rebuilt without "SF" from the v1 screens, and the README's other screenshots and demo are still v1; a v2 re-shoot is #248. Design built light and dark social previews (1280x640) locally; they are not in the repo. Dhruv re-uploads the social preview himself after the tag.
 - Known limit: San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in an SF report shown to the resident. Los Angeles and San Diego reports have the gate (#252).
 - #160 is deployed (above). Still open from it: row 18, the coarse place name for map rows.
-- Still open from earlier: the LA 2027 dataset id by Jan 1 2027 (row 11); a physical-phone run, and VoiceOver on a device.
+- Still open from earlier: the LA 2027 dataset id by Jan 1 2027 (row 11; #240, due Dec 31); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.
