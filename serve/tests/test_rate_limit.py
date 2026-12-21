@@ -1,6 +1,6 @@
-"""The per-client rate limit on /classify, /context and /jurisdiction: a token bucket per endpoint and socket peer
-address, refused with 429 before the request is read. conftest.py lifts the limits for every other test; these tests
-set them, or use the defaults."""
+"""The per-client rate limit on /classify, /context, /jurisdiction and /report: a token bucket per endpoint and socket
+peer address, refused with 429 before the request is read. conftest.py lifts the limits for every other test; these
+tests set them, or use the defaults."""
 import asyncio
 import json
 import sys
@@ -17,6 +17,7 @@ from serve.tests.test_contracts import EXAMPLES, jpeg
 
 client = test_contracts.client
 LIMIT_ENV = {"/classify": "RATE_LIMIT_CLASSIFY", "/context": "RATE_LIMIT_CONTEXT", "/jurisdiction": "RATE_LIMIT_JURISDICTION"}
+REPORT_ENV = "RATE_LIMIT_REPORT"
 RATE_LIMITED = {"error": "rate_limited", "detail": "too many requests, try again shortly"}
 SF = {"lat": 37.8023, "lng": -122.4486}
 
@@ -33,7 +34,7 @@ def boundaries(monkeypatch, tmp_path):
 
 @pytest.fixture()
 def defaults(monkeypatch):
-    for name in LIMIT_ENV.values():
+    for name in (*LIMIT_ENV.values(), REPORT_ENV):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -70,8 +71,9 @@ def test_three_full_phone_runs_in_a_minute_never_see_a_429_with_the_defaults(cli
     codes = [code for _ in range(3) for code in phone_run(client)]
     assert [path for path, status in codes if status == 429] == []
     assert {path for path, _ in codes} == {"/classify", "/jurisdiction", "/context", "/report"}
-    used = {path: sum(1 for p, _ in codes if p == path) for path in LIMIT_ENV}
-    assert all(used[path] < appmod._per_minute(path) for path in LIMIT_ENV), used
+    used = {path: sum(1 for p, _ in codes if p == path) for path in (*LIMIT_ENV, "/report")}
+    assert all(used[path] < appmod._per_minute(path) for path in used), used
+    assert used["/report"] * 3 <= appmod._per_minute("/report"), used
 
 
 def test_the_defaults_are_generous_and_follow_the_environment(defaults, monkeypatch):
@@ -326,6 +328,79 @@ def test_report_keeps_its_own_limits(client, monkeypatch):
     body = json.loads((EXAMPLES / "classify.response.json").read_text())
     report = {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": body, "language": "en"}
     assert [client.post("/report", json=report).status_code for _ in range(3)] == [200, 200, 200]
+
+
+LA_POINT = {"lat": 37.2, "lng": -121.2}
+
+
+def report_body(location):
+    classification = json.loads((EXAMPLES / "classify.response.json").read_text())
+    return {"image_b64": "AAAA", "media_type": "image/jpeg", "classification": classification, "language": "en",
+            "location": {**location, "address": None}}
+
+
+def test_the_report_bucket_default_is_generous_and_follows_the_environment(defaults, monkeypatch):
+    import serve.app as appmod
+
+    per_ip_10_minutes = {name: default for name, default, _ in appmod.REPORT_LIMIT_DEFAULTS}["REPORT_LIMIT_PER_IP"]
+    assert appmod._per_minute("/report") == 10 > per_ip_10_minutes
+    assert {path: appmod._per_minute(path) for path in LIMIT_ENV} == {"/classify": 30, "/context": 30,
+                                                                     "/jurisdiction": 60}
+    monkeypatch.setenv(REPORT_ENV, "4")
+    assert appmod._per_minute("/report") == 4
+    for bad in ("", "abc", "0", "-3", "1.5"):
+        monkeypatch.setenv(REPORT_ENV, bad)
+        assert appmod._per_minute("/report") == 10, bad
+
+
+def test_report_answers_429_past_its_bucket_and_the_refusal_spends_no_report_budget(client, monkeypatch):
+    import serve.app as appmod
+
+    monkeypatch.setattr(appmod, "_clock", lambda: 7000.0)
+    monkeypatch.setenv(REPORT_ENV, "3")
+    assert [client.post("/report", json=report_body(SF)).status_code for _ in range(3)] == [200, 200, 200]
+    assert len(appmod._report_hits["ip:testclient"]) == 3
+    r = client.post("/report", json=report_body(SF))
+    assert r.status_code == 429 and r.json() == RATE_LIMITED and r.headers["retry-after"] == "20"
+    assert len(appmod._report_hits["ip:testclient"]) == 3
+    assert all(call(client, path).status_code == 200 for path in LIMIT_ENV)
+
+
+@pytest.mark.parametrize("kind, answer", [("invalid body", 400), ("city not open yet", 503)])
+def test_the_issue_250_probe_meets_429_after_the_default_bucket(client, defaults, monkeypatch, kind, answer):
+    """Issue #250's probe, 30 calls in place of 60: an invalid body (400) and a point in a city /report has not opened
+    (503) used to answer every call, with no count. Now the 11th in a minute is a 429."""
+    import serve.app as appmod
+
+    monkeypatch.setattr(appmod, "_clock", lambda: 8000.0)
+    monkeypatch.delenv("REPORT_V2_CITIES", raising=False)
+    body = {} if kind == "invalid body" else report_body(LA_POINT)
+    codes = [client.post("/report", json=body).status_code for _ in range(30)]
+    assert codes == [answer] * 10 + [429] * 20
+
+
+def test_a_report_past_its_bucket_is_refused_before_its_body_is_read_or_parsed(client, monkeypatch):
+    """A client past its /report bucket streams a 10 MB JSON body of five million values, which the server would
+    read, parse and check. The 429 comes before the server asks for its first byte, so none of it is read or parsed
+    and the endpoint never runs."""
+    import serve.app as appmod
+
+    monkeypatch.setattr(appmod, "_clock", lambda: 9000.0)
+    monkeypatch.setenv(REPORT_ENV, "1")
+    appmod._rate_buckets[("/report", "testclient")] = (0.0, 9000.0)
+    checked, pulled = [], []
+    monkeypatch.setattr(appmod, "_report_request_problem", lambda body: checked.append(1) or (400, "checked"))
+    pieces = [b'{"pad": [', *[b"0," * (1 << 19)] * 10, b"0]}"]
+    assert sum(map(len, pieces)) < appmod.MAX_BODY_BYTES
+
+    def expensive():
+        for piece in pieces:
+            pulled.append(len(piece))
+            yield piece
+
+    r = client.post("/report", content=expensive(), headers={"content-type": "application/json"})
+    assert r.status_code == 429 and r.json() == RATE_LIMITED
+    assert pulled == [] and checked == []
 
 
 CAP = 4096

@@ -112,7 +112,7 @@ def _client_ip(request):
 def _report_ready():
     """True when the report writer is configured: ANTHROPIC_API_KEY is set and ANTHROPIC_BASE_URL is unset or one
     serve/overrides.py allows. /health reports it as report_ready, and /report answers 503 without it, before the
-    rate limit."""
+    report budget."""
     return bool(os.environ.get("ANTHROPIC_API_KEY")) and overrides.anthropic_base_url() is not None
 
 
@@ -357,7 +357,7 @@ class BodySizeLimit:
 app.add_middleware(BodySizeLimit)
 
 RATE_LIMIT_DEFAULTS = {"/classify": ("RATE_LIMIT_CLASSIFY", 30), "/context": ("RATE_LIMIT_CONTEXT", 30),
-                       "/jurisdiction": ("RATE_LIMIT_JURISDICTION", 60)}
+                       "/jurisdiction": ("RATE_LIMIT_JURISDICTION", 60), "/report": ("RATE_LIMIT_REPORT", 10)}
 RATE_LIMITED = {"error": "rate_limited", "detail": "too many requests, try again shortly"}
 RATE_LIMIT_MAX = 1_000_000
 _rate_buckets = OrderedDict()
@@ -438,10 +438,11 @@ def _rate_wait(path, host):
 
 
 class ClientRateLimit:
-    """Answers 429 when a client has used up its budget for /classify, /context or /jurisdiction, before the request
-    body is read or the endpoint runs. The client is request.client.host, the address uvicorn reports for the
+    """Answers 429 when a client has used up its budget for /classify, /context, /jurisdiction or /report, before the
+    request body is read or the endpoint runs. The client is request.client.host, the address uvicorn reports for the
     socket peer, keyed by _client_key (an IPv6 peer on its /64); no request header is read here. Each endpoint has
-    its own token bucket per client."""
+    its own token bucket per client. /report's bucket is separate from its report budget (_report_retry_after),
+    which still counts only the valid reports that go on to Claude."""
 
     def __init__(self, app):
         self.app = app
@@ -733,7 +734,7 @@ def _report_place(lat, lng):
 def _report_v2_open(place):
     """True only when serve.claude_report would write a report for place: REPORT_V2_CITIES lists its pack id and the
     pack is a city or generic pack (v2_enabled, v2_pack). write_report checks the same again before it builds a client;
-    this check keeps a closed city from a city data call and the rate limit. An unresolved point, or any failure, is
+    this check keeps a closed city from a city data call and the report budget. An unresolved point, or any failure, is
     False; a failure is warned about once per class."""
     if place is None:
         return False
@@ -750,7 +751,7 @@ def _report_v2_open(place):
 def report(body: dict, request: Request):
     """v1 for San Francisco and for a body with no location (a location without both lat and lng is a 400, in
     _report_request_problem): write_report(body, context=...) as before, so the messages and the answer are v1's. Any
-    other point answers REPORT_NOT_YET before the key check, the rate limit, a city data call or a client, unless
+    other point answers REPORT_NOT_YET before the key check, the report budget, a city data call or a client, unless
     _report_v2_open; then write_report gets the jurisdiction, so its pack fields, its contact gate and its department
     check run. San Francisco's context loses any "jurisdiction" key before write_report sees it, since write_report
     would route on it: v1 runs with v1's messages and answer whatever the context holds."""

@@ -13,8 +13,8 @@ LA's (_la_offline_session) and serve.citydata's cache path (_citydata_cache_sess
 eval/tests/conftest.py). serve.citydata's network has no session stub: sf_isolated (serve/tests/sf_isolation.py),
 registered here and in eval/tests/conftest.py, joins every SF thread a test starts before its stubs are undone.
 
-Tests call /classify, /context and /jurisdiction far more often a minute than a phone does, so the per-client rate
-limit is lifted for every test; serve/tests/test_rate_limit.py sets the limits it tests."""
+Tests call /classify, /context, /jurisdiction and /report far more often a minute than a phone does, so the
+per-client rate limit is lifted for every test; serve/tests/test_rate_limit.py sets the limits it tests."""
 import os
 import sys
 
@@ -75,7 +75,7 @@ def la_offline(_la_offline_session, monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def api_rate_limits_lifted(monkeypatch):
-    for name in ("RATE_LIMIT_CLASSIFY", "RATE_LIMIT_CONTEXT", "RATE_LIMIT_JURISDICTION"):
+    for name in ("RATE_LIMIT_CLASSIFY", "RATE_LIMIT_CONTEXT", "RATE_LIMIT_JURISDICTION", "RATE_LIMIT_REPORT"):
         monkeypatch.setenv(name, "1000000")
     app = sys.modules.get("serve.app")
     if app is not None:
