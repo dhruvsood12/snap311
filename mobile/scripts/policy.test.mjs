@@ -38,7 +38,8 @@ stubModule('react-native-safe-area-context', {
   ...globalThis.__appStubs['react-native-safe-area-context'],
   SafeAreaView: (props) => createElement('div', {}, props.children),
 });
-stubModule('expo-constants', { default: { expoConfig: { version: '1.0.0' } } });
+const APP_JSON = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+stubModule('expo-constants', { default: { expoConfig: APP_JSON.expo } });
 stubModule('expo-router', {
   ...globalThis.__appStubs['expo-router'],
   useFocusEffect: (effect) => focusEffects.push(effect),
@@ -539,6 +540,16 @@ test('About: each policy press pushes its own screen, a double press pushes once
   assert.deepEqual(nav.calls, [['push', '/privacy'], ['push', '/terms']]);
   const code = source('app/(tabs)/about.tsx');
   assert.match(code.replace(/\s+/g, ' '), /function openPolicy\(path: '\/privacy' \| '\/terms'\) \{ if \(opening\.current\) \{ return; \} opening\.current = true; router\.push\(path\); \}/, 'the same opening guard as openWelcome');
+});
+
+test('release polish S5: v2.0 is version 2.0.0, and About prints the version from app.json, never a typed one', async () => {
+  assert.equal(APP_JSON.expo.version, '2.0.0');
+  const text = shownText(await renderAbout());
+  assert.ok(text.endsWith(`Not affiliated with any city or 311 service. v${APP_JSON.expo.version}`), text.slice(-120));
+  assert.ok(text.endsWith(' v2.0.0'));
+  const code = source('app/(tabs)/about.tsx');
+  assert.match(code.replace(/\s+/g, ' '), /\{Constants\.expoConfig\?\.version \? ` v\$\{Constants\.expoConfig\.version\}` : ''\}/);
+  assert.doesNotMatch(code, /\b\d+\.\d+\.\d+\b/, 'no version number is typed into About');
 });
 
 test('source guard: About sets no animation; the policy screens fade from the layout', () => {

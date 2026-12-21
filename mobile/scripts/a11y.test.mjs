@@ -1578,12 +1578,12 @@ test('source guard: the brand bar is one accessible heading, so iOS reads its he
   };
   const b = jsxAttrs(brand, file);
   assert.ok(!brand.attributes.properties.some(ts.isJsxSpreadAttribute), 'no spread props on the brand View');
-  assert.ok(jsxTrue(b.get('accessible')), 'without accessible, iOS ignores the role and label on a View and reads FIXLINE and SF as two plain texts');
+  assert.ok(jsxTrue(b.get('accessible')), 'without accessible, iOS ignores the role and label on a View and reads FIXLINE as plain text');
   assert.equal(jsxString(b.get('accessibilityRole')), 'header');
-  assert.equal(b.get('accessibilityLabel')?.initializer?.getText(file), '{`${BRAND.name} ${BRAND.suffix}`}');
+  assert.equal(b.get('accessibilityLabel')?.initializer?.getText(file), '{BRAND.name}', 'spoken "Fixline, heading"');
   assert.ok(!hidden(b), 'the heading must not be hidden from screen readers');
   for (const name of ['role', 'aria-label', 'aria-labelledby', 'accessibilityLabelledBy', 'accessibilityViewIsModal', 'aria-modal']) {
-    assert.ok(!b.has(name), `${name} on the brand View would override its header role or "Fixline SF" label`);
+    assert.ok(!b.has(name), `${name} on the brand View would override its header role or "Fixline" label`);
   }
   const o = jsxAttrs(outer, file);
   assert.ok(!outer.attributes.properties.some(ts.isJsxSpreadAttribute), 'no spread props on the outer bar');
@@ -1591,6 +1591,28 @@ test('source guard: the brand bar is one accessible heading, so iOS reads its he
     assert.ok(!(name === 'accessible' ? jsxMaybeTrue(o.get(name)) : o.has(name)), `the outer bar must not group the right-hand text into the heading (${name})`);
   }
   assert.ok(!hidden(o), 'the outer bar must not hide the heading');
+});
+
+test('release polish S5: v2.0 is named just "Fixline"; no user-visible "Fixline SF" is left in mobile/src or app.json (Dhruv: "Drop SF (Recommended)")', async () => {
+  const app = JSON.parse(readFileSync(join(SRC, '..', 'app.json'), 'utf8')).expo;
+  assert.equal(app.name, 'Fixline', 'the home-screen name');
+  assert.deepEqual([app.slug, app.scheme], ['snap311', 'snap311'], 'slug and scheme stay');
+  const SF_LOCKUP = /Fixline(?:\s|\\u00A0| |&nbsp;)*SF\b/;
+  const files = readdirSync(SRC, { recursive: true }).filter((name) => /\.(?:tsx?|json)$/.test(name));
+  assert.ok(files.length > 40, `expected the app's sources, found ${files.length}`);
+  for (const path of files) {
+    const text = source(path);
+    assert.doesNotMatch(text, SF_LOCKUP, path);
+    assert.doesNotMatch(text, /BRAND\.suffix|brandSuffix/, path);
+  }
+  const ui = source('components/ui.tsx');
+  assert.match(ui, /^export const BRAND = \{ name: 'Fixline' \};$/m);
+  const { renderApp } = await import('./renderApp.mjs');
+  const html = await renderApp('components/ui.tsx', 'BrandBar', {});
+  assert.match(html, /data-label="Fixline" data-role="header"/);
+  const { shownText } = await import('./renderApp.mjs');
+  assert.equal(shownText(html), 'Fixline', 'the lockup draws the mark and "Fixline" only');
+  assert.doesNotMatch(readFileSync(join(SRC, '..', 'README.md'), 'utf8'), SF_LOCKUP, 'mobile/README.md');
 });
 
 test('source guard: the language Change/Done control is a button that says whether the list is expanded (WCAG 4.1.2)', () => {
