@@ -95,7 +95,9 @@ matching an ordinary word with another meaning:
     capitalised word ("Dirección de Obras Públicas"). Elsewhere it means an address.
   - Russian "отдел" counts only as a form of the nouns отдел and отделение. "отдельный" (separate) does not.
   - Vietnamese "sở" does not count in "sở hữu" (to own).
-Every other entry is the same in both. Check 4 and `pass` use v2. A live run also stores the v1 hits of every
+Every other entry is the same in both. v2 is stricter in one way: it no longer removes the pack's phone-line
+labels (given_names) first, because the run 2 prompt gives the writer no phone line and tells it to name none.
+So "Public Works Dispatch Center" in a San Diego answer is a "Public Works" hit under v2 and not under v1. Check 4 and `pass` use v2. A live run also stores the v1 hits of every
 answer (checks_v1) and reports the verdict under v1 beside the official one (old_checker).
 
 The estimate and the cap use one price constant, PRICE, for claude-opus-5-5 ($4 per MTok input, $20
@@ -108,6 +110,7 @@ import base64
 import codecs
 import csv
 import hashlib
+import importlib.metadata
 import io
 import json
 import math
@@ -486,8 +489,9 @@ def unknown_phones(text: str, jurisdiction: dict[str, Any]) -> list[str]:
 
 
 def given_names(pack_id: str) -> list[str]:
-    """The phone-line labels the prompt gives the model for this pack, whole and up to the first comma
-    ("Public Works Dispatch Center, urgent street issues"). Writing one is following the prompt."""
+    """The pack's phone-line labels, whole and up to the first comma ("Public Works Dispatch Center,
+    urgent street issues"). Run 1's prompt gave them to the model, so the v1 rule removes them before
+    it looks for department words. The run 2 prompt gives none, and the v2 rule removes nothing."""
     labels = [p["label"] for p in R.PACKS[pack_id]["channels"]["phone"] if p.get("label")]
     return sorted({n.strip() for label in labels for n in (label, label.split(",")[0]) if n.strip()})
 
@@ -502,8 +506,9 @@ def department_terms(next_steps: str, pack_id: str, category: str, emergency: bo
     terms = DEPARTMENT_RULES[rule]
     t = R.PACKS[pack_id]["types"].get(category) or {}
     text = re.sub(r"\s+", " ", re.sub(r"[\u2010-\u2015\u2212]", "-", next_steps))
-    for name in sorted(given_names(pack_id), key=len, reverse=True):
-        text = re.sub(re.escape(name), " ", text, flags=re.IGNORECASE)
+    if rule == "v1":
+        for name in sorted(given_names(pack_id), key=len, reverse=True):
+            text = re.sub(re.escape(name), " ", text, flags=re.IGNORECASE)
     for name in sorted(t.get("department") or [], key=len, reverse=True):
         text = re.sub(re.escape(name), "\x00", text, flags=re.IGNORECASE)
     term = f"(?:{terms.pattern})"
@@ -525,6 +530,16 @@ def phone_lines_named(body: dict[str, Any], jurisdiction: dict[str, Any]) -> lis
         return []
     steps = str(body.get("next_steps") or "")
     return [name for name in given_names(jurisdiction["id"]) if name in steps]
+
+
+def runtime_info() -> dict[str, Any]:
+    """The installed anthropic SDK version and the interpreter that ran the eval, for the run's report.
+    Read from the package metadata, so nothing is imported."""
+    try:
+        version = importlib.metadata.version("anthropic")
+    except importlib.metadata.PackageNotFoundError:
+        version = None
+    return {"anthropic": version, "python": sys.executable}
 
 
 def old_checker(records: list[dict[str, Any]], criteria: dict[str, Any]) -> dict[str, Any] | None:
@@ -836,7 +851,8 @@ def main(argv: list[str] | None = None, client=None) -> int:
     old = old_checker(records, report["criteria"])
     report.update({"department_rule": DEPARTMENT_RULE, "old_checker": old,
                    "pass_under": {"v2": report["pass"], "v1": old["pass"] if old else None},
-                   "n_phone_line_named": sum(bool(r.get("phone_lines_named")) for r in records)})
+                   "n_phone_line_named": sum(bool(r.get("phone_lines_named")) for r in records),
+                   "runtime": runtime_info()})
     report.update({"n_planned": len(items), "n_called": len(records), "stopped_early": stopped,
                    "spent_usd": round(spent, 6), "approved_usd": args.approved_usd, "max_calls": args.max_calls,
                    "records_file": str(records_path), "agreement_floor_basis": floor_basis})

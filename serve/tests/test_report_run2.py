@@ -1,8 +1,11 @@
 """Run 2 of the non-SF report eval (docs/DECISIONS.md, 2026-12-21): the v2 prompt changes, the v2
 department-term rule with run 1's rows as worked examples, and the verdict under both rules."""
 import hashlib
+import importlib.metadata
 import json
+import sys
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
@@ -93,15 +96,36 @@ def test_the_filing_sentence_never_promises_a_phone_line():
         assert "The app shows" not in sentence or "phone" not in sentence, j["name"]
 
 
-def test_the_v2_prompt_narrows_not_a_311_issue_to_photos_that_cannot_be_a_report():
-    prompt = R.build_prompt_v2(request(), None, FONTANA)
-    assert "only when the photo plainly cannot be a street report: a selfie, an indoor scene, a screenshot, a blank or unreadable photo" in prompt
-    assert "every outdoor scene gets one of the 17 categories" in prompt
-    assert "is for Fontana to decide after the resident files, not for you" in prompt
-    assert "a private-property issue" not in prompt
-    assert "or `not_a_311_issue`. Set" not in prompt
-    assert "`not_a_311_issue` is only for the photos named above." in prompt
-    assert "keep the classifier's top category, describe only what is visible" in prompt
+def test_not_a_311_issue_loses_only_the_private_property_example_and_step_1_is_run_1s():
+    template = R.PROMPT_V2_PATH.read_text(encoding="utf-8")
+    assert ("If the photo is not a street or sidewalk problem that a city or county handles (a selfie, an indoor scene, "
+            "a blank photo), use category `not_a_311_issue` and leave `agency` empty.\n") in template
+    assert "private-property" not in template and "private property" not in template
+    assert ("1. **Category.** Confirm the classifier's top category if the photo supports it; otherwise pick the one of the 17 "
+            "that fits best, or `not_a_311_issue`. Set `agrees_with_classifier` to whether your category equals the classifier's "
+            "top-1 label (`$top1_label`). $chosen_sentence\n") in template
+    for dropped in ["every outdoor scene", "utility", "keep the classifier's top category", "does not rule it out",
+                    "plainly cannot be a street report"]:
+        assert dropped not in template, dropped
+
+
+def test_the_builder_sends_no_sentence_saying_that_no_department_is_named():
+    for name, j in PLACES.items():
+        prompt = R.build_prompt_v2(request(), None, j)
+        block = prompt.split("## Your job")[0]
+        assert "No department is named" not in block and "no department named" not in block, name
+    sd = R.build_prompt_v2(request(), None, SD)
+    assert '`pavement_defect`: Pothole or street pavement damage; request type "Pothole"\n' in sd
+    la = R.build_prompt_v2(request(), None, LA)
+    assert '`graffiti`: Graffiti; request type "Graffiti Removal"; department OCB - Normal Cases\n' in la
+
+
+def test_v2_no_longer_exempts_the_packs_phone_line_labels():
+    text = "Copy this report into Get It Done. For an urgent street issue call the Public Works Dispatch Center."
+    assert E.department_terms(text, "sd", "pavement_defect", rule="v1") == []
+    assert E.department_terms(text, "sd", "pavement_defect", rule="v2") == ["Public Works"]
+    assert E.department_terms("Llame al Public Works Dispatch Center.", "sd", "graffiti") == ["Public Works"]
+    assert E.phone_lines_named({"next_steps": "Call Police non-emergency.", "emergency": False}, SD) == ["Police non-emergency"]
 
 
 def test_the_v2_prompt_tells_the_writer_to_use_no_department_word_where_none_is_listed():
@@ -218,6 +242,8 @@ def test_a_live_run_stores_both_verdicts(val_files, tmp_path):
     assert old["pass"] is False and all(row["terms"] == ["dirección"] and row["also_v2"] is False for row in old["rows"])
     assert rep["pass_under"] == {"v2": rep["pass"], "v1": False}
     assert rep["n_phone_line_named"] == 0
+    assert rep["runtime"] == {"anthropic": importlib.metadata.version("anthropic"), "python": sys.executable}
+    assert rep["runtime"]["anthropic"] and Path(rep["runtime"]["python"]).is_absolute()
     records = [json.loads(line) for line in out.with_suffix(".records.jsonl").read_text(encoding="utf-8").splitlines()]
     assert all(r["checks_v1"] == {"department_terms": ["dirección"]} and "department_terms_v1" not in r["checks"] for r in records)
     assert all(r["row"]["status"] != "department_fail" for r in records)
