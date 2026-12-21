@@ -16,8 +16,8 @@ const VIEW_BOX = 24;
 const PATH_ARGS = { M: 2, L: 2, H: 1, V: 1, C: 6, A: 7, Z: 0 };
 
 function pinGlyphs() {
-  const code = flat(source('mapPlace.ts'));
-  const block = code.slice(code.indexOf('const GROUP_GLYPHS'), code.indexOf('};', code.indexOf('const GROUP_GLYPHS')));
+  const code = flat(source('groupMarks.ts'));
+  const block = code.slice(code.indexOf('export const GROUP_MARKS'), code.indexOf('};', code.indexOf('export const GROUP_MARKS')));
   return [...block.matchAll(/(\w+): \{ glyph: '(\w+)', tone: '(\w+)' \}/g)].map(([, group, glyph, tone]) => ({ group, glyph, tone }));
 }
 
@@ -119,9 +119,10 @@ test('each work group has its own glyph and its own colour, so no two pins share
   const dark = TOKENS.dark;
   assert.ok(contrast(dark.groupStreets, dark.groupCleanliness) < 3, 'dark Streets and Cleanliness differ by hue alone, so only the glyph tells them apart (WCAG 1.4.1)');
   assert.notEqual(iconPath('groupStreets'), iconPath('groupCleanliness'));
-  const place = flat(source('mapPlace.ts'));
-  assert.match(place, /type PinTone = keyof Colors & `group\$\{string\}`;/);
-  assert.match(place, /export type PinMark = \{ key: WorkGroup; name: string; glyph: IconName; tone: PinTone \};/, 'a mark has a glyph and a group name, and no letter');
+  const marks = flat(source('groupMarks.ts'));
+  assert.match(marks, /export type GroupTone = keyof Colors & `group\$\{string\}`;/);
+  assert.match(marks, /export type GroupMark = \{ glyph: IconName; tone: GroupTone \};/);
+  assert.match(flat(source('mapPlace.ts')), /export type PinMark = GroupMark & \{ key: WorkGroup; name: string \};/, 'a mark has a glyph and a group name, and no letter');
   for (const scheme of ['light', 'dark']) {
     assert.equal(Object.hasOwn(TOKENS[scheme], 'onAuthority'), false, `${scheme}: the letter ink went with the letters`);
   }
@@ -293,13 +294,13 @@ test('the pin draws its work-group glyph in the dot, hidden from screen readers 
 
 test('the legend shows the same glyph dot as the pins, at the single pin size, with each group named in text', () => {
   const code = flat(source('app/(tabs)/map.tsx'));
-  const summary = code.slice(code.indexOf('function Summary('), code.indexOf('function ', code.indexOf('function Summary(') + 10));
+  const summary = code.slice(code.indexOf('function Summary('), code.indexOf('function useAppActive('));
   assert.match(summary, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(summary, /const legendDot = pinGeometry\(1, fontScale, false\)\.dot;/);
   assert.match(summary, /\{PIN_MARKS\.map\(\(mark\) => \(/);
   assert.match(summary, /<PinDot mark=\{mark\} diameter=\{legendDot\} \/>/);
   assert.match(summary, /const key = pinMarkOf\(cluster\.latest\)\.key;/, 'the legend counts each place under the mark its pin wears');
-  assert.match(summary, /accessibilityLabel=\{legendLabel\(mark\.name, counts\.get\(mark\.key\) \?\? 0\)\} > <PinDot mark=\{mark\} diameter=\{legendDot\} \/> <Text style=\{styles\.legendText\}> \{mark\.name\} <Text style=\{styles\.legendCount\}>/, 'the group name sits beside its dot and is spoken with its count');
+  assert.match(summary, /accessibilityLabel=\{legendLabel\(mark\.name, counts\.get\(mark\.key\) \?\? 0, unknown\.has\(mark\.key\)\)\} > <PinDot mark=\{mark\} diameter=\{legendDot\} \/> <Text style=\{styles\.legendText\}> \{mark\.name\} <Text style=\{styles\.legendCount\}>/, 'the group name sits beside its dot and is spoken with its count');
   assert.doesNotMatch(summary, /<Dot\b|AUTHORITIES|authorityOf|mark\.(?:code|short|letter)\b/);
 });
 
@@ -324,7 +325,7 @@ test('the list rows and the card header wear the same glyph dot as the pins, at 
   const list = flat(source('components/PlaceList.tsx'));
   assert.match(list, /const tail = placeOrGroup\(item\.latest\);.*const line = \[reports, tail\]\.filter\(Boolean\)\.join\(', '\);/, 'each row names its group in its second line');
   const card = flat(source('components/ClusterCard.tsx'));
-  assert.match(card, /<PinDot mark=\{mark\} diameter=\{markSize\} \/> <\/View> <Text ref=\{focusTarget\} style=\{\[type\.title, styles\.agencyName\]\}> \{title\} <\/Text> <\/View> <Text style=\{type\.footnote\}>\{mark\.name\}<\/Text>/, 'the card names the group under the title, beside the dot');
+  assert.match(card, /<PinDot mark=\{mark\} diameter=\{markSize\} \/> <\/View> <Text ref=\{focusTarget\} style=\{\[type\.title, styles\.agencyName\]\}> \{title\} <\/Text> <\/View> \{mark\.name === title \? null : <Text style=\{type\.footnote\}>\{mark\.name\}<\/Text>\}/, 'the card names the group under the title, beside the dot, unless the title already is the group');
 });
 
 test('the geometry rests on the badge style, the dot centring and the capped Text it was measured for', () => {

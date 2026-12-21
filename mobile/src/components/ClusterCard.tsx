@@ -279,7 +279,7 @@ export function ClusterCard({
             {title}
           </Text>
         </View>
-        <Text style={type.footnote}>{mark.name}</Text>
+        {mark.name === title ? null : <Text style={type.footnote}>{mark.name}</Text>}
       </View>
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} alwaysBounceVertical={false}>
         {cluster.city_open_nearby ? (

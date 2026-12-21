@@ -502,30 +502,31 @@ test('filing links and phone text are capped, and NUL is refused', async () => {
   assert.equal(filingPlan(where, filing({ name: 'My\0LA' }), null).name, 'Los Angeles');
 });
 
-function groupTile(group) {
-  const marks = between(PARTS, 'const GROUP_MARKS', '\n};\n') + '\n};\n';
+async function groupTile(group) {
+  const { GROUP_MARKS } = await import('../src/groupMarks.ts');
   const js = ts.transpile(
-    `${marks}\n${declaration(PARTS.replace(/^export function/gm, 'function'), 'GroupTile')}\nreturn GroupTile;`,
+    `${declaration(PARTS.replace(/^export function/gm, 'function'), 'GroupTile')}\nreturn GroupTile;`,
     { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
     'GroupTile.tsx',
   );
   const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
   const colors = { groupStreets: '#s', groupTraffic: '#t', groupWater: '#w', groupCleanliness: '#c', groupOther: '#o', onGroup: '#f' };
-  const tile = new Function('React', 'useStyles', 'useTheme', 'View', 'Icon', js)(
+  const tile = new Function('React', 'useStyles', 'useTheme', 'View', 'Icon', 'GROUP_MARKS', js)(
     React,
     () => ({ groupTile: {} }),
     () => ({ colors }),
     'View',
     'Icon',
+    GROUP_MARKS,
   );
   return tile({ group });
 }
 
-test('the group tile falls back to the neutral tile for a group it does not know', () => {
-  const known = groupTile('streets');
+test('the group tile falls back to the neutral tile for a group it does not know', async () => {
+  const known = await groupTile('streets');
   assert.equal(known.props.style[1].backgroundColor, '#s');
   for (const group of ['future_group', '', undefined, null]) {
-    const tile = groupTile(group);
+    const tile = await groupTile(group);
     assert.equal(tile.props.style[1].backgroundColor, '#o', String(group));
     assert.equal(tile.children[0].props.name, 'groupOther');
   }

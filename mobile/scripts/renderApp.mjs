@@ -17,17 +17,40 @@ const attrs = (props, extra = {}) => ({
   'data-hidden': hidden(props),
   'data-selected': props.accessibilityState?.selected ? 'true' : undefined,
   ...extra,
+  'data-expanded': props.accessibilityState?.expanded === undefined ? undefined : String(props.accessibilityState.expanded),
+  'data-hint': props.accessibilityHint,
 });
 
 const flatStyle = (style) => (Array.isArray(style) ? Object.assign({}, ...style.map(flatStyle)) : style || {});
 
-const View = (props) => {
+const viewAttrs = (props, extra = {}) => {
   const style = flatStyle(props.style);
-  return createElement('div', attrs(props, { 'data-align': style.alignItems, 'data-mt': style.marginTop, 'data-w': style.width, 'data-bg': style.backgroundColor }), props.children);
+  return attrs(props, {
+    'data-align': style.alignItems,
+    'data-mt': style.marginTop,
+    'data-w': style.width,
+    'data-bg': style.backgroundColor,
+    'data-maxh': style.maxHeight,
+    'data-accessible': props.accessible ? 'true' : undefined,
+    ...extra,
+  });
 };
+const View = (props) => createElement('div', viewAttrs(props), props.children);
+const ScrollView = (props) =>
+  createElement('div', viewAttrs(props, { 'data-scroll': 'true', 'data-rule': flatStyle(props.style).borderTopWidth ? 'true' : undefined }), props.children);
 const Text = (props) => createElement('span', attrs(props), props.children);
-const Pressable = (props) =>
-  createElement('div', attrs(props), typeof props.children === 'function' ? props.children({ pressed: false }) : props.children);
+export const presses = new Map();
+const Pressable = (props) => {
+  const style = flatStyle(typeof props.style === 'function' ? props.style({ pressed: false }) : props.style);
+  if (props.accessibilityLabel) {
+    presses.set(props.accessibilityLabel, props.onPress);
+  }
+  return createElement(
+    'div',
+    attrs(props, { 'data-minh': style.minHeight, 'data-minw': style.minWidth }),
+    typeof props.children === 'function' ? props.children({ pressed: false }) : props.children,
+  );
+};
 const FlatList = ({ data, renderItem, keyExtractor, ListEmptyComponent, ...props }) =>
   createElement(
     'div',
@@ -46,7 +69,7 @@ stubModule('react-native', {
   Text,
   TextInput: Text,
   Pressable,
-  ScrollView: View,
+  ScrollView,
   FlatList,
   ActivityIndicator: none,
   Image: (props) => createElement('img', attrs(props)),
@@ -67,7 +90,8 @@ stubModule('react-native-svg', {
 });
 stubModule('react-native-maps', {
   default: (props) => createElement('div', attrs(props, { 'data-map': 'true' }), props.children),
-  Marker: (props) => createElement('div', attrs(props, { 'data-marker': 'true', 'data-lat': props.coordinate?.latitude, 'data-lng': props.coordinate?.longitude }), props.children),
+  Marker: (props) =>
+    createElement('div', attrs(props, { 'data-marker': 'true', 'data-lat': props.coordinate?.latitude, 'data-lng': props.coordinate?.longitude, 'data-title': props.title }), props.children),
   Callout: none,
 });
 stubModule('react-native-safe-area-context', { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) });
