@@ -7,8 +7,8 @@ import ts from 'typescript';
 import * as layout from '../src/mapLayout.ts';
 import { STACK_SCALE, textScale } from '../src/textScale.ts';
 import { appModule, fixture } from './appModules.mjs';
-import { dots, labels, presses, renderApp, screen, shownText } from './renderApp.mjs';
-import { tabBarHeight } from './screenModel.mjs';
+import { dots, labels, liveApp, presses, renderApp, screen, shownText } from './renderApp.mjs';
+import { closedSummaryHeight, tabBarHeight } from './screenModel.mjs';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -324,4 +324,75 @@ test('the screen reader meets the header, Map/List, the totals, the toggle, then
   const body = code.slice(code.indexOf('function Summary('), code.indexOf('function useAppActive('));
   assert.match(body, /const stacked = keyStacked\(fontScale\);/);
   assert.match(body, /<View style=\{stacked \? styles\.keyLineStacked : styles\.keyLine\}> <Text style=\{\[styles\.totals, !stacked && styles\.totalsBeside\]\}>/);
+});
+
+function laidOut(above, closed, key, heights) {
+  return ({ owner, html }) => {
+    if (owner === 'LiveMap' && html.includes('data-label="Show places as a list"')) {
+      return { width: screen.width, height: above };
+    }
+    if (owner !== 'Summary') {
+      return null;
+    }
+    const cap = Number(html.slice(0, html.indexOf('>')).match(/data-maxh="([\d.]+)"/)?.[1] ?? Infinity);
+    const whole = /data-label="(?:Show|Hide) key"/.test(html);
+    const height = Math.min(!whole ? 54 : html.includes('data-scroll="true"') ? closed + 10 + key : closed, cap);
+    heights.push(height);
+    return { width: screen.width - 24, height };
+  };
+}
+
+test('with a place card open at text scale 2.0, Show key keeps the totals and the toggle in place, flips it to expanded, and the summary stays above the card', async () => {
+  const insets = globalThis.__appStubs['react-native-safe-area-context'].useSafeAreaInsets();
+  const above = screen.height - tabBarHeight(2, insets.bottom);
+  const cardLine = above - above * layout.CARD_SHARE;
+  const closed = closedSummaryHeight(2);
+  assert.ok(insets.top + 4 + closed + 8 <= cardLine, 'the closed summary fits above the card, so the card leaves it whole');
+  for (const key of [72, 400]) {
+    await setKey(false, 2);
+    const realNow = Date.now;
+    const saved = { ...screen };
+    const heights = [];
+    Date.now = () => NOW;
+    screen.clusters = V1.clusters;
+    screen.fontScale = 2;
+    const live = await liveApp('app/(tabs)/map.tsx', 'default', {}, laidOut(above, closed, key, heights));
+    try {
+      const marker = labels([...live.html().matchAll(/<div data-label="[^"]*"[^>]*data-marker="true"[^>]*>/g)].map(([tag]) => tag).join(''))[0];
+      live.press(marker);
+      assert.ok(live.idOf('Close'), `${key}: the place card is open`);
+      let summary = summaryOf(live.html());
+      assert.equal(shownText(summary), 'San Francisco List 7 reports in 4 places Show key', `${key}`);
+      assert.equal(element(summary, 'Show key')?.expanded, 'false', `${key}`);
+      const toggle = live.idOf('Show key');
+      live.press('Show key');
+      summary = summaryOf(live.html());
+      assert.equal(element(summary, 'Hide key')?.expanded, 'true', `${key}: the toggle is still in the tree, now expanded`);
+      assert.equal(element(summary, 'Show key'), null, `${key}`);
+      assert.equal(live.idOf('Hide key'), toggle, `${key}: the same element, so screen reader focus stays on it`);
+      assert.deepEqual(labels(summary), ['Show places as a list', 'Hide key', ...CHIPS], `${key}: the key opens under the totals`);
+      assert.match(shownText(summary), /^San Francisco List 7 reports in 4 places Hide key Streets and sidewalks 3 /, `${key}`);
+      assert.ok(live.idOf('Close'), `${key}: the card stays open`);
+      assert.ok(insets.top + 4 + heights.at(-1) + 8 <= cardLine, `${key}: the open summary (${heights.at(-1)} pt) stays above the card line`);
+      assert.ok(heights.at(-1) > closed, `${key}: and the key gets the room left above the card`);
+      live.press('Hide key');
+      summary = summaryOf(live.html());
+      assert.equal(shownText(summary), 'San Francisco List 7 reports in 4 places Show key', `${key}`);
+      assert.equal(live.idOf('Show key'), toggle, `${key}`);
+      live.press('Show key');
+      live.press('Close');
+      assert.equal(live.idOf('Close'), null, `${key}: the card closed`);
+      assert.equal(heights.at(-1), Math.min(closed + 10 + key, layout.summaryMax(above, insets.top)), `${key}: with the card closed the key takes its full height again`);
+      assert.equal(element(summaryOf(live.html()), 'Hide key')?.expanded, 'true', `${key}`);
+      live.press(marker);
+      summary = summaryOf(live.html());
+      assert.deepEqual(labels(summary), ['Show places as a list'], `${key}: a key already open when the card opens still collapses the summary to its header, as before`);
+      assert.equal(summary.match(/^<div[^>]*><div[^>]*data-maxh="([\d.]+)"/)?.[1], String(layout.summaryMax(above, insets.top)), `${key}: and the header is never held to the room above the card`);
+      live.press('Close');
+    } finally {
+      live.unmount();
+      Date.now = realNow;
+      Object.assign(screen, saved);
+    }
+  }
 });
