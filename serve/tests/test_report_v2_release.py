@@ -1,6 +1,7 @@
 """REPORT_V2_CITIES around the report-writer eval (docs/DECISIONS.md, Open): v2.0 ships with it empty, the code
-default, and one pre-registered pass turns Los Angeles and San Diego on together, as `la,sd`. The value reaches the
-code only through the process environment, so these tests set it with monkeypatch and never read an env file.
+default, and one pre-registered pass allows Los Angeles and San Diego to be turned on together, as `la,sd`, when and
+if Dhruv chooses (not a tag gate). The value reaches the code only through the process environment, so these tests
+set it with monkeypatch and never read an env file.
 
 With the post-pass value each city goes through write_report for its own pack. On a keyless server a listed city
 answers the writer-down 503, not "not yet available", with no client built, which is why the docs say only a keyed
