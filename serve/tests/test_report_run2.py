@@ -226,5 +226,5 @@ def test_a_live_run_stores_both_verdicts(val_files, tmp_path):
 def test_the_prompt_sha_and_the_run_terms_are_the_ones_pre_registered_in_decisions():
     text = (R.PROMPT_V2_PATH.parent.parent.parent / "docs" / "DECISIONS.md").read_text(encoding="utf-8")
     assert hashlib.sha256(R.PROMPT_V2_PATH.read_bytes()).hexdigest() in text
-    assert "pending Dhruv's exact yes" in text and "Dhruv runs it himself" in text
-    assert "--approved-usd 16" in text and "--max-calls 119" in text
+    assert '"$16 (Recommended)"' in text and "Dhruv runs it himself" in text
+    assert "--approved-usd 16" in text and "--max-calls 119" in text and "--approved-usd 15" not in text.split("## 2026-12-21")[1]
