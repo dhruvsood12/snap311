@@ -2968,8 +2968,8 @@ test('the filing link is never inside a radio group or beside a selectable butto
 
 test('the city phone is a link that dials only a checked number, and no TextLink calls itself a link without opening one', () => {
   const code = normalized(source('app/result.tsx'));
-  assert.match(code, /function CallFiling\(\{ label, tel \}: \{ label: string; tel: string \}\) \{ return <TextLink label=\{label\} accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\(tel\)\} \/>; \}/);
-  assert.ok(code.includes('const callLink = plan?.tel ? <CallFiling label={callFilingLabel(plan)} tel={plan.tel} /> : null;'));
+  assert.match(code, /function CallFiling\(\{ label, name, caption, tel \}: \{ label: string; name: string; caption: string; tel: string \}\) \{ const styles = useStyles\(\); return \( <View> <TextLink label=\{label\} accessibilityLabel=\{name\} accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\(tel\)\} \/> <Text style=\{styles\.callCaption\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> \{caption\} <\/Text> <\/View> \); \}/);
+  assert.ok(code.includes('const callLink = plan?.tel && plan.phoneLabel ? ( <CallFiling label={callFilingLabel(plan)} name={callFilingName(plan)} caption={plan.phoneLabel} tel={plan.tel} /> ) : null;'));
   const filing = source('filing.ts');
   assert.match(filing, /return `tel:\$\{phone\.startsWith\('\+'\) \? '\+' : ''\}\$\{digits\}`;/, 'the dialled URL is built from digits only');
 });

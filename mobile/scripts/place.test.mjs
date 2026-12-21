@@ -2159,6 +2159,7 @@ test('filing: Los Angeles shows its own name, link, phone and app, copied from /
     name: 'MyLA311',
     url: 'https://myla311.lacity.gov',
     phone: '311',
+    phoneLabel: 'Inside Los Angeles',
     tel: 'tel:311',
     app: 'MyLA311',
     general: false,
@@ -2198,7 +2199,9 @@ test('filing: other California places and points outside it get honest text when
   const { filingPlan, fileHintText, reportFailedHintText, routeWhyText } = await import('../src/filing.ts');
   const generic = contractExample('context.response.ca_generic.json');
   const fontana = filingPlan(generic.jurisdiction, generic.filing, generic.request_type);
-  assert.equal(fontana.tel, 'tel:9093507600');
+  assert.equal(generic.filing.phone, '909-350-7600');
+  assert.equal(generic.filing.phone_label, undefined, 'a generic place has no labelled reporting line');
+  assert.deepEqual([fontana.phone, fontana.phoneLabel, fontana.tel], [null, null, null], 'so it is not offered as a call (S1)');
   assert.equal(fileHintText(fontana), 'We never file for you. Paste the report into Fontana on the web or in the Fontana 311 app.');
   assert.equal(routeWhyText(fontana, null), null);
   const nameOnly = { name: 'Needles', url: null, phone: null, app: null, verified_on: null };
@@ -2206,7 +2209,9 @@ test('filing: other California places and points outside it get honest text when
   assert.equal(needles.url, null);
   assert.equal(fileHintText(needles), 'We never file for you. Report it to Needles directly.');
   const phoneOnly = filingPlan({ ...generic.jurisdiction, name: 'Needles' }, { ...nameOnly, phone: '760-326-2113' }, null);
-  assert.equal(fileHintText(phoneOnly), 'We never file for you. Call 760-326-2113 to report it.');
+  assert.equal(fileHintText(phoneOnly), 'We never file for you. Report it to Needles directly.', 'a number without its label is never shown');
+  const labelled = filingPlan({ ...generic.jurisdiction, name: 'Needles' }, { ...nameOnly, phone: '760-326-2113', phone_label: 'City Hall' }, null);
+  assert.equal(fileHintText(labelled), 'We never file for you. Call 760-326-2113 to report it.');
   const outside = filingPlan(
     { id: 'outside_ca', kind: 'outside_ca', name: 'Outside California', county: null, near_boundary: false },
     { name: 'Outside California', url: null, phone: null, app: null, verified_on: null },
@@ -2245,7 +2250,7 @@ test('filing: only an https link is opened and only a plain number is dialled, w
   for (const phone of ['1-800-FIXLINE', '911;ext', '31', '1234567890123456', 'tel:311', '311,1234', '', null, 311]) {
     assert.equal(telUrl(phone), null, String(phone));
   }
-  const odd = filingPlan(LA, { name: '  ', url: 'javascript:alert(1)', phone: '1-800-FIXLINE', app: '', verified_on: null }, null);
+  const odd = filingPlan(LA, { name: '  ', url: 'javascript:alert(1)', phone: '1-800-FIXLINE', phone_label: 'Vanity line', app: '', verified_on: null }, null);
   assert.deepEqual(
     { name: odd.name, url: odd.url, phone: odd.phone, tel: odd.tel, app: odd.app },
     { name: 'Los Angeles', url: null, phone: '1-800-FIXLINE', tel: null, app: null },
@@ -2255,14 +2260,16 @@ test('filing: only an https link is opened and only a plain number is dialled, w
 
 test('the mock gives LA and SD points their own filing, request type and jurisdiction, as serve/packs.py builds them', async () => {
   const { mockApi } = await appModule('api/mock.ts');
-  const expected = (id) => {
+  const expected = (id, label) => {
     const pack = PACK(id);
     const { web, app_ios, app_android, phone } = pack.channels;
-    return { name: web.name, url: web.url, phone: phone[0]?.number ?? null, app: (app_ios ?? app_android)?.name ?? null, verified_on: pack.last_verified };
+    const line = phone.find((one) => one.reports_for === 'all' || (Array.isArray(one.reports_for) && one.reports_for.includes(label)));
+    const call = line ? { phone: line.number, phone_label: line.label } : { phone: null };
+    return { name: web.name, url: web.url, ...call, app: (app_ios ?? app_android)?.name ?? null, verified_on: pack.last_verified };
   };
   const la = await mockApi.context('pavement_defect', LA_CITY_HALL);
   assert.deepEqual(la.jurisdiction, LA);
-  assert.deepEqual(la.filing, expected('la'));
+  assert.deepEqual(la.filing, expected('la', 'pavement_defect'));
   assert.deepEqual(la.filing, contractExample('context.response.la.json').filing, 'the same filing as the LA contract example');
   assert.deepEqual(la.request_type, { name: 'Street Pavement Issues', department: 'BSS - SMD', authority_group: 'streets', live_check: true });
   assert.equal(la.pack_version, PACK('la').pack_version);
@@ -2271,7 +2278,8 @@ test('the mock gives LA and SD points their own filing, request type and jurisdi
   const sd = await mockApi.context('graffiti', SD_CITY_HALL);
   assert.equal(sd.jurisdiction.id, 'sd');
   assert.equal(sd.jurisdiction.name, 'San Diego');
-  assert.deepEqual(sd.filing, expected('sd'));
+  assert.deepEqual(sd.filing, expected('sd', 'graffiti'));
+  assert.equal(sd.filing.phone, null, 'the SD dispatch line is not a reporting line');
   assert.equal(sd.filing.name, 'Get It Done');
   assert.equal(sd.filing.app, 'Get It Done San Diego');
   assert.equal(sd.request_type.authority_group, 'cleanliness');
@@ -2313,7 +2321,7 @@ test('the mock sends a label LA does not handle to MyLA311\'s general channel, w
   const redirect = PACK('la').not_handled.abandoned_vehicle.redirect;
   const context = await mockApi.context('abandoned_vehicle', LA_CITY_HALL);
   assert.equal(context.request_type, null);
-  assert.deepEqual(context.filing, { ...redirect, app: null, verified_on: PACK('la').last_verified });
+  assert.deepEqual(context.filing, { ...redirect, phone_label: 'Inside Los Angeles', app: null, verified_on: PACK('la').last_verified });
   assert.equal(context.nearby_checked, false, 'as serve/cities/base.py unchecked()');
   assert.equal(context.fix_time, null);
   assert.match(fileHintText(filingPlan(context.jurisdiction, context.filing, context.request_type)), /^MyLA311 has no request type for this/);

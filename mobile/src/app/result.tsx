@@ -78,6 +78,7 @@ import {
 } from '../components/ui';
 import {
   callFilingLabel,
+  callFilingName,
   fileHintText,
   openFilingLabel,
   reportFailedHintText,
@@ -300,8 +301,16 @@ function OpenFiling({ label, url }: { label: string; url: string }) {
   );
 }
 
-function CallFiling({ label, tel }: { label: string; tel: string }) {
-  return <TextLink label={label} accessibilityRole="link" onPress={() => Linking.openURL(tel)} />;
+function CallFiling({ label, name, caption, tel }: { label: string; name: string; caption: string; tel: string }) {
+  const styles = useStyles();
+  return (
+    <View>
+      <TextLink label={label} accessibilityLabel={name} accessibilityRole="link" onPress={() => Linking.openURL(tel)} />
+      <Text style={styles.callCaption} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {caption}
+      </Text>
+    </View>
+  );
 }
 
 const SPEECH_AFTER_FOCUS_MS = 500;
@@ -979,7 +988,10 @@ function Result({ input }: { input: IdentifyRequest }) {
   ) : (
     <OpenSf311 />
   );
-  const callLink = plan?.tel ? <CallFiling label={callFilingLabel(plan)} tel={plan.tel} /> : null;
+  const callLink =
+    plan?.tel && plan.phoneLabel ? (
+      <CallFiling label={callFilingLabel(plan)} name={callFilingName(plan)} caption={plan.phoneLabel} tel={plan.tel} />
+    ) : null;
 
   const evidence: Evidence[] = [
     { key: 'Category', value: chosen.name, detail: byModel ? 'image model' : 'your pick', mark: '✓' },
@@ -1302,6 +1314,7 @@ const useStyles = themed(({ colors, type }) =>
     fixValue: { ...type.numeral },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     cell: { flexGrow: 1, flexBasis: 140 },
+    callCaption: { ...type.footnote },
     report: { gap: 0 },
     reportCard: { padding: space.roomy, gap: space.sm },
     english: { borderTopWidth: hairline, borderTopColor: colors.border, paddingTop: 10, marginTop: 2, gap: 4 },

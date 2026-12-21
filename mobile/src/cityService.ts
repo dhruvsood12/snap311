@@ -118,7 +118,7 @@ export function resultPlan(city: CityAnswer | null | undefined, location: Point 
   if (!here || !service) {
     return null;
   }
-  return { place: here.name, name: service.channel, url: safeUrl(service.url), phone: null, tel: null, app: null, general: false, outside: false };
+  return { place: here.name, name: service.channel, url: safeUrl(service.url), phone: null, phoneLabel: null, tel: null, app: null, general: false, outside: false };
 }
 
 export function contextFits(context: { jurisdiction?: Jurisdiction | null }, location: Point | null | undefined) {

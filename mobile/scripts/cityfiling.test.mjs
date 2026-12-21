@@ -8,6 +8,7 @@ import { STACK_SCALE, textScale } from '../src/textScale.ts';
 import { mapRejectedText, mapSaveFailedText } from '../src/a11yText.ts';
 import {
   callFilingLabel,
+  callFilingName,
   fileHintText,
   filingPlan,
   openFilingLabel,
@@ -18,6 +19,8 @@ import {
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RESULT = readFileSync(join(ROOT, 'mobile', 'src', 'app', 'result.tsx'), 'utf8');
 const pack = (id) => JSON.parse(readFileSync(join(ROOT, 'contracts', 'jurisdictions', `${id}.json`), 'utf8'));
+const LABELS = JSON.parse(readFileSync(join(ROOT, 'contracts', 'categories.json'), 'utf8')).classes.map((entry) => entry.label);
+const UI = readFileSync(join(ROOT, 'mobile', 'src', 'components', 'ui.tsx'), 'utf8');
 
 const SF_STRINGS = /San Francisco|sf311|SF311|DPW|MTA|PUC/;
 
@@ -54,8 +57,10 @@ function build() {
     'View',
     'Linking',
     'useStyles',
+    'Text',
     'openFilingLabel',
     'callFilingLabel',
+    'callFilingName',
     js,
   );
   const links = make(
@@ -65,8 +70,10 @@ function build() {
     'View',
     { openURL: (url) => opened.push(url) },
     () => ({}),
+    'Text',
     openFilingLabel,
     callFilingLabel,
+    callFilingName,
   );
   return { links, opened };
 }
@@ -101,25 +108,30 @@ function strings(value, out = []) {
   return out;
 }
 
-function filingFor(id, redirect) {
+function marked(line, label) {
+  return line.reports_for === 'all' || (Array.isArray(line.reports_for) && line.reports_for.includes(label));
+}
+
+function withLine(filing, line) {
+  const phone = line ? { phone: line.number, phone_label: line.label } : { phone: null };
+  return { name: filing.name, url: filing.url, ...phone, app: filing.app, verified_on: filing.verified_on };
+}
+
+function filingFor(id, redirect, label = 'graffiti') {
   const data = pack(id);
   const { web, app_ios, app_android, phone } = data.channels;
   if (redirect) {
-    return { name: redirect.name, url: redirect.url, phone: redirect.phone, app: null, verified_on: data.last_verified };
+    const line = redirect.phone ? (phone.find((one) => one.number === redirect.phone) ?? null) : null;
+    return withLine({ name: redirect.name, url: redirect.url, app: null, verified_on: redirect.url ? data.last_verified : null }, line);
   }
-  return {
-    name: web.name,
-    url: web.url,
-    phone: phone[0]?.number ?? null,
-    app: (app_ios ?? app_android)?.name ?? null,
-    verified_on: data.last_verified,
-  };
+  const line = phone.find((one) => marked(one, label)) ?? null;
+  return withLine({ name: web.name, url: web.url, app: (app_ios ?? app_android)?.name ?? null, verified_on: data.last_verified }, line);
 }
 
 function plansFor(city) {
   const data = pack(city.id);
   const where = { id: city.id, kind: data.kind, name: data.name, county: null, near_boundary: false };
-  const redirects = Object.values(data.not_handled).map((entry) => entry.redirect);
+  const redirects = Object.values(data.not_handled).map((entry) => filingFor(city.id, entry.redirect));
   const withPhone = redirects.find((redirect) => redirect.phone);
   const withoutPhone = redirects.find((redirect) => !redirect.phone && redirect.url);
   return { where, data, general: filingFor(city.id), withPhone, withoutPhone };
@@ -156,8 +168,8 @@ for (const city of CITIES) {
     const { links, opened } = build();
 
     if (general.phone) {
-      const call = expand(links(filingPlan(where, general, requestType)).callLink);
-      assert.ok(call, 'a phone in the pack gives a call action');
+      const call = parts(expand(links(filingPlan(where, general, requestType)).callLink)).map(expand).find((part) => part.type === 'TextLink');
+      assert.ok(call, 'a phone the pack marks for the label gives a call action');
       assert.equal(call.props.accessibilityRole, 'link');
       call.props.onPress();
       assert.match(opened.at(-1), /^tel:\+?[0-9]+$/);
@@ -192,6 +204,7 @@ for (const city of CITIES) {
           mapSaveFailedText(plan.name),
           openFilingLabel(plan),
           plan.phone ? callFilingLabel(plan) : '',
+          plan.phone ? callFilingName(plan) : '',
           plan.place,
           plan.name,
         ];
@@ -263,7 +276,7 @@ test('round 7 B1: an LA or SD Result routes from bundled pack data at once, with
     for (const [state, city] of [['pending', null], ['failed', undefined], ['a body with no jurisdiction', { jurisdiction: null }]]) {
       const where = `${id} ${state}`;
       const plan = S.resultPlan(city, point);
-      assert.deepEqual(plan, { place, name: channel, url, phone: null, tel: null, app: null, general: false, outside: false }, where);
+      assert.deepEqual(plan, { place, name: channel, url, phone: null, phoneLabel: null, tel: null, app: null, general: false, outside: false }, where);
       const cityId = S.routeCityId(city, point);
       assert.equal(cityId, id, where);
       const service = S.cityServiceOf(cityId);
@@ -430,6 +443,99 @@ test('round 7 L5: every request type a label lists stays short enough to join, s
   }
 });
 
+const LA_WHERE = { id: 'la', kind: 'adapter_city', name: 'Los Angeles', county: 'Los Angeles', near_boundary: false };
+const SD_WHERE = { id: 'sd', kind: 'adapter_city', name: 'San Diego', county: 'San Diego', near_boundary: false };
+const LA_JOLLA = { lat: 32.8328, lng: -117.2713 };
+
+function parts(node) {
+  return (node.children ?? []).flat().filter((child) => child !== null && child !== undefined && child !== false);
+}
+
+test('S1: no San Diego filing offers a call for any label, and the urgent dispatch line never reaches the Result', async () => {
+  const data = pack('sd');
+  const dispatch = data.channels.phone.find((line) => /urgent/i.test(line.label));
+  assert.ok(dispatch, 'the pack still lists the dispatch line, for the record');
+  assert.equal(dispatch.reports_for, undefined, 'the dispatch line is marked for no label');
+  const { links } = build();
+  const { mockApi } = await import('./appModules.mjs').then(({ appModule }) => appModule('api/mock.ts'));
+  assert.equal(LABELS.length, 17);
+  for (const label of LABELS) {
+    const filing = filingFor('sd', data.not_handled[label]?.redirect, label);
+    assert.equal(filing.phone, null, label);
+    for (const type of [requestType, null]) {
+      const plan = filingPlan(SD_WHERE, filing, type);
+      assert.equal(plan.phone, null, label);
+      assert.equal(plan.tel, null, label);
+      assert.equal(links(plan).callLink, null, `${label}: no call action`);
+      assert.ok(!fileHintText(plan).includes(dispatch.number), label);
+    }
+    const mocked = await mockApi.context(label, LA_JOLLA);
+    assert.equal(mocked.jurisdiction.id, 'sd');
+    assert.equal(mocked.filing.phone, null, `mock ${label}`);
+    assert.ok(!('phone_label' in mocked.filing), `mock ${label}`);
+    assert.equal(links(filingPlan(mocked.jurisdiction, mocked.filing, mocked.request_type)).callLink, null, `mock ${label}`);
+  }
+  const before = { name: 'Get It Done', url: 'https://www.sandiego.gov/get-it-done', phone: dispatch.number, app: 'Get It Done San Diego', verified_on: data.last_verified };
+  assert.equal(links(filingPlan(SD_WHERE, before, requestType)).callLink, null, 'a server that still sends the number without its label gets no call action');
+});
+
+test('S1: a phone with no label is never offered, so an older server or a generic place shows no call and no number', () => {
+  const { links } = build();
+  const fontana = { id: 'ca_generic', kind: 'ca_city', name: 'Fontana', county: 'San Bernardino', near_boundary: false };
+  const generic = { name: 'Fontana', url: 'https://www.fontana311.org/s/', phone: '909-350-7600', app: 'Fontana 311', verified_on: '2026-12-17' };
+  const plan = filingPlan(fontana, generic, null);
+  assert.equal(plan.phone, null);
+  assert.equal(plan.phoneLabel, null);
+  assert.equal(plan.tel, null);
+  assert.equal(links(plan).callLink, null);
+  assert.equal(plan.url, generic.url, 'the filing link stays');
+  assert.equal(fileHintText(plan), 'We never file for you. Paste the report into Fontana on the web or in the Fontana 311 app.');
+  const noLink = filingPlan(fontana, { ...generic, url: null, app: null }, null);
+  assert.equal(fileHintText(noLink), 'We never file for you. Report it to Fontana directly.', 'never "Call 909-350-7600 to report it." without its label');
+  for (const phone_label of [undefined, null, '', '   ', 5, 'a\0b']) {
+    const one = filingPlan(LA_WHERE, { ...filingFor('la'), phone_label }, requestType);
+    assert.equal(one.phone, null, String(phone_label));
+    assert.equal(links(one).callLink, null, String(phone_label));
+  }
+});
+
+test('S1: the LA call link reads "Call 311", its label sits on its own line under it, hidden from screen readers, and the link is named "Call 311, Inside Los Angeles"', () => {
+  const filing = filingFor('la');
+  assert.deepEqual([filing.phone, filing.phone_label], ['311', 'Inside Los Angeles']);
+  assert.deepEqual(filing, contractExampleFiling(), 'the same filing as the LA contract example');
+  const plan = filingPlan(LA_WHERE, filing, requestType);
+  assert.equal(plan.phoneLabel, 'Inside Los Angeles');
+  const { links, opened } = build();
+  const call = expand(links(plan).callLink);
+  assert.equal(call.type, 'View');
+  assert.ok(!JSON.stringify(call.props.style ?? {}).includes('row'), 'a column: the label is never in the same row as the link');
+  const [link, caption, ...rest] = parts(call).map(expand);
+  assert.equal(rest.length, 0);
+  assert.equal(link.type, 'TextLink');
+  assert.equal(link.props.label, 'Call 311');
+  assert.equal(link.props.accessibilityRole, 'link');
+  assert.equal(link.props.accessibilityLabel, 'Call 311, Inside Los Angeles');
+  assert.ok(link.props.accessibilityLabel.startsWith(link.props.label), 'the name starts with the visible text (WCAG 2.5.3)');
+  assert.equal(link.props.style, undefined, 'the link keeps the TextLink target');
+  link.props.onPress();
+  assert.deepEqual(opened, ['tel:311']);
+  assert.equal(caption.type, 'Text');
+  assert.deepEqual(parts(caption), ['Inside Los Angeles']);
+  assert.equal(caption.props.accessibilityElementsHidden, true, 'VoiceOver does not read the label twice');
+  assert.equal(caption.props.importantForAccessibility, 'no-hide-descendants', 'nor does TalkBack');
+  assert.equal(caption.props.numberOfLines, undefined, 'the label wraps freely');
+  assert.match(UI.replace(/\s+/g, ' '), / textLink: \{ minHeight: 48, minWidth: 48, /, 'the TextLink target stays 48 pt');
+  assert.equal(callFilingLabel(plan), 'Call 311');
+  assert.equal(callFilingName(plan), 'Call 311, Inside Los Angeles');
+  const redirect = filingFor('la', pack('la').not_handled.abandoned_vehicle.redirect, 'abandoned_vehicle');
+  assert.deepEqual([redirect.phone, redirect.phone_label], ['311', 'Inside Los Angeles']);
+  assert.equal(expand(links(filingPlan(LA_WHERE, redirect, null)).callLink).children.flat().length, 2);
+});
+
+function contractExampleFiling() {
+  return JSON.parse(readFileSync(join(ROOT, 'contracts', 'examples', 'context.response.la.json'), 'utf8')).filing;
+}
+
 test('the Result screen falls back to the SF button only when there is no city plan', () => {
   const { links } = build();
   const sf = expand(links(null).filingLink);
@@ -492,13 +598,15 @@ test('filing links and phone text are capped, and NUL is refused', async () => {
   assert.equal(safeUrl('https://myla311.lacity.gov/\0x'), null);
   assert.equal(telUrl('311\0'), null);
   const where = { id: 'la', kind: 'adapter_city', name: 'Los Angeles', county: null, near_boundary: false };
-  const filing = (patch) => ({ name: 'MyLA311', url: 'https://myla311.lacity.gov', phone: '311', app: null, verified_on: null, ...patch });
+  const filing = (patch) => ({ name: 'MyLA311', url: 'https://myla311.lacity.gov', phone: '311', phone_label: 'Inside Los Angeles', app: null, verified_on: null, ...patch });
   assert.equal(filingPlan(where, filing({}), null).phone, '311');
   const long = `(213) 473-3231 ${' '.repeat(10)}${'ext 1'.repeat(10)}`;
   assert.ok(long.length > 64);
   assert.equal(filingPlan(where, filing({ phone: long }), null).phone, null);
   assert.equal(filingPlan(where, filing({ phone: long }), null).tel, null);
   assert.equal(filingPlan(where, filing({ phone: '3\0' }), null).phone, null);
+  assert.equal(filingPlan(where, filing({ phone_label: 'Inside\0' }), null).phone, null);
+  assert.equal(filingPlan(where, filing({ phone_label: 'x'.repeat(200) }), null).phoneLabel, 'x'.repeat(200), 'a label wraps under the link, it is never cut');
   assert.equal(filingPlan(where, filing({ name: 'My\0LA' }), null).name, 'Los Angeles');
 });
 
