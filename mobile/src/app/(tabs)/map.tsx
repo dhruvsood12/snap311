@@ -53,6 +53,7 @@ import {
   mapLayout,
   mercatorLatitude,
   mercatorY,
+  roomAboveCard,
   screenDegrees,
   summaryMax,
   validRegion,
@@ -245,7 +246,8 @@ function Summary({
   header,
   list,
   compact,
-  maxHeight,
+  maxHeight: belowTabs,
+  cardRoom,
   onToggle,
   onHeight,
 }: {
@@ -255,6 +257,7 @@ function Summary({
   list: boolean;
   compact: boolean;
   maxHeight: number | null;
+  cardRoom: number | null;
   onToggle: () => void;
   onHeight: (height: number, compact: boolean) => void;
 }) {
@@ -264,6 +267,7 @@ function Summary({
   const [, redraw] = useReducer((turn: number) => turn + 1, 0);
   const stacked = keyStacked(fontScale);
   const keyOpen = keyShown(fontScale);
+  const maxHeight = cardRoom ?? belowTabs;
   const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + (cluster.count ?? 1), 0);
   const partial = clusters.some((cluster) => cluster.count === null);
@@ -663,6 +667,7 @@ function LiveMap() {
           list={list}
           compact={layout.compact}
           maxHeight={summaryMax(screenHeight, insets.top)}
+          cardRoom={selected && opened && !layout.compact ? roomAboveCard(screenHeight, insets.top) : null}
           onToggle={toggleList}
           onHeight={measureSummary}
         />
