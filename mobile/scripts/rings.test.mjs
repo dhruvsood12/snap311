@@ -494,6 +494,17 @@ test('a fan at 180 degrees wraps across the antimeridian, centred on its point, 
   assert.ok(pt(pin, { lat: 10, lng: -179.9995 }) <= 28 + 1e-6 && pt(ring.area, { lat: 10, lng: 179.9995 }) <= 28 + 1e-6, 'and each moves under half a cell, staying by the line instead of jumping to the far side of the globe');
 });
 
+test('a ring pushed east across 180 degrees wraps to the far side of the line instead of stopping at 180', () => {
+  const group = grouping();
+  const region = { latitude: 10, longitude: 180, latitudeDelta: 0.5, longitudeDelta: 0.5 };
+  const marks = group([shared('r1', 10, 179.9999), shared('r2', 10, 179.9999), shared('p', 10, 179.9995)], region, SIZE, 'p', 56);
+  assert.deepEqual(marks.map((m) => m.kind), ['pin', 'area']);
+  const [pin, ring] = marks;
+  assert.ok(Math.abs(pin.lng - 179.9647) < 1e-9, `the open pin moves west to ${pin.lng}`);
+  assert.ok(Math.abs(ring.area.lng - -179.9653) < 1e-9, `the ring moves east across the line to ${ring.area.lng}, not to 180`);
+  assert.ok(Math.abs(gap(region, SIZE)(pin, ring.area) - 56) < 1e-6, 'one cell apart on the screen');
+});
+
 test('every region the map moves to keeps its centre inside the poles by half its span, so MapKit never gets a region past them', async () => {
   const fallback = { latitude: 37.7599, longitude: -122.4348, latitudeDelta: 0.13, longitudeDelta: 0.1 };
   for (const latitude of [90, -90, 89.99, -89.99, 1e9, -1e9]) {

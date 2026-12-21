@@ -36,7 +36,8 @@ const viewAttrs = (props, extra = {}) => {
   });
 };
 const View = (props) => createElement('div', viewAttrs(props), props.children);
-const ScrollView = (props) => createElement('div', viewAttrs(props, { 'data-scroll': 'true' }), props.children);
+const ScrollView = (props) =>
+  createElement('div', viewAttrs(props, { 'data-scroll': 'true', 'data-rule': flatStyle(props.style).borderTopWidth ? 'true' : undefined }), props.children);
 const Text = (props) => createElement('span', attrs(props), props.children);
 export const presses = new Map();
 const Pressable = (props) => {
