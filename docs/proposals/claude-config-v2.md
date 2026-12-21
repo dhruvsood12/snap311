@@ -6,7 +6,7 @@ Claude can't edit `.claude/hooks/**` and doesn't change governance on its own, s
 - **CLAUDE.md rule 7** now covers every city's 311: SF311, MyLA311 and its Salesforce back end, San Diego's Get It Done, and any other city's. City open data stays read-only: DataSF, data.lacity.org, data.sandiego.gov and seshat.datasd.org.
 - **CLAUDE.md Sessions:**
   - The lead entry now says the lead runs the main API server (127.0.0.1:8000).
-  - A new `snap311-v2` entry. That session works only in worktrees under `/Users/dhruvsood/snap311-wt/v2-*`, may run one keyless API on 127.0.0.1:8020 for V2 checks, and never runs `npx convex dev`. The lead deploys Convex.
+  - A new `snap311-v2` entry. That session works only in worktrees under `snap311-wt/v2-*` (a sibling of the main checkout), may run one keyless API on 127.0.0.1:8020 for V2 checks, and never runs `npx convex dev`. The lead deploys Convex.
 - **`.claude/hooks/guard-bash.sh`** denies the common write forms when a command combines an HTTP client (curl, wget, httpie, requests, urllib, httpx, axios, XMLHttpRequest or fetch) with a 311 system host.
   - The hosts are MyLA311, `lacity.my.salesforce`, `.force.com`, `salesforce.com/services`, Get It Done, SeeClickFix, PublicStuff and Open311.
   - The write forms checked are:

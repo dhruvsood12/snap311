@@ -26,4 +26,4 @@ The app name stays "Fixline SF", and the native splash waits for the `expo-splas
 
 ## Source
 
-`/Users/dhruvsood/snap311-wt/v2-mockups/lupa-icon/r3b/src/glyphs_r3b.py` (outside the repo, in the mockups worktree).
+the script `lupa-icon/r3b/src/glyphs_r3b.py` (outside the repo, in the mockups worktree).

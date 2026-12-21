@@ -17,11 +17,11 @@ docs/evidence/v2/boundary_line_check.json.
 
 Needs pyshp and shapely (the geo venv); the resolver itself is standard library only.
 
-Run:
-  /Users/dhruvsood/snap311-wt/v2-cache/geo-venv/bin/python -I scripts/check_boundary_line.py \
-      --tiger /Users/dhruvsood/snap311-wt/v2-cache/tiger/tl_2026_06_place.zip \
+Run, where <cache-dir> is the directory build_boundaries.py was given as --cache:
+  <cache-dir>/geo-venv/bin/python -I scripts/check_boundary_line.py \
+      --tiger <cache-dir>/tiger/tl_2026_06_place.zip \
       --geojson serve/cache/ca_boundaries.v1.geojson \
-      --build /Users/dhruvsood/snap311-wt/v2-cache/ca_boundaries.v1.build.json \
+      --build <cache-dir>/ca_boundaries.v1.build.json \
       --out docs/evidence/v2/boundary_line_check.json
 """
 import argparse
