@@ -44,22 +44,36 @@ def _from_place(place: dict | None, name: str) -> dict:
             "verified_on": place.get("verified_on")}
 
 
-def _adapter_filing(pack: dict, label: str) -> dict:
+def _marked_for(line: dict, label: str | None) -> bool:
+    marked = line.get("reports_for")
+    return marked == "all" or (isinstance(marked, list) and label in marked)
+
+
+def _filing_with(name: str, url: str | None, line: dict | None, app: str | None, verified_on: str | None) -> dict:
+    """A filing whose phone, if any, is one pack line: its number, and its label right after it."""
+    phone = {"phone": line["number"], "phone_label": line["label"]} if line else {"phone": None}
+    return {"name": name, "url": url, **phone, "app": app, "verified_on": verified_on}
+
+
+def _adapter_filing(pack: dict, label: str | None) -> dict:
+    """A city's own filing. A phone is offered only on a line the pack marks (`reports_for`) as taking reports
+    of this label, and always with that line's label. For a not-handled label it is the redirect's line, and
+    only if that line is marked for the label too. An urgent, police or relay line the pack does not mark is
+    never offered, through the redirect either."""
     channels = pack["channels"]
     web = channels.get("web") or {}
     app = channels.get("app_ios") or channels.get("app_android") or {}
     phones = channels.get("phone") or []
-    out = {"name": web.get("name") or pack["name"], "url": web.get("url"),
-           "phone": phones[0]["number"] if phones else None, "app": app.get("name"),
-           "verified_on": pack.get("last_verified")}
     redirect = (pack.get("not_handled") or {}).get(label, {}).get("redirect")
     if redirect:
-        return {"name": redirect["name"], "url": redirect["url"], "phone": redirect["phone"], "app": None,
-                "verified_on": pack.get("last_verified") if redirect["url"] else None}
-    return out
+        line = next((p for p in phones if p["number"] == redirect["phone"] and _marked_for(p, label)), None)
+        return _filing_with(redirect["name"], redirect["url"], line, None,
+                            pack.get("last_verified") if redirect["url"] else None)
+    line = next((p for p in phones if _marked_for(p, label)), None)
+    return _filing_with(web.get("name") or pack["name"], web.get("url"), line, app.get("name"), pack.get("last_verified"))
 
 
-def filing(j, label: str) -> dict:
+def filing(j, label: str | None) -> dict:
     pack = PACKS.get(j.id)
     if pack is not None and pack.get("kind") == "adapter_city":
         return _adapter_filing(pack, label)

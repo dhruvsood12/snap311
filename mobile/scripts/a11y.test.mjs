@@ -1077,6 +1077,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     firstMore: { current: 'more' },
     reportTitle: { current: null },
     checkingText: { current: null },
+    noCheckMessage: { current: null },
     duplicateRow: { current: null },
     retryLink: { current: null },
     faultLine: { current: 'fault' },
@@ -1155,7 +1156,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
   assert.equal(timers.length, 0);
 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'fault';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'noCheck' \| 'fault';/);
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /useEffect\(\(\) => \{ live\.current = true; return \(\) => \{ live\.current = false; clearTimeout\(focusTimer\.current\); pendingSpeech\.current = null; \}; \}, \[\]\);/);
@@ -1181,6 +1182,7 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     firstMore: { current: 'more' },
     reportTitle: { current: null },
     checkingText: { current: null },
+    noCheckMessage: { current: null },
     duplicateRow: { current: null },
     retryLink: { current: null },
     faultLine: { current: 'fault' },
@@ -1578,12 +1580,12 @@ test('source guard: the brand bar is one accessible heading, so iOS reads its he
   };
   const b = jsxAttrs(brand, file);
   assert.ok(!brand.attributes.properties.some(ts.isJsxSpreadAttribute), 'no spread props on the brand View');
-  assert.ok(jsxTrue(b.get('accessible')), 'without accessible, iOS ignores the role and label on a View and reads FIXLINE and SF as two plain texts');
+  assert.ok(jsxTrue(b.get('accessible')), 'without accessible, iOS ignores the role and label on a View and reads FIXLINE as plain text');
   assert.equal(jsxString(b.get('accessibilityRole')), 'header');
-  assert.equal(b.get('accessibilityLabel')?.initializer?.getText(file), '{`${BRAND.name} ${BRAND.suffix}`}');
+  assert.equal(b.get('accessibilityLabel')?.initializer?.getText(file), '{BRAND.name}', 'spoken "Fixline, heading"');
   assert.ok(!hidden(b), 'the heading must not be hidden from screen readers');
   for (const name of ['role', 'aria-label', 'aria-labelledby', 'accessibilityLabelledBy', 'accessibilityViewIsModal', 'aria-modal']) {
-    assert.ok(!b.has(name), `${name} on the brand View would override its header role or "Fixline SF" label`);
+    assert.ok(!b.has(name), `${name} on the brand View would override its header role or "Fixline" label`);
   }
   const o = jsxAttrs(outer, file);
   assert.ok(!outer.attributes.properties.some(ts.isJsxSpreadAttribute), 'no spread props on the outer bar');
@@ -1591,6 +1593,28 @@ test('source guard: the brand bar is one accessible heading, so iOS reads its he
     assert.ok(!(name === 'accessible' ? jsxMaybeTrue(o.get(name)) : o.has(name)), `the outer bar must not group the right-hand text into the heading (${name})`);
   }
   assert.ok(!hidden(o), 'the outer bar must not hide the heading');
+});
+
+test('release polish S5: v2.0 is named just "Fixline"; no user-visible "Fixline SF" is left in mobile/src or app.json (Dhruv: "Drop SF (Recommended)")', async () => {
+  const app = JSON.parse(readFileSync(join(SRC, '..', 'app.json'), 'utf8')).expo;
+  assert.equal(app.name, 'Fixline', 'the home-screen name');
+  assert.deepEqual([app.slug, app.scheme], ['snap311', 'snap311'], 'slug and scheme stay');
+  const SF_LOCKUP = /Fixline(?:\s|\\u00A0| |&nbsp;)*SF\b/;
+  const files = readdirSync(SRC, { recursive: true }).filter((name) => /\.(?:tsx?|json)$/.test(name));
+  assert.ok(files.length > 40, `expected the app's sources, found ${files.length}`);
+  for (const path of files) {
+    const text = source(path);
+    assert.doesNotMatch(text, SF_LOCKUP, path);
+    assert.doesNotMatch(text, /BRAND\.suffix|brandSuffix/, path);
+  }
+  const ui = source('components/ui.tsx');
+  assert.match(ui, /^export const BRAND = \{ name: 'Fixline' \};$/m);
+  const { renderApp } = await import('./renderApp.mjs');
+  const html = await renderApp('components/ui.tsx', 'BrandBar', {});
+  assert.match(html, /data-label="Fixline" data-role="header"/);
+  const { shownText } = await import('./renderApp.mjs');
+  assert.equal(shownText(html), 'Fixline', 'the lockup draws the mark and "Fixline" only');
+  assert.doesNotMatch(readFileSync(join(SRC, '..', 'README.md'), 'utf8'), SF_LOCKUP, 'mobile/README.md');
 });
 
 test('source guard: the language Change/Done control is a button that says whether the list is expanded (WCAG 4.1.2)', () => {
@@ -2749,6 +2773,7 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
     firstMore: { current: 'more' },
     reportTitle: { current: null },
     checkingText: { current: 'checking' },
+    noCheckMessage: { current: 'noCheck' },
     duplicateRow: { current: 'row' },
     retryLink: { current: null },
     faultLine: { current: 'fault' },
@@ -2968,8 +2993,8 @@ test('the filing link is never inside a radio group or beside a selectable butto
 
 test('the city phone is a link that dials only a checked number, and no TextLink calls itself a link without opening one', () => {
   const code = normalized(source('app/result.tsx'));
-  assert.match(code, /function CallFiling\(\{ label, tel \}: \{ label: string; tel: string \}\) \{ return <TextLink label=\{label\} accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\(tel\)\} \/>; \}/);
-  assert.ok(code.includes('const callLink = plan?.tel ? <CallFiling label={callFilingLabel(plan)} tel={plan.tel} /> : null;'));
+  assert.match(code, /function CallFiling\(\{ label, name, caption, tel \}: \{ label: string; name: string; caption: string; tel: string \}\) \{ const styles = useStyles\(\); return \( <View> <TextLink label=\{label\} accessibilityLabel=\{name\} accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\(tel\)\} \/> <Text style=\{styles\.callCaption\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> \{caption\} <\/Text> <\/View> \); \}/);
+  assert.ok(code.includes('const callLink = plan?.tel && plan.phoneLabel ? ( <CallFiling label={callFilingLabel(plan)} name={callFilingName(plan)} caption={plan.phoneLabel} tel={plan.tel} /> ) : null;'));
   const filing = source('filing.ts');
   assert.match(filing, /return `tel:\$\{phone\.startsWith\('\+'\) \? '\+' : ''\}\$\{digits\}`;/, 'the dialled URL is built from digits only');
 });
