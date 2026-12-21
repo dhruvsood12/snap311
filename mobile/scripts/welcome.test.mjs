@@ -559,7 +559,7 @@ test('About keeps the non-affiliation line and the Claude (AI) note, and links n
 test('About states the pin colours as the map draws them: by kind of work, with the group names exactly as the legend shows them, and no agency letters', async () => {
   const groups = JSON.parse(readFileSync(join(SRC, '..', '..', 'contracts', 'work_groups.json'), 'utf8')).groups.map((group) => group.display_name);
   assert.deepEqual(groups, ['Streets and sidewalks', 'Traffic and parking', 'Water and sewer', 'Cleanliness', 'Other']);
-  assert.match(flat(source('mapPlace.ts')), /export const PIN_MARKS: readonly PinMark\[\] = \(Object\.keys\(GROUP_GLYPHS\) as WorkGroup\[\]\)\.map\(/);
+  assert.match(flat(source('mapPlace.ts')), /export const PIN_MARKS: readonly PinMark\[\] = \(Object\.keys\(GROUP_MARKS\) as WorkGroup\[\]\)\.map\(/);
   const about = flat(source('app/(tabs)/about.tsx'));
   assert.match(about, /import \{ PIN_MARKS \} from '\.\.\/\.\.\/mapPlace';/);
   assert.match(about, /const PIN_GROUPS = `\$\{PIN_MARKS\.slice\(0, -1\)\.map\(\(mark\) => mark\.name\)\.join\(', '\)\}, and \$\{PIN_MARKS\[PIN_MARKS\.length - 1\]\.name\}`;/, 'the legend names, in order, with a serial "and"');

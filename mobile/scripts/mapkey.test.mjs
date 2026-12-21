@@ -1,0 +1,327 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import * as layout from '../src/mapLayout.ts';
+import { STACK_SCALE, textScale } from '../src/textScale.ts';
+import { appModule, fixture } from './appModules.mjs';
+import { dots, labels, presses, renderApp, screen, shownText } from './renderApp.mjs';
+import { tabBarHeight } from './screenModel.mjs';
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+const source = (path) => readFileSync(join(SRC, path), 'utf8');
+const flat = (text) => text.replace(/\s+/g, ' ');
+const V1 = fixture('mapClusters.v1.json');
+const PUBLIC = fixture('mapClusters.public.json');
+const NOW = PUBLIC.now;
+const BELOW = [0.82, 1, 1.29];
+const FROM = [Math.fround(1.3), STACK_SCALE, 1.5, 2, 3.1];
+const CHIPS = ['Streets and sidewalks, 3 reports', 'Traffic and parking, 1 report', 'Water and sewer, 0 reports', 'Cleanliness, 2 reports', 'Other, 1 report'];
+
+async function map(data = V1.clusters, fontScale = 1) {
+  const realNow = Date.now;
+  const saved = { ...screen };
+  Date.now = () => NOW;
+  screen.clusters = data;
+  screen.fontScale = fontScale;
+  try {
+    return await renderApp('app/(tabs)/map.tsx', 'default');
+  } finally {
+    Date.now = realNow;
+    Object.assign(screen, saved);
+  }
+}
+
+const summaryOf = (html) => html.slice(0, html.lastIndexOf('<div', html.indexOf('data-map="true"')));
+
+function element(html, label) {
+  const at = html.indexOf(`data-label="${label}"`);
+  if (at < 0) {
+    return null;
+  }
+  const tag = html.slice(html.lastIndexOf('<', at), html.indexOf('>', at));
+  return Object.fromEntries([...tag.matchAll(/data-([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
+}
+
+function subtree(html, at) {
+  const start = html.lastIndexOf('<div', at);
+  const tags = /<div\b|<\/div>/g;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let found = tags.exec(html); found; found = tags.exec(html)) {
+    depth += found[0] === '</div>' ? -1 : 1;
+    if (depth === 0) {
+      return html.slice(start, found.index + 6);
+    }
+  }
+  return html.slice(start);
+}
+
+async function setKey(open, fontScale = 1) {
+  const html = await map(V1.clusters, fontScale);
+  const shown = element(html, 'Hide key') !== null;
+  if (shown !== open) {
+    presses.get(shown ? 'Hide key' : 'Show key')();
+  }
+}
+
+function freshKeyModule() {
+  const js = ts.transpileModule(source('mapKey.ts').replace(/^import .*$/gm, ''), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const module = { exports: {} };
+  new Function('module', 'exports', 'STACK_SCALE', 'textScale', js)(module, module.exports, STACK_SCALE, textScale);
+  return module.exports;
+}
+
+async function summaryHost(fontScale) {
+  const file = ts.createSourceFile('map.tsx', source('app/(tabs)/map.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const pick = (name) => {
+    const find = (node) => (ts.isFunctionDeclaration(node) && node.name?.text === name ? node : ts.forEachChild(node, find));
+    const node = find(file);
+    assert.ok(node, `no ${name} in map.tsx`);
+    return node.getText(file);
+  };
+  const js = ts.transpile(`${pick('plural')}\n${pick('Summary')}\nreturn Summary;`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React });
+  const key = freshKeyModule();
+  const place = await appModule('mapPlace.ts');
+  const texts = await appModule('a11yText.ts');
+  const scale = await appModule('textScale.ts');
+  const anything = new Proxy({}, { get: () => ({}) });
+  let state = 0;
+  let renders = 0;
+  const deps = {
+    React: { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) }), Fragment: 'Fragment' },
+    useReducer: (reducer) => [
+      state,
+      () => {
+        const next = reducer(state);
+        if (!Object.is(next, state)) {
+          state = next;
+          renders += 1;
+        }
+      },
+    ],
+    useStyles: () => anything,
+    useTheme: () => ({ colors: anything, type: anything }),
+    useWindowDimensions: () => ({ fontScale }),
+    keyStacked: key.keyStacked,
+    keyShown: key.keyShown,
+    chooseKey: key.chooseKey,
+    HIDE_KEY: key.HIDE_KEY,
+    SHOW_KEY: key.SHOW_KEY,
+    pinGeometry: scale.pinGeometry,
+    textScale: scale.textScale,
+    CHROME_FONT_SCALE: 2,
+    placeSetName: place.placeSetName,
+    mapRadius: place.mapRadius,
+    pinMarkOf: place.pinMarkOf,
+    PIN_MARKS: place.PIN_MARKS,
+    legendLabel: texts.legendLabel,
+    floorCount: texts.floorCount,
+    AT_LEAST: texts.AT_LEAST,
+    Icon: 'Icon',
+    Text: 'Text',
+    View: 'View',
+    Pressable: 'Pressable',
+    ScrollView: 'ScrollView',
+    TextLink: 'TextLink',
+    PinDot: 'PinDot',
+  };
+  const Summary = new Function(...Object.keys(deps), js)(...Object.values(deps));
+  const props = { clusters: place.readPlaces(V1.clusters), top: 0, header: { current: null }, list: false, compact: false, maxHeight: null, onToggle() {}, onHeight() {} };
+  const find = (node, type) =>
+    !node || typeof node !== 'object' ? null : node.type === type ? node : ((node.children ?? []).map((child) => find(child, type)).find(Boolean) ?? null);
+  return { render: () => Summary(props), renders: () => renders, find };
+}
+
+test('pressing the toggle updates the summary\'s own state, so React draws the new label and key in place, with no remount', async () => {
+  for (const [fontScale, first, then] of [[1, 'Hide key', 'Show key'], [2, 'Show key', 'Hide key']]) {
+    const host = await summaryHost(fontScale);
+    const before = host.render();
+    const toggle = host.find(before, 'TextLink');
+    assert.equal(toggle.props.label, first, `${fontScale}`);
+    toggle.props.onPress();
+    assert.equal(host.renders(), 1, `${fontScale}: one press asks for one redraw of the same summary`);
+    const after = host.render();
+    assert.equal(host.find(after, 'TextLink').props.label, then, `${fontScale}`);
+    assert.equal(host.find(after, 'TextLink').props.accessibilityState.expanded, then === 'Hide key', `${fontScale}`);
+    assert.equal(host.find(after, 'ScrollView') !== null, then === 'Hide key', `${fontScale}: the key opens or closes with the label`);
+    host.find(after, 'TextLink').props.onPress();
+    assert.equal(host.renders(), 2, `${fontScale}: and the next press asks again`);
+    assert.equal(host.find(host.render(), 'TextLink').props.label, first, `${fontScale}`);
+  }
+});
+
+test('the key opens by default below STACK_SCALE and starts closed from STACK_SCALE up, Android\'s 1.3 just under it included', async () => {
+  for (const fontScale of BELOW) {
+    const summary = summaryOf(await map(V1.clusters, fontScale));
+    assert.deepEqual(element(summary, 'Hide key')?.expanded, 'true', `${fontScale}: open`);
+    assert.equal(element(summary, 'Show key'), null, `${fontScale}`);
+    assert.deepEqual(labels(summary).slice(2), CHIPS, `${fontScale}: the chips show`);
+  }
+  for (const fontScale of FROM) {
+    const summary = summaryOf(await map(V1.clusters, fontScale));
+    assert.deepEqual(element(summary, 'Show key')?.expanded, 'false', `${fontScale}: closed`);
+    assert.equal(element(summary, 'Hide key'), null, `${fontScale}`);
+    assert.deepEqual(labels(summary), ['Show places as a list', 'Show key'], `${fontScale}: no chip`);
+  }
+  const fresh = freshKeyModule();
+  assert.deepEqual(BELOW.map(fresh.keyShown), BELOW.map(() => true));
+  assert.deepEqual(FROM.map(fresh.keyShown), FROM.map(() => false));
+});
+
+test('the resident\'s choice holds for the session across remounts, tabs and text sizes, and a new app start takes the default again', async () => {
+  assert.ok(element(await map(V1.clusters, 1), 'Hide key'), 'open by default at 1x');
+  presses.get('Hide key')();
+  for (const fontScale of [1, 2, 0.82]) {
+    const summary = summaryOf(await map(V1.clusters, fontScale));
+    assert.equal(element(summary, 'Show key')?.expanded, 'false', `${fontScale}: still closed after a remount`);
+    assert.deepEqual(dots(summary), [], `${fontScale}`);
+  }
+  presses.get('Show key')();
+  for (const fontScale of [2, 3.1, 1]) {
+    const summary = summaryOf(await map(PUBLIC.clusters, fontScale));
+    assert.equal(element(summary, 'Hide key')?.expanded, 'true', `${fontScale}: still open after a remount, even from STACK_SCALE`);
+    assert.equal(dots(summary).length, 5, `${fontScale}`);
+  }
+  const fresh = freshKeyModule();
+  assert.equal(fresh.keyShown(1), true, 'a new app start forgets the choice');
+  assert.equal(fresh.keyShown(2), false);
+  fresh.chooseKey(true);
+  assert.equal(fresh.keyShown(2), true);
+  const code = source('mapKey.ts');
+  assert.match(code, /^let chosen: boolean \| null = null;$/m, 'the choice lives in module state and starts unset');
+  assert.deepEqual([...code.matchAll(/^import .*$/gm)].map(([line]) => line), ["import { STACK_SCALE, textScale } from './textScale';"], 'nothing stores it past the session');
+  const mapCode = flat(source('app/(tabs)/map.tsx'));
+  assert.match(mapCode, /import \{ HIDE_KEY, SHOW_KEY, chooseKey, keyShown, keyStacked \} from '\.\.\/\.\.\/mapKey';/);
+});
+
+test('a closed key keeps the header, the totals and the toggle, and draws no glyph dot and no note', async () => {
+  await setKey(false);
+  for (const [data, totals] of [[V1.clusters, '7 reports in 4 places'], [PUBLIC.clusters, '8 reports in 5 places']]) {
+    for (const fontScale of [1, 2]) {
+      const summary = summaryOf(await map(data, fontScale));
+      assert.equal(shownText(summary), `San Francisco List ${totals} Show key`, `${fontScale}`);
+      assert.deepEqual(dots(summary), [], `${fontScale}: no PinDot at all`);
+      assert.doesNotMatch(summary, /data-scroll|Number on a pin/, `${fontScale}`);
+    }
+  }
+  const code = flat(source('app/(tabs)/map.tsx'));
+  const body = code.slice(code.indexOf('function Summary('), code.indexOf('function useAppActive('));
+  assert.equal(body.split('<PinDot').length - 1, 1, 'the one PinDot in the Summary is the chip dot inside the key');
+  assert.ok(body.indexOf('{keyOpen ? ( <ScrollView') < body.indexOf('<PinDot'), 'and it renders only while the key is open');
+});
+
+test('the toggle is a 48 pt button that names its action and says whether the key is expanded, with no animation', async () => {
+  for (const open of [true, false]) {
+    await setKey(open);
+    for (const fontScale of [1, 2]) {
+      const summary = summaryOf(await map(V1.clusters, fontScale));
+      const label = open ? 'Hide key' : 'Show key';
+      const toggle = element(summary, label);
+      assert.ok(toggle, `${open} ${fontScale}`);
+      assert.equal(toggle.role, 'button');
+      assert.equal(toggle.expanded, String(open));
+      assert.ok(Number(toggle.minh) >= 48 && Number(toggle.minw) >= 48, `${open} ${fontScale}: ${toggle.minh} x ${toggle.minw}`);
+      assert.match(shownText(subtree(summary, summary.indexOf(`data-label="${label}"`))), new RegExp(`^${label}$`), 'the visible text is the label');
+    }
+  }
+  const code = flat(source('app/(tabs)/map.tsx'));
+  const body = code.slice(code.indexOf('function Summary('), code.indexOf('function useAppActive('));
+  assert.match(body, /<TextLink label=\{keyOpen \? HIDE_KEY : SHOW_KEY\} accessibilityLabel=\{keyOpen \? HIDE_KEY : SHOW_KEY\} accessibilityState=\{\{ expanded: keyOpen \}\} onPress=\{toggleKey\} style=\{styles\.keyText\} \/>/, 'TextLink also offers Android\'s expand and collapse actions');
+  assert.doesNotMatch(body, /Animated|LayoutAnimation|animation/, 'the key opens and closes with no motion');
+  assert.match(source('mapKey.ts'), /export const SHOW_KEY = 'Show key';\nexport const HIDE_KEY = 'Hide key';/);
+});
+
+test('each legend chip is one screen reader element that names its group and count, and its dot and text are not read again', async () => {
+  await setKey(true);
+  for (const [data, chips] of [[V1.clusters, CHIPS], [PUBLIC.clusters, ['Streets and sidewalks, 3 reports', 'Traffic and parking, 2 reports', 'Water and sewer, 1 report', 'Cleanliness, 1 report', 'Other, 1 report']]]) {
+    const summary = summaryOf(await map(data, 1));
+    const found = [...summary.matchAll(/<div data-label="([^"]*)"[^>]*>/g)].filter(([tag]) => !tag.includes('data-role')).map(([tag, label]) => [label, /data-accessible="true"/.test(tag)]);
+    assert.deepEqual(found, chips.map((chip) => [chip, true]));
+    for (const chip of chips) {
+      const inner = subtree(summary, summary.indexOf(`data-label="${chip}"`));
+      assert.equal(labels(inner).length, 1, `${chip}: nothing inside it is labelled again`);
+      assert.match(inner, /<div data-hidden="true"><svg/, `${chip}: its glyph is hidden`);
+    }
+  }
+});
+
+test('open, the summary is capped at the space above the tab bar, and the chips and note scroll under the toggle row', async () => {
+  assert.equal(layout.summaryMax(0, 47), null, 'before the screen is measured nothing is capped');
+  assert.equal(layout.summaryMax(10, 24), 0, 'a screen shorter than its insets caps the card at 0, never at a negative height');
+  assert.equal(layout.summaryMax(36, 24), 0);
+  assert.equal(layout.summaryMax(37, 24), 1);
+  for (const [width, height, top, bottom] of [[360, 640, 24, 0], [375, 667, 20, 0], [390, 844, 47, 34]]) {
+    for (const fontScale of [1, 2]) {
+      const screenAbove = height - tabBarHeight(fontScale, bottom);
+      const cap = layout.summaryMax(screenAbove, top);
+      assert.equal(top + 4 + cap + 8, screenAbove, `${width}x${height} at ${fontScale}: the card ends 8 pt above the tab bar`);
+      assert.ok(cap > 0);
+    }
+  }
+  assert.equal(layout.summaryMax(640 - tabBarHeight(2, 0), 24), 640 - 110 - 24 - 12, 'a 360x640 phone at 2x leaves 494 pt for the open summary');
+  const code = flat(source('app/(tabs)/map.tsx'));
+  assert.match(code, /<Summary[^>]*maxHeight=\{summaryMax\(screenHeight, insets\.top\)\}/, 'the screen height is measured above the tab bar, which the tabs layout places below the scene');
+  const body = code.slice(code.indexOf('function Summary('), code.indexOf('function useAppActive('));
+  assert.match(body, /style=\{\[styles\.summary, \{ top: top \+ 4 \}, keyOpen && maxHeight !== null && \{ maxHeight \}\]\}/, 'the cap applies only while the key is open');
+  assert.match(code, / key: \{ flexGrow: 0 \},/, 'the key scrolls inside the capped card instead of pushing it taller');
+  await setKey(true);
+  for (const [data, note] of [[V1.clusters, 75], [PUBLIC.clusters, 160]]) {
+    for (const fontScale of [1, 2]) {
+      const summary = summaryOf(await map(data, fontScale));
+      const at = summary.indexOf('data-scroll="true"');
+      assert.ok(at > 0, `${fontScale}: the key is a ScrollView`);
+      const key = subtree(summary, at);
+      assert.equal(dots(key).length, 5, `${fontScale}: every chip is inside it`);
+      assert.match(shownText(key), new RegExp(`Number on a pin = reports within ${note} m\\. A ring groups nearby places; tap it to zoom in\\.$`), `${fontScale}: the note too`);
+      assert.ok(summary.indexOf('data-label="Hide key"') < at && !key.includes('Hide key'), `${fontScale}: the toggle sits above the ScrollView, so it never scrolls away`);
+    }
+  }
+});
+
+test('from STACK_SCALE a hairline rule tops the open key, as in the mock; below it there is none', async () => {
+  await setKey(true);
+  for (const fontScale of [...BELOW, ...FROM]) {
+    const summary = summaryOf(await map(V1.clusters, fontScale));
+    const at = summary.indexOf('data-scroll="true"');
+    assert.ok(at > 0, `${fontScale}: the key is open`);
+    const tag = summary.slice(summary.lastIndexOf('<div', at), summary.indexOf('>', at));
+    assert.equal(/data-rule="true"/.test(tag), fontScale >= STACK_SCALE || fontScale === Math.fround(1.3), `${fontScale}: ${tag}`);
+  }
+  const code = flat(source('app/(tabs)/map.tsx'));
+  assert.match(code, / keyRule: \{ borderTopWidth: hairline, borderTopColor: colors\.border \},/, 'the rule is a hairline in the border colour');
+});
+
+test('the screen reader meets the header, Map/List, the totals, the toggle, then the chips and the note, and the toggle keeps its place when pressed', async () => {
+  await setKey(true);
+  const open = summaryOf(await map(V1.clusters, 1));
+  assert.match(shownText(open), /^San Francisco List 7 reports in 4 places Hide key Streets and sidewalks 3 Traffic and parking 1 Water and sewer 0 Cleanliness 2 Other 1 Number on a pin = reports within 75 m\./);
+  assert.deepEqual(labels(open), ['Show places as a list', 'Hide key', ...CHIPS]);
+  for (const fontScale of [1, 2]) {
+    await setKey(true);
+    const shown = summaryOf(await map(V1.clusters, fontScale));
+    await setKey(false);
+    const hidden = summaryOf(await map(V1.clusters, fontScale));
+    const before = (html, label) => html.slice(0, html.indexOf(`data-label="${label}"`));
+    assert.equal(before(shown, 'Hide key'), before(hidden, 'Show key'), `${fontScale}: the same tree up to the toggle, so focus stays on it`);
+  }
+  for (const [fontScale, align] of [[1, 'center'], [1.29, 'center'], [Math.fround(1.3), 'flex-start'], [2, 'flex-start']]) {
+    const summary = summaryOf(await map(V1.clusters, fontScale));
+    const totals = summary.indexOf('<span>7<span>');
+    assert.ok(totals > 0, `${fontScale}: the totals line`);
+    const line = summary.slice(summary.lastIndexOf('<div', totals), totals);
+    assert.match(line, new RegExp(`data-align="${align}"`), `${fontScale}: the totals and toggle line`);
+  }
+  const code = flat(source('app/(tabs)/map.tsx'));
+  const styles = code.slice(code.indexOf('StyleSheet.create('));
+  assert.match(styles, / keyLine: \{ flexDirection: 'row', alignItems: 'center', columnGap: 8 \},/, 'below STACK_SCALE the toggle sits on the totals line');
+  assert.match(styles, / totalsBeside: \{ flex: 1 \},/, 'and the totals push it to the right');
+  assert.match(styles, / keyLineStacked: \{ alignItems: 'flex-start' \},/, 'from STACK_SCALE it takes its own line, on the left');
+  const body = code.slice(code.indexOf('function Summary('), code.indexOf('function useAppActive('));
+  assert.match(body, /const stacked = keyStacked\(fontScale\);/);
+  assert.match(body, /<View style=\{stacked \? styles\.keyLineStacked : styles\.keyLine\}> <Text style=\{\[styles\.totals, !stacked && styles\.totalsBeside\]\}>/);
+});
