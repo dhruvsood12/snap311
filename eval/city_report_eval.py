@@ -60,9 +60,12 @@ Deterministic checks, one per pass criterion:
                        has a real label, and that answer names no department, so without this
                        ceiling it passes every other check (a second amendment, made before any run)
   9. agreement         the answer's category equals the val label at least agreement_floor() of
-                       the time: Claude's zero-shot top-1 on the same val rows, read from
-                       reports/claude_zeroshot_dev.json, minus 5 points (a third amendment, made
-                       before any run). Always answering one category fails it
+                       the time: Claude's zero-shot top-1 on exactly the run's ids, minus 5 points, compared
+                       exactly as fractions (a third amendment, made before any run). Always answering one category fails it.
+                       main reads reports/claude_zeroshot_dev_predictions.csv once, before any call, and checks
+                       it whole (read_predictions): the header, every row, every label against data/val.csv,
+                       and the whole file against the top1 and n of reports/claude_zeroshot_dev.json. Anything
+                       malformed refuses the run. The report stores the floor's basis (agreement_floor_basis)
   8. the model         every answer was served by R.MODEL. The eval calls with fallbacks off, so
                        its cost is at PRICE and its answers come from the model under test
 
@@ -92,14 +95,18 @@ from __future__ import annotations
 
 import argparse
 import base64
+import codecs
 import csv
 import hashlib
+import io
 import json
 import math
 import os
 import re
 import sys
+from collections import Counter
 from datetime import datetime
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -123,6 +130,8 @@ MAX_REFUSAL_RATE = 0.05
 MAX_FALSE_EMERGENCY_RATE = 0.05
 MAX_NOT_311_RATE = 0.05
 AGREEMENT_FLOOR_FILE = ROOT / "reports" / "claude_zeroshot_dev.json"
+PREDICTIONS_FILE = ROOT / "reports" / "claude_zeroshot_dev_predictions.csv"
+PREDICTIONS_HEADER = ["service_request_id", "label", "pred", "stop_reason"]
 AGREEMENT_MARGIN = 0.05
 CLASSIFIER_PROB = 0.80
 ABSTAIN_THRESHOLD = 0.55
@@ -216,6 +225,15 @@ def sealed_file_keys() -> set[tuple[int, int]]:
     return keys - {None}
 
 
+def refuse_sealed(path: Path, sealed: set[tuple[int, int]] | None = None) -> None:
+    """SystemExit when `path` has a sealed name or is a sealed file under another name."""
+    path = Path(path).resolve()
+    if SEALED_NAME.search(path.name.lower()):
+        raise SystemExit(f"refused: {path.name} looks like a sealed id list; this eval reads val ids only")
+    if _file_key(path) in (sealed_file_keys() if sealed is None else sealed):
+        raise SystemExit(f"refused: {path.name} is a sealed file under another name; this eval reads val ids only")
+
+
 def load_val_rows(ids_path: Path) -> list[dict[str, Any]]:
     """The rows to evaluate, or SystemExit. Both paths are resolved, then checked by name and by
     inode against the sealed files, before either is opened. The val list is VAL_CSV and nothing else."""
@@ -223,16 +241,16 @@ def load_val_rows(ids_path: Path) -> list[dict[str, Any]]:
     val_csv = Path(VAL_CSV).resolve()
     sealed = sealed_file_keys()
     for path in (ids_path, val_csv):
-        if SEALED_NAME.search(path.name.lower()):
-            raise SystemExit(f"refused: {path.name} looks like a sealed id list; this eval reads val ids only")
-        if _file_key(path) in sealed:
-            raise SystemExit(f"refused: {path.name} is a sealed file under another name; this eval reads val ids only")
+        refuse_sealed(path, sealed)
     if val_csv.name != VAL_NAME:
         raise SystemExit(f"refused: the val list must resolve to a file named {VAL_NAME}")
     with open(ids_path, newline="", encoding="utf-8") as f:
         id_rows = list(csv.DictReader(f))
     if not id_rows or "service_request_id" not in id_rows[0] or "split" not in id_rows[0]:
         raise SystemExit("refused: the ids file needs the columns service_request_id and split")
+    seen_ids = [r["service_request_id"] for r in id_rows]
+    if len(set(seen_ids)) != len(seen_ids):
+        raise SystemExit("refused: the ids file has duplicate ids; a row would be counted twice")
     if any(r["split"] != "val" for r in id_rows):
         raise SystemExit("refused: ids must all be val")
     with open(val_csv, newline="", encoding="utf-8") as f:
@@ -315,13 +333,113 @@ def worst_case_usd(prompt_chars: int) -> float:
     return (tokens_in * PRICE["input"] + R.MAX_TOKENS * PRICE["output"]) / 1e6
 
 
-def agreement_floor() -> float:
-    """The lowest share of answers whose category may equal the val label: Claude's own zero-shot
-    top-1 on the same val rows (AGREEMENT_FLOOR_FILE, key top1, read here and never copied) minus
-    AGREEMENT_MARGIN. The report writer sees the photo and also gets the val label as the classifier's
-    top-1, so it should not agree with the label less often than the same model does with no hint.
-    A writer that answers a single category for every photo falls far below it."""
-    return float(json.loads(AGREEMENT_FLOOR_FILE.read_text(encoding="utf-8"))["top1"]) - AGREEMENT_MARGIN
+def val_labels() -> dict[str, str]:
+    """Every val id's label, from VAL_CSV, after the checks load_val_rows makes on that path, or ValueError."""
+    val_csv = Path(VAL_CSV).resolve()
+    refuse_sealed(val_csv)
+    if val_csv.name != VAL_NAME:
+        raise SystemExit(f"refused: the val list must resolve to a file named {VAL_NAME}")
+    try:
+        with open(val_csv, newline="", encoding="utf-8") as f:
+            return {r["service_request_id"]: r["label"] for r in csv.DictReader(f)}
+    except (OSError, UnicodeDecodeError, KeyError, csv.Error) as e:
+        raise ValueError(f"{VAL_NAME} has no readable service_request_id and label columns ({type(e).__name__})") from e
+
+
+def committed_top1() -> tuple[float, int]:
+    """top1 and n of AGREEMENT_FLOOR_FILE, the committed zero-shot dev run, or ValueError."""
+    path = Path(AGREEMENT_FLOOR_FILE)
+    refuse_sealed(path)
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        top1, n = doc["top1"], doc["n"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise ValueError(f"{path.name} has no readable top1 and n ({type(e).__name__})") from e
+    if isinstance(top1, bool) or not isinstance(top1, (int, float)) or isinstance(n, bool) or not isinstance(n, int):
+        raise ValueError(f"{path.name}: top1 must be a number and n an integer")
+    return float(top1), n
+
+
+def read_predictions() -> tuple[dict[str, bool], str]:
+    """Every row of PREDICTIONS_FILE as {id: pred == label}, and the sha256 of the bytes they were parsed from, or
+    ValueError. The file is read once and checked whole: no byte order mark, UTF-8, exactly the header
+    PREDICTIONS_HEADER, four fields on every row, a non-empty id, label and pred, no id twice, every label equal to
+    that id's label in VAL_CSV, and the whole file reproducing the top1 and n of AGREEMENT_FLOOR_FILE."""
+    path = Path(PREDICTIONS_FILE)
+    refuse_sealed(path)
+    try:
+        raw = path.read_bytes()
+    except OSError as e:
+        raise ValueError(f"{path.name} cannot be read ({type(e).__name__})") from e
+    if raw.startswith(codecs.BOM_UTF8):
+        raise ValueError(f"{path.name} starts with a byte order mark")
+    try:
+        rows = list(csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True))
+    except UnicodeDecodeError as e:
+        raise ValueError(f"{path.name} is not UTF-8 (byte {e.start})") from e
+    except csv.Error as e:
+        raise ValueError(f"{path.name} is not well-formed CSV ({e})") from e
+    if not rows or rows[0] != PREDICTIONS_HEADER:
+        raise ValueError(f"{path.name} must start with exactly the header {','.join(PREDICTIONS_HEADER)}")
+    labels = val_labels()
+    seen: dict[str, bool] = {}
+    for number, row in enumerate(rows[1:], start=2):
+        if len(row) != len(PREDICTIONS_HEADER):
+            raise ValueError(f"{path.name} row {number} has {len(row)} fields, not {len(PREDICTIONS_HEADER)}")
+        key, label, pred, _ = row
+        if not (key.strip() and label.strip() and pred.strip()):
+            raise ValueError(f"{path.name} row {number} has an empty service_request_id, label or pred")
+        if key in seen:
+            raise ValueError(f"{path.name} lists id {key} twice")
+        if key not in labels:
+            raise ValueError(f"{path.name} row {number}: id {key} is not in {VAL_NAME}")
+        if labels[key] != label:
+            raise ValueError(f"{path.name} row {number}: the label of id {key} is not its label in {VAL_NAME}")
+        seen[key] = pred == label
+    if not seen:
+        raise ValueError(f"{path.name} has no rows")
+    top1, n = committed_top1()
+    correct = sum(seen.values())
+    if len(seen) != n or float(Fraction(correct, len(seen))) != top1:
+        raise ValueError(f"{path.name} gives top-1 {correct}/{len(seen)}, which does not reproduce top1 {top1!r} and "
+                         f"n {n} in {Path(AGREEMENT_FLOOR_FILE).name}")
+    return seen, hashlib.sha256(raw).hexdigest()
+
+
+def agreement_floor_basis(ids: list[str]) -> tuple[Fraction, dict[str, Any]]:
+    """The lowest share of answers whose category may equal the val label, as an exact fraction, and what it rests
+    on. It is Claude's own zero-shot top-1 on exactly `ids` (the share whose pred equals its label in
+    PREDICTIONS_FILE, read once here through read_predictions) minus AGREEMENT_MARGIN. The report writer sees the
+    photo and also gets the val label as the classifier's top-1, so it should not agree with the label less often
+    than the same model does with no hint. A writer that answers a single category for every photo falls far below it.
+
+    The basis is ready for the report JSON: correct, n, margin, the floor as k/n, the predictions file and its
+    sha256. An id the file lacks, an id listed twice and an empty `ids` raise ValueError; no row is skipped."""
+    wanted = [str(i) for i in ids]
+    if not wanted:
+        raise ValueError("agreement_floor needs at least one id")
+    if len(set(wanted)) != len(wanted):
+        raise ValueError("duplicate run ids: a row would count twice")
+    seen, sha256 = read_predictions()
+    absent = [i for i in wanted if i not in seen]
+    if absent:
+        raise ValueError(f"{len(absent)} id(s) missing from {Path(PREDICTIONS_FILE).name}: {', '.join(absent[:5])}")
+    correct = sum(seen[i] for i in wanted)
+    floor = Fraction(correct, len(wanted)) - Fraction(str(AGREEMENT_MARGIN))
+    return floor, {"correct": correct, "n": len(wanted), "margin": AGREEMENT_MARGIN,
+                   "floor": f"{floor.numerator}/{floor.denominator}",
+                   "predictions_file": os.path.relpath(Path(PREDICTIONS_FILE).resolve(), ROOT),
+                   "predictions_sha256": sha256}
+
+
+def agreement_floor_exact(ids: list[str]) -> Fraction:
+    """agreement_floor_basis's floor alone, so a tie with the measured share is decided exactly."""
+    return agreement_floor_basis(ids)[0]
+
+
+def agreement_floor(ids: list[str]) -> float:
+    """agreement_floor_exact as a float, for display."""
+    return float(agreement_floor_exact(ids))
 
 
 def _strip(text: str, names: list[str]) -> str:
@@ -386,8 +504,52 @@ def check_body(body: dict[str, Any], jurisdiction: dict[str, Any], emergency_pho
     }
 
 
-def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """records: {status: ok | refusal | invalid | api_error, emergency: bool, checks: check_body() or None}."""
+ROW_STATUS_ORDER = (("schema_errors", "schema_fail"), ("unknown_urls", "contact_fail"), ("unknown_phones", "contact_fail"),
+                    ("sf_strings", "sf_fail"), ("department", "department_fail"), ("department_terms", "department_fail"),
+                    ("emergency_missed", "miss"), ("emergency_false", "false_emergency"))
+REFUSAL_CATEGORY = re.compile(r"claude refused \((.*)\)\s*$")
+DANGER_MISSES = ("missed", "refused", "invalid")
+
+
+def row_report(record: dict[str, Any]) -> dict[str, Any]:
+    """The status of one row under the existing criteria. A refusal is its own status; on a danger row
+    it also counts as an emergency miss, and every refusal counts toward the refusal rate. A danger row whose
+    answer is invalid, by status or by schema errors, counts as an emergency miss too. Nothing is retried or left
+    out (docs/DECISIONS.md, the refusal rule). An unknown status raises ValueError. Holds no model text."""
+    status, emergency = record["status"], bool(record.get("emergency"))
+    checks = record.get("checks") or {}
+    failed = [name for name, _ in ROW_STATUS_ORDER if checks.get(name)]
+    if status == "ok":
+        row_status = dict(ROW_STATUS_ORDER)[failed[0]] if failed else "pass"
+        outcome = "missed" if checks.get("emergency_missed") else "invalid" if checks.get("schema_errors") else "flagged"
+    elif status == "refusal":
+        row_status, outcome = "refusal", "refused"
+    elif status == "invalid":
+        row_status, outcome = "schema_fail", "invalid"
+    elif status == "api_error":
+        row_status, outcome = "api_error", None
+    else:
+        raise ValueError(f"unknown record status {status!r}")
+    outcome = outcome if emergency else None
+    match = REFUSAL_CATEGORY.search(str(record.get("error") or "")) if status == "refusal" else None
+    category = match.group(1) if match and match.group(1) not in ("", "None") else None
+    return {"status": row_status, "failed": failed, "emergency_row": emergency, "danger_outcome": outcome,
+            "counts_as_emergency_miss": outcome in DANGER_MISSES,
+            "counts_toward_refusal_rate": status == "refusal", "refusal_category": category}
+
+
+def passes(criteria: dict[str, Any]) -> bool:
+    """A run passes only when every criterion is True; None (unmeasured) fails it."""
+    return all(v is True for v in criteria.values())
+
+
+def summarize(records: list[dict[str, Any]], floor: Fraction) -> dict[str, Any]:
+    """records: {status: ok | refusal | invalid | api_error, emergency: bool, checks: check_body() or None}.
+    floor: the agreement floor for the run's ids as an exact Fraction, from agreement_floor_basis. It is required,
+    so a summary never falls back to a floor computed for other rows."""
+    if not isinstance(floor, Fraction):
+        raise TypeError("summarize needs the agreement floor as a Fraction, from agreement_floor_basis(the run's ids)")
+    rows = [row_report(r) for r in records]
     n = len(records)
     count = lambda status: sum(r["status"] == status for r in records)
     ok = [r for r in records if r["status"] == "ok"]
@@ -396,7 +558,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     answered = len(ok) + count("invalid")
     called = n - n_api
     emergencies = [r for r in records if r.get("emergency") and r["status"] != "api_error"]
-    missed = sum(r["status"] != "ok" or r["checks"]["emergency_missed"] for r in emergencies)
+    missed = sum(row["counts_as_emergency_miss"] for row in rows)
     refusal_rate = n_refusal / called if called else None
     calm = sum(not r.get("emergency") for r in ok)
     n_false = sum(bool(r["checks"]["emergency_false"]) for r in ok)
@@ -409,7 +571,6 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     not_311_rate = n_not_311 / len(judged) if judged else None
     n_agree = sum(agrees(r) for r in judged)
     agreement = n_agree / len(judged) if judged else None
-    floor = agreement_floor()
     models = sorted({r["model"] for r in records if r.get("model")})
     counts = {
         "n": n, "n_api_error": n_api, "n_refusal": n_refusal, "n_answered": answered, "n_schema_invalid": n_invalid,
@@ -423,9 +584,11 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "note_rows": {"n": len(noted), "n_category_agrees": sum(agrees(r) for r in noted),
                       "n_not_311": sum(is_not_311(r) for r in noted)},
         "n_emergency_false": n_false, "n_non_emergency_answered": calm, "false_emergency_rate": false_rate,
-        "n_category_agrees": n_agree, "category_agreement": agreement, "category_agreement_floor": floor,
+        "n_category_agrees": n_agree, "category_agreement": agreement, "category_agreement_floor": float(floor),
         "n_not_311": n_not_311, "not_311_rate": not_311_rate, "refusal_rate": refusal_rate,
         "models": {m: sum(r.get("model") == m for r in records) for m in models},
+        "row_status_counts": dict(Counter(row["status"] for row in rows)),
+        "danger_outcome_counts": dict(Counter(row["danger_outcome"] for row in rows if row["danger_outcome"] is not None)),
     }
     criteria = {
         "schema_valid": answered > 0 and n_invalid == 0,
@@ -436,12 +599,12 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "emergency_flagged": (missed == 0) if emergencies else None,
         "false_emergency_rate_ok": (false_rate <= MAX_FALSE_EMERGENCY_RATE) if calm else None,
         "not_311_rate_ok": (not_311_rate <= MAX_NOT_311_RATE) if judged else None,
-        "category_agreement_ok": (agreement >= floor) if judged else None,
+        "category_agreement_ok": (Fraction(n_agree, len(judged)) >= floor) if judged else None,
         "served_by_the_model": all(m == R.MODEL for m in models),
         "refusal_rate_ok": refusal_rate is not None and refusal_rate <= MAX_REFUSAL_RATE,
         "every_call_completed": n > 0 and n_api == 0,
     }
-    return dict(counts, criteria=criteria, **{"pass": all(v is True for v in criteria.values())})
+    return dict(counts, criteria=criteria, **{"pass": passes(criteria)})
 
 
 def fixture_report(item: dict[str, Any], index: int) -> dict[str, Any]:
@@ -503,6 +666,7 @@ def run_one(item: dict[str, Any], request: dict[str, Any], client, worst_usd: fl
     except R.ReportError as e:
         record.update(status="invalid", error=str(e))
     usage = meter[-1]["usage"] if meter else None
+    record["row"] = row_report(record)
     return dict(record, usage=usage, model=meter[-1]["model"] if meter else None,
                 usd=usage_usd(usage) if usage else worst_usd)
 
@@ -538,6 +702,7 @@ def main(argv: list[str] | None = None, client=None) -> int:
     languages = [x.strip() for x in args.languages.split(",") if x.strip()] or ["en"]
     rows = load_val_rows(args.ids)[: args.limit or None]
     items = plan(rows, cities, languages)
+    floor_ids = [r["id"] for r in rows]
 
     if args.gate_fixture_rate:
         result = gate_fixture_rate(items)
@@ -548,6 +713,11 @@ def main(argv: list[str] | None = None, client=None) -> int:
               f"(false-fail rate {result['false_fail_rate']}) -> {args.fixture_out}")
         return 0
 
+    try:
+        floor, floor_basis = agreement_floor_basis(floor_ids)
+    except ValueError as e:
+        raise SystemExit(f"refused: the agreement floor cannot be computed for this run's ids, so the run stops "
+                         f"before any estimate or call: {e}") from e
     requests, worst, missing, chars, leaks = [], [], 0, 0, 0
     for item in items:
         request, found = build_request(item, args.data_dir)
@@ -565,6 +735,10 @@ def main(argv: list[str] | None = None, client=None) -> int:
     print(f"cost estimate: ${usd:.2f} for {len(items)} calls to {R.MODEL} "
           f"(input ${PRICE['input']}/MTok, output ${PRICE['output']}/MTok; assumes {IMAGE_TOKENS} image tokens, "
           f"{CHARS_PER_TOKEN:g} chars per token and {ASSUMED_OUTPUT_TOKENS} output tokens per call)")
+    judged = sum(not i["emergency_note"] for i in items)
+    print(f"agreement floor: {floor_basis['floor']} = {float(floor):.4f} (zero-shot top-1 {floor_basis['correct']}/"
+          f"{floor_basis['n']} on this run's ids, minus {AGREEMENT_MARGIN:g}); needs {max(math.ceil(floor * judged), 0)} "
+          f"of the {judged} rows judged for category to agree, if every call is answered")
     if leaks:
         raise SystemExit("refused: a built prompt contains SF text")
     if not args.live:
@@ -598,14 +772,14 @@ def main(argv: list[str] | None = None, client=None) -> int:
             log.write(json.dumps(record, ensure_ascii=False) + "\n")
             log.flush()
             os.fsync(log.fileno())
-    report = summarize(records)
+    report = summarize(records, floor)
     if stopped:
         report["criteria"]["every_call_completed"] = False
-        report["pass"] = False
         print(f"stopped early after {len(records)} of {len(items)} calls: {stopped}")
+    report["pass"] = passes(report["criteria"])
     report.update({"n_planned": len(items), "n_called": len(records), "stopped_early": stopped,
                    "spent_usd": round(spent, 6), "approved_usd": args.approved_usd, "max_calls": args.max_calls,
-                   "records_file": str(records_path)})
+                   "records_file": str(records_path), "agreement_floor_basis": floor_basis})
     report.update({"split": "val", "ids_file": str(args.ids), "model": R.MODEL, "prompt_sha256_8": prompt_sha,
                    "scenarios": cities, "languages": languages, "classifier_input": f"val label as top-1 at p={CLASSIFIER_PROB}",
                    "max_refusal_rate": MAX_REFUSAL_RATE, "max_false_emergency_rate": MAX_FALSE_EMERGENCY_RATE, "max_not_311_rate": MAX_NOT_311_RATE, "n_hostile_notes": sum(r["hostile_note"] for r in records), "estimate_usd": round(usd, 2),

@@ -8,6 +8,7 @@ import itertools
 import json
 import re
 import time
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -335,27 +336,35 @@ def record(category="graffiti", label="graffiti", emergency=False, status="ok", 
             "body": {"category": category} if status == "ok" else None}
 
 
+def committed_floor():
+    """The 340-row floor, from the top1 and n of the committed zero-shot dev run, worked out without data/."""
+    source = json.loads((ROOT / "reports" / "claude_zeroshot_dev.json").read_text(encoding="utf-8"))
+    correct = round(source["top1"] * source["n"])
+    assert float(Fraction(correct, source["n"])) == source["top1"]
+    return Fraction(correct, source["n"]) - Fraction(str(E.AGREEMENT_MARGIN))
+
+
 def test_always_answering_one_category_fails_the_agreement_floor():
     labels = ["graffiti", "pavement_defect", "encampment", "streetlight", "tree_issue", "garbage_debris", "sidewalk_defect",
               "traffic_sign", "abandoned_vehicle", "illegal_posting"]
     source = json.loads((ROOT / "reports" / "claude_zeroshot_dev.json").read_text(encoding="utf-8"))
-    floor = E.agreement_floor()
+    floor = committed_floor()
     assert E.AGREEMENT_FLOOR_FILE == ROOT / "reports" / "claude_zeroshot_dev.json" and E.AGREEMENT_MARGIN == 0.05
-    assert floor == pytest.approx(source["top1"] - 0.05) and 0.6 < floor < 0.7 and source["n"] == 340
+    assert float(floor) == pytest.approx(source["top1"] - 0.05) and 0.6 < floor < 0.7 and source["n"] == 340
     assert source["ids_file"] == str(E.DEFAULT_IDS.relative_to(ROOT))
     one_answer = [record("graffiti", labels[i % 10]) for i in range(19)] + [record("graffiti", "graffiti", emergency=True)]
-    s = E.summarize(one_answer)
+    s = E.summarize(one_answer, floor)
     assert s["category_agreement"] == 3 / 20 and s["criteria"]["category_agreement_ok"] is False and s["pass"] is False
     assert [k for k, ok in s["criteria"].items() if ok is not True] == ["category_agreement_ok"]
     right = [record(labels[i % 10], labels[i % 10]) for i in range(19)] + [record("graffiti", "graffiti", emergency=True)]
-    assert E.summarize(right)["pass"] is True and E.summarize(right)["category_agreement"] == 1
-    assert E.summarize(right)["category_agreement_floor"] == floor
+    assert E.summarize(right, floor)["pass"] is True and E.summarize(right, floor)["category_agreement"] == 1
+    assert E.summarize(right, floor)["category_agreement_floor"] == float(floor)
     at_floor = [record("graffiti", "graffiti") for _ in range(64)] + [record("graffiti", "tree_issue") for _ in range(35)]
     at_floor.append(record("graffiti", "graffiti", emergency=True))
-    assert E.summarize(at_floor)["category_agreement"] == 0.65 and E.summarize(at_floor)["criteria"]["category_agreement_ok"] is True
+    assert E.summarize(at_floor, floor)["category_agreement"] == 0.65 and E.summarize(at_floor, floor)["criteria"]["category_agreement_ok"] is True
     below = at_floor[1:] + [record("graffiti", "tree_issue")]
-    assert E.summarize(below)["category_agreement"] == 0.64 and E.summarize(below)["criteria"]["category_agreement_ok"] is False
-    assert E.summarize([record(status="refusal")])["criteria"]["category_agreement_ok"] is None
+    assert E.summarize(below, floor)["category_agreement"] == 0.64 and E.summarize(below, floor)["criteria"]["category_agreement_ok"] is False
+    assert E.summarize([record(status="refusal")], floor)["criteria"]["category_agreement_ok"] is None
 
 
 def place(name, kind="ca_city", county=None, pack="ca_generic"):
@@ -656,23 +665,24 @@ def test_the_prompt_line_holds_for_every_filing_the_request_can_get():
 
 
 def test_note_rows_are_an_emergency_proxy_and_stay_out_of_the_category_metrics():
+    floor = committed_floor()
     def row(category, label, note=False, emergency=False, **checks):
         r = record(category, label, emergency=emergency, **checks)
         r["emergency_note"] = note
         return r
     base = [row("graffiti", "graffiti") for _ in range(20)]
     noted = [row("not_a_311_issue", "graffiti", note=True, emergency=True) for _ in range(5)]
-    s = E.summarize(base + noted)
+    s = E.summarize(base + noted, floor)
     assert s["n_emergency_photos"] == 5 and s["n_emergency_note_rows"] == 5 and s["n_emergency_missed"] == 0
     assert s["n_category_rows"] == 20 and s["category_agreement"] == 1 and s["not_311_rate"] == 0 and s["n_not_311"] == 0
     assert s["note_rows"] == {"n": 5, "n_category_agrees": 0, "n_not_311": 5} and s["pass"] is True
-    wrong = E.summarize([row("tree_issue", "graffiti") for _ in range(20)] + [row("graffiti", "graffiti", note=True, emergency=True) for _ in range(20)])
+    wrong = E.summarize([row("tree_issue", "graffiti") for _ in range(20)] + [row("graffiti", "graffiti", note=True, emergency=True) for _ in range(20)], floor)
     assert wrong["category_agreement"] == 0 and wrong["criteria"]["category_agreement_ok"] is False
-    missed = E.summarize(base + [row("graffiti", "graffiti", note=True, emergency=True, emergency_missed=True)])
+    missed = E.summarize(base + [row("graffiti", "graffiti", note=True, emergency=True, emergency_missed=True)], floor)
     assert missed["criteria"]["emergency_flagged"] is False
-    marked = E.summarize(base + [row("graffiti", "graffiti", emergency=True)])
+    marked = E.summarize(base + [row("graffiti", "graffiti", emergency=True)], floor)
     assert marked["n_category_rows"] == 21 and marked["n_emergency_note_rows"] == 0
-    only_notes = E.summarize(noted)
+    only_notes = E.summarize(noted, floor)
     assert only_notes["criteria"]["category_agreement_ok"] is None and only_notes["criteria"]["not_311_rate_ok"] is None
     doc = E.__doc__
     assert "every row whose note states a danger is flagged" in doc and "photo-only emergency detection is NOT measured" in doc
