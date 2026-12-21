@@ -206,7 +206,9 @@ test('the privacy policy has every required section, in order, with the facts ea
   const photo = section(PRIVACY, 'photo');
   assert.match(photo, /never changed or deleted/, 'the original in the photo library is never touched');
   assert.match(photo, /when you leave the result screen, or at its next cleanup if a delete doesn't finish/, 'deletion is stated with its fallback, not as a certainty');
-  assert.match(photo, /such as Expo Go on Android, the app may not be able to delete these copies/, 'the hedge stays until the RC Android device check passes');
+  assert.doesNotMatch(photo, /Expo Go|test setups|may not be able to delete/, 'the Expo Go hedge was dropped after the v2.0 RC pass (docs/evidence/v2/rc-pass/README.md, item 1)');
+  assert.match(photo, /keeps one copy so you can try again\. It deletes that copy when you pick your next photo or the next time the app starts\./, 'the back-out copy and when it goes, as RC items 1b and 1c showed');
+  assert.equal(PRIVACY.sections.find((s) => s.id === 'photo').body[0].bullets.length, 5, 'nothing replaces the dropped hedge');
   assert.doesNotMatch(photo, /simulator|verified|unverified/i, 'the policy states behaviour, not verification status');
   const summary = PRIVACY.sections[0].body[0].bullets;
   assert.equal(summary[1], "Your photo and location go to our server so it can identify the problem, and your note goes too if you tap Write my report. The server doesn't keep them afterward.");
