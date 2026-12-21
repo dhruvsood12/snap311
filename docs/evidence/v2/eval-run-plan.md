@@ -48,6 +48,15 @@ If he picks B, #201 (the subset, its amendment) and a code PR that makes the eva
 
 **Who runs it.** Not decided here; it is a decision for Dhruv (section 7). Whoever runs it uses the script's own key loading (`ANTHROPIC_API_KEY` read from the environment in `_client`, and checked at `eval/city_report_eval.py:755-756`). The runner never prints or echoes the key or any environment value, and logs counts, tokens and cost only. If a hook blocks the script's key loading, it stops and reports; it does not work around the hook. One run only (`docs/DECISIONS.md:302`).
 
+## Run-day checklist
+
+- In the run worktree, `git status --porcelain` is empty; record `git rev-parse HEAD`.
+- `git hash-object reports/claude_zeroshot_dev_predictions.csv` equals `git rev-parse HEAD:reports/claude_zeroshot_dev_predictions.csv` (git pins the per-row content; the report's stored sha256 is the audit trail).
+- Known difference: the eval's `SPELLED_RE` is the pre-registered metric and errs toward failing; it is not the same rule as serve's `contact_tokens`, and that is intended.
+- Plan B (the stratified subset, #201) is the chosen plan (Dhruv, 2026-12-21). The plan's own worst case for a subset of at most 120 rows is $11.00, under the $15 cap. The run needs must-land row 21 (the SD curb_ramp_defect split) merged first.
+- The danger-note refusal rule (`docs/DECISIONS.md`) was approved by Dhruv on 2026-12-21 ("Approve as written (Recommended)").
+- The live call is run by Dhruv himself, as the script docstring says, unless he says otherwise.
+
 ## 0. Blocker, read this first
 
 The pre-registered eval is the full 340-row val plan. Its projected worst case is far above the coordinator's $12 ceiling ($31 to $44, bases in the table), and the script's own estimate is above $12 too:
