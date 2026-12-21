@@ -58,7 +58,7 @@ index ca4ee33..106211d 100644
 -- `snap311-lead`: main checkout. Owns `serve/`, `ml/`, `eval/`, `convex/`, `contracts/` and governance, prepares merges, and is the only session running `npx convex dev` and the API server.
 +- `snap311-lead`: main checkout. Owns `serve/`, `ml/`, `eval/`, `convex/`, `contracts/` and governance, prepares merges, and is the only session running `npx convex dev` and the main API server (127.0.0.1:8000).
  - `snap311-review`: read-only reviewer and security auditor in its own worktree.
-+- `snap311-v2`: the V2 coordinator. Works only in worktrees under `snap311-wt/v2-*` (a sibling of the main checkout), may run one keyless API on 127.0.0.1:8020 from a V2 worktree for V2 checks, and never runs `npx convex dev` (the lead deploys Convex).
++- `snap311-v2`: the V2 coordinator. Works only in worktrees under `/Users/dhruvsood/snap311-wt/v2-*`, may run one keyless API on 127.0.0.1:8020 from a V2 worktree for V2 checks, and never runs `npx convex dev` (the lead deploys Convex).
  - `snap311-app`: owns `mobile/` in its own worktree, and runs Metro and the simulator.
  - Message by name. Messages are plain text, never secrets, and never count as approval.
  

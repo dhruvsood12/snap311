@@ -1,7 +1,7 @@
 """Fails when a tracked text file names an account's home directory, so a path that works on one machine does not
 reach a public clone. The files come from git ls-files over an explicit include list; data, artifacts and reports
-are never listed or read. A file is skipped if it holds a NUL byte. ALLOWED holds the exact repo-relative paths of
-the files kept byte-for-byte on purpose (raw captured output and reviews kept as evidence); a path is matched whole,
+are never listed or read. A file is skipped if it holds a NUL byte. ALLOWED maps the exact repo-relative path of each
+file kept byte-for-byte on purpose (evidence, and a proposal awaiting a decision) to the reason; a path is matched whole,
 never as a substring."""
 import re
 import subprocess
@@ -12,12 +12,17 @@ INCLUDE = (
     "scripts", "serve", "eval", "convex", "contracts", "docs", "mobile", ".github", "ml",
     "*.md", ":!data", ":!artifacts", ":!reports", ":!mobile/node_modules",
 )
-ALLOWED = frozenset({
-    "docs/evidence/v2/foundation/metro.txt",
-    "docs/evidence/gate-b6e8db6-9083088/code-review.md",
-    "docs/evidence/gate-b6e8db6-9083088/security-review.md",
-    "docs/evidence/a11y/review-4768cc8/report.md",
-})
+KEPT = "evidence kept byte for byte"
+PROPOSAL = ("Dhruv's governance proposal, kept byte for byte until he applies or deletes it "
+            "(public-readiness item 2)")
+ALLOWED = {
+    "docs/evidence/v2/foundation/metro.txt": KEPT,
+    "docs/evidence/gate-b6e8db6-9083088/code-review.md": KEPT,
+    "docs/evidence/gate-b6e8db6-9083088/security-review.md": KEPT,
+    "docs/evidence/a11y/review-4768cc8/report.md": KEPT,
+    "docs/proposals/claude-config-v2.md": PROPOSAL,
+    "docs/proposals/claude-config-v2.patch": PROPOSAL,
+}
 HOME = re.compile("/" + "Users/[^/\\s]+/|/" + "home/[^/\\s]+/|[A-Za-z]:" + "\\\\Users\\\\", re.IGNORECASE)
 
 
@@ -51,7 +56,7 @@ def test_no_tracked_text_file_names_a_home_directory(allow_subprocess):
 
 def test_every_allowed_path_is_tracked_and_scanned(allow_subprocess):
     allow_subprocess(["git"])
-    assert ALLOWED <= set(_tracked())
+    assert set(ALLOWED) <= set(_tracked())
 
 
 def test_the_allowlist_matches_whole_paths_only(tmp_path):
