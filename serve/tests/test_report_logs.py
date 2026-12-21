@@ -140,12 +140,12 @@ FAILURES = {
                     "report failed: ReportError from FalsyError: the report writer failed"),
     "cause_whose_bool_raises": (lambda: caused_by(BoolRaisesError(MESSAGE)),
                                 "report failed: ReportError from BoolRaisesError: the report writer failed"),
+    "status_code_out_of_range": (lambda: caused_by(APIStatusError(MESSAGE, 10 ** 5000), ReportApiError),
+                                 "report failed: ReportApiError from APIStatusError: the Claude API call failed"),
 }
 UNPRINTABLE = {
     "dict_property_raises": (lambda: DictRaisesError(MESSAGE), "report failed: <unprintable error>"),
     "class_name_raises": (lambda: NameRaisesError(MESSAGE), "report failed: <unprintable error>"),
-    "status_code_too_long_to_print": (lambda: caused_by(APIStatusError(MESSAGE, 10 ** 5000), ReportApiError),
-                                      "report failed: <unprintable error>"),
 }
 
 
@@ -235,7 +235,8 @@ def test_a_failed_context_lookup_logs_no_location_or_text(client, monkeypatch, c
         r = post_report(client, location={"lat": 37.802316, "lng": -122.448612, "address": None})
     assert r.status_code == 200
     assert snap311_lines(caplog) == [
-        (logging.WARNING, appmod.NO_BOUNDARIES_LINE),
+        (logging.WARNING, "no boundary file: /context answers as v1, /jurisdiction is 503 and /report counts only points "
+                          "inside the app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)"),
         (logging.WARNING, "context for report failed: ValueError: writing the report without city data"),
     ]
     assert_no_leak(caplog)
