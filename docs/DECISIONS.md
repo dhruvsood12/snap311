@@ -370,13 +370,23 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **Review round (2026-12-21, #264).** An independent review of the first version (prompt `b73eb83e`) found that it also changed step 1, so that the writer kept the classifier's category whenever the photo did not rule it out, and gave every outdoor scene one of the 17 categories. Dhruv had not approved that, and run 2 could not have measured it: the eval feeds the val label as the classifier's answer and scores agreement against the same label. The coordinator ruled it out. Step 1 is back to run 1's wording, the not-311 sentence loses only "a private-property issue", and the rest of this entry (the phone-label exemption, the reader's rule, the builder lines, the note on slots) came from the same review. No run was made on the first version.
   - **The SDK.** Run 1's block named the venv interpreter (.venv/bin/python, anthropic 2.3.0) in both the dry run and the live command; the run did not record the SDK version. Run 2 runs from the same venv, and its block prints `anthropic.__version__` first (expect 2.3.0). Run 2's report also stores the SDK version and the interpreter path under `runtime`.
   - **Dhruv runs it himself.** Output goes to new files, `reports/city_report_eval_run2.json` and `reports/city_report_eval_run2.records.jsonl`. The script refuses to overwrite a file.
+- **Public-readiness decisions (2026-12-21).** Dhruv's answer to the 8 items of the public-readiness scan, quoted verbatim: "go with your suggestions on all 8". It is Dhruv's own message in the side chat on 2026-12-21, which the coordinator checked in that session's transcript.
+  - The scan covered commit `2bbce29` (2026-12-21) and found no secrets.
+  - 1. Governance proposal docs: `docs/proposals/claude-config-v2.md` and `.patch` leave the tree. Dhruv applies the CLAUDE.md lines himself (`docs/STATUS.md`, Next). They stay readable at `3e27707`.
+  - 2. Internal working docs (`docs/evidence/v2/eval-run-plan.md`, `docs/V2-MUST-LAND.md`, and the coordination notes in `docs/STATUS.md` and this file, including short quotes of his answers): kept. Only anything clearly private is trimmed, and his quotes are never reworded.
+  - 3. Commit author emails in history: no history rewrite and no config change here. He switches future commits to GitHub's noreply address in his own GitHub settings.
+  - 4. `reports/val_metrics.json` (a Windows path with a credited teammate's first name): kept as is.
+  - 5. Model weights in the `val-logits` release: kept, no action.
+  - 6. The old Convex deployment URL and name, in history only: left.
+  - 7. The sealed split: making the repo public publishes the frozen test split. The one test-set evaluation was done on 2026-12-02, so this ends sealing for future evaluations, not for that result. Dhruv accepted this. The per-item test predictions, `reports/claude_baseline_predictions.csv` and its `_first20` file, go public with it.
+  - 8. The two raw outputs with the home path (`reports/city_report_eval_run2.json:140` and `docs/evidence/v2/foundation/metro.txt:2`): kept byte for byte.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the 8 medium Dependabot alerts (`docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
 - Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).
 - V2, open with Dhruv:
-  - the governance patch in `docs/proposals/claude-config-v2.patch` (he applies it);
+  - the governance patch (he applies it; removed from the tree on 2026-12-21 before the public flip, still at `3e27707`; the CLAUDE.md lines are in `docs/STATUS.md`, Next);
   - a check of the CI minutes billing before the backend PRs;
   - Gate 1, after the mockups and the city research: the name, the direction, the city tiers, the `/report` cap for the device checks, the Convex export and backfill, and the operator name and contact for the privacy policy.
 - **FAILED (2026-12-21): the report-writer eval. `REPORT_V2_CITIES` stays empty, so Los Angeles and San Diego written reports stay off in v2.0.** Dhruv ran it live on 2026-12-21 at c645e6b, on the 119 Plan B val ids (`ids_file` `reports/claude_prompt_dev_ids_b119.csv`). Every figure below is from `reports/city_report_eval.json`.
