@@ -164,6 +164,16 @@ test('at text scale 2.0 with a card open, the smallest open key would collapse t
   assert.equal(layouts.roomAboveCard(0, 47), null, 'before the screen is measured there is no room to hold the key to');
 });
 
+test('below STACK_SCALE the key held above an open card keeps a window of at least 30 pt on all four phones', () => {
+  for (const fontScale of [1, 1.29]) {
+    for (const [phone, height, top, bottom] of PHONES) {
+      const screen = height - tabBarHeight(fontScale, bottom);
+      const window = layouts.roomAboveCard(screen, top) - closedSummaryHeight(fontScale) - 10;
+      assert.ok(window >= 30, `${phone} at ${fontScale}: ${window} pt`);
+    }
+  }
+});
+
 test('before the screen is measured, nothing changes', () => {
   assert.deepEqual(mapLayout({ ...LANDSCAPE_LARGE, screen: 0, cardOpen: true, list: true }), {
     ...NOTHING,
