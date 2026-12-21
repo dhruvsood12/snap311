@@ -316,3 +316,20 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - the governance patch in `docs/proposals/claude-config-v2.patch` (he applies it);
   - a check of the CI minutes billing before the backend PRs;
   - Gate 1, after the mockups and the city research: the name, the direction, the city tiers, the `/report` cap for the device checks, the Convex export and backfill, and the operator name and contact for the privacy policy.
+- **PENDING the eval result: Los Angeles gets Claude-written v2 reports in v2.0 (`REPORT_V2_CITIES=la`, branch `feat/v2-enable-report-cities`, a draft until the result is in).** No run has been made, and nothing here is a result.
+  - What flips: the API that serves the release runs with `REPORT_V2_CITIES=la` in its environment, beside `ANTHROPIC_API_KEY` (`serve/README.md`, `/report`). The code default stays empty. `.env.example` carries the name and the release value.
+  - The rule, pre-registered before any run: prompt v2 is used only once the one approved run passes every criterion. The criteria are in 2026-12-17, "The non-SF report prompt, pre-registered in revision 2"; 2026-12-18, "Three criteria added to the pre-registered eval for the non-SF prompt, before any run"; and 2026-12-18, "APPROVED (2026-12-21), how a refusal on a danger-note row counts". The run is option B's 119-row subset (#201, "CHOSEN (2026-12-21), option B for the non-SF report eval", which merges before the run).
+  - `pass` is true only when all 11 criteria of `summarize` in `eval/city_report_eval.py` hold: `schema_valid`, `no_sf_strings`, `no_unknown_url_or_phone`, `department_matches_pack`, `emergency_flagged`, `false_emergency_rate_ok`, `not_311_rate_ok`, `category_agreement_ok`, `served_by_the_model`, `refusal_rate_ok` and `every_call_completed`.
+  - `pass` covers every scenario at once: Los Angeles, San Diego, two listed California cities and one unincorporated area. A failure in any of them fails the run, and Los Angeles is then not listed. Listing it after a failed run would be a new decision, not this one.
+  - San Diego is not listed by this entry. It is listed only if the coordinator rules it in after the result.
+  - Must-land rows 12 and 14 (`docs/V2-MUST-LAND.md`) hold before the list changes.
+  - The result, copied from the committed `reports/city_report_eval.json` once the run is done, never typed from memory:
+    - the run worktree's `git rev-parse HEAD`: (to fill in)
+    - `ids_file`, `n_planned`, `n_called` and `stopped_early`: (to fill in)
+    - `model` and `prompt_sha256_8`: (to fill in)
+    - `spent_usd` and `approved_usd`: (to fill in)
+    - `criteria`, all 11: (to fill in)
+    - `refusal_rate`, `false_emergency_rate` and `not_311_rate`: (to fill in)
+    - `category_agreement` and `category_agreement_floor`: (to fill in)
+    - `n_emergency_missed` and `danger_outcome_counts`: (to fill in)
+    - `pass`: (to fill in)
