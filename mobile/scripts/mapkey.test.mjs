@@ -326,6 +326,25 @@ test('the screen reader meets the header, Map/List, the totals, the toggle, then
   assert.match(body, /<View style=\{stacked \? styles\.keyLineStacked : styles\.keyLine\}> <Text style=\{\[styles\.totals, !stacked && styles\.totalsBeside\]\}>/);
 });
 
+test('the live harness draws the same markup as the static renderer until a layout arrives', async () => {
+  for (const fontScale of [1, 2]) {
+    const still = await map(V1.clusters, fontScale);
+    const realNow = Date.now;
+    const saved = { ...screen };
+    Date.now = () => NOW;
+    screen.clusters = V1.clusters;
+    screen.fontScale = fontScale;
+    const live = await liveApp('app/(tabs)/map.tsx', 'default');
+    try {
+      assert.equal(live.html(), still, `${fontScale}`);
+    } finally {
+      live.unmount();
+      Date.now = realNow;
+      Object.assign(screen, saved);
+    }
+  }
+});
+
 function laidOut(above, closed, key, heights) {
   return ({ owner, html }) => {
     if (owner === 'LiveMap' && html.includes('data-label="Show places as a list"')) {
