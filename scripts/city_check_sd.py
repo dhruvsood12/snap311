@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = Path("/Users/dhruvsood/snap311-wt/v2-cache")
+CACHE = Path(os.environ.get("SNAP311_SD_CACHE") or ROOT / "serve" / "cache" / "sd").resolve()
 OUT = ROOT / "docs" / "evidence" / "v2" / "sd_mapping_check.json"
 CATEGORIES = ROOT / "contracts" / "categories.json"
 BASE = "https://seshat.datasd.org/get_it_done_reports/"

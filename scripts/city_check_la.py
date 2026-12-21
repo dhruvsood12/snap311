@@ -1,7 +1,7 @@
 """V2 city spike: what does Los Angeles public 311 data support for the 17 Snap311 labels?
 
-Read-only SODA GETs against data.lacity.org. Run:
-    /Users/dhruvsood/snap311/.venv/bin/python scripts/city_check_la.py
+Read-only SODA GETs against data.lacity.org. Run from the repo root:
+    .venv/bin/python scripts/city_check_la.py
 Writes docs/evidence/v2/la_mapping_check.json.
 """
 from __future__ import annotations

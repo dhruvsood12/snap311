@@ -7,7 +7,7 @@ Douglas-Peucker at TOLERANCE_M on a local equirectangular projection. Coordinate
 and a ring keeps at least MIN_RING distinct points. It prints the TypeScript constants place.ts carries, or with
 --check compares them with place.ts and exits 1 on any difference. It fetches nothing.
 
-- **Source.** /Users/dhruvsood/snap311-wt/v2-cache/ca_boundaries.v1.geojson, or serve/cache/ca_boundaries.v1.geojson
+- **Source.** <cache-dir>/ca_boundaries.v1.geojson, or serve/cache/ca_boundaries.v1.geojson
   after scripts/fetch_boundaries.sh, sha256 944c6758...a63a5 (SOURCE_SHA256).
 - **Result.** VERTICES is the vertex count of each constant at TOLERANCE_M, and OUTLINE_SHA256 the sha256 of each
   constant's TypeScript block as place.ts carries it; --check fails if either drifts. serve/tests/test_city_outlines.py
@@ -17,9 +17,9 @@ and a ring keeps at least MIN_RING distinct points. It prints the TypeScript con
   stays the final word on a point (docs/V2-MUST-LAND.md row 1); near a city line the two can disagree, which
   serve/tests/test_city_outlines.py bounds.
 
-Run:
-  python3 -I scripts/build_city_outlines.py /Users/dhruvsood/snap311-wt/v2-cache/ca_boundaries.v1.geojson
-  python3 -I scripts/build_city_outlines.py /Users/dhruvsood/snap311-wt/v2-cache/ca_boundaries.v1.geojson --check
+Run, where <cache-dir> is the directory build_boundaries.py was given as --cache:
+  python3 -I scripts/build_city_outlines.py <cache-dir>/ca_boundaries.v1.geojson
+  python3 -I scripts/build_city_outlines.py <cache-dir>/ca_boundaries.v1.geojson --check
 """
 import argparse
 import hashlib

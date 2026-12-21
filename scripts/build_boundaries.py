@@ -24,9 +24,9 @@ Outputs in --cache:
 This is a build tool. It needs pyshp and shapely (the geo venv); the runtime
 resolver does not.
 
-Run:
-  /Users/dhruvsood/snap311-wt/v2-cache/geo-venv/bin/python -I scripts/build_boundaries.py \
-      --cache /Users/dhruvsood/snap311-wt/v2-cache
+Run, where <cache-dir> is a directory outside the repo that holds the geo venv and the downloads:
+  <cache-dir>/geo-venv/bin/python -I scripts/build_boundaries.py \
+      --cache <cache-dir>
 """
 import argparse
 import collections

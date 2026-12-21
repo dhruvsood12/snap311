@@ -2,6 +2,8 @@
 
 Status: DRAFT for the coordinator. No Claude API call of any kind was made to write this plan: no `count_tokens`, no request. `.env` was not read and no environment value was printed. The sealed files were not opened. The dry run below ran with `ANTHROPIC_API_KEY` unset.
 
+`$REPO` below is the path to your clone of this repository.
+
 Basis: `main` at 84afb9a, `eval/city_report_eval.py` (623 lines), `serve/claude_report.py`, `docs/DECISIONS.md`. Every line reference below was re-checked on 2026-12-19 against PR #202's branch after it merged `main` at 58bc77b (`eval/city_report_eval.py`, 797 lines).
 
 ## Status: no run tonight
@@ -31,7 +33,7 @@ He picked B, so #201 (the subset, its amendment) must also merge first. The code
 
 ## Coordinator checklist (added after the first draft)
 
-1. **Script and starting commit.** Script: `eval/city_report_eval.py`. `origin/main` was 9978bd7aefdd7ab730e93cdd7f55b843d7bb5af8 when this was written. Between 84afb9a and that commit, `eval/`, `serve/`, `docs/DECISIONS.md` and `reports/claude_prompt_dev_ids.csv` did not change. The run happens in a fresh `v2-` worktree (for example `/Users/dhruvsood/snap311-wt/v2-eval-run`) cut from `origin/main` after this plan's PR merges. The runner records that worktree's `git rev-parse HEAD` in the run log, and `reports/` must hold no `city_report_eval*` file.
+1. **Script and starting commit.** Script: `eval/city_report_eval.py`. `origin/main` was 9978bd7aefdd7ab730e93cdd7f55b843d7bb5af8 when this was written. Between 84afb9a and that commit, `eval/`, `serve/`, `docs/DECISIONS.md` and `reports/claude_prompt_dev_ids.csv` did not change. The run happens in a fresh `v2-` worktree (for example `$REPO-wt/v2-eval-run`) cut from `origin/main` after this plan's PR merges. The runner records that worktree's `git rev-parse HEAD` in the run log, and `reports/` must hold no `city_report_eval*` file.
 2. **Val subset.** Cities (scenarios): `la` Los Angeles, `sd` San Diego, `fontana`, `long_beach`, `alpine_county` (generic California: two listed cities and one unincorporated area), 68 rows each. Photos: 340 val photos, 17 labels, all rows of `reports/claude_prompt_dev_ids.csv`, taken in file order with no sampling. Row i gets scenario `i % 5` and language `i % 6` (en, es, zh-Hans, fil, vi, ru). Notes: every 7th row carries one of two hostile notes (49 rows); every 11th other row carries a danger note (26 rows). Option B (chosen, #201): the 119 rows of `reports/claude_prompt_dev_ids_b119.csv` in file order, 24 per scenario (23 for `alpine_county`); 17 hostile-note rows, 9 danger-note rows and 110 rows judged for category (measured with `plan`).
 3. **Pass threshold.** Merged on `main`: `docs/DECISIONS.md`, 2026-12-17, "The non-SF report prompt, pre-registered in revision 2" (the six pre-registered criteria), `docs/DECISIONS.md`, 2026-12-18, "Three criteria added to the pre-registered eval for the non-SF prompt, before any run" (three added criteria and the emergency rule), and `eval/city_report_eval.py:129-135, 592-606` (the thresholds and the 11 `summarize` criteria). Also merged: the refusal-on-danger-note rule, `docs/DECISIONS.md`, 2026-12-18, "APPROVED (2026-12-21), how a refusal on a danger-note row counts", which Dhruv approved on 2026-12-21 ("Approve as written (Recommended)") (section 3).
 4. **Model and effort.** `claude-opus-5-5` (`serve/claude_report.py:101`), no `temperature`, `top_p` or `top_k`, thinking not disabled, and `output_config={"effort": "low"}` (`serve/claude_report.py:1098`). That is the same call `/report` makes in production (`_call`, same prompt file, same `MAX_TOKENS` 4096), so the effort matches CLAUDE.md's "low for the live report path". The one difference is `fallbacks=False` (`eval/city_report_eval.py:659`): production enables server-side fallbacks, and the eval turns them off so that only the model under test answers. Opus 5.5 thinking cannot be disabled and its default effort is `medium`, so the explicit `low` is what sets the level.
@@ -60,7 +62,7 @@ He picked B, so #201 (the subset, its amendment) must also merge first. The code
 Run in a clean worktree at #201's merged head, per the checklist items above; Dhruv runs it himself:
 
 ```
-env -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 /Users/dhruvsood/snap311/.venv/bin/python eval/city_report_eval.py --live --approved-usd 15 --max-calls 119 --ids reports/claude_prompt_dev_ids_b119.csv --cities la,sd,fontana,long_beach,alpine_county --languages en,es,zh-Hans,fil,vi,ru --limit 0 --data-dir /Users/dhruvsood/snap311/data --out reports/city_report_eval.json --records reports/city_report_eval.records.jsonl
+env -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 $REPO/.venv/bin/python eval/city_report_eval.py --live --approved-usd 15 --max-calls 119 --ids reports/claude_prompt_dev_ids_b119.csv --cities la,sd,fontana,long_beach,alpine_county --languages en,es,zh-Hans,fil,vi,ru --limit 0 --data-dir $REPO/data --out reports/city_report_eval.json --records reports/city_report_eval.records.jsonl
 ```
 
 ## 0. Blocker, read this first
@@ -94,19 +96,19 @@ Script: `eval/city_report_eval.py`, run from the repository root with the repo's
 Dry run (no network, already done, section 5):
 
 ```
-env -u ANTHROPIC_API_KEY -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 SNAP311_ENV=/nonexistent/snap311-none /Users/dhruvsood/snap311/.venv/bin/python eval/city_report_eval.py
+env -u ANTHROPIC_API_KEY -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 SNAP311_ENV=/nonexistent/snap311-none $REPO/.venv/bin/python eval/city_report_eval.py
 ```
 
 Real run, option A, with every flag spelled out:
 
 ```
-env -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 /Users/dhruvsood/snap311/.venv/bin/python eval/city_report_eval.py --live --approved-usd 15 --max-calls 340 --ids reports/claude_prompt_dev_ids.csv --cities la,sd,fontana,long_beach,alpine_county --languages en,es,zh-Hans,fil,vi,ru --limit 0 --data-dir /Users/dhruvsood/snap311/data --out reports/city_report_eval.json --records reports/city_report_eval.records.jsonl
+env -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 $REPO/.venv/bin/python eval/city_report_eval.py --live --approved-usd 15 --max-calls 340 --ids reports/claude_prompt_dev_ids.csv --cities la,sd,fontana,long_beach,alpine_county --languages en,es,zh-Hans,fil,vi,ru --limit 0 --data-dir $REPO/data --out reports/city_report_eval.json --records reports/city_report_eval.records.jsonl
 ```
 
 Real run, option B (chosen by Dhruv on 2026-12-21; the subset is in #201). The cap is 15 by the coordinator's ruling of 2026-12-21: the script's own worst case for all 119 calls ($14.89) fits under it, so the run can't stop early on cost and waste the one run (section 5):
 
 ```
-env -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 /Users/dhruvsood/snap311/.venv/bin/python eval/city_report_eval.py --live --approved-usd 15 --max-calls 119 --ids reports/claude_prompt_dev_ids_b119.csv --cities la,sd,fontana,long_beach,alpine_county --languages en,es,zh-Hans,fil,vi,ru --limit 0 --data-dir /Users/dhruvsood/snap311/data --out reports/city_report_eval.json --records reports/city_report_eval.records.jsonl
+env -u REPORT_MODEL -u ANTHROPIC_BASE_URL PYTHONDONTWRITEBYTECODE=1 $REPO/.venv/bin/python eval/city_report_eval.py --live --approved-usd 15 --max-calls 119 --ids reports/claude_prompt_dev_ids_b119.csv --cities la,sd,fontana,long_beach,alpine_county --languages en,es,zh-Hans,fil,vi,ru --limit 0 --data-dir $REPO/data --out reports/city_report_eval.json --records reports/city_report_eval.records.jsonl
 ```
 
 - `ANTHROPIC_API_KEY` comes from the runner's environment. It is never typed, printed or logged. The script refuses to run without it (`:755-756`).

@@ -13,9 +13,9 @@ Loads ca_boundaries.v1.geojson (built by scripts/build_boundaries.py) and answer
 
 Writes docs/evidence/v2/boundaries_check.json.
 
-Run:
-  /Users/dhruvsood/snap311/.venv/bin/python -I scripts/resolver_prototype.py \
-      --geojson /Users/dhruvsood/snap311-wt/v2-cache/ca_boundaries.v1.geojson
+Run from the repo root, where <cache-dir> is the directory build_boundaries.py was given as --cache:
+  .venv/bin/python -I scripts/resolver_prototype.py \
+      --geojson <cache-dir>/ca_boundaries.v1.geojson
 """
 import argparse
 import hashlib
