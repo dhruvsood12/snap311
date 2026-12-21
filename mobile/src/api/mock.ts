@@ -22,11 +22,13 @@ import type {
 
 type Channel = { name: string; url: string } | null;
 
+type PhoneLine = { label: string; number: string; reports_for?: string | string[] };
+
 type Pack = {
   name: string;
   pack_version: string;
   last_verified: string;
-  channels: { web: Channel; app_ios: Channel; app_android: Channel; phone: { number: string }[] };
+  channels: { web: Channel; app_ios: Channel; app_android: Channel; phone: PhoneLine[] };
   types: Record<string, { request_type: string[]; department: string[]; live_check: boolean }>;
   not_handled: Record<string, { redirect: { name: string; url: string | null; phone: string | null } }>;
 };
@@ -74,25 +76,24 @@ function requestType(pack: Pack, label: string): RequestType | null {
   };
 }
 
+function markedFor(line: PhoneLine, label: string) {
+  return line.reports_for === 'all' || (Array.isArray(line.reports_for) && line.reports_for.includes(label));
+}
+
+function filingWith(name: string, url: string | null, line: PhoneLine | undefined, app: string | null, verified: string | null): Filing {
+  const phone = line ? { phone: line.number, phone_label: line.label } : { phone: null };
+  return { name, url, ...phone, app, verified_on: verified };
+}
+
 function filing(pack: Pack, label: string): Filing {
   const redirect = pack.not_handled[label]?.redirect;
-  if (redirect) {
-    return {
-      name: redirect.name,
-      url: redirect.url,
-      phone: redirect.phone,
-      app: null,
-      verified_on: redirect.url ? pack.last_verified : null,
-    };
-  }
   const { web, app_ios, app_android, phone } = pack.channels;
-  return {
-    name: web?.name ?? pack.name,
-    url: web?.url ?? null,
-    phone: phone[0]?.number ?? null,
-    app: (app_ios ?? app_android)?.name ?? null,
-    verified_on: pack.last_verified,
-  };
+  if (redirect) {
+    const line = phone.find((one) => one.number === redirect.phone && markedFor(one, label));
+    return filingWith(redirect.name, redirect.url, line, null, redirect.url ? pack.last_verified : null);
+  }
+  const line = phone.find((one) => markedFor(one, label));
+  return filingWith(web?.name ?? pack.name, web?.url ?? null, line, (app_ios ?? app_android)?.name ?? null, pack.last_verified);
 }
 
 function packFields(id: CityId, jurisdiction: Jurisdiction, label: string): JurisdictionFields {

@@ -48,7 +48,7 @@ A pack is static JSON that says how one jurisdiction takes street-problem report
 
 What a pack contains:
 - `schema_version`, `pack_version` (bump it with every content change), `id` (the file name), `name`, `kind`.
-- `channels`: `web`, `app_ios`, `app_android` (each `{name, url}` or null), `phone` (a list, the general line first, empty when none was confirmed), `hours`, `languages`.
+- `channels`: `web`, `app_ios`, `app_android` (each `{name, url}` or null), `phone` (a list, the general line first, empty when none was confirmed), `hours`, `languages`. A phone line may carry `reports_for`: `"all"`, or a list of labels, for a line the official page gives for reporting those problems. A line without it (an urgent dispatch, police or relay line) is listed for the record and never offered as the filing phone, not even through a `not_handled` redirect.
 - `emergency`: the number to call and any note from the source.
 - `live_check`: the open dataset or daily file behind "already reported?" and fix time, with its field names and open statuses. null when there is none.
 - `types`: per label, the jurisdiction's own `request_type` names, `department`, how the type is matched in the source, whether the `live_check` and `fix_time` are offered, and a `caveat`.
@@ -65,7 +65,7 @@ Rules for packs:
 `context.response.schema.json` and `report.response.schema.json` gain four optional properties, the same in both. No request schema changed and every v1 response is still valid.
 - `jurisdiction`: `{id, kind, name, county, near_boundary}`. `kind` is `adapter_city`, `ca_city`, `ca_unincorporated` or `outside_ca`.
 - `request_type`: `{name, department, authority_group, live_check}`, or null when the jurisdiction has no type for the label. `authority_group` is the label's group in `work_groups.json`.
-- `filing`: `{name, url, phone, app, verified_on}`. `url` is null where no link was confirmed.
+- `filing`: `{name, url, phone, app, verified_on}`, plus `phone_label` when there is a phone from a city pack. `url` is null where no link was confirmed. For an `adapter_city`, `phone` is the first pack line whose `reports_for` covers the label (for a not-handled label, the redirect's line, only if `reports_for` covers the label too), and `phone_label` is that line's `label`, which the app shows next to the number. With no such line, `phone` is null and `phone_label` is absent. A `ca_generic` place's phone has no label, so the app offers no call for it.
 - `pack_version`: the `pack_version` of the pack that answered.
 
 **Rules**

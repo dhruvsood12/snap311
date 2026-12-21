@@ -3,11 +3,11 @@ export type WelcomeCard = { title: string; body: string };
 export const WELCOME_CARDS: WelcomeCard[] = [
   {
     title: 'Snap a street problem',
-    body: 'Take or choose a photo of something broken on the street. Fixline suggests what kind of problem it is and which city department usually handles it, then writes a report in your language.',
+    body: 'Take or choose a photo of something broken on the street. Fixline suggests what kind of problem it is and where to report it. Where it can, it also writes a report in your language.',
   },
   {
     title: 'You decide what gets sent',
-    body: "Fixline never files a report for you. Read it, then copy it into your city's 311 service (SF311, MyLA311 or Get It Done) if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.",
+    body: "Fixline never files a report for you. Read the report or the details, then copy them into your city's 311 service (SF311, MyLA311 or Get It Done) if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.",
   },
   {
     title: 'Your photo and location',

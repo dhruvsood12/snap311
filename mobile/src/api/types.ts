@@ -66,6 +66,7 @@ export type Filing = {
   name: string;
   url: string | null;
   phone: string | null;
+  phone_label?: string;
   app: string | null;
   verified_on: string | null;
 };

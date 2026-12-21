@@ -70,11 +70,11 @@ function fakeClock() {
 const APPROVED = [
   {
     title: 'Snap a street problem',
-    body: 'Take or choose a photo of something broken on the street. Fixline suggests what kind of problem it is and which city department usually handles it, then writes a report in your language.',
+    body: 'Take or choose a photo of something broken on the street. Fixline suggests what kind of problem it is and where to report it. Where it can, it also writes a report in your language.',
   },
   {
     title: 'You decide what gets sent',
-    body: "Fixline never files a report for you. Read it, then copy it into your city's 311 service (SF311, MyLA311 or Get It Done) if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.",
+    body: "Fixline never files a report for you. Read the report or the details, then copy them into your city's 311 service (SF311, MyLA311 or Get It Done) if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.",
   },
   {
     title: 'Your photo and location',
@@ -486,8 +486,8 @@ test('coverage rows for the enabled cities say what Fixline does in each, with n
   const { PLACE_CITIES } = await import('../src/place.ts');
   assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [
     'San Francisco: Fixline suggests the problem, checks for open city reports nearby, writes the report and links to SF311. Photo accuracy is measured in this city.',
-    'Los Angeles: Fixline suggests the problem, checks for open city reports nearby and links to MyLA311. Photo accuracy is not measured in this city.',
-    'San Diego: Fixline suggests the problem, checks for open city reports nearby and links to Get It Done. Photo accuracy is not measured in this city.',
+    'Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. Photo accuracy is not measured in this city.',
+    'San Diego: Fixline suggests the problem, checks for open city reports nearby for most problems and links to Get It Done. Photo accuracy is not measured in this city.',
   ], 'design round 7 L4: no written-report claim for a city whose writer the server controls');
   const { appModule } = await import('./appModules.mjs');
   const { CITY_SERVICES } = await appModule('cityService.ts');
@@ -534,7 +534,7 @@ test('place.ts decides readiness from the same list About reads, and About and t
 test("About names each enabled city's 311 service and open-data source, as design wrote it (gate copy a)", () => {
   const code = source('app/(tabs)/about.tsx');
   assert.match(code, /"Names the agency that usually handles that kind of problem in San Francisco, from the city's own 311 history\. In Los Angeles and San Diego, it names the category to pick in the city's own 311 service\.",/);
-  assert.match(code, /"It never files for you\. Copy the report into your city's 311 service: SF311, MyLA311 or Get It Done\.",/);
+  assert.match(code, /"It never files for you\. Copy the report or the details into your city's 311 service: SF311, MyLA311 or Get It Done\.",/);
   assert.match(code, /311 photos kept out of training and tuning, \$\{perClass\} of each category\. [^`]*\(\$\{accuracy\.model_version\}, \$\{accuracy\.run_on\}\)\. It hasn't been measured in Los Angeles or San Diego\.`\}/);
   assert.match(flat(code), /Data: DataSF 311 Cases, MyLA311 Cases and San Diego's Get It Done requests\. Grew out of Cal Hacks 13\.0, Oct 2026\. Not affiliated with any city or 311 service\./);
   assert.doesNotMatch(code, /sf311\.org or the SF311 app|Data: DataSF 311 Cases\. /);
@@ -987,5 +987,32 @@ test('About and welcome card 3 name every live-map field the table names', async
   for (const [field, entry] of Object.entries(LIVE_MAP_FIELDS).filter(([, entry]) => 'about' in entry)) {
     assert.ok(about.includes(entry.about), `About's live-map list names ${field} ("${entry.about}")`);
     assert.ok(welcome.includes(entry.welcome), `welcome card 3 names ${field} ("${entry.welcome}")`);
+  }
+});
+
+test('release polish S2: Welcome and About promise a written report only where Fixline can write one, in design\'s words, byte for byte', async () => {
+  const { WELCOME_CARDS } = await import('../src/welcome.ts');
+  assert.equal(
+    WELCOME_CARDS[0].body,
+    'Take or choose a photo of something broken on the street. Fixline suggests what kind of problem it is and where to report it. Where it can, it also writes a report in your language.',
+  );
+  assert.equal(
+    WELCOME_CARDS[1].body,
+    "Fixline never files a report for you. Read the report or the details, then copy them into your city's 311 service (SF311, MyLA311 or Get It Done) if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.",
+  );
+  const about = source('app/(tabs)/about.tsx');
+  const does = about.slice(about.indexOf('const DOES = ['), about.indexOf('];', about.indexOf('const DOES = [')));
+  const doesNot = about.slice(about.indexOf('const DOES_NOT = ['), about.indexOf('];', about.indexOf('const DOES_NOT = [')));
+  assert.ok(does.includes(`\n  "Where the city's data allows, checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.",\n`));
+  assert.ok(does.includes(`\n  "Where Fixline can, Claude writes the report in your language, with an English copy for the city, and flags anything dangerous. Where it can't yet, it says so.",\n`));
+  assert.ok(doesNot.includes(`\n  "It never files for you. Copy the report or the details into your city's 311 service: SF311, MyLA311 or Get It Done.",\n`));
+  const { coverageRows } = await import('./appModules.mjs').then(({ appModule }) => appModule('coverage.ts'));
+  const [sf, la, sd] = coverageRows(['sf', 'la', 'sd']);
+  assert.equal(sf, 'San Francisco: Fixline suggests the problem, checks for open city reports nearby, writes the report and links to SF311. Photo accuracy is measured in this city.', 'the SF row is unchanged');
+  assert.equal(la, 'Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. Photo accuracy is not measured in this city.');
+  assert.equal(sd, 'San Diego: Fixline suggests the problem, checks for open city reports nearby for most problems and links to Get It Done. Photo accuracy is not measured in this city.');
+  for (const text of [WELCOME_CARDS[0].body, WELCOME_CARDS[1].body, does, doesNot, la, sd]) {
+    assert.doesNotMatch(text, /then writes a report in your language|which city department usually handles it|\bRead it, then copy it\b|'Claude writes the report in your language|'Checks for open city reports/, text.slice(0, 60));
+    assert.doesNotMatch(text, /\u2014/);
   }
 });
