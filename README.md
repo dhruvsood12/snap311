@@ -17,8 +17,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/demo.gif" width="280" alt="A 33-second screen recording of the v1 app, San Francisco only, in the iPhone Simulator. A pothole photo from the validation split is chosen, and the location reads 400 Van Ness Ave from the phone. The model names Pothole or street pavement damage at 0.97 and routes it to SF Public Works. The live check finds 0 open reports within 75 m and a typical fix of about 4 days. Claude writes the report, Pothole opening through patched asphalt, and the cross-check turns to Agree. The recording ends on the read-only map, 7 reports in 5 places.">
+  <img src="docs/media/demo.gif" width="280" alt="A 28-second screen recording of the Fixline v2.0 app in dark mode, San Francisco, in the iPhone Simulator. A pothole photo from the validation split is chosen, and the location reads 400 Van Ness Ave from the phone. The model names Pothole or street pavement damage at 0.97 and routes it to SF Public Works, Street and Sewer Repair. The live check finds no open reports within 75 m and a typical fix of about 4 days. Claude writes the report, Pothole opening through old asphalt patch, and the cross-check reads Agree. The recording ends on the map's summary card, 7 reports in 5 places, with the map itself cropped out.">
 </p>
+
+<p align="center"><sub>Watch it as a 60 fps video (<a href="docs/media/demo.mp4">docs/media/demo.mp4</a>). Real: the served model, live DataSF data and one real Claude report. Edited: the photo picker is cut, the wait for Claude's report plays at 4x, and the map is cropped to its summary card.</sub></p>
 
 <p align="center"><i>The served model, live DataSF data and one real Claude report, recorded in the iOS Simulator with the v1 app. The photo picker is cut, and some waits play faster.</i></p>
 
