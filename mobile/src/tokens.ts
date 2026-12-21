@@ -32,11 +32,6 @@ const base = {
     groupCleanliness: '#30D158',
     groupOther: '#8E8E93',
     onGroup: '#000000',
-    authorityPW: '#7FA6CC',
-    authorityMTA: '#D5849A',
-    authorityPUC: '#A795D4',
-    authorityOther: '#62B5A3',
-    onAuthority: '#0B0B0D',
     scrim: 'rgba(0,0,0,0.88)',
   },
   light: {
@@ -70,11 +65,6 @@ const base = {
     groupCleanliness: '#1A833A',
     groupOther: '#717176',
     onGroup: '#FFFFFF',
-    authorityPW: '#3E73A8',
-    authorityMTA: '#B4466E',
-    authorityPUC: '#7458C2',
-    authorityOther: '#187A64',
-    onAuthority: '#FFFFFF',
     scrim: 'rgba(255,255,255,0.92)',
   },
 } as const;
@@ -111,10 +101,6 @@ export const CONTRAST_ON = [
   ['onGroup', 'groupWater'],
   ['onGroup', 'groupCleanliness'],
   ['onGroup', 'groupOther'],
-  ['onAuthority', 'authorityPW'],
-  ['onAuthority', 'authorityMTA'],
-  ['onAuthority', 'authorityPUC'],
-  ['onAuthority', 'authorityOther'],
 ] as const;
 export const CONTRAST_UI = [
   'borderStrong',
@@ -123,9 +109,5 @@ export const CONTRAST_UI = [
   'tint',
   'dangerFill',
   ...GROUP_TONES,
-  'authorityPW',
-  'authorityMTA',
-  'authorityPUC',
-  'authorityOther',
 ] as const;
 export const CONTRAST_UI_GROUNDS = ['bg', 'grouped', 'surface', 'raised', 'pressed', 'glass'] as const;

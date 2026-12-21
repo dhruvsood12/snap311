@@ -506,8 +506,10 @@ export function TitleBar({
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stacked = !!right && stackedButton(fontScale);
   return (
-    <View style={[styles.titleBar, onBack ? styles.titleBarBack : null]}>
+    <View style={[styles.titleBar, onBack ? styles.titleBarBack : null, stacked ? styles.titleBarStacked : null]}>
       <Pressable
         onPress={onBack}
         disabled={!onBack}
@@ -526,7 +528,10 @@ export function TitleBar({
         </Text>
       </Pressable>
       {right ? (
-        <Text style={[styles.titleRight, rightColor ? { color: rightColor, fontSize: 13 } : null]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+        <Text
+          style={[styles.titleRight, stacked && onBack ? styles.titleRightStacked : null, rightColor ? { color: rightColor, fontSize: 13 } : null]}
+          maxFontSizeMultiplier={CHROME_FONT_SCALE}
+        >
           {right}
         </Text>
       ) : null}
@@ -704,11 +709,13 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
       paddingHorizontal: space.margin,
     },
     titleBarBack: { paddingLeft: 12 },
+    titleBarStacked: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', rowGap: 2, paddingVertical: 6 },
     titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
     titleLeftBack: { minHeight: 48, minWidth: 48 },
     backTile: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.raised },
     title: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.text },
     titleRight: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: colors.textMuted, fontVariant: ['tabular-nums'] },
+    titleRightStacked: { paddingLeft: 44 },
     sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, paddingBottom: 8 },
   }),
 );
