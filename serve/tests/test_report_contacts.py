@@ -2213,3 +2213,62 @@ def test_a_vanity_number_after_an_id_noun_fails_closed_and_leaves_a_note(text):
 def test_an_id_with_a_letter_suffix_still_passes(text):
     assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, text
 
+
+ROUND13_PASS_LA = ["La cerca del lote 5408-019-022 se cay\u00f3 sobre la banqueta.",
+                   "\u540c\u4e00\u4e2a\u5751\u6d1e\u7684MyLA311\u8bf7\u6c421-3215574408\u5df2\u4e8e11\u670830\u65e5\u5173\u95ed\u3002",
+                   "5408-019-022\u53f7\u5730\u5757\u7684\u56f4\u680f\u5012\u5728\u4eba\u884c\u9053\u4e0a\u3002",
+                   "Bumagsak sa bangketa ang bakod ng lote 5408-019-022.",
+                   "Y\u00eau c\u1ea7u MyLA311 1-3215574408 cho c\u00f9ng \u1ed5 g\u00e0 n\u00e0y \u0111\u00e3 b\u1ecb \u0111\u00f3ng ng\u00e0y 30/11.",
+                   "H\u00e0ng r\u00e0o c\u1ee7a l\u00f4 \u0111\u1ea5t 5408-019-022 \u0111\u1ed5 ra v\u1ec9a h\u00e8.",
+                   "\u0417\u0430\u044f\u0432\u043a\u0443 MyLA311 1-3215574408 \u043f\u043e \u044d\u0442\u043e\u0439 \u0436\u0435 \u044f\u043c\u0435 \u0437\u0430\u043a\u0440\u044b\u043b\u0438 30 \u043d\u043e\u044f\u0431\u0440\u044f.",
+                   "\u0417\u0430\u0431\u043e\u0440 \u0443\u0447\u0430\u0441\u0442\u043a\u0430 5408-019-022 \u0443\u043f\u0430\u043b \u043d\u0430 \u0442\u0440\u043e\u0442\u0443\u0430\u0440.",
+                   "The fence on lot 5408-019-022 collapsed.",
+                   "Lot 5408-019-022 is overgrown.",
+                   "El lote 5408-019-022 tiene la cerca ca\u00edda.",
+                   "Th\u1eeda \u0111\u1ea5t 5408-019-022 c\u00f3 h\u00e0ng r\u00e0o b\u1ecb \u0111\u1ed5.",
+                   "\u0423\u0447\u0430\u0441\u0442\u043e\u043a 5408-019-022 \u0437\u0430\u0440\u043e\u0441.",
+                   "\u5730\u57575408-019-022\u7684\u56f4\u680f\u5012\u4e86\u3002",
+                   "\u5b97\u5730\u53f75408-019-022\u7684\u56f4\u680f\u5012\u4e86\u3002",
+                   "Ang lote na 5408-019-022 ay may sirang bakod.",
+                   "MyLA311\u8bf7\u6c421-3215574408\u5df2\u5173\u95ed\u3002"]
+ROUND13_PASS_SD = ["Get It Done report 4519823 was closed but the pothole on Adams Ave is still there.",
+                   "El reporte 4519823 de Get It Done se cerr\u00f3 pero el bache en Adams Ave sigue ah\u00ed.",
+                   "El poste de SDG&E 2287731 est\u00e1 inclinado unos 10 grados hacia Mission Blvd.",
+                   "El n\u00famero de reporte de Get It Done es 4519823.",
+                   "Get It Done\u62a5\u544a4519823\u5df2\u5173\u95ed\uff0c\u4f46Adams Ave\u7684\u5751\u6d1e\u8fd8\u5728\u3002",
+                   "Isinara ang Get It Done report 4519823 pero nandoon pa rin ang lubak sa Adams Ave.",
+                   "Nakatagilid nang mga 10 digri papunta sa Mission Blvd ang poste ng SDG&E na 2287731.",
+                   "B\u00e1o c\u00e1o Get It Done 4519823 \u0111\u00e3 \u0111\u00f3ng nh\u01b0ng \u1ed5 g\u00e0 tr\u00ean Adams Ave v\u1eabn c\u00f2n.",
+                   "C\u1ed9t \u0111i\u1ec7n SDG&E 2287731 nghi\u00eang kho\u1ea3ng 10 \u0111\u1ed9 v\u1ec1 ph\u00eda Mission Blvd.",
+                   "\u0417\u0430\u044f\u0432\u043a\u0443 Get It Done 4519823 \u0437\u0430\u043a\u0440\u044b\u043b\u0438, \u043d\u043e \u044f\u043c\u0430 \u043d\u0430 Adams Ave \u043e\u0441\u0442\u0430\u043b\u0430\u0441\u044c.",
+                   "\u041e\u043f\u043e\u0440\u0430 SDG&E 2287731 \u043d\u0430\u043a\u043b\u043e\u043d\u0438\u043b\u0430\u0441\u044c \u043f\u0440\u0438\u043c\u0435\u0440\u043d\u043e \u043d\u0430 10 \u0433\u0440\u0430\u0434\u0443\u0441\u043e\u0432 \u043a Mission Blvd.",
+                   "Get It Done report #4519823 was closed.",
+                   "Report 4519823 was closed.",
+                   "Report number 4519823 was closed."]
+ROUND13_CATCH_LA = ["Poste de SDG&E 2135550199", "\u0417\u0430\u044f\u0432\u043a\u0443 MyLA311 2135550199", "Lot 2135550199",
+                    "Report 213-555-0199", "El reporte 2135550199", "Lote 213-555-0199",
+                    "\u0423\u0447\u0430\u0441\u0442\u043e\u043a 2135550199", "\u5730\u57572135550199",
+                    "Poste de SDG&E 213-555-0199", "Cot \u0111i\u1ec7n SDG&E 1-800-FIX-POLE", "The pole is down 5550199",
+                    "Poste de SDG&E llame 5550199", "N\u00famero de caso de SDG&E 2135550199"]
+ROUND13_CATCH_SD = ["Get It Done report 2135550199", "Report Get It Done 2135550199"]
+ROUND13_MISSES = {
+    "Report 5550199": "7 unformatted digits right after an ID noun read as the ID",
+    "Lote 5550199": "7 unformatted digits right after an ID noun read as the ID",
+    "Poste de SDG&E 5550199": "7 unformatted digits after an ID noun and a company name read as the ID",
+}
+
+
+@pytest.mark.parametrize("jurisdiction,text", [(LA, t) for t in ROUND13_PASS_LA] + [(SD, t) for t in ROUND13_PASS_SD])
+def test_round_thirteen_ids_after_a_name_lot_or_report_pass(jurisdiction, text):
+    assert R.contact_tokens(text, jurisdiction) == {"urls": [], "phones": []}, (jurisdiction["id"], text)
+
+
+@pytest.mark.parametrize("jurisdiction,text", [(LA, t) for t in ROUND13_CATCH_LA] + [(SD, t) for t in ROUND13_CATCH_SD])
+def test_round_thirteen_inputs_fail_closed(jurisdiction, text):
+    found = R.contact_tokens(text, jurisdiction)
+    assert found["phones"] or found["urls"], (jurisdiction["id"], text, found)
+
+
+@pytest.mark.parametrize("text", sorted(ROUND13_MISSES))
+def test_round_thirteen_known_misses_are_pinned(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, (text, ROUND13_MISSES[text])

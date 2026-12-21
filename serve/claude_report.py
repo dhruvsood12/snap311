@@ -672,12 +672,15 @@ ID_GAP_STOPS = (r"call|calls|dial|text|phone|telephone|tel|hotline|line|office|w
                 r"|\u0437\u0432\u043e\u043d\u0438\u0442\u0435|\u043f\u043e\u0437\u0432\u043e\u043d\u0438\u0442\u0435|\u043f\u043e")
 ID_WORD = (r"(?:(?!(?:" + ID_GAP_STOPS + r")(?![^\W_]))[^\W\d_](?:[^\W\d_]|&(?=[^\W\d_])){0,19}|\x00{1,40})")
 ID_GAP = r"(?:\s{1,3}" + ID_WORD + r"){0,3}"
+ID_NAME_WORD = r"(?:\x00{1,40}|[^\W\d_]{1,8}&[^\W\d_]{1,8})(?![^\W_])"
+ID_NAME_GAP = r"(?:\s{1,3}" + ID_WORD + r"){0,2}\s{1,3}" + ID_NAME_WORD + r"(?:\s{1,3}" + ID_WORD + r")?"
 ID_ZH_SEP = r"[\u548c\u3001\u53ca\u4e0e]"
 
 
 def _id_branch(tag: str, pre: str, nouns: str, markers: str, copulas: str, conj: str) -> str:
     return (r"(?P<pre_" + tag + ">" + pre + r")?(?P<noun_" + tag + ">" + nouns + r")(?:(?P<gap_" + tag + ">" + ID_GAP
-            + r")\s{1,3}\(?(?P<marker_" + tag + ">" + markers + r")(?![^\W\d_]))?(?:\s{1,3}(?:" + copulas
+            + r")\s{1,3}\(?(?P<marker_" + tag + ">" + markers + r")(?![^\W\d_])|(?P<name_" + tag + ">" + ID_NAME_GAP
+            + r"))?(?:\s{1,3}(?:" + copulas
             + r")(?![^\W_]))?\s{0,3}(?:(?P<hash_" + tag + r">#)|:)?\s{0,3}(?P<run_" + tag + r">\d[\d-]*)"
             + r"(?P<more_" + tag + r">(?:\s{0,3}(?:,|&|(?:" + conj + r")(?=\s))\s{0,3}(?:(?:" + conj
             + r")\s{1,3})?(?:#\s{0,3})?\d[\d-]*){0,5})")
@@ -685,25 +688,28 @@ def _id_branch(tag: str, pre: str, nouns: str, markers: str, copulas: str, conj:
 
 ID_RE = re.compile(r"(?=[^\W_])(?:(?<![^\W_])(?:" + "|".join((
     _id_branch("en", r"(?!)", r"poles?|cases?|service\s{1,3}requests?|sr|requests?|tickets?|parcels?|apn|ain|hydrants?"
-               r"|meters?|street\s{0,3}lights?|lights?|lamp\s{0,3}posts?|signals?|tags?|permits?",
+               r"|meters?|street\s{0,3}lights?|lights?|lamp\s{0,3}posts?|signals?|tags?|permits?|lots?|reports?",
                r"numbers?|nos?\.?|#|ids?", r"is|was|are|were|reads|says|shows", r"and"),
-    _id_branch("es", r"numero\s{1,3}de\s{1,3}", r"postes?|casos?|solicitud(?:es)?|folios?|parcelas?|hidrantes?|medidor(?:es)?",
+    _id_branch("es", r"numero\s{1,3}de\s{1,3}", r"postes?|casos?|solicitud(?:es)?|folios?|parcelas?|hidrantes?|medidor(?:es)?|lotes?|reportes?",
                r"numeros?|nos?\.?|n\.o|#", r"es|era", r"y"),
-    _id_branch("fil", r"numero\s{1,3}ng\s{1,3}", r"kaso|poste", r"numero|numerong|bilang|blg\.?|#", r"ay", r"at"),
+    _id_branch("fil", r"numero\s{1,3}ng\s{1,3}", r"kaso|poste|lote|report", r"numero|numerong|bilang|blg\.?|#", r"ay|na", r"at"),
     _id_branch("vi", r"so\s{1,3}", r"cot(?:\s{1,3}(?:\u0111en|\u0111ien))?|ma\s{1,3}ho\s{1,3}so|ho\s{1,3}so"
-               r"|tru\s{1,3}cuu\s{1,3}hoa|tru\s{1,3}nuoc|\u0111ong\s{1,3}ho(?:\s{1,3}nuoc)?|yeu\s{1,3}cau", r"so|#", r"la", r"va"),
+               r"|tru\s{1,3}cuu\s{1,3}hoa|tru\s{1,3}nuoc|\u0111ong\s{1,3}ho(?:\s{1,3}nuoc)?|yeu\s{1,3}cau|lo\s{1,3}\u0111at"
+               r"|thua\s{1,3}\u0111at|bao\s{1,3}cao", r"so|#", r"la", r"va"),
     _id_branch("ru", r"\u043d\u043e\u043c\u0435\u0440\s{1,3}",
                r"\u0441\u0442\u043e\u043b\u0431[\u0430-\u044f]{0,3}|\u0437\u0430\u044f\u0432\u043a[\u0430-\u044f]{0,3}"
                r"|\u0433\u0438\u0434\u0440\u0430\u043d\u0442[\u0430-\u044f]{0,3}|\u0441\u0447\u0435\u0442\u0447\u0438\u043a[\u0430-\u044f]{0,3}"
-               r"|\u043e\u043f\u043e\u0440[\u0430-\u044f]{0,3}|\u043e\u0431\u0440\u0430\u0449\u0435\u043d\u0438[\u0430-\u044f]{0,3}",
+               r"|\u043e\u043f\u043e\u0440[\u0430-\u044f]{0,3}|\u043e\u0431\u0440\u0430\u0449\u0435\u043d\u0438[\u0430-\u044f]{0,3}"
+               r"|\u0443\u0447\u0430\u0441\u0442[\u0430-\u044f]{0,3}",
                r"no\.?|\u043d\u043e\u043c\u0435\u0440|#", r"(?!)", r"\u0438"))) + r")"
     r"|(?P<noun_zh>\u7f16\u53f7|\u5de5\u5355\u53f7?|\u5355\u53f7|\u670d\u52a1\u8bf7\u6c42(?:\u7f16\u53f7|\u53f7)?|\u8bf7\u6c42\u7f16\u53f7"
-    r"|\u6848\u4ef6(?:\u7f16\u53f7|\u53f7)?|(?:\u6d88\u9632\u6813|\u6c34\u8868|\u7535\u8868|\u8def\u706f\u6746?|\u7535\u7ebf\u6746|\u706f\u6746)"
+    r"|\u6848\u4ef6(?:\u7f16\u53f7|\u53f7)?|(?:\u6d88\u9632\u6813|\u6c34\u8868|\u7535\u8868|\u8def\u706f\u6746?|\u7535\u7ebf\u6746|\u706f\u6746"
+    r"|\u8bf7\u6c42|\u62a5\u544a|\u5730\u5757|\u5b97\u5730)"
     r"(?:\u7f16\u53f7|\u53f7)?|\u8868\u53f7)(?:\u4e3a|\u662f)?\s{0,3}(?:(?P<hash_zh>#)|:)?\s{0,3}(?P<run_zh>\d[\d-]*)"
     r"(?P<more_zh>(?:" + ID_ZH_SEP + r"\d[\d-]*){0,5})"
     r"|(?<![\d-])(?P<run_zp>\d[\d-]*)(?P<noun_zp>\u53f7)(?P<more_zp>(?:" + ID_ZH_SEP + r"\d[\d-]*\u53f7){0,5})"
     r"(?=\u8def\u706f\u6746|\u8def\u706f|\u706f\u6746|\u7535\u7ebf\u6746|\u7535\u6746|\u6746|\u6c34\u8868|\u7535\u8868"
-    r"|\u6d88\u9632\u6813|\u4e95\u76d6|\u5de5\u5355))", re.IGNORECASE)
+    r"|\u6d88\u9632\u6813|\u4e95\u76d6|\u5de5\u5355|\u5730\u5757|\u5b97\u5730))", re.IGNORECASE)
 ID_TAGS = ("en", "es", "fil", "vi", "ru", "zh", "zp")
 ID_PHONE_RE = re.compile(r"(?:(?:1[-.\s]?)?\d{3}[-.\s]\d{3}[-.\s]|\d{3}[-.\s])\d{4}(?![-.]?\d)")
 ID_PHONE_RU_RE = re.compile(r"(?:(?:[78][-.\s]?)?\d{3}[-.\s])?\d{3}[-.\s]\d{2}[-.\s]\d{2}(?![-.]?\d)")
@@ -897,10 +903,12 @@ def _blanked(copy: str, names: tuple[str, ...] = (), note: bool = False) -> str:
 
 def _ids(m: re.Match, note: bool) -> str:
     """An ID label with the digit run after it blanked: the run is the ID (a pole, streetlight, signal, case,
-    service request, ticket, permit, parcel, hydrant or meter number), not a phone number. The label is an ID noun
-    (ID_RE, one branch per language group), optionally with a number marker after it ("number", "no.", "#", "ID",
-    "número", "số", "№", "bilang"), with up to 3 words between the noun and the marker ("poste de luz número",
-    "Cột đèn số", "poste ng ilaw na numero", "Счётчик воды №") and a copula after it ("The parcel number is");
+    service request, report, ticket, permit, parcel, lot, hydrant or meter number), not a phone number. The label
+    is an ID noun (ID_RE, one branch per language group), optionally with a number marker after it ("number", "no.",
+    "#", "ID", "número", "số", "№", "bilang"), with up to 3 words between the noun and the marker ("poste de luz
+    número", "Cột đèn số", "poste ng ilaw na numero", "Счётчик воды №"), or with no marker when those words hold a
+    pack name (blanked) or an "&" acronym (ID_NAME_GAP: "El poste de SDG&E 2287731", "Заявку MyLA311
+    1-3215574408"), and a copula after it ("The parcel number is", "lote na");
     Russian nouns take their case endings, and Chinese reads "编号为4471823" and "4471823号路灯杆". IDs listed
     after the first are blanked too, after a conjunction ("and", "y", "at", "và", "и", "和", "、") or, after a plural
     noun or marker, a comma ("Poles 4471823, 4471824", "Case nos. 24-00187342 and 24-00187343"); "Pole 4521,
@@ -924,7 +932,7 @@ def _ids(m: re.Match, note: bool) -> str:
         gap = False
     else:
         marker = bool(groups.get("marker") or groups.get("pre") or groups.get("hash"))
-        gap = bool(groups.get("gap"))
+        gap = bool(groups.get("gap") or groups.get("name"))
     pieces = [(a, b)]
     if groups.get("more"):
         plural = (tag == "zh" or noun.casefold().endswith(ID_PLURAL_ENDINGS)
