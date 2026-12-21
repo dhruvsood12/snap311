@@ -322,6 +322,14 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - What B compares. The floor is Claude's zero-shot top-1 over all 119 subset ids, minus 5 points, read at run time from the committed per-row file `reports/claude_zeroshot_dev_predictions.csv` by `agreement_floor(ids)` from PR #202 (the file has 340 rows and reproduces the committed `top1` of `reports/claude_zeroshot_dev.json`). The subset value is 0.7059, so the floor is about 0.656. It is read and never copied. The measured agreement excludes the subset's danger-note rows (9 of the 119, leaving 110), as the emergency criterion of "Three criteria added to the pre-registered eval for the non-SF prompt, before any run" (2026-12-18) does for the full set. #202 merged on 2026-12-21 as 800b788, so the eval computes this floor for the subset's ids.
   - Trade-off to state: with 17 labels at 7 rows each, per-label results say little alone. A pass on 119 rows is weaker evidence than a pass on 340.
 
+## 2026-12-21
+- **Run 2 of the non-SF report eval: the seed for its val subset, fixed before the draw.** Run 1 (119 rows, `reports/claude_prompt_dev_ids_b119.csv`, result in #259) failed two criteria, and its rows informed the fixes, so run 2 is judged on rows run 1 never used.
+  - Seed: `20261221`, with `random.Random(20261221)`. It is written here, in its own commit, before the script that uses it is run and before the ids file exists.
+  - Source: `reports/claude_prompt_dev_ids.csv`, the 340-row dev ids file (val only, 20 per label, pre-registered before any model existed), minus every id in `reports/claude_prompt_dev_ids_b119.csv`. That leaves 221 rows, 13 per label.
+  - Rule: the same as `eval/select_subset_b.py`. For each label in sorted order, sort the remaining rows by `service_request_id` and take `rng.sample(pool, 7)`; order the output so that row i has label `i % 17`. A label with fewer than 7 rows left gives all it has, and the entry that records the draw says so.
+  - Script: `eval/select_subset_run2.py`. It reads only the `service_request_id`, `label`, `path` and `split` columns of those two files, and no prediction, record or model output. Output: `reports/claude_prompt_dev_ids_run2.csv`.
+  - One draw, with this seed. No second seed is tried, whatever the draw looks like.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the 8 medium Dependabot alerts (`docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
