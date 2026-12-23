@@ -51,7 +51,7 @@ Each category was measured before it was switched on: [Los Angeles](evidence/v2/
 
 The Anthropic key stays on the server. The server sends it only to Anthropic's own address, or to this computer in a test, and follows no redirect ([serve/overrides.py](../serve/overrides.py)). The [privacy policy](PRIVACY.md) says the same to residents, with the code behind each sentence.
 
-The city lines hold only while the server has its boundary file. Without it, Los Angeles and San Diego points go to San Francisco's data service ([#222](https://github.com/dhruvsood12/snap311/issues/222)), so `scripts/fetch_boundaries.sh` is a required step for those cities.
+The server needs its boundary file to tell the cities apart, so `scripts/fetch_boundaries.sh` is a required step for Los Angeles and San Diego. Without the file, it asks DataSF only about points inside a box around San Francisco and sends any other point to no city ([serve/README.md](../serve/README.md)).
 
 ## What the public map stores
 - **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, and a +1 count.
