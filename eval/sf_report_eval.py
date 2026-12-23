@@ -412,7 +412,7 @@ def declines(records: list[dict[str, Any]]) -> dict[str, Any]:
 
     given, described = reading(marked, "ok"), reading(marked_or_described, "ok")
     return {
-        "ok": None if None in (given["ok"], described["ok"]) else given["ok"] and described["ok"],
+        "ok": given["ok"] and described["ok"],
         "visible_marks": sorted(VISIBLE_MARKS), "marks_as_given": given,
         "described_rows_visible": {"ids": list(DESCRIBED_IDS), **described},
         "old_rule_all_judged_rows": reading(lambda r: True, "would_pass"),

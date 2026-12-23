@@ -127,7 +127,11 @@ def test_a_photo_that_does_not_load_says_so_and_not_that_an_answer_is_lost(folde
     assert '$("photo").decode().catch(() => { throw new Error("photo"); })' in M.PAGE
     with Page(folder) as page:
         (folder.dir / "images" / f"{page.marking.order[2]}.jpg").unlink()
-        assert page.ask("/photo/3") == (404, {"error": 404}) and page.ask("/photo/2", raw=True)[0] == 200
+        try:
+            gone = page.ask("/photo/3")
+        except http.client.HTTPException as e:
+            pytest.fail(f"no reply for a photo that isn't there ({type(e).__name__})")
+        assert gone == (404, {"error": 404}) and page.ask("/photo/2", raw=True)[0] == 200
 
 
 def test_a_photo_comes_with_its_category_name_and_nothing_else(folder):

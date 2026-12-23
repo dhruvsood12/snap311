@@ -99,7 +99,7 @@ WHOLE = [
     ("Write to evil.com, evil.com or evil.com.", ["evil.com"], []), ("сайт злой.рф сегодня", ["злой.рф"], []),
     ("Call (415) 555-0199, or 415-555-0199.", [], ["(415) 555-0199", "415-555-0199"]), ("Call +1 415 555 0199 now", [], ["+1 415 555 0199"]),
     ("拨打４１５-５５５-０１９９。", [], ["４１５-５５５-０１９９"]), ("Call us at 211 or 1-800 Got Junk today.", [], ["211", "1-800 Got Junk"]),
-    ("Call 1-800-Got-Junk.", [], ["1-800-Got-Junk"]), ("From 1211 Main St, call 211.", [], ["211"]), ("Call 415-211-0000 or call 211.", [], ["415-211-0000", "211"]),
+    ("Call 1-800-Got-Junk.", [], ["1-800-Got-Junk"]), ("From 1211 Main St, call 211.", [], ["211"]), ("Call 415-211-0000 or call 211.", [], ["415-211-0000", "211"]), ("Call 4-3-1-1.", [], ["4-3-1-1"]),
     ("Call four one five, five five five, zero one nine nine.", [], ["four one five, five five five, zero one nine nine"]),
 ]
 
@@ -229,6 +229,7 @@ PLACES = {
     ("fil", "civic", "Graffiti sa 1 Dr Carlton B Goodlett Pl"), ("fil", "dolores", "Basura sa Dolores St at 19th St"),
     ("vi", "civic", "Rác tại 1 Dr Carlton B Goodlett Pl"), ("vi", "dolores", "Ổ gà ở góc Dolores St và 19th St"),
     ("ru", "civic", "Мусор на тротуаре у 1 Dr Carlton B Goodlett Pl"), ("ru", "civic", "Выбоина на 1 DR CARLTON B GOODLETT PL"),
+    ("ru", "civic", "Выбоина на 1 dr carlton b goodlett pl"),
     ("ru", "dolores", "Граффити на Dolores St & 19th St"), ("ru", "dolores", "Мусор на углу Dolores St и 19th St"), ("ru", "ferry", "Граффити у 1 Ferry Building"),
     ("ru", "civic", "Граффити, 1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102"),
 ])

@@ -779,7 +779,10 @@ def test_the_servers_own_wait_is_used_when_it_is_longer(ready):
 
 
 def test_control_c_during_a_wait_ends_the_run_and_keeps_the_records(ready):
-    result, records = run(ready, Model(reply=lambda n: OVERLOADED if n == 3 else None), clock=Clock(interrupt=True))
+    try:
+        result, records = run(ready, Model(reply=lambda n: OVERLOADED if n == 3 else None), clock=Clock(interrupt=True))
+    except KeyboardInterrupt:
+        pytest.fail("the run ended without a result")
     assert len(records) == 3 and result["stopped_early"] == "stopped from the keyboard" and "run_completed" in result["failed"]
 
 
