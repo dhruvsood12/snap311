@@ -3,6 +3,7 @@
 stub client; nothing here reads data/ or touches the network."""
 import copy
 import hashlib
+import importlib.util
 import json
 import re
 from fractions import Fraction
@@ -419,8 +420,8 @@ def test_eval_scenarios_exist_in_the_packs_and_the_estimate_adds_up():
     assert "sf" not in {j["id"] for j in E.SCENARIOS.values()}
     assert R.filing_for(E.SCENARIOS["fontana"])["url"] and R.filing_for(E.SCENARIOS["long_beach"])["url"] is None
     assert R.filing_for(E.SCENARIOS["alpine_county"])["name"] == "Alpine County"
-    expected = ((2 * E.IMAGE_TOKENS + 6000 / E.CHARS_PER_TOKEN) * E.PRICE["input"]
-                + 2 * E.ASSUMED_OUTPUT_TOKENS * E.PRICE["output"]) / 1e6
+    expected = ((2 * E.IMAGE_TOKENS + 6000 / E.CHARS_PER_TOKEN) * E.price()["input"]
+                + 2 * E.ASSUMED_OUTPUT_TOKENS * E.price()["output"]) / 1e6
     assert E.estimate_usd(6000, 2) == pytest.approx(expected)
 
 
@@ -731,13 +732,13 @@ def jsonl(path):
 
 def test_eval_prices_actual_usage_and_appends_each_record(val_files, tmp_path):
     v = val_files
-    assert E.usage_usd({"input_tokens": 1_000_000, "output_tokens": 1_000_000}) == E.PRICE["input"] + E.PRICE["output"] == 24.0
+    assert E.usage_usd({"input_tokens": 1_000_000, "output_tokens": 1_000_000}) == E.price()["input"] + E.price()["output"] == 24.0
     assert E.usage_usd({"input_tokens": 3000, "output_tokens": 500}) == pytest.approx(0.022)
     assert E.usage_usd({"input_tokens": 1000, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 1000,
                         "output_tokens": 0}) == pytest.approx(0.013)
-    assert E.PRICE["cache_write"] == 5.0 >= E.PRICE["input"]
+    assert E.price()["cache_write"] == 5.0 >= E.price()["input"]
     assert E.worst_case_usd(6000) == pytest.approx(
-        ((E.WORST_IMAGE_TOKENS + 6000 / E.WORST_CHARS_PER_TOKEN) * E.PRICE["input"] + R.MAX_TOKENS * E.PRICE["output"]) / 1e6)
+        ((E.WORST_IMAGE_TOKENS + 6000 / E.WORST_CHARS_PER_TOKEN) * E.price()["input"] + R.MAX_TOKENS * E.price()["output"]) / 1e6)
     assert E.worst_case_usd(6000) > E.estimate_usd(6000, 1)
     client = StubClient(report(**EMERGENCY), usage={"input_tokens": 3000, "output_tokens": 500})
     out = tmp_path / "u.json"
@@ -1022,3 +1023,167 @@ def test_eval_gate_fixture_rate_makes_no_call_and_reads_no_image(val_files, tmp_
     monkeypatch.setitem(E.FIXTURE_STEPS, "en", ["Copy it into {service} at evil.co or call 213-555-0199. {dept}{rtype}{line}{hours}"])
     assert E.gate_fixture_rate(items)["n_flagged"] == sum(i["language"] == "en" for i in items)
     assert E.FIXTURE_OUT == E.ROOT / "docs" / "evidence" / "v2" / "contact_gate_fixture_rate.json"
+
+
+UNFINISHED = ["schema_enforcement_failed", "max_tokens", "stop_sequence", "tool_use", "pause_turn",
+              "model_context_window_exceeded"]
+
+
+def spy_parse(client):
+    parsed, real = [], client._raw.parse
+    client._raw.parse = lambda: parsed.append(1) or real()
+    return parsed
+
+
+def write_on(path, client):
+    return R.write_report(request(), client=client, jurisdiction=LA if path == "v2" else None)
+
+
+@pytest.mark.parametrize("path", ["v1", "v2"])
+@pytest.mark.parametrize("stop_reason", UNFINISHED)
+def test_only_end_turn_is_parsed(monkeypatch, path, stop_reason):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    client = StubClient(report(next_steps=GOOD_STEPS), stop_reason=stop_reason)
+    parsed = spy_parse(client)
+    with pytest.raises(R.ReportError, match=rf"no structured output \(stop_reason={stop_reason}\)$") as caught:
+        write_on(path, client)
+    assert parsed == [] and len(client.calls) == 1 and not isinstance(caught.value, R.ReportRefused)
+
+
+@pytest.mark.parametrize("path", ["v1", "v2"])
+def test_end_turn_is_parsed_and_a_refusal_is_still_a_refusal(monkeypatch, path):
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    client = StubClient(report(next_steps=GOOD_STEPS))
+    parsed = spy_parse(client)
+    assert write_on(path, client)["next_steps"] == GOOD_STEPS and parsed == [1]
+    refusing = StubClient(report(next_steps=GOOD_STEPS), stop_reason="refusal")
+    parsed = spy_parse(refusing)
+    with pytest.raises(R.ReportRefused, match=r"claude refused \(cyber\)"):
+        write_on(path, refusing)
+    assert parsed == []
+
+
+@pytest.mark.parametrize("stop_reason", ["SENTINEL call evil.com", "", None, ["end_turn"], 7])
+def test_an_unknown_stop_reason_is_refused_without_echoing_it(stop_reason):
+    client = StubClient(report(), stop_reason=stop_reason)
+    parsed = spy_parse(client)
+    with pytest.raises(R.ReportError) as caught:
+        write_on("v1", client)
+    assert str(caught.value) == "no structured output (stop_reason=unexpected)" and parsed == []
+
+
+def test_a_rejected_answer_is_still_metered_and_charged(val_files, tmp_path):
+    usage = {"input_tokens": 3000, "output_tokens": 500}
+    meter = []
+    with pytest.raises(R.ReportError, match="max_tokens"):
+        R.draft_report_v2(request(), None, LA, client=StubClient(report(), stop_reason="max_tokens", usage=usage),
+                          meter=meter)
+    assert meter == [{"usage": usage, "model": "claude-opus-5-5"}]
+    out = tmp_path / "m.json"
+    cut = StubClient(report(), stop_reason="schema_enforcement_failed", usage=usage)
+    assert E.main(harness_args(val_files, "--live", "--approved-usd", "5", "--limit", "2", "--out", str(out)),
+                  client=cut) == 1
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    assert rep["spent_usd"] == pytest.approx(2 * 0.022) and rep["n_schema_invalid"] == 2
+    assert rep["criteria"]["schema_valid"] is False
+
+
+def fresh_report_writer(monkeypatch, **env):
+    """A second copy of serve.claude_report, loaded with these settings, since it reads them at import."""
+    for name in ("REPORT_EFFORT", "REPORT_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    spec = importlib.util.spec_from_file_location("claude_report_fresh", R.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("env, model", [({}, "claude-opus-5-5"), ({"REPORT_MODEL": "claude-opus-5-5"}, "claude-opus-5-5"),
+                                        ({"REPORT_MODEL": "claude-opus-5-6"}, "claude-opus-5-6")])
+def test_report_model_selects_either_opus_model(monkeypatch, env, model):
+    writer = fresh_report_writer(monkeypatch, **env)
+    client = StubClient(report())
+    writer.write_report(request(), client=client)
+    writer.draft_report_v2(request(), None, LA, client=client)
+    assert writer.MODEL == model and [c["model"] for c in client.calls] == [model] * 2
+
+
+@pytest.mark.parametrize("env, effort", [({}, "low"), ({"REPORT_EFFORT": ""}, "low")]
+                         + [({"REPORT_EFFORT": e}, e) for e in ("low", "medium", "high", "xhigh", "max")])
+def test_report_effort_comes_from_the_environment(monkeypatch, env, effort):
+    writer = fresh_report_writer(monkeypatch, **env)
+    client = StubClient(report())
+    writer.write_report(request(), client=client)
+    writer.draft_report_v2(request(), None, LA, client=client)
+    assert [c["output_config"] for c in client.calls] == [{"effort": effort}] * 2
+
+
+@pytest.mark.parametrize("value", ["turbo-SENTINEL", "LOW", " low"])
+def test_an_invalid_report_effort_fails_closed_before_any_call(monkeypatch, value):
+    writer = fresh_report_writer(monkeypatch, REPORT_EFFORT=value)
+    monkeypatch.setattr(writer, "_client", lambda timeout: pytest.fail("no client may be built"))
+    for client in (None, NoCalls()):
+        for call in (lambda: writer.write_report(request(), client=client),
+                     lambda: writer.draft_report_v2(request(), None, LA, client=client)):
+            with pytest.raises(writer.ReportError) as caught:
+                call()
+            assert str(caught.value) == "REPORT_EFFORT is refused: it must be one of low, medium, high, xhigh, max"
+            assert "SENTINEL" not in str(caught.value)
+
+
+def test_eval_records_and_prints_the_effort(val_files, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(E, "R", fresh_report_writer(monkeypatch, REPORT_EFFORT="high"))
+    client = StubClient(report(**EMERGENCY))
+    out = tmp_path / "e.json"
+    E.main(harness_args(val_files, "--live", "--approved-usd", "5", "--limit", "2", "--out", str(out)), client=client)
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    assert rep["model"] == "claude-opus-5-5" and rep["effort"] == "high"
+    assert [c["output_config"] for c in client.calls] == [{"effort": "high"}] * 2
+    assert "calls to claude-opus-5-5 at effort high (" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("env, message", [({"REPORT_MODEL": "claude-unpriced-1"}, "no price for claude-unpriced-1"),
+                                          ({"REPORT_EFFORT": "turbo"}, "REPORT_EFFORT")])
+def test_eval_refuses_a_live_run_it_cannot_price_or_send(val_files, tmp_path, monkeypatch, env, message):
+    monkeypatch.setattr(E, "R", fresh_report_writer(monkeypatch, **env))
+    out = tmp_path / "u.json"
+    with pytest.raises(SystemExit, match=message):
+        E.main(harness_args(val_files, "--live", "--approved-usd", "5", "--out", str(out)), client=NoCalls())
+    assert not out.exists() and not out.with_suffix(".records.jsonl").exists()
+
+
+@pytest.mark.parametrize("model", ["claude-opus-5-5", "claude-opus-5-6"])
+def test_eval_dry_run_prices_both_opus_models(val_files, capsys, monkeypatch, model):
+    monkeypatch.setattr(E, "R", fresh_report_writer(monkeypatch, REPORT_MODEL=model))
+    assert E.main(harness_args(val_files), client=NoCalls()) == 0
+    out = capsys.readouterr().out
+    assert f"6 calls to {model} at effort low (input $4.0/MTok, output $20.0/MTok" in out
+    assert "dry run: no API call was made" in out
+
+
+@pytest.mark.parametrize("live", [[], ["--live", "--approved-usd", "5"]])
+@pytest.mark.parametrize("flags, message", [
+    (["--expect-model", "claude-opus-5-6"], "expected model claude-opus-5-6, configured claude-opus-5-5"),
+    (["--expect-effort", "high"], "expected effort high, configured low"),
+    (["--expect-model", "claude-opus-5-5", "--expect-effort", "medium"], "expected effort medium, configured low"),
+    (["--expect-model", ""], "expected model , configured claude-opus-5-5")])
+def test_eval_stops_when_the_configured_model_or_effort_is_not_the_expected_one(val_files, tmp_path, capsys, live,
+                                                                               flags, message):
+    out = tmp_path / "x.json"
+    with pytest.raises(SystemExit, match=message):
+        E.main(harness_args(val_files, *live, *flags, "--out", str(out)), client=NoCalls())
+    assert not out.exists() and not out.with_suffix(".records.jsonl").exists()
+    assert "cost estimate" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_eval_runs_when_the_expected_model_and_effort_match(val_files, tmp_path, monkeypatch, live):
+    monkeypatch.setattr(E, "R", fresh_report_writer(monkeypatch, REPORT_MODEL="claude-opus-5-6"))
+    out = tmp_path / "ok.json"
+    client = StubClient(report(**EMERGENCY))
+    extra = ["--live", "--approved-usd", "5", "--limit", "2"] if live else []
+    E.main(harness_args(val_files, *extra, "--expect-model", "claude-opus-5-6", "--expect-effort", "low",
+                        "--out", str(out)), client=client)
+    assert len(client.calls) == (2 if live else 0) and out.exists() is live

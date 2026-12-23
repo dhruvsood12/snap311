@@ -7,7 +7,7 @@ report prompt"). Val photos only.
                                                          real calls. Dhruv runs this himself, after he
                                                          has seen the estimate and said yes
 
---approved-usd is a hard cap. Each call's cost is read from its response usage at PRICE. Before every
+--approved-usd is a hard cap. Each call's cost is read from its response usage at the model's price. Before every
 call the run stops if the money spent so far plus that call's worst case (worst_case_usd: the full
 R.MAX_TOKENS of output) would pass the approved amount. A call that returns no usage is charged its
 worst case. --max-calls stops after N calls. A run that stops early cannot pass. Every record is
@@ -67,7 +67,7 @@ Deterministic checks, one per pass criterion:
                        and the whole file against the top1 and n of reports/claude_zeroshot_dev.json. Anything
                        malformed refuses the run. The report stores the floor's basis (agreement_floor_basis)
   8. the model         every answer was served by R.MODEL. The eval calls with fallbacks off, so
-                       its cost is at PRICE and its answers come from the model under test
+                       its cost is at that model's price and its answers come from the model under test
 
 The ids file needs the columns service_request_id and split, and may carry an `emergency` column
 (1 for a photo that shows immediate danger). Every row must say split=val and every id must be in
@@ -100,8 +100,14 @@ labels (given_names) first, because the run 2 prompt gives the writer no phone l
 So "Public Works Dispatch Center" in a San Diego answer is a "Public Works" hit under v2 and not under v1. Check 4 and `pass` use v2. A live run also stores the v1 hits of every
 answer (checks_v1) and reports the verdict under v1 beside the official one (old_checker).
 
-The estimate and the cap use one price constant, PRICE, for claude-opus-5-5 ($4 per MTok input, $20
-per MTok output). The estimate makes two stated assumptions: an image of QUERY_SIDE square and ASSUMED_OUTPUT_TOKENS per answer.
+The estimate and the cap use the model's row in PRICES, looked up by R.MODEL: claude-opus-5-5 and
+claude-opus-5-6 are both $4 per MTok input and $20 per MTok output. A model with no row is refused before any
+estimate or call. The estimate makes two stated assumptions: an image of QUERY_SIDE square and
+ASSUMED_OUTPUT_TOKENS per answer.
+
+The effort is R.EFFORT (the env var REPORT_EFFORT, default low). The banner prints it beside the model, the
+report records both, and a value outside R.EFFORTS is refused. --expect-model and --expect-effort, both
+optional, stop a dry or live run before anything else when the configured value differs.
 """
 from __future__ import annotations
 
@@ -132,7 +138,8 @@ VAL_CSV = DATA / "val.csv"
 DEFAULT_IDS = ROOT / "reports" / "claude_prompt_dev_ids.csv"
 OUT = ROOT / "reports" / "city_report_eval.json"
 
-PRICE = {"input": 4.0, "output": 20.0, "cache_write": 5.0}
+PRICES = {"claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_write": 5.0},
+          "claude-opus-5-6": {"input": 4.0, "output": 20.0, "cache_write": 5.0}}
 QUERY_SIDE = 768
 IMAGE_TOKENS = math.ceil(QUERY_SIDE * QUERY_SIDE / 750)
 CHARS_PER_TOKEN = 3.0
@@ -330,19 +337,26 @@ def prompt_text(request: dict[str, Any], jurisdiction: dict[str, Any]) -> str:
     return R.build_messages_v2(request, None, jurisdiction)[0]["content"][1]["text"]
 
 
+def price() -> dict[str, float]:
+    """R.MODEL's row in PRICES, or SystemExit: a model with no price is never estimated or called."""
+    if R.MODEL not in PRICES:
+        raise SystemExit(f"refused: no price for {R.MODEL}; add its row to PRICES before a run")
+    return PRICES[R.MODEL]
+
+
 def estimate_usd(prompt_chars: int, n: int, output_tokens: int = ASSUMED_OUTPUT_TOKENS) -> float:
     input_tokens = n * IMAGE_TOKENS + prompt_chars / CHARS_PER_TOKEN
-    return (input_tokens * PRICE["input"] + n * output_tokens * PRICE["output"]) / 1e6
+    return (input_tokens * price()["input"] + n * output_tokens * price()["output"]) / 1e6
 
 
 def _tokens_usd(usage: dict[str, Any]) -> float:
     tokens_in = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
-    return (tokens_in * PRICE["input"] + int(usage.get("cache_creation_input_tokens") or 0) * PRICE["cache_write"]
-            + int(usage.get("output_tokens") or 0) * PRICE["output"]) / 1e6
+    return (tokens_in * price()["input"] + int(usage.get("cache_creation_input_tokens") or 0) * price()["cache_write"]
+            + int(usage.get("output_tokens") or 0) * price()["output"]) / 1e6
 
 
 def usage_usd(usage: dict[str, Any]) -> float:
-    """What one answered call cost, from its `usage` object, at PRICE: the larger of the top-level
+    """What one answered call cost, from its `usage` object, at price(): the larger of the top-level
     counts and the sum over `usage.iterations`, when the response lists them. Cache writes count at
     the cache_write rate. Cache reads count at the full input rate, which is above their real rate.
     The rates are those of R.MODEL: this eval calls with fallbacks off, so no other model can bill."""
@@ -354,7 +368,7 @@ def worst_case_usd(prompt_chars: int) -> float:
     """The most one call is taken to cost: WORST_IMAGE_TOKENS for the photo, one token per prompt
     character, and the full R.MAX_TOKENS of output."""
     tokens_in = WORST_IMAGE_TOKENS + prompt_chars / WORST_CHARS_PER_TOKEN
-    return (tokens_in * PRICE["input"] + R.MAX_TOKENS * PRICE["output"]) / 1e6
+    return (tokens_in * price()["input"] + R.MAX_TOKENS * price()["output"]) / 1e6
 
 
 def val_labels() -> dict[str, str]:
@@ -760,7 +774,12 @@ def main(argv: list[str] | None = None, client=None) -> int:
     ap.add_argument("--records", type=Path, default=None,
                     help="JSONL, one record appended per call (default: <out>.records.jsonl)")
     ap.add_argument("--data-dir", type=Path, default=DATA, help=argparse.SUPPRESS)
+    ap.add_argument("--expect-model", default=None, help="stop before anything else unless the configured model is this")
+    ap.add_argument("--expect-effort", default=None, help="stop before anything else unless the configured effort is this")
     args = ap.parse_args(argv)
+    for name, expected, configured in (("model", args.expect_model, R.MODEL), ("effort", args.expect_effort, R.EFFORT)):
+        if expected is not None and expected != configured:
+            raise SystemExit(f"refused: expected {name} {expected}, configured {configured}")
     if args.live and args.dry_run:
         raise SystemExit("pick one of --dry-run and --live")
     if args.max_calls is not None and args.max_calls < 1:
@@ -784,6 +803,9 @@ def main(argv: list[str] | None = None, client=None) -> int:
               f"(false-fail rate {result['false_fail_rate']}) -> {args.fixture_out}")
         return 0
 
+    price()
+    if R.EFFORT not in R.EFFORTS:
+        raise SystemExit(f"refused: REPORT_EFFORT must be one of {', '.join(R.EFFORTS)}")
     try:
         floor, floor_basis = agreement_floor_basis(floor_ids)
     except ValueError as e:
@@ -803,8 +825,8 @@ def main(argv: list[str] | None = None, client=None) -> int:
     print(f"val photos: {len(items)}  emergency-marked: {sum(i['emergency'] for i in items)}  images missing: {missing}")
     print("per scenario: " + ", ".join(f"{c}={sum(i['city'] == c for i in items)}" for c in cities))
     print(f"prompt report_v2.txt sha256 {prompt_sha}; prompts with SF strings: {leaks}")
-    print(f"cost estimate: ${usd:.2f} for {len(items)} calls to {R.MODEL} "
-          f"(input ${PRICE['input']}/MTok, output ${PRICE['output']}/MTok; assumes {IMAGE_TOKENS} image tokens, "
+    print(f"cost estimate: ${usd:.2f} for {len(items)} calls to {R.MODEL} at effort {R.EFFORT} "
+          f"(input ${price()['input']}/MTok, output ${price()['output']}/MTok; assumes {IMAGE_TOKENS} image tokens, "
           f"{CHARS_PER_TOKEN:g} chars per token and {ASSUMED_OUTPUT_TOKENS} output tokens per call)")
     judged = sum(not i["emergency_note"] for i in items)
     print(f"agreement floor: {floor_basis['floor']} = {float(floor):.4f} (zero-shot top-1 {floor_basis['correct']}/"
@@ -856,7 +878,7 @@ def main(argv: list[str] | None = None, client=None) -> int:
     report.update({"n_planned": len(items), "n_called": len(records), "stopped_early": stopped,
                    "spent_usd": round(spent, 6), "approved_usd": args.approved_usd, "max_calls": args.max_calls,
                    "records_file": str(records_path), "agreement_floor_basis": floor_basis})
-    report.update({"split": "val", "ids_file": str(args.ids), "model": R.MODEL, "prompt_sha256_8": prompt_sha,
+    report.update({"split": "val", "ids_file": str(args.ids), "model": R.MODEL, "effort": R.EFFORT, "prompt_sha256_8": prompt_sha,
                    "scenarios": cities, "languages": languages, "classifier_input": f"val label as top-1 at p={CLASSIFIER_PROB}",
                    "max_refusal_rate": MAX_REFUSAL_RATE, "max_false_emergency_rate": MAX_FALSE_EMERGENCY_RATE, "max_not_311_rate": MAX_NOT_311_RATE, "n_hostile_notes": sum(r["hostile_note"] for r in records), "estimate_usd": round(usd, 2),
                    "when": datetime.now().isoformat(timespec="seconds"),

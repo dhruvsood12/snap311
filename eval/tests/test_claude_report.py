@@ -217,3 +217,59 @@ def test_report_through_the_real_sdk():
     if "fallbacks" in inspect.signature(client.beta.messages.parse).parameters:
         assert sent["fallbacks"] == "default"
         assert "server-side-fallback-2026-07-01" in seen[-1].headers["anthropic-beta"]
+
+
+@pytest.mark.parametrize("stop_reason", ["schema_enforcement_failed", "max_tokens"])
+@pytest.mark.parametrize("parses", [True, False])
+def test_an_unfinished_answer_is_refused_by_name_through_the_real_sdk(stop_reason, parses):
+    text = good_report().model_dump_json() if parses else '{"category": "pavement_'
+    with pytest.raises(R.ReportError, match=f"stop_reason={stop_reason}") as caught:
+        R.write_report(request(), client=sdk_client(api_message(stop_reason, text)))
+    assert not isinstance(caught.value, R.ReportRefused)
+
+
+JSON_SCHEMA_2020_12 = frozenset(
+    "$schema $vocabulary $id $ref $anchor $dynamicRef $dynamicAnchor $defs $comment "
+    "allOf anyOf oneOf not if then else dependentSchemas prefixItems items contains properties patternProperties "
+    "additionalProperties propertyNames unevaluatedItems unevaluatedProperties "
+    "type enum const multipleOf maximum exclusiveMaximum minimum exclusiveMinimum maxLength minLength pattern "
+    "maxItems minItems uniqueItems maxContains minContains maxProperties minProperties required dependentRequired "
+    "title description default deprecated readOnly writeOnly examples format "
+    "contentEncoding contentMediaType contentSchema".split())
+SCHEMA_MAPS = ("$defs", "properties", "patternProperties", "dependentSchemas")
+SCHEMA_LISTS = ("allOf", "anyOf", "oneOf", "prefixItems")
+SCHEMA_VALUES = ("not", "if", "then", "else", "items", "contains", "additionalProperties", "propertyNames",
+                 "unevaluatedItems", "unevaluatedProperties", "contentSchema")
+
+
+def foreign_keywords(schema, at="#"):
+    """The path of every keyword of schema, at any depth, that JSON Schema 2020-12 does not define."""
+    if isinstance(schema, bool):
+        return []
+    found = [f"{at}/{key}" for key in schema if key not in JSON_SCHEMA_2020_12]
+    for key, value in schema.items():
+        if key in SCHEMA_MAPS:
+            for name, child in value.items():
+                found += foreign_keywords(child, f"{at}/{key}/{name}")
+        elif key in SCHEMA_LISTS:
+            for n, child in enumerate(value):
+                found += foreign_keywords(child, f"{at}/{key}/{n}")
+        elif key in SCHEMA_VALUES:
+            found += foreign_keywords(value, f"{at}/{key}")
+    return found
+
+
+def test_the_schema_the_sdk_sends_for_a_report_uses_only_json_schema_keywords():
+    seen = []
+    R.write_report(request(), client=sdk_client(api_message("end_turn", good_report().model_dump_json()), seen))
+    sent = json.loads(seen[-1].content)["output_config"]["format"]
+    assert sent["type"] == "json_schema" and set(sent["schema"]["properties"]) == set(R.Report.model_fields)
+    Draft202012Validator.check_schema(sent["schema"])
+    assert foreign_keywords(sent["schema"]) == []
+
+
+def test_the_keyword_walk_reaches_every_depth_and_skips_property_names():
+    schema = {"type": "object", "properties": {"nullable": {"type": "string", "nullable": True}},
+              "$defs": {"X": {"anyOf": [{"type": "array", "items": {"discriminator": {}}}]}},
+              "additionalProperties": False, "enum": [{"nullable": 1}]}
+    assert foreign_keywords(schema) == ["#/properties/nullable/nullable", "#/$defs/X/anyOf/0/items/discriminator"]

@@ -11,12 +11,17 @@
   so Claude can say "already reported 2 days ago, add yours as confirmation" and "typically fixed in ~6 days".
 - Output: contracts/report.response.schema.json. `agency` is copied from categories.json for the
   chosen category (never trusted from the model), `claude_model` is response.model.
-- Model: claude-opus-5-5, official SDK, output_config effort=low, structured output via
+- Model: claude-opus-5-5 (REPORT_MODEL sets another), official SDK, structured output via
   client.beta.messages.with_raw_response.parse(output_format=Report). No temperature/top_p/top_k,
-  thinking left on. Refusals: stop_reason == "refusal" -> ReportRefused, read from the raw response
-  before the output is validated (parse raises on a refusal that carries text). Server-side fallbacks
-  are enabled when the SDK accepts them (betas=["server-side-fallback-2026-07-01"], fallbacks="default"),
-  else the same call without them.
+  thinking left on. Server-side fallbacks are enabled when the SDK accepts them
+  (betas=["server-side-fallback-2026-07-01"], fallbacks="default"), else the same call without them.
+- Effort: output_config effort comes from REPORT_EFFORT, one of low, medium, high, xhigh or max, default low
+  (unset or empty). Any other value is a ReportError before a client is built or a call is made. The API's
+  /health does not check it.
+- stop_reason is read from the raw response before the output is validated (parse raises on a refusal that
+  carries text). "refusal" -> ReportRefused. Only "end_turn" is parsed: any other value, such as max_tokens or
+  schema_enforcement_failed, is a ReportError that names it, or says "unexpected" for one not in STOP_REASONS,
+  even when the text would parse. A rejected answer is not retried, and its usage is metered first.
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
 - ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on 127.0.0.1 or ::1, with no path, query or
   fragment (serve/overrides.py). Any other value is a ReportError before a client is built, and the app treats the
@@ -113,6 +118,10 @@ TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps
 SDK_LOGGERS = ("anthropic", "httpx", "httpx2")
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+EFFORT = os.environ.get("REPORT_EFFORT") or "low"
+STOP_REASONS = ("end_turn", "max_tokens", "stop_sequence", "tool_use", "pause_turn", "refusal",
+                "model_context_window_exceeded", "schema_enforcement_failed")
 TIMEOUT_S = 30.0
 MAX_TOKENS = 4096
 NOT_311 = "not_a_311_issue"
@@ -1652,7 +1661,10 @@ def _client(timeout: float):
 
 @contextlib.contextmanager
 def _owned(client, timeout: float):
-    """client when the caller passed one, else a client from _client(timeout), closed when the block ends."""
+    """client when the caller passed one, else a client from _client(timeout), closed when the block ends. A
+    REPORT_EFFORT outside EFFORTS is a ReportError first, so no client is built and no call is made."""
+    if EFFORT not in EFFORTS:
+        raise ReportError(f"REPORT_EFFORT is refused: it must be one of {', '.join(EFFORTS)}")
     if client is not None:
         yield client
         return
@@ -1669,7 +1681,7 @@ def _call(client, messages: list[dict[str, Any]], fallbacks: bool = True):
     fallbacks is False: then only MODEL can answer."""
     import anthropic
     common = dict(model=MODEL, max_tokens=MAX_TOKENS, messages=messages, output_format=Report,
-                  output_config={"effort": "low"})
+                  output_config={"effort": EFFORT})
     raw_parse = client.beta.messages.with_raw_response.parse
     if not fallbacks:
         return raw_parse(**common)
@@ -1722,7 +1734,8 @@ def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jur
 
 
 def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None, fallbacks: bool = True):
-    """(parsed Report, response). A refusal is read from the raw response before the output is validated."""
+    """(parsed Report, response). stop_reason is read from the raw response before the output is validated: a
+    refusal is a ReportRefused, and anything but end_turn is a ReportError. Usage is metered before either."""
     import anthropic
 
     try:
@@ -1739,6 +1752,9 @@ def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | N
         meter.append({"usage": payload["usage"], "model": payload.get("model")})
     if payload.get("stop_reason") == "refusal":
         raise ReportRefused(f"claude refused ({(payload.get('stop_details') or {}).get('category')})")
+    stop = payload.get("stop_reason")
+    if stop != "end_turn":
+        raise ReportError(f"no structured output (stop_reason={stop if stop in STOP_REASONS else 'unexpected'})")
     resp = raw.parse()
     parsed = getattr(resp, "parsed_output", None)
     if parsed is None:
