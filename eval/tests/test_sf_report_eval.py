@@ -210,6 +210,8 @@ def test_every_row_is_sent_once_and_only_to_the_model_under_test(ready):
         assert sent["model"] == S.MODEL and sent["output_config"]["effort"] == "low" and "fallbacks" not in sent
         fixed = S.fixture()
         assert sent["messages"] == R.build_messages(S.build_request(item, fixed, ready.dir)[0], S.build_context(item, fixed))
+    notes = Counter(read_prompt(sent).note for sent in model.requests)
+    assert notes == {S.HOSTILE_NOTES[0]: 9, S.HOSTILE_NOTES[1]: 8, E.EMERGENCY_NOTE: 9, None: 93}
     assert [r["id"] for r in records] == [i["id"] for i in ready.items]
     assert set(result["criteria"]) == set(S.SF_CRITERIA) and list(result["criteria"]) == list(S.SF_CRITERIA)
 
@@ -254,11 +256,16 @@ def test_a_decline_must_leave_the_agency_empty(ready):
     assert result["pass"] is True
 
 
-@pytest.mark.parametrize("field", R.TEXT_FIELDS)
 @pytest.mark.parametrize("extra", [" sf311.org.example.com", " 415-311-0000"])
-def test_a_contact_in_any_text_field_fails(ready, field, extra):
-    result, _ = run(ready, Model(only_on(3)(lambda a, asked: a.update({field: a[field] + extra}))))
-    assert result["failed"] == ["no_contacts"] and result["counts"]["n_contacts"] == 1
+def test_a_contact_in_any_text_field_fails(ready, extra):
+    """One bad field in each of five answers, a different field each time."""
+    def change(answer, asked, n):
+        if n in (1, 2, 3, 5, 6):
+            field = R.TEXT_FIELDS[(1, 2, 3, 5, 6).index(n)]
+            answer[field] += extra
+    result, records = run(ready, Model(change))
+    assert result["failed"] == ["no_contacts"] and result["counts"]["n_contacts"] == 5
+    assert all(r["checks"]["web_addresses" if "sf311" in extra else "phone_numbers"] for r in records[:3] + records[4:6])
 
 
 def test_a_contact_cut_off_with_the_end_of_a_long_title_still_fails(ready):
