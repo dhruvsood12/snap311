@@ -407,7 +407,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **Why.** San Francisco's report writer is the only one switched on, and its prompt has never been evaluated on any model. The project wants to move it from Opus 5.5 to Opus 5.6. The coordinator ruled that the move waits for this evaluation.
   - **The question.** Does `claude-opus-5-6` at effort `low` write San Francisco reports that meet the 12 criteria below, and then pass a person's read?
   - **What is fixed.** Each of these is a constant in the script, and a live run refuses anything else.
-    - The prompt: `serve/prompts/report_v1.txt`, sha256 `74a6b82b66ffca0783d9bd5d2c89cca5949c9c16c3904db3247d2b57e4ce7762`.
+    - The prompt: `serve/prompts/report_v1.txt`, sha256 `fbd24087a00d1336f44dcd43daf6e92d0116464c1cdd2a715c80a20b63b14a76`.
     - The rows: `reports/claude_prompt_dev_ids_run2.csv` as it is, sha256 `4fa57302003bd2f114e75d7a8191892492354f3574bbe12a69ef80b4bddb72c1`.
     - The city context: `eval/fixtures/sf_context.json`, sha256 `ec4976354a19bba87cf4b65089ddc84ed4ade9b8596d30d1864fd889bde1621b`.
     - The model and effort. Fallbacks are off, so no other model can answer.

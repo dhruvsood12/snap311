@@ -187,7 +187,7 @@ def test_the_registered_files_are_pinned(monkeypatch, tmp_path):
             with pytest.raises(SystemExit, match="not the registered one"):
                 S.main([])
     prompt = tmp_path / "report_v1.txt"
-    prompt.write_bytes(R.PROMPT_PATH.read_bytes().replace(b"a private-property issue, ", b""))
+    prompt.write_bytes(R.PROMPT_PATH.read_bytes().replace(b"an indoor scene, ", b"an indoor scene, a private-property issue, "))
     monkeypatch.setattr(R, "PROMPT_PATH", prompt)
     with pytest.raises(SystemExit, match="the prompt is not the registered one"):
         S.main([])

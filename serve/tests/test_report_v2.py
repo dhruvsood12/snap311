@@ -19,8 +19,8 @@ from serve import claude_report as R
 ROOT = Path(__file__).resolve().parents[2]
 EX = ROOT / "contracts" / "examples"
 SCHEMA = json.loads((ROOT / "contracts" / "report.response.schema.json").read_text(encoding="utf-8"))
-V1_PROMPT_SHA256 = "74a6b82b66ffca0783d9bd5d2c89cca5949c9c16c3904db3247d2b57e4ce7762"
-V1_MESSAGES_SHA256 = "fc3b37209c6c85a4b75ba388eb06e50805d809f22e21821f8d65f45ede957914"
+V1_PROMPT_SHA256 = "fbd24087a00d1336f44dcd43daf6e92d0116464c1cdd2a715c80a20b63b14a76"
+V1_MESSAGES_SHA256 = "91ed044b1921add34896814a93be30e02772a2da631ef5704bbb247cbeed17d3"
 
 SF = {"id": "sf", "kind": "adapter_city", "name": "San Francisco", "county": "San Francisco", "near_boundary": False}
 LA = {"id": "la", "kind": "adapter_city", "name": "Los Angeles", "county": "Los Angeles", "near_boundary": False}
@@ -90,6 +90,14 @@ def test_v1_prompt_file_and_built_messages_are_pinned():
     ctx = json.loads((EX / "context.response.json").read_text(encoding="utf-8"))
     msgs = R.build_messages(request(), ctx)
     assert hashlib.sha256(json.dumps(msgs, sort_keys=True, ensure_ascii=False).encode()).hexdigest() == V1_MESSAGES_SHA256
+
+
+def test_the_v1_prompt_lost_only_the_private_property_example():
+    """Dhruv, 2026-12-23: "Drop it for SF too". Putting the example back gives the file as it was before, byte for byte."""
+    text = R.PROMPT_PATH.read_text(encoding="utf-8")
+    assert "(a selfie, an indoor scene, a blank photo)" in text and "private" not in text
+    before = text.replace("an indoor scene, ", "an indoor scene, a private-property issue, ")
+    assert hashlib.sha256(before.encode()).hexdigest() == "74a6b82b66ffca0783d9bd5d2c89cca5949c9c16c3904db3247d2b57e4ce7762"
 
 
 @pytest.mark.parametrize("flag", ["", "la,sd,ca_generic,sf"])
