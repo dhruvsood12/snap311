@@ -84,6 +84,7 @@ stubModule('react-native', {
     isReduceMotionEnabled: async () => false,
     ...quiet,
   },
+  Alert: { alert() {} },
   AppState: { currentState: 'active', ...quiet },
   BackHandler: quiet,
   PanResponder: { create: () => ({ panHandlers: {} }) },

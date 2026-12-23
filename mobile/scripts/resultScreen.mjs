@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import React, { createElement } from 'react';
+import React, { cloneElement, createElement } from 'react';
 import { appModule, stubModule } from './appModules.mjs';
 import { labels, liveApp, shownText } from './renderApp.mjs';
 
@@ -10,9 +10,14 @@ const words = (children) => [children].flat(3).filter((part) => typeof part === 
 export const log = [];
 export const opened = [];
 const handlers = new Map();
+const fields = new Map();
 export const hardware = [];
+export const alerts = [];
+const appWatchers = new Set();
+let dialler = async () => true;
 let leave = null;
 let go = null;
+let setFocused = null;
 let first = null;
 
 export const CARD_TOP = 600;
@@ -59,9 +64,28 @@ stubModule('react-native', {
     if (name) {
       handlers.set(name, props.onPress);
     }
-    return base.Pressable(props);
+    return cloneElement(base.Pressable(props), { 'data-disabled': props.disabled || props.accessibilityState?.disabled ? 'true' : undefined });
   },
-  Linking: { openURL: (url) => opened.push(url) },
+  TextInput: function TextInput(props) {
+    useHost(props, () => ({ name: props.accessibilityLabel, focus() {} }));
+    fields.set(props.accessibilityLabel, props.onChangeText);
+    return base.Text({ ...props, children: props.value });
+  },
+  Linking: {
+    openURL: (url) => {
+      opened.push(url);
+      return dialler();
+    },
+  },
+  Alert: { alert: (title, text, buttons, options) => alerts.push({ title, text, buttons, options }) },
+  AppState: {
+    currentState: 'active',
+    addEventListener: (name, watcher) => {
+      assert.equal(name, 'change');
+      appWatchers.add(watcher);
+      return { remove: () => appWatchers.delete(watcher) };
+    },
+  },
   BackHandler: {
     addEventListener: (name, handler) => {
       assert.equal(name, 'hardwareBackPress');
@@ -88,6 +112,11 @@ stubModule('expo-file-system', {
 stubModule('expo-router', {
   ...globalThis.__appStubs['expo-router'],
   router: { navigate() {}, back: () => leave?.(), canGoBack: () => true },
+  useIsFocused: () => {
+    const [focused, set] = React.useState(true);
+    setFocused = set;
+    return focused;
+  },
   useLocalSearchParams: () => {
     const [handoff, setHandoff] = React.useState(first);
     go = setHandoff;
@@ -118,6 +147,21 @@ export function checkWith(answer) {
   answerCheck = answer;
 }
 
+export function dialWith(answer) {
+  dialler = answer;
+}
+
+export function turnApp(state) {
+  globalThis.__appStubs['react-native'].AppState.currentState = state;
+  for (const watcher of [...appWatchers]) {
+    watcher(state);
+  }
+}
+
+export const watching = () => appWatchers.size;
+
+export const type = (field, text) => fields.get(field)(text);
+
 globalThis.fetch = async (url, init = {}) => {
   const path = new URL(url).pathname;
   asked.push(path);
@@ -143,7 +187,7 @@ const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, lan
 
 export async function open(t, { where = SF, check = CHECKED } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
-  for (const list of [log, opened, asked, reports, hardware]) {
+  for (const list of [log, opened, asked, reports, hardware, alerts]) {
     list.length = 0;
   }
   handlers.clear();
@@ -174,6 +218,10 @@ export async function open(t, { where = SF, check = CHECKED } = {}) {
     pass,
     settle,
     up: () => up,
+    swipeBack: close,
+    cover: () => setFocused(false),
+    uncover: () => setFocused(true),
+    html: () => live.html(),
     text: () => shownText(live.html()),
     names: () => labels(live.html()),
     has: (label) => live.idOf(label) !== null,

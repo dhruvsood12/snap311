@@ -629,6 +629,10 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations
+- **A 911 warning can still be missed if Fixline isn't open when Claude answers** (#317). It never sends a push notification. From the code, not tried on a device:
+  - **In the background, and the answer gets through:** the warning waits until the app is opened again. Then it is the Call 911 card if that photo's result is still open, or the phone's own alert if it isn't (`mobile/src/lateWarning.ts`).
+  - **In the background, and the phone pauses the app:** the request can fail or pass its 45 s limit (`REPORT_TIMEOUT_MS` in `mobile/src/api/http.ts`). The app then treats it as a report that failed, so nothing warns.
+  - **Closed:** the answer is lost, and nothing shows when the app is opened again.
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
   - #103 (`92cdb36`) adds a native view, `LocaleA11yView` in `mobile/modules/locale-a11y`. It wraps the report-language text in a `LocaleSpan`: the language chips, the report's title, description and next steps, and the 911 card's body. Even then, TalkBack on Android 14 and later reads a whole item in the window's locale. It uses the tag only when reading by word or by character (#103's description; `docs/evidence/a11y/android-lang/talkback-speech.md`).
   - Expo Go, the path users run today, doesn't include the module. `requireOptionalNativeModule('LocaleA11y')` returns null there, so `LocaleA11yView` is null and the app uses plain `Text` (`mobile/modules/locale-a11y/index.ts`). There, TalkBack users who pick es, zh, fil, vi or ru hear the translated report, the app's main output, in the device's voice with no language information.

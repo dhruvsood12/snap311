@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CARD_TOP, CHECKED, CLASSIFIED, asked, checkWith, example, hardware, json, log, open, opened, reports } from './resultScreen.mjs';
+import { CARD_TOP, CHECKED, CLASSIFIED, alerts, asked, checkWith, example, hardware, json, log, open, opened, reports } from './resultScreen.mjs';
 
 const POTHOLE = CLASSIFIED.top_k[0];
 const SIDEWALK = CLASSIFIED.top_k[1];
@@ -37,6 +37,7 @@ async function assertWarned(screen, why) {
   assert.ok(![WRITE, 'Try again', 'Copy report', 'Copy details for the city'].some((label) => screen.has(label)), `${why}: nothing to file under the card, as today`);
   await screen.press('Call 911');
   assert.deepEqual(opened, ['tel:911']);
+  assert.deepEqual(alerts, [], `${why}: the card is the warning, so there is no alert as well (#317)`);
 }
 
 async function writing(t, more) {
@@ -224,7 +225,7 @@ test('two emergencies: the second says nothing while the first card is up, and i
   });
 });
 
-test('an answer about a photo that was replaced or left is dropped, even an emergency, since its screen is gone', async (t) => {
+test("an emergency about a photo that was replaced or left is never drawn or said on the next screen; the phone's own alert carries it (#317)", async (t) => {
   await t.test('replaced', async (one) => {
     const screen = await writing(one);
     await screen.replacePhoto('two');
@@ -234,6 +235,8 @@ test('an answer about a photo that was replaced or left is dropped, even an emer
     assert.deepEqual(log, []);
     assert.ok(!screen.text().includes(TITLE), "the new photo does not wear the old one's warning");
     assert.ok(screen.has(WRITE));
+    assert.equal(alerts.length, 1);
+    alerts[0].buttons.at(-1).onPress();
   });
   await t.test('left with Back', async (one) => {
     const screen = await writing(one);
@@ -243,6 +246,8 @@ test('an answer about a photo that was replaced or left is dropped, even an emer
     await screen.answer(0, DANGER);
     await screen.pass(3000);
     assert.deepEqual(log, [], 'nothing is said over the Report screen');
+    assert.equal(alerts.length, 1);
+    alerts[0].buttons.at(-1).onPress();
   });
 });
 
@@ -307,6 +312,21 @@ test('the card holds Back and Change for one second only, then both work', async
   screen.tap(BACK);
   assert.equal(screen.up(), false);
   assert.equal(hardware.length, 0, 'the Back listener goes with the screen');
+});
+
+test('Call 911 works from the first moment of the card, and nothing looks or is announced as disabled while other taps are held', async (t) => {
+  const screen = await writing(t);
+  forget();
+  await screen.answer(0, DANGER);
+  const now = screen.html();
+  assert.doesNotMatch(now, /data-disabled/);
+  screen.tap('Call 911');
+  assert.deepEqual(opened, ['tel:911'], 'at once, with no time passed');
+  await screen.pass(500);
+  screen.tap('Call 911');
+  assert.deepEqual(opened, ['tel:911', 'tel:911']);
+  await screen.pass(3000);
+  assert.equal(screen.html(), now, 'the screen is the same during the hold and after it');
 });
 
 test('Android Back is left alone for a normal report', async (t) => {

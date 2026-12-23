@@ -1,9 +1,10 @@
 import * as Clipboard from 'expo-clipboard';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { ComponentProps, ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  AppState,
   BackHandler,
   type HostInstance,
   Linking,
@@ -102,6 +103,7 @@ import {
 } from '../cityService';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
+import { warnAway } from '../lateWarning';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { onMap } from '../mapSave';
@@ -422,6 +424,9 @@ function Result({ input }: { input: IdentifyRequest }) {
   const reportRequest = useRef(0);
   const warned = useRef(false);
   const justWarned = useRef(false);
+  const seenWarning = useRef<Report | null>(null);
+  const focused = useIsFocused();
+  const onScreen = useRef(true);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const viewportHeight = useRef(0);
   const contentHeight = useRef(0);
@@ -448,6 +453,10 @@ function Result({ input }: { input: IdentifyRequest }) {
   useEffect(() => {
     pickerOpen.current = picking;
   }, [picking]);
+
+  useEffect(() => {
+    onScreen.current = focused;
+  }, [focused]);
 
   useEffect(() => {
     live.current = true;
@@ -661,7 +670,11 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function showEmergency(written: Report, label: string) {
-    if (!live.current || (warned.current && !pickerOpen.current)) {
+    if (!live.current || !onScreen.current) {
+      warnAway();
+      return;
+    }
+    if (warned.current && !pickerOpen.current) {
       return;
     }
     dropReport();
@@ -684,6 +697,31 @@ function Result({ input }: { input: IdentifyRequest }) {
     const back = BackHandler.addEventListener('hardwareBackPress', () => justWarned.current);
     return () => back.remove();
   }, [warningShown]);
+
+  useEffect(() => {
+    if (!report?.emergency || !focused || seenWarning.current === report) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      clearTimeout(timer);
+      if (AppState.currentState === 'active') {
+        timer = setTimeout(() => {
+          seenWarning.current = report;
+        }, WARNING_HOLD_MS);
+      }
+    };
+    look();
+    const watch = AppState.addEventListener('change', look);
+    return () => {
+      clearTimeout(timer);
+      watch.remove();
+      if (seenWarning.current !== report) {
+        seenWarning.current = report;
+        warnAway();
+      }
+    };
+  }, [report, focused]);
 
   async function writeReport() {
     if (!photo || !classification || !selected || justWarned.current) {
