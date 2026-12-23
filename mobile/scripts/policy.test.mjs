@@ -158,7 +158,7 @@ test('the operator line, the contact paragraph and its GitHub Issues link are ex
     assert.deepEqual(contact.body, [OPERATOR, CONTACT, { links: [CONTACT_LINK] }], `${document.title}: the operator line, the paragraph, then the one link`);
     assert.equal(contact.body[2].links[0], CONTACT_LINK, `${document.title}: the link is the shared constant`);
   }
-  assert.equal(PRIVACY_UPDATED, 'Last updated: December 24, 2026', "the privacy date moves with Anthropic's retention period, as the policy promises");
+  assert.equal(PRIVACY_UPDATED, 'Last updated: December 24, 2026', 'the privacy date moves whenever the policy text changes');
   assert.equal(TERMS_UPDATED, 'Last updated: December 21, 2026', 'the terms did not change, so their date stays');
   assert.equal(PRIVACY.updated, PRIVACY_UPDATED);
   assert.equal(TERMS.updated, TERMS_UPDATED);
