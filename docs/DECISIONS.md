@@ -11,20 +11,20 @@ Added on December 24, 2026. The dated entries below are the record. They aren't 
 - [2026-12-02](#2026-12-02): the test was run once, and nothing was changed after it.
 - [2026-12-17](#2026-12-17): San Francisco, Los Angeles and San Diego get full support, each category as it was measured.
 - [2026-12-17](#2026-12-17): the public map gets rounded points and no encampments. On [2026-12-19](#2026-12-19) it was decided to keep it live, with no delay.
+- [2026-12-17](#2026-12-17): no written reports in Los Angeles and San Diego until an evaluation passes, confirmed on [2026-12-19](#2026-12-19), Q4. The first run failed ([Open](#open)). The second, entered on 2026-12-23, isn't final.
 - [2026-12-18](#2026-12-18): in reports outside San Francisco, contacts come from the city's file and not from Claude.
 - [2026-12-19](#2026-12-19): the app keeps the name Fixline.
 - [2026-12-19](#2026-12-19): the map's pins show the kind of work, not the agency.
-- [2026-12-21](#2026-12-21): no written reports in Los Angeles and San Diego until an evaluation passes. The first run failed ([Open](#open)). The second isn't final ([2026-12-23](#2026-12-23)).
-- [2026-12-23](#2026-12-23), proposed: what's added to the map goes through our server. It waits for Dhruv's yes to the deploy.
+- [2026-12-23, proposed](#proposed-the-maps-writes-go-through-our-server): what's added to the map goes through our server. It waits for Dhruv's yes to the deploy.
 
-**Replaced later**
+**Replaced later.** The main ones, not all: some later entries say themselves what they replace, such as where the larger networks were tried (2026-11-27) and when the Android language fix started (2026-12-08).
 
 | Entry | What it says | Replaced by |
 |---|---|---|
 | [2026-12-10](#2026-12-10) and [2026-12-17](#2026-12-17) | Each map pin has a letter for its agency | [2026-12-19](#2026-12-19), Q3: a symbol for the kind of work |
-| [2026-12-11](#2026-12-11) | The live map stays open to writes from anyone | Not replaced yet. If Dhruv agrees to the deploy: [2026-12-23](#2026-12-23), the map's writes go through our server |
+| [2026-12-11](#2026-12-11) | The live map stays open to writes from anyone | Not replaced yet. If Dhruv agrees to the deploy: [2026-12-23, proposed](#proposed-the-maps-writes-go-through-our-server), the map's writes go through our server |
 | [2026-12-17](#2026-12-17) | The app's new name is Lupa | [2026-12-19](#2026-12-19), Q1: it stays Fixline |
-| [2026-12-19](#2026-12-19), Q2 | Add the package for a launch screen | [2026-12-23](#2026-12-23): the launch screen waits for a real build of the app |
+| [2026-12-19](#2026-12-19), Q2 | Add the package for a launch screen | 2026-12-23, "Splash later": the launch screen waits for a real build of the app |
 | [2026-12-19](#2026-12-19), Q7 | The privacy policy gives Dhruv's name and an email | The name stayed. The contact is GitHub Issues, with no email, since 2026-12-21 ([where it's written down](PRIVACY.md#notes-for-maintainers-not-part-of-the-policy)) |
 
 ## 2026-10-28
@@ -585,10 +585,12 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - What changed: `.github/workflows/ci.yml` runs on pull requests, and on `main` only when someone starts it by hand (`workflow_dispatch`).
   - What replaces those runs: a pull request merges only if its head contains the current `main`, merged in last, and the full local suite and CI have passed on that commit (`CONTRIBUTING.md`, Merge checklist). The merge then has the tree that was tested. Before each release tag, someone starts one run on `main` by hand (`docs/RELEASE.md`, Pre-deploy).
   - What is lost: if a pull request merges without the current `main` in it, nothing on GitHub notices.
+
+### Proposed: the map's writes go through our server
 - **PROPOSED (2026-12-23), until Dhruv says yes to the deploy: the map's writes go through our server** ([#251](https://github.com/dhruvsood12/snap311/issues/251), [#323](https://github.com/dhruvsood12/snap311/pull/323)). The lead and the coordinator chose the design on December 23. The live map runs none of it until Dhruv agrees to the deploy. If Dhruv does, this replaces "leave the live map open" (2026-12-11), and each caller gets limits of their own, which 2026-12-03 had left out for the demo.
   - What changes: the app sends each save and each +1 to our server. The server applies its limits, checks the request, rounds the point again and passes it to the map with a key that only the two of them hold. The map's public functions for saving and +1 then refuse every call.
   - Why: the map's address is in every copy of the app, and the functions that the live map runs on December 23 take a write from anyone who has it. Their only limit, 20 saves and 60 +1s a minute, is one count for everyone. So a script could fill the map with false pins and keep everyone else from adding theirs. It couldn't read anything private that way.
-  - What else was considered:
+  - What else was considered (#323, alternatives):
     - an identity or a token for each install: a script can make new ones;
     - limits by IP address inside Convex: it gives no caller address that can be trusted;
     - Apple's App Attest and Google's Play Integrity: they don't work in Expo Go;
