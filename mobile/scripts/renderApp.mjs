@@ -102,7 +102,7 @@ stubModule('react-native-maps', {
   Callout: none,
 });
 stubModule('react-native-safe-area-context', { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) });
-stubModule('expo-router', { router: { navigate() {}, back() {}, canGoBack: () => false }, useFocusEffect() {}, useIsFocused: () => true });
+stubModule('expo-router', { router: { navigate() {}, back() {}, canGoBack: () => false }, useFocusEffect() {}, useIsFocused: () => true, usePreventRemove() {} });
 stubModule('expo-location', {
   getForegroundPermissionsAsync: async () => ({ status: 'undetermined' }),
   getLastKnownPositionAsync: async () => null,

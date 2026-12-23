@@ -77,7 +77,7 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 - #160 is deployed (above). Still open from it: row 18, the coarse place name for map rows.
 - **Owed before v2.0.1 is tagged: iPhone pictures of #294** (no Write my report button where the server can't write one, #241). #294 was merged on the code reviews, the text the test renderer drew and the full test run; nobody had seen it on a simulator or a phone. The session on Dec 23 took no pictures: the app's 15-second limit for preparing a photo ran out while other work filled the Mac. The README's Los Angeles screenshot is retaken in the same session, not before.
 - **v2.0.1 can't be tagged until both 911 fixes (#304 and #317) have been checked on an iPhone, and the late 911 alert on Android.** They were merged on tests and reviews alone.
-  - **No device has shown these yet:** the Call 911 card when it arrives with the category list open; the alert after going back; the alert when the app is opened again; the alert after a swipe back in the card's first second; Call 911 as the alert's main button; and, on Android, the alert after the app was paused at the moment it was asked for. That last fault, and its fix, are known only from React Native's source.
+  - **No device has shown these yet:** the Call 911 card when it arrives with the category list open; the alert after going back; the alert when the app is opened again; the alert after a swipe back in the card's first second; Call 911 as the alert's main button; the alert over the camera or the photo picker; what VoiceOver and TalkBack say when the alert shows, and when the Call 911 card takes focus, which is now the only thing that reads the warning out (#305); and, on Android, the alert after the app was paused at the moment it was asked for. That last fault, and its fix, are known only from React Native's source.
   - **Only a real phone can show this:** the alert coming back after a call that couldn't start. The Simulator reports a failed call as a success. It needs a throwaway build with a harmless number, never 911.
 - Still open from earlier: the LA 2027 dataset id by Jan 1 2027 (row 11; #240, due Dec 31); a physical-phone run, and VoiceOver on a device.
 
@@ -669,7 +669,7 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 - At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219.
 - A translated report has no language mark on Android in Expo Go (3.1.2). Dhruv accepted this on 2026-12-05. It needs an Android build.
 
-It also found that a 911 warning can be lost (#304, fixed on `main` since), and that there is no quick way to 911 until Claude flags a danger (#305).
+It also found that a 911 warning can be lost (#304), that there is no quick way to 911 until Claude flags a danger (#305), and smaller problems on Report and Result (its S3 to S5, S7 to S11 and M7). All of these are fixed on `main` since, by the tests only: no device has shown them.
 
 **The older list, below, was written for v1.**
 
@@ -693,12 +693,12 @@ This list was written for v1, and the screens have been redesigned since. The 20
   - where focus lands after the photo picker closes;
   - whether VoiceOver reaches the react-native-maps pins, and where focus goes after a ring zoom.
 
-  With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be. The phone run covers these (`docs/PHONE_RUN.md`, §4 step 13).
+  With an emergency report, the whole warning, "Possible emergency. This looks dangerous. Call 911.", is now the name of the title that takes focus, and nothing else is announced (#305). So it is heard only if the focus move lands, and no device has checked that. The phone run covers these (`docs/PHONE_RUN.md`, §4 step 13).
 - **Colour (1.4.1):** no gap is known in the current map. Since #203 a pin shows its work group's symbol as well as its colour, and v1's agency letters are gone. The key, the List view and the place card use the same mark (`mobile/src/components/PinDot.tsx`), and the key names each group in words. The 2026-12-23 review measured it: every pin and ring passes on the map tiles it sampled.
 - **Language chips (3.2.2, nit; the `9083088` review, item 6):** language chips are radios that commit and close on choice. Fix: make them buttons with a selected state once the Android language overlay passes selected (gate nit 12).
 - **Focus (2.4.3), follow-ups:**
   - From #110's reviews (#124 fixed the rest):
-    - Without the old live region, Android may no longer say "Identifying…" on first entry (not tested either way).
+    - "Identifying…" takes focus when Result opens (S7 of the Dec 23 review). Whether the phone's own focus on a new screen overrides it isn't tested.
     - `LangText` has no guard if a future Expo stops wrapping native views.
   - From #118:
     - A screen reader user who swipes onto the Note field or the language row without activating it hasn't "moved on", so a late location result can still take focus. React Native 0.88 has no accessibility-focus event, so the app can't tell (#124's description). A later candidate is one location row that changes in place, instead of "Finding the location…" followed by the location line.
@@ -727,8 +727,8 @@ This list was written for v1, and the screens have been redesigned since. The 20
   - The Map (#130's deferred list): with no Convex URL set there is no `ConvexProvider`, so the error screen's `useConvexConnectionState` would throw. That is reachable only if the empty state itself throws.
   - TalkBack's Expand and Collapse (#133): `TextLink`'s listed action replaces React Native's own, so its entry has an empty label. TalkBack should name a standard action by its id, but no device has confirmed the menu's wording.
 - **Text size and layout (1.4.4, 1.4.10):**
-  - In AX5 landscape the 911 card's auto-scroll lands on the card's top, and a small scroll shows the whole "Call 911" button (`docs/evidence/a11y/chrome-text-200/ax5-l-911-card.jpg`, `ax5-l-911-call.jpg`).
-  - A selected "РУССКИЙ" chip below a font scale of 1.3 may break mid-word: #96's review measured about 72 pt of text against 62 pt of room. The selected "Tiếng Việt" chip may wrap to two lines on a 375 pt phone at the default size, staying above 48 pt (#90's review). Neither was checked on screen.
+  - The 911 card's button now comes straight after its title (#305). By the sums it fits on screen at 200% text on an iPhone SE 3, upright and on its side, and no device has checked it. The older pictures (`docs/evidence/a11y/chrome-text-200/ax5-l-911-card.jpg`, `ax5-l-911-call.jpg`) show the button below the description.
+  - Language names no longer break inside a word at font scales up to 1.7 on phones 360 pt wide and up: the chips go two to a row, with no padding of their own (S9 of the Dec 23 review). That is from measured text widths in Apple's font, not from a screen. On a 320 pt phone a chosen name can still break from about 1.1x.
   - #96 doesn't add the Large Content Viewer that the `d028c46` review suggested for the tabs.
   - #115's follow-ups (#131 fixed the area rings' counts and the 2x grouping cell):
     - On iOS only the 48 pt marker view takes taps, so a tap on the part of the badge outside it goes to the map or a pin underneath. VoiceOver isn't affected.

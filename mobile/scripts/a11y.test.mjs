@@ -239,11 +239,24 @@ test('a fault card head wraps its action under the label at large text (1.4.10, 
   assert.match(head, /flexWrap:\s*'wrap'/, 'the fault card head must wrap');
   assert.match(head, /columnGap:\s*\d+/, 'the label and the action need a gap between them');
   const card = text.slice(text.indexOf('export function FaultCard('), text.indexOf('export function AckBox('));
-  assert.match(card, /<View style=\{styles\.faultCode\}>/, 'the label uses faultCode');
+  assert.match(card, /<View\s+style=\{styles\.faultCode\}/, 'the label uses faultCode');
   assert.match(styleEntry(styles, 'faultCode'), /flexShrink:\s*1/, 'the label must shrink so a long one wraps');
   assert.match(styleEntry(styles, 'faultCode'), /flexDirection:\s*'row',\s*alignItems:\s*'center',\s*gap:\s*6/, 'the icon sits beside the label');
   assert.doesNotMatch(styles, /^\s+code: \{/m, 'the agency code row style left with the agency dot; nothing else is named for it');
   assert.doesNotMatch(text, /styles\.code\b/);
+});
+
+test('only a card whose title is named with the whole warning hides its kicker; every other fault card keeps it as text to read (#305)', async () => {
+  const { renderApp } = await import('./renderApp.mjs');
+  const kicker = async (props) => {
+    const html = await renderApp('components/ResultParts.tsx', 'FaultCard', { kicker: 'Timed out', body: 'Try again.', ...props });
+    const at = html.indexOf('Timed out</span>');
+    assert.ok(at > 0);
+    return html.slice(html.lastIndexOf('<div', at), at);
+  };
+  assert.doesNotMatch(await kicker({}), /^<div[^>]*data-hidden/);
+  assert.doesNotMatch(await kicker({ title: 'Classification timed out' }), /^<div[^>]*data-hidden/);
+  assert.match(await kicker({ title: 'Classification timed out', titleLabel: 'Timed out. Classification timed out.' }), /^<div[^>]*data-hidden="true"/);
 });
 
 test('PrimaryButton hands its hint to the button a screen reader focuses, and adds none of its own', async () => {
@@ -942,15 +955,15 @@ test('revealOffset puts a target at the top of the viewport, clamped to the scro
 test('source guard: FaultCard passes a focus ref to its heading', () => {
   const code = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
   assert.match(code, /titleRef\?: ComponentProps<typeof Text>\['ref'\];/);
-  assert.match(code, /\{title \? <Text ref=\{titleRef\} accessibilityRole="header"/);
+  assert.match(code, /\{title \? <Text ref=\{titleRef\} accessibilityRole="header" accessibilityLabel=\{titleLabel\}/);
 });
 
 test('source guard: the 911 card takes screen reader focus on its title, after a delay cleared on unmount', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /<FaultCard titleRef=\{titleRef\} kicker="Possible emergency" title="This looks dangerous\. Call 911\."/);
+  assert.match(code, /<FaultCard titleRef=\{titleRef\} titleLabel=\{emergencyText\(\)\} kicker="Possible emergency" title="This looks dangerous\. Call 911\."/);
   assert.equal(
     functionText('app/result.tsx', ['sayWarning']).replace(/\s+/g, ' '),
-    "function sayWarning() { pendingSpeech.current = null; announceUrgent(emergencyText()); focusSoon('report'); }",
+    "function sayWarning() { pendingSpeech.current = null; focusSoon('report'); }",
     'the warning goes through the one focus queue, so an older move cannot land after it',
   );
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/, 'the delay is the shared one from ui.tsx');
@@ -1684,7 +1697,7 @@ test('source guard: text in the report language goes through LangText, so VoiceO
   const title = result.slice(result.lastIndexOf('<LangText', result.indexOf('>{report.title}</LangText>')), result.indexOf('>{report.title}</LangText>'));
   assert.match(title, /\bheading\b/, 'the report title stays a heading');
   const card = result.slice(result.indexOf('<FaultCard', result.indexOf('title="This looks dangerous. Call 911."') - 200));
-  assert.match(card.slice(0, card.indexOf('>')), /\bbodyLanguage=\{report\.language\}/, "the 911 card's body is the report description, in the report language");
+  assert.match(card.slice(0, card.indexOf(' /> );')), /\bbodyLanguage=\{report\.language\}/, "the 911 card's body is the report description, in the report language");
   const parts = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
   assert.match(parts, /<LangText ref=\{bodyRef\} lang=\{bodyLanguage\} style=\{title \? type\.bodyMuted : type\.body\}>\{body\}<\/LangText>/, 'FaultCard must pass bodyLanguage to its body');
 });
@@ -1865,14 +1878,14 @@ test('source guard: at 2x the title bar title wraps beside the time, and button 
   assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
 });
 
-test('from STACK_SCALE the title bar puts the time on its own line under the title, so "Step 2 of 2" never wraps beside a two-line time at AX5 (row 15)', async () => {
+test('from STACK_SCALE the title bar puts the time on its own line under the title, so "Result, step 2 of 2" never wraps beside a two-line time at AX5 (row 15)', async () => {
   const { renderApp, screen, shownText } = await import('./renderApp.mjs');
   const saved = screen.fontScale;
   const bar = (fontScale, props) => {
     screen.fontScale = fontScale;
     return renderApp('components/ui.tsx', 'TitleBar', props);
   };
-  const props = { title: 'Step 2\u00A0of\u00A02', right: 'Dec 19, 9:41 PM', onBack() {} };
+  const props = { title: 'Result, step 2\u00A0of\u00A02', right: 'Dec 19, 9:41 PM', onBack() {} };
   try {
     for (const fontScale of [1, 1.15, 1.29]) {
       const html = await bar(fontScale, props);
@@ -1881,10 +1894,10 @@ test('from STACK_SCALE the title bar puts the time on its own line under the tit
     for (const fontScale of [1.2999, 1.3, 1.5, 2, 3.1]) {
       const html = await bar(fontScale, props);
       assert.match(html, /^<div data-align="flex-start">/, `${fontScale}: from STACK_SCALE the bar stacks, Android's 1.3 that arrives just under it included`);
-      assert.ok(html.indexOf('Dec 19, 9:41 PM') > html.indexOf('Step 2'), `${fontScale}: the time comes after the title`);
-      assert.equal(shownText(html), 'Step 2 of 2 Dec 19, 9:41 PM', 'shownText folds the no-break spaces');
+      assert.ok(html.indexOf('Dec 19, 9:41 PM') > html.indexOf('Result, step 2'), `${fontScale}: the time comes after the title`);
+      assert.equal(shownText(html), 'Result, step 2 of 2 Dec 19, 9:41 PM', 'shownText folds the no-break spaces');
     }
-    assert.match(await bar(2, { title: 'Step 2\u00A0of\u00A02', onBack() {} }), /^<div data-align="center">/, 'with no time there is nothing to stack');
+    assert.match(await bar(2, { title: 'Result, step 2\u00A0of\u00A02', onBack() {} }), /^<div data-align="center">/, 'with no time there is nothing to stack');
   } finally {
     screen.fontScale = saved;
   }
@@ -1897,25 +1910,53 @@ test('from STACK_SCALE the title bar puts the time on its own line under the tit
 });
 
 test('source guard: the step counters keep "2 of 2" on one line when the title wraps at 2x', () => {
-  assert.ok(source('app/result.tsx').includes("const TITLE = 'Step 2\\u00A0of\\u00A02';"), 'Result title needs visible no-break-space escapes around "of"');
+  assert.ok(source('app/result.tsx').includes("const TITLE = 'Result, step 2\\u00A0of\\u00A02';"), 'Result title needs visible no-break-space escapes around "of"');
   assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'Step 1\\u00A0of\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
 });
 
-test('source guard: at large text the language chips go two, then one, to a row, so names keep room as they grow', () => {
+test('source guard: the language chips go two to a row, then one at accessibility sizes, so names keep room as they grow (S9)', () => {
   const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
   assert.match(capture, /const \{ fontScale \} = useWindowDimensions\(\);/, 'Report must read the system font scale');
   assert.match(
     capture,
-    /const chipWidth = scale >= 1\.75 \? styles\.languageChipFull : scale >= 1\.3 \? styles\.languageChipWide : null;/,
-    'three chips a row up to 1.3x, two up to 1.75x (iOS AX1), then one',
+    /const chipWidth = scale >= 1\.75 \? styles\.languageChipFull : null;/,
+    'two chips a row up to 1.75x (iOS AX1), then one, by a fixed rule and never by measuring a name',
   );
   const start = capture.indexOf('{LANGUAGES.map((option) => (');
   assert.ok(start >= 0, 'the language chips moved');
   const chip = capture.slice(start, capture.indexOf('/>', start));
   assert.match(chip, /style=\{\[styles\.languageChip, chipWidth\]\}/, 'each chip takes the width for the text size');
-  assert.match(capture, /languageChip: \{ flexGrow: 1, width: '30%'/, 'three chips a row at default text');
-  assert.match(capture, /languageChipWide: \{ width: '45%' \}/, 'two chips a row at large text');
+  assert.match(capture, /languageChip: \{ flexGrow: 1, width: '45%' \}/, 'two chips a row, with no padding of their own beside the button label\'s');
   assert.match(capture, /languageChipFull: \{ width: '100%' \}/, 'one chip a row at accessibility sizes');
+});
+
+test('no language name breaks inside a word on a 360, 375, 390 or 402 pt phone at the text sizes phones offer below 1.75x, chosen or not (S9)', () => {
+  const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  const ui = source('components/ui.tsx').replace(/\s+/g, ' ');
+  const number = (code, pattern) => {
+    const found = code.match(pattern);
+    assert.ok(found, String(pattern));
+    return Number(found[1]);
+  };
+  const page = number(capture, / body: \{[^}]*paddingHorizontal: (\d+)/);
+  const row = capture.match(/ languages: \{([^}]*)\}/)?.[1] ?? '';
+  const gap = number(row, /gap: (\d+)/);
+  const inset = number(row, /paddingHorizontal: (\d+)/);
+  const label = number(ui, / buttonRow: \{[^}]*paddingHorizontal: (\d+)/);
+  const markGap = number(ui, / buttonRow: \{[^}]*[^n]gap: (\d+)/);
+  assert.match(ui, / secondary: \{[^}]*borderWidth: 1,/);
+  assert.match(ui, / groupedEdge: \{ borderWidth: hairline/);
+  const WORDS = { English: 53.8, 'Espa\u00f1ol': 58.2, '\u4e2d\u6587': 30, Filipino: 53.5, 'Ti\u1ebfng': 41.8, 'Vi\u1ec7t': 29.8, '\u0420\u0443\u0441\u0441\u043a\u0438\u0439': 64 };
+  for (const width of [360, 375, 390, 402]) {
+    const chip = (width - 2 * page - 2 / 3 - 2 * inset - gap) / 2;
+    for (const scale of [1, 1.118, 1.15, 1.235, 1.29, 1.3, 1.353, 1.5, 1.7]) {
+      const room = chip - 2 - 2 * label;
+      const chosen = stackedButton(scale) ? room : room - markGap - Math.round(15 * scale);
+      for (const [word, points] of Object.entries(WORDS)) {
+        assert.ok(points * scale <= chosen, `${word} at ${scale}x on ${width} pt: ${(points * scale).toFixed(1)} in ${chosen.toFixed(1)}`);
+      }
+    }
+  }
 });
 
 test('source guard: every flexBasis is a fixed number of points, so a text size change while the app runs re-flows the language chips', () => {
@@ -2667,6 +2708,42 @@ test('Add to map: the waiting note appears and speaks once, after 1.5 s offline 
   }
 });
 
+test('Add to map: a save still running after two seconds is said once, and a quick, settled or waiting one is not (S10)', () => {
+  const js = addToMapEffect('[state, waiting, run]');
+  const run = ({ state = 'saving', waiting = false, save = { started: 0, settled: false, noted: false }, at = 0 } = {}) => {
+    const clock = fakeClock();
+    clock.advance(at);
+    const log = [];
+    const effect = new Function(
+      'state', 'waiting', 'run', 'say', 'mapSavingText', 'WAIT_SPEECH_MS', 'Date', 'setTimeout', 'clearTimeout',
+      `${js}; return effect;`,
+    )(state, waiting, save, (text) => log.push([clock.now(), text]), () => 'Still adding.', 2000, { now: clock.now }, clock.setTimeout, clock.clearTimeout);
+    return { log, clock, save, cleanup: effect() };
+  };
+  const slow = run();
+  slow.clock.advance(1999);
+  assert.deepEqual(slow.log, []);
+  slow.clock.advance(60000);
+  assert.deepEqual(slow.log, [[2000, 'Still adding.']], 'once, two seconds after the tap');
+  const quick = run();
+  quick.clock.advance(1500);
+  quick.cleanup();
+  quick.clock.advance(60000);
+  assert.deepEqual(quick.log, [], 'a save that settles first says nothing extra');
+  const settled = run();
+  settled.save.settled = true;
+  settled.clock.advance(60000);
+  assert.deepEqual(settled.log, [], 'nor one that settled before the screen could show it');
+  const back = run({ at: 1200 });
+  back.clock.advance(60000);
+  assert.deepEqual(back.log, [[2000, 'Still adding.']], 'a button back from the category list keeps the clock of the save');
+  for (const quiet of [{ at: 2000 }, { at: 5000 }, { waiting: true }, { state: 'saved' }, { state: 'idle', save: null }, { save: null }]) {
+    const none = run(quiet);
+    none.clock.advance(60000);
+    assert.deepEqual(none.log, [], JSON.stringify(quiet));
+  }
+});
+
 test('a fault card is not an alert container, since its news is spoken by announce and the role did nothing for VoiceOver (a11y 7)', () => {
   const text = source('components/ResultParts.tsx');
   const card = normalized(text.slice(text.indexOf('export function FaultCard('), text.indexOf('export function AckBox(')));
@@ -2708,8 +2785,6 @@ test('a normal report that arrives while the category picker is open waits for i
       report,
       justWarned: { current: just },
       pendingSpeech: { current: queued },
-      emergencyText: () => 'Possible emergency.',
-      announceUrgent: (text) => calls.push(['urgent', text]),
       focusSoon: (target, speech = []) => calls.push(['focus', target, speech]),
     };
     const { closePicker } = build(functionText('app/result.tsx', ['sayWarning', 'closePicker']), ['closePicker'], deps);
@@ -2725,7 +2800,7 @@ test('a normal report that arrives while the category picker is open waits for i
   assert.deepEqual(run(plain, null, false).calls, [closed, heading], 'a report already announced is not announced again');
   assert.deepEqual(
     run(urgent, null, false, { queued: ['Writing your report in English…'] }),
-    { calls: [closed, ['urgent', 'Possible emergency.'], ['focus', 'report', []]], news: null, failed: null, queued: null },
+    { calls: [closed, ['focus', 'report', []]], news: null, failed: null, queued: null },
     'the warning is said again with one focus move, and older lines still waiting are dropped so none is said over it',
   );
   assert.deepEqual(run(null, null, false, { just: true }).calls, [], 'a tap that lands just after an emergency closed the list does nothing');
@@ -2752,7 +2827,7 @@ test('"Couldn\'t write the report" goes through the speech queue, so it is said 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(reportState !== 'error' \|\| warned\.current\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
+    /useEffect\(\(\) => \{ if \(reportState !== 'error' \|\| warned\.current\) \{ return; \} const line = notYetLine \?\? reportFailedText\(reportError\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
   );
   assert.doesNotMatch(code, /announce\(reportFailedText\(\)\)/);
 });
@@ -3008,7 +3083,6 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
     "const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';",
     "const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';",
     'return <OpenFiling label="Open sf311.org" url="https://sf311.org" />;',
-    "const channel = service?.channel ?? plan?.name ?? 'SF311';",
   ]);
   assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
   assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim() }"));
@@ -3018,6 +3092,7 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
     'the written report\'s filing wins over the earlier /context one, unless the category has changed since it was asked for (#304)',
   );
   assert.doesNotMatch(source('filing.ts'), /sf311|SF311/);
+  assert.equal(source('cityService.ts').match(/sf311|SF311/g)?.length, 1, 'and the name in the no-report line, used only when no other city answers');
 });
 
 test('the route row marks the kind of work with its glyph and names it in text, never by colour alone (WCAG 1.4.1)', () => {
@@ -3056,6 +3131,12 @@ test('Why this route opens in place, a button that says whether it is expanded a
   const press = table.slice(table.indexOf('<Pressable'), table.indexOf('</Pressable>'));
   assert.match(press, /accessibilityRole="button"/);
   assert.match(press, /accessibilityState=\{\{ expanded: open \}\}/);
+  const value = press.match(/accessibilityValue=\{(.*?undefined)\}/)?.[1];
+  assert.ok(value, 'React Native on iOS says "expanded" but has no word for closed (S5)');
+  const spoken = (OS, open) => new Function('Platform', 'open', `return (${value});`)({ OS }, open);
+  assert.deepEqual(spoken('ios', false), { text: 'collapsed' });
+  assert.equal(spoken('ios', true), undefined, 'open, iOS already says "expanded"');
+  assert.equal(spoken('android', false), undefined, 'TalkBack has its own Expand and Collapse');
   assert.match(press, /accessibilityActions=\{toggle \? \[\{ name: toggle \}\] : undefined\}/);
   assert.match(press, /<Text style=\{styles\.whyTitle\}>Why this route<\/Text>/);
   assert.match(table, /\{right \?\? null\} <\/View> \{open \? \( <Card>/, 'Change stays visible while the rows are closed');

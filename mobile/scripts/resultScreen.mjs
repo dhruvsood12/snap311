@@ -18,6 +18,7 @@ const appWatchers = new Set();
 let paused = false;
 let dialler = async () => true;
 let leave = null;
+let stopped = null;
 let go = null;
 let setFocused = null;
 let first = null;
@@ -124,7 +125,10 @@ stubModule('expo-file-system', {
 });
 stubModule('expo-router', {
   ...globalThis.__appStubs['expo-router'],
-  router: { navigate() {}, back: () => leave?.(), canGoBack: () => true },
+  router: { navigate() {}, back: () => (stopped ? stopped() : leave?.()), canGoBack: () => true },
+  usePreventRemove: (on, callback) => {
+    stopped = on ? callback : null;
+  },
   useIsFocused: () => {
     const [focused, set] = React.useState(true);
     setFocused = set;
@@ -155,6 +159,7 @@ export const json = (body, status = 200) => new Response(JSON.stringify(body), {
 export const asked = [];
 export const reports = [];
 let answerCheck = () => json(CHECKED);
+let answerPhoto = () => json(CLASSIFIED);
 
 export function checkWith(answer) {
   answerCheck = answer;
@@ -210,13 +215,14 @@ globalThis.fetch = async (url, init = {}) => {
   const path = new URL(url).pathname;
   asked.push(path);
   if (path === '/classify') {
-    return json(CLASSIFIED);
+    return answerPhoto();
   }
   if (path === '/context') {
     return answerCheck();
   }
   assert.equal(path, '/report');
   return new Promise((resolve, reject) => {
+    init.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
     reports.push({ label: JSON.parse(init.body).chosen_label, answer: (body, status) => resolve(json(body, status)), fail: () => reject(new TypeError('Network request failed')) });
   });
 };
@@ -229,13 +235,14 @@ const settle = async () => {
 
 const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, language: 'en', note: '', ...where, address: '200 Main St', source: 'gps' });
 
-export async function open(t, { where = SF, check = CHECKED } = {}) {
+export async function open(t, { where = SF, check = CHECKED, classify = () => json(CLASSIFIED) } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   for (const list of [log, opened, asked, reports, hardware, alerts]) {
     list.length = 0;
   }
   handlers.clear();
   answerCheck = () => json(check);
+  answerPhoto = classify;
   first = photo('one', where);
   phoneIs('ios');
   const live = await liveApp('app/result.tsx', 'default');
@@ -244,6 +251,7 @@ export async function open(t, { where = SF, check = CHECKED } = {}) {
   const close = () => {
     if (up) {
       up = false;
+      stopped = null;
       live.unmount();
     }
   };
@@ -264,7 +272,7 @@ export async function open(t, { where = SF, check = CHECKED } = {}) {
     pass,
     settle,
     up: () => up,
-    swipeBack: () => leave(),
+    swipeBack: () => (stopped ? stopped() : leave()),
     slowly() {
       slow = true;
     },
@@ -291,8 +299,8 @@ export async function open(t, { where = SF, check = CHECKED } = {}) {
       go(photo(key));
       await pass(2000);
     },
-    async answer(which, body) {
-      reports[which].answer(body);
+    async answer(which, body, status) {
+      reports[which].answer(body, status);
       await settle();
     },
   };
