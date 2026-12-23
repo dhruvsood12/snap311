@@ -6,8 +6,9 @@ make_router(client_of, load_env) builds the routes. serve/app.py mounts them wit
 budget's caller key, _client_key(_client_ip(request)): the socket peer, or cf-connecting-ip when
 TRUST_CF_CONNECTING_IP=1, so callers behind a tunnel are told apart the same way as for /report. Each caller has its
 own limits a minute, an hour and a day (LIMITS), counted before the body is read. Each is at most a quarter of the
-global window Convex keeps for everyone together (convex/functions/writeLimits.ts), so one caller cannot use it all
-up. Many callers together still can.
+global window Convex keeps for everyone together (convex/functions/writeLimits.ts) and of the API's own hourly and
+daily cap for all callers together (GLOBAL_LIMITS), so one caller cannot use either up. GLOBAL_LIMITS holds even if
+caller keys can be forged, as /report's global caps do. Many callers together can still fill Convex's window.
 
 A save forwards only what the map stores: the shape is checked, the point is rounded to 3 decimals as Convex stores
 it, and the address and title are dropped. Every write carries the app's request_id, so a repeat after a timeout
@@ -46,6 +47,8 @@ REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}")
 
 WINDOWS_S = (60, 3600, 86400)
 LIMITS = {"save": (5, 30, 100), "confirm": (15, 60, 200)}
+GLOBAL_WINDOWS_S = (3600, 86400)
+GLOBAL_LIMITS = {"save": (300, 1000), "confirm": (600, 2000)}
 CALLERS_MAX = 4096
 IDLE_S = WINDOWS_S[-1]
 SWEEP_EVERY_S = 10.0
@@ -71,6 +74,7 @@ _hits = OrderedDict()
 _hits_lock = threading.Lock()
 _clock = time.monotonic
 _swept_at = float("-inf")
+_global = {"save": deque(), "confirm": deque()}
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -100,11 +104,26 @@ def ready():
     return config() is not None
 
 
-def retry_after(op, caller):
-    """0 after counting one write by caller for op, else the seconds until each of its windows has room again.
+def _wait_in(hits, now, windows, limits):
+    """Seconds until each of windows has room for one more of hits again, or 0 when all have room now."""
+    wait = 0.0
+    for window, limit in zip(windows, limits):
+        recent = [t for t in hits if now - t < window]
+        if len(recent) >= limit:
+            wait = max(wait, recent[-limit] + window - now)
+    return wait
+
+
+def take(op, caller):
+    """(None, 0.0) after counting one write by caller for op. ("caller", seconds) when the caller is over one of its
+    own LIMITS. ("map", seconds) when all callers together are over the API's own cap for op (GLOBAL_LIMITS, an hour
+    and a day), which holds even if caller keys can be forged, as /report's global caps do. A refused write counts
+    against neither.
+
     Callers are kept least recently used first. Past CALLERS_MAX the oldest is dropped, and at most once every
     SWEEP_EVERY_S the ones unused for IDLE_S (a day, the longest window) are dropped from the old end, as /report's
-    per-IP counters are, so an address is forgotten about a day after its last map write."""
+    per-IP counters are, so an address is forgotten about a day after its last map write. The global counts hold
+    times only."""
     global _swept_at
     with _hits_lock:
         now = _clock()
@@ -116,17 +135,22 @@ def retry_after(op, caller):
         hits = (_hits.pop(key, None) or (deque(), now))[0]
         while hits and now - hits[0] >= WINDOWS_S[-1]:
             hits.popleft()
-        wait = 0.0
-        for window, limit in zip(WINDOWS_S, LIMITS[op]):
-            recent = [t for t in hits if now - t < window]
-            if len(recent) >= limit:
-                wait = max(wait, recent[-limit] + window - now)
-        if not wait:
+        everyone = _global[op]
+        while everyone and now - everyone[0] >= GLOBAL_WINDOWS_S[-1]:
+            everyone.popleft()
+        caller_wait = _wait_in(hits, now, WINDOWS_S, LIMITS[op])
+        map_wait = 0.0 if caller_wait else _wait_in(everyone, now, GLOBAL_WINDOWS_S, GLOBAL_LIMITS[op])
+        if not caller_wait and not map_wait:
             hits.append(now)
+            everyone.append(now)
         _hits[key] = (hits, now)
         while len(_hits) > CALLERS_MAX:
             _hits.popitem(last=False)
-        return wait
+        if caller_wait:
+            return "caller", caller_wait
+        if map_wait:
+            return "map", map_wait
+        return None, 0.0
 
 
 def _how_long(seconds):
@@ -306,9 +330,9 @@ def make_router(client_of, load_env):
     router = APIRouter()
 
     async def handle(request, op, shape, send):
-        wait = retry_after(op, client_of(request))
-        if wait:
-            return JSONResponse(status_code=429, content=caller_limited(wait),
+        scope, wait = take(op, client_of(request))
+        if scope:
+            return JSONResponse(status_code=429, content=caller_limited(wait) if scope == "caller" else BUSY,
                                 headers={"retry-after": str(max(1, math.ceil(wait)))})
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and (len(declared) > 9 or int(declared) > BODY_MAX):

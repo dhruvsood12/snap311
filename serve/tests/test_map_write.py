@@ -8,6 +8,7 @@ import logging
 import re
 import urllib.error
 import urllib.request
+from collections import deque
 from pathlib import Path
 
 import pytest
@@ -104,12 +105,14 @@ def convex(monkeypatch, clock):
     monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
     mapwrite._hits.clear()
     monkeypatch.setattr(mapwrite, "_swept_at", float("-inf"))
+    monkeypatch.setattr(mapwrite, "_global", {"save": deque(), "confirm": deque()})
     return fake
 
 
 @pytest.fixture()
 def lifted(monkeypatch):
     monkeypatch.setattr(mapwrite, "LIMITS", {"save": (10**6,) * 3, "confirm": (10**6,) * 3})
+    monkeypatch.setattr(mapwrite, "GLOBAL_LIMITS", {"save": (10**6,) * 2, "confirm": (10**6,) * 2})
 
 
 def make_client(load_env=lambda: None):
@@ -427,7 +430,7 @@ def test_save_and_confirm_have_separate_limits(client, convex):
 def test_the_caller_table_is_bounded(convex, monkeypatch, clock):
     monkeypatch.setattr(mapwrite, "CALLERS_MAX", 3)
     for i in range(10):
-        assert mapwrite.retry_after("save", f"caller-{i}") == 0
+        assert mapwrite.take("save", f"caller-{i}") == (None, 0.0)
     assert len(mapwrite._hits) == 3
 
 
@@ -510,26 +513,26 @@ def test_a_huge_whole_number_from_convex_is_503(client, convex, lifted):
 
 
 def test_an_idle_caller_is_forgotten_after_a_day(convex, clock):
-    assert mapwrite.retry_after("save", "1.2.3.4") == 0
+    assert mapwrite.take("save", "1.2.3.4") == (None, 0.0)
     assert ("save", "1.2.3.4") in mapwrite._hits
     clock.now += mapwrite.IDLE_S - 1
-    assert mapwrite.retry_after("save", "5.6.7.8") == 0
+    assert mapwrite.take("save", "5.6.7.8") == (None, 0.0)
     assert ("save", "1.2.3.4") in mapwrite._hits
     clock.now += mapwrite.SWEEP_EVERY_S + 1
-    assert mapwrite.retry_after("save", "5.6.7.8") == 0
+    assert mapwrite.take("save", "5.6.7.8") == (None, 0.0)
     assert ("save", "1.2.3.4") not in mapwrite._hits
     clock.now += 10 * 86400
-    assert mapwrite.retry_after("confirm", "9.9.9.9") == 0
+    assert mapwrite.take("confirm", "9.9.9.9") == (None, 0.0)
     assert set(mapwrite._hits) == {("confirm", "9.9.9.9")}
 
 
 def test_a_refused_caller_still_counts_as_recently_seen(convex, clock):
     for _ in range(5):
-        mapwrite.retry_after("save", "1.2.3.4")
+        mapwrite.take("save", "1.2.3.4")
     clock.now += 30
-    assert mapwrite.retry_after("save", "1.2.3.4") > 0
+    assert mapwrite.take("save", "1.2.3.4")[0] == "caller"
     clock.now += mapwrite.IDLE_S - 10
-    mapwrite.retry_after("save", "5.6.7.8")
+    mapwrite.take("save", "5.6.7.8")
     assert ("save", "1.2.3.4") in mapwrite._hits
 
 
@@ -555,3 +558,53 @@ def test_a_busy_map_is_told_apart_from_a_limited_caller(client, convex, lifted):
 def test_a_passing_fault_in_convex_is_503(client, convex, lifted):
     convex.answer = udf(503, "map_unavailable")
     assert (client.post("/map/save", json=SAVE).json()) == mapwrite.UNAVAILABLE
+
+
+def test_all_callers_together_meet_the_api_cap_even_with_forged_addresses(client, convex, clock, monkeypatch):
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    monkeypatch.setattr(mapwrite, "GLOBAL_LIMITS", {"save": (7, 9), "confirm": (600, 2000)})
+    codes = [client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": f"203.0.113.{i}"}).status_code
+             for i in range(10)]
+    assert codes == [200] * 7 + [429] * 3
+    r = client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": "198.51.100.1"})
+    assert (r.status_code, r.json()) == (429, mapwrite.BUSY)
+    assert int(r.headers["retry-after"]) > 60
+    assert len(convex.calls) == 7
+    clock.now += 3601
+    assert [client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": f"192.0.2.{i}"}).status_code
+            for i in range(3)] == [200, 200, 429]
+    clock.now += 86400
+    assert client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": "192.0.2.99"}).status_code == 200
+
+
+def test_a_refused_caller_does_not_use_up_the_api_cap(client, convex, monkeypatch):
+    monkeypatch.setattr(mapwrite, "GLOBAL_LIMITS", {"save": (6, 1000), "confirm": (600, 2000)})
+    assert [client.post("/map/save", json=SAVE).status_code for _ in range(8)] == [200] * 5 + [429] * 3
+    assert len(mapwrite._global["save"]) == 5
+
+
+def test_each_caller_limit_is_at_most_a_quarter_of_the_api_cap():
+    for op in ("save", "confirm"):
+        per_caller = dict(zip(mapwrite.WINDOWS_S, mapwrite.LIMITS[op]))
+        for window, cap in zip(mapwrite.GLOBAL_WINDOWS_S, mapwrite.GLOBAL_LIMITS[op]):
+            assert per_caller[window] * 4 <= cap, (op, window)
+
+
+def test_the_api_cap_holds_only_times(client, convex, lifted):
+    client.post("/map/save", json=SAVE)
+    assert mapwrite._global["save"] and all(isinstance(t, float) for t in mapwrite._global["save"])
+
+
+def test_every_write_that_passes_the_limits_counts_even_if_it_then_fails(client, convex, monkeypatch):
+    monkeypatch.setattr(mapwrite, "GLOBAL_LIMITS", {"save": (3, 1000), "confirm": (600, 2000)})
+    monkeypatch.setattr(mapwrite, "LIMITS", {"save": (10**6,) * 3, "confirm": (10**6,) * 3})
+    convex.error = TimeoutError()
+    assert client.post("/map/save", json=SAVE).status_code == 503
+    convex.error = None
+    convex.answer = udf(422, "map_rejected")
+    assert client.post("/map/save", json=SAVE).status_code == 422
+    assert client.post("/map/save", json={**SAVE, "lat": "north"}).status_code == 400
+    convex.answer = Answer(200, {"id": ID})
+    r = client.post("/map/save", json=SAVE)
+    assert (r.status_code, r.json()) == (429, mapwrite.BUSY)
+    assert len(convex.calls) == 2
