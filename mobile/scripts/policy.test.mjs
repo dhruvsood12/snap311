@@ -515,6 +515,7 @@ test('the policy text and docs describe the three cities the app covers, not San
   }
   const recipients = section(PRIVACY, 'recipients');
   assert.match(recipients, /If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added\./, 'the address search tries each city');
+  assert.ok(recipients.includes("To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's name by itself, or a point the service found."), 'the policy lists every kind of address lookup the app makes (#226)');
   assert.doesNotMatch(recipients, /adds San Francisco, CA/);
   assert.match(recipients, /for a point in Los Angeles, our server sends a small area around it/);
   assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\./);
