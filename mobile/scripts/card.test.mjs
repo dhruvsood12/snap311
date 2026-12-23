@@ -998,3 +998,29 @@ test("the card's +1 reason is in the danger color, in the small text style, like
   assert.match(code, /note: \{ \.\.\.type\.small, color: colors\.danger \},/);
   assert.match(flat(source('components/AddToMap.tsx')), /error: \{ \.\.\.type\.small, color: colors\.danger \},/);
 });
+
+test('a +1 whose request id throws is a failure with Retry, not a button stuck at Saving, and the next tap sends', async () => {
+  const calls = server(() => answer(200, { confirmations: 2 }));
+  const random = globalThis.crypto;
+  let thrown = false;
+  random.getRandomValues = (bytes) => {
+    if (!thrown) {
+      thrown = true;
+      throw new Error('no randomness');
+    }
+    return Object.getPrototypeOf(random).getRandomValues.call(random, bytes);
+  };
+  try {
+    const card = plusOne('throw-1');
+    await card.add().catch(() => {});
+    assert.deepEqual(card.states, ['saving', 'error'], 'the throw ends as the error state, which offers Retry +1');
+    assert.equal(calls.length, 0);
+    assert.equal(store.plusOnePending('throw-1'), null);
+    await card.add();
+    assert.equal(calls.length, 1, 'the next tap sends');
+    assert.match(calls[0].body.request_id, HEX32);
+    assert.deepEqual(card.states, ['saving', 'error', 'saving', 'done']);
+  } finally {
+    delete random.getRandomValues;
+  }
+});

@@ -6,7 +6,7 @@ import { plusOneRequestId } from './plusOnes';
 
 export { plusOneAnswered };
 
-export function sendPlusOne(reportId: string) {
+export async function sendPlusOne(reportId: string) {
   return api.mapConfirm(confirmBody(reportId, plusOneRequestId(reportId, newRequestId)));
 }
 
