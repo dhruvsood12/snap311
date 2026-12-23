@@ -1,5 +1,7 @@
 # The one test run (M4)
 
+**Note, 2026-12-23: this run happened on 2026-12-02.** Dhruv ran the commands in §4, and nothing was changed afterward ([decision](DECISIONS.md#2026-12-02)). The results are in [reports/final_eval.json](../reports/final_eval.json) and the [model card](../reports/MODEL_CARD.md), and the [test ledger](../reports/TEST_LEDGER.md) has the rows written before it. Everything below is the plan as it was written before the run, so "Ready", "Not run yet" and the steps still to do describe that day, not today.
+
 **Ready.** The ViT-L experiment ended on val with neither backbone past its gate, so ens2 is the final model and the 2026-11-02 freeze holds (`docs/DECISIONS.md`, 2026-11-30). The three rows in `reports/TEST_LEDGER.md` are the ones §3.4 describes. Dhruv's commands in §4 are next.
 
 **Not run yet.** Nobody has run a script on `data/test.csv` (`docs/DECISIONS.md`, 2026-11-02; the one baseline-id row a review agent saw is recorded there too). `reports/TEST_LEDGER.md` holds only the three pre-registered rows for this run, merged before any §4 command. The final model is `ens2-siglip2-dinov2-s13` (float32, T 0.865682, τ 0.776587, β 0, no flip), and the frozen-probe baseline is the ViT-B `siglip2-square` probe (`docs/DECISIONS.md`, 2026-11-30).
