@@ -120,7 +120,7 @@ def test_a_host_that_is_ours_is_answered_on_a_cheap_route_and_a_costly_one(api, 
 def assert_refused(api, calls, hosts, status, error):
     for answer in (ask(api.app, hosts), ask_for_a_report(api.app, hosts)):
         assert (answer.status, answer.json(), answer.taken) == (status, error, 0)
-        assert answer.headers[b"connection"] == b"close"
+        assert answer.headers.get(b"connection") == b"close"
     assert untouched(api, calls)
 
 
@@ -197,24 +197,30 @@ def said(caplog):
     return [(r.levelno, r.getMessage()) for r in caplog.records if r.name == "snap311"]
 
 
+def the_one_line(caplog):
+    lines = said(caplog)
+    assert len(lines) == 1, lines
+    return lines[0]
+
+
 def test_a_refused_name_is_logged_once_with_the_setting_and_without_the_name(api, caplog):
     with caplog.at_level(logging.DEBUG):
         ask(api.app, []), ask(api.app, ["localhost, x"])
         assert said(caplog) == [], "no setting would fix a malformed Host"
         for host in (EVIL, "other.example", EVIL):
             ask(api.app, [host])
-    [(level, line)] = said(caplog)
+    level, line = the_one_line(caplog)
     assert level == logging.WARNING and "API_HOSTS" in line and "serve/README.md" in line
     assert EVIL not in caplog.text and "other.example" not in caplog.text
 
 
 @pytest.mark.parametrize("names, parts", [
-    (frozenset(), ["localhost", "any IP address", "no other name", "API_HOSTS"]),
+    (frozenset(), ["localhost", "any IP address", "a tunnel's included", "API_HOSTS, which is empty"]),
     (frozenset({"api.example.org", ".tunnel.example"}), ["localhost", "any IP address", "API_HOSTS", ".tunnel.example, api.example.org"])])
 def test_the_server_says_at_startup_which_names_it_answers_to(caplog, names, parts):
     with caplog.at_level(logging.DEBUG):
         assert reached(names, {"type": "lifespan"}) == (True, [])
-    [(level, line)] = said(caplog)
+    level, line = the_one_line(caplog)
     assert level == logging.WARNING and all(part in line for part in parts), line
 
 
@@ -234,7 +240,7 @@ def test_an_entry_that_is_no_host_name_is_dropped_with_a_warning_and_opens_nothi
     from serve.hostcheck import allowed_names
 
     assert allowed_names(f"good.example.org,{entry}") == {"good.example.org"}
-    [(level, line)] = said(caplog)
+    level, line = the_one_line(caplog)
     assert level == logging.WARNING and "API_HOSTS" in line and "entry 2" in line and "good.example.org" not in line
     app = load(monkeypatch, entry).app
     assert [ask(app, [host]).status for host in (EVIL, "evil.com", "x.evil.com", "localhost")] == [421, 421, 421, 200]

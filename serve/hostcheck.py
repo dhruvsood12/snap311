@@ -77,12 +77,18 @@ class HostCheck:
     def _ours(self, host):
         return not isinstance(host, str) or host in self.names or host.endswith(self.under)
 
+    def _say_names(self):
+        listed = ", ".join(sorted(self.names - {"localhost"}))
+        if listed:
+            log.warning("the API answers to localhost, any IP address and these names from API_HOSTS: %s. It refuses any "
+                        "other host name (serve/README.md)", listed)
+        else:
+            log.warning("the API answers to localhost and any IP address. It refuses any host name, a tunnel's included, "
+                        "that isn't in API_HOSTS, which is empty (serve/README.md)")
+
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan":
-            listed = ", ".join(sorted(self.names - {"localhost"}))
-            log.warning("the API answers to localhost, any IP address and %s; any other host name is refused "
-                        "(serve/README.md)", f"these names from API_HOSTS: {listed}" if listed else
-                        "no other name, because API_HOSTS is empty")
+            self._say_names()
             return await self.app(scope, receive, send)
         host = _host(scope.get("headers") or [])
         if host is not None and self._ours(host):
