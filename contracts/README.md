@@ -16,6 +16,7 @@ The shapes of every message between the app and the API, the 17 categories, and 
 | `work_groups.json` | the API, the app and the map | The 5 kind-of-work groups and the group of each of the 17 labels |
 | `jurisdiction.schema.json` | the packs | The shape of a jurisdiction pack |
 | `jurisdictions/*.json` | the API, and the app's mock mode | The packs: `sf`, `la`, `sd`, `ca_generic`, `caltrans` |
+| `pack_versions.json` | tests | Each pack's `pack_version` and the hash of its content (see the rules for packs below) |
 | `examples/*.json` | tests, CI and the app's mock mode | Valid examples. CI validates them against the schemas. |
 
 `GET /health` → `{"status": "ok", "model_version": "<str>", "num_classes": 17}`, plus the optional fields in `health.response.schema.json`.
@@ -60,13 +61,22 @@ Rules for packs:
 - Every URL is https and its host is on the per-pack allowlist in `serve/tests/test_jurisdictions.py`. Adding a link means adding its host there in the same PR.
 - Fix-time numbers are never stored in a pack. They are measured from the source when asked.
 
+`pack_versions.json` records each pack's `pack_version` with the SHA-256 of its content, and `serve/tests/test_jurisdictions.py` fails when a pack no longer matches its entry. The hash is taken over the parsed JSON with keys sorted and no extra whitespace, so layout and key order don't change it. To change or add a pack:
+1. Edit it and bump its `pack_version`. For `sf.json`, change `PACK_VERSION` in `scripts/build_sf_pack.py` and run the script. A new pack starts with its own `pack_version`; add its id to `PACK_IDS` in `serve/tests/test_jurisdictions.py`.
+2. Update `pack_version` in the examples that quote the pack: `examples/context.response.la.json` and `examples/report.response.la.json` for `la`, `examples/context.response.ca_generic.json` for `ca_generic`.
+3. Run `pytest serve/tests/test_jurisdictions.py`. The failure prints the entry to record. The other tests in that file say what else a new pack needs.
+4. Paste that entry into `pack_versions.json`, over the pack's old line, or as a new line (with a comma after the line before it).
+
+The test can't catch a new hash recorded under the old version, so a reviewer checks that both changed together.
+
 ## Response fields added for V2
 
-`context.response.schema.json` and `report.response.schema.json` gain four optional properties, the same in both. No request schema changed and every v1 response is still valid.
+`context.response.schema.json` and `report.response.schema.json` gain four optional properties, the same in both, and `/context` gains a fifth, `report_writer_on`. No request schema changed and every v1 response is still valid.
 - `jurisdiction`: `{id, kind, name, county, near_boundary}`. `kind` is `adapter_city`, `ca_city`, `ca_unincorporated` or `outside_ca`.
 - `request_type`: `{name, department, authority_group, live_check}`, or null when the jurisdiction has no type for the label. `authority_group` is the label's group in `work_groups.json`.
 - `filing`: `{name, url, phone, app, verified_on}`, plus `phone_label` when there is a phone from a city pack. `url` is null where no link was confirmed. For an `adapter_city`, `phone` is the first pack line whose `reports_for` covers the label (for a not-handled label, the redirect's line, only if `reports_for` covers the label too), and `phone_label` is that line's `label`, which the app shows next to the number. With no such line, `phone` is null and `phone_label` is absent. A `ca_generic` place's phone has no label, so the app offers no call for it.
 - `pack_version`: the `pack_version` of the pack that answered.
+- `report_writer_on` (`/context` only): whether the report writer is turned on for the point's city. It is always true in San Francisco and says nothing about the API key. A missing value is no answer, never a no.
 
 **Rules**
 - Labels are always the `label` strings from `categories.json` (snake_case). Display text comes from `display_name`.

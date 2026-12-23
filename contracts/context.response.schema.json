@@ -137,6 +137,10 @@
         "verified_on": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
       }
     },
-    "pack_version": {"type": "string", "description": "Optional (V2). pack_version of the jurisdiction pack used"}
+    "pack_version": {"type": "string", "description": "Optional (V2). pack_version of the jurisdiction pack used"},
+    "report_writer_on": {
+      "type": "boolean",
+      "description": "Optional (V2). True when the report writer is turned on for this point's city. Outside San Francisco it is the city setting POST /report checks before it answers 'not yet available for this city'. In San Francisco it is always true. It says nothing about the API key: a server without a key gives the same answer here, and its POST /report answers 503. A missing value is no answer (an older server), never a no"
+    }
   }
 }

@@ -120,6 +120,7 @@ function cityContext(label: string, fields: JurisdictionFields): CityContext {
     nearby_checked: live,
     fix_time: live && fields.jurisdiction?.id === 'la' ? laContextExample.fix_time : null,
     data_as_of: laContextExample.data_as_of,
+    report_writer_on: laContextExample.report_writer_on,
     ...fields,
   };
 }
