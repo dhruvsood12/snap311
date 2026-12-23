@@ -357,7 +357,7 @@ test('source guard: each address result row is named by its a11yText builder and
     const visible = shown ?? sample[0] + row[1];
     assert.ok(name.startsWith(visible), `${builder}: "${name}" must start with the visible "${visible}"`);
   }
-  assert.match(code, /current\.fixes\.map\(\(fix\) => \{ const city = cityAt\(fix\.lat, fix\.lng\)\?\.name \?\? ''; return \( <Pressable key=\{`\$\{fix\.lat\},\$\{fix\.lng\}`\}/, 'each found row names the city that contains its match, from PLACE_CITIES');
+  assert.match(code, /current\.fixes\.map\(\(fix\) => \{ const city = cityAt\(fix\.lat, fix\.lng\)\?\.name \?\? fix\.city \?\? ''; return \( <Pressable key=\{`\$\{fix\.lat\},\$\{fix\.lng\}`\}/, 'each found row names the city that contains its match, from PLACE_CITIES');
   assert.match(code, /announce\(matchesText\(search\.fixes\.length\)\);/, 'iOS hears how many matches there are');
 });
 

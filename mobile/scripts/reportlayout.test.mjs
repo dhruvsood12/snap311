@@ -101,7 +101,7 @@ test('identifyBlockedReason gives each reason, with editing winning over a ready
   assert.equal(gate({ editing: true, locationKind: 'address' }), 'Choose an address above or cancel the change first.');
   assert.equal(gate({ hasPhoto: false, editing: true }), 'Take or choose a photo first.');
   assert.equal(gate({ locationKind: 'locating' }), 'Finding the location…');
-  assert.equal(gate({ locationKind: 'outside' }), 'Needs a location in San Francisco, Los Angeles or San Diego. Enter an address above.');
+  assert.equal(gate({ locationKind: 'outside' }), 'Needs a location in California. Enter an address above.');
   assert.equal(gate({ locationKind: 'denied' }), 'Needs a location to route. Enter an address above.');
   assert.equal(gate({ locationKind: 'failed' }), 'Needs a location to route. Enter an address above.');
 });
@@ -173,7 +173,7 @@ const TABLE = [
   [true, false, 'address', null],
   [true, false, 'denied', 'Needs a location to route. Enter an address above.'],
   [true, false, 'failed', 'Needs a location to route. Enter an address above.'],
-  [true, false, 'outside', 'Needs a location in San Francisco, Los Angeles or San Diego. Enter an address above.'],
+  [true, false, 'outside', 'Needs a location in California. Enter an address above.'],
   [true, true, 'idle', 'Choose an address above or cancel the change first.'],
   [true, true, 'locating', 'Choose an address above or cancel the change first.'],
   [true, true, 'ready', 'Choose an address above or cancel the change first.'],

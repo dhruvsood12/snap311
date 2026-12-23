@@ -604,7 +604,7 @@ export function cityList(join: 'and' | 'or') {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} ${join} ${names[names.length - 1]}` : (names[0] ?? '');
 }
 
-export const OUTSIDE_LABEL = "Outside Fixline's cities";
+export const OUTSIDE_LABEL = 'Outside California';
 
 const UNIT = /(?:,\s*|\s+)(?:(?:apt|apartment|unit|ste|suite|rm|room|fl|floor)(?![a-z])\.?\s*#?\s*|#\s*)[a-z0-9-]+\.?$/i;
 const TRAILING_STATE = /^(?:ca|calif|california|usa|us|\d{5}(?:-\d{4})?)$/;
@@ -664,42 +664,64 @@ export function onlyCityName(text: string) {
   return PLACE_CITIES.find((city) => normalWords(city.name).join(' ') === words || new RegExp(`^(?:${city.named.source})$`, 'i').test(words)) ?? null;
 }
 
+export function namesOnlyPlace(text: string, place: { city: string | null; county: string | null }) {
+  const words = placeWords(text).join(' ').replace(/^(?:city|county) of /, '');
+  const county = place.county ? normalWords(place.county).join(' ') : null;
+  const names = [place.city ? normalWords(place.city).join(' ') : null, county, county?.replace(/ county$/, '')];
+  return !words || names.includes(words);
+}
+
+export function onlyCountyName(text: string) {
+  const words = placeWords(text).join(' ');
+  return PLACE_CITIES.some((city) => words === `${normalWords(city.name).join(' ')} county`);
+}
+
 export function trailingCity(text: string) {
   const words = placeWords(text);
   return PLACE_CITIES.find((city) => endsWithWords(words, city.name)) ?? null;
 }
 
-function worksIn() {
-  return `Fixline works in ${cityList('and')}, so enter an address in one of them.`;
+const WORKS_IN = 'Fixline works in California only, so enter an address in California.';
+
+export function elsewhereInCalifornia(lat: number, lng: number) {
+  return cityAt(lat, lng) === null && inCalifornia(lat, lng);
 }
 
 export function placeFix<T extends Point & { source: string }>(fix: T, chosenPhoto = false): Placed<T> {
   const phoneForPhoto = chosenPhoto && fix.source === 'gps';
-  return { kind: PLACE_CITIES.some((city) => city.contains(fix.lat, fix.lng)) ? 'ready' : 'outside', fix, phoneForPhoto };
+  return { kind: cityAt(fix.lat, fix.lng) || inCalifornia(fix.lat, fix.lng) ? 'ready' : 'outside', fix, phoneForPhoto };
 }
 
 export function outsideNote(source: string, phoneForPhoto = false) {
   const where =
     source === 'photo'
-      ? 'The photo was taken outside the cities Fixline covers.'
+      ? 'The photo was taken outside California.'
       : phoneForPhoto
-        ? "This photo's location couldn't be read, and your phone is outside the cities Fixline covers."
-        : 'Your phone is outside the cities Fixline covers.';
-  return `${where} ${worksIn()}`;
+        ? "This photo's location couldn't be read, and your phone is outside California."
+        : 'Your phone is outside California.';
+  return `${where} ${WORKS_IN}`;
 }
 
 export function addressOutsideText(query: string) {
-  return `${query} is outside the cities Fixline covers. ${worksIn()}`;
+  return `${query} is outside California. ${WORKS_IN}`;
 }
 
 export function addressUnplacedText(query: string) {
   return PLACE_CITIES.some((city) => city.named.test(query))
     ? `Fixline couldn't find ${query}. Check the spelling.`
-    : `Fixline couldn't find ${query} in ${cityList('or')}. Check the spelling, or add the city.`;
+    : `Fixline couldn't find ${query} in California. Check the spelling, or add the city.`;
 }
 
 export function addressCityOnlyText(city: PlaceCity) {
   return `Enter a street address in ${city.name}, not just the city.`;
+}
+
+export function placeOnlyText() {
+  return 'Enter a street address or a landmark, not just the city or county.';
+}
+
+export function elsewhereNote() {
+  return `Outside ${cityList('and')}, Fixline names the problem and the city or county to report it to. It can't check for open reports or write one.`;
 }
 
 export function phoneForPhotoNote() {
@@ -713,11 +735,12 @@ export function noLocationNote(denied: boolean, chosenPhoto: boolean) {
     : `${phone.charAt(0).toUpperCase()}${phone.slice(1)}.`;
 }
 
-export function placedNote(placed: Placed<{ source: string }>) {
+export function placedNote(placed: Placed<Point & { source: string }>) {
   if (placed.kind === 'outside') {
     return outsideNote(placed.fix.source, placed.phoneForPhoto);
   }
-  return placed.phoneForPhoto ? phoneForPhotoNote() : null;
+  const notes = [placed.phoneForPhoto && phoneForPhotoNote(), elsewhereInCalifornia(placed.fix.lat, placed.fix.lng) && elsewhereNote()].filter(Boolean);
+  return notes.length > 0 ? notes.join(' ') : null;
 }
 
 const PACIFIC_TIME_ZONE = 'America/Los_Angeles';

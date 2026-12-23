@@ -518,7 +518,7 @@ test('coverage rows follow the place gate: a city reads available exactly when p
 
 test('place.ts decides readiness from the same list About reads, and About and the welcome name only cities the gate has opened', async () => {
   const { PLACE_CITIES } = await import('../src/place.ts');
-  assert.match(flat(source('place.ts')), /kind: PLACE_CITIES\.some\(\(city\) => city\.contains\(fix\.lat, fix\.lng\)\) \? 'ready' : 'outside'/);
+  assert.match(flat(source('place.ts')), /kind: cityAt\(fix\.lat, fix\.lng\) \|\| inCalifornia\(fix\.lat, fix\.lng\) \? 'ready' : 'outside'/);
   const open = PLACE_CITIES.map((city) => city.name);
   for (const path of ['app/(tabs)/about.tsx', 'app/welcome.tsx', 'welcome.ts']) {
     const text = source(path);
