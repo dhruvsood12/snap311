@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import React, { createElement } from 'react';
+import { appModule, stubModule } from './appModules.mjs';
+import { labels, liveApp, shownText } from './renderApp.mjs';
+
+export const example = (name) => JSON.parse(readFileSync(new URL(`../../contracts/examples/${name}`, import.meta.url), 'utf8'));
+const words = (children) => [children].flat(3).filter((part) => typeof part === 'string' || typeof part === 'number').join('');
+
+export const log = [];
+export const opened = [];
+const handlers = new Map();
+export const hardware = [];
+let leave = null;
+let go = null;
+let first = null;
+
+export const CARD_TOP = 600;
+const PAGE = 2000;
+const VIEWPORT = 700;
+
+function useHost(props, make) {
+  React.useEffect(() => {
+    if (!props.ref) {
+      return undefined;
+    }
+    props.ref.current = make();
+    return () => {
+      props.ref.current = null;
+    };
+  }, [props.ref, props.accessibilityLabel, words(props.children)]);
+}
+
+const base = globalThis.__appStubs['react-native'];
+stubModule('react-native', {
+  ...base,
+  Text: function Text(props) {
+    useHost(props, () => ({ name: props.accessibilityLabel ?? words(props.children) }));
+    return base.Text(props);
+  },
+  View: function View(props) {
+    useHost(props, () => ({ name: props.accessibilityLabel ?? null }));
+    React.useEffect(() => {
+      props.onLayout?.({ nativeEvent: { layout: { x: 0, y: CARD_TOP, width: 358, height: 300 } } });
+    }, []);
+    return base.View(props);
+  },
+  ScrollView: function ScrollView(props) {
+    useHost(props, () => ({ scrollTo: (to) => log.push(['scroll', to.y]) }));
+    React.useEffect(() => {
+      props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height: VIEWPORT } } });
+      props.onContentSizeChange?.(390, PAGE);
+    }, []);
+    return base.ScrollView(props);
+  },
+  Pressable: function Pressable(props) {
+    useHost(props, () => ({ name: props.accessibilityLabel ?? null }));
+    const name = props.accessibilityLabel ?? (typeof props.children === 'function' ? words(props.children({ pressed: false }).props.children) : '');
+    if (name) {
+      handlers.set(name, props.onPress);
+    }
+    return base.Pressable(props);
+  },
+  Linking: { openURL: (url) => opened.push(url) },
+  BackHandler: {
+    addEventListener: (name, handler) => {
+      assert.equal(name, 'hardwareBackPress');
+      hardware.push(handler);
+      return { remove: () => hardware.splice(hardware.indexOf(handler), 1) };
+    },
+  },
+  AccessibilityInfo: {
+    ...base.AccessibilityInfo,
+    announceForAccessibility: (line) => log.push(['say', line]),
+    announceForAccessibilityWithOptions: (line) => log.push(['say', line]),
+    sendAccessibilityEvent: (target, type) => log.push([type, target.name]),
+  },
+});
+stubModule('react-native-safe-area-context', { SafeAreaView: (props) => createElement('div', {}, props.children) });
+stubModule('expo-clipboard', { setStringAsync: async () => {} });
+stubModule('expo-file-system', {
+  File: class extends Blob {
+    constructor(uri) {
+      super([uri]);
+    }
+  },
+});
+stubModule('expo-router', {
+  ...globalThis.__appStubs['expo-router'],
+  router: { navigate() {}, back: () => leave?.(), canGoBack: () => true },
+  useLocalSearchParams: () => {
+    const [handoff, setHandoff] = React.useState(first);
+    go = setHandoff;
+    return { handoff };
+  },
+});
+stubModule('../photo', {
+  holdPhoto() {},
+  endFlow() {},
+  finishPhoto() {},
+  discardPhoto() {},
+  preparePhoto: async (uri, key) => ({ uri: `${uri}.resized`, key, base64: 'QUJD' }),
+});
+const { httpApi } = await appModule('api/http.ts');
+stubModule('../api', { ...(await appModule('api/types.ts')), api: httpApi('https://api.test.invalid'), usingMock: false });
+const { handOff } = await appModule('handoff.ts');
+
+export const CLASSIFIED = example('classify.response.json');
+const SF = { lat: 37.7614, lng: -122.4313 };
+export const CHECKED = { ...example('context.response.json'), nearby_open: [] };
+
+export const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+export const asked = [];
+export const reports = [];
+let answerCheck = () => json(CHECKED);
+
+export function checkWith(answer) {
+  answerCheck = answer;
+}
+
+globalThis.fetch = async (url, init = {}) => {
+  const path = new URL(url).pathname;
+  asked.push(path);
+  if (path === '/classify') {
+    return json(CLASSIFIED);
+  }
+  if (path === '/context') {
+    return answerCheck();
+  }
+  assert.equal(path, '/report');
+  return new Promise((resolve, reject) => {
+    reports.push({ label: JSON.parse(init.body).chosen_label, answer: (body) => resolve(json(body)), fail: () => reject(new TypeError('Network request failed')) });
+  });
+};
+
+const settle = async () => {
+  for (let i = 0; i < 12; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
+
+const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, language: 'en', note: '', ...where, address: '200 Main St', source: 'gps' });
+
+export async function open(t, { where = SF, check = CHECKED } = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  for (const list of [log, opened, asked, reports, hardware]) {
+    list.length = 0;
+  }
+  handlers.clear();
+  answerCheck = () => json(check);
+  first = photo('one', where);
+  const live = await liveApp('app/result.tsx', 'default');
+  let up = true;
+  const close = () => {
+    if (up) {
+      up = false;
+      live.unmount();
+    }
+  };
+  t.after(() => {
+    close();
+    t.mock.timers.reset();
+  });
+  leave = close;
+  const pass = async (ms) => {
+    await settle();
+    for (let step = 0; step < ms / 50; step += 1) {
+      t.mock.timers.tick(50);
+    }
+    await settle();
+  };
+  await pass(2000);
+  return {
+    pass,
+    settle,
+    up: () => up,
+    text: () => shownText(live.html()),
+    names: () => labels(live.html()),
+    has: (label) => live.idOf(label) !== null,
+    grab(label) {
+      assert.ok(live.idOf(label), `${label} is on screen`);
+      return handlers.get(label);
+    },
+    tap: (label) => live.press(label),
+    async press(label) {
+      live.press(label);
+      await pass(2000);
+    },
+    async replacePhoto(key) {
+      go(photo(key));
+      await pass(2000);
+    },
+    async answer(which, body) {
+      reports[which].answer(body);
+      await settle();
+    },
+  };
+}

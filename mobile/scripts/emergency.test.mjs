@@ -1,0 +1,355 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { CARD_TOP, CHECKED, CLASSIFIED, asked, checkWith, example, hardware, json, log, open, opened, reports } from './resultScreen.mjs';
+
+const POTHOLE = CLASSIFIED.top_k[0];
+const SIDEWALK = CLASSIFIED.top_k[1];
+const WARNING = 'Possible emergency. This looks dangerous. Call 911.';
+const TITLE = 'This looks dangerous. Call 911.';
+const WIRE = 'A power line is down across the sidewalk.';
+const SAFE = { ...example('report.response.json'), title: 'Pothole', language: 'en' };
+const DANGER = { ...SAFE, title: 'Power line down', description: WIRE, emergency: true };
+const POTHOLE_OPTION = 'Pothole or street pavement damage, Image model, 0.81';
+const SIDEWALK_OPTION = 'Damaged sidewalk, Image model, 0.11';
+const USE = 'Use this category';
+const BACK = 'Back. Step 2\u00A0of\u00A02';
+const CHANGE = 'Change category';
+const WRITE = 'Write my report';
+const NO_REPORTS = 'No open reports of this kind within 75 m.';
+const PICKER = 'What is this?';
+
+const heard = () => log.filter(([kind]) => kind !== 'scroll');
+const count = (kind, value) => log.filter(([a, b]) => a === kind && b === value).length;
+const calls = (path) => asked.filter((one) => one === path).length;
+
+function forget() {
+  log.length = 0;
+  opened.length = 0;
+}
+
+async function assertWarned(screen, why) {
+  assert.ok(screen.up(), `${why}: Result is still open`);
+  assert.ok(screen.text().includes(TITLE) && screen.text().includes(WIRE) && screen.has('Call 911'), `${why}: the card shows its title, what Claude saw and the button`);
+  assert.ok(!screen.text().includes(PICKER), `${why}: the category list is closed`);
+  await screen.pass(3000);
+  assert.deepEqual(heard(), [['say', WARNING], ['focus', TITLE]], `${why}: said once, then one focus move to the title, and nothing after`);
+  assert.ok(count('scroll', CARD_TOP) > 0, `${why}: the card is scrolled into view`);
+  assert.ok(![WRITE, 'Try again', 'Copy report', 'Copy details for the city'].some((label) => screen.has(label)), `${why}: nothing to file under the card, as today`);
+  await screen.press('Call 911');
+  assert.deepEqual(opened, ['tel:911']);
+}
+
+async function writing(t, more) {
+  const screen = await open(t, more);
+  await screen.press(WRITE);
+  assert.deepEqual(reports.map((one) => one.label), [POTHOLE.label]);
+  return screen;
+}
+
+async function choose(screen, option) {
+  await screen.press(CHANGE);
+  await screen.press(option);
+  await screen.press(USE);
+  assert.ok(!screen.text().includes(PICKER));
+}
+
+const isSidewalk = (screen) => screen.text().includes('Damaged sidewalk 0.11');
+const isPothole = (screen) => screen.text().includes('Pothole or street pavement damage 0.81');
+
+test('an emergency with the list closed and nothing changed shows, scrolls, speaks and takes focus', async (t) => {
+  const screen = await writing(t);
+  forget();
+  await screen.answer(0, DANGER);
+  await assertWarned(screen, 'list closed');
+});
+
+test('an emergency that arrives while the category list is open closes the list and shows the card (#304)', async (t) => {
+  const screen = await writing(t);
+  await screen.press(CHANGE);
+  assert.ok(screen.text().includes(PICKER));
+  forget();
+  await screen.answer(0, DANGER);
+  await assertWarned(screen, 'list open');
+});
+
+test('an emergency that arrives with another category only highlighted drops the highlight and keeps the category', async (t) => {
+  const screen = await writing(t);
+  await screen.press(CHANGE);
+  await screen.press(SIDEWALK_OPTION);
+  const checks = calls('/context');
+  forget();
+  await screen.answer(0, DANGER);
+  await assertWarned(screen, 'another category highlighted');
+  assert.ok(isPothole(screen), 'the category is still the pothole');
+  assert.equal(calls('/context'), checks, 'and no new check was started for the highlight');
+  await screen.press(CHANGE);
+  await screen.press(USE);
+  assert.ok(isPothole(screen), 'opening the list again starts from the pothole, not from the old highlight');
+});
+
+test('an emergency about the photo shows even after the category was changed, and the rest of the screen keeps the new category (#304)', async (t) => {
+  const screen = await writing(t);
+  await choose(screen, SIDEWALK_OPTION);
+  assert.ok(isSidewalk(screen));
+  forget();
+  await screen.answer(0, DANGER);
+  await assertWarned(screen, 'category changed');
+  assert.ok(isSidewalk(screen), "the heading keeps the resident's category");
+  await screen.press('Why this route');
+  assert.ok(screen.names().includes('Cross-check: Pending, Claude checks it when writing'), 'Claude never saw the new category, so the table claims neither "Agree" nor "Changed"');
+});
+
+test('in another city the route and its 311 category follow the category on screen, not the one the emergency was asked for', async (t) => {
+  const la = { ...example('context.response.la.json'), request_type: null, report_writer_on: true };
+  const screen = await writing(t, { where: { lat: 34.0537, lng: -118.2428 }, check: la });
+  await choose(screen, SIDEWALK_OPTION);
+  forget();
+  await screen.answer(0, { ...DANGER, jurisdiction: la.jurisdiction, request_type: null, filing: la.filing });
+  await assertWarned(screen, 'Los Angeles, category changed');
+  assert.ok(screen.text().includes('MyLA311 lists this as \u201cReport a Sidewalk Problem\u201d.'));
+  assert.ok(!screen.text().includes('Street Pavement Issues'));
+});
+
+test('an emergency for the category on screen still says what Claude made of it', async (t) => {
+  const screen = await writing(t);
+  await screen.answer(0, DANGER);
+  await screen.pass(3000);
+  await screen.press('Why this route');
+  assert.ok(screen.names().includes('Cross-check: Agree, Claude: pothole or street pavement damage'));
+});
+
+test('an emergency shows even after the check was retried, and the check landing behind it takes no focus and says nothing', async (t) => {
+  const screen = await writing(t);
+  checkWith(() => json({}, 500));
+  await choose(screen, SIDEWALK_OPTION);
+  const late = [];
+  checkWith(() => new Promise((resolve) => late.push(resolve)));
+  await screen.press('Retry check');
+  assert.equal(late.length, 1);
+  forget();
+  await screen.answer(0, DANGER);
+  late[0](json(CHECKED));
+  await assertWarned(screen, 'check retried');
+});
+
+test('a first check that settles while the 911 card is up changes the row but is not spoken over the warning', async (t) => {
+  const screen = await writing(t);
+  const late = [];
+  checkWith(() => new Promise((resolve) => late.push(resolve)));
+  await choose(screen, SIDEWALK_OPTION);
+  forget();
+  await screen.answer(0, DANGER);
+  await screen.pass(500);
+  late[0](json(CHECKED));
+  await assertWarned(screen, 'first check of a new category');
+  assert.ok(screen.names().some((name) => name.startsWith('0 open reports within 75 m.')), 'the row itself is up to date');
+});
+
+test('a normal answer for an old category is still dropped: nothing shown, nothing said', async (t) => {
+  const screen = await writing(t);
+  await choose(screen, SIDEWALK_OPTION);
+  forget();
+  await screen.answer(0, SAFE);
+  await screen.pass(3000);
+  assert.deepEqual(log, []);
+  assert.ok(screen.has(WRITE) && !screen.has('Copy report'));
+});
+
+test('a normal answer that arrives while the list is open still waits for the list to close', async (t) => {
+  const screen = await writing(t);
+  await screen.press(CHANGE);
+  forget();
+  await screen.answer(0, SAFE);
+  await screen.pass(3000);
+  assert.deepEqual(log, []);
+  assert.ok(screen.text().includes(PICKER));
+  await screen.press('Cancel');
+  assert.deepEqual(log, [['focus', 'Pothole'], ['say', 'Your report is ready.']]);
+});
+
+for (const [name, land] of [
+  ['a normal answer', (one) => one.answer({ ...SAFE, category: SIDEWALK.label })],
+  ['a failure', (one) => one.fail()],
+]) {
+  test(`two answers, the emergency first: ${name} for the newer request cannot take the card away or speak over it`, async (t) => {
+    const screen = await writing(t);
+    await choose(screen, SIDEWALK_OPTION);
+    await screen.press(WRITE);
+    assert.deepEqual(reports.map((one) => one.label), [POTHOLE.label, SIDEWALK.label]);
+    forget();
+    await screen.answer(0, DANGER);
+    land(reports[1]);
+    await screen.settle();
+    await assertWarned(screen, name);
+    assert.ok(!screen.text().includes("Couldn't write the report"));
+  });
+
+  test(`two answers, ${name} first: the late emergency takes its place`, async (t) => {
+    const screen = await writing(t);
+    await choose(screen, SIDEWALK_OPTION);
+    await screen.press(WRITE);
+    land(reports[1]);
+    await screen.pass(3000);
+    assert.ok(screen.has(name === 'a failure' ? 'Try again' : 'Copy report'));
+    forget();
+    await screen.answer(0, DANGER);
+    await assertWarned(screen, name);
+    assert.ok(!screen.text().includes("Couldn't write the report"));
+  });
+}
+
+test('two emergencies: the second says nothing while the first card is up, and is shown if the list was opened over the first', async (t) => {
+  await t.test('card up', async (one) => {
+    const screen = await writing(one);
+    await choose(screen, SIDEWALK_OPTION);
+    await screen.press(WRITE);
+    await screen.answer(0, DANGER);
+    await screen.pass(3000);
+    forget();
+    await screen.answer(1, { ...DANGER, description: 'A wire is sparking.' });
+    await screen.pass(3000);
+    assert.deepEqual(log, [], 'one warning, said once');
+    assert.ok(screen.text().includes(WIRE));
+  });
+  await t.test('list open', async (one) => {
+    const screen = await writing(one);
+    await choose(screen, SIDEWALK_OPTION);
+    await screen.press(WRITE);
+    await screen.answer(0, DANGER);
+    await screen.pass(3000);
+    await screen.press(CHANGE);
+    forget();
+    await screen.answer(1, DANGER);
+    await assertWarned(screen, 'second emergency, list open');
+  });
+});
+
+test('an answer about a photo that was replaced or left is dropped, even an emergency, since its screen is gone', async (t) => {
+  await t.test('replaced', async (one) => {
+    const screen = await writing(one);
+    await screen.replacePhoto('two');
+    forget();
+    await screen.answer(0, DANGER);
+    await screen.pass(3000);
+    assert.deepEqual(log, []);
+    assert.ok(!screen.text().includes(TITLE), "the new photo does not wear the old one's warning");
+    assert.ok(screen.has(WRITE));
+  });
+  await t.test('left with Back', async (one) => {
+    const screen = await writing(one);
+    screen.tap(BACK);
+    assert.equal(screen.up(), false);
+    forget();
+    await screen.answer(0, DANGER);
+    await screen.pass(3000);
+    assert.deepEqual(log, [], 'nothing is said over the Report screen');
+  });
+});
+
+for (const [name, prepare, label] of [
+  ['Use this category, another one highlighted', async (screen) => {
+    await screen.press(CHANGE);
+    await screen.press(SIDEWALK_OPTION);
+  }, USE],
+  ['Use this category, nothing new highlighted', (screen) => screen.press(CHANGE), USE],
+  ['Cancel', (screen) => screen.press(CHANGE), 'Cancel'],
+  ['Something else', (screen) => screen.press(CHANGE), 'Something else, See all 17 categories'],
+  ['Change', async () => {}, CHANGE],
+  ['Back, list open', (screen) => screen.press(CHANGE), BACK],
+  ['Back, list closed', async () => {}, BACK],
+  ['Retry check', async (screen) => {
+    checkWith(() => json({}, 500));
+    await choose(screen, SIDEWALK_OPTION);
+    checkWith(() => json(CHECKED));
+  }, 'Retry check'],
+  ['Write my report', (screen) => choose(screen, SIDEWALK_OPTION), WRITE],
+]) {
+  test(`the same moment, just behind the emergency: a tap on ${name} does nothing, so the card stays and is heard`, async (t) => {
+    const screen = await writing(t);
+    await prepare(screen);
+    const tap = screen.grab(label);
+    const sent = asked.length;
+    forget();
+    await screen.answer(0, DANGER);
+    tap();
+    await screen.settle();
+    await assertWarned(screen, name);
+    assert.equal(asked.length, sent, 'and nothing new is sent');
+  });
+}
+
+test('the same moment, just ahead of the emergency: Use this category keeps the new category and the card still shows', async (t) => {
+  const screen = await writing(t);
+  await screen.press(CHANGE);
+  await screen.press(SIDEWALK_OPTION);
+  forget();
+  screen.tap(USE);
+  reports[0].answer(DANGER);
+  await screen.settle();
+  assert.ok(isSidewalk(screen));
+  await assertWarned(screen, 'use, then the emergency');
+});
+
+test('the card holds Back and Change for one second only, then both work', async (t) => {
+  const screen = await writing(t);
+  await screen.answer(0, DANGER);
+  await screen.pass(900);
+  screen.tap(CHANGE);
+  screen.tap(BACK);
+  assert.ok(screen.up() && !screen.text().includes(PICKER), 'held at 900 ms');
+  assert.equal(hardware.length, 1);
+  assert.equal(hardware[0](), true, 'Android Back is held too');
+  await screen.pass(100);
+  assert.equal(hardware[0](), false, 'Android Back leaves again after a second');
+  screen.tap(CHANGE);
+  assert.ok(screen.text().includes(PICKER));
+  await screen.press('Cancel');
+  screen.tap(BACK);
+  assert.equal(screen.up(), false);
+  assert.equal(hardware.length, 0, 'the Back listener goes with the screen');
+});
+
+test('Android Back is left alone for a normal report', async (t) => {
+  const screen = await writing(t);
+  await screen.answer(0, SAFE);
+  await screen.pass(100);
+  assert.equal(hardware.length, 0);
+  screen.tap(BACK);
+  assert.equal(screen.up(), false, 'and the Back button works at once');
+});
+
+test('speech still waiting behind a focus move when the emergency lands is dropped: nothing is said over the warning, and later speech is not stuck', async (t) => {
+  const screen = await writing(t);
+  await screen.press(CHANGE);
+  await screen.press(SIDEWALK_OPTION);
+  forget();
+  screen.tap(USE);
+  await screen.pass(300);
+  assert.deepEqual(heard(), [['focus', 'Damaged sidewalk']], 'the check lines wait for the heading move');
+  forget();
+  await screen.answer(0, DANGER);
+  await assertWarned(screen, 'speech waiting');
+  forget();
+  await choose(screen, POTHOLE_OPTION);
+  assert.equal(count('say', NO_REPORTS), 1);
+});
+
+test('once the warning has been given: Cancel and the same category bring the card back and say it again, only another category clears it, and Claude can flag it again', async (t) => {
+  const screen = await writing(t);
+  await screen.answer(0, DANGER);
+  await screen.pass(3000);
+  for (const way of ['Cancel', USE]) {
+    await screen.press(CHANGE);
+    forget();
+    screen.tap(way);
+    await screen.settle();
+    await assertWarned(screen, way);
+  }
+  await choose(screen, SIDEWALK_OPTION);
+  assert.ok(!screen.text().includes(TITLE), 'a deliberate new category starts over');
+  await screen.press(WRITE);
+  assert.equal(calls('/report'), 2, 'and a report is asked for only when Write my report is pressed');
+  forget();
+  await screen.answer(1, DANGER);
+  await assertWarned(screen, 'flagged again');
+});

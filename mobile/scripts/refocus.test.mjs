@@ -158,27 +158,41 @@ test('result.tsx wires the focus targets to the checking row, the result row, Re
 
 test('Retry check marks the next check as a retry and starts it', () => {
   const retrying = { current: false };
+  const justWarned = { current: true };
   let attempt = 0;
+  let dropped = 0;
   const retryCheck = resultFunction('retryCheck', {
     retrying,
+    justWarned,
+    dropReport: () => {
+      dropped += 1;
+    },
     setContextAttempt: (update) => {
       attempt = update(attempt);
     },
   });
   retryCheck();
-  assert.equal(retrying.current, true);
-  assert.equal(attempt, 1);
+  assert.deepEqual([retrying.current, attempt, dropped], [false, 0, 0], 'a tap that lands just after a 911 warning does nothing (#304)');
+  justWarned.current = false;
+  retryCheck();
+  assert.deepEqual([retrying.current, attempt, dropped], [true, 1, 1]);
 });
 
 test('tell moves focus with the speech queued behind it, or just speaks', () => {
   const calls = [];
+  const warned = { current: false };
   const tell = resultFunction('tell', {
+    warned,
     focusSoon: (target, speech) => calls.push(['focus', target, speech]),
     say: (line) => calls.push(['say', line]),
   });
   tell({ focus: 'duplicate', speech: ['a'] });
   tell({ focus: null, speech: ['b', 'c'] });
   assert.deepEqual(calls, [['focus', 'duplicate', ['a']], ['say', 'b'], ['say', 'c']]);
+  warned.current = true;
+  tell({ focus: 'duplicate', speech: ['d'] });
+  tell({ focus: null, speech: ['e'] });
+  assert.equal(calls.length, 3, 'while a 911 card is up, the check moves no focus and says nothing over it (#304)');
 });
 
 function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, saved = [], body, told = [] }) {
@@ -223,7 +237,7 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     say,
     tell: undefined,
   };
-  const tell = resultFunction('tell', { focusSoon, say });
+  const tell = resultFunction('tell', { warned: { current: false }, focusSoon, say });
   scope.tell = (news) => {
     told.push(news);
     tell(news);
