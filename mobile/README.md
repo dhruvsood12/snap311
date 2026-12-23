@@ -43,7 +43,7 @@ expo-router decodes route params twice, so a `%` in a param is changed on the wa
 ## Layout
 - `src/app/(tabs)/`: the tab screens. `index.tsx` is Report (capture), plus `map.tsx` and `about.tsx`.
 - `src/app/result.tsx`: the result screen, pushed over the tabs. `welcome.tsx`, `privacy.tsx` and `terms.tsx` sit beside it.
-- `src/api/`: contract types, the mock, and the HTTP client for `/classify`, `/context`, `/report` and `/jurisdiction`.
+- `src/api/`: contract types, the mock, and the HTTP client for `/classify`, `/context`, `/report`, `/jurisdiction`, `/map/save` and `/map/confirm`.
 - `src/components/`: shared, non-route components.
 - **Where:** `src/location.ts` (photo GPS, phone GPS, and geocoding kept to the three cities) and `src/place.ts` (`PLACE_CITIES` and `cityAt`, the check that decides readiness; `inCalifornia`, a coarse outline only the mock uses; `pacificDate`). `src/jurisdiction.ts` has `getJurisdiction` for `/jurisdiction`, which returns null for any answer that doesn't fit the contract. No screen calls it yet.
 - **City services:** `src/cityService.ts` (MyLA311's and Get It Done's request types) and `src/filing.ts` (the filing link, phone and wording from the API's answer).
