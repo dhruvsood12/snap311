@@ -57,12 +57,26 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
   }
 }
 
-function refusal(error: unknown) {
-  if (error instanceof ConvexError && typeof error.data === 'string') {
-    const known = REFUSALS.get(error.data);
-    if (known) {
-      return answer(known[0], { error: known[1] });
+function errorCode(error: unknown) {
+  if (!(error instanceof ConvexError) || typeof error.data !== 'string') {
+    return null;
+  }
+  if (error.data.startsWith('"')) {
+    try {
+      const decoded: unknown = JSON.parse(error.data);
+      return typeof decoded === 'string' ? decoded : null;
+    } catch {
+      return null;
     }
+  }
+  return error.data;
+}
+
+function refusal(error: unknown) {
+  const code = errorCode(error);
+  const known = code === null ? undefined : REFUSALS.get(code);
+  if (known) {
+    return answer(known[0], { error: known[1] });
   }
   return answer(422, { error: 'map_rejected' });
 }

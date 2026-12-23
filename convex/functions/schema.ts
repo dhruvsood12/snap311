@@ -49,5 +49,5 @@ export default defineSchema({
     kind: v.union(v.literal('save'), v.literal('confirm')),
     report: v.id('reports'),
     confirmations: v.optional(v.number()),
-  }).index('by_request', ['request_id']),
+  }).index('by_request', ['kind', 'request_id']),
 });

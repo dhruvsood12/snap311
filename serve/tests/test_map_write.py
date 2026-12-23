@@ -22,9 +22,9 @@ contract_client = test_contracts.client
 ROOT = Path(__file__).resolve().parents[2]
 URL = "https://happy-otter-123.convex.cloud"
 SITE = "https://happy-otter-123.convex.site"
-KEY = "k" * 40
+KEY = "Kq7vZ2pL9xW4mN8rT3yB6hJ1cF5sD0gA"
 ID = "j57a1b2c3d4e5f6g7h8i9j0k1l2m3n4"
-REQUEST = "req-0123456789abcdef"
+REQUEST = "0123456789abcdef0123456789abcdef"
 SAVE = {
     "request_id": REQUEST,
     "category": "pavement_defect",
@@ -227,8 +227,10 @@ def test_a_trailing_slash_on_the_url_is_allowed(client, convex, lifted, monkeypa
     {"city_open_nearby": -1},
     {"jurisdiction": ""},
     {"authority_group": "everything"},
-    {"request_id": "short"},
-    {"request_id": "req 0123456789abcdef"},
+    {"request_id": REQUEST[1:]},
+    {"request_id": REQUEST + "0"},
+    {"request_id": REQUEST.upper()},
+    {"request_id": REQUEST[:-1] + "-"},
     {"request_id": 12345678901234567890},
     {"key": KEY},
     {"_id": "j57"},
@@ -250,7 +252,7 @@ def test_a_save_missing_a_required_field_is_400(client, convex, lifted, field):
     assert convex.calls == []
 
 
-@pytest.mark.parametrize("raw", [b"not json", b"[]", b"null", b'"text"'])
+@pytest.mark.parametrize("raw", [b"not json", b"[]", b"null", b'"text"', b"[" * 16000, b'{"a":' * 3000])
 def test_a_body_that_is_not_an_object_is_400(client, convex, lifted, raw):
     r = client.post("/map/save", content=raw, headers={"content-type": "application/json"})
     assert r.status_code == 400
@@ -266,7 +268,7 @@ def test_a_body_over_the_cap_is_413_and_sends_nothing(client, convex, lifted):
 
 @pytest.mark.parametrize("body", [{}, {"id": ID}, {"id": 3, "request_id": REQUEST}, {"id": "short", "request_id": REQUEST},
                                   {"id": "UPPER" * 5, "request_id": REQUEST}, {**CONFIRM, "key": KEY},
-                                  {"id": ID, "request_id": "short"}, {"id": "../" * 10, "request_id": REQUEST}])
+                                  {"id": ID, "request_id": REQUEST[1:]}, {"id": "../" * 10, "request_id": REQUEST}])
 def test_a_malformed_confirm_is_400_and_sends_nothing(client, convex, lifted, body):
     assert client.post("/map/confirm", json=body).status_code == 400
     assert convex.calls == []
@@ -314,7 +316,7 @@ def test_a_failed_call_is_503_and_logs_only_its_class(client, convex, lifted, ca
         r = client.post("/map/save", json=SAVE)
     assert (r.status_code, r.json()) == (503, mapwrite.UNAVAILABLE)
     assert type(error).__name__ in caplog.text
-    for secret in (KEY, "happy-otter", "refused", "reset", "37.76", "-122.41", REQUEST):
+    for secret in (KEY, KEY[:8], KEY[-8:], "happy-otter", "refused", "reset", "37.76", "-122.41", REQUEST):
         assert secret not in caplog.text
 
 
@@ -328,7 +330,7 @@ def test_no_answer_or_log_ever_carries_the_key_the_url_or_the_point(client, conv
             texts.append(client.post("/map/save", json=SAVE).text)
             texts.append(client.post("/map/confirm", json=CONFIRM).text)
     for text in texts + [caplog.text]:
-        for secret in (KEY, "happy-otter", "convex", "37.765", "-122.419"):
+        for secret in (KEY, KEY[:8], KEY[-8:], KEY[12:20], "happy-otter", "convex", "37.765", "-122.419"):
             assert secret not in text
 
 
@@ -423,3 +425,58 @@ def test_the_caller_table_is_bounded(convex, monkeypatch, clock):
     for i in range(10):
         assert mapwrite.retry_after("save", f"caller-{i}") == 0
     assert len(mapwrite._hits) == 3
+
+
+def test_the_opener_ignores_proxies_set_in_the_environment(monkeypatch):
+    for name in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "ALL_PROXY"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")
+    handlers = mapwrite._build_opener().handlers
+    assert not any(isinstance(h, urllib.request.ProxyHandler) and h.proxies for h in handlers)
+    assert any(isinstance(h, mapwrite._NoRedirect) for h in handlers)
+
+
+def test_the_timeout_is_short():
+    assert mapwrite.TIMEOUT_S == 8
+
+
+def test_with_the_root_logger_at_info_no_log_line_names_the_address_or_the_key(client, convex, lifted):
+    root = logging.getLogger()
+    records = []
+
+    class Keep(logging.Handler):
+        def emit(self, record):
+            records.append(record.getMessage())
+
+    keep = Keep(level=logging.INFO)
+    old = root.level
+    root.addHandler(keep)
+    root.setLevel(logging.INFO)
+    try:
+        for answer in (Answer(200, {"id": ID}), udf(403, "map_writes_closed"), Answer(500, b"")):
+            convex.answer = answer
+            client.post("/map/save", json=SAVE)
+        convex.error = urllib.error.URLError(f"cannot reach {SITE}")
+        client.post("/map/save", json=SAVE)
+    finally:
+        root.removeHandler(keep)
+        root.setLevel(old)
+    joined = "\n".join(records)
+    assert records, "expected at least the failure lines"
+    for secret in (KEY, KEY[:8], "happy-otter", "convex.site", "convex.cloud", "37.765"):
+        assert secret not in joined
+
+
+def test_save_and_confirm_keep_separate_counts(client, convex):
+    convex.answer = Answer(200, {"confirmations": 1})
+    assert [client.post("/map/confirm", json=CONFIRM).status_code for _ in range(15)] == [200] * 15
+    convex.answer = Answer(200, {"id": ID})
+    assert client.post("/map/save", json=SAVE).status_code == 200
+
+
+def test_retry_after_counts_from_the_oldest_save_in_the_minute(client, convex, clock):
+    for _ in range(5):
+        assert client.post("/map/save", json=SAVE).status_code == 200
+        clock.now += 10
+    r = client.post("/map/save", json=SAVE)
+    assert r.status_code == 429
+    assert int(r.headers["retry-after"]) == 10

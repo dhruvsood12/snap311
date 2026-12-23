@@ -2,14 +2,15 @@ import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api, internal } from '../functions/_generated/api';
 import { BODY_MAX, CLOSED, WRITE_KEY_MAX, WRITE_KEY_MIN } from '../functions/http';
-import { REQUEST_KEEP_MS } from '../functions/mapWrites';
+import { REQUEST_BATCH, REQUEST_KEEP_MS } from '../functions/mapWrites';
 import schema from '../functions/schema';
 import { LIMITS } from '../functions/writeLimits';
 
 const modules = import.meta.glob('../functions/**/*.*s');
 
 const KEY = 'k'.repeat(WRITE_KEY_MIN - 8) + 'abcdefgh';
-const REQUEST = 'req-0123456789abcdef';
+const REQUEST = '0123456789abcdef0123456789abcdef';
+const rid = (n: number) => n.toString(16).padStart(32, '0');
 
 const report = {
   category: 'pavement_defect',
@@ -103,12 +104,15 @@ test.each(refusedKeys)('a save with %s is refused the same way and writes nothin
 
 test('the scheme must be Bearer', async () => {
   const t = convexTest(schema, modules);
-  const response = await t.fetch('/map/save', {
-    method: 'POST',
-    headers: { authorization: KEY, 'content-type': 'application/json' },
-    body: JSON.stringify({ ...report, request_id: REQUEST }),
-  });
-  expect(response.status).toBe(403);
+  for (const authorization of [KEY, `Xearer ${KEY}`, `bearer ${KEY}`, `Basic ${KEY}`, `Bearer  ${KEY}`]) {
+    const response = await t.fetch('/map/save', {
+      method: 'POST',
+      headers: { authorization, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...report, request_id: REQUEST }),
+    });
+    expect(response.status).toBe(403);
+  }
+  expect((await sizes(t)).reports).toBe(0);
 });
 
 test.each([
@@ -153,8 +157,11 @@ test.each([
 
 test.each([
   ['a missing request id', { ...report }],
-  ['a short request id', { ...report, request_id: 'short' }],
-  ['a request id with odd characters', { ...report, request_id: 'req 0123456789abcdef' }],
+  ['a short request id', { ...report, request_id: REQUEST.slice(1) }],
+  ['a long request id', { ...report, request_id: REQUEST + '0' }],
+  ['an upper-case request id', { ...report, request_id: REQUEST.toUpperCase() }],
+  ['a request id with other characters', { ...report, request_id: REQUEST.slice(0, -1) + '-' }],
+  ['the demo-seed model version', { ...report, request_id: REQUEST, model_version: 'demo-seed' }],
   ['the key sent as a field', { ...report, request_id: REQUEST, key: KEY }],
   ['an unknown field', { ...report, request_id: REQUEST, _id: 'x' }],
   ['an unknown category', { ...report, request_id: REQUEST, category: 'dragons' }],
@@ -176,20 +183,55 @@ test('a +1 needs the key, counts once per request id, and repeats answer the sam
   expect([first.status, first.json]).toEqual([200, { confirmations: 1, repeated: false }]);
   const repeat = await post(t, '/map/confirm', { id, request_id: REQUEST });
   expect([repeat.status, repeat.json]).toEqual([200, { confirmations: 1, repeated: true }]);
-  const second = await post(t, '/map/confirm', { id, request_id: 'req-fedcba9876543210' });
+  const second = await post(t, '/map/confirm', { id, request_id: rid(2) });
   expect(second.json).toEqual({ confirmations: 2, repeated: false });
   expect(await t.run(async (ctx) => (await ctx.db.get(id))?.confirmations)).toBe(2);
 });
 
-test('a request id cannot be reused for another kind of write or another report', async () => {
+test('save ids and +1 ids are kept apart, so the same id under each is two separate writes', async () => {
   const t = convexTest(schema, modules);
   const saved = await post(t, '/map/save', { ...report, request_id: REQUEST });
-  const reused = await post(t, '/map/confirm', { id: saved.json.id, request_id: REQUEST });
-  expect([reused.status, reused.json]).toEqual([409, { error: 'request_reused' }]);
-  const other = await t.mutation(internal.reports.insertReport, report);
-  await post(t, '/map/confirm', { id: other, request_id: 'req-0000000000000001' });
-  const moved = await post(t, '/map/confirm', { id: saved.json.id, request_id: 'req-0000000000000001' });
+  const plus = await post(t, '/map/confirm', { id: saved.json.id, request_id: REQUEST });
+  expect([plus.status, plus.json]).toEqual([200, { confirmations: 1, repeated: false }]);
+  const other = await post(t, '/map/save', { ...report, request_id: rid(7) });
+  await post(t, '/map/confirm', { id: other.json.id, request_id: rid(8) });
+  const again = await post(t, '/map/save', { ...report, request_id: rid(8) });
+  expect([again.status, again.json.repeated]).toEqual([200, false]);
+  expect(again.json.id).not.toBe(other.json.id);
+  expect(await sizes(t)).toMatchObject({ reports: 3, writeRequests: 5 });
+});
+
+test('a +1 id cannot be moved to another report', async () => {
+  const t = convexTest(schema, modules);
+  const first = await t.mutation(internal.reports.insertReport, report);
+  const second = await t.mutation(internal.reports.insertReport, report);
+  await post(t, '/map/confirm', { id: first, request_id: rid(1) });
+  const moved = await post(t, '/map/confirm', { id: second, request_id: rid(1) });
   expect([moved.status, moved.json]).toEqual([409, { error: 'request_reused' }]);
+  expect(await t.run(async (ctx) => (await ctx.db.get(second))?.confirmations ?? 0)).toBe(0);
+});
+
+test('two identical saves arriving at the same moment make one pin and answer the same id', async () => {
+  const t = convexTest(schema, modules);
+  const [a, b] = await Promise.all([
+    post(t, '/map/save', { ...report, request_id: REQUEST }),
+    post(t, '/map/save', { ...report, request_id: REQUEST }),
+  ]);
+  expect([a.status, b.status]).toEqual([200, 200]);
+  expect(a.json.id).toBe(b.json.id);
+  expect([a.json.repeated, b.json.repeated].sort()).toEqual([false, true]);
+  expect(await sizes(t)).toEqual({ reports: 1, writeLimits: 1, writeRequests: 1 });
+});
+
+test('two identical +1s arriving at the same moment count once', async () => {
+  const t = convexTest(schema, modules);
+  const id = await t.mutation(internal.reports.insertReport, report);
+  const [a, b] = await Promise.all([
+    post(t, '/map/confirm', { id, request_id: REQUEST }),
+    post(t, '/map/confirm', { id, request_id: REQUEST }),
+  ]);
+  expect([a.json.confirmations, b.json.confirmations]).toEqual([1, 1]);
+  expect(await t.run(async (ctx) => (await ctx.db.get(id))?.confirmations)).toBe(1);
 });
 
 test('a +1 on a report that is gone is a 404', async () => {
@@ -203,12 +245,12 @@ test('a +1 on a report that is gone is a 404', async () => {
 test('keyed saves still meet the shared window, and keyless calls do not use it up', async () => {
   const t = convexTest(schema, modules);
   for (let i = 0; i < LIMITS.save + 5; i += 1) {
-    expect((await post(t, '/map/save', { ...report, request_id: `req-keyless-${String(i).padStart(8, '0')}` }, null)).status).toBe(403);
+    expect((await post(t, '/map/save', { ...report, request_id: rid(1000 + i) }, null)).status).toBe(403);
   }
   for (let i = 0; i < LIMITS.save; i += 1) {
-    expect((await post(t, '/map/save', { ...report, request_id: `req-keyed-${String(i).padStart(10, '0')}` })).status).toBe(200);
+    expect((await post(t, '/map/save', { ...report, request_id: rid(2000 + i) })).status).toBe(200);
   }
-  const over = await post(t, '/map/save', { ...report, request_id: 'req-keyed-over-000001' });
+  const over = await post(t, '/map/save', { ...report, request_id: rid(3000) });
   expect([over.status, over.json]).toEqual([429, { error: 'rate_limited' }]);
   expect((await sizes(t)).reports).toBe(LIMITS.save);
 });
@@ -226,9 +268,23 @@ test('write receipts are deleted after a day and newer ones are kept', async () 
   const t = convexTest(schema, modules);
   await post(t, '/map/save', { ...report, request_id: REQUEST });
   vi.setSystemTime(Date.now() + REQUEST_KEEP_MS / 2);
-  await post(t, '/map/save', { ...report, request_id: 'req-newer-0000000001' });
+  await post(t, '/map/save', { ...report, request_id: rid(4000) });
   vi.setSystemTime(Date.now() + REQUEST_KEEP_MS / 2 + 1000);
   expect(await t.mutation(internal.mapWrites.expireRequests, {})).toEqual({ deleted: 1 });
   expect((await sizes(t)).writeRequests).toBe(1);
   expect((await sizes(t)).reports).toBe(2);
+});
+
+test('the receipt clean-up works through a flood in batches until none are left', async () => {
+  const t = convexTest(schema, modules);
+  const id = await t.mutation(internal.reports.insertReport, report);
+  await t.run(async (ctx) => {
+    for (let i = 0; i < REQUEST_BATCH * 2 + 3; i += 1) {
+      await ctx.db.insert('writeRequests', { request_id: rid(i), kind: 'confirm', report: id, confirmations: 1 });
+    }
+  });
+  vi.setSystemTime(Date.now() + REQUEST_KEEP_MS + 1000);
+  expect(await t.mutation(internal.mapWrites.expireRequests, {})).toEqual({ deleted: REQUEST_BATCH });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect((await sizes(t)).writeRequests).toBe(0);
 });

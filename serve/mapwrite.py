@@ -16,7 +16,8 @@ returns the same pin or +1 count; nothing here retries.
 MAP_CONVEX_URL is the deployment's https://<name>.convex.cloud address (the HTTP action answers on the matching
 .convex.site address) and MAP_WRITE_KEY its write key, 32 to 256 characters, read at request time. Without both, or
 with either malformed, the routes answer 503 map_unavailable and send nothing. The call has no proxy, no redirect, a
-TIMEOUT_S timeout and an answer cap of RESPONSE_MAX bytes. Nothing about a request is logged but a short reason."""
+TIMEOUT_S (8 s) timeout and an answer cap of RESPONSE_MAX bytes. The limits live in memory, so a restart resets
+them. Nothing about a request is logged but a short reason."""
 import json
 import logging
 import math
@@ -37,11 +38,11 @@ log = logging.getLogger("snap311")
 CONVEX_URL_RE = re.compile(r"https://([a-z]+(?:-[a-z]+)+-\d+)\.convex\.cloud")
 KEY_MIN = 32
 KEY_MAX = 256
-TIMEOUT_S = 10
+TIMEOUT_S = 8
 RESPONSE_MAX = 64 * 1024
 BODY_MAX = 16 * 1024
 ID_RE = re.compile(r"[a-z0-9]{16,64}")
-REQUEST_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")
+REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}")
 
 WINDOWS_S = (60, 3600, 86400)
 LIMITS = {"save": (5, 30, 100), "confirm": (15, 60, 200)}
@@ -73,7 +74,12 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+def _build_opener():
+    """An opener with no proxy, whatever the environment says, and no redirect handling."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
+
+_opener = _build_opener()
 
 
 def config():
@@ -138,7 +144,7 @@ def save_args(body):
         return _bad(f"unknown field {unknown[0][:32]!r}"), None
     request_id = _request_id(body)
     if request_id is None:
-        return _bad("request_id must be 16 to 64 letters, digits, - or _"), None
+        return _bad("request_id must be 32 lower-case hex digits"), None
     args = {"request_id": request_id}
     for name, cap in TEXT_FIELDS.items():
         value = body.get(name)
@@ -185,7 +191,7 @@ def confirm_args(body):
         return _bad("id is not a map report id"), None
     request_id = _request_id(body)
     if request_id is None:
-        return _bad("request_id must be 16 to 64 letters, digits, - or _"), None
+        return _bad("request_id must be 32 lower-case hex digits"), None
     return None, {"id": body["id"], "request_id": request_id}
 
 
@@ -217,7 +223,7 @@ def _call(path, args):
         return 503, UNAVAILABLE
     try:
         answer = json.loads(raw) if raw else None
-    except ValueError:
+    except (ValueError, RecursionError):
         answer = None
     error = answer.get("error") if isinstance(answer, dict) else None
     if status == 200 and isinstance(answer, dict):
@@ -276,7 +282,7 @@ def make_router(client_of, load_env):
             return JSONResponse(status_code=413, content=TOO_LARGE)
         try:
             body = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):
             body = None
         problem, args = shape(body)
         if problem:
