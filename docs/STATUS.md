@@ -795,7 +795,7 @@ Left open:
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
 ## Next (needs Dhruv)
-1. **Delete the old map's project before January 1, 2027.** Dhruv said yes on Dec 23 ("Yes, after verify (Recommended)"), and the new map is verified. Only the step in the Convex dashboard is left, for Dhruv.
+1. **Delete the old map's deployment before January 1, 2027.** Only the deployment goes, not the project. Dhruv said yes on Dec 23 ("Yes, after verify (Recommended)"), and the new map is verified. Only the step in the Convex dashboard is left, for Dhruv.
    - It can't be undone after 7 days. Until then a deleted deployment can be recovered.
    - The live map moved to a new deployment on Dec 23 (top of this page). The old one, whose address is public, was closed the same day at 07:26Z, and three test calls to it were refused.
    - Closing it isn't permanent: it reopens around January 1 unless it is deleted or closed again first. Then anyone with the old address could write to the old map again.
