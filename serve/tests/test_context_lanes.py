@@ -282,9 +282,9 @@ def _rendered(body):
 
 
 @pytest.mark.parametrize("label", ["pavement_defect", "graffiti"])
-def test_sf_v1_output_is_byte_identical_without_the_boundary_file(client, absent, label):
-    r = client.get("/context", params=params("sf", label))
-    assert r.status_code == 200 and r.content == _rendered(v1_body(label))
+def test_sf_v1_output_is_byte_identical_v1_plus_the_writer_answer_without_the_boundary_file(client, absent, label):
+    r = client.get("/context", params={"label": label, "lat": 37.7793, "lng": -122.4193})
+    assert r.status_code == 200 and r.content == _rendered({**v1_body(label), "report_writer_on": True})
 
 
 @pytest.mark.parametrize("label", ["pavement_defect", "graffiti"])

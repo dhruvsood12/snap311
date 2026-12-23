@@ -666,9 +666,10 @@ def context(label: str = Query(...), lat: float = Query(...), lng: float = Query
     if label not in LABELS:
         raise HTTPException(400, "unknown label; see contracts/categories.json")
     try:
-        return _context_or_fallback(label, lat, lng)
+        body = _context_or_fallback(label, lat, lng)
     except ValueError:
         raise HTTPException(400, "bad context request")
+    return {**body, "report_writer_on": _report_writer_on(lat, lng)}
 
 
 @app.get("/jurisdiction")
@@ -757,6 +758,14 @@ def _report_v2_open(place):
     except Exception as e:
         _warn_once(("v2 flag", type(e).__name__), "report could not read REPORT_V2_CITIES: %s", type(e).__name__)
         return False
+
+
+def _report_writer_on(lat, lng):
+    """Whether the report writer is turned on for the point's city, for GET /context: True in San Francisco, else
+    _report_v2_open, with the point resolved as /report resolves it, so the app never offers a report that /report
+    would answer REPORT_NOT_YET. It says nothing about the API key (_report_ready), whose 503 stays /report's own."""
+    in_sf, place = _report_place(lat, lng)
+    return in_sf or _report_v2_open(place)
 
 
 @app.post("/report")
