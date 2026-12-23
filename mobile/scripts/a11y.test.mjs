@@ -2541,12 +2541,14 @@ test('Add to map keeps its state in Result, per report, so the category picker c
 test('Add to map: the waiting note is shown and said together, once, 2 s after the tap, from the save clock alone (#251)', () => {
   const js = addToMapEffect('[state, waiting, run, mountedAt]');
   assert.doesNotMatch(js, /connection/, 'the note is timed from the tap alone');
-  assert.match(source('components/AddToMap.tsx'), /^const WAIT_NOTE_MS = 2000;$/m);
+  assert.match(source('components/AddToMap.tsx'), /^import \{ WAIT_SPEECH_MS, announce \} from '\.\/announce';$/m);
+  assert.doesNotMatch(source('components/AddToMap.tsx'), /WAIT_NOTE_MS|mapSavingText/, 'one waiting note, on the shared 2 s constant');
+  assert.match(source('components/announce.ts'), /^export const WAIT_SPEECH_MS = 2000;$/m);
   const run = (state, waiting, shared = {}, back = false) => {
     const { clock = fakeClock(), log = [], save = { started: 0, settled: false, noted: false } } = shared;
     const effect = new Function(
       'state', 'waiting', 'run', 'remounted', 'mountedAt', 'Date', 'setTimeout', 'clearTimeout', 'setWaiting', 'announce', 'mapWaitingText',
-      'WAIT_GRACE_MS', 'WAIT_NOTE_MS',
+      'WAIT_GRACE_MS', 'WAIT_SPEECH_MS',
       `${js}; return effect;`,
     )(
       state, waiting, 'save' in shared ? shared.save : save, { current: back }, shared.mountedAt ?? clock.now(), { now: clock.now }, clock.setTimeout, clock.clearTimeout,
@@ -2662,42 +2664,6 @@ test('Add to map: the waiting note is shown and said together, once, 2 s after t
   noRun.clock.advance(10000);
   assert.deepEqual(noRun.log, [], 'a save with no run says nothing');
   assert.equal(noRun.clock.pending(), 0);
-});
-
-test('Add to map: a save still running after two seconds is said once, and a quick, settled or waiting one is not (S10)', () => {
-  const js = addToMapEffect('[state, waiting, run]');
-  const run = ({ state = 'saving', waiting = false, save = { started: 0, settled: false, noted: false }, at = 0 } = {}) => {
-    const clock = fakeClock();
-    clock.advance(at);
-    const log = [];
-    const effect = new Function(
-      'state', 'waiting', 'run', 'say', 'mapSavingText', 'WAIT_SPEECH_MS', 'Date', 'setTimeout', 'clearTimeout',
-      `${js}; return effect;`,
-    )(state, waiting, save, (text) => log.push([clock.now(), text]), () => 'Still adding.', 2000, { now: clock.now }, clock.setTimeout, clock.clearTimeout);
-    return { log, clock, save, cleanup: effect() };
-  };
-  const slow = run();
-  slow.clock.advance(1999);
-  assert.deepEqual(slow.log, []);
-  slow.clock.advance(60000);
-  assert.deepEqual(slow.log, [[2000, 'Still adding.']], 'once, two seconds after the tap');
-  const quick = run();
-  quick.clock.advance(1500);
-  quick.cleanup();
-  quick.clock.advance(60000);
-  assert.deepEqual(quick.log, [], 'a save that settles first says nothing extra');
-  const settled = run();
-  settled.save.settled = true;
-  settled.clock.advance(60000);
-  assert.deepEqual(settled.log, [], 'nor one that settled before the screen could show it');
-  const back = run({ at: 1200 });
-  back.clock.advance(60000);
-  assert.deepEqual(back.log, [[2000, 'Still adding.']], 'a button back from the category list keeps the clock of the save');
-  for (const quiet of [{ at: 2000 }, { at: 5000 }, { waiting: true }, { state: 'saved' }, { state: 'idle', save: null }, { save: null }]) {
-    const none = run(quiet);
-    none.clock.advance(60000);
-    assert.deepEqual(none.log, [], JSON.stringify(quiet));
-  }
 });
 
 test('a fault card is not an alert container, since its news is spoken by announce and the role did nothing for VoiceOver (a11y 7)', () => {

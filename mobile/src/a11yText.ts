@@ -31,10 +31,6 @@ export function emergencyText() {
   return 'Possible emergency. This looks dangerous. Call 911.';
 }
 
-export function mapSavingText() {
-  return 'Still adding this to the live map.';
-}
-
 export function mapSavedText() {
   return 'Added to the live map.';
 }

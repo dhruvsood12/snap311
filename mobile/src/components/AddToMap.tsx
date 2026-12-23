@@ -15,7 +15,6 @@ import {
   mapSaveFailedText,
   mapSaveLimitedText,
   mapSavedText,
-  mapSavingText,
   mapWaitingText,
 } from '../a11yText';
 import { api, usingMock } from '../api';
@@ -29,7 +28,6 @@ import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from './ui';
 
 const SPEECH_AFTER_FOCUS_MS = 500;
 const WAIT_GRACE_MS = 1500;
-const WAIT_NOTE_MS = 2000;
 
 export type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
 
@@ -102,7 +100,7 @@ export function AddToMap({
       return;
     }
     const now = Date.now();
-    const stalled = run.started + WAIT_NOTE_MS;
+    const stalled = run.started + WAIT_SPEECH_MS;
     const due = remounted.current ? Math.max(stalled, mountedAt + WAIT_GRACE_MS) : stalled;
     const grace = setTimeout(() => {
       if (run.settled) {
@@ -114,19 +112,6 @@ export function AddToMap({
     }, Math.max(0, due - now));
     return () => clearTimeout(grace);
   }, [state, waiting, run, mountedAt]);
-
-  useEffect(() => {
-    const left = run ? run.started + WAIT_SPEECH_MS - Date.now() : 0;
-    if (state !== 'saving' || waiting || !run || left <= 0) {
-      return;
-    }
-    const wait = setTimeout(() => {
-      if (!run.settled) {
-        say(mapSavingText());
-      }
-    }, left);
-    return () => clearTimeout(wait);
-  }, [state, waiting, run]);
 
   useEffect(() => {
     if (state === 'idle' || state === 'saving' || restored.current) {
