@@ -4,7 +4,8 @@ import { internalMutation } from './_generated/server';
 import { NOT_MAPPED, roundCoord } from './reports';
 
 export const SEED_MODEL_VERSION = 'demo-seed';
-const TEST_MODEL_VERSIONS = [SEED_MODEL_VERSION, 'live-check', 'mock', 'stub'];
+export const TEST_MODEL_VERSIONS = ['live-check', 'mock', 'stub'];
+const RESEEDED = [SEED_MODEL_VERSION, ...TEST_MODEL_VERSIONS];
 
 type SeedReport = {
   category: string;
@@ -20,6 +21,7 @@ type SeedReport = {
   chosen_by: 'model' | 'resident';
   agrees_with_classifier: boolean;
   city_open_nearby: number;
+  area?: string;
 };
 
 const POTHOLE = {
@@ -33,6 +35,7 @@ const REPORTS: SeedReport[] = [
     ...POTHOLE,
     lat: 37.76512,
     lng: -122.41948,
+    area: 'Mission',
     location_source: 'photo',
     language: 'es',
     model_label: 'pavement_defect',
@@ -46,6 +49,7 @@ const REPORTS: SeedReport[] = [
     ...POTHOLE,
     lat: 37.76531,
     lng: -122.41931,
+    area: 'Mission',
     location_source: 'gps',
     language: 'zh-Hans',
     model_label: 'pavement_defect',
@@ -59,6 +63,7 @@ const REPORTS: SeedReport[] = [
     ...POTHOLE,
     lat: 37.76488,
     lng: -122.41962,
+    area: 'Mission',
     location_source: 'typed',
     language: 'en',
     model_label: 'sidewalk_defect',
@@ -104,6 +109,7 @@ const REPORTS: SeedReport[] = [
     agency: 'PW - Street and Environmental Services',
     lat: 37.7609,
     lng: -122.4350,
+    area: 'Castro and Upper Market',
     location_source: 'photo',
     language: 'en',
     model_label: 'graffiti',
@@ -151,18 +157,20 @@ export const demo = internalMutation({
     }
     const dLat = (args.lat ?? MISSION.lat) - MISSION.lat;
     const dLng = (args.lng ?? MISSION.lng) - MISSION.lng;
+    const moved = dLat !== 0 || dLng !== 0;
     const existing = await ctx.db.query('reports').collect();
     let removed = 0;
     for (const report of existing) {
-      if (TEST_MODEL_VERSIONS.includes(report.model_version)) {
+      if (RESEEDED.includes(report.model_version)) {
         await ctx.db.delete(report._id);
         removed += 1;
       }
     }
-    for (const [index, report] of REPORTS.entries()) {
+    for (const [index, { area, ...report }] of REPORTS.entries()) {
       const inCluster = index < 3;
       await ctx.db.insert('reports', {
         ...report,
+        ...(area === undefined || (inCluster && moved) ? {} : { area }),
         lat: roundCoord(inCluster ? report.lat + dLat : report.lat),
         lng: roundCoord(inCluster ? report.lng + dLng : report.lng),
         ...(inCluster && picked

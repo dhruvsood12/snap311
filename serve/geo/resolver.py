@@ -7,7 +7,8 @@
 - **File.** `serve/cache/ca_boundaries.v1.geojson` (gitignored), built by `scripts/build_boundaries.py` from
   Census TIGER/Line places and counties and published as the `geo-boundaries-v1` release asset.
   `scripts/fetch_boundaries.sh` downloads it. The file is read once, and only when its sha256 equals
-  BOUNDARIES_SHA256; a missing or different file leaves the resolver unavailable, so /context answers as v1.
+  BOUNDARIES_SHA256; a missing or different file leaves the resolver unavailable, so /context answers as v1 inside
+  the app's v1 San Francisco box and makes no city call for any other point.
 - **Lookup.** A point outside the whole file's extent, padded by the largest search radius, is outside_ca at
   once. Otherwise a bbox prefilter, then even-odd ray casting over each feature's edges, bucketed by latitude
   band. Line searches clamp cos(lat) from below, so no point on the map makes a search large.

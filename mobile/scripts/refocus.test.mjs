@@ -8,7 +8,7 @@ import * as texts from '../src/a11yText.ts';
 import { validRegion } from '../src/mapLayout.ts';
 import { appModule } from './appModules.mjs';
 
-const { contextFits, noCheckLine, noLiveCheck } = await appModule('cityService.ts');
+const { contextFits, noCheckLine, noLiveCheck, noReportText, offersReport } = await appModule('cityService.ts');
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -118,7 +118,7 @@ test('DuplicateRow puts rowRef on the element that is read, and FaultCard puts a
 
 test('round 10 (design L-c focus): after a 503 not yet the unmounted Write button hands focus to the error line, read once, and Copy details is next', () => {
   const code = flat(source('app/result.tsx'));
-  const effect = code.match(/useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \}(.*?)\}, \[reportState\]\);/)?.[1];
+  const effect = code.match(/useEffect\(\(\) => \{ if \(reportState !== 'error' \|\| warned\.current\) \{ return; \}(.*?)\}, \[reportState\]\);/)?.[1];
   assert.ok(effect, 'no report-failed effect');
   const notYet = effect.match(/else if \(notYetLine\) \{(.*?)\}/)?.[1];
   assert.equal(notYet?.trim(), "focusSoon('fault');", 'the not yet branch moves focus to the card line and passes no speech, so the line is read once');
@@ -132,7 +132,7 @@ test('round 10 (design L-c focus): after a 503 not yet the unmounted Write butto
   assert.ok(card > 0 && footer > card, 'the error card comes before the footer');
   assert.match(
     code.slice(footer),
-    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{detailsText\([^]*?\)\} label="Copy details for the city" \/>/,
+    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{details\} label="Copy details for the city" \/>/,
     'with no report yet, the next control after the hidden Write button is "Copy details for the city", not the report branch\'s "Copy report"',
   );
   const parts = flat(source('components/ResultParts.tsx'));
@@ -149,7 +149,7 @@ test('result.tsx wires the focus targets to the checking row, the result row, Re
   );
   assert.match(code, /const noCheckMessage = useRef<ComponentRef<typeof Text>>\(null\);/);
   assert.match(code, /<View style=\{styles\.noCheck\}> <Text ref=\{noCheckMessage\} style=\{type\.bodyMuted\}>\{noCheckLine\(context, location\)\}<\/Text> <\/View>/, 'a plain Text: no accessible, role or live region');
-  assert.match(code, /tell\(checkNews\(\{ state: 'none', line: noCheckLine\(result, location\) \}, NEARBY_RADIUS_M, retry\)\);/);
+  assert.match(code, /tell\(checkNews\(\{ state: 'none', line: noCheckLine\(result, location\) \}, NEARBY_RADIUS_M, retry, unavailable\(false\)\)\);/);
   assert.match(code, /<Text ref=\{checkingText\} style=\{type\.bodyMuted\}>Checking open city reports within/);
   assert.match(code, /<DuplicateRow rowRef=\{duplicateRow\}/);
   assert.match(code, /kicker="Duplicate check failed"[^>]*actionRef=\{retryLink\}/);
@@ -158,27 +158,41 @@ test('result.tsx wires the focus targets to the checking row, the result row, Re
 
 test('Retry check marks the next check as a retry and starts it', () => {
   const retrying = { current: false };
+  const justWarned = { current: true };
   let attempt = 0;
+  let dropped = 0;
   const retryCheck = resultFunction('retryCheck', {
     retrying,
+    justWarned,
+    dropReport: () => {
+      dropped += 1;
+    },
     setContextAttempt: (update) => {
       attempt = update(attempt);
     },
   });
   retryCheck();
-  assert.equal(retrying.current, true);
-  assert.equal(attempt, 1);
+  assert.deepEqual([retrying.current, attempt, dropped], [false, 0, 0], 'a tap that lands just after a 911 warning does nothing (#304)');
+  justWarned.current = false;
+  retryCheck();
+  assert.deepEqual([retrying.current, attempt, dropped], [true, 1, 1]);
 });
 
 test('tell moves focus with the speech queued behind it, or just speaks', () => {
   const calls = [];
+  const warned = { current: false };
   const tell = resultFunction('tell', {
+    warned,
     focusSoon: (target, speech) => calls.push(['focus', target, speech]),
     say: (line) => calls.push(['say', line]),
   });
   tell({ focus: 'duplicate', speech: ['a'] });
   tell({ focus: null, speech: ['b', 'c'] });
   assert.deepEqual(calls, [['focus', 'duplicate', ['a']], ['say', 'b'], ['say', 'c']]);
+  warned.current = true;
+  tell({ focus: 'duplicate', speech: ['d'] });
+  tell({ focus: null, speech: ['e'] });
+  assert.equal(calls.length, 3, 'while a 911 card is up, the check moves no focus and says nothing over it (#304)');
 });
 
 function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, saved = [], body, told = [] }) {
@@ -202,6 +216,8 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     contextFits,
     noLiveCheck,
     noCheckLine,
+    noReportText,
+    offersReport,
     setContextState: (state) => states.push(state),
     retrying,
     NEARBY_RADIUS_M: RADIUS,
@@ -222,7 +238,7 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     say,
     tell: undefined,
   };
-  const tell = resultFunction('tell', { focusSoon, say });
+  const tell = resultFunction('tell', { warned: { current: false }, focusSoon, say });
   scope.tell = (news) => {
     told.push(news);
     tell(news);
@@ -272,7 +288,10 @@ test('a first check that fails only speaks, both ways it can fail', async () => 
 });
 
 test('round 9 L-f: an LA or SD point given a /context body with no jurisdiction keeps no SF data and reads as an unchecked check', async () => {
-  for (const location of [{ lat: 34.1867, lng: -118.4487 }, { lat: 32.8328, lng: -117.2713 }]) {
+  for (const [location, copy] of [
+    [{ lat: 34.1867, lng: -118.4487 }, 'file them with MyLA311'],
+    [{ lat: 32.8328, lng: -117.2713 }, 'file them with Get It Done'],
+  ]) {
     const saved = [];
     const run = checkRun({ retry: false, outcome: 2, location, saved });
     await run.settle();
@@ -280,8 +299,8 @@ test('round 9 L-f: an LA or SD point given a /context body with no jurisdiction 
     assert.deepEqual(run.states, ['loading', 'error']);
     assert.deepEqual(run.calls, [
       ['say', texts.duplicateCheckStartText(RADIUS)],
-      ['say', texts.duplicateCheckFailedText()],
-    ], 'never "2 open reports nearby" from SF data');
+      ['say', `Duplicate check failed. Retry the check above, or copy the details and ${copy}.`],
+    ], 'never "2 open reports nearby" from SF data, and no tick box to speak of');
   }
   const saved = [];
   const sf = checkRun({ retry: false, outcome: 2, saved });
@@ -321,7 +340,7 @@ function focusRun(target) {
   return moved;
 }
 
-test('round 2 S-1 (b): first check throws, Retry, then request_type null: focus goes to the checking row, then lands on the no-check line, with no extra speech', async () => {
+test('round 2 S-1 (b): first check throws, Retry, then request_type null: focus goes to the checking row, then lands on the no-check line, and only the no-report line follows', async () => {
   const LA_POINT = { lat: 34.0537, lng: -118.2428 };
   const LA_PLACE = { id: 'la', kind: 'adapter_city', name: 'Los Angeles', county: 'Los Angeles', near_boundary: false };
   const body = {
@@ -343,14 +362,16 @@ test('round 2 S-1 (b): first check throws, Retry, then request_type null: focus 
   const again = checkRun({ retry: true, outcome: 'unused', location: LA_POINT, body, told });
   await again.settle();
   assert.deepEqual(again.states, ['loading', 'none']);
-  assert.deepEqual(told, [texts.checkNews({ state: 'loading' }, RADIUS, true), { focus: 'noCheck', speech: [] }]);
+  const noReport = noReportText(body, LA_POINT, false);
+  assert.match(noReport, /^Fixline can't write reports for Los Angeles yet\. Copy the details and /);
+  assert.deepEqual(told, [texts.checkNews({ state: 'loading' }, RADIUS, true), { focus: 'noCheck', speech: [noReport] }]);
   assert.deepEqual(told[0], { focus: 'checking', speech: [] });
-  assert.deepEqual(again.calls, [['focus', 'checking', []], ['focus', 'noCheck', []]], 'the line is read when focus lands on it, once');
+  assert.deepEqual(again.calls, [['focus', 'checking', []], ['focus', 'noCheck', [noReport]]], 'the no-check line is read when focus lands on it, once, and the no-report line comes after it');
   assert.deepEqual(focusRun('noCheck'), ['no-check line node'], 'noCheck resolves to the mounted line, never to nothing');
   assert.deepEqual(focusRun('checking'), ['checking node']);
   const fresh = checkRun({ retry: false, outcome: 'unused', location: LA_POINT, body, told: [] });
   await fresh.settle();
-  assert.deepEqual(fresh.calls, [['say', texts.duplicateCheckStartText(RADIUS)], ['say', "Fixline can't check open city reports for this kind of problem in Los Angeles."]], 'a first load only speaks, as before');
+  assert.deepEqual(fresh.calls, [['say', texts.duplicateCheckStartText(RADIUS)], ['say', `Fixline can't check open city reports for this kind of problem in Los Angeles. ${noReport}`]], 'a first load only speaks, both lines at once');
 });
 
 test('a check started by a new category after a retry is not treated as a retry', async () => {
@@ -568,7 +589,9 @@ test('+1 goes on the report the user opened, which the place on the card always 
   const confirmed = [];
   const run = compile(add.getText(file), {
     setState: () => {},
-    confirm: async (args) => confirmed.push(args),
+    plusOnePending: () => null,
+    sendPlusOne: async (id) => confirmed.push({ id }),
+    plusOneAnswered: () => false,
     trackPlusOne: (id, request) => request,
     follow: async (request) => {
       await request;
@@ -579,7 +602,7 @@ test('+1 goes on the report the user opened, which the place on the card always 
   return run().then(() => {
     assert.deepEqual(confirmed, [{ id: 'K' }]);
     const code = flat(source('components/ClusterCard.tsx'));
-    assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} \/>/);
+    assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} onNote=\{setPlusOneNote\} \/>/);
   });
 });
 

@@ -309,8 +309,8 @@ test('the moved pin and ring keep their places in the screen reader order and th
   assert.deepEqual(paired.map((m) => m.area?.id ?? m.cluster.id), apart.map((m) => m.area?.id ?? m.cluster.id));
   assert.deepEqual([pins[1].lat, pins[1].lng], [37.781, -122.421], 'the place itself is not moved');
   const code = flat(source(MAP));
-  assert.match(code, /\{marks\.map\(\(mark\) => mark\.kind === 'pin' \? \( <Marker key=\{mark\.cluster\.id\} coordinate=\{\{ latitude: mark\.lat, longitude: mark\.lng \}\}/);
-  assert.match(code, /<Marker key=\{mark\.area\.id\} coordinate=\{\{ latitude: mark\.area\.lat, longitude: mark\.area\.lng \}\} anchor=\{MARKER_CENTER\} onPress=\{\(\) => \{ opening\.current\.touched\(\); zoomInto\(mark\.area\); \}\} accessibilityRole="button" accessibilityLabel=\{areaLabel\(mark\.area\.reports, mark\.area\.places, mark\.area\.partial\)\}/);
+  assert.match(code, /\{marks\.map\(\(mark\) => \{ const name = [^;]+; return mark\.kind === 'pin' \? \( <Marker key=\{mark\.cluster\.id\} coordinate=\{\{ latitude: mark\.lat, longitude: mark\.lng \}\}/);
+  assert.match(code, /<Marker key=\{mark\.area\.id\} coordinate=\{\{ latitude: mark\.area\.lat, longitude: mark\.area\.lng \}\} anchor=\{MARKER_CENTER\} onPress=\{\(\) => \{ opening\.current\.touched\(\); zoomInto\(mark\.area\); \}\} accessibilityRole="button" accessibilityLabel=\{name\} title=\{name\}/);
 });
 
 test('a ring of places with unknown counts still sits between them, and counts an unknown place as one report', () => {

@@ -21,8 +21,10 @@ export function writingReportText(language: string) {
   return language === 'English' ? 'Writing your report.' : `Writing your report, in ${language}.`;
 }
 
-export function reportFailedText() {
-  return "Couldn't write the report. Your photo, category and choices are kept.";
+export function reportFailedText(reason?: string | null) {
+  const line = "Couldn't write the report. Your photo, category and choices are kept.";
+  const why = reason?.trim();
+  return why ? `${/[.!?]$/.test(why) ? why : `${why}.`} ${line}` : line;
 }
 
 export function emergencyText() {
@@ -50,7 +52,27 @@ export function offMapText() {
 }
 
 export function mapWaitingText() {
-  return "Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.";
+  return 'Still adding this to the live map. Keep Fixline open.';
+}
+
+export function mapBusyText(wait: string) {
+  return `The map is busy. Try again in ${wait}.`;
+}
+
+export function mapSaveLimitedText(wait: string, filingName?: string) {
+  return `Too many reports were added to the map from your network. Try again in ${wait}, or copy this report and ${fileItText(filingName)}.`;
+}
+
+export function plusOneLimitedText(wait: string) {
+  return `Too many +1 taps came from your network. Try again in ${wait}.`;
+}
+
+export function mapNeedsServerText() {
+  return "This copy of Fixline isn't connected to its server, so it can't add to the live map.";
+}
+
+export function plusOneNeedsServerText() {
+  return "This copy of Fixline isn't connected to its server, so it can't add a +1.";
 }
 
 export function plusOneDoneText() {
@@ -81,8 +103,8 @@ export function plusOneGoneLabel() {
   return 'Report removed. This report is no longer on the map.';
 }
 
-export function plusOneBusyLabel(busyMessage: string) {
-  return `Map busy, retry. ${busyMessage}`;
+export function plusOneRetryLabel(reason: string) {
+  return `Retry +1. ${reason}`;
 }
 
 export function photoAddedText() {
@@ -109,11 +131,12 @@ export function duplicateChoiceText() {
   return 'Choose Same issue or Different.';
 }
 
-export function duplicateCheckText(count: number, capped: boolean, radius: number) {
+export function duplicateCheckText(count: number, capped: boolean, radius: number, canReport = true) {
   if (count === 0) {
     return `No open reports of this kind within ${radius} m.`;
   }
-  return `${openReportsText(count, capped, radius)} ${duplicateChoiceText()}`;
+  const found = openReportsText(count, capped, radius);
+  return canReport ? `${found} ${duplicateChoiceText()}` : found;
 }
 
 export type CheckOutcome =
@@ -124,20 +147,22 @@ export type CheckOutcome =
 
 export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | 'noCheck' | null; speech: string[] };
 
-export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean): CheckNews {
+export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean, noReport: string | null = null): CheckNews {
+  const canReport = noReport === null;
+  const withLine = (line: string) => [noReport ? `${line} ${noReport}` : line];
   if (outcome.state === 'loading') {
     return retry ? { focus: 'checking', speech: [] } : { focus: null, speech: [duplicateCheckStartText(radius)] };
   }
   if (outcome.state === 'ready') {
     if (retry) {
-      return { focus: 'duplicate', speech: outcome.count > 0 ? [duplicateChoiceText()] : [] };
+      return { focus: 'duplicate', speech: noReport ? [noReport] : outcome.count > 0 ? [duplicateChoiceText()] : [] };
     }
-    return { focus: null, speech: [duplicateCheckText(outcome.count, outcome.capped, radius)] };
+    return { focus: null, speech: withLine(duplicateCheckText(outcome.count, outcome.capped, radius, canReport)) };
   }
   if (outcome.state === 'none') {
-    return retry ? { focus: 'noCheck', speech: [] } : { focus: null, speech: [outcome.line] };
+    return retry ? { focus: 'noCheck', speech: noReport ? [noReport] : [] } : { focus: null, speech: withLine(outcome.line) };
   }
-  return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText()] };
+  return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText(noReport)] };
 }
 
 export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null) {
@@ -169,8 +194,12 @@ export function noteFullText(limit: number) {
   return `Note is full at ${limit} characters. Delete some text to type more.`;
 }
 
-export function duplicateCheckFailedText() {
-  return 'Duplicate check failed. Retry the check, or tick the box to file without it.';
+export function duplicateCheckFailedText(noReport: string | null = null) {
+  return `Duplicate check failed. ${noReport ?? 'Retry the check, or tick the box to file without it.'}`;
+}
+
+export function addressSearchText(query: string) {
+  return `Looking up ${query}.`;
 }
 
 export function matchesText(count: number) {
@@ -192,8 +221,20 @@ export function textOnlyAskText() {
   return "Fixline couldn't find this address on the map. It can still use it as typed, but only in San Francisco. Is this address in San Francisco?";
 }
 
-export function writerOffText(city: string, channel: string) {
-  return `Fixline can't write reports for ${city} yet. Copy the details and file them with ${channel}.`;
+function fileYourselfText(place: string, channel: string) {
+  return channel === place ? `report the problem to ${place} directly` : `file them with ${channel}`;
+}
+
+export function writerOffText(place: string, channel: string) {
+  return `Fixline can't write reports for ${place} yet. Copy the details and ${fileYourselfText(place, channel)}.`;
+}
+
+export function retryOrCopyText(place: string, channel: string) {
+  return `Retry the check above, or copy the details and ${fileYourselfText(place, channel)}.`;
+}
+
+export function outsideCaliforniaText() {
+  return 'Fixline only knows where to report problems in California.';
 }
 
 export function textOnlyRefusedText() {

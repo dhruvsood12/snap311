@@ -735,17 +735,17 @@ test('a phone fix is labelled as the phone location, not GPS', () => {
   assert.doesNotMatch(result, /Phone GPS/);
 });
 
-test('the language chips widen at a font scale of 1.3 on Android too, where it arrives as a float just under 1.3', () => {
+test('the language chips stay two to a row until 1.75, then go one to a row, on Android\'s float scales too', () => {
   const code = capture();
   const scale = code.match(/const scale = [^;]*;/)?.[0];
   const width = code.match(/const chipWidth = [^;]*;/)?.[0];
   assert.ok(scale && width, 'no scale or chipWidth');
-  const styles = { languageChipFull: 'full', languageChipWide: 'wide' };
+  const styles = { languageChipFull: 'full' };
   const chip = (fontScale) => new Function('fontScale', 'styles', `${scale} ${width} return chipWidth;`)(fontScale, styles);
   assert.equal(chip(1), null);
   assert.equal(chip(Math.fround(1.15)), null);
-  assert.equal(chip(Math.fround(1.3)), 'wide');
-  assert.equal(chip(Math.fround(1.5)), 'wide');
+  assert.equal(chip(Math.fround(1.3)), null);
+  assert.equal(chip(Math.fround(1.5)), null);
   assert.equal(chip(Math.fround(1.75)), 'full');
   assert.equal(chip(Math.fround(2)), 'full');
 });
@@ -1727,7 +1727,7 @@ test('round 9: a /context answer with no jurisdiction for a point outside SF is 
   assert.equal(S.contextFits(v1, null), true, 'no point: v1 as before');
   assert.equal(S.contextFits({ ...v1, jurisdiction: null }, { lat: 37.7614, lng: -122.4313 }), true);
   const result = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(result, /const fits = contextFits\(result, location\); setContext\(fits \? result : null\); if \(fits && noLiveCheck\(result\)\) \{ .*? \} else if \(!fits \|\| result\.nearby_checked === false\) \{/, 'a misfit body is kept out of state and reads as an unchecked duplicate check, never as "no check" (S4)');
+  assert.match(result, /const fits = contextFits\(result, location\); setContext\(fits \? result : null\); const known = fits \? result : null; const unavailable = \(failed: boolean\) => \(offersReport\(known, location\) \? null : noReportText\(known, location, failed\)\); if \(fits && noLiveCheck\(result\)\) \{ .*? \} else if \(!fits \|\| result\.nearby_checked === false\) \{/, 'a misfit body is kept out of state and reads as an unchecked duplicate check, never as "no check" (S4)');
   assert.match(result, /\{location && context && \(contextState === 'ready' \|\| contextState === 'none' \|\| context\.fix_time\) \? \(/, 'the nearby and fix-time rows need the context, which a misfit never sets');
   assert.match(result, /const nearest = closest\(context\?\.nearby_open \?\? \[\]\);/, 'nor can a misfit name an SF case in the report');
   assert.match(result, /\.\.\.\(context\?\.nearby_checked \? \{ city_open_nearby: context\.nearby_open\.length \} : \{\}\),/, 'nor count SF cases on the map');

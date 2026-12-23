@@ -11,6 +11,18 @@ export class ApiError extends Error {
   }
 }
 
+export class MapWriteError extends ApiError {
+  error: string | null;
+  retryAfter: number | null;
+
+  constructor(status: number, error: string | null, retryAfter: number | null) {
+    super(status, `The server returned ${status}`);
+    this.name = 'MapWriteError';
+    this.error = error;
+    this.retryAfter = retryAfter;
+  }
+}
+
 export type Candidate = {
   label: string;
   display_name: string;
@@ -115,6 +127,7 @@ export type CityContext = JurisdictionFields & {
   nearby_checked: boolean;
   fix_time: FixTime | null;
   data_as_of: string;
+  report_writer_on?: boolean;
 };
 
 export type ReportLocation = {
@@ -158,9 +171,40 @@ export type PreparedPhoto = {
   key: string;
 };
 
+export type MapSaveRequest = {
+  request_id: string;
+  category: string;
+  display_name: string;
+  agency: string;
+  lat: number;
+  lng: number;
+  location_source: 'gps' | 'photo' | 'typed';
+  language: string;
+  model_label: string;
+  submitted_label?: string;
+  confidence: number;
+  chosen_by: 'model' | 'resident';
+  agrees_with_classifier: boolean;
+  model_version: string;
+  city_open_nearby?: number;
+  jurisdiction?: string;
+  authority_group?: WorkGroup;
+};
+
+export type MapConfirmRequest = {
+  id: string;
+  request_id: string;
+};
+
+export type MapSaved = { id: string };
+
+export type MapConfirmed = { confirmations: number };
+
 export interface Api {
   classify(photo: PreparedPhoto, location: GeoPoint | null): Promise<Classification>;
   context(label: string, location: GeoPoint): Promise<CityContext>;
   report(request: ReportRequest): Promise<Report>;
   jurisdiction(location: GeoPoint): Promise<JurisdictionResponse | JurisdictionBadRequest>;
+  mapSave(request: MapSaveRequest): Promise<MapSaved>;
+  mapConfirm(request: MapConfirmRequest): Promise<MapConfirmed>;
 }

@@ -210,19 +210,21 @@ test('the map feeds its measurements to mapLayout and uses every result', () => 
   const code = flat(source('app/(tabs)/map.tsx'));
   assert.match(
     code,
-    /const layout = mapLayout\(\{ screen: screenHeight, top: insets\.top, fullSummary: fullSummaryHeight, summary: summaryHeight, cardOpen: !!\(selected && opened\), list, \}\);/,
+    /const layout = mapLayout\(\{ screen: screenHeight, top: insets\.top, fullSummary: fullSummaryHeight, summary: summaryHeight, cardOpen, list, fits: keyStacked\(size\.fontScale\) \|\| whole\.current \? closedSummaryHeight : Math\.max\(closedSummaryHeight, fullSummaryHeight\), \}\);/,
   );
   assert.doesNotMatch(code, /insets\.top \+ 4 \+ summaryHeight \+ 8/);
   assert.doesNotMatch(code, /\bbelow\b/, 'the map and the list use layout.mapTop, the card layout.cardTop');
   assert.match(code, /<View style=\{styles\.screen\} onLayout=\{\(event\) => setScreenHeight\(event\.nativeEvent\.layout\.height\)\}>/);
   assert.match(code, /<Summary[^>]*compact=\{layout\.compact\}[^>]*onHeight=\{measureSummary\}/);
   assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: layout\.mapTop \}\]\}/);
-  assert.match(code, /const mapHidden = list \|\| !clusters \|\| layout\.cover;/, 'pins behind a covering card are hidden from screen readers');
+  assert.match(code, /const cardOpen = !!\(selected && opened\);/);
+  assert.match(code, /const hidden = layout\.cover \|\| squeezedOut\(screenHeight, layout\.mapTop\);/);
+  assert.match(code, /const mapHidden = list \|\| !clusters \|\| hidden;/, 'pins behind a covering card are hidden from screen readers');
   const list = code.slice(code.indexOf('<PlaceList'), code.indexOf('/>', code.indexOf('<PlaceList')));
-  assert.match(list, /top=\{layout\.mapTop \+ staleInset\}/);
-  assert.match(list, /hidden=\{layout\.cover\}/);
+  assert.match(list, /top=\{layout\.mapTop \+ \(stale && !joined \? noticeInset\(noticeHeight\) : 0\)\}/);
+  assert.match(list, /hidden=\{hidden\}/);
   const card = code.slice(code.indexOf('<ClusterCard'), code.indexOf('/>', code.indexOf('<ClusterCard')));
-  assert.match(card, /maxHeight=\{layout\.cardMax \?\? undefined\} top=\{layout\.cardTop \?\? undefined\}/);
+  assert.match(card, /maxHeight=\{layout\.cardMax \?\? undefined\} top=\{layout\.cardTop \?\? undefined\} room=\{cardRoom\(layout, screenHeight\)\}/);
 });
 
 test('a collapsed Summary keeps the heading and the toggle and drops the totals, the key toggle, the legend and hint', () => {
@@ -231,7 +233,7 @@ test('a collapsed Summary keeps the heading and the toggle and drops the totals,
   const summary = code.slice(start, code.indexOf('function LiveStatus(', start));
   assert.match(summary, /onLayout=\{\(event\) => onHeight\(event\.nativeEvent\.layout\.height, compact\)\}/);
   assert.match(summary, /<Text ref=\{header\} accessibilityRole="header" style=\{type\.category\}>\{heading\}<\/Text> <Pressable/);
-  assert.match(summary, /\{compact \? null : \( <> <View style=\{stacked \? styles\.keyLineStacked : styles\.keyLine\}> <Text style=\{\[styles\.totals, !stacked && styles\.totalsBeside\]\}>.*<TextLink .*\{keyOpen \? \( <ScrollView .*<View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
+  assert.match(summary, /\{compact \? null : \( <> <View style=\{stacked \? styles\.keyLineStacked : styles\.keyLine\} onLayout=.*?> <Text style=\{\[styles\.totals, !stacked && styles\.totalsBeside\]\}>.*<TextLink .*\{keyOpen \? \( <ScrollView .*<View style=\{styles\.legend\}>.*<Text style=\{type\.small\}>Number on a pin/);
   assert.equal(summary.split('compact ? null').length - 1, 1, 'one switch drops the totals, the key, the legend and hint together');
 });
 

@@ -235,8 +235,8 @@ def test_a_failed_context_lookup_logs_no_location_or_text(client, monkeypatch, c
         r = post_report(client, location={"lat": 37.802316, "lng": -122.448612, "address": None})
     assert r.status_code == 200
     assert snap311_lines(caplog) == [
-        (logging.WARNING, "no boundary file: /context answers as v1, /jurisdiction is 503 and /report counts only points "
-                          "inside the app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)"),
+        (logging.WARNING, "no boundary file: /jurisdiction is 503, and /context and /report count only points inside the "
+                          "app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)"),
         (logging.WARNING, "context for report failed: ValueError: writing the report without city data"),
     ]
     assert_no_leak(caplog)
@@ -302,9 +302,10 @@ def real_report(monkeypatch):
     monkeypatch.setattr(appmod, "_fallback_warned", set())
     appmod._report_hits.clear()
 
-    def post(stop_reason="end_turn"):
+    def post(stop_reason="end_turn", content=None):
         write = real.write_report
         stub = v2.StubClient(v2.report(), stop_reason=stop_reason)
+        stub.content = stub.content if content is None else content
         with monkeypatch.context() as m:
             m.setattr(real, "write_report", lambda body, context=None: write(body, context=context, client=stub))
             return TestClient(appmod.app).post("/report", json=dict(v2.request("en"), location=None))
@@ -322,6 +323,18 @@ def test_the_log_tells_the_rejected_stop_reasons_apart(real_report, caplog, stop
     with caplog.at_level(logging.INFO):
         assert post(stop_reason).status_code == 503
     assert snap311_lines(caplog) == [(logging.WARNING, f"report failed: {line}")]
+    assert "SENTINEL" not in caplog.text
+
+
+@pytest.mark.parametrize("content", [[], [{"type": "text", "text": '{"title": "SENTINEL'}],
+                                     [{"type": "text", "text": '{"title": "SENTINEL", "category": "SENTINEL"}'}]],
+                         ids=["no text", "unfinished", "mismatch"])
+def test_an_answer_that_is_not_a_report_has_its_own_reason(real_report, caplog, content):
+    _, _, post, _ = real_report
+    with caplog.at_level(logging.DEBUG):
+        answer = post(content=content)
+    assert answer.status_code == 503 and answer.json()["error"] == "report_unavailable" and "SENTINEL" not in answer.text
+    assert snap311_lines(caplog) == [(logging.WARNING, "report failed: ReportUnreadable: Claude's answer was not a report")]
     assert "SENTINEL" not in caplog.text
 
 

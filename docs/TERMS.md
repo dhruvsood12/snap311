@@ -87,7 +87,7 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 ## Notes for maintainers (not part of the terms)
 
 - Everything above the rule is `TERMS` in `mobile/src/policyText.ts`, which the Terms screen (`mobile/src/app/terms.tsx`) shows. Change that file first, then copy the text here. `mobile/scripts/policy.test.mjs` fails if the two differ.
-- This is draft text, not legal advice. A lawyer should review it before any app-store release. Points for that review: whether to add a dollar cap to the liability section, which California consumer protections can't be waived, venue for disputes, and whether to set a minimum age.
+- This is draft text, not legal advice. A lawyer should review it before any app-store release. Points for that review: whether to add a dollar cap to the liability section, which California consumer protections can't be waived, and venue for disputes. The minimum age is set: 13 or older ("Who can use Fixline" above).
 - No sentence here depends on the map backend deploy. The deploy-dependent text is only in the privacy policy's "The live map" section.
 
 ### Where each statement comes from
@@ -98,7 +98,7 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 | Where Fixline can't draft a report yet, it says so | `serve/app.py` (`report` answers not yet for a point outside San Francisco unless `REPORT_V2_CITIES` lists its city, which `serve/claude_report.py` `v2_enabled` reads, empty by default); `docs/DECISIONS.md` (2026-12-19, Q4: Los Angeles and San Diego reports stay off until the new report writer passes its pre-registered test); the app shows `writerOffText` (`mobile/src/a11yText.ts`) |
 | Not part of SF311, MyLA311, Get It Done or any other 311 service | the filing links are the cities' own sites, opened with `Linking.openURL` (`OpenSf311`, `OpenFiling` in `mobile/src/app/result.tsx`) |
 | Fixline never files | `mobile/src/app/result.tsx` opens the city site with `Linking.openURL` (`OpenSf311`, `OpenFiling`) and copies text with `expo-clipboard`; nothing posts to a city. `CLAUDE.md` hard rule 7 |
-| Call 911 | `mobile/src/app/result.tsx` (the emergency card's Call 911 button dials `tel:911`); `serve/claude_report.py` sets `emergency` |
+| Call 911 | the emergency card's Call 911 button (`mobile/src/app/result.tsx`), the *In danger? Call 911* link on Report and Result (`mobile/src/components/DangerLink.tsx`) and the late alert (`mobile/src/lateWarning.ts`) each dial `tel:911`; `serve/claude_report.py` sets `emergency` |
 | Written by Claude (AI) | `mobile/src/app/result.tsx` (`ReportCard` footnote); model `claude-opus-5-5` unless `REPORT_MODEL` is set, `serve/claude_report.py` |
 | City data as published | `serve/citydata.py` (DataSF 311 Cases), `serve/cities/la.py` (MyLA311 Cases 2026), `serve/cities/sd.py` (Get It Done open requests); see `docs/DATA_SOURCES.md` |
 | City and service names as plain text | see `docs/TRADEMARKS.md` |

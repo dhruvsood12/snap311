@@ -9,7 +9,8 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 
 ### Live
 - v2.0 (`a23cfc7`) is the latest release. v1.0 (`5cb644c`) was the San Francisco app. `geo-boundaries-v1` is a pre-release that holds the California boundary file.
-- The live map's Convex deployment runs #160's functions: ready at 2026-12-21T09:17:42Z from `5637288` (`convex/` is identical to `043476e`), backfill at 09:18:05Z, `RETENTION_ENABLED` set at 09:18:21Z (`docs/V2-MUST-LAND.md`, row 17 still applies to the app's `jurisdiction` field).
+- The live map runs #160's functions. They were first deployed on Dec 21: ready at 2026-12-21T09:17:42Z from `5637288` (`convex/` is identical to `043476e`), backfill at 09:18:05Z, `RETENTION_ENABLED` set at 09:18:21Z (`docs/V2-MUST-LAND.md`, row 17 still applies to the app's `jurisdiction` field).
+  - **On Dec 23 the map moved to a new deployment,** because the old one's address had become public. The new address was never committed. It was set up from `d795d87` (`convex/` is unchanged since `5637288`), with `RETENTION_ENABLED` on. The 7 seeded demo rows came along: they matched the Dec 21 export before the move and again after the import, and the old deployment had no writes in between.
 - The API runs on this Mac, bound to 127.0.0.1, plus a keyless copy on the Wi-Fi address during a phone run. It isn't hosted publicly.
 
 ### Merged, and part of the app and API on `main`
@@ -25,7 +26,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Dependabot bumps in `mobile/`: terser 5.51.4 (#198, `9978bd7`) and semver 6.3.2 (#199, `8a5b854`).
 - Docs and evidence: #154 (`cd8a800`), the city spike and boundary build #155 (`16813fb`), the must-land list #164 (`db58fe8`), Dhruv's Dec 19 decisions #197 (`84afb9a`) and the v2 eval run plan #200 (`ebf93c8`).
 - **The back end** (merged earlier; the app reaches it for the three cities).
-  - #161 (`5e22566`): the offline jurisdiction resolver, the packs, the adapters' base and `GET /jurisdiction`. #171 (`f1aca93`) fetches and checks the boundary asset in CI. Without the file, `/context` answers as v1 and `/jurisdiction` answers 503.
+  - #161 (`5e22566`): the offline jurisdiction resolver, the packs, the adapters' base and `GET /jurisdiction`. #171 (`f1aca93`) fetches and checks the boundary asset in CI. Without the file, `/jurisdiction` answers 503, and `/context` answers as v1 only inside the app's v1 San Francisco box and asks no city about any other point (#303).
   - #156 (`8617ee6`): the contract freeze. `contracts/jurisdictions/ca_generic.json` is the server's filing fallback (the app doesn't use it yet), which lists 105 places (47 cities and 58 counties, counted from the file). 49 have a filing contact (a link, phone or app) and 56 are named only.
   - Los Angeles, on MyLA311 Cases 2026 (`2cy6-i7zn`): #157 (`d6eb4ab`), #168 (`d178937`) and #178 (`4061ef1`). 10 categories have the live check and fix time (fix time reads this year's dataset and `history_dataset`, `serve/cities/la.py`), 3 have the request type and link but no check, and 4 have no matching MyLA311 type (`contracts/jurisdictions/la.json`).
   - San Diego: the open check reads a daily copy of Get It Done data that the server keeps, and fix times come from a committed 12-month snapshot (`serve/cities/data/sd_fix_times.json`, loaded by `_load_fix_times` in `serve/cities/sd.py`): #158 (`73a72e8`), #167 (`cd7cf2b`) and #176 (`866b4e8`). 13 categories have the check and fix time, and 4 have no matching Get It Done type (`contracts/jurisdictions/sd.json`).
@@ -56,12 +57,16 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Run 2 isn't final. Its rules need Dhruv's own read of every answer first (`docs/DECISIONS.md`, 2026-12-21, "The reader's rule, binding"), and that hasn't been done. So Los Angeles and San Diego reports are still off. The full result is in `docs/DECISIONS.md`, 2026-12-23, and both runs are side by side in `docs/OVERVIEW.md`, The report-writer evaluation.
 
 ### Not in v2.0
-- The launch splash (v2.0.1; Dhruv said yes to `expo-splash-screen` on 2026-12-19, Q2, on the condition that a custom splash shows in Expo Go first).
+- The launch splash. It waits for a real build of the app, because Expo Go on iPhone doesn't show a custom one (Dhruv, 2026-12-23: "Splash later, no CoC").
 - Claude-written reports for Los Angeles and San Diego: run 1 of the evaluation failed two criteria, and run 2 passed after the tag but isn't final (above, #258).
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-- Open `v2.0.1` issues (`gh issue list` on Dec 21): #214 to #216, #219 to #222, #224 to #237, #241 to #256 and #258, listed by title in the tracker. Ones that touch this release's wording: #222 (without the boundary file, `/context` sends LA and SD points to DataSF), #241 (LA and SD always offer Write my report, which fails after a photo upload), #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate), #258 (diagnose the two failing eval criteria). #240, "LA open checks stop on Jan 1 2027", is due Dec 31. #217 is a PR and #218 was a v2.0 bug fixed by #223.
+Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, #254 and #276. 47 are open.
+- **In the v2.0.1 milestone, 34:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #251, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
+- **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #304 to #307, #313, #315 to #317, #319 and #322.
+- **Ones that touch v2.0's wording:** #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate) and #258 (diagnose the two failing eval criteria). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
+- **Due Dec 31:** #240, "LA open checks stop on Jan 1 2027".
 
 ### Release
 - v2.0 was tagged on Dec 21 on `a23cfc7`, after the release-candidate device pass (`docs/evidence/v2/rc-pass/README.md`) and the polish PR (#260). It covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
@@ -70,6 +75,12 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - The README shows v2 screens: the demo since #286, and the hero and the other screenshots since #290 (Dec 23, #248). v2.0 itself shipped with v1 screenshots. Design built light and dark social previews (1280x640) from the new screens; they are not in the repo. Dhruv re-uploads the social preview himself after the tag.
 - Known limit: San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in an SF report shown to the resident. Los Angeles and San Diego reports have the gate (#252).
 - #160 is deployed (above). Still open from it: row 18, the coarse place name for map rows.
+- **Owed before v2.0.1 is tagged: iPhone pictures of #294** (no Write my report button where the server can't write one, #241). #294 was merged on the code reviews, the text the test renderer drew and the full test run; nobody had seen it on a simulator or a phone. The session on Dec 23 took no pictures: the app's 15-second limit for preparing a photo ran out while other work filled the Mac. The README's Los Angeles screenshot is retaken in the same session, not before.
+- **v2.0.1 can't be tagged until both 911 fixes (#304 and #317) have been checked on an iPhone, and the late 911 alert on Android.** They were merged on tests and reviews alone.
+  - **No device has shown these yet:** the Call 911 card when it arrives with the category list open; the alert after going back; the alert when the app is opened again; the alert after a swipe back in the card's first second; Call 911 as the alert's main button; the alert over the camera or the photo picker; what VoiceOver and TalkBack say when the alert shows, and when the Call 911 card takes focus, which is now the only thing that reads the warning out (#305); and, on Android, the alert after the app was paused at the moment it was asked for. That last fault, and its fix, are known only from React Native's source.
+  - **If the device check shows that VoiceOver or TalkBack doesn't read the card's title when it takes focus, the separate announcement comes back before the tag.**
+  - **Only a real phone can show this:** the alert coming back after a call that couldn't start. The Simulator reports a failed call as a success. It needs a throwaway build with a harmless number, never 911.
+- **Owed before v2.0.1 is tagged: the iPhone check of #318's map pins.** Tap a pin in the middle of the map, one near its edge, a spot just above a pin, and each of two pins close together. The right card should open, or the map should take the tap, and no bubble should show. No device has shown this change: it rests on the map library's source, a measurement of its empty callout on the Mac and the app tests.
 - Still open from earlier: the LA 2027 dataset id by Jan 1 2027 (row 11; #240, due Dec 31); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)
@@ -624,10 +635,20 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
   - #153 fixes Dependabot's critical `vite` alert and both high `ws` alerts (Dhruv: "Fix vite and ws"). The 8 medium alerts stay open (Known limitations, security; `docs/evidence/deps-vite-ws/notes.md`).
 
 ## In progress (other sessions, per the finish plan)
-- V2: the open PRs, and what "Not in v2.0" and "v2.0.1 follow-up issues" list above.
+- V2: what "Not in v2.0" and "v2.0.1 follow-up issues" list above, and the open PRs. On Dec 23 at 13:41 UTC (`gh pr list`), besides #314, which adds this list, they were:
+  - #310 (draft): `CLAUDE.md` names Claude Opus 5.6 as the report model.
+  - #318, open at that time: map pins have a name on iPhone, and the Map tab keeps its content at large text (#307). The iPhone check it owes is under Release, above.
+  - #320: the server can name the area near a map entry (#306). Nothing calls it yet.
+  - #321 (draft): a 911 warning is never lost while Result is open for the photo (#304).
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations
+- **In v2.0, a 911 warning can be lost while Claude is writing the report (#304, #317).** If Claude answers "possible emergency" while the category list is open, after the category was changed or the open-reports check was retried, or after the resident went back, they may never see or hear it. Fixed on `main` since v2.0, by the tests only: no device has shown it yet. What can still lose one is in the entry on #317 below.
+- **Fixline doesn't meet WCAG 2.1 AA.** The code review of 2026-12-23 found four blockers. They are under Known accessibility gaps.
+- **A 911 warning can still be missed if Fixline isn't open when Claude answers** (#317). It never sends a push notification. From the code, not tried on a device:
+  - **In the background, and the answer gets through:** the warning waits until the app is opened again. Then it is the Call 911 card, spoken once more, if that photo's result is still open, or the phone's own alert if it isn't (`mobile/src/lateWarning.ts`).
+  - **In the background, and the phone pauses the app:** the request can fail or pass its 45 s limit (`REPORT_TIMEOUT_MS` in `mobile/src/api/http.ts`). The app then treats it as a report that failed, so nothing warns.
+  - **Closed:** the answer is lost, and nothing shows when the app is opened again.
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
   - #103 (`92cdb36`) adds a native view, `LocaleA11yView` in `mobile/modules/locale-a11y`. It wraps the report-language text in a `LocaleSpan`: the language chips, the report's title, description and next steps, and the 911 card's body. Even then, TalkBack on Android 14 and later reads a whole item in the window's locale. It uses the tag only when reading by word or by character (#103's description; `docs/evidence/a11y/android-lang/talkback-speech.md`).
   - Expo Go, the path users run today, doesn't include the module. `requireOptionalNativeModule('LocaleA11y')` returns null there, so `LocaleA11yView` is null and the app uses plain `Text` (`mobile/modules/locale-a11y/index.ts`). There, TalkBack users who pick es, zh, fil, vi or ru hear the translated report, the app's main output, in the device's voice with no language information.
@@ -644,6 +665,16 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Very fast injected typing into the address field can lose characters. #146's A/B typed a 210-character burst from the Simulator tool, 3 times on its branch and 3 times on `main` at `5cb644c`. In 4 of the 6 runs, characters were lost before the 200 cap: 77 and 69 of 210 on the branch, 51 and 70 on `main`. The other 2 runs reached the cap. So #146 didn't cause it. On the Android emulator, a fast `adb shell input text` burst on #146's branch landed 55 of 200. Both were injected input, and typing at human speed wasn't checked (#146's description; `docs/evidence/about-address-a11y/notes.md`).
 
 ## Known accessibility gaps
+**The redesigned app, reviewed on 2026-12-23.** A fresh agent read the code of `main` at `eb78037` (`docs/evidence/a11y/review-2026-12-23/`). No simulator or phone was used. It found four WCAG 2.1 AA blockers, 12 things to fix and 12 minor ones. Contrast, target size, labels and most focus moves and announcements are sound in the code. The blockers:
+- Without seeing the map, nobody can tell where a reported problem is (1.1.1, 1.3.1): #306. It needs a place name from the server and a map deploy.
+- Map pins on iPhone have no name for VoiceOver (4.1.2, 1.1.1): #307. #318 gives each pin its name in the code. What VoiceOver says needs a real phone (#271).
+- At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219. #318 makes the room, by sums and app tests; no device has shown it. In landscape an open key still takes the whole screen at 200% until Hide key (#219).
+- A translated report has no language mark on Android in Expo Go (3.1.2). Dhruv accepted this on 2026-12-05. It needs an Android build.
+
+It also found that a 911 warning can be lost (#304), that there is no quick way to 911 until Claude flags a danger (#305), and smaller problems on Report and Result (its S3 to S5, S7 to S11 and M7). All of these are fixed on `main` since, by the tests only: no device has shown them.
+
+**The older list, below, was written for v1.**
+
 Sources:
 - The design session's reviews:
   - `7e6fe1b` (`docs/evidence/a11y/design-final-2026-12-04/`);
@@ -656,7 +687,7 @@ Sources:
 
 #103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of what this list held on Dec 8. Round F (#123 to #134) fixed most of what it held on Dec 9. On Dec 12 the final v1 round (#146 to #148) fixed the note's and the address field's silently refused keys, About's digits and extra stops, and the four Add to map items. Each fix is under Done, and this list is what is left. Line numbers are on `2ad1610`.
 
-This list was written for v1. The screens have been redesigned since, and only the Colour item below has been checked against the current map (Dec 23).
+This list was written for v1, and the screens have been redesigned since. The 2026-12-23 review covers the current screens. Where the two differ, go by the review.
 - **VoiceOver hasn't been checked on any device.** Every focus move and announcement added since #60 was heard on TalkBack only, or not at all. The `9083088` review assumes VoiceOver behaves as the code intends. It lists what it couldn't check:
   - where focus lands after the welcome's 250 ms delay and fade, and whether the escape gesture closes the welcome;
   - whether queued announcements survive screen changes;
@@ -664,12 +695,12 @@ This list was written for v1. The screens have been redesigned since, and only t
   - where focus lands after the photo picker closes;
   - whether VoiceOver reaches the react-native-maps pins, and where focus goes after a ring zoom.
 
-  With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be. The phone run covers these (`docs/PHONE_RUN.md`, §4 step 13).
-- **Colour (1.4.1):** no gap is known in the current map. Since #203 a pin shows its work group's symbol as well as its colour, and v1's agency letters are gone. The key, the List view and the place card use the same mark (`mobile/src/components/PinDot.tsx`), and the key names each group in words. The full accessibility review hasn't been repeated on this map.
+  With an emergency report, the whole warning, "Possible emergency. This looks dangerous. Call 911.", is now the name of the title that takes focus, and nothing else is announced (#305). So it is heard only if the focus move lands, and no device has checked that. The phone run covers these (`docs/PHONE_RUN.md`, §4 step 13).
+- **Colour (1.4.1):** no gap is known in the current map. Since #203 a pin shows its work group's symbol as well as its colour, and v1's agency letters are gone. The key, the List view and the place card use the same mark (`mobile/src/components/PinDot.tsx`), and the key names each group in words. The 2026-12-23 review measured it: every pin and ring passes on the map tiles it sampled.
 - **Language chips (3.2.2, nit; the `9083088` review, item 6):** language chips are radios that commit and close on choice. Fix: make them buttons with a selected state once the Android language overlay passes selected (gate nit 12).
 - **Focus (2.4.3), follow-ups:**
   - From #110's reviews (#124 fixed the rest):
-    - Without the old live region, Android may no longer say "Identifying…" on first entry (not tested either way).
+    - "Identifying…" takes focus when Result opens (S7 of the Dec 23 review). Whether the phone's own focus on a new screen overrides it isn't tested.
     - `LangText` has no guard if a future Expo stops wrapping native views.
   - From #118:
     - A screen reader user who swipes onto the Note field or the language row without activating it hasn't "moved on", so a late location result can still take focus. React Native 0.88 has no accessibility-focus event, so the app can't tell (#124's description). A later candidate is one location row that changes in place, instead of "Finding the location…" followed by the location line.
@@ -698,8 +729,8 @@ This list was written for v1. The screens have been redesigned since, and only t
   - The Map (#130's deferred list): with no Convex URL set there is no `ConvexProvider`, so the error screen's `useConvexConnectionState` would throw. That is reachable only if the empty state itself throws.
   - TalkBack's Expand and Collapse (#133): `TextLink`'s listed action replaces React Native's own, so its entry has an empty label. TalkBack should name a standard action by its id, but no device has confirmed the menu's wording.
 - **Text size and layout (1.4.4, 1.4.10):**
-  - In AX5 landscape the 911 card's auto-scroll lands on the card's top, and a small scroll shows the whole "Call 911" button (`docs/evidence/a11y/chrome-text-200/ax5-l-911-card.jpg`, `ax5-l-911-call.jpg`).
-  - A selected "РУССКИЙ" chip below a font scale of 1.3 may break mid-word: #96's review measured about 72 pt of text against 62 pt of room. The selected "Tiếng Việt" chip may wrap to two lines on a 375 pt phone at the default size, staying above 48 pt (#90's review). Neither was checked on screen.
+  - The 911 card's button now comes straight after its title (#305). By the sums it fits on screen at 200% text on an iPhone SE 3, upright and on its side; on a 640 x 360 Android phone with a three-button bar, on its side, it still needs a short scroll. No device has checked it. The older pictures (`docs/evidence/a11y/chrome-text-200/ax5-l-911-card.jpg`, `ax5-l-911-call.jpg`) show the button below the description.
+  - Language names no longer break inside a word at font scales up to 1.7 on phones 360 pt wide and up: the chips go two to a row, with no padding of their own (S9 of the Dec 23 review). That is from measured text widths in Apple's font, not from a screen. On a 320 pt phone a chosen name can still break from about 1.1x, and "Русский" also when it isn't chosen, from about 1.5x.
   - #96 doesn't add the Large Content Viewer that the `d028c46` review suggested for the tabs.
   - #115's follow-ups (#131 fixed the area rings' counts and the 2x grouping cell):
     - On iOS only the 48 pt marker view takes taps, so a tap on the part of the badge outside it goes to the map or a pin underneath. VoiceOver isn't affected.
@@ -727,7 +758,7 @@ This list was written for v1. The screens have been redesigned since, and only t
 - **Source guards from #89 to #92** (their reviews' nits). Each can miss a regression or fail on a harmless refactor:
   - #89: it still passes if someone adds `role="tab"` (the `role` prop overrides `accessibilityRole`), `aria-selected`, or `accessible` on the bar, and it fails wrongly if `accessibilityState` moves after `onPress`.
   - #90: it still passes with `size={0}` on the mark or with the mark moved into the loading branch, and it could slice the rendered row so that it fails if the mark leaves it.
-  - #91: it misses `announceUrgent(...)` or a variable on the tick box, and it breaks if the count is extracted, the announce moves before `setContextState`, or the call spans lines. The capped test uses `(10, true)`, though the server never returns more than 5.
+  - #91: it misses a variable on the tick box, and it breaks if the count is extracted, the announce moves before `setContextState`, or the call spans lines. The capped test uses `(10, true)`, though the server never returns more than 5.
   - #92: it pins exactly six tags, so adding a seventh language fails it; it matches FaultCard's body line character for character; it needs `onPress` to be the Pressable's first prop; and it slices a 200-character window for the 911 card.
 
 ## Gate findings left open
@@ -794,10 +825,12 @@ Left open:
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
 ## Next (needs Dhruv)
-1. **Move the live map to a new deployment. This blocks making the repo public, and is worth doing sooner.**
-   - Why: the map's address is in this repo's git history. Its address is already public, so the live map is exposed today. The map's write functions need no sign-in ([#251](https://github.com/dhruvsood12/snap311/issues/251)).
-   - What that allows today: anyone with the address can add fake pins and +1s, up to a limit everyone shares (20 saves and 60 confirms a minute, `LIMITS` in `convex/functions/writeLimits.ts`). That can also crowd out real saves. They can't delete anything, or read more than the public map shows.
-   - Done when: the app uses a deployment whose address was never committed, and the old one is paused. Pausing the map is the other way to unblock the flip. Added Dec 23.
+1. **Delete the old map's deployment before January 1, 2027.** Only the deployment goes, not the project. Dhruv said yes on Dec 23 ("Yes, after verify (Recommended)"), and the new map is verified. Only the step in the Convex dashboard is left, for Dhruv.
+   - It can't be undone after 7 days. Until then a deleted deployment can be recovered.
+   - The live map moved to a new deployment on Dec 23 (top of this page). The old one, whose address is public, was closed the same day at 07:26Z, and three test calls to it were refused.
+   - Closing it isn't permanent: it reopens around January 1 unless it is deleted or closed again first. Then anyone with the old address could write to the old map again.
+   - The app setup on the Mac uses the new map. A copy of the app whose settings still name the old one can't load the map until Dhruv changes that line.
+   - The address no longer blocks making the repo public. [#251](https://github.com/dhruvsood12/snap311/issues/251) stays open, because the new map takes writes without a sign-in too, under the same shared limit. Added Dec 23.
 2. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. Since round F it also covers the live map's "isn't updating" panel, and the TalkBack checks that host load stopped on the emulator (#123, #132 and #133). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 3. Decide whether the camera second-tap bug is closed.
    - It was seen once, under heavy host load, and the first tap opened the camera in all 10 runs on `fixline_pixel` before #101.

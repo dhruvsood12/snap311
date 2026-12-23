@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { Text } from './Text';
 import { themed, useTheme } from '../theme';
 import { Icon, IconName } from './Icon';
@@ -15,24 +15,24 @@ export function EmptyState({ icon, title, message, children }: Props) {
   const styles = useStyles();
   const { colors, type } = useTheme();
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.fill} contentContainerStyle={styles.container} alwaysBounceVertical={false}>
       <Icon name={icon} size={40} color={colors.faint} />
       <Text accessibilityRole="header" style={[type.heading, styles.center]}>{title}</Text>
       <Text style={[type.bodyMuted, styles.center]}>{message}</Text>
       {children}
-    </View>
+    </ScrollView>
   );
 }
 
 const useStyles = themed(({ colors }) =>
   StyleSheet.create({
+  fill: { flex: 1, backgroundColor: colors.background },
   container: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
     gap: 10,
-    backgroundColor: colors.background,
   },
   center: { textAlign: 'center' },
 }),

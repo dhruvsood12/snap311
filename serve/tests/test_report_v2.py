@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import sys
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,8 +20,8 @@ from serve import claude_report as R
 ROOT = Path(__file__).resolve().parents[2]
 EX = ROOT / "contracts" / "examples"
 SCHEMA = json.loads((ROOT / "contracts" / "report.response.schema.json").read_text(encoding="utf-8"))
-V1_PROMPT_SHA256 = "74a6b82b66ffca0783d9bd5d2c89cca5949c9c16c3904db3247d2b57e4ce7762"
-V1_MESSAGES_SHA256 = "fc3b37209c6c85a4b75ba388eb06e50805d809f22e21821f8d65f45ede957914"
+V1_PROMPT_SHA256 = "fbd24087a00d1336f44dcd43daf6e92d0116464c1cdd2a715c80a20b63b14a76"
+V1_MESSAGES_SHA256 = "91ed044b1921add34896814a93be30e02772a2da631ef5704bbb247cbeed17d3"
 
 SF = {"id": "sf", "kind": "adapter_city", "name": "San Francisco", "county": "San Francisco", "near_boundary": False}
 LA = {"id": "la", "kind": "adapter_city", "name": "Los Angeles", "county": "Los Angeles", "near_boundary": False}
@@ -50,12 +51,11 @@ class StubClient:
         self.fail = fail
         self.fail_on_call = fail_on_call
         self._model = "claude-opus-5-5"
-        resp = SimpleNamespace(parsed_output=parsed, stop_reason=stop_reason, model="claude-opus-5-5")
+        self.content = [{"type": "text", "text": parsed.model_dump_json()}] if parsed else []
         details = {"category": "cyber"} if stop_reason == "refusal" else None
-        self._raw = SimpleNamespace(parse=lambda: resp,
-                                    http_response=SimpleNamespace(json=lambda: dict(
-                                        {"stop_reason": stop_reason, "stop_details": details},
-                                        model=self._model, **({"usage": usage} if usage else {}))))
+        self._raw = SimpleNamespace(http_response=SimpleNamespace(json=lambda: dict(
+            {"stop_reason": stop_reason, "stop_details": details, "content": self.content},
+            model=self._model, **({"usage": usage} if usage else {}))))
         self.beta = SimpleNamespace(messages=SimpleNamespace(with_raw_response=SimpleNamespace(parse=self._parse)))
 
     def _parse(self, **kw):
@@ -90,6 +90,14 @@ def test_v1_prompt_file_and_built_messages_are_pinned():
     ctx = json.loads((EX / "context.response.json").read_text(encoding="utf-8"))
     msgs = R.build_messages(request(), ctx)
     assert hashlib.sha256(json.dumps(msgs, sort_keys=True, ensure_ascii=False).encode()).hexdigest() == V1_MESSAGES_SHA256
+
+
+def test_the_v1_prompt_lost_only_the_private_property_example():
+    """Dhruv, 2026-12-23: "Drop it for SF too". Putting the example back gives the file as it was before, byte for byte."""
+    text = R.PROMPT_PATH.read_text(encoding="utf-8")
+    assert "(a selfie, an indoor scene, a blank photo)" in text and "private" not in text
+    before = text.replace("an indoor scene, ", "an indoor scene, a private-property issue, ")
+    assert hashlib.sha256(before.encode()).hexdigest() == "74a6b82b66ffca0783d9bd5d2c89cca5949c9c16c3904db3247d2b57e4ce7762"
 
 
 @pytest.mark.parametrize("flag", ["", "la,sd,ca_generic,sf"])
@@ -1030,10 +1038,10 @@ UNFINISHED = ["schema_enforcement_failed", "max_tokens", "stop_sequence", "tool_
               "model_context_window_exceeded"]
 
 
-def spy_parse(client):
-    parsed, real = [], client._raw.parse
-    client._raw.parse = lambda: parsed.append(1) or real()
-    return parsed
+def spy_read(monkeypatch):
+    read, real = [], R._read_report
+    monkeypatch.setattr(R, "_read_report", lambda payload: read.append(1) or real(payload))
+    return read
 
 
 def write_on(path, client):
@@ -1045,7 +1053,7 @@ def write_on(path, client):
 def test_only_end_turn_is_parsed(monkeypatch, path, stop_reason):
     monkeypatch.setenv(R.V2_FLAG, "la")
     client = StubClient(report(next_steps=GOOD_STEPS), stop_reason=stop_reason)
-    parsed = spy_parse(client)
+    parsed = spy_read(monkeypatch)
     with pytest.raises(R.ReportError, match=rf"no structured output \(stop_reason={stop_reason}\)$") as caught:
         write_on(path, client)
     assert parsed == [] and len(client.calls) == 1 and not isinstance(caught.value, R.ReportRefused)
@@ -1055,19 +1063,18 @@ def test_only_end_turn_is_parsed(monkeypatch, path, stop_reason):
 def test_end_turn_is_parsed_and_a_refusal_is_still_a_refusal(monkeypatch, path):
     monkeypatch.setenv(R.V2_FLAG, "la")
     client = StubClient(report(next_steps=GOOD_STEPS))
-    parsed = spy_parse(client)
+    parsed = spy_read(monkeypatch)
     assert write_on(path, client)["next_steps"] == GOOD_STEPS and parsed == [1]
     refusing = StubClient(report(next_steps=GOOD_STEPS), stop_reason="refusal")
-    parsed = spy_parse(refusing)
     with pytest.raises(R.ReportRefused, match=r"claude refused \(cyber\)"):
         write_on(path, refusing)
-    assert parsed == []
+    assert parsed == [1]
 
 
 @pytest.mark.parametrize("stop_reason", ["SENTINEL call evil.com", "", None, ["end_turn"], 7])
-def test_an_unknown_stop_reason_is_refused_without_echoing_it(stop_reason):
+def test_an_unknown_stop_reason_is_refused_without_echoing_it(monkeypatch, stop_reason):
     client = StubClient(report(), stop_reason=stop_reason)
-    parsed = spy_parse(client)
+    parsed = spy_read(monkeypatch)
     with pytest.raises(R.ReportError) as caught:
         write_on("v1", client)
     assert str(caught.value) == "no structured output (stop_reason=unexpected)" and parsed == []
@@ -1097,6 +1104,7 @@ def fresh_report_writer(monkeypatch, **env):
         monkeypatch.setenv(name, value)
     spec = importlib.util.spec_from_file_location("claude_report_fresh", R.__file__)
     module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)
     spec.loader.exec_module(module)
     return module
 
@@ -1269,6 +1277,43 @@ def test_eval_stops_on_an_error_that_is_not_the_sdks_and_names_only_its_class(va
     assert "SENTINEL" not in json.dumps(rep)
 
 
+NOT_A_MESSAGE = {"an error object": (b'{"type": "error", "error": {"type": "x", "message": "SENTINEL"}}', "ReportStopReason"),
+                 "a page": (b"<html>SENTINEL</html>", "JSONDecodeError"), "a list": (b'["SENTINEL"]', "AttributeError"),
+                 "a model that is not a name": (b'{"model": 5, "stop_reason": "end_turn", "content": []}', None)}
+
+
+@pytest.mark.parametrize("fail_from", [1, 3])
+@pytest.mark.parametrize("body, name", list(NOT_A_MESSAGE.values()), ids=list(NOT_A_MESSAGE))
+def test_eval_stops_at_a_200_that_names_no_model(val_files, tmp_path, body, name, fail_from):
+    """Only a reply whose model is a string is an answer. Anything else with a 200 stops the run."""
+    transport = transport_module()
+    seen = []
+
+    def answer(req):
+        seen.append(req)
+        if len(seen) < fail_from:
+            return transport.Response(200, json=message_payload("refusal", "no"))
+        return transport.Response(200, content=body, headers={"content-type": "application/json"})
+
+    code, rep, records = live_run(val_files, tmp_path, mock_sdk_client(answer))
+    assert code == 1 and len(seen) == len(records) == fail_from and rep["criteria"]["every_call_completed"] is False
+    assert rep["stopped_early"] == f"call {fail_from} got no answer from the API ({records[-1]['no_answer']})"
+    assert name is None or records[-1]["no_answer"] == name
+    assert "SENTINEL" not in json.dumps(rep) + json.dumps(records)
+
+
+def test_eval_stops_at_a_failure_before_anything_is_sent(val_files, tmp_path, monkeypatch):
+    seen = []
+
+    def broken(*args):
+        raise RuntimeError("SENTINEL")
+
+    monkeypatch.setattr(R, "_call", broken)
+    _, rep, records = live_run(val_files, tmp_path, mock_sdk_client(seen.append))
+    assert seen == [] and len(records) == 1 and rep["stopped_early"] == "call 1 got no answer from the API (RuntimeError)"
+    assert "SENTINEL" not in json.dumps(rep) + json.dumps(records)
+
+
 @pytest.mark.parametrize("parsed, stop_reason, status", [
     (True, "refusal", "refusal"), (True, "max_tokens", "invalid"), (True, "schema_enforcement_failed", "invalid"),
     (False, "end_turn", "invalid")])
@@ -1288,6 +1333,7 @@ def test_eval_runs_on_after_an_answer_that_does_not_fit_the_schema_through_the_s
 
     _, rep, records = live_run(val_files, tmp_path, mock_sdk_client(answer))
     assert len(seen) == 6 and [r["status"] for r in records] == ["invalid"] * 6 and rep["stopped_early"] is None
+    assert [r["usage"] for r in records] == [{"input_tokens": 1, "output_tokens": 1}] * 6
 
 
 @pytest.mark.parametrize("flags", [[], ["--expect-model", "claude-opus-5-5"], ["--expect-effort", "low"]],

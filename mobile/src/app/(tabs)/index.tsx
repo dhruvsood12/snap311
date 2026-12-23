@@ -6,6 +6,7 @@ import {
   Alert,
   Image,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -16,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
 import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
+import { DangerLink } from '../../components/DangerLink';
 import { announce } from '../../components/announce';
 import { discardPhoto, photoFinished, recordPicked, releasePhoto, sweepPhotoCache } from '../../photo';
 import { Icon } from '../../components/Icon';
@@ -68,7 +70,7 @@ export default function CaptureScreen() {
   const { fontScale } = useWindowDimensions();
   const scale = Math.round(fontScale * 100) / 100;
   const rowFit = rowMetrics(type.body.lineHeight, fontScale);
-  const chipWidth = scale >= 1.75 ? styles.languageChipFull : scale >= 1.3 ? styles.languageChipWide : null;
+  const chipWidth = scale >= 1.75 ? styles.languageChipFull : null;
   const [note, setNote] = useState('');
   const noteLength = useRef(0);
   const noteSelection = useRef<TextSelection>({ start: 0, end: 0 });
@@ -232,11 +234,10 @@ export default function CaptureScreen() {
   }
 
   function retake() {
-    Alert.alert('Replace the photo', undefined, [
-      { text: 'Take photo', onPress: takePhoto },
-      { text: 'Choose photo', onPress: choosePhoto },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    const take = { text: 'Take photo', onPress: takePhoto };
+    const choose = { text: 'Choose photo', onPress: choosePhoto };
+    const cancel = { text: 'Cancel', style: 'cancel' as const };
+    Alert.alert('Replace the photo', undefined, Platform.OS === 'android' ? [cancel, choose, take] : [take, choose, cancel]);
   }
 
   function changeNote(text: string) {
@@ -326,9 +327,12 @@ export default function CaptureScreen() {
         automaticallyAdjustKeyboardInsets
       >
         <View style={styles.titleBlock}>
-          <Text accessibilityRole="header" style={type.largeTitle} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
-            Report
-          </Text>
+          <View style={styles.titleRow}>
+            <Text accessibilityRole="header" style={type.largeTitle} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+              Report
+            </Text>
+            <DangerLink />
+          </View>
           {compactHeader(scale) ? (
             <Text style={type.label} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
               {'Step 1\u00A0of\u00A02'}
@@ -614,6 +618,7 @@ const useStyles = themed(({ colors, type }) =>
     listRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 56, paddingVertical: 4, paddingHorizontal: 16 },
     iconSlot: { justifyContent: 'center' },
     titleBlock: { paddingHorizontal: 16, paddingBottom: 8, gap: 2 },
+    titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
     grow: { flex: 1 },
     strong: { fontWeight: '600', color: colors.text },
     muted: { color: colors.textMuted },
@@ -628,8 +633,7 @@ const useStyles = themed(({ colors, type }) =>
     kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     languageBox: { gap: 0 },
     languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 12 },
-    languageChip: { flexGrow: 1, width: '30%', paddingHorizontal: 8 },
-    languageChipWide: { width: '45%' },
+    languageChip: { flexGrow: 1, width: '45%' },
     languageChipFull: { width: '100%' },
     count: { ...type.small, fontVariant: ['tabular-nums'] },
     full: { color: colors.danger },

@@ -63,11 +63,13 @@ stubModule('expo-router', {
 });
 
 const policy = await appModule('policyText.ts');
-const { PRIVACY, TERMS, OPERATOR, CONTACT, CONTACT_LINK, UPDATED, DEPLOY_DEPENDENT_MAP_SECTION, MAP_BACKEND_DESCRIBED } = policy;
+const { PRIVACY, TERMS, OPERATOR, CONTACT, CONTACT_LINK, PRIVACY_UPDATED, TERMS_UPDATED, DEPLOY_DEPENDENT_MAP_SECTION, MAP_BACKEND_DESCRIBED } = policy;
 const { PLACE_CITIES } = await appModule('place.ts');
 const COMPANY_LINKS = ['Anthropic privacy policy', 'Convex privacy policy', 'Apple privacy policy', 'Google privacy policy', 'Expo privacy policy', 'Cloudflare privacy policy'];
 const HINT = 'Opens in your browser.';
 const MAP_REMOVAL = 'To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.';
+const APP_ROUNDS =
+  "Our server, when you tap Add to map: the kind of problem and its agency, the location rounded to about 100 meters and how it was found, the report's language, how the category was chosen, and how many open city reports were nearby, if that was checked. Our server passes this on to Convex, with the name of the area near that location, if one was found. The app doesn't send your photo, your note, the street address or the report text for this.";
 
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const doc = (name) => readFileSync(join(DOCS, name), 'utf8');
@@ -156,9 +158,10 @@ test('the operator line, the contact paragraph and its GitHub Issues link are ex
     assert.deepEqual(contact.body, [OPERATOR, CONTACT, { links: [CONTACT_LINK] }], `${document.title}: the operator line, the paragraph, then the one link`);
     assert.equal(contact.body[2].links[0], CONTACT_LINK, `${document.title}: the link is the shared constant`);
   }
-  assert.equal(UPDATED, 'Last updated: December 21, 2026', 'the date moves with the contact, as the policy promises');
-  assert.equal(PRIVACY.updated, UPDATED);
-  assert.equal(TERMS.updated, UPDATED);
+  assert.equal(PRIVACY_UPDATED, 'Last updated: December 24, 2026', "the privacy date moves with Anthropic's retention period, as the policy promises");
+  assert.equal(TERMS_UPDATED, 'Last updated: December 21, 2026', 'the terms did not change, so their date stays');
+  assert.equal(PRIVACY.updated, PRIVACY_UPDATED);
+  assert.equal(TERMS.updated, TERMS_UPDATED);
 });
 
 test('docs/TRADEMARKS.md closes with the same contact paragraph and link, in the docs\' link-list style', () => {
@@ -203,6 +206,9 @@ test('the privacy policy has every required section, in order, with the facts ea
     assert.ok(recipients.includes(who), `who receives what names ${who}`);
   }
   assert.match(recipients, /only when you tap Write my report/);
+  const anthropic = PRIVACY.sections.find((item) => item.id === 'recipients').body[1].bullets.filter((item) => item.startsWith('Anthropic,'));
+  assert.equal(anthropic.length, 1, 'who receives what has one Anthropic bullet');
+  assert.ok(anthropic[0].endsWith('so it does not get your IP address. For how long Anthropic keeps what we send, see How long we keep it.'), 'the Anthropic bullet ends by pointing to the retention section');
   const photo = section(PRIVACY, 'photo');
   assert.match(photo, /never changed or deleted/, 'the original in the photo library is never touched');
   assert.match(photo, /when you leave the result screen, or at its next cleanup if a delete doesn't finish/, 'deletion is stated with its fallback, not as a certainty');
@@ -214,6 +220,15 @@ test('the privacy policy has every required section, in order, with the facts ea
   assert.equal(summary[1], "Your photo and location go to our server so it can identify the problem, and your note goes too if you tap Write my report. The server doesn't keep them afterward.");
   assert.equal(summary[3], "Nothing goes on the live map unless you tap Add to map, and anyone can see what's on it.");
   assert.match(section(PRIVACY, 'retention'), /own policies/);
+  const kept = PRIVACY.sections.find((item) => item.id === 'retention').body[0].bullets;
+  assert.equal(
+    kept[kept.findIndex((item) => /own policies/.test(item)) + 1],
+    "Anthropic usually keeps what we send it for a report, and the report Claude writes, for about 30 days. Then it deletes them. If its automated safety checks flag something, it can keep that for up to 2 years, and approved Anthropic staff may read it. It can also keep data longer if the law requires. By default, Anthropic doesn't use any of this to train its AI.",
+    'how long Anthropic keeps report data, directly after the own policies bullet',
+  );
+  assert.doesNotMatch(allText(PRIVACY).join('\n'), /Opus|within 30 days/, 'no model name, and "about" because some models delete after at least 30 days');
+  assert.ok(kept.find((item) => /own policies/.test(item)).endsWith("Links are at the end of this policy. We can't delete what they hold."), 'residents are told we cannot delete what other companies hold');
+  assert.equal(PRIVACY.sections.find((item) => item.id === 'retention').heading, 'How long we keep it', 'two bullets point to this section by name');
   assert.match(section(PRIVACY, 'children'), /not directed at children under 13/);
   const california = section(PRIVACY, 'california');
   for (const right of ['know', 'delete', 'correct']) {
@@ -279,10 +294,11 @@ test('everything that depends on the map backend deploy sits in the one live map
   assert.equal(PRIVACY.sections.filter((item) => item === DEPLOY_DEPENDENT_MAP_SECTION).length, 1, 'the privacy policy uses the constant itself, once');
   const live = sectionText(DEPLOY_DEPENDENT_MAP_SECTION).join(' ');
   assert.match(live, /the location the app used, rounded to about 100 meters/, 'the map service stores the point rounded to 3 decimals (roundCoord)');
+  assert.match(live, /the name of the area near that location, such as a neighborhood, if one was found/, 'saveReport stores a cleaned area only when the server sends one');
   assert.match(
     live,
-    /The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added and the \+1 count\./,
-    'listRecent and clusters return publicReport, not whole documents',
+    /The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the \+1 count and, if one was found, the name of the area near it\./,
+    'listRecent and clusters return publicReport, not whole documents, with area only when one is stored',
   );
   assert.match(live, /and the map service refuses them\./, 'save throws encampment_not_mapped');
   assert.match(live, /Map entries are hidden from the map after 90 days and deleted within about a day after that\./, 'the 90-day query window and the daily expireOld with RETENTION_ENABLED true');
@@ -292,14 +308,15 @@ test('everything that depends on the map backend deploy sits in the one live map
   assert.ok(live.includes(MAP_REMOVAL), 'the post-#160 replacement keeps this sentence unchanged (docs/V2-MUST-LAND.md row 22)');
   for (const document of [PRIVACY, TERMS]) {
     for (const other of document.sections.filter((item) => item !== DEPLOY_DEPENDENT_MAP_SECTION)) {
-      const text = sectionText(other).join(' ');
+      const text = sectionText(other).filter((line) => line !== APP_ROUNDS).join(' ');
       for (const word of DEPLOY_WORDS) {
         assert.doesNotMatch(text, word, `${document.title} / ${other.id}: deploy-dependent wording belongs in the live map section`);
       }
     }
   }
   const code = source('policyText.ts');
-  assert.equal(code.split('rounded to about 100 meters').length - 1, 1, 'policyText.ts says it in one place');
+  assert.equal(code.split('rounded to about 100 meters').length - 1, 2, 'policyText.ts says it in two places: what the map stores, and what the app sends');
+  assert.equal(sectionText(PRIVACY.sections.find((item) => item.id === 'recipients')).filter((line) => line === APP_ROUNDS).length, 1, 'the one rounding sentence outside the live map section is the Add to map bullet');
   const privacy = doc('PRIVACY.md');
   assert.equal(privacy.split(`## ${DEPLOY_DEPENDENT_MAP_SECTION.heading}\n`).length - 1, 1, 'PRIVACY.md has the section once');
   assert.ok(
@@ -307,6 +324,23 @@ test('everything that depends on the map backend deploy sits in the one live map
     'the PRIVACY.md maintainer note names the same deployed commit as MAP_BACKEND_DESCRIBED',
   );
   assert.notEqual(MAP_BACKEND_DESCRIBED, '9500df9', 'the v1 map functions were replaced on the deployment on 2026-12-21');
+});
+
+test("the Add to map bullet's rounding is the app's own, not the deploy's: the body the app sends is already rounded and has no address or report text (#251)", async () => {
+  const { roundCoord, saveBody } = await appModule('mapWrite.ts');
+  assert.equal(roundCoord(37.7651234), 37.765);
+  assert.equal(roundCoord(-122.4194567), -122.419);
+  const body = saveBody(
+    { category: 'graffiti', display_name: 'Graffiti', agency: 'PW', lat: 37.7651234, lng: -122.4194567, address: null, location_source: 'gps', language: 'en', title_en: '', model_label: 'graffiti', confidence: 0.5, chosen_by: 'model', agrees_with_classifier: true, model_version: 'm' },
+    '0'.repeat(32),
+  );
+  assert.deepEqual([body.lat, body.lng], [37.765, -122.419]);
+  for (const field of ['address', 'title_en', 'image_b64', 'user_note', 'description', 'title']) {
+    assert.ok(!(field in body), `the app doesn't send ${field} for this`);
+  }
+  const http = source('api/http.ts');
+  assert.match(http, /`\$\{base\}\/map\/save`/, 'Add to map goes to our server');
+  assert.match(http, /`\$\{base\}\/map\/confirm`/, '+1 goes to our server');
 });
 
 test('docs/PRIVACY.md and docs/TERMS.md mirror the in-app text exactly, above their maintainer notes', () => {
@@ -391,7 +425,7 @@ test('render: PolicyScreen shows a link label as written, with no suffix, so any
   const document = {
     title: 'Sample',
     short: 'Sample',
-    updated: UPDATED,
+    updated: PRIVACY_UPDATED,
     intro: [],
     sections: [{ id: 'links', heading: 'Links', body: [{ links: [{ label: 'Example label', url: 'https://example.org/' }] }] }],
   };
@@ -481,6 +515,7 @@ test('the policy text and docs describe the three cities the app covers, not San
   }
   const recipients = section(PRIVACY, 'recipients');
   assert.match(recipients, /If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added\./, 'the address search tries each city');
+  assert.ok(recipients.includes("To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's name by itself, or a point the service found."), 'the policy lists every kind of address lookup the app makes (#226)');
   assert.doesNotMatch(recipients, /adds San Francisco, CA/);
   assert.match(recipients, /for a point in Los Angeles, our server sends a small area around it/);
   assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\./);
@@ -515,6 +550,12 @@ async function renderAbout() {
   focusEffects.length = 0;
   return renderApp('app/(tabs)/about.tsx', 'default');
 }
+
+test('About: the headline says Fixline works out where to report it, which is true in all three cities (#241)', async () => {
+  const text = shownText(await renderAbout());
+  assert.ok(text.includes('Photograph a street problem. Fixline works out where to report it. How Fixline works'), text.slice(0, 200));
+  assert.doesNotMatch(text, /works out who usually handles it/);
+});
 
 test('About: Privacy Policy, then Terms of Use, sit after the accuracy group and before the footer, as stacked buttons with their visible text as the label', async () => {
   const html = await renderAbout();

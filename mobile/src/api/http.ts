@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system';
+import { MAP_WRITE_TIMEOUT_MS, retryAfterSeconds } from '../mapWrite';
 import {
   ApiError,
   type Api,
@@ -7,6 +8,7 @@ import {
   type JurisdictionBadRequest,
   type JurisdictionResponse,
   type JurisdictionUnavailable,
+  MapWriteError,
   type Report,
 } from './types';
 
@@ -43,6 +45,43 @@ async function readJson<T>(res: Response): Promise<T> {
     throw statusError(res);
   }
   return (await res.json()) as T;
+}
+
+async function postMapWrite(url: string, request: unknown, field: 'id' | 'confirmations') {
+  const controller = new AbortController();
+  let giveUp: (reason: unknown) => void = () => {};
+  const late = new Promise<never>((_, reject) => {
+    giveUp = reject;
+  });
+  const timer = setTimeout(() => {
+    controller.abort();
+    giveUp(controller.signal.reason);
+  }, MAP_WRITE_TIMEOUT_MS);
+  try {
+    const res = await Promise.race([
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+        signal: controller.signal,
+      }),
+      late,
+    ]);
+    const answer = (await Promise.race([res.json().catch(() => null), late])) as Record<string, unknown> | null;
+    const value = answer?.[field];
+    if (res.status === 200 && (field === 'id' ? typeof value === 'string' : typeof value === 'number')) {
+      return value;
+    }
+    const error = typeof answer?.error === 'string' ? answer.error : null;
+    throw new MapWriteError(res.status, error, retryAfterSeconds(res.headers?.get?.('retry-after')));
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new TimeoutError(`The server didn't answer within ${MAP_WRITE_TIMEOUT_MS / 1000} s.`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function httpApi(baseUrl: string): Api {
@@ -101,6 +140,14 @@ export function httpApi(baseUrl: string): Api {
         }
       }
       return readJson<JurisdictionResponse>(res);
+    },
+
+    async mapSave(request) {
+      return { id: (await postMapWrite(`${base}/map/save`, request, 'id')) as string };
+    },
+
+    async mapConfirm(request) {
+      return { confirmations: (await postMapWrite(`${base}/map/confirm`, request, 'confirmations')) as number };
     },
   };
 }

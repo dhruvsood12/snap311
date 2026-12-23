@@ -1,9 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { ComponentProps, ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  AppState,
+  BackHandler,
   type HostInstance,
   Linking,
   Platform,
@@ -42,7 +44,8 @@ import {
 } from '../a11yText';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo, groupOf } from '../categories';
 import { AddToMap, type SaveRun, type SaveState } from '../components/AddToMap';
-import { announce, announceUrgent } from '../components/announce';
+import { announce } from '../components/announce';
+import { DangerLink } from '../components/DangerLink';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { LangText } from '../components/LangText';
@@ -88,6 +91,8 @@ import {
   contextFits,
   noCheckLine,
   noLiveCheck,
+  noReportText,
+  offersReport,
   pickerSourceText,
   resultPlan,
   routeCityId,
@@ -98,6 +103,7 @@ import {
 } from '../cityService';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
+import { warnAway } from '../lateWarning';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { onMap } from '../mapSave';
@@ -117,9 +123,11 @@ type Timing = { started: number; prepared: number | null; failed: number | null;
 
 const NEARBY_RADIUS_M = 75;
 const NEARBY_MAX = 5;
-const TITLE = 'Step 2\u00A0of\u00A02';
+const TITLE = 'Result, step\u00A02\u00A0of\u00A02';
 const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';
 const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';
+const CHECKING_HINT = 'Checking open city reports nearby…';
+const NO_REPORT_HINT = 'We never file for you.';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
   gps: 'Phone location',
@@ -316,6 +324,7 @@ function CallFiling({ label, name, caption, tel }: { label: string; name: string
 }
 
 const SPEECH_AFTER_FOCUS_MS = 500;
+const WARNING_HOLD_MS = 1000;
 
 type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry' | 'noCheck' | 'fault';
 
@@ -323,30 +332,19 @@ function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentP
   const styles = useStyles();
   const { type } = useTheme();
   const [showEnglish, setShowEnglish] = useState(false);
-  const emergencyTitle = useRef<ComponentRef<typeof Text>>(null);
   const translated = report.language !== 'en';
 
-  const emergency = report.emergency;
-
-  useEffect(() => {
-    if (emergency) {
-      announceUrgent(emergencyText());
-      const timer = setTimeout(() => moveFocus(emergencyTitle.current), FOCUS_DELAY_MS);
-      return () => clearTimeout(timer);
-    }
-  }, [emergency]);
-
-  if (emergency) {
+  if (report.emergency) {
     return (
       <FaultCard
-        titleRef={emergencyTitle}
+        titleRef={titleRef}
+        titleLabel={emergencyText()}
         kicker="Possible emergency"
         title="This looks dangerous. Call 911."
+        lead={<DestructiveButton label="Call 911" height={56} onPress={() => Linking.openURL('tel:911').catch(() => {})} />}
         body={report.description}
         bodyLanguage={report.language}
-      >
-        <DestructiveButton label="Call 911" height={56} onPress={() => Linking.openURL('tel:911')} />
-      </FaultCard>
+      />
     );
   }
 
@@ -418,11 +416,18 @@ function Result({ input }: { input: IdentifyRequest }) {
   const [classifyAttempt, setClassifyAttempt] = useState(0);
   const [duplicate, setDuplicate] = useState<Duplicate>(null);
   const [report, setReport] = useState<Report | null>(null);
+  const [reportFor, setReportFor] = useState<string | null>(null);
   const [mapSaves, setMapSaves] = useState<ReadonlyMap<Report, MapSave>>(() => new Map());
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
   const [notYetLine, setNotYetLine] = useState<string | null>(null);
   const reportRequest = useRef(0);
+  const warned = useRef(false);
+  const justWarned = useRef(false);
+  const unseen = useRef<Report | null>(null);
+  const warningGiven = useRef(false);
+  const focused = useIsFocused();
+  const onScreen = useRef(true);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const viewportHeight = useRef(0);
   const contentHeight = useRef(0);
@@ -451,6 +456,20 @@ function Result({ input }: { input: IdentifyRequest }) {
   }, [picking]);
 
   useEffect(() => {
+    onScreen.current = focused;
+  }, [focused]);
+
+  useEffect(
+    () => () => {
+      if (unseen.current) {
+        unseen.current = null;
+        warnAway();
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
     live.current = true;
     return () => {
       live.current = false;
@@ -467,6 +486,9 @@ function Result({ input }: { input: IdentifyRequest }) {
     focusTimer.current = setTimeout(() => {
       const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, noCheck: noCheckMessage, fault: faultLine }[target];
       moveFocus(ref.current);
+      if (target === 'report' && ref.current && AppState.currentState === 'active') {
+        warningGiven.current = true;
+      }
       focusTimer.current = setTimeout(() => {
         const said = pendingSpeech.current ?? [];
         pendingSpeech.current = null;
@@ -499,6 +521,9 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function tell(news: CheckNews) {
+    if (warned.current) {
+      return;
+    }
     if (news.focus) {
       focusSoon(news.focus, news.speech);
     } else {
@@ -517,6 +542,10 @@ function Result({ input }: { input: IdentifyRequest }) {
     scroller.current?.scrollTo({ y: revealOffset(emergencyTop.current, contentHeight.current, viewportHeight.current), animated: !reduceMotion });
     reveal.current.done = reveal.current.layout && reveal.current.size;
   }
+
+  useEffect(() => {
+    focusSoon('heading');
+  }, []);
 
   const resizedUri = useRef<string | null>(null);
   const classified = useRef(false);
@@ -576,10 +605,10 @@ function Result({ input }: { input: IdentifyRequest }) {
   }, [photoUri, classifyAttempt]);
 
   useEffect(() => {
-    if (reportState !== 'error') {
+    if (reportState !== 'error' || warned.current) {
       return;
     }
-    const line = notYetLine ?? reportFailedText();
+    const line = notYetLine ?? reportFailedText(reportError);
     if (pickerOpen.current) {
       reportFailed.current = line;
     } else if (notYetLine) {
@@ -590,15 +619,9 @@ function Result({ input }: { input: IdentifyRequest }) {
   }, [reportState]);
 
   useEffect(() => {
-    reportRequest.current += 1;
     setContext(null);
     setContextError(null);
     setDuplicate(null);
-    setReport(null);
-    emergencyTop.current = null;
-    reveal.current = { layout: false, size: false, done: false };
-    setReportState('idle');
-    setReportError(null);
     if (!selected || !location) {
       setContextState('idle');
       return;
@@ -614,14 +637,16 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           const fits = contextFits(result, location);
           setContext(fits ? result : null);
+          const known = fits ? result : null;
+          const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));
           if (fits && noLiveCheck(result)) {
             setContextError(null);
             setContextState('none');
-            tell(checkNews({ state: 'none', line: noCheckLine(result, location) }, NEARBY_RADIUS_M, retry));
+            tell(checkNews({ state: 'none', line: noCheckLine(result, location) }, NEARBY_RADIUS_M, retry, unavailable(false)));
           } else if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
-            tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry));
+            tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, unavailable(true)));
           } else {
             setContextState('ready');
             tell(
@@ -629,6 +654,7 @@ function Result({ input }: { input: IdentifyRequest }) {
                 { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX },
                 NEARBY_RADIUS_M,
                 retry,
+                unavailable(false),
               ),
             );
           }
@@ -638,7 +664,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           setContextError(e instanceof Error ? e.message : String(e));
           setContextState('error');
-          tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry));
+          tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, offersReport(null, location) ? null : noReportText(null, location, true)));
         }
       });
     return () => {
@@ -646,8 +672,94 @@ function Result({ input }: { input: IdentifyRequest }) {
     };
   }, [selected, contextAttempt]);
 
+  function dropReport() {
+    reportRequest.current += 1;
+    warned.current = false;
+    setReport(null);
+    emergencyTop.current = null;
+    reveal.current = { layout: false, size: false, done: false };
+    setReportState('idle');
+    setReportError(null);
+  }
+
+  function sayWarning() {
+    warningGiven.current = false;
+    pendingSpeech.current = null;
+    focusSoon('report');
+  }
+
+  function showEmergency(written: Report, label: string, id: number) {
+    if (!live.current || !onScreen.current) {
+      if (id === reportRequest.current) {
+        setReportState('idle');
+      }
+      warnAway();
+      return;
+    }
+    if (warned.current && !pickerOpen.current) {
+      return;
+    }
+    dropReport();
+    warned.current = true;
+    unseen.current = written;
+    justWarned.current = true;
+    setTimeout(() => {
+      justWarned.current = false;
+    }, WARNING_HOLD_MS);
+    setReportFor(label);
+    setReport(written);
+    setPicking(false);
+    sayWarning();
+  }
+
+  const warningShown = !!report?.emergency;
+  useEffect(() => {
+    if (!warningShown) {
+      return;
+    }
+    const back = BackHandler.addEventListener('hardwareBackPress', () => justWarned.current);
+    return () => back.remove();
+  }, [warningShown]);
+
+  useEffect(() => {
+    if (!report || unseen.current !== report) {
+      return;
+    }
+    if (!focused) {
+      unseen.current = null;
+      dropReport();
+      warnAway();
+      return;
+    }
+    if (picking) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let unheard = false;
+    const look = () => {
+      clearTimeout(timer);
+      if (AppState.currentState !== 'active') {
+        unheard = !warningGiven.current;
+        return;
+      }
+      if (unheard) {
+        unheard = false;
+        sayWarning();
+      }
+      timer = setTimeout(() => {
+        unseen.current = null;
+      }, WARNING_HOLD_MS);
+    };
+    look();
+    const watch = AppState.addEventListener('change', look);
+    return () => {
+      clearTimeout(timer);
+      watch.remove();
+    };
+  }, [report, focused, picking]);
+
   async function writeReport() {
-    if (!photo || !classification || !selected) {
+    if (!photo || !classification || !selected || justWarned.current) {
       return;
     }
     const extras: string[] = [];
@@ -679,16 +791,17 @@ function Result({ input }: { input: IdentifyRequest }) {
     say(writingReportText(languageName(input.language)));
     try {
       const written = await api.report(request);
-      if (id === reportRequest.current) {
+      if (written.emergency) {
+        showEmergency(written, selected, id);
+      } else if (id === reportRequest.current) {
+        setReportFor(selected);
         setReport(written);
         setReportState('idle');
-        if (!written.emergency) {
-          const news = reportWrittenText(languageName(written.language));
-          if (pickerOpen.current) {
-            reportNews.current = news;
-          } else {
-            focusSoon('report', [news]);
-          }
+        const news = reportWrittenText(languageName(written.language));
+        if (pickerOpen.current) {
+          reportNews.current = news;
+        } else {
+          focusSoon('report', [news]);
         }
       }
     } catch (e) {
@@ -701,6 +814,10 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function retryCheck() {
+    if (justWarned.current) {
+      return;
+    }
+    dropReport();
     retrying.current = true;
     setContextAttempt((n) => n + 1);
   }
@@ -713,6 +830,9 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function openPicker() {
+    if (justWarned.current) {
+      return;
+    }
     setPending(selected);
     setShowAll(!!selected && !classification?.top_k.some((candidate) => candidate.label === selected));
     setPicking(true);
@@ -720,17 +840,21 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function usePick() {
-    if (!pending) {
+    if (!pending || justWarned.current) {
       return;
     }
     const changed = pending !== selected;
     if (changed) {
+      dropReport();
       setSelected(pending);
     }
     closePicker(changed);
   }
 
   function closePicker(changed = false) {
+    if (justWarned.current) {
+      return;
+    }
     reveal.current = { layout: false, size: false, done: false };
     setPicking(false);
     const news = reportNews.current;
@@ -739,12 +863,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     reportFailed.current = null;
     const kept = changed ? null : report;
     if (kept?.emergency) {
-      clearTimeout(focusTimer.current);
-      const said = pendingSpeech.current ?? [];
-      pendingSpeech.current = null;
-      for (const line of said) {
-        announce(line);
-      }
+      sayWarning();
       return;
     }
     if (kept && news) {
@@ -755,9 +874,20 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function showMore() {
+    if (justWarned.current) {
+      return;
+    }
     setShowAll(true);
     focusSoon('more');
   }
+
+  function leave() {
+    if (!justWarned.current) {
+      goBack();
+    }
+  }
+
+  usePreventRemove(picking && selected !== null, () => closePicker());
 
   const source = input.source ?? (location ? 'gps' : 'typed');
   const accuracy = input.accuracy ?? null;
@@ -776,7 +906,7 @@ function Result({ input }: { input: IdentifyRequest }) {
 
   const shell = (body: ReactNode) => (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
-      <TitleBar title={TITLE} right={headerRight} rightColor={headerColor} onBack={goBack} />
+      <TitleBar title={TITLE} right={headerRight} rightColor={headerColor} onBack={leave} />
       {usingMock ? (
         <Label color={colors.accentText} style={styles.mock}>
           Mock data: no model or Claude call
@@ -862,7 +992,8 @@ function Result({ input }: { input: IdentifyRequest }) {
 
   const top = classification.top_k[0];
   const floor = classification.abstain_threshold.toFixed(2);
-  const city = report?.jurisdiction ? report : context;
+  const checked = report && reportFor === selected ? report : null;
+  const city = checked?.jurisdiction ? checked : context;
   const plan = resultPlan(city, location);
   const cityId = routeCityId(city, location);
   const service = cityServiceOf(cityId);
@@ -977,6 +1108,8 @@ function Result({ input }: { input: IdentifyRequest }) {
   const hasDuplicate = nearby.length > 0;
   const contextSettled = !location || contextState === 'ready' || contextState === 'none' || contextState === 'skipped';
   const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
+  const canReport = offersReport(context, location);
+  const checking = contextState === 'idle' || contextState === 'loading';
   const notCityIssue = report?.category === 'not_a_311_issue';
   const knownReportLabel =
     !!report && (!!categoryInfo(report.category) || classification.top_k.some((item) => item.label === report.category));
@@ -984,10 +1117,20 @@ function Result({ input }: { input: IdentifyRequest }) {
   const claudeSaid = notCityIssue ? 'not a city issue' : (reportName ?? report?.category ?? '').toLowerCase();
   const englishCopy = !!report && report.language !== 'en';
   const group = plan ? (city?.request_type?.authority_group ?? groupOf(selected)) : groupOf(selected);
-  const routeLabel = city === report && report ? report.category : selected;
+  const routeLabel = checked && city === checked ? checked.category : selected;
   const route = plan ? routeTexts(plan, cityId ? { id: cityId } : null, city?.request_type, routeLabel) : null;
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;
+  const noReportLine = checking ? CHECKING_HINT : noReportText(city, location, contextState === 'error');
+  const details = detailsText(
+    {
+      name: chosen.name,
+      line: service ? serviceCategoryText(service, selected) : plan ? departmentLine(city?.request_type?.department ?? null) : departmentLine(chosen.agency),
+    },
+    input.address,
+    location,
+    input.note,
+  );
   const filingLink = plan ? (
     plan.url ? (
       <OpenFiling label={openFilingLabel(plan)} url={plan.url} />
@@ -1010,13 +1153,15 @@ function Result({ input }: { input: IdentifyRequest }) {
           mark: chosenCandidate.prob >= classification.abstain_threshold ? '✓' : '–',
         }
       : { key: 'Confidence', value: 'n/a', detail: "not in the model's top 3", mark: '–' },
-    report
+    checked
       ? usingMock
         ? { key: 'Cross-check', value: 'Mock', detail: 'no Claude call', mark: '–' }
-        : report.category === selected
+        : checked.category === selected
           ? { key: 'Cross-check', value: 'Agree', detail: `Claude: ${claudeSaid}`, mark: '✓' }
           : { key: 'Cross-check', value: 'Changed', detail: `Claude: ${claudeSaid}`, mark: '–' }
-      : { key: 'Cross-check', value: 'Pending', detail: 'Claude checks it when writing', mark: '…' },
+      : canReport && !report
+        ? { key: 'Cross-check', value: 'Pending', detail: 'Claude checks it when writing', mark: '…' }
+        : { key: 'Cross-check', value: 'Not run', detail: 'Claude checks only when it writes a report', mark: '–' },
     selected === top.label
       ? {
           key: 'Override',
@@ -1040,17 +1185,15 @@ function Result({ input }: { input: IdentifyRequest }) {
       ? `Claude is writing it in ${languageName(input.language)}…`
       : !location
         ? 'No map point, so open city reports were not checked.'
-        : contextState === 'loading'
-          ? 'Checking open city reports nearby…'
+        : checking
+          ? CHECKING_HINT
           : contextState === 'error'
             ? 'Tick the box above to file without the check.'
             : contextState === 'skipped'
               ? 'Duplicate check skipped. This may already be open with the city.'
               : hasDuplicate && !duplicate
                 ? 'Say whether yours is the same issue first.'
-                : plan
-                  ? `Where Fixline can, Claude writes it in ${languageName(input.language)}, with an English copy for the city.`
-                  : `Claude writes it in ${languageName(input.language)}, with an English copy for the city.`;
+                : `Claude writes it in ${languageName(input.language)}, with an English copy for the city.`;
 
   return shell(
     <ScrollView
@@ -1115,7 +1258,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               <Text ref={noCheckMessage} style={type.bodyMuted}>{noCheckLine(context, location)}</Text>
             </View>
           ) : null}
-          {contextState === 'ready' && hasDuplicate ? (
+          {contextState === 'ready' && hasDuplicate && canReport ? (
             <View style={styles.dupChoice} accessibilityRole="radiogroup" collapsable={false}>
               <SecondaryButton
                 label="Same issue, add mine"
@@ -1161,15 +1304,17 @@ function Result({ input }: { input: IdentifyRequest }) {
             action={{ label: 'Retry check', onPress: retryCheck }}
             actionRef={retryLink}
           >
-            <AckBox
-              checked={contextState === 'skipped'}
-              onToggle={() => setContextState((state) => (state === 'skipped' ? 'error' : 'skipped'))}
-              text="File without the check. I accept this may duplicate an open report."
-            />
+            {canReport ? (
+              <AckBox
+                checked={contextState === 'skipped'}
+                onToggle={() => setContextState((state) => (state === 'skipped' ? 'error' : 'skipped'))}
+                text="File without the check. I accept this may duplicate an open report."
+              />
+            ) : null}
           </FaultCard>
         </View>
       ) : null}
-      {location && contextState === 'skipped' && (report || reportState === 'loading') ? (
+      {location && contextState === 'skipped' && (checked || reportState === 'loading') ? (
         <Text style={[type.small, styles.section]}>Written without the duplicate check.</Text>
       ) : null}
 
@@ -1179,6 +1324,7 @@ function Result({ input }: { input: IdentifyRequest }) {
 
       {report ? (
         <View
+          key={report.emergency ? 'warning' : 'report'}
           style={styles.section}
           onLayout={(event) => {
             emergencyTop.current = event.nativeEvent.layout.y;
@@ -1250,6 +1396,14 @@ function Result({ input }: { input: IdentifyRequest }) {
                     : fileHint}
             </Text>
           </>
+        ) : !report && !canReport ? (
+          <>
+            <Text style={type.bodyMuted}>{noReportLine}</Text>
+            <CopyButton text={details} label="Copy details for the city" primary />
+            {filingLink ? <View style={styles.grid}>{filingLink}</View> : null}
+            {callLink}
+            <Text style={[type.small, styles.center]}>{NO_REPORT_HINT}</Text>
+          </>
         ) : !report ? (
           <>
             {reportState === 'error' && notYetLine ? null : (
@@ -1265,23 +1419,18 @@ function Result({ input }: { input: IdentifyRequest }) {
               </>
             )}
             <View style={styles.grid}>
-              <CopyButton
-                text={detailsText(
-                  {
-                    name: chosen.name,
-                    line: service ? serviceCategoryText(service, selected) : plan ? departmentLine(city?.request_type?.department ?? null) : departmentLine(chosen.agency),
-                  },
-                  input.address,
-                  location,
-                  input.note,
-                )}
-                label="Copy details for the city"
-              />
+              <CopyButton text={details} label="Copy details for the city" />
               {filingLink}
             </View>
             {callLink}
+            {reportState === 'error' && notYetLine ? <Text style={[type.small, styles.center]}>{NO_REPORT_HINT}</Text> : null}
           </>
         ) : null}
+        {report?.emergency ? null : (
+          <View style={styles.danger}>
+            <DangerLink centered />
+          </View>
+        )}
       </View>
     </ScrollView>,
   );
@@ -1308,6 +1457,7 @@ const useStyles = themed(({ colors, type }) =>
     },
     footer: { marginTop: 'auto', paddingTop: 16, paddingBottom: 14, gap: 10 },
     center: { textAlign: 'center' },
+    danger: { alignItems: 'center' },
     section: { paddingTop: 20 },
     check: { marginTop: space.roomy },
     dupLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 72, paddingHorizontal: space.roomy, paddingVertical: space.md },

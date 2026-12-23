@@ -1,4 +1,3 @@
-import { useMutation } from 'convex/react';
 import { router, useFocusEffect } from 'expo-router';
 import { ComponentRef, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -11,9 +10,9 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { usingMock } from '../api';
 import {
   fileItText,
-  plusOneBusyLabel,
   plusOneDoneLabel,
   plusOneDoneText,
   plusOneErrorLabel,
@@ -21,19 +20,22 @@ import {
   plusOneGoneLabel,
   plusOneGoneText,
   plusOneLabel,
+  plusOneNeedsServerText,
+  plusOneRetryLabel,
 } from '../a11yText';
 import { announce } from './announce';
 import { Text } from './Text';
+import { plusOneAnswered, plusOneBusyText, sendPlusOne } from '../plusOneWrite';
 import { agencyTitle, agencyUnit } from '../categories';
 import { arriveAt } from '../arrival';
 import { cityServiceOf, serviceWhyText } from '../cityService';
 import { languageName } from '../languages';
-import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
-import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeInSF, placeName, shapeOf } from '../mapPlace';
+import { ReportCluster } from '../live';
+import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeInSF, placeName, placeNear, shapeOf } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
-import { MAX_TEXT_SCALE, labelWidth, pinGeometry } from '../textScale';
-import { sheetDismissed, sheetPulled } from '../mapLayout';
+import { MAX_TEXT_SCALE, labelWidth, pinGeometry, textScale } from '../textScale';
+import { cardHeaderScrolls, sheetDismissed, sheetPulled } from '../mapLayout';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { PinDot } from './PinDot';
 import { FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
@@ -44,12 +46,16 @@ const SOURCE_WHY = {
   typed: 'Address the resident typed',
 };
 
+type PlusOneNote = { reportId: string; text: string };
+
 function reportItToo() {
   arriveAt('report');
   router.navigate('/');
 }
 
 const ROW_LABEL_WIDTH = 72;
+const LONGEST_WORD = 59;
+const BUTTON_SIDES = 34;
 
 function Row({ label, spoken, children }: { label: string; spoken: string; children: ReactNode }) {
   const styles = useStyles();
@@ -62,13 +68,18 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
   );
 }
 
-function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
-  const styles = useStyles();
-  const confirm = useMutation(confirmReport);
+function useActionStyle() {
+  const { fontScale } = useWindowDimensions();
+  return { flex: 1, minWidth: BUTTON_SIDES + Math.ceil(LONGEST_WORD * textScale(fontScale)) };
+}
+
+function PlusOne({ cluster, reportId, onNote }: { cluster: ReportCluster; reportId: string; onNote: (note: PlusOneNote | null) => void }) {
+  const action = useActionStyle();
   const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
     plusOned(reportId) ? 'done' : plusOneGone(reportId) ? 'gone' : pending.current ? 'saving' : 'idle',
   );
+  const [busy, setBusy] = useState(() => plusOneBusyText(null));
   const initial = useRef(state);
 
   useEffect(() => {
@@ -80,7 +91,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
     } else if (state === 'error') {
       announce(plusOneFailedText());
     } else if (state === 'busy') {
-      announce(MAP_BUSY);
+      announce(busy);
     } else if (state === 'gone') {
       announce(plusOneGoneText());
     }
@@ -92,6 +103,10 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
     }
   }, []);
 
+  useEffect(() => {
+    onNote(state === 'busy' ? { reportId, text: busy } : null);
+  }, [state, busy]);
+
   async function follow(request: Promise<unknown>) {
     try {
       await request;
@@ -101,13 +116,21 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
       if (problem === 'gone') {
         markPlusOneGone(reportId);
       }
+      setBusy(plusOneBusyText(error));
       setState(problem);
     }
   }
 
   async function add() {
+    if (plusOnePending(reportId)) {
+      return;
+    }
     setState('saving');
-    await follow(trackPlusOne(reportId, confirm({ id: reportId })));
+    await follow(trackPlusOne(reportId, sendPlusOne(reportId), plusOneAnswered));
+  }
+
+  if (usingMock) {
+    return null;
   }
 
   const label =
@@ -117,13 +140,11 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
         ? '+1 added'
         : state === 'gone'
           ? 'Report removed'
-          : state === 'busy'
-            ? 'Map busy, retry'
-            : state === 'error'
-              ? 'Retry +1'
-              : (cluster.count ?? 1) > 1
-                ? '+1 this report'
-                : 'Same issue? +1';
+          : state === 'busy' || state === 'error'
+            ? 'Retry +1'
+            : (cluster.count ?? 1) > 1
+              ? '+1 this report'
+              : 'Same issue? +1';
   return (
     <SecondaryButton
       label={label}
@@ -140,12 +161,12 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
             : state === 'gone'
               ? plusOneGoneLabel()
               : state === 'busy'
-                ? plusOneBusyLabel(MAP_BUSY)
+                ? plusOneRetryLabel(busy)
                 : state === 'error'
                   ? plusOneErrorLabel()
                   : plusOneLabel(label)
       }
-      style={styles.action}
+      style={action}
     />
   );
 }
@@ -158,6 +179,7 @@ export function ClusterCard({
   onLayout,
   maxHeight,
   top,
+  room,
 }: {
   cluster: ReportCluster;
   reportId: string;
@@ -166,12 +188,20 @@ export function ClusterCard({
   onLayout?: (event: LayoutChangeEvent) => void;
   maxHeight?: number;
   top?: number;
+  room: number | null;
 }) {
   const styles = useStyles();
   const { type } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const action = useActionStyle();
   const focusTarget = useRef<ComponentRef<typeof Text>>(null);
+  const body = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [headingHeight, setHeadingHeight] = useState<number | null>(null);
+  const headerScrolls = cardHeaderScrolls(room, textScale(fontScale), headingHeight);
   const close = useRef(onClose);
   close.current = onClose;
+  const [plusOneNote, setPlusOneNote] = useState<PlusOneNote | null>(null);
+  const shownNote = plusOneNote?.reportId === reportId ? plusOneNote.text : null;
   const swipe = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_event, gesture) => sheetPulled(gesture.dy, gesture.dx),
@@ -186,6 +216,14 @@ export function ClusterCard({
     const timer = setTimeout(() => moveFocus(focusTarget.current), FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [focusKey]);
+  useEffect(() => {
+    body.current?.scrollTo({ y: 0, animated: false });
+  }, [focusKey]);
+  useEffect(() => {
+    if (headerScrolls) {
+      body.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [headerScrolls]);
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -195,7 +233,6 @@ export function ClusterCard({
       return () => subscription.remove();
     }, [onClose]),
   );
-  const { fontScale } = useWindowDimensions();
   const report = cluster.latest;
   const confirmations = cluster.confirmations ?? 0;
   const mark = pinMarkOf(report);
@@ -246,13 +283,35 @@ export function ClusterCard({
       : report.model_version === 'demo-seed'
         ? 'Seeded demo report'
         : report.model_version;
-  const locationSpoken =
-    shapeOf(cluster) === 'v1'
+  const near = placeNear(report);
+  const locationSpoken = near
+    ? `Near ${near}. Pin rounded to about 100 meters`
+    : shapeOf(cluster) === 'v1'
       ? [report.location_source && Object.keys(SOURCE_WHY).includes(report.location_source) ? SOURCE_WHY[report.location_source] : null, address].filter(Boolean).join(', ') || 'Not recorded'
       : `${place ? `${place}, pin` : 'Pin'} rounded to about 100 meters`;
   const modelSpoken = source && typeof report.language === 'string' ? `${source}, report in ${languageName(report.language)}` : null;
   const markSize = pinGeometry(1, fontScale, false).dot;
   const markTop = Math.max(0, (type.title.lineHeight * Math.min(fontScale, MAX_TEXT_SCALE) - markSize) / 2);
+
+  const labels = (
+    <View style={headerScrolls ? styles.labels : styles.topLabels} accessible={count.spoken !== null} accessibilityLabel={count.spoken ?? undefined}>
+      {count.count ? <Label>{count.count}</Label> : null}
+      {count.time ? <Label>{count.time}</Label> : null}
+    </View>
+  );
+  const heading = (
+    <View style={styles.heading} onLayout={(event) => setHeadingHeight(event.nativeEvent.layout.height)}>
+      <View style={styles.agency}>
+        <View style={{ marginTop: markTop }}>
+          <PinDot mark={mark} diameter={markSize} />
+        </View>
+        <Text ref={focusTarget} accessibilityRole="header" style={[type.title, styles.agencyName]}>
+          {title}
+        </Text>
+      </View>
+      {mark.name === title ? null : <Text style={type.footnote}>{mark.name}</Text>}
+    </View>
+  );
 
   return (
     <View
@@ -262,26 +321,17 @@ export function ClusterCard({
     >
       <View style={styles.header} {...swipe.panHandlers}>
         <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no" />
-        <View style={styles.top}>
-          <View style={styles.topLabels} accessible={count.spoken !== null} accessibilityLabel={count.spoken ?? undefined}>
-            {count.count ? <Label>{count.count}</Label> : null}
-            {count.time ? <Label>{count.time}</Label> : null}
-          </View>
+        <View style={[styles.top, headerScrolls && styles.topAlone]}>
+          {headerScrolls ? null : labels}
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.close}>
             <Label style={styles.closeText}>Close</Label>
           </Pressable>
         </View>
-        <View style={styles.agency}>
-          <View style={{ marginTop: markTop }}>
-            <PinDot mark={mark} diameter={markSize} />
-          </View>
-          <Text ref={focusTarget} style={[type.title, styles.agencyName]}>
-            {title}
-          </Text>
-        </View>
-        {mark.name === title ? null : <Text style={type.footnote}>{mark.name}</Text>}
+        {headerScrolls ? null : heading}
       </View>
-      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} alwaysBounceVertical={false}>
+      <ScrollView ref={body} style={styles.body} contentContainerStyle={styles.bodyContent} alwaysBounceVertical={false}>
+        {headerScrolls ? labels : null}
+        {headerScrolls ? heading : null}
         {cluster.city_open_nearby ? (
           <Text style={type.small}>
             Plus {cluster.city_open_nearby} open city {cluster.city_open_nearby === 1 ? 'report' : 'reports'} nearby
@@ -305,22 +355,26 @@ export function ClusterCard({
           {modelSpoken ? <Row label="Model" spoken={modelSpoken}>{modelSpoken}</Row> : null}
         </View>
         <View style={styles.actions}>
-          <PlusOne key={reportId} reportId={reportId} cluster={cluster} />
-          <SecondaryButton label="Report it too" onPress={reportItToo} style={styles.action} />
+          <PlusOne key={reportId} reportId={reportId} cluster={cluster} onNote={setPlusOneNote} />
+          <SecondaryButton label="Report it too" onPress={reportItToo} style={action} />
         </View>
-        <Text style={type.small}>
-          {sf
-            ? '+1 counts on this map only. To tell the city, file on sf311.org.'
-            : service
-              ? `+1 counts on this map only. To tell the city, ${fileItText(service.channel)}.`
-              : '+1 counts on this map only.'}
+        <Text style={shownNote ? styles.note : type.small}>
+          {shownNote
+            ? shownNote
+            : usingMock
+              ? plusOneNeedsServerText()
+              : sf
+                ? '+1 counts on this map only. To tell the city, file on sf311.org.'
+                : service
+                  ? `+1 counts on this map only. To tell the city, ${fileItText(service.channel)}.`
+                  : '+1 counts on this map only.'}
         </Text>
       </ScrollView>
     </View>
   );
 }
 
-const useStyles = themed(({ colors }) =>
+const useStyles = themed(({ colors, type }) =>
   StyleSheet.create({
   sheet: {
     position: 'absolute',
@@ -343,12 +397,16 @@ const useStyles = themed(({ colors }) =>
   grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong },
   top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8 },
   topLabels: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
+  topAlone: { justifyContent: 'flex-end' },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
+  heading: { gap: 6 },
   close: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   closeText: { color: colors.text },
   body: { flexGrow: 0 },
   bodyContent: { gap: 10 },
   agency: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   agencyName: { flex: 1 },
+  note: { ...type.small, color: colors.danger },
   grid: { borderTopWidth: hairline, borderTopColor: colors.border },
   row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border },
   rowLabel: { lineHeight: 18 },
@@ -360,7 +418,6 @@ const useStyles = themed(({ colors }) =>
     fontVariant: ['tabular-nums', 'lining-nums'],
   },
   strong: { fontWeight: '600', color: colors.text },
-  actions: { flexDirection: 'row', gap: 8 },
-  action: { flex: 1 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 }),
 );

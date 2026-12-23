@@ -7,17 +7,18 @@ import sdPack from '../../../contracts/jurisdictions/sd.json';
 import sfPack from '../../../contracts/jurisdictions/sf.json';
 import { categoryInfo, groupOf } from '../categories';
 import { type CityId, cityAt, inCalifornia, inSanFrancisco } from '../place';
-import type {
-  Api,
-  CityContext,
-  Classification,
-  Filing,
-  Jurisdiction,
-  JurisdictionBadRequest,
-  JurisdictionFields,
-  JurisdictionResponse,
-  Report,
-  RequestType,
+import {
+  type Api,
+  type CityContext,
+  type Classification,
+  type Filing,
+  type Jurisdiction,
+  type JurisdictionBadRequest,
+  type JurisdictionFields,
+  type JurisdictionResponse,
+  MapWriteError,
+  type Report,
+  type RequestType,
 } from './types';
 
 type Channel = { name: string; url: string } | null;
@@ -120,6 +121,7 @@ function cityContext(label: string, fields: JurisdictionFields): CityContext {
     nearby_checked: live,
     fix_time: live && fields.jurisdiction?.id === 'la' ? laContextExample.fix_time : null,
     data_as_of: laContextExample.data_as_of,
+    report_writer_on: laContextExample.report_writer_on,
     ...fields,
   };
 }
@@ -200,5 +202,13 @@ export const mockApi: Api = {
   async jurisdiction(location) {
     await wait(300);
     return mockJurisdiction(location.lat, location.lng);
+  },
+
+  async mapSave() {
+    throw new MapWriteError(503, 'map_unavailable', null);
+  },
+
+  async mapConfirm() {
+    throw new MapWriteError(503, 'map_unavailable', null);
   },
 };

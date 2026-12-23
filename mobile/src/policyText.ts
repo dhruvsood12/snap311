@@ -19,9 +19,11 @@ export const CONTACT =
 
 export const CONTACT_LINK: PolicyLink = { label: 'snap311 issues on GitHub', url: 'https://github.com/dhruvsood12/snap311/issues' };
 
-export const UPDATED = 'Last updated: December 21, 2026';
+export const PRIVACY_UPDATED = 'Last updated: December 24, 2026';
 
-export const MAP_BACKEND_DESCRIBED = '5637288';
+export const TERMS_UPDATED = 'Last updated: December 21, 2026';
+
+export const MAP_BACKEND_DESCRIBED = '213eaa4';
 
 export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
   id: 'live-map',
@@ -32,6 +34,7 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
       bullets: [
         'the kind of problem and the agency that usually handles it',
         'the location the app used, rounded to about 100 meters',
+        'the name of the area near that location, such as a neighborhood, if one was found',
         'how the location was found: your phone, the photo or an address you typed',
         "the report's language",
         "how the category was chosen: the app's top guess and its confidence, the category you picked, whether the written report agreed, and the model version",
@@ -41,16 +44,17 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
     },
     'It does not store your photo, your note, the report text, the street address or anything that names you.',
     "When you tap +1 this report, the map service adds one to that entry's count. It does not record who tapped.",
-    'Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added and the +1 count.',
+    "For about a day, the map service also keeps a short record of each Add to map and +1, so that a repeated request isn't counted twice. The record has a random number, the map entry and, for a +1, the new count. It doesn't say who tapped.",
+    'Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the +1 count and, if one was found, the name of the area near it.',
     "The app doesn't offer to add encampment reports to the map, and the map service refuses them.",
-    "Map entries are hidden from the map after 90 days and deleted within about a day after that. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. We can't tell who added an entry.",
+    "Map entries are hidden from the map after 90 days and deleted within about a day after that. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. An entry doesn't say who added it.",
   ],
 };
 
 export const PRIVACY: PolicyDocument = {
   title: 'Privacy Policy',
   short: 'Privacy',
-  updated: UPDATED,
+  updated: PRIVACY_UPDATED,
   intro: [
     'In this policy, "we" means Dhruv Sood, who runs Fixline. It explains what Fixline collects, who receives it, how long it is kept and what you can do about it.',
     'Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, and it can draft a report for you. You decide whether to file the report with your city. Fixline never files anything for you.',
@@ -97,11 +101,13 @@ export const PRIVACY: PolicyDocument = {
           bullets: [
             'Our server, when you tap Identify: the photo and the location. Then the kind of problem and the location, to look up city data. It also receives your IP address with every request.',
             'Our server, when you tap Write my report: the photo, the location and the street address shown in the app, your note, the report language, the suggested categories with their confidence, and the category you chose. The app adds lines to your note when they apply, such as an address you typed or that you confirmed a match with an open city report.',
-            'Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address.',
+            "Our server, when you tap Add to map: the kind of problem and its agency, the location rounded to about 100 meters and how it was found, the report's language, how the category was chosen, and how many open city reports were nearby, if that was checked. Our server passes this on to Convex, with the name of the area near that location, if one was found. The app doesn't send your photo, your note, the street address or the report text for this.",
+            'Our server, when you tap +1 this report: which map entry it is. Our server passes that on to Convex.',
+            'Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address. For how long Anthropic keeps what we send, see How long we keep it.',
             "DataSF, San Francisco's open-data service: for a point in San Francisco, our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.",
             "Los Angeles and San Diego open data: for a point in Los Angeles, our server sends a small area around it and the kind of problem to the city's open-data service, which publishes MyLA311 cases, to find similar open reports nearby. Los Angeles does not get your photo, your note or your IP address. For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent.",
-            'Convex, which runs the live map service: only what The live map, below, describes. Convex also sees your IP address when the app connects to the map.',
-            "Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.",
+            "Convex, which runs the live map service: only what The live map, below, describes. Our server sends it what you add to the map, so Convex doesn't get your IP address with that. Convex does see your IP address when the app connects to the map to show it.",
+            "Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added. To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's name by itself, or a point the service found. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.",
             'Apple Maps on iPhone, or Google Maps on Android: the map area you look at, to draw the live map.',
             'A tunnel service, such as Cloudflare, may carry traffic between the app and our server. If one is used, it can see that traffic and your IP address.',
             "Expo: for now, Fixline runs inside Expo Go, an app made by Expo. Expo Go loads Fixline's code from a development server that we run. Fixline's own code sends nothing to Expo. Expo's policy covers Expo Go itself.",
@@ -133,10 +139,11 @@ export const PRIVACY: PolicyDocument = {
         {
           bullets: [
             'Our server keeps your photo, location and note only while it answers your request. A large photo may sit in a temporary file during the request. None of them is saved after the answer.',
-            'Our server keeps your IP address in memory to limit how many requests it answers from each address. Counters for written reports are dropped after about a day without use, and others after about a minute, the next time the server checks. All of them are lost when the server restarts.',
+            'Our server keeps your IP address in memory to limit how many requests it answers from each address. Counters for written reports and for the live map are dropped after about a day without use, and others after about a minute, the next time the server checks. All of them are lost when the server restarts.',
             "Our server's log lines name the kind of problem and any errors. Location details are removed from logged web addresses. If the server's access log is turned on, it also records your IP address and which part of the server you used. There is no set schedule for deleting these logs.",
             'Map entries: see The live map, above.',
             "Anthropic, the city data services, Convex, Apple, Google, Expo and any tunnel service keep what they receive under their own policies. Links are at the end of this policy. We can't delete what they hold.",
+            "Anthropic usually keeps what we send it for a report, and the report Claude writes, for about 30 days. Then it deletes them. If its automated safety checks flag something, it can keep that for up to 2 years, and approved Anthropic staff may read it. It can also keep data longer if the law requires. By default, Anthropic doesn't use any of this to train its AI.",
             "On your phone, Fixline keeps a marker that you've seen the welcome screens. It remembers the +1s you gave only until the app closes. A report you copy stays on your clipboard until you copy something else.",
           ],
         },
@@ -185,7 +192,7 @@ export const PRIVACY: PolicyDocument = {
           ],
         },
         "We don't sell your personal information, and we don't share it for advertising.",
-        "To make a request, use the contact details below. Someone you authorize can also make a request for you. Our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.",
+        "To make a request, use the contact details below. Someone you authorize can also make a request for you. Apart from the IP addresses described in How long we keep it, our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.",
       ],
     },
     {
@@ -242,7 +249,7 @@ export const PRIVACY: PolicyDocument = {
 export const TERMS: PolicyDocument = {
   title: 'Terms of Use',
   short: 'Terms',
-  updated: UPDATED,
+  updated: TERMS_UPDATED,
   intro: [
     'In these terms, "we" means Dhruv Sood, who runs Fixline. These terms are an agreement between you and us. By using Fixline, you agree to them. If you don\'t agree, please don\'t use Fixline.',
   ],
