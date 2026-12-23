@@ -1,4 +1,3 @@
-import { ConvexError } from 'convex/values';
 import type { MapWriteError } from './api/types';
 
 export type SaveProblem = 'busy' | 'limited' | 'rejected' | 'failed';
@@ -36,8 +35,8 @@ export function mapOutcome(op: 'save' | 'confirm', answer: MapAnswer | null): Ma
   return 'failed';
 }
 
-export function offersRetry(outcome: MapOutcome) {
-  return outcome === 'busy' || outcome === 'failed';
+export function offersRetry(outcome: string) {
+  return outcome === 'busy' || outcome === 'limited' || outcome === 'failed';
 }
 
 export function answered(outcome: MapOutcome) {
@@ -71,19 +70,8 @@ export function writeWait(error: unknown) {
 }
 
 export function plusOneProblem(error: unknown): PlusOneProblem {
-  if (writeAnswer(error)) {
-    const outcome = writeOutcome('confirm', error);
-    return outcome === 'gone' ? 'gone' : outcome === 'busy' || outcome === 'limited' ? 'busy' : 'error';
-  }
-  if (error instanceof ConvexError) {
-    if (error.data === 'rate_limited') {
-      return 'busy';
-    }
-    if (error.data === 'report not found') {
-      return 'gone';
-    }
-  }
-  return 'error';
+  const outcome = writeOutcome('confirm', error);
+  return outcome === 'gone' ? 'gone' : outcome === 'busy' || outcome === 'limited' ? 'busy' : 'error';
 }
 
 export function plusOneAnswered(error: unknown) {
@@ -91,14 +79,8 @@ export function plusOneAnswered(error: unknown) {
 }
 
 export function saveProblem(error: unknown): SaveProblem {
-  if (writeAnswer(error)) {
-    const outcome = writeOutcome('save', error);
-    return outcome === 'gone' ? 'failed' : outcome;
-  }
-  if (error instanceof ConvexError) {
-    return error.data === 'rate_limited' ? 'busy' : 'rejected';
-  }
-  return 'failed';
+  const outcome = writeOutcome('save', error);
+  return outcome === 'gone' ? 'failed' : outcome;
 }
 
 export const NOT_MAPPED: ReadonlySet<string> = new Set(['encampment']);

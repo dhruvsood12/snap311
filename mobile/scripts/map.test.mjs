@@ -12,8 +12,7 @@ import {
   readClusters,
 } from '../src/clusterMatch.ts';
 import { OFFLINE_AFTER_MS, mapStatus, statusNews } from '../src/mapStatus.ts';
-import { plusOneProblem, saveProblem } from '../src/mapSave.ts';
-import { ConvexError } from 'convex/values';
+import { offersRetry, saveProblem } from '../src/mapSave.ts';
 import { appModule, fixture } from './appModules.mjs';
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'clusterMatch.ts');
@@ -451,13 +450,11 @@ test('while offline the map neither repeats the message nor swaps the panel unti
   assert.deepEqual(spoken, ['offline', 'loaded']);
 });
 
-test('a busy map can be retried, a report the map refuses cannot, and anything else can', () => {
-  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
-  assert.equal(saveProblem(new ConvexError('unknown category')), 'rejected');
-  assert.equal(saveProblem(new ConvexError('lat/lng out of range')), 'rejected');
-  assert.equal(saveProblem(new Error('[CONVEX M(reports:save)] Server Error')), 'failed');
-  assert.equal(saveProblem('offline'), 'failed');
-  assert.equal(saveProblem(undefined), 'failed');
+test('an error the app does not know is a failure it can retry', () => {
+  for (const error of [new Error('[CONVEX M(reports:save)] Server Error'), 'offline', undefined]) {
+    assert.equal(saveProblem(error), 'failed');
+    assert.equal(offersRetry(saveProblem(error)), true);
+  }
 });
 
 function saveRules(server) {
@@ -467,13 +464,13 @@ function saveRules(server) {
   return server.slice(start, end);
 }
 
-test('the map says it is busy only from the write limit, and refuses a bad report only with a ConvexError, so a refusal never offers Retry', () => {
+test('the map says it is busy only from the write limit, and refuses a bad report only with a ConvexError that has a text', () => {
   const server = readFileSync(SERVER, 'utf8');
   const save = saveRules(server);
   assert.deepEqual(
     [...save.matchAll(/await ([\w.]+)\(/g)].map(([, callee]) => callee),
     ['takeWrite', 'ctx.db.insert'],
-    'a new call in save can throw errors this test does not see; sort them in saveProblem first',
+    'a new call in save can throw errors this test does not see; sort them in convex/functions/http.ts first',
   );
   const thrown = [...save.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement);
   assert.ok(thrown.length >= 5, `found only ${thrown.length} throws in save`);
@@ -481,21 +478,18 @@ test('the map says it is busy only from the write limit, and refuses a bad repor
     const text = statement.match(/^throw new ConvexError\((['`])([^'`]*)\1\);$/)?.[2];
     assert.ok(text, `a refusal must be a ConvexError with a text, or it reads as a failure and offers Retry: ${statement}`);
     assert.notEqual(text, 'rate_limited', 'only the write limit may say the map is busy');
-    assert.equal(saveProblem(new ConvexError(text.replace('${field}', 'title_en'))), 'rejected', text);
   }
   const limits = readFileSync(join(dirname(SERVER), 'writeLimits.ts'), 'utf8');
   assert.deepEqual([...limits.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement), ["throw new ConvexError('rate_limited');"]);
-  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
 });
 
-test('an encampment the map refuses is refused for good, with no Retry, like any other refusal (#160)', () => {
+test('the map refuses an encampment first, like any other refusal (#160)', () => {
   const server = readFileSync(SERVER, 'utf8');
   const save = saveRules(server);
   assert.match(save, /^export async function saveReport\(ctx: MutationCtx, args: NewReport\) \{\s*if \(NOT_MAPPED\.has\(args\.category\)\) \{\s*throw new ConvexError\('encampment_not_mapped'\);/);
-  assert.equal(saveProblem(new ConvexError('encampment_not_mapped')), 'rejected');
 });
 
-test('an installed app that still calls reports:save or reports:confirm is refused for good, and Add to map never offers Retry (#251)', () => {
+test('the old public reports:save and reports:confirm are stubs that refuse every call and touch nothing (#251)', () => {
   const server = readFileSync(SERVER, 'utf8');
   assert.match(server, /export const APP_UPDATE_NEEDED = 'app_update_needed';/);
   const stubs = server.slice(server.indexOf('export const save = mutation'), server.indexOf('export const insertReport'));
@@ -503,8 +497,6 @@ test('an installed app that still calls reports:save or reports:confirm is refus
   const handlers = [...stubs.matchAll(/handler: async \(\) => \{([^}]*)\}/g)].map(([, body]) => body.trim());
   assert.deepEqual(handlers, ['throw new ConvexError(APP_UPDATE_NEEDED);', 'throw new ConvexError(APP_UPDATE_NEEDED);']);
   assert.doesNotMatch(stubs, /ctx|takeWrite|insert|patch/, 'a stub reads and writes nothing');
-  assert.equal(saveProblem(new ConvexError('app_update_needed')), 'rejected');
-  assert.equal(plusOneProblem(new ConvexError('app_update_needed')), 'error', 'installed builds show their general +1 error; the runbook says so');
 });
 
 test('the app keeps the same categories off the map as the server, so it never offers to add one', async () => {
