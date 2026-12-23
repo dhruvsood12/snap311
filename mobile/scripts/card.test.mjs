@@ -525,18 +525,15 @@ test('a busy map or a failed save keeps the id for Retry; a new draft, a new rep
 });
 
 test('two quick taps on Add to map send one request', async () => {
-  let release;
-  const calls = server(() => new Promise((resolve) => {
-    release = () => resolve(answer(200, { id: 'j57pin0000000000d' }));
-  }));
+  const waiting = [];
+  const calls = server(() => new Promise((resolve) => waiting.push(() => resolve(answer(200, { id: 'j57pin0000000000d' })))));
   const sending = { current: false };
-  const tap = addToMap({ sending });
-  const first = tap.press();
+  const first = addToMap({ sending }).press();
   const second = addToMap({ sending }).press();
-  await second;
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(calls.length, 1, 'the second tap does not start a second save');
-  release();
-  await first;
+  waiting.forEach((release) => release());
+  await Promise.all([first, second]);
   assert.equal(calls.length, 1);
   assert.equal(sending.current, false, 'the button can save again after an answer');
 });
@@ -672,17 +669,15 @@ test('request ids are 32 lower-case hex digits, from crypto.getRandomValues when
 });
 
 test('a +1 double tap counts once', async () => {
-  let release;
-  const calls = server(() => new Promise((resolve) => {
-    release = () => resolve(answer(200, { confirmations: 2 }));
-  }));
+  const waiting = [];
+  const calls = server(() => new Promise((resolve) => waiting.push(() => resolve(answer(200, { confirmations: 2 })))));
   const card = plusOne('dbl-1');
   const first = card.add();
   const second = card.add();
-  await second;
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(calls.length, 1, 'the second tap follows the first +1 instead of sending another');
-  release();
-  await first;
+  waiting.forEach((release) => release());
+  await Promise.all([first, second]);
   assert.deepEqual(card.states, ['saving', 'done']);
   assert.equal(store.plusOned('dbl-1'), true);
 });
