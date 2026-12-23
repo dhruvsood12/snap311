@@ -80,9 +80,7 @@ npx convex dev
 ```bash
 cd convex && npm run seed
 ```
-This loads 7 demo reports, including a 3-report duplicate cluster on Mission St (`convex/functions/seed.ts`). Pass `-- '{"lat":..,"lng":..,"address":"..","category":"pavement_defect"}'` to move the cluster and set its category. It is safe to re-run and replaces only seed and rehearsal rows; `npm run seed:clear` removes the rehearsal rows and keeps the demo reports.
-
-**To add to your map from the app,** the API and the deployment need the same key. Make one of 32 to 256 characters. Set it as `MAP_WRITE_KEY` in the deployment's environment variables and in the API's own settings, with the deployment's `https://<name>.convex.cloud` address as `MAP_CONVEX_URL` ([serve/README.md](../serve/README.md), Live-map writes). Without them the map still shows, but Add to map and +1 fail.
+This loads 7 demo reports, including a 3-report duplicate cluster on Mission St (`convex/functions/seed.ts`). Pass `-- '{"lat":..,"lng":..,"address":"..","category":"pavement_defect"}'` to move the cluster and set its category. It is safe to re-run and replaces only seed and rehearsal rows; `npm run seed:clear` removes them.
 
 **App (Expo, runs in Expo Go)**
 ```bash
@@ -127,7 +125,7 @@ The API isn't hosted anywhere. [docs/HOSTING.md](HOSTING.md) says where it could
 - v2.0 covers three cities. The server has a filing fallback for other California places, but the app doesn't use it yet.
 - Claude writes reports in San Francisco only. The report writer for other cities failed run 1 of its pre-registered evaluation and passed run 2, but run 2's result isn't final ([both runs](#the-report-writer-evaluation); #258). So Los Angeles and San Diego get the route, the filing link and the details to copy. The app says so there, and offers the details to copy instead.
 - Accuracy is measured in San Francisco only. The Los Angeles and San Diego records Fixline reads have no photos to score the model on ([what measuring it would take](ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego)).
-- From January 1, 2027 the Los Angeles check for existing reports is off until the city publishes its 2027 dataset and the pack names it. On December 23, 2026 the city's catalog didn't show one. It added the 2026 one on January 13, 2026, so expect about two weeks. Until then the app says that it couldn't check (#240).
+- The Los Angeles check will stop on January 1, 2027, until the city publishes that year's records. On December 23 it hadn't yet. It added the 2026 records on January 13, so there may be a gap of about two weeks (#240). During it, the app says it couldn't check for existing reports.
 - San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in a San Francisco report shown to the resident (#252).
 - On Android in Expo Go, the translated report has no language tag, because React Native 0.88 implements `accessibilityLanguage` on iOS only. So TalkBack reads a report in Spanish, Simplified Chinese, Filipino, Vietnamese or Russian in the device's voice.
   - A development build adds a native view that tags the report text and the language chips (#103), with touch and the keyboard working.
