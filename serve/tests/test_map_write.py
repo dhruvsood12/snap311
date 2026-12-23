@@ -1,22 +1,32 @@
 """POST /map/save and POST /map/confirm (serve/mapwrite.py, #251): live-map writes reach Convex only through the API,
-with a write key the app never holds. Convex is faked at serve.mapwrite._opener, so no test leaves the machine."""
+with a write key the app never holds, under per-caller limits keyed like the /report budget. The routes are mounted on
+a test app here, with client_of set as serve/app.py will set it. Convex is faked at serve.mapwrite._opener, so no
+test leaves the machine."""
 import io
 import json
 import logging
+import re
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from serve import mapwrite
 from serve.tests import test_contracts
 
-client = test_contracts.client
+contract_client = test_contracts.client
 
+ROOT = Path(__file__).resolve().parents[2]
 URL = "https://happy-otter-123.convex.cloud"
+SITE = "https://happy-otter-123.convex.site"
 KEY = "k" * 40
 ID = "j57a1b2c3d4e5f6g7h8i9j0k1l2m3n4"
+REQUEST = "req-0123456789abcdef"
 SAVE = {
+    "request_id": REQUEST,
     "category": "pavement_defect",
     "display_name": "Pothole or street pavement damage",
     "agency": "PW - Street and Sewer Repair",
@@ -35,6 +45,7 @@ SAVE = {
     "city_open_nearby": 2,
     "jurisdiction": "sf",
 }
+CONFIRM = {"id": ID, "request_id": REQUEST}
 
 
 class Answer:
@@ -53,9 +64,9 @@ class Answer:
 
 
 class FakeConvex:
-    def __init__(self, answer=None, error=None):
-        self.answer = answer if answer is not None else Answer(200, {"status": "success", "value": ID})
-        self.error = error
+    def __init__(self):
+        self.answer = Answer(200, {"id": ID, "repeated": False})
+        self.error = None
         self.calls = []
 
     def open(self, request, timeout=None):
@@ -69,46 +80,96 @@ class FakeConvex:
         return self.answer
 
 
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
 @pytest.fixture()
-def convex(monkeypatch):
+def clock(monkeypatch):
+    c = Clock()
+    monkeypatch.setattr(mapwrite, "_clock", c)
+    return c
+
+
+@pytest.fixture()
+def convex(monkeypatch, clock):
     fake = FakeConvex()
     monkeypatch.setattr(mapwrite, "_opener", fake)
     monkeypatch.setenv("MAP_CONVEX_URL", URL)
     monkeypatch.setenv("MAP_WRITE_KEY", KEY)
-    monkeypatch.setenv("RATE_LIMIT_MAP_SAVE", "1000000")
-    monkeypatch.setenv("RATE_LIMIT_MAP_CONFIRM", "1000000")
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    mapwrite._hits.clear()
     return fake
 
 
-def udf_error(data):
-    return Answer(560, {"status": "error", "errorMessage": "Uncaught ConvexError", "errorData": data, "logLines": []})
+@pytest.fixture()
+def lifted(monkeypatch):
+    monkeypatch.setattr(mapwrite, "LIMITS", {"save": (10**6,) * 3, "confirm": (10**6,) * 3})
 
 
-def test_save_forwards_only_stored_fields_with_the_key(client, convex):
+def make_client(load_env=lambda: None):
+    import serve.app as appmod
+
+    app = FastAPI()
+    app.include_router(mapwrite.make_router(lambda request: appmod._client_key(appmod._client_ip(request)), load_env))
+    return TestClient(app)
+
+
+@pytest.fixture()
+def client(convex):
+    return make_client()
+
+
+def udf(status, error):
+    return Answer(status, {"error": error})
+
+
+def test_save_forwards_only_stored_fields_to_the_keyed_action(client, convex, lifted):
     r = client.post("/map/save", json=SAVE)
     assert r.status_code == 200
     assert r.json() == {"id": ID}
     [call] = convex.calls
-    assert call["url"] == f"{URL}/api/mutation"
+    assert call["url"] == f"{SITE}/map/save"
     assert call["method"] == "POST"
     assert call["timeout"] == mapwrite.TIMEOUT_S
+    assert call["headers"]["authorization"] == f"Bearer {KEY}"
     assert call["headers"]["content-type"] == "application/json"
-    assert call["body"]["path"] == "reports:apiSave"
-    assert call["body"]["format"] == "json"
-    args = call["body"]["args"]
-    assert args["key"] == KEY
-    assert "address" not in args and "title_en" not in args
-    assert {k: v for k, v in args.items() if k != "key"} == {k: v for k, v in SAVE.items() if k not in mapwrite.DROPPED}
+    sent = call["body"]
+    assert sent["lat"] == 37.765 and sent["lng"] == -122.419
+    assert "address" not in sent and "title_en" not in sent and "key" not in sent
+    expected = {k: v for k, v in SAVE.items() if k not in mapwrite.DROPPED}
+    expected.update(lat=37.765, lng=-122.419, city_open_nearby=2.0)
+    assert sent == expected
     assert KEY not in r.text
 
 
-def test_confirm_forwards_the_id_with_the_key(client, convex):
-    convex.answer = Answer(200, {"status": "success", "value": 2})
-    r = client.post("/map/confirm", json={"id": ID})
-    assert r.status_code == 200
-    assert r.json() == {"confirmations": 2}
+def test_confirm_forwards_the_id_and_request_id(client, convex, lifted):
+    convex.answer = Answer(200, {"confirmations": 2, "repeated": False})
+    r = client.post("/map/confirm", json=CONFIRM)
+    assert (r.status_code, r.json()) == (200, {"confirmations": 2})
     [call] = convex.calls
-    assert call["body"] == {"path": "reports:apiConfirm", "args": {"id": ID, "key": KEY}, "format": "json"}
+    assert call["url"] == f"{SITE}/map/confirm"
+    assert call["body"] == CONFIRM
+
+
+def test_a_repeat_is_sent_with_the_same_request_id_and_answers_the_same_pin(client, convex, lifted):
+    first = client.post("/map/save", json=SAVE)
+    convex.answer = Answer(200, {"id": ID, "repeated": True})
+    again = client.post("/map/save", json=SAVE)
+    assert first.json() == again.json() == {"id": ID}
+    assert [c["body"]["request_id"] for c in convex.calls] == [REQUEST, REQUEST]
+
+
+@pytest.mark.parametrize("path, body", [("/map/save", SAVE), ("/map/confirm", CONFIRM)])
+def test_a_timeout_is_one_call_and_a_503_never_a_retry(client, convex, lifted, path, body):
+    convex.error = TimeoutError()
+    r = client.post(path, json=body)
+    assert (r.status_code, r.json()) == (503, mapwrite.UNAVAILABLE)
+    assert len(convex.calls) == 1
 
 
 @pytest.mark.parametrize("env", [
@@ -122,23 +183,33 @@ def test_confirm_forwards_the_id_with_the_key(client, convex):
     {"MAP_CONVEX_URL": "https://example.com", "MAP_WRITE_KEY": KEY},
     {"MAP_CONVEX_URL": "https://happy-otter-123.convex.site", "MAP_WRITE_KEY": KEY},
     {"MAP_CONVEX_URL": "https://user@happy-otter-123.convex.cloud", "MAP_WRITE_KEY": KEY},
+    {"MAP_CONVEX_URL": "https://happy-otter-123.convex.cloud/path", "MAP_WRITE_KEY": KEY},
 ])
-def test_unset_or_malformed_settings_answer_503_and_send_nothing(client, convex, monkeypatch, env):
+def test_unset_or_malformed_settings_answer_503_and_send_nothing(client, convex, lifted, monkeypatch, env):
     monkeypatch.delenv("MAP_CONVEX_URL", raising=False)
     monkeypatch.delenv("MAP_WRITE_KEY", raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    for path, body in (("/map/save", SAVE), ("/map/confirm", {"id": ID})):
+    for path, body in (("/map/save", SAVE), ("/map/confirm", CONFIRM)):
         r = client.post(path, json=body)
-        assert r.status_code == 503
-        assert r.json() == mapwrite.UNAVAILABLE
+        assert (r.status_code, r.json()) == (503, mapwrite.UNAVAILABLE)
     assert convex.calls == []
 
 
-def test_a_trailing_slash_on_the_url_is_allowed(client, convex, monkeypatch):
+def test_the_settings_file_is_reread_only_while_the_map_is_not_set_up(convex, lifted, monkeypatch):
+    reads = []
+    c = make_client(lambda: reads.append(1))
+    c.post("/map/save", json=SAVE)
+    assert reads == []
+    monkeypatch.delenv("MAP_WRITE_KEY")
+    c.post("/map/save", json=SAVE)
+    assert reads == [1]
+
+
+def test_a_trailing_slash_on_the_url_is_allowed(client, convex, lifted, monkeypatch):
     monkeypatch.setenv("MAP_CONVEX_URL", URL + "/")
     assert client.post("/map/save", json=SAVE).status_code == 200
-    assert convex.calls[0]["url"] == f"{URL}/api/mutation"
+    assert convex.calls[0]["url"] == f"{SITE}/map/save"
 
 
 @pytest.mark.parametrize("change", [
@@ -156,93 +227,116 @@ def test_a_trailing_slash_on_the_url_is_allowed(client, convex, monkeypatch):
     {"city_open_nearby": -1},
     {"jurisdiction": ""},
     {"authority_group": "everything"},
-    {"key": "anything"},
+    {"request_id": "short"},
+    {"request_id": "req 0123456789abcdef"},
+    {"request_id": 12345678901234567890},
+    {"key": KEY},
     {"_id": "j57"},
     {"confirmations": 99},
 ])
-def test_a_malformed_save_is_400_and_sends_nothing(client, convex, change):
+def test_a_malformed_save_is_400_and_sends_nothing(client, convex, lifted, change):
     body = {**SAVE, **change}
     r = client.post("/map/save", content=json.dumps(body, allow_nan=True), headers={"content-type": "application/json"})
-    assert r.status_code in (400, 422)
+    assert r.status_code == 400
     assert convex.calls == []
+    assert KEY not in r.text
 
 
-@pytest.mark.parametrize("field", ["category", "display_name", "lat", "confidence", "chosen_by", "model_version"])
-def test_a_save_missing_a_required_field_is_400(client, convex, field):
+@pytest.mark.parametrize("field", ["request_id", "category", "display_name", "lat", "confidence", "chosen_by",
+                                   "model_version"])
+def test_a_save_missing_a_required_field_is_400(client, convex, lifted, field):
     body = {k: v for k, v in SAVE.items() if k != field}
     assert client.post("/map/save", json=body).status_code == 400
     assert convex.calls == []
 
 
-@pytest.mark.parametrize("body", [{}, {"id": 3}, {"id": "short"}, {"id": "UPPER" * 5}, {"id": ID, "key": KEY},
-                                  {"id": "../" * 10}])
-def test_a_malformed_confirm_is_400_and_sends_nothing(client, convex, body):
+@pytest.mark.parametrize("raw", [b"not json", b"[]", b"null", b'"text"'])
+def test_a_body_that_is_not_an_object_is_400(client, convex, lifted, raw):
+    r = client.post("/map/save", content=raw, headers={"content-type": "application/json"})
+    assert r.status_code == 400
+    assert convex.calls == []
+
+
+def test_a_body_over_the_cap_is_413_and_sends_nothing(client, convex, lifted):
+    body = {**SAVE, "display_name": "x" * mapwrite.BODY_MAX}
+    r = client.post("/map/save", json=body)
+    assert (r.status_code, r.json()) == (413, mapwrite.TOO_LARGE)
+    assert convex.calls == []
+
+
+@pytest.mark.parametrize("body", [{}, {"id": ID}, {"id": 3, "request_id": REQUEST}, {"id": "short", "request_id": REQUEST},
+                                  {"id": "UPPER" * 5, "request_id": REQUEST}, {**CONFIRM, "key": KEY},
+                                  {"id": ID, "request_id": "short"}, {"id": "../" * 10, "request_id": REQUEST}])
+def test_a_malformed_confirm_is_400_and_sends_nothing(client, convex, lifted, body):
     assert client.post("/map/confirm", json=body).status_code == 400
     assert convex.calls == []
 
 
-@pytest.mark.parametrize("data, status, content", [
-    ("rate_limited", 429, mapwrite.BUSY),
-    ("encampment_not_mapped", 422, mapwrite.NOT_MAPPED),
-    ("map_writes_closed", 503, mapwrite.UNAVAILABLE),
-    ("unknown category", 422, mapwrite.REJECTED),
-    (None, 422, mapwrite.REJECTED),
+@pytest.mark.parametrize("answer, status, content", [
+    (udf(403, "map_writes_closed"), 503, mapwrite.UNAVAILABLE),
+    (udf(429, "rate_limited"), 429, mapwrite.BUSY),
+    (udf(422, "encampment_not_mapped"), 422, mapwrite.NOT_MAPPED),
+    (udf(422, "map_rejected"), 422, mapwrite.REJECTED),
+    (udf(409, "request_reused"), 422, mapwrite.REJECTED),
+    (udf(400, "bad_request"), 422, mapwrite.REJECTED),
+    (udf(403, "something else"), 503, mapwrite.UNAVAILABLE),
+    (Answer(500, b"oops"), 503, mapwrite.UNAVAILABLE),
+    (Answer(302, b""), 503, mapwrite.UNAVAILABLE),
+    (Answer(401, b""), 503, mapwrite.UNAVAILABLE),
+    (Answer(200, b"not json"), 503, mapwrite.UNAVAILABLE),
+    (Answer(200, b"[1]"), 503, mapwrite.UNAVAILABLE),
+    (Answer(200, {"id": None}), 503, mapwrite.UNAVAILABLE),
+    (Answer(200, {"id": "UPPER-CASE-ID"}), 503, mapwrite.UNAVAILABLE),
+    (Answer(200, b" " * (mapwrite.RESPONSE_MAX + 1)), 503, mapwrite.UNAVAILABLE),
 ])
-def test_convex_errors_map_to_short_answers(client, convex, data, status, content):
-    convex.answer = udf_error(data)
+def test_convex_answers_map_to_short_answers(client, convex, lifted, answer, status, content):
+    convex.answer = answer
     r = client.post("/map/save", json=SAVE)
     assert (r.status_code, r.json()) == (status, content)
 
 
-def test_a_report_that_is_gone_is_404_on_confirm(client, convex):
-    convex.answer = udf_error("report not found")
-    r = client.post("/map/confirm", json={"id": ID})
+def test_a_report_that_is_gone_is_404_on_confirm(client, convex, lifted):
+    convex.answer = udf(404, "not_found")
+    r = client.post("/map/confirm", json=CONFIRM)
     assert (r.status_code, r.json()) == (404, mapwrite.NOT_FOUND)
 
 
-@pytest.mark.parametrize("answer", [
-    Answer(500, b"oops"),
-    Answer(302, b""),
-    Answer(401, {"status": "error"}),
-    Answer(200, b"not json"),
-    Answer(200, b"[1]"),
-    Answer(200, {"status": "success", "value": None}),
-    Answer(200, {"status": "success", "value": "UPPER-CASE-ID"}),
-    Answer(200, b" " * (mapwrite.RESPONSE_MAX + 1)),
-])
-def test_an_unexpected_answer_is_503(client, convex, answer):
-    convex.answer = answer
-    r = client.post("/map/save", json=SAVE)
-    assert (r.status_code, r.json()) == (503, mapwrite.UNAVAILABLE)
-
-
-@pytest.mark.parametrize("value", [0, -1, "2", None, True])
-def test_an_unexpected_confirm_count_is_503(client, convex, value):
-    convex.answer = Answer(200, {"status": "success", "value": value})
-    assert client.post("/map/confirm", json={"id": ID}).status_code == 503
+@pytest.mark.parametrize("value", [0, -1, "2", None, True, 1.5])
+def test_an_unexpected_confirm_count_is_503(client, convex, lifted, value):
+    convex.answer = Answer(200, {"confirmations": value})
+    assert client.post("/map/confirm", json=CONFIRM).status_code == 503
 
 
 @pytest.mark.parametrize("error", [urllib.error.URLError("refused"), TimeoutError(), OSError("reset")])
-def test_a_failed_call_is_503_and_logs_only_its_class(client, convex, caplog, error):
+def test_a_failed_call_is_503_and_logs_only_its_class(client, convex, lifted, caplog, error):
     convex.error = error
-    with caplog.at_level(logging.WARNING, logger="snap311"):
+    with caplog.at_level(logging.DEBUG):
         r = client.post("/map/save", json=SAVE)
     assert (r.status_code, r.json()) == (503, mapwrite.UNAVAILABLE)
-    logged = caplog.text
-    assert type(error).__name__ in logged
-    for secret in (KEY, URL, "happy-otter", "refused", "reset", "37.76", "-122.41"):
-        assert secret not in logged
+    assert type(error).__name__ in caplog.text
+    for secret in (KEY, "happy-otter", "refused", "reset", "37.76", "-122.41", REQUEST):
+        assert secret not in caplog.text
 
 
-def test_no_answer_or_log_ever_carries_the_key_or_the_url(client, convex, caplog):
+def test_no_answer_or_log_ever_carries_the_key_the_url_or_the_point(client, convex, lifted, caplog):
+    answers = [Answer(200, {"id": ID}), udf(403, "map_writes_closed"), udf(422, "map_rejected"), Answer(500, b""),
+               udf(429, "rate_limited")]
+    texts = []
     with caplog.at_level(logging.DEBUG):
-        texts = []
-        for answer in (Answer(200, {"status": "success", "value": ID}), udf_error("map_writes_closed"), Answer(500, b"")):
+        for answer in answers:
             convex.answer = answer
             texts.append(client.post("/map/save", json=SAVE).text)
+            texts.append(client.post("/map/confirm", json=CONFIRM).text)
     for text in texts + [caplog.text]:
-        assert KEY not in text
-        assert "happy-otter" not in text
+        for secret in (KEY, "happy-otter", "convex", "37.765", "-122.419"):
+            assert secret not in text
+
+
+def test_health_does_not_carry_the_key(contract_client, monkeypatch):
+    monkeypatch.setenv("MAP_CONVEX_URL", URL)
+    monkeypatch.setenv("MAP_WRITE_KEY", KEY)
+    text = contract_client.get("/health").text
+    assert KEY not in text and "happy-otter" not in text
 
 
 def test_the_opener_follows_no_redirect_and_uses_no_proxy():
@@ -253,20 +347,79 @@ def test_the_opener_follows_no_redirect_and_uses_no_proxy():
     assert mapwrite._NoRedirect().redirect_request(None, None, 302, "Found", {}, "https://example.com/") is None
 
 
-def test_the_per_client_limit_runs_before_convex(client, convex, monkeypatch):
-    import serve.app as appmod
+def test_a_caller_gets_five_saves_a_minute_then_429_before_convex(client, convex, clock):
+    codes = [client.post("/map/save", json=SAVE).status_code for _ in range(7)]
+    assert codes == [200] * 5 + [429] * 2
+    assert len(convex.calls) == 5
+    r = client.post("/map/save", json=SAVE)
+    assert r.json() == mapwrite.BUSY
+    assert 1 <= int(r.headers["retry-after"]) <= 60
+    clock.now += 60
+    assert client.post("/map/save", json=SAVE).status_code == 200
 
-    monkeypatch.setenv("RATE_LIMIT_MAP_SAVE", "3")
-    appmod._rate_buckets.clear()
-    codes = [client.post("/map/save", json=SAVE).status_code for _ in range(5)]
-    assert codes == [200, 200, 200, 429, 429]
-    assert len(convex.calls) == 3
+
+@pytest.mark.parametrize("op, path, body", [("save", "/map/save", SAVE), ("confirm", "/map/confirm", CONFIRM)])
+def test_the_hourly_and_daily_limits_hold_when_each_minute_has_room(convex, clock, op, path, body):
+    if op == "confirm":
+        convex.answer = Answer(200, {"confirmations": 1})
+    client = make_client()
+    per_minute, per_hour, per_day = mapwrite.LIMITS[op]
+    sent = 0
+    while sent < per_hour:
+        assert client.post(path, json=body).status_code == 200
+        sent += 1
+        if sent % per_minute == 0:
+            clock.now += 61
+    r = client.post(path, json=body)
+    assert r.status_code == 429
+    assert int(r.headers["retry-after"]) > 60
+    while sent < per_day:
+        clock.now += 3601
+        for _ in range(min(per_hour, per_day - sent)):
+            assert client.post(path, json=body).status_code == 200
+            sent += 1
+            if sent % per_minute == 0:
+                clock.now += 61
+    clock.now += 3601
+    r = client.post(path, json=body)
+    assert r.status_code == 429
+    assert int(r.headers["retry-after"]) > 3600
+    assert len(convex.calls) == per_day
 
 
-def test_the_default_limits_are_six_saves_and_twenty_confirms_a_minute(monkeypatch):
-    import serve.app as appmod
+def test_each_caller_limit_is_at_most_a_quarter_of_the_global_window():
+    text = (ROOT / "convex/functions/writeLimits.ts").read_text()
+    window_ms = int(re.search(r"WINDOW_MS = ([\d_]+);", text).group(1).replace("_", ""))
+    limits = dict(re.findall(r"(\w+): (\d+)", re.search(r"LIMITS = \{([^}]*)\}", text).group(1)))
+    assert window_ms == 60_000
+    for op in ("save", "confirm"):
+        per_window = int(limits[op])
+        for window, limit in zip(mapwrite.WINDOWS_S, mapwrite.LIMITS[op]):
+            assert limit * 4 <= per_window * window // 60, (op, window, limit)
 
-    monkeypatch.delenv("RATE_LIMIT_MAP_SAVE", raising=False)
-    monkeypatch.delenv("RATE_LIMIT_MAP_CONFIRM", raising=False)
-    assert appmod._per_minute("/map/save") == 6
-    assert appmod._per_minute("/map/confirm") == 20
+
+def test_with_the_cloudflare_header_trusted_two_callers_get_separate_limits(client, convex, monkeypatch):
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    first = [client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": "1.2.3.4"}).status_code for _ in range(6)]
+    second = [client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": "5.6.7.8"}).status_code for _ in range(6)]
+    assert first == second == [200] * 5 + [429]
+
+
+def test_without_trust_the_header_is_ignored_and_callers_share_the_socket_limit(client, convex):
+    codes = [client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": f"10.0.0.{i}"}).status_code
+             for i in range(6)]
+    assert codes == [200] * 5 + [429]
+
+
+def test_save_and_confirm_have_separate_limits(client, convex):
+    convex.answer = Answer(200, {"id": ID})
+    assert [client.post("/map/save", json=SAVE).status_code for _ in range(5)] == [200] * 5
+    convex.answer = Answer(200, {"confirmations": 1})
+    assert client.post("/map/confirm", json=CONFIRM).status_code == 200
+
+
+def test_the_caller_table_is_bounded(convex, monkeypatch, clock):
+    monkeypatch.setattr(mapwrite, "CALLERS_MAX", 3)
+    for i in range(10):
+        assert mapwrite.retry_after("save", f"caller-{i}") == 0
+    assert len(mapwrite._hits) == 3

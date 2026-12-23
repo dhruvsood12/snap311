@@ -29,7 +29,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from serve import logfilter, mapwrite, overrides, packs
+from serve import logfilter, overrides, packs
 from serve.classifier import LABELS, BadImage, make_classifier
 from serve.geo import resolver
 
@@ -369,8 +369,7 @@ class BodySizeLimit:
 app.add_middleware(BodySizeLimit)
 
 RATE_LIMIT_DEFAULTS = {"/classify": ("RATE_LIMIT_CLASSIFY", 30), "/context": ("RATE_LIMIT_CONTEXT", 30),
-                       "/jurisdiction": ("RATE_LIMIT_JURISDICTION", 60), "/report": ("RATE_LIMIT_REPORT", 10),
-                       "/map/save": ("RATE_LIMIT_MAP_SAVE", 6), "/map/confirm": ("RATE_LIMIT_MAP_CONFIRM", 20)}
+                       "/jurisdiction": ("RATE_LIMIT_JURISDICTION", 60), "/report": ("RATE_LIMIT_REPORT", 10)}
 RATE_LIMITED = {"error": "rate_limited", "detail": "too many requests, try again shortly"}
 RATE_LIMIT_MAX = 1_000_000
 _rate_buckets = OrderedDict()
@@ -451,10 +450,10 @@ def _rate_wait(path, host):
 
 
 class ClientRateLimit:
-    """Answers 429 when a client has used up its budget for /classify, /context, /jurisdiction, /report, /map/save or
-    /map/confirm, before the request body is read or the endpoint runs. The client is request.client.host, the
-    address uvicorn reports for the socket peer, keyed by _client_key (an IPv6 peer on its /64); no request header is
-    read here. Each endpoint has its own token bucket per client. /report's bucket is separate from its report budget (_report_retry_after),
+    """Answers 429 when a client has used up its budget for /classify, /context, /jurisdiction or /report, before the
+    request body is read or the endpoint runs. The client is request.client.host, the address uvicorn reports for the
+    socket peer, keyed by _client_key (an IPv6 peer on its /64); no request header is read here. Each endpoint has
+    its own token bucket per client. /report's bucket is separate from its report budget (_report_retry_after),
     which still counts only the valid reports that go on to Claude."""
 
     def __init__(self, app):
@@ -807,25 +806,3 @@ def report(body: dict, request: Request):
     except Exception as e:  # e.g. a structured-output validation error: still a clean 503, never a 500
         log.error("report crashed at %s: %s", _raised_at(e), _failure_line(e, "unexpected error, traceback not logged"))
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})
-
-
-def _map_answer(handler, body):
-    if not mapwrite.ready():
-        load_env()
-    status, content = handler(body)
-    return JSONResponse(status_code=status, content=content)
-
-
-@app.post("/map/save")
-def map_save(body: dict):
-    """A live-map save, sent on to Convex with the write key (serve/mapwrite.py). 200 {"id"}; 400 for a malformed
-    body; 422 when the map refuses the report; 429 when the map is busy; 503 when the map is not set up or did not
-    answer. ClientRateLimit has already counted the client against RATE_LIMIT_MAP_SAVE."""
-    return _map_answer(mapwrite.save, body)
-
-
-@app.post("/map/confirm")
-def map_confirm(body: dict):
-    """A +1 on a live-map report, sent on to Convex with the write key. 200 {"confirmations"}; 404 when the report is
-    not on the map; otherwise as /map/save. ClientRateLimit has already counted RATE_LIMIT_MAP_CONFIRM."""
-    return _map_answer(mapwrite.confirm, body)

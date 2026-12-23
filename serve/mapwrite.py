@@ -1,32 +1,51 @@
-"""Live-map writes for the app (#251). POST /map/save and POST /map/confirm reach Convex only through here, and only
-with MAP_WRITE_KEY, a key the app never holds. So the Convex URL that ships in the app bundle can no longer write on
-its own: Convex's public apiSave and apiConfirm refuse any call without the key (convex/functions/reports.ts). The
-API's per-client token buckets (ClientRateLimit in serve/app.py) run before these handlers, and Convex keeps its one
-global window as a backstop.
+"""Live-map writes for the app (#251): POST /map/save and POST /map/confirm. Convex takes a map write only from its
+keyed HTTP action (convex/functions/http.ts), and only this module holds the key, so the Convex URL that ships in the
+app bundle can no longer write on its own.
 
-MAP_CONVEX_URL is the deployment's https://<name>.convex.cloud address and MAP_WRITE_KEY its write key, 32 to 256
-characters. Both are read at request time. Without both, or with either malformed, the routes answer 503
-map_unavailable and nothing is sent. A save forwards only the fields Convex stores: no address and no title, even if
-the app sends them. The call goes to <MAP_CONVEX_URL>/api/mutation with no proxy and no redirect, and its answer is
-read up to RESPONSE_MAX bytes. Convex answers a function error with HTTP 560 and {"status": "error", "errorData"}
-(convex/browser http_client STATUS_CODE_UDF_FAILED). Nothing about a request is logged but an error's class."""
+make_router(client_of, load_env) builds the routes. serve/app.py mounts them with client_of set to the /report
+budget's caller key, _client_key(_client_ip(request)): the socket peer, or cf-connecting-ip when
+TRUST_CF_CONNECTING_IP=1, so callers behind a tunnel are told apart the same way as for /report. Each caller has its
+own limits a minute, an hour and a day (LIMITS), counted before the body is read. Each is at most a quarter of the
+global window Convex keeps for everyone together (convex/functions/writeLimits.ts), so one caller cannot use it all
+up. Many callers together still can.
+
+A save forwards only what the map stores: the shape is checked, the point is rounded to 3 decimals as Convex stores
+it, and the address and title are dropped. Every write carries the app's request_id, so a repeat after a timeout
+returns the same pin or +1 count; nothing here retries.
+
+MAP_CONVEX_URL is the deployment's https://<name>.convex.cloud address (the HTTP action answers on the matching
+.convex.site address) and MAP_WRITE_KEY its write key, 32 to 256 characters, read at request time. Without both, or
+with either malformed, the routes answer 503 map_unavailable and send nothing. The call has no proxy, no redirect, a
+TIMEOUT_S timeout and an answer cap of RESPONSE_MAX bytes. Nothing about a request is logged but a short reason."""
 import json
 import logging
 import math
 import os
 import re
+import threading
+import time
 import urllib.error
 import urllib.request
+from collections import OrderedDict, deque
+
+from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 
 log = logging.getLogger("snap311")
 
-CONVEX_URL_RE = re.compile(r"https://[a-z]+(?:-[a-z]+)+-\d+\.convex\.cloud")
+CONVEX_URL_RE = re.compile(r"https://([a-z]+(?:-[a-z]+)+-\d+)\.convex\.cloud")
 KEY_MIN = 32
 KEY_MAX = 256
 TIMEOUT_S = 10
 RESPONSE_MAX = 64 * 1024
-UDF_FAILED = 560
+BODY_MAX = 16 * 1024
 ID_RE = re.compile(r"[a-z0-9]{16,64}")
+REQUEST_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")
+
+WINDOWS_S = (60, 3600, 86400)
+LIMITS = {"save": (5, 30, 100), "confirm": (15, 60, 200)}
+CALLERS_MAX = 4096
 
 TEXT_FIELDS = {"category": 32, "display_name": 80, "agency": 80, "language": 35, "model_label": 32,
                "model_version": 128}
@@ -35,13 +54,18 @@ CHOICES = {"location_source": {"photo", "gps", "typed"}, "chosen_by": {"model", 
 AUTHORITY_GROUPS = {"streets", "traffic", "water_sewer", "cleanliness", "other"}
 DROPPED = {"address", "title_en"}
 KNOWN = set(TEXT_FIELDS) | set(OPTIONAL_TEXT) | set(CHOICES) | DROPPED | {
-    "lat", "lng", "confidence", "agrees_with_classifier", "city_open_nearby", "authority_group"}
+    "request_id", "lat", "lng", "confidence", "agrees_with_classifier", "city_open_nearby", "authority_group"}
 
-UNAVAILABLE = {"error": "map_unavailable", "detail": "the live map is unavailable"}
+UNAVAILABLE = {"error": "map_unavailable", "detail": "the live map is unavailable right now"}
 BUSY = {"error": "rate_limited", "detail": "the map is busy, try again in a minute"}
 NOT_MAPPED = {"error": "encampment_not_mapped", "detail": "encampment reports are not put on the map"}
 REJECTED = {"error": "map_rejected", "detail": "the map did not accept this report"}
 NOT_FOUND = {"error": "not_found", "detail": "that report is not on the map"}
+TOO_LARGE = {"error": "too_large", "detail": "request body is larger than 16 KB"}
+
+_hits = OrderedDict()
+_hits_lock = threading.Lock()
+_clock = time.monotonic
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -53,16 +77,38 @@ _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedire
 
 
 def config():
-    """(url, key) when both are set and well formed, else None."""
+    """(HTTP action base URL, key) when MAP_CONVEX_URL and MAP_WRITE_KEY are both set and well formed, else None."""
     url = (os.environ.get("MAP_CONVEX_URL") or "").strip().rstrip("/")
     key = os.environ.get("MAP_WRITE_KEY") or ""
-    if not CONVEX_URL_RE.fullmatch(url) or not KEY_MIN <= len(key) <= KEY_MAX:
+    match = CONVEX_URL_RE.fullmatch(url)
+    if not match or not KEY_MIN <= len(key) <= KEY_MAX:
         return None
-    return url, key
+    return f"https://{match.group(1)}.convex.site", key
 
 
 def ready():
     return config() is not None
+
+
+def retry_after(op, caller):
+    """0 after counting one write by caller for op, else the seconds until each of its windows has room again."""
+    with _hits_lock:
+        now = _clock()
+        key = (op, caller)
+        hits = _hits.pop(key, None) or deque()
+        while hits and now - hits[0] >= WINDOWS_S[-1]:
+            hits.popleft()
+        wait = 0.0
+        for window, limit in zip(WINDOWS_S, LIMITS[op]):
+            recent = [t for t in hits if now - t < window]
+            if len(recent) >= limit:
+                wait = max(wait, recent[-limit] + window - now)
+        if not wait:
+            hits.append(now)
+        _hits[key] = hits
+        while len(_hits) > CALLERS_MAX:
+            _hits.popitem(last=False)
+        return wait
 
 
 def _bad(detail):
@@ -73,15 +119,27 @@ def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+def _round(value):
+    return (math.floor(value * 1000 + 0.5) / 1000) or 0.0
+
+
+def _request_id(body):
+    value = body.get("request_id")
+    return value if isinstance(value, str) and REQUEST_ID_RE.fullmatch(value) else None
+
+
 def save_args(body):
-    """(None, args to forward) for a well-formed save, else ((status, content), None). Shape only: Convex checks
-    the category, the work group and the rest again."""
+    """(None, args to forward) for a well-formed save, else ((status, content), None). Shape only: Convex checks the
+    category, the work group and the rest again."""
     if not isinstance(body, dict):
         return _bad("send a JSON object"), None
     unknown = sorted(set(body) - KNOWN)
     if unknown:
         return _bad(f"unknown field {unknown[0][:32]!r}"), None
-    args = {}
+    request_id = _request_id(body)
+    if request_id is None:
+        return _bad("request_id must be 16 to 64 letters, digits, - or _"), None
+    args = {"request_id": request_id}
     for name, cap in TEXT_FIELDS.items():
         value = body.get(name)
         if not isinstance(value, str) or not value or len(value) > cap:
@@ -100,7 +158,7 @@ def save_args(body):
     lat, lng = body.get("lat"), body.get("lng")
     if not (_number(lat) and _number(lng) and abs(lat) <= 90 and abs(lng) <= 180):
         return _bad("lat and lng must be numbers in range"), None
-    args["lat"], args["lng"] = float(lat), float(lng)
+    args["lat"], args["lng"] = _round(lat), _round(lng)
     confidence = body.get("confidence")
     if not (_number(confidence) and 0 <= confidence <= 1):
         return _bad("confidence must be a number from 0 to 1"), None
@@ -120,22 +178,33 @@ def save_args(body):
     return None, args
 
 
+def confirm_args(body):
+    if not isinstance(body, dict) or set(body) != {"id", "request_id"}:
+        return _bad("send {\"id\": ..., \"request_id\": ...} and nothing else"), None
+    if not isinstance(body["id"], str) or not ID_RE.fullmatch(body["id"]):
+        return _bad("id is not a map report id"), None
+    request_id = _request_id(body)
+    if request_id is None:
+        return _bad("request_id must be 16 to 64 letters, digits, - or _"), None
+    return None, {"id": body["id"], "request_id": request_id}
+
+
 def _call(path, args):
-    """(status, content) for one Convex mutation call with the write key added, or the error to answer."""
+    """(status, answer dict) from one call to the keyed HTTP action, or the error to answer the app with."""
     settings = config()
     if settings is None:
         return 503, UNAVAILABLE
-    url, key = settings
-    payload = json.dumps({"path": path, "args": {**args, "key": key}, "format": "json"}).encode()
-    request = urllib.request.Request(f"{url}/api/mutation", data=payload, method="POST",
-                                     headers={"content-type": "application/json", "accept": "application/json"})
+    base, key = settings
+    request = urllib.request.Request(f"{base}{path}", data=json.dumps(args).encode(), method="POST",
+                                     headers={"content-type": "application/json", "accept": "application/json",
+                                              "authorization": f"Bearer {key}"})
     try:
         with _opener.open(request, timeout=TIMEOUT_S) as response:
             status, raw = response.status, response.read(RESPONSE_MAX + 1)
     except urllib.error.HTTPError as e:
         status = e.code
         try:
-            raw = e.read(RESPONSE_MAX + 1) if status == UDF_FAILED else b""
+            raw = e.read(RESPONSE_MAX + 1) if 400 <= status < 500 else b""
         except Exception:
             raw = b""
         finally:
@@ -143,57 +212,90 @@ def _call(path, args):
     except Exception as e:
         log.warning("map write failed: %s", type(e).__name__)
         return 503, UNAVAILABLE
-    if status not in (200, UDF_FAILED) or len(raw) > RESPONSE_MAX:
-        log.warning("map write failed: HTTP %s", status if status not in (200, UDF_FAILED) else "body too large")
+    if len(raw) > RESPONSE_MAX:
+        log.warning("map write failed: answer too large")
         return 503, UNAVAILABLE
     try:
-        answer = json.loads(raw)
+        answer = json.loads(raw) if raw else None
     except ValueError:
-        log.warning("map write failed: unreadable answer")
-        return 503, UNAVAILABLE
-    if not isinstance(answer, dict):
-        log.warning("map write failed: unreadable answer")
-        return 503, UNAVAILABLE
-    if answer.get("status") == "success":
-        return 200, {"value": answer.get("value")}
-    data = answer.get("errorData")
-    if data == "rate_limited":
-        return 429, BUSY
-    if data == "encampment_not_mapped":
-        return 422, NOT_MAPPED
-    if data == "report not found":
-        return 404, NOT_FOUND
-    if data == "map_writes_closed":
+        answer = None
+    error = answer.get("error") if isinstance(answer, dict) else None
+    if status == 200 and isinstance(answer, dict):
+        return 200, answer
+    if status == 403 and error == "map_writes_closed":
         log.warning("map write failed: the deployment refused the write key")
         return 503, UNAVAILABLE
-    return 422, REJECTED
+    if status == 429:
+        return 429, BUSY
+    if status == 404 and error == "not_found":
+        return 404, NOT_FOUND
+    if status == 422 and error == "encampment_not_mapped":
+        return 422, NOT_MAPPED
+    if status in (400, 409, 422):
+        return 422, REJECTED
+    log.warning("map write failed: HTTP %s", status)
+    return 503, UNAVAILABLE
 
 
-def save(body):
-    problem, args = save_args(body)
-    if problem:
-        return problem
-    status, content = _call("reports:apiSave", args)
+def save(args):
+    status, answer = _call("/map/save", args)
     if status != 200:
-        return status, content
-    value = content["value"]
+        return status, answer
+    value = answer.get("id")
     if not isinstance(value, str) or not ID_RE.fullmatch(value):
         log.warning("map write failed: unexpected answer")
         return 503, UNAVAILABLE
     return 200, {"id": value}
 
 
-def confirm(body):
-    if not isinstance(body, dict) or set(body) != {"id"}:
-        return _bad("send {\"id\": ...} and nothing else")
-    report_id = body["id"]
-    if not isinstance(report_id, str) or not ID_RE.fullmatch(report_id):
-        return _bad("id is not a map report id")
-    status, content = _call("reports:apiConfirm", {"id": report_id})
+def confirm(args):
+    status, answer = _call("/map/confirm", args)
     if status != 200:
-        return status, content
-    value = content["value"]
-    if not _number(value) or value < 1:
+        return status, answer
+    value = answer.get("confirmations")
+    if not _number(value) or value < 1 or isinstance(value, float) and not value.is_integer():
         log.warning("map write failed: unexpected answer")
         return 503, UNAVAILABLE
     return 200, {"confirmations": int(value)}
+
+
+def make_router(client_of, load_env):
+    """The two routes. client_of(request) names the caller for the limits; load_env() rereads the API's settings file
+    when the map is not set up yet, so the two lines can be added while the server runs."""
+    router = APIRouter()
+
+    async def handle(request, op, shape, send):
+        wait = retry_after(op, client_of(request))
+        if wait:
+            return JSONResponse(status_code=429, content=BUSY, headers={"retry-after": str(max(1, math.ceil(wait)))})
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and (len(declared) > 9 or int(declared) > BODY_MAX):
+            return JSONResponse(status_code=413, content=TOO_LARGE)
+        raw = await request.body()
+        if len(raw) > BODY_MAX:
+            return JSONResponse(status_code=413, content=TOO_LARGE)
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            body = None
+        problem, args = shape(body)
+        if problem:
+            return JSONResponse(status_code=problem[0], content=problem[1])
+        if not ready():
+            load_env()
+        status, content = await run_in_threadpool(send, args)
+        return JSONResponse(status_code=status, content=content)
+
+    @router.post("/map/save")
+    async def map_save(request: Request):
+        """A live-map save: 200 {"id"}, 400 for a malformed body, 413 over BODY_MAX, 422 when the map refuses it, 429
+        when this caller or the map is busy, 503 when the map is not set up or did not answer."""
+        return await handle(request, "save", save_args, save)
+
+    @router.post("/map/confirm")
+    async def map_confirm(request: Request):
+        """A +1 on a live-map report: 200 {"confirmations"}, 404 when the report is not on the map, otherwise as
+        /map/save. A repeat with the same request_id answers the same count."""
+        return await handle(request, "confirm", confirm_args, confirm)
+
+    return router
