@@ -682,3 +682,36 @@ def test_a_refused_content_type_takes_no_token_from_the_caller_or_the_cap(client
         assert r.status_code == 415
     assert mapwrite._hits == {} and not mapwrite._global["save"]
     assert [client.post("/map/save", json=SAVE).status_code for _ in range(5)] == [200] * 5
+
+
+def test_the_real_api_serves_both_map_routes(contract_client, convex, lifted):
+    assert contract_client.post("/map/save", json=SAVE).json() == {"id": ID}
+    convex.answer = Answer(200, {"confirmations": 1})
+    assert contract_client.post("/map/confirm", json=CONFIRM).json() == {"confirmations": 1}
+    assert [c["url"] for c in convex.calls] == [f"{SITE}/map/save", f"{SITE}/map/confirm"]
+
+
+def test_the_real_api_keys_map_callers_like_the_report_budget(contract_client, convex, monkeypatch):
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    a = [contract_client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": "1.2.3.4"}).status_code
+         for _ in range(6)]
+    b = [contract_client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": "5.6.7.8"}).status_code
+         for _ in range(6)]
+    assert a == b == [200] * 5 + [429]
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP")
+    mapwrite._hits.clear()
+    c = [contract_client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": f"9.9.9.{i}"}).status_code
+         for i in range(6)]
+    assert c == [200] * 5 + [429]
+
+
+def test_the_real_api_refuses_a_map_write_not_declared_as_json(contract_client, convex, lifted):
+    r = contract_client.post("/map/save", content=json.dumps(SAVE).encode(), headers={"content-type": "text/plain"})
+    assert (r.status_code, r.json()) == (415, mapwrite.NOT_JSON)
+    assert convex.calls == []
+
+
+def test_the_map_routes_are_not_in_the_shared_socket_peer_limiter():
+    import serve.app as appmod
+
+    assert not [path for path in appmod.RATE_LIMIT_DEFAULTS if path.startswith("/map")]

@@ -42,6 +42,24 @@ Behind a Cloudflare tunnel, start uvicorn with its proxy-header handling on (the
 - The `web` script in `mobile/package.json` isn't supported: `react-native-web` isn't one of the app's packages. There is no setting that opens the API to a web build.
 - FastAPI's `/docs`, `/redoc` and `/openapi.json` are off and answer 404. Starting the API with `API_DOCS=1` turns all three on. Use it for local work only.
 
+**Live-map writes: `POST /map/save` and `POST /map/confirm`** (`serve/mapwrite.py`, `tests/test_map_write.py`, [#251](https://github.com/dhruvsood12/snap311/issues/251)).
+- **Not in use yet.** These routes are merged, but nothing uses them until the map is deployed with its write key and the app switches to them. Until then the app writes straight to the map service, as before.
+- **Only this API can write to the map.** Convex takes a write only from its keyed HTTP action (`convex/functions/http.ts`), which checks `MAP_WRITE_KEY` from an `Authorization: Bearer` header before anything else.
+  - This API holds the key. It never goes in the app, a response or a log.
+  - Both routes answer 503 `map_unavailable` and send nothing until `MAP_CONVEX_URL` (`https://<name>.convex.cloud`) and `MAP_WRITE_KEY` (32 to 256 characters) are both set and well formed.
+- **Only a body declared as `application/json` is taken.** The media type must be exactly that, though parameters such as `charset` are fine. Anything else is a 415 before the limits, the body or the map service are touched, and it takes no token.
+  - So another website's page can't make a visitor's browser write to the map, or use up the visitor's limit: a browser sends `text/plain` or a form with no preflight, but not JSON.
+  - It doesn't stop a script that sets the header itself. The limits below bound that.
+- **Limits, counted before the body is read:**
+  - **Per caller:** each caller has its own limits a minute, an hour and a day: 5 / 30 / 100 saves and 15 / 60 / 200 +1s. Over them, the answer is 429 `caller_limited`, with the wait in words and `Retry-After`.
+  - **All callers together:** 300 saves an hour and 1,000 a day, and 600 +1s an hour and 2,000 a day. This holds even if caller keys can be forged. Over it, the answer is 429 `rate_limited`, "the map is busy", with the real wait.
+  - **The map service's own window:** 20 saves and 60 +1s a minute for everyone together. It answers "the map is busy, try again in a minute".
+  - **How the caller is counted:** callers are keyed like the `/report` budget, `_client_key(_client_ip(request))`, so `TRUST_CF_CONNECTING_IP` tells callers behind Cloudflare apart. These routes keep their own counters and aren't in `RATE_LIMIT_DEFAULTS`, where they'd be counted by socket peer.
+  - **What counts:** a write counts once it passes the limits, so malformed writes, refused ones and ones that time out all count.
+  - **Memory:** the counters live in memory and reset when the API restarts. A caller's address is dropped about a day after its last map write.
+- **What a save forwards:** the body's shape is checked, the point is rounded to 3 decimals, and `address` and `title_en` are dropped. Each write carries the app's `request_id`, 32 lower-case hex digits, so a repeat after a timeout returns the same pin or +1 count. Nothing retries.
+- **The call to the map service:** `<name>.convex.site` only, with no proxy (whatever the environment says), no redirect, an 8 s timeout, a 64 KiB answer cap and a 16 KB body cap. Only a short reason is logged: never the key, the address, the point or the request id.
+
 ## Running it (V2: jurisdictions)
 
 Start the API with uvicorn's access log and proxy-header handling off:

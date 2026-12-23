@@ -69,6 +69,7 @@ NOT_MAPPED = {"error": "encampment_not_mapped", "detail": "encampment reports ar
 REJECTED = {"error": "map_rejected", "detail": "the map did not accept this report"}
 NOT_FOUND = {"error": "not_found", "detail": "that report is not on the map"}
 TOO_LARGE = {"error": "too_large", "detail": "request body is larger than 16 KB"}
+NOT_JSON = {"error": "unsupported_media_type", "detail": "send the body as application/json"}
 
 _hits = OrderedDict()
 _hits_lock = threading.Lock()
@@ -328,12 +329,22 @@ def confirm(args):
     return 200, {"confirmations": int(value)}
 
 
+def _declared_json(request):
+    """True only for a body declared as application/json, parameters such as charset allowed. Another site's page can
+    make a browser POST text/plain or a form with no preflight, so anything else is refused before the limits, the
+    body or Convex are touched, and takes no token: a page can't use up a visitor's limit."""
+    media = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    return media == "application/json"
+
+
 def make_router(client_of, load_env):
     """The two routes. client_of(request) names the caller for the limits; load_env() rereads the API's settings file
     when the map is not set up yet, so the two lines can be added while the server runs."""
     router = APIRouter()
 
     async def handle(request, op, shape, send):
+        if not _declared_json(request):
+            return JSONResponse(status_code=415, content=NOT_JSON)
         scope, wait = take(op, client_of(request))
         if scope:
             return JSONResponse(status_code=429, content=caller_limited(wait) if scope == "caller" else map_busy(wait),

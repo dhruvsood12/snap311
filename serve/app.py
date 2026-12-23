@@ -28,7 +28,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from serve import logfilter, overrides, packs
+from serve import logfilter, mapwrite, overrides, packs
 from serve.classifier import LABELS, BadImage, make_classifier
 from serve.geo import resolver
 
@@ -477,6 +477,7 @@ class ClientRateLimit:
 
 
 app.add_middleware(ClientRateLimit)
+app.include_router(mapwrite.make_router(lambda request: _client_key(_client_ip(request)), load_env))
 
 
 @app.exception_handler(RequestValidationError)
