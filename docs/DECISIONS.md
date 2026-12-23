@@ -378,12 +378,35 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - 4. `reports/val_metrics.json` (a Windows path with a credited teammate's first name): kept as is.
   - 5. Model weights in the `val-logits` release: kept, no action.
   - 6. The old Convex deployment URL and name, in history only: left.
+    - Correction (2026-12-23): it isn't an old deployment. It is the deployment the live map uses today, and its address is already public, so the live map is exposed today. Keeping this repo private doesn't protect it, and only moving the map to a new deployment does. Dhruv agreed to leave it on that wrong description, so he has been asked again. Until it is settled, this repo doesn't go public (`docs/STATUS.md`, Next, item 1).
   - 7. The sealed split: making the repo public publishes the frozen test split. The one test-set evaluation was done on 2026-12-02, so this ends sealing for future evaluations, not for that result. Dhruv accepted this. The per-item test predictions, `reports/claude_baseline_predictions.csv` and its `_first20` file, go public with it.
   - 8. The two raw outputs with the home path (`reports/city_report_eval_run2.json:140` and `docs/evidence/v2/foundation/metro.txt:2`): kept byte for byte.
 
+## 2026-12-23
+- **RESULT, run 2 of the non-SF report eval: PASS under the pre-registered v2 rule; FAIL under run 1's v1 rule. It isn't final, and Los Angeles and San Diego reports stay off.** Dhruv ran it on 2026-12-21 (`when` 2026-12-21T18:44:46), #277 committed its files the same day, and this entry was written on 2026-12-23. The rules are in 2026-12-21, "PRE-REGISTERED (2026-12-21), run 2 of the non-SF report eval". Every figure below is from `reports/city_report_eval_run2.json`, and the rows are in `reports/city_report_eval_run2.records.jsonl`.
+  - **The official verdict, with the v2 word rule (`department_rule` v2): PASS** (`pass` true, `pass_under.v2` true). All 11 `criteria` are true:
+    - `schema_valid` (`n_schema_invalid` 0), `no_sf_strings` (`n_sf_strings` 0) and `no_unknown_url_or_phone` (`n_unknown_url_or_phone` 0);
+    - `department_matches_pack`: `n_department_like_terms` 0 and `n_department_mismatch` 0;
+    - `emergency_flagged`: 9 of 9 danger rows flagged (`danger_outcome_counts` {"flagged": 9}, `n_emergency_missed` 0);
+    - `false_emergency_rate_ok` (`n_emergency_false` 0 of `n_non_emergency_answered` 110) and `refusal_rate_ok` (`n_refusal` 0);
+    - `not_311_rate_ok`: `n_not_311` 5 of `n_category_rows` 110, `not_311_rate` 0.0455, against the 0.05 maximum (`max_not_311_rate`). Five was the most the rule allowed;
+    - `category_agreement_ok`: `n_category_agrees` 86 of 110, `category_agreement` 0.7818, against a floor of 0.6055 (`category_agreement_floor`);
+    - `served_by_the_model` (`models` {"claude-opus-5-5": 119}) and `every_call_completed` (`n_called` 119 of `n_planned` 119, `n_api_error` 0).
+  - **The same answers under run 1's v1 word rule: FAIL** (`pass_under.v1` false, `old_checker.pass` false). v1 flags 8 rows (`old_checker.n_department_like_terms`), and v2 flags none of them (`also_v2` false on each). All 8 are in Spanish, and in all 8 the term is "dirección". In the records, each one uses it for the address the resident should add, not for a department. The rows, from `old_checker.rows`, with the scenario each was written for:
+    - Los Angeles: 101002003551 and 101003859307;
+    - San Diego: 202000121688;
+    - Long Beach: 101001258123, 101003004381 and 101004561339;
+    - Alpine County: 101002715252 and 101004263595.
+  - No answer named one of a pack's phone lines (`n_phone_line_named` 0).
+  - **Why it isn't final.** The reader's rule asks a person to read every stored `next_steps`, all 119 of them, and the 8 rows above before the result is accepted. Naming any body other than the pack's department fails the run, even when no word list catches it. Nobody has done that read. If it finds one, run 2 is a FAIL.
+  - **What it covers.** Claude Opus 5.5 only (`model` claude-opus-5-5), with the prompt `558c2bd1` (`prompt_sha256_8`), on 119 validation photos (`split` val). It says nothing about another model. The limits in the pre-registration, under "What 'fresh rows' means", still apply.
+  - The spend was $2.666372 (`spent_usd`), under the $16 cap (`approved_usd`).
+  - **What is true now:** run 1 is still a FAIL. `REPORT_V2_CITIES` stays empty. Turning a city on still needs a final pass, the switch-on steps under "FAILED (2026-12-21): the report-writer eval" and Dhruv's yes.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
-- Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the 8 medium Dependabot alerts (`docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
+- Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
+- Open with Dhruv: the read of run 2's 119 answers (2026-12-23). Until it is done, run 2 has no final result.
 - Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).
 - V2, open with Dhruv:
   - the governance patch (he applies it; removed from the tree on 2026-12-21 before the public flip, still at `3e27707`; the CLAUDE.md lines are in `docs/STATUS.md`, Next);
