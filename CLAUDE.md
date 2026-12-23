@@ -35,7 +35,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 10. **Style.** No inline code comments. No em-dashes in prose or UI copy. The app is named Fixline (lockup "Fixline", `BRAND` in `mobile/src/components/ui.tsx`), per Dhruv on 2026-11-03; Snap311 stays the project, repository, Expo slug and deep-link scheme name.
 
 ## Claude API conventions (`serve/claude_report.py`, `eval/claude_zeroshot.py`)
-- **Model:** `claude-opus-5-5`, through the official `anthropic` Python SDK.
+- **Model:** `claude-opus-5-6`, through the official `anthropic` Python SDK.
 - **Latency:** set `output_config={"effort": "low"}` for the live report path.
 - **Don't send** `temperature`/`top_p`/`top_k`, and don't disable thinking. Both return a 400.
 - **Structured output:** `client.messages.parse(..., output_format=<Pydantic model>)`.
