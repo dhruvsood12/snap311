@@ -53,7 +53,7 @@ Behind a Cloudflare tunnel, start uvicorn with its proxy-header handling on (the
 - FastAPI's `/docs`, `/redoc` and `/openapi.json` are off and answer 404. Starting the API with `API_DOCS=1` turns all three on. Use it for local work only.
 
 **Live-map writes: `POST /map/save` and `POST /map/confirm`** (`serve/mapwrite.py`, `tests/test_map_write.py`, [#251](https://github.com/dhruvsood12/snap311/issues/251)).
-- **Not in use yet.** These routes are merged, but nothing uses them until the map is deployed with its write key and the app switches to them. Until then the app writes straight to the map service, as before.
+- **Not in use yet.** The app on `main` calls these routes, but they answer 503 until the map is deployed with its write key and this API has the same key. Until that deploy, the map still takes writes straight from anyone, and a copy of the app from before this change still sends them.
 - **Only this API can write to the map.** Convex takes a write only from its keyed HTTP action (`convex/functions/http.ts`), which checks `MAP_WRITE_KEY` from an `Authorization: Bearer` header before anything else.
   - This API holds the key. It never goes in the app, a response or a log.
   - Both routes answer 503 `map_unavailable` and send nothing until `MAP_CONVEX_URL` (`https://<name>.convex.cloud`) and `MAP_WRITE_KEY` (32 to 256 characters) are both set and well formed.

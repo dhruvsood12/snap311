@@ -239,7 +239,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it, up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`). None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request, which contains #323. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
 
 **No phone or simulator has shown the changes to the app's screens listed here.** They rest on tests, reviews and, for the map pins, the map library's source.
 
@@ -263,8 +263,14 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - #283: it drops a caveat about Expo Go that v2.0's device pass made unnecessary.
 - **Accessibility.** #308: the README and STATUS say that the redesigned app doesn't meet WCAG 2.1 AA yet.
 
-### The live map's write protection: not merged yet
-**This part is a gap, to be filled when it merges.** As of Dec 23 2026 the map still takes writes from anyone, under a limit that everyone shares (#251), and it names no area for an entry (#306).
+### The live map: merged, not running yet
+**As of Dec 23 2026 this isn't deployed.** Until it is, the map still takes writes from anyone under a limit that everyone shares, no entry gets an area name, and an app started from `main` can't add to the map. The live map's pull request brings:
+- **Writes go only through Fixline's server (#251).** The map takes one only with a key that the server holds, so its address alone no longer lets anyone add a pin or a +1. The server limits each caller and all callers together ([serve/README.md](../serve/README.md), Live-map writes).
+- **What that doesn't stop:** a script that calls the server directly can still add false pins, within those limits. There is still no sign-in.
+- **A repeated Add to map or +1 counts once,** so a retry after a lost connection can't add a second pin.
+- **After the deploy, an older copy of the app can't add to the map.** It says that the map can't take the report.
+- **An entry can name the area it is near (#306, #320),** for people who can't see the map. It is off until `MAP_AREA_CITIES` turns a city on, and only San Diego can be turned on today. Only San Francisco reports can be added to the map, so no entry made in the app gets a name that way.
+- **For whoever runs the server:** set `MAP_CONVEX_URL` and `MAP_WRITE_KEY`, or Add to map and +1 answer 503. `npm run seed:clear` no longer deletes the map's demo reports (#296).
 
 ### For whoever runs the server
 - **You may have to change a setting.**
@@ -284,7 +290,6 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **The San Diego download.** #272: it doesn't read the body of a redirect. #298: it refuses a redirect whose port can't be read.
 - **The API's documentation pages.** #303: they are off unless `API_DOCS=1` (#254).
 - **Hosting.** #314: [HOSTING.md](HOSTING.md) says where the API could run and what has to change first. Nothing is hosted.
-- **Area names.** #320: the server can name the area near a map entry. Nothing uses it yet (#306).
 - **Dependencies.** #280 pins the Anthropic SDK and the Python packages CI installs to the versions the API runs on. #287 clears five medium Dependabot alerts in the app's packages. Newer alerts are in `docs/STATUS.md`, Known limitations, security.
 
 ### For contributors
