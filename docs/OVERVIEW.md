@@ -125,13 +125,13 @@ The API isn't hosted anywhere. [docs/HOSTING.md](HOSTING.md) says where it could
 - v2.0 covers three cities. The server has a filing fallback for other California places, but the app doesn't use it yet.
 - Claude writes reports in San Francisco only. The report writer for other cities failed run 1 of its pre-registered evaluation and passed run 2, but run 2's result isn't final ([both runs](#the-report-writer-evaluation); #258). So Los Angeles and San Diego get the route, the filing link and the details to copy. The app says so there, and offers the details to copy instead.
 - Accuracy is measured in San Francisco only. The Los Angeles and San Diego records Fixline reads have no photos to score the model on ([what measuring it would take](ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego)).
-- The Los Angeles check will stop on January 1, 2027, until the city publishes that year's records. On December 23 it hadn't yet. It added the 2026 records on January 13, so there may be a gap of about two weeks (#240). During it, the app says it couldn't check for existing reports.
+- The Los Angeles check stops on January 1, 2027. The city puts each year's cases in a new dataset, and the check stays off until the 2027 one is out and Fixline is updated to read it. On December 23, 2026 it wasn't out. The 2026 one was added on January 13, so expect at least about two weeks without the check (#240). Until then, the app says it couldn't check for existing reports.
 - San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in a San Francisco report shown to the resident (#252).
 - On Android in Expo Go, the translated report has no language tag, because React Native 0.88 implements `accessibilityLanguage` on iOS only. So TalkBack reads a report in Spanish, Simplified Chinese, Filipino, Vietnamese or Russian in the device's voice.
   - A development build adds a native view that tags the report text and the language chips (#103), with touch and the keyboard working.
   - Even there, TalkBack on Android 14 and later reads a whole item in the phone's language. It uses the tag only when reading by word or by character.
   - The gap is accepted as a known limitation for this release (`docs/STATUS.md`, Known limitations; `docs/DECISIONS.md`, 2026-12-05 and 2026-12-08).
-- Encampment reports are framed as outreach requests. No photos of people appear anywhere in this project.
+- Encampment reports are framed as outreach requests. Encampment photos in the training data show people. None of them appears in anything we share (`reports/MODEL_CARD.md`, section 5).
 
 ## Repository
 ```
