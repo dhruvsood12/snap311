@@ -45,7 +45,7 @@ That is the trade between two measured points. The test reports only this one th
   <img src="media/charts/per-category-f1-light.svg" alt="F1 by category on the sealed test set, from 0.86 for streetlights and cars parked on the sidewalk down to 0.52 for damaged curbs and curb ramps; 11 of 17 categories are above the macro-F1 of 0.778.">
 </picture>
 
-The charts here and in the README are drawn from `reports/final_eval.json` alone, by [eval/readme_charts.py](../eval/readme_charts.py). "Claude" in the README's chart is Claude Opus 5.5.
+The charts here and in the README are drawn from `reports/final_eval.json` alone, by [eval/readme_charts.py](../eval/readme_charts.py).
 
 ### The report-writer evaluation
 Before Claude may write reports outside San Francisco, a separate report writer has to pass an evaluation whose rules are fixed in advance. It has run twice, both on December 21, 2026. Each run sent Claude Opus 5.5 119 San Francisco validation photos, as if they came from Los Angeles, San Diego, two other California cities and one county area outside any city, in six languages. All 11 criteria have to hold.

@@ -12,6 +12,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
+<p align="center"><sub>Built with React Native (Expo), FastAPI, PyTorch, Claude and Convex. By Dhruv Sood with Claude Code, from a Cal Hacks 13.0 project with two teammates (<a href="#credits">credits</a>).</sub></p>
+
 <p align="center">
   The image model names the right category for <b>78.0%</b> of 4,372 test photos. On 1,020 of them it beat Claude Opus 5.5, 79.8% to 71.0%. <a href="#headline-numbers">The test was run once</a>.<br>
   A feature that failed its evaluation <a href="#engineering-highlights">is still switched off</a>.<br>
@@ -35,19 +37,19 @@
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/01-report-dark.png">
-    <img src="docs/media/01-report-light.png" width="200" alt="The Report tab with a photo of a pothole chosen. A chip on the photo reads Phone 37.7793, −122.4193. The location is 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English.">
+    <img src="docs/media/01-report-light.png" width="180" alt="The Report tab with a photo of a pothole chosen. A chip on the photo reads Phone 37.7793, −122.4193. The location is 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/02-result-sf-dark.png">
-    <img src="docs/media/02-result-sf-light.png" width="200" alt="The result in San Francisco: Pothole or street pavement damage at 0.97 confidence, routed to SF Public Works, Street and Sewer Repair. There are no open reports of the same kind within 75 m, and this is usually fixed in about 4 days, most within 10.">
+    <img src="docs/media/02-result-sf-light.png" width="180" alt="The result in San Francisco: Pothole or street pavement damage at 0.97 confidence, routed to SF Public Works, Street and Sewer Repair. There are no open reports of the same kind within 75 m, and this is usually fixed in about 4 days, most within 10.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/03-result-la-dark.png">
-    <img src="docs/media/03-result-la-light.png" width="200" alt="The result in Los Angeles: Graffiti at 0.92 confidence, at 200 N Spring St. MyLA311 lists this as Graffiti Removal. There is one open report within 75 m, with the buttons Same issue, add mine and Different, file anyway. This is usually fixed in about 1 day, most within 2.">
+    <img src="docs/media/03-result-la-light.png" width="180" alt="The result in Los Angeles: Graffiti at 0.92 confidence, at 200 N Spring St. MyLA311 lists this as Graffiti Removal. There is one open report within 75 m, with the buttons Same issue, add mine and Different, file anyway. This is usually fixed in about 1 day, most within 2.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/04-result-sd-dark.png">
-    <img src="docs/media/04-result-sd-light.png" width="200" alt="The result in San Diego: Public trash can problem at 0.92 confidence, at 202 C St. Get It Done lists this as Trash/Recycling Collection / Street Litter Container. There are no open reports of the same kind within 75 m, and this is usually fixed in about 9 days, most within 21.">
+    <img src="docs/media/04-result-sd-light.png" width="180" alt="The result in San Diego: Public trash can problem at 0.92 confidence, at 202 C St. Get It Done lists this as Trash/Recycling Collection / Street Litter Container. There are no open reports of the same kind within 75 m, and this is usually fixed in about 9 days, most within 21.">
   </picture>
 </p>
 
@@ -58,15 +60,15 @@
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/05-welcome-dark.png">
-    <img src="docs/media/05-welcome-light.png" width="200" alt="The first of three welcome cards, Snap a street problem. Take or choose a photo of something broken on the street, and Fixline suggests what kind of problem it is and where to report it. Where it can, it also writes a report in your language. A Next button is at the bottom.">
+    <img src="docs/media/05-welcome-light.png" width="180" alt="The first of three welcome cards, Snap a street problem. Take or choose a photo of something broken on the street, and Fixline suggests what kind of problem it is and where to report it. Where it can, it also writes a report in your language. A Next button is at the bottom.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/07-large-text-dark.png">
-    <img src="docs/media/07-large-text-light.png" width="200" alt="The San Francisco result at the largest accessibility text size. The address moves below the photo, the category wraps onto four lines, and no text is cut off.">
+    <img src="docs/media/07-large-text-light.png" width="180" alt="The San Francisco result at the largest accessibility text size. The address moves below the photo, the category wraps onto four lines, and no text is cut off.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/08-map-card-dark.png">
-    <img src="docs/media/08-map-card-light.png" width="400" alt="The live map's summary card for San Francisco, without the map. It reads 7 reports in 5 places, with the key open: Streets and sidewalks 3, Traffic and parking 2, Water and sewer 0, Cleanliness 1, Other 1. A note says the number on a pin is the reports within 160 m, and a ring groups nearby places.">
+    <img src="docs/media/08-map-card-light.png" width="360" alt="The live map's summary card for San Francisco, without the map. It reads 7 reports in 5 places, with the key open: Streets and sidewalks 3, Traffic and parking 2, Water and sewer 0, Cleanliness 1, Other 1. A note says the number on a pin is the reports within 160 m, and a ring groups nearby places.">
   </picture>
 </p>
 
@@ -74,22 +76,24 @@
 </details>
 
 ## Headline numbers
-| San Francisco photos | Result | Source in [`reports/final_eval.json`](reports/final_eval.json) |
-|---|---|---|
-| Right on the first guess (top-1), on 4,372 test photos | **78.0%** (95% CI 76.3% to 79.3%) | `without_geo_prior.top1`, `.ci95.top1`, `.n` |
-| Right when it is sure enough to answer, which is 68.6% of photos | **89.5%** | `without_geo_prior.selective.selective_accuracy`, `.selective.coverage` |
-| Against Claude Opus 5.5 with two example photos per category and no training, on the same 1,020 photos | **79.8%** vs 71.0% | `subset_1020.model.top1`, `subset_1020.claude_zeroshot.top1` |
+| On San Francisco test photos | Result |
+|---|---|
+| Right on the first guess (top-1), on all 4,372 | **78.0%** (95% CI 76.3% to 79.3%) |
+| Right when it is sure enough to answer, which is on 68.6% of them | **89.5%** |
+| Against Claude Opus 5.5 with two example photos per category and no training, on the same 1,020 | **79.8%** vs 71.0% |
 
 Every choice was fixed on separate validation photos first, and the test was then run once. These numbers are for San Francisco only: accuracy in Los Angeles and San Diego [hasn't been measured](#limits).
 
-"Right" means the model matched the category the resident filed under. Those labels aren't perfect: in an [audit of 170 validation photos](reports/MODEL_CARD.md#2-data), done by a teammate with Claude viewing each photo once, 83.5% were right or defensible. The test has about 257 photos of each category. Weighted to the real mix of San Francisco reports, top-1 is 75.1% (`without_geo_prior.prior_weighted_top1`).
+"Right" means the model matched the category the resident filed under. Those labels aren't perfect: in an [audit of 170 validation photos](reports/MODEL_CARD.md#2-data), done by a teammate with Claude viewing each photo once, 83.5% were right or defensible. The test has about 257 photos of each category. Weighted to the real mix of San Francisco reports, top-1 is 75.1%.
+
+<sub>Every figure here is from [`reports/final_eval.json`](reports/final_eval.json): `top1`, `ci95.top1`, `n`, `selective.selective_accuracy`, `selective.coverage` and `prior_weighted_top1` under `without_geo_prior`, and `model.top1` and `claude_zeroshot.top1` under `subset_1020`.</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/charts/top1-vs-claude-dark.svg">
-  <img src="docs/media/charts/top1-vs-claude-light.svg" alt="Top-1 accuracy on the 1,020 pre-registered test photos with 95% confidence intervals: the Fixline model 79.8%, the model with Claude Opus 5.5 on unsure photos 78.4%, the frozen ViT-B probe 72.8%, and Claude Opus 5.5 with two example photos per category 71.0%, against a chance level of 5.9%.">
+  <img src="docs/media/charts/top1-vs-claude-light.svg" alt="Top-1 accuracy on the 1,020 pre-registered test photos with 95% confidence intervals: the Fixline model 79.8%, Fixline with Claude Opus 5.5 on unsure photos 78.4%, a simple classifier on frozen SigLIP 2 72.8%, and Claude Opus 5.5 with two example photos per category 71.0%, against a chance level of 5.9%.">
 </picture>
 
-*"Claude" in this chart is Claude Opus 5.5. The chart's label says zero-shot, but Claude got the category definitions and two example photos per category. It had no training on the task. The frozen probe is a simple classifier on top of SigLIP 2 without fine-tuning. More charts are in [docs/OVERVIEW.md](docs/OVERVIEW.md#results), and the full account is in the [model card](reports/MODEL_CARD.md).*
+*Claude got the category definitions and two example photos per category, and no training on the task. The simple classifier uses SigLIP 2's image features as they are, without fine-tuning. More charts are in [docs/OVERVIEW.md](docs/OVERVIEW.md#results), and the full account is in the [model card](reports/MODEL_CARD.md).*
 
 <details>
 <summary><b>What the model says about six photos</b></summary>
@@ -102,9 +106,9 @@ Six San Francisco validation photos, never the test set, sent to the served mode
 </details>
 
 ## Engineering highlights
+- **The fine-tuned model beat Claude at naming the problem, so it does that job.** That was against Claude Opus 5.5, on the same 1,020 test photos. Sending Claude only the photos the model was unsure about did [no better than the model alone](reports/MODEL_CARD.md#42-baselines-on-the-same-pre-registered-1020-image-test-subset--final_evaljson-subset_1020). So Claude writes the report and gives a second opinion instead.
 - **A test set scored once.** The [ledger](reports/TEST_LEDGER.md) lists every test run, each [written down before it ran](docs/DECISIONS.md#2026-12-02). [CI fails](scripts/guard_repo.py) if code outside the evaluation and data scripts names the test files. One slip, a single row shown to a review agent, is [on record](docs/DECISIONS.md#2026-11-02).
 - **A failed evaluation kept a feature off.** The report writer for cities outside San Francisco had 11 pass criteria set before any call, and [run 1 missed two](reports/city_report_eval.json). [Run 2](reports/city_report_eval_run2.json), with a changed prompt and new photos, passed under rules fixed before it ran, and still fails run 1's word check. Those rules also ask a person to read every answer, which hasn't been done, so the feature stays off. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation).
-- **The fine-tuned model beat Claude at naming the problem, so it does that job.** That was against Claude Opus 5.5, on the same 1,020 test photos. Sending Claude only the photos the model was unsure about did [no better than the model alone](reports/MODEL_CARD.md#42-baselines-on-the-same-pre-registered-1020-image-test-subset--final_evaljson-subset_1020). So Claude writes the report and gives a second opinion instead.
 - **A near miss stayed a miss.** A larger model needed a validation score of 0.73566 to go further and got [0.73492](reports/probe_vitl_gate.json). It was [dropped](docs/DECISIONS.md#2026-11-30), because the bar had been set first.
 - **The public map stores very little.** The map service [rounds each location](convex/functions/reports.ts) to about 100 m before storing it, has no field for a photo and drops any address. It hides entries after 90 days, and a daily job deletes them. That deletion is on for the live map and off by default in a fresh copy (`RETENTION_ENABLED`). Tests cover [what is stored and shown](convex/tests/mapPrivacy.test.ts) and [the 90 days](convex/tests/retention.test.ts). Saving to the map needs no sign-in, which is [still open](SECURITY.md#not-protected-yet).
 - **Python tests can't reach the network, and the server's API key has one destination.** A [guard](serve/tests/netguard.py) fails any Python test that tries to connect off the machine. On the server, an [allowlist](serve/overrides.py) lets the Anthropic key go only to Anthropic's address, or to this computer in a test.
