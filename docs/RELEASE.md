@@ -234,3 +234,26 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 2. API: once the revert is merged, run `git pull --ff-only` in the main checkout. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
 3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
 4. App: restart Metro from the reverted checkout and reload Expo Go.
+
+## Since v2.0
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). These merged after it, up to `c683603` (`git log --first-parent --oneline v2.0..c683603`). None of them is in a release yet.
+
+- **The report writer for other cities.**
+  - #264 changed its prompt and wrote down the rules for run 2 of its evaluation before the run.
+  - #277 records the result: a pass under those rules, a fail under run 1's word check, and not final until a person has read the answers. Los Angeles and San Diego reports stay off.
+- **The API.**
+  - #275 limits how many reports one client can ask for in a minute, before the request is read.
+  - #272 stops the San Diego download from reading the body of a redirect.
+- **Dependencies.**
+  - #280 pins the Anthropic SDK and the Python packages CI installs to the versions the API runs on.
+  - #287 clears five medium Dependabot alerts in the app's packages.
+- **Tests.**
+  - #278 makes a timing test compare against the machine it runs on.
+  - #282 removes one Mac's home folder from paths in the repo, and adds a test that keeps it out.
+- **Docs and evidence.**
+  - #270 adds the evidence of the device pass that v2.0 was tagged on.
+  - #283 drops a privacy-policy caveat about Expo Go that the device pass made unnecessary.
+  - #284 carries out the decisions on getting the repo ready to be public.
+  - #286 re-records the README demo on v2.0.
+  - #288 updates STATUS after it.
+  - Dhruv's own edit of `CLAUDE.md` (`65486d1`) names the app Fixline and adds the two logging and proxy flags to the start command.

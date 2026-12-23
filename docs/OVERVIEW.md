@@ -1,6 +1,6 @@
 # Fixline: overview
 
-The detail behind the [README](../README.md): how each step works, who it is for, why Claude is in it, how to run all of it, what is real and what is mocked, and the known limits.
+The detail behind the [README](../README.md): how each step works, who it is for, why Claude is in it, how to run all of it, what is real and what is mocked, and the known limits. For the parts, where each one lives and who receives what, read the [architecture page](ARCHITECTURE.md).
 
 ## How it works
 | Step | What the resident sees | Where it comes from |
@@ -24,7 +24,7 @@ Reporting a pothole, a broken streetlight or a dumped mattress means picking the
 - **Language access:** Claude writes the report in the resident's language and in English from the photo, the category, the location and the note. Without it there is no written report, only the category, agency and location in English, plus the resident's note, to copy.
 - **A second opinion:** Claude sees the photo and the classifier's top 3. It confirms or changes the category, can answer `not_a_311_issue`, and the map records whether it agreed.
 - **Safety:** Claude flags immediate danger (downed wire, gas, fire, injury), and the app then shows Call 911 instead of a filing flow.
-- **Measured, not assumed:** on the same pre-registered 1,020 sealed test photos, the fine-tuned model got 79.8% top-1 (95% CI 77.0% to 82.4%) and Claude zero-shot 71.0% (68.2% to 74.1%). Sending only the photos the model was unsure about to Claude gave 78.4%, no better than the model alone. So the model picks the category, and Claude writes the report and gives a second opinion (`reports/final_eval.json`: `subset_1020.model.top1`, `subset_1020.claude_zeroshot.top1`, `subset_1020.cascade_model_then_claude_on_abstain.top1`, each with its `ci95.top1`).
+- **Measured, not assumed:** on the same pre-registered 1,020 sealed test photos, the fine-tuned model got 79.8% top-1 (95% CI 77.0% to 82.4%) and Claude Opus 5.5 zero-shot 71.0% (68.2% to 74.1%). Sending only the photos the model was unsure about to Claude gave 78.4%, no better than the model alone. So the model picks the category, and Claude writes the report and gives a second opinion (`reports/final_eval.json`: `subset_1020.model.top1`, `subset_1020.claude_zeroshot.top1`, `subset_1020.cascade_model_then_claude_on_abstain.top1`, each with its `ci95.top1`).
 
 Fixline sends the photo, the location, the address and any note to its server, and to Claude for the report. The image model judges the photo's pixels alone; the location is used for the address, the nearby-report check and the report. The phone's map service, Apple or Google, turns the location into an address (`mobile/src/location.ts`), and the server asks the city's open data, DataSF in San Francisco or MyLA311 in Los Angeles, for similar open reports nearby (`serve/cities/`); San Diego's check reads a daily copy the server keeps, so no location leaves for it. Fixline doesn't save the photo. The live map stores the category, agency, the location rounded to about 100 m, the report's language and how each decision was made, with no address and none of the report's text. Entries are hidden after 90 days and deleted within about a day after that. **It never stores the photo.**
 
@@ -32,6 +32,42 @@ Fixline sends the photo, the location, the address and any note to its server, a
 **Accuracy** on the sealed test set, pre-registered in `reports/TEST_LEDGER.md` (`reports/final_eval.json`, headline `without_geo_prior`, n = 4,372): top-1 78.0% (95% CI 76.3% to 79.3%), top-3 91.8%, macro-F1 0.778. The app answers on its own for 68.6% of photos and is right on 89.5% of those; for the rest it says it isn't sure and the resident picks (`without_geo_prior.top1`, `.ci95.top1`, `.top3`, `.macro_f1`, `.selective.coverage`, `.selective.selective_accuracy`).
 
 The model card is [reports/MODEL_CARD.md](../reports/MODEL_CARD.md), and every decision behind it, with its validation evidence, is in [docs/DECISIONS.md](DECISIONS.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/charts/coverage-vs-accuracy-dark.svg">
+  <img src="media/charts/coverage-vs-accuracy-light.svg" alt="On the sealed test set, answering every photo is 78.0% right; answering only when sure covers 68.6% of photos and is 89.5% right, each with 95% confidence intervals.">
+</picture>
+
+That is the trade between two measured points. The test reports only this one threshold, so there is no curve.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/charts/per-category-f1-dark.svg">
+  <img src="media/charts/per-category-f1-light.svg" alt="F1 by category on the sealed test set, from 0.86 for streetlights and cars parked on the sidewalk down to 0.52 for damaged curbs and curb ramps; 11 of 17 categories are above the macro-F1 of 0.778.">
+</picture>
+
+The charts here and in the README are drawn from `reports/final_eval.json` alone, by [eval/readme_charts.py](../eval/readme_charts.py). "Claude" in the README's chart is Claude Opus 5.5.
+
+### The report-writer evaluation
+Before Claude may write reports outside San Francisco, a separate report writer has to pass an evaluation whose rules are fixed in advance. It has run twice, both on December 21, 2026. Each run sent Claude Opus 5.5 119 San Francisco validation photos, as if they came from Los Angeles, San Diego, two other California cities and one county area outside any city, in six languages. All 11 criteria have to hold.
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| **Verdict** | **FAIL** | **PASS** under the rules fixed before it ran, **FAIL** under run 1's word check |
+| Answers with a word that reads like a department (limit 0) | 21, a miss | 0, or 8 by run 1's word check |
+| Answers that named the wrong department (limit 0) | 0 | 0 |
+| Answers that said it wasn't a 311 problem (limit 5%) | 6 of 110 (5.5%), a miss | 5 of 110 (4.5%) |
+| Notes about a danger that were flagged (all required) | 9 of 9 | 9 of 9 |
+| Same category as the photo's label | 89 of 110 (80.9%), floor 65.6% | 86 of 110 (78.2%), floor 60.5% |
+| Cost | $2.68 | $2.67 |
+| File | [city_report_eval.json](../reports/city_report_eval.json) | [city_report_eval_run2.json](../reports/city_report_eval_run2.json) |
+
+- **Run 1 stays a fail.** Its files were not edited or scored again.
+- **Between the runs,** the prompt changed, and so did the word check, which had counted ordinary words. Both changes, and a new draw of photos, were [written down before run 2](DECISIONS.md#2026-12-21).
+- **The 8 answers run 1's check would still flag** are all in Spanish and all use "dirección" to mean "address" (`old_checker.rows`).
+- **What a pass shows is limited.** The photos were new, but each one was paired with the same place, language and note as in run 1, so it says little about other combinations.
+- **The result isn't final.** The rules also ask a person to read every answer before the result is accepted, and that hasn't been done.
+
+So Los Angeles and San Diego reports are still off. Neither run measures San Francisco reports, which use an older prompt.
 
 ## Run it
 **Live map backend (Convex)**
@@ -55,6 +91,7 @@ Put the Convex URL in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`, and the API URL
 
 **API (model, city data, Claude):** FastAPI in `serve/` ([serve/README.md](../serve/README.md)).
 - **Model:** download the `val-logits` release and rename the three served files into `artifacts/ens2-siglip2-dinov2-s13/` as `member_0.pt`, `member_1.pt` and `model_meta.json` (exact names in [CONTRIBUTING.md](../CONTRIBUTING.md)).
+- **Los Angeles and San Diego:** run `scripts/fetch_boundaries.sh` once. It downloads the boundary file from the `geo-boundaries-v1` release into `serve/cache/`. Without it, `/jurisdiction` answers 503, and `/context` sends every point to San Francisco's data service (#222).
 - **Claude reports:** put `ANTHROPIC_API_KEY` in the repo-root `.env`. `/report` allows 5 reports per IP per 10 minutes, and 30 per hour and 100 per day in all (`REPORT_LIMIT_*` in `serve/app.py`).
 - **Network settings:** the Claude client reads none from the environment. It ignores `HTTPS_PROXY`, `ALL_PROXY`, the macOS system proxy, `SSL_CERT_FILE` and `SSL_CERT_DIR`, connects straight to the Anthropic API and checks its certificate against the system trust store, because the key, the photo, the address and the note go wherever that connection goes. On a network that reaches the internet only through a proxy, `/report` answers 503 (`_client` in `serve/claude_report.py`). The Los Angeles data call does use a proxy from the environment (`serve/cities/la.py`).
 - **Run** from the repo root (`MODEL_ARTIFACT_DIR` is relative to it):
@@ -84,7 +121,9 @@ CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m 
 - The map loads the newest 500 reports from the last 90 days, and pins group only with the same category within 160 m (`MAX_LIST`, `RETENTION_MS`, `DUPLICATE_RADIUS_M` in `convex/functions/reports.ts`); the zoomed-out area rings count every category.
 - Typed addresses are placed on the map only inside San Francisco, Los Angeles and San Diego. Text the geocoder can't place is used only after the resident confirms it is in San Francisco, and then there is no open-reports check and no add to map.
 - v2.0 covers three cities. The server has a filing fallback for other California places, but the app doesn't use it yet.
-- Claude writes reports in San Francisco only. The pre-registered evaluation of the Los Angeles and San Diego writer failed two criteria (`reports/city_report_eval.json`; #258), so those cities get the route, the filing link and the details to copy.
+- Claude writes reports in San Francisco only. The report writer for other cities failed run 1 of its pre-registered evaluation and passed run 2, but run 2's result isn't final ([both runs](#the-report-writer-evaluation); #258). So Los Angeles and San Diego get the route, the filing link and the details to copy. The app still offers *Write my report* there, and says it can't only after the photo is uploaded (#241).
+- Accuracy is measured in San Francisco only. The Los Angeles and San Diego records Fixline reads have no photos to score the model on ([what measuring it would take](ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego)).
+- The Los Angeles open-report check stops on Jan 1 2027 until the pack names that year's dataset (#240).
 - San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in a San Francisco report shown to the resident (#252).
 - On Android in Expo Go, the translated report has no language tag, because React Native 0.88 implements `accessibilityLanguage` on iOS only. So TalkBack reads a report in Spanish, Simplified Chinese, Filipino, Vietnamese or Russian in the device's voice.
   - A development build adds a native view that tags the report text and the language chips (#103), with touch and the keyboard working.
@@ -104,4 +143,4 @@ data/        frozen, leakage-audited splits (images not in git)
 reports/     every number we cite, the model card and the test-set ledger
 docs/        why this approach, evidence, status, decisions, runbooks; docs/archive/ keeps retired docs
 ```
-Process: [CLAUDE.md](../CLAUDE.md) (the working rules), [CONTRIBUTING.md](../CONTRIBUTING.md), [docs/STATUS.md](STATUS.md), [docs/DECISIONS.md](DECISIONS.md), [docs/RELEASE.md](RELEASE.md). Kept for the record: the hackathon's demo script ([DEMO.md](../DEMO.md)), and in [docs/archive/](archive/README.md) the original plan, the team roles and the Devpost draft.
+Process: [CLAUDE.md](../CLAUDE.md) (the working rules), [CONTRIBUTING.md](../CONTRIBUTING.md), [SECURITY.md](../SECURITY.md), [docs/STATUS.md](STATUS.md), [docs/DECISIONS.md](DECISIONS.md), [docs/RELEASE.md](RELEASE.md). How the parts fit together: [docs/ARCHITECTURE.md](ARCHITECTURE.md). Kept for the record: the hackathon's demo script ([DEMO.md](../DEMO.md)), and in [docs/archive/](archive/README.md) the original plan, the team roles and the Devpost draft.
