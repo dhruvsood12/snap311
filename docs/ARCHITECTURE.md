@@ -16,6 +16,8 @@ One page on how Fixline is put together, checked against the code at `c683603` (
 
 ```mermaid
 flowchart TD
+  accTitle: What runs where, and what is sent
+  accDescr: The app on the phone sends the photo and location to the image model on Fixline's server, the category and location to the part that finds the city and its data, and, after Write my report, the report's details to the report writer. The server sends the location and the kind of problem to San Francisco's or Los Angeles's open data, and, in San Francisco only, the photo, address and note to Claude. The app sends a report to the public live map only after Add to map, and never the photo.
   subgraph phone["The phone"]
     App["App<br/>React Native"]
   end

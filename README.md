@@ -1,7 +1,9 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.png">
-  <img src="docs/media/hero-light.png" alt="The Fixline cone icon and wordmark, with the lines Photograph a street problem, Fixline works out where to report it, Where it can, it writes the report in your language, and You decide what gets sent. Beside them are three iPhone screens, one per city: graffiti in Los Angeles, which MyLA311 lists as Graffiti Removal; a pothole in San Francisco, routed to SF Public Works; and a public trash can problem in San Diego, which Get It Done lists under street litter containers.">
-</picture>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.png">
+    <img src="docs/media/hero-light.png" alt="Fixline. Photograph a street problem. Fixline works out where to report it. Where it can, it writes the report in your language. You decide what gets sent. Beside the words are results on three iPhones, for Los Angeles, San Francisco and San Diego.">
+  </picture>
+</h1>
 
 <p align="center"><sub>The sample photos are from San Francisco. The Los Angeles and San Diego locations were set in the Simulator.</sub></p>
 
@@ -118,6 +120,8 @@ Six San Francisco validation photos, never the test set, sent to the served mode
 ## How it works
 ```mermaid
 flowchart TD
+  accTitle: How a photo becomes a report
+  accDescr: The resident takes or picks a photo. The image model names the problem, or says it isn't sure and the resident picks. The jurisdiction resolver works out the city, and that city's adapter looks up open reports. In San Francisco, Claude writes the report. In Los Angeles and San Diego, the app gives the request type, the filing link and details to copy. In every city the resident files it. A San Francisco report can also go on the public map, only if the resident adds it, with a rounded location and no photo.
   Photo["Resident takes or picks a photo"] --> Model["Image model<br/>names 1 of 17 problems,<br/>or says it isn't sure and the resident picks"]
   Model --> Resolver["Jurisdiction resolver<br/>works out which city the point is in"]
   Resolver --> SF["San Francisco adapter<br/>reads DataSF"]
