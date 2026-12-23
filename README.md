@@ -108,7 +108,7 @@ Six San Francisco validation photos, never the test set, sent to the served mode
 ## Engineering highlights
 ### Measuring it honestly
 - **A test set scored once.** The [ledger](reports/TEST_LEDGER.md) lists every test run, each [written down before it ran](docs/DECISIONS.md#2026-12-02). [CI fails](scripts/guard_repo.py) if code outside the evaluation and data scripts names the test files. One slip, a single row shown to a review agent, is [on record](docs/DECISIONS.md#2026-11-02).
-- **A failed evaluation kept a feature off.** Claude's reports for cities outside San Francisco missed [two of the 11 rules](reports/city_report_eval.json) set before any call. A [second try](reports/city_report_eval_run2.json), with a changed prompt and new photos, passed under revised rules, again set beforehand. A person still has to read every answer before the feature can go on. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation).
+- **A failed evaluation kept a feature off.** Claude's reports for cities outside San Francisco missed [two of the 11 rules](reports/city_report_eval.json) set before any call. A [second try](reports/city_report_eval_run2.json), with a changed prompt and new photos, passed under revised rules, again set beforehand. It would still have missed one of the first rules. A person still has to read every answer before the feature can go on. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation).
 - **A near miss stayed a miss.** A larger model fell short of the bar set for it [by less than 0.001](reports/probe_vitl_gate.json), and it was [dropped](docs/DECISIONS.md#2026-11-30).
 
 ### Building it safely
