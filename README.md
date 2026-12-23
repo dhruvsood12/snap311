@@ -25,7 +25,7 @@
   <img src="docs/media/09-report-written-dark.png" width="280" alt="The written report from the same recording. Under Your report in English, the title is Pothole opening through old asphalt patch. The text says a pothole has opened in the middle of a previously patched area of the street pavement, leaving a dark hole in the road surface, at 400 Van Ness Ave, San Francisco. It says nothing is sent to the city automatically, and is marked Written by Claude (AI). Below are Copy report and Open sf311.org, then the line We never file for you.">
 </p>
 
-<p align="center"><sub>The moving image is the v2.0 app, also as a <a href="docs/media/demo.mp4">60 fps video</a>. The still is the report from the same recording. Both show the served model, live San Francisco data and one real Claude report. Waits are cut or sped up, and the map is cropped (<a href="docs/OVERVIEW.md#what-is-real-and-what-is-mocked">details</a>).</sub></p>
+<p align="center"><sub>The moving image is the v2.0 app, also as a <a href="docs/media/demo.mp4">60 fps video</a>. The still is the report from the same recording. Both show the served model, live San Francisco data and one real Claude report. Waits are cut or sped up, the map is cropped, and its 7 reports are demo data (<a href="docs/OVERVIEW.md#what-is-real-and-what-is-mocked">details</a>).</sub></p>
 
 ## What it does
 - **Names the problem.** An image model picks one of 17 kinds of street problem from the photo alone. When it isn't sure (confidence below 0.78), it says so and asks you to choose.
