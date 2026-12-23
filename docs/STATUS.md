@@ -582,7 +582,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
   - #142 plain punctuation instead of middle dots on the map, card, list, address field, Add to map and About (`c900e19`).
   - #143 the language chips re-flow when the text size changes while the app runs (`447ccbe`).
   - Not checked on a device, like everything else (Next, item 2).
-- A real Claude report in the app, Dec 11. Dhruv approved up to 3 real `/report` calls ("Yes, up to 3"), all used by the App session. The first got a 401 for an invalid key, so nothing was generated or billed, and Dhruv replaced the key. The other two wrote reports, one before the UI refresh and one after it. The second is the README's demo recording and its report-card screenshot (`docs/media/demo.gif`, `docs/media/08-report-card-light.png` and `-dark.png`). The call-by-call log is in the App session's notes, outside the repo.
+- A real Claude report in the app, Dec 11. Dhruv approved up to 3 real `/report` calls ("Yes, up to 3"), all used by the App session. The first got a 401 for an invalid key, so nothing was generated or billed, and Dhruv replaced the key. The other two wrote reports, one before the UI refresh and one after it. The second was the v1 README's demo recording and report-card screenshot, which #286 and #290 replaced. The call-by-call log is in the App session's notes, outside the repo.
 - v1.0 tagged on `5cb644c` (Dec 11), the merge of #145, and published as the latest release: https://github.com/dhruvsood12/snap311/releases/tag/v1.0.
   - #144 the README for visitors: light and dark hero and screenshots, a model demo gallery, the results charts and the demo recording (`973b2f2`, the lead's).
   - #145 the demo video in the README (`5cb644c`, the lead's).

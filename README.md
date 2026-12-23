@@ -23,7 +23,7 @@
   <img src="docs/media/09-report-written-dark.png" width="280" alt="The written report from the same recording. Under Your report in English, the title is Pothole opening through old asphalt patch. The text says a pothole has opened in the middle of a previously patched area of the street pavement, leaving a dark hole in the road surface, at 400 Van Ness Ave, San Francisco. It says nothing is sent to the city automatically, and is marked Written by Claude (AI). Below are Copy report and Open sf311.org, then the line We never file for you.">
 </p>
 
-<p align="center"><sub>Left: the v2.0 app, also as a <a href="docs/media/demo.mp4">60 fps video</a>. Right: the written report from the same recording. Both show the served model, live San Francisco data and one real Claude report. Edited in the recording: the photo picker, one scroll and idle waits are cut, the wait for Claude plays at 4x, and the map is cropped to its summary card.</sub></p>
+<p align="center"><sub>The moving image is the v2.0 app, also as a <a href="docs/media/demo.mp4">60 fps video</a>. The still is the written report from the same recording. Both show the served model, live San Francisco data and one real Claude report. Edited in the recording: the photo picker, one scroll and idle waits are cut, the wait for Claude plays at 4x, and the map is cropped to its summary card.</sub></p>
 
 ## What it does
 - **Names the problem.** An image model picks one of 17 kinds of street problem from the photo alone. When it isn't sure, it says so and asks you to choose.
@@ -51,7 +51,7 @@
   </picture>
 </p>
 
-*Fixline v2.0 on the iPhone 17 Pro Simulator in Expo Go, in your light or dark theme. All the photos are San Francisco validation photos; for the Los Angeles and San Diego screens, the Simulator's location was set to that city's City Hall. The category comes from the served model, and nearby reports and fix times come from each city's open data. The screens are cropped above Write my report, which works only in San Francisco for now ([#241](https://github.com/dhruvsood12/snap311/issues/241)). The model's accuracy hasn't been measured in Los Angeles or San Diego.*
+*Fixline v2.0 on the iPhone 17 Pro Simulator in Expo Go, in your light or dark theme. All the photos are San Francisco validation photos; for the Los Angeles and San Diego screens, the Simulator's location was set to that city's City Hall. The category comes from the served model, and nearby reports and fix times come from each city's open data. The three result screens are cropped above Write my report, which works only in San Francisco for now ([#241](https://github.com/dhruvsood12/snap311/issues/241)). The model's accuracy hasn't been measured in Los Angeles or San Diego.*
 
 <details>
 <summary><b>More screens</b></summary>

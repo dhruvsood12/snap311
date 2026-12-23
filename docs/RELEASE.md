@@ -204,7 +204,7 @@ What ships:
     - round F's `pin-letters/`, `map-status-followups/` (read against the live map) and `area-rings/`.
   - Screen-reader speech: TalkBack 16 on `fixline_pixel` spoke three of #60's announcements (photo added, location found and the result), #62's headings, #66's roles and labels and #67's focus moves, but read every map pin as "Unlabelled" (`docs/STATUS.md`, the TalkBack pass; `docs/evidence/a11y/talkback-2026-12-04/`). After #72, TalkBack read the pins and the list rows by name (`docs/evidence/a11y/map-list/`). VoiceOver can't run in the Simulator, so the phone run checks it (`docs/PHONE_RUN.md`, §4 step 13).
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
-- [x] **One real Claude report in the app.** Dec 11, under Dhruv's "Yes, up to 3": two reports in the iOS Simulator, before and after the UI refresh. The second was the v1 README demo, and its report is still the one in `docs/media/08-report-card-light.png` (`docs/STATUS.md`, Done).
+- [x] **One real Claude report in the app.** Dec 11, under Dhruv's "Yes, up to 3": two reports in the iOS Simulator, before and after the UI refresh. The second was the v1 README demo, which #286 and #290 replaced (`docs/STATUS.md`, Done).
 - [x] **No server errors after the smoke tests.**
   `preview_logs` for `api-real` on `89219e8` showed no errors or tracebacks, and on `56311cd` it shows none either. The only 5xx responses are the expected 503s from the keyless `/report` smoke test.
 
