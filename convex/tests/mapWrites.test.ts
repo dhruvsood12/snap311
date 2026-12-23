@@ -1,7 +1,8 @@
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api, internal } from '../functions/_generated/api';
-import { BODY_MAX, CLOSED, WRITE_KEY_MAX, WRITE_KEY_MIN } from '../functions/http';
+import { ConvexError } from 'convex/values';
+import { BODY_MAX, CLOSED, WRITE_KEY_MAX, WRITE_KEY_MIN, errorCode } from '../functions/http';
 import { REQUEST_BATCH, REQUEST_KEEP_MS } from '../functions/mapWrites';
 import schema from '../functions/schema';
 import { LIMITS } from '../functions/writeLimits';
@@ -287,4 +288,14 @@ test('the receipt clean-up works through a flood in batches until none are left'
   expect(await t.mutation(internal.mapWrites.expireRequests, {})).toEqual({ deleted: REQUEST_BATCH });
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   expect((await sizes(t)).writeRequests).toBe(0);
+});
+
+test('error codes are read whether they arrive plain or JSON-encoded, and anything else is no code', () => {
+  expect(errorCode(new ConvexError('rate_limited'))).toBe('rate_limited');
+  expect(errorCode(new ConvexError('"rate_limited"'))).toBe('rate_limited');
+  expect(errorCode(new ConvexError('"not closed'))).toBeNull();
+  expect(errorCode(new ConvexError('"[1]"'))).toBe('[1]');
+  expect(errorCode(new ConvexError({ code: 'rate_limited' }))).toBeNull();
+  expect(errorCode(new Error('rate_limited'))).toBeNull();
+  expect(errorCode('rate_limited')).toBeNull();
 });

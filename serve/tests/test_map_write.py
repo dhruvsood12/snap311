@@ -290,6 +290,8 @@ def test_a_malformed_confirm_is_400_and_sends_nothing(client, convex, lifted, bo
     (Answer(200, {"id": None}), 503, mapwrite.UNAVAILABLE),
     (Answer(200, {"id": "UPPER-CASE-ID"}), 503, mapwrite.UNAVAILABLE),
     (Answer(200, b" " * (mapwrite.RESPONSE_MAX + 1)), 503, mapwrite.UNAVAILABLE),
+    (Answer(200, b"[" * 60000), 503, mapwrite.UNAVAILABLE),
+    (Answer(422, b'{"error":' * 6000), 422, mapwrite.REJECTED),
 ])
 def test_convex_answers_map_to_short_answers(client, convex, lifted, answer, status, content):
     convex.answer = answer

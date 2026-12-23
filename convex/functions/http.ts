@@ -57,7 +57,7 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
   }
 }
 
-function errorCode(error: unknown) {
+export function errorCode(error: unknown) {
   if (!(error instanceof ConvexError) || typeof error.data !== 'string') {
     return null;
   }
