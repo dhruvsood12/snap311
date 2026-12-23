@@ -920,6 +920,7 @@ def test_an_answer_that_control_c_keeps_from_being_checked_is_saved_charged_and_
     last = records[-1]
     assert len(model.requests) == len(records) == 3 and result["stopped_early"] == S.STOPPED
     assert (last["status"], last["error"], last["no_answer"], last["checks"]) == ("invalid", S.STOPPED, None, None)
+    assert last["body"] and last["written"], "the answer wasn't saved"
     assert last["body"]["next_steps"] and last["written"]["title"] and last["usd"] == E.usage_usd(USAGE)
     assert result["spent_usd"] == round(3 * E.usage_usd(USAGE), 6)
     assert {"run_completed", "answers_complete"} <= set(result["failed"])
