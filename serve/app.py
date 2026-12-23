@@ -16,7 +16,7 @@ import math
 import os
 import threading
 import time
-from collections import OrderedDict, deque
+from collections import OrderedDict, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timezone
@@ -372,7 +372,7 @@ RATE_LIMIT_DEFAULTS = {"/classify": ("RATE_LIMIT_CLASSIFY", 30), "/context": ("R
                        "/jurisdiction": ("RATE_LIMIT_JURISDICTION", 60), "/report": ("RATE_LIMIT_REPORT", 10)}
 RATE_LIMITED = {"error": "rate_limited", "detail": "too many requests, try again shortly"}
 RATE_LIMIT_MAX = 1_000_000
-_rate_buckets = OrderedDict()
+_rate_buckets = defaultdict(OrderedDict)
 _rate_env_warned = set()
 _rate_lock = threading.Lock()
 _rate_swept_at = float("-inf")
@@ -427,25 +427,27 @@ def _route_path(scope):
 def _rate_wait(path, host):
     """0 after taking a token from host's bucket for path, else the seconds until one is back. A bucket holds the
     per-minute limit and refills at that rate, so a client can spend a minute's budget at once and then one call
-    every 60/limit seconds. Buckets are kept least recently used first, which is also oldest last use first: past
-    CLIENTS_MAX the oldest is dropped, and at most once every IDLE_SWEEP_EVERY_S the ones idle for a minute (full
-    again) are dropped from the old end, so a request never scans them all. A dropped client gets a fresh bucket."""
+    every 60/limit seconds. Each path has a store of its own, so a flood of addresses on one never drops a bucket of
+    another. A store is kept least recently used first, which is also oldest last use first: past CLIENTS_MAX its oldest
+    is dropped, and at most once every IDLE_SWEEP_EVERY_S the ones idle for a minute (full again) are dropped from the
+    old end of each store, so a request never scans them all. A dropped client gets a fresh bucket."""
     global _rate_swept_at
     per_minute = _per_minute(path)
     rate = per_minute / 60.0
-    key = (path, host)
     with _rate_lock:
         now = _clock()
         if now - _rate_swept_at >= IDLE_SWEEP_EVERY_S:
             _rate_swept_at = now
-            while _rate_buckets and now - next(iter(_rate_buckets.values()))[1] >= 60:
-                _rate_buckets.popitem(last=False)
-        tokens, last = _rate_buckets.pop(key, (float(per_minute), now))
+            for store in _rate_buckets.values():
+                while store and now - next(iter(store.values()))[1] >= 60:
+                    store.popitem(last=False)
+        buckets = _rate_buckets[path]
+        tokens, last = buckets.pop(host, (float(per_minute), now))
         tokens = min(float(per_minute), tokens + (now - last) * rate)
         wait = (1 - tokens) / rate if tokens < 1 else 0.0
-        _rate_buckets[key] = (tokens if wait else tokens - 1, now)
-        while len(_rate_buckets) > CLIENTS_MAX:
-            _rate_buckets.popitem(last=False)
+        buckets[host] = (tokens if wait else tokens - 1, now)
+        while len(buckets) > CLIENTS_MAX:
+            buckets.popitem(last=False)
         return wait
 
 

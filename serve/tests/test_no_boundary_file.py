@@ -1,7 +1,8 @@
-"""GET /context without the boundary file (issue #222). The resolver can't name a city then, so serve/app.py asks San
-Francisco's data service only about a point inside the app's v1 San Francisco box. Any other point answers as a place
-Fixline has no city data for, and nothing is sent to any city. serve.citydata and the adapters are the real ones here:
-only the function each one sends its requests through is a recorder, so a request from any of them is seen."""
+"""GET /context when no city can be named for the point: without the boundary file (issue #222), or when a lookup fails.
+Without the file, serve/app.py asks San Francisco's data service only about a point inside the app's v1 San Francisco
+box. Any other point answers as a place Fixline has no city data for, and nothing is sent to any city. After a failed
+lookup, no city is asked at all. serve.citydata and the adapters are the real ones here: only the function each one
+sends its requests through is a recorder, so a request from any of them is seen."""
 import urllib.parse
 
 import pytest
@@ -11,7 +12,7 @@ from serve import citydata
 from serve.cities import ADAPTERS, la, sd
 from serve.geo import resolver
 from serve.tests.test_contracts import validate
-from serve.tests.test_resolver import install
+from serve.tests.test_resolver import install, synthetic_collection
 
 LA_SOQL = la._soql
 CITY_HALL_SF = (37.7793, -122.4193)
@@ -22,10 +23,8 @@ OFF_THE_MAP = [(91, 0), (-91, -122.42), (37.78, 181), (37.78, -181), ("nan", -12
 
 
 @pytest.fixture()
-def sent(monkeypatch, tmp_path):
+def recorded(monkeypatch):
     """Every request a city module tries to send, as its decoded URL. None is sent."""
-    install(monkeypatch, tmp_path / "missing.geojson")
-    assert not resolver.available()
     urls = []
 
     def record(req, timeout):
@@ -39,6 +38,14 @@ def sent(monkeypatch, tmp_path):
     monkeypatch.setattr(sd, "_open", record)
     yield urls
     resolver.reset()
+
+
+@pytest.fixture()
+def sent(recorded, monkeypatch, tmp_path):
+    """recorded, on a server with no boundary file."""
+    install(monkeypatch, tmp_path / "missing.geojson")
+    assert not resolver.available()
+    return recorded
 
 
 @pytest.fixture()
@@ -75,3 +82,17 @@ def test_without_the_file_a_point_off_the_map_is_a_400_and_sent_to_no_city(sent,
     r = ask(api, lat, lng)
     assert sent == []
     assert r.status_code == 400 and r.json() == {"detail": "bad context request"}
+
+
+@pytest.mark.parametrize("where", [CITY_HALL_SF, OUTSIDE_THE_BOX["los_angeles"], OUTSIDE_THE_BOX["san_diego"]],
+                         ids=["san_francisco", "los_angeles", "san_diego"])
+def test_a_lookup_that_fails_with_the_file_loaded_asks_no_city(recorded, api, monkeypatch, tmp_path, where):
+    def broken(lat, lng):
+        raise RuntimeError("boundary lookup failed")
+
+    install(monkeypatch, tmp_path / "synthetic.geojson", synthetic_collection())
+    assert resolver.available()
+    monkeypatch.setattr(resolver, "resolve", broken)
+    r = ask(api, *where)
+    assert recorded == []
+    assert r.status_code == 200 and r.json()["nearby_checked"] is False and r.json()["fix_time"] is None

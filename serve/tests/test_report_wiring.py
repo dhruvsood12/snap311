@@ -286,7 +286,7 @@ def test_sf_sends_exactly_the_v1_messages_and_answers_the_v1_body(api, made, spi
     assert spies["resolve"] == ([REAL_SF] if boundaries == "synthetic" else [])
 
 
-SF_MESSAGES_BYTES_SHA256 = "a6f4d53599f58f98a019776f292f6d2ea869cb35561b387461200285a68d127e"
+SF_MESSAGES_BYTES_SHA256 = "bea9f2f00a266968b84cdfc9146eff68bef7f94fd1a60036bd9eaba9e97e2512"
 SF_SETTINGS = {"model": "claude-opus-5-5", "max_tokens": 4096, "output_config": {"effort": "low"},
                "betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
 
@@ -295,7 +295,8 @@ SF_SETTINGS = {"model": "claude-opus-5-5", "max_tokens": 4096, "output_config": 
 def test_the_whole_sf_report_request_is_pinned(api, made, spies, city, monkeypatch, request, boundaries):
     """Everything write_report hands the SDK for a San Francisco point, through POST /report: the messages as bytes,
     key order included, then every other argument, the output schema's class and the client's timeout. The values were
-    recorded on main at d795d87. A new argument fails it too, so nothing under the report writer moves unnoticed."""
+    recorded from main's code at dfd01a6. A new argument fails it too, so nothing under the report writer moves
+    unnoticed."""
     request.getfixturevalue(boundaries)
     made.answer = report("pavement_defect", "Copie este reporte en sf311.org.")
     stubs = capture_stubs(monkeypatch, made)

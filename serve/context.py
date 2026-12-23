@@ -27,7 +27,8 @@ def jurisdiction_fields(j: Jurisdiction, label: str) -> dict:
 
 
 def adapter_for(label: str, lat: float, lng: float) -> tuple[CityAdapter | None, dict]:
-    """(the adapter that answers the point, V2 fields). Without the boundary file: (None, {}), and the body is v1's."""
+    """(the adapter that answers the point, V2 fields). Without the boundary file: (None, {}), and serve/app.py answers
+    v1's body for a point inside the app's v1 San Francisco box and the empty one, with no city call, for any other."""
     if not resolver.available():
         return None, {}
     if label not in packs.WORK_GROUPS:

@@ -232,7 +232,7 @@ def test_the_limiter_runs_before_the_body_cap_so_a_limited_client_is_refused_unr
     assert order.index(appmod.ClientRateLimit) < order.index(appmod.BodySizeLimit)
     monkeypatch.setenv("RATE_LIMIT_CLASSIFY", "1")
     host = "203.0.113.11"
-    appmod._rate_buckets[("/classify", host)] = (0.0, appmod._clock())
+    appmod._rate_buckets["/classify"][host] = (0.0, appmod._clock())
     sent = []
 
     async def receive():
@@ -257,7 +257,7 @@ def test_retry_after_is_the_wait_rounded_up_to_whole_seconds(client, monkeypatch
 
     monkeypatch.setattr(appmod, "_clock", lambda: 3000.0)
     monkeypatch.setenv("RATE_LIMIT_JURISDICTION", str(per_minute))
-    appmod._rate_buckets[("/jurisdiction", "testclient")] = (0.0, 3000.0)
+    appmod._rate_buckets["/jurisdiction"]["testclient"] = (0.0, 3000.0)
     r = call(client, "/jurisdiction")
     assert r.status_code == 429 and r.headers["retry-after"] == retry_after
 
@@ -315,9 +315,10 @@ def test_idle_client_buckets_are_dropped(client, monkeypatch):
     now = [5000.0]
     monkeypatch.setattr(appmod, "_clock", lambda: now[0])
     for i in range(300):
-        appmod._rate_buckets[("/context", f"10.9.{i // 256}.{i % 256}")] = (0.0, now[0] - 61.0)
+        for path in ("/context", "/report"):
+            appmod._rate_buckets[path][f"10.9.{i // 256}.{i % 256}"] = (0.0, now[0] - 61.0)
     assert call(client, "/context").status_code == 200
-    assert not any(host.startswith("10.9.") for _, host in appmod._rate_buckets)
+    assert list(appmod._rate_buckets["/context"]) == ["testclient"] and not appmod._rate_buckets["/report"]
 
 
 def test_report_keeps_its_own_limits(client, monkeypatch):
@@ -385,7 +386,7 @@ def test_a_report_past_its_bucket_is_refused_before_its_body_is_read_or_parsed(c
 
     monkeypatch.setattr(appmod, "_clock", lambda: 9000.0)
     monkeypatch.setenv(REPORT_ENV, "1")
-    appmod._rate_buckets[("/report", "testclient")] = (0.0, 9000.0)
+    appmod._rate_buckets["/report"]["testclient"] = (0.0, 9000.0)
     checked, pulled = [], []
     monkeypatch.setattr(appmod, "_report_request_problem", lambda body: checked.append(1) or (400, "checked"))
     pieces = [b'{"pad": [', *[b"0," * (1 << 19)] * 10, b"0]}"]
@@ -420,6 +421,60 @@ def test_without_trust_cf_connecting_ip_the_report_bucket_reads_no_header(client
     monkeypatch.setenv(REPORT_ENV, "2")
     monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
     assert [report_from(f"203.0.113.{i}", client) for i in range(1, 5)] == [400, 400, 429, 429]
+
+
+def through_the_limiter(scopes):
+    """Runs each scope through ClientRateLimit on its own, with no app behind it: True where it was let through."""
+    import serve.app as appmod
+
+    reached, out = [], []
+
+    async def inner(scope, receive, send):
+        reached.append(scope)
+
+    async def send(message):
+        pass
+
+    async def run():
+        for scope in scopes:
+            before = len(reached)
+            await appmod.ClientRateLimit(inner)(scope, None, send)
+            out.append(len(reached) > before)
+
+    asyncio.run(run())
+    return out
+
+
+def limiter_scope(path, client, cf=None):
+    return {"type": "http", "method": "POST" if path in ("/report", "/classify") else "GET", "path": path, "client": client,
+            "headers": [(b"cf-connecting-ip", cf.encode())] if cf else [], "query_string": b""}
+
+
+def test_forged_report_addresses_never_reset_another_endpoints_limit(client, monkeypatch):
+    """With TRUST_CF_CONNECTING_IP=1 on a server that can be reached directly, one peer can forge more addresses on
+    /report than a store holds. They may push each other out, but never a client's bucket on another endpoint."""
+    import serve.app as appmod
+
+    monkeypatch.setattr(appmod, "_clock", lambda: 6000.0)
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    for name in LIMIT_ENV.values():
+        monkeypatch.setenv(name, "1")
+    assert {path: call(client, path).status_code for path in LIMIT_ENV} == dict.fromkeys(LIMIT_ENV, 200)
+    forged = [limiter_scope("/report", ("198.51.100.66", 1), in_own_64(i)) for i in range(CAP + 5)]
+    assert all(through_the_limiter(forged))
+    assert {path: call(client, path).status_code for path in LIMIT_ENV} == dict.fromkeys(LIMIT_ENV, 429)
+    assert len(appmod._rate_buckets["/report"]) == CAP
+
+
+@pytest.mark.parametrize("trusted", ["1", "0"])
+def test_requests_with_no_client_address_share_one_bucket_on_each_endpoint(monkeypatch, trusted):
+    import serve.app as appmod
+
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", trusted)
+    for path in (*LIMIT_ENV, "/report"):
+        monkeypatch.setenv({**LIMIT_ENV, "/report": REPORT_ENV}[path], "2")
+        assert through_the_limiter([limiter_scope(path, None)] * 4) == [True, True, False, False], path
+        assert list(appmod._rate_buckets[path]) == ["?"], path
 
 
 def test_a_report_past_its_bucket_makes_no_city_call_and_no_write_report_call(client, monkeypatch):
@@ -509,7 +564,7 @@ def test_a_hundred_thousand_addresses_keep_the_rate_buckets_at_the_cap():
     import serve.app as appmod
 
     calls = _many_addresses(lambda host: appmod._rate_wait("/context", host))
-    assert calls == MANY and len(appmod._rate_buckets) <= CAP
+    assert calls == MANY and len(appmod._rate_buckets["/context"]) <= CAP
 
 
 def test_a_hundred_thousand_addresses_keep_the_report_counters_at_the_cap(reports_unlimited_overall):
@@ -623,7 +678,7 @@ def test_a_request_touches_the_same_few_buckets_with_the_buckets_full(monkeypatc
     import serve.app as appmod
 
     buckets = touching(OrderedDict)
-    monkeypatch.setattr(appmod, "_rate_buckets", buckets)
+    monkeypatch.setattr(appmod, "_rate_buckets", {"/context": buckets})
     monkeypatch.setattr(appmod, "_clock", lambda: 10_000.0)
     few, full = _few_then_full(buckets, lambda host: appmod._rate_wait("/context", host))
     assert len(buckets) == CAP
@@ -651,7 +706,7 @@ def test_an_evicted_address_simply_gets_a_fresh_bucket(monkeypatch):
     assert appmod._rate_wait("/context", "203.0.113.5") > 0
     for i in range(CAP):
         appmod._rate_wait("/context", in_own_64(i))
-    assert ("/context", "203.0.113.5") not in appmod._rate_buckets
+    assert "203.0.113.5" not in appmod._rate_buckets["/context"]
     assert appmod._rate_wait("/context", "203.0.113.5") == 0
     assert appmod._rate_wait("/context", "203.0.113.5") > 0
 
@@ -676,17 +731,17 @@ def test_the_idle_sweep_runs_at_most_once_every_few_seconds(monkeypatch):
 
     def idle(prefix):
         for i in range(50):
-            appmod._rate_buckets[("/context", f"{prefix}.{i}")] = (0.0, now[0] - 61.0)
+            appmod._rate_buckets["/context"][f"{prefix}.{i}"] = (0.0, now[0] - 61.0)
 
     def left(prefix):
-        return sum(1 for _, host in appmod._rate_buckets if host.startswith(prefix))
+        return sum(1 for host in appmod._rate_buckets["/context"] if host.startswith(prefix))
 
     appmod._rate_buckets.clear()
     idle("10.1")
     appmod._rate_wait("/context", "203.0.113.1")
     assert left("10.1") == 0
     idle("10.2")
-    appmod._rate_buckets.move_to_end(("/context", "203.0.113.1"))
+    appmod._rate_buckets["/context"].move_to_end("203.0.113.1")
     now[0] += appmod.IDLE_SWEEP_EVERY_S / 2
     appmod._rate_wait("/context", "203.0.113.1")
     assert left("10.2") == 50
@@ -762,7 +817,7 @@ def test_an_options_request_never_spends_a_token(client, monkeypatch):
 
     monkeypatch.setenv("RATE_LIMIT_CONTEXT", "1")
     assert [client.options("/context").status_code for _ in range(3)] == [405] * 3
-    assert ("/context", "testclient") not in appmod._rate_buckets
+    assert "testclient" not in appmod._rate_buckets["/context"]
     reached = []
 
     async def inner(scope, receive, send):
@@ -773,7 +828,7 @@ def test_an_options_request_never_spends_a_token(client, monkeypatch):
                  "query_string": b""}
     for _ in range(3):
         asyncio.run(appmod.ClientRateLimit(inner)(dict(preflight), None, None))
-    assert reached == ["OPTIONS"] * 3 and ("/context", "203.0.113.12") not in appmod._rate_buckets
+    assert reached == ["OPTIONS"] * 3 and "203.0.113.12" not in appmod._rate_buckets["/context"]
     assert [call(client, "/context").status_code for _ in range(2)] == [200, 429]
 
 

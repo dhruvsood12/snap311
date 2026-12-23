@@ -46,14 +46,16 @@ def test_no_answer_lets_another_site_read_it(client, monkeypatch):
 @pytest.mark.parametrize("content_type", ["text/plain", "application/x-www-form-urlencoded", None])
 def test_a_report_a_browser_can_send_without_a_preflight_never_reaches_the_writer(client, monkeypatch, content_type):
     """A page on another site can send these types with no preflight. /report takes JSON only when it is declared as
-    JSON, which a browser preflights first, so the refused preflight above is what keeps such a page off the writer."""
+    JSON, which a browser preflights first, so the refused preflight above is what keeps such a page off the writer. Each
+    try still takes a token from the visitor's /report bucket."""
     import sys
 
     wrote = []
     monkeypatch.setattr(sys.modules["serve.claude_report"], "write_report", lambda body, context=None: wrote.append(1) or {})
+    monkeypatch.setenv("RATE_LIMIT_REPORT", "1")
     headers = {"Origin": ORIGIN, **({"content-type": content_type} if content_type else {})}
-    r = client.post("/report", content=json.dumps(report_body()).encode(), headers=headers)
-    assert r.status_code == 400 and wrote == []
+    codes = [client.post("/report", content=json.dumps(report_body()).encode(), headers=headers).status_code for _ in range(2)]
+    assert codes == [400, 429] and wrote == []
 
 
 def fresh_app(monkeypatch, value):

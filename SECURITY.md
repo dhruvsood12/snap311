@@ -23,6 +23,7 @@ These are known and open. A new way to use one of them is still worth reporting.
 
 - **The live map takes writes from anyone.** There is no sign-in, and the limit of 20 saves and 60 "+1"s a minute is shared by everyone. A script could fill the map with false pins, or use up the limit so that real reports are refused. It could not read a stored address, note or photo, because the map doesn't keep them ([#251](https://github.com/dhruvsood12/snap311/issues/251)).
 - **San Francisco reports aren't filtered for contacts.** If a sign in the photo shows a web address or a phone number, Claude may repeat it in the report. The filter that blocks this exists only for the other cities, where reports are off ([#252](https://github.com/dhruvsood12/snap311/issues/252)).
+- **A website can still make a visitor's browser run `/classify`.** It can't read the answer, but the server does the work, and the call counts against the visitor's own limit ([#253](https://github.com/dhruvsood12/snap311/issues/253)). [serve/README.md](serve/README.md) says what else a website can and can't do.
 - **The app accepts an API address without HTTPS.** The phone test on a home network uses one, so photos and locations cross that network unencrypted ([#255](https://github.com/dhruvsood12/snap311/issues/255)).
 
 ## What is in place
