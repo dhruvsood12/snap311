@@ -38,7 +38,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 - **Model:** `claude-opus-5-5`, through the official `anthropic` Python SDK.
 - **Latency:** set `output_config={"effort": "low"}` for the live report path.
 - **Don't send** `temperature`/`top_p`/`top_k`, and don't disable thinking. Both return a 400.
-- **Structured output:** `client.messages.parse(..., output_format=<Pydantic model>)`.
+- **Structured output:** send `output_format=<Pydantic model>`, then read the last text block of an `end_turn` answer (`answer_text` in `serve/claude_report.py`). The SDK's own parsed output returns the first text block.
 - **Refusals:** check `stop_reason == "refusal"` before reading content.
 
 ## Commands (all from the repo root; verified Oct 28 2026)

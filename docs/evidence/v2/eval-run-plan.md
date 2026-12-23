@@ -1,5 +1,7 @@
 # Run plan: the v2 report-writer eval (one paid run, no calls made yet)
 
+**Note, 2026-12-23:** the `--live` commands below no longer start. Since #291, `eval/city_report_eval.py` refuses `--live` unless it gets both `--expect-model` and `--expect-effort`. The commands are left as they were written, as a record of run 1's plan. Don't copy them for a new run.
+
 Status: DRAFT for the coordinator. No Claude API call of any kind was made to write this plan: no `count_tokens`, no request. `.env` was not read and no environment value was printed. The sealed files were not opened. The dry run below ran with `ANTHROPIC_API_KEY` unset.
 
 `$REPO` below is the path to your clone of this repository.

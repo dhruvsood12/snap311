@@ -188,7 +188,7 @@ export const PRIVACY: PolicyDocument = {
           ],
         },
         "We don't sell your personal information, and we don't share it for advertising.",
-        "To make a request, use the contact details below. Someone you authorize can also make a request for you. Our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.",
+        "To make a request, use the contact details below. Someone you authorize can also make a request for you. Apart from the IP addresses described in How long we keep it, our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.",
       ],
     },
     {
