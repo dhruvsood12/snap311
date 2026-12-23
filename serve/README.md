@@ -75,13 +75,13 @@ Behind a Cloudflare tunnel, start uvicorn with its proxy-header handling on (the
 
 Start the API with uvicorn's access log and proxy-header handling off:
 ```
-python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
+CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 ```
 Behind the local Cloudflare tunnel, keep proxy-header handling on, count `/report` clients by Cloudflare's header and answer to the tunnel's name (the notes on client addresses and host names above explain why):
 ```
-API_HOSTS=.trycloudflare.com TRUST_CF_CONNECTING_IP=1 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
+CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 API_HOSTS=.trycloudflare.com TRUST_CF_CONNECTING_IP=1 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
-- Add `CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13` in front for the real model.
+- `CLASSIFIER` has to be set, in the command or in `.env`. `model` is the real model, from `MODEL_ARTIFACT_DIR`. `stub` needs no model and makes its answers up, so it's for development and tests only: `/health` then says `model_version: stub`, and the app doesn't mark the answers. With anything else, or nothing, the API refuses to start and says so in one line (issue #315, `tests/test_classifier_setting.py`).
 - `/context` and `/jurisdiction` are GETs, so the photo's `lat` and `lng` are in the query string. With the access log on, uvicorn would print every resident's location to the terminal.
 - `serve/logfilter.py` is the second line of defence. `app.py` attaches it to the `uvicorn.access` logger, and it replaces the query string of `/context`, `/jurisdiction` and `/classify` with `?<redacted>`, so a server started without `--no-access-log` still logs the method, path and status but no location (`tests/test_access_log.py`). Any other path keeps its query string. It does the same for the WebSocket handshake lines uvicorn writes to `uvicorn.error`: the API has no WebSocket route, so an upgrade to `/context?lat=..&lng=..` is refused with a 403, and that line is redacted too.
 - A failed `/report` logs the exception's class, the classes it was raised from, an API status code when there is one, and a fixed reason, such as `report failed: ReportUnreadable: Claude's answer was not a report` or `report failed: ReportApiError from APIStatusError (HTTP 529): the Claude API call failed`. It never logs the exception's message or a traceback, because those can repeat Claude's output or the request (`_failure_line` in `app.py`, `tests/test_report_logs.py`). An unexpected exception logs the file, line and function it was raised in instead of a traceback.

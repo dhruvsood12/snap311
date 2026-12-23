@@ -1,4 +1,4 @@
-"""Snap311 API (contracts/README.md). Run: uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
+"""Snap311 API (contracts/README.md). Run: CLASSIFIER=model uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 
 POST /classify      multipart `image` (+ optional `lat`, `lng`)  -> classify.response.schema.json
 GET  /context       ?label=&lat=&lng=                            -> context.response.schema.json  (serve/context.py)
