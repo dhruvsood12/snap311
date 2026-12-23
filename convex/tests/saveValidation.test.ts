@@ -83,6 +83,7 @@ test('every string argument of save is found by the bound check below', () => {
   expect([...stringFields].sort()).toEqual([
     'address',
     'agency',
+    'area',
     'category',
     'display_name',
     'jurisdiction',
@@ -97,7 +98,7 @@ test('every string argument of save is found by the bound check below', () => {
 test.each(stringFields)('save refuses a 100 kB %s and stores nothing', async (field) => {
   const t = convexTest(schema, modules);
   await expect(t.mutation(internal.reports.insertReport, { ...report, [field]: 'x'.repeat(100_000) })).rejects.toThrow(
-    /is too long|unknown category|unknown jurisdiction/,
+    /is too long|unknown category|unknown jurisdiction|is not a clean area name/,
   );
   expect(await countReports(t)).toBe(0);
 });

@@ -27,6 +27,7 @@ const commonFields = {
   city_open_nearby: v.optional(v.number()),
   jurisdiction: v.optional(v.string()),
   authority_group: v.optional(authorityGroup),
+  area: v.optional(v.string()),
 };
 
 const legacyFields = {

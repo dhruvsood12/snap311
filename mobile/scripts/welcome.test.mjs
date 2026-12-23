@@ -910,6 +910,7 @@ const LIVE_MAP_FIELDS = {
   lng: { about: 'and location', welcome: 'and place' },
   jurisdiction: { folded: 'lat', why: 'the city the location is in' },
   place: { folded: 'lat', why: "the city's name, derived from the location" },
+  area: { folded: 'lat', why: "the name of the area near the location, found by our server from the city's reports near it" },
   location_source: {
     about: 'how the location was found: the photo, your phone or an address you typed',
     welcome: 'how the place was found: the photo, your phone or an address you typed',
