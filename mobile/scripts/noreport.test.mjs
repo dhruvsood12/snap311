@@ -1,0 +1,503 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import React, { cloneElement, createElement } from 'react';
+import { appModule, stubModule } from './appModules.mjs';
+import { labels, liveApp, shownText } from './renderApp.mjs';
+
+const example = (name) => JSON.parse(readFileSync(new URL(`../../contracts/examples/${name}`, import.meta.url), 'utf8'));
+const pack = (id) => JSON.parse(readFileSync(new URL(`../../contracts/jurisdictions/${id}.json`, import.meta.url), 'utf8'));
+const flat = (style) => (Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : style || {});
+
+const said = [];
+const opened = [];
+const copied = [];
+const photoReads = [];
+const drawn = [];
+let go = null;
+let first = null;
+const base = globalThis.__appStubs['react-native'];
+stubModule('react-native', {
+  ...base,
+  Text: (props) => {
+    drawn.push([props.children].flat().join(''));
+    return cloneElement(base.Text(props), { 'data-text-align': flat(props.style).textAlign, 'data-ink': flat(props.style).color });
+  },
+  Pressable: (props) => cloneElement(base.Pressable(props), { 'data-disabled': props.disabled ? 'true' : undefined }),
+  Linking: { openURL: (url) => opened.push(url) },
+  AccessibilityInfo: {
+    ...base.AccessibilityInfo,
+    announceForAccessibility: (line) => said.push(line),
+    announceForAccessibilityWithOptions: (line) => said.push(line),
+  },
+});
+stubModule('react-native-safe-area-context', { SafeAreaView: (props) => createElement('div', {}, props.children) });
+stubModule('expo-clipboard', { setStringAsync: async (text) => copied.push(text) });
+stubModule('expo-file-system', {
+  File: class extends Blob {
+    constructor(uri) {
+      super([uri]);
+    }
+  },
+});
+stubModule('expo-router', {
+  ...globalThis.__appStubs['expo-router'],
+  router: { navigate() {}, back() {}, canGoBack: () => false },
+  useLocalSearchParams: () => {
+    const [handoff, setHandoff] = React.useState(first);
+    go = setHandoff;
+    return { handoff };
+  },
+});
+stubModule('../photo', {
+  holdPhoto() {},
+  endFlow() {},
+  finishPhoto() {},
+  discardPhoto() {},
+  preparePhoto: async (uri, key) => ({
+    uri: `${uri}.resized`,
+    key,
+    get base64() {
+      photoReads.push(uri);
+      return 'QUJD';
+    },
+  }),
+});
+const { httpApi } = await appModule('api/http.ts');
+stubModule('../api', { ...(await appModule('api/types.ts')), api: httpApi('https://api.test.invalid'), usingMock: false });
+
+const { handOff } = await appModule('handoff.ts');
+const { offersReport } = await appModule('cityService.ts');
+const texts = await import('../src/a11yText.ts');
+
+const CLASSIFIED = example('classify.response.json');
+const LABEL = CLASSIFIED.top_k[0].label;
+const POINTS = { sf: { lat: 37.7614, lng: -122.4313 }, la: { lat: 34.0537, lng: -118.2428 }, sd: { lat: 32.7157, lng: -117.1611 }, daly: { lat: 37.73, lng: -122.47 } };
+const NAMES = { sf: 'San Francisco', la: 'Los Angeles', sd: 'San Diego' };
+const NEARBY = example('context.response.json').nearby_open;
+const DANGER = 'We never file for you. If someone is in danger, call 911.';
+const CHECKING = 'Checking open city reports nearby…';
+const CITIES = [
+  { id: 'la', place: 'Los Angeles', channel: 'MyLA311', url: 'https://myla311.lacity.gov', call: 'Call 311, Inside Los Angeles', called: 'Call 311 Inside Los Angeles' },
+  { id: 'sd', place: 'San Diego', channel: 'Get It Done', url: 'https://www.sandiego.gov/get-it-done', call: null, called: '' },
+];
+
+function cityBody(id, { on, found = 1, checked = true, label = LABEL } = {}) {
+  const data = pack(id);
+  const entry = data.types[label];
+  const line = data.channels.phone.find((one) => one.reports_for === 'all');
+  return {
+    label,
+    address: null,
+    nearby_open: checked ? NEARBY.slice(0, found) : [],
+    nearby_checked: checked,
+    fix_time: null,
+    data_as_of: '2026-12-23T00:00:00',
+    jurisdiction: { id, kind: 'adapter_city', name: NAMES[id], county: NAMES[id], near_boundary: false },
+    request_type: entry ? { name: entry.request_type[0], department: entry.department[0] ?? null, authority_group: 'streets', live_check: entry.live_check } : null,
+    filing: { name: data.channels.web.name, url: data.channels.web.url, phone: line?.number ?? null, ...(line ? { phone_label: line.label } : {}), app: null, verified_on: data.last_verified },
+    pack_version: data.pack_version,
+    ...(on === undefined ? {} : { report_writer_on: on }),
+  };
+}
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const requests = [];
+let answer = {};
+globalThis.fetch = async (url, init = {}) => {
+  const path = new URL(url).pathname;
+  requests.push({ path, body: init.body });
+  assert.ok(answer[path], `unexpected request to ${path}`);
+  return answer[path]();
+};
+
+const settle = async () => {
+  for (let i = 0; i < 12; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
+
+const token = (where) => handOff({ uri: 'file:///photo.jpg', key: where, language: 'en', note: 'By the gate', ...(POINTS[where] ?? {}), address: '200 Main St', source: POINTS[where] ? 'gps' : 'typed' });
+
+async function open(t, where, context, more = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  for (const list of [said, opened, copied, photoReads, requests, drawn]) {
+    list.length = 0;
+  }
+  answer = { '/classify': () => json(CLASSIFIED), '/context': context, ...more };
+  first = token(where);
+  const live = await liveApp('app/result.tsx', 'default');
+  t.after(() => live.unmount());
+  const hear = async () => {
+    await settle();
+    for (let step = 0; step < 8; step += 1) {
+      t.mock.timers.tick(250);
+    }
+    await settle();
+  };
+  await hear();
+  return {
+    hear,
+    html: () => live.html(),
+    text: () => shownText(live.html()),
+    has: (label) => live.idOf(label) !== null,
+    footer: () => {
+      const html = live.html();
+      const at = html.lastIndexOf('data-label="Change category"');
+      assert.ok(at > 0, 'the evidence table ends with Change');
+      return shownText(html.slice(html.indexOf('</span>', at)));
+    },
+    async press(label) {
+      const html = live.html();
+      const at = html.indexOf(`data-label="${label}"`);
+      if (at >= 0) {
+        assert.doesNotMatch(html.slice(at, html.indexOf('>', at)), /data-disabled/, `${label} is disabled`);
+      }
+      live.press(label);
+      await hear();
+    },
+    async goTo(place) {
+      go(token(place));
+      await hear();
+    },
+  };
+}
+
+const heights = (html, label) => html.match(new RegExp(`data-label="${label}"[^>]*data-minh="(\\d+)"`))?.[1];
+const reports = () => requests.filter((request) => request.path === '/report').length;
+const RADIOS = ['Same issue, add mine', 'Different, file anyway'];
+const TICK = 'File without the check. I accept this may duplicate an open report.';
+
+function assertNoReport(screen, city, line, why) {
+  assert.equal(screen.footer(), [line, 'Copy details for the city', `Open ${city.channel}`, city.called, DANGER].filter(Boolean).join(' '), why);
+  for (const label of ['Write my report', ...RADIOS, TICK]) {
+    assert.ok(!screen.has(label), `${why}: no "${label}"`);
+  }
+  assert.doesNotMatch(screen.text(), /Claude writes it in|Tick the box|Say whether yours/, why);
+  const html = screen.html();
+  assert.equal(heights(html, 'Copy details for the city'), '52', `${why}: Copy details is the primary button`);
+  assert.equal(heights(html, `Open ${city.channel}`), '48', `${why}: Open stays secondary`);
+  const tag = (text) => {
+    const at = html.indexOf(text.replace(/'/g, '&#x27;'));
+    return html.slice(html.lastIndexOf('<span', at), at);
+  };
+  assert.doesNotMatch(tag(line), /data-text-align/, `${why}: the line is left aligned`);
+  assert.match(tag(line), /data-ink="#[0-9A-Fa-f]+"/, `${why}: the line has its own ink`);
+  assert.match(tag(DANGER), /data-text-align="center"/, `${why}: the 911 line is centered`);
+}
+
+async function assertNothingSent(screen, city, why) {
+  await screen.press('Copy details for the city');
+  assert.equal(copied.length, 1, why);
+  assert.match(copied[0], new RegExp(`^Category: Pothole or street pavement damage\\n${city.channel} category: `));
+  assert.match(copied[0], /Note: By the gate$/);
+  await screen.press(`Open ${city.channel}`);
+  if (city.called) {
+    await screen.press(city.call);
+  }
+  assert.equal(opened[0], city.url);
+  assert.equal(reports(), 0, `${why}: nothing goes to /report`);
+  assert.deepEqual(photoReads, [], `${why}: the photo is never read for a report`);
+  assert.deepEqual([...new Set(requests.map((request) => request.path))].sort(), ['/classify', '/context'], why);
+}
+
+const off = (city) => `Fixline can't write reports for ${city.place} yet. Copy the details and file them with ${city.channel}.`;
+const retry = (city) => `Retry the check above, or copy the details and file them with ${city.channel}.`;
+
+for (const city of CITIES) {
+  for (const [name, on] of [['no', false], ['no answer (an older server)', undefined], ['an answer that is not a boolean', 'yes']]) {
+    test(`${city.place}, ${name}: the line, Copy details as the primary button, Open, Call and 911, and no request to /report`, async (t) => {
+      const screen = await open(t, city.id, () => json(cityBody(city.id, { on })));
+      assertNoReport(screen, city, off(city), name);
+      assert.match(screen.text(), /Open report within 75 m Nearest 38 m, newest filed 2 days ago, last 30 days 1/, 'the count row stays');
+      assert.equal(said.at(-1), '1 open report within 75 m.', 'the count is spoken without the choice');
+      assert.ok(!said.some((line) => /Choose|tick the box|can't write/.test(line)), JSON.stringify(said));
+      await screen.press('Why this route');
+      assert.ok(labels(screen.html()).includes('Cross-check: Not run, Claude checks only when it writes a report'));
+      assert.match(screen.text(), /Cross-check Not run Claude checks only when it writes a report –/);
+      await assertNothingSent(screen, city, name);
+    });
+  }
+
+  test(`${city.place}, yes: the San Francisco layout, with the choice first and one report sent when asked`, async (t) => {
+    const where = cityBody(city.id);
+    const report = { ...example('report.response.la.json'), jurisdiction: where.jurisdiction, filing: where.filing };
+    const screen = await open(t, city.id, () => json(cityBody(city.id, { on: true })), { '/report': () => json(report) });
+    assert.equal(screen.footer(), ['Write my report', 'Say whether yours is the same issue first.', 'Copy details for the city', `Open ${city.channel}`, city.called].filter(Boolean).join(' '));
+    assert.equal(heights(screen.html(), 'Copy details for the city'), '48', 'Copy details is secondary again');
+    assert.equal(said.at(-1), '1 open report within 75 m. Choose Same issue or Different.');
+    await screen.press('Why this route');
+    assert.ok(labels(screen.html()).includes('Cross-check: Pending, Claude checks it when writing'));
+    await screen.press('Different, file anyway');
+    await screen.press('Write my report');
+    assert.equal(reports(), 1);
+    assert.equal(photoReads.length, 1, 'the photo is read once, for the report the resident asked for');
+    assert.equal(JSON.parse(requests.at(-1).body).image_b64, 'QUJD');
+    assert.ok(screen.has('Copy report'));
+  });
+
+  test(`${city.place}, the check is loading: the hint and Copy details as today, and no Write my report to vanish later`, async (t) => {
+    const screen = await open(t, city.id, () => new Promise(() => {}));
+    assert.equal(screen.footer(), `${CHECKING} Copy details for the city Open ${city.channel}`);
+    assert.ok(!screen.has('Write my report'));
+    assert.equal(heights(screen.html(), 'Copy details for the city'), '48', 'as today');
+    assert.doesNotMatch(screen.text(), /can't write reports|Retry the check above|danger/);
+    assert.deepEqual([...said].sort(), ['Checking open city reports within 75 m.', `Pothole or street pavement damage, 81 percent confident. Routed to ${city.place}.`], 'today\'s two lines and nothing more');
+    await screen.press('Why this route');
+    assert.ok(labels(screen.html()).includes('Cross-check: Not run, Claude checks only when it writes a report'));
+    await screen.press('Copy details for the city');
+    assert.equal(reports(), 0);
+    assert.deepEqual(photoReads, []);
+  });
+
+  test(`${city.place}: no frame on the way to a no draws the report button, its hint or the choice, and none before the answer says it can't`, async (t) => {
+    let before = null;
+    const screen = await open(t, city.id, () => {
+      before = [...drawn];
+      return json(cityBody(city.id, { on: false }));
+    });
+    await screen.hear();
+    assert.ok(before.length > 0 && drawn.length > before.length);
+    assert.ok(drawn.includes(CHECKING) && drawn.includes(off(city)));
+    assert.deepEqual(drawn.filter((line) => /^Write my report$|Claude writes it in|Say whether yours|^Same issue|^Different/.test(line)), []);
+    assert.deepEqual(before.filter((line) => /can't write reports|Retry the check above|in danger/.test(line)), []);
+  });
+
+  for (const [name, fail, note] of [
+    ['a dropped connection', () => Promise.reject(new TypeError('Network request failed')), 'Network request failed'],
+    ['a 500', () => json({ detail: 'x' }, 500), 'The server returned 500'],
+    ['a 429', () => json({ error: 'rate_limited', detail: 'x' }, 429), 'The server returned 429'],
+    ['an unchecked answer that says no', () => json(cityBody(city.id, { on: false, checked: false })), null],
+    ['an unchecked answer with no field', () => json(cityBody(city.id, { checked: false })), null],
+  ]) {
+    test(`${city.place}, the check failed with ${name}: Retry stays, and the line says to retry or copy`, async (t) => {
+      const answers = [fail, () => json(cityBody(city.id, { on: true, found: 0 }))];
+      const screen = await open(t, city.id, () => answers.shift()());
+      const known = { ...city, called: note ? '' : city.called };
+      assertNoReport(screen, known, retry(city), name);
+      assert.ok(screen.has('Retry check'));
+      assert.match(screen.text(), /Duplicate check failed Retry check Couldn't check for open reports nearby.*Neighbors may already have reported this\./);
+      if (note) {
+        assert.ok(screen.text().includes(`(${note}`), 'the reason stays');
+      }
+      assert.equal(said.at(-1), 'Duplicate check failed. Retry the check.');
+      await assertNothingSent(screen, known, name);
+      await screen.press('Retry check');
+      assert.ok(screen.has('Write my report'), 'a retry that brings a yes brings the San Francisco layout, with no new build');
+      assert.doesNotMatch(screen.text(), /Retry the check above|If someone is in danger/);
+      assert.equal(reports(), 0);
+    });
+  }
+
+  test(`${city.place}, yes but the city data failed: the server's answer wins, so the tick box and Write my report are there`, async (t) => {
+    const screen = await open(t, city.id, () => json(cityBody(city.id, { on: true, checked: false })), { '/report': () => json({ error: 'report_unavailable', detail: 'x' }, 503) });
+    assert.ok(screen.has(TICK) && screen.has('Retry check') && screen.has('Write my report'));
+    assert.match(screen.footer(), /^Write my report Tick the box above to file without the check\./);
+    assert.equal(said.at(-1), 'Duplicate check failed. Retry the check, or tick the box to file without it.');
+    await screen.press(TICK);
+    await screen.press('Write my report');
+    assert.equal(reports(), 1);
+  });
+
+  test(`${city.place}, yes, but /report answers not yet: today's handling is still the backstop`, async (t) => {
+    const screen = await open(t, city.id, () => json(cityBody(city.id, { on: true, found: 0 })), {
+      '/report': () => json({ error: 'report_unavailable', detail: 'the report writer is not yet available for this city' }, 503),
+    });
+    await screen.press('Write my report');
+    assert.ok(screen.text().includes(`Couldn't write the report ${off(city)}`));
+    assert.ok(!screen.has('Write my report') && !screen.has('Try again'));
+    assert.equal(reports(), 1);
+  });
+
+  test(`${city.place}, a kind of problem with no live check: the neutral line stays, then the writer line`, async (t) => {
+    const unchecked = { ...cityBody(city.id, { on: false, checked: false }), request_type: { name: 'x', department: null, authority_group: 'streets', live_check: false } };
+    const screen = await open(t, city.id, () => json(unchecked));
+    assertNoReport(screen, city, off(city), 'no live check');
+    assert.ok(screen.text().includes(`Fixline can't check open city reports for this kind of problem in ${city.place}.`));
+    assert.ok(!screen.has('Retry check'));
+    assert.equal(said.at(-1), `Fixline can't check open city reports for this kind of problem in ${city.place}.`, 'and nothing extra is spoken');
+  });
+}
+
+test("San Francisco: yes and no answer both keep today's screen, word for word", async (t) => {
+  const v1 = Object.fromEntries(Object.entries(example('context.response.json')).filter(([key]) => key !== 'report_writer_on'));
+  for (const body of [v1, { ...v1, report_writer_on: true }, cityBody('sf', {}), cityBody('sf', { on: true })]) {
+    await t.test(JSON.stringify([body.jurisdiction?.id ?? 'v1', body.report_writer_on ?? null]), async (one) => {
+      const screen = await open(one, 'sf', () => json(body), { '/report': () => json(example('report.response.json')) });
+      assert.equal(screen.footer(), 'Write my report Say whether yours is the same issue first. Copy details for the city Open sf311.org');
+      assert.equal(heights(screen.html(), 'Copy details for the city'), '48');
+      assert.equal(said.at(-1), '1 open report within 75 m. Choose Same issue or Different.');
+      assert.doesNotMatch(screen.text(), /If someone is in danger/);
+      await screen.press('Same issue, add mine');
+      assert.match(screen.footer(), /^Write my report Claude writes it in English, with an English copy for the city\./);
+      await screen.press('Write my report');
+      assert.equal(reports(), 1);
+      assert.match(JSON.parse(requests.at(-1).body).user_note, /Same problem as open case/);
+    });
+  }
+});
+
+test('San Francisco, no: no report is offered there either, and nothing is sent', async (t) => {
+  const screen = await open(t, 'sf', () => json(cityBody('sf', { on: false })));
+  assert.equal(
+    screen.footer(),
+    `Fixline can't write reports for San Francisco yet. Copy the details and file them with SF311. Copy details for the city Open sf311.org ${DANGER}`,
+  );
+  assert.ok(![...RADIOS, TICK, 'Write my report'].some((label) => screen.has(label)));
+  assert.equal(said.at(-1), '1 open report within 75 m.');
+  await screen.press('Copy details for the city');
+  assert.equal(reports(), 0);
+  assert.deepEqual(photoReads, []);
+});
+
+test("San Francisco, loading and failed: today's button, tick box and words stay", async (t) => {
+  await t.test('loading', async (one) => {
+    const screen = await open(one, 'sf', () => new Promise(() => {}));
+    assert.equal(screen.footer(), `Write my report ${CHECKING} Copy details for the city Open sf311.org`);
+    assert.match(screen.html(), /data-label="Write my report"[^>]*data-disabled="true"/);
+  });
+  await t.test('failed', async (one) => {
+    const screen = await open(one, 'sf', () => Promise.reject(new TypeError('Network request failed')), { '/report': () => json(example('report.response.json')) });
+    assert.equal(screen.footer(), 'Write my report Tick the box above to file without the check. Copy details for the city Open sf311.org');
+    assert.equal(said.at(-1), 'Duplicate check failed. Retry the check, or tick the box to file without it.');
+    await screen.press(TICK);
+    await screen.press('Write my report');
+    assert.equal(reports(), 1);
+    assert.match(JSON.parse(requests.at(-1).body).user_note, /Not checked against open city reports\./);
+  });
+});
+
+test('a typed San Francisco address with no map point asks for no check and still offers the report', async (t) => {
+  const screen = await open(t, 'typed', () => assert.fail('no point, no check'), { '/report': () => json(example('report.response.json')) });
+  assert.equal(screen.footer(), 'Write my report No map point, so open city reports were not checked. Copy details for the city Open sf311.org');
+  await screen.press('Write my report');
+  assert.equal(reports(), 1);
+});
+
+test("a point the app counts as San Francisco but the server places in another city: the server's no decides", async (t) => {
+  const daly = {
+    ...example('context.response.ca_generic.json'),
+    report_writer_on: false,
+    label: LABEL,
+    jurisdiction: { id: 'ca_generic', kind: 'ca_city', name: 'Daly City', county: 'San Mateo', near_boundary: true },
+    filing: { name: 'Daly City', url: 'https://daly.test.invalid/', phone: null, app: null, verified_on: null },
+  };
+  const screen = await open(t, 'daly', () => json(daly));
+  assert.equal(screen.footer(), `Fixline can't write reports for Daly City yet. Copy the details and file them with Daly City. Copy details for the city Open Daly City ${DANGER}`);
+  assert.equal(reports(), 0);
+});
+
+function late(waiting) {
+  return () => new Promise((resolve) => waiting.push((body) => resolve(json(body))));
+}
+
+test('stale answers: San Francisco to Los Angeles and back, with the first answers arriving late, and an old point never decides the new one', async (t) => {
+  const waiting = [];
+  const screen = await open(t, 'sf', late(waiting));
+  assert.equal(waiting.length, 1);
+  assert.ok(screen.has('Write my report'), 'San Francisco offers it while it checks');
+  await screen.goTo('la');
+  assert.equal(waiting.length, 2);
+  assert.ok(!screen.has('Write my report'), 'Los Angeles waits for its own answer');
+  const spoken = said.length;
+  waiting[0](cityBody('sf', { on: true }));
+  await screen.hear();
+  assert.equal(screen.footer(), `${CHECKING} Copy details for the city Open MyLA311`, 'the late San Francisco yes opens nothing in Los Angeles');
+  assert.equal(said.length, spoken, 'and says nothing');
+  waiting[1](cityBody('la', { on: false }));
+  await screen.hear();
+  assertNoReport(screen, CITIES[0], off(CITIES[0]), 'Los Angeles, its own no');
+  await screen.goTo('sf');
+  assert.equal(waiting.length, 3);
+  assert.equal(screen.footer(), `Write my report ${CHECKING} Copy details for the city Open sf311.org`, 'the Los Angeles no does not follow the resident back');
+  await screen.goTo('la');
+  await screen.goTo('sf');
+  waiting[3](cityBody('la', { on: false }));
+  await screen.hear();
+  assert.ok(screen.has('Write my report'), 'a Los Angeles no that lands once the resident is back in San Francisco changes nothing');
+  waiting[4](cityBody('sf', { on: true }));
+  await screen.hear();
+  assert.equal(screen.footer(), 'Write my report Say whether yours is the same issue first. Copy details for the city Open sf311.org');
+  assert.equal(reports(), 0);
+});
+
+async function pickSidewalk(screen) {
+  await screen.press('Change category');
+  await screen.press('Damaged sidewalk, Image model, 0.11');
+  await screen.press('Use this category');
+}
+
+test('stale answers: after a new category the older check cannot decide the button', async (t) => {
+  const waiting = [];
+  const screen = await open(t, 'la', late(waiting));
+  await pickSidewalk(screen);
+  assert.equal(waiting.length, 2);
+  waiting[1](cityBody('la', { on: false }));
+  await screen.hear();
+  waiting[0](cityBody('la', { on: true }));
+  await screen.hear();
+  assert.ok(!screen.has('Write my report'));
+  assert.ok(screen.footer().startsWith(off(CITIES[0])));
+});
+
+test('a new category in a city that is on takes the button away while it checks again, and brings it back', async (t) => {
+  const waiting = [];
+  const screen = await open(t, 'la', late(waiting));
+  waiting[0](cityBody('la', { on: true, found: 0 }));
+  await screen.hear();
+  assert.ok(screen.has('Write my report'));
+  await pickSidewalk(screen);
+  assert.ok(screen.footer().startsWith(CHECKING));
+  waiting[1](cityBody('la', { on: true, found: 0 }));
+  await screen.hear();
+  assert.ok(screen.has('Write my report'));
+});
+
+test('a field the app does not know, from a newer server, changes nothing on the screen or in what is said', async (t) => {
+  for (const [id, on] of [['la', false], ['la', true], ['sd', false], ['sf', true], ['sf', undefined]]) {
+    const seen = [];
+    for (const extra of [{}, { a_field_from_a_newer_server: { deep: [true] } }]) {
+      await t.test(`${id} ${on} ${Object.keys(extra)}`, async (one) => {
+        const screen = await open(one, id, () => json({ ...cityBody(id, { on }), ...extra }));
+        seen.push([screen.text(), labels(screen.html()), [...said]]);
+      });
+    }
+    assert.deepEqual(seen[0], seen[1], `${id} ${on}`);
+  }
+});
+
+test('offersReport: outside San Francisco only a yes counts, in San Francisco only a no does, and no point is San Francisco', () => {
+  const at = (id, on) => cityBody(id, { on });
+  assert.equal(offersReport(at('la', true), POINTS.la), true);
+  for (const on of [false, undefined, null, 'true', 1]) {
+    assert.equal(offersReport(at('la', on), POINTS.la), false, String(on));
+    assert.equal(offersReport(at('sf', on), POINTS.sf), on !== false, String(on));
+  }
+  for (const id of ['la', 'sd']) {
+    assert.equal(offersReport(null, POINTS[id]), false, `${id}, no answer yet or a failed check`);
+  }
+  assert.equal(offersReport(null, POINTS.sf), true);
+  assert.equal(offersReport(null, null), true);
+  assert.equal(offersReport(null, { lat: 36.7378, lng: -119.7871 }), false, 'a point in no city the app knows waits for a yes');
+  assert.equal(offersReport(at('la', false), POINTS.sf), false, "the server's city decides once it answers");
+  assert.equal(offersReport(at('sf', undefined), POINTS.la), true);
+});
+
+test('the check speaks of the choice and the tick box only where a report can be written', () => {
+  assert.equal(texts.duplicateCheckText(1, false, 75, false), '1 open report within 75 m.');
+  assert.equal(texts.duplicateCheckText(5, true, 75, false), '5+ open reports within 75 m.');
+  assert.equal(texts.duplicateCheckText(0, false, 75, false), 'No open reports of this kind within 75 m.');
+  assert.equal(texts.duplicateCheckFailedText(false), 'Duplicate check failed. Retry the check.');
+  assert.deepEqual(texts.checkNews({ state: 'ready', count: 2, capped: false }, 75, false, false), { focus: null, speech: ['2 open reports within 75 m.'] });
+  assert.deepEqual(texts.checkNews({ state: 'ready', count: 2, capped: false }, 75, true, false), { focus: 'duplicate', speech: [] });
+  assert.deepEqual(texts.checkNews({ state: 'error' }, 75, false, false), { focus: null, speech: ['Duplicate check failed. Retry the check.'] });
+  assert.deepEqual(texts.checkNews({ state: 'error' }, 75, true, false), { focus: 'retry', speech: ['Duplicate check failed. Retry the check.'] });
+  assert.equal(texts.retryOrCopyText('MyLA311'), retry(CITIES[0]));
+});
+
+test('the mock answers as v2.0 ships: yes in San Francisco, no in Los Angeles and San Diego', async () => {
+  const { mockApi } = await appModule('api/mock.ts');
+  for (const [id, on] of [['sf', true], ['la', false], ['sd', false]]) {
+    assert.equal((await mockApi.context(LABEL, POINTS[id])).report_writer_on, on, id);
+  }
+});

@@ -127,7 +127,7 @@ export default function AboutScreen() {
           <Text style={type.largeTitle} accessibilityRole="header">
             About
           </Text>
-          <Text style={type.bodyLarge}>Photograph a street problem. {NAME} works out who usually handles it.</Text>
+          <Text style={type.bodyLarge}>Photograph a street problem. {NAME} works out where to report it.</Text>
           <TextLink label={`How ${NAME} works`} onPress={openWelcome} />
         </View>
 

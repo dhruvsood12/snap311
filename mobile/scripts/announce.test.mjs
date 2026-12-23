@@ -415,16 +415,17 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const effect = code.slice(start, code.indexOf('}, [selected, contextAttempt]);', start));
   assert.match(
     effect,
-    /setContextState\('ready'\); tell\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX \}, NEARBY_RADIUS_M, retry, \), \);/,
+    /setContextState\('ready'\); tell\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX \}, NEARBY_RADIUS_M, retry, canReport, \), \);/,
     'a ready check must announce its count right after the state changes',
   );
   const errors = effect.split("setContextState('error');").length - 1;
   assert.equal(errors, 2, 'the check fails in two places: nearby_checked false and a rejected request');
   assert.equal(
-    effect.split("setContextState('error'); tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry));").length - 1,
+    [...effect.matchAll(/setContextState\('error'\); tell\(checkNews\(\{ state: 'error' \}, NEARBY_RADIUS_M, retry, (?:canReport|offersReport\(null, location\))\)\);/g)].length,
     errors,
-    'each failure must be announced right after the state changes',
+    'each failure must be announced right after the state changes, and say whether the tick box is there',
   );
+  assert.ok(effect.includes('const canReport = offersReport(fits ? result : null, location);'), 'what is said and what is shown come from the same answer');
   assert.equal(code.split("checkNews({ state: 'error' }").length - 1, 2, 'unticking the box must not announce the failure again');
   assert.equal(code.split("checkNews( { state: 'ready'").length - 1, 1, 'announce the count once, when the check arrives');
   assert.doesNotMatch(code, /duplicateCheck(Start|Failed)?Text\(/, 'the duplicate check speaks only through checkNews');

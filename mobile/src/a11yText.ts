@@ -109,11 +109,12 @@ export function duplicateChoiceText() {
   return 'Choose Same issue or Different.';
 }
 
-export function duplicateCheckText(count: number, capped: boolean, radius: number) {
+export function duplicateCheckText(count: number, capped: boolean, radius: number, canReport = true) {
   if (count === 0) {
     return `No open reports of this kind within ${radius} m.`;
   }
-  return `${openReportsText(count, capped, radius)} ${duplicateChoiceText()}`;
+  const found = openReportsText(count, capped, radius);
+  return canReport ? `${found} ${duplicateChoiceText()}` : found;
 }
 
 export type CheckOutcome =
@@ -124,20 +125,20 @@ export type CheckOutcome =
 
 export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | 'noCheck' | null; speech: string[] };
 
-export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean): CheckNews {
+export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean, canReport = true): CheckNews {
   if (outcome.state === 'loading') {
     return retry ? { focus: 'checking', speech: [] } : { focus: null, speech: [duplicateCheckStartText(radius)] };
   }
   if (outcome.state === 'ready') {
     if (retry) {
-      return { focus: 'duplicate', speech: outcome.count > 0 ? [duplicateChoiceText()] : [] };
+      return { focus: 'duplicate', speech: canReport && outcome.count > 0 ? [duplicateChoiceText()] : [] };
     }
-    return { focus: null, speech: [duplicateCheckText(outcome.count, outcome.capped, radius)] };
+    return { focus: null, speech: [duplicateCheckText(outcome.count, outcome.capped, radius, canReport)] };
   }
   if (outcome.state === 'none') {
     return retry ? { focus: 'noCheck', speech: [] } : { focus: null, speech: [outcome.line] };
   }
-  return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText()] };
+  return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText(canReport)] };
 }
 
 export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null) {
@@ -169,8 +170,10 @@ export function noteFullText(limit: number) {
   return `Note is full at ${limit} characters. Delete some text to type more.`;
 }
 
-export function duplicateCheckFailedText() {
-  return 'Duplicate check failed. Retry the check, or tick the box to file without it.';
+export function duplicateCheckFailedText(canReport = true) {
+  return canReport
+    ? 'Duplicate check failed. Retry the check, or tick the box to file without it.'
+    : 'Duplicate check failed. Retry the check.';
 }
 
 export function matchesText(count: number) {
@@ -194,6 +197,10 @@ export function textOnlyAskText() {
 
 export function writerOffText(city: string, channel: string) {
   return `Fixline can't write reports for ${city} yet. Copy the details and file them with ${channel}.`;
+}
+
+export function retryOrCopyText(channel: string) {
+  return `Retry the check above, or copy the details and file them with ${channel}.`;
 }
 
 export function textOnlyRefusedText() {

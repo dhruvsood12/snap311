@@ -8,7 +8,7 @@ import * as texts from '../src/a11yText.ts';
 import { validRegion } from '../src/mapLayout.ts';
 import { appModule } from './appModules.mjs';
 
-const { contextFits, noCheckLine, noLiveCheck } = await appModule('cityService.ts');
+const { contextFits, noCheckLine, noLiveCheck, offersReport } = await appModule('cityService.ts');
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -132,7 +132,7 @@ test('round 10 (design L-c focus): after a 503 not yet the unmounted Write butto
   assert.ok(card > 0 && footer > card, 'the error card comes before the footer');
   assert.match(
     code.slice(footer),
-    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{detailsText\([^]*?\)\} label="Copy details for the city" \/>/,
+    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> \{canReport \? \( <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{details\} label="Copy details for the city" \/>/,
     'with no report yet, the next control after the hidden Write button is "Copy details for the city", not the report branch\'s "Copy report"',
   );
   const parts = flat(source('components/ResultParts.tsx'));
@@ -202,6 +202,7 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     contextFits,
     noLiveCheck,
     noCheckLine,
+    offersReport,
     setContextState: (state) => states.push(state),
     retrying,
     NEARBY_RADIUS_M: RADIUS,
@@ -280,8 +281,8 @@ test('round 9 L-f: an LA or SD point given a /context body with no jurisdiction 
     assert.deepEqual(run.states, ['loading', 'error']);
     assert.deepEqual(run.calls, [
       ['say', texts.duplicateCheckStartText(RADIUS)],
-      ['say', texts.duplicateCheckFailedText()],
-    ], 'never "2 open reports nearby" from SF data');
+      ['say', 'Duplicate check failed. Retry the check.'],
+    ], 'never "2 open reports nearby" from SF data, and no tick box to speak of');
   }
   const saved = [];
   const sf = checkRun({ retry: false, outcome: 2, saved });
