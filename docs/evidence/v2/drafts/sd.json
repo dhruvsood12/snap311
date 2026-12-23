@@ -77,6 +77,7 @@
   "curb_ramp_defect": {
    "supported": true,
    "request_type": "Pavement Maintenance / DAMAGED CURB, CONCRETE CURB RAMPS REPAIR ISSUE; Sidewalk Repair Issue / Curb Maintenance",
+   "note": "Added 2026-12-23: kept as measured. In #213 the pack split the Pavement Maintenance details into one request type each (contracts/jurisdictions/sd.json).",
    "department": null,
    "authority_group": "streets",
    "caveat": "Only 59 closed cases in the fix-time sample; most requests stay open for a long time.",
