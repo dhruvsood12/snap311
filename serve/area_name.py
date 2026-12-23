@@ -32,10 +32,11 @@ logged here. The adapters log one warning when they refuse a redirect, with the 
 
 clean_area_name is the rule for any name on the public map, and AREA_NAME_CHARS its character set. Every shown name is
 checked against it when this module is imported. The map's own check should use the same rule. In JavaScript, put
-AREA_NAME_CHARS into a regex literal, /^[...]{1,60}$/, or build the pattern with String.raw: a quoted string can end
-at the apostrophe, and it drops the backslash in front of the hyphen. Use no flag, or u alone: with v the pattern is a
-syntax error, and with i or iu it takes letters from outside the set. Replace every curly apostrophe and every run of spaces, not only the
-first (the g flag). serve/tests/fixtures/area_name_examples.json has what the rule accepts and refuses.
+AREA_NAME_CHARS into a regex literal, /^[...]{1,60}$/, or build the pattern with String.raw: a quoted string can end at
+the apostrophe, and it drops the backslash in front of the hyphen. Use no flag, or u alone: with v the pattern is a
+syntax error, and with i or iu it takes letters from outside the set. Replace every curly apostrophe and every run of
+spaces, not only the first (the g flag). serve/tests/fixtures/area_name_examples.json has what the rule accepts and
+refuses.
 
 Known limits:
 - A query returns at most ROWS_MAX rows, newest first, at 75 m and at 300 m. More reports than that around a point is
