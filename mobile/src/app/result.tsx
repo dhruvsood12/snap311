@@ -424,7 +424,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const reportRequest = useRef(0);
   const warned = useRef(false);
   const justWarned = useRef(false);
-  const seenWarning = useRef<Report | null>(null);
+  const unseen = useRef<Report | null>(null);
   const focused = useIsFocused();
   const onScreen = useRef(true);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -457,6 +457,16 @@ function Result({ input }: { input: IdentifyRequest }) {
   useEffect(() => {
     onScreen.current = focused;
   }, [focused]);
+
+  useEffect(
+    () => () => {
+      if (unseen.current) {
+        unseen.current = null;
+        warnAway();
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     live.current = true;
@@ -587,7 +597,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   }, [photoUri, classifyAttempt]);
 
   useEffect(() => {
-    if (reportState !== 'error') {
+    if (reportState !== 'error' || warned.current) {
       return;
     }
     const line = notYetLine ?? reportFailedText();
@@ -669,8 +679,11 @@ function Result({ input }: { input: IdentifyRequest }) {
     focusSoon('report');
   }
 
-  function showEmergency(written: Report, label: string) {
+  function showEmergency(written: Report, label: string, id: number) {
     if (!live.current || !onScreen.current) {
+      if (id === reportRequest.current) {
+        setReportState('idle');
+      }
       warnAway();
       return;
     }
@@ -679,6 +692,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     }
     dropReport();
     warned.current = true;
+    unseen.current = written;
     justWarned.current = true;
     setTimeout(() => {
       justWarned.current = false;
@@ -699,29 +713,40 @@ function Result({ input }: { input: IdentifyRequest }) {
   }, [warningShown]);
 
   useEffect(() => {
-    if (!report?.emergency || !focused || seenWarning.current === report) {
+    if (!report || unseen.current !== report) {
+      return;
+    }
+    if (!focused) {
+      unseen.current = null;
+      dropReport();
+      warnAway();
+      return;
+    }
+    if (picking) {
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let unheard = AppState.currentState !== 'active';
     const look = () => {
       clearTimeout(timer);
-      if (AppState.currentState === 'active') {
-        timer = setTimeout(() => {
-          seenWarning.current = report;
-        }, WARNING_HOLD_MS);
+      if (AppState.currentState !== 'active') {
+        return;
       }
+      if (unheard) {
+        unheard = false;
+        sayWarning();
+      }
+      timer = setTimeout(() => {
+        unseen.current = null;
+      }, WARNING_HOLD_MS);
     };
     look();
     const watch = AppState.addEventListener('change', look);
     return () => {
       clearTimeout(timer);
       watch.remove();
-      if (seenWarning.current !== report) {
-        seenWarning.current = report;
-        warnAway();
-      }
     };
-  }, [report, focused]);
+  }, [report, focused, picking]);
 
   async function writeReport() {
     if (!photo || !classification || !selected || justWarned.current) {
@@ -757,7 +782,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     try {
       const written = await api.report(request);
       if (written.emergency) {
-        showEmergency(written, selected);
+        showEmergency(written, selected, id);
       } else if (id === reportRequest.current) {
         setReportFor(selected);
         setReport(written);
@@ -1130,7 +1155,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         : checked.category === selected
           ? { key: 'Cross-check', value: 'Agree', detail: `Claude: ${claudeSaid}`, mark: '✓' }
           : { key: 'Cross-check', value: 'Changed', detail: `Claude: ${claudeSaid}`, mark: '–' }
-      : canReport
+      : canReport && !report
         ? { key: 'Cross-check', value: 'Pending', detail: 'Claude checks it when writing', mark: '…' }
         : { key: 'Cross-check', value: 'Not run', detail: 'Claude checks only when it writes a report', mark: '–' },
     selected === top.label
