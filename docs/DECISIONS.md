@@ -551,6 +551,11 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     | False alarms | A flagged row always failed the run | Up to 3 rows with a misread word may be overruled in writing, for three word checks | Looser | An ordinary word can be read as a department. |
 - **Answered (2026-12-23): the launch screen waits, and there is no code of conduct.** Dhruv: "Splash later, no CoC". The launch screen waits for a real build of the app, because Expo Go on iPhone doesn't show a custom one. The repo gets no code of conduct.
 - **Issues #251 to #255 stay open and become public with the repo (2026-12-23): the coordinator's call, not Dhruv's.** The code shows the same gaps, and an issue's edit history keeps its old text. Moving the live map (`docs/STATUS.md`, V2 milestone, Live) covers the exposure in #251. Dhruv has been told and can overrule this before the repo goes public.
+- **CI no longer runs on `main` after a merge: Dhruv** ("Yes, skip repeats", 2026-12-23).
+  - Why: GitHub charges for the minutes. By the coordinator's count since December 21, about a third of them went to runs on `main` that repeated what had just passed on the pull request.
+  - What changed: `.github/workflows/ci.yml` runs on pull requests, and on `main` only when someone starts it by hand (`workflow_dispatch`).
+  - What replaces those runs: a pull request merges only if its head contains the current `main`, merged in last, and the full local suite and CI have passed on that commit (`CONTRIBUTING.md`, Merge checklist). The merge then has the tree that was tested. Before each release tag, someone starts one run on `main` by hand (`docs/RELEASE.md`, Pre-deploy).
+  - What is lost: if a pull request merges without the current `main` in it, nothing on GitHub notices.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.

@@ -5,16 +5,16 @@ Milestone: V2, three-city coverage (San Francisco, Los Angeles, San Diego) and a
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Now (Dec 23 2026, `main` at `0e8bc3e`)
-Checked at 20:35 UTC with `git log`, `gh pr list` and `gh issue list`.
+Checked on Dec 23 at 21:00 UTC with `git log`, `gh pr list` and `gh issue list`. The pull request that brings this page was opened after that, so it isn't listed, and anything below may have moved on since.
 
-**What v2.0.1 is** (proposed on Dec 23; as of that day Dhruv hadn't agreed to it): the fixes merged since v2.0, plus the live map's write protection with area names (#251, #306). Every other open issue moves to a later version.
+**What v2.0.1 is** (proposed on Dec 23 at 20:20 UTC; at 21:00 UTC Dhruv hadn't agreed to it yet): the fixes merged since v2.0, plus the live map's write protection with area names (#251, #306). Every other open issue moves to a later version.
 
 - **Merged since v2.0:** 33 pull requests, #264 to #330. `docs/RELEASE.md`, Since v2.0, says what they change. None of them is in a release.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). As of Dec 23 it has no committed result.
-- **Open pull requests, both drafts:**
+- **Open pull requests at 21:00 UTC, both drafts:**
   - #323: the live map takes writes only through our server (#251). Its other half, in the app, and the area names (#306) are in review and not on GitHub yet. They merge together.
   - #310: `CLAUDE.md` names Claude Opus 5.6. It merges only if the report writer moves to that model.
-- **Open issues:** 49 (v2.0.1 follow-up issues, below).
+- **Open issues at 21:00 UTC:** 49 (v2.0.1 follow-up issues, below).
 
 **What blocks the v2.0.1 tag:**
 1. **The live map's merge and deploy** (#251, #306). It isn't merged, and the deploy needs Dhruv's yes.
@@ -23,6 +23,8 @@ Checked at 20:35 UTC with `git log`, `gh pr list` and `gh issue list`.
 4. **The iPhone check of #318's map pins.**
 
 #332 lists items 2 to 4 as steps, and Release, below, says why each is owed. Never tap *Call 911* or *In danger? Call 911* to test them: both call 911 for real.
+
+**Right before the tag:** one CI run on `main`, started by hand, because CI no longer runs there after a merge (`docs/RELEASE.md`, Pre-deploy).
 
 **One date:** the Los Angeles open-report check stops on January 1, 2027 (#240). A tag after that day has to say so, or fix it.
 
@@ -85,7 +87,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-Checked on Dec 23 at 20:35 UTC (`gh issue list`). 49 are open. Under the proposal in "Now", above, only #251, #306 and #332 stay in v2.0.1.
+Checked on Dec 23 at 21:00 UTC (`gh issue list`). 49 are open. Under the proposal in "Now", above, only #251, #306 and #332 stay in v2.0.1.
 - **In the v2.0.1 milestone, 35:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #251, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292, #296 and #332.
 - **In no milestone, 14, all opened on Dec 23:** #299, #301, #302, #306, #307, #313, #315, #316, #319, #322, #326, #328, #329 and #331.
 - **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330).

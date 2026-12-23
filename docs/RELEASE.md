@@ -41,6 +41,7 @@ What ships:
 ## Pre-deploy
 - [x] **CI is green on the release commit.**
   `gh run list -R dhruvsood12/snap311 --branch main --limit 5` gives `2ad1610 completed success` (run 48764084317). `0d72088`, `75626d3`, `4015a8d` and `7d6177b` succeeded before it. Every push to `main` in round F, #122 to #134, succeeded.
+  - **For every release after v2.0:** CI no longer runs on `main` after a merge (`docs/DECISIONS.md`, 2026-12-23). Before each release tag, someone starts one run on `main` by hand: `gh workflow run ci.yml -R dhruvsood12/snap311 --ref main`. The tag waits until that run is green on the commit to be tagged: `gh run list -R dhruvsood12/snap311 --workflow ci.yml --branch main --event workflow_dispatch --limit 1`. The README's badge shows the latest run on `main`, so it then speaks for the release.
 - [x] **The full local suite passes on the release commit.**
   `scripts/check_all.sh --no-cache` in a fresh detached worktree at `2ad1610` gives `RESULT: PASS`:
   - verify_data found 0 failures;
