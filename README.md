@@ -1,7 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.png">
-  <img src="docs/media/hero-light.png" alt="The Fixline wordmark with the lines Photograph a street problem, Fixline works out who usually handles it, Where it can, it writes the report in your language, and You decide what gets sent, beside three iPhone screens: a pothole result routed to SF Public Works in front, its written report on the left and the San Francisco live map on the right. These screens are from Fixline v1 (December 2026), before the v2.0 redesign.">
+  <img src="docs/media/hero-light.png" alt="The Fixline cone icon and wordmark, with the lines Photograph a street problem, Fixline works out where to report it, Where it can, it writes the report in your language, and You decide what gets sent. Beside them are three iPhone screens, one per city: graffiti in Los Angeles, which MyLA311 lists as Graffiti Removal; a pothole in San Francisco, routed to SF Public Works; and a public trash can problem in San Diego, which Get It Done lists under street litter containers.">
 </picture>
+
+<p align="center"><sub>The sample photos are from San Francisco. The Los Angeles and San Diego locations were set in the Simulator.</sub></p>
 
 <p align="center"><b>Fixline is a phone app for reporting street problems in San Francisco, Los Angeles and San Diego. Take a photo, and Fixline names the problem, works out where to report it and checks whether someone already has. In San Francisco, Claude also writes the report in your language. You file it.</b></p>
 
@@ -18,10 +20,10 @@
 
 <p align="center">
   <img src="docs/media/demo.gif" width="280" alt="A 25-second screen recording of the Fixline v2.0 app in dark mode, San Francisco, in the iPhone Simulator. It opens with a pothole photo from the validation split already chosen, and the location reads 400 Van Ness Ave, the Simulator's location at City Hall. The model names Pothole or street pavement damage at 0.97 and routes it to SF Public Works, Street and Sewer Repair. The live check finds no open reports within 75 m and a typical fix of about 4 days. Claude writes the report, Pothole opening through old asphalt patch, and the cross-check reads Agree. The recording ends on the map's summary card, 7 reports in 5 places, with the map itself cropped out.">
-  <img src="docs/media/08-report-card-dark.png" width="280" alt="The v1 end of the result after Claude wrote the report, in dark mode. The Why this route panel shows the cross-check as Agree (Claude: pothole or street pavement damage). Under Your report in English, the report is titled Pothole opening through patched asphalt: a pothole has opened in the middle of an older asphalt patch, with broken pavement at its edges, near 400 Van Ness Ave. A line says the report hasn't been sent and names Public Works, Street and Sewer Repair, usually fixed within about 4 days. Buttons: Copy report, Add to map and Open sf311.org, then We never file for you.">
+  <img src="docs/media/09-report-written-dark.png" width="280" alt="The written report from the same recording. Under Your report in English, the title is Pothole opening through old asphalt patch. The text says a pothole has opened in the middle of a previously patched area of the street pavement, leaving a dark hole in the road surface, at 400 Van Ness Ave, San Francisco. It says nothing is sent to the city automatically, and is marked Written by Claude (AI). Below are Copy report and Open sf311.org, then the line We never file for you.">
 </p>
 
-<p align="center"><sub>Left: the v2.0 app, also as a <a href="docs/media/demo.mp4">60 fps video</a>. Right: a written report, from v1. Both show the served model, live San Francisco data and one real Claude report. Edited in the recording: the photo picker, one scroll and idle waits are cut, the wait for Claude plays at 4x, and the map is cropped to its summary card.</sub></p>
+<p align="center"><sub>Left: the v2.0 app, also as a <a href="docs/media/demo.mp4">60 fps video</a>. Right: the written report from the same recording. Both show the served model, live San Francisco data and one real Claude report. Edited in the recording: the photo picker, one scroll and idle waits are cut, the wait for Claude plays at 4x, and the map is cropped to its summary card.</sub></p>
 
 ## What it does
 - **Names the problem.** An image model picks one of 17 kinds of street problem from the photo alone. When it isn't sure, it says so and asks you to choose.
@@ -32,43 +34,43 @@
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/02-report-dark.png">
-    <img src="docs/media/02-report-light.png" width="200" alt="The v1 Report tab with a pothole photo chosen. A chip on the photo reads Phone 37.7793, −122.4192. The location shows as 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English, and an optional note field follows.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/01-report-dark.png">
+    <img src="docs/media/01-report-light.png" width="200" alt="The Report tab with a photo of a pothole chosen. A chip on the photo reads Phone 37.7793, −122.4193. The location is 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English.">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/03-result-dark.png">
-    <img src="docs/media/03-result-light.png" width="200" alt="The v1 result for the pothole photo: Pothole or street pavement damage at 0.97 confidence, routed to SF Public Works. It shows 0 open reports within 75 m and a typical fix of about 4 days (most within 10 days, District 5, last 12 months). The Why this route panel lists the category, confidence 0.97 above the 0.78 floor, a pending Claude cross-check, no override and the phone location, above Write my report.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/02-result-sf-dark.png">
+    <img src="docs/media/02-result-sf-light.png" width="200" alt="The result in San Francisco: Pothole or street pavement damage at 0.97 confidence, routed to SF Public Works, Street and Sewer Repair. There are no open reports of the same kind within 75 m, and this is usually fixed in about 4 days, most within 10.">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/04-map-dark.png">
-    <img src="docs/media/04-map-light.png" width="200" alt="The v1 live map of San Francisco with lettered pins colored by agency. The header reads 7 reports in 5 places, with DPW 4, MTA 2, PUC 1 and OTH 0, and explains that the number on a pin counts reports within 75 m, the v1 grouping (the map now groups within 160 m).">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/03-result-la-dark.png">
+    <img src="docs/media/03-result-la-light.png" width="200" alt="The result in Los Angeles: Graffiti at 0.92 confidence, at 200 N Spring St. MyLA311 lists this as Graffiti Removal. There is one open report within 75 m, with the buttons Same issue, add mine and Different, file anyway. This is usually fixed in about 1 day, most within 2.">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/05-card-dark.png">
-    <img src="docs/media/05-card-light.png" width="200" alt="A v1 place card at City Hall: 1 report, 48 days ago, routed to SFMTA. Issue Blocked sidewalk 0.72, the unit, why it went there (the usual agency for this category in SF's own 311 history, the model's top pick, and Claude agreed), the location from the photo's own GPS at 1 Dr Carlton B Goodlett Pl, and a seeded demo report in Filipino. Buttons for Same issue? +1 and Report it too, with a note that +1 counts on this map only.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/04-result-sd-dark.png">
+    <img src="docs/media/04-result-sd-light.png" width="200" alt="The result in San Diego: Public trash can problem at 0.92 confidence, at 202 C St. Get It Done lists this as Trash/Recycling Collection / Street Litter Container. There are no open reports of the same kind within 75 m, and this is usually fixed in about 9 days, most within 21.">
   </picture>
 </p>
 
-*Screens from v1, before the v2.0 redesign ([#248](https://github.com/dhruvsood12/snap311/issues/248)), on the iPhone 17 Pro Simulator in Expo Go, in your light or dark theme. The photo is a San Francisco validation photo, the category comes from the served model, and the nearby reports and fix time come from the city's open data. The map's reports are seeded for the demo.*
+*Fixline v2.0 on the iPhone 17 Pro Simulator in Expo Go, in your light or dark theme. All the photos are San Francisco validation photos; for the Los Angeles and San Diego screens, the Simulator's location was set to that city's City Hall. The category comes from the served model, and nearby reports and fix times come from each city's open data. The screens are cropped above Write my report, which works only in San Francisco for now ([#241](https://github.com/dhruvsood12/snap311/issues/241)). The model's accuracy hasn't been measured in Los Angeles or San Diego.*
 
 <details>
 <summary><b>More screens</b></summary>
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/01-welcome-dark.png">
-    <img src="docs/media/01-welcome-light.png" width="200" alt="Fixline's first v1 welcome card, Snap a street problem, 1 of 3. It explains that you take or choose a photo of something broken on the street, and Fixline suggests the kind of problem and the city department that usually handles it, then writes a report in your language. A Next button sits at the bottom.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/05-welcome-dark.png">
+    <img src="docs/media/05-welcome-light.png" width="200" alt="The first of three welcome cards, Snap a street problem. Take or choose a photo of something broken on the street, and Fixline suggests what kind of problem it is and where to report it. Where it can, it also writes a report in your language. A Next button is at the bottom.">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/06-about-dark.png">
-    <img src="docs/media/06-about-light.png" width="200" alt="The v1 About screen: Photograph a street problem. Fixline works out who usually handles it. A How Fixline works link, then five numbered things it does and a list of what it does not do, such as filing for you or handling emergencies.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/07-large-text-dark.png">
+    <img src="docs/media/07-large-text-light.png" width="200" alt="The San Francisco result at the largest accessibility text size. The address moves below the photo, the category wraps onto four lines, and no text is cut off.">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/07-large-text-card-dark.png">
-    <img src="docs/media/07-large-text-card-light.png" width="200" alt="The same v1 City Hall card at the largest accessibility text size. Each label sits above its value (Issue, Unit, Why), and nothing is cut off.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/08-map-card-dark.png">
+    <img src="docs/media/08-map-card-light.png" width="400" alt="The live map's summary card for San Francisco, without the map. It reads 7 reports in 5 places, with the key open: Streets and sidewalks 3, Traffic and parking 2, Water and sewer 0, Cleanliness 1, Other 1. A note says the number on a pin is the reports within 160 m, and a ring groups nearby places.">
   </picture>
 </p>
 
-*Also from v1: the welcome, About, and the place card at the largest accessibility text size.*
+*The first welcome card, the San Francisco result at the largest accessibility text size, and the live map's summary card. The map's reports are seeded demo data.*
 </details>
 
 ## Headline numbers
