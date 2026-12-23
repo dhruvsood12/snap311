@@ -221,14 +221,20 @@ def _origin(parts: urllib.parse.SplitResult) -> tuple[str, str, int]:
 
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
     """Follows a redirect only from https to https on the same host and port, with no user part
-    (overrides.has_userinfo); refuses every other one. A relative Location is joined to the request's URL before
-    the check. A followed redirect's response is closed before urllib would read its body, which it reads whole,
-    without a cap."""
+    (overrides.has_userinfo); refuses every other one, one whose port can't be read included, and closes that
+    one's response. A relative Location is joined to the request's URL before the check. A followed redirect's
+    response is closed before urllib would read its body, which it reads whole, without a cap."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
         old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(target)
-        if old.scheme != "https" or _origin(new) != _origin(old) or overrides.has_userinfo(new):
+        try:
+            same = _origin(new) == _origin(old)
+        except ValueError:
+            same = False
+            if fp is not None:
+                fp.close()
+        if old.scheme != "https" or not same or overrides.has_userinfo(new):
             raise urllib.error.HTTPError(newurl, code, f"redirect refused ({msg})", headers, fp)
         follow = super().redirect_request(req, fp, code, msg, headers, target)
         if follow is not None and fp is not None:

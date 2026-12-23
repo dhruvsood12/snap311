@@ -16,6 +16,7 @@ The shapes of every message between the app and the API, the 17 categories, and 
 | `work_groups.json` | the API, the app and the map | The 5 kind-of-work groups and the group of each of the 17 labels |
 | `jurisdiction.schema.json` | the packs | The shape of a jurisdiction pack |
 | `jurisdictions/*.json` | the API, and the app's mock mode | The packs: `sf`, `la`, `sd`, `ca_generic`, `caltrans` |
+| `pack_versions.json` | tests | Each pack's `pack_version` and the hash of its content (see the rules for packs below) |
 | `examples/*.json` | tests, CI and the app's mock mode | Valid examples. CI validates them against the schemas. |
 
 `GET /health` → `{"status": "ok", "model_version": "<str>", "num_classes": 17}`, plus the optional fields in `health.response.schema.json`.
@@ -59,6 +60,13 @@ Rules for packs:
 - An `adapter_city` pack places each of the 17 labels in exactly one of `types` and `not_handled`.
 - Every URL is https and its host is on the per-pack allowlist in `serve/tests/test_jurisdictions.py`. Adding a link means adding its host there in the same PR.
 - Fix-time numbers are never stored in a pack. They are measured from the source when asked.
+
+`pack_versions.json` records each pack's `pack_version` with the SHA-256 of its content, and `serve/tests/test_jurisdictions.py` fails when a pack no longer matches its entry. The hash is taken over the parsed JSON with keys sorted and no extra whitespace, so layout and key order don't change it. To change a pack:
+1. Edit it and bump its `pack_version`. For `sf.json`, change `PACK_VERSION` in `scripts/build_sf_pack.py` and run the script.
+2. Run `pytest serve/tests/test_jurisdictions.py`. The failure prints the new entry.
+3. Copy that entry into `pack_versions.json`.
+
+The test can't catch a new hash recorded under the old version, so a reviewer checks that both changed together.
 
 ## Response fields added for V2
 

@@ -1,5 +1,6 @@
 """The jurisdiction packs in contracts/jurisdictions/ follow contracts/jurisdiction.schema.json, cover the 17
 labels, link only to https pages on known official hosts, and the V2 response fields stay optional."""
+import hashlib
 import importlib.util
 import json
 import re
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS = ROOT / "contracts"
 EXAMPLES = CONTRACTS / "examples"
 PACK_DIR = CONTRACTS / "jurisdictions"
+PACK_VERSIONS = CONTRACTS / "pack_versions.json"
 PACK_IDS = ["sf", "la", "sd", "ca_generic", "caltrans"]
 ADAPTER_IDS = ["sf", "la", "sd"]
 GROUPS = {"streets", "traffic", "water_sewer", "cleanliness", "other"}
@@ -282,3 +284,52 @@ def test_examples_quote_their_pack():
 
 def test_health_today_follows_the_health_schema(client):
     assert schema_errors(client.get("/health").json(), "health.response.schema.json") == []
+
+
+def content_hash(doc):
+    canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def test_the_version_table_lists_exactly_the_packs():
+    assert sorted(load(PACK_VERSIONS)) == sorted(PACK_IDS)
+
+
+@pytest.mark.parametrize("pack_id", PACK_IDS)
+def test_a_pack_matches_its_recorded_version_and_content(pack_id):
+    doc = pack(pack_id)
+    now = {"pack_version": doc["pack_version"], "sha256": content_hash(doc)}
+    assert load(PACK_VERSIONS)[pack_id] == now, (
+        f"{pack_id}.json does not match contracts/pack_versions.json. Bump its pack_version if the content changed, "
+        f"then record {json.dumps({pack_id: now})}")
+
+
+def test_the_content_hash_ignores_layout_and_key_order_and_sees_every_value():
+    doc = pack("sd")
+    reordered = json.loads(json.dumps(dict(reversed(list(doc.items()))), indent=8))
+    assert content_hash(reordered) == content_hash(doc)
+    changed = json.loads(json.dumps(doc))
+    changed["channels"]["phone"][0]["number"] += "0"
+    assert content_hash(changed) != content_hash(doc)
+
+
+def unknown_reports_for(doc):
+    bad = []
+    for line in doc["channels"]["phone"]:
+        marked = line.get("reports_for", "all")
+        if marked != "all" and not (isinstance(marked, list) and set(marked) <= LABELS):
+            bad.append((line["label"], marked))
+    return bad
+
+
+@pytest.mark.parametrize("pack_id", PACK_IDS)
+def test_reports_for_names_only_real_labels(pack_id):
+    assert unknown_reports_for(pack(pack_id)) == []
+
+
+@pytest.mark.parametrize("marked,ok", [
+    ("all", True), (["tree_issue", "graffiti"], True), (["tree_isue"], False), (["tree_issue", "all"], False),
+    ("tree_issue", False), ("some", False), (None, False)])
+def test_the_reports_for_check_refuses_anything_but_all_or_real_labels(marked, ok):
+    doc = {"channels": {"phone": [{"label": "Line", "number": "1", "reports_for": marked}]}}
+    assert (unknown_reports_for(doc) == []) is ok

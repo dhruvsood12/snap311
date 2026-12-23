@@ -87,7 +87,7 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 ## Notes for maintainers (not part of the terms)
 
 - Everything above the rule is `TERMS` in `mobile/src/policyText.ts`, which the Terms screen (`mobile/src/app/terms.tsx`) shows. Change that file first, then copy the text here. `mobile/scripts/policy.test.mjs` fails if the two differ.
-- This is draft text, not legal advice. A lawyer should review it before any app-store release. Points for that review: whether to add a dollar cap to the liability section, which California consumer protections can't be waived, venue for disputes, and whether to set a minimum age.
+- This is draft text, not legal advice. A lawyer should review it before any app-store release. Points for that review: whether to add a dollar cap to the liability section, which California consumer protections can't be waived, and venue for disputes. The minimum age is set: 13 or older ("Who can use Fixline" above).
 - No sentence here depends on the map backend deploy. The deploy-dependent text is only in the privacy policy's "The live map" section.
 
 ### Where each statement comes from
