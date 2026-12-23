@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { ComponentProps, ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -37,16 +37,15 @@ import {
   classifyFailedText,
   emergencyText,
   offMapText,
-  outsideCaliforniaText,
   reportFailedText,
   reportWrittenText,
-  retryOrCopyText,
   writerOffText,
   writingReportText,
 } from '../a11yText';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo, groupOf } from '../categories';
 import { AddToMap, type SaveRun, type SaveState } from '../components/AddToMap';
-import { announce, announceUrgent } from '../components/announce';
+import { announce } from '../components/announce';
+import { DangerLink } from '../components/DangerLink';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { LangText } from '../components/LangText';
@@ -92,6 +91,7 @@ import {
   contextFits,
   noCheckLine,
   noLiveCheck,
+  noReportText,
   offersReport,
   pickerSourceText,
   resultPlan,
@@ -123,11 +123,11 @@ type Timing = { started: number; prepared: number | null; failed: number | null;
 
 const NEARBY_RADIUS_M = 75;
 const NEARBY_MAX = 5;
-const TITLE = 'Step 2\u00A0of\u00A02';
+const TITLE = 'Result, step\u00A02\u00A0of\u00A02';
 const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';
 const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';
 const CHECKING_HINT = 'Checking open city reports nearby…';
-const NO_REPORT_HINT = 'We never file for you. If someone is in danger, call 911.';
+const NO_REPORT_HINT = 'We never file for you.';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
   gps: 'Phone location',
@@ -338,13 +338,13 @@ function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentP
     return (
       <FaultCard
         titleRef={titleRef}
+        titleLabel={emergencyText()}
         kicker="Possible emergency"
         title="This looks dangerous. Call 911."
+        lead={<DestructiveButton label="Call 911" height={56} onPress={() => Linking.openURL('tel:911').catch(() => {})} />}
         body={report.description}
         bodyLanguage={report.language}
-      >
-        <DestructiveButton label="Call 911" height={56} onPress={() => Linking.openURL('tel:911')} />
-      </FaultCard>
+      />
     );
   }
 
@@ -425,6 +425,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const warned = useRef(false);
   const justWarned = useRef(false);
   const unseen = useRef<Report | null>(null);
+  const warningGiven = useRef(false);
   const focused = useIsFocused();
   const onScreen = useRef(true);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -485,6 +486,9 @@ function Result({ input }: { input: IdentifyRequest }) {
     focusTimer.current = setTimeout(() => {
       const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, noCheck: noCheckMessage, fault: faultLine }[target];
       moveFocus(ref.current);
+      if (target === 'report' && ref.current && AppState.currentState === 'active') {
+        warningGiven.current = true;
+      }
       focusTimer.current = setTimeout(() => {
         const said = pendingSpeech.current ?? [];
         pendingSpeech.current = null;
@@ -538,6 +542,10 @@ function Result({ input }: { input: IdentifyRequest }) {
     scroller.current?.scrollTo({ y: revealOffset(emergencyTop.current, contentHeight.current, viewportHeight.current), animated: !reduceMotion });
     reveal.current.done = reveal.current.layout && reveal.current.size;
   }
+
+  useEffect(() => {
+    focusSoon('heading');
+  }, []);
 
   const resizedUri = useRef<string | null>(null);
   const classified = useRef(false);
@@ -600,7 +608,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     if (reportState !== 'error' || warned.current) {
       return;
     }
-    const line = notYetLine ?? reportFailedText();
+    const line = notYetLine ?? reportFailedText(reportError);
     if (pickerOpen.current) {
       reportFailed.current = line;
     } else if (notYetLine) {
@@ -629,15 +637,16 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           const fits = contextFits(result, location);
           setContext(fits ? result : null);
-          const canReport = offersReport(fits ? result : null, location);
+          const known = fits ? result : null;
+          const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));
           if (fits && noLiveCheck(result)) {
             setContextError(null);
             setContextState('none');
-            tell(checkNews({ state: 'none', line: noCheckLine(result, location) }, NEARBY_RADIUS_M, retry));
+            tell(checkNews({ state: 'none', line: noCheckLine(result, location) }, NEARBY_RADIUS_M, retry, unavailable(false)));
           } else if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
-            tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, canReport));
+            tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, unavailable(true)));
           } else {
             setContextState('ready');
             tell(
@@ -645,7 +654,7 @@ function Result({ input }: { input: IdentifyRequest }) {
                 { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX },
                 NEARBY_RADIUS_M,
                 retry,
-                canReport,
+                unavailable(false),
               ),
             );
           }
@@ -655,7 +664,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           setContextError(e instanceof Error ? e.message : String(e));
           setContextState('error');
-          tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, offersReport(null, location)));
+          tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, offersReport(null, location) ? null : noReportText(null, location, true)));
         }
       });
     return () => {
@@ -674,8 +683,8 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function sayWarning() {
+    warningGiven.current = false;
     pendingSpeech.current = null;
-    announceUrgent(emergencyText());
     focusSoon('report');
   }
 
@@ -726,10 +735,11 @@ function Result({ input }: { input: IdentifyRequest }) {
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let unheard = AppState.currentState !== 'active';
+    let unheard = false;
     const look = () => {
       clearTimeout(timer);
       if (AppState.currentState !== 'active') {
+        unheard = !warningGiven.current;
         return;
       }
       if (unheard) {
@@ -876,6 +886,8 @@ function Result({ input }: { input: IdentifyRequest }) {
       goBack();
     }
   }
+
+  usePreventRemove(picking && selected !== null, () => closePicker());
 
   const source = input.source ?? (location ? 'gps' : 'typed');
   const accuracy = input.accuracy ?? null;
@@ -1109,15 +1121,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const route = plan ? routeTexts(plan, cityId ? { id: cityId } : null, city?.request_type, routeLabel) : null;
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;
-  const channel = service?.channel ?? plan?.name ?? 'SF311';
-  const place = plan?.place ?? 'San Francisco';
-  const noReportLine = checking
-    ? CHECKING_HINT
-    : plan?.outside
-      ? outsideCaliforniaText()
-      : contextState === 'error'
-        ? retryOrCopyText(place, channel)
-        : writerOffText(place, channel);
+  const noReportLine = checking ? CHECKING_HINT : noReportText(city, location, contextState === 'error');
   const details = detailsText(
     {
       name: chosen.name,
@@ -1422,6 +1426,11 @@ function Result({ input }: { input: IdentifyRequest }) {
             {reportState === 'error' && notYetLine ? <Text style={[type.small, styles.center]}>{NO_REPORT_HINT}</Text> : null}
           </>
         ) : null}
+        {report?.emergency ? null : (
+          <View style={styles.danger}>
+            <DangerLink centered />
+          </View>
+        )}
       </View>
     </ScrollView>,
   );
@@ -1448,6 +1457,7 @@ const useStyles = themed(({ colors, type }) =>
     },
     footer: { marginTop: 'auto', paddingTop: 16, paddingBottom: 14, gap: 10 },
     center: { textAlign: 'center' },
+    danger: { alignItems: 'center' },
     section: { paddingTop: 20 },
     check: { marginTop: space.roomy },
     dupLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 72, paddingHorizontal: space.roomy, paddingVertical: space.md },

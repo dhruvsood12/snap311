@@ -15,6 +15,7 @@ import {
   mapSaveFailedText,
   mapSaveLimitedText,
   mapSavedText,
+  mapSavingText,
   mapWaitingText,
 } from '../a11yText';
 import { api, usingMock } from '../api';
@@ -22,7 +23,7 @@ import { NewReport } from '../live';
 import { type SaveProblem, offersRetry, saveProblem, waitWords, writeWait } from '../mapSave';
 import { draftKey, newRequestId, saveBody } from '../mapWrite';
 import { themed, useTheme } from '../theme';
-import { announce } from './announce';
+import { WAIT_SPEECH_MS, announce } from './announce';
 import { Text } from './Text';
 import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from './ui';
 
@@ -113,6 +114,19 @@ export function AddToMap({
     }, Math.max(0, due - now));
     return () => clearTimeout(grace);
   }, [state, waiting, run, mountedAt]);
+
+  useEffect(() => {
+    const left = run ? run.started + WAIT_SPEECH_MS - Date.now() : 0;
+    if (state !== 'saving' || waiting || !run || left <= 0) {
+      return;
+    }
+    const wait = setTimeout(() => {
+      if (!run.settled) {
+        say(mapSavingText());
+      }
+    }, left);
+    return () => clearTimeout(wait);
+  }, [state, waiting, run]);
 
   useEffect(() => {
     if (state === 'idle' || state === 'saving' || restored.current) {

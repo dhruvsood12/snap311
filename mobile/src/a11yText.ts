@@ -21,12 +21,18 @@ export function writingReportText(language: string) {
   return language === 'English' ? 'Writing your report.' : `Writing your report, in ${language}.`;
 }
 
-export function reportFailedText() {
-  return "Couldn't write the report. Your photo, category and choices are kept.";
+export function reportFailedText(reason?: string | null) {
+  const line = "Couldn't write the report. Your photo, category and choices are kept.";
+  const why = reason?.trim();
+  return why ? `${/[.!?]$/.test(why) ? why : `${why}.`} ${line}` : line;
 }
 
 export function emergencyText() {
   return 'Possible emergency. This looks dangerous. Call 911.';
+}
+
+export function mapSavingText() {
+  return 'Still adding this to the live map.';
 }
 
 export function mapSavedText() {
@@ -145,20 +151,22 @@ export type CheckOutcome =
 
 export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | 'noCheck' | null; speech: string[] };
 
-export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean, canReport = true): CheckNews {
+export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean, noReport: string | null = null): CheckNews {
+  const canReport = noReport === null;
+  const withLine = (line: string) => [noReport ? `${line} ${noReport}` : line];
   if (outcome.state === 'loading') {
     return retry ? { focus: 'checking', speech: [] } : { focus: null, speech: [duplicateCheckStartText(radius)] };
   }
   if (outcome.state === 'ready') {
     if (retry) {
-      return { focus: 'duplicate', speech: canReport && outcome.count > 0 ? [duplicateChoiceText()] : [] };
+      return { focus: 'duplicate', speech: noReport ? [noReport] : outcome.count > 0 ? [duplicateChoiceText()] : [] };
     }
-    return { focus: null, speech: [duplicateCheckText(outcome.count, outcome.capped, radius, canReport)] };
+    return { focus: null, speech: withLine(duplicateCheckText(outcome.count, outcome.capped, radius, canReport)) };
   }
   if (outcome.state === 'none') {
-    return retry ? { focus: 'noCheck', speech: [] } : { focus: null, speech: [outcome.line] };
+    return retry ? { focus: 'noCheck', speech: noReport ? [noReport] : [] } : { focus: null, speech: withLine(outcome.line) };
   }
-  return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText(canReport)] };
+  return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText(noReport)] };
 }
 
 export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null) {
@@ -190,10 +198,12 @@ export function noteFullText(limit: number) {
   return `Note is full at ${limit} characters. Delete some text to type more.`;
 }
 
-export function duplicateCheckFailedText(canReport = true) {
-  return canReport
-    ? 'Duplicate check failed. Retry the check, or tick the box to file without it.'
-    : 'Duplicate check failed. Retry the check.';
+export function duplicateCheckFailedText(noReport: string | null = null) {
+  return `Duplicate check failed. ${noReport ?? 'Retry the check, or tick the box to file without it.'}`;
+}
+
+export function addressSearchText(query: string) {
+  return `Looking up ${query}.`;
 }
 
 export function matchesText(count: number) {

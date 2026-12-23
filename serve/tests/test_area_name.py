@@ -34,6 +34,7 @@ LA_POINT = (34.05, -118.24)
 SD_POINT = (32.716, -117.161)
 POINTS = {"sf": SF_POINT, "la": LA_POINT, "sd": SD_POINT}
 M_PER_DEG = 6_371_000.0 * math.pi / 180.0
+DRAWS = 50
 DATASF_PER_METRE = 6_378_137.0 / 6_371_000.0
 REAL_SOQL = {"sf": citydata._soql, "la": la._soql}
 LA_NAME = "locator_sr_neigborhood_council_1"
@@ -765,34 +766,43 @@ def test_the_same_point_is_asked_for_again_every_time(city):
     assert len(city.calls) == 2
 
 
-def holders(point):
-    """How often the objects Python's garbage collector can reach hold one of the point's numbers, after a collection:
-    as a float, inside a str or bytes, or, for a longitude, as the whole number of its rounded cell or of its San Diego
-    grid cell. Python doesn't list a dict or tuple of plain values among its objects, nor a dict's text keys among what
-    it refers to, and a cache can be any of these, so they are followed here. It can't see a point in a bytearray, in
-    an array of floats, as any other whole number or in the locals of a thread that is still running."""
+def holders(point, own):
+    """What holds one of the point's numbers, one description each, after a garbage collection. own has the ids of the
+    test's own objects that do, which are left out. It looks through every object Python's garbage collector can reach
+    for a number as a float, inside a str or bytes, or, for a longitude, as the whole number of its rounded cell or of
+    its San Diego grid cell. Python doesn't list a dict or tuple of plain values among its objects, nor a dict's text
+    keys among what it refers to, and a cache can be any of these, so they are followed here. It can't see a point in a
+    bytearray, in an array of floats, as any other whole number or in the locals of a thread that is still running."""
     gc.collect()
     numbers = {float(v) for v in point}
     cells = {n for v in point if v < 0 for n in (round(v * 1000), math.floor(v / sd._DLNG))}
-    texts = [f"{abs(v):.3f}".rstrip("0") for v in point]
-    layer, seen, found = gc.get_objects(), set(), 0
+    texts = {"{0}.{2:.3}".format(*str(abs(v)).partition(".")) for v in point}
+    raw = {t.encode() for t in texts}
+    own = own | {id(numbers), id(cells), id(texts), id(raw)}
+    held = {float: numbers.__contains__, int: cells.__contains__, str: lambda x: any(t in x for t in texts),
+            bytes: lambda x: any(t in x for t in raw)}
+
+    def inside(objects):
+        keys = [k for o in objects if issubclass(type(o), dict) for k in dict.keys(o) if type(k) is str]
+        return gc.get_referents(*objects) + keys
+
+    layer, seen, found = gc.get_objects(), set(), []
     while layer:
         inner = []
         for i in range(0, len(layer), 1000):
-            batch = layer[i:i + 1000]
-            keys = [k for o in batch if isinstance(o, dict) for k in list(o) if type(k) is str]
-            for x in gc.get_referents(*batch) + keys:
-                if type(x) is float:
-                    found += x in numbers
-                elif type(x) is int:
-                    found += x in cells
-                elif type(x) is str:
-                    found += any(t in x for t in texts)
-                elif type(x) is bytes:
-                    found += any(t.encode() in x for t in texts)
-                elif type(x) in (dict, tuple) and not gc.is_tracked(x) and id(x) not in seen:
+            batch, words, hit = layer[i:i + 1000], [], False
+            for x in inside(batch):
+                kind = type(x)
+                if kind is str:
+                    words.append(x)
+                elif kind in held:
+                    hit = hit or held[kind](x)
+                elif (kind is dict or kind is tuple) and not gc.is_tracked(x) and id(x) not in seen:
                     seen.add(id(x))
                     inner.append(x)
+            if hit or held[str]("\n".join(words)):
+                found += [f"a {type(o).__name__} with {x!r:.90}" for o in batch if id(o) not in own
+                          for x in inside([o]) if type(x) in held and held[type(x)](x)]
         layer = inner
     return found
 
@@ -809,19 +819,35 @@ def http_answer(req, status, body=b"", location=None):
 def test_nothing_about_a_point_is_kept_once_the_call_returns(monkeypatch, sd_file):
     """The privacy policy says that the server keeps a location only while it answers. A made-up point is looked up in
     each city through the adapters' own _soql, with a real Request: first with a plain answer, then without a name, with
-    a failure, and with a redirect that is followed or refused. After each step nothing holders() can see may hold its
-    numbers that didn't before. The plain answer has a step of its own because every query, not only a redirect, leaves
-    its URL in urllib.parse's cache of split URLs, with the point in it. The module's own functions never see the
-    points before the first count, or a cache on one of them would be counted in it."""
+    a failure, and with a redirect that is followed or refused. After each step nothing holders() can see may hold the
+    point. The plain answer has a step of its own because every query, not only a redirect, leaves its URL in
+    urllib.parse's cache of split URLs, with the point in it.
+
+    Before any lookup nothing but the test's own objects may hold the point, twice in a row. So it is drawn again, up
+    to DRAWS times, while a number would be short once rounded, such as 122.4, or while anything else in the process
+    holds it. A count before and one after wouldn't do: the lookup clears that cache, which other tests' URLs are in, so
+    the count can fall by itself and hide a leak. Nothing can hide behind zero."""
     monkeypatch.setattr(an, "_clock", time.monotonic)
     monkeypatch.setattr(citydata, "_soql", REAL_SOQL["sf"])
     monkeypatch.setattr(la, "_soql", REAL_SOQL["la"])
-    rng = random.Random()
-    exact = {c: (lat + rng.uniform(0.01, 0.04), lng + rng.uniform(0.01, 0.04)) for c, (lat, lng) in POINTS.items()}
-    rounded = {c: (round(lat, 3), round(lng, 3)) for c, (lat, lng) in exact.items()}
-    everything = [v for points in (exact, rounded) for point in points.values() for v in point]
     sd_file(("NORTH PARK", 2000.0))
     assert an.area_name(*SD_POINT, "sd") is None
+    rng, strangers = random.Random(), []
+    for _ in range(DRAWS):
+        exact = {c: (lat + rng.uniform(0.01, 0.04), lng + rng.uniform(0.01, 0.04)) for c, (lat, lng) in POINTS.items()}
+        rounded = {c: (round(lat, 3), round(lng, 3)) for c, (lat, lng) in exact.items()}
+        everything = [v for points in (exact, rounded) for point in points.values() for v in point]
+        own = {id(everything), *map(id, exact.values()), *map(id, rounded.values())}
+        if any(len(str(v).partition(".")[2]) < 3 for point in rounded.values() for v in point):
+            continue
+        strangers = holders(everything, own)
+        if not strangers:
+            break
+    else:
+        pytest.fail(f"can't judge a leak in this process: no free point in {DRAWS} draws. Last seen holding one: "
+                    f"{strangers[:3]}, last points {exact}")
+    left = holders(everything, own)
+    assert not left, f"can't judge a leak: {left[:3]} took up the point before any lookup, points {exact}"
 
     def answers(names):
         def urlopen(req, timeout):
@@ -847,7 +873,6 @@ def test_nothing_about_a_point_is_kept_once_the_call_returns(monkeypatch, sd_fil
             return urllib.request.build_opener(Https(), adapter._SameHostRedirect()).open(req)
         return urlopen
 
-    before = holders(everything)
     plain = [(answers(5), True)]
     others = [(answers(0), False), (fails, False), (redirects("/next"), True),
               (redirects("https://elsewhere.example/x"), False), (redirects("odd://x/y"), False)]
@@ -856,15 +881,22 @@ def test_nothing_about_a_point_is_kept_once_the_call_returns(monkeypatch, sd_fil
             for urlopen, named in cases:
                 monkeypatch.setattr(citydata, "_urlopen", urlopen)
                 monkeypatch.setattr(la, "_urlopen", urlopen)
-                assert an.area_name(*exact[city], city) == (NAMES[city][2] if named else None)
-            assert holders(everything) <= before, f"{city}: the point is still held after {step}"
-    assert an.area_name(*exact["sd"], "sd") is None
-    assert holders(everything) <= before, "sd: the point is still held"
-    lat, lng = rounded["sf"]
-    for cache in ({("sf", lat, lng): "Mission"}, {f"{lat},{lng}": None}, {(round(lat * 1000), round(lng * 1000))},
-                  [sd._cell(*rounded["sd"])]):
-        monkeypatch.setattr(an, "_a_cache", cache, raising=False)
-        assert holders(everything) > before, "holders() misses a cache"
+                assert an.area_name(*exact[city], city) == (NAMES[city][2] if named else None), f"points {exact}"
+            left = holders(everything, own)
+            assert not left, f"{city}: the point is still held after {step} by {left[:3]}, points {exact}"
+    assert an.area_name(*exact["sd"], "sd") is None, f"points {exact}"
+    left = holders(everything, own)
+    assert not left, f"sd: the point is still held by {left[:3]}, points {exact}"
+    planted = []
+    monkeypatch.setattr(an, "_planted", planted, raising=False)
+    before = len(holders(everything, own))
+    for make in (lambda lat, lng: {("sf", lat, lng): "Mission"}, lambda lat, lng: {f"{lat},{lng}": None},
+                 lambda lat, lng: {(round(lat * 1000), round(lng * 1000))}, lambda lat, lng: [sd._cell(lat, lng)],
+                 lambda lat, lng: {f"{lat}1234567"}):
+        planted.append(make(*rounded["sf"]))
+        after = len(holders(everything, own))
+        assert after >= before + 1, f"holders() misses {planted[-1]}: {before}, then {after}, points {exact}"
+        before = after
 
 
 class Gate:

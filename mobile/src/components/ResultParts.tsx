@@ -289,6 +289,7 @@ export function EvidenceTable({ rows, right }: { rows: Evidence[]; right?: React
           onPress={() => setOpen((value) => !value)}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
+          accessibilityValue={Platform.OS === 'ios' && !open ? { text: 'collapsed' } : undefined}
           accessibilityActions={toggle ? [{ name: toggle }] : undefined}
           onAccessibilityAction={
             toggle
@@ -376,6 +377,8 @@ export function FaultCard({
   kicker,
   title,
   titleRef,
+  titleLabel,
+  lead,
   body,
   bodyRef,
   bodyLanguage,
@@ -387,6 +390,8 @@ export function FaultCard({
   kicker: string;
   title?: string;
   titleRef?: ComponentProps<typeof Text>['ref'];
+  titleLabel?: string;
+  lead?: ReactNode;
   body: string;
   bodyRef?: ComponentProps<typeof LangText>['ref'];
   bodyLanguage?: string;
@@ -400,13 +405,18 @@ export function FaultCard({
   return (
     <View style={[styles.fault, compact && styles.faultCompact]}>
       <View style={styles.faultHead}>
-        <View style={styles.faultCode}>
+        <View
+          style={styles.faultCode}
+          accessibilityElementsHidden={!!titleLabel}
+          importantForAccessibility={titleLabel ? 'no-hide-descendants' : 'auto'}
+        >
           <Icon name="alert" size={compact ? 16 : 18} color={colors.danger} />
           <Label color={colors.danger}>{kicker}</Label>
         </View>
         {action ? <TextLink linkRef={actionRef} label={action.label} onPress={action.onPress} /> : null}
       </View>
-      {title ? <Text ref={titleRef} accessibilityRole="header" style={type.title}>{title}</Text> : null}
+      {title ? <Text ref={titleRef} accessibilityRole="header" accessibilityLabel={titleLabel} style={type.title}>{title}</Text> : null}
+      {lead}
       <LangText ref={bodyRef} lang={bodyLanguage} style={title ? type.bodyMuted : type.body}>{body}</LangText>
       {children}
     </View>
