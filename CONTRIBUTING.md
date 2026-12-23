@@ -80,13 +80,15 @@ CI runs on pull requests, not on `main` after a merge ([docs/DECISIONS.md](docs/
 4. **Merge.** Right before it, `git fetch origin main && git merge-base --is-ancestor origin/main <sha>` has to succeed: it fails if `main` has moved. Then `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <sha>`, one PR per command. Never delete a branch that another open PR is based on.
 5. **Check that `main` is what you tested.** After `git fetch origin main`, `git rev-parse '<sha>^{tree}' 'origin/main^{tree}'` prints the same line twice. If it doesn't, run the suite on `main`, and revert via a PR if it breaks.
 
+If something reaches `main` another way, as when Dhruv edits `CLAUDE.md` there (`65486d1`), start one CI run on `main` by hand: `gh workflow run ci.yml -R dhruvsood12/snap311 --ref main`.
+
 Dhruv still decides model, calibration and test-set questions, Anthropic spend, and anything public or destructive. Those are asked, not merged around.
 
 ## Guardrails for Claude sessions
 The deny rules in `.claude/settings.json` and the guards in `.claude/hooks/` enforce the sealed test set, secrets, no pushes to `main`, no history rewrites and the guard before each commit, for every Claude session in this checkout. They are a speed bump, not a seal: a script can still open any file, so `guard_repo.py` in CI and the committed ledger line remain the real checks. Changes to these files go through a PR and need Dhruv's explicit instruction. The full working rules are in [CLAUDE.md](CLAUDE.md).
 
 ## Branch protection
-GitHub enforces branch protection on a private repository only on paid plans (GitHub Pro is free with the Student Developer Pack), and on a public one for free. Until it is on, the rules above hold by convention, the Claude hooks, and a local `.git/hooks/pre-push` that refuses pushes to `main`. When it is available (GitHub, Settings, Rules, Rulesets for `main`): require a pull request, require the `guards`, `convex` and `mobile` checks, and block force pushes and deletions.
+GitHub enforces branch protection on a private repository only on paid plans (GitHub Pro is free with the Student Developer Pack), and on a public one for free. Until it is on, the rules above hold by convention, the Claude hooks, and a local `.git/hooks/pre-push` that refuses pushes to `main`. When it is available (GitHub, Settings, Rules, Rulesets for `main`): require a pull request, require the `guards`, `convex` and `mobile` checks, require branches to be up to date before merging, and block force pushes and deletions. Until then, only step 4 of the merge checklist catches a head without the current `main`: the merge guard doesn't look for it.
 
 ## Things that don't belong in git
 | Thing | How |
