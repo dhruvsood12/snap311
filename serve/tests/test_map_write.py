@@ -117,7 +117,7 @@ def make_client(load_env=lambda: None):
 
     app = FastAPI()
     app.include_router(mapwrite.make_router(lambda request: appmod._client_key(appmod._client_ip(request)), load_env))
-    return TestClient(app)
+    return TestClient(app, raise_server_exceptions=False)
 
 
 @pytest.fixture()
