@@ -50,7 +50,27 @@ export function offMapText() {
 }
 
 export function mapWaitingText() {
-  return "Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.";
+  return 'Still adding this to the live map. Keep Fixline open.';
+}
+
+export function mapBusyText(wait: string) {
+  return `The map is busy. Try again in ${wait}.`;
+}
+
+export function mapLimitedText(wait: string) {
+  return `You've added to the live map as often as Fixline allows for now. Wait ${wait} to add more.`;
+}
+
+export function mapSaveLimitedText(wait: string, filingName?: string) {
+  return `${mapLimitedText(wait)} You can still copy this report and ${fileItText(filingName)}.`;
+}
+
+export function mapNeedsServerText() {
+  return "This copy of Fixline isn't connected to its server, so it can't add to the live map.";
+}
+
+export function plusOneNeedsServerText() {
+  return "This copy of Fixline isn't connected to its server, so it can't add a +1.";
 }
 
 export function plusOneDoneText() {

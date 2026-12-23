@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system';
+import { MAP_WRITE_TIMEOUT_MS, retryAfterSeconds } from '../mapWrite';
 import {
   ApiError,
   type Api,
@@ -7,6 +8,7 @@ import {
   type JurisdictionBadRequest,
   type JurisdictionResponse,
   type JurisdictionUnavailable,
+  MapWriteError,
   type Report,
 } from './types';
 
@@ -43,6 +45,25 @@ async function readJson<T>(res: Response): Promise<T> {
     throw statusError(res);
   }
   return (await res.json()) as T;
+}
+
+async function postMapWrite(url: string, request: unknown, field: 'id' | 'confirmations') {
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    },
+    MAP_WRITE_TIMEOUT_MS,
+  );
+  const answer = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+  const value = answer?.[field];
+  if (res.status === 200 && (field === 'id' ? typeof value === 'string' : typeof value === 'number')) {
+    return value;
+  }
+  const error = typeof answer?.error === 'string' ? answer.error : null;
+  throw new MapWriteError(res.status, error, retryAfterSeconds(res.headers?.get?.('retry-after')));
 }
 
 export function httpApi(baseUrl: string): Api {
@@ -101,6 +122,14 @@ export function httpApi(baseUrl: string): Api {
         }
       }
       return readJson<JurisdictionResponse>(res);
+    },
+
+    async mapSave(request) {
+      return { id: (await postMapWrite(`${base}/map/save`, request, 'id')) as string };
+    },
+
+    async mapConfirm(request) {
+      return { confirmations: (await postMapWrite(`${base}/map/confirm`, request, 'confirmations')) as number };
     },
   };
 }
