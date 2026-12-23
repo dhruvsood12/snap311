@@ -14,7 +14,7 @@ API shapes: [contracts/](../contracts/README.md). Runs on the Mac (MPS) at `127.
 - The hard ceiling is the key's Console workspace spend limit; use a capped, non-default workspace.
 - The server binds `127.0.0.1`, so only this Mac can reach it until a tunnel is started.
 
-Behind a Cloudflare tunnel, start uvicorn with its proxy-header handling on (the default: no `--no-proxy-headers`) and set `TRUST_CF_CONNECTING_IP=1`. Anywhere else, start it with `--no-proxy-headers` and leave `TRUST_CF_CONNECTING_IP` unset. Both commands are under "Running it" below.
+Behind a Cloudflare tunnel, start uvicorn with its proxy-header handling on (the default: no `--no-proxy-headers`), set `TRUST_CF_CONNECTING_IP=1` and put the tunnel's name in `API_HOSTS` (Host names, below). Anywhere else, start it with `--no-proxy-headers` and leave `TRUST_CF_CONNECTING_IP` unset. Both commands are under "Running it" below.
 - uvicorn's proxy-header handling trusts the addresses in `FORWARDED_ALLOW_IPS`. The default is `127.0.0.1,::1` in uvicorn 0.54, the version in the `.venv` the API runs from, and `127.0.0.1` only in older releases. On a connection from a trusted address, uvicorn takes the client address from the last untrusted `X-Forwarded-For` entry. The local tunnel connects from a trusted address and Cloudflare appends that entry itself, so behind the tunnel the client address uvicorn reports is the real client's. `ClientRateLimit` counts by that address, except on `/report` with `TRUST_CF_CONNECTING_IP=1`, and so does the `/report` budget when `TRUST_CF_CONNECTING_IP` is unset.
 - `TRUST_CF_CONNECTING_IP=1` makes the `/report` budget and the `/report` bucket (below) count each client by the `CF-Connecting-IP` header Cloudflare sets instead. `_client_ip` in `serve/app.py` takes the header only when, with surrounding spaces stripped, it is an IP address of at most 45 characters (`IP_TEXT_MAX`). A value that is not an IP address, such as garbage, an empty value, a comma list or anything longer, falls back to the client address uvicorn reports, keyed as any peer is (an IPv6 address on its /64), so a new junk value per request never buys a fresh budget or bucket (`tests/test_cf_connecting_ip.py`, `tests/test_rate_limit.py`).
 - Set it only behind Cloudflare. Never set it on a server that can be reached directly, such as one bound to the Mac's LAN address on `:8001` for a phone run. `_client_ip` checks only that the header is an IP address, not who sent it, so anyone on the network can send a new address with each request and get a fresh per-IP `/report` budget and bucket every time. Enough forged addresses also push every other client's `/report` bucket out of its store of 4,096, though never a bucket of another endpoint, since each has a store of its own. Only the global hourly and daily caps would still hold, and they cover written reports only.
@@ -35,9 +35,19 @@ Behind a Cloudflare tunnel, start uvicorn with its proxy-header handling on (the
 
 `/classify` decodes uploads only as JPEG, PNG or WebP (`UPLOAD_FORMATS` in `classifier.py`). Any other format is a 400, and no other Pillow decoder runs.
 
+**Host names** (`hostcheck.py`, `tests/test_host_check.py`).
+- The API answers a request only if its `Host` is `localhost`, an IP address or a name in `API_HOSTS`, with any port. It looks at that before any limit or route, on every path, `/health` included. The simulator, an emulator, a phone that uses this Mac's address, and curl on this Mac need no setting.
+- **Behind a tunnel, set `API_HOSTS`.** Requests through a tunnel carry its public name as the `Host`, so without the setting every one of them is refused. A quick tunnel gets a new random name at every start: the tunnel command below sets `.trycloudflare.com`, which covers all of them. That is safe against rebinding, because Cloudflare decides where those names point. For a tunnel with a fixed name, put that exact name there instead, and never commit it.
+- This isn't a login. Any program on this Mac, and anyone who can reach the port, can send `Host: localhost`. It stops only a browser that was led here under another name.
+- `API_HOSTS` is a comma-separated list, read when the server starts. An entry is an exact name (`api.example.org`), or a leading dot for any name under one (`.example.org`, which leaves out `example.org` itself). Use a leading dot only where strangers can't choose the address of a name, so never for a dynamic DNS service: under one, a page could still rebind.
+- `*`, a scheme, a port and a path aren't accepted, and neither is a leading dot with one word after it, such as `.com`. Such an entry is ignored with a warning, and the rest of the list still counts.
+- Any other name gets 421 `{"error": "unknown_host", "detail": "this server does not answer to that host name"}`. That includes this Mac's own `.local` name, unless it's in the list. A missing, repeated or malformed `Host` gets a 400. No other answer here is a 421, so when the app says "The server returned 421", look at `API_HOSTS`. `X-Forwarded-Host` is never read.
+- The app reads nothing of a refused request's body. The server still receives the rest and discards it, so that a phone in the middle of uploading a photo sees the 421 and not a lost connection.
+- The server says at startup which names it answers to. At the first name it refuses, it also says once which setting to change, without the name.
+
 **Browsers and the documentation pages** (`tests/test_app_surface.py`).
 - The API sends no CORS headers, so a web page on another site can't read its answers, and its preflights are refused with a 405. The phone app isn't a browser and needs none. `/report` takes JSON only when the request declares it, which a browser preflights first, so another site's page can't make a visitor's browser ask for a report.
-- The exception is DNS rebinding: a page whose own domain name is made to point at the server's address counts as the same site, and the API doesn't check the `Host` header. On a server on localhost or a home network, such a page can read answers and ask for reports, which the report limits still bound.
+- DNS rebinding doesn't get around this. A page whose own domain name is made to point at this server counts as the same site, but its requests carry that name as the `Host`, and the API answers only to names it knows (above).
 - A browser sends a plain GET or a form upload with no preflight. So a page on another site can still make a visitor's browser send a `/context`, `/jurisdiction` or `/classify` request, and `/classify` runs the model, though the page can't read the answer. A `text/plain` POST to `/report` gets a 400 and asks for no report. All of these count against that visitor's own rate limits, the refused `/report` included.
 - The `web` script in `mobile/package.json` isn't supported: `react-native-web` isn't one of the app's packages. There is no setting that opens the API to a web build.
 - FastAPI's `/docs`, `/redoc` and `/openapi.json` are off and answer 404. Starting the API with `API_DOCS=1` turns all three on. Use it for local work only.
@@ -48,9 +58,9 @@ Start the API with uvicorn's access log and proxy-header handling off:
 ```
 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 ```
-Behind the local Cloudflare tunnel, keep proxy-header handling on and count `/report` clients by Cloudflare's header (the client address notes above explain why):
+Behind the local Cloudflare tunnel, keep proxy-header handling on, count `/report` clients by Cloudflare's header and answer to the tunnel's name (the notes on client addresses and host names above explain why):
 ```
-TRUST_CF_CONNECTING_IP=1 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
+API_HOSTS=.trycloudflare.com TRUST_CF_CONNECTING_IP=1 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 - Add `CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13` in front for the real model.
 - `/context` and `/jurisdiction` are GETs, so the photo's `lat` and `lng` are in the query string. With the access log on, uvicorn would print every resident's location to the terminal.
