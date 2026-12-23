@@ -4,9 +4,11 @@ that points its own domain name at this server (DNS rebinding) is refused before
 The app here is a second copy of serve.app, loaded with API_HOSTS set to SETTING. Its city data and report writer are
 test_contracts' fakes. Requests go in as raw ASGI, since TestClient can't send a missing or a repeated Host."""
 import asyncio
+import http.client
 import importlib.util
 import json
 import logging
+import select
 import socket
 import sys
 
@@ -23,7 +25,8 @@ BAD = {"error": "bad_request", "detail": "the request needs one valid Host heade
 SF = {"lat": 37.7793, "lng": -122.4193}
 
 OURS = ["localhost", "localhost:8000", "LocalHost:8000", "localhost.", "127.0.0.1", "127.0.0.1:8000", "192.168.1.20:8001",
-        "10.0.2.2:8000", "203.0.113.9", "[::1]", "[::1]:8000", "[FE80::1]:8001", "[::ffff:192.168.1.20]:8001",
+        "10.0.2.2:8000", "203.0.113.9", "8.8.8.8:8000", "[::1]", "[::1]:8000", "[FE80::1]:8001",
+        "[::ffff:192.168.1.20]:8001", "[2606:4700::1111]:8000",
         "api.example.org", "API.Example.org.:443", "brave-green-words.tunnel.example", "a.b.tunnel.example:443"]
 NOT_OURS = [EVIL, "evil.example:8000", "api.example.org.evil.example", "evilapi.example.org", "x.api.example.org",
             "tunnel.example", "eviltunnel.example", "localhost.evil.example", "evil.localhost", "127.0.0.1.evil.example",
@@ -35,15 +38,18 @@ MALFORMED = {"missing": [], "empty": [""], "blank": [" "], "twice the same": ["l
              "no port": ["localhost:"], "a word as port": ["localhost:http"], "port too high": ["localhost:65536"],
              "two ports": ["localhost:80:80"], "a user": ["evil@localhost"], "a path": ["localhost/"],
              "a scheme": ["http://localhost"], "a space": ["local host"], "leading dot": [".tunnel.example"],
-             "two dots": ["a..tunnel.example"], "a star": ["*"], "not ascii": ["\u00e9vil.tunnel.example"],
+             "two dots": ["a..tunnel.example"], "two trailing dots": ["localhost.."], "a star": ["*"], "not ascii": ["\u00e9vil.tunnel.example"],
              "a null": ["localhost\x00"], "very long": ["a" * 5000]}
 
 
 def load(monkeypatch, setting):
+    """A second copy of serve.app with API_HOSTS set to setting, or unset for None."""
     import serve.app as appmod
 
     monkeypatch.setenv("CLASSIFIER", "stub")
-    monkeypatch.setenv("API_HOSTS", setting)
+    monkeypatch.setenv("API_HOSTS", setting or "")
+    if setting is None:
+        monkeypatch.delenv("API_HOSTS")
     spec = importlib.util.spec_from_file_location("serve_app_host_check", appmod.__file__)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -120,7 +126,7 @@ def test_a_host_that_is_ours_is_answered_on_a_cheap_route_and_a_costly_one(api, 
 def assert_refused(api, calls, hosts, status, error):
     for answer in (ask(api.app, hosts), ask_for_a_report(api.app, hosts)):
         assert (answer.status, answer.json(), answer.taken) == (status, error, 0)
-        assert answer.headers.get(b"connection") == b"close"
+        assert b"connection" not in answer.headers, "the server would close while a photo is still uploading"
     assert untouched(api, calls)
 
 
@@ -246,6 +252,14 @@ def test_an_entry_that_is_no_host_name_is_dropped_with_a_warning_and_opens_nothi
     assert [ask(app, [host]).status for host in (EVIL, "evil.com", "x.evil.com", "localhost")] == [421, 421, 421, 200]
 
 
+def test_the_setting_can_come_from_the_settings_file(monkeypatch, client, tmp_path):
+    settings = tmp_path / "settings"
+    settings.write_text("API_HOSTS=api.example.org\n")
+    monkeypatch.setenv("SNAP311_ENV", str(settings))
+    app = load(monkeypatch, None).app
+    assert [ask(app, [host]).status for host in ("api.example.org", "localhost", EVIL)] == [200, 200, 421]
+
+
 REQUESTS = {"HTTP/1.0 with no Host": ("GET /health HTTP/1.0\r\n\r\n", 400),
             "no Host": ("GET /health HTTP/1.1\r\nConnection: close\r\n\r\n", 400),
             "two Hosts": ("GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n", 400),
@@ -268,3 +282,38 @@ def test_a_real_uvicorn_refuses_the_same_requests(client, monkeypatch, http):
                     answer += piece
             got[name] = int(answer.split(b" ", 2)[1])
     assert got == {name: status for name, (_, status) in REQUESTS.items()}
+
+
+PHOTO = 1_000_000
+
+
+def upload(port, host):
+    """The statuses seen by a client that sends a whole photo before it reads the answer, as Apple's URLSession does, and
+    then asks for /health on the same connection. When the server hangs up on it, the name of the error instead."""
+    def status():
+        answer = http.client.HTTPResponse(link)
+        answer.begin()
+        answer.read()
+        return answer.status
+
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as link:
+        link.sendall(f"POST /classify HTTP/1.1\r\nHost: {host}\r\nContent-Type: multipart/form-data; boundary=x\r\n"
+                     f"Content-Length: {PHOTO}\r\n\r\n".encode())
+        assert select.select([link], [], [], 10)[0], "no answer within 10 s of the headers"
+        try:
+            for _ in range(20):
+                link.sendall(b"x" * (PHOTO // 20))
+            seen = [status()]
+            link.sendall(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            return seen + [status()]
+        except OSError as lost:
+            return type(lost).__name__
+
+
+@pytest.mark.parametrize("http", HTTP)
+def test_a_client_that_uploads_a_photo_to_a_wrong_name_still_sees_the_421(client, monkeypatch, http):
+    """The answer comes after the headers. The server receives the rest and discards it: with "connection: close" it would
+    hang up instead, and the client would report a lost connection and never show the 421."""
+    api_harness.in_process(monkeypatch)
+    with served(http) as http_client:
+        assert upload(http_client.base_url.port, EVIL) == [421, 200]

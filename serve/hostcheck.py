@@ -2,7 +2,11 @@
 
 A page can point its own domain name at a server on localhost or a home network. The visitor's browser then treats the
 two as one site, but it still sends that name as the Host. HostCheck is the outermost middleware, so such a request is
-refused before a limit, the body, a route or a call, on every path and for a WebSocket handshake.
+refused before a limit, a route or a call, on every path and for a WebSocket handshake. This is no login: any program
+that can reach the port can send "Host: localhost".
+
+The app reads no byte of a refused body, but the server receives the rest and discards it. The answer doesn't close the
+connection, since a client that is still uploading a photo would then report a lost connection and never show it.
 
 Host has to be localhost, an IP address (rebinding needs a name) or a name in API_HOSTS, with any port. Letter case and
 one trailing dot of a name don't matter, and an IPv6 address is in brackets. Any other name is a 421, Misdirected
@@ -100,4 +104,4 @@ class HostCheck:
         if scope["type"] == "websocket":
             return await send({"type": "websocket.close", "code": 1008, "reason": ""})
         status, error = (400, BAD_HOST) if host is None else (421, UNKNOWN_HOST)
-        await JSONResponse(error, status_code=status, headers={"connection": "close"})(scope, receive, send)
+        await JSONResponse(error, status_code=status)(scope, receive, send)

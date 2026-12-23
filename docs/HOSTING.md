@@ -42,7 +42,7 @@ Everything below was measured on the Mac. **Nothing has been measured on a serve
 
 | | A small always-on machine | A container service that scales to zero | The Mac, with a tunnel |
 |---|---|---|---|
-| **What it takes** | A Linux machine, one container, a disk folder for the cache, and a tunnel or proxy for HTTPS | An image in a registry, the model inside it or on mounted storage, and a cap of one instance | `cloudflared`, and the tunnel command in [serve/README.md](../serve/README.md#running-it-v2-jurisdictions) |
+| **What it takes** | A Linux machine, one container, a disk folder for the cache, and for HTTPS a tunnel, or a proxy that passes the original `Host` on ([why](#before-going-public)) | An image in a registry, the model inside it or on mounted storage, and a cap of one instance | `cloudflared`, and the tunnel command in [serve/README.md](../serve/README.md#running-it-v2-jurisdictions) |
 | **Cold start** | Only after a deploy or a reboot | After every idle spell. The app gives up on a photo after 10 s (`mobile/src/api/http.ts:13`) | None while the Mac is awake |
 | **In-memory limits** | Hold until a restart | Reset at every cold start, so the daily cap no longer covers a day | Hold until a restart |
 | **Cost shape** | The same every month, used or not | By use, plus storage | No new machine |
@@ -73,7 +73,7 @@ Claude's cost is the same in all three. It depends on the reports written, not o
 | One caller key for `/report` (#276), API docs pages off (#254), CORS closed (#253) | **Done** in #303 | Leave `API_DOCS` unset on the host |
 | No city calls for Los Angeles or San Diego without the boundary file (#222) | **Done** in #303 | Check `boundaries_version` in `/health` on the host |
 | No made-up answers | **Open** (#315). Fix it before hosting | Without `CLASSIFIER=model`, the API starts and serves invented categories, and the app's result screen doesn't mark them. It should refuse to start until a classifier is named: answers that look real and aren't are worse than no server |
-| Unknown hosts refused | **Done** (#324) | Set `API_HOSTS` to the server's public name. Without it, the API answers only to `localhost` and IP addresses, and refuses everyone who comes by name with a 421 ([serve/README.md](../serve/README.md)) |
+| Unknown hosts refused | **Done** (#324) | Set `API_HOSTS` to the server's public name. Without it, the API answers only to `localhost` and IP addresses, and refuses everyone who comes by name with a 421 ([serve/README.md](../serve/README.md)). **Whatever sits in front has to pass the original `Host` on.** If it puts `localhost` or an address there instead, every request is accepted and the check is off, with no sign of it. To find out, start the API without `API_HOSTS` and open `/health` by the public name: a 421 is right, and a 200 means the name was rewritten |
 | Other websites and `/classify` | **Open** (#322) | A website can still make a visitor's browser send a photo to `/classify`. It can't read the answer, but the server does the work |
 | Trusted proxy addresses | **Open** (#316) | Set and test `FORWARDED_ALLOW_IPS`, as above |
 | Access log off | **Done** in the start command, with a filter behind it (`serve/logfilter.py`) | Keep the flag on the host |
