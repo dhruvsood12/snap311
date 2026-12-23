@@ -23,7 +23,7 @@ export const PRIVACY_UPDATED = 'Last updated: December 23, 2026';
 
 export const TERMS_UPDATED = 'Last updated: December 21, 2026';
 
-export const MAP_BACKEND_DESCRIBED = '222dd86';
+export const MAP_BACKEND_DESCRIBED = '213eaa4';
 
 export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
   id: 'live-map',
