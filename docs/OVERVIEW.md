@@ -65,7 +65,7 @@ Before Claude may write reports outside San Francisco, a separate report writer 
 - **Between the runs,** the prompt changed, and so did the word check, which had counted ordinary words. Both changes, and a new draw of photos, were [written down before run 2](DECISIONS.md#2026-12-21).
 - **The 8 answers run 1's check would still flag** are all in Spanish and all use "dirección" to mean "address" (`old_checker.rows`).
 - **What a pass shows is limited.** The photos were new, but each one was paired with the same place, language and note as in run 1, so it says little about other combinations.
-- **The result isn't final.** The rules also ask a person to read every answer before the result is accepted, and that hasn't been done.
+- **Run 2's result isn't final.** The rules also ask a person to read every answer before the result is accepted, and that hasn't been done ([the full result](DECISIONS.md#2026-12-23)).
 
 So Los Angeles and San Diego reports are still off. Neither run measures San Francisco reports, which use an older prompt.
 
