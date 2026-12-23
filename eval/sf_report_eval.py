@@ -26,7 +26,7 @@ a long title are counted and fail nothing. For the three word checks, `flagged` 
 beside the field's whole text. FALSE_ALARM_RULE says when a person may overrule one of those.
 
 Declining a photo (not_a_311_issue). The limit counts only photos on which a person saw a problem that the prompt
-says to report. The marks come from eval/mark_photos.py, before any live call, and VISIBLE_MARKS says which ones
+says to report. The marks come from eval/mark_photos.py, before the run's first call, and VISIBLE_MARKS says which ones
 count. The limit is worked out twice, with the marks as given and with the two rows of DESCRIBED_IDS counted as
 visible, and both must hold. Every decline is listed in the result, whatever its mark.
 
