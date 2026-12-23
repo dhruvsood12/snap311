@@ -536,7 +536,7 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(row, /<Label style=\{\[styles\.rowLabel, \{ width: labelWidth\(fontScale, ROW_LABEL_WIDTH\) \}\]\}>\{label\}<\/Label>/);
   assert.match(row, /<Text style=\{styles\.rowValue\}>\{children\}<\/Text>/);
   assert.match(code, /const ROW_LABEL_WIDTH = 72;/);
-  assert.match(code, /import \{ MAX_TEXT_SCALE, labelWidth, pinGeometry \} from '\.\.\/textScale';/);
+  assert.match(code, /import \{ MAX_TEXT_SCALE, labelWidth, pinGeometry, textScale \} from '\.\.\/textScale';/);
   const styles = code.slice(code.indexOf('StyleSheet.create('));
   assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border }");
   assert.equal(normalized(styleEntry(styles, 'rowLabel')), '{ lineHeight: 18 }');
@@ -662,12 +662,11 @@ test('source guard: map markers are buttons, the label carries selected and the 
   assert.equal(markers.length, 2, 'pin and area markers');
   for (const tag of markers) {
     assert.match(tag, /accessibilityRole\s*=\s*["']button["']/, tag);
-    assert.match(tag, /accessibilityLabel\s*=\s*\{\s*(pinLabel|areaLabel)\(/, tag);
+    assert.match(tag, /accessibilityLabel=\{name\}/, tag);
     assert.doesNotMatch(tag, /accessibilityState/, tag);
     assert.doesNotMatch(tag, /accessibilityLabel=\{`/);
   }
-  assert.match(markers[0], /pinLabel\( placeName\(mark\.cluster\.latest\), mark\.cluster\.count, placeAddress\(mark\.cluster\.latest\), placeOrGroup\(mark\.cluster\.latest\), mark\.cluster\.id === activeId,? \)/);
-  assert.equal((markers[0].match(/pinLabel\(/g) ?? []).length, 2, 'the label and the Android title');
+  assert.match(code, /const name = mark\.kind === 'pin' \? placeLabel\(mark\.cluster, mark\.cluster\.id === activeId\) : areaLabel\(mark\.area\.reports, mark\.area\.places, mark\.area\.partial\);/);
   assert.doesNotMatch(code, /agencyTitle|authorityOf|latest\.(?:display_name|address|agency)\b/, 'the pin reads the place through mapPlace, which fills what the privacy projection drops');
 });
 
@@ -727,12 +726,11 @@ test('source guard: the card takes screen reader focus after it mounts, with a d
   assert.ok(delay >= 100 && delay <= 300, `delay ${delay}`);
 });
 
-test('source guard: the PlaceList row is a 48 high button named by pinLabel', () => {
+test('source guard: the PlaceList row is a 48 high button named by placeLabel', () => {
   const text = source('components/PlaceList.tsx');
   const tag = pressableTag(text, text.indexOf('<Pressable')).replace(/\s+/g, ' ');
   assert.match(tag, /accessibilityRole\s*=\s*["']button["']/);
-  assert.match(tag, /accessibilityLabel\s*=\s*\{\s*pinLabel\(/);
-  assert.match(tag, /\btail,\s*false,?\s*\)/, 'the selection is in accessibilityState, not the label');
+  assert.match(tag, /accessibilityLabel=\{placeLabel\(item, false\)\}/, 'the selection is in accessibilityState, not the label');
   assert.match(tag, /accessibilityState=\{\{ selected: item\.id === selectedId \}\}/);
   assert.match(tag, /item\.id === selectedId && styles\.selected/, 'the selected row looks selected');
   const listStyles = text.slice(text.indexOf('StyleSheet.create'));
@@ -767,7 +765,7 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
   const at = code.indexOf('function SilentCallout()');
   assert.ok(at >= 0, 'SilentCallout is missing');
   const callout = code.slice(at, code.indexOf('</Callout>', at));
-  assert.match(callout, /<Callout tooltip>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
+  assert.match(callout, /<Callout tooltip \{\.\.\.\(Platform\.OS === 'ios' \? TOUCH_THROUGH : null\)\}>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
   assert.match(code, /\bsilent: \{ width: 1, height: 1 \}/);
   assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: layout\.mapTop \}\]\} collapsable=\{false\}/);
   assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length, 2);
@@ -821,7 +819,7 @@ test('source guard: the summary comes first and the map starts below it, so scre
   const code = text.replace(/\s+/g, ' ');
   assert.match(code, /fullSummary: fullSummaryHeight,/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
   assert.match(code, /const \[fullSummaryHeight, setFullSummaryHeight\] = useState\(120\);/);
-  assert.match(code, /const mapHidden = list \|\| !clusters \|\| layout\.cover;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
+  assert.match(code, /const mapHidden = list \|\| !clusters \|\| hidden;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
   const flat = view.replace(/\s+/g, ' ');
   const wrapperAt = flat.lastIndexOf('<View', flat.indexOf('<MapView'));
   const wrapper = flat.slice(wrapperAt, flat.indexOf('<MapView'));
@@ -837,20 +835,20 @@ test('source guard: the summary comes first and the map starts below it, so scre
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId, size\.fontScale\]/);
   assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
   const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
-  assert.match(list, /\btop=\{layout\.mapTop \+ staleInset\}/, 'the list starts where the map does, below the stale panel when it shows');
+  assert.match(list, /\btop=\{layout\.mapTop \+ \(stale && !joined \? noticeInset\(noticeHeight\) : 0\)\}/, 'the list starts where the map does, below the stale panel when that stays put');
 });
 
 test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {
   const text = source('app/(tabs)/map.tsx');
   const code = text.replace(/\s+/g, ' ');
   assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
-  assert.match(code, /import \{ type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
+  assert.match(code, /import \{ CONNECTING, CONNECTING_SPOKEN_MS, type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
   const at = text.indexOf('function LiveStatus(');
   assert.ok(at >= 0, 'the status lives in its own component, so connection changes do not re-render the map');
   const body = braced(text, text.indexOf('}) {', at) + 3).replace(/\s+/g, ' ');
   const live = braced(text, text.indexOf('{', text.indexOf('function LiveMap()'))).replace(/\s+/g, ' ');
   assert.doesNotMatch(live, /useConvexConnectionState/, 'LiveMap must not subscribe to the connection state');
-  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} covered=\{layout\.cover\} onInset=\{setStaleInset\} \/>/);
+  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} away=\{hidden \|\| joined\} notice=\{noticeHeight\} room=\{noticeRoom\(floor, layout\.mapTop\)\} onStale=\{setStale\} onNotice=\{setNoticeHeight\} \/>/);
   assert.equal((text.match(/useConvexConnectionState\(\)/g) ?? []).length, 2, 'only the stale panel after a load and Try again read the socket');
   assert.doesNotMatch(body.slice(0, body.indexOf('const down =')), /connection\./, 'loading and offline before a load are still decided by waiting, not by the socket, which can look open while dead');
   assert.match(body, /const \[said, setSaid\] = useState<MapNews \| null>\(null\);/);
@@ -878,7 +876,7 @@ test('source guard: the map shows an offline state and says when it goes offline
     /useEffect\( \(\) => \(\) => \{ if \(timer\.current\) \{ clearTimeout\(timer\.current\); timer\.current = null; \} \}, \[shownTab\], \);/,
     'a message waiting to be spoken is dropped when the tab loses focus or the map unmounts',
   );
-  assert.match(body, /if \(status === 'loading'\) \{ return \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accentText\} \/> <Text style=\{type\.data\}>Connecting to the live map…<\/Text> <\/View> \); \}/);
+  assert.match(body, /if \(status === 'loading'\) \{ return \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accentText\} \/> <Text style=\{type\.data\}>\{CONNECTING\}<\/Text> <\/View> \); \}/);
   assert.match(
     body,
     /if \(status === 'offline'\) \{ return \( <View style=\{\[styles\.offline, \{ top: top \+ 4 \}\]\}> <Text accessibilityRole="header" style=\{type\.heading\}>\{mapOfflineTitle\(\)\}<\/Text> <Text style=\{type\.bodyMuted\}>\{mapOfflineMessage\(\)\}<\/Text> <\/View> \); \}/,
@@ -903,17 +901,18 @@ test('source guard: a map that fails to load shows a failure screen with Try aga
   assert.match(body, /<EmptyState icon="map" title=\{mapFailedTitle\(\)\} message=\{mapFailedMessage\(\)\}> <SecondaryButton label="Try again" onPress=\{tryAgain\} \/> \{waiting \? <Text style=\{type\.bodyMuted\}>\{mapStillOfflineText\(\)\}<\/Text> : null\} <\/EmptyState>/);
   const empty = source('components/EmptyState.tsx').replace(/\s+/g, ' ');
   assert.match(empty, /children\?: ReactNode;/);
-  assert.match(empty, /<Text style=\{\[type\.bodyMuted, styles\.center\]\}>\{message\}<\/Text> \{children\} <\/View>/);
+  assert.match(empty, /<Text style=\{\[type\.bodyMuted, styles\.center\]\}>\{message\}<\/Text> \{children\} <\/ScrollView>/);
 });
 
-test('source guard: Android gives both markers a title and a tooltip callout, iOS neither', () => {
+test('source guard: both platforms give both markers a title and the silent callout', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
   const markers = [...code.matchAll(/<Marker\b/g)].map((m) => code.slice(m.index).split('</Marker>')[0]);
   assert.equal(markers.length, 2, 'pin and area markers');
   for (const tag of markers) {
-    assert.match(tag, /title=\{\s*Platform\.OS === 'android' \?/, tag);
+    assert.match(tag, / title=\{name\} /, tag);
     assert.equal((tag.match(/\btitle=/g) ?? []).length, 1, tag);
-    assert.match(tag, /Platform\.OS === 'android' \? <SilentCallout \/> : null/, tag);
+    assert.match(tag, /<SilentCallout \/> $/, tag);
+    assert.doesNotMatch(tag, /Platform/, tag);
   }
   assert.match(code, /import MapView, \{[^}]*\bCallout\b[^}]*\} from 'react-native-maps'/);
   assert.doesNotMatch(code, /<Callout tooltip>\s*<View \/>/);
@@ -3571,5 +3570,5 @@ test('source guard: no map move, scroll, scene change or animation in the app mo
       total[key] += found[key];
     }
   }
-  assert.deepEqual(total, { moves: 3, scrolls: 1, animations: 5 }, 'three map moves (the ring zoom, the list jump and the opening frame, which always has duration 0), one scroll and five Stack animations are checked');
+  assert.deepEqual(total, { moves: 3, scrolls: 3, animations: 5 }, 'three map moves (the ring zoom, the list jump and the opening frame, which always has duration 0), three scrolls (the 911 card, and the place card going back to its top when it opens and when its header starts to scroll, which never animate) and five Stack animations are checked');
 });

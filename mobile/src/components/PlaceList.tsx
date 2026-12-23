@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import { type ReactElement, useMemo } from 'react';
 import { FlatList, type HostInstance, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { pinLabel, sortPlaces } from '../a11yText';
+import { sortPlaces } from '../a11yText';
 import { ReportCluster } from '../live';
-import { pinMarkOf, placeAddress, placeName, placeOrGroup } from '../mapPlace';
+import { pinMarkOf, placeAddress, placeDay, placeLabel, placeName, placeNear, placeOrGroup } from '../mapPlace';
 import { pinGeometry } from '../textScale';
 import { hairline, themed, useTheme } from '../theme';
 import { Icon } from './Icon';
@@ -17,6 +17,7 @@ export function PlaceList({
   top,
   bottom,
   hidden,
+  notice,
 }: {
   clusters: ReportCluster[];
   selectedId: string | null;
@@ -25,6 +26,7 @@ export function PlaceList({
   top: number;
   bottom: number;
   hidden?: boolean;
+  notice?: ReactElement;
 }) {
   const styles = useStyles();
   const { colors, type } = useTheme();
@@ -38,20 +40,22 @@ export function PlaceList({
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       data={places}
       keyExtractor={(cluster) => cluster.id}
+      ListHeaderComponent={notice}
       ListEmptyComponent={<Text style={[type.data, styles.empty]}>No reports on the map yet.</Text>}
       renderItem={({ item }) => {
         const mark = pinMarkOf(item.latest);
         const name = placeName(item.latest);
-        const address = placeAddress(item.latest);
+        const near = placeNear(item.latest);
+        const where = placeAddress(item.latest) ?? (near ? `Near ${near}` : null);
         const tail = placeOrGroup(item.latest);
         const reports = item.count === null ? null : item.count === 1 ? '1 report' : `${item.count} reports`;
-        const line = [reports, tail].filter(Boolean).join(', ');
+        const line = [reports, placeDay(item), tail].filter(Boolean).join(', ');
         return (
           <Pressable
             ref={(node) => rowRef?.(item.id, node)}
             onPress={() => onSelect(item)}
             accessibilityRole="button"
-            accessibilityLabel={pinLabel(name, item.count, address, tail, false)}
+            accessibilityLabel={placeLabel(item, false)}
             accessibilityState={{ selected: item.id === selectedId }}
             style={({ pressed }) => [styles.row, item.id === selectedId && styles.selected, pressed && styles.pressed]}
           >
@@ -59,7 +63,7 @@ export function PlaceList({
             <View style={styles.body}>
               <Text style={type.data}>{name}</Text>
               {line ? <Text style={type.small}>{line}</Text> : null}
-              {address ? <Text style={type.small}>{address}</Text> : null}
+              {where ? <Text style={type.small}>{where}</Text> : null}
             </View>
             {item.id === selectedId ? <Icon name="check" size={18} color={colors.accentText} /> : <Icon name="chevron" size={16} color={colors.textFaint} />}
           </Pressable>

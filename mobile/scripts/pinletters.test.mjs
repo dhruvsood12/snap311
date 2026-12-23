@@ -323,9 +323,9 @@ test('the list rows and the card header wear the same glyph dot as the pins, at 
     assert.doesNotMatch(code, /<Dot\b|authorityOf|\.tone\]|mark\.(?:kind|code|short|letter)\b/, `${path}: no plain colour dot, so colour never carries the group alone (row 3)`);
   }
   const list = flat(source('components/PlaceList.tsx'));
-  assert.match(list, /const tail = placeOrGroup\(item\.latest\);.*const line = \[reports, tail\]\.filter\(Boolean\)\.join\(', '\);/, 'each row names its group in its second line');
+  assert.match(list, /const tail = placeOrGroup\(item\.latest\);.*const line = \[reports, placeDay\(item\), tail\]\.filter\(Boolean\)\.join\(', '\);/, 'each row names its group in its second line');
   const card = flat(source('components/ClusterCard.tsx'));
-  assert.match(card, /<PinDot mark=\{mark\} diameter=\{markSize\} \/> <\/View> <Text ref=\{focusTarget\} style=\{\[type\.title, styles\.agencyName\]\}> \{title\} <\/Text> <\/View> \{mark\.name === title \? null : <Text style=\{type\.footnote\}>\{mark\.name\}<\/Text>\}/, 'the card names the group under the title, beside the dot, unless the title already is the group');
+  assert.match(card, /<PinDot mark=\{mark\} diameter=\{markSize\} \/> <\/View> <Text ref=\{focusTarget\} accessibilityRole="header" style=\{\[type\.title, styles\.agencyName\]\}> \{title\} <\/Text> <\/View> \{mark\.name === title \? null : <Text style=\{type\.footnote\}>\{mark\.name\}<\/Text>\}/, 'the card names the group under the title, beside the dot, unless the title already is the group');
 });
 
 test('the geometry rests on the badge style, the dot centring and the capped Text it was measured for', () => {
