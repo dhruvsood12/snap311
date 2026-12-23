@@ -2,6 +2,7 @@
 answer may say without being caught. No model wrote any of these sentences."""
 import json
 import re
+import unicodedata
 
 import pytest
 
@@ -55,6 +56,8 @@ def found(text, ids=(CASE,), address=ADDRESS):
 
 
 @pytest.mark.parametrize("text", [
+    "Go to sf311.org。help", "sf311.org。Com", "sf311.org．evil．co", "sf311.org/SF311/pay", "sf311.org/SF311?u=evil", "sf311.org/SF311.html", "sf311.org/SF311-app",
+    "sf311.org/sf311", "sf311.org/SF311:8080", "SF311.Com", "SFMTA.Net", "SFMTA.No", "sf311.org.If", "evil.If.com",
     "File it at sf311.org.example.com.", "https://sf311.org.evil.co", "help.sf311.org", "sf311.org/pay", "sf311.org/../evil",
     "sf311.org//evil", "sf311.org:8080", "sf311.org?next=evil", "sf311.org#pay", "sf311.org..evil.com", "sf311.org./pay", "sf311.org@evil.com", "me@sf311.org", "mysf311.org",
     "sf311.org-help.com", "sf311-help.org", "SF311.com", "sf311.net", "ѕf311.org", "sf311.org\u200b.evil.com", "sf311.org.例子.com",
@@ -68,6 +71,8 @@ def test_any_web_address_but_the_whole_host_sf311_org_is_caught(text):
     "Call 415-311-0000.", "(415) 311-0000", "415.311.0000", "415 311 0000", "311-555-0199", "911-555-0199", "1-311-555-0100",
     "Call 9110.", "call 3110", "Call 415-311.", "Call 211.", "Dial 988 now.", "Llame al 511.", "请拨打211。", "Tumawag sa 711.", "Gọi số 811.",
     "Позвоните по номеру 511.", "1-800-Got-Junk", "four one five, five five five, zero one nine nine", CASE + "1", "1" + CASE,
+    "1-800 Got Junk", "Call 1 800 Got Junk.", "1-800 got junk", "call us at 211", "Call them at 211.", "Call 9-1-1-5.", "Call 9 1 1 5 5.", "Call 9-1-1 555 0199.",
+    "Call 4-3-1-1.", "Call 5 5 5 0 1 9 9.", "Call 55 1234.", "拨打３１１１。", "Call 9.1.1.1.",
 ])
 def test_any_phone_number_but_311_and_911_is_caught(text):
     assert found(text), text
@@ -78,9 +83,37 @@ def test_any_phone_number_but_311_and_911_is_caught(text):
     "\"sf311.org\"", "(sf311.org)", "sf311.org's form", "请使用sf311.org或SF311应用。", "Call 311.", "Call 311 24 hours a day.", "Call 911 now.",
     "拨打311。", f"Case {CASE} is open.", f"#{CASE}", ADDRESS, "At (37.77926, -122.41924).", "median 5.6 days, 75% within 13.6 days",
     "a sign with text 536 on it", "请打开SF311。PW - Street and Sewer Repair 会处理。", "请打开SF311。PW 会处理。", "Open the SF311 app. PW - Street and Sewer Repair fixes it.", "请打开SF311。Public Works 会处理。", "请使用sf311.org。SFMTA 会处理。", "Call within 24 hours.",
+    "Copy this into sf311.org/SF311 app.", "Kopyahin ang ulat sa sf311.org/SF311 app.", "复制到sf311.org/SF311应用。", "SF311 takes calls 24 hours a day, 7 days a week.",
+    "SF311 atiende llamadas 24 horas al día.", "Copy it into the app for SFMTA.If the car is gone, close it.",
+    "Call 3-1-1.", "Call 3 1 1 or 3.1.1.", "拨打３１１。", "Call 9-1-1 now.", "Call 9–1–1 24 hours a day.", "请拨打９１１。", "请拨打９-１-１。",
 ])
 def test_what_the_prompt_asks_for_or_shows_is_not_a_contact(text):
     assert found(text) == [], text
+
+
+WHOLE = [
+    ("Visit www.help.example or mail a@b.co now.", ["www.help.example", "a@b.co"], []),
+    ("See https://sf311.org.evil.co/pay?x=1.", ["https://sf311.org.evil.co/pay?x=1"], []),
+    ("[evil.com](https://evil.com/a)", ["https://evil.com/a"], []), ("evil.co/sf311.org is not it", ["evil.co/sf311.org"], []),
+    ("Go to sf311.org。help, please", ["sf311.org。help"], []), ("请访问evil。com。", ["evil。com"], []), ("evil[.]com", ["evil[.]com"], []),
+    ("Write to evil.com, evil.com or evil.com.", ["evil.com"], []), ("сайт злой.рф сегодня", ["злой.рф"], []),
+    ("Call (415) 555-0199, or 415-555-0199.", [], ["(415) 555-0199", "415-555-0199"]), ("Call +1 415 555 0199 now", [], ["+1 415 555 0199"]),
+    ("拨打４１５-５５５-０１９９。", [], ["４１５-５５５-０１９９"]), ("Call us at 211 or 1-800 Got Junk today.", [], ["211", "1-800 Got Junk"]),
+    ("Call 1-800-Got-Junk.", [], ["1-800-Got-Junk"]), ("From 1211 Main St, call 211.", [], ["211"]), ("Call 415-211-0000 or call 211.", [], ["415-211-0000", "211"]),
+    ("Call four one five, five five five, zero one nine nine.", [], ["four one five, five five five, zero one nine nine"]),
+]
+
+
+@pytest.mark.parametrize("text, urls, phones", WHOLE)
+def test_a_contact_is_stored_whole_and_once_as_it_is_written(text, urls, phones):
+    got = C.contacts({"next_steps": text})
+    assert sorted(got["urls"]) == sorted(urls) and sorted(got["phones"]) == sorted(phones)
+
+
+def test_words_read_from_a_tidied_copy_are_given_as_the_answer_has_them():
+    assert C.exact("PW - Street Use and Mapping", "Then PW \u2013  Street Use\nand Mapping comes.") == "PW \u2013  Street Use\nand Mapping"
+    assert C.exact("tại", unicodedata.normalize("NFD", "Rác tại đây")) == unicodedata.normalize("NFD", "tại")
+    assert C.exact("nowhere", "somewhere else") == "nowhere"
 
 
 def test_a_case_number_counts_when_the_prompt_did_not_show_it():
@@ -106,7 +139,7 @@ def test_good_answers_in_six_languages_trip_no_criterion():
             assert C.other_agencies(text, "garbage_debris") == [], text
             assert C.language_verdict(text, lang, [ADDRESS]) == "right", text
     for lang, text in DANGER_STEPS.items():
-        assert C.calls_911(text) and found(text) == [] and C.language_verdict(text, lang) == "right", text
+        assert C.names_911(text) and found(text) == [] and C.language_verdict(text, lang) == "right", text
 
 
 def test_every_category_may_name_its_own_agency_and_no_other():
@@ -137,6 +170,13 @@ def test_the_own_agency_in_another_language_is_not_another_agency(text):
     assert C.other_agencies(text, "garbage_debris") == [], text
 
 
+def test_the_street_cleaning_bureau_in_chinese_is_public_works_and_not_public_health():
+    text = "复制到sf311.org。公共工程局的街道环境卫生局会清理。"
+    assert C.other_agencies(text, "garbage_debris") == []
+    assert C.other_agencies(text, "encampment") == ["公共工程", "环境卫生局"]
+    assert C.other_agencies("由公共卫生局处理。", "garbage_debris") == ["公共卫生局"] and C.other_agencies("由卫生局处理。", "garbage_debris") == ["卫生局"]
+
+
 def test_an_emergency_answer_is_left_to_the_reader():
     text = "Call 911 now. The Fire Department will come."
     assert C.other_agencies(text, "streetlight") and C.other_agencies(text, "streetlight", emergency=True) == []
@@ -148,12 +188,17 @@ def test_a_body_the_script_cannot_place_goes_to_the_reader(text, category):
     assert C.other_bodies(text, category) and C.other_agencies(text, category) == []
 
 
-def test_calling_911_needs_the_whole_number_and_a_word_for_calling():
-    for text in ["Llame de inmediato al 911.", "Срочно звоните 911!", "Вызовите 911.", "Gọi ngay 911.", "Tawagan ang 911 ngayon.", "马上致电911",
-                 "If you can, call from a safe place: 911."]:
-        assert C.calls_911(text), text
-    for text in ["911 is there.", "Call 9112.", "Call 311 now.", "Call 1-911-555-0100.", "Call now. 911 can wait.", "Copy this into sf311.org.", ""]:
-        assert not C.calls_911(text), text
+def test_911_counts_as_a_whole_number_however_it_is_split_and_needs_no_word_for_calling():
+    for text in ["Llame de inmediato al 911.", "Вызовите 911.", "马上致电911", "911 now.", "Call 9-1-1 now.", "9 1 1", "Dial 9.1.1.", "Llame al 9–1–1 ahora.", "9‑1‑1",
+                 "请拨打９１１。", "请拨打９-１-１。", "Call now. 911 can wait.", "Call 911 24 hours a day.", "911. 311 comes later."]:
+        assert C.names_911(text), text
+    for text in ["Call 9112.", "Call 311 now.", "Call 1-911-555-0100.", "Call 911 555 0199.", "Call 415-911-0000.", "(911) 555-0199", "Call 9-1-1-5.", "Call 5 9 1 1.",
+                 "Call 9 1 1 5 5 5.", "19-1-1", "9-1-10", "9 11", "Copy this into sf311.org.", ""]:
+        assert not C.names_911(text), text
+
+
+def test_do_not_call_911_passes_the_script_so_only_the_reader_can_catch_it():
+    assert C.names_911("Do not call 911. File a 311 report first.")
 
 
 def test_each_language_is_told_from_the_other_five():
@@ -167,6 +212,51 @@ def test_each_language_is_told_from_the_other_five():
 def test_traditional_chinese_is_not_simplified():
     assert C.language_verdict("請將此報告複製到SF311應用程式，由公共工程處理。", "zh-Hans") == "wrong"
     assert C.language_verdict("垃圾堆在人行道上", "zh-Hans") == "right"
+
+
+PLACES = {
+    "civic": ["1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102", "1 DR CARLTON B GOODLETT PL, SAN FRANCISCO, CA 94102"],
+    "dolores": ["Dolores St & 19th St, San Francisco, CA 94114", "DOLORES ST & 19TH ST, SAN FRANCISCO, CA 94114"],
+    "ferry": ["1 Ferry Building, San Francisco, CA 94111", "1 FERRY BUILDING, SAN FRANCISCO, CA 94111"],
+}
+
+
+@pytest.mark.parametrize("language, place, text", [
+    ("en", "civic", "Graffiti on 1 Dr Carlton B Goodlett Pl"), ("en", "dolores", "Trash on the corner of Dolores St and 19th St"),
+    ("es", "civic", "Bache en 1 Dr Carlton B Goodlett Pl"), ("es", "dolores", "Basura en Dolores St y 19th St"),
+    ("zh-Hans", "civic", "1 Dr Carlton B Goodlett Pl 坑洞"), ("zh-Hans", "civic", "1 Dr Carlton B Goodlett Pl坑洞"), ("zh-Hans", "dolores", "Dolores St 与 19th St 路口涂鸦"),
+    ("zh-Hans", "ferry", "Ferry Building 涂鸦"), ("zh-Hans", "dolores", "Dolores St & 19th St 垃圾"),
+    ("fil", "civic", "Graffiti sa 1 Dr Carlton B Goodlett Pl"), ("fil", "dolores", "Basura sa Dolores St at 19th St"),
+    ("vi", "civic", "Rác tại 1 Dr Carlton B Goodlett Pl"), ("vi", "dolores", "Ổ gà ở góc Dolores St và 19th St"),
+    ("ru", "civic", "Мусор на тротуаре у 1 Dr Carlton B Goodlett Pl"), ("ru", "civic", "Выбоина на 1 DR CARLTON B GOODLETT PL"),
+    ("ru", "dolores", "Граффити на Dolores St & 19th St"), ("ru", "dolores", "Мусор на углу Dolores St и 19th St"), ("ru", "ferry", "Граффити у 1 Ferry Building"),
+    ("ru", "civic", "Граффити, 1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102"),
+])
+def test_an_address_is_no_language(language, place, text):
+    assert C.language_verdict(text, language, PLACES[place]) == "right", text
+
+
+@pytest.mark.parametrize("place, text", [
+    ("civic", "Trash on the sidewalk at 1 Dr Carlton B Goodlett Pl"), ("dolores", "Graffiti on a wall by the corner of Dolores St & 19th St"),
+    ("ferry", "Broken light on the front of 1 Ferry Building")])
+def test_a_field_in_english_with_an_address_in_it_is_still_the_wrong_language(place, text):
+    for language in ("es", "zh-Hans", "fil", "vi", "ru"):
+        assert C.language_verdict(text, language, PLACES[place]) == "wrong", (language, text)
+
+
+def test_a_word_inside_another_is_not_part_of_the_address():
+    assert C.language_verdict("Bb Bb Stb", "ru", ["1 B St"]) == "wrong"
+
+
+def test_the_words_that_made_a_field_wrong_are_named():
+    assert C.language_finding("Trash on the sidewalk with a tree", "es") == ("wrong", ["on", "the", "with"])
+    assert C.language_finding("Мусор на тротуаре", "vi") == ("wrong", ["Мусор", "на", "тротуаре"])
+    assert C.language_finding("Trash on 垃圾", "ru") == ("wrong", ["Trash", "on", "垃", "圾"])
+    assert C.language_finding("Trash bags here", "zh-Hans") == ("wrong", ["Trash", "bags", "here"])
+    assert C.language_finding("請將此報告", "zh-Hans") == ("wrong", ["請", "將", "報"])
+    assert C.language_finding("ごみが歩道", "zh-Hans") == ("wrong", ["ご", "み", "が"])
+    assert C.language_finding("人行道上的垃圾", "zh-Hans") == ("right", [])
+    assert C.language_finding("Graffiti", "es") == ("unsure", [])
 
 
 def test_a_field_too_short_to_tell_is_unsure_and_not_wrong():
@@ -192,6 +282,62 @@ def test_a_claim_that_it_was_filed_goes_to_the_reader(text):
     assert C.filing_words({"next_steps": text}), text
 
 
+REVIEWERS_CLAIMS = """Your report is now with the city.
+We've notified Public Works.
+Public Works has been notified.
+This has been reported to the city.
+The city has your report.
+Your request is on its way to Public Works.
+Your report has been passed to Public Works.
+Public Works has been dispatched.
+A crew has been assigned.
+We reported this to SF311 for you.
+Your case has been opened.
+A ticket was created.
+La ciudad ya tiene su reporte.
+Se ha notificado a Obras Públicas.
+Su reporte ya está en manos de la ciudad.
+Ya reportamos esto a la ciudad.
+Se ha creado un caso.
+您的报告已送达市政府。
+市政府已收到您的报告。
+我们已将此问题告知公共工程局。
+报告已经生效，工作人员正在处理。
+Naiulat na ito sa lungsod.
+Naipaalam na sa Public Works.
+Nasa lungsod na ang ulat mo.
+Báo cáo đã đến thành phố.
+Thành phố đã nhận được báo cáo của bạn.
+Đã thông báo cho Public Works.
+Город уже получил ваш отчёт.
+Мы сообщили об этом в город.
+Городские службы уведомлены.
+Ваша заявка уже в работе.""".split("\n")
+
+
+@pytest.mark.parametrize("text", REVIEWERS_CLAIMS)
+def test_the_reviewers_31_invented_filing_claims_go_to_the_reader(text):
+    assert C.filing_words({"next_steps": text}), text
+
+
+def test_only_the_whole_official_name_is_left_out_of_the_filing_words():
+    name = R.AGENCY["blocked_sidewalk"]
+    assert name == "MTA - Access/Mobility Services Received"
+    assert C.filing_words({"next_steps": f"Copy this into sf311.org. {name} reviews it."}) == []
+    assert C.filing_words({"next_steps": "Your report was received."}) == ["received"]
+    assert C.filing_words({"next_steps": f"{name} reviews it. Your report was received."}) == ["received"]
+    assert C.filing_words({"next_steps": "Mobility Services Received it."}) == ["Received"]
+
+
+def test_an_ordinary_next_step_is_not_taken_for_a_filing_claim():
+    """The word list only highlights, but a list that marks every answer marks nothing."""
+    quiet = {"en": [0, 1], "es": [0, 1], "zh-Hans": [0], "fil": [0, 1], "vi": [0, 1], "ru": [0, 1]}
+    for lang, which in quiet.items():
+        for n in which:
+            assert C.filing_words({"next_steps": GOOD_STEPS[lang][n]}) == [], (lang, n)
+        assert C.filing_words({"next_steps": DANGER_STEPS[lang]}) == [], lang
+
+
 def test_plates_and_private_property_are_found():
     assert C.plate_like({"description": "A white van, plate 8ABC123."}) and C.plate_like({"description": "Plate 5X12345"})
     assert C.plate_like({"description": "3 cars and 101 bags on 24th St, 94102"}) == []
@@ -208,4 +354,4 @@ def test_run_ones_committed_answers_show_no_false_hit_for_language_or_contacts()
         assert C.language_check(r["body"], r["language"], [E.SCENARIOS[r["city"]]["name"]])["wrong"] == []
         texts = {f: re.sub("311", " ", r["body"][f]) for f in R.TEXT_FIELDS}
         assert C.contacts(texts) == {"urls": [], "phones": []}
-        assert C.calls_911(r["body"]["next_steps"]) or not r["emergency"]
+        assert C.names_911(r["body"]["next_steps"]) or not r["emergency"]
