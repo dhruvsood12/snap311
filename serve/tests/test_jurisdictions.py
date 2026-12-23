@@ -335,8 +335,8 @@ def test_a_new_or_bumped_pack_is_told_exactly_what_to_paste(table):
     problem = version_problem("sd", doc, table)
     assert problem is not None
     entry = problem.split(": ", 1)[1]
-    assert json.loads("{" + entry + "}") == {"sd": recorded(doc)}
     assert entry.startswith('"sd": {') and entry.endswith("}") and not entry.endswith("}}")
+    assert json.loads("{" + entry + "}") == {"sd": recorded(doc)}
 
 
 def test_the_content_hash_ignores_layout_and_key_order_and_sees_every_value():
