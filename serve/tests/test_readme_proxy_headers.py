@@ -16,6 +16,7 @@ import pytest
 from uvicorn import main as uvicorn_cli
 
 import serve.app as appmod
+from serve.hostcheck import allowed_names
 
 ROOT = Path(__file__).resolve().parents[2]
 README = (ROOT / "serve" / "README.md").read_text(encoding="utf-8")
@@ -61,6 +62,12 @@ def test_each_documented_command_turns_proxy_headers_off_unless_it_is_for_the_tu
     tunnel = for_the_tunnel(assigned)
     assert params["app"] == "serve.app:app" and params["host"] == "127.0.0.1" and params["access_log"] is False
     assert params["proxy_headers"] is tunnel, (tunnel, args)
+
+
+def test_the_tunnel_command_lets_a_quick_tunnels_name_in_and_the_local_ones_need_no_setting(caplog):
+    settings = {for_the_tunnel(assigned): assigned.get("API_HOSTS") for assigned, _ in documented_commands()}
+    assert settings == {True: ".trycloudflare.com", False: None}
+    assert allowed_names(settings[True]) == {".trycloudflare.com"} and caplog.records == []
 
 
 def test_the_readme_explains_how_proxy_headers_and_trust_cf_connecting_ip_interact():
