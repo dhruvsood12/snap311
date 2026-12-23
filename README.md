@@ -14,7 +14,7 @@
 
 <p align="center">
   The image model names the right category for <b>78.0%</b> of 4,372 test photos. <a href="#headline-numbers">The test was run once</a>.<br>
-  Could Claude name the problem without any training? On 1,020 of those photos, picked before any model existed, Claude Opus 5.5 got 71.0% and the model 79.8%. So the model names the problem, and Claude writes the report.<br>
+  Could Claude do that job after seeing two example photos of each kind? On 1,020 of the test photos, picked beforehand, Claude Opus 5.5 got 71.0% and the model 79.8%. So the model names the problem, and Claude writes the report.<br>
   Written reports for Los Angeles and San Diego failed their first evaluation, and <a href="#engineering-highlights">are still switched off</a>.
 </p>
 
