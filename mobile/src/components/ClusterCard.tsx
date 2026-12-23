@@ -46,6 +46,8 @@ const SOURCE_WHY = {
   typed: 'Address the resident typed',
 };
 
+type PlusOneNote = { reportId: string; text: string };
+
 function reportItToo() {
   arriveAt('report');
   router.navigate('/');
@@ -64,7 +66,7 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
   );
 }
 
-function PlusOne({ cluster, reportId, onNote }: { cluster: ReportCluster; reportId: string; onNote: (note: string | null) => void }) {
+function PlusOne({ cluster, reportId, onNote }: { cluster: ReportCluster; reportId: string; onNote: (note: PlusOneNote | null) => void }) {
   const styles = useStyles();
   const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
@@ -95,7 +97,7 @@ function PlusOne({ cluster, reportId, onNote }: { cluster: ReportCluster; report
   }, []);
 
   useEffect(() => {
-    onNote(state === 'busy' ? busy : null);
+    onNote(state === 'busy' ? { reportId, text: busy } : null);
   }, [state, busy]);
 
   async function follow(request: Promise<unknown>) {
@@ -184,7 +186,8 @@ export function ClusterCard({
   const focusTarget = useRef<ComponentRef<typeof Text>>(null);
   const close = useRef(onClose);
   close.current = onClose;
-  const [plusOneNote, setPlusOneNote] = useState<string | null>(null);
+  const [plusOneNote, setPlusOneNote] = useState<PlusOneNote | null>(null);
+  const shownNote = plusOneNote?.reportId === reportId ? plusOneNote.text : null;
   const swipe = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_event, gesture) => sheetPulled(gesture.dy, gesture.dx),
@@ -321,9 +324,9 @@ export function ClusterCard({
           <PlusOne key={reportId} reportId={reportId} cluster={cluster} onNote={setPlusOneNote} />
           <SecondaryButton label="Report it too" onPress={reportItToo} style={styles.action} />
         </View>
-        <Text style={plusOneNote ? styles.note : type.small}>
-          {plusOneNote
-            ? plusOneNote
+        <Text style={shownNote ? styles.note : type.small}>
+          {shownNote
+            ? shownNote
             : usingMock
               ? plusOneNeedsServerText()
               : sf

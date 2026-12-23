@@ -976,3 +976,18 @@ test('an error the app does not know reads as a failure, offers Retry and keeps 
   await addToMap({ state, run, api: { mapSave: async (body) => sent.push(body.request_id) } }).press();
   assert.deepEqual(sent, [run.requestId]);
 });
+
+test("the card shows a +1 reason only for the report it belongs to, so switching reports in place never shows the last one's reason", () => {
+  const file = parse('components/ClusterCard.tsx');
+  const card = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'ClusterCard');
+  const shown = find(card, (node) => ts.isVariableDeclaration(node) && node.name.getText(file) === 'shownNote');
+  assert.ok(shown, 'ClusterCard derives shownNote');
+  const js = ts.transpile(`(${shown.initializer.getText(file)})`, { target: ts.ScriptTarget.ES2022 }).replace(/;\s*$/, '');
+  const shownFor = (plusOneNote, reportId) => new Function('plusOneNote', 'reportId', `return ${js};`)(plusOneNote, reportId);
+  assert.equal(shownFor({ reportId: 'A', text: 'The map is busy.' }, 'A'), 'The map is busy.');
+  assert.equal(shownFor({ reportId: 'A', text: 'The map is busy.' }, 'B'), null, "report A's reason is never shown on report B");
+  assert.equal(shownFor(null, 'A'), null);
+  const code = flat(source('components/ClusterCard.tsx'));
+  assert.match(code, /onNote\(state === 'busy' \? \{ reportId, text: busy \} : null\);/, 'PlusOne tags its reason with its own report');
+  assert.match(code, /<Text style=\{shownNote \? styles\.note : type\.small\}> \{shownNote \? shownNote :/);
+});
