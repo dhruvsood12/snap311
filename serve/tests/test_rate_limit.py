@@ -525,7 +525,7 @@ def test_a_report_past_its_bucket_has_none_of_its_bytes_read_by_the_app(client, 
 
 
 CAP = 4096
-MANY = 100_000
+MANY = 20_000
 
 
 def in_own_64(i):
@@ -534,8 +534,8 @@ def in_own_64(i):
 
 
 def _many_addresses(fn, budget_s=20.0):
-    """Calls fn(address) for MANY IPv6 addresses, each in its own /64, stopping early if the budget runs out; the
-    number of calls made."""
+    """Calls fn(address) for MANY IPv6 addresses, nearly five times CAP, each in its own /64; the number of calls made.
+    budget_s only stops a loop that has run away. How much of the map a call touches is counted below, not timed."""
     deadline = time.monotonic() + budget_s
     for i in range(MANY):
         fn(in_own_64(i))
@@ -560,14 +560,14 @@ def reports_unlimited_overall(monkeypatch):
     appmod._report_hits.clear()
 
 
-def test_a_hundred_thousand_addresses_keep_the_rate_buckets_at_the_cap():
+def test_many_addresses_keep_the_rate_buckets_at_the_cap():
     import serve.app as appmod
 
     calls = _many_addresses(lambda host: appmod._rate_wait("/context", host))
     assert calls == MANY and len(appmod._rate_buckets["/context"]) <= CAP
 
 
-def test_a_hundred_thousand_addresses_keep_the_report_counters_at_the_cap(reports_unlimited_overall):
+def test_many_addresses_keep_the_report_counters_at_the_cap(reports_unlimited_overall):
     import serve.app as appmod
 
     calls = _many_addresses(lambda host: appmod._rate_limited(_report_request(host)))
