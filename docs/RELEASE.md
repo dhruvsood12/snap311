@@ -237,7 +237,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 1. Revert the PR with `git revert`, through a PR. Never push to `main`, force-push or rewrite history (`CLAUDE.md`).
 2. API: once the revert is merged, run `git pull --ff-only` in the main checkout. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
 3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
-   - **Going back to before #251:** first empty `MAP_AREA_CITIES` and restart the API. Older functions don't know the `area` field, and Convex may refuse them while stored entries still have it (nobody has tried). With older functions, the map takes writes from anyone again, and today's app can't add to it.
+   - **Going back to before #251:** first empty `MAP_AREA_CITIES` and restart the API. Older functions don't know the `area` field, and Convex may refuse them while stored entries still have it. FILL (what the trial on a local copy showed). With older functions, the map takes writes from anyone again, and today's app can't add to it.
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
