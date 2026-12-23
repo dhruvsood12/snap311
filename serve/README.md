@@ -55,8 +55,8 @@ Behind a Cloudflare tunnel, start uvicorn with its proxy-header handling on (the
   - **All callers together:** 300 saves an hour and 1,000 a day, and 600 +1s an hour and 2,000 a day. This holds even if caller keys can be forged. Over it, the answer is 429 `rate_limited`, "the map is busy", with the real wait.
   - **The map service's own window:** 20 saves and 60 +1s a minute for everyone together. It answers "the map is busy, try again in a minute".
   - **How the caller is counted:** callers are keyed like the `/report` budget, `_client_key(_client_ip(request))`, so `TRUST_CF_CONNECTING_IP` tells callers behind Cloudflare apart. These routes keep their own counters and aren't in `RATE_LIMIT_DEFAULTS`, where they'd be counted by socket peer.
-  - **What counts:** a write counts once it passes the limits, so malformed writes, refused ones and ones that time out all count.
-  - **Memory:** the counters live in memory and reset when the API restarts. A caller's address is dropped about a day after its last map write.
+  - **What counts:** a write counts once it passes the limits, so malformed writes, ones the map service refuses and ones that time out all count.
+  - **Memory:** the counters live in memory and reset when the API restarts. A caller's address is dropped about a day after its last attempt to write to the map, refused ones included.
 - **What a save forwards:** the body's shape is checked, the point is rounded to 3 decimals, and `address` and `title_en` are dropped. Each write carries the app's `request_id`, 32 lower-case hex digits, so a repeat after a timeout returns the same pin or +1 count. Nothing retries.
 - **The call to the map service:** `<name>.convex.site` only, with no proxy (whatever the environment says), no redirect, an 8 s timeout, a 64 KiB answer cap and a 16 KB body cap. Only a short reason is logged: never the key, the address, the point or the request id.
 

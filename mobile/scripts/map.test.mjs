@@ -12,7 +12,7 @@ import {
   readClusters,
 } from '../src/clusterMatch.ts';
 import { OFFLINE_AFTER_MS, mapStatus, statusNews } from '../src/mapStatus.ts';
-import { saveProblem } from '../src/mapSave.ts';
+import { plusOneProblem, saveProblem } from '../src/mapSave.ts';
 import { ConvexError } from 'convex/values';
 import { appModule, fixture } from './appModules.mjs';
 
@@ -460,9 +460,16 @@ test('a busy map can be retried, a report the map refuses cannot, and anything e
   assert.equal(saveProblem(undefined), 'failed');
 });
 
+function saveRules(server) {
+  const start = server.indexOf('export async function saveReport');
+  const end = server.indexOf('export async function confirmReport');
+  assert.ok(start >= 0 && end > start, 'convex/functions/reports.ts has saveReport, then confirmReport');
+  return server.slice(start, end);
+}
+
 test('the map says it is busy only from the write limit, and refuses a bad report only with a ConvexError, so a refusal never offers Retry', () => {
   const server = readFileSync(SERVER, 'utf8');
-  const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
+  const save = saveRules(server);
   assert.deepEqual(
     [...save.matchAll(/await ([\w.]+)\(/g)].map(([, callee]) => callee),
     ['takeWrite', 'ctx.db.insert'],
@@ -483,9 +490,21 @@ test('the map says it is busy only from the write limit, and refuses a bad repor
 
 test('an encampment the map refuses is refused for good, with no Retry, like any other refusal (#160)', () => {
   const server = readFileSync(SERVER, 'utf8');
-  const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
-  assert.match(save, /if \(NOT_MAPPED\.has\(args\.category\)\) \{\s*throw new ConvexError\('encampment_not_mapped'\);/);
+  const save = saveRules(server);
+  assert.match(save, /^export async function saveReport\(ctx: MutationCtx, args: NewReport\) \{\s*if \(NOT_MAPPED\.has\(args\.category\)\) \{\s*throw new ConvexError\('encampment_not_mapped'\);/);
   assert.equal(saveProblem(new ConvexError('encampment_not_mapped')), 'rejected');
+});
+
+test('an installed app that still calls reports:save or reports:confirm is refused for good, and Add to map never offers Retry (#251)', () => {
+  const server = readFileSync(SERVER, 'utf8');
+  assert.match(server, /export const APP_UPDATE_NEEDED = 'app_update_needed';/);
+  const stubs = server.slice(server.indexOf('export const save = mutation'), server.indexOf('export const insertReport'));
+  assert.ok(stubs.includes('export const confirm = mutation'), 'save and confirm stubs sit together, before insertReport');
+  const handlers = [...stubs.matchAll(/handler: async \(\) => \{([^}]*)\}/g)].map(([, body]) => body.trim());
+  assert.deepEqual(handlers, ['throw new ConvexError(APP_UPDATE_NEEDED);', 'throw new ConvexError(APP_UPDATE_NEEDED);']);
+  assert.doesNotMatch(stubs, /ctx|takeWrite|insert|patch/, 'a stub reads and writes nothing');
+  assert.equal(saveProblem(new ConvexError('app_update_needed')), 'rejected');
+  assert.equal(plusOneProblem(new ConvexError('app_update_needed')), 'error', 'installed builds show their general +1 error; the runbook says so');
 });
 
 test('the app keeps the same categories off the map as the server, so it never offers to add one', async () => {
