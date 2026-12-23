@@ -34,6 +34,7 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
       bullets: [
         'the kind of problem and the agency that usually handles it',
         'the location the app used, rounded to about 100 meters',
+        'the name of the area near that location, such as a neighborhood, if one was found',
         'how the location was found: your phone, the photo or an address you typed',
         "the report's language",
         "how the category was chosen: the app's top guess and its confidence, the category you picked, whether the written report agreed, and the model version",
@@ -44,7 +45,7 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
     'It does not store your photo, your note, the report text, the street address or anything that names you.',
     "When you tap +1 this report, the map service adds one to that entry's count. It does not record who tapped.",
     "For about a day, the map service also keeps a short record of each Add to map and +1, so that a repeated request isn't counted twice. The record has a random number, the map entry and, for a +1, the new count. It doesn't say who tapped.",
-    'Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added and the +1 count.',
+    'Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the +1 count and, if one was found, the name of the area near it.',
     "The app doesn't offer to add encampment reports to the map, and the map service refuses them.",
     "Map entries are hidden from the map after 90 days and deleted within about a day after that. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. An entry doesn't say who added it.",
   ],
@@ -100,7 +101,7 @@ export const PRIVACY: PolicyDocument = {
           bullets: [
             'Our server, when you tap Identify: the photo and the location. Then the kind of problem and the location, to look up city data. It also receives your IP address with every request.',
             'Our server, when you tap Write my report: the photo, the location and the street address shown in the app, your note, the report language, the suggested categories with their confidence, and the category you chose. The app adds lines to your note when they apply, such as an address you typed or that you confirmed a match with an open city report.',
-            "Our server, when you tap Add to map: the kind of problem and its agency, the location rounded to about 100 meters and how it was found, the report's language, how the category was chosen, and how many open city reports were nearby, if that was checked. Our server passes this on to Convex. The app doesn't send your photo, your note, the street address or the report text for this.",
+            "Our server, when you tap Add to map: the kind of problem and its agency, the location rounded to about 100 meters and how it was found, the report's language, how the category was chosen, and how many open city reports were nearby, if that was checked. Our server passes this on to Convex, with the name of the area near that location, if one was found. The app doesn't send your photo, your note, the street address or the report text for this.",
             'Our server, when you tap +1 this report: which map entry it is. Our server passes that on to Convex.',
             'Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address. For how long Anthropic keeps what we send, see How long we keep it.',
             "DataSF, San Francisco's open-data service: for a point in San Francisco, our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.",

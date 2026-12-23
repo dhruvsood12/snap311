@@ -69,7 +69,7 @@ const COMPANY_LINKS = ['Anthropic privacy policy', 'Convex privacy policy', 'App
 const HINT = 'Opens in your browser.';
 const MAP_REMOVAL = 'To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.';
 const APP_ROUNDS =
-  "Our server, when you tap Add to map: the kind of problem and its agency, the location rounded to about 100 meters and how it was found, the report's language, how the category was chosen, and how many open city reports were nearby, if that was checked. Our server passes this on to Convex. The app doesn't send your photo, your note, the street address or the report text for this.";
+  "Our server, when you tap Add to map: the kind of problem and its agency, the location rounded to about 100 meters and how it was found, the report's language, how the category was chosen, and how many open city reports were nearby, if that was checked. Our server passes this on to Convex, with the name of the area near that location, if one was found. The app doesn't send your photo, your note, the street address or the report text for this.";
 
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const doc = (name) => readFileSync(join(DOCS, name), 'utf8');
@@ -294,10 +294,11 @@ test('everything that depends on the map backend deploy sits in the one live map
   assert.equal(PRIVACY.sections.filter((item) => item === DEPLOY_DEPENDENT_MAP_SECTION).length, 1, 'the privacy policy uses the constant itself, once');
   const live = sectionText(DEPLOY_DEPENDENT_MAP_SECTION).join(' ');
   assert.match(live, /the location the app used, rounded to about 100 meters/, 'the map service stores the point rounded to 3 decimals (roundCoord)');
+  assert.match(live, /the name of the area near that location, such as a neighborhood, if one was found/, 'saveReport stores a cleaned area only when the server sends one');
   assert.match(
     live,
-    /The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added and the \+1 count\./,
-    'listRecent and clusters return publicReport, not whole documents',
+    /The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the \+1 count and, if one was found, the name of the area near it\./,
+    'listRecent and clusters return publicReport, not whole documents, with area only when one is stored',
   );
   assert.match(live, /and the map service refuses them\./, 'save throws encampment_not_mapped');
   assert.match(live, /Map entries are hidden from the map after 90 days and deleted within about a day after that\./, 'the 90-day query window and the daily expireOld with RETENTION_ENABLED true');
