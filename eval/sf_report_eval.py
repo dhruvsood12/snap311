@@ -117,8 +117,7 @@ class Watched:
         self.sent += 1
         raw = self.client.beta.messages.with_raw_response.parse(**kwargs)
         self.replied = True
-        payload = raw.http_response.json()
-        self.payload = payload if isinstance(payload, dict) else None
+        self.payload = raw.http_response.json()
         return raw
 
     def written(self) -> dict[str, Any] | None:
