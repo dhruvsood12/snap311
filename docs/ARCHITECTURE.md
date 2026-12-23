@@ -18,7 +18,7 @@ The JSON schemas in [contracts](../contracts/README.md) define the messages betw
 
 ## One photo, start to finish
 1. **Location.** It comes from the photo, the phone or a typed address. The app checks it against outlines of Los Angeles and San Diego and a box around San Francisco ([place.ts](../mobile/src/place.ts)). The box takes in strips of neighboring cities, so a point there passes, and step 3 settles it.
-2. **Category.** The app sends the photo, shrunk to at most 1280 pixels on its longest side, to `/classify`, with the location, which the model ignores. The answer is the top three of 17 categories, and whether the first one reached the floor of 0.78.
+2. **Category.** The app sends the photo, shrunk to at most 1280 pixels on its longest side, to `/classify`, with the location, which the model ignores. The answer is the top three of 17 categories. Below a confidence floor of 0.78 it says it isn't sure, and the resident picks.
 3. **City.** The app sends the category and the point to `/context`. The resolver decides which city the point is in, whatever the app thought.
 4. **Nearby reports.** That city's adapter looks for open reports nearby and for the usual fix time, and its pack adds the request type and the filing link.
 5. **Report.** `/report` resolves the city again from the point. In San Francisco it calls Claude, which returns the report, an English copy, a second opinion on the category and an emergency flag. The agency name is copied from the category list, never taken from Claude, and the answer names the Claude model that wrote it. Anywhere else it answers "not yet available" before it calls Claude or a city.
@@ -38,14 +38,14 @@ Each category was measured before it was switched on: [Los Angeles](evidence/v2/
 ## Trust boundaries
 | Who | What they get | What they don't get |
 |---|---|---|
-| Fixline's server | The photo, location, note, language and choices, and the phone's IP address. After Add to map or +1, the map fields below, which it passes on to Convex. It holds them only while it answers, apart from request counts it keeps in memory by IP address | A name, an email address or an account. The app asks for none |
+| Fixline's server | The photo, location, note, language and choices, and the phone's IP address. After Add to map or +1, the map fields below, which it passes on to Convex [once that is deployed](#what-the-public-map-stores). It holds them only while it answers, apart from request counts it keeps in memory by IP address | A name, an email address or an account. The app asks for none |
 | A tunnel service such as Cloudflare, only if one carries traffic between the app and the server | That traffic, both ways, and the phone's IP address | What the app reads from Convex and what it sends to Apple or Google, which don't go through the server |
 | Anthropic, only after Write my report, in San Francisco | The photo, address, location to about 1 m, note, language, the model's guesses, the resident's choice and what the city lookup found | The phone's IP address |
 | DataSF, for points in San Francisco | The point and the kind of problem | The photo, the note and the IP address |
 | The Los Angeles data service, for points in Los Angeles | A box about 75 m each way around the point, and the kind of problem | The photo, the note and the IP address |
 | The San Diego data service | Nothing about the resident. The server searches its own copy | Everything |
 | Apple or Google, through the phone | The location or typed address, to turn one into the other, and the map area on screen | The photo and the note |
-| Convex, which runs the live map | The phone's IP address whenever the app connects to the map to show it. After Add to map, the fields below; after +1, which entry it is. Both come from our server, not the phone, with a random number that marks a repeat. The app rounds the point to three decimals ([mapWrite.ts](../mobile/src/mapWrite.ts)), and our server checks the fields and rounds the point again ([mapwrite.py](../serve/mapwrite.py)) before it passes them on | The photo, note, address and report text, and the IP address of whoever added the entry |
+| Convex, which runs the live map | The phone's IP address whenever the app connects to the map to show it. After Add to map, the fields below; after +1, which entry it is. Both come from our server, not the phone, [once that is deployed](#what-the-public-map-stores), with a random number that marks a repeat. The app rounds the point to three decimals ([mapWrite.ts](../mobile/src/mapWrite.ts)), and our server checks the fields and rounds the point again ([mapwrite.py](../serve/mapwrite.py)) before it passes them on | The photo, note, address and report text, and the IP address of whoever added the entry |
 
 The Anthropic key stays on the server. The server sends it only to Anthropic's own address, or to this computer in a test, and follows no redirect ([serve/overrides.py](../serve/overrides.py)). The [privacy policy](PRIVACY.md) says the same to residents, with the code behind each sentence.
 
@@ -86,7 +86,7 @@ This part is built but not in use, because reports are off outside San Francisco
 
 ### Each city's data has its own adapter
 No alternative is on record.
-- **Why they're separate:** the sources differ ([table](#three-cities-three-sources)). Los Angeles's location column is empty, for example, so its adapter searches by two other columns ([decision](DECISIONS.md#2026-12-17)). San Francisco and Los Angeles also have their own request slots, so that a slow or flooded city never holds up the other ([tests](../serve/tests/test_context_lanes.py)).
+- **What differs:** the sources ([table](#three-cities-three-sources)). Los Angeles's location column is empty, for example, so its adapter searches by two other columns ([decision](DECISIONS.md#2026-12-17)). San Francisco and Los Angeles also have their own request slots, so that a slow or flooded city never holds up the other ([tests](../serve/tests/test_context_lanes.py)).
 - **Cost:** a new city needs an adapter, a pack and a measured check of each category. Los Angeles also needs a new dataset every year, and on December 23, 2026 the 2027 one wasn't out ([#240](https://github.com/dhruvsood12/snap311/issues/240)).
 
 ### The map never has the exact location
@@ -97,7 +97,7 @@ No alternative is on record.
 
 ### What's added to the map goes through our server
 - **Why:** the map's address is in every copy of the app. If that is enough to write to the map, a script can add false pins and use up the one limit that everyone shares.
-- **Cost:** adding to the map needs our server. Its limits are in memory, so a restart clears them. Many callers together can still use them up for everyone. There is no sign-in, so a script can add false pins within them.
+- **Cost:** adding to the map needs our server. Its limits are in memory, so a restart clears them. Many callers together can still use them up for everyone. There is no sign-in, so a script can add false pins within them. The other open gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
 - **The alternatives, and the rest:** [proposed decision](DECISIONS.md#proposed-the-maps-writes-go-through-our-server), [tests](../serve/tests/test_map_write.py).
 
 ### What fails closed, and what fails open
@@ -107,7 +107,7 @@ Closed means that the step stops. Open means that the rest goes on without it.
 |---|---|
 | A city lookup fails, is slow or finds no free slot | **Open.** The answer says that it wasn't checked, so its empty list is never read as "none nearby", and the resident can go on ([citydata.py](../serve/citydata.py)) |
 | No name is found for the area near a map entry | **Open.** The entry is saved without one |
-| The boundary file is missing (`scripts/fetch_boundaries.sh` gets it) | **Closed** outside the box around San Francisco: no city is asked and no report is written ([tests](../serve/tests/test_no_boundary_file.py)) |
+| The boundary file is missing (`scripts/fetch_boundaries.sh` gets it) | **Closed** outside the box around San Francisco: no city is asked and no report is written ([tests](../serve/tests/test_no_boundary_file.py)). **Open** inside it: DataSF is still asked and reports are still written, for the strips of neighboring cities in it too |
 | The city's report writer isn't switched on | **Closed,** before Claude or the city is called ([tests](../serve/tests/test_report_wiring.py)) |
 | Claude refuses, fails or is slow, or the server has no key or a wrong setting for it | **Closed.** `/report` answers 503, and the app offers the details to copy |
 | The server has no key for the map | **Closed.** Nothing is added, and the map can still be read |
