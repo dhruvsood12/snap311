@@ -542,14 +542,23 @@ function typeFields(code, head) {
   return [...block.matchAll(/^\s*(\w+)\??:/gm)].map(([, name]) => name).sort();
 }
 
+function optionalTypeFields(code, head) {
+  const at = code.indexOf(head);
+  assert.notEqual(at, -1, head);
+  const block = code.slice(code.indexOf('{', at) + 1, code.indexOf('};', at));
+  return [...block.matchAll(/^\s*(\w+)\?:/gm)].map(([, name]) => name).sort();
+}
+
 test('the #160 fixture is exactly the shape the privacy projection returns, and the v1 fixture is whole saved documents', () => {
   const server = readFileSync(SERVER, 'utf8');
   const publicFields = typeFields(server, 'export type PublicReport = {');
+  const optionalPublic = optionalTypeFields(server, 'export type PublicReport = {');
   const clusterFields = typeFields(server, 'type Cluster = {');
-  assert.deepEqual(publicFields, ['authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place']);
+  assert.deepEqual(publicFields, ['area', 'authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place']);
+  assert.deepEqual(optionalPublic, ['area'], 'only the area name can be missing from a public report (#306)');
   for (const cluster of PUBLIC.clusters) {
     assert.deepEqual(Object.keys(cluster).sort(), clusterFields, cluster.id);
-    assert.deepEqual(Object.keys(cluster.latest).sort(), publicFields, cluster.id);
+    assert.deepEqual(Object.keys(cluster.latest).sort(), publicFields.filter((field) => !optionalPublic.includes(field) || field in cluster.latest), cluster.id);
     for (const day of [cluster.first_day, cluster.last_day, cluster.latest.day]) {
       assert.match(day, /^\d{4}-\d{2}-\d{2}$/, cluster.id);
     }
@@ -879,7 +888,9 @@ test('v1 rows are never read as #160: 75 m and the saved fields, shown by Pacifi
 test('#160 rows are never read as v1: 160 m, Pacific days and only the public fields, even with an extra legacy field', async () => {
   const { shapeOf, placeRadius, mapRadius, placeCount, readPlaces, placeName, placeAddress, placeAgency, pinMarkOf } = await appModule('mapPlace.ts');
   const server = readFileSync(SERVER, 'utf8');
-  assert.deepEqual(PUBLIC_KEYS, [...typeFields(server, 'export type PublicReport = {'), '_id'].sort());
+  const optional = optionalTypeFields(server, 'export type PublicReport = {');
+  assert.deepEqual(optional, ['area'], 'only the area name can be missing from a public report (#306)');
+  assert.deepEqual(PUBLIC_KEYS, [...typeFields(server, 'export type PublicReport = {').filter((field) => !optional.includes(field)), '_id'].sort());
   for (const [name, row] of Object.entries(publicEdgeRows())) {
     assert.equal(shapeOf(row), 'public', name);
     assert.equal(placeRadius(row), 160, name);
@@ -1927,4 +1938,23 @@ test('a v1 confidence shows only from 0 to 1; NaN, Infinity, a negative or a str
     const issue = labels((await renderAll([{ ...model, latest: { ...model.latest, confidence: value } }])).cards[0]).find((label) => label.startsWith('Issue:'));
     assert.equal(issue, shown ? `Issue: Pothole or street pavement damage, confidence ${shown}` : 'Issue: Pothole or street pavement damage', String(value));
   }
+});
+
+test('every name the server can send for an area passes the app\'s own area check in mapPlace.ts (#306)', () => {
+  const place = readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8');
+  const literal = place.match(/^const AREA_NAME = \/(.+)\/([a-z]*);$/m);
+  assert.ok(literal, 'mapPlace.ts declares AREA_NAME as one regex literal');
+  const areaName = new RegExp(literal[1], literal[2]);
+  const tables = JSON.parse(readFileSync(join(dirname(SERVER), '..', '..', 'serve', 'cities', 'data', 'area_names.json'), 'utf8'));
+  assert.deepEqual(Object.keys(tables).sort(), ['la', 'sd', 'sf']);
+  const failing = [];
+  for (const [city, table] of Object.entries(tables)) {
+    assert.ok(Object.keys(table).length > 0, `${city} has names`);
+    for (const shown of Object.values(table)) {
+      if (!(typeof shown === 'string' && areaName.test(shown))) {
+        failing.push(`${city}: ${JSON.stringify(shown)}`);
+      }
+    }
+  }
+  assert.deepEqual(failing, [], 'a shown name the app would drop');
 });
