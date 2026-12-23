@@ -20,8 +20,8 @@ from serve import claude_report as R
 ROOT = Path(__file__).resolve().parents[2]
 EX = ROOT / "contracts" / "examples"
 SCHEMA = json.loads((ROOT / "contracts" / "report.response.schema.json").read_text(encoding="utf-8"))
-V1_PROMPT_SHA256 = "74a6b82b66ffca0783d9bd5d2c89cca5949c9c16c3904db3247d2b57e4ce7762"
-V1_MESSAGES_SHA256 = "fc3b37209c6c85a4b75ba388eb06e50805d809f22e21821f8d65f45ede957914"
+V1_PROMPT_SHA256 = "fbd24087a00d1336f44dcd43daf6e92d0116464c1cdd2a715c80a20b63b14a76"
+V1_MESSAGES_SHA256 = "91ed044b1921add34896814a93be30e02772a2da631ef5704bbb247cbeed17d3"
 
 SF = {"id": "sf", "kind": "adapter_city", "name": "San Francisco", "county": "San Francisco", "near_boundary": False}
 LA = {"id": "la", "kind": "adapter_city", "name": "Los Angeles", "county": "Los Angeles", "near_boundary": False}
@@ -90,6 +90,14 @@ def test_v1_prompt_file_and_built_messages_are_pinned():
     ctx = json.loads((EX / "context.response.json").read_text(encoding="utf-8"))
     msgs = R.build_messages(request(), ctx)
     assert hashlib.sha256(json.dumps(msgs, sort_keys=True, ensure_ascii=False).encode()).hexdigest() == V1_MESSAGES_SHA256
+
+
+def test_the_v1_prompt_lost_only_the_private_property_example():
+    """Dhruv, 2026-12-23: "Drop it for SF too". Putting the example back gives the file as it was before, byte for byte."""
+    text = R.PROMPT_PATH.read_text(encoding="utf-8")
+    assert "(a selfie, an indoor scene, a blank photo)" in text and "private" not in text
+    before = text.replace("an indoor scene, ", "an indoor scene, a private-property issue, ")
+    assert hashlib.sha256(before.encode()).hexdigest() == "74a6b82b66ffca0783d9bd5d2c89cca5949c9c16c3904db3247d2b57e4ce7762"
 
 
 @pytest.mark.parametrize("flag", ["", "la,sd,ca_generic,sf"])
@@ -1269,6 +1277,43 @@ def test_eval_stops_on_an_error_that_is_not_the_sdks_and_names_only_its_class(va
     assert "SENTINEL" not in json.dumps(rep)
 
 
+NOT_A_MESSAGE = {"an error object": (b'{"type": "error", "error": {"type": "x", "message": "SENTINEL"}}', "ReportStopReason"),
+                 "a page": (b"<html>SENTINEL</html>", "JSONDecodeError"), "a list": (b'["SENTINEL"]', "AttributeError"),
+                 "a model that is not a name": (b'{"model": 5, "stop_reason": "end_turn", "content": []}', None)}
+
+
+@pytest.mark.parametrize("fail_from", [1, 3])
+@pytest.mark.parametrize("body, name", list(NOT_A_MESSAGE.values()), ids=list(NOT_A_MESSAGE))
+def test_eval_stops_at_a_200_that_names_no_model(val_files, tmp_path, body, name, fail_from):
+    """Only a reply whose model is a string is an answer. Anything else with a 200 stops the run."""
+    transport = transport_module()
+    seen = []
+
+    def answer(req):
+        seen.append(req)
+        if len(seen) < fail_from:
+            return transport.Response(200, json=message_payload("refusal", "no"))
+        return transport.Response(200, content=body, headers={"content-type": "application/json"})
+
+    code, rep, records = live_run(val_files, tmp_path, mock_sdk_client(answer))
+    assert code == 1 and len(seen) == len(records) == fail_from and rep["criteria"]["every_call_completed"] is False
+    assert rep["stopped_early"] == f"call {fail_from} got no answer from the API ({records[-1]['no_answer']})"
+    assert name is None or records[-1]["no_answer"] == name
+    assert "SENTINEL" not in json.dumps(rep) + json.dumps(records)
+
+
+def test_eval_stops_at_a_failure_before_anything_is_sent(val_files, tmp_path, monkeypatch):
+    seen = []
+
+    def broken(*args):
+        raise RuntimeError("SENTINEL")
+
+    monkeypatch.setattr(R, "_call", broken)
+    _, rep, records = live_run(val_files, tmp_path, mock_sdk_client(seen.append))
+    assert seen == [] and len(records) == 1 and rep["stopped_early"] == "call 1 got no answer from the API (RuntimeError)"
+    assert "SENTINEL" not in json.dumps(rep) + json.dumps(records)
+
+
 @pytest.mark.parametrize("parsed, stop_reason, status", [
     (True, "refusal", "refusal"), (True, "max_tokens", "invalid"), (True, "schema_enforcement_failed", "invalid"),
     (False, "end_turn", "invalid")])
@@ -1288,6 +1333,7 @@ def test_eval_runs_on_after_an_answer_that_does_not_fit_the_schema_through_the_s
 
     _, rep, records = live_run(val_files, tmp_path, mock_sdk_client(answer))
     assert len(seen) == 6 and [r["status"] for r in records] == ["invalid"] * 6 and rep["stopped_early"] is None
+    assert [r["usage"] for r in records] == [{"input_tokens": 1, "output_tokens": 1}] * 6
 
 
 @pytest.mark.parametrize("flags", [[], ["--expect-model", "claude-opus-5-5"], ["--expect-effort", "low"]],

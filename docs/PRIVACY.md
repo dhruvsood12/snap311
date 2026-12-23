@@ -112,7 +112,7 @@ If you live in California, you have the right to:
 
 We don't sell your personal information, and we don't share it for advertising.
 
-To make a request, use the contact details below. Someone you authorize can also make a request for you. Our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.
+To make a request, use the contact details below. Someone you authorize can also make a request for you. Apart from the IP addresses described in How long we keep it, our server keeps nothing tied to you after your request, and map entries aren't linked to a person, so we may have nothing to find. If you ask about a map entry, tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.
 
 ## Children
 
@@ -154,7 +154,7 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 - The contact is the repo's GitHub Issues page, Dhruv's decision on 2026-12-21; there is no email or phone. The link works for others only once the repo is public. While it is private, visitors see GitHub's 404.
 - Checked against `main` at `de5826b` on 2026-12-19, which includes PR #205 (photo-cache 2) and PR #196 (class-only server logs, a validated `cf-connecting-ip`, and no redirects on the Claude client). The map statements were re-checked on 2026-12-21 against `convex/functions` at `5637288` (PR #160's map-privacy functions; `convex/` is unchanged from there to `043476e`).
 - The city lines, the contact and the date were re-checked on 2026-12-21 against `main` at `0d35287`, which includes PR #210 (the California gate: San Francisco, Los Angeles and San Diego) and PR #212. The date moved to December 23, 2026 with the Anthropic retention text.
-- The city lines (DataSF for a point in San Francisco; Los Angeles's small area; San Diego's daily copy, with nothing about you sent) assume the boundary file is loaded (no "no boundary file:" line at startup, `NO_BOUNDARIES_LINE` in `serve/app.py`). Without it, `/context` answers as v1. See issue #222.
+- The city lines (DataSF for a point in San Francisco; Los Angeles's small area; San Diego's daily copy, with nothing about you sent) assume the boundary file is loaded (no "no boundary file:" line at startup, `NO_BOUNDARIES_LINE` in `serve/app.py`). Without it, `/context` asks DataSF about points inside the app's v1 San Francisco box (`_in_v1_sf`) and sends any other point, Los Angeles and San Diego included, to no city (issue #222). The box isn't the city line: a point in the strips of neighbouring cities it takes in (Daly City, Brisbane, Oakland, Berkeley and Alameda, and unincorporated San Mateo County) would still go to DataSF.
 
 ### The one deploy-dependent section
 

@@ -353,7 +353,8 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
     flush();
   }
 
-  const pressable = (label) => parts.find((part) => part.props.accessibilityLabel === label && typeof part.props.onPress === 'function');
+  const nameOf = (part) => part.props.accessibilityLabel ?? shownText(markup(part.hosts));
+  const pressable = (label) => parts.find((part) => part.host && typeof part.props.onPress === 'function' && nameOf(part) === label);
 
   flush();
   return {
