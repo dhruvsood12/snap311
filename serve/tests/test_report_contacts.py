@@ -1521,11 +1521,19 @@ def flood(unit, chars):
 
 
 PLAIN_REPORT_TEXT = "Pothole outside 1450 W Sunset Blvd, about 30 cm deep. "
-SPOKEN_DOT_MULTIPLE = 3.5
+PLAIN_TEXT_WITHOUT_A_DOT = PLAIN_REPORT_TEXT.replace(".", ",")
+SPOKEN_DOT_MULTIPLE = 8
 BUSTING_MULTIPLE = 8
 FLOOD_MULTIPLE = 5
 BUSTING_LARGE_MULTIPLE = 12
 PLAIN_GROWTH_LIMIT = 25
+
+
+def in_turn(rounds, *calls):
+    """The least CPU time each call takes in that many rounds. The calls take turns, so a slow spell of the machine
+    falls on both sides of a comparison and not on one of them."""
+    costs = [[_timed(call) for call in calls] for _ in range(rounds)]
+    return [min(of_one_call) for of_one_call in zip(*costs)]
 
 
 def plain_cost(call, chars):
@@ -1546,14 +1554,23 @@ def plain_base(call, chars):
 
 @pytest.mark.parametrize("unit", CJK_DOT_FLOODS)
 def test_a_spoken_dot_flood_stays_linear_and_inside_the_budget(unit):
+    """The plain text here has no dot: "deep. Pothole" is a spoken-dot match, so a slow look around each match would
+    slow the text the flood is compared with as well, and hide itself."""
     R.contact_tokens("warm up evil.com 213-555-0199", LA)
-    small = min(_timed(lambda: R.contact_tokens(flood(unit, 5_000), LA)) for _ in range(3))
-    ten = min(_timed(lambda: R.contact_tokens(flood(unit, 10_000), LA)) for _ in range(3))
-    large = min(_timed(lambda: R.contact_tokens(flood(unit, 50_000), LA)) for _ in range(2))
-    plain = plain_cost(lambda text: R.contact_tokens(text, LA), 10_000)
+    assert not R.SPOKEN_DOT_RE.search(PLAIN_TEXT_WITHOUT_A_DOT * 2)
+
+    def gate(repeated, chars):
+        text = flood(repeated, chars)
+        return lambda: R.contact_tokens(text, LA)
+
+    ten, plain = in_turn(7, gate(unit, 10_000), gate(PLAIN_TEXT_WITHOUT_A_DOT, 10_000))
     assert ten < SPOKEN_DOT_MULTIPLE * plain, f"10 KB {ten * 1000:.1f} ms against plain text {plain * 1000:.1f} ms"
-    base = plain_base(lambda text: R.contact_tokens(text, LA), 50_000)
-    assert large < FLOOD_MULTIPLE * base, f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
+    large, base, small, tenth = in_turn(4, gate(unit, 50_000), gate(PLAIN_TEXT_WITHOUT_A_DOT, 50_000),
+                                        gate(unit, 5_000), gate(PLAIN_TEXT_WITHOUT_A_DOT, 5_000))
+    assert base < PLAIN_GROWTH_LIMIT * max(tenth, 0.0002), (
+        f"plain text of 50 KB {base * 1000:.1f} ms against 5 KB of it {tenth * 1000:.1f} ms")
+    assert large < SPOKEN_DOT_MULTIPLE * max(base, 0.002), (
+        f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms")
     assert large < 25 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
 
 
