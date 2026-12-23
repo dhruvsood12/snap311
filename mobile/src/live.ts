@@ -58,8 +58,6 @@ export type ReportCluster = Omit<ListedCluster, 'count' | 'confirmations'> & {
   latest: MapReport & { _id: string };
 };
 
-export const MAP_BUSY = 'The map is busy. Try again in a minute.';
-
 export function isRateLimited(error: unknown) {
   return error instanceof ConvexError && error.data === 'rate_limited';
 }

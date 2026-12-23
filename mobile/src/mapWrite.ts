@@ -1,5 +1,6 @@
 import type { MapConfirmRequest, MapSaveRequest, WorkGroup } from './api/types';
 import type { NewReport } from './live';
+import { roundCoord } from './clusterMatch';
 
 export const MAP_WRITE_TIMEOUT_MS = 12_000;
 
@@ -7,9 +8,7 @@ export type MapDraft = NewReport & { jurisdiction?: string; authority_group?: Wo
 
 type RandomSource = { getRandomValues?: (bytes: Uint8Array) => unknown };
 
-export function roundCoord(value: number) {
-  return Math.round(value * 1000) / 1000 || 0;
-}
+export { roundCoord };
 
 export function newRequestId(random: RandomSource | undefined = (globalThis as { crypto?: RandomSource }).crypto) {
   const bytes = new Uint8Array(16);
