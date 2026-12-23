@@ -23,7 +23,7 @@ The JSON schemas in [contracts](../contracts/README.md) define the messages betw
 4. **Nearby reports.** That city's adapter looks for open reports of the same kind within 75 m from the last 30 days, and for the usual fix time. The city's pack adds the request type and the filing link. If the lookup fails or is slow, the answer says it wasn't checked, never that nothing was found.
 5. **Report.** If the resident taps Write my report, `/report` resolves the city again from the point. In San Francisco it calls Claude, which returns the report, an English copy, a second opinion on the category and an emergency flag. The agency name is copied from the category list, never taken from Claude, and the answer names the Claude model that wrote it. Anywhere else it answers "not yet available" before it calls Claude or a city.
 6. **Filing.** The resident copies the text and opens the city's site. No code in this repository sends a report to a city.
-7. **Map.** After a written report, the resident can tap Add to map. A report marked as an emergency, as not a city issue or as an encampment never gets that button.
+7. **Map.** After a written report, the resident can tap Add to map. A report marked as an emergency, as not a city issue or as an encampment never gets that button. The app sends the save, and any +1, to `/map/save` and `/map/confirm`, and only the server can write to Convex.
 
 If Claude refuses, fails or is slow, `/report` answers 503, and the app offers the details to copy instead.
 
@@ -39,14 +39,14 @@ Each category was measured before it was switched on: [Los Angeles](evidence/v2/
 ## Trust boundaries
 | Who | What they get | What they don't get |
 |---|---|---|
-| Fixline's server | The photo, location, note, language and choices, and the phone's IP address. It holds them only while it answers, apart from request counts it keeps in memory by IP address | A name, an email address or an account. The app asks for none |
-| A tunnel service such as Cloudflare, only if one carries traffic between the app and the server | That traffic, both ways, and the phone's IP address | What the app sends to Convex, Apple or Google, which doesn't go through the server |
+| Fixline's server | The photo, location, note, language and choices, and the phone's IP address. After Add to map or +1, the map fields below, which it passes on to Convex. It holds them only while it answers, apart from request counts it keeps in memory by IP address | A name, an email address or an account. The app asks for none |
+| A tunnel service such as Cloudflare, only if one carries traffic between the app and the server | That traffic, both ways, and the phone's IP address | What the app reads from Convex and what it sends to Apple or Google, which don't go through the server |
 | Anthropic, only after Write my report, in San Francisco | The photo, address, location to about 1 m, note, language, the model's guesses, the resident's choice and what the city lookup found | The phone's IP address |
 | DataSF, for points in San Francisco | The point and the kind of problem | The photo, the note and the IP address |
 | The Los Angeles data service, for points in Los Angeles | A box about 75 m each way around the point, and the kind of problem | The photo, the note and the IP address |
 | The San Diego data service | Nothing about the resident. The server searches its own copy | Everything |
 | Apple or Google, through the phone | The location or typed address, to turn one into the other, and the map area on screen | The photo and the note |
-| Convex, which runs the live map | The phone's IP address whenever the app connects to the map. Only after Add to map: the fields below, with the exact point, which it rounds before storing | The photo, note, address and report text |
+| Convex, which runs the live map | The phone's IP address whenever the app connects to the map to show it. Only after Add to map: the fields below, from our server, not the phone. The app rounds the point to three decimals ([mapWrite.ts](../mobile/src/mapWrite.ts)), and our server checks the fields and rounds the point again ([mapwrite.py](../serve/mapwrite.py)) before it passes them on | The photo, note, address and report text, and the IP address of whoever added the entry |
 
 The Anthropic key stays on the server. The server sends it only to Anthropic's own address, or to this computer in a test, and follows no redirect ([serve/overrides.py](../serve/overrides.py)). The [privacy policy](PRIVACY.md) says the same to residents, with the code behind each sentence.
 
