@@ -619,7 +619,7 @@ test('the outcome table: each answer maps to the agreed outcome, and only a busy
   assert.deepEqual(['busy', 'limited', 'rejected', 'gone', 'failed'].filter(mapSave.answered), ['rejected', 'gone'], 'only a refusal or a missing entry ends a write');
   const labelCode = source('components/AddToMap.tsx').match(/function buttonLabel\([^)]*\) \{[\s\S]*?\n\}/)?.[0];
   assert.ok(labelCode, 'AddToMap has buttonLabel()');
-  const label = new Function(`${ts.transpile(labelCode)}; return buttonLabel;`)();
+  const label = new Function('offersRetry', `${ts.transpile(labelCode)}; return buttonLabel;`)(mapSave.offersRetry);
   for (const state of ['busy', 'limited', 'rejected', 'failed']) {
     assert.equal(label(state) === 'Retry add to map', retry.includes(state), state);
   }
@@ -939,9 +939,11 @@ test('a request id or draft key that throws once does not leave the button dead:
 });
 
 test('an answer whose headers arrive and whose body never does times out under the same timer, as a failure with Retry and the same id', async () => {
+  const settles = (run) => Promise.race([run.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 1000))]);
   const saves = server(stalledBody(200));
   const first = addToMap();
-  const asked = await withTimeoutsAtOnce(() => first.press());
+  let asked = [];
+  assert.equal(await settles(withTimeoutsAtOnce(() => first.press()).then((seen) => { asked = seen; })), true, 'the save settles instead of waiting on the body forever');
   assert.ok(asked.includes(mapWrite.MAP_WRITE_TIMEOUT_MS));
   const [failed, run] = first.last();
   assert.equal(failed, 'failed', 'not stuck at Saving');
@@ -954,7 +956,7 @@ test('an answer whose headers arrive and whose body never does times out under t
 
   const confirms = server(stalledBody(200));
   const card = plusOne('stalled-1');
-  await withTimeoutsAtOnce(() => card.add());
+  assert.equal(await settles(withTimeoutsAtOnce(() => card.add())), true, 'the +1 settles instead of waiting on the body forever');
   assert.deepEqual(card.states, ['saving', 'error']);
   const again = server(() => answer(200, { confirmations: 2 }));
   await card.add();

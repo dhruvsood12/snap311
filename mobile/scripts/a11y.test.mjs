@@ -697,7 +697,7 @@ test('source guard: the card takes screen reader focus after it mounts, with a d
   assert.match(code, /const timer = setTimeout\(\(\) => moveFocus\(focusTarget\.current\), FOCUS_DELAY_MS\);/);
   assert.match(code, /<Text ref=\{focusTarget\}/);
   assert.match(code, /return \(\) => clearTimeout\(timer\); \}, \[focusKey\]\);/, 'focus moves when a place is opened, not when its id changes');
-  assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} \/>/, '"+1 added" lasts while the card shows the report the user opened, and the +1 goes on that report');
+  assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} onNote=\{setPlusOneNote\} \/>/, '"+1 added" lasts while the card shows the report the user opened, and the +1 goes on that report');
   assert.match(code, /reportId: string;/);
   assert.doesNotMatch(code, /<PlusOne key=\{cluster\.id\}/, 'a regroup changes cluster.id and would reset "+1 added"');
   const map = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
@@ -2312,7 +2312,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
     assert.ok(node, `AddToMap has ${name}()`);
     return ts.transpile(node.getText(file), { target: ts.ScriptTarget.ES2022 });
   };
-  const label = new Function(`${declared('buttonLabel')}; return buttonLabel;`)();
+  const label = new Function('offersRetry', `${declared('buttonLabel')}; return buttonLabel;`)(offersRetry);
   const addJs = declared('add');
   const restoredOf = new Function('state', 'heard', `return ${restoredInit[1]};`);
   const waitingOf = new Function('state', 'heard', 'run', `return ${waitingInit[1]};`);

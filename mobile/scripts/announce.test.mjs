@@ -71,6 +71,16 @@ test('map messages', () => {
   assert.equal(mapRejectedText(), "The live map can't take this report. You can still copy it and file it on sf311.org.");
   assert.equal(mapSaveFailedText(), "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org.");
   assert.equal(mapWaitingText(), 'Still adding this to the live map. Keep Fixline open.', 'the save goes to our server and is never resent on its own, so the note promises no reconnect (#251)');
+  assert.equal(texts.mapBusyText('2 hours'), 'The map is busy. Try again in 2 hours.');
+  assert.equal(
+    texts.mapSaveLimitedText('5 minutes'),
+    'Too many reports were added to the map from your network. Try again in 5 minutes, or copy this report and file it on sf311.org.',
+    'the cap is per network, so it never says "you"',
+  );
+  assert.equal(texts.mapSaveLimitedText('a minute', 'MyLA311'), 'Too many reports were added to the map from your network. Try again in a minute, or copy this report and file it with MyLA311.');
+  assert.equal(texts.plusOneLimitedText('5 minutes'), 'Too many +1 taps came from your network. Try again in 5 minutes.');
+  assert.equal(texts.mapNeedsServerText(), "This copy of Fixline isn't connected to its server, so it can't add to the live map.");
+  assert.equal(texts.plusOneNeedsServerText(), "This copy of Fixline isn't connected to its server, so it can't add a +1.");
 });
 
 test('plus one messages', () => {
