@@ -57,7 +57,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Run 2 isn't final. Its rules need Dhruv's own read of every answer first (`docs/DECISIONS.md`, 2026-12-21, "The reader's rule, binding"), and that hasn't been done. So Los Angeles and San Diego reports are still off. The full result is in `docs/DECISIONS.md`, 2026-12-23, and both runs are side by side in `docs/OVERVIEW.md`, The report-writer evaluation.
 
 ### Not in v2.0
-- The launch splash (v2.0.1; Dhruv said yes to `expo-splash-screen` on 2026-12-19, Q2, on the condition that a custom splash shows in Expo Go first).
+- The launch splash. It waits for a real build of the app, because Expo Go on iPhone doesn't show a custom one (Dhruv, 2026-12-23: "Splash later, no CoC").
 - Claude-written reports for Los Angeles and San Diego: run 1 of the evaluation failed two criteria, and run 2 passed after the tag but isn't final (above, #258).
 - Retraining, a separate track.
 
@@ -795,7 +795,8 @@ Left open:
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
 ## Next (needs Dhruv)
-1. **Delete the old map's project before January 1, 2027.** It can't be undone, so it needs Dhruv's yes.
+1. **Delete the old map's deployment before January 1, 2027.** Only the deployment goes, not the project. Dhruv said yes on Dec 23 ("Yes, after verify (Recommended)"), and the new map is verified. Only the step in the Convex dashboard is left, for Dhruv.
+   - It can't be undone after 7 days. Until then a deleted deployment can be recovered.
    - The live map moved to a new deployment on Dec 23 (top of this page). The old one, whose address is public, was closed the same day at 07:26Z, and three test calls to it were refused.
    - Closing it isn't permanent: it reopens around January 1 unless it is deleted or closed again first. Then anyone with the old address could write to the old map again.
    - The app setup on the Mac uses the new map. A copy of the app whose settings still name the old one can't load the map until Dhruv changes that line.
