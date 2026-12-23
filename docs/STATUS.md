@@ -71,7 +71,7 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 
 ### Release
 - v2.0 was tagged on Dec 21 on `a23cfc7`, after the release-candidate device pass (`docs/evidence/v2/rc-pass/README.md`) and the polish PR (#260). It covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
-  - **Dec 24:** still true of v2.0. The change that names the city or county across California comes after v2.0.1 (`feat/v2-rest-of-california`), and it shows the place's name only, not the fallback's contacts.
+  - **Dec 24:** still true of v2.0. The change that names the city or county across California comes after v2.0.1 (`feat/v2-rest-of-california`), and both the answer and the screen carry the place's name only, not the fallback's contacts.
 - Deploy the API with or before the 2.0.0 app. The app now needs the server's phone label, so a 2.0.0 app talking to an older API loses the Call button for any city with a phone, such as Los Angeles's Call 311 button.
 - The app name is "Fixline" in v2.0, by Dhruv's choice, renamed in #260 (`cb582f7`). v1.0 shipped as Fixline SF.
 - The README shows v2 screens: the demo since #286, and the hero and the other screenshots since #290 (Dec 23, #248). v2.0 itself shipped with v1 screenshots. Design built light and dark social previews (1280x640) from the new screens; they are not in the repo. Dhruv re-uploads the social preview himself after the tag.

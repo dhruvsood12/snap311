@@ -674,7 +674,8 @@ test('every city the gate has not opened has a not available row, and every city
   const { coverageRows } = await import('../src/coverage.ts');
   for (const live of [['sf'], ['sf', 'la'], ['sf', 'la', 'sd']]) {
     const rows = coverageRows(live);
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 4);
+    assert.match(rows[3], /^The rest of California: .* Photo accuracy is not measured there\.$/);
     assert.equal(rows.filter((row) => /not available in this version/.test(row)).length, 3 - live.length);
     assert.equal(rows.filter((row) => /not measured in this city/.test(row)).length, 2);
     assert.doesNotMatch(rows[0], /not measured/);

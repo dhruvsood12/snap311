@@ -279,7 +279,7 @@ def test_examples_quote_their_pack():
     place = next(p for p in pack("ca_generic")["places"] if p["name"] == generic["jurisdiction"]["name"])
     assert generic["request_type"] is None
     assert generic["pack_version"] == pack("ca_generic")["pack_version"]
-    assert (generic["filing"]["url"], generic["filing"]["phone"]) == (place["web"], place["phone"])
+    assert generic["filing"] == {"name": place["name"], "url": None, "phone": None, "app": None, "verified_on": None}
     assert set(load(EXAMPLES / "health.response.json")["jurisdictions"]) == set(PACK_IDS)
 
 

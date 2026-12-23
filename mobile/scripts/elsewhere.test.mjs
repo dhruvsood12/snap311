@@ -147,7 +147,7 @@ test("San Francisco's defaults stay where they belong: a San Francisco point, on
       const screen = await open(one, point, () => new Promise(() => {}));
       assert.ok(screen.text().includes('Routed to DPW SF Public Works Street and Sewer Repair'), screen.text());
       assert.ok(screen.has('Open sf311.org') && screen.has('Write my report'));
-      assert.equal(said[0], 'Pothole or street pavement damage, 81 percent confident. Routed to SF Public Works.');
+      assert.ok(said.includes('Pothole or street pavement damage, 81 percent confident. Routed to SF Public Works.'), JSON.stringify(said));
       await screen.press('Copy details for the city');
       assert.match(copied[0], /^Category: Pothole or street pavement damage\nUsually handled by: PW - Street and Sewer Repair\n/);
     });

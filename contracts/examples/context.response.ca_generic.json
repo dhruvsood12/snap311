@@ -15,10 +15,10 @@
   "request_type": null,
   "filing": {
     "name": "Fontana",
-    "url": "https://www.fontana311.org/s/",
-    "phone": "909-350-7600",
-    "app": "Fontana 311",
-    "verified_on": "2026-12-17"
+    "url": null,
+    "phone": null,
+    "app": null,
+    "verified_on": null
   },
   "pack_version": "1.0.0",
   "report_writer_on": false

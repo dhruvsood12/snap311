@@ -35,7 +35,7 @@ If Claude refuses, fails or is slow, `/report` answers 503, and the app offers t
 | Los Angeles | MyLA311 cases on data.lacity.org, asked live | The same dataset, which holds 2026 only, cached on the server |
 | San Diego | A copy of the Get It Done open requests, downloaded once a day | A 12-month snapshot kept in the repository |
 
-Each category was measured before it was switched on: [Los Angeles](evidence/v2/la_tiers.md), [San Diego](evidence/v2/sd_tiers.md). For other California places the server names the city or county from its boundary file, and the app shows the name only. The filing contact it can also send isn't shown.
+Each category was measured before it was switched on: [Los Angeles](evidence/v2/la_tiers.md), [San Diego](evidence/v2/sd_tiers.md). For other California places the server names the city or county from its boundary file, and the app shows the name only. The contacts its pack lists for some of them stay on the server ([context.py](../serve/context.py), `answer_filing`).
 
 ## Trust boundaries
 | Who | What they get | What they don't get |

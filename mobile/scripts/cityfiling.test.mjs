@@ -372,7 +372,7 @@ test('round 9: a 503 not yet speaks the writer-off line and offers no Try again 
   assert.match(result, /const line = notYetLine \?\? reportFailedText\(reportError\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \}/, 'the spoken failure is the writer-off line for not yet');
   assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/, 'the line is the one the error card shows');
   assert.match(result, /\{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton label=\{reportState === 'error' \? 'Try again' : 'Write my report'\} onPress=\{writeReport\} disabled=\{!canWrite\} loading=\{reportState === 'loading'\} accessibilityHint=\{canWrite \? undefined : hint\} \/> <Text style=\{\[type\.small, styles\.center\]\}>\{hint\}<\/Text> <\/> \)\}/, 'no Try again after a not yet, since it can only fail again, and no "Claude writes it" hint beside it');
-  assert.match(result, /const details = detailsText\([^]*<CopyButton text=\{details\} label="Copy details for the city" \/>/, 'Copy details stays, the way to file it yourself');
+  assert.match(result, /const details = detailsText\([^]*<CopyButton text=\{details\} label=\{copyLabel\} \/>/, 'Copy details stays, the way to file it yourself');
 });
 
 test("round 9 L-d: design's separator rule, one quoted option per filing-app choice, in the why line, the picker and Copy details", async () => {
@@ -704,7 +704,7 @@ async function runCheck(body, location, label = body.label) {
 }
 
 function checkCard(state, context, location, extra = {}) {
-  const start = RESULT.indexOf("{location && placed && contextState === 'loading' ? (");
+  const start = RESULT.indexOf("{location && placed && checking && contextState === 'loading' ? (");
   const end = RESULT.indexOf('<View style={styles.section}>', RESULT.indexOf("{location && contextState === 'skipped' && (checked || reportState === 'loading') ? ("));
   assert.ok(start > 0 && end > start, 'the check card and its fault card sit between the route card and the evidence table');
   const js = ts.transpile(`return (<>${RESULT.slice(start, end)}</>);`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'card.tsx');
@@ -751,6 +751,7 @@ function checkCard(state, context, location, extra = {}) {
       noCheckMessage: NO_CHECK_REF,
       canReport: S.offersReport(context, location),
       placed: S.placeKnown(context, location),
+      checking: !context && state === 'loading',
       placeLostTitle: () => 'lost',
       placeLostBody: () => 'lost',
       ...extra,

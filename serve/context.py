@@ -21,9 +21,20 @@ from serve.geo import resolver
 from serve.geo.resolver import Jurisdiction
 
 
+def answer_filing(j: Jurisdiction, label: str) -> dict:
+    """The filing /context sends. San Francisco, Los Angeles and San Diego send their pack's. Any other place sends its
+    name alone: nobody has recorded what the links, phone lines and apps the generic pack lists for it are for, so none
+    of them leaves the server (#313). packs.filing still reads them, because the report writer's evaluation builds two
+    of its places' prompts from them."""
+    filing = packs.filing(j, label)
+    if j.kind == "adapter_city":
+        return filing
+    return {"name": filing["name"], "url": None, "phone": None, "app": None, "verified_on": None}
+
+
 def jurisdiction_fields(j: Jurisdiction, label: str) -> dict:
     return {"jurisdiction": j.to_contract(), "request_type": packs.request_type(j.id, label),
-            "filing": packs.filing(j, label), "pack_version": packs.pack_version(j.id)}
+            "filing": answer_filing(j, label), "pack_version": packs.pack_version(j.id)}
 
 
 def adapter_for(label: str, lat: float, lng: float) -> tuple[CityAdapter | None, dict]:

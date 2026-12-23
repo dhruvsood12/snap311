@@ -1831,7 +1831,7 @@ test('round 9: a /context answer with no jurisdiction for a point outside SF is 
   assert.equal(S.contextFits(v1, null), true, 'no point: v1 as before');
   assert.equal(S.contextFits({ ...v1, jurisdiction: null }, { lat: 37.7614, lng: -122.4313 }), true);
   const result = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(result, /const fits = contextFits\(result, location\); const known = fits \? answerFor\(result\) : null; setContext\(known\); const unavailable = \(failed: boolean\) => \(offersReport\(known, location\) \? null : noReportText\(known, location, failed\)\); if \(fits && noLiveCheck\(result\)\) \{ .*? \} else if \(!fits \|\| result\.nearby_checked === false\) \{/, 'a misfit body is kept out of state and reads as an unchecked duplicate check, never as "no check" (S4)');
+  assert.match(result, /const fits = contextFits\(result, location\); const known = fits \? answerFor\(result\) : null; setContext\(known\); const unavailable = \(failed: boolean\) => \(offersReport\(known, location\) \? null : noReportText\(known, location, failed\)\); const settle = [^;]*; if \(fits && noLiveCheck\(result\)\) \{ .*? \} else if \(!fits \|\| result\.nearby_checked === false\) \{/, 'a misfit body is kept out of state and reads as an unchecked duplicate check, never as "no check" (S4)');
   assert.match(result, /\{location && context && \(contextState === 'ready' \|\| contextState === 'none' \|\| context\.fix_time\) \? \(/, 'the nearby and fix-time rows need the context, which a misfit never sets');
   assert.match(result, /const nearest = closest\(context\?\.nearby_open \?\? \[\]\);/, 'nor can a misfit name an SF case in the report');
   assert.match(result, /\.\.\.\(context\?\.nearby_checked \? \{ city_open_nearby: context\.nearby_open\.length \} : \{\}\),/, 'nor count SF cases on the map');
@@ -2301,10 +2301,10 @@ test('filing: a label the city 311 does not handle goes to its general channel, 
 test('filing: other California places get their name and nothing else from the pack: no link, no phone, no app; and so does a point outside', async () => {
   const { filingPlan, fileHintText, reportFailedHintText, routeWhyText } = await import('../src/filing.ts');
   const generic = contractExample('context.response.ca_generic.json');
-  const fontana = filingPlan(generic.jurisdiction, generic.filing, generic.request_type);
-  assert.equal(generic.filing.phone, '909-350-7600');
+  const sent = { ...generic.filing, url: 'https://www.fontana311.org/s/', phone: '909-350-7600', app: 'Fontana 311', verified_on: '2026-12-17' };
+  const fontana = filingPlan(generic.jurisdiction, sent, generic.request_type);
+  assert.deepEqual([generic.filing.url, generic.filing.phone, generic.filing.app], [null, null, null], 'the server sends the name alone');
   assert.equal(generic.filing.phone_label, undefined, 'a generic place has no labelled reporting line');
-  assert.ok(generic.filing.url && generic.filing.app, 'the server does send a link and an app');
   assert.deepEqual(fontana, { place: 'Fontana', name: 'Fontana', url: null, phone: null, phoneLabel: null, tel: null, app: null, general: false, outside: false });
   assert.equal(fileHintText(fontana), 'We never file for you. Report it to Fontana directly.');
   assert.equal(routeWhyText(fontana, null), null);

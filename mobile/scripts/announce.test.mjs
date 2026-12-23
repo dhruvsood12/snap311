@@ -149,8 +149,13 @@ test('no announcement text uses an em dash or the old product name', () => {
     aboutStepLabel: [1, 'Reads your photo.'],
     inScreenOrder: ['Among its top 3.', 'Detail', '91%'],
     mapLoadedText: [[{ count: 2 }]],
+    placeLostBody: ['The server returned 500'],
+    noLinkText: ['Oakland'],
+    nearBoundaryText: ['Oakland'],
+    writerOffText: ['Oakland', 'Oakland'],
+    retryOrCopyText: ['Los Angeles', 'MyLA311'],
   };
-  const skip = new Set(['sortPlaces', 'checkNews']);
+  const skip = new Set(['sortPlaces', 'checkNews', 'placeNews']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
   assert.ok(fns.length >= 16);
   for (const [name, fn] of fns) {
@@ -428,19 +433,21 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const effect = code.slice(start, code.indexOf('}, [selected, contextAttempt]);', start));
   assert.match(
     effect,
-    /setContextState\('ready'\); tell\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX \}, NEARBY_RADIUS_M, retry, unavailable\(false\), \), \);/,
+    /setContextState\('ready'\); settle\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX \}, NEARBY_RADIUS_M, retry, unavailable\(false\), \), \);/,
     'a ready check must announce its count right after the state changes',
   );
   const errors = effect.split("setContextState('error');").length - 1;
   assert.equal(errors, 2, 'the check fails in two places: nearby_checked false and a rejected request');
   assert.equal(
-    [...effect.matchAll(/setContextState\('error'\); tell\(checkNews\(\{ state: 'error' \}, NEARBY_RADIUS_M, retry, (?:unavailable\(true\)|offersReport\(null, location\) \? null : noReportText\(null, location, true\))\)\);/g)].length,
+    [...effect.matchAll(/setContextState\('error'\); (?:settle\(checkFails\(known|tell\(checkFails\(null), location, NEARBY_RADIUS_M, retry\)\);/g)].length,
     errors,
     'each failure must be announced right after the state changes, and say whether the tick box is there',
   );
-  assert.ok(effect.includes('const known = fits ? result : null; const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));'), 'what is said and what is shown come from the same answer');
-  assert.ok(code.includes("const noReportLine = checking ? CHECKING_HINT : noReportText(city, location, contextState === 'error');"), 'and from the same words');
-  assert.equal(code.split("checkNews({ state: 'error' }").length - 1, 2, 'unticking the box must not announce the failure again');
+  assert.ok(effect.includes('const known = fits ? answerFor(result) : null; setContext(known); const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));'), 'what is said and what is shown come from the same answer');
+  assert.ok(code.includes("const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error');"), 'and from the same words');
+  assert.equal(code.split('checkFails(').length - 1, 2, 'unticking the box must not announce the failure again');
+  const service = readFileSync(join(SRC, 'cityService.ts'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(service, /return checkNews\(\{ state: 'error' \}, radius, retry, offersReport\(city, location\) \? null : noReportText\(city, location, true\)\);/, 'and the failure says whether the tick box is there');
   assert.equal(code.split("checkNews( { state: 'ready'").length - 1, 1, 'announce the count once, when the check arrives');
   assert.doesNotMatch(code, /duplicateCheck(Start|Failed)?Text\(/, 'the duplicate check speaks only through checkNews');
 });

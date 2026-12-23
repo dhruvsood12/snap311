@@ -1137,7 +1137,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const contextSettled = !location || contextState === 'ready' || contextState === 'none' || contextState === 'skipped';
   const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
   const canReport = offersReport(context, location);
-  const checking = contextState === 'idle' || contextState === 'loading';
+  const checking = !context && (contextState === 'idle' || contextState === 'loading');
   const notCityIssue = report?.category === 'not_a_311_issue';
   const knownReportLabel =
     !!report && (!!categoryInfo(report.category) || classification.top_k.some((item) => item.label === report.category));
@@ -1265,7 +1265,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <Text style={[type.note, styles.near]}>{nearBoundaryText(plan.place)}</Text>
       ) : null}
 
-      {location && placed && contextState === 'loading' ? (
+      {location && placed && checking && contextState === 'loading' ? (
         <GroupedList style={styles.check}>
           <View style={styles.dupLoading}>
             <ActivityIndicator color={colors.textMuted} />

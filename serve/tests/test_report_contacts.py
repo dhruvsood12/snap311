@@ -388,6 +388,7 @@ FILING_LABELS = ["graffiti", "pavement_defect", "abandoned_vehicle", "illegal_po
 
 @pytest.mark.parametrize("j", FILING_PLACES, ids=lambda j: f"{j.kind}-{j.name}")
 def test_report_filing_is_context_filing_for_every_place_and_category(monkeypatch, j):
+    """Outside the three cities only the name is shared: /context sends no contact there, and /report is closed."""
     from serve import context as C
     monkeypatch.setenv(R.V2_FLAG, "la,sd,ca_generic")
     for label in FILING_LABELS:
@@ -396,8 +397,12 @@ def test_report_filing_is_context_filing_for_every_place_and_category(monkeypatc
         steps = f"Copy this report into {expected['filing']['name']}." + (f" Requests go to {dept}." if dept else "")
         body = R.write_report(request(label=label), client=StubClient(answer(category=label, next_steps=steps)),
                               jurisdiction=j.to_contract())
-        for key in ("filing", "request_type", "pack_version", "jurisdiction"):
+        for key in ("request_type", "pack_version", "jurisdiction"):
             assert body[key] == expected[key], (j.name, label, key)
+        if j.kind == "adapter_city":
+            assert body["filing"] == expected["filing"], (j.name, label)
+        else:
+            assert body["filing"]["name"] == expected["filing"]["name"], (j.name, label)
     nothing = R.write_report(request(), client=StubClient(answer(category="not_a_311_issue", next_steps="Nothing to file.")),
                              jurisdiction=j.to_contract())
     assert nothing["filing"]["name"] == C.jurisdiction_fields(j, "graffiti")["filing"]["name"]
