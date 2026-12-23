@@ -608,3 +608,28 @@ def test_every_write_that_passes_the_limits_counts_even_if_it_then_fails(client,
     r = client.post("/map/save", json=SAVE)
     assert (r.status_code, r.json()) == (429, mapwrite.BUSY)
     assert len(convex.calls) == 2
+
+
+def test_the_api_cap_values_are_the_ones_the_runbook_promises():
+    assert mapwrite.GLOBAL_WINDOWS_S == (3600, 86400)
+    assert mapwrite.GLOBAL_LIMITS == {"save": (300, 1000), "confirm": (600, 2000)}
+    assert mapwrite.LIMITS == {"save": (5, 30, 100), "confirm": (15, 60, 200)}
+
+
+def test_the_api_cap_never_holds_more_than_a_day_of_writes(convex, clock, monkeypatch):
+    monkeypatch.setattr(mapwrite, "GLOBAL_LIMITS", {"save": (10**6, 50), "confirm": (600, 2000)})
+    for day in range(4):
+        for i in range(80):
+            mapwrite.take("save", f"caller-{day}-{i}")
+            clock.now += 60
+        clock.now += 86400
+        assert len(mapwrite._global["save"]) <= 50
+    mapwrite.take("save", "late")
+    assert len(mapwrite._global["save"]) <= 1
+
+
+def test_a_caller_over_its_own_limit_is_told_so_even_when_the_api_cap_is_also_full(client, convex, monkeypatch):
+    monkeypatch.setattr(mapwrite, "GLOBAL_LIMITS", {"save": (5, 1000), "confirm": (600, 2000)})
+    assert [client.post("/map/save", json=SAVE).status_code for _ in range(5)] == [200] * 5
+    r = client.post("/map/save", json=SAVE)
+    assert (r.status_code, r.json()["error"]) == (429, "caller_limited")
