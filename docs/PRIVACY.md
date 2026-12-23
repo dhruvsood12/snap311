@@ -2,7 +2,7 @@
 
 Fixline, an independent project by Dhruv Sood
 
-Last updated: December 23, 2026
+Last updated: December 24, 2026
 
 In this policy, "we" means Dhruv Sood, who runs Fixline. It explains what Fixline collects, who receives it, how long it is kept and what you can do about it.
 

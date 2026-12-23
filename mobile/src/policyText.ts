@@ -19,7 +19,7 @@ export const CONTACT =
 
 export const CONTACT_LINK: PolicyLink = { label: 'snap311 issues on GitHub', url: 'https://github.com/dhruvsood12/snap311/issues' };
 
-export const PRIVACY_UPDATED = 'Last updated: December 23, 2026';
+export const PRIVACY_UPDATED = 'Last updated: December 24, 2026';
 
 export const TERMS_UPDATED = 'Last updated: December 21, 2026';
 
