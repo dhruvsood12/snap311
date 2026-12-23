@@ -26,7 +26,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Dependabot bumps in `mobile/`: terser 5.51.4 (#198, `9978bd7`) and semver 6.3.2 (#199, `8a5b854`).
 - Docs and evidence: #154 (`cd8a800`), the city spike and boundary build #155 (`16813fb`), the must-land list #164 (`db58fe8`), Dhruv's Dec 19 decisions #197 (`84afb9a`) and the v2 eval run plan #200 (`ebf93c8`).
 - **The back end** (merged earlier; the app reaches it for the three cities).
-  - #161 (`5e22566`): the offline jurisdiction resolver, the packs, the adapters' base and `GET /jurisdiction`. #171 (`f1aca93`) fetches and checks the boundary asset in CI. Without the file, `/context` answers as v1 and `/jurisdiction` answers 503.
+  - #161 (`5e22566`): the offline jurisdiction resolver, the packs, the adapters' base and `GET /jurisdiction`. #171 (`f1aca93`) fetches and checks the boundary asset in CI. Without the file, `/jurisdiction` answers 503, and `/context` answers as v1 only inside the app's v1 San Francisco box and asks no city about any other point (#303).
   - #156 (`8617ee6`): the contract freeze. `contracts/jurisdictions/ca_generic.json` is the server's filing fallback (the app doesn't use it yet), which lists 105 places (47 cities and 58 counties, counted from the file). 49 have a filing contact (a link, phone or app) and 56 are named only.
   - Los Angeles, on MyLA311 Cases 2026 (`2cy6-i7zn`): #157 (`d6eb4ab`), #168 (`d178937`) and #178 (`4061ef1`). 10 categories have the live check and fix time (fix time reads this year's dataset and `history_dataset`, `serve/cities/la.py`), 3 have the request type and link but no check, and 4 have no matching MyLA311 type (`contracts/jurisdictions/la.json`).
   - San Diego: the open check reads a daily copy of Get It Done data that the server keeps, and fix times come from a committed 12-month snapshot (`serve/cities/data/sd_fix_times.json`, loaded by `_load_fix_times` in `serve/cities/sd.py`): #158 (`73a72e8`), #167 (`cd7cf2b`) and #176 (`866b4e8`). 13 categories have the check and fix time, and 4 have no matching Get It Done type (`contracts/jurisdictions/sd.json`).
@@ -62,7 +62,11 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-- Open `v2.0.1` issues (`gh issue list` on Dec 21): #214 to #216, #219 to #222, #224 to #237, #241 to #256 and #258, listed by title in the tracker. Ones that touch this release's wording: #222 (without the boundary file, `/context` sends LA and SD points to DataSF), #241 (LA and SD always offer Write my report, which fails after a photo upload), #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate), #258 (diagnose the two failing eval criteria). #240, "LA open checks stop on Jan 1 2027", is due Dec 31. #217 is a PR and #218 was a v2.0 bug fixed by #223.
+Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, #254 and #276. 47 are open.
+- **In the v2.0.1 milestone, 34:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #251, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
+- **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #304 to #307, #313, #315 to #317, #319 and #322.
+- **Ones that touch v2.0's wording:** #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate) and #258 (diagnose the two failing eval criteria). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
+- **Due Dec 31:** #240, "LA open checks stop on Jan 1 2027".
 
 ### Release
 - v2.0 was tagged on Dec 21 on `a23cfc7`, after the release-candidate device pass (`docs/evidence/v2/rc-pass/README.md`) and the polish PR (#260). It covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
@@ -71,6 +75,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - The README shows v2 screens: the demo since #286, and the hero and the other screenshots since #290 (Dec 23, #248). v2.0 itself shipped with v1 screenshots. Design built light and dark social previews (1280x640) from the new screens; they are not in the repo. Dhruv re-uploads the social preview himself after the tag.
 - Known limit: San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in an SF report shown to the resident. Los Angeles and San Diego reports have the gate (#252).
 - #160 is deployed (above). Still open from it: row 18, the coarse place name for map rows.
+- **Owed before v2.0.1 is tagged: iPhone pictures of #294** (no Write my report button where the server can't write one, #241). #294 was merged on the code reviews, the text the test renderer drew and the full test run; nobody had seen it on a simulator or a phone. The session on Dec 23 took no pictures: the app's 15-second limit for preparing a photo ran out while other work filled the Mac. The README's Los Angeles screenshot is retaken in the same session, not before.
 - Still open from earlier: the LA 2027 dataset id by Jan 1 2027 (row 11; #240, due Dec 31); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)
@@ -625,7 +630,11 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
   - #153 fixes Dependabot's critical `vite` alert and both high `ws` alerts (Dhruv: "Fix vite and ws"). The 8 medium alerts stay open (Known limitations, security; `docs/evidence/deps-vite-ws/notes.md`).
 
 ## In progress (other sessions, per the finish plan)
-- V2: the open PRs, and what "Not in v2.0" and "v2.0.1 follow-up issues" list above.
+- V2: what "Not in v2.0" and "v2.0.1 follow-up issues" list above, and the open PRs. On Dec 23 at 13:41 UTC (`gh pr list`), besides #314, which adds this list, they were:
+  - #310 (draft): `CLAUDE.md` names Claude Opus 5.6 as the report model.
+  - #318: map pins have a name on iPhone, and the Map tab keeps its content at large text (#307).
+  - #320: the server can name the area near a map entry (#306). Nothing calls it yet.
+  - #321 (draft): a 911 warning is never lost while Result is open for the photo (#304).
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations

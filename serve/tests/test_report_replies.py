@@ -14,6 +14,7 @@ GOOD = report().model_dump_json()
 DRAFT = report().model_copy(update={"title": "An earlier draft"}).model_dump_json()
 UNFINISHED = GOOD[:60]
 THINKING = {"type": "thinking", "thinking": "", "signature": "c2ln"}
+NOT_TEXT = {"type": "another_kind", "text": "SENTINEL"}
 NO_TEXT = "no structured output (no text block)"
 NOT_A_REPORT = "no structured output (the last text block is not a report)"
 CALLS = {"v1": lambda client: R.write_report(request(), client=client),
@@ -55,8 +56,10 @@ def errors_in(error):
 @pytest.mark.parametrize("path", list(CALLS))
 @pytest.mark.parametrize("content", [
     [text(UNFINISHED), text(GOOD)], [text(DRAFT), text(GOOD)], [text("Here is the report."), text(GOOD)],
-    [THINKING, text(GOOD)], [text(UNFINISHED), THINKING, text(DRAFT), text(GOOD)], [text(DRAFT), text(GOOD), THINKING]],
-    ids=["unfinished first", "draft first", "prose first", "thinking first", "all of them", "thinking last"])
+    [THINKING, text(GOOD)], [text(UNFINISHED), THINKING, text(DRAFT), text(GOOD)], [text(DRAFT), text(GOOD), THINKING],
+    [text(GOOD), NOT_TEXT]],
+    ids=["unfinished first", "draft first", "prose first", "thinking first", "all of them", "thinking last",
+         "another kind with a text key last"])
 def test_the_report_is_the_last_text_block(path, content):
     body = CALLS[path](answering(message(*content)))
     assert body["title"] == "Graffiti on a wall" and body == CALLS[path](answering(message(text(GOOD))))
@@ -155,6 +158,29 @@ def test_every_required_field_has_a_value_when_the_photo_shows_nothing(path):
     schema = json.loads(seen[0].content)["output_config"]["format"]["schema"]
     assert set(schema["required"]) == set(nothing) and not list(Draft202012Validator(schema).iter_errors(nothing))
     assert body["category"] == R.NOT_311 and body["agency"] == ""
+
+
+KEY_HEADERS = {"authorization", "x-api-key"}
+VARYING_HEADERS = {"accept-encoding", "content-length", "x-stainless-os", "x-stainless-arch", "x-stainless-runtime",
+                   "x-stainless-runtime-version"}
+
+
+@pytest.mark.parametrize("path, beta", [("v1", {"anthropic-beta": "server-side-fallback-2026-07-01"}),
+                                        ("v2", {"anthropic-beta": "server-side-fallback-2026-07-01"}), ("evaluation", {})])
+def test_max_tokens_and_the_request_headers_have_these_values(monkeypatch, path, beta):
+    """Every header the module's own client sends, except the one with the key and those that vary with the machine or
+    the body. An SDK upgrade changes some of them, so it has to change them here too."""
+    seen = first_reply_fails(monkeypatch, 429)
+    with pytest.raises(R.ReportApiError):
+        CALLS[path](None)
+    [sent] = seen
+    assert R.MAX_TOKENS == 4096 and json.loads(sent.content)["max_tokens"] == 4096
+    assert {k: v for k, v in sent.headers.items() if k not in KEY_HEADERS | VARYING_HEADERS} == {
+        "host": "api.anthropic.com", "connection": "keep-alive", "accept": "application/json",
+        "content-type": "application/json", "user-agent": "Anthropic/Python 2.3.0", "anthropic-version": "2026-10-21",
+        "x-stainless-lang": "python", "x-stainless-package-version": "2.3.0", "x-stainless-async": "false",
+        "x-stainless-timeout": "NOT_GIVEN", "x-stainless-read-timeout": "30.0", "x-stainless-retry-count": "0",
+        "x-stainless-helper": "beta.messages.parse", "x-stainless-raw-response": "raw", **beta}
 
 
 def test_max_tokens_is_at_least_twice_the_largest_committed_answer():
