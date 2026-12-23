@@ -62,6 +62,7 @@ Claude's cost is the same in all three. It depends on the reports written, not o
 - **It starts with `--no-access-log --no-proxy-headers`,** as [serve/README.md](../serve/README.md#running-it-v2-jurisdictions) asks for anything not behind the tunnel. Behind any proxy, that puts all callers in one bucket.
 - **Behind a Cloudflare tunnel:**
   - publish the port on the machine's `127.0.0.1` only, drop `--no-proxy-headers` and set `TRUST_CF_CONNECTING_IP=1`;
+  - set `API_HOSTS` to the tunnel's public name. Without it, every request through the tunnel is refused;
   - set `FORWARDED_ALLOW_IPS` to the address the tunnel's requests come from. Inside a container that is usually Docker's own address, not `127.0.0.1`. Never set it to `*`: uvicorn 0.54 then believes the first address in `X-Forwarded-For`, which a caller can write;
   - test it. Use up `/jurisdiction`'s 60 calls a minute from one network, then check that a phone on another still gets an answer.
 
@@ -72,7 +73,7 @@ Claude's cost is the same in all three. It depends on the reports written, not o
 | One caller key for `/report` (#276), API docs pages off (#254), CORS closed (#253) | **Done** in #303 | Leave `API_DOCS` unset on the host |
 | No city calls for Los Angeles or San Diego without the boundary file (#222) | **Done** in #303 | Check `boundaries_version` in `/health` on the host |
 | No made-up answers | **Open** (#315). Fix it before hosting | Without `CLASSIFIER=model`, the API starts and serves invented categories, and the app's result screen doesn't mark them. It should refuse to start until a classifier is named: answers that look real and aren't are worse than no server |
-| Unknown hosts refused | **Open** (#316) | The API answers to any `Host`. A website can point its own name at the server and then read its answers and ask for reports, as if it were the same site (`serve/README.md:40`). The API should answer only to the names it is told about |
+| Unknown hosts refused | **Done** (#324) | Set `API_HOSTS` to the server's public name. Without it, the API answers only to `localhost` and IP addresses, and refuses everyone who comes by name with a 421 ([serve/README.md](../serve/README.md)) |
 | Other websites and `/classify` | **Open** (#322) | A website can still make a visitor's browser send a photo to `/classify`. It can't read the answer, but the server does the work |
 | Trusted proxy addresses | **Open** (#316) | Set and test `FORWARDED_ALLOW_IPS`, as above |
 | Access log off | **Done** in the start command, with a filter behind it (`serve/logfilter.py`) | Keep the flag on the host |
@@ -94,7 +95,7 @@ The other known gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
 1. **If it's spending, stop that first.** Remove `ANTHROPIC_API_KEY` from the host and restart, or turn the key off in the Console. `/report` answers 503, and the app offers the details to copy.
 2. **Go back a version.** Tag each image with its commit, and start the last one that worked. The model and the cache are outside the image, so they stay.
 3. **Check it.** `/health` should show `ens2-siglip2-dinov2-s13` and `geo-boundaries-v1`. Then compare with the [rollback triggers](RELEASE.md#rollback-triggers).
-4. **Or go back to the Mac,** with the tunnel command. The app's API address is fixed when its bundle is built (`docs/PHONE_RUN.md:38`), so use a hostname you own and can point at either machine.
+4. **Or go back to the Mac,** with the tunnel command. The app's API address is fixed when its bundle is built (`docs/PHONE_RUN.md:38`), so use a hostname you own and can point at either machine, and put it in `API_HOSTS` on both.
 
 The map is separate, so rolling back the API leaves it alone.
 
