@@ -278,6 +278,7 @@ def test_examples_quote_their_pack():
     generic = load(EXAMPLES / "context.response.ca_generic.json")
     place = next(p for p in pack("ca_generic")["places"] if p["name"] == generic["jurisdiction"]["name"])
     assert generic["request_type"] is None
+    assert generic["pack_version"] == pack("ca_generic")["pack_version"]
     assert (generic["filing"]["url"], generic["filing"]["phone"]) == (place["web"], place["phone"])
     assert set(load(EXAMPLES / "health.response.json")["jurisdictions"]) == set(PACK_IDS)
 
@@ -295,13 +296,47 @@ def test_the_version_table_lists_exactly_the_packs():
     assert sorted(load(PACK_VERSIONS)) == sorted(PACK_IDS)
 
 
+def version_problem(pack_id, doc, table):
+    now = {"pack_version": doc["pack_version"], "sha256": content_hash(doc)}
+    was = table.get(pack_id)
+    if was == now:
+        return None
+    if was is not None and was["pack_version"] == now["pack_version"]:
+        return (f"{pack_id}.json changed but its pack_version is still {now['pack_version']}. Bump pack_version first, "
+                "then run this again for the entry to record.")
+    return f"Record this in contracts/pack_versions.json: {json.dumps({pack_id: now})[1:-1]}"
+
+
 @pytest.mark.parametrize("pack_id", PACK_IDS)
 def test_a_pack_matches_its_recorded_version_and_content(pack_id):
-    doc = pack(pack_id)
-    now = {"pack_version": doc["pack_version"], "sha256": content_hash(doc)}
-    assert load(PACK_VERSIONS)[pack_id] == now, (
-        f"{pack_id}.json does not match contracts/pack_versions.json. Bump its pack_version if the content changed, "
-        f"then record {json.dumps({pack_id: now})}")
+    problem = version_problem(pack_id, pack(pack_id), load(PACK_VERSIONS))
+    if problem:
+        pytest.fail(problem, pytrace=False)
+
+
+def recorded(doc):
+    return {"pack_version": doc["pack_version"], "sha256": content_hash(doc)}
+
+
+def test_changed_content_under_the_same_version_asks_for_a_bump_and_offers_no_entry():
+    doc = pack("sd")
+    table = {"sd": recorded(doc)}
+    assert version_problem("sd", doc, table) is None
+    changed = dict(doc, name=doc["name"] + " changed")
+    problem = version_problem("sd", changed, table)
+    assert "bump pack_version" in problem.lower()
+    assert content_hash(changed) not in problem and "sha256" not in problem
+
+
+@pytest.mark.parametrize("table", [{}, {"sd": {"pack_version": "0.9.0", "sha256": "0" * 64}}],
+                         ids=["new-pack", "bumped"])
+def test_a_new_or_bumped_pack_is_told_exactly_what_to_paste(table):
+    doc = pack("sd")
+    problem = version_problem("sd", doc, table)
+    assert problem is not None
+    entry = problem.split(": ", 1)[1]
+    assert json.loads("{" + entry + "}") == {"sd": recorded(doc)}
+    assert entry.startswith('"sd": {') and entry.endswith("}") and not entry.endswith("}}")
 
 
 def test_the_content_hash_ignores_layout_and_key_order_and_sees_every_value():

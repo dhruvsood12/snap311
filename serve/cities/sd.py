@@ -221,9 +221,10 @@ def _origin(parts: urllib.parse.SplitResult) -> tuple[str, str, int]:
 
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
     """Follows a redirect only from https to https on the same host and port, with no user part
-    (overrides.has_userinfo); refuses every other one, one whose port can't be read included, and closes that
-    one's response. A relative Location is joined to the request's URL before the check. A followed redirect's
-    response is closed before urllib would read its body, which it reads whole, without a cap."""
+    (overrides.has_userinfo); refuses every other one that parses as a URL, one whose port can't be read included,
+    and closes that one's response. A Location with a malformed bracketed host raises ValueError before this check.
+    A relative Location is joined to the request's URL before the check. A followed redirect's response is closed
+    before urllib would read its body, which it reads whole, without a cap."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)

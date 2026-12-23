@@ -61,10 +61,11 @@ Rules for packs:
 - Every URL is https and its host is on the per-pack allowlist in `serve/tests/test_jurisdictions.py`. Adding a link means adding its host there in the same PR.
 - Fix-time numbers are never stored in a pack. They are measured from the source when asked.
 
-`pack_versions.json` records each pack's `pack_version` with the SHA-256 of its content, and `serve/tests/test_jurisdictions.py` fails when a pack no longer matches its entry. The hash is taken over the parsed JSON with keys sorted and no extra whitespace, so layout and key order don't change it. To change a pack:
-1. Edit it and bump its `pack_version`. For `sf.json`, change `PACK_VERSION` in `scripts/build_sf_pack.py` and run the script.
-2. Run `pytest serve/tests/test_jurisdictions.py`. The failure prints the new entry.
-3. Copy that entry into `pack_versions.json`.
+`pack_versions.json` records each pack's `pack_version` with the SHA-256 of its content, and `serve/tests/test_jurisdictions.py` fails when a pack no longer matches its entry. The hash is taken over the parsed JSON with keys sorted and no extra whitespace, so layout and key order don't change it. To change or add a pack:
+1. Edit it and bump its `pack_version`. For `sf.json`, change `PACK_VERSION` in `scripts/build_sf_pack.py` and run the script. A new pack starts with its own `pack_version`; add its id to `PACK_IDS` in `serve/tests/test_jurisdictions.py`.
+2. Update `pack_version` in the examples that quote the pack: `examples/context.response.la.json` and `examples/report.response.la.json` for `la`, `examples/context.response.ca_generic.json` for `ca_generic`.
+3. Run `pytest serve/tests/test_jurisdictions.py`. The failure prints the entry to record. The other tests in that file say what else a new pack needs.
+4. Paste that entry into `pack_versions.json`, over the pack's old line, or as a new line (with a comma after the line before it).
 
 The test can't catch a new hash recorded under the old version, so a reviewer checks that both changed together.
 
