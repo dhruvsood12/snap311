@@ -75,8 +75,14 @@ SYNTHETIC_POINTS = {
     "la_unincorporated": (37.5, -121.95, ("ca_generic", "ca_unincorporated", "Los Angeles", "Los Angeles", False)),
     "la_near_its_west_line": (37.5, -121.899, ("la", "adapter_city", "Los Angeles", "Los Angeles", True)),
     "la_near_the_enclave": (37.5, -121.601, ("la", "adapter_city", "Los Angeles", "Los Angeles", True)),
-    "county_line_is_not_a_city_line": (37.5, -121.999,
-                                       ("ca_generic", "ca_unincorporated", "Los Angeles", "Los Angeles", False)),
+    "county_line_with_no_city_on_either_side": (37.5, -121.999,
+                                                ("ca_generic", "ca_unincorporated", "Los Angeles", "Los Angeles", True)),
+    "past_150_m_from_a_county_line": (37.5, -121.998,
+                                      ("ca_generic", "ca_unincorporated", "Los Angeles", "Los Angeles", False)),
+    "a_city_answer_near_a_county_line_only": (37.95, -122.001,
+                                              ("sf", "adapter_city", "San Francisco", "San Francisco", False)),
+    "just_inside_the_state_line": (37.5, -120.001,
+                                   ("ca_generic", "ca_unincorporated", "San Bernardino", "San Bernardino", True)),
     "enclave_within_the_snap": (37.5, -121.5999, ("la", "adapter_city", "Los Angeles", "Los Angeles", True)),
     "enclave_past_the_snap": (37.5, -121.5997, ("ca_generic", "ca_city", "Long Beach", "Los Angeles", True)),
     "unincorporated_within_the_snap": (37.5, -121.9001, ("la", "adapter_city", "Los Angeles", "Los Angeles", True)),
@@ -95,7 +101,7 @@ SYNTHETIC_POINTS = {
                                            ("outside_ca", "outside_ca", "Outside California", None, True)),
     "offshore_sf_within_the_buffer": (37.5, -123.002, ("sf", "adapter_city", "San Francisco", "San Francisco", False)),
     "offshore_sd_county_within_the_buffer": (36.5, -120.999,
-                                             ("ca_generic", "ca_unincorporated", "San Diego", "San Diego", False)),
+                                             ("ca_generic", "ca_unincorporated", "San Diego", "San Diego", True)),
     "open_ocean": (37.5, -123.01, ("outside_ca", "outside_ca", "Outside California", None, False)),
     "just_over_the_land_border": (37.5, -119.999, ("outside_ca", "outside_ca", "Outside California", None, False)),
     "past_the_land_border": (37.5, -119.99, ("outside_ca", "outside_ca", "Outside California", None, False)),
@@ -349,6 +355,7 @@ REAL_POINTS = {
     "open_ocean": (33.5, -120.5, ("outside_ca", "outside_ca", "Outside California", None, False)),
     "offshore_sf_150m": (37.7793, -122.586562, ("sf", "adapter_city", "San Francisco", "San Francisco", False)),
     "nevada_100m": (38.9616, -119.943665, ("outside_ca", "outside_ca", "Outside California", None, True)),
+    "alameda_county": (37.6955, -122.0754, ("ca_generic", "ca_unincorporated", "Alameda", "Alameda", False)),
 }
 
 

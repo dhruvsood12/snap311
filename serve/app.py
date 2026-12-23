@@ -783,11 +783,12 @@ def _report_place(lat, lng):
 
 
 def _report_v2_open(place):
-    """True only when serve.claude_report would write a report for place: REPORT_V2_CITIES lists its pack id and the
-    pack is a city or generic pack (v2_enabled, v2_pack). write_report checks the same again before it builds a client;
-    this check keeps a closed city from a city data call and the report budget. An unresolved point, or any failure, is
-    False; a failure is warned about once per class."""
-    if place is None:
+    """True only when serve.claude_report would write a report for place: the place is one of the adapter cities,
+    REPORT_V2_CITIES lists its pack id and v2_pack knows it (v2_enabled, v2_pack). Any other California city or county
+    is False whatever the variable holds, ca_generic included, since the app offers no report there. write_report checks
+    the list again before it builds a client; this check keeps a closed city from a city data call and the report budget.
+    An unresolved point, or any failure, is False; a failure is warned about once per class."""
+    if place is None or place.kind != "adapter_city":
         return False
     try:
         from serve.claude_report import v2_enabled, v2_pack
