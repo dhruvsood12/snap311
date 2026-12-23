@@ -630,7 +630,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations
-- **A 911 warning can be lost while Claude is writing the report (#304, in v2.0).** If Claude answers "possible emergency" while the category list is open, or after the category was changed or the open-reports check was retried, the resident may never see or hear it.
+- **In v2.0, a 911 warning can be lost while Claude is writing the report (#304).** If Claude answers "possible emergency" while the category list is open, or after the category was changed or the open-reports check was retried, the resident may never see or hear it. Fixed on `main` since v2.0, by the tests only: no device has shown it yet. A warning that arrives after Back is still dropped (#317).
 - **Fixline doesn't meet WCAG 2.1 AA.** The code review of 2026-12-23 found four blockers. They are under Known accessibility gaps.
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
   - #103 (`92cdb36`) adds a native view, `LocaleA11yView` in `mobile/modules/locale-a11y`. It wraps the report-language text in a `LocaleSpan`: the language chips, the report's title, description and next steps, and the 911 card's body. Even then, TalkBack on Android 14 and later reads a whole item in the window's locale. It uses the tag only when reading by word or by character (#103's description; `docs/evidence/a11y/android-lang/talkback-speech.md`).
@@ -654,7 +654,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219.
 - A translated report has no language mark on Android in Expo Go (3.1.2). Dhruv accepted this on 2026-12-05. It needs an Android build.
 
-It also found that a 911 warning can be lost (#304), and that there is no quick way to 911 until Claude flags a danger (#305).
+It also found that a 911 warning can be lost (#304, fixed on `main` since), and that there is no quick way to 911 until Claude flags a danger (#305).
 
 **The older list, below, was written for v1.**
 
