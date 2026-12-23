@@ -1317,7 +1317,7 @@ test('the written report takes focus at its title, then says it is ready; writin
   assert.match(code, /setReportState\('loading'\); setReportError\(null\); say\(writingReportText\(languageName\(input\.language\)\)\);/);
   assert.match(
     code,
-    /if \(written\.emergency\) \{ showEmergency\(written, selected\); \} else if \(id === reportRequest\.current\) \{ setReportFor\(selected\); setReport\(written\); setReportState\('idle'\); const news = reportWrittenText\(languageName\(written\.language\)\); if \(pickerOpen\.current\) \{ reportNews\.current = news; \} else \{ focusSoon\('report', \[news\]\); \} \}/,
+    /if \(written\.emergency\) \{ showEmergency\(written, selected, id\); \} else if \(id === reportRequest\.current\) \{ setReportFor\(selected\); setReport\(written\); setReportState\('idle'\); const news = reportWrittenText\(languageName\(written\.language\)\); if \(pickerOpen\.current\) \{ reportNews\.current = news; \} else \{ focusSoon\('report', \[news\]\); \} \}/,
   );
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
   assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
@@ -1332,9 +1332,9 @@ test('both Copy buttons say "Copied" the same way while copied, and copied is no
   assert.match(copy, /icon=\{copied \? 'check' : undefined\}/);
 });
 
-test('source guard: a new report clears the old 911 card position, and only a new category, a retried check or an emergency drops a report', () => {
+test('source guard: a new report clears the old 911 card position, and only a new category, a retried check, an emergency or an alert that speaks for the card drops a report', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.equal(code.split('dropReport();').length - 1, 3);
+  assert.equal(code.split('dropReport();').length - 1, 4);
   assert.equal(code.split('setReport(null)').length - 1, 1, 'the report is reset in one place');
   assert.ok(/setReport\(null\); emergencyTop\.current = null;/.test(code), 'the report reset must clear emergencyTop');
 });
@@ -2752,7 +2752,7 @@ test('"Couldn\'t write the report" goes through the speech queue, so it is said 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
+    /useEffect\(\(\) => \{ if \(reportState !== 'error' \|\| warned\.current\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
   );
   assert.doesNotMatch(code, /announce\(reportFailedText\(\)\)/);
 });

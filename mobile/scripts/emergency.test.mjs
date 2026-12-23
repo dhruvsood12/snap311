@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CARD_TOP, CHECKED, CLASSIFIED, asked, checkWith, example, hardware, json, log, open, opened, reports } from './resultScreen.mjs';
+import { CARD_TOP, CHECKED, CLASSIFIED, alerts, asked, checkWith, example, hardware, json, log, open, opened, pressAlert, reports, turnApp } from './resultScreen.mjs';
 
 const POTHOLE = CLASSIFIED.top_k[0];
 const SIDEWALK = CLASSIFIED.top_k[1];
@@ -37,6 +37,7 @@ async function assertWarned(screen, why) {
   assert.ok(![WRITE, 'Try again', 'Copy report', 'Copy details for the city'].some((label) => screen.has(label)), `${why}: nothing to file under the card, as today`);
   await screen.press('Call 911');
   assert.deepEqual(opened, ['tel:911']);
+  assert.deepEqual(alerts, [], `${why}: the card is the warning, so there is no alert as well (#317)`);
 }
 
 async function writing(t, more) {
@@ -96,7 +97,7 @@ test('an emergency about the photo shows even after the category was changed, an
   await assertWarned(screen, 'category changed');
   assert.ok(isSidewalk(screen), "the heading keeps the resident's category");
   await screen.press('Why this route');
-  assert.ok(screen.names().includes('Cross-check: Pending, Claude checks it when writing'), 'Claude never saw the new category, so the table claims neither "Agree" nor "Changed"');
+  assert.ok(screen.names().includes('Cross-check: Not run, Claude checks only when it writes a report'), 'Claude never saw the new category and is not writing about it, so the table claims neither "Agree", "Changed" nor "Pending"');
 });
 
 test('in another city the route and its 311 category follow the category on screen, not the one the emergency was asked for', async (t) => {
@@ -198,6 +199,119 @@ for (const [name, land] of [
   });
 }
 
+const NOT_YET = { error: 'report_unavailable', detail: 'the report writer is not yet available for this city' };
+const LA = { where: { lat: 34.0537, lng: -118.2428 }, check: { ...example('context.response.la.json'), request_type: null, report_writer_on: true } };
+
+for (const [name, more, fail] of [
+  ['a failure', undefined, (one) => one.fail()],
+  ['a "not yet"', LA, (one) => one.answer(NOT_YET, 503)],
+]) {
+  test(`${name} that is on screen, with React still to run its effects, says nothing and takes no focus once the emergency lands in that gap`, async (t) => {
+    const screen = await writing(t, more);
+    await choose(screen, SIDEWALK_OPTION);
+    await screen.press(WRITE);
+    forget();
+    screen.holdEffects();
+    fail(reports[1]);
+    await screen.settle();
+    assert.ok(screen.text().includes("Couldn't write the report"), 'the failure is drawn');
+    assert.deepEqual(log, [], 'and has not spoken yet');
+    screen.holdFrames();
+    await screen.answer(0, DANGER);
+    screen.release();
+    await assertWarned(screen, name);
+  });
+
+  test(`${name} in the same gap, with no emergency, is still announced`, async (t) => {
+    const screen = await writing(t, more);
+    forget();
+    screen.holdEffects();
+    fail(reports[0]);
+    await screen.settle();
+    screen.holdFrames();
+    screen.release();
+    await screen.pass(3000);
+    assert.equal(heard().length, 1, JSON.stringify(heard()));
+  });
+}
+
+test('a warning that arrived while the app was away is given again when the app is opened, once, and never again for switching apps', async (t) => {
+  for (const state of ['background', 'inactive']) {
+    await t.test(state, async (one) => {
+      const screen = await writing(one);
+      turnApp(state);
+      await screen.answer(0, DANGER);
+      await screen.pass(60000);
+      forget();
+      turnApp('active');
+      await screen.pass(3000);
+      assert.deepEqual(heard(), [['say', WARNING], ['focus', TITLE]], 'heard when the app is opened');
+      forget();
+      for (const next of ['inactive', 'active', 'background', 'active']) {
+        turnApp(next);
+        await screen.pass(3000);
+      }
+      assert.deepEqual(heard(), [], 'and not each time after that');
+    });
+  }
+});
+
+test('a warning that arrived while the app was away is not spoken if its card is gone when the app is opened', async (t) => {
+  await t.test('Result closed meanwhile: the phone reads its own alert, and the app adds no speech', async (one) => {
+    const screen = await writing(one);
+    turnApp('background');
+    await screen.answer(0, DANGER);
+    screen.swipeBack();
+    forget();
+    turnApp('active');
+    await screen.pass(3000);
+    assert.deepEqual(heard(), []);
+    assert.equal(alerts.length, 1);
+    await pressAlert('Close');
+  });
+  await t.test('heard, then cleared by another category', async (one) => {
+    const screen = await writing(one);
+    turnApp('background');
+    await screen.answer(0, DANGER);
+    turnApp('active');
+    await screen.pass(3000);
+    await choose(screen, SIDEWALK_OPTION);
+    turnApp('background');
+    forget();
+    turnApp('active');
+    await screen.pass(3000);
+    assert.deepEqual([heard(), alerts], [[], []]);
+  });
+});
+
+test('a warning that arrived in the open app is not repeated by switching apps, even within the first second', async (t) => {
+  const screen = await writing(t);
+  forget();
+  await screen.answer(0, DANGER);
+  await screen.pass(300);
+  assert.deepEqual(heard(), [['say', WARNING], ['focus', TITLE]]);
+  forget();
+  for (const next of ['background', 'active', 'inactive', 'active']) {
+    turnApp(next);
+    await screen.pass(3000);
+  }
+  assert.deepEqual(heard(), []);
+});
+
+test('a warning card as tall as the report it replaces, drawn in one update as React does, is still scrolled into view', async (t) => {
+  const screen = await writing(t);
+  await choose(screen, SIDEWALK_OPTION);
+  await screen.press(WRITE);
+  await screen.answer(1, { ...SAFE, category: SIDEWALK.label });
+  await screen.pass(3000);
+  assert.ok(screen.has('Copy report'));
+  forget();
+  screen.holdFrames();
+  await screen.answer(0, DANGER);
+  screen.release();
+  await assertWarned(screen, 'one update');
+});
+
 test('two emergencies: the second says nothing while the first card is up, and is shown if the list was opened over the first', async (t) => {
   await t.test('card up', async (one) => {
     const screen = await writing(one);
@@ -224,7 +338,7 @@ test('two emergencies: the second says nothing while the first card is up, and i
   });
 });
 
-test('an answer about a photo that was replaced or left is dropped, even an emergency, since its screen is gone', async (t) => {
+test("an emergency about a photo that was replaced or left is never drawn or said on the next screen; the phone's own alert carries it (#317)", async (t) => {
   await t.test('replaced', async (one) => {
     const screen = await writing(one);
     await screen.replacePhoto('two');
@@ -234,6 +348,8 @@ test('an answer about a photo that was replaced or left is dropped, even an emer
     assert.deepEqual(log, []);
     assert.ok(!screen.text().includes(TITLE), "the new photo does not wear the old one's warning");
     assert.ok(screen.has(WRITE));
+    assert.equal(alerts.length, 1);
+    await pressAlert('Close');
   });
   await t.test('left with Back', async (one) => {
     const screen = await writing(one);
@@ -243,6 +359,8 @@ test('an answer about a photo that was replaced or left is dropped, even an emer
     await screen.answer(0, DANGER);
     await screen.pass(3000);
     assert.deepEqual(log, [], 'nothing is said over the Report screen');
+    assert.equal(alerts.length, 1);
+    await pressAlert('Close');
   });
 });
 
@@ -307,6 +425,21 @@ test('the card holds Back and Change for one second only, then both work', async
   screen.tap(BACK);
   assert.equal(screen.up(), false);
   assert.equal(hardware.length, 0, 'the Back listener goes with the screen');
+});
+
+test('Call 911 works from the first moment of the card, and nothing looks or is announced as disabled while other taps are held', async (t) => {
+  const screen = await writing(t);
+  forget();
+  await screen.answer(0, DANGER);
+  const now = screen.html();
+  assert.doesNotMatch(now, /data-disabled/);
+  screen.tap('Call 911');
+  assert.deepEqual(opened, ['tel:911'], 'at once, with no time passed');
+  await screen.pass(500);
+  screen.tap('Call 911');
+  assert.deepEqual(opened, ['tel:911', 'tel:911']);
+  await screen.pass(3000);
+  assert.equal(screen.html(), now, 'the screen is the same during the hold and after it');
 });
 
 test('Android Back is left alone for a normal report', async (t) => {

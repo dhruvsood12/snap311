@@ -118,7 +118,7 @@ test('DuplicateRow puts rowRef on the element that is read, and FaultCard puts a
 
 test('round 10 (design L-c focus): after a 503 not yet the unmounted Write button hands focus to the error line, read once, and Copy details is next', () => {
   const code = flat(source('app/result.tsx'));
-  const effect = code.match(/useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \}(.*?)\}, \[reportState\]\);/)?.[1];
+  const effect = code.match(/useEffect\(\(\) => \{ if \(reportState !== 'error' \|\| warned\.current\) \{ return; \}(.*?)\}, \[reportState\]\);/)?.[1];
   assert.ok(effect, 'no report-failed effect');
   const notYet = effect.match(/else if \(notYetLine\) \{(.*?)\}/)?.[1];
   assert.equal(notYet?.trim(), "focusSoon('fault');", 'the not yet branch moves focus to the card line and passes no speech, so the line is read once');

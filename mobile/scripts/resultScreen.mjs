@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import React, { createElement } from 'react';
+import React, { cloneElement, createElement } from 'react';
 import { appModule, stubModule } from './appModules.mjs';
 import { labels, liveApp, shownText } from './renderApp.mjs';
 
@@ -10,9 +10,16 @@ const words = (children) => [children].flat(3).filter((part) => typeof part === 
 export const log = [];
 export const opened = [];
 const handlers = new Map();
+const fields = new Map();
 export const hardware = [];
+export const alerts = [];
+export const showing = () => alerts.filter((alert) => alert.up);
+const appWatchers = new Set();
+let paused = false;
+let dialler = async () => true;
 let leave = null;
 let go = null;
+let setFocused = null;
 let first = null;
 
 export const CARD_TOP = 600;
@@ -59,9 +66,39 @@ stubModule('react-native', {
     if (name) {
       handlers.set(name, props.onPress);
     }
-    return base.Pressable(props);
+    return cloneElement(base.Pressable(props), { 'data-disabled': props.disabled || props.accessibilityState?.disabled ? 'true' : undefined });
   },
-  Linking: { openURL: (url) => opened.push(url) },
+  TextInput: function TextInput(props) {
+    useHost(props, () => ({ name: props.accessibilityLabel, focus() {} }));
+    fields.set(props.accessibilityLabel, props.onChangeText);
+    return base.Text({ ...props, children: props.value });
+  },
+  Linking: {
+    openURL: (url) => {
+      opened.push(url);
+      return dialler();
+    },
+  },
+  Alert: {
+    alert: (title, text, buttons, options) => {
+      const android = globalThis.__appStubs['react-native'].Platform.OS === 'android';
+      const dropped = android && paused;
+      const [old] = android && !dropped ? showing() : [];
+      alerts.push({ title, text, buttons, options, up: !dropped });
+      assert.ok(alerts.length < 60, 'the alerts keep replacing each other');
+      if (old) {
+        takeDown(old);
+      }
+    },
+  },
+  AppState: {
+    currentState: 'active',
+    addEventListener: (name, watcher) => {
+      assert.equal(name, 'change');
+      appWatchers.add(watcher);
+      return { remove: () => appWatchers.delete(watcher) };
+    },
+  },
   BackHandler: {
     addEventListener: (name, handler) => {
       assert.equal(name, 'hardwareBackPress');
@@ -88,6 +125,11 @@ stubModule('expo-file-system', {
 stubModule('expo-router', {
   ...globalThis.__appStubs['expo-router'],
   router: { navigate() {}, back: () => leave?.(), canGoBack: () => true },
+  useIsFocused: () => {
+    const [focused, set] = React.useState(true);
+    setFocused = set;
+    return focused;
+  },
   useLocalSearchParams: () => {
     const [handoff, setHandoff] = React.useState(first);
     go = setHandoff;
@@ -118,6 +160,52 @@ export function checkWith(answer) {
   answerCheck = answer;
 }
 
+export function dialWith(answer) {
+  dialler = answer;
+}
+
+export function phoneIs(os) {
+  globalThis.__appStubs['react-native'].Platform.OS = os;
+}
+
+export function takeDown(alert) {
+  alert.up = false;
+  if (globalThis.__appStubs['react-native'].Platform.OS === 'android') {
+    alert.options.onDismiss?.();
+  }
+}
+
+export async function pressAlert(text) {
+  const [alert] = showing();
+  assert.ok(alert, `an alert is up to press ${text} on`);
+  alert.up = false;
+  alert.buttons.find((button) => button.text === text).onPress();
+  await settle();
+}
+
+export async function closeAlerts() {
+  for (let i = 0; showing().length > 0; i += 1) {
+    assert.ok(i < 10, 'Close brings the alert back for ever');
+    await pressAlert('Close');
+  }
+}
+
+export function pausePhone() {
+  paused = true;
+}
+
+export function turnApp(state) {
+  paused = state === 'background';
+  globalThis.__appStubs['react-native'].AppState.currentState = state;
+  for (const watcher of [...appWatchers]) {
+    watcher(state);
+  }
+}
+
+export const watching = () => appWatchers.size;
+
+export const type = (field, text) => fields.get(field)(text);
+
 globalThis.fetch = async (url, init = {}) => {
   const path = new URL(url).pathname;
   asked.push(path);
@@ -129,7 +217,7 @@ globalThis.fetch = async (url, init = {}) => {
   }
   assert.equal(path, '/report');
   return new Promise((resolve, reject) => {
-    reports.push({ label: JSON.parse(init.body).chosen_label, answer: (body) => resolve(json(body)), fail: () => reject(new TypeError('Network request failed')) });
+    reports.push({ label: JSON.parse(init.body).chosen_label, answer: (body, status) => resolve(json(body, status)), fail: () => reject(new TypeError('Network request failed')) });
   });
 };
 
@@ -143,14 +231,16 @@ const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, lan
 
 export async function open(t, { where = SF, check = CHECKED } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
-  for (const list of [log, opened, asked, reports, hardware]) {
+  for (const list of [log, opened, asked, reports, hardware, alerts]) {
     list.length = 0;
   }
   handlers.clear();
   answerCheck = () => json(check);
   first = photo('one', where);
+  phoneIs('ios');
   const live = await liveApp('app/result.tsx', 'default');
   let up = true;
+  let slow = false;
   const close = () => {
     if (up) {
       up = false;
@@ -161,7 +251,7 @@ export async function open(t, { where = SF, check = CHECKED } = {}) {
     close();
     t.mock.timers.reset();
   });
-  leave = close;
+  leave = () => (slow ? live.holdFrames() : close());
   const pass = async (ms) => {
     await settle();
     for (let step = 0; step < ms / 50; step += 1) {
@@ -174,6 +264,14 @@ export async function open(t, { where = SF, check = CHECKED } = {}) {
     pass,
     settle,
     up: () => up,
+    swipeBack: () => leave(),
+    slowly() {
+      slow = true;
+    },
+    gone: close,
+    cover: () => setFocused(false),
+    uncover: () => setFocused(true),
+    html: () => live.html(),
     text: () => shownText(live.html()),
     names: () => labels(live.html()),
     has: (label) => live.idOf(label) !== null,
@@ -182,6 +280,9 @@ export async function open(t, { where = SF, check = CHECKED } = {}) {
       return handlers.get(label);
     },
     tap: (label) => live.press(label),
+    holdEffects: live.holdEffects,
+    holdFrames: live.holdFrames,
+    release: live.release,
     async press(label) {
       live.press(label);
       await pass(2000);
