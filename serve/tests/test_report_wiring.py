@@ -761,15 +761,15 @@ def test_only_the_report_unavailable_type_answers_not_yet(api, synthetic, made, 
 
 
 def place_ts_rule():
-    """inSanFrancisco as mobile/src/place.ts writes it, read from the file: SF_BOUNDS, MARIN_HEADLANDS, each comparison
+    """inV1SanFranciscoBox as mobile/src/place.ts writes it, read from the file: SF_BOUNDS, MARIN_HEADLANDS, each comparison
     and the Marin Headlands exclusion, as a Python function. No number or operator here is a copy of the app's."""
     text = (ROOT / "mobile" / "src" / "place.ts").read_text()
     number = r"(-?\d+(?:\.\d+)?)"
     bounds = re.search(rf"export const SF_BOUNDS = \{{ south: {number}, north: {number}, west: {number}, east: {number} \}};",
                        text)
     marin = re.search(rf"const MARIN_HEADLANDS = \{{ south: {number}, east: {number} \}};", text)
-    rule = re.search(r"export function inSanFrancisco\(lat: number, lng: number\) \{\s*return \((.*?)\);\s*\}", text, re.S)
-    assert bounds and marin and rule, "inSanFrancisco in mobile/src/place.ts changed shape"
+    rule = re.search(r"export function inV1SanFranciscoBox\(lat: number, lng: number\) \{\s*return \((.*?)\);\s*\}", text, re.S)
+    assert bounds and marin and rule, "inV1SanFranciscoBox in mobile/src/place.ts changed shape"
     named = dict(zip(("south", "north", "west", "east"), map(float, bounds.groups())))
     marin_south, marin_east = map(float, marin.groups())
     ops = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
@@ -780,7 +780,7 @@ def place_ts_rule():
     rest = exclude.sub("", compare.sub("", rule[1])).replace("Number.isFinite(lat)", "").replace("Number.isFinite(lng)", "")
     assert excluded and sorted((v, k) for v, _, k in clauses) == [("lat", "north"), ("lat", "south"), ("lng", "east"),
                                                                   ("lng", "west")]
-    assert rest.replace("&&", "").split() == [], "inSanFrancisco has a clause this test does not read"
+    assert rest.replace("&&", "").split() == [], "inV1SanFranciscoBox has a clause this test does not read"
 
     def in_sf(lat, lng):
         point = {"lat": lat, "lng": lng}

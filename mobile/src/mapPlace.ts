@@ -7,7 +7,7 @@ import { dayAgo, dayAgoSpoken, pacificDay } from './elapsed';
 import { GROUP_MARKS, type GroupMark } from './groupMarks';
 import type { ListedCluster, MapReport, ReportCluster } from './live';
 import { onMap } from './mapSave';
-import { type CityId, PLACE_CITIES, cityAt } from './place';
+import { type CityId, PLACE_CITIES, cityAt, inV1SanFranciscoBox } from './place';
 
 export const V1_CLUSTER_RADIUS_M = 75;
 
@@ -60,7 +60,7 @@ export function placeAddress(report: MapReport) {
 
 export function placeCity(report: MapReport): CityId | null {
   if (report.jurisdiction === undefined || report.jurisdiction === null) {
-    return cityAt(report.lat, report.lng)?.id ?? null;
+    return inV1SanFranciscoBox(report.lat, report.lng) ? 'sf' : (cityAt(report.lat, report.lng)?.id ?? null);
   }
   return PLACE_CITIES.find((city) => city.id === report.jurisdiction)?.id ?? null;
 }

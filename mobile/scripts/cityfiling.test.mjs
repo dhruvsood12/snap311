@@ -46,7 +46,7 @@ function between(code, start, end) {
 function build() {
   const parts = ['OpenSf311', 'OpenFiling', 'CallFiling'].map((name) => declaration(RESULT, name)).join('\n');
   const expressions = between(RESULT, 'const filingLink = plan ?', 'const evidence');
-  const body = `${parts}\nfunction links(plan) {\n${expressions}\nreturn { filingLink, callLink };\n}\nreturn links;`;
+  const body = `${parts}\nfunction links(plan, sf = plan === null) {\n${expressions}\nreturn { filingLink, callLink };\n}\nreturn links;`;
   const js = ts.transpile(body, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'links.tsx');
   const opened = [];
   const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
@@ -256,8 +256,8 @@ test("Result's route card names the same 311 service and request type as the pla
   assert.deepEqual(routeTexts(plan, fontana, generic, 'graffiti'), { detail: routeDetailText(generic), why: routeWhyText(plan, generic) }, 'other California places keep the server request type');
   const result = RESULT.replace(/\s+/g, ' ');
   assert.match(result, /const route = plan \? routeTexts\(plan, cityId \? \{ id: cityId \} : null, city\?\.request_type, routeLabel\) : null;/);
-  assert.match(result, /\{plan \? \( <RoutedCard name=\{plan\.place\} detail=\{route\?\.detail\} group=\{group\} why=\{route\?\.why\} \/>/);
-  assert.match(result, /line: service \? serviceCategoryText\(service, selected\) : plan \? departmentLine\(city\?\.request_type\?\.department \?\? null\) : departmentLine\(chosen\.agency\)/, 'the copied details name the city category for LA and SD, never a department');
+  assert.match(result, /\{plan \? \( <RoutedCard nameRef=\{routeName\} name=\{plan\.place\} detail=\{route\?\.detail\} group=\{group\} why=\{route\?\.why\} \/>/);
+  assert.match(result, /line: service \? serviceCategoryText\(service, selected\) : plan \? departmentLine\(city\?\.request_type\?\.department \?\? null\) : sf \? departmentLine\(chosen\.agency\) : null,/, 'the copied details name the city category for LA and SD, never a department, and the San Francisco one only in San Francisco (#319)');
   assert.match(result, /text=\{reportText\( report, reportName \?\? \(notCityIssue \? 'Not a city issue' : chosen\.name\), input\.address, location, service \? serviceCategoryText\(service, report\.category\) : departmentLine\(report\.agency\), \)\}/, 'nor does the copied report');
   assert.doesNotMatch(result, /routeDetailText\(city/, 'Result reads the route through routeTexts');
 });
@@ -311,8 +311,10 @@ test('round 7 B1: an LA or SD Result routes from bundled pack data at once, with
   assert.match(result, /const plan = resultPlan\(city, location\);/, 'the plan falls back to the bundled pack for an LA or SD point');
   assert.match(result, /const cityId = routeCityId\(city, location\); const service = cityServiceOf\(cityId\);/);
   assert.match(result, /focusSoon\('heading', \[classificationText\(name, top\.prob, routedName\(location, agency\)\)\]\);/, 'the city name is spoken, never an SF agency');
-  assert.match(result, /source: service \? pickerSourceText\(service, category\.label\) : `Usually \$\{agencyTitle\(category\.primary_agency\)\}`,/, 'the picker names the city category for LA and SD; SF keeps Usually');
-  assert.match(result, /body=\{ notYetLine \?\? `\$\{reportError \?\? ''\} Your photo, category and choices are kept\. \$\{plan \? reportFailedHintText\(plan\) : SF_FAILED_HINT\}`\.trim\(\) \}/, 'a 503 not yet for LA or SD reads design line as the whole error body');
+  assert.match(result, /const failedHint = plan \? reportFailedHintText\(plan\) : sf \? SF_FAILED_HINT : '';/);
+  assert.match(result, /const fileHint = plan \? fileHintText\(plan\) : sf \? SF_FILE_HINT : NO_REPORT_HINT;/);
+  assert.match(result, /source: service \? pickerSourceText\(service, category\.label\) : sf \? `Usually \$\{agencyTitle\(category\.primary_agency\)\}` : groupName\(groupOf\(category\.label\)\),/, 'the picker names the city category for LA and SD; SF keeps Usually, and any other place reads the kind of work (#319)');
+  assert.match(result, /body=\{ notYetLine \?\? `\$\{reportError \?\? ''\} Your photo, category and choices are kept\. \$\{failedHint\}`\.trim\(\) \}/, 'a 503 not yet for LA or SD reads design line as the whole error body');
   assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/);
 });
 
@@ -329,12 +331,13 @@ test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, 
   const RoutedCard = 'RoutedCard';
   const React = { createElement: (type, props) => ({ type, props: props ?? {} }) };
   const card = (scope) =>
-    new Function('React', 'RoutedCard', 'pending', 'service', 'plan', 'pendingInfo', 'top', 'groupOf', 'serviceWhyText', 'agencyTitle', 'agencyUnit', 'routeWhy', js)(
+    new Function('React', 'RoutedCard', 'pending', 'service', 'plan', 'sf', 'pendingInfo', 'top', 'groupOf', 'serviceWhyText', 'agencyTitle', 'agencyUnit', 'routeWhy', js)(
       React,
       RoutedCard,
       scope.pending,
       scope.service,
       scope.plan,
+      scope.sf ?? scope.plan === null,
       scope.pendingInfo,
       { label: 'pavement_defect' },
       groupOf,
@@ -536,10 +539,11 @@ function contractExampleFiling() {
   return JSON.parse(readFileSync(join(ROOT, 'contracts', 'examples', 'context.response.la.json'), 'utf8')).filing;
 }
 
-test('the Result screen falls back to the SF button only when there is no city plan', () => {
+test('the Result screen offers the SF button only in San Francisco, never just because there is no city plan (#319)', () => {
   const { links } = build();
   const sf = expand(links(null).filingLink);
   assert.equal(sf.props.label, 'Open sf311.org');
+  assert.equal(links(null, false).filingLink, null, 'no plan and not San Francisco: no link at all');
   assert.equal(links(null).callLink, null);
 });
 
@@ -702,7 +706,7 @@ async function runCheck(body, location, label = body.label) {
 }
 
 function checkCard(state, context, location, extra = {}) {
-  const start = RESULT.indexOf("{location && contextState === 'loading' ? (");
+  const start = RESULT.indexOf("{location && placed && contextState === 'loading' ? (");
   const end = RESULT.indexOf('<View style={styles.section}>', RESULT.indexOf("{location && contextState === 'skipped' && (checked || reportState === 'loading') ? ("));
   assert.ok(start > 0 && end > start, 'the check card and its fault card sit between the route card and the evidence table');
   const js = ts.transpile(`return (<>${RESULT.slice(start, end)}</>);`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'card.tsx');
@@ -748,6 +752,9 @@ function checkCard(state, context, location, extra = {}) {
       reportState: 'idle',
       noCheckMessage: NO_CHECK_REF,
       canReport: S.offersReport(context, location),
+      placed: S.placeKnown(context, location),
+      placeLostTitle: () => 'lost',
+      placeLostBody: () => 'lost',
       ...extra,
       ...S,
     };

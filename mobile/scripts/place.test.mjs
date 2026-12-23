@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../src/a11yText.ts';
-import { OUTSIDE_LABEL, inCalifornia, inSanFrancisco, noLocationNote, outsideNote, pacificDate, phoneForPhotoNote, placedNote, placeFix, sanFranciscoDate } from '../src/place.ts';
+import { OUTSIDE_LABEL, inCalifornia, inSanFrancisco, inV1SanFranciscoBox, noLocationNote, outsideNote, pacificDate, phoneForPhotoNote, placedNote, placeFix, sanFranciscoDate } from '../src/place.ts';
 import { LIMIT_SETTLE_MS, keyRefused } from '../src/typingLimit.ts';
 
 const CAPTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app', '(tabs)', 'index.tsx');
@@ -49,6 +49,30 @@ test('points outside San Francisco are not', () => {
     [Number.NaN, -122.43],
   ]) {
     assert.equal(inSanFrancisco(lat, lng), false, `${lat}, ${lng}`);
+  }
+});
+
+test("San Francisco is its real outline, not a box: the neighbours the old box held are out, and the city's own points at the line are in (#319)", () => {
+  for (const [lat, lng, where] of [
+    [37.708, -122.45, 'Daly City'],
+    [37.7081, -122.445, 'Daly City'],
+    [37.708, -122.396, 'Brisbane'],
+    [37.708, -122.491, 'unincorporated San Mateo County'],
+    [37.825, -122.341, 'Oakland'],
+    [37.839, -122.349, 'Berkeley'],
+    [37.801, -122.34, 'Alameda'],
+  ]) {
+    assert.equal(inV1SanFranciscoBox(lat, lng), true, `${where}: the old box took it in`);
+    assert.equal(inSanFrancisco(lat, lng), false, `${where}: ${lat}, ${lng}`);
+  }
+  for (const [lat, lng, where] of [
+    [37.7087, -122.45, 'just north of the Daly City line'],
+    [37.7096, -122.47, 'Ocean View, at the line'],
+    [37.7125, -122.39, 'Candlestick Point'],
+    [37.7599, -122.5107, 'Ocean Beach'],
+    [37.8189, -122.3707, 'Treasure Island'],
+  ]) {
+    assert.equal(inSanFrancisco(lat, lng), true, `${where}: ${lat}, ${lng}`);
   }
 });
 
@@ -1001,7 +1025,7 @@ test('the Los Angeles and San Diego outlines keep the enclaves and the neighbour
   }
 });
 
-const CITY_OUTLINES = { LOS_ANGELES: { geoid: '0644000', contains: 'inLosAngeles' }, SAN_DIEGO: { geoid: '0666000', contains: 'inSanDiego' } };
+const CITY_OUTLINES = { SAN_FRANCISCO: { geoid: '0667000', contains: 'inSanFrancisco' }, LOS_ANGELES: { geoid: '0644000', contains: 'inLosAngeles' }, SAN_DIEGO: { geoid: '0666000', contains: 'inSanDiego' } };
 const OUTLINE_TOLERANCE_M = 100;
 
 const outlineBlock = (text, name) => {
@@ -1016,8 +1040,10 @@ test('the city outlines are what scripts/build_city_outlines.py builds: its vert
   const expected = Object.fromEntries([...script.match(/^VERTICES = \{([^}]*)\}$/m)[1].matchAll(/"(\w+)": (\d+)/g)].map(([, name, count]) => [name, Number(count)]));
   assert.match(script, /^SOURCE_SHA256 = "944c67588b1feba2e4540afb2d568a828ea3efaf1b8ef766f909091a8bea63a5"$/m);
   assert.match(script, /^TOLERANCE_M = 50\.0$/m);
-  assert.match(script, /^OUTLINES = \{"LOS_ANGELES": "0644000", "SAN_DIEGO": "0666000"\}$/m);
-  const boxes = { LOS_ANGELES: [33.6, 34.4, -118.7, -118.1], SAN_DIEGO: [32.5, 33.2, -117.3, -116.5] };
+  assert.match(script, /^OUTLINES = \{"SAN_FRANCISCO": "0667000", "LOS_ANGELES": "0644000", "SAN_DIEGO": "0666000"\}$/m);
+  assert.match(script, /^PRECISION = \{"SAN_FRANCISCO": \(0\.0, 6\)\}$/m, 'San Francisco is not simplified, so no neighbour is taken for it (#319)');
+  const places = { SAN_FRANCISCO: 6, LOS_ANGELES: 4, SAN_DIEGO: 4 };
+  const boxes = { SAN_FRANCISCO: [37.6, 38, -123.2, -122.2], LOS_ANGELES: [33.6, 34.4, -118.7, -118.1], SAN_DIEGO: [32.5, 33.2, -117.3, -116.5] };
   for (const name of Object.keys(CITY_OUTLINES)) {
     const block = outlineBlock(place, name);
     const vertices = [...block.matchAll(/\[(-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?)\]/g)].map(([, lng, lat]) => [Number(lng), Number(lat)]);
@@ -1025,7 +1051,8 @@ test('the city outlines are what scripts/build_city_outlines.py builds: its vert
     const [south, north, west, east] = boxes[name];
     for (const [lng, lat] of vertices) {
       assert.ok(lat > south && lat < north && lng > west && lng < east, `${name} ${lng}, ${lat} stays near the city`);
-      assert.ok(/^-?\d+(\.\d{1,4})?$/.test(String(lng)) && /^-?\d+(\.\d{1,4})?$/.test(String(lat)), `${name} rounds to 4 places`);
+      const rounded = new RegExp(`^-?\\d+(\\.\\d{1,${places[name]}})?$`);
+      assert.ok(rounded.test(String(lng)) && rounded.test(String(lat)), `${name} rounds to ${places[name]} places`);
     }
   }
 });
@@ -1066,7 +1093,7 @@ function lineDistance(rings, lat, lng) {
   return best;
 }
 
-test('the Los Angeles and San Diego outlines agree with the cached CA boundary file everywhere but within 100 m of the city line (skips when the file is not cached)', async (t) => {
+test('the city outlines agree with the cached CA boundary file: San Francisco everywhere, Los Angeles and San Diego everywhere but within 100 m of the city line (skips when the file is not cached)', async (t) => {
   const file = join(ROOT, 'serve', 'cache', 'ca_boundaries.v1.geojson');
   if (!existsSync(file)) {
     t.skip('serve/cache/ca_boundaries.v1.geojson is not cached; scripts/fetch_boundaries.sh fetches it');
@@ -1092,7 +1119,7 @@ test('the Los Angeles and San Diego outlines agree with the cached CA boundary f
         inside += truth ? 1 : 0;
         if (truth !== place[contains](lat, lng)) {
           const off = lineDistance(rings, lat, lng);
-          if (off > OUTLINE_TOLERANCE_M) wrong.push(`${lat.toFixed(4)}, ${lng.toFixed(4)} is ${Math.round(off)} m from the line`);
+          if (name === 'SAN_FRANCISCO' || off > OUTLINE_TOLERANCE_M) wrong.push(`${lat.toFixed(4)}, ${lng.toFixed(4)} is ${Math.round(off)} m from the line`);
         }
       }
     }
@@ -1767,7 +1794,7 @@ test('mutants: the SD hole stays out, and the outline blocks in place.ts match t
   const place = readFileSync(join(SRC, 'place.ts'), 'utf8');
   const script = readFileSync(join(ROOT, 'scripts', 'build_city_outlines.py'), 'utf8');
   const pinned = Object.fromEntries([...script.match(/^OUTLINE_SHA256 = \{([^}]*)\}$/m)[1].matchAll(/"(\w+)": "([0-9a-f]{64})"/g)].map(([, name, hash]) => [name, hash]));
-  assert.deepEqual(Object.keys(pinned).sort(), ['LOS_ANGELES', 'SAN_DIEGO']);
+  assert.deepEqual(Object.keys(pinned).sort(), ['LOS_ANGELES', 'SAN_DIEGO', 'SAN_FRANCISCO']);
   for (const [name, hash] of Object.entries(pinned)) {
     assert.equal(createHash('sha256').update(outlineBlock(place, name)).digest('hex'), hash, `${name} in place.ts is the block the script pins; rebuild it, never edit it`);
   }

@@ -753,7 +753,7 @@ def _raised_at(error):
 
 
 def _in_v1_sf(lat, lng):
-    """The app's v1 San Francisco check (inSanFrancisco in mobile/src/place.ts): the county's box without the Marin
+    """The app's v1 San Francisco check (inV1SanFranciscoBox in mobile/src/place.ts): the county's box without the Marin
     Headlands. /report uses it only for a point the resolver cannot answer, and /context only without the boundary
     file."""
     south, north, west, east = V1_SF_BOUNDS

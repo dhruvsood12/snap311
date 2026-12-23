@@ -1,5 +1,5 @@
 import type { Filing, Jurisdiction, RequestType } from './api/types';
-import { outsideCaliforniaText, retryOrCopyText, writerOffText } from './a11yText';
+import { type CheckNews, checkNews, findingPlaceText, outsideCaliforniaText, placeLostText, placeNews, retryOrCopyText, writerOffText } from './a11yText';
 import { agencyTitle } from './categories';
 import { type FilingPlan, filingPlan, routeDetailText, routeWhyText, safeUrl } from './filing';
 import { type CityId, PLACE_CITIES, type Point, cityAt } from './place';
@@ -122,11 +122,22 @@ export function resultPlan(city: CityAnswer | null | undefined, location: Point 
   return { place: here.name, name: service.channel, url: safeUrl(service.url), phone: null, phoneLabel: null, tel: null, app: null, general: false, outside: false };
 }
 
+export function isSanFrancisco(city: CityAnswer | null | undefined, location: Point | null | undefined) {
+  if (city?.jurisdiction) {
+    return city.jurisdiction.id === 'sf';
+  }
+  return !location || cityAt(location.lat, location.lng)?.id === 'sf';
+}
+
+export function placeKnown(city: CityAnswer | null | undefined, location: Point | null | undefined) {
+  return isSanFrancisco(city, location) || resultPlan(city, location) !== null;
+}
+
 export function contextFits(context: { jurisdiction?: Jurisdiction | null }, location: Point | null | undefined) {
   if (context.jurisdiction || !location) {
     return true;
   }
-  return cityAt(location.lat, location.lng)?.id === 'sf';
+  return isSanFrancisco(null, location);
 }
 
 export function offersReport(context: (CityAnswer & { report_writer_on?: boolean }) | null, location: Point | null) {
@@ -137,6 +148,9 @@ export function offersReport(context: (CityAnswer & { report_writer_on?: boolean
 }
 
 export function noReportText(city: CityAnswer | null, location: Point | null, failed: boolean) {
+  if (!placeKnown(city, location)) {
+    return failed ? placeLostText() : findingPlaceText();
+  }
   const plan = resultPlan(city, location);
   if (plan?.outside) {
     return outsideCaliforniaText();
@@ -169,10 +183,33 @@ export function noCheckLine(context: CityAnswer, location: Point | null | undefi
   return noCheckText(resultPlan(context, location), context.jurisdiction?.id);
 }
 
-export function routedName(location: Point | null | undefined, agency: string | null) {
-  const here = location ? cityAt(location.lat, location.lng) : null;
-  if (here && here.id !== 'sf') {
-    return here.name;
+export function routedName(location: Point | null | undefined, agency: string | null, city: CityAnswer | null = null) {
+  if (isSanFrancisco(city, location)) {
+    return agency ? agencyTitle(agency) : null;
   }
-  return agency ? agencyTitle(agency) : null;
+  const plan = resultPlan(city, location);
+  return plan && !plan.outside ? plan.place : null;
+}
+
+export function checkStarts(location: Point | null, radius: number, retry: boolean): CheckNews {
+  return placeKnown(null, location) ? checkNews({ state: 'loading' }, radius, retry) : placeNews('finding', retry);
+}
+
+export function checkFails(city: CityAnswer | null, location: Point | null, radius: number, retry: boolean): CheckNews {
+  if (!placeKnown(city, location)) {
+    return placeNews('lost', retry);
+  }
+  return checkNews({ state: 'error' }, radius, retry, offersReport(city, location) ? null : noReportText(city, location, true));
+}
+
+export function withRoute(news: CheckNews, city: CityAnswer | null, location: Point | null, agency: () => string | null): CheckNews {
+  if (placeKnown(null, location) || !city?.jurisdiction) {
+    return news;
+  }
+  const name = routedName(location, isSanFrancisco(city, location) ? agency() : null, city);
+  if (!name) {
+    return news;
+  }
+  const [line, ...rest] = news.speech;
+  return { ...news, speech: [line ? `Routed to ${name}. ${line}` : `Routed to ${name}.`, ...rest] };
 }

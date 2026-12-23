@@ -145,7 +145,7 @@ export type CheckOutcome =
   | { state: 'none'; line: string }
   | { state: 'error' };
 
-export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | 'noCheck' | null; speech: string[] };
+export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | 'noCheck' | 'route' | null; speech: string[] };
 
 export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean, noReport: string | null = null): CheckNews {
   const canReport = noReport === null;
@@ -231,6 +231,37 @@ export function writerOffText(place: string, channel: string) {
 
 export function retryOrCopyText(place: string, channel: string) {
   return `Retry the check above, or copy the details and ${fileYourselfText(place, channel)}.`;
+}
+
+export function findingPlaceText() {
+  return 'Finding the city or county…';
+}
+
+export function placeLostName() {
+  return 'City or county not found';
+}
+
+export function placeLostTitle() {
+  return "Couldn't find the city or county";
+}
+
+export function placeLostBody(reason: string | null) {
+  return `Fixline couldn't work out where to report this${reason ? ` (${reason})` : ''}.`;
+}
+
+export function placeLostText() {
+  return 'Try again above, or copy the details and report the problem to your city or county.';
+}
+
+export function placeLostSpeech() {
+  return `${placeLostTitle()}. Try again.`;
+}
+
+export function placeNews(state: 'finding' | 'lost', retry: boolean): CheckNews {
+  if (state === 'finding') {
+    return { focus: retry ? 'route' : null, speech: [] };
+  }
+  return { focus: retry ? 'retry' : null, speech: [placeLostSpeech()] };
 }
 
 export function outsideCaliforniaText() {

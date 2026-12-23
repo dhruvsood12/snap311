@@ -58,6 +58,7 @@ const OUTSIDE_CALIFORNIA: Jurisdiction = {
 };
 
 const MOCK_BOUNDARIES = 'mock';
+const MOCK_ELSEWHERE = 'the mock knows San Francisco, Los Angeles and San Diego only, not other California places';
 
 function mockCity(lat: number, lng: number) {
   const city = cityAt(lat, lng);
@@ -109,7 +110,16 @@ function packFields(id: CityId, jurisdiction: Jurisdiction, label: string): Juri
 
 function fieldsAt(label: string, lat: number | undefined, lng: number | undefined): JurisdictionFields {
   const city = lat !== undefined && lng !== undefined ? mockCity(lat, lng) : null;
-  return city ? packFields(city.id, city.jurisdiction, label) : packFields('sf', MOCK_JURISDICTION, label);
+  if (city) {
+    return packFields(city.id, city.jurisdiction, label);
+  }
+  if (lat === undefined || lng === undefined || inSanFrancisco(lat, lng)) {
+    return packFields('sf', MOCK_JURISDICTION, label);
+  }
+  if (inCalifornia(lat, lng)) {
+    throw new Error(MOCK_ELSEWHERE);
+  }
+  return { jurisdiction: OUTSIDE_CALIFORNIA, request_type: null, filing: filingWith(OUTSIDE_CALIFORNIA.name, null, undefined, null, null), pack_version: PACKS.sf.pack_version };
 }
 
 function cityContext(label: string, fields: JurisdictionFields): CityContext {
@@ -142,7 +152,7 @@ function mockJurisdiction(lat: number, lng: number): JurisdictionResponse | Juri
   }
   return {
     error: 'jurisdiction_unavailable',
-    detail: 'the mock knows San Francisco, Los Angeles and San Diego only, not other California places',
+    detail: MOCK_ELSEWHERE,
   };
 }
 

@@ -36,7 +36,11 @@ import {
   checkNews,
   classifyFailedText,
   emergencyText,
+  findingPlaceText,
   offMapText,
+  placeLostBody,
+  placeLostName,
+  placeLostTitle,
   reportFailedText,
   reportWrittenText,
   writerOffText,
@@ -62,6 +66,7 @@ import {
   RoutedSkeleton,
   Step,
   Thumb,
+  groupName,
   stamp,
   useElapsed,
 } from '../components/ResultParts';
@@ -87,19 +92,24 @@ import {
   reportFailedHintText,
 } from '../filing';
 import {
+  checkFails,
+  checkStarts,
   cityServiceOf,
   contextFits,
+  isSanFrancisco,
   noCheckLine,
   noLiveCheck,
   noReportText,
   offersReport,
   pickerSourceText,
+  placeKnown,
   resultPlan,
   routeCityId,
   routeTexts,
   routedName,
   serviceCategoryText,
   serviceWhyText,
+  withRoute,
 } from '../cityService';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
@@ -128,6 +138,8 @@ const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or 
 const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';
 const CHECKING_HINT = 'Checking open city reports nearby…';
 const NO_REPORT_HINT = 'We never file for you.';
+const COPY_DETAILS = 'Copy details for the city';
+const COPY_DETAILS_NO_PLACE = 'Copy details';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
   gps: 'Phone location',
@@ -326,7 +338,7 @@ function CallFiling({ label, name, caption, tel }: { label: string; name: string
 const SPEECH_AFTER_FOCUS_MS = 500;
 const WARNING_HOLD_MS = 1000;
 
-type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry' | 'noCheck' | 'fault';
+type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry' | 'noCheck' | 'fault' | 'route';
 
 function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentProps<typeof Text>['ref'] }) {
   const styles = useStyles();
@@ -440,6 +452,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const checkingText = useRef<ComponentRef<typeof Text>>(null);
   const noCheckMessage = useRef<ComponentRef<typeof Text>>(null);
   const faultLine = useRef<ComponentRef<typeof Text>>(null);
+  const routeName = useRef<ComponentRef<typeof Text>>(null);
   const duplicateRow = useRef<ComponentRef<typeof View>>(null);
   const retryLink = useRef<HostInstance>(null);
   const retrying = useRef(false);
@@ -484,7 +497,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     }
     const { target } = focusRequest;
     focusTimer.current = setTimeout(() => {
-      const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, noCheck: noCheckMessage, fault: faultLine }[target];
+      const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, noCheck: noCheckMessage, fault: faultLine, route: routeName }[target];
       moveFocus(ref.current);
       if (target === 'report' && ref.current && AppState.currentState === 'active') {
         warningGiven.current = true;
@@ -629,7 +642,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     const retry = retrying.current;
     retrying.current = false;
     setContextState('loading');
-    tell(checkNews({ state: 'loading' }, NEARBY_RADIUS_M, retry));
+    tell(checkStarts(location, NEARBY_RADIUS_M, retry));
     let cancelled = false;
     api
       .context(selected, location)
@@ -639,17 +652,18 @@ function Result({ input }: { input: IdentifyRequest }) {
           setContext(fits ? result : null);
           const known = fits ? result : null;
           const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));
+          const settle = (news: CheckNews) => tell(withRoute(news, known, location, () => describeCategory(selected, classification!).agency));
           if (fits && noLiveCheck(result)) {
             setContextError(null);
             setContextState('none');
-            tell(checkNews({ state: 'none', line: noCheckLine(result, location) }, NEARBY_RADIUS_M, retry, unavailable(false)));
+            settle(checkNews({ state: 'none', line: noCheckLine(result, location) }, NEARBY_RADIUS_M, retry, unavailable(false)));
           } else if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
-            tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, unavailable(true)));
+            settle(checkFails(known, location, NEARBY_RADIUS_M, retry));
           } else {
             setContextState('ready');
-            tell(
+            settle(
               checkNews(
                 { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX },
                 NEARBY_RADIUS_M,
@@ -664,7 +678,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           setContextError(e instanceof Error ? e.message : String(e));
           setContextState('error');
-          tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, offersReport(null, location) ? null : noReportText(null, location, true)));
+          tell(checkFails(null, location, NEARBY_RADIUS_M, retry));
         }
       });
     return () => {
@@ -938,11 +952,13 @@ function Result({ input }: { input: IdentifyRequest }) {
         state: !timing.prepared ? (error ? 'skipped' : 'waiting') : error ? 'failed' : 'running',
         ms: modelMs,
       },
-      {
-        label: `Open city reports within ${NEARBY_RADIUS_M} m`,
-        state: location ? after : 'skipped',
-        note: location ? undefined : 'no map point',
-      },
+      placeKnown(null, location)
+        ? {
+            label: `Open city reports within ${NEARBY_RADIUS_M} m`,
+            state: location ? after : 'skipped',
+            note: location ? undefined : 'no map point',
+          }
+        : { label: 'City or county', state: after },
       { label: 'Claude writes the report, where Fixline can', state: after, note: error ? undefined : 'when you ask' },
     ];
 
@@ -997,6 +1013,8 @@ function Result({ input }: { input: IdentifyRequest }) {
   const plan = resultPlan(city, location);
   const cityId = routeCityId(city, location);
   const service = cityServiceOf(cityId);
+  const sf = isSanFrancisco(city, location);
+  const placed = placeKnown(city, location);
 
   if (picking) {
     const suggested = new Set(classification.top_k.map((candidate) => candidate.label));
@@ -1039,7 +1057,7 @@ function Result({ input }: { input: IdentifyRequest }) {
                     option={{
                       id: category.label,
                       label: category.display_name,
-                      source: service ? pickerSourceText(service, category.label) : `Usually ${agencyTitle(category.primary_agency)}`,
+                      source: service ? pickerSourceText(service, category.label) : sf ? `Usually ${agencyTitle(category.primary_agency)}` : groupName(groupOf(category.label)),
                       confidence: '',
                     }}
                     selected={pending === category.label}
@@ -1071,7 +1089,7 @@ function Result({ input }: { input: IdentifyRequest }) {
             group={groupOf(pending)}
             why={serviceWhyText(service, pending)}
           />
-        ) : pending && pendingInfo?.agency && !plan ? (
+        ) : pending && pendingInfo?.agency && sf ? (
           <RoutedCard
             label="Routes to"
             right={pending === top.label ? 'Model pick' : 'Your pick'}
@@ -1120,12 +1138,14 @@ function Result({ input }: { input: IdentifyRequest }) {
   const routeLabel = checked && city === checked ? checked.category : selected;
   const route = plan ? routeTexts(plan, cityId ? { id: cityId } : null, city?.request_type, routeLabel) : null;
   const mapped = !!report && onMap(report.category);
-  const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;
-  const noReportLine = checking ? CHECKING_HINT : noReportText(city, location, contextState === 'error');
+  const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;
+  const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';
+  const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error');
+  const copyLabel = placed ? COPY_DETAILS : COPY_DETAILS_NO_PLACE;
   const details = detailsText(
     {
       name: chosen.name,
-      line: service ? serviceCategoryText(service, selected) : plan ? departmentLine(city?.request_type?.department ?? null) : departmentLine(chosen.agency),
+      line: service ? serviceCategoryText(service, selected) : plan ? departmentLine(city?.request_type?.department ?? null) : sf ? departmentLine(chosen.agency) : null,
     },
     input.address,
     location,
@@ -1135,9 +1155,9 @@ function Result({ input }: { input: IdentifyRequest }) {
     plan.url ? (
       <OpenFiling label={openFilingLabel(plan)} url={plan.url} />
     ) : null
-  ) : (
+  ) : sf ? (
     <OpenSf311 />
-  );
+  ) : null;
   const callLink =
     plan?.tel && plan.phoneLabel ? (
       <CallFiling label={callFilingLabel(plan)} name={callFilingName(plan)} caption={plan.phoneLabel} tel={plan.tel} />
@@ -1218,7 +1238,9 @@ function Result({ input }: { input: IdentifyRequest }) {
         place={where}
       />
       {plan ? (
-        <RoutedCard name={plan.place} detail={route?.detail} group={group} why={route?.why} />
+        <RoutedCard nameRef={routeName} name={plan.place} detail={route?.detail} group={group} why={route?.why} />
+      ) : !placed ? (
+        <RoutedCard nameRef={routeName} name={contextState === 'error' ? placeLostName() : findingPlaceText()} group={group} />
       ) : chosen.agency ? (
         <RoutedCard
           name={agencyTitle(chosen.agency)}
@@ -1229,7 +1251,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         />
       ) : null}
 
-      {location && contextState === 'loading' ? (
+      {location && placed && contextState === 'loading' ? (
         <GroupedList style={styles.check}>
           <View style={styles.dupLoading}>
             <ActivityIndicator color={colors.textMuted} />
@@ -1295,7 +1317,18 @@ function Result({ input }: { input: IdentifyRequest }) {
         </GroupedList>
       ) : null}
 
-      {location && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? (
+      {!placed && contextState === 'error' ? (
+        <View style={styles.section}>
+          <FaultCard
+            compact
+            kicker={placeLostTitle()}
+            body={placeLostBody(contextError)}
+            action={{ label: 'Try again', onPress: retryCheck }}
+            actionRef={retryLink}
+          />
+        </View>
+      ) : null}
+      {location && placed && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? (
         <View style={styles.section}>
           <FaultCard
             compact
@@ -1342,7 +1375,7 @@ function Result({ input }: { input: IdentifyRequest }) {
             bodyRef={faultLine}
             body={
               notYetLine ??
-              `${reportError ?? ''} Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim()
+              `${reportError ?? ''} Your photo, category and choices are kept. ${failedHint}`.trim()
             }
           />
         </View>
@@ -1399,7 +1432,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         ) : !report && !canReport ? (
           <>
             <Text style={type.bodyMuted}>{noReportLine}</Text>
-            <CopyButton text={details} label="Copy details for the city" primary />
+            <CopyButton text={details} label={copyLabel} primary />
             {filingLink ? <View style={styles.grid}>{filingLink}</View> : null}
             {callLink}
             <Text style={[type.small, styles.center]}>{NO_REPORT_HINT}</Text>
@@ -1419,7 +1452,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               </>
             )}
             <View style={styles.grid}>
-              <CopyButton text={details} label="Copy details for the city" />
+              <CopyButton text={details} label={copyLabel} />
               {filingLink}
             </View>
             {callLink}

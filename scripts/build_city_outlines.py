@@ -1,10 +1,11 @@
-"""Build the Los Angeles and San Diego outlines in mobile/src/place.ts from the cached boundary file.
+"""Build the San Francisco, Los Angeles and San Diego outlines in mobile/src/place.ts from the cached boundary file.
 
 Offline and standard library only. It reads the boundary file read-only, refuses it unless its sha256 is
 SOURCE_SHA256 (the geo-boundaries-v1 release asset, serve/geo/resolver.py BOUNDARIES_SHA256), takes the place
 features named in OUTLINES (TIGER 2026 geoids), and simplifies every ring of every part, holes included, with
 Douglas-Peucker at TOLERANCE_M on a local equirectangular projection. Coordinates are rounded to DECIMALS places
-and a ring keeps at least MIN_RING distinct points. It prints the TypeScript constants place.ts carries, or with
+and a ring keeps at least MIN_RING distinct points. San Francisco has its own entry in PRECISION: no simplification
+and the file's own 6 decimals, so the app and the resolver agree on every point but the resolver's 15 m snap (#319). It prints the TypeScript constants place.ts carries, or with
 --check compares them with place.ts and exits 1 on any difference. It fetches nothing.
 
 - **Source.** <cache-dir>/ca_boundaries.v1.geojson, or serve/cache/ca_boundaries.v1.geojson
@@ -37,9 +38,11 @@ TOLERANCE_M = 50.0
 DECIMALS = 4
 MIN_RING = 3
 PER_LINE = 5
-OUTLINES = {"LOS_ANGELES": "0644000", "SAN_DIEGO": "0666000"}
-VERTICES = {"LOS_ANGELES": 764, "SAN_DIEGO": 608}
+OUTLINES = {"SAN_FRANCISCO": "0667000", "LOS_ANGELES": "0644000", "SAN_DIEGO": "0666000"}
+PRECISION = {"SAN_FRANCISCO": (0.0, 6)}
+VERTICES = {"SAN_FRANCISCO": 415, "LOS_ANGELES": 764, "SAN_DIEGO": 608}
 OUTLINE_SHA256 = {
+    "SAN_FRANCISCO": "cfdc5cc4c267dea9e5a9ed1dc9f35b591336e75647cbf1941387e6c8641f74bc",
     "LOS_ANGELES": "90af2bdcd6be9e16bad6d60cdf761d84445a45d6045168f7faf1caed37c45e45",
     "SAN_DIEGO": "f404c6bf31dff9ed0f59bfdd4a98d2b4d4cfb52be0eb26cb19edbd2cf29dac34",
 }
@@ -98,7 +101,7 @@ def douglas_peucker(points, tolerance, project):
     return keep, xy
 
 
-def simplify_ring(ring, tolerance, project):
+def simplify_ring(ring, tolerance, project, decimals=DECIMALS):
     points = ring if ring[0] == ring[-1] else ring + [ring[0]]
     keep, xy = douglas_peucker(points, tolerance, project)
     while sum(keep[:-1]) < MIN_RING:
@@ -115,7 +118,7 @@ def simplify_ring(ring, tolerance, project):
     out = []
     for point, k in zip(points[:-1], keep[:-1]):
         if k:
-            rounded = [round(point[0], DECIMALS), round(point[1], DECIMALS)]
+            rounded = [round(point[0], decimals), round(point[1], decimals)]
             if not out or out[-1] != rounded:
                 out.append(rounded)
     if len(out) > 1 and out[0] == out[-1]:
@@ -123,31 +126,36 @@ def simplify_ring(ring, tolerance, project):
     return out
 
 
-def outline(feature, tolerance=TOLERANCE_M):
+def outline(feature, tolerance=TOLERANCE_M, decimals=DECIMALS):
     ys = [p[1] for polygon in polygons(feature) for ring in polygon for p in ring]
     project = projector((min(ys) + max(ys)) / 2)
-    return [simplify_ring(ring, tolerance, project) for polygon in polygons(feature) for ring in polygon]
+    return [simplify_ring(ring, tolerance, project, decimals) for polygon in polygons(feature) for ring in polygon]
 
 
-def number(value):
-    text = f"{value:.{DECIMALS}f}".rstrip("0").rstrip(".")
+def precision(name):
+    return PRECISION.get(name, (TOLERANCE_M, DECIMALS))
+
+
+def number(value, decimals=DECIMALS):
+    text = f"{value:.{decimals}f}".rstrip("0").rstrip(".")
     return "0" if text in ("-0", "") else text
 
 
 def typescript(name, rings):
+    decimals = precision(name)[1]
     lines = [f"const {name}: [number, number][][] = ["]
     for ring in rings:
         lines.append("  [")
         for start in range(0, len(ring), PER_LINE):
             chunk = ring[start:start + PER_LINE]
-            lines.append("    " + " ".join(f"[{number(x)}, {number(y)}]," for x, y in chunk))
+            lines.append("    " + " ".join(f"[{number(x, decimals)}, {number(y, decimals)}]," for x, y in chunk))
         lines.append("  ],")
     lines.append("];")
     return "\n".join(lines)
 
 
 def build(collection):
-    return {name: outline(place_feature(collection, geoid)) for name, geoid in OUTLINES.items()}
+    return {name: outline(place_feature(collection, geoid), *precision(name)) for name, geoid in OUTLINES.items()}
 
 
 def block(text, name):
@@ -181,7 +189,7 @@ def main(argv=None):
     hashes = {name: block_sha256(typescript(name, rings)) for name, rings in outlines.items()}
     if not args.check:
         print("\n\n".join(typescript(name, rings) for name, rings in outlines.items()))
-        print(json.dumps({"source_sha256": SOURCE_SHA256, "tolerance_m": TOLERANCE_M, "geoids": OUTLINES,
+        print(json.dumps({"source_sha256": SOURCE_SHA256, "tolerance_m": TOLERANCE_M, "precision": PRECISION, "geoids": OUTLINES,
                           "vertices": counts, "rings": {name: len(rings) for name, rings in outlines.items()},
                           "block_sha256": hashes}),
               file=sys.stderr)
