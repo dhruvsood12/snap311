@@ -78,7 +78,8 @@ class Clock:
 class City:
     """A fake open-data service. rows are (raw name, metres north, metres east) around the point, newest first. A
     row whose name is MISSING has no name key, as SODA answers a null. slow adds seconds to the clock per call, and
-    error is raised instead of an answer. San Francisco measures its circle on a slightly larger Earth than ours."""
+    error is raised instead of an answer. San Francisco's circle is measured on a slightly larger Earth than ours, as
+    DataSF may do."""
 
     MISSING = object()
 
@@ -350,8 +351,8 @@ def test_a_query_stays_under_the_adapters_small_answer_cap():
 
 @pytest.mark.parametrize("north", [74.95, 299.95])
 def test_a_report_datasf_puts_just_past_a_radius_is_not_lost(sf_city, north):
-    """DataSF measures 74.95 m as a little over 75. Asked for exactly 75 m it would leave the report out, and the
-    300 m answer would drop it as already counted."""
+    """DataSF may measure 74.95 m as a little over 75. Asked for exactly 75 m it would then leave the report out, and
+    the 300 m answer would drop it as already counted."""
     assert north * DATASF_PER_METRE > round(north)
     sf_city.put(("Mission", north), ("Mission", north), ("Mission", north), ("Portola", north - 60))
     assert an.area_name(*SF_POINT, "sf") == "Mission"
@@ -765,11 +766,14 @@ def test_the_same_point_is_asked_for_again_every_time(city):
 
 
 def holders(point):
-    """How often anything alive in this process holds one of the point's numbers, as a number or inside a text, after
-    a garbage collection. Python doesn't list a dict or tuple of plain values among its objects, nor a dict's text
-    keys among what it refers to, and a cache can be any of these, so they are followed here."""
+    """How often the objects Python's garbage collector can reach hold one of the point's numbers, after a collection:
+    as a float, inside a str or bytes, or, for a longitude, as the whole number of its rounded cell or of its San Diego
+    grid cell. Python doesn't list a dict or tuple of plain values among its objects, nor a dict's text keys among what
+    it refers to, and a cache can be any of these, so they are followed here. It can't see a point in a bytearray, in
+    an array of floats, as any other whole number or in the locals of a thread that is still running."""
     gc.collect()
     numbers = {float(v) for v in point}
+    cells = {n for v in point if v < 0 for n in (round(v * 1000), math.floor(v / sd._DLNG))}
     texts = [f"{abs(v):.3f}".rstrip("0") for v in point]
     layer, seen, found = gc.get_objects(), set(), 0
     while layer:
@@ -780,6 +784,8 @@ def holders(point):
             for x in gc.get_referents(*batch) + keys:
                 if type(x) is float:
                     found += x in numbers
+                elif type(x) is int:
+                    found += x in cells
                 elif type(x) is str:
                     found += any(t in x for t in texts)
                 elif type(x) is bytes:
@@ -802,16 +808,18 @@ def http_answer(req, status, body=b"", location=None):
 
 def test_nothing_about_a_point_is_kept_once_the_call_returns(monkeypatch, sd_file):
     """The privacy policy says that the server keeps a location only while it answers. A made-up point is looked up in
-    each city, with an answer, without one, with a failure, and with a redirect that is followed or refused, through
-    the adapters' own _soql. Afterwards nothing in the process may hold its numbers that didn't before. A redirect
-    matters because urllib.parse keeps the last URLs it split, and the point is in them."""
+    each city through the adapters' own _soql, with a real Request: first with a plain answer, then without a name, with
+    a failure, and with a redirect that is followed or refused. After each step nothing holders() can see may hold its
+    numbers that didn't before. The plain answer has a step of its own because every query, not only a redirect, leaves
+    its URL in urllib.parse's cache of split URLs, with the point in it. The module's own functions never see the
+    points before the first count, or a cache on one of them would be counted in it."""
     monkeypatch.setattr(an, "_clock", time.monotonic)
     monkeypatch.setattr(citydata, "_soql", REAL_SOQL["sf"])
     monkeypatch.setattr(la, "_soql", REAL_SOQL["la"])
     rng = random.Random()
     exact = {c: (lat + rng.uniform(0.01, 0.04), lng + rng.uniform(0.01, 0.04)) for c, (lat, lng) in POINTS.items()}
-    everything = [v for point in exact.values() for v in point]
-    everything += [an._rounded(v) for v in everything]
+    rounded = {c: (round(lat, 3), round(lng, 3)) for c, (lat, lng) in exact.items()}
+    everything = [v for points in (exact, rounded) for point in points.values() for v in point]
     sd_file(("NORTH PARK", 2000.0))
     assert an.area_name(*SD_POINT, "sd") is None
 
@@ -819,7 +827,7 @@ def test_nothing_about_a_point_is_kept_once_the_call_returns(monkeypatch, sd_fil
         def urlopen(req, timeout):
             city = "sf" if "data.sf.gov" in req.full_url else "la"
             raw = NAMES[city][0]
-            lat, lng = (f"{an._rounded(v)}" for v in exact[city])
+            lat, lng = map(str, rounded[city])
             row = {"analysis_neighborhood": raw, "lat": lat, "long": lng, LA_NAME: raw, LA_LAT: lat, LA_LNG: lng}
             return io.BytesIO(json.dumps([row] * names).encode())
         return urlopen
@@ -840,17 +848,21 @@ def test_nothing_about_a_point_is_kept_once_the_call_returns(monkeypatch, sd_fil
         return urlopen
 
     before = holders(everything)
+    plain = [(answers(5), True)]
+    others = [(answers(0), False), (fails, False), (redirects("/next"), True),
+              (redirects("https://elsewhere.example/x"), False), (redirects("odd://x/y"), False)]
     for city in ("sf", "la"):
-        for urlopen, named in ((answers(5), True), (answers(0), False), (fails, False), (redirects("/next"), True),
-                               (redirects("https://elsewhere.example/x"), False), (redirects("odd://x/y"), False)):
-            monkeypatch.setattr(citydata, "_urlopen", urlopen)
-            monkeypatch.setattr(la, "_urlopen", urlopen)
-            assert an.area_name(*exact[city], city) == (NAMES[city][2] if named else None)
-        assert holders(everything) <= before, f"a {city} call left its point behind"
+        for step, cases in (("a plain answer", plain), ("the other outcomes", others)):
+            for urlopen, named in cases:
+                monkeypatch.setattr(citydata, "_urlopen", urlopen)
+                monkeypatch.setattr(la, "_urlopen", urlopen)
+                assert an.area_name(*exact[city], city) == (NAMES[city][2] if named else None)
+            assert holders(everything) <= before, f"{city}: the point is still held after {step}"
     assert an.area_name(*exact["sd"], "sd") is None
-    assert holders(everything) <= before, "an sd call left its point behind"
-    lat, lng = (an._rounded(v) for v in exact["sf"])
-    for cache in ({("sf", lat, lng): "Mission"}, {f"{lat},{lng}": None}):
+    assert holders(everything) <= before, "sd: the point is still held"
+    lat, lng = rounded["sf"]
+    for cache in ({("sf", lat, lng): "Mission"}, {f"{lat},{lng}": None}, {(round(lat * 1000), round(lng * 1000))},
+                  [sd._cell(*rounded["sd"])]):
         monkeypatch.setattr(an, "_a_cache", cache, raising=False)
         assert holders(everything) > before, "holders() misses a cache"
 

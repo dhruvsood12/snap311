@@ -179,7 +179,8 @@ def _resolve(host: str, port: int, dog: _Watchdog) -> list:
     slots = getattr(_caller, "dns_slots", None) or _dns_slots
     budget = dog.budget()
     if not slots.acquire(blocking=False):
-        raise socket.gaierror(socket.EAI_AGAIN, f"sf: {DNS_SLOTS} name lookups of {host} already in flight")
+        raise socket.gaierror(socket.EAI_AGAIN,
+                              f"sf: every slot of this DNS pool holds a name lookup of {host} still in flight")
     done = threading.Event()
     box: dict[str, Any] = {}
 
@@ -325,7 +326,8 @@ def _urlopen(req: urllib.request.Request, timeout: float):
 def _soql(params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
     """GET one page from DataSF, at most MAX_RESPONSE_BYTES, or MAX_STATS_RESPONSE_BYTES for the fix-time page.
     timeout is wall-clock seconds for the whole call; an answer that lands after the watchdog fired is refused.
-    A redirect leaves the query's URL, with the point in it, in urllib.parse's cache of split URLs, so that is cleared.
+    Every query leaves its URL, with the point in it, in urllib.parse's cache of split URLs, so that is cleared.
+    urllib.parse.clear_cache is undocumented: recheck it when Python is upgraded.
     Separated so tests can monkeypatch it."""
     headers = {"User-Agent": "calhacks-snap311-context"}
     token = os.environ.get("SODA_APP_TOKEN")

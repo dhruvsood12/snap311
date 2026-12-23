@@ -6,8 +6,9 @@
 area_name(rounded_lat, rounded_lng, jurisdiction_id) answers for San Francisco (sf), Los Angeles (la) and San Diego
 (sd), and None for any other place. It takes the point the map stores, and rounds it again as the map does (roundCoord
 in convex/functions/reports.ts), so an exact point never leaves this module. It blocks for at most TIMEOUT_S, never
-raises, and every failure is None. Nothing about a point or its name is kept once the call returns, and nothing is
-logged here. The adapters log one warning when they refuse a redirect, with the host only.
+raises, and every failure is None. Nothing about a point or its name is kept once the call returns, though after a
+failed name lookup the discarded exception can hold it until Python's next garbage collection. Nothing is logged here.
+The adapters log one warning when they refuse a redirect, with the host only.
 
 - **How.** Of the city's reports within 300 m that carry an area name, whatever their type, status or date, the
   NEAREST nearest vote, and the name most of them have wins. A tie goes to the nearest report.
@@ -165,8 +166,8 @@ def _search(fetch: Callable[[int, float], Iterable[Named]], lat: float, lng: flo
 
 
 def _sf_fetch(lat: float, lng: float, radius_m: int, timeout: float) -> Iterator[Named]:
-    """DataSF measures on a slightly larger Earth than haversine_m, so it is asked for SF_MARGIN_M more. _search keeps
-    our own radius, so a report near the edge is never lost between the two."""
+    """DataSF may measure on a slightly larger Earth than haversine_m, so it is asked for SF_MARGIN_M more. _search
+    keeps our own radius, so a report near the edge is never lost between the two."""
     rows = citydata._soql({"$select": f"{SF_NAME},lat,long",
                            "$where": f"within_circle(point, {lat:.3f}, {lng:.3f}, {radius_m + SF_MARGIN_M}) "
                                      f"AND {SF_NAME} IS NOT NULL",

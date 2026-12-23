@@ -140,7 +140,7 @@ def _resolve(host: str, port: int, deadline: float) -> list[tuple]:
     DNS_SLOTS (or of the caller's own dns_pool) until it ends; a lookup that finds every DNS slot held fails at once."""
     slots = getattr(_caller, "dns_slots", None) or _dns_slots
     if not slots.acquire(blocking=False):
-        raise TimeoutError(f"la: {DNS_SLOTS} DNS lookups of {host} already in flight")
+        raise TimeoutError(f"la: every slot of this DNS pool holds a lookup of {host} still in flight")
     done = threading.Event()
     box: list[Any] = []
 
@@ -278,8 +278,9 @@ def _urlopen(req: urllib.request.Request, timeout: float):
 
 
 def _soql(dataset: str, params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
-    """Rows from one SODA query. timeout is wall-clock seconds for the whole call: DNS, connect, TLS and reads. A
-    redirect leaves the query's URL, with the point in it, in urllib.parse's cache of split URLs, so that is cleared."""
+    """Rows from one SODA query. timeout is wall-clock seconds for the whole call: DNS, connect, TLS and reads. Every
+    query leaves its URL, with the point in it, in urllib.parse's cache of split URLs, so that is cleared.
+    urllib.parse.clear_cache is undocumented: recheck it when Python is upgraded."""
     deadline = time.monotonic() + timeout
     headers = {"User-Agent": "snap311-la-context"}
     token = os.environ.get("SODA_APP_TOKEN")
