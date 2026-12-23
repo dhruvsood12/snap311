@@ -226,7 +226,7 @@ What ships:
 Roll back, or stop the shared API, if any of these happens after a deploy:
 - `/health` is not `ok`, or its `model_version` is not `ens2-siglip2-dinov2-s13`.
 - `/classify` returns a 5xx for a valid JPEG, or a warm request takes over 5 s. The measured time per image is 159.3 ms (`reports/parity_ens2-siglip2-dinov2-s13.json: timing.batched_ms_per_image_all_members`).
-- `/report` returns anything other than 503 while the API is keyless. That would mean it is trying to spend.
+- Without a key, `/report` answers a valid request with anything but 503, or 429 once a caller passes the limit for a minute (#275). Any other answer would mean it is trying to spend.
 - `reports:save` accepts a non-finite number, a string over its cap or an unknown category, or the Convex write-limit tests fail.
 - `/report` or `/classify` takes a body over 11 MB, declared or chunked, without answering 413 `too_large`.
 - `scripts/check_all.sh` or CI fails on `main`.
@@ -238,8 +238,23 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). These merged after it, up to `c683603` (`git log --first-parent --oneline v2.0..c683603`). None of them is in a release yet.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). These merged after it, up to `eee761a`, the merge of #303 (`git log --first-parent --oneline v2.0..eee761a`). None of them is in a release yet. From `c683603` on, the list has only what someone using the app or running the server would notice.
 
+- **For residents.**
+  - #294: in Los Angeles and San Diego the app no longer offers *Write my report*, which failed only after the photo was uploaded. It goes straight to copying the details and the city's own link (#241).
+  - #295: San Francisco's report prompt no longer tells Claude to turn down problems on private property. An evaluation of that prompt on Claude Opus 5.6 is prepared.
+  - #289: the privacy policy says how long Anthropic usually keeps what a report sends it.
+  - #312: the privacy policy no longer says that our server keeps nothing. It keeps IP addresses for about a day.
+  - #308: the README and STATUS say that the redesigned app doesn't meet WCAG 2.1 AA yet.
+- **For whoever runs the server.**
+  - #303: without the boundary file, no Los Angeles or San Diego point goes to San Francisco's data service (#222).
+  - #303: web pages on other sites can't read the API's answers or ask it for a report (#253), with one exception in [serve/README.md](../serve/README.md). The API's documentation pages are off unless `API_DOCS=1` (#254).
+  - #303: with `TRUST_CF_CONNECTING_IP=1`, `/report`'s per-minute limit counts callers by Cloudflare's header, as its budget already did (#276). Each endpoint keeps its own store of callers.
+  - #294: `/context` answers also say whether reports are on for that place (`report_writer_on`). Against an older server, the app offers no report outside San Francisco.
+  - #291: `REPORT_EFFORT` sets Claude's effort. With a value it doesn't know, `/report` answers 503 and `/health` says `report_ready: false`. An answer that stopped early is refused, even if it reads like a whole report. The default model is still Claude Opus 5.5.
+  - #300: the report is read from the last text block of Claude's answer, so an unfinished block before it no longer loses the report.
+  - #298: the San Diego download refuses a redirect whose port can't be read.
+  - #297 records that the live map moved to a new address on Dec 23 and that the old one is closed. A copy of the app that still names the old one can't load the map.
 - **The report writer for other cities.**
   - #264 changed its prompt and wrote down the rules for run 2 of its evaluation before the run.
   - #277 records the result: a pass under those rules, a fail under run 1's word check, and not final until a person has read the answers. Los Angeles and San Diego reports stay off.
