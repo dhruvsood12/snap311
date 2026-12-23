@@ -302,9 +302,10 @@ def real_report(monkeypatch):
     monkeypatch.setattr(appmod, "_fallback_warned", set())
     appmod._report_hits.clear()
 
-    def post(stop_reason="end_turn"):
+    def post(stop_reason="end_turn", content=None):
         write = real.write_report
         stub = v2.StubClient(v2.report(), stop_reason=stop_reason)
+        stub.content = stub.content if content is None else content
         with monkeypatch.context() as m:
             m.setattr(real, "write_report", lambda body, context=None: write(body, context=context, client=stub))
             return TestClient(appmod.app).post("/report", json=dict(v2.request("en"), location=None))
@@ -322,6 +323,18 @@ def test_the_log_tells_the_rejected_stop_reasons_apart(real_report, caplog, stop
     with caplog.at_level(logging.INFO):
         assert post(stop_reason).status_code == 503
     assert snap311_lines(caplog) == [(logging.WARNING, f"report failed: {line}")]
+    assert "SENTINEL" not in caplog.text
+
+
+@pytest.mark.parametrize("content", [[], [{"type": "text", "text": '{"title": "SENTINEL'}],
+                                     [{"type": "text", "text": '{"title": "SENTINEL", "category": "SENTINEL"}'}]],
+                         ids=["no text", "unfinished", "mismatch"])
+def test_an_answer_that_is_not_a_report_has_its_own_reason(real_report, caplog, content):
+    _, _, post, _ = real_report
+    with caplog.at_level(logging.DEBUG):
+        answer = post(content=content)
+    assert answer.status_code == 503 and answer.json()["error"] == "report_unavailable" and "SENTINEL" not in answer.text
+    assert snap311_lines(caplog) == [(logging.WARNING, "report failed: ReportUnreadable: Claude's answer was not a report")]
     assert "SENTINEL" not in caplog.text
 
 
