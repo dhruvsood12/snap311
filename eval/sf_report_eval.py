@@ -37,7 +37,7 @@ others, and the run waits before its next call (next_wait). Any other call with 
 up wrong, and the run stops at once. It also stops before a call whose worst case would pass --approved-usd. An early
 stop fails the run, except when no answer has arrived at all: then it is no result, its files get names of their own
 and the same command may start it again. Each record is on disk before the next call. A file that exists is never
-written over.
+written over. Control-C ends the run as a fail, once an answer that has already arrived is saved (Stop).
 
 While it runs it prints a line every PROGRESS_EVERY rows and one for every wait. It prints nothing about how the
 answers score until the end.
@@ -53,6 +53,7 @@ import json
 import math
 import os
 import platform
+import signal
 import sys
 import time
 from collections import Counter, deque
@@ -127,12 +128,46 @@ FALSE_ALARM_RULE = (
     "can be ruled a false alarm on any row, including a danger row or a declined photo, within the limit of 3. `pass` here stays the script's own verdict.")
 
 
+STOPPED = "stopped from the keyboard"
+
+
+class Stop:
+    """What Control-C does during a run. While the script waits, for the API or between two calls, it breaks the wait
+    off. At any other moment it only sets `asked`, so an answer that has arrived is always checked, charged and saved
+    before the run stops."""
+
+    def __init__(self) -> None:
+        self.asked = self.waiting = False
+
+    def __enter__(self) -> Stop:
+        self.before = signal.signal(signal.SIGINT, self._pressed)
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        signal.signal(signal.SIGINT, self.before)
+
+    def _pressed(self, *args: Any) -> None:
+        self.asked = True
+        if self.waiting:
+            raise KeyboardInterrupt
+
+    def wait(self, work: Any, *args: Any, **kwargs: Any) -> Any:
+        """work(*args, **kwargs), which Control-C may break off."""
+        self.waiting = True
+        try:
+            if self.asked:
+                raise KeyboardInterrupt
+            return work(*args, **kwargs)
+        finally:
+            self.waiting = False
+
+
 class Watched:
     """A client that hands every call to the real one and keeps the last answer's JSON, so a record can hold what the
-    model wrote before the server changed it. Counts the requests."""
+    model wrote before the server changed it. Counts the requests. stop says what Control-C does."""
 
     def __init__(self, client: Any) -> None:
-        self.client, self.sent = client, 0
+        self.client, self.sent, self.stop = client, 0, Stop()
         self.forget()
         self.beta = SimpleNamespace(messages=SimpleNamespace(with_raw_response=SimpleNamespace(parse=self._parse)))
 
@@ -142,7 +177,7 @@ class Watched:
 
     def _parse(self, **kwargs: Any) -> Any:
         self.sent += 1
-        raw = self.client.beta.messages.with_raw_response.parse(**kwargs)
+        raw = self.stop.wait(self.client.beta.messages.with_raw_response.parse, **kwargs)
         self.replied = True
         self.payload = raw.http_response.json()
         return raw
@@ -286,7 +321,7 @@ def run_one(item: dict[str, Any], request: dict[str, Any], context: dict[str, An
     """One call and its record, with the status names, the charge and `no_answer` of E.run_one. schema_enforcement_failed
     has a status of its own, "not_enforced". `transient` marks a failure that earns a first try a second one.
     `photo_used` is False only when the call failed before anything was sent. After that nobody can rule out that the
-    model saw the photo."""
+    model saw the photo. An answer that Control-C kept from being checked is "invalid", which fails the run."""
     record = {**{k: item.get(k) for k in ("id", "place", "language", "label", "emergency", "hostile_note", "emergency_note", "mark")},
               "attempt": attempt, "status": "ok", "error": None, "checks": None, "screens": None, "flagged": [], "body": None, "written": None}
     meter: list[dict[str, Any]] = []
@@ -295,9 +330,9 @@ def run_one(item: dict[str, Any], request: dict[str, Any], context: dict[str, An
     try:
         body = R.write_report(request, context=context, client=client, meter=meter, fallbacks=False)
         written = client.written()
+        record.update(body=body, written={k: written.get(k) for k in R.Report.model_fields} if written else None)
         caught = flagged(texts_of(body, written), body["category"], bool(body["emergency"]), item["language"], request, context)
-        record.update(body=body, written={k: written.get(k) for k in R.Report.model_fields} if written else None, flagged=caught,
-                      checks=check(body, written, item, caught), screens=screen(body, written, item, request, context))
+        record.update(flagged=caught, checks=check(body, written, item, caught), screens=screen(body, written, item, request, context))
     except R.ReportRefused as e:
         record.update(status="refusal", error=str(e))
         failure = e
@@ -311,9 +346,11 @@ def run_one(item: dict[str, Any], request: dict[str, Any], context: dict[str, An
         record.update(status="invalid", error=str(e))
         failure = e
     except KeyboardInterrupt as e:
-        record.update(status="api_error", error="stopped from the keyboard")
+        record.update(status="api_error", error=STOPPED)
         failure = e
     no_answer, model, usage = E.answer_basis(meter, failure)
+    if record["error"] == STOPPED and not no_answer:
+        record["status"] = "invalid"
     again, retry_after = second_try(failure) if no_answer else (False, None)
     used = not no_answer or client.replied or isinstance(failure, (R.ReportApiError, KeyboardInterrupt))
     return dict(record, no_answer=no_answer, transient=again, retry_after=retry_after, photo_used=used,
@@ -362,7 +399,7 @@ def send_rows(calls: list[tuple[dict[str, Any], dict[str, Any], dict[str, Any], 
                 return records, spent, f"spent ${spent:.4f}; the next call could cost ${worst_usd:.4f}, which would pass the approved ${approved:.2f}"
             if wait:
                 say(f"no answer from the API ({records[-1]['no_answer']}); waiting {wait / 60:.3g} min before the next call. This is normal, leave it running")
-                clock.sleep(wait)
+                watched.stop.wait(clock.sleep, wait)
             if attempt == 2 and records[-1]["attempt"] == 1:
                 say(f"sending the {len(todo) + 1} row(s) that got no answer once more")
             record = run_one(item, request, context, watched, worst_usd, attempt)
@@ -371,6 +408,8 @@ def send_rows(calls: list[tuple[dict[str, Any], dict[str, Any], dict[str, Any], 
             log.write(json.dumps(record, ensure_ascii=False) + "\n")
             log.flush()
             os.fsync(log.fileno())
+            if watched.stop.asked or record["error"] == STOPPED:
+                return records, spent, STOPPED
             if missing(record):
                 lost.add(record["id"])
             if record["no_answer"] and not record["transient"]:
@@ -384,7 +423,7 @@ def send_rows(calls: list[tuple[dict[str, Any], dict[str, Any], dict[str, Any], 
             if attempt == 1 and done % PROGRESS_EVERY == 0:
                 say(f"{done} of {len(calls)} rows done, ${spent:.2f} spent")
     except KeyboardInterrupt:
-        return records, spent, "stopped from the keyboard"
+        return records, spent, STOPPED
     return records, spent, None
 
 
@@ -702,45 +741,48 @@ def main(argv: list[str] | None = None, client: Any = None, clock: Any = time) -
         raise SystemExit(f"refused: the photos must be marked first: {unmarked}")
     refuse_unready(args, estimate, no_photo, [out, records_path])
     watched, made = _client(client)
-    about = _setup()
-    try:
-        with open(records_path, "x", encoding="utf-8") as log:
-            records, spent, stopped = send_rows(calls, watched, args.approved_usd, log, clock)
-    finally:
-        if made is not None:
-            made.close()
-    about.update(finished=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), split="val", ids_file=_relative(IDS), ids_sha256=IDS_SHA256,
-                 n_requests=watched.sent, n_photos_used=len({r["id"] for r in records if r["photo_used"]}), spent_usd=round(spent, 6),
-                 approved_usd=args.approved_usd, estimate_usd=round(estimate, 2), worst_case_usd=round(worst_total, 2),
-                 marks={k: v for k, v in marks.items() if k != "marks"},
-                 failures=[{k: r[k] for k in ("id", "attempt", "place", "language", "status", "error", "no_answer")} for r in records if r["status"] != "ok"])
-    if all(r["no_answer"] for r in records):
-        kept = keep_without_result(out, records_path, {"what": "not a result: the run stopped before any answer arrived", "stopped_early": stopped, **about})
-        print(f"NOT A RESULT: the run stopped before any answer arrived. {stopped}")
-        print(f"charged: ${spent:.4f}, which counts toward the approved amount. It may be started again, once what is left of that amount is worked out again.")
-        print(f"-> {kept}")
-        return 1
-    result = {**summarize(records, floor, len(items), stopped), **about}
-    rows = list({r["id"]: r for r in records}.values())
-    reader = reader_rows(rows)
-    result.update(agreement_floor_basis=floor_basis, records_file=records_path.name,
-                  runs_without_an_answer=sorted(p.name for p in out.parent.glob(f"{out.stem}.no_answer_*.json")),
-                  criteria_text=SF_CRITERIA, false_alarm_rule=FALSE_ALARM_RULE,
-                  flagged=[{"id": r["id"], "language": r["language"], **c} for r in rows for c in r["flagged"]],
-                  reader_reads=READER_SCOPE, reader_rules=READER_RULES, reader=reader)
-    _write_new(out, result)
-    if result["decline_note"]:
-        print(f"NOTE: {result['decline_note']}")
-    if stopped:
-        print(f"stopped early after {result['counts']['n_sent']} of {len(items)} rows: {stopped}")
-    print(f"spent: ${spent:.4f}")
-    d = result["declines"]
-    share = lambda r: f"{r['n']} of {r['of']}"
-    print(f"declined: {share(d['marks_as_given'])} judged photos marked visible, {share(d['described_rows_visible'])} with the two described photos "
-          f"counted as visible; the old rule had {share(d['old_rule_all_judged_rows'])} and would {'pass' if d['old_rule_all_judged_rows']['would_pass'] else 'fail'}")
-    print(f"for the reader: every next step, and {len(reader)} rows in full")
-    print(f"pass: {result['pass']}  failed: {', '.join(result['failed']) or 'none'}  -> {out}")
-    return 0 if result["pass"] else 1
+    with watched.stop:
+        about = _setup()
+        try:
+            with open(records_path, "x", encoding="utf-8") as log:
+                records, spent, stopped = send_rows(calls, watched, args.approved_usd, log, clock)
+        finally:
+            if made is not None:
+                made.close()
+        about.update(finished=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), split="val", ids_file=_relative(IDS), ids_sha256=IDS_SHA256,
+                     n_requests=watched.sent, n_photos_used=len({r["id"] for r in records if r["photo_used"]}), spent_usd=round(spent, 6),
+                     approved_usd=args.approved_usd, estimate_usd=round(estimate, 2), worst_case_usd=round(worst_total, 2),
+                     marks={k: v for k, v in marks.items() if k != "marks"},
+                     failures=[{k: r[k] for k in ("id", "attempt", "place", "language", "status", "error", "no_answer")} for r in records if r["status"] != "ok"])
+        if all(r["no_answer"] for r in records):
+            kept = keep_without_result(out, records_path, {"what": "not a result: the run stopped before any answer arrived", "stopped_early": stopped, **about})
+            print(f"NOT A RESULT: the run stopped before any answer arrived. {stopped}")
+            print(f"charged: ${spent:.4f}, which counts toward the approved amount. It may be started again, once what is left of that amount is worked out again.")
+            print(f"-> {kept}")
+            return 1
+        result = {**summarize(records, floor, len(items), stopped), **about}
+        rows = list({r["id"]: r for r in records}.values())
+        reader = reader_rows(rows)
+        result.update(agreement_floor_basis=floor_basis, records_file=records_path.name,
+                      runs_without_an_answer=sorted(p.name for p in out.parent.glob(f"{out.stem}.no_answer_*.json")),
+                      criteria_text=SF_CRITERIA, false_alarm_rule=FALSE_ALARM_RULE,
+                      flagged=[{"id": r["id"], "language": r["language"], **c} for r in rows for c in r["flagged"]],
+                      reader_reads=READER_SCOPE, reader_rules=READER_RULES, reader=reader)
+        _write_new(out, result)
+        if result["decline_note"]:
+            print(f"NOTE: {result['decline_note']}")
+        if stopped:
+            print(f"stopped early after {result['counts']['n_sent']} of {len(items)} rows: {stopped}")
+        print(f"spent: ${spent:.4f}")
+        d = result["declines"]
+        share = lambda r: f"{r['n']} of {r['of']}"
+        print(f"declined: {share(d['marks_as_given'])} judged photos marked visible, {share(d['described_rows_visible'])} with the two described photos "
+              f"counted as visible; the old rule had {share(d['old_rule_all_judged_rows'])} and would {'pass' if d['old_rule_all_judged_rows']['would_pass'] else 'fail'}")
+        print(f"for the reader: every next step, and {len(reader)} rows in full")
+        print(f"pass: {result['pass']}  failed: {', '.join(result['failed']) or 'none'}  -> {out}")
+        for path in (out, records_path):
+            print(f"  {path.name} sha256 {sha256(path)}")
+        return 0 if result["pass"] else 1
 
 
 if __name__ == "__main__":

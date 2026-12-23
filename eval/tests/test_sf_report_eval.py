@@ -1,9 +1,12 @@
 """The San Francisco evaluation (eval/sf_report_eval.py), offline. A made-up model answers through the real SDK over a
 mock transport, so every request is the one a live run would send. Each test changes one thing about a good model and
 says which criteria fail. No model wrote any answer here, and no photo is opened."""
+import hashlib
 import json
 import math
+import os
 import re
+import signal
 from collections import Counter
 from fractions import Fraction
 from types import SimpleNamespace
@@ -902,6 +905,77 @@ def test_a_key_press_that_stops_the_run_leaves_a_record_and_a_failed_result(read
             raise KeyboardInterrupt
     result, records = run(ready, Model(stop))
     assert [r["no_answer"] for r in records] == [None, "KeyboardInterrupt"] and "run_completed" in result["failed"]
+
+
+def test_an_answer_that_control_c_keeps_from_being_checked_is_saved_charged_and_fails_the_run(ready, monkeypatch):
+    real = S.check
+
+    def check(body, written, item, caught):
+        if item["id"] == ready.items[2]["id"]:
+            raise KeyboardInterrupt
+        return real(body, written, item, caught)
+    monkeypatch.setattr(S, "check", check)
+    model = Model()
+    result, records = run(ready, model)
+    last = records[-1]
+    assert len(model.requests) == len(records) == 3 and result["stopped_early"] == S.STOPPED
+    assert (last["status"], last["error"], last["no_answer"], last["checks"]) == ("invalid", S.STOPPED, None, None)
+    assert last["body"]["next_steps"] and last["written"]["title"] and last["usd"] == E.usage_usd(USAGE)
+    assert result["spent_usd"] == round(3 * E.usage_usd(USAGE), 6)
+    assert {"run_completed", "answers_complete"} <= set(result["failed"])
+    monkeypatch.setattr(S, "check", real)
+    ready.out.unlink(), ready.records.unlink()
+    whole = run(ready, Model())[1]
+    assert S.summarize(whole, Fraction(1441, 2380), 119)["pass"] is True
+    assert S.summarize([*whole[:2], last, *whole[3:]], Fraction(1441, 2380), 119)["failed"] == ["answers_complete"]
+
+
+def press():
+    os.kill(os.getpid(), signal.SIGINT)
+
+
+@pytest.mark.parametrize("where", ["screen", "fsync", "wait"])
+def test_a_real_control_c_never_loses_the_answer_that_arrived(ready, monkeypatch, where):
+    """The signal itself, at the third answer: while it is checked, while it is saved, and in the wait after it."""
+    calls, before = [], signal.getsignal(signal.SIGINT)
+    owner, name = {"screen": (S, "screen"), "fsync": (S.os, "fsync"), "wait": (S, "next_wait")}[where]
+    real = getattr(owner, name)
+
+    def pressed(*args):
+        calls.append(1)
+        if len(calls) == (1 if where == "wait" else 3):
+            press()
+        return real(*args)
+    monkeypatch.setattr(owner, name, pressed)
+    model = Model(reply=(lambda n: OVERLOADED if n == 3 else None) if where == "wait" else None)
+    clock = Clock()
+    result, records = run(ready, model, clock=clock)
+    assert len(model.requests) == len(records) == 3 and result["stopped_early"] == S.STOPPED and "run_completed" in result["failed"]
+    assert [r["status"] for r in records] == ["ok", "ok", "api_error" if where == "wait" else "ok"] and clock.slept == []
+    assert result["spent_usd"] == pytest.approx(sum(r["usd"] for r in records), abs=1e-6) and signal.getsignal(signal.SIGINT) is before
+
+
+@pytest.mark.parametrize("where", ["call", "sleep"])
+def test_a_real_control_c_breaks_off_a_call_or_a_wait(ready, where):
+    class Pressed(Clock):
+        def sleep(self, seconds):
+            press()
+            super().sleep(seconds)
+
+    def during(answer, asked, n):
+        if n == 3 and where == "call":
+            press()
+    model = Model(during, reply=(lambda n: OVERLOADED if n == 3 else None) if where == "sleep" else None)
+    clock = Pressed() if where == "sleep" else Clock()
+    result, records = run(ready, model, clock=clock)
+    assert len(records) == 3 and records[-1]["no_answer"] == ("OverloadedError" if where == "sleep" else "KeyboardInterrupt")
+    assert "run_completed" in result["failed"] and result["stopped_early"] == S.STOPPED and clock.slept == []
+
+
+def test_the_run_ends_with_the_hashes_of_its_two_files(ready, capsys):
+    run(ready, Model())
+    last = capsys.readouterr().out.splitlines()[-2:]
+    assert last == [f"  {p.name} sha256 {hashlib.sha256(p.read_bytes()).hexdigest()}" for p in (ready.out, ready.records)]
 
 
 def test_the_cap_stops_the_run_before_a_call_that_could_pass_it(ready):
