@@ -49,6 +49,10 @@ REPORT_FAILURE_REASONS = {
     "ReportUnavailable": "the report writer is not enabled for this city",
     "ReportDepartmentMismatch": "next_steps named another department",
     "ReportContactMismatch": "the text carried something URL-like or phone-like",
+    "ReportEffortRefused": "REPORT_EFFORT is not a known effort",
+    "ReportMaxTokens": "Claude stopped at max_tokens",
+    "ReportSchemaNotEnforced": "Claude stopped with schema_enforcement_failed",
+    "ReportStopReason": "Claude stopped for a reason other than end_turn",
 }
 REPORT_FAILURE_DEFAULT = "the report writer failed"
 REPORT_FAILURE_UNPRINTABLE = logfilter.UNPRINTABLE
@@ -110,10 +114,18 @@ def _client_ip(request):
 
 
 def _report_ready():
-    """True when the report writer is configured: ANTHROPIC_API_KEY is set and ANTHROPIC_BASE_URL is unset or one
-    serve/overrides.py allows. /health reports it as report_ready, and /report answers 503 without it, before the
-    report budget."""
-    return bool(os.environ.get("ANTHROPIC_API_KEY")) and overrides.anthropic_base_url() is not None
+    """True when the report writer is configured: ANTHROPIC_API_KEY is set, ANTHROPIC_BASE_URL is unset or one
+    serve/overrides.py allows, and the writer takes its REPORT_EFFORT. /health reports it as report_ready, and
+    /report answers 503 without it, before the report budget. A refused effort is warned about once, without its
+    value."""
+    if not os.environ.get("ANTHROPIC_API_KEY") or overrides.anthropic_base_url() is None:
+        return False
+    from serve.claude_report import effort_ok
+
+    if effort_ok():
+        return True
+    _warn_once("report effort", "the report writer is off: %s", REPORT_FAILURE_REASONS["ReportEffortRefused"])
+    return False
 
 
 def _report_limits():
