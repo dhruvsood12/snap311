@@ -31,10 +31,6 @@ export function emergencyText() {
   return 'Possible emergency. This looks dangerous. Call 911.';
 }
 
-export function mapSavingText() {
-  return 'Still adding this to the live map.';
-}
-
 export function mapSavedText() {
   return 'Added to the live map.';
 }
@@ -56,7 +52,27 @@ export function offMapText() {
 }
 
 export function mapWaitingText() {
-  return "Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.";
+  return 'Still adding this to the live map. Keep Fixline open.';
+}
+
+export function mapBusyText(wait: string) {
+  return `The map is busy. Try again in ${wait}.`;
+}
+
+export function mapSaveLimitedText(wait: string, filingName?: string) {
+  return `Too many reports were added to the map from your network. Try again in ${wait}, or copy this report and ${fileItText(filingName)}.`;
+}
+
+export function plusOneLimitedText(wait: string) {
+  return `Too many +1 taps came from your network. Try again in ${wait}.`;
+}
+
+export function mapNeedsServerText() {
+  return "This copy of Fixline isn't connected to its server, so it can't add to the live map.";
+}
+
+export function plusOneNeedsServerText() {
+  return "This copy of Fixline isn't connected to its server, so it can't add a +1.";
 }
 
 export function plusOneDoneText() {
@@ -87,8 +103,8 @@ export function plusOneGoneLabel() {
   return 'Report removed. This report is no longer on the map.';
 }
 
-export function plusOneBusyLabel(busyMessage: string) {
-  return `Map busy, retry. ${busyMessage}`;
+export function plusOneRetryLabel(reason: string) {
+  return `Retry +1. ${reason}`;
 }
 
 export function photoAddedText() {

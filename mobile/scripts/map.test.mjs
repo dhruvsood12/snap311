@@ -12,8 +12,7 @@ import {
   readClusters,
 } from '../src/clusterMatch.ts';
 import { OFFLINE_AFTER_MS, mapStatus, statusNews } from '../src/mapStatus.ts';
-import { saveProblem } from '../src/mapSave.ts';
-import { ConvexError } from 'convex/values';
+import { offersRetry, saveProblem } from '../src/mapSave.ts';
 import { appModule, fixture } from './appModules.mjs';
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'clusterMatch.ts');
@@ -451,22 +450,27 @@ test('while offline the map neither repeats the message nor swaps the panel unti
   assert.deepEqual(spoken, ['offline', 'loaded']);
 });
 
-test('a busy map can be retried, a report the map refuses cannot, and anything else can', () => {
-  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
-  assert.equal(saveProblem(new ConvexError('unknown category')), 'rejected');
-  assert.equal(saveProblem(new ConvexError('lat/lng out of range')), 'rejected');
-  assert.equal(saveProblem(new Error('[CONVEX M(reports:save)] Server Error')), 'failed');
-  assert.equal(saveProblem('offline'), 'failed');
-  assert.equal(saveProblem(undefined), 'failed');
+test('an error the app does not know is a failure it can retry', () => {
+  for (const error of [new Error('[CONVEX M(reports:save)] Server Error'), 'offline', undefined]) {
+    assert.equal(saveProblem(error), 'failed');
+    assert.equal(offersRetry(saveProblem(error)), true);
+  }
 });
 
-test('the map says it is busy only from the write limit, and refuses a bad report only with a ConvexError, so a refusal never offers Retry', () => {
+function saveRules(server) {
+  const start = server.indexOf('export async function saveReport');
+  const end = server.indexOf('export async function confirmReport');
+  assert.ok(start >= 0 && end > start, 'convex/functions/reports.ts has saveReport, then confirmReport');
+  return server.slice(start, end);
+}
+
+test('the map says it is busy only from the write limit, and refuses a bad report only with a ConvexError that has a text', () => {
   const server = readFileSync(SERVER, 'utf8');
-  const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
+  const save = saveRules(server);
   assert.deepEqual(
     [...save.matchAll(/await ([\w.]+)\(/g)].map(([, callee]) => callee),
     ['takeWrite', 'ctx.db.insert'],
-    'a new call in save can throw errors this test does not see; sort them in saveProblem first',
+    'a new call in save can throw errors this test does not see; sort them in convex/functions/http.ts first',
   );
   const thrown = [...save.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement);
   assert.ok(thrown.length >= 5, `found only ${thrown.length} throws in save`);
@@ -474,18 +478,25 @@ test('the map says it is busy only from the write limit, and refuses a bad repor
     const text = statement.match(/^throw new ConvexError\((['`])([^'`]*)\1\);$/)?.[2];
     assert.ok(text, `a refusal must be a ConvexError with a text, or it reads as a failure and offers Retry: ${statement}`);
     assert.notEqual(text, 'rate_limited', 'only the write limit may say the map is busy');
-    assert.equal(saveProblem(new ConvexError(text.replace('${field}', 'title_en'))), 'rejected', text);
   }
   const limits = readFileSync(join(dirname(SERVER), 'writeLimits.ts'), 'utf8');
   assert.deepEqual([...limits.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement), ["throw new ConvexError('rate_limited');"]);
-  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
 });
 
-test('an encampment the map refuses is refused for good, with no Retry, like any other refusal (#160)', () => {
+test('the map refuses an encampment first, like any other refusal (#160)', () => {
   const server = readFileSync(SERVER, 'utf8');
-  const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
-  assert.match(save, /if \(NOT_MAPPED\.has\(args\.category\)\) \{\s*throw new ConvexError\('encampment_not_mapped'\);/);
-  assert.equal(saveProblem(new ConvexError('encampment_not_mapped')), 'rejected');
+  const save = saveRules(server);
+  assert.match(save, /^export async function saveReport\(ctx: MutationCtx, args: NewReport\) \{\s*if \(NOT_MAPPED\.has\(args\.category\)\) \{\s*throw new ConvexError\('encampment_not_mapped'\);/);
+});
+
+test('the old public reports:save and reports:confirm are stubs that refuse every call and touch nothing (#251)', () => {
+  const server = readFileSync(SERVER, 'utf8');
+  assert.match(server, /export const APP_UPDATE_NEEDED = 'app_update_needed';/);
+  const stubs = server.slice(server.indexOf('export const save = mutation'), server.indexOf('export const insertReport'));
+  assert.ok(stubs.includes('export const confirm = mutation'), 'save and confirm stubs sit together, before insertReport');
+  const handlers = [...stubs.matchAll(/handler: async \(\) => \{([^}]*)\}/g)].map(([, body]) => body.trim());
+  assert.deepEqual(handlers, ['throw new ConvexError(APP_UPDATE_NEEDED);', 'throw new ConvexError(APP_UPDATE_NEEDED);']);
+  assert.doesNotMatch(stubs, /ctx|takeWrite|insert|patch/, 'a stub reads and writes nothing');
 });
 
 test('the app keeps the same categories off the map as the server, so it never offers to add one', async () => {
@@ -523,14 +534,23 @@ function typeFields(code, head) {
   return [...block.matchAll(/^\s*(\w+)\??:/gm)].map(([, name]) => name).sort();
 }
 
+function optionalTypeFields(code, head) {
+  const at = code.indexOf(head);
+  assert.notEqual(at, -1, head);
+  const block = code.slice(code.indexOf('{', at) + 1, code.indexOf('};', at));
+  return [...block.matchAll(/^\s*(\w+)\?:/gm)].map(([, name]) => name).sort();
+}
+
 test('the #160 fixture is exactly the shape the privacy projection returns, and the v1 fixture is whole saved documents', () => {
   const server = readFileSync(SERVER, 'utf8');
   const publicFields = typeFields(server, 'export type PublicReport = {');
+  const optionalPublic = optionalTypeFields(server, 'export type PublicReport = {');
   const clusterFields = typeFields(server, 'type Cluster = {');
-  assert.deepEqual(publicFields, ['authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place']);
+  assert.deepEqual(publicFields, ['area', 'authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place']);
+  assert.deepEqual(optionalPublic, ['area'], 'only the area name can be missing from a public report (#306)');
   for (const cluster of PUBLIC.clusters) {
     assert.deepEqual(Object.keys(cluster).sort(), clusterFields, cluster.id);
-    assert.deepEqual(Object.keys(cluster.latest).sort(), publicFields, cluster.id);
+    assert.deepEqual(Object.keys(cluster.latest).sort(), publicFields.filter((field) => !optionalPublic.includes(field) || field in cluster.latest), cluster.id);
     for (const day of [cluster.first_day, cluster.last_day, cluster.latest.day]) {
       assert.match(day, /^\d{4}-\d{2}-\d{2}$/, cluster.id);
     }
@@ -860,7 +880,9 @@ test('v1 rows are never read as #160: 75 m and the saved fields, shown by Pacifi
 test('#160 rows are never read as v1: 160 m, Pacific days and only the public fields, even with an extra legacy field', async () => {
   const { shapeOf, placeRadius, mapRadius, placeCount, readPlaces, placeName, placeAddress, placeAgency, pinMarkOf } = await appModule('mapPlace.ts');
   const server = readFileSync(SERVER, 'utf8');
-  assert.deepEqual(PUBLIC_KEYS, [...typeFields(server, 'export type PublicReport = {'), '_id'].sort());
+  const optional = optionalTypeFields(server, 'export type PublicReport = {');
+  assert.deepEqual(optional, ['area'], 'only the area name can be missing from a public report (#306)');
+  assert.deepEqual(PUBLIC_KEYS, [...typeFields(server, 'export type PublicReport = {').filter((field) => !optional.includes(field)), '_id'].sort());
   for (const [name, row] of Object.entries(publicEdgeRows())) {
     assert.equal(shapeOf(row), 'public', name);
     assert.equal(placeRadius(row), 160, name);
@@ -1908,4 +1930,23 @@ test('a v1 confidence shows only from 0 to 1; NaN, Infinity, a negative or a str
     const issue = labels((await renderAll([{ ...model, latest: { ...model.latest, confidence: value } }])).cards[0]).find((label) => label.startsWith('Issue:'));
     assert.equal(issue, shown ? `Issue: Pothole or street pavement damage, confidence ${shown}` : 'Issue: Pothole or street pavement damage', String(value));
   }
+});
+
+test('every name the server can send for an area passes the app\'s own area check in mapPlace.ts (#306)', () => {
+  const place = readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8');
+  const literal = place.match(/^const AREA_NAME = \/(.+)\/([a-z]*);$/m);
+  assert.ok(literal, 'mapPlace.ts declares AREA_NAME as one regex literal');
+  const areaName = new RegExp(literal[1], literal[2]);
+  const tables = JSON.parse(readFileSync(join(dirname(SERVER), '..', '..', 'serve', 'cities', 'data', 'area_names.json'), 'utf8'));
+  assert.deepEqual(Object.keys(tables).sort(), ['la', 'sd', 'sf']);
+  const failing = [];
+  for (const [city, table] of Object.entries(tables)) {
+    assert.ok(Object.keys(table).length > 0, `${city} has names`);
+    for (const shown of Object.values(table)) {
+      if (!(typeof shown === 'string' && areaName.test(shown))) {
+        failing.push(`${city}: ${JSON.stringify(shown)}`);
+      }
+    }
+  }
+  assert.deepEqual(failing, [], 'a shown name the app would drop');
 });

@@ -4,7 +4,7 @@ import test from 'node:test';
 import React, { cloneElement, createElement } from 'react';
 import ts from 'typescript';
 import { appModule, stubModule } from './appModules.mjs';
-import { labels, liveApp, shownText } from './renderApp.mjs';
+import { labels, liveApp, renderApp, shownText } from './renderApp.mjs';
 
 const example = (name) => JSON.parse(readFileSync(new URL(`../../contracts/examples/${name}`, import.meta.url), 'utf8'));
 const pack = (id) => JSON.parse(readFileSync(new URL(`../../contracts/jurisdictions/${id}.json`, import.meta.url), 'utf8'));
@@ -650,5 +650,72 @@ test('the mock answers as v2.0 ships: yes in San Francisco, no in Los Angeles an
   const { mockApi } = await appModule('api/mock.ts');
   for (const [id, on] of [['sf', true], ['la', false], ['sd', false]]) {
     assert.equal((await mockApi.context(LABEL, POINTS[id])).report_writer_on, on, id);
+  }
+});
+
+test('render: Add to map at the caller cap looks like a busy map, with Retry and the wait; a refusal gets no Retry (#251)', async () => {
+  const draft = {
+    category: 'graffiti', display_name: 'Graffiti', agency: 'PW', lat: 37.7651234, lng: -122.4194567, address: null, location_source: 'gps',
+    language: 'en', title_en: '', model_label: 'graffiti', confidence: 0.8, chosen_by: 'model', agrees_with_classifier: true, model_version: 'm',
+  };
+  const run = { started: 0, settled: true, noted: false, key: '', requestId: '0'.repeat(32), wait: '2 hours' };
+  const shown = async (state) => {
+    const html = await renderApp('components/AddToMap.tsx', 'AddToMap', { draft, state, heard: true, run, onState() {}, onHeard() {}, say() {} });
+    return { labels: labels(html), text: shownText(html) };
+  };
+  const busy = await shown('busy');
+  assert.deepEqual(busy.labels, ['Retry add to map']);
+  assert.equal(busy.text, `Retry add to map ${texts.mapBusyText('2 hours')}`, 'the wait comes from Retry-After, not an assumed minute');
+  const limited = await shown('limited');
+  assert.deepEqual(limited.labels, ['Retry add to map'], 'the caller cap keeps Retry, like busy');
+  assert.equal(limited.text, `Retry add to map ${texts.mapSaveLimitedText('2 hours')}`);
+  assert.deepEqual((await shown('failed')).labels, ['Retry add to map']);
+  assert.deepEqual((await shown('rejected')).labels, [], 'a refusal has no Retry');
+  assert.deepEqual((await shown('idle')).labels, ['Add to map']);
+});
+
+test('render: a busy map and the caller cap show "Retry +1" with the reason in its name and in red under the buttons, and the usual line comes back (#251)', async () => {
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const realFetch = globalThis.fetch;
+  const replies = [];
+  globalThis.fetch = async () => replies.shift()();
+  const reply = (status, body, headers = {}) => () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: '',
+    headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+    json: async () => body,
+  });
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  try {
+    const places = readPlaces(JSON.parse(readFileSync(new URL('./fixtures/mapClusters.public.json', import.meta.url), 'utf8')).clusters);
+    const cases = [
+      [places[0], reply(429, { error: 'rate_limited', detail: 'x' }, { 'retry-after': '7200' }), texts.mapBusyText('2 hours')],
+      [places[1], reply(429, { error: 'caller_limited', detail: 'x' }, { 'retry-after': '300' }), texts.plusOneLimitedText('5 minutes')],
+    ];
+    for (const [place, first, reason] of cases) {
+      const id = place.id;
+      const live = await liveApp('components/ClusterCard.tsx', 'ClusterCard', { cluster: place, reportId: id, focusKey: 1, onClose() {} });
+      const normal = shownText(live.html()).match(/\+1 counts on this map only[^]*$/)?.[0];
+      assert.ok(normal, `${id}: the usual line is there first`);
+      const plus = labels(live.html()).find((label) => label.endsWith('Plus one: I see the same issue here'));
+      replies.push(first, reply(200, { confirmations: 2 }));
+      live.press(plus);
+      await settle();
+      const shown = shownText(live.html());
+      assert.ok(labels(live.html()).includes(`Retry +1. ${reason}`), `${id}: the button's name carries the reason`);
+      assert.ok(shown.endsWith(`Retry +1 Report it too ${reason}`), `${id}: "Retry +1", and the reason in the line under the buttons: ${shown}`);
+      assert.doesNotMatch(shown, /Map busy, retry/);
+      live.press(`Retry +1. ${reason}`);
+      await settle();
+      assert.ok(shownText(live.html()).endsWith(normal), `${id}: once the +1 goes through, the usual line comes back`);
+      live.unmount();
+    }
+  } finally {
+    globalThis.fetch = realFetch;
   }
 });
