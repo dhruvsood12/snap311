@@ -79,6 +79,7 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 - **v2.0.1 can't be tagged until both 911 fixes (#304 and #317) have been checked on an iPhone, and the late 911 alert on Android.** They were merged on tests and reviews alone.
   - **No device has shown these yet:** the Call 911 card when it arrives with the category list open; the alert after going back; the alert when the app is opened again; the alert after a swipe back in the card's first second; Call 911 as the alert's main button; and, on Android, the alert after the app was paused at the moment it was asked for. That last fault, and its fix, are known only from React Native's source.
   - **Only a real phone can show this:** the alert coming back after a call that couldn't start. The Simulator reports a failed call as a success. It needs a throwaway build with a harmless number, never 911.
+- **Owed before v2.0.1 is tagged: the iPhone check of #318's map pins.** Tap a pin in the middle of the map, one near its edge, a spot just above a pin, and each of two pins close together. The right card should open, or the map should take the tap, and no bubble should show. No device has shown this change: it rests on the map library's source, a measurement of its empty callout on the Mac and the app tests.
 - Still open from earlier: the LA 2027 dataset id by Jan 1 2027 (row 11; #240, due Dec 31); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)
@@ -635,7 +636,7 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 ## In progress (other sessions, per the finish plan)
 - V2: what "Not in v2.0" and "v2.0.1 follow-up issues" list above, and the open PRs. On Dec 23 at 13:41 UTC (`gh pr list`), besides #314, which adds this list, they were:
   - #310 (draft): `CLAUDE.md` names Claude Opus 5.6 as the report model.
-  - #318: map pins have a name on iPhone, and the Map tab keeps its content at large text (#307).
+  - #318, open at that time: map pins have a name on iPhone, and the Map tab keeps its content at large text (#307). The iPhone check it owes is under Release, above.
   - #320: the server can name the area near a map entry (#306). Nothing calls it yet.
   - #321 (draft): a 911 warning is never lost while Result is open for the photo (#304).
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
@@ -665,8 +666,8 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 ## Known accessibility gaps
 **The redesigned app, reviewed on 2026-12-23.** A fresh agent read the code of `main` at `eb78037` (`docs/evidence/a11y/review-2026-12-23/`). No simulator or phone was used. It found four WCAG 2.1 AA blockers, 12 things to fix and 12 minor ones. Contrast, target size, labels and most focus moves and announcements are sound in the code. The blockers:
 - Without seeing the map, nobody can tell where a reported problem is (1.1.1, 1.3.1): #306. It needs a place name from the server and a map deploy.
-- Map pins on iPhone have no name for VoiceOver (4.1.2, 1.1.1): #307. What VoiceOver says needs a real phone (#271).
-- At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219.
+- Map pins on iPhone have no name for VoiceOver (4.1.2, 1.1.1): #307. #318 gives each pin its name in the code. What VoiceOver says needs a real phone (#271).
+- At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219. #318 makes the room, by sums and app tests; no device has shown it. In landscape an open key still takes the whole screen at 200% until Hide key (#219).
 - A translated report has no language mark on Android in Expo Go (3.1.2). Dhruv accepted this on 2026-12-05. It needs an Android build.
 
 It also found that a 911 warning can be lost (#304, fixed on `main` since), and that there is no quick way to 911 until Claude flags a danger (#305).

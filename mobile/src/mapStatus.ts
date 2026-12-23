@@ -1,4 +1,6 @@
 export const OFFLINE_AFTER_MS = 8000;
+export const CONNECTING = 'Connecting to the live map…';
+export const CONNECTING_SPOKEN_MS = 2000;
 
 export type MapStatus = 'loading' | 'offline' | 'ready';
 

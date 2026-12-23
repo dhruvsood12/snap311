@@ -35,7 +35,6 @@ import {
   mapStaleTitle,
   mapStillOfflineText,
   modeText,
-  pinLabel,
   placeGoneText,
   zoomedText,
 } from '../../a11yText';
@@ -50,18 +49,23 @@ import { ReportCluster, convex, listClusters } from '../../live';
 import { HIDE_KEY, SHOW_KEY, chooseKey, keyShown, keyStacked } from '../../mapKey';
 import {
   MERCATOR_EDGE,
+  cardRoom,
   mapLayout,
   mercatorLatitude,
   mercatorY,
+  noticeInset,
+  noticeJoinsList,
+  noticeRoom,
   roomAboveCard,
   screenDegrees,
+  squeezedOut,
   summaryMax,
   validRegion,
   wrapLongitude,
 } from '../../mapLayout';
 import { SAN_FRANCISCO, openingCamera, openingRegion, saveCamera, savedCamera } from '../../mapOpening';
-import { PIN_MARKS, mapRadius, pinMarkOf, placeAddress, placeName, placeOrGroup, placeSetName, readPlaces } from '../../mapPlace';
-import { type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
+import { PIN_MARKS, mapRadius, pinMarkOf, placeLabel, placeSetName, readPlaces } from '../../mapPlace';
+import { CONNECTING, CONNECTING_SPOKEN_MS, type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews } from '../../mapStatus';
 import { useReduceMotion } from '../../reduceMotion';
 import { areaCell, areaGeometry, pinGeometry, textScale } from '../../textScale';
 import { type Colors, type Scheme, figures, hairline, radius, themed, useTheme } from '../../theme';
@@ -227,14 +231,19 @@ function Pin({ cluster, selected }: { cluster: ReportCluster; selected: boolean 
   );
 }
 
+const TOUCH_THROUGH = { alphaHitTest: true, hitSlop: { top: 48, bottom: 48, left: 48, right: 48 } };
+
 function SilentCallout() {
   const styles = useStyles();
   return (
-    <Callout tooltip>
+    <Callout tooltip {...(Platform.OS === 'ios' ? TOUCH_THROUGH : null)}>
       <View collapsable={false} style={styles.silent} />
     </Callout>
   );
 }
+
+const SUMMARY_PADDING = 10;
+const TOGGLE_LINE = 48;
 
 function plural(n: number, one: string, many: string) {
   return n === 1 ? one : many;
@@ -251,6 +260,7 @@ function Summary({
   cardRoom,
   onToggle,
   onHeight,
+  onClosedHeight,
 }: {
   clusters: ReportCluster[];
   top: number;
@@ -262,6 +272,7 @@ function Summary({
   cardRoom: number | null;
   onToggle: () => void;
   onHeight: (height: number, compact: boolean) => void;
+  onClosedHeight: (height: number) => void;
 }) {
   const styles = useStyles();
   const { colors, type } = useTheme();
@@ -312,7 +323,13 @@ function Summary({
       </View>
       {compact ? null : (
         <>
-          <View style={stacked ? styles.keyLineStacked : styles.keyLine}>
+          <View
+            style={stacked ? styles.keyLineStacked : styles.keyLine}
+            onLayout={(event) => {
+              const { y, height } = event.nativeEvent.layout;
+              onClosedHeight(y + height + (offerKey ? 0 : TOGGLE_LINE) + SUMMARY_PADDING + hairline);
+            }}
+          >
             <Text style={[styles.totals, !stacked && styles.totalsBeside]}>
               {partial ? <Text style={styles.totalsWord}>{AT_LEAST} </Text> : null}
               {reports}
@@ -367,26 +384,44 @@ function useAppActive() {
   return active;
 }
 
+function StaleNotice({ onHeight }: { onHeight: (height: number) => void }) {
+  const styles = useStyles();
+  const { type } = useTheme();
+  return (
+    <View style={styles.stale} onLayout={(event) => onHeight(event.nativeEvent.layout.height)}>
+      <Text accessibilityRole="header" style={type.label}>{mapStaleTitle()}</Text>
+      <Text style={type.small}>{mapStaleMessage()}</Text>
+    </View>
+  );
+}
+
 function LiveStatus({
   clusters,
   shownTab,
   top,
   mapTop,
-  covered,
-  onInset,
+  away,
+  notice,
+  room,
+  onStale,
+  onNotice,
 }: {
   clusters: ReportCluster[] | undefined;
   shownTab: boolean;
   top: number;
   mapTop: number;
-  covered: boolean;
-  onInset: (height: number) => void;
+  away: boolean;
+  notice: number;
+  room: number | null;
+  onStale: (stale: boolean) => void;
+  onNotice: (height: number) => void;
 }) {
   const styles = useStyles();
   const { colors, type } = useTheme();
   const [waited, setWaited] = useState(false);
   const [stale, setStale] = useState(false);
   const staleSaid = useRef(false);
+  const waitSaid = useRef(false);
   const connection = useConvexConnectionState();
   const active = useAppActive();
   const [said, setSaid] = useState<MapNews | null>(null);
@@ -429,6 +464,16 @@ function LiveStatus({
     [shownTab],
   );
   useEffect(() => {
+    if (status !== 'loading' || !shownTab || waitSaid.current) {
+      return;
+    }
+    const say = setTimeout(() => {
+      waitSaid.current = true;
+      announce(CONNECTING);
+    }, CONNECTING_SPOKEN_MS);
+    return () => clearTimeout(say);
+  }, [status, shownTab]);
+  useEffect(() => {
     if (!down) {
       return;
     }
@@ -457,28 +502,26 @@ function LiveStatus({
       }
     }
   }, [synced, stale, shownTab]);
-  useEffect(() => {
-    if (status !== 'ready' || !stale || covered) {
-      onInset(0);
+  useEffect(() => onStale(stale), [stale]);
+  if (status === 'ready' && stale) {
+    if (away) {
+      return null;
     }
-  }, [status, stale, covered]);
-  if (status === 'ready' && stale && !covered) {
-    return (
-      <View
-        pointerEvents="none"
-        onLayout={(event) => onInset(event.nativeEvent.layout.height + 8)}
-        style={[styles.stale, { top: mapTop + 8 }]}
-      >
-        <Text accessibilityRole="header" style={type.label}>{mapStaleTitle()}</Text>
-        <Text style={type.small}>{mapStaleMessage()}</Text>
+    return room === null || notice <= room ? (
+      <View pointerEvents="none" style={[styles.notice, { top: mapTop + 8 }]}>
+        <StaleNotice onHeight={onNotice} />
       </View>
+    ) : (
+      <ScrollView style={[styles.notice, { top: mapTop + 8, maxHeight: room }]} alwaysBounceVertical={false}>
+        <StaleNotice onHeight={onNotice} />
+      </ScrollView>
     );
   }
   if (status === 'loading') {
     return (
       <View style={styles.loading}>
         <ActivityIndicator color={colors.accentText} />
-        <Text style={type.data}>Connecting to the live map…</Text>
+        <Text style={type.data}>{CONNECTING}</Text>
       </View>
     );
   }
@@ -503,11 +546,13 @@ function LiveMap() {
   const insets = useSafeAreaInsets();
   const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
-  const [staleInset, setStaleInset] = useState(0);
+  const [stale, setStale] = useState(false);
+  const [noticeHeight, setNoticeHeight] = useState(0);
   const [list, setList] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
   const [summaryHeight, setSummaryHeight] = useState(120);
   const [fullSummaryHeight, setFullSummaryHeight] = useState(120);
+  const [closedSummaryHeight, setClosedSummaryHeight] = useState(120);
   const [screenHeight, setScreenHeight] = useState(0);
   const [startRegion] = useState<Region>(() => savedCamera() ?? SAN_FRANCISCO);
   const [region, setRegion] = useState<Region>(startRegion);
@@ -543,15 +588,24 @@ function LiveMap() {
   );
   const selected = openCluster(opened, clusters);
   const activeId = selected?.id ?? null;
+  const cardOpen = !!(selected && opened);
+  const whole = useRef(false);
   const layout = mapLayout({
     screen: screenHeight,
     top: insets.top,
     fullSummary: fullSummaryHeight,
     summary: summaryHeight,
-    cardOpen: !!(selected && opened),
+    cardOpen,
     list,
+    fits: keyStacked(size.fontScale) || whole.current ? closedSummaryHeight : Math.max(closedSummaryHeight, fullSummaryHeight),
   });
-  const mapHidden = list || !clusters || layout.cover;
+  useEffect(() => {
+    whole.current = cardOpen && !layout.compact;
+  }, [cardOpen, layout.compact]);
+  const hidden = layout.cover || squeezedOut(screenHeight, layout.mapTop);
+  const mapHidden = list || !clusters || hidden;
+  const floor = screenHeight - (cardOpen ? cardHeight : 0);
+  const joined = list && noticeJoinsList(floor, layout.mapTop, noticeHeight);
   useEffect(() => {
     if (!opened || !clusters) {
       return;
@@ -671,11 +725,12 @@ function LiveMap() {
           header={header}
           list={list}
           compact={layout.compact}
-          cardOpen={!!(selected && opened)}
-          maxHeight={summaryMax(screenHeight, insets.top)}
-          cardRoom={selected && opened && !layout.compact ? roomAboveCard(screenHeight, insets.top) : null}
+          cardOpen={cardOpen}
+          maxHeight={summaryMax(screenHeight, insets.top, closedSummaryHeight)}
+          cardRoom={cardOpen && !layout.compact ? roomAboveCard(screenHeight, insets.top) : null}
           onToggle={toggleList}
           onHeight={measureSummary}
+          onClosedHeight={setClosedSummaryHeight}
         />
       ) : null}
       <View
@@ -708,8 +763,12 @@ function LiveMap() {
           }
         }}
       >
-        {marks.map((mark) =>
-          mark.kind === 'pin' ? (
+        {marks.map((mark) => {
+          const name =
+            mark.kind === 'pin'
+              ? placeLabel(mark.cluster, mark.cluster.id === activeId)
+              : areaLabel(mark.area.reports, mark.area.places, mark.area.partial);
+          return mark.kind === 'pin' ? (
             <Marker
               key={mark.cluster.id}
               coordinate={{ latitude: mark.lat, longitude: mark.lng }}
@@ -719,27 +778,11 @@ function LiveMap() {
                 open(mark.cluster);
               }}
               accessibilityRole="button"
-              accessibilityLabel={pinLabel(
-                placeName(mark.cluster.latest),
-                mark.cluster.count,
-                placeAddress(mark.cluster.latest),
-                placeOrGroup(mark.cluster.latest),
-                mark.cluster.id === activeId,
-              )}
-              title={
-                Platform.OS === 'android'
-                  ? pinLabel(
-                      placeName(mark.cluster.latest),
-                      mark.cluster.count,
-                      placeAddress(mark.cluster.latest),
-                      placeOrGroup(mark.cluster.latest),
-                      mark.cluster.id === activeId,
-                    )
-                  : undefined
-              }
+              accessibilityLabel={name}
+              title={name}
             >
               <Pin cluster={mark.cluster} selected={mark.cluster.id === activeId} />
-              {Platform.OS === 'android' ? <SilentCallout /> : null}
+              <SilentCallout />
             </Marker>
           ) : (
             <Marker
@@ -751,14 +794,14 @@ function LiveMap() {
                 zoomInto(mark.area);
               }}
               accessibilityRole="button"
-              accessibilityLabel={areaLabel(mark.area.reports, mark.area.places, mark.area.partial)}
-              title={Platform.OS === 'android' ? areaLabel(mark.area.reports, mark.area.places, mark.area.partial) : undefined}
+              accessibilityLabel={name}
+              title={name}
             >
               <AreaMark reports={mark.area.reports} partial={mark.area.partial} />
-              {Platform.OS === 'android' ? <SilentCallout /> : null}
+              <SilentCallout />
             </Marker>
-          ),
-        )}
+          );
+        })}
       </MapView>
       </View>
       {list && clusters ? (
@@ -767,12 +810,29 @@ function LiveMap() {
           selectedId={activeId}
           onSelect={chooseFromList}
           rowRef={rememberRow}
-          top={layout.mapTop + staleInset}
+          top={layout.mapTop + (stale && !joined ? noticeInset(noticeHeight) : 0)}
           bottom={selected ? cardHeight : 0}
-          hidden={layout.cover}
+          hidden={hidden}
+          notice={
+            stale && joined ? (
+              <View style={styles.noticeRow}>
+                <StaleNotice onHeight={setNoticeHeight} />
+              </View>
+            ) : undefined
+          }
         />
       ) : null}
-      <LiveStatus clusters={clusters} shownTab={shownTab} top={insets.top} mapTop={layout.mapTop} covered={layout.cover} onInset={setStaleInset} />
+      <LiveStatus
+        clusters={clusters}
+        shownTab={shownTab}
+        top={insets.top}
+        mapTop={layout.mapTop}
+        away={hidden || joined}
+        notice={noticeHeight}
+        room={noticeRoom(floor, layout.mapTop)}
+        onStale={setStale}
+        onNotice={setNoticeHeight}
+      />
       {selected && opened ? (
         <ClusterCard
           cluster={selected}
@@ -782,6 +842,7 @@ function LiveMap() {
           onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)}
           maxHeight={layout.cardMax ?? undefined}
           top={layout.cardTop ?? undefined}
+          room={cardRoom(layout, screenHeight)}
         />
       ) : null}
     </View>
@@ -924,10 +985,9 @@ const useStyles = themed(({ colors }) =>
   },
   legendText: { flexShrink: 1, fontWeight: '500', fontSize: 12, color: colors.textMuted, fontVariant: figures },
   legendCount: { color: colors.text },
+  notice: { position: 'absolute', left: 12, right: 12, flexGrow: 0 },
+  noticeRow: { padding: 8, paddingHorizontal: 12 },
   stale: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
     gap: 2,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
