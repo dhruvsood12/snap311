@@ -137,8 +137,8 @@ def test_bad_request_rejected_before_any_call():
 
 
 def test_every_unexpected_failure_is_a_report_error(monkeypatch):
-    """pydantic.ValidationError raised inside messages.parse, or any other exception, must surface
-    as ReportError so A's app answers 503, never 500."""
+    """Any exception out of the SDK call, a pydantic.ValidationError included, must surface as ReportError so A's app
+    answers 503, never 500. The reply is validated after the call, by _read_report, not inside messages.parse."""
     import pydantic
 
     class Raising(FakeClient):
@@ -188,8 +188,8 @@ def api_message(stop_reason, text):
 
 
 def test_refusal_with_text_is_report_refused_through_the_real_sdk():
-    """messages.parse validates every text block, so a refusal that carries prose raises inside
-    parse; it must still surface as ReportRefused, not a generic ReportError."""
+    """stop_reason is read before the reply is validated, so a refusal that carries prose is a ReportRefused, never a
+    ReportUnreadable for text that is not a report."""
     with pytest.raises(R.ReportRefused):
         R.write_report(request(), client=sdk_client(api_message("refusal", "I can't help with that.")))
 

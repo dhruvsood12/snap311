@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from serve import packs
+from serve.cities.base import unchecked
 from serve.geo import resolver
 from serve.tests import test_contracts
 from serve.tests.test_resolver import (FAR_POINTS, REAL, REAL_POINTS, SYNTHETIC_POINTS, install, needs_real_file,
@@ -287,10 +288,12 @@ def test_app_context_sf_golden(client, synthetic):
     assert r.json() == {**v1_body("pavement_defect"), **sf_fields("pavement_defect")}
 
 
-@pytest.mark.parametrize("lat,lng,on", [(37.7793, -122.4193, True), (34.05, -118.24, False)])
-def test_app_context_without_the_file_is_v1_plus_the_writer_answer(client, absent, lat, lng, on):
+@pytest.mark.parametrize("lat,lng,in_sf", [(37.7793, -122.4193, True), (34.05, -118.24, False)])
+def test_app_context_without_the_file_is_v1_in_san_francisco_and_empty_elsewhere(client, absent, lat, lng, in_sf):
     r = client.get("/context", params={"label": "pavement_defect", "lat": lat, "lng": lng})
-    assert r.status_code == 200 and r.json() == {**v1_body("pavement_defect"), "report_writer_on": on}
+    assert r.status_code == 200
+    expected = v1_body("pavement_defect") if in_sf else {**unchecked("pavement_defect"), "data_as_of": r.json()["data_as_of"]}
+    assert r.json() == {**expected, "report_writer_on": in_sf}
 
 
 def test_app_context_keeps_its_limits(client, synthetic, monkeypatch):
@@ -367,7 +370,7 @@ def test_without_the_file_a_v1_value_error_is_still_a_400(client, absent, monkey
         raise ValueError("unknown label")
 
     monkeypatch.setattr(sys.modules["serve.citydata"], "get_context", bad)
-    r = client.get("/context", params={"label": "graffiti", "lat": 37.5, "lng": -122.5})
+    r = client.get("/context", params={"label": "graffiti", "lat": 37.7793, "lng": -122.4193})
     assert r.status_code == 400
 
 
