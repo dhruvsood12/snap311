@@ -18,7 +18,7 @@ const SAFE = { ...example('report.response.json'), title: 'Pothole', language: '
 const DANGER = { ...SAFE, title: 'Power line down', description: 'A power line is down across the sidewalk.', emergency: true };
 const CARD = 'This looks dangerous. Call 911.';
 const TITLE = 'Possible emergency';
-const TEXT = 'What you sent a moment ago looks dangerous. If anyone is in danger, call 911.';
+const TEXT = 'What you sent earlier looks dangerous. If anyone is in danger, call 911.';
 const BACK = 'Back. Step 2\u00A0of\u00A02';
 const WRITE = 'Write my report';
 const CLOSE = 'Close';
@@ -228,28 +228,42 @@ test('an emergency that arrives while the app is in the background waits, and sh
   }
 });
 
-test('two emergencies after Back: one alert for each, never two at the same time', async (t) => {
-  const screen = await writing(t);
-  await screen.press('Change category');
-  await screen.press('Damaged sidewalk, Image model, 0.11');
-  await screen.press('Use this category');
-  await screen.press(WRITE);
-  assert.equal(reports.length, 2);
-  screen.tap(BACK);
-  await screen.answer(0, DANGER);
-  await screen.answer(1, DANGER);
-  assertAlert(1, 'the second waits');
-  await press(alerts[0], CLOSE);
-  assertAlert(2, 'the second follows');
-  await press(alerts[1], CLOSE);
-  assert.equal(alerts.length, 2);
-});
-
-test('an emergency after an earlier alert was closed gets its own', async (t) => {
+async function twoAfterBack(t) {
   const screen = await writing(t);
   await screen.replacePhoto('two');
   await screen.press(WRITE);
+  assert.equal(reports.length, 2);
   screen.tap(BACK);
+  return screen;
+}
+
+test('a second emergency while the alert is up adds nothing: the same words are true for both', async (t) => {
+  const screen = await twoAfterBack(t);
+  await screen.answer(0, DANGER);
+  await screen.answer(1, DANGER);
+  assertAlert(1, 'one alert');
+  await press(alerts[0], CLOSE);
+  await screen.pass(5000);
+  assert.equal(alerts.length, 1, 'and Close really closes it, with no second one behind it');
+});
+
+test('a second emergency while one waits in the background adds nothing', async (t) => {
+  const screen = await twoAfterBack(t);
+  turnApp('background');
+  await screen.answer(0, DANGER);
+  await screen.answer(1, DANGER);
+  await screen.pass(60000);
+  assert.equal(watching(), 1, 'one waits, not two');
+  turnApp('active');
+  assertAlert(1, 'one alert');
+  await press(alerts[0], CLOSE);
+  turnApp('background');
+  turnApp('active');
+  assert.equal(alerts.length, 1);
+});
+
+test('an emergency that arrives after Close shows again', async (t) => {
+  const screen = await twoAfterBack(t);
   await screen.answer(0, DANGER);
   await press(alerts[0], CLOSE);
   await screen.answer(1, DANGER);
@@ -276,6 +290,111 @@ test('if the dialler cannot open, the alert comes back, so 911 stays on screen t
   assertAlert(2, 'the same words, with the number in them');
   await press(alerts[1], CLOSE);
   assert.equal(alerts.length, 2);
+});
+
+for (const [name, opens] of [['opens', true], ['cannot open', false]]) {
+  test(`an emergency that arrives after Call 911 is pressed, before the dialler ${name}, shows once: not lost, and not twice`, async (t) => {
+    const screen = await twoAfterBack(t);
+    await screen.answer(0, DANGER);
+    let dial = null;
+    dialWith(() => new Promise((resolve, reject) => {
+      dial = () => (opens ? resolve(true) : reject(new Error('Unable to open URL: tel:911')));
+    }));
+    await press(alerts[0], CALL);
+    assert.equal(alerts.length, 1, 'the alert is down while the phone dials');
+    await screen.answer(1, DANGER);
+    assertAlert(2, 'the new one shows');
+    dial();
+    await screen.settle();
+    assert.equal(alerts.length, 2, 'and the dialler adds no second one');
+    await press(alerts[1], CLOSE);
+    assert.equal(alerts.length, 2);
+    dialWith(async () => true);
+  });
+}
+
+test('whatever happens, in any order, there is never more than one alert, a warning not yet answered is always up, and a later one always shows', async () => {
+  const { warnAway } = await appModule('lateWarning.ts');
+  let failDial = null;
+  dialWith(() => ({
+    catch: (again) => {
+      failDial = again;
+    },
+  }));
+  const up = () => alerts.filter((alert) => !alert.closed);
+  const button = (text) => {
+    const [alert] = up();
+    if (alert) {
+      alert.closed = true;
+      alert.buttons.find((one) => one.text === text).onPress();
+    }
+    return !!alert;
+  };
+  let owed = false;
+  const steps = {
+    arrives: () => {
+      warnAway();
+      owed = true;
+    },
+    close: () => {
+      owed = button(CLOSE) ? false : owed;
+    },
+    call: () => {
+      owed = button(CALL) ? false : owed;
+    },
+    dialFails: () => {
+      if (failDial) {
+        const again = failDial;
+        failDial = null;
+        again();
+        owed = true;
+      }
+    },
+    takenDown: () => {
+      const [alert] = up();
+      if (alert) {
+        assert.equal(typeof alert.options.onDismiss, 'function', 'the app must hear that the alert was taken down');
+        alert.closed = true;
+        alert.options.onDismiss();
+      }
+    },
+    leave: () => turnApp('background'),
+    open: () => turnApp('active'),
+  };
+  const names = Object.keys(steps);
+  let active = true;
+  const check = (path) => {
+    assert.ok(up().length <= 1, `${path}: ${up().length} alerts at once`);
+    if (active) {
+      assert.equal(up().length, owed ? 1 : 0, `${path}: ${owed ? 'a warning is owed' : 'nothing is owed'}`);
+    }
+  };
+  const take = (name, path) => {
+    active = name === 'open' ? true : name === 'leave' ? false : active;
+    steps[name]();
+    check(path);
+  };
+  const LENGTH = 5;
+  let runs = 0;
+  for (let code = 0; code < names.length ** LENGTH; code += 1) {
+    alerts.length = 0;
+    const path = [];
+    for (let at = 0, rest = code; at < LENGTH; at += 1, rest = Math.floor(rest / names.length)) {
+      path.push(names[rest % names.length]);
+      take(path[at], path.join(', '));
+    }
+    const all = path.join(', ');
+    take('open', `${all}, open`);
+    take('close', `${all}, open, close`);
+    take('arrives', `${all}, then a later warning`);
+    assert.equal(up().length, 1, `${all}: a later warning always shows`);
+    take('close', `${all}, closed`);
+    failDial = null;
+    runs += 1;
+  }
+  assert.equal(runs, 16807, 'every order of 5 steps from 7');
+  assert.equal(watching(), 0);
+  dialWith(async () => true);
 });
 
 test('if Android takes the alert down to show another one, it comes back', async (t) => {
