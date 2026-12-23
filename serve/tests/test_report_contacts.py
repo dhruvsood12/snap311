@@ -47,9 +47,9 @@ def request(lang="en", label="graffiti", location=None, note=None):
 class StubClient:
     def __init__(self, parsed):
         self.calls = []
-        resp = SimpleNamespace(parsed_output=parsed, stop_reason="end_turn", model="claude-opus-5-5")
-        self._raw = SimpleNamespace(parse=lambda: resp, http_response=SimpleNamespace(
-            json=lambda: {"stop_reason": "end_turn", "stop_details": None, "model": "claude-opus-5-5"}))
+        content = [{"type": "text", "text": parsed.model_dump_json()}]
+        self._raw = SimpleNamespace(http_response=SimpleNamespace(json=lambda: {
+            "stop_reason": "end_turn", "stop_details": None, "model": "claude-opus-5-5", "content": content}))
         self.beta = SimpleNamespace(messages=SimpleNamespace(with_raw_response=SimpleNamespace(parse=self._parse)))
 
     def _parse(self, **kw):

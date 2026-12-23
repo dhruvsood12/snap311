@@ -18,11 +18,14 @@
 - Effort: output_config effort comes from REPORT_EFFORT, one of low, medium, high, xhigh or max, default low
   (unset or empty). Any other value is a ReportEffortRefused before a client is built or a call is made. The API
   checks it too (effort_ok): /health says report_ready false and /report answers 503 before the report budget.
-- stop_reason is read from the raw response before the output is validated (parse raises on a refusal that
-  carries text). "refusal" -> ReportRefused. Only "end_turn" is parsed: any other value is a ReportError that
-  names it, or says "unexpected" for one not in STOP_REASONS, even when the text would parse. max_tokens is a
+- stop_reason is read from the raw response before the output is validated. "refusal" -> ReportRefused. Only
+  "end_turn" is parsed: any other value is a ReportError that names it, or says "unexpected" for one not in
+  STOP_REASONS, even when the text would parse. max_tokens is a
   ReportMaxTokens, schema_enforcement_failed a ReportSchemaNotEnforced and every other one a ReportStopReason,
   so the API's log tells them apart. A rejected answer is not retried, and its usage is metered first.
+- The report is the last text block (answer_text), never an earlier one, which can hold unfinished JSON. The SDK's own
+  parse() is not used on the reply: it validates every text block and returns the first. A last block that is missing or
+  is not a Report is a ReportUnreadable with a fixed reason, and no error or log line holds the text.
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
 - ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on 127.0.0.1 or ::1, with no path, query or
   fragment (serve/overrides.py). Any other value is a ReportError before a client is built, and the app treats the
@@ -36,8 +39,8 @@
   otherwise mount itself, whatever trust_env says, and a proxy value it can't parse (socks5://, ftp://) can't break
   the client. Its OpenTelemetry spans are off (open_telemetry=False) when the
   installed SDK takes that option, and the SDK_LOGGERS are held at WARNING, so ANTHROPIC_LOG=debug can't log a request.
-- Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, Pydantic
-  validation inside parse, contract validation. The app never sees a 500 from this module.
+- Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, an answer that is not a
+  Report, contract validation. The app never sees a 500 from this module.
 
 V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, contract shape
 {id, kind, name, county, near_boundary}):
@@ -172,6 +175,10 @@ class ReportSchemaNotEnforced(ReportError):
 
 class ReportStopReason(ReportError):
     """Any other stop_reason that is not end_turn."""
+
+
+class ReportUnreadable(ReportError):
+    """The answer reached end_turn, but its last text block is missing or is not a Report."""
 
 
 # ----------------------------------------------------------------------------
@@ -1724,7 +1731,7 @@ def write_report(request: dict[str, Any], context: dict[str, Any] | None = None,
     """Return a dict matching contracts/report.response.schema.json, or raise ReportError.
 
     Every failure mode becomes a ReportError (A's app maps it to 503): bad input, SDK/API errors,
-    timeouts, a refusal, a structured output that fails Pydantic validation inside `parse`, or a
+    timeouts, a refusal, an answer whose last text block is not a Report, or a
     body that fails the contract schema. Nothing else escapes. A wrapped exception's text never reaches the
     ReportError: it carries the class, or fixed text and an API status code, since a validation error echoes the
     model's output and an API or connection error can carry request details."""
@@ -1755,8 +1762,29 @@ def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jur
         raise ReportError(type(e).__name__) from e
 
 
+def answer_text(payload: dict[str, Any]) -> str | None:
+    """The text a report is read from, given a reply's JSON: the last text block of an end_turn answer. None when the
+    answer stopped for any other reason or that block has no text. An evaluation that reads a reply itself should read
+    it here, so it judges the text the resident gets."""
+    if payload.get("stop_reason") != "end_turn":
+        return None
+    texts = [b.get("text") for b in payload.get("content") or [] if isinstance(b, dict) and b.get("type") == "text"]
+    return texts[-1] if texts and isinstance(texts[-1], str) else None
+
+
+def _read_report(payload: dict[str, Any]) -> Report:
+    """The Report in answer_text(payload), or a ReportUnreadable with a fixed reason. It is raised after the validation
+    error is dropped, not from it, because that error repeats the text."""
+    text = answer_text(payload)
+    if text is None:
+        raise ReportUnreadable("no structured output (no text block)")
+    with contextlib.suppress(ValueError):
+        return Report.model_validate_json(text)
+    raise ReportUnreadable("no structured output (the last text block is not a report)")
+
+
 def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None, fallbacks: bool = True):
-    """(parsed Report, response). stop_reason is read from the raw response before the output is validated: a
+    """(parsed Report, the reply's JSON). stop_reason is read before the output is validated: a
     refusal is a ReportRefused, and anything but end_turn is a ReportError. The model and its usage, None when
     the answer has none, are metered before either."""
     import anthropic
@@ -1781,11 +1809,7 @@ def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | N
         kind = (ReportMaxTokens if stop == "max_tokens" else
                 ReportSchemaNotEnforced if stop == "schema_enforcement_failed" else ReportStopReason)
         raise kind(f"no structured output (stop_reason={stop if stop in STOP_REASONS else 'unexpected'})")
-    resp = raw.parse()
-    parsed = getattr(resp, "parsed_output", None)
-    if parsed is None:
-        raise ReportError(f"no structured output (stop_reason={getattr(resp, 'stop_reason', None)})")
-    return parsed, resp
+    return _read_report(payload), payload
 
 
 def _category(parsed) -> str:
@@ -1806,7 +1830,7 @@ def _body(request: dict[str, Any], parsed, resp, agency: str) -> dict[str, Any]:
         "next_steps": parsed.next_steps,
         "emergency": bool(parsed.emergency),
         "language": request.get("language", "en"),
-        "claude_model": getattr(resp, "model", MODEL),
+        "claude_model": resp.get("model"),
     }
 
 
