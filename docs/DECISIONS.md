@@ -588,6 +588,10 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
 - Open with Dhruv: the read of run 2's 119 answers (2026-12-23). Until it is done, run 2 has no final result.
 - Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).
 - V2, open with Dhruv:
+  - **Note, December 24, 2026: only the first of these three is still open.** The back end has merged, so the moment for the second has passed. Everything in the third has an answer:
+    - the name: [2026-12-19](#2026-12-19), Q1;
+    - the direction, the city tiers, the `/report` cap, and the export and backfill: [2026-12-17](#2026-12-17). The export and the backfill were done on December 21 ([STATUS](STATUS.md#live));
+    - the policy's name and contact: Dhruv's name and GitHub Issues ([PRIVACY](PRIVACY.md#notes-for-maintainers-not-part-of-the-policy)).
   - the governance patch (he applies it; removed from the tree on 2026-12-21 before the public flip, still at `3e27707`; the CLAUDE.md lines are in `docs/STATUS.md`, Next);
   - a check of the CI minutes billing before the backend PRs;
   - Gate 1, after the mockups and the city research: the name, the direction, the city tiers, the `/report` cap for the device checks, the Convex export and backfill, and the operator name and contact for the privacy policy.
