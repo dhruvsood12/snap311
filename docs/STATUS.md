@@ -636,7 +636,7 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 ## In progress (other sessions, per the finish plan)
 - V2: what "Not in v2.0" and "v2.0.1 follow-up issues" list above, and the open PRs. On Dec 23 at 13:41 UTC (`gh pr list`), besides #314, which adds this list, they were:
   - #310 (draft): `CLAUDE.md` names Claude Opus 5.6 as the report model.
-  - #318: map pins have a name on iPhone, and the Map tab keeps its content at large text (#307).
+  - #318, open at that time: map pins have a name on iPhone, and the Map tab keeps its content at large text (#307). The iPhone check it owes is under Release, above.
   - #320: the server can name the area near a map entry (#306). Nothing calls it yet.
   - #321 (draft): a 911 warning is never lost while Result is open for the photo (#304).
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
