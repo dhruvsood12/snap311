@@ -63,7 +63,7 @@ stubModule('expo-router', {
 });
 
 const policy = await appModule('policyText.ts');
-const { PRIVACY, TERMS, OPERATOR, CONTACT, CONTACT_LINK, UPDATED, DEPLOY_DEPENDENT_MAP_SECTION, MAP_BACKEND_DESCRIBED } = policy;
+const { PRIVACY, TERMS, OPERATOR, CONTACT, CONTACT_LINK, PRIVACY_UPDATED, TERMS_UPDATED, DEPLOY_DEPENDENT_MAP_SECTION, MAP_BACKEND_DESCRIBED } = policy;
 const { PLACE_CITIES } = await appModule('place.ts');
 const COMPANY_LINKS = ['Anthropic privacy policy', 'Convex privacy policy', 'Apple privacy policy', 'Google privacy policy', 'Expo privacy policy', 'Cloudflare privacy policy'];
 const HINT = 'Opens in your browser.';
@@ -156,9 +156,10 @@ test('the operator line, the contact paragraph and its GitHub Issues link are ex
     assert.deepEqual(contact.body, [OPERATOR, CONTACT, { links: [CONTACT_LINK] }], `${document.title}: the operator line, the paragraph, then the one link`);
     assert.equal(contact.body[2].links[0], CONTACT_LINK, `${document.title}: the link is the shared constant`);
   }
-  assert.equal(UPDATED, 'Last updated: December 21, 2026', 'the date moves with the contact, as the policy promises');
-  assert.equal(PRIVACY.updated, UPDATED);
-  assert.equal(TERMS.updated, UPDATED);
+  assert.equal(PRIVACY_UPDATED, 'Last updated: December 23, 2026', "the privacy date moves with Anthropic's retention period, as the policy promises");
+  assert.equal(TERMS_UPDATED, 'Last updated: December 21, 2026', 'the terms did not change, so their date stays');
+  assert.equal(PRIVACY.updated, PRIVACY_UPDATED);
+  assert.equal(TERMS.updated, TERMS_UPDATED);
 });
 
 test('docs/TRADEMARKS.md closes with the same contact paragraph and link, in the docs\' link-list style', () => {
@@ -203,6 +204,9 @@ test('the privacy policy has every required section, in order, with the facts ea
     assert.ok(recipients.includes(who), `who receives what names ${who}`);
   }
   assert.match(recipients, /only when you tap Write my report/);
+  const anthropic = PRIVACY.sections.find((item) => item.id === 'recipients').body[1].bullets.filter((item) => item.startsWith('Anthropic,'));
+  assert.equal(anthropic.length, 1, 'who receives what has one Anthropic bullet');
+  assert.ok(anthropic[0].endsWith('so it does not get your IP address. For how long Anthropic keeps it, see How long we keep it.'), 'the Anthropic bullet ends by pointing to the retention section');
   const photo = section(PRIVACY, 'photo');
   assert.match(photo, /never changed or deleted/, 'the original in the photo library is never touched');
   assert.match(photo, /when you leave the result screen, or at its next cleanup if a delete doesn't finish/, 'deletion is stated with its fallback, not as a certainty');
@@ -214,6 +218,13 @@ test('the privacy policy has every required section, in order, with the facts ea
   assert.equal(summary[1], "Your photo and location go to our server so it can identify the problem, and your note goes too if you tap Write my report. The server doesn't keep them afterward.");
   assert.equal(summary[3], "Nothing goes on the live map unless you tap Add to map, and anyone can see what's on it.");
   assert.match(section(PRIVACY, 'retention'), /own policies/);
+  const kept = PRIVACY.sections.find((item) => item.id === 'retention').body[0].bullets;
+  assert.equal(
+    kept[kept.findIndex((item) => /own policies/.test(item)) + 1],
+    "Anthropic usually keeps what we send it for a report, and the report Claude writes, for about 30 days. Then it deletes them. If its automated safety checks flag something, it can keep that for up to 2 years, and approved Anthropic staff may read it. It can also keep data longer if the law requires. By default, Anthropic doesn't use any of this to train its AI.",
+    'how long Anthropic keeps report data, directly after the own policies bullet',
+  );
+  assert.doesNotMatch(section(PRIVACY, 'retention'), /Opus|within 30 days/, 'no model name, and "about" because some models delete after at least 30 days');
   assert.match(section(PRIVACY, 'children'), /not directed at children under 13/);
   const california = section(PRIVACY, 'california');
   for (const right of ['know', 'delete', 'correct']) {
@@ -391,7 +402,7 @@ test('render: PolicyScreen shows a link label as written, with no suffix, so any
   const document = {
     title: 'Sample',
     short: 'Sample',
-    updated: UPDATED,
+    updated: PRIVACY_UPDATED,
     intro: [],
     sections: [{ id: 'links', heading: 'Links', body: [{ links: [{ label: 'Example label', url: 'https://example.org/' }] }] }],
   };

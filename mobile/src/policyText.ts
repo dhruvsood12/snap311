@@ -19,7 +19,9 @@ export const CONTACT =
 
 export const CONTACT_LINK: PolicyLink = { label: 'snap311 issues on GitHub', url: 'https://github.com/dhruvsood12/snap311/issues' };
 
-export const UPDATED = 'Last updated: December 21, 2026';
+export const PRIVACY_UPDATED = 'Last updated: December 23, 2026';
+
+export const TERMS_UPDATED = 'Last updated: December 21, 2026';
 
 export const MAP_BACKEND_DESCRIBED = '5637288';
 
@@ -50,7 +52,7 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
 export const PRIVACY: PolicyDocument = {
   title: 'Privacy Policy',
   short: 'Privacy',
-  updated: UPDATED,
+  updated: PRIVACY_UPDATED,
   intro: [
     'In this policy, "we" means Dhruv Sood, who runs Fixline. It explains what Fixline collects, who receives it, how long it is kept and what you can do about it.',
     'Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, and it can draft a report for you. You decide whether to file the report with your city. Fixline never files anything for you.',
@@ -97,7 +99,7 @@ export const PRIVACY: PolicyDocument = {
           bullets: [
             'Our server, when you tap Identify: the photo and the location. Then the kind of problem and the location, to look up city data. It also receives your IP address with every request.',
             'Our server, when you tap Write my report: the photo, the location and the street address shown in the app, your note, the report language, the suggested categories with their confidence, and the category you chose. The app adds lines to your note when they apply, such as an address you typed or that you confirmed a match with an open city report.',
-            'Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address.',
+            'Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address. For how long Anthropic keeps it, see How long we keep it.',
             "DataSF, San Francisco's open-data service: for a point in San Francisco, our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.",
             "Los Angeles and San Diego open data: for a point in Los Angeles, our server sends a small area around it and the kind of problem to the city's open-data service, which publishes MyLA311 cases, to find similar open reports nearby. Los Angeles does not get your photo, your note or your IP address. For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent.",
             'Convex, which runs the live map service: only what The live map, below, describes. Convex also sees your IP address when the app connects to the map.',
@@ -137,6 +139,7 @@ export const PRIVACY: PolicyDocument = {
             "Our server's log lines name the kind of problem and any errors. Location details are removed from logged web addresses. If the server's access log is turned on, it also records your IP address and which part of the server you used. There is no set schedule for deleting these logs.",
             'Map entries: see The live map, above.',
             "Anthropic, the city data services, Convex, Apple, Google, Expo and any tunnel service keep what they receive under their own policies. Links are at the end of this policy. We can't delete what they hold.",
+            "Anthropic usually keeps what we send it for a report, and the report Claude writes, for about 30 days. Then it deletes them. If its automated safety checks flag something, it can keep that for up to 2 years, and approved Anthropic staff may read it. It can also keep data longer if the law requires. By default, Anthropic doesn't use any of this to train its AI.",
             "On your phone, Fixline keeps a marker that you've seen the welcome screens. It remembers the +1s you gave only until the app closes. A report you copy stays on your clipboard until you copy something else.",
           ],
         },
@@ -242,7 +245,7 @@ export const PRIVACY: PolicyDocument = {
 export const TERMS: PolicyDocument = {
   title: 'Terms of Use',
   short: 'Terms',
-  updated: UPDATED,
+  updated: TERMS_UPDATED,
   intro: [
     'In these terms, "we" means Dhruv Sood, who runs Fixline. These terms are an agreement between you and us. By using Fixline, you agree to them. If you don\'t agree, please don\'t use Fixline.',
   ],
