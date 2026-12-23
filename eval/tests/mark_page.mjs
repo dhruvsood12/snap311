@@ -1,8 +1,12 @@
 // Runs the marking page's own script against the running server, with just enough of a page around it for the script to
 // work. test_mark_photos.py starts it: node mark_page.mjs ADDRESS '["yes","back","no"]'. It prints, as JSON, what was on
 // screen at each answer (the bytes of the picture the page had loaded, as text) and what the page said at the end.
+//
+// How it knows that the page is done: every request the page makes goes through get(), which counts as open until the
+// whole body is here. Between two requests the page only runs promise callbacks, and those all finish before the next
+// timer. So once a timer finds nothing open, the page has nothing left to do, however slow the machine or the server.
 const [address, plan] = [process.argv[2], JSON.parse(process.argv[3])];
-const pause = () => new Promise((done) => setTimeout(done, 5));
+const pause = () => new Promise((done) => setTimeout(done, 1));
 let open = 0, clock = 0, onScreen = null;
 
 class Part {
@@ -23,11 +27,14 @@ class Part {
 
 async function get(path, options) {
   open += 1;
-  try { return await fetch(new URL(path, address), options); } finally { open -= 1; }
+  try {
+    const reply = await fetch(new URL(path, address), options), body = await reply.text();
+    return { ok: reply.ok, status: reply.status, text: async () => body, json: async () => JSON.parse(body) };
+  } finally { open -= 1; }
 }
 
 async function settled() {
-  for (let quiet = 0; quiet < 4; quiet += open ? -quiet : 1) await pause();
+  do await pause(); while (open);
 }
 
 const parts = new Map(), answers = ["yes", "no"].map((mark) => Object.assign(new Part(), { dataset: { mark } }));
