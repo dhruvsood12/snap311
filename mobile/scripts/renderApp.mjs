@@ -31,6 +31,7 @@ const viewAttrs = (props, extra = {}) => {
     'data-w': style.width,
     'data-bg': style.backgroundColor,
     'data-maxh': style.maxHeight,
+    'data-touch': props.pointerEvents,
     'data-accessible': props.accessible ? 'true' : undefined,
     ...extra,
   });
@@ -51,16 +52,31 @@ const Pressable = (props) => {
     typeof props.children === 'function' ? props.children({ pressed: false }) : props.children,
   );
 };
-const FlatList = ({ data, renderItem, keyExtractor, ListEmptyComponent, ...props }) =>
+const FlatList = ({ data, renderItem, keyExtractor, ListEmptyComponent, ListHeaderComponent, ...props }) =>
   createElement(
     'div',
-    attrs(props, { 'data-list': 'true' }),
+    attrs(props, { 'data-list': 'true', 'data-top': flatStyle(props.style).top }),
+    ListHeaderComponent ?? null,
     data.length ? data.map((item, index) => createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item, index }))) : ListEmptyComponent,
   );
+const NODE_HOSTS = new Set([View, Text, ScrollView]);
 const none = () => null;
+const Callout = () => null;
 const quiet = { addEventListener: () => ({ remove() {} }) };
 
-export const screen = { width: 390, height: 844, fontScale: 1, scheme: 'light', clusters: undefined };
+const INSETS = { top: 47, bottom: 34, left: 0, right: 0 };
+const CONNECTED = { isWebSocketConnected: true, hasEverConnected: true, connectionRetries: 0 };
+
+export const screen = {
+  width: 390,
+  height: 844,
+  fontScale: 1,
+  scheme: 'light',
+  clusters: undefined,
+  focused: true,
+  insets: INSETS,
+  connection: CONNECTED,
+};
 
 process.env.EXPO_PUBLIC_CONVEX_URL = 'https://render-test.invalid';
 
@@ -98,10 +114,10 @@ stubModule('react-native-maps', {
   default: (props) => createElement('div', attrs(props, { 'data-map': 'true' }), props.children),
   Marker: (props) =>
     createElement('div', attrs(props, { 'data-marker': 'true', 'data-lat': props.coordinate?.latitude, 'data-lng': props.coordinate?.longitude, 'data-title': props.title }), props.children),
-  Callout: none,
+  Callout,
 });
-stubModule('react-native-safe-area-context', { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) });
-stubModule('expo-router', { router: { navigate() {}, back() {}, canGoBack: () => false }, useFocusEffect() {}, useIsFocused: () => true });
+stubModule('react-native-safe-area-context', { useSafeAreaInsets: () => screen.insets });
+stubModule('expo-router', { router: { navigate() {}, back() {}, canGoBack: () => false }, useFocusEffect() {}, useIsFocused: () => screen.focused });
 stubModule('expo-location', {
   getForegroundPermissionsAsync: async () => ({ status: 'undetermined' }),
   getLastKnownPositionAsync: async () => null,
@@ -112,7 +128,7 @@ stubModule('convex/react', {
   ConvexReactClient: class {},
   useMutation: () => async () => 1,
   useQuery: () => screen.clusters,
-  useConvexConnectionState: () => ({ isWebSocketConnected: true, hasEverConnected: true, connectionRetries: 0 }),
+  useConvexConnectionState: () => screen.connection,
 });
 
 export async function renderApp(path, name, props = {}) {
@@ -147,6 +163,7 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
   );
   const instances = new Map();
   const sizes = new Map();
+  const nodes = new Map();
   let tree = [];
   let parts = [];
   let effects = [];
@@ -255,7 +272,7 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
       current = outer;
     }
     const host = stubbed.has(type);
-    const part = { id, owner, host, props: given, hosts: [] };
+    const part = { id, owner, host, type, props: given, hosts: [] };
     parts.push(part);
     const start = out.length;
     visit(rendered, id, out, host ? owner : type.name);
@@ -288,6 +305,20 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
             instances.delete(id);
           }
         }
+        for (const [id, held] of nodes) {
+          if (!parts.some((part) => part.id === id && part.props.ref === held.ref)) {
+            held.ref.current = null;
+            nodes.delete(id);
+          }
+        }
+        for (const part of parts) {
+          const ref = part.host && NODE_HOSTS.has(part.type) ? part.props.ref : null;
+          if (ref && typeof ref === 'object' && !nodes.has(part.id)) {
+            const node = { id: part.id, scrolls: [], scrollTo: (to) => node.scrolls.push(to) };
+            ref.current = node;
+            nodes.set(part.id, { ref, node });
+          }
+        }
         for (const run of effects) {
           run();
         }
@@ -300,11 +331,11 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
         for (const part of laidOut) {
           const size = measure({ owner: part.owner, props: part.props, html: markup(part.hosts) });
           const last = sizes.get(part.id);
-          if (!size || (last && last.width === size.width && last.height === size.height)) {
+          if (!size || (last && last.width === size.width && last.height === size.height && last.y === size.y)) {
             continue;
           }
           sizes.set(part.id, size);
-          part.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: size.width, height: size.height } } });
+          part.props.onLayout({ nativeEvent: { layout: { x: 0, y: size.y ?? 0, width: size.width, height: size.height } } });
         }
       }
     } finally {
@@ -327,6 +358,14 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
   flush();
   return {
     html: () => markup(tree),
+    parts: () => parts,
+    node: (id) => nodes.get(id)?.node ?? null,
+    change(run) {
+      act(() => {
+        run();
+        dirty = true;
+      });
+    },
     idOf: (label) => pressable(label)?.id ?? null,
     press(label) {
       const part = pressable(label);

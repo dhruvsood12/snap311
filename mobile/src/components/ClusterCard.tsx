@@ -29,11 +29,11 @@ import { arriveAt } from '../arrival';
 import { cityServiceOf, serviceWhyText } from '../cityService';
 import { languageName } from '../languages';
 import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
-import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeInSF, placeName, shapeOf } from '../mapPlace';
+import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeInSF, placeName, placeNear, shapeOf } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
-import { MAX_TEXT_SCALE, labelWidth, pinGeometry } from '../textScale';
-import { sheetDismissed, sheetPulled } from '../mapLayout';
+import { MAX_TEXT_SCALE, labelWidth, pinGeometry, textScale } from '../textScale';
+import { cardHeaderScrolls, sheetDismissed, sheetPulled } from '../mapLayout';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { PinDot } from './PinDot';
 import { FOCUS_DELAY_MS, Label, SecondaryButton, moveFocus } from './ui';
@@ -50,6 +50,8 @@ function reportItToo() {
 }
 
 const ROW_LABEL_WIDTH = 72;
+const LONGEST_WORD = 59;
+const BUTTON_SIDES = 34;
 
 function Row({ label, spoken, children }: { label: string; spoken: string; children: ReactNode }) {
   const styles = useStyles();
@@ -62,8 +64,13 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
   );
 }
 
+function useActionStyle() {
+  const { fontScale } = useWindowDimensions();
+  return { flex: 1, minWidth: BUTTON_SIDES + Math.ceil(LONGEST_WORD * textScale(fontScale)) };
+}
+
 function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
-  const styles = useStyles();
+  const action = useActionStyle();
   const confirm = useMutation(confirmReport);
   const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
@@ -145,7 +152,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
                   ? plusOneErrorLabel()
                   : plusOneLabel(label)
       }
-      style={styles.action}
+      style={action}
     />
   );
 }
@@ -158,6 +165,7 @@ export function ClusterCard({
   onLayout,
   maxHeight,
   top,
+  room,
 }: {
   cluster: ReportCluster;
   reportId: string;
@@ -166,10 +174,16 @@ export function ClusterCard({
   onLayout?: (event: LayoutChangeEvent) => void;
   maxHeight?: number;
   top?: number;
+  room: number | null;
 }) {
   const styles = useStyles();
   const { type } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const action = useActionStyle();
   const focusTarget = useRef<ComponentRef<typeof Text>>(null);
+  const body = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [headingHeight, setHeadingHeight] = useState<number | null>(null);
+  const headerScrolls = cardHeaderScrolls(room, textScale(fontScale), headingHeight);
   const close = useRef(onClose);
   close.current = onClose;
   const swipe = useRef(
@@ -186,6 +200,11 @@ export function ClusterCard({
     const timer = setTimeout(() => moveFocus(focusTarget.current), FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [focusKey]);
+  useEffect(() => {
+    if (headerScrolls) {
+      body.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [focusKey, headerScrolls]);
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -195,7 +214,6 @@ export function ClusterCard({
       return () => subscription.remove();
     }, [onClose]),
   );
-  const { fontScale } = useWindowDimensions();
   const report = cluster.latest;
   const confirmations = cluster.confirmations ?? 0;
   const mark = pinMarkOf(report);
@@ -246,13 +264,35 @@ export function ClusterCard({
       : report.model_version === 'demo-seed'
         ? 'Seeded demo report'
         : report.model_version;
-  const locationSpoken =
-    shapeOf(cluster) === 'v1'
+  const near = placeNear(report);
+  const locationSpoken = near
+    ? `Near ${near}. Pin rounded to about 100 meters`
+    : shapeOf(cluster) === 'v1'
       ? [report.location_source && Object.keys(SOURCE_WHY).includes(report.location_source) ? SOURCE_WHY[report.location_source] : null, address].filter(Boolean).join(', ') || 'Not recorded'
       : `${place ? `${place}, pin` : 'Pin'} rounded to about 100 meters`;
   const modelSpoken = source && typeof report.language === 'string' ? `${source}, report in ${languageName(report.language)}` : null;
   const markSize = pinGeometry(1, fontScale, false).dot;
   const markTop = Math.max(0, (type.title.lineHeight * Math.min(fontScale, MAX_TEXT_SCALE) - markSize) / 2);
+
+  const labels = (
+    <View style={headerScrolls ? styles.labels : styles.topLabels} accessible={count.spoken !== null} accessibilityLabel={count.spoken ?? undefined}>
+      {count.count ? <Label>{count.count}</Label> : null}
+      {count.time ? <Label>{count.time}</Label> : null}
+    </View>
+  );
+  const heading = (
+    <View style={styles.heading} onLayout={(event) => setHeadingHeight(event.nativeEvent.layout.height)}>
+      <View style={styles.agency}>
+        <View style={{ marginTop: markTop }}>
+          <PinDot mark={mark} diameter={markSize} />
+        </View>
+        <Text ref={focusTarget} accessibilityRole="header" style={[type.title, styles.agencyName]}>
+          {title}
+        </Text>
+      </View>
+      {mark.name === title ? null : <Text style={type.footnote}>{mark.name}</Text>}
+    </View>
+  );
 
   return (
     <View
@@ -262,26 +302,17 @@ export function ClusterCard({
     >
       <View style={styles.header} {...swipe.panHandlers}>
         <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no" />
-        <View style={styles.top}>
-          <View style={styles.topLabels} accessible={count.spoken !== null} accessibilityLabel={count.spoken ?? undefined}>
-            {count.count ? <Label>{count.count}</Label> : null}
-            {count.time ? <Label>{count.time}</Label> : null}
-          </View>
+        <View style={[styles.top, headerScrolls && styles.topAlone]}>
+          {headerScrolls ? null : labels}
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.close}>
             <Label style={styles.closeText}>Close</Label>
           </Pressable>
         </View>
-        <View style={styles.agency}>
-          <View style={{ marginTop: markTop }}>
-            <PinDot mark={mark} diameter={markSize} />
-          </View>
-          <Text ref={focusTarget} style={[type.title, styles.agencyName]}>
-            {title}
-          </Text>
-        </View>
-        {mark.name === title ? null : <Text style={type.footnote}>{mark.name}</Text>}
+        {headerScrolls ? null : heading}
       </View>
-      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} alwaysBounceVertical={false}>
+      <ScrollView ref={body} style={styles.body} contentContainerStyle={styles.bodyContent} alwaysBounceVertical={false}>
+        {headerScrolls ? labels : null}
+        {headerScrolls ? heading : null}
         {cluster.city_open_nearby ? (
           <Text style={type.small}>
             Plus {cluster.city_open_nearby} open city {cluster.city_open_nearby === 1 ? 'report' : 'reports'} nearby
@@ -306,7 +337,7 @@ export function ClusterCard({
         </View>
         <View style={styles.actions}>
           <PlusOne key={reportId} reportId={reportId} cluster={cluster} />
-          <SecondaryButton label="Report it too" onPress={reportItToo} style={styles.action} />
+          <SecondaryButton label="Report it too" onPress={reportItToo} style={action} />
         </View>
         <Text style={type.small}>
           {sf
@@ -343,6 +374,9 @@ const useStyles = themed(({ colors }) =>
   grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong },
   top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8 },
   topLabels: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
+  topAlone: { justifyContent: 'flex-end' },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
+  heading: { gap: 6 },
   close: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   closeText: { color: colors.text },
   body: { flexGrow: 0 },
@@ -360,7 +394,6 @@ const useStyles = themed(({ colors }) =>
     fontVariant: ['tabular-nums', 'lining-nums'],
   },
   strong: { fontWeight: '600', color: colors.text },
-  actions: { flexDirection: 'row', gap: 8 },
-  action: { flex: 1 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 }),
 );

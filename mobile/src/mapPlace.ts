@@ -1,4 +1,5 @@
 import workGroups from '../../contracts/work_groups.json';
+import { pinLabel } from './a11yText';
 import type { WorkGroup } from './api/types';
 import { categoryInfo, groupOf } from './categories';
 import { CLUSTER_RADIUS_M, readClusters, roundCoord } from './clusterMatch';
@@ -79,9 +80,30 @@ export function pinMarkOf(report: MapReport): PinMark {
   return PIN_MARKS.find((mark) => mark.key === key) ?? PIN_MARKS[PIN_MARKS.length - 1];
 }
 
+const AREA_LIMIT = 60;
+const NOT_IN_A_NAME = /[\d\u0000-\u001f\u007f-\u009f\u0660-\u0669\u06f0-\u06f9\u0966-\u096f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\uff10-\uff19]/;
+
+function sentArea(report: MapReport): unknown {
+  return report.area;
+}
+
+function areaOf(report: MapReport) {
+  const name = text(sentArea(report))?.trim();
+  return name && name.length <= AREA_LIMIT && !NOT_IN_A_NAME.test(name) ? name : null;
+}
+
+export function placeNear(report: MapReport) {
+  const area = areaOf(report);
+  if (!area || placeAddress(report)) {
+    return null;
+  }
+  const city = placeInSF(report) ? null : text(report.place) ?? PLACE_CITIES.find(({ id }) => id === placeCity(report))?.name;
+  return city && !area.toLowerCase().includes(city.toLowerCase()) ? `${area}, ${city}` : area;
+}
+
 export function placeOrGroup(report: MapReport) {
   const group = pinMarkOf(report).name;
-  return [placeInSF(report) ? null : text(report.place), group === placeName(report) ? null : group].filter(Boolean).join(', ');
+  return [placeInSF(report) || placeNear(report) ? null : text(report.place), group === placeName(report) ? null : group].filter(Boolean).join(', ');
 }
 
 type Dated = Pick<ListedCluster, 'first_reported_at' | 'last_reported_at' | 'first_day' | 'last_day' | 'shape'>;
@@ -123,6 +145,7 @@ function calendarDay(day: unknown) {
 function publicOnly(cluster: ListedCluster): ListedCluster {
   const { id, count, confirmations, latest } = cluster;
   const { category, authority_group, jurisdiction, place } = latest;
+  const area = areaOf(latest);
   const at = pointOf(cluster);
   return {
     id,
@@ -140,6 +163,7 @@ function publicOnly(cluster: ListedCluster): ListedCluster {
       lat: at.latestLat,
       lng: at.latestLng,
       place,
+      ...(area ? { area } : null),
       day: calendarDay(latest.day),
       confirmations: latest.confirmations,
     },
@@ -156,7 +180,8 @@ function openNearby(count: unknown) {
 
 function v1Display(cluster: ListedCluster): ListedCluster {
   const { first_reported_at: firstAt, last_reported_at: lastAt, ...kept } = cluster;
-  const { _creationTime: _made, ...latest } = cluster.latest;
+  const { _creationTime: _made, area: _sent, ...latest } = cluster.latest;
+  const area = areaOf(cluster.latest);
   const last = timeOf(lastAt);
   const first = timeOf(firstAt);
   const lastDay = last === null ? undefined : pacificDay(last);
@@ -169,7 +194,7 @@ function v1Display(cluster: ListedCluster): ListedCluster {
     city_open_nearby: openNearby(cluster.city_open_nearby),
     first_day: first === null ? lastDay : pacificDay(first),
     last_day: lastDay,
-    latest: { ...latest, lat: at.latestLat, lng: at.latestLng },
+    latest: { ...latest, ...(area ? { area } : null), lat: at.latestLat, lng: at.latestLng },
   };
 }
 
@@ -255,4 +280,23 @@ export function placeCount(cluster: Dated & { count: unknown }, now = Date.now()
   const spokenCount = reports === null ? null : several ? `${reports} reports within ${radius} meters` : '1 report';
   const spokenTime = when ? (several ? `first ${when.firstSpoken}` : when.lastSpoken) : null;
   return { count, time, spoken: [spokenCount, spokenTime].filter(Boolean).join(', ') || null };
+}
+
+export function placeDay(cluster: Dated & { count: unknown }, now = Date.now()) {
+  const when = placeWhen(cluster, now);
+  return when && ((reportCount(cluster.count) ?? 1) > 1 ? `last ${when.lastSpoken}` : when.lastSpoken);
+}
+
+export function placeLabel(cluster: ReportCluster, selected: boolean, now = Date.now()) {
+  const { latest } = cluster;
+  const where = placeAddress(latest) ?? placeNear(latest);
+  return [
+    pinLabel(placeName(latest), cluster.count, null, null, false),
+    placeDay(cluster, now),
+    where && `near ${where}`,
+    placeOrGroup(latest),
+    selected && 'selected',
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
