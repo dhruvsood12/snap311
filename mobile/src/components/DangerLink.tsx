@@ -6,7 +6,7 @@ export function DangerLink({ centered }: { centered?: boolean }) {
     <TextLink
       label="In danger? Call 911"
       accessibilityRole="link"
-      onPress={() => Linking.openURL('tel:911')}
+      onPress={() => Linking.openURL('tel:911').catch(() => {})}
       style={centered ? styles.centered : undefined}
     />
   );

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { appModule, stubModule } from './appModules.mjs';
 import { liveApp, screen as phone, shownText } from './renderApp.mjs';
-import { CHECKED, alerts, checkWith, example, json, open, opened, phoneIs, reports } from './resultScreen.mjs';
+import { CHECKED, alerts, checkWith, dialFails, dialWith, example, json, open, opened, phoneIs, reports } from './resultScreen.mjs';
 
 const fix = { lat: 37.7614, lng: -122.4313, address: '200 Main St', accuracy: 12, source: 'gps' };
 let found = async () => fix;
@@ -40,20 +40,30 @@ function assertLast(html, why) {
 }
 
 for (const [scale, header] of [[1, 'the usual header'], [2, 'the compact header']]) {
-  test(`Report: the 911 link comes straight after the heading, with and without a photo and with no location, in ${header} (#305)`, async (t) => {
+  test(`Report: the 911 link comes straight after the heading, with and without a photo, with no location and while an address is typed, in ${header} (#305)`, async (t) => {
     const saved = phone.fontScale;
     phone.fontScale = scale;
     t.after(() => {
       phone.fontScale = saved;
       found = async () => fix;
     });
-    for (const [state, take, where] of [['no photo', false], ['a photo', true, async () => fix], ['a photo and no location', true, async () => 'denied']]) {
+    for (const [state, take, where, then] of [
+      ['no photo', false],
+      ['a photo', true, async () => fix],
+      ['an address being typed', true, async () => fix, 'Change the location'],
+      ['a photo and no location', true, async () => 'denied'],
+    ]) {
       found = where ?? found;
       const live = await liveApp('app/(tabs)/index.tsx', 'default');
       if (take) {
         live.press('Take photo');
         await settle();
         assert.ok(live.idOf('Retake'), state);
+      }
+      if (then) {
+        live.press(then);
+        await settle();
+        assert.ok(!live.idOf(then), state);
       }
       const html = live.html();
       const heading = html.indexOf('data-role="header">Report');
@@ -175,6 +185,41 @@ test('Result in Los Angeles: when the server turns a report down with a late "no
   assert.ok(screen.text().includes("Fixline can't write reports for Los Angeles yet."));
   assert.ok(!screen.has('Try again'));
   assertLast(screen.html(), 'not yet');
+});
+
+test('Result: the 911 link is still last once the failed check is ticked past, and on a report that is not a city issue (#305)', async (t) => {
+  await t.test('ticked past', async (one) => {
+    const screen = await open(one);
+    checkWith(() => json({}, 500));
+    await screen.press('Change category');
+    await screen.press('Damaged sidewalk, Image model, 0.11');
+    await screen.press('Use this category');
+    await screen.press('File without the check. I accept this may duplicate an open report.');
+    assertLast(screen.html(), 'ticked past');
+  });
+  await t.test('not a city issue', async (one) => {
+    const screen = await open(one);
+    await screen.press('Write my report');
+    await screen.answer(0, { ...example('report.response.json'), language: 'en', category: 'not_a_311_issue' });
+    await screen.pass(1000);
+    assert.ok(screen.text().includes("doesn't look like a city issue"));
+    assertLast(screen.html(), 'not a city issue');
+  });
+});
+
+test('on a phone that cannot place a call, the 911 link does nothing more on Result or Report: no error, no alert, and the number stays readable', async (t) => {
+  t.after(() => dialWith(async () => true));
+  const screen = await open(t);
+  const report = await liveApp('app/(tabs)/index.tsx', 'default');
+  t.after(() => report.unmount());
+  for (const [name, one] of [['Result', { tap: screen.tap, text: screen.text }], ['Report', { tap: report.press, text: () => shownText(report.html()) }]]) {
+    const calls = dialFails();
+    one.tap(LINK);
+    await settle();
+    assert.deepEqual(calls, { made: 1, caught: 1 }, name);
+    assert.ok(one.text().includes(LINK), name);
+  }
+  assert.deepEqual(alerts, []);
 });
 
 test('Result: no 911 link while the photo is identified or after that fails, since Report shows it one step back', async (t) => {

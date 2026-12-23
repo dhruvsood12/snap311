@@ -123,7 +123,7 @@ type Timing = { started: number; prepared: number | null; failed: number | null;
 
 const NEARBY_RADIUS_M = 75;
 const NEARBY_MAX = 5;
-const TITLE = 'Result, step 2\u00A0of\u00A02';
+const TITLE = 'Result, step\u00A02\u00A0of\u00A02';
 const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';
 const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';
 const CHECKING_HINT = 'Checking open city reports nearby…';
@@ -341,7 +341,7 @@ function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentP
         titleLabel={emergencyText()}
         kicker="Possible emergency"
         title="This looks dangerous. Call 911."
-        lead={<DestructiveButton label="Call 911" height={56} onPress={() => Linking.openURL('tel:911')} />}
+        lead={<DestructiveButton label="Call 911" height={56} onPress={() => Linking.openURL('tel:911').catch(() => {})} />}
         body={report.description}
         bodyLanguage={report.language}
       />
@@ -425,6 +425,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const warned = useRef(false);
   const justWarned = useRef(false);
   const unseen = useRef<Report | null>(null);
+  const warningGiven = useRef(false);
   const focused = useIsFocused();
   const onScreen = useRef(true);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -485,6 +486,9 @@ function Result({ input }: { input: IdentifyRequest }) {
     focusTimer.current = setTimeout(() => {
       const ref = { heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, noCheck: noCheckMessage, fault: faultLine }[target];
       moveFocus(ref.current);
+      if (target === 'report' && ref.current && AppState.currentState === 'active') {
+        warningGiven.current = true;
+      }
       focusTimer.current = setTimeout(() => {
         const said = pendingSpeech.current ?? [];
         pendingSpeech.current = null;
@@ -679,6 +683,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function sayWarning() {
+    warningGiven.current = false;
     pendingSpeech.current = null;
     focusSoon('report');
   }
@@ -730,10 +735,11 @@ function Result({ input }: { input: IdentifyRequest }) {
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let unheard = AppState.currentState !== 'active';
+    let unheard = false;
     const look = () => {
       clearTimeout(timer);
       if (AppState.currentState !== 'active') {
+        unheard = !warningGiven.current;
         return;
       }
       if (unheard) {

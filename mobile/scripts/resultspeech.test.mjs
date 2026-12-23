@@ -7,7 +7,7 @@ import { CLASSIFIED, example, json, log, open, reports, type } from './resultScr
 const lookups = [];
 stubModule('../location', { ...(await appModule('location.ts')), geocodeAddress: (query) => new Promise((resolve) => lookups.push({ query, resolve })) });
 
-const BACK = 'Back. Result, step 2\u00A0of\u00A02';
+const BACK = 'Back. Result, step\u00A02\u00A0of\u00A02';
 const CHANGE = 'Change category';
 const WRITE = 'Write my report';
 const PICKER = 'What is this?';
@@ -88,6 +88,12 @@ test('when the model is not sure, the list is the screen: Back leaves until a ca
   await t.test('nothing chosen', async (one) => {
     const screen = await open(one, { classify: () => json({ ...CLASSIFIED, abstain: true }) });
     assert.ok(screen.text().includes(PICKER) && !screen.has('Cancel'));
+    screen.tap(BACK);
+    assert.equal(screen.up(), false);
+  });
+  await t.test('one highlighted, none chosen: never a blank Result that cannot be left', async (one) => {
+    const screen = await open(one, { classify: () => json({ ...CLASSIFIED, abstain: true }) });
+    await screen.press(SIDEWALK_OPTION);
     screen.tap(BACK);
     assert.equal(screen.up(), false);
   });

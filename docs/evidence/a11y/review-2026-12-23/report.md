@@ -268,7 +268,7 @@ The 911 path has no blocking WCAG failure, but it has three gaps worth fixing fi
 
 ## Device checklist
 
-One session on an iPhone and one on an Android phone cover it all. The Simulator has no VoiceOver, so the V steps need a real iPhone. Use one photo with a location in San Francisco. V7 and V8 need a real Claude report, which costs money, so agree on them first. Never tap an "Open" city link through to filing.
+One session on an iPhone and one on an Android phone cover it all. The Simulator has no VoiceOver, so the V steps need a real iPhone. Use one photo with a location in San Francisco. V7 and V8 need a real Claude report, which costs money, so agree on them first. Never tap an "Open" city link through to filing. **Never tap *In danger? Call 911* (on Report and Result since #305) or *Call 911*: each calls 911 for real.**
 
 ### VoiceOver, iPhone (default text)
 1. **V1.** First open. Hear "Snap a street problem, 1 of 3, heading". Next: the second card's heading. Two-finger scrub: the welcome closes.
@@ -278,7 +278,7 @@ One session on an iPhone and one on an Android phone cover it all. The Simulator
 5. **V5.** "Why this route": is "collapsed" ever said (S5)? Open it: "expanded". Change: focus on "What is this?". Pick "Something else": focus on the first new category. Cancel: focus on the category.
 6. **V6.** Server stopped, tap Identify. Hear "Couldn't identify this photo" once. Retry: focus on "Identifying…".
 7. **V7.** Write a report in each of Spanish, Chinese, Filipino, Vietnamese and Russian. Title and text use that language's voice, and the English copy doesn't. In the language list each name uses its own voice.
-8. **V8.** An emergency report. Is "Possible emergency" heard whole? Is anything said twice (S4)? How many swipes to Call 911 (S3)? Don't call.
+8. **V8.** An emergency report. Is "Possible emergency" heard whole? Is anything said twice (S4)? How many swipes to Call 911 (S3)? Don't call. *Added for #305:* also with a card that starts below the part of the screen you can see. On Android the scroll to it takes about 250 ms, as long as the wait before the focus move, so check that focus still lands on the title.
 9. **V9.** Map. Hear "Live map loaded…". Swipe past the summary onto the pins: **is each pin named (B2)?** Double-tap one: a card opens with focus on its title. Close: focus on the heading.
 10. **V10.** List: each row is named, and the open one says "selected". Can you tell two places of the same kind apart (B1)? With the key open and a card covering the map, no hidden row or pin is reached. Ring: focus on the city, then "Zoomed in on…".
 11. **V11.** About, then Privacy, then the Terms link at the end, then Back. Note where focus lands each time. The contact link says "link" and "Opens in your browser."

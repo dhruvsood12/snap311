@@ -169,6 +169,22 @@ export function dialWith(answer) {
   dialler = answer;
 }
 
+export function dialFails() {
+  const calls = { made: 0, caught: 0 };
+  dialler = () => {
+    const call = Promise.reject(new Error('This phone cannot place a call.'));
+    const { then } = call;
+    then.call(call, undefined, () => {});
+    call.then = (done, failed) => {
+      calls.caught += failed ? 1 : 0;
+      return then.call(call, done, failed);
+    };
+    calls.made += 1;
+    return call;
+  };
+  return calls;
+}
+
 export function phoneIs(os) {
   globalThis.__appStubs['react-native'].Platform.OS = os;
 }

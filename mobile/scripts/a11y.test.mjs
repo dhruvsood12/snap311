@@ -257,6 +257,10 @@ test('only a card whose title is named with the whole warning hides its kicker; 
   assert.doesNotMatch(await kicker({}), /^<div[^>]*data-hidden/);
   assert.doesNotMatch(await kicker({ title: 'Classification timed out' }), /^<div[^>]*data-hidden/);
   assert.match(await kicker({ title: 'Classification timed out', titleLabel: 'Timed out. Classification timed out.' }), /^<div[^>]*data-hidden="true"/);
+  const code = source('components/ResultParts.tsx').replace(/\s+/g, ' ');
+  const box = code.match(/<View style=\{styles\.faultCode\}([^>]*)>/)?.[1] ?? '';
+  assert.match(box, /accessibilityElementsHidden=\{!!titleLabel\}/, 'iPhone hides it by this property');
+  assert.match(box, /importantForAccessibility=\{titleLabel \? 'no-hide-descendants' : 'auto'\}/, 'Android by this one');
 });
 
 test('PrimaryButton hands its hint to the button a screen reader focuses, and adds none of its own', async () => {
@@ -963,7 +967,7 @@ test('source guard: the 911 card takes screen reader focus on its title, after a
   assert.match(code, /<FaultCard titleRef=\{titleRef\} titleLabel=\{emergencyText\(\)\} kicker="Possible emergency" title="This looks dangerous\. Call 911\."/);
   assert.equal(
     functionText('app/result.tsx', ['sayWarning']).replace(/\s+/g, ' '),
-    "function sayWarning() { pendingSpeech.current = null; focusSoon('report'); }",
+    "function sayWarning() { warningGiven.current = false; pendingSpeech.current = null; focusSoon('report'); }",
     'the warning goes through the one focus queue, so an older move cannot land after it',
   );
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/, 'the delay is the shared one from ui.tsx');
@@ -1885,7 +1889,7 @@ test('from STACK_SCALE the title bar puts the time on its own line under the tit
     screen.fontScale = fontScale;
     return renderApp('components/ui.tsx', 'TitleBar', props);
   };
-  const props = { title: 'Result, step 2\u00A0of\u00A02', right: 'Dec 19, 9:41 PM', onBack() {} };
+  const props = { title: 'Result, step\u00A02\u00A0of\u00A02', right: 'Dec 19, 9:41 PM', onBack() {} };
   try {
     for (const fontScale of [1, 1.15, 1.29]) {
       const html = await bar(fontScale, props);
@@ -1894,10 +1898,10 @@ test('from STACK_SCALE the title bar puts the time on its own line under the tit
     for (const fontScale of [1.2999, 1.3, 1.5, 2, 3.1]) {
       const html = await bar(fontScale, props);
       assert.match(html, /^<div data-align="flex-start">/, `${fontScale}: from STACK_SCALE the bar stacks, Android's 1.3 that arrives just under it included`);
-      assert.ok(html.indexOf('Dec 19, 9:41 PM') > html.indexOf('Result, step 2'), `${fontScale}: the time comes after the title`);
+      assert.ok(html.indexOf('Dec 19, 9:41 PM') > html.indexOf('Result, step\u00A02'), `${fontScale}: the time comes after the title`);
       assert.equal(shownText(html), 'Result, step 2 of 2 Dec 19, 9:41 PM', 'shownText folds the no-break spaces');
     }
-    assert.match(await bar(2, { title: 'Result, step 2\u00A0of\u00A02', onBack() {} }), /^<div data-align="center">/, 'with no time there is nothing to stack');
+    assert.match(await bar(2, { title: 'Result, step\u00A02\u00A0of\u00A02', onBack() {} }), /^<div data-align="center">/, 'with no time there is nothing to stack');
   } finally {
     screen.fontScale = saved;
   }
@@ -1909,9 +1913,15 @@ test('from STACK_SCALE the title bar puts the time on its own line under the tit
   assert.match(ui, /titleRightStacked: \{ paddingLeft: 44 \}/, 'under a Back tile the time lines up with the title text, 36 + 8');
 });
 
-test('source guard: the step counters keep "2 of 2" on one line when the title wraps at 2x', () => {
-  assert.ok(source('app/result.tsx').includes("const TITLE = 'Result, step 2\\u00A0of\\u00A02';"), 'Result title needs visible no-break-space escapes around "of"');
+test('source guard: the step counters stay on one line when the title wraps, so the Result title breaks as "Result," and "step 2 of 2"', () => {
+  assert.ok(source('app/result.tsx').includes("const TITLE = 'Result, step\\u00A02\\u00A0of\\u00A02';"), 'Result title needs visible no-break-space escapes, from "step" on');
   assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'Step 1\\u00A0of\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
+});
+
+test('source guard: the 911 link shares the row with the Report title and wraps under it when both do not fit (#305)', () => {
+  const capture = source('app/(tabs)/index.tsx').replace(/\s+/g, ' ');
+  assert.match(capture, /<View style=\{styles\.titleRow\}> <Text accessibilityRole="header"[^>]*> Report <\/Text> <DangerLink \/> <\/View>/);
+  assert.match(capture, / titleRow: \{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 \}/);
 });
 
 test('source guard: the language chips go two to a row, then one at accessibility sizes, so names keep room as they grow (S9)', () => {
@@ -2785,11 +2795,12 @@ test('a normal report that arrives while the category picker is open waits for i
       report,
       justWarned: { current: just },
       pendingSpeech: { current: queued },
+      warningGiven: { current: true },
       focusSoon: (target, speech = []) => calls.push(['focus', target, speech]),
     };
     const { closePicker } = build(functionText('app/result.tsx', ['sayWarning', 'closePicker']), ['closePicker'], deps);
     closePicker(changed);
-    return { calls, news: deps.reportNews.current, failed: deps.reportFailed.current, queued: deps.pendingSpeech.current };
+    return { calls, news: deps.reportNews.current, failed: deps.reportFailed.current, queued: deps.pendingSpeech.current, given: deps.warningGiven.current };
   };
   const plain = { emergency: false };
   const urgent = { emergency: true };
@@ -2800,7 +2811,7 @@ test('a normal report that arrives while the category picker is open waits for i
   assert.deepEqual(run(plain, null, false).calls, [closed, heading], 'a report already announced is not announced again');
   assert.deepEqual(
     run(urgent, null, false, { queued: ['Writing your report in English…'] }),
-    { calls: [closed, ['focus', 'report', []]], news: null, failed: null, queued: null },
+    { calls: [closed, ['focus', 'report', []]], news: null, failed: null, queued: null, given: false },
     'the warning is said again with one focus move, and older lines still waiting are dropped so none is said over it',
   );
   assert.deepEqual(run(null, null, false, { just: true }).calls, [], 'a tap that lands just after an emergency closed the list does nothing');
@@ -2809,7 +2820,7 @@ test('a normal report that arrives while the category picker is open waits for i
   assert.deepEqual(run(null, null, false).calls, [closed, heading]);
   assert.deepEqual(
     run(null, null, false, { failed: failure }),
-    { calls: [closed, ['focus', 'heading', [failure]]], news: null, failed: null, queued: null },
+    { calls: [closed, ['focus', 'heading', [failure]]], news: null, failed: null, queued: null, given: true },
     'a report that failed while the picker was open is said after the heading move, not over the picker',
   );
   assert.deepEqual(run(null, null, true, { failed: failure }).calls, [closed, heading], 'a new category drops the old failure');
