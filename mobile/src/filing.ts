@@ -56,7 +56,13 @@ export function filingPlan(
   if (!where || where.id === 'sf') {
     return null;
   }
-  const place = text(where.name) ?? 'this city';
+  const named = text(where.name) ?? 'this city';
+  if (where.kind !== 'adapter_city') {
+    const county = text(where.county) ?? named;
+    const place = where.kind === 'outside_ca' ? named : (text(filing?.name) ?? (where.kind === 'ca_unincorporated' ? `${county} County` : named));
+    return { place, name: place, url: null, phone: null, phoneLabel: null, tel: null, app: null, general: false, outside: where.kind === 'outside_ca' };
+  }
+  const place = named;
   const phoneLabel = text(filing?.phone_label);
   const phone = phoneLabel ? phoneText(filing?.phone) : null;
   return {
@@ -67,8 +73,8 @@ export function filingPlan(
     phoneLabel: phone ? phoneLabel : null,
     tel: phone ? telUrl(phone) : null,
     app: text(filing?.app),
-    general: where.kind === 'adapter_city' && requestType === null,
-    outside: where.kind === 'outside_ca',
+    general: requestType === null,
+    outside: false,
   };
 }
 

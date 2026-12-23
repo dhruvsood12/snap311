@@ -37,6 +37,7 @@ import {
   classifyFailedText,
   emergencyText,
   findingPlaceText,
+  nearBoundaryText,
   offMapText,
   placeLostBody,
   placeLostName,
@@ -92,10 +93,13 @@ import {
   reportFailedHintText,
 } from '../filing';
 import {
+  answerFor,
   checkFails,
   checkStarts,
   cityServiceOf,
   contextFits,
+  elsewhereNews,
+  elsewhereOf,
   isSanFrancisco,
   noCheckLine,
   noLiveCheck,
@@ -139,6 +143,7 @@ const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.or
 const CHECKING_HINT = 'Checking open city reports nearby…';
 const NO_REPORT_HINT = 'We never file for you.';
 const COPY_DETAILS = 'Copy details for the city';
+const COPY_DETAILS_COUNTY = 'Copy details for the county';
 const COPY_DETAILS_NO_PLACE = 'Copy details';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
@@ -649,14 +654,19 @@ function Result({ input }: { input: IdentifyRequest }) {
       .then((result) => {
         if (!cancelled) {
           const fits = contextFits(result, location);
-          setContext(fits ? result : null);
-          const known = fits ? result : null;
+          const known = fits ? answerFor(result) : null;
+          setContext(known);
           const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));
-          const settle = (news: CheckNews) => tell(withRoute(news, known, location, () => describeCategory(selected, classification!).agency));
+          const settle = (news: CheckNews) => tell(withRoute(news, known, location, () => (classification ? describeCategory(selected, classification).agency : null)));
           if (fits && noLiveCheck(result)) {
             setContextError(null);
             setContextState('none');
-            settle(checkNews({ state: 'none', line: noCheckLine(result, location) }, NEARBY_RADIUS_M, retry, unavailable(false)));
+            const elsewhere = elsewhereNews(result, location);
+            if (elsewhere) {
+              tell(elsewhere);
+            } else {
+              settle(checkNews({ state: 'none', line: noCheckLine(result, location) }, NEARBY_RADIUS_M, retry, unavailable(false)));
+            }
           } else if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
@@ -1136,12 +1146,13 @@ function Result({ input }: { input: IdentifyRequest }) {
   const englishCopy = !!report && report.language !== 'en';
   const group = plan ? (city?.request_type?.authority_group ?? groupOf(selected)) : groupOf(selected);
   const routeLabel = checked && city === checked ? checked.category : selected;
-  const route = plan ? routeTexts(plan, cityId ? { id: cityId } : null, city?.request_type, routeLabel) : null;
+  const elsewhere = elsewhereOf(city);
+  const route = plan ? routeTexts(plan, city?.jurisdiction ?? (cityId ? { id: cityId } : null), city?.request_type, routeLabel) : null;
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;
   const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';
   const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error');
-  const copyLabel = placed ? COPY_DETAILS : COPY_DETAILS_NO_PLACE;
+  const copyLabel = !placed ? COPY_DETAILS_NO_PLACE : elsewhere === 'county' ? COPY_DETAILS_COUNTY : COPY_DETAILS;
   const details = detailsText(
     {
       name: chosen.name,
@@ -1249,6 +1260,9 @@ function Result({ input }: { input: IdentifyRequest }) {
           why={routeWhy(chosen.agency)}
           agency={chosen.agency}
         />
+      ) : null}
+      {plan && elsewhere && city?.jurisdiction?.near_boundary ? (
+        <Text style={[type.note, styles.near]}>{nearBoundaryText(plan.place)}</Text>
       ) : null}
 
       {location && placed && contextState === 'loading' ? (
@@ -1493,6 +1507,7 @@ const useStyles = themed(({ colors, type }) =>
     danger: { alignItems: 'center' },
     section: { paddingTop: 20 },
     check: { marginTop: space.roomy },
+    near: { paddingTop: space.sm },
     dupLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 72, paddingHorizontal: space.roomy, paddingVertical: space.md },
     noCheck: { justifyContent: 'center', minHeight: 72, paddingHorizontal: space.roomy, paddingVertical: space.md },
     dupChoice: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: space.roomy, paddingBottom: space.md },

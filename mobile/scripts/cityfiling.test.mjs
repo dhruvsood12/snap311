@@ -223,7 +223,6 @@ for (const city of CITIES) {
 test("Result's route card names the same 311 service and request type as the place card for LA and SD, with no department code; SF and other places are unchanged (round 2)", async () => {
   const { appModule } = await import('./appModules.mjs');
   const { routeTexts } = await appModule('cityService.ts');
-  const { routeDetailText, routeWhyText } = await import('../src/filing.ts');
   const departments = /\b(?:BSS|LASAN|OCB|LADOT|RAP|DPW|BSL|LSD|SMD|IED|UFD)\b|[Dd]epartment/;
   for (const city of CITIES) {
     const { where, data, general } = plansFor(city);
@@ -253,9 +252,9 @@ test("Result's route card names the same 311 service and request type as the pla
   const fontana = { id: 'ca_generic', kind: 'ca_city', name: 'Fontana', county: 'San Bernardino', near_boundary: false };
   const generic = { name: 'Request', department: 'Public Works', authority_group: 'streets', live_check: false };
   const plan = filingPlan(fontana, { name: 'City of Fontana', url: null, phone: null, app: null, verified_on: null }, generic);
-  assert.deepEqual(routeTexts(plan, fontana, generic, 'graffiti'), { detail: routeDetailText(generic), why: routeWhyText(plan, generic) }, 'other California places keep the server request type');
+  assert.deepEqual(routeTexts(plan, fontana, generic, 'graffiti'), { detail: null, why: "Fixline doesn't have a reporting link for City of Fontana. Look for 311 or public works on its website." }, 'another California place gets the line that says there is no link, whatever request type a server sends');
   const result = RESULT.replace(/\s+/g, ' ');
-  assert.match(result, /const route = plan \? routeTexts\(plan, cityId \? \{ id: cityId \} : null, city\?\.request_type, routeLabel\) : null;/);
+  assert.match(result, /const route = plan \? routeTexts\(plan, city\?\.jurisdiction \?\? \(cityId \? \{ id: cityId \} : null\), city\?\.request_type, routeLabel\) : null;/);
   assert.match(result, /\{plan \? \( <RoutedCard nameRef=\{routeName\} name=\{plan\.place\} detail=\{route\?\.detail\} group=\{group\} why=\{route\?\.why\} \/>/);
   assert.match(result, /line: service \? serviceCategoryText\(service, selected\) : plan \? departmentLine\(city\?\.request_type\?\.department \?\? null\) : sf \? departmentLine\(chosen\.agency\) : null,/, 'the copied details name the city category for LA and SD, never a department, and the San Francisco one only in San Francisco (#319)');
   assert.match(result, /text=\{reportText\( report, reportName \?\? \(notCityIssue \? 'Not a city issue' : chosen\.name\), input\.address, location, service \? serviceCategoryText\(service, report\.category\) : departmentLine\(report\.agency\), \)\}/, 'nor does the copied report');
@@ -491,10 +490,9 @@ test('S1: a phone with no label is never offered, so an older server or a generi
   assert.equal(plan.phoneLabel, null);
   assert.equal(plan.tel, null);
   assert.equal(links(plan).callLink, null);
-  assert.equal(plan.url, generic.url, 'the filing link stays');
-  assert.equal(fileHintText(plan), 'We never file for you. Paste the report into Fontana on the web or in the Fontana 311 app.');
-  const noLink = filingPlan(fontana, { ...generic, url: null, app: null }, null);
-  assert.equal(fileHintText(noLink), 'We never file for you. Report it to Fontana directly.', 'never "Call 909-350-7600 to report it." without its label');
+  assert.deepEqual([plan.url, plan.app], [null, null], 'nor the link or the app of a place outside the three cities');
+  assert.equal(links(plan).filingLink, null);
+  assert.equal(fileHintText(plan), 'We never file for you. Report it to Fontana directly.', 'never "Call 909-350-7600 to report it."');
   for (const phone_label of [undefined, null, '', '   ', 5, 'a\0b']) {
     const one = filingPlan(LA_WHERE, { ...filingFor('la'), phone_label }, requestType);
     assert.equal(one.phone, null, String(phone_label));
@@ -779,9 +777,11 @@ const shown = (tree) => nodes(tree).flatMap((node) => node.children.filter((chil
 async function assertNoCheck(body, location, line) {
   const { states, told, context, S } = await runCheck(body, location);
   assert.deepEqual(states, ['loading', 'none'], `${line}: the check ends as "no check", never as an error`);
-  const spoken = `${line} ${S.noReportText(body, location, false)}`;
-  assert.deepEqual(told, [{ focus: null, speech: ['Checking open city reports within 75 m.'] }, { focus: null, speech: [spoken] }], 'announced once, with the line that says no report is written here (S11), through the polite tell, with no focus move');
-  assert.equal(context, body);
+  const elsewhere = S.elsewhereOf(body) !== null;
+  const spoken = elsewhere ? `Routed to ${body.filing.name}. ${line}` : `${line} ${S.noReportText(body, location, false)}`;
+  const start = S.placeKnown(null, location) ? ['Checking open city reports within 75 m.'] : [];
+  assert.deepEqual(told, [{ focus: null, speech: start }, { focus: null, speech: [spoken] }], 'announced once, with the line that says no report is written here (S11), through the polite tell, with no focus move');
+  assert.deepEqual(context, S.answerFor(body));
   const card = await checkCard('none', body, location);
   const all = nodes(card);
   assert.deepEqual(shown(card), [line], 'the card shows only the line');

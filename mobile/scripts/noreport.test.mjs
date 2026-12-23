@@ -460,29 +460,20 @@ function otherPlace(place, name, more = {}) {
 
 const LIVE_TYPE = { request_type: { name: 'x', department: null, authority_group: 'streets', live_check: true } };
 
-test("a point the app counts as San Francisco but the server places in another city: the server's no decides, and a city with no named service is told directly", async (t) => {
-  for (const [state, more, line] of [
-    ['no', {}, "Fixline can't write reports for Daly City yet. Copy the details and report the problem to Daly City directly."],
-    ['the check failed', LIVE_TYPE, 'Retry the check above, or copy the details and report the problem to Daly City directly.'],
-  ]) {
-    await t.test(state, async (one) => {
-      const screen = await open(one, 'daly', () => json(otherPlace('Daly City', 'Daly City', more)));
-      assert.equal(screen.footer(), `${line} ${COPY} Open Daly City ${DANGER}`);
-      assert.equal(screen.has('Retry check'), state === 'the check failed');
-      assert.equal(reports(), 0);
-    });
-  }
-});
-
-test("a place whose 311 service has its own name keeps today's lines", async (t) => {
-  for (const [state, more, line] of [
-    ['no', {}, "Fixline can't write reports for Fontana yet. Copy the details and file them with Fontana 311."],
-    ['the check failed', LIVE_TYPE, 'Retry the check above, or copy the details and file them with Fontana 311.'],
-  ]) {
-    await t.test(state, async (one) => {
-      const screen = await open(one, 'la', () => json(otherPlace('Fontana', 'Fontana 311', more)));
-      assert.equal(screen.footer(), `${line} ${COPY} Open Fontana 311 ${DANGER}`);
-    });
+test("a point the app counts as one of its cities but the server places in another: the server decides, nothing is checked there, so nothing fails, and no link or report is offered", async (t) => {
+  for (const [where, place] of [['daly', 'Daly City'], ['la', 'Fontana']]) {
+    for (const [state, more] of [['no', {}], ['a type marked as checked', LIVE_TYPE], ['a yes', { report_writer_on: true }], ['city data that is not its own', { nearby_checked: true, nearby_open: NEARBY, fix_time: example('context.response.la.json').fix_time }]]) {
+      await t.test(`${place}, ${state}`, async (one) => {
+        const screen = await open(one, where, () => json(otherPlace(place, place, more)));
+        assert.equal(screen.footer(), `Fixline can't write reports for ${place} yet. Copy the details and report the problem to ${place} directly. ${COPY} ${DANGER}`);
+        for (const label of ['Retry check', 'Write my report', TICK, ...RADIOS, `Open ${place}`]) {
+          assert.ok(!screen.has(label), label);
+        }
+        assert.doesNotMatch(screen.text(), /Usually fixed in about|within 75 m/);
+        assert.equal(said.at(-1), `Routed to ${place}. Fixline can't check open city reports in ${place}.`);
+        assert.equal(reports(), 0);
+      });
+    }
   }
 });
 

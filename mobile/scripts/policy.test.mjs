@@ -496,7 +496,7 @@ test('source guard: the policy screens follow the system text size and wrap inst
   }
 });
 
-test('the policy text and docs describe the three cities the app covers, not San Francisco alone', () => {
+test('the policy text and docs describe California, with the three cities whose open data the app checks, not San Francisco alone', () => {
   const names = PLACE_CITIES.map((city) => city.name);
   assert.deepEqual(names, ['San Francisco', 'Los Angeles', 'San Diego'], 'the cities place.ts opens');
   const everywhere = [
@@ -507,17 +507,20 @@ test('the policy text and docs describe the three cities the app covers, not San
     assert.doesNotMatch(text, /San Francisco only|accepts San Francisco locations only|accepts only San Francisco|`sf` only|never sends one|would send|would receive/, `${name}: no San Francisco-only claim`);
   }
   const what = section(TERMS, 'what');
-  assert.match(what, /This version works in San Francisco, Los Angeles and San Diego\./);
+  assert.match(what, /This version works in California\. It checks for open city reports in San Francisco, Los Angeles and San Diego\. Elsewhere it only names the city or county\./);
+  assert.match(what, /Fixline doesn't tell state highways and freeways apart from local streets\. Caltrans usually looks after those, not the city or county\.$/);
   assert.match(what, /Where Fixline can't draft a report yet, it says so\./, 'true with Los Angeles and San Diego off, and once they are on');
   assert.doesNotMatch(what, /drafts reports only in San Francisco/);
-  for (const name of names) {
-    assert.ok(section(PRIVACY, 'choices').includes(name), `Your choices names ${name}`);
+  assert.match(section(PRIVACY, 'choices'), /If you say no, you can type an address in California instead\./);
+  assert.match(section(TERMS, 'you-file'), /It gives you text to copy and, in San Francisco, Los Angeles and San Diego, a link to the city's own website\./);
+  for (const document of [PRIVACY, TERMS]) {
+    assert.ok(allText(document).some((line) => line.includes('Fixline suggests what kind of problem it is and where to report it')), document.title);
   }
   const recipients = section(PRIVACY, 'recipients');
   assert.match(recipients, /If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added\./, 'the address search tries each city');
   assert.doesNotMatch(recipients, /adds San Francisco, CA/);
   assert.match(recipients, /for a point in Los Angeles, our server sends a small area around it/);
-  assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\./);
+  assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\. For a point anywhere else in California, nothing is sent to a city\. Our server finds the city or county from its own copy of a public boundary map\./);
   const data = section(TERMS, 'data');
   for (const source of ['DataSF', 'MyLA311', 'Get It Done']) {
     assert.ok(data.includes(source), `City data names ${source}`);
@@ -550,7 +553,7 @@ async function renderAbout() {
   return renderApp('app/(tabs)/about.tsx', 'default');
 }
 
-test('About: the headline says Fixline works out where to report it, which is true in all three cities (#241)', async () => {
+test('About: the headline says Fixline works out where to report it, which is true everywhere in California (#241)', async () => {
   const text = shownText(await renderAbout());
   assert.ok(text.includes('Photograph a street problem. Fixline works out where to report it. How Fixline works'), text.slice(0, 200));
   assert.doesNotMatch(text, /works out who usually handles it/);

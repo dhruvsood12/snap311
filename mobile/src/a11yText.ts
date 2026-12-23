@@ -264,6 +264,18 @@ export function placeNews(state: 'finding' | 'lost', retry: boolean): CheckNews 
   return { focus: retry ? 'retry' : null, speech: [placeLostSpeech()] };
 }
 
+export function noLinkText(place: string) {
+  return `Fixline doesn't have a reporting link for ${place}. Look for 311 or public works on its website.`;
+}
+
+export function countyText() {
+  return "This spot isn't inside a city, so it goes to the county.";
+}
+
+export function nearBoundaryText(place: string) {
+  return `This spot is close to a boundary. Check that ${place} is right before you file.`;
+}
+
 export function outsideCaliforniaText() {
   return 'Fixline only knows where to report problems in California.';
 }
