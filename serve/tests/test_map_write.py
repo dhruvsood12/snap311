@@ -1114,6 +1114,22 @@ def test_every_city_that_gets_a_lookup_but_sd_has_its_sentence_in_the_privacy_te
         assert plain(POLICY_SENTENCES[city]) in privacy, f"docs/PRIVACY.md does not describe {city}'s area lookup"
 
 
+SD_POLICY_SENTENCES = (
+    "the name of the area near that location, such as a neighborhood, if one was found",
+    "Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, "
+    "the rounded location, the day it was added, the +1 count and, if one was found, the name of the area near it.",
+)
+
+
+def test_san_diego_gets_area_names_only_while_the_privacy_text_says_the_map_stores_and_shows_them():
+    """sd is in AREA_LOOKUP_DESCRIBED, so docs/PRIVACY.md has to hold design's two area sentences: what the map
+    stores, and what anyone can see."""
+    assert "sd" in mapwrite.AREA_LOOKUP_DESCRIBED
+    privacy = plain((ROOT / "docs/PRIVACY.md").read_text(encoding="utf-8"))
+    for sentence in SD_POLICY_SENTENCES:
+        assert plain(sentence) in privacy, f"docs/PRIVACY.md lacks: {sentence}"
+
+
 @pytest.mark.parametrize("setting, line", [
     (None, "map area names are on for: none"),
     ("", "map area names are on for: none"),
