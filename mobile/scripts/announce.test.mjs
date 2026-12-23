@@ -70,7 +70,7 @@ test('map messages', () => {
   assert.equal(mapSavedText(), 'Added to the live map.');
   assert.equal(mapRejectedText(), "The live map can't take this report. You can still copy it and file it on sf311.org.");
   assert.equal(mapSaveFailedText(), "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org.");
-  assert.equal(mapWaitingText(), "Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.");
+  assert.equal(mapWaitingText(), 'Still adding this to the live map. Keep Fixline open.', 'the save goes to our server and is never resent on its own, so the note promises no reconnect (#251)');
 });
 
 test('plus one messages', () => {

@@ -2036,8 +2036,9 @@ test('source guard: CopyButton names start with what they show, so "Copied" come
 test('source guard: Add to map changes one button in place, drops Retry when it cannot succeed, and says what went wrong (4.1.3, 3.3.1, 2.4.3)', () => {
   const text = source('components/AddToMap.tsx');
   const code = text.replace(/\s+/g, ' ');
-  assert.match(code, /import \{ type SaveProblem, saveProblem \} from '\.\.\/mapSave';/);
-  assert.match(code, /import \{ useConvexConnectionState, useMutation \} from 'convex\/react';/);
+  assert.match(code, /import \{ type SaveProblem, saveProblem, waitWords, writeWait \} from '\.\.\/mapSave';/);
+  assert.match(code, /import \{ api, usingMock \} from '\.\.\/api';/, 'the save goes to our server through the API client');
+  assert.doesNotMatch(code, /from 'convex\/react'|useConvexConnectionState|useMutation/, 'Add to map neither writes to Convex nor reads its socket (#251)');
   assert.doesNotMatch(code, /isRateLimited|Couldn't reach the live map|mapErrorText/, 'every error got the same message');
   assert.doesNotMatch(
     code,
@@ -2048,7 +2049,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/);
   assert.match(code, /const SPEECH_AFTER_FOCUS_MS = 500;/);
   assert.match(code, /const WAIT_GRACE_MS = 1500;/);
-  assert.match(code, /export type SaveRun = \{ readonly started: number; settled: boolean; noted: boolean \};/);
+  assert.match(code, /export type SaveRun = \{ readonly started: number; settled: boolean; noted: boolean; readonly key: string; readonly requestId: string; wait: string; \};/);
   assert.match(code, /const \[mountedAt\] = useState\(\(\) => Date\.now\(\)\);/, 'a button takes its mount time once, so a flapping socket cannot push its wait back');
   assert.doesNotMatch(
     code,
@@ -2058,14 +2059,14 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   const add = braced(text, text.indexOf('{', text.indexOf('async function add()'))).replace(/\s+/g, ' ');
   assert.equal(
     add,
-    "{ restored.current = false; remounted.current = false; const current: SaveRun = { started: Date.now(), settled: false, noted: false }; setWaiting(false); onState('saving', current); let next: SaveState; try { await save(draft); next = 'saved'; } catch (error) { next = saveProblem(error); } current.settled = true; onState(next, current); }",
-    "a save marks its run settled before Result hears the outcome, so the grace timer of any button showing that save stays quiet if it fires before the re-render",
+    "{ if (sending.current) { return; } sending.current = true; restored.current = false; remounted.current = false; const key = draftKey(draft); const retrying = run !== null && run.key === key && (state === 'busy' || state === 'failed'); const current: SaveRun = { started: Date.now(), settled: false, noted: false, key, requestId: retrying ? run.requestId : newRequestId(), wait: waitWords(null), }; setWaiting(false); onState('saving', current); let next: SaveState; try { await api.mapSave(saveBody(draft, current.requestId)); next = 'saved'; } catch (error) { next = saveProblem(error); current.wait = writeWait(error); } current.settled = true; sending.current = false; onState(next, current); }",
+    "a save marks its run settled before Result hears the outcome, so the grace timer of any button showing that save stays quiet if it fires before the re-render; a second tap while it is out sends nothing, and only Retry of the same draft reuses its request id",
   );
   assert.equal((code.match(/<SecondaryButton\b/g) ?? []).length, 1, 'one button that changes in place keeps keyboard and screen reader focus when the report is saved');
   assert.match(
     code,
-    /\{state === 'rejected' \? null : \( <SecondaryButton ref=\{button\} label=\{buttonLabel\(state\)\} selected=\{state === 'saved'\} loading=\{state === 'saving'\} busy=\{false\} onPress=\{state === 'saved' \? \(\) => router\.navigate\('\/map'\) : add\} \/> \)\}/,
-    'no Retry for a report the map will never take',
+    /\{usingMock \? \( <Text style=\{type\.small\}>\{mapNeedsServerText\(\)\}<\/Text> \) : state === 'rejected' \|\| state === 'limited' \? null : \( <SecondaryButton ref=\{button\} label=\{buttonLabel\(state\)\} selected=\{state === 'saved'\} loading=\{state === 'saving'\} busy=\{false\} onPress=\{state === 'saved' \? \(\) => router\.navigate\('\/map'\) : add\} \/> \)\}/,
+    'no Retry for a report the map will never take, or while this caller is over its limit; no button at all without our server',
   );
   const label = braced(text, text.indexOf('{', text.indexOf('function buttonLabel('))).replace(/\s+/g, ' ');
   assert.equal(
@@ -2074,7 +2075,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   );
   assert.match(
     code,
-    /\{state === 'busy' \|\| state === 'failed' \|\| state === 'rejected' \? \( <Text ref=\{note\} style=\{styles\.error\}> \{outcomeText\(state, filingName\)\} <\/Text> \) : null\}/,
+    /\{state === 'busy' \|\| state === 'failed' \|\| state === 'rejected' \|\| state === 'limited' \? \( <Text ref=\{note\} style=\{styles\.error\}> \{outcomeText\(state, filingName, run\?\.wait\)\} <\/Text> \) : null\}/,
   );
   assert.match(
     code,
@@ -2084,7 +2085,7 @@ test('source guard: Add to map changes one button in place, drops Retry when it 
   const outcome = braced(text, text.indexOf('{', text.indexOf('function outcomeText('))).replace(/\s+/g, ' ');
   assert.equal(
     outcome,
-    "{ if (outcome === 'saved') { return mapSavedText(); } if (outcome === 'busy') { return MAP_BUSY; } return outcome === 'rejected' ? mapRejectedText(filingName) : mapSaveFailedText(filingName); }",
+    "{ if (outcome === 'saved') { return mapSavedText(); } if (outcome === 'busy') { return mapBusyText(wait); } if (outcome === 'limited') { return mapSaveLimitedText(wait, filingName); } return outcome === 'rejected' ? mapRejectedText(filingName) : mapSaveFailedText(filingName); }",
   );
   const button = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
   assert.match(button, /\bref\?: Ref<HostInstance>;/, 'SecondaryButton takes a ref so focus can move to it');
@@ -2158,7 +2159,7 @@ test('Add to map: a save the user waited on moves focus to the button and then s
     const heard = [];
     const effect = new Function(
       'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
-      'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', `${js}; return effect;`,
+      'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', 'run', `${js}; return effect;`,
     )(
       state, waiting, { current: restored }, { current: remounted }, { current: mounted ? 'B' : null }, { current: mounted ? 'N' : null }, timer, clock.setTimeout, clock.clearTimeout,
       realMoveFocus((target, type) => log.push([type, clock.now(), `node:${target}`])),
@@ -2166,7 +2167,7 @@ test('Add to map: a save the user waited on moves focus to the button and then s
       (text) => log.push(['queue', clock.now(), text]),
       (outcome) => `text:${outcome}`,
       () => heard.push(clock.now()),
-      250, 500, undefined,
+      250, 500, undefined, null,
     );
     const cleanup = effect();
     return { log, clock, cleanup, timer, heard };
@@ -2341,11 +2342,16 @@ test('Add to map keeps its state in Result, per report, so the category picker c
     let waiting = waitingOf(state, heard, runOf(saves, report));
     const onState = onStateOf(setMapSaves, report);
     const onHeard = onHeardOf(setMapSaves, report);
+    const sending = { current: false };
     const press = (pending) =>
-      new Function('restored', 'remounted', 'setWaiting', 'onState', 'save', 'draft', 'saveProblem', `${addJs}; return add;`)(
-        restored, remounted, (value) => {
+      new Function(
+        'sending', 'restored', 'remounted', 'setWaiting', 'onState', 'api', 'draft', 'run', 'state', 'draftKey', 'newRequestId', 'saveBody', 'saveProblem',
+        'waitWords', 'writeWait', `${addJs}; return add;`,
+      )(
+        sending, restored, remounted, (value) => {
           waiting = value;
-        }, onState, () => pending.promise, {}, (error) => error.kind,
+        }, onState, { mapSave: () => pending.promise }, {}, runOf(saves, report), stateOf(saves, report), () => 'draft', () => 'id', () => ({}),
+        (error) => error.kind, () => 'a minute', () => 'a minute',
       )();
     const speak = () => {
       const clock = fakeClock();
@@ -2353,7 +2359,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
       const live = stateOf(saves, report);
       new Function(
         'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
-        'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', `${effectJs}; return effect;`,
+        'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', 'run', `${effectJs}; return effect;`,
       )(
         live, waiting, restored, remounted, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
         realMoveFocus((target, type) => log.push([type, `node:${target}`])),
@@ -2361,7 +2367,7 @@ test('Add to map keeps its state in Result, per report, so the category picker c
         (said) => log.push(['queue', said]),
         (outcome) => `text:${outcome}`,
         onHeard,
-        250, 500, undefined,
+        250, 500, undefined, runOf(saves, report),
       )();
       clock.advance(5000);
       return log;
@@ -2481,8 +2487,9 @@ test('Add to map keeps its state in Result, per report, so the category picker c
   assert.equal(newer.live(), 'saved');
 });
 
-test('Add to map: the waiting note appears and speaks once, after 1.5 s offline or after a save stalls with the socket looking open', () => {
-  const js = addToMapEffect('[state, connection.isWebSocketConnected, connection.hasEverConnected, waiting, run, mountedAt]');
+test('Add to map: the waiting note appears and speaks once, 8 s after the tap whatever the map socket says, since the save goes to our server (#251)', () => {
+  const js = addToMapEffect('[state, waiting, run, mountedAt]');
+  assert.doesNotMatch(js, /connection/, 'the note is timed from the tap alone');
   const run = (state, connected, everConnected, waiting, shared = {}, back = false) => {
     const { clock = fakeClock(), log = [], save = { started: 0, settled: false, noted: false } } = shared;
     const effect = new Function(
@@ -2502,10 +2509,10 @@ test('Add to map: the waiting note appears and speaks once, after 1.5 s offline 
   };
 
   const offline = run('saving', false, true, false);
-  offline.clock.advance(1499);
-  assert.deepEqual(offline.log, [], 'a socket still reconnecting gets a grace period');
+  offline.clock.advance(7999);
+  assert.deepEqual(offline.log, [], 'a closed map socket no longer brings the note forward: the save does not ride it');
   offline.clock.advance(1);
-  assert.deepEqual(offline.log, [['waiting', 1500, true], ['say', 1500, 'Waiting.']]);
+  assert.deepEqual(offline.log, [['waiting', 8000, true], ['say', 8000, 'Waiting.']]);
   offline.clock.advance(10000);
   assert.equal(offline.log.length, 2);
 
@@ -2532,10 +2539,10 @@ test('Add to map: the waiting note appears and speaks once, after 1.5 s offline 
   drop.clock.advance(3000);
   beforeDrop.cleanup();
   run('saving', false, true, false, drop);
-  drop.clock.advance(1499);
-  assert.deepEqual(drop.log, [], 'a socket that drops mid-save still gets 1.5 s to come back');
+  drop.clock.advance(4999);
+  assert.deepEqual(drop.log, [], 'a socket that drops mid-save changes nothing');
   drop.clock.advance(1);
-  assert.deepEqual(drop.log, [['waiting', 4500, true], ['say', 4500, 'Waiting.']]);
+  assert.deepEqual(drop.log, [['waiting', 8000, true], ['say', 8000, 'Waiting.']]);
 
   const flap = { clock: fakeClock(), log: [] };
   let connected = true;
@@ -2610,10 +2617,10 @@ test('Add to map: the waiting note appears and speaks once, after 1.5 s offline 
   early.cleanup();
   offlineBack.clock.advance(1000);
   run('saving', false, true, offlineBack.save.noted, offlineBack, true);
-  offlineBack.clock.advance(1499);
-  assert.deepEqual(offlineBack.log, [], 'a button that comes back offline, before any note was said, still gets the grace period');
+  offlineBack.clock.advance(5999);
+  assert.deepEqual(offlineBack.log, [], 'a button that comes back with the socket closed, before any note was said, still counts from the tap');
   offlineBack.clock.advance(1);
-  assert.deepEqual(offlineBack.log, [['waiting', 3500, true], ['say', 3500, 'Waiting.']], 'and then shows the note and says it, instead of showing it unsaid');
+  assert.deepEqual(offlineBack.log, [['waiting', 8000, true], ['say', 8000, 'Waiting.']], 'and then shows the note and says it, instead of showing it unsaid');
 
   const late = { clock: fakeClock(), log: [], save: { started: 0, settled: false, noted: false } };
   late.clock.advance(12000);
@@ -3103,20 +3110,20 @@ test('Add to map names the city\'s own 311 in its failure notes, and SF keeps sf
     assert.doesNotMatch(text, /sf311/i);
   }
   const code = normalized(source('components/AddToMap.tsx'));
-  assert.match(code, /function outcomeText\(outcome: 'saved' \| SaveProblem, filingName\?: string\) \{/);
-  assert.equal(code.split('outcomeText(state, filingName)').length - 1, 2, 'the spoken and the shown note both name the city');
+  assert.match(code, /function outcomeText\(outcome: 'saved' \| SaveProblem, filingName\?: string, wait: string = waitWords\(null\)\) \{/);
+  assert.equal(code.split('outcomeText(state, filingName, run?.wait)').length - 1, 2, 'the spoken and the shown note both name the city and the wait');
   assert.doesNotMatch(code, /outcomeText\(state\)/);
   const js = addToMapEffect('[state, waiting]');
   const clock = fakeClock();
   const said = [];
   new Function(
     'state', 'waiting', 'restored', 'remounted', 'button', 'note', 'timer', 'setTimeout', 'clearTimeout', 'moveFocus',
-    'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', `${js}; return effect;`,
+    'announce', 'say', 'outcomeText', 'onHeard', 'FOCUS_DELAY_MS', 'SPEECH_AFTER_FOCUS_MS', 'filingName', 'run', `${js}; return effect;`,
   )(
     'busy', false, { current: false }, { current: false }, { current: 'B' }, { current: 'N' }, { current: null }, clock.setTimeout, clock.clearTimeout,
-    () => {}, () => {}, (text) => said.push(text), (outcome, name) => `${outcome}:${name}`, () => {}, 250, 500, 'MyLA311',
+    () => {}, () => {}, (text) => said.push(text), (outcome, name, wait) => `${outcome}:${name}:${wait}`, () => {}, 250, 500, 'MyLA311', { wait: '2 hours' },
   )();
-  assert.deepEqual(said, ['busy:MyLA311'], 'the effect speaks the outcome with the filing name');
+  assert.deepEqual(said, ['busy:MyLA311:2 hours'], 'the effect speaks the outcome with the filing name and the wait the server gave');
 });
 
 test('from the 1.3 text scale up, the place chip moves below the photo and shows the whole place, with no line cap (1.4.4, 1.4.10)', async () => {

@@ -1,4 +1,3 @@
-import { useMutation } from 'convex/react';
 import { router, useFocusEffect } from 'expo-router';
 import { ComponentRef, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -11,6 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { usingMock } from '../api';
 import {
   fileItText,
   plusOneBusyLabel,
@@ -21,14 +21,16 @@ import {
   plusOneGoneLabel,
   plusOneGoneText,
   plusOneLabel,
+  plusOneNeedsServerText,
 } from '../a11yText';
 import { announce } from './announce';
 import { Text } from './Text';
+import { plusOneAnswered, plusOneBusyText, sendPlusOne } from '../plusOneWrite';
 import { agencyTitle, agencyUnit } from '../categories';
 import { arriveAt } from '../arrival';
 import { cityServiceOf, serviceWhyText } from '../cityService';
 import { languageName } from '../languages';
-import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
+import { ReportCluster } from '../live';
 import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeInSF, placeName, shapeOf } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
@@ -64,12 +66,13 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
 
 function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
   const styles = useStyles();
-  const confirm = useMutation(confirmReport);
   const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
     plusOned(reportId) ? 'done' : plusOneGone(reportId) ? 'gone' : pending.current ? 'saving' : 'idle',
   );
+  const [busy, setBusy] = useState(() => plusOneBusyText(null));
   const initial = useRef(state);
+  const { type } = useTheme();
 
   useEffect(() => {
     if (state === initial.current) {
@@ -80,7 +83,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
     } else if (state === 'error') {
       announce(plusOneFailedText());
     } else if (state === 'busy') {
-      announce(MAP_BUSY);
+      announce(busy);
     } else if (state === 'gone') {
       announce(plusOneGoneText());
     }
@@ -101,13 +104,21 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
       if (problem === 'gone') {
         markPlusOneGone(reportId);
       }
+      setBusy(plusOneBusyText(error));
       setState(problem);
     }
   }
 
   async function add() {
+    if (plusOnePending(reportId)) {
+      return;
+    }
     setState('saving');
-    await follow(trackPlusOne(reportId, confirm({ id: reportId })));
+    await follow(trackPlusOne(reportId, sendPlusOne(reportId), plusOneAnswered));
+  }
+
+  if (usingMock) {
+    return <Text style={[type.small, { flex: 1 }]}>{plusOneNeedsServerText()}</Text>;
   }
 
   const label =
@@ -140,7 +151,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
             : state === 'gone'
               ? plusOneGoneLabel()
               : state === 'busy'
-                ? plusOneBusyLabel(MAP_BUSY)
+                ? plusOneBusyLabel(busy)
                 : state === 'error'
                   ? plusOneErrorLabel()
                   : plusOneLabel(label)

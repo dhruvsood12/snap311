@@ -1,4 +1,3 @@
-import { useConvexConnectionState, useMutation } from 'convex/react';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
@@ -9,9 +8,19 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { mapRejectedText, mapSaveFailedText, mapSavedText, mapWaitingText } from '../a11yText';
-import { MAP_BUSY, NewReport, saveReport } from '../live';
-import { type SaveProblem, saveProblem } from '../mapSave';
+import {
+  mapBusyText,
+  mapNeedsServerText,
+  mapRejectedText,
+  mapSaveFailedText,
+  mapSaveLimitedText,
+  mapSavedText,
+  mapWaitingText,
+} from '../a11yText';
+import { api, usingMock } from '../api';
+import { NewReport } from '../live';
+import { type SaveProblem, saveProblem, waitWords, writeWait } from '../mapSave';
+import { draftKey, newRequestId, saveBody } from '../mapWrite';
 import { OFFLINE_AFTER_MS } from '../mapStatus';
 import { themed, useTheme } from '../theme';
 import { announce } from './announce';
@@ -23,14 +32,24 @@ const WAIT_GRACE_MS = 1500;
 
 export type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
 
-export type SaveRun = { readonly started: number; settled: boolean; noted: boolean };
+export type SaveRun = {
+  readonly started: number;
+  settled: boolean;
+  noted: boolean;
+  readonly key: string;
+  readonly requestId: string;
+  wait: string;
+};
 
-function outcomeText(outcome: 'saved' | SaveProblem, filingName?: string) {
+function outcomeText(outcome: 'saved' | SaveProblem, filingName?: string, wait: string = waitWords(null)) {
   if (outcome === 'saved') {
     return mapSavedText();
   }
   if (outcome === 'busy') {
-    return MAP_BUSY;
+    return mapBusyText(wait);
+  }
+  if (outcome === 'limited') {
+    return mapSaveLimitedText(wait, filingName);
   }
   return outcome === 'rejected' ? mapRejectedText(filingName) : mapSaveFailedText(filingName);
 }
@@ -68,8 +87,6 @@ export function AddToMap({
 }) {
   const styles = useStyles();
   const { type } = useTheme();
-  const save = useMutation(saveReport);
-  const connection = useConvexConnectionState();
   const restored = useRef(heard);
   const remounted = useRef(state !== 'idle');
   const [waiting, setWaiting] = useState(state === 'saving' && run !== null && run.noted);
@@ -77,6 +94,7 @@ export function AddToMap({
   const button = useRef<HostInstance>(null);
   const note = useRef<ComponentRef<typeof NativeText>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sending = useRef(false);
 
   useEffect(() => {
     if (state !== 'saving' || waiting || !run) {
@@ -84,9 +102,7 @@ export function AddToMap({
     }
     const now = Date.now();
     const stalled = run.started + OFFLINE_AFTER_MS;
-    const offline = connection.hasEverConnected && !connection.isWebSocketConnected;
-    const soonest = offline ? Math.min(stalled, now + WAIT_GRACE_MS) : stalled;
-    const due = remounted.current ? Math.max(soonest, mountedAt + WAIT_GRACE_MS) : soonest;
+    const due = remounted.current ? Math.max(stalled, mountedAt + WAIT_GRACE_MS) : stalled;
     const grace = setTimeout(() => {
       if (run.settled) {
         return;
@@ -96,18 +112,18 @@ export function AddToMap({
       announce(mapWaitingText());
     }, Math.max(0, due - now));
     return () => clearTimeout(grace);
-  }, [state, connection.isWebSocketConnected, connection.hasEverConnected, waiting, run, mountedAt]);
+  }, [state, waiting, run, mountedAt]);
 
   useEffect(() => {
     if (state === 'idle' || state === 'saving' || restored.current) {
       return;
     }
-    const speech = outcomeText(state, filingName);
+    const speech = outcomeText(state, filingName, run?.wait);
     if (
       state === 'busy' ||
       state === 'failed' ||
       (state === 'saved' && (waiting || remounted.current)) ||
-      (state === 'rejected' && remounted.current)
+      ((state === 'rejected' || state === 'limited') && remounted.current)
     ) {
       say(speech);
       onHeard();
@@ -134,25 +150,42 @@ export function AddToMap({
   }, [state, waiting]);
 
   async function add() {
+    if (sending.current) {
+      return;
+    }
+    sending.current = true;
     restored.current = false;
     remounted.current = false;
-    const current: SaveRun = { started: Date.now(), settled: false, noted: false };
+    const key = draftKey(draft);
+    const retrying = run !== null && run.key === key && (state === 'busy' || state === 'failed');
+    const current: SaveRun = {
+      started: Date.now(),
+      settled: false,
+      noted: false,
+      key,
+      requestId: retrying ? run.requestId : newRequestId(),
+      wait: waitWords(null),
+    };
     setWaiting(false);
     onState('saving', current);
     let next: SaveState;
     try {
-      await save(draft);
+      await api.mapSave(saveBody(draft, current.requestId));
       next = 'saved';
     } catch (error) {
       next = saveProblem(error);
+      current.wait = writeWait(error);
     }
     current.settled = true;
+    sending.current = false;
     onState(next, current);
   }
 
   return (
     <View style={[styles.box, style]}>
-      {state === 'rejected' ? null : (
+      {usingMock ? (
+        <Text style={type.small}>{mapNeedsServerText()}</Text>
+      ) : state === 'rejected' || state === 'limited' ? null : (
         <SecondaryButton
           ref={button}
           label={buttonLabel(state)}
@@ -165,9 +198,9 @@ export function AddToMap({
       {state === 'saving' && waiting ? (
         <Text style={type.small}>{mapWaitingText()}</Text>
       ) : null}
-      {state === 'busy' || state === 'failed' || state === 'rejected' ? (
+      {state === 'busy' || state === 'failed' || state === 'rejected' || state === 'limited' ? (
         <Text ref={note} style={styles.error}>
-          {outcomeText(state, filingName)}
+          {outcomeText(state, filingName, run?.wait)}
         </Text>
       ) : null}
     </View>

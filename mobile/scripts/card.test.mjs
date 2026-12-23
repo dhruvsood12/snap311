@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ConvexError } from 'convex/values';
 import ts from 'typescript';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
@@ -80,14 +79,21 @@ function plusOneAdd() {
   return async (reportId, confirm) => {
     const states = [];
     const store = await import('../src/plusOnes.ts');
-    const { plusOneProblem } = await import('../src/mapSave.ts');
-    const fn = new Function('reportId', 'confirm', 'setState', 'trackPlusOne', 'plusOneProblem', 'markPlusOneGone', `${js}\nreturn add;`)(
+    const { plusOneAnswered, plusOneProblem } = await import('../src/mapSave.ts');
+    const fn = new Function(
+      'reportId', 'sendPlusOne', 'setState', 'setBusy', 'trackPlusOne', 'plusOneProblem', 'markPlusOneGone', 'plusOnePending', 'plusOneAnswered',
+      'plusOneBusyText', `${js}\nreturn add;`,
+    )(
       reportId,
       confirm,
       (state) => states.push(state),
+      () => {},
       store.trackPlusOne,
       plusOneProblem,
       store.markPlusOneGone,
+      store.plusOnePending,
+      plusOneAnswered,
+      () => 'busy',
     );
     await fn();
     return states;
@@ -99,19 +105,20 @@ test('a +1 that succeeds is remembered for the report, so closing and reopening 
   const add = plusOneAdd();
   const sent = [];
   assert.deepEqual(await add('r9', async (args) => sent.push(args)), ['saving', 'done']);
-  assert.deepEqual(sent, [{ id: 'r9' }]);
+  assert.deepEqual(sent, ['r9'], 'the +1 is sent for this report (its body is checked in mapwrite.test.mjs)');
   assert.equal(plusOned('r9'), true);
 });
 
 test('a +1 on a removed report offers no Retry; a busy map and any other failure still do', async () => {
   const { plusOned } = await import('../src/plusOnes.ts');
+  const { MapWriteError } = await import('../src/api/types.ts');
   const add = plusOneAdd();
   const fail = (error) => async () => {
     throw error;
   };
-  assert.deepEqual(await add('g1', fail(new ConvexError('report not found'))), ['saving', 'gone']);
-  assert.deepEqual(await add('g2', fail(new ConvexError('rate_limited'))), ['saving', 'busy']);
-  assert.deepEqual(await add('g3', fail(new ConvexError('something new'))), ['saving', 'error'], 'only "report not found" means gone');
+  assert.deepEqual(await add('g1', fail(new MapWriteError(404, 'not_found', null))), ['saving', 'gone']);
+  assert.deepEqual(await add('g2', fail(new MapWriteError(429, 'rate_limited', null))), ['saving', 'busy']);
+  assert.deepEqual(await add('g3', fail(new MapWriteError(404, null, null))), ['saving', 'error'], 'only {"error": "not_found"} means gone');
   assert.deepEqual(await add('g4', fail(new Error('client error'))), ['saving', 'error']);
   for (const id of ['g1', 'g2', 'g3', 'g4']) {
     assert.equal(plusOned(id), false, 'only a +1 the map took is remembered');
@@ -171,7 +178,7 @@ function plusOneSpeech() {
       plusOneDoneText: () => 'done',
       plusOneFailedText: () => 'failed',
       plusOneGoneText: () => 'gone',
-      MAP_BUSY: 'busy',
+      busy: 'busy',
       initial,
     };
     const run = (state) =>
@@ -222,7 +229,7 @@ test('a +1 that is saving is named "Saving…" and never carries the busy state 
     plusOneBusyLabel: (text) => `busy ${text}`,
     plusOneErrorLabel: () => 'error',
     plusOneLabel: (visible) => `plus ${visible}`,
-    MAP_BUSY: 'MB',
+    busy: 'MB',
   };
   const names = (state, count) => {
     const label = new Function('state', 'cluster', `return ${js(declaration.initializer)};`)(state, { count });
@@ -276,9 +283,10 @@ test('a card that opens as its pending +1 settles still follows that +1, instead
 test('a +1 that found its report gone is remembered, so a reopened card says "Report removed" instead of offering +1 again', async () => {
   const store = await import('../src/plusOnes.ts');
   assert.equal(typeof store.plusOneGone, 'function', 'plusOnes remembers reports a +1 found gone');
+  const { MapWriteError } = await import('../src/api/types.ts');
   const add = plusOneAdd();
-  assert.deepEqual(await add('gone-1', () => Promise.reject(new ConvexError('report not found'))), ['saving', 'gone']);
-  assert.deepEqual(await add('gone-2', () => Promise.reject(new ConvexError('rate_limited'))), ['saving', 'busy']);
+  assert.deepEqual(await add('gone-1', () => Promise.reject(new MapWriteError(404, 'not_found', null))), ['saving', 'gone']);
+  assert.deepEqual(await add('gone-2', () => Promise.reject(new MapWriteError(429, 'rate_limited', null))), ['saving', 'busy']);
   assert.deepEqual(await add('gone-3', () => Promise.reject(new Error('x'))), ['saving', 'error']);
   assert.equal(store.plusOneGone('gone-1'), true);
   assert.equal(store.plusOneGone('gone-2'), false, 'a busy map can be retried');
