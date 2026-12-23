@@ -1,0 +1,42 @@
+{
+  "save_caller_limited": {
+    "status": 429,
+    "body": { "error": "caller_limited", "detail": "you have added to the map as often as this allows for now, try again in a minute" },
+    "retry_after": "60"
+  },
+  "confirm_caller_limited": {
+    "status": 429,
+    "body": { "error": "caller_limited", "detail": "you have added to the map as often as this allows for now, try again in a minute" },
+    "retry_after": "60"
+  },
+  "save_rate_limited": {
+    "status": 429,
+    "body": { "error": "rate_limited", "detail": "the map is busy, try again in a minute" },
+    "retry_after": null
+  },
+  "confirm_rate_limited": {
+    "status": 429,
+    "body": { "error": "rate_limited", "detail": "the map is busy, try again in a minute" },
+    "retry_after": null
+  },
+  "confirm_not_found": {
+    "status": 404,
+    "body": { "error": "not_found", "detail": "that report is not on the map" },
+    "retry_after": null
+  },
+  "save_rejected": {
+    "status": 422,
+    "body": { "error": "map_rejected", "detail": "the map did not accept this report" },
+    "retry_after": null
+  },
+  "save_unavailable": {
+    "status": 503,
+    "body": { "error": "map_unavailable", "detail": "the live map is unavailable right now" },
+    "retry_after": null
+  },
+  "save_map_busy": {
+    "status": 429,
+    "body": { "error": "rate_limited", "detail": "the map is busy, try again in 60 minutes" },
+    "retry_after": "3600"
+  }
+}

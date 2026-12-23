@@ -761,3 +761,36 @@ def test_a_body_not_declared_as_json_is_answered_without_reading_it(contract_cli
     assert start["status"] == 415
     assert json.loads(body) == mapwrite.NOT_JSON
     assert convex.calls == [] and mapwrite._hits == {}
+
+
+def _answered(r):
+    return {"status": r.status_code, "body": r.json(), "retry_after": r.headers.get("retry-after")}
+
+
+def test_the_real_routes_answer_as_the_app_replays_them(contract_client, convex, monkeypatch):
+    answers = {}
+    for _ in range(mapwrite.LIMITS["save"][0]):
+        assert contract_client.post("/map/save", json=SAVE).status_code == 200
+    answers["save_caller_limited"] = _answered(contract_client.post("/map/save", json=SAVE))
+    convex.answer = Answer(200, {"confirmations": 1})
+    for _ in range(mapwrite.LIMITS["confirm"][0]):
+        assert contract_client.post("/map/confirm", json=CONFIRM).status_code == 200
+    answers["confirm_caller_limited"] = _answered(contract_client.post("/map/confirm", json=CONFIRM))
+    monkeypatch.setattr(mapwrite, "LIMITS", {"save": (10**6,) * 3, "confirm": (10**6,) * 3})
+    convex.answer = udf(429, "rate_limited")
+    answers["save_rate_limited"] = _answered(contract_client.post("/map/save", json=SAVE))
+    answers["confirm_rate_limited"] = _answered(contract_client.post("/map/confirm", json=CONFIRM))
+    convex.answer = udf(404, "not_found")
+    answers["confirm_not_found"] = _answered(contract_client.post("/map/confirm", json=CONFIRM))
+    convex.answer = udf(422, "map_rejected")
+    answers["save_rejected"] = _answered(contract_client.post("/map/save", json=SAVE))
+    convex.error = TimeoutError()
+    answers["save_unavailable"] = _answered(contract_client.post("/map/save", json=SAVE))
+    convex.error = None
+    convex.answer = Answer(200, {"id": ID})
+    monkeypatch.setattr(mapwrite, "_global", {"save": deque(), "confirm": deque()})
+    monkeypatch.setattr(mapwrite, "GLOBAL_LIMITS", {"save": (1, 1000), "confirm": (600, 2000)})
+    assert contract_client.post("/map/save", json=SAVE).status_code == 200
+    answers["save_map_busy"] = _answered(contract_client.post("/map/save", json=SAVE))
+    pinned = json.loads((APP_FIXTURES / "mapAnswers.json").read_text())
+    assert answers == pinned, json.dumps(answers, indent=2)

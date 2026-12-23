@@ -100,18 +100,42 @@ function inner(path, outer, name) {
   return ts.transpile(fn.getText(file), { target: ts.ScriptTarget.ES2022 });
 }
 
-function addToMap({ draft = DRAFT, state = 'idle', run = null, sending = { current: false }, api = httpApi(API) } = {}) {
+function addToMap({
+  draft = DRAFT,
+  state = 'idle',
+  run = null,
+  sending = { current: false },
+  api = httpApi(API),
+  draftKey = mapWrite.draftKey,
+  newRequestId = mapWrite.newRequestId,
+} = {}) {
   const outcomes = [];
   const press = new Function(
     'sending', 'restored', 'remounted', 'draft', 'run', 'state', 'setWaiting', 'onState', 'api',
-    'draftKey', 'newRequestId', 'saveBody', 'saveProblem', 'waitWords', 'writeWait',
+    'draftKey', 'newRequestId', 'saveBody', 'saveProblem', 'waitWords', 'writeWait', 'offersRetry',
     `${inner('components/AddToMap.tsx', 'AddToMap', 'add')}; return add;`,
   )(
     sending, { current: true }, { current: true }, draft, run, state, () => {}, (next, current) => outcomes.push([next, current]), api,
-    mapWrite.draftKey, mapWrite.newRequestId, mapWrite.saveBody, mapSave.saveProblem, mapSave.waitWords, mapSave.writeWait,
+    draftKey, newRequestId, mapWrite.saveBody, mapSave.saveProblem, mapSave.waitWords, mapSave.writeWait, mapSave.offersRetry,
   );
   return { press, outcomes, last: () => outcomes.at(-1) };
 }
+
+const ROUTES = fixture('mapAnswers.json');
+
+const replay = (name) => {
+  const pinned = ROUTES[name];
+  return answer(pinned.status, pinned.body, pinned.retry_after === null ? {} : { 'retry-after': pinned.retry_after });
+};
+
+const stalledBody = (status, headers = {}) => (call) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  statusText: '',
+  headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+  json: () => new Promise(() => {}),
+  call,
+});
 
 function plusOne(reportId) {
   const states = [];
@@ -344,7 +368,7 @@ test('a +1 that is saving is named "Saving…" and never carries the busy state 
   const scope = {
     plusOneDoneLabel: () => 'done',
     plusOneGoneLabel: () => 'gone',
-    plusOneBusyLabel: (text) => `busy ${text}`,
+    plusOneRetryLabel: (text) => `retry ${text}`,
     plusOneErrorLabel: () => 'error',
     plusOneLabel: (visible) => `plus ${visible}`,
     busy: 'MB',
@@ -363,6 +387,8 @@ test('a +1 that is saving is named "Saving…" and never carries the busy state 
   assert.deepEqual(names('idle', 1), ['Same issue? +1', 'plus Same issue? +1']);
   assert.deepEqual(names('idle', 3), ['+1 this report', 'plus +1 this report']);
   assert.deepEqual(names('done', 3), ['+1 added', 'done']);
+  assert.deepEqual(names('busy', 3), ['Retry +1', 'retry MB'], 'a busy map and the caller cap read like any Retry, and the name carries the reason');
+  assert.deepEqual(names('error', 3), ['Retry +1', 'error']);
   assert.equal(
     attr('busy')?.initializer?.expression?.getText(file),
     'false',
@@ -538,12 +564,13 @@ test('two quick taps on Add to map send one request', async () => {
   assert.equal(sending.current, false, 'the button can save again after an answer');
 });
 
-test("the app waits longer for a map write than the API's worst case: TIMEOUT_S in serve/mapwrite.py plus 2 s for the area-name lookup", async () => {
+test("the app waits longer than the API's own Convex timeout, so a slow answer still reaches the app, and the request id makes a later Retry safe", async () => {
   const python = readFileSync(join(ROOT, 'serve', 'mapwrite.py'), 'utf8');
-  const apiSeconds = Number(python.match(/^TIMEOUT_S = (\d+)$/m)?.[1]);
-  assert.equal(apiSeconds, 8);
-  const AREA_NAME_S = 2;
-  assert.ok(mapWrite.MAP_WRITE_TIMEOUT_MS / 1000 > apiSeconds + AREA_NAME_S, `${mapWrite.MAP_WRITE_TIMEOUT_MS / 1000} s must be more than ${apiSeconds + AREA_NAME_S} s`);
+  const apiSeconds = Number(python.match(/^TIMEOUT_S = ([\d.]+)$/m)?.[1]);
+  const appSeconds = mapWrite.MAP_WRITE_TIMEOUT_MS / 1000;
+  assert.ok(Number.isFinite(apiSeconds) && apiSeconds > 0, 'serve/mapwrite.py names TIMEOUT_S');
+  assert.ok(Number.isFinite(appSeconds) && appSeconds > 0);
+  assert.ok(appSeconds > apiSeconds, `${appSeconds} s must be more than the API's ${apiSeconds} s`);
   server(neverAnswers);
   const api = httpApi(API);
   for (const call of [() => api.mapSave(mapWrite.saveBody(DRAFT, mapWrite.newRequestId())), () => api.mapConfirm(mapWrite.confirmBody('j57pin0000000000e', mapWrite.newRequestId()))]) {
@@ -552,13 +579,13 @@ test("the app waits longer for a map write than the API's worst case: TIMEOUT_S 
       thrown = await call().then(() => null, (error) => error);
     });
     assert.ok(asked.includes(mapWrite.MAP_WRITE_TIMEOUT_MS), 'both map writes use MAP_WRITE_TIMEOUT_MS');
-    assert.match(thrown?.message ?? '', /didn't answer within 12 s/);
+    assert.match(thrown?.message ?? '', new RegExp(`didn't answer within ${appSeconds} s`));
     assert.equal(mapSave.saveProblem(thrown), 'failed');
     assert.equal(mapSave.plusOneProblem(thrown), 'error');
   }
 });
 
-test('the outcome table: each answer maps to the agreed outcome, and only a busy map or a failure offers Retry', () => {
+test('the outcome table: each answer maps to the agreed outcome, and only a busy map, a caller over its cap or a failure offers Retry', () => {
   const table = [
     ['save', 429, 'rate_limited', 'busy'],
     ['save', 429, 'caller_limited', 'limited'],
@@ -588,7 +615,7 @@ test('the outcome table: each answer maps to the agreed outcome, and only a busy
   }
   assert.equal(mapSave.mapOutcome('save', null), 'failed', 'a timeout or no network is a failure');
   const retry = ['busy', 'limited', 'rejected', 'gone', 'failed'].filter(mapSave.offersRetry);
-  assert.deepEqual(retry, ['busy', 'failed']);
+  assert.deepEqual(retry, ['busy', 'limited', 'failed']);
   assert.deepEqual(['busy', 'limited', 'rejected', 'gone', 'failed'].filter(mapSave.answered), ['rejected', 'gone'], 'only a refusal or a missing entry ends a write');
   const labelCode = source('components/AddToMap.tsx').match(/function buttonLabel\([^)]*\) \{[\s\S]*?\n\}/)?.[0];
   assert.ok(labelCode, 'AddToMap has buttonLabel()');
@@ -734,7 +761,7 @@ test('a +1 that found its entry gone or refused lets its id go; a busy map keeps
   server(() => answer(429, { error: 'caller_limited', detail: 'x' }, { 'retry-after': '300' }));
   const limited = plusOne('limit-9');
   await limited.add();
-  assert.deepEqual(limited.busy, [texts.mapLimitedText('5 minutes')], "a limited caller hears its own limit, not that the map is busy");
+  assert.deepEqual(limited.busy, [texts.plusOneLimitedText('5 minutes')], "a limited caller hears its own limit, not that the map is busy");
 
   const refused = server(() => answer(422, { error: 'map_rejected', detail: 'the map did not accept this report' }));
   const no = plusOne('no-9');
@@ -771,13 +798,16 @@ test('with a map address but no API address, Add to map is not offered and the a
   assert.deepEqual(unused, []);
 });
 
-test('with a map address but no API address, the place card offers no +1 and says plainly why', async () => {
+test('with a map address but no API address, the place card offers no +1, says why in the line under the buttons, and Report it too takes the row', async () => {
   const { readPlaces } = await appModule('mapPlace.ts');
   const [place] = readPlaces(fixture('mapClusters.public.json').clusters);
   const html = await renderApp('components/ClusterCard.tsx', 'ClusterCard', { cluster: place, reportId: place.id, focusKey: 1, onClose() {} });
   assert.ok(!labels(html).some((label) => /\+1|plus one/i.test(label)), 'no +1 button');
-  assert.ok(shownText(html).includes(texts.plusOneNeedsServerText()));
-  assert.ok(labels(html).includes('Report it too'), 'the rest of the card is unchanged');
+  const text = shownText(html);
+  assert.ok(text.endsWith(`Report it too ${texts.plusOneNeedsServerText()}`), 'the no-server line takes the place of the +1 line, right under the buttons');
+  assert.doesNotMatch(text, /\+1 counts on this map only/);
+  const plus = flat(source('components/ClusterCard.tsx'));
+  assert.match(plus, /if \(usingMock\) \{ return null; \}/, 'PlusOne leaves the row to Report it too, whose style is flex: 1');
   assert.deepEqual(unused, []);
 });
 
@@ -789,4 +819,158 @@ test('the mock API never pretends a map write went through', async () => {
   assert.ok(save instanceof types.MapWriteError && confirm instanceof types.MapWriteError);
   assert.equal(saveProblem(save), 'failed');
   assert.equal(plusOneProblem(confirm), 'error');
+});
+
+test("each answer the real /map routes give, as pinned by serve/tests/test_map_write.py, reads as the agreed outcome", () => {
+  const python = readFileSync(join(ROOT, 'serve', 'tests', 'test_map_write.py'), 'utf8');
+  assert.ok(python.includes('(APP_FIXTURES / "mapAnswers.json")'), 'the serve test checks this fixture against the real routes');
+  const expected = {
+    save_caller_limited: ['save', 'limited', 'a minute'],
+    confirm_caller_limited: ['confirm', 'limited', 'a minute'],
+    save_rate_limited: ['save', 'busy', 'a minute'],
+    confirm_rate_limited: ['confirm', 'busy', 'a minute'],
+    confirm_not_found: ['confirm', 'gone', 'a minute'],
+    save_rejected: ['save', 'rejected', 'a minute'],
+    save_unavailable: ['save', 'failed', 'a minute'],
+    save_map_busy: ['save', 'busy', '60 minutes'],
+  };
+  assert.deepEqual(Object.keys(ROUTES).sort(), Object.keys(expected).sort());
+  for (const [name, [op, outcome, wait]] of Object.entries(expected)) {
+    const pinned = ROUTES[name];
+    const error = new types.MapWriteError(pinned.status, pinned.body.error, mapWrite.retryAfterSeconds(pinned.retry_after));
+    assert.equal(mapSave.writeOutcome(op, error), outcome, name);
+    assert.equal(mapSave.writeWait(error), wait, name);
+  }
+});
+
+test('Add to map: a timeout that was written, then a Retry over the caller cap, then a Retry that goes through, all carry one request id', async () => {
+  const pins = new Map();
+  const calls = server((call, n) => {
+    if (!pins.has(call.body.request_id)) {
+      pins.set(call.body.request_id, `j57pin${String(pins.size).padStart(11, '0')}`);
+    }
+    if (n === 1) {
+      return neverAnswers(call);
+    }
+    return n === 2 ? replay('save_caller_limited') : answer(200, { id: pins.get(call.body.request_id) });
+  });
+  const first = addToMap();
+  await withTimeoutsAtOnce(() => first.press());
+  const [timedOut, lostRun] = first.last();
+  assert.equal(timedOut, 'failed');
+  const second = addToMap({ state: timedOut, run: lostRun });
+  await second.press();
+  const [limited, limitedRun] = second.last();
+  assert.equal(limited, 'limited', "the real route's caller_limited answer");
+  assert.equal(limitedRun.wait, 'a minute', "the wait comes from the route's Retry-After");
+  const third = addToMap({ state: limited, run: limitedRun });
+  await third.press();
+  assert.equal(third.last()[0], 'saved');
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls.map((call) => call.body.request_id), Array(3).fill(calls[0].body.request_id), 'one id across all three requests');
+  assert.equal(pins.size, 1, 'so the map keeps one pin');
+});
+
+test('+1: a timeout that was written, then a Retry over the caller cap, then a Retry that goes through, all carry one request id', async () => {
+  const counted = new Map();
+  const calls = server((call, n) => {
+    counted.set(call.body.request_id, (counted.get(call.body.request_id) ?? 0) + 1);
+    if (n === 1) {
+      return neverAnswers(call);
+    }
+    return n === 2 ? replay('confirm_caller_limited') : answer(200, { confirmations: 3 });
+  });
+  const card = plusOne('order-1');
+  await withTimeoutsAtOnce(() => card.add());
+  await card.add();
+  assert.deepEqual(card.states, ['saving', 'error', 'saving', 'busy']);
+  assert.deepEqual(card.busy.at(-1), texts.plusOneLimitedText('a minute'));
+  const reopened = plusOne('order-1');
+  await reopened.add();
+  assert.deepEqual(reopened.states, ['saving', 'done']);
+  assert.deepEqual(calls.map((call) => call.body.request_id), Array(3).fill(calls[0].body.request_id), 'one id across all three requests');
+  assert.equal(counted.size, 1);
+});
+
+test("a save's Retry-After reaches the note: the run Add to map keeps for Result carries the wait in words", async () => {
+  server(() => replay('save_map_busy'));
+  const busy = addToMap();
+  await busy.press();
+  assert.deepEqual([busy.last()[0], busy.last()[1].wait], ['busy', '60 minutes']);
+  server(() => answer(429, { error: 'caller_limited', detail: 'x' }, { 'retry-after': '7200' }));
+  const limited = addToMap();
+  await limited.press();
+  assert.deepEqual([limited.last()[0], limited.last()[1].wait], ['limited', '2 hours']);
+  server(() => answer(200, { id: 'j57pin0000000000h' }));
+  const saved = addToMap();
+  await saved.press();
+  assert.equal(saved.last()[1].wait, 'a minute', 'a save that went through keeps the default');
+});
+
+test('a request id or draft key that throws once does not leave the button dead: the next tap sends', async () => {
+  const calls = server(() => answer(200, { id: 'j57pin0000000000i' }));
+  for (const broken of ['newRequestId', 'draftKey']) {
+    let thrown = false;
+    const sending = { current: false };
+    const once = {
+      newRequestId: () => {
+        if (broken === 'newRequestId' && !thrown) {
+          thrown = true;
+          throw new Error('no randomness');
+        }
+        return mapWrite.newRequestId();
+      },
+      draftKey: (draft) => {
+        if (broken === 'draftKey' && !thrown) {
+          thrown = true;
+          throw new Error('no key');
+        }
+        return mapWrite.draftKey(draft);
+      },
+    };
+    const before = calls.length;
+    await assert.rejects(addToMap({ sending, ...once }).press());
+    assert.equal(sending.current, false, `${broken}: the guard is cleared`);
+    const next = addToMap({ sending, ...once });
+    await next.press();
+    assert.equal(calls.length, before + 1, `${broken}: the next tap sends`);
+    assert.equal(next.last()[0], 'saved');
+  }
+});
+
+test('an answer whose headers arrive and whose body never does times out under the same timer, as a failure with Retry and the same id', async () => {
+  const saves = server(stalledBody(200));
+  const first = addToMap();
+  const asked = await withTimeoutsAtOnce(() => first.press());
+  assert.ok(asked.includes(mapWrite.MAP_WRITE_TIMEOUT_MS));
+  const [failed, run] = first.last();
+  assert.equal(failed, 'failed', 'not stuck at Saving');
+  server(() => answer(200, { id: 'j57pin0000000000j' }));
+  const retry = addToMap({ state: failed, run });
+  await retry.press();
+  assert.equal(retry.last()[0], 'saved');
+  assert.equal(run.requestId, saves[0].body.request_id);
+  assert.equal(retry.last()[1].requestId, run.requestId, 'Retry carries the same id');
+
+  const confirms = server(stalledBody(200));
+  const card = plusOne('stalled-1');
+  await withTimeoutsAtOnce(() => card.add());
+  assert.deepEqual(card.states, ['saving', 'error']);
+  const again = server(() => answer(200, { confirmations: 2 }));
+  await card.add();
+  assert.equal(again[0].body.request_id, confirms[0].body.request_id, 'Retry +1 carries the same id');
+  assert.deepEqual(card.states, ['saving', 'error', 'saving', 'done']);
+});
+
+test('an error the app does not know reads as a failure, offers Retry and keeps the request id', async () => {
+  const api = { mapSave: () => Promise.reject(new Error('something new')) };
+  const first = addToMap({ api });
+  await first.press();
+  const [state, run] = first.last();
+  assert.equal(state, 'failed');
+  assert.equal(mapSave.offersRetry(state), true);
+  assert.equal(mapSave.plusOneProblem(new Error('something new')), 'error');
+  const sent = [];
+  await addToMap({ state, run, api: { mapSave: async (body) => sent.push(body.request_id) } }).press();
+  assert.deepEqual(sent, [run.requestId]);
 });
