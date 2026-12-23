@@ -1,6 +1,6 @@
 # Fixline: architecture
 
-One page on how Fixline is put together, checked against the code at `5f025f9` (December 24, 2026). For the reasons, the alternatives and the costs, go to [Why it's built this way](#why-its-built-this-way). For what a resident sees and how to run it, read the [overview](OVERVIEW.md).
+How Fixline is put together, checked against the code at `5f025f9` (December 24, 2026). The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
 
 ## The parts
 | Part | What it does | Where |
@@ -17,16 +17,14 @@ One page on how Fixline is put together, checked against the code at `5f025f9` (
 The JSON schemas in [contracts](../contracts/README.md) define the messages between the app and the API, and the [contract tests](../serve/tests/test_contracts.py) check the API's answers against them.
 
 ## One photo, start to finish
-1. **Location.** The app reads it from the photo, the phone or a typed address. It checks the point against outlines of Los Angeles and San Diego and a box around San Francisco ([place.ts](../mobile/src/place.ts)), and Identify stays off outside them. The box takes in strips of neighboring cities, so a point there passes, and step 3 settles it.
-2. **Category.** The app shrinks the photo to at most 1280 pixels on its longest side and sends it to `/classify` with the location. The served model ignores the location: the setting that would let it count is 0 ([decision](DECISIONS.md#2026-11-01)). The answer is the top three of 17 categories. Below a confidence floor of 0.78 it says it isn't sure, and the resident picks.
+1. **Location.** It comes from the photo, the phone or a typed address. The app checks it against outlines of Los Angeles and San Diego and a box around San Francisco ([place.ts](../mobile/src/place.ts)). The box takes in strips of neighboring cities, so a point there passes, and step 3 settles it.
+2. **Category.** The app sends the photo, shrunk to at most 1280 pixels on its longest side, to `/classify`, with the location, which the model ignores. The answer is the top three of 17 categories, and whether the first one reached the floor of 0.78.
 3. **City.** The app sends the category and the point to `/context`. The resolver decides which city the point is in, whatever the app thought.
-4. **Nearby reports.** That city's adapter looks for open reports of the same kind within 75 m from the last 30 days, and for the usual fix time. The city's pack adds the request type and the filing link. If the lookup fails or is slow, the answer says it wasn't checked, never that nothing was found.
-5. **Report.** If the resident taps Write my report, `/report` resolves the city again from the point. In San Francisco it calls Claude, which returns the report, an English copy, a second opinion on the category and an emergency flag. The agency name is copied from the category list, never taken from Claude, and the answer names the Claude model that wrote it. Anywhere else it answers "not yet available" before it calls Claude or a city.
-   - An answer that flags a danger always shows the Call 911 card while that photo's result is open, even if the resident has since opened the category list, chosen another category or retried the check ([#304](https://github.com/dhruvsood12/snap311/issues/304)). While the card is up, no later answer replaces it. If the category list is open over it, a second warning brings its own card. Otherwise only the resident's own choice of another category clears it. Any other answer about an old category is dropped. If the result is no longer on screen when the warning arrives, or is left or covered before the card has been up for a second, the phone's own alert gives the warning instead, on whatever screen is open ([#317](https://github.com/dhruvsood12/snap311/issues/317), [lateWarning.ts](../mobile/src/lateWarning.ts)). In two rare cases the alert shows although it needn't: on Android, pressing Close on it in the instant the app returns can leave a new one up; and if the answer came while the app was away and the resident picks another category within a second of returning, it shows when they leave the result.
+4. **Nearby reports.** That city's adapter looks for open reports nearby and for the usual fix time, and its pack adds the request type and the filing link.
+5. **Report.** `/report` resolves the city again from the point. In San Francisco it calls Claude, which returns the report, an English copy, a second opinion on the category and an emergency flag. The agency name is copied from the category list, never taken from Claude, and the answer names the Claude model that wrote it. Anywhere else it answers "not yet available" before it calls Claude or a city.
+   - An answer that flags a danger always shows the Call 911 card while that photo's result is open, even if the resident has since opened the category list, chosen another category or retried the check ([#304](https://github.com/dhruvsood12/snap311/issues/304)). If the result isn't on screen any more, the phone's own alert gives the warning ([lateWarning.ts](../mobile/src/lateWarning.ts)).
 6. **Filing.** The resident copies the text and opens the city's site. No code in this repository sends a report to a city.
-7. **Map.** After a written report, the resident can tap Add to map. A report marked as an emergency, as not a city issue or as an encampment never gets that button. The app sends the save, and any +1, to `/map/save` and `/map/confirm`, and only the server can write to Convex.
-
-If Claude refuses, fails or is slow, `/report` answers 503, and the app offers the details to copy instead.
+7. **Map.** Add to map comes after a written report, but never for an emergency, an encampment or something that isn't a city issue. The save, and any +1, goes to `/map/save` or `/map/confirm`, and only the server can write to Convex, [once that is deployed](#what-the-public-map-stores).
 
 ## Three cities, three sources
 | City | Open reports come from | Usual fix time comes from |
@@ -35,7 +33,7 @@ If Claude refuses, fails or is slow, `/report` answers 503, and the app offers t
 | Los Angeles | MyLA311 cases on data.lacity.org, asked live | The same dataset, which holds 2026 only, cached on the server |
 | San Diego | A copy of the Get It Done open requests, downloaded once a day | A 12-month snapshot kept in the repository |
 
-Each category was measured before it was switched on: [Los Angeles](evidence/v2/la_tiers.md), [San Diego](evidence/v2/sd_tiers.md). The server can also name a filing contact for other California places, but the app doesn't use that yet.
+Each category was measured before it was switched on: [Los Angeles](evidence/v2/la_tiers.md), [San Diego](evidence/v2/sd_tiers.md).
 
 ## Trust boundaries
 | Who | What they get | What they don't get |
@@ -51,72 +49,65 @@ Each category was measured before it was switched on: [Los Angeles](evidence/v2/
 
 The Anthropic key stays on the server. The server sends it only to Anthropic's own address, or to this computer in a test, and follows no redirect ([serve/overrides.py](../serve/overrides.py)). The [privacy policy](PRIVACY.md) says the same to residents, with the code behind each sentence.
 
-The server needs its boundary file to tell the cities apart, so `scripts/fetch_boundaries.sh` is a required step for Los Angeles and San Diego. Without the file, it asks DataSF only about points inside a box around San Francisco and sends any other point to no city ([serve/README.md](../serve/README.md)).
-
 ## What the public map stores
+This is what `main` does. The live map doesn't run it yet if [SECURITY.md](../SECURITY.md#not-protected-yet) still says so.
+
 - **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, a +1 count and, if one was found, the name of the area near the point. Our server finds that name ([area_name.py](../serve/area_name.py)), only for the cities `MAP_AREA_CITIES` turns on, and the map checks it again ([areaName.ts](../convex/functions/areaName.ts)).
 - **Shown to anyone:** the category, its work group, the rounded point, the day, the +1 count and, when one is stored, the area name ([publicReport](../convex/functions/reports.ts)). There is a city field too, but the app doesn't fill it yet.
 - **Refused or dropped:** encampment reports are refused. An address or a title is dropped if one is sent.
 - **Kept for 90 days:** the entries. Older ones are hidden, and a daily job deletes them ([crons.ts](../convex/functions/crons.ts)). The deletion is on for the live map ([STATUS](STATUS.md#live)) and off by default in a fresh copy (`RETENTION_ENABLED`).
 - **Kept for about a day:** a receipt of each save and +1, with its random number, the entry and, for a +1, the new count ([mapWrites.ts](../convex/functions/mapWrites.ts)). With it, a repeat after a timeout counts once. It doesn't say who tapped.
 
-The map's write routes on the API have no sign-in, so anyone who can reach the API can add a false pin, within its limits. That and the other open gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
-
 ## Why it's built this way
-The main choices: what each was weighed against, why it won, and what it costs. Only reasons that are on record are given. Accuracy figures are from validation photos unless they say "test".
+Each choice, what it was weighed against, and what it costs. Only reasons that are on record are given. Accuracy figures are from validation photos unless they say "test".
 
 ### The category comes from the photo alone
-- **Instead of:** letting the location count too. It was tried at five strengths.
-- **Why:** the rule was to keep it only if it improved macro-F1, and it didn't measurably. The best setting gained 0.0005 (95% CI -0.0047 to 0.0064) and had the right category in its top three less often, by 0.0054 (0.0014 to 0.0097).
-- **Cost:** location does carry a signal, and the model leaves it unused: on its own it picks the right category 16.3% of the time, against 5.9% by chance. The app still sends the location to `/classify`, where it changes nothing.
-- **Evidence:** [decision](DECISIONS.md#2026-11-01), [the comparison](../reports/geoprior_delta_ens2-siglip2-dinov2-s13.json), [location alone](evidence/location_signal.json).
+- **Instead of:** letting the location count too.
+- **Why:** at its best, that gained [0.0005 in macro-F1](../reports/geoprior_delta_ens2-siglip2-dinov2-s13.json) (95% CI -0.0047 to 0.0064), which isn't measurable ([decision](DECISIONS.md#2026-11-01)).
+- **Cost:** [location alone](evidence/location_signal.json) is right 16.3% of the time, against 5.9% by chance. That goes unused.
 
 ### Two networks, averaged
-- **Instead of:** one network, three or four of them, or larger ones.
-- **Why:** either network alone scored lower. A third and a fourth member added 0.0022 and 0.0018 in macro-F1, neither measurable, and neither ensemble could be served from the released files. Two larger networks missed a bar in macro-F1 that was set before they ran: 0.73492 against 0.73566, and 0.70243 against 0.71503.
-- **Cost:** the three-member ensemble did have the right category in its top three more often, by 0.0087, and we gave that up. Two networks also have to be loaded and run for every photo ([sizes and times](HOSTING.md#what-it-needs-from-a-machine)).
-- **Evidence:** decisions of [November 2](DECISIONS.md#2026-11-02) and [November 30](DECISIONS.md#2026-11-30), [the ensembles](../reports/ensemble_delta_ens2-siglip2-dinov2-s13.json), [the larger networks](../reports/probe_vitl_gate.json), [model card, section 1](../reports/MODEL_CARD.md#1-what-it-is).
+- **Instead of:** one, [three or four](../reports/ensemble_delta_ens2-siglip2-dinov2-s13.json), or [larger ones](../reports/probe_vitl_gate.json).
+- **Why:** one scored lower. Three and four gained 0.0022 and 0.0018 in macro-F1, which isn't measurable ([decision](DECISIONS.md#2026-11-02)). Two larger ones, first tried without fine-tuning, had to beat their smaller versions by 0.02, a bar set beforehand. The closer one missed it by 0.00075, so neither was fine-tuned ([decision](DECISIONS.md#2026-11-30)).
+- **Cost:** three had the right category in their top three more often, by 0.0087.
 
 ### It says when it isn't sure
-- **Instead of:** answering every photo, or asking Claude about the unsure ones.
-- **Why:** the floor of 0.78 was set so that, with 95% confidence, at least 90% of the confident answers would be right. Asking Claude was measured in the one test run, on 1,020 photos, and was no better: 78.4% right, against 79.8% for the model alone.
-- **Cost:** on the test photos the model answered 68.6% by itself, and the resident has to pick for the rest. The promise also came up a little short there: the lower bound was 88.5%, not 90%. The floor wasn't moved after the test.
-- **Evidence:** [decision](DECISIONS.md#2026-12-02), [test results](../reports/final_eval.json) (`without_geo_prior.selective`, `subset_1020`).
+- **Instead of:** answering every photo.
+- **Why:** a confident wrong answer can send a report to the wrong place. The floor of 0.78 was set on validation photos so that, with 95% confidence, at least 90% of the confident answers would be right ([model card, section 4](../reports/MODEL_CARD.md#4-evaluation-protocol)).
+- **Cost:** on the [test photos](../reports/final_eval.json) it answered 68.6% by itself, and that lower bound was 88.5%, not 90%.
+- **Checked later:** on 1,020 of them, asking Claude about the unsure ones scored 78.4%, against 79.8% for the model alone. Nothing was changed because of it.
 
 ### Outside San Francisco, contacts come from our files and not from Claude
 This part is built but not in use, because reports are off outside San Francisco.
 - **Instead of:** letting Claude write web addresses and phone numbers, and checking them against a list.
-- **Why:** three rounds of review each found new ways past that check, such as look-alike host names, hidden characters and numbers spelled with letters. Now the filing name, link and phone number come from the city's pack, and an answer that contains anything like a web address or a phone number is thrown away.
-- **Cost:** it's thrown away even when the address in it was right, and the resident then gets the details to copy instead of a report. **San Francisco has no such check,** so a web address or phone number can appear in a report there ([#252](https://github.com/dhruvsood12/snap311/issues/252)). There, only the agency's name is taken from our own list.
+- **Why:** three rounds of review each found new ways past that check, such as look-alike host names and hidden characters. Now contacts come from the city's pack, and an answer with anything like a web address or a phone number is thrown away.
+- **Cost:** it's thrown away even when the address was right, and the resident gets the details to copy instead of a report. **San Francisco has no such check,** so a web address or phone number can appear in a report there ([#252](https://github.com/dhruvsood12/snap311/issues/252)).
 - **Evidence:** [decision](DECISIONS.md#2026-12-18), [its tests](../serve/tests/test_report_contacts.py).
 
 ### Each city's data has its own adapter
-- **What they have in common:** one small interface ([base.py](../serve/cities/base.py)). An adapter never raises an error: when it can't look, it answers "not checked".
-- **What differs:** almost everything else ([the three sources](#three-cities-three-sources)). Los Angeles's location column is empty, for example, so its adapter searches by two other columns ([decision](DECISIONS.md#2026-12-17)).
-- **Why San Francisco and Los Angeles have separate request slots:** so that a slow or flooded city never holds up the other ([serve/README.md](../serve/README.md), [tests](../serve/tests/test_context_lanes.py)).
-- **Cost:** a new city needs an adapter, a pack, and a measured check of each category. Los Angeles also needs a new dataset every year, and on December 23, 2026 the 2027 one wasn't out ([#240](https://github.com/dhruvsood12/snap311/issues/240)).
+No alternative is on record.
+- **Why they're separate:** the sources differ ([table](#three-cities-three-sources)). Los Angeles's location column is empty, for example, so its adapter searches by two other columns ([decision](DECISIONS.md#2026-12-17)). San Francisco and Los Angeles also have their own request slots, so that a slow or flooded city never holds up the other ([tests](../serve/tests/test_context_lanes.py)).
+- **Cost:** a new city needs an adapter, a pack and a measured check of each category. Los Angeles also needs a new dataset every year, and on December 23, 2026 the 2027 one wasn't out ([#240](https://github.com/dhruvsood12/snap311/issues/240)).
 
 ### The map never has the exact location
 - **Instead of:** storing the exact point and address, as v1.0 did, or keeping a finer point in private to group reports.
-- **Why:** Dhruv chose rounded points and no encampments for the public map. The private point was built and then taken out: in review, someone who added reports around a hidden one and watched which of them joined it could find it more exactly than the map showed ([#160](https://github.com/dhruvsood12/snap311/pull/160)).
-- **Cost:** grouping sees only rounded points, so it is coarse. Reports of one kind within 160 m share a pin, though they can be different problems. The map is also live, so anyone watching sees each new entry within seconds. Dhruv chose that over a delay.
+- **Why:** Dhruv chose rounded points for the public map. The private point was built, then taken out: by adding reports around a hidden one and watching which joined it, a reviewer could find it more exactly than the map showed ([commit](https://github.com/dhruvsood12/snap311/commit/9e56adc9c1ce5124a8ced6f6ad8534fc480ffaf0)).
+- **Cost:** reports of one kind within 160 m share a pin, though they can be different problems. The map is also live, so anyone watching sees each new entry within seconds. Dhruv chose that over a delay.
 - **Evidence:** decisions of [December 17](DECISIONS.md#2026-12-17) and [December 19](DECISIONS.md#2026-12-19), [the test that replays the attack](../convex/tests/locationOracle.test.ts).
 
 ### What's added to the map goes through our server
-[SECURITY.md](../SECURITY.md#not-protected-yet) says whether the live map runs this yet.
-- **Instead of:** the app writing straight to the map, with an identity for each install, limits by IP address in Convex, Apple's or Google's app checks, or tighter limits.
-- **Why:** the map's address is in every copy of the app. A script that had it could add pins too, and use up the one limit that everyone shared ([#251](https://github.com/dhruvsood12/snap311/issues/251)). A script can make itself new identities. Convex gives no caller address that can be trusted. The app checks don't work in Expo Go. Tighter limits still let one script lock everyone out ([#323](https://github.com/dhruvsood12/snap311/pull/323)).
-- **Cost:** adding to the map needs our server, though looking at it doesn't. The limits are counted in memory, so a restart clears them. There is still no sign-in, so a script that calls our server can add false pins within the limits.
-- **Evidence:** the tests of [our server](../serve/tests/test_map_write.py) and of [the map](../convex/tests/mapWrites.test.ts).
+- **Why:** the map's address is in every copy of the app. If that is enough to write to the map, a script can add false pins and use up the one limit that everyone shares.
+- **Cost:** adding to the map needs our server. Its limits are in memory, so a restart clears them. Many callers together can still use them up for everyone. There is no sign-in, so a script can add false pins within them.
+- **The alternatives, and the rest:** [proposed decision](DECISIONS.md#proposed-the-maps-writes-go-through-our-server), [tests](../serve/tests/test_map_write.py).
 
 ### What fails closed, and what fails open
 Closed means that the step stops. Open means that the rest goes on without it.
 
 | When | What happens |
 |---|---|
-| A city lookup fails, is slow or finds no free slot | **Open.** The answer says that it wasn't checked, and the resident can go on. An empty list is never read as "none nearby" ([citydata.py](../serve/citydata.py)) |
+| A city lookup fails, is slow or finds no free slot | **Open.** The answer says that it wasn't checked, so its empty list is never read as "none nearby", and the resident can go on ([citydata.py](../serve/citydata.py)) |
 | No name is found for the area near a map entry | **Open.** The entry is saved without one |
-| The boundary file is missing | **Closed** outside the box around San Francisco: no city is asked and no report is written ([tests](../serve/tests/test_no_boundary_file.py)) |
+| The boundary file is missing (`scripts/fetch_boundaries.sh` gets it) | **Closed** outside the box around San Francisco: no city is asked and no report is written ([tests](../serve/tests/test_no_boundary_file.py)) |
 | The city's report writer isn't switched on | **Closed,** before Claude or the city is called ([tests](../serve/tests/test_report_wiring.py)) |
 | Claude refuses, fails or is slow, or the server has no key or a wrong setting for it | **Closed.** `/report` answers 503, and the app offers the details to copy |
 | The server has no key for the map | **Closed.** Nothing is added, and the map can still be read |
