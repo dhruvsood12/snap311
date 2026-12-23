@@ -27,12 +27,12 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - **The back end** (merged earlier; the app reaches it for the three cities).
   - #161 (`5e22566`): the offline jurisdiction resolver, the packs, the adapters' base and `GET /jurisdiction`. #171 (`f1aca93`) fetches and checks the boundary asset in CI. Without the file, `/context` answers as v1 and `/jurisdiction` answers 503.
   - #156 (`8617ee6`): the contract freeze. `contracts/jurisdictions/ca_generic.json` is the server's filing fallback (the app doesn't use it yet), which lists 105 places (47 cities and 58 counties, counted from the file). 49 have a filing contact (a link, phone or app) and 56 are named only.
-  - Los Angeles, on MyLA311 Cases 2026 (`2cy6-i7zn`): #157 (`d6eb4ab`), #168 (`d178937`) and #178 (`4061ef1`). 10 categories have the live check and fix time (fix time reads this year's dataset and `history_dataset`, `serve/cities/la.py`), 3 a filing link only, and 4 aren't handled (`contracts/jurisdictions/la.json`).
-  - San Diego: the open check reads a daily copy of Get It Done data that the server keeps, and fix times come from a committed 12-month snapshot (`serve/cities/data/sd_fix_times.json`, loaded by `_load_fix_times` in `serve/cities/sd.py`): #158 (`73a72e8`), #167 (`cd7cf2b`) and #176 (`866b4e8`). 13 categories have the check and fix time, and 4 aren't handled (`contracts/jurisdictions/sd.json`).
+  - Los Angeles, on MyLA311 Cases 2026 (`2cy6-i7zn`): #157 (`d6eb4ab`), #168 (`d178937`) and #178 (`4061ef1`). 10 categories have the live check and fix time (fix time reads this year's dataset and `history_dataset`, `serve/cities/la.py`), 3 have the request type and link but no check, and 4 have no matching MyLA311 type (`contracts/jurisdictions/la.json`).
+  - San Diego: the open check reads a daily copy of Get It Done data that the server keeps, and fix times come from a committed 12-month snapshot (`serve/cities/data/sd_fix_times.json`, loaded by `_load_fix_times` in `serve/cities/sd.py`): #158 (`73a72e8`), #167 (`cd7cf2b`) and #176 (`866b4e8`). 13 categories have the check and fix time, and 4 have no matching Get It Done type (`contracts/jurisdictions/sd.json`).
   - Per-city slots, read deadlines and redirect caps: #170 (`a8f5891`) and #181 (`9acc701`).
 
 ### Merged, not enabled
-- **The v2 report prompt, off for every city.** #159 (`b35dd06`) and #177 (`bc77251`): contacts come only from the pack's `filing`, contacts in the note are redacted, and the deny-all `contact_tokens` check fails a v2 report closed with a 503. `REPORT_V2_CITIES` is empty by default. No city is listed until the pre-registered eval passes.
+- **The v2 report prompt, off for every city.** #159 (`b35dd06`) and #177 (`bc77251`): contacts come only from the pack's `filing`, contacts in the note are redacted, and the deny-all `contact_tokens` check fails a v2 report closed with a 503. `REPORT_V2_CITIES` is empty by default. No city is listed until that evaluation has a final pass.
 - **Map privacy, deployed (Dec 21 2026).** #160 (`c14ccaa`): encampment reports never mapped, saved points rounded to about 100 m, a public projection, and a backfill that rounds and strips old rows. In the app, #169 sends `address: null`, `title_en: ''` and no `jurisdiction` in the save, and #193 rounds every public point.
   - Deployed from `5637288`: functions ready at 09:17:42Z, backfill at 09:18:05Z, `RETENTION_ENABLED` set to true at 09:18:21Z. The map hides entries older than 90 days, and the daily job deletes them within about a day after that.
   - The lead's read-only checks after the deploy: `listRecent` returned 7 and `clusters` 5, summing to 7. Both return public keys only (`authority_group`, `category`, `confirmations`, `day`, `jurisdiction`, `lat`, `lng`, `place`). The 7 stored rows have 0 with an address, 0 with `title_en`, 0 unrounded and 0 encampment.
@@ -624,7 +624,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
   - #153 fixes Dependabot's critical `vite` alert and both high `ws` alerts (Dhruv: "Fix vite and ws"). The 8 medium alerts stay open (Known limitations, security; `docs/evidence/deps-vite-ws/notes.md`).
 
 ## In progress (other sessions, per the finish plan)
-- V2: the open PRs and the rest of "V2 milestone, Pending" above.
+- V2: the open PRs, and what "Not in v2.0" and "v2.0.1 follow-up issues" list above.
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations
@@ -655,6 +655,8 @@ Sources:
 - The PRs' own "Not tested" sections and their reviews.
 
 #103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of what this list held on Dec 8. Round F (#123 to #134) fixed most of what it held on Dec 9. On Dec 12 the final v1 round (#146 to #148) fixed the note's and the address field's silently refused keys, About's digits and extra stops, and the four Add to map items. Each fix is under Done, and this list is what is left. Line numbers are on `2ad1610`.
+
+This list was written for v1. The screens have been redesigned since, and only the Colour item below has been checked against the current map (Dec 23).
 - **VoiceOver hasn't been checked on any device.** Every focus move and announcement added since #60 was heard on TalkBack only, or not at all. The `9083088` review assumes VoiceOver behaves as the code intends. It lists what it couldn't check:
   - where focus lands after the welcome's 250 ms delay and fade, and whether the escape gesture closes the welcome;
   - whether queued announcements survive screen changes;
@@ -663,7 +665,7 @@ Sources:
   - whether VoiceOver reaches the react-native-maps pins, and where focus goes after a ring zoom.
 
   With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be. The phone run covers these (`docs/PHONE_RUN.md`, §4 step 13).
-- **Colour (1.4.1):** since #125 each pin and legend dot shows its agency's letter as well as its colour, D, M, U or H since #151. Dhruv kept the letters on Dec 17. The List view's dots stay plain, since each row names the agency in words.
+- **Colour (1.4.1):** no gap is known in the current map. Since #203 a pin shows its work group's symbol as well as its colour, and v1's agency letters are gone. The key, the List view and the place card use the same mark (`mobile/src/components/PinDot.tsx`), and the key names each group in words. The full accessibility review hasn't been repeated on this map.
 - **Language chips (3.2.2, nit; the `9083088` review, item 6):** language chips are radios that commit and close on choice. Fix: make them buttons with a selected state once the Android language overlay passes selected (gate nit 12).
 - **Focus (2.4.3), follow-ups:**
   - From #110's reviews (#124 fixed the rest):
@@ -769,7 +771,7 @@ Left open:
 ## Known limitations, security (below the review bar)
 - Fixed by #122 (`56311cd`): the body-size guard used to check only the `Content-Length` header, so a chunked upload skipped it, and `/classify` read the whole upload before its 10 MB check (Done, #122).
   - What is left: parsed JSON can take much more memory than its 11 MB body (`serve/README.md`). That is a memory denial-of-service risk only, the kind `/security-review` leaves out, and the API listens on 127.0.0.1.
-- Dependabot's first scan, on Dec 17, opened 11 alerts, all in npm lockfiles and all transitive (`gh api 'repos/dhruvsood12/snap311/dependabot/alerts?state=open'`). #153 fixes three, at Dhruv's "Fix vite and ws": alert 2 (`vite`, critical) and alerts 1 and 5 (`ws`, high). The 8 medium stay open.
+- Dependabot's first scan, on Dec 17, opened 11 alerts, all in npm lockfiles and all transitive (`gh api 'repos/dhruvsood12/snap311/dependabot/alerts?state=open'`). #153 fixes three, at Dhruv's "Fix vite and ws": alert 2 (`vite`, critical) and alerts 1 and 5 (`ws`, high). The 8 medium are fixed too: `terser` in #198, `semver` in #199, and `css-what` and `minimatch` in #287, the last of them. So all 11 are fixed. One alert is open now (Dec 23): 12, `plist`, high, opened on Dec 22. It is in Expo's build tooling, and #292 tracks it.
   - Five are the advisories below: `ws` in `convex/` and `mobile/` (high, fixed by #153), `minimatch` twice and `terser` (medium).
   - Six aren't in the Dec 8 audit below:
     - critical: `vite` in `convex/package-lock.json`, GHSA-p4f5-76q4-ffq7, a development-only dependency, fixed in 8.3.7. #153 moves it from 8.3.5 to 8.3.7;
@@ -783,20 +785,20 @@ Left open:
     - The app imports `convex/react`, which uses React Native's own WebSocket and never imports that Node client.
     - On Dec 8 `convex/` had the same advisory: 2 high, or 3 counting its dev-only `convex-test`. After #153 it shows none.
     - Fixed in #153, at Dhruv's "Fix vite and ws": an npm `overrides` entry scoped to convex's copy moves it to 8.23.3 in both folders. It can't reach the copy built into convex's Node-only client, which neither the app nor the functions load. Bumping convex to 1.51.2 or later would fix that copy too, but it needs a Convex deploy, and from 1.50.0 a scheduled mutation that cancels itself throws.
-  - The 4 moderate on Dec 8 are build tooling, and still open:
-    - `minimatch` 7.0.0 to 11.0.7 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) is counted again under `@expo/fingerprint` and `expo`, and npm's only fix for it is expo 52.
-    - `terser` below 5.51.3 (GHSA-6jpm-p5cq-9q44) is Metro's minifier. npm has an in-range fix for it, which #112's fixed scope didn't take.
-  - The other 4 moderate counted on Dec 17 are `css-what`, `css-select`, `react-native-svg` and `semver`, from the `css-what` and `semver` advisories that Dependabot's first scan listed above.
+  - The 4 moderate on Dec 8 were build tooling, and are fixed since:
+    - `minimatch` 7.0.0 to 11.0.7 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) was counted again under `@expo/fingerprint` and `expo`, and npm's only fix for it was expo 52. #287 pins it to 11.0.10 with an override.
+    - `terser` below 5.51.3 (GHSA-6jpm-p5cq-9q44) is Metro's minifier. npm had an in-range fix for it, which #112's fixed scope didn't take. #198 moved it to 5.51.4.
+  - The other 4 moderate counted on Dec 17 are `css-what`, `css-select`, `react-native-svg` and `semver`, from the `css-what` and `semver` advisories that Dependabot's first scan listed above. #287 and #199 fixed those.
 - `pip-audit` isn't installed on this Mac (Dec 8), so `serve/requirements.txt` wasn't audited again in this round. The last audit was #79's review, which found no known vulnerabilities (Done, #79). CI doesn't audit Python dependencies either. On Dec 17 Dhruv chose Dependabot alerts (Done), not a `pip-audit` step in `.github/workflows/ci.yml`, so that stays open. The alerts only report: nothing updates the exact pins in `serve/requirements.txt` on its own, and the `opentelemetry-api<1.46` ceiling could hold another package back if it later needs 1.46 (`docs/DECISIONS.md`, 2026-12-04; the final gate's delta review).
 - The delta gate's `/security-review` of `b6e8db6..9083088` found nothing at confidence 8 or more. It cleared the welcome's file store, the `/welcome` and `/result` routes, the `Linking` targets, the native module and the 155 new lockfile entries (`docs/evidence/gate-b6e8db6-9083088/security-review.md`). Its two notes on the privacy copy were delta gate nit 11, fixed in #121.
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
 ## Next (needs Dhruv)
 1. **Move the live map to a new deployment. This blocks making the repo public, and is worth doing sooner.**
-   - Why: the map's address is in this repo's git history, and it is already readable in another public repository, so the live map is exposed today. The map's write functions need no sign-in ([#251](https://github.com/dhruvsood12/snap311/issues/251)).
+   - Why: the map's address is in this repo's git history. Its address is already public, so the live map is exposed today. The map's write functions need no sign-in ([#251](https://github.com/dhruvsood12/snap311/issues/251)).
    - What that allows today: anyone with the address can add fake pins and +1s, up to a limit everyone shares (20 saves and 60 confirms a minute, `LIMITS` in `convex/functions/writeLimits.ts`). That can also crowd out real saves. They can't delete anything, or read more than the public map shows.
    - Done when: the app uses a deployment whose address was never committed, and the old one is paused. Pausing the map is the other way to unblock the flip. Added Dec 23.
-2. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. Since round F it also covers the pin letters, the live map's "isn't updating" panel, and the TalkBack checks that host load stopped on the emulator (#123, #132 and #133). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
+2. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. Since round F it also covers the live map's "isn't updating" panel, and the TalkBack checks that host load stopped on the emulator (#123, #132 and #133). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 3. Decide whether the camera second-tap bug is closed.
    - It was seen once, under heavy host load, and the first tap opened the camera in all 10 runs on `fixline_pixel` before #101.
    - #101 (`720406e`) shows a spinner on Take photo, Choose photo and Retake until the picker returns. So the app no longer looks idle before the permission dialog, or between Allow and the camera.
@@ -810,6 +812,7 @@ Left open:
    - The rest of the governance proposal (`docs/proposals/claude-config-v2.md` and `.patch`) left the tree before the public flip and stays readable with `git show 3e27707:docs/proposals/claude-config-v2.patch` (and `.md`). Its parts are rule 7 for every city's 311, the Sessions entries and the 311-write-host hook. `git apply --check` on dbb3a95 showed none of it applied. The two applied lines were never in that patch.
 9. Optional: for an inline video player in the README, upload `docs/media/demo.mp4` through GitHub's web editor (drag it into the README edit box). The upload inserts a `user-attachments` URL on its own line, which GitHub plays inline; keep the GIF above it for clients that don't play video. Only the web upload can create that URL; the GIF and the MP4 link work without it.
 10. When the repo goes public, turn on private vulnerability reporting (GitHub, Settings, Security). `SECURITY.md` names it as the route for private reports and doesn't claim it is on. Added Dec 23.
+11. **Before the repo goes public, decide what to do about issues #251 to #255.** They describe open gaps in detail, and they become public with the repo. Editing an issue leaves its old text in the edit history, so decide first whether to fix the gaps or to replace the issues. Added Dec 23.
 
 ## Deferred past v1 (Dhruv, Dec 17)
 Dhruv answered "Leave all out of v1 (Recommended)" for these four (`docs/DECISIONS.md`, 2026-12-17). They are deferred, not dropped.

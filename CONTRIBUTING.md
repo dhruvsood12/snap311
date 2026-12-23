@@ -3,7 +3,7 @@
 Fixline is Dhruv Sood's project. He directs it, and Claude Code sessions write most of the code. Bug reports and corrections to city information are welcome as [issues](https://github.com/dhruvsood12/snap311/issues). For anything larger than a small fix, open an issue first, so you don't spend time on something that can't be merged. For a security problem, follow [SECURITY.md](SECURITY.md).
 
 ## Set up and run the tests
-You need Python 3.12 and Node 22, the versions CI uses. From the repo root:
+Fork the repo first if you don't have write access. You need Python 3.12 and Node 22, the versions CI uses. From the repo root:
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install uv==0.13.7
@@ -13,6 +13,7 @@ Then run what CI runs:
 ```bash
 python scripts/guard_repo.py
 python scripts/verify_data.py
+python -m compileall -q scripts ml serve eval
 python scripts/check_links.py
 python -m pytest -q serve/tests
 python -m pytest -q eval/tests

@@ -11,8 +11,8 @@
 </p>
 
 <p align="center">
-  The image model is right on <b>78.0%</b> of 4,372 test photos, <a href="#headline-numbers">scored once</a>.<br>
-  The report writer for other cities failed its first evaluation and hasn't fully cleared its second, so it <a href="#engineering-highlights">stays off</a>.<br>
+  The image model names the right category for <b>78.0%</b> of 4,372 test photos. On 1,020 of them it beat Claude Opus 5.5, 79.8% to 71.0%. <a href="#headline-numbers">The test was run once</a>.<br>
+  A feature that failed its evaluation <a href="#engineering-highlights">is still switched off</a>.<br>
   Fixline never files anything with a city. <a href="#how-it-works">You do</a>.
 </p>
 
@@ -76,16 +76,18 @@
 |---|---|---|
 | Right on the first guess (top-1), on 4,372 test photos | **78.0%** (95% CI 76.3% to 79.3%) | `without_geo_prior.top1`, `.ci95.top1`, `.n` |
 | Right when it is sure enough to answer, which is 68.6% of photos | **89.5%** | `without_geo_prior.selective.selective_accuracy`, `.selective.coverage` |
-| Against Claude Opus 5.5 zero-shot, on the same 1,020 photos | **79.8%** vs 71.0% | `subset_1020.model.top1`, `subset_1020.claude_zeroshot.top1` |
+| Against Claude Opus 5.5 with two example photos per category and no training, on the same 1,020 photos | **79.8%** vs 71.0% | `subset_1020.model.top1`, `subset_1020.claude_zeroshot.top1` |
 
 Every choice was fixed on separate validation photos first, and the test was then run once. These numbers are for San Francisco only: accuracy in Los Angeles and San Diego [hasn't been measured](#limits).
 
+"Right" means the model matched the category the resident filed under. Those labels aren't perfect: in an [audit of 170 validation photos](reports/MODEL_CARD.md#2-data), 83.5% were right or defensible. The test has about 257 photos of each category. Weighted to the real mix of San Francisco reports, top-1 is 75.1% (`without_geo_prior.prior_weighted_top1`).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/charts/top1-vs-claude-dark.svg">
-  <img src="docs/media/charts/top1-vs-claude-light.svg" alt="Top-1 accuracy on the 1,020 pre-registered test photos with 95% confidence intervals: the Fixline model 79.8%, the model with Claude Opus 5.5 on unsure photos 78.4%, the frozen ViT-B probe 72.8%, and Claude Opus 5.5 zero-shot 71.0%, against a chance level of 5.9%.">
+  <img src="docs/media/charts/top1-vs-claude-light.svg" alt="Top-1 accuracy on the 1,020 pre-registered test photos with 95% confidence intervals: the Fixline model 79.8%, the model with Claude Opus 5.5 on unsure photos 78.4%, the frozen ViT-B probe 72.8%, and Claude Opus 5.5 with two example photos per category 71.0%, against a chance level of 5.9%.">
 </picture>
 
-*"Claude" in this chart is Claude Opus 5.5. It got the category definitions and two example photos per category, and no training on the task. The frozen probe is a simple classifier on top of SigLIP 2 without fine-tuning. More charts are in [docs/OVERVIEW.md](docs/OVERVIEW.md#results), and the full account is in the [model card](reports/MODEL_CARD.md).*
+*"Claude" in this chart is Claude Opus 5.5. The chart's label says zero-shot, but Claude got the category definitions and two example photos per category. It had no training on the task. The frozen probe is a simple classifier on top of SigLIP 2 without fine-tuning. More charts are in [docs/OVERVIEW.md](docs/OVERVIEW.md#results), and the full account is in the [model card](reports/MODEL_CARD.md).*
 
 <details>
 <summary><b>What the model says about six photos</b></summary>
@@ -96,6 +98,16 @@ Every choice was fixed on separate validation photos first, and the test was the
 
 Six San Francisco validation photos, never the test set, sent to the served model with no location. They were picked by hand to show how the app behaves, so they say nothing about how often it is right. The 0.78 floor is `abstain_threshold` in `reports/final_eval.json`.
 </details>
+
+## Engineering highlights
+- **A test set scored once.** The [ledger](reports/TEST_LEDGER.md) lists every test run, each [written down before it ran](docs/DECISIONS.md#2026-12-02). [CI fails](scripts/guard_repo.py) if code outside the evaluation and data scripts names the test files. One slip, a single row shown to a review agent, is [on record](docs/DECISIONS.md#2026-11-02).
+- **A failed evaluation kept a feature off.** The report writer for cities outside San Francisco had 11 pass criteria set before any call, and [run 1 missed two](reports/city_report_eval.json). [Run 2](reports/city_report_eval_run2.json), with a changed prompt and new photos, passed under rules fixed before it ran, and still fails run 1's word check. Those rules also ask a person to read every answer, which hasn't been done, so the feature stays off. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation).
+- **The fine-tuned model beat Claude at naming the problem, so it does that job.** That was against Claude Opus 5.5, on the same 1,020 test photos. Sending Claude only the photos the model was unsure about did [no better than the model alone](reports/MODEL_CARD.md#42-baselines-on-the-same-pre-registered-1020-image-test-subset--final_evaljson-subset_1020). So Claude writes the report and gives a second opinion instead.
+- **A near miss stayed a miss.** A larger model needed a validation score of 0.73566 to go further and got [0.73492](reports/probe_vitl_gate.json). It was [dropped](docs/DECISIONS.md#2026-11-30), because the bar had been set first.
+- **The public map stores very little.** The map service [rounds each location](convex/functions/reports.ts) to about 100 m before storing it, has no field for a photo and drops any address. It hides entries after 90 days, and a daily job deletes them. That deletion is on for the live map and off by default in a fresh copy (`RETENTION_ENABLED`). Tests cover [what is stored and shown](convex/tests/mapPrivacy.test.ts) and [the 90 days](convex/tests/retention.test.ts). Saving to the map needs no sign-in, which is [still open](SECURITY.md#not-protected-yet).
+- **Python tests can't reach the network, and the server's API key has one destination.** A [guard](serve/tests/netguard.py) fails any Python test that tries to connect off the machine. On the server, an [allowlist](serve/overrides.py) lets the Anthropic key go only to Anthropic's address, or to this computer in a test.
+- **Accessibility is reviewed, and the gaps are listed.** The last full [review against WCAG 2.1 AA](docs/evidence/a11y/review-final-9083088/report.md), on December 9, found no blocker in the source and five things to fix. The screens have been redesigned since and haven't had another full review. [Known gaps](docs/STATUS.md#known-accessibility-gaps). Reports can be written in [six languages](mobile/src/languages.ts).
+- **Reviewers that didn't write the code.** Claude Code sessions build Fixline, and the [merge checklist](CONTRIBUTING.md#merge-checklist-every-pr-before-merging) has a fresh agent review each pull request before it merges. Those reviews run outside GitHub, so the pull request pages don't show them. One review found a prompt change that the planned evaluation couldn't have measured, and [it was taken out](docs/DECISIONS.md#2026-12-21) before the run.
 
 ## How it works
 ```mermaid
@@ -116,25 +128,15 @@ flowchart TD
 What never happens:
 - Fixline never files a report or calls a city's filing system. It opens a link, and a person decides.
 - Location never changes the model's answer. It finds the city, the nearby reports and the address, and it goes in the report.
-- The server never saves the photo, and the map never gets it.
+- The server keeps the photo only while it answers, and the map never gets it.
 
 | City | Open reports nearby and usual fix time | Written report | You file with |
 |---|---|---|---|
 | San Francisco | All 17 kinds of problem | Yes | SF311 |
-| Los Angeles | 10 of 17. For 3 more you get the filing link only, and the city's 311 doesn't take the other 4 | Off | MyLA311 |
-| San Diego | 13 of 17. The city's 311 doesn't take the other 4 | Off | Get It Done |
+| Los Angeles | 10 of 17. For 3 more you get the request type and link, but no check. MyLA311 has no matching type for the other 4 | Off | MyLA311 |
+| San Diego | 13 of 17. Get It Done has no matching type for the other 4 | Off | Get It Done |
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) follows one photo through the code and lists what leaves the phone, what reaches Anthropic and what the public map stores.
-
-## Engineering highlights
-- **A test set scored once.** The [ledger](reports/TEST_LEDGER.md) lists every test run, each [written down before it ran](docs/DECISIONS.md#2026-12-02). [CI fails](scripts/guard_repo.py) if code outside the evaluation and data scripts names the test files. One slip, a single row shown to a review agent, is [on record](docs/DECISIONS.md#2026-11-02).
-- **A failed evaluation kept a feature off.** The report writer for cities outside San Francisco had 11 pass criteria set before any call, and [run 1 missed two](reports/city_report_eval.json). [Run 2](reports/city_report_eval_run2.json), with a changed prompt and new photos, passed under rules fixed before it ran, and still fails run 1's word check. Those rules also ask a person to read every answer, which hasn't been done, so the feature stays off. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation).
-- **The split of work is measured.** The model beat Claude Opus 5.5 at picking the category, and sending Claude only the unsure photos did [no better than the model alone](reports/MODEL_CARD.md#42-baselines-on-the-same-pre-registered-1020-image-test-subset--final_evaljson-subset_1020). So the model picks, and Claude writes.
-- **A near miss stayed a miss.** A larger model needed a validation score of 0.73566 to go further and got [0.73492](reports/probe_vitl_gate.json). It was [dropped](docs/DECISIONS.md#2026-11-30), because the bar had been set first.
-- **The public map stores very little.** The map service [rounds each location](convex/functions/reports.ts) to about 100 m before storing it, has no field for a photo, drops any address, and deletes entries after 90 days. [Tests](convex/tests/mapPrivacy.test.ts) cover it. Saving to the map needs no sign-in, which is [still open](SECURITY.md#not-protected-yet).
-- **Tests can't reach the network, and the API key has one destination.** A [guard](serve/tests/netguard.py) fails any Python test that tries to connect off the machine. An [allowlist](serve/overrides.py) lets the Anthropic key go only to Anthropic's address, or to this computer in a test.
-- **Six languages, checked for accessibility.** The app writes reports in [six languages](mobile/src/languages.ts). The last full [review against WCAG 2.1 AA](docs/evidence/a11y/review-final-9083088/report.md) found no blocker in the v1 source. The v2.0 screens haven't had one yet, and the known gaps are [listed](docs/STATUS.md#known-accessibility-gaps).
-- **Reviewers that didn't write the code.** Claude Code sessions build Fixline, and a fresh agent [reviews each change](CONTRIBUTING.md#merge-checklist-every-pr-before-merging) before it merges. One review found a prompt change that the planned evaluation couldn't have measured, and [it was taken out](docs/DECISIONS.md#2026-12-21) before the run.
 
 ## Limits
 - **No physical phone has been tested.** Everything so far ran in the iOS Simulator and on an Android emulator, and nobody has checked it with VoiceOver on a device.
@@ -149,7 +151,7 @@ What never happens:
 [docs/OVERVIEW.md](docs/OVERVIEW.md#known-limits) has the full list, and says [what is real and what is mocked](docs/OVERVIEW.md#what-is-real-and-what-is-mocked).
 
 ## Run it
-See the app in a minute, with mock answers and no model, city lookups or Claude:
+See the app with mock answers and no model, city lookups or Claude. You need Node 22, the version CI uses:
 ```bash
 cd mobile && npm install
 npx expo start

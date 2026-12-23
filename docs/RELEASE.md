@@ -1,5 +1,7 @@
 # Release checklist: Fixline (Snap311)
 
+This checklist is v1.0's. For v2.0 and what has merged since, go to [Since v2.0](#since-v20).
+
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
 **Release:** `main` at `2ad1610`. · **Date:** 2026-12-11 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv · **Tag:** `v1.0` on `5cb644c` (Dec 11), which adds docs and the UI refresh (#135 to #145) to this release commit (`docs/STATUS.md`, Done).

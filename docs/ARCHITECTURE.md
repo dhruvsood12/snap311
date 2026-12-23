@@ -9,7 +9,7 @@ One page on how Fixline is put together, checked against the code at `c683603` (
 | API | One FastAPI process: `/classify`, `/context`, `/jurisdiction`, `/report` and `/health` | [serve/app.py](../serve/app.py) |
 | Image model | Averages the probabilities of two fine-tuned networks and says when it isn't sure | [ml/infer.py](../ml/infer.py), [serve/classifier.py](../serve/classifier.py) |
 | Jurisdiction resolver | Places a point in a city or county, offline, from one Census boundary file | [serve/geo/resolver.py](../serve/geo/resolver.py) |
-| City packs | One JSON file per city: its request types, its links and what it doesn't handle | [contracts/jurisdictions](../contracts/jurisdictions) |
+| City packs | One JSON file per city: its request types, its links and the problems it has no matching type for | [contracts/jurisdictions](../contracts/jurisdictions) |
 | City adapters | Look up open reports and usual fix times, one adapter per city | [serve/cities](../serve/cities) |
 | Report writer | Builds the prompt, calls Claude and checks the answer against a schema | [serve/claude_report.py](../serve/claude_report.py) |
 | Live map | Stores what residents choose to share, and serves the public view. Convex functions | [convex/functions](../convex/functions) |
@@ -31,7 +31,7 @@ If Claude refuses, fails or is slow, `/report` answers 503, and the app offers t
 | City | Open reports come from | Usual fix time comes from |
 |---|---|---|
 | San Francisco | DataSF, asked live | DataSF, last 12 months, cached on the server |
-| Los Angeles | MyLA311 cases on data.lacity.org, asked live | The same dataset, last 12 months, cached on the server |
+| Los Angeles | MyLA311 cases on data.lacity.org, asked live | The same dataset, which holds 2026 only, cached on the server |
 | San Diego | A copy of the Get It Done open requests, downloaded once a day | A 12-month snapshot kept in the repository |
 
 Each category was measured before it was switched on: [Los Angeles](evidence/v2/la_tiers.md), [San Diego](evidence/v2/sd_tiers.md). The server can also name a filing contact for other California places, but the app doesn't use that yet.
@@ -40,22 +40,23 @@ Each category was measured before it was switched on: [Los Angeles](evidence/v2/
 | Who | What they get | What they don't get |
 |---|---|---|
 | Fixline's server | The photo, location, note, language and choices, and the phone's IP address. It holds them only while it answers, apart from request counts it keeps in memory by IP address | A name, an email address or an account. The app asks for none |
+| A tunnel service such as Cloudflare, only if one carries traffic between the app and the server | That traffic, both ways, and the phone's IP address | What the app sends to Convex, Apple or Google, which doesn't go through the server |
 | Anthropic, only after Write my report, in San Francisco | The photo, address, location to about 1 m, note, language, the model's guesses, the resident's choice and what the city lookup found | The phone's IP address |
 | DataSF, for points in San Francisco | The point and the kind of problem | The photo, the note and the IP address |
 | The Los Angeles data service, for points in Los Angeles | A box about 75 m each way around the point, and the kind of problem | The photo, the note and the IP address |
 | The San Diego data service | Nothing about the resident. The server searches its own copy | Everything |
 | Apple or Google, through the phone | The location or typed address, to turn one into the other, and the map area on screen | The photo and the note |
-| Convex, only after Add to map | The fields below, with the exact point, which it rounds before storing, and the phone's IP address | The photo, note, address and report text |
+| Convex, which runs the live map | The phone's IP address whenever the app connects to the map. Only after Add to map: the fields below, with the exact point, which it rounds before storing | The photo, note, address and report text |
 
-The Anthropic key stays on the server. The code sends it only to Anthropic's own address, or to this computer in a test, and follows no redirect ([serve/overrides.py](../serve/overrides.py)). The [privacy policy](PRIVACY.md) says the same to residents, with the code behind each sentence.
+The Anthropic key stays on the server. The server sends it only to Anthropic's own address, or to this computer in a test, and follows no redirect ([serve/overrides.py](../serve/overrides.py)). The [privacy policy](PRIVACY.md) says the same to residents, with the code behind each sentence.
 
 The city lines hold only while the server has its boundary file. Without it, Los Angeles and San Diego points go to San Francisco's data service ([#222](https://github.com/dhruvsood12/snap311/issues/222)), so `scripts/fetch_boundaries.sh` is a required step for those cities.
 
 ## What the public map stores
-- **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen, the number of open city reports nearby, the time, and a +1 count.
+- **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, and a +1 count.
 - **Shown to anyone:** the category, its work group, the rounded point, the day and the +1 count ([publicReport](../convex/functions/reports.ts)). There is a city field too, but the app doesn't fill it yet.
 - **Refused or dropped:** encampment reports are refused. An address or a title is dropped if one is sent.
-- **Kept for:** 90 days. Older entries are hidden, and a daily job deletes them ([crons.ts](../convex/functions/crons.ts)).
+- **Kept for:** 90 days. Older entries are hidden, and a daily job deletes them ([crons.ts](../convex/functions/crons.ts)). The deletion is on for the live map ([STATUS](STATUS.md#live)) and off by default in a fresh copy (`RETENTION_ENABLED`).
 
 The map has no sign-in, so anyone who has its address can add a false pin. That and the other open gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
 

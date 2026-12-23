@@ -378,13 +378,13 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - 4. `reports/val_metrics.json` (a Windows path with a credited teammate's first name): kept as is.
   - 5. Model weights in the `val-logits` release: kept, no action.
   - 6. The old Convex deployment URL and name, in history only: left.
-    - Correction (2026-12-23): it isn't an old deployment. The address belongs to the deployment the live map uses today, and it is already readable in another public repository, so the live map is exposed today. Keeping this repo private doesn't protect it, and only moving the map to a new deployment does. Dhruv agreed to leave it on that wrong description, so he has been asked again. Until it is settled, this repo doesn't go public (`docs/STATUS.md`, Next, item 1).
+    - Correction (2026-12-23): it isn't an old deployment. It is the deployment the live map uses today, and its address is already public, so the live map is exposed today. Keeping this repo private doesn't protect it, and only moving the map to a new deployment does. Dhruv agreed to leave it on that wrong description, so he has been asked again. Until it is settled, this repo doesn't go public (`docs/STATUS.md`, Next, item 1).
   - 7. The sealed split: making the repo public publishes the frozen test split. The one test-set evaluation was done on 2026-12-02, so this ends sealing for future evaluations, not for that result. Dhruv accepted this. The per-item test predictions, `reports/claude_baseline_predictions.csv` and its `_first20` file, go public with it.
   - 8. The two raw outputs with the home path (`reports/city_report_eval_run2.json:140` and `docs/evidence/v2/foundation/metro.txt:2`): kept byte for byte.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
-- Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the 8 medium Dependabot alerts (`docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
+- Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
 - Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).
 - V2, open with Dhruv:
   - the governance patch (he applies it; removed from the tree on 2026-12-21 before the public flip, still at `3e27707`; the CLAUDE.md lines are in `docs/STATUS.md`, Next);
