@@ -3,8 +3,9 @@ evaluation).
 
     python eval/mark_photos.py --marked-by "Your name" --data-dir <the data folder that holds images/>
 
-It opens one page in your browser: a photo, the name of its category, and one question with four answers (keys 1 to
-4). Every answer is saved at once. Stop whenever you like; the same command picks up where you left off.
+It opens one page in your browser: a photo, the name of its category, and one question with two answers (keys 1 and
+2). Every answer is saved at once. Stop whenever you like; the same command picks up where you left off. For half a
+second after a new photo appears, a click or a key does nothing, so a double-click can't answer for a photo nobody saw.
 
 The marks decide which declined photos count against the writer in eval/sf_report_eval.py. They only mean something if
 whoever makes them hasn't seen what the model said, so this script opens the ids file, data/val.csv, the category
@@ -12,7 +13,9 @@ names, the listed photos and its own output, and nothing else. The page doesn't 
 gets. The photos come in a shuffled order from ORDER_SEED; the output is in the order of the ids file.
 
 Output: one row per marked photo, with the columns in FIELDS. A mark is one of MARKS. The file is written new and
-swapped in after every answer, so it is never half written. It is complete when every id has a mark.
+swapped in after every answer, so it is never half written. An answer isn't saved, and the page says so, when the file
+isn't as this script last read or wrote it: a second copy of the script would otherwise erase the first one's marks. The
+file is complete when every id has a mark.
 
 It serves this machine only (127.0.0.1), on a free port outside KEPT_PORTS. Standard library only.
 """
@@ -44,14 +47,10 @@ CATEGORIES = ROOT / "contracts" / "categories.json"
 ORDER_SEED = 20261223
 KEPT_PORTS = frozenset({8000, 8001, 8002, 8020, 8081, 8091})
 FIELDS = ["service_request_id", "mark", "marked_by", "marked_at"]
-MARKS = {
-    "street": "Yes, on a street or sidewalk",
-    "private": "Yes, but on private property",
-    "none": "No problem visible",
-    "unsure": "Not sure",
-}
-QUESTION = "Can you see this problem, or another street problem, in the photo?"
-HELP = "Private property includes inside a building, a driveway, a yard and a garage."
+MARKS = {"yes": "Yes, I can see a problem", "no": "No, I can't see one"}
+QUESTION = "Can you see this problem, or any other problem to report, in this photo?"
+HELP = ("Count it on private property too, but not indoors. If you're not sure, choose Yes. "
+        "Every answer is saved, so you can stop at any time.")
 SEALED_NAME = re.compile(r"baseline_ids|(^|[^a-z])test([^a-z]|$)")
 TIME_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 TYPES = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG": "image/png", b"RIFF": "image/webp"}
@@ -137,6 +136,10 @@ def marks_sha256(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+class FileChanged(Exception):
+    """The marks file isn't as this script last read or wrote it."""
+
+
 class Marking:
     """The photos, the marks so far and the file they are saved in."""
 
@@ -156,7 +159,8 @@ class Marking:
             _refuse(f"{missing} photo(s) are missing from the data folder")
         self.label = {r["id"]: r["label"] for r in rows}
         self.marks: dict[str, dict[str, str]] = {}
-        if self.out.exists():
+        self.on_disk = self._read()
+        if self.on_disk is not None:
             try:
                 kept = read_marks(self.out, self.ids, complete=False)
             except ValueError as e:
@@ -176,7 +180,8 @@ class Marking:
         return {"n": n, "name": self.names[self.label[photo]], "mark": (self.marks.get(photo) or {}).get("mark")}
 
     def mark(self, n: int, mark: str) -> dict[str, Any]:
-        """Save one answer. The mark counts only once the new file is in place."""
+        """Save one answer. The mark counts only once the new file is in place. FileChanged when the file isn't as this
+        script left it, and then nothing is saved."""
         if mark not in MARKS or not 1 <= n <= len(self.order):
             raise ValueError("no such photo or answer")
         with self.lock:
@@ -186,6 +191,9 @@ class Marking:
             self._write(marks)
             self.marks = marks
             return self.state()
+
+    def _read(self) -> bytes | None:
+        return self.out.read_bytes() if self.out.exists() else None
 
     def _write(self, marks: dict[str, dict[str, str]]) -> None:
         handle, name = tempfile.mkstemp(dir=self.out.parent, prefix=self.out.name + ".", suffix=".new")
@@ -197,7 +205,11 @@ class Marking:
                 f.flush()
                 os.fsync(f.fileno())
             os.chmod(name, 0o644)
+            written = Path(name).read_bytes()
+            if self._read() != self.on_disk:
+                raise FileChanged
             os.replace(name, self.out)
+            self.on_disk = written
         except BaseException:
             os.unlink(name)
             raise
@@ -212,20 +224,23 @@ PAGE = """<!DOCTYPE html>
 <link rel="icon" href="data:,">
 <title>What does this photo show?</title>
 <style nonce="{{NONCE}}">
-:root { --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --soft: #5c5c57; --line: #c9c9c3; --accent: #1f5fbf; --picked: #e6eefb; --bad: #a3261b; }
+:root { --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --soft: #5c5c57; --line: #8a8a84; --accent: #1f5fbf; --picked: #e6eefb; --bad: #a3261b; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #171716; --panel: #232321; --text: #f1f1ee; --soft: #b3b3ac; --line: #4c4c47; --accent: #8db8ff; --picked: #22334f; --bad: #ff9d92; }
+  :root { --bg: #171716; --panel: #232321; --text: #f1f1ee; --soft: #b3b3ac; --line: #7d7d76; --accent: #8db8ff; --picked: #22334f; --bad: #ff9d92; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.45 system-ui, sans-serif; }
 main { max-width: 860px; margin: 0 auto; padding: 14px 20px 24px; }
-.top { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin-bottom: 10px; }
+.top { display: flex; align-items: center; gap: 14px; min-height: 40px; margin-bottom: 10px; }
+progress { flex: 1; height: 8px; accent-color: var(--accent); }
 #count { color: var(--soft); font-variant-numeric: tabular-nums; }
-#photo { display: block; width: 100%; height: 52vh; min-height: 220px; object-fit: contain; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-h1 { font-size: 24px; line-height: 1.25; margin: 14px 0 2px; }
+#photo { display: block; width: 100%; height: calc(100vh - 334px); min-height: 220px; object-fit: contain; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+h1 { font-size: 24px; line-height: 1.25; margin: 0; }
+#filed { color: var(--soft); font-size: 15px; margin-top: 12px; }
+#question { font-size: 19px; font-weight: 600; margin: 10px 0; }
 p { margin: 0; }
-#help { color: var(--soft); font-size: 15px; margin: 4px 0 14px; }
+#help { color: var(--soft); font-size: 15px; margin-top: 12px; }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 560px) { .answers { grid-template-columns: 1fr; } }
 button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
@@ -246,26 +261,28 @@ td:last-child { text-align: right; padding-right: 0; font-variant-numeric: tabul
 <body>
 <main>
 <section id="ask" hidden>
-  <div class="top"><button id="back" type="button">Back</button><span id="count" role="status"></span></div>
+  <div class="top"><button id="back" type="button">Back</button><progress id="bar" aria-hidden="true"></progress><span id="count" role="status"></span></div>
   <img id="photo" alt="">
+  <p id="filed">Reported as</p>
   <h1 id="name"></h1>
   <p id="question">{{QUESTION}}</p>
+  <div class="answers" role="group" aria-labelledby="question" aria-describedby="help">{{ANSWERS}}</div>
   <p id="help">{{HELP}}</p>
-  <div class="answers" role="group" aria-labelledby="question">{{ANSWERS}}</div>
 </section>
 <section id="end" hidden>
-  <h1 id="done" tabindex="-1">Every photo is marked. The file is complete.</h1>
+  <h1 id="done" tabindex="-1">All photos are marked</h1>
   <table><tbody id="counts"></tbody></table>
-  <p>Go back if you want to change an answer. Otherwise press Finish, then close this tab.</p>
+  <p>To change an answer, go back. If you're happy with them, press Finish.</p>
   <div class="top"><button id="again" type="button">Back</button><button id="finish" type="button">Finish</button></div>
 </section>
-<section id="bye" hidden><h1>Finished</h1><p>You can close this tab. The marks are saved.</p></section>
+<section id="bye" hidden><h1>Finished</h1><p>Your answers are saved. Close this tab and go back to the terminal for the next step.</p></section>
 <p id="problem" role="alert"></p>
 </main>
 <script nonce="{{NONCE}}">
 const $ = (id) => document.getElementById(id);
 const answers = [...document.querySelectorAll("[data-mark]")];
-let at = 1, total = 0, busy = false, seen = false;
+const PAUSE_MS = 500;
+let at = 1, total = 0, busy = false, seen = false, quietUntil = 0;
 async function ask(path, body) {
   const options = body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Marking": "{{TOKEN}}" }, body: JSON.stringify(body) } : {};
   const reply = await fetch(path, options);
@@ -280,12 +297,15 @@ async function show(n) {
   $("photo").src = "/photo/" + n;
   $("photo").alt = "Photo " + n + " of " + total;
   $("name").textContent = item.name;
-  $("count").textContent = n + " of " + total;
+  $("count").textContent = "Photo " + n + " of " + total;
+  $("bar").max = total;
+  $("bar").value = n - 1;
   $("back").disabled = n === 1;
   for (const b of answers) b.setAttribute("aria-pressed", String(b.dataset.mark === item.mark));
   only("ask");
-  await $("photo").decode();
+  await $("photo").decode().catch(() => { throw new Error("photo"); });
   seen = true;
+  quietUntil = performance.now() + PAUSE_MS;
   if (n < total) new Image().src = "/photo/" + (n + 1);
 }
 function finished(state) {
@@ -295,13 +315,21 @@ function finished(state) {
     return row;
   }));
   only("end");
+  quietUntil = performance.now() + PAUSE_MS;
   $("done").focus();
 }
 async function guarded(work) {
-  if (busy) return;
+  if (busy || performance.now() < quietUntil) return;
   busy = true;
   try { await work(); $("problem").textContent = ""; }
-  catch (e) { $("problem").textContent = "Something went wrong, and your last answer may not be saved. Check that the script is still running in the terminal, then reload this page."; }
+  catch (e) {
+    $("problem").textContent = e.message === "photo"
+      ? "This photo didn't load. Your earlier answers are saved. Reload this page. If it happens again, stop and say which photo number it is."
+      : e.message === "409"
+      ? "This answer wasn't saved. The file of answers has changed since this page last saved, so another copy of the script may be open. Press Control-C in every terminal that runs it, then start it once. It keeps every answer in the file."
+      : "Something went wrong, and your last answer may not be saved. Check that the script is still running in the terminal, then reload this page.";
+    $("problem").scrollIntoView({ block: "nearest" });
+  }
   busy = false;
 }
 const mark = (name) => seen && guarded(async () => {
@@ -387,7 +415,10 @@ class Handler(BaseHTTPRequestHandler):
         n = int(m.group(2))
         if m.group(1) == "item":
             return self._json(marking.item(n))
-        data = marking.photos[marking.order[n - 1]].read_bytes()
+        try:
+            data = marking.photos[marking.order[n - 1]].read_bytes()
+        except OSError:
+            return self._missing()
         return self._send(200, data, next((t for magic, t in TYPES.items() if data.startswith(magic)), "application/octet-stream"))
 
     def do_POST(self) -> None:
@@ -402,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.server.marking.mark(int(body["n"]), str(body["mark"])))
         except (ValueError, KeyError, TypeError):
             return self._missing(400)
+        except FileChanged:
+            return self._missing(409)
         except OSError:
             return self._missing(500)
         if self.path == "/finish":

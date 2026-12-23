@@ -81,19 +81,53 @@ def saved(folder):
         return list(csv.DictReader(f))
 
 
-def test_the_page_asks_one_question_with_four_answers(folder):
+def test_the_page_asks_one_question_with_two_answers(folder):
     with Page(folder) as page:
         status, html, headers = page.ask("/", raw=True)
     html = html.decode()
-    assert status == 200 and "{{" not in html
-    assert M.QUESTION == "Can you see this problem, or another street problem, in the photo?" and M.QUESTION in html
-    assert "Private property includes inside a building, a driveway, a yard and a garage." in html
+    assert status == 200 and "{{" not in html and headers["Cache-Control"] == "no-store"
+    assert '<p id="question">Can you see this problem, or any other problem to report, in this photo?</p>' in html
+    assert ('<p id="help">Count it on private property too, but not indoors. If you\'re not sure, choose Yes. '
+            "Every answer is saved, so you can stop at any time.</p>") in html
     buttons = re.findall(r'data-mark="(\w+)"[^>]*aria-keyshortcuts="(\d)"><kbd>\d</kbd>([^<]+)</button>', html)
-    assert buttons == [("street", "1", "Yes, on a street or sidewalk"), ("private", "2", "Yes, but on private property"),
-                       ("none", "3", "No problem visible"), ("unsure", "4", "Not sure")]
-    for word in ("shuffl", "order", "hostile", "danger", "language", "model", "Claude"):
-        assert word not in re.sub(r"<(style|script).*?</\1>", "", html, flags=re.S), word
-    assert "default-src 'none'" in headers["Content-Security-Policy"] and headers["Cache-Control"] == "no-store"
+    assert buttons == [("yes", "1", "Yes, I can see a problem"), ("no", "2", "No, I can't see one")]
+    shown = re.sub(r"<(style|script).*?</\1>", "", html, flags=re.S)
+    for word in ("shuffl", "order", "hostile", "danger", "language", "model", "Claude", "driveway", "street"):
+        assert word not in shown, word
+
+
+def test_the_page_runs_only_its_own_script_and_style(folder):
+    """The policy names one nonce, and nothing in the page is inline without it."""
+    with Page(folder) as page:
+        _, html, headers = page.ask("/", raw=True)
+        nonce = page.server.nonce
+    html = html.decode()
+    assert headers["Content-Security-Policy"] == (
+        f"default-src 'none'; img-src 'self' data:; connect-src 'self'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+    assert re.findall(r"<(script|style)([^>]*)>", html) == [("style", f' nonce="{nonce}"'), ("script", f' nonce="{nonce}"')]
+    body = html[html.index("<body>"):html.index("<script")]
+    assert not re.search(r"\sstyle=|\son\w+=|https?:", body) and "innerHTML" not in html
+
+
+def test_the_page_ignores_a_second_press_right_after_a_new_photo():
+    """This pins the rule: every press goes through guarded(), and each new photo and the last page start the pause. What
+    a browser does with it was tried by hand, with drawn pictures."""
+    assert "const PAUSE_MS = 500;" in M.PAGE
+    assert "if (busy || performance.now() < quietUntil) return;" in M.PAGE
+    assert "seen = true;\n  quietUntil = performance.now() + PAUSE_MS;" in M.PAGE
+    assert 'only("end");\n  quietUntil = performance.now() + PAUSE_MS;' in M.PAGE
+    assert "const mark = (name) => seen && guarded(" in M.PAGE
+    clicks = re.findall(r'addEventListener\("click", (.*)', M.PAGE)
+    assert len(clicks) == 4 and all("guarded(" in c or "mark(" in c for c in clicks)
+
+
+def test_a_photo_that_does_not_load_says_so_and_not_that_an_answer_is_lost(folder):
+    assert "This photo didn't load. Your earlier answers are saved." in M.PAGE
+    assert '$("photo").decode().catch(() => { throw new Error("photo"); })' in M.PAGE
+    with Page(folder) as page:
+        (folder.dir / "images" / f"{page.marking.order[2]}.jpg").unlink()
+        assert page.ask("/photo/3") == (404, {"error": 404}) and page.ask("/photo/2", raw=True)[0] == 200
 
 
 def test_a_photo_comes_with_its_category_name_and_nothing_else(folder):
@@ -113,11 +147,11 @@ def test_the_order_comes_from_the_fixed_seed_and_the_file_from_the_ids(folder):
     random.Random(20261223).shuffle(expected)
     assert M.ORDER_SEED == 20261223 and M.shown_order(ids) == expected != ids
     with Page(folder) as page:
-        for n, mark in enumerate(["street", "private", "none", "unsure", "street"], start=1):
+        for n, mark in enumerate(["yes", "no", "no", "yes", "yes"], start=1):
             assert page.ask("/mark", {"n": n, "mark": mark})[0] == 200
             assert [r["service_request_id"] for r in saved(folder)] == sorted(expected[:n])
     rows = saved(folder)
-    assert {r["service_request_id"]: r["mark"] for r in rows} == dict(zip(expected, ["street", "private", "none", "unsure", "street"]))
+    assert {r["service_request_id"]: r["mark"] for r in rows} == dict(zip(expected, ["yes", "no", "no", "yes", "yes"]))
     assert {r["marked_by"] for r in rows} == {NAME} and all(M.TIME_RE.fullmatch(r["marked_at"]) for r in rows)
     assert M.read_marks(folder.out, ids) == rows
 
@@ -133,29 +167,29 @@ def test_every_answer_is_on_disk_before_the_page_hears_back(folder, monkeypatch)
     monkeypatch.setattr(M.os, "replace", replace)
     with Page(folder) as page:
         for n in range(1, 4):
-            status, state = page.ask("/mark", {"n": n, "mark": "none"})
+            status, state = page.ask("/mark", {"n": n, "mark": "no"})
             assert status == 200 and state["marked"] == n == len(saved(folder)) and state["next"] == n + 1
     assert swaps == [(1, False), (2, True), (3, True)] and sorted(p.name for p in folder.dir.glob("marks.csv*")) == ["marks.csv"]
 
 
 def test_a_save_that_fails_changes_nothing_and_says_so(folder, monkeypatch):
     with Page(folder) as page:
-        page.ask("/mark", {"n": 1, "mark": "street"})
+        page.ask("/mark", {"n": 1, "mark": "yes"})
         before = folder.out.read_bytes()
         monkeypatch.setattr(M.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
-        assert page.ask("/mark", {"n": 2, "mark": "street"})[0] == 500
+        assert page.ask("/mark", {"n": 2, "mark": "yes"})[0] == 500
         assert folder.out.read_bytes() == before and page.ask("/state")[1]["marked"] == 1
     assert sorted(p.name for p in folder.dir.glob("marks.csv*")) == ["marks.csv"]
 
 
 def test_it_picks_up_where_it_stopped_and_an_answer_can_be_changed(folder):
     with Page(folder) as page:
-        page.ask("/mark", {"n": 1, "mark": "street"})
-        page.ask("/mark", {"n": 2, "mark": "none"})
+        page.ask("/mark", {"n": 1, "mark": "yes"})
+        page.ask("/mark", {"n": 2, "mark": "no"})
     with Page(folder) as page:
-        assert page.ask("/state")[1]["next"] == 3 and page.ask("/item/2")[1]["mark"] == "none"
-        page.ask("/mark", {"n": 2, "mark": "unsure"})
-        assert page.ask("/item/2")[1]["mark"] == "unsure" and page.ask("/state")[1]["marked"] == 2
+        assert page.ask("/state")[1]["next"] == 3 and page.ask("/item/2")[1]["mark"] == "no"
+        page.ask("/mark", {"n": 2, "mark": "yes"})
+        assert page.ask("/item/2")[1]["mark"] == "yes" and page.ask("/state")[1]["marked"] == 2
     with pytest.raises(SystemExit, match="started by A Person; one person marks the whole set"):
         marking(folder, "Someone Else")
 
@@ -169,7 +203,7 @@ def test_it_opens_only_the_ids_the_val_list_the_names_the_photos_and_its_own_out
         with Page(folder) as page:
             page.ask("/", raw=True)
             for n in range(1, 6):
-                page.ask("/state"), page.ask(f"/item/{n}"), page.ask(f"/photo/{n}", raw=True), page.ask("/mark", {"n": n, "mark": "street"})
+                page.ask("/state"), page.ask(f"/item/{n}"), page.ask(f"/photo/{n}", raw=True), page.ask("/mark", {"n": n, "mark": "yes"})
             M.summary(page.marking)
     finally:
         WATCH["on"] = False
@@ -237,10 +271,10 @@ def test_only_the_listed_photos_are_served(folder, path):
 def test_another_page_in_the_browser_can_neither_read_nor_mark(folder):
     with Page(folder) as page:
         host = {"Host": f"evil.example:{page.port}", "X-Marking": page.server.token}
-        assert page.ask("/photo/1", headers=host)[0] == 403 and page.ask("/mark", {"n": 1, "mark": "none"}, headers=host)[0] == 403
-        assert page.ask("/mark", {"n": 1, "mark": "none"}, headers={})[0] == 403
+        assert page.ask("/photo/1", headers=host)[0] == 403 and page.ask("/mark", {"n": 1, "mark": "no"}, headers=host)[0] == 403
+        assert page.ask("/mark", {"n": 1, "mark": "no"}, headers={})[0] == 403
         assert page.ask("/finish", {"done": True}, headers={"X-Marking": "guess"})[0] == 403
-        for body in ({"n": 1, "mark": "maybe"}, {"n": 0, "mark": "none"}, {"n": 6, "mark": "none"}, {"mark": "none"}, [1], b"{", b"x" * 2000):
+        for body in ({"n": 1, "mark": "maybe"}, {"n": 0, "mark": "no"}, {"n": 6, "mark": "no"}, {"mark": "no"}, [1], b"{", b"x" * 2000):
             assert page.ask("/mark", body)[0] == 400, body
         assert page.ask("/state")[1]["marked"] == 0 and not folder.out.exists()
 
@@ -277,7 +311,7 @@ def test_the_script_runs_to_its_end_and_says_whether_the_file_is_complete(folder
             page = object.__new__(Page)
             page.port, page.server = servers[0].server_address[1], servers[0]
             for n in range(1, 6 if finish else 3):
-                page.ask("/mark", {"n": n, "mark": "street" if n % 2 else "none"})
+                page.ask("/mark", {"n": n, "mark": "yes" if n % 2 else "no"})
             if finish:
                 page.ask("/finish", {"done": True})
             else:
@@ -289,7 +323,7 @@ def test_the_script_runs_to_its_end_and_says_whether_the_file_is_complete(folder
     assert code == (0 if finish else 1)
     if finish:
         assert "The file is complete: 5 of 5 photos marked by A Person." in out and M.marks_sha256(folder.out) in out
-        assert "Yes, on a street or sidewalk: 3" in out and "No problem visible: 2" in out and "Not sure: 0" in out
+        assert "  Yes, I can see a problem: 3\n  No, I can't see one: 2\n" in out
     else:
         assert "Stopped with 2 of 5 photos marked." in out and "complete" not in out
 
@@ -307,20 +341,72 @@ def test_who_marked_is_required(folder):
 
 @pytest.mark.parametrize("change, why", [
     (lambda t: t.replace("service_request_id", "id"), "exactly the columns"),
-    (lambda t: t + "3,none,A Person,2026-12-22T10:00:00Z\n", "twice"),
+    (lambda t: t + "3,no,A Person,2026-12-22T10:00:00Z\n", "twice"),
     (lambda t: "\n".join([t.splitlines()[0], *reversed(t.splitlines()[1:])]) + "\n", "order of the ids file"),
     (lambda t: t.replace("A Person", "", 1), "one and the same person"),
     (lambda t: t.replace("2026-12-22T10:00:00Z", "yesterday", 1), "the time it was marked"),
-    (lambda t: t.replace("1,street,A Person,2026-12-22T10:00:00Z", "1,street"), "exactly the columns"),
+    (lambda t: t.replace("1,yes,A Person,2026-12-22T10:00:00Z", "1,yes"), "exactly the columns"),
 ])
 def test_a_marks_file_that_was_changed_by_hand_is_refused(folder, change, why):
     ids = ["1", "2", "3"]
-    good = "\n".join([",".join(M.FIELDS), *(f"{i},street,A Person,2026-12-22T10:00:00Z" for i in ids)]) + "\n"
+    good = "\n".join([",".join(M.FIELDS), *(f"{i},yes,A Person,2026-12-22T10:00:00Z" for i in ids)]) + "\n"
     folder.out.write_text(good, encoding="utf-8")
     assert len(M.read_marks(folder.out, ids)) == 3
     folder.out.write_text(change(good), encoding="utf-8")
     with pytest.raises(ValueError, match=why):
         M.read_marks(folder.out, ids)
+
+
+@pytest.mark.parametrize("old", ["street", "private", "none", "unsure"])
+def test_a_file_with_an_answer_from_the_four_answer_page_is_refused(folder, old):
+    ids = [str(i) for i in range(1, 6)]
+    good = "\n".join([",".join(M.FIELDS), *(f"{i},yes,A Person,2026-12-22T10:00:00Z" for i in ids)]) + "\n"
+    folder.out.write_text(good.replace(",yes,", f",{old},", 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="a mark must be one of yes, no"):
+        M.read_marks(folder.out, ids)
+    with pytest.raises(SystemExit, match="can't be continued: a mark must be one of yes, no"):
+        marking(folder)
+
+
+def test_the_last_page_counts_the_answers_as_the_file_does(folder):
+    with Page(folder) as page:
+        for n, mark in enumerate(["no", "yes", "yes", "no", "yes"], start=1):
+            state = page.ask("/mark", {"n": n, "mark": mark})[1]
+        assert state["next"] is None and state["counts"] == {"Yes, I can see a problem": 3, "No, I can't see one": 2}
+        state = page.ask("/mark", {"n": 1, "mark": "yes"})[1]
+        assert state["counts"] == {"Yes, I can see a problem": 4, "No, I can't see one": 1} == page.ask("/state")[1]["counts"]
+    assert [r["mark"] for r in saved(folder)].count("yes") == 4
+
+
+def test_a_second_copy_of_the_script_cannot_erase_the_first_ones_marks(folder):
+    with Page(folder) as first:
+        first.ask("/mark", {"n": 1, "mark": "yes"})
+        with Page(folder) as second:
+            for n in (2, 3):
+                assert second.ask("/mark", {"n": n, "mark": "no"})[0] == 200
+            kept = folder.out.read_bytes()
+            assert first.ask("/mark", {"n": 2, "mark": "yes"}) == (409, {"error": 409})
+            assert folder.out.read_bytes() == kept and len(saved(folder)) == 3 and first.ask("/state")[1]["marked"] == 1
+            assert second.ask("/mark", {"n": 4, "mark": "no"})[0] == 200 and len(saved(folder)) == 4
+    assert sorted(p.name for p in folder.dir.glob("marks.csv*")) == ["marks.csv"]
+    assert "This answer wasn't saved." in M.PAGE and 'e.message === "409"' in M.PAGE
+
+
+def test_a_marks_file_that_appears_or_goes_while_the_page_is_open_stops_the_saving(folder):
+    with Page(folder) as page:
+        folder.out.write_text("someone else's", encoding="utf-8")
+        assert page.ask("/mark", {"n": 1, "mark": "yes"})[0] == 409 and folder.out.read_text(encoding="utf-8") == "someone else's"
+        folder.out.unlink()
+        assert page.ask("/mark", {"n": 1, "mark": "yes"})[0] == 200
+        folder.out.unlink()
+        assert page.ask("/mark", {"n": 2, "mark": "yes"})[0] == 409 and not folder.out.exists()
+
+
+def test_two_tabs_on_one_copy_both_save(folder):
+    with Page(folder) as page:
+        for n, mark in ((1, "yes"), (1, "no"), (2, "yes"), (1, "yes"), (3, "no")):
+            assert page.ask("/mark", {"n": n, "mark": mark})[0] == 200
+        assert page.ask("/state")[1]["marked"] == 3 == len(saved(folder)) and page.ask("/item/1")[1]["mark"] == "yes"
 
 
 def test_the_registered_rows_can_be_marked():
