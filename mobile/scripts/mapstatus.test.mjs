@@ -223,11 +223,14 @@ test('the stale panel is small, sits below the Summary, and lets taps through to
   assert.match(live, /const synced = connection\.isWebSocketConnected && connection\.connectionRetries === 0;/, 'convex resets retries only after the first sync after a reconnect');
   assert.match(
     live,
-    /if \(status === 'ready' && stale && !covered\) \{ return \( <View pointerEvents="none" onLayout=\{\(event\) => onInset\(event\.nativeEvent\.layout\.height \+ 8\)\} style=\{\[styles\.stale, \{ top: mapTop \+ 8 \}\]\} ?> <Text accessibilityRole="header" style=\{type\.label\}>\{mapStaleTitle\(\)\}<\/Text> <Text style=\{type\.small\}>\{mapStaleMessage\(\)\}<\/Text> <\/View> \); \}/,
+    /if \(status === 'ready' && stale\) \{ if \(away\) \{ return null; \} return room === null \|\| notice <= room \? \( <View pointerEvents="none" style=\{\[styles\.notice, \{ top: mapTop \+ 8 \}\]\}> <StaleNotice onHeight=\{onNotice\} \/> <\/View> \) : \( <ScrollView style=\{\[styles\.notice, \{ top: mapTop \+ 8, maxHeight: room \}\]\} alwaysBounceVertical=\{false\}> <StaleNotice onHeight=\{onNotice\} \/> <\/ScrollView> \); \}/,
   );
-  assert.match(live, /useEffect\(\(\) => \{ if \(status !== 'ready' \|\| !stale \|\| covered\) \{ onInset\(0\); \} \}, \[status, stale, covered\]\);/);
-  assert.match(code, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} covered=\{layout\.cover\} onInset=\{setStaleInset\} \/>/);
-  assert.match(code, /top=\{layout\.mapTop \+ staleInset\}/, 'in List mode the rows start below the panel instead of under it');
+  assert.match(
+    code,
+    /function StaleNotice\(\{ onHeight \}: \{ onHeight: \(height: number\) => void \}\) \{.*?<View style=\{styles\.stale\} onLayout=\{\(event\) => onHeight\(event\.nativeEvent\.layout\.height\)\}> <Text accessibilityRole="header" style=\{type\.label\}>\{mapStaleTitle\(\)\}<\/Text> <Text style=\{type\.small\}>\{mapStaleMessage\(\)\}<\/Text> <\/View>/,
+  );
+  assert.match(live, /useEffect\(\(\) => onStale\(stale\), \[stale\]\);/);
+  assert.match(code, /top=\{layout\.mapTop \+ \(stale && !joined \? noticeInset\(noticeHeight\) : 0\)\}/, 'in List mode the rows start below the panel instead of under it');
   assert.match(code, /function useAppActive\(\) \{ const \[active, setActive\] = useState\(AppState\.currentState === 'active'\); useEffect\(\(\) => \{ const subscription = AppState\.addEventListener\('change', \(state\) => setActive\(state === 'active'\)\); return \(\) => subscription\.remove\(\); \}, \[\]\); return active; \}/);
   assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
 });

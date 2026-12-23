@@ -79,13 +79,15 @@ def errors():
 
 @contextlib.contextmanager
 def served(http, ws="auto"):
+    """The app on a real uvicorn. Idle connections stay open for 60 s, not uvicorn's 5, so a client that a busy machine
+    stalls in the middle of an upload isn't hung up on."""
     import serve.app as appmod
 
     api_harness.assert_in_process_loopback()
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", 0))
     server = uvicorn.Server(uvicorn.Config(appmod.app, loop="asyncio", http=http, ws=ws, lifespan="off",
-                                          log_config=None))
+                                          log_config=None, timeout_keep_alive=60))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     deadline = time.monotonic() + 10

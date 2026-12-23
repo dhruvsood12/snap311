@@ -4,6 +4,7 @@ import workGroups from '../../contracts/work_groups.json';
 import { internal } from './_generated/api';
 import { Doc, Id } from './_generated/dataModel';
 import { MutationCtx, QueryCtx, internalMutation, internalQuery, mutation, query } from './_generated/server';
+import { cleanAreaName } from './areaName';
 import { AuthorityGroup, reportFields } from './schema';
 import { takeWrite } from './writeLimits';
 
@@ -153,9 +154,14 @@ export async function saveReport(ctx: MutationCtx, args: NewReport) {
   if (args.authority_group !== undefined && args.authority_group !== groupOf(args.category)) {
     throw new ConvexError('authority_group does not match the category');
   }
-  const { address: _address, title_en: _title, lat, lng, ...kept } = args;
+  const area = args.area === undefined ? undefined : cleanAreaName(args.area);
+  if (area === null) {
+    throw new ConvexError('area is not a clean area name');
+  }
+  const { address: _address, title_en: _title, area: _area, lat, lng, ...kept } = args;
   return await ctx.db.insert('reports', {
     ...kept,
+    ...(area === undefined ? {} : { area }),
     lat: roundCoord(lat),
     lng: roundCoord(lng),
     place: placeOf(kept.jurisdiction),
@@ -182,6 +188,7 @@ export type PublicReport = {
   place: string | null;
   day: string;
   confirmations: number;
+  area?: string;
 };
 
 function publicReport(doc: Doc<'reports'>): PublicReport {
@@ -195,6 +202,7 @@ function publicReport(doc: Doc<'reports'>): PublicReport {
     place: placeOf(jurisdiction),
     day: pacificDay(doc._creationTime),
     confirmations: doc.confirmations ?? 0,
+    ...(doc.area === undefined ? {} : { area: doc.area }),
   };
 }
 

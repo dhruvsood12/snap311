@@ -534,14 +534,23 @@ function typeFields(code, head) {
   return [...block.matchAll(/^\s*(\w+)\??:/gm)].map(([, name]) => name).sort();
 }
 
+function optionalTypeFields(code, head) {
+  const at = code.indexOf(head);
+  assert.notEqual(at, -1, head);
+  const block = code.slice(code.indexOf('{', at) + 1, code.indexOf('};', at));
+  return [...block.matchAll(/^\s*(\w+)\?:/gm)].map(([, name]) => name).sort();
+}
+
 test('the #160 fixture is exactly the shape the privacy projection returns, and the v1 fixture is whole saved documents', () => {
   const server = readFileSync(SERVER, 'utf8');
   const publicFields = typeFields(server, 'export type PublicReport = {');
+  const optionalPublic = optionalTypeFields(server, 'export type PublicReport = {');
   const clusterFields = typeFields(server, 'type Cluster = {');
-  assert.deepEqual(publicFields, ['authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place']);
+  assert.deepEqual(publicFields, ['area', 'authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place']);
+  assert.deepEqual(optionalPublic, ['area'], 'only the area name can be missing from a public report (#306)');
   for (const cluster of PUBLIC.clusters) {
     assert.deepEqual(Object.keys(cluster).sort(), clusterFields, cluster.id);
-    assert.deepEqual(Object.keys(cluster.latest).sort(), publicFields, cluster.id);
+    assert.deepEqual(Object.keys(cluster.latest).sort(), publicFields.filter((field) => !optionalPublic.includes(field) || field in cluster.latest), cluster.id);
     for (const day of [cluster.first_day, cluster.last_day, cluster.latest.day]) {
       assert.match(day, /^\d{4}-\d{2}-\d{2}$/, cluster.id);
     }
@@ -600,30 +609,29 @@ test('encampments never reach the map, whatever the server sends', async () => {
 });
 
 test('on both shapes every pin, label and list row wears the work group of its category: its glyph, its colour and its name', async () => {
-  const { PIN_MARKS, readPlaces, pinMarkOf, placeName, placeAgency, placeAddress, placeOrGroup } = await appModule('mapPlace.ts');
+  const { PIN_MARKS, readPlaces, pinMarkOf, placeDay, placeLabel, placeName, placeAgency } = await appModule('mapPlace.ts');
   const { groupOf } = await appModule('categories.ts');
-  const { pinLabel } = await appModule('a11yText.ts');
   for (const place of readPlaces(V1.clusters)) {
     const group = PIN_MARKS.find((mark) => mark.key === groupOf(place.latest.category));
     assert.deepEqual(pinMarkOf(place.latest), group, place.id);
     assert.equal(
-      pinLabel(placeName(place.latest), place.count, placeAddress(place.latest), placeOrGroup(place.latest), false),
-      pinLabel(place.latest.display_name, place.count, place.latest.address, group.name, false),
+      placeLabel(place, false, NOW),
+      [place.latest.display_name, place.count === 1 ? '1 report' : `${place.count} reports`, placeDay(place, NOW), place.latest.address && `near ${place.latest.address}`, group.name].filter(Boolean).join(', '),
       place.id,
     );
   }
   const shown = Object.fromEntries(
     readPlaces(PUBLIC.clusters).map((place) => {
       const mark = pinMarkOf(place.latest);
-      return [place.id, [placeName(place.latest), placeAgency(place.latest), mark.glyph, mark.tone, pinLabel(placeName(place.latest), place.count, placeAddress(place.latest), placeOrGroup(place.latest), true)]];
+      return [place.id, [placeName(place.latest), placeAgency(place.latest), mark.glyph, mark.tone, placeLabel(place, true, NOW)]];
     }),
   );
   assert.deepEqual(shown, {
-    k97pubpothole: ['Pothole or street pavement damage', 'PW - Street and Sewer Repair', 'groupStreets', 'groupStreets', 'Pothole or street pavement damage, 3 reports, Streets and sidewalks, selected'],
-    k97pubgraffiti: ['Graffiti', 'PW - Street and Environmental Services', 'groupCleanliness', 'groupCleanliness', 'Graffiti, 1 report, Cleanliness, selected'],
-    k97pubvehicle: ['Abandoned vehicle', 'MTA - Abandoned Vehicles Work', 'groupTraffic', 'groupTraffic', 'Abandoned vehicle, 2 reports, Traffic and parking, selected'],
-    k97publight: ['Streetlight out or damaged', 'PUC - Streetlights', 'groupOther', 'groupOther', 'Streetlight out or damaged, 1 report, Other, selected'],
-    k97pubsewer: ['Sewer problem, leak or flooding', 'PUC - Sewer Ops', 'groupWater', 'groupWater', 'Sewer problem, leak or flooding, 1 report, Water and sewer, selected'],
+    k97pubpothole: ['Pothole or street pavement damage', 'PW - Street and Sewer Repair', 'groupStreets', 'groupStreets', 'Pothole or street pavement damage, 3 reports, latest today, Streets and sidewalks, selected'],
+    k97pubgraffiti: ['Graffiti', 'PW - Street and Environmental Services', 'groupCleanliness', 'groupCleanliness', 'Graffiti, 1 report, yesterday, Cleanliness, selected'],
+    k97pubvehicle: ['Abandoned vehicle', 'MTA - Abandoned Vehicles Work', 'groupTraffic', 'groupTraffic', 'Abandoned vehicle, 2 reports, latest 2 days ago, Traffic and parking, selected'],
+    k97publight: ['Streetlight out or damaged', 'PUC - Streetlights', 'groupOther', 'groupOther', 'Streetlight out or damaged, 1 report, 46 days ago, Other, selected'],
+    k97pubsewer: ['Sewer problem, leak or flooding', 'PUC - Sewer Ops', 'groupWater', 'groupWater', 'Sewer problem, leak or flooding, 1 report, today, Water and sewer, selected'],
   });
 });
 
@@ -679,7 +687,7 @@ test('the card count names the grouping radius of the data it reads: 160 m on #1
   assert.doesNotMatch(code, /within 75 m/);
   const card = readFileSync(join(dirname(CLIENT), 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(card, /const count = placeCount\(cluster\);/);
-  assert.match(card, /<View style=\{styles\.topLabels\} accessible=\{count\.spoken !== null\} accessibilityLabel=\{count\.spoken \?\? undefined\}> \{count\.count \? <Label>\{count\.count\}<\/Label> : null\} \{count\.time \? <Label>\{count\.time\}<\/Label> : null\} <\/View>/);
+  assert.match(card, /<View style=\{headerScrolls \? styles\.labels : styles\.topLabels\} accessible=\{count\.spoken !== null\} accessibilityLabel=\{count\.spoken \?\? undefined\}> \{count\.count \? <Label>\{count\.count\}<\/Label> : null\} \{count\.time \? <Label>\{count\.time\}<\/Label> : null\} <\/View>/);
   assert.doesNotMatch(card, /\b75\b|\b160\b/, 'the card takes its radius from placeCount');
 });
 
@@ -872,7 +880,9 @@ test('v1 rows are never read as #160: 75 m and the saved fields, shown by Pacifi
 test('#160 rows are never read as v1: 160 m, Pacific days and only the public fields, even with an extra legacy field', async () => {
   const { shapeOf, placeRadius, mapRadius, placeCount, readPlaces, placeName, placeAddress, placeAgency, pinMarkOf } = await appModule('mapPlace.ts');
   const server = readFileSync(SERVER, 'utf8');
-  assert.deepEqual(PUBLIC_KEYS, [...typeFields(server, 'export type PublicReport = {'), '_id'].sort());
+  const optional = optionalTypeFields(server, 'export type PublicReport = {');
+  assert.deepEqual(optional, ['area'], 'only the area name can be missing from a public report (#306)');
+  assert.deepEqual(PUBLIC_KEYS, [...typeFields(server, 'export type PublicReport = {').filter((field) => !optional.includes(field)), '_id'].sort());
   for (const [name, row] of Object.entries(publicEdgeRows())) {
     assert.equal(shapeOf(row), 'public', name);
     assert.equal(placeRadius(row), 160, name);
@@ -917,12 +927,12 @@ test('render: the map list shows each place with its group glyph, group name and
   };
   const v1 = await list(V1.clusters);
   assert.deepEqual(v1.rows.map((row) => [row.label, row.glyphs]), [
-    ['Pothole or street pavement damage, 3 reports, near 400 Van Ness Ave, Streets and sidewalks', ['groupStreets']],
-    ['Graffiti, 2 reports, near 1 Grant Ave, Cleanliness', ['groupCleanliness']],
-    ['Abandoned vehicle, 1 report, Traffic and parking', ['groupTraffic']],
-    ['Streetlight out or damaged, 1 report, Other', ['groupOther']],
+    ['Pothole or street pavement damage, 3 reports, latest today, near 400 Van Ness Ave, Streets and sidewalks', ['groupStreets']],
+    ['Graffiti, 2 reports, latest today, near 1 Grant Ave, Cleanliness', ['groupCleanliness']],
+    ['Abandoned vehicle, 1 report, 2 days ago, Traffic and parking', ['groupTraffic']],
+    ['Streetlight out or damaged, 1 report, 46 days ago, Other', ['groupOther']],
   ]);
-  assert.equal(v1.rows[0].text, 'Pothole or street pavement damage 3 reports, Streets and sidewalks 400 Van Ness Ave');
+  assert.equal(v1.rows[0].text, 'Pothole or street pavement damage 3 reports, latest today, Streets and sidewalks 400 Van Ness Ave');
   assert.deepEqual(letters(v1.html), [], 'no agency letter is left (row 7)');
   assert.doesNotMatch(v1.text, /Encampment|Healthy Streets/, 'no encampment row');
   for (const title of TITLES) {
@@ -930,14 +940,14 @@ test('render: the map list shows each place with its group glyph, group name and
   }
   const pub = await list(PUBLIC.clusters);
   assert.deepEqual(pub.rows.map((row) => [row.label, row.glyphs]), [
-    ['Pothole or street pavement damage, 3 reports, Streets and sidewalks', ['groupStreets']],
-    ['Abandoned vehicle, 2 reports, Traffic and parking', ['groupTraffic']],
-    ['Sewer problem, leak or flooding, 1 report, Water and sewer', ['groupWater']],
-    ['Graffiti, 1 report, Cleanliness', ['groupCleanliness']],
-    ['Streetlight out or damaged, 1 report, Other', ['groupOther']],
+    ['Pothole or street pavement damage, 3 reports, latest today, Streets and sidewalks', ['groupStreets']],
+    ['Abandoned vehicle, 2 reports, latest 2 days ago, Traffic and parking', ['groupTraffic']],
+    ['Sewer problem, leak or flooding, 1 report, today, Water and sewer', ['groupWater']],
+    ['Graffiti, 1 report, yesterday, Cleanliness', ['groupCleanliness']],
+    ['Streetlight out or damaged, 1 report, 46 days ago, Other', ['groupOther']],
   ]);
   const leaky = await list([LEAKY, V1.clusters.at(-1)]);
-  assert.deepEqual(leaky.rows.map((row) => [row.label, row.glyphs]), [['Pothole or street pavement damage, 3 reports, Streets and sidewalks', ['groupStreets']]], 'a legacy field on a #160 row changes nothing, and the encampment is dropped');
+  assert.deepEqual(leaky.rows.map((row) => [row.label, row.glyphs]), [['Pothole or street pavement damage, 3 reports, latest today, Streets and sidewalks', ['groupStreets']]], 'a legacy field on a #160 row changes nothing, and the encampment is dropped');
   for (const shown of [pub, leaky]) {
     assert.doesNotMatch(shown.html, /near |Van Ness|Sign problem|SFMTA, 3|undefined|NaN|null/);
     for (const text of [...TITLES, ...ADDRESSES]) {
@@ -1009,7 +1019,7 @@ test('render: the map summary, legend and pins for both shapes, with group glyph
   const glyphOf = Object.fromEntries(PIN_MARKS.map((mark) => [mark.name, mark.glyph]));
   const map = async (data) => {
     const html = await rendered('app/(tabs)/map.tsx', 'default', {}, data);
-    const markers = [...html.matchAll(/<div data-label="([^"]*)" data-role="button" data-marker="true" data-lat="([^"]*)" data-lng="([^"]*)">(.*?)(?=<div data-label="[^"]*" data-role="button" data-marker="true"|$)/g)].map(([, label, lat, lng, inner]) => ({ label: labels(`<div data-label="${label}">`)[0], lat: Number(lat), lng: Number(lng), letters: letters(inner), glyphs: glyphs(inner) }));
+    const markers = [...html.matchAll(/<div data-label="([^"]*)" data-role="button" data-marker="true" data-lat="([^"]*)" data-lng="([^"]*)" data-title="[^"]*">(.*?)(?=<div data-label="[^"]*" data-role="button" data-marker="true"|$)/g)].map(([, label, lat, lng, inner]) => ({ label: labels(`<div data-label="${label}">`)[0], lat: Number(lat), lng: Number(lng), letters: letters(inner), glyphs: glyphs(inner) }));
     return { html, text: shownText(html), labels: labels(html), markers };
   };
   const v1 = await map(V1.clusters);
@@ -1022,7 +1032,7 @@ test('render: the map summary, legend and pins for both shapes, with group glyph
     assert.ok(shown.markers.length >= 3, `${shape}: ${shown.markers.length} markers`);
     let reports = 0;
     for (const marker of shown.markers) {
-      const pin = marker.label.match(/^(.+), (\d+) reports?, (?:near .+, )?(Streets and sidewalks|Traffic and parking|Water and sewer|Cleanliness|Other)$/);
+      const pin = marker.label.match(/^(.+), (\d+) reports?, (?:latest )?(?:today|yesterday|\d+ days ago), (?:near .+, )?(Streets and sidewalks|Traffic and parking|Water and sewer|Cleanliness|Other)$/);
       const area = marker.label.match(/^(\d+) reports? in (\d+) places nearby\. Zoom in$/);
       assert.ok(pin || area, `${shape}: ${marker.label}`);
       if (pin) {
@@ -1044,21 +1054,17 @@ test('render: the map summary, legend and pins for both shapes, with group glyph
 
 test('every pin label names the place through mapPlace, and each pin marker sits on its fanned-out spot', () => {
   const code = readFileSync(MAP, 'utf8').replace(/\s+/g, ' ');
-  const calls = [...code.matchAll(/pinLabel\(((?:[^()]|\([^()]*\))*)\)/g)].map(([, args]) => args.trim());
-  assert.deepEqual(
-    calls,
-    Array(2).fill('placeName(mark.cluster.latest), mark.cluster.count, placeAddress(mark.cluster.latest), placeOrGroup(mark.cluster.latest), mark.cluster.id === activeId,'),
-    'the label and the Android title both carry the name, place and group',
-  );
+  assert.match(code, /const name = mark\.kind === 'pin' \? placeLabel\(mark\.cluster, mark\.cluster\.id === activeId\) : areaLabel\(/, 'one name, with the day, the place and the group, is the label and the title');
   const pin = code.slice(code.indexOf('mark.kind === \'pin\' ? ( <Marker'), code.indexOf('</Marker>'));
+  assert.match(pin, / accessibilityLabel=\{name\} title=\{name\} /);
   assert.match(pin, /^mark\.kind === 'pin' \? \( <Marker key=\{mark\.cluster\.id\} coordinate=\{\{ latitude: mark\.lat, longitude: mark\.lng \}\}/, 'the marker sits where groupIntoAreas put it, so the fan-out shows');
   assert.doesNotMatch(code, /latitude: mark\.cluster\.lat|longitude: mark\.cluster\.lng/);
   const list = readFileSync(join(dirname(CLIENT), 'components', 'PlaceList.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.deepEqual([...list.matchAll(/pinLabel\(((?:[^()]|\([^()]*\))*)\)/g)].map(([, args]) => args.trim()), ['name, item.count, address, tail, false']);
-  assert.match(list, /const mark = pinMarkOf\(item\.latest\); const name = placeName\(item\.latest\); const address = placeAddress\(item\.latest\); const tail = placeOrGroup\(item\.latest\);/);
-  assert.match(list, /const reports = item\.count === null \? null : item\.count === 1 \? '1 report' : `\$\{item\.count\} reports`; const line = \[reports, tail\]\.filter\(Boolean\)\.join\(', '\);/, 'the row text names the same count, place and group as its label');
+  assert.match(list, /accessibilityLabel=\{placeLabel\(item, false\)\}/, 'the row is named as its pin is');
+  assert.match(list, /const mark = pinMarkOf\(item\.latest\); const name = placeName\(item\.latest\); const near = placeNear\(item\.latest\); const where = placeAddress\(item\.latest\) \?\? \(near \? `Near \$\{near\}` : null\); const tail = placeOrGroup\(item\.latest\);/);
+  assert.match(list, /const reports = item\.count === null \? null : item\.count === 1 \? '1 report' : `\$\{item\.count\} reports`; const line = \[reports, placeDay\(item\), tail\]\.filter\(Boolean\)\.join\(', '\);/, 'the row text names the same count, place and group as its label');
   assert.match(list, /\{line \? <Text style=\{type\.small\}>\{line\}<\/Text> : null\}/);
-  assert.match(readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8'), /export function placeOrGroup\(report: MapReport\) \{\n {2}const group = pinMarkOf\(report\)\.name;\n {2}return \[placeInSF\(report\) \? null : text\(report\.place\), group === placeName\(report\) \? null : group\]\.filter\(Boolean\)\.join\(', '\);\n\}/, 'every pin and row names its group, and outside SF its place first, unless its name already is the group');
+  assert.match(readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8'), /export function placeOrGroup\(report: MapReport\) \{\n {2}const group = pinMarkOf\(report\)\.name;\n {2}return \[placeInSF\(report\) \|\| placeNear\(report\) \? null : text\(report\.place\), group === placeName\(report\) \? null : group\]\.filter\(Boolean\)\.join\(', '\);\n\}/, 'every pin and row names its group, and outside SF its place first, unless its name already is the group');
   assert.match(list, /<Text style=\{type\.data\}>\{name\}<\/Text>/);
   assert.doesNotMatch(list, /latest\.(?:display_name|address|agency)\b/, 'a #160 row has none of these, so a screen reader would hear no category');
 });
@@ -1067,7 +1073,7 @@ test('the card header keeps its glyph dot on the first line of a wrapping agency
   const card = readFileSync(join(dirname(CLIENT), 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(card, /const markTop = Math\.max\(0, \(type\.title\.lineHeight \* Math\.min\(fontScale, MAX_TEXT_SCALE\) - markSize\) \/ 2\);/, 'the title shrinks below 1x while the dot does not, so the margin follows the real font scale, capped where the shared Text caps');
   assert.doesNotMatch(card, /const MAX_TEXT_SCALE|\* 2\b/, 'the cap comes from textScale.ts, not a copy');
-  assert.match(card, /<View style=\{styles\.agency\}> <View style=\{\{ marginTop: markTop \}\}> <PinDot mark=\{mark\} diameter=\{markSize\} \/> <\/View> <Text ref=\{focusTarget\} style=\{\[type\.title, styles\.agencyName\]\}>/);
+  assert.match(card, /<View style=\{styles\.agency\}> <View style=\{\{ marginTop: markTop \}\}> <PinDot mark=\{mark\} diameter=\{markSize\} \/> <\/View> <Text ref=\{focusTarget\} accessibilityRole="header" style=\{\[type\.title, styles\.agencyName\]\}>/);
   assert.match(card, / agency: \{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 \},/);
   const list = readFileSync(join(dirname(CLIENT), 'components', 'PlaceList.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(list, / row: \{ minHeight: 48, flexDirection: 'row', alignItems: 'center',/);
@@ -1076,7 +1082,7 @@ test('the card header keeps its glyph dot on the first line of a wrapping agency
 test('render below 1x, at 1x and at 2x on a 360 pt phone: the card header dot is top-aligned and centred on the first title line, 2.52 pt, 5 pt then 10 pt down, with its group named under the title', async () => {
   const { readPlaces } = await appModule('mapPlace.ts');
   const { screen, dots } = await import('./renderApp.mjs');
-  const header = /<div data-align="flex-start"><div data-mt="([\d.]+)">(<div data-align="center" data-w="\d+" data-bg="[^"]+"><div data-hidden="true"><svg[^>]*><path d="[^"]+"><\/path><\/svg><\/div><\/div>)<\/div><span>([^<]*)<\/span><\/div><span>([^<]*)<\/span>/;
+  const header = /<div data-align="flex-start"><div data-mt="([\d.]+)">(<div data-align="center" data-w="\d+" data-bg="[^"]+"><div data-hidden="true"><svg[^>]*><path d="[^"]+"><\/path><\/svg><\/div><\/div>)<\/div><span data-role="header">([^<]*)<\/span><\/div><span>([^<]*)<\/span>/;
   const saved = { ...screen };
   try {
     for (const [fontScale, top, size] of [
@@ -1182,12 +1188,12 @@ test('render: an unknown category shows a neutral name, never its raw label, in 
   for (const raw of RAW_LABELS) {
     assert.ok(!shown.all.includes(raw), `${raw} reached the screen`);
   }
-  assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Other, 2 reports', 'Other, 1 report', 'Other, 1 report'], 'an unknown category wears the Other group, whatever agency was saved, and names it once');
+  assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Other, 2 reports, latest 2 days ago', 'Other, 1 report, 2 days ago', 'Other, 1 report, 46 days ago'], 'an unknown category wears the Other group, whatever agency was saved, and names it once');
   const odd4 = labels(shown.cards[2]);
   assert.ok(odd4.includes("Issue: Other, Claude's pick"), odd4.join(' | '));
   assert.ok(odd4.includes("Why: The usual agency for this category in SF's own 311 history. Picked by the resident. The model's top guess was Other, 0.41. Claude changed it from Other to Other"), odd4.join(' | '));
   const markers = [...shown.map.matchAll(/<div data-label="([^"]*)" data-role="button" data-marker="true"/g)].map(([, label]) => labels(`<div data-label="${label}">`)[0]);
-  assert.ok(markers.length >= 2 && markers.every((l) => /^Other, \d+ reports?$|places nearby\. Zoom in$/.test(l)), markers.join(" | "));
+  assert.ok(markers.length >= 2 && markers.every((l) => /^Other, \d+ reports?, (?:latest )?(?:today|yesterday|\d+ days ago)$|places nearby\. Zoom in$/.test(l)), markers.join(" | "));
 });
 
 test('a place whose name is its group name says the group once: in its row, its pin label and its card, in and outside San Francisco', async () => {
@@ -1198,8 +1204,8 @@ test('a place whose name is its group name says the group once: in its row, its 
   const la = { lat: 34.05, lng: -118.25, jurisdiction: 'la' };
   const rows = [odd('sf', {}), { ...odd('la', { ...la, place: 'Downtown' }), lat: 34.05, lng: -118.25 }, { ...odd('la2', { ...la, place: null }), lat: 34.05, lng: -118.25 }];
   const shown = await renderAll(rows);
-  assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Other, 2 reports', 'Other, 2 reports, Downtown', 'Other, 2 reports']);
-  assert.equal(shownText(shown.list), 'Other 2 reports Other 2 reports, Downtown Other 2 reports', 'each row names its group once');
+  assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Other, 2 reports, latest 2 days ago', 'Other, 2 reports, latest 2 days ago, Downtown', 'Other, 2 reports, latest 2 days ago']);
+  assert.equal(shownText(shown.list), 'Other 2 reports, latest 2 days ago Other 2 reports, latest 2 days ago, Downtown Other 2 reports, latest 2 days ago', 'each row names its group once');
   for (const card of shown.cards.slice(1)) {
     assert.match(shownText(card), /Close Other Why /, 'the card title names the group, so the line under it does not repeat it');
   }
@@ -1237,8 +1243,8 @@ test('a wrong-typed agency, name or address never throws on either shape; the gr
       const shown = await renderAll([row]);
       assert.deepEqual(glyphs(shown.list), ['groupStreets'], `${shape} ${JSON.stringify(agency)}: the glyph comes from the category`);
       assert.deepEqual(letters(shown.all), [], shape);
-      assert.match(shown.cards[0], /<span>SF Public Works<\/span>/, shape);
-      assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Pothole or street pavement damage, 3 reports, Streets and sidewalks'], shape);
+      assert.match(shown.cards[0], /<span data-role="header">SF Public Works<\/span>/, shape);
+      assert.deepEqual(labels(shown.list).filter((l) => l.includes('report')), ['Pothole or street pavement damage, 3 reports, latest today, Streets and sidewalks'], shape);
       assert.doesNotMatch(shown.all, /\[object Object\]|undefined|NaN|>42</, shape);
     }
   }
@@ -1278,7 +1284,7 @@ test("render: a Los Angeles or San Diego place names its city's 311 service and 
       '+1 this report. Plus one: I see the same issue here',
       'Report it too',
     ], jurisdiction);
-    assert.match(html, /<span>Pothole or street pavement damage<\/span>/, `${jurisdiction}: the title is the category`);
+    assert.match(html, /<span data-role="header">Pothole or street pavement damage<\/span>/, `${jurisdiction}: the title is the category`);
     assert.deepEqual(glyphs(html), ['groupStreets'], `${jurisdiction}: the dot wears the work group, which holds in every city`);
     assert.deepEqual(letters(html), [], `${jurisdiction}: no agency letter is left (row 7)`);
     assert.match(html, /<span>Streets and sidewalks<\/span>/, `${jurisdiction}: the group is named under the title`);
@@ -1289,7 +1295,7 @@ test("render: a Los Angeles or San Diego place names its city's 311 service and 
   }
   for (const jurisdiction of ['sf', null]) {
     const html = await card(at(jurisdiction, jurisdiction ? 'San Francisco' : null));
-    assert.match(html, /<span>SF Public Works<\/span>/, String(jurisdiction));
+    assert.match(html, /<span data-role="header">SF Public Works<\/span>/, String(jurisdiction));
     assert.ok(labels(html).includes('Unit: Street and Sewer Repair'), String(jurisdiction));
     assert.ok(labels(html).includes("Why: The usual agency for this category in SF's own 311 history"), String(jurisdiction));
     assert.match(shownText(html), /To tell the city, file on sf311\.org\./);
@@ -1390,7 +1396,7 @@ test('a live map row with no jurisdiction takes its city from its rounded point,
     assert.ok(shownText(html).endsWith('+1 counts on this map only.'), `${lat}, ${lng}`);
   }
   const sf = await card(at(37.781, -122.421));
-  assert.match(sf, /<span>SF Public Works<\/span>/, 'a San Francisco row reads exactly as before');
+  assert.match(sf, /<span data-role="header">SF Public Works<\/span>/, 'a San Francisco row reads exactly as before');
   const latest = (row) => readPlaces([row])[0].latest;
   assert.equal(placeSetName([latest(at(34.0537, -118.2428)), latest(at(34.1867, -118.4487))]), 'Los Angeles');
   assert.equal(placeSetName([latest(at(32.7157, -117.1611))]), 'San Diego');
@@ -1583,11 +1589,11 @@ test('render: outside San Francisco no list row, pin label or card says an SF ag
     const tail = place ? `, ${place}` : '';
     const rowLabels = rows(shown.list).map((row) => labels(`<div data-label=${row}`)[0]);
     assert.deepEqual(rowLabels, [
-      `Pothole or street pavement damage, 3 reports${tail}, Streets and sidewalks`,
-      `Abandoned vehicle, 2 reports${tail}, Traffic and parking`,
-      `Sewer problem, leak or flooding, 1 report${tail}, Water and sewer`,
-      `Graffiti, 1 report${tail}, Cleanliness`,
-      `Streetlight out or damaged, 1 report${tail}, Other`,
+      `Pothole or street pavement damage, 3 reports, latest today${tail}, Streets and sidewalks`,
+      `Abandoned vehicle, 2 reports, latest 2 days ago${tail}, Traffic and parking`,
+      `Sewer problem, leak or flooding, 1 report, today${tail}, Water and sewer`,
+      `Graffiti, 1 report, yesterday${tail}, Cleanliness`,
+      `Streetlight out or damaged, 1 report, 46 days ago${tail}, Other`,
     ], jurisdiction);
     assert.deepEqual(glyphs(shown.list), ['groupStreets', 'groupTraffic', 'groupWater', 'groupCleanliness', 'groupOther'], `${jurisdiction}: each row wears its work group glyph, as in SF`);
     assert.deepEqual(letters(shown.all), [], `${jurisdiction}: no agency letter is left (row 7)`);
@@ -1595,7 +1601,7 @@ test('render: outside San Francisco no list row, pin label or card says an SF ag
     assert.ok(pins.length >= 1, `${jurisdiction}: ${pins.join(' | ')}`);
     const rings = labels(shown.map).filter((label) => label.endsWith('Zoom in'));
     for (const label of pins) {
-      assert.match(label, place ? new RegExp(`, \\d+ reports?, ${place}, (?:Streets and sidewalks|Traffic and parking|Water and sewer|Cleanliness|Other)$`) : /, \d+ reports?, (?:Streets and sidewalks|Traffic and parking|Water and sewer|Cleanliness|Other)$/, `${jurisdiction}: the pin says the category, the count, the place and the group`);
+      assert.match(label, place ? new RegExp(`, \\d+ reports?, (?:latest )?(?:today|yesterday|\\d+ days ago), ${place}, (?:Streets and sidewalks|Traffic and parking|Water and sewer|Cleanliness|Other)$`) : /, \d+ reports?, (?:latest )?(?:today|yesterday|\d+ days ago), (?:Streets and sidewalks|Traffic and parking|Water and sewer|Cleanliness|Other)$/, `${jurisdiction}: the pin says the category, the count, the place and the group`);
     }
     const spokenAndDrawn = [
       ...rowLabels,
@@ -1611,13 +1617,13 @@ test('render: outside San Francisco no list row, pin label or card says an SF ag
   const sf = await renderAll(rowsAt('sf', 'San Francisco'));
   const sfLabels = rows(sf.list).map((row) => labels(`<div data-label=${row}`)[0]);
   assert.deepEqual(sfLabels, [
-    'Pothole or street pavement damage, 3 reports, Streets and sidewalks',
-    'Abandoned vehicle, 2 reports, Traffic and parking',
-    'Sewer problem, leak or flooding, 1 report, Water and sewer',
-    'Graffiti, 1 report, Cleanliness',
-    'Streetlight out or damaged, 1 report, Other',
+    'Pothole or street pavement damage, 3 reports, latest today, Streets and sidewalks',
+    'Abandoned vehicle, 2 reports, latest 2 days ago, Traffic and parking',
+    'Sewer problem, leak or flooding, 1 report, today, Water and sewer',
+    'Graffiti, 1 report, yesterday, Cleanliness',
+    'Streetlight out or damaged, 1 report, 46 days ago, Other',
   ], 'SF rows name the same work groups');
-  assert.match(shownText(sf.list), /3 reports, Streets and sidewalks/);
+  assert.match(shownText(sf.list), /3 reports, latest today, Streets and sidewalks/);
 });
 
 test('a v1 row with a broken time never throws: NaN, Infinity or a time past the Date range hides the time and shows the rest', async () => {
@@ -1841,10 +1847,10 @@ test('a count that is not a whole number from 1 to the server list size is unkno
       const shown = await renderAll([row]);
       assert.doesNotMatch(shown.all, /NaN|Infinity|undefined|null|-\d+ reports?|\d\.\d+ reports?|\b3 reports?\b|\b501\b/, where);
       assert.doesNotMatch([shownText(shown.list), shownText(shown.cards[0]), ...labels(shown.list), ...labels(shown.cards[0])].join(' | '), /\b0 reports?\b/, `${where}: no place says 0 reports`);
-      assert.deepEqual(labels(shown.list).filter((l) => l.startsWith('Pothole')), [`Pothole or street pavement damage, ${tail}`], where);
-      assert.equal(shownText(shown.list), shape === 'v1' ? 'Pothole or street pavement damage Streets and sidewalks 400 Van Ness Ave' : 'Pothole or street pavement damage Streets and sidewalks', where);
+      assert.deepEqual(labels(shown.list).filter((l) => l.startsWith('Pothole')), [`Pothole or street pavement damage, today, ${tail}`], where);
+      assert.equal(shownText(shown.list), shape === 'v1' ? 'Pothole or street pavement damage today, Streets and sidewalks 400 Van Ness Ave' : 'Pothole or street pavement damage today, Streets and sidewalks', where);
       assert.equal(labels(shown.cards[0])[0], 'today', `${where}: the card header speaks only the time`);
-      assert.ok(labels(shown.map).includes(`Pothole or street pavement damage, ${tail}`), `${where}: the pin label leaves the count out`);
+      assert.ok(labels(shown.map).includes(`Pothole or street pavement damage, today, ${tail}`), `${where}: the pin label leaves the count out`);
       assert.match(shownText(shown.map), /^San Francisco List At least 1 report in 1 place Hide key Streets and sidewalks 1\+ /, `${where}: in the totals a place holds at least one report, and the floor says so`);
       const pin = shown.map.slice(shown.map.indexOf('>', shown.map.indexOf('data-marker="true"')) + 1);
       assert.equal(shownText(pin), '', `${where}: the pin shows no count badge`);
@@ -1924,4 +1930,23 @@ test('a v1 confidence shows only from 0 to 1; NaN, Infinity, a negative or a str
     const issue = labels((await renderAll([{ ...model, latest: { ...model.latest, confidence: value } }])).cards[0]).find((label) => label.startsWith('Issue:'));
     assert.equal(issue, shown ? `Issue: Pothole or street pavement damage, confidence ${shown}` : 'Issue: Pothole or street pavement damage', String(value));
   }
+});
+
+test('every name the server can send for an area passes the app\'s own area check in mapPlace.ts (#306)', () => {
+  const place = readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8');
+  const literal = place.match(/^const AREA_NAME = \/(.+)\/([a-z]*);$/m);
+  assert.ok(literal, 'mapPlace.ts declares AREA_NAME as one regex literal');
+  const areaName = new RegExp(literal[1], literal[2]);
+  const tables = JSON.parse(readFileSync(join(dirname(SERVER), '..', '..', 'serve', 'cities', 'data', 'area_names.json'), 'utf8'));
+  assert.deepEqual(Object.keys(tables).sort(), ['la', 'sd', 'sf']);
+  const failing = [];
+  for (const [city, table] of Object.entries(tables)) {
+    assert.ok(Object.keys(table).length > 0, `${city} has names`);
+    for (const shown of Object.values(table)) {
+      if (!(typeof shown === 'string' && areaName.test(shown))) {
+        failing.push(`${city}: ${JSON.stringify(shown)}`);
+      }
+    }
+  }
+  assert.deepEqual(failing, [], 'a shown name the app would drop');
 });

@@ -1,6 +1,8 @@
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import tables from '../../serve/cities/data/area_names.json';
 import { api, internal } from '../functions/_generated/api';
+import { cleanAreaName } from '../functions/areaName';
 import schema from '../functions/schema';
 
 const modules = import.meta.glob('../functions/**/*.*s');
@@ -79,6 +81,29 @@ test('a moved demo cluster keeps main\'s spacing and ignores the address', async
   expect(JSON.stringify(seeded)).not.toMatch(/Spring St/);
   const clusters = await t.query(api.reports.clusters, {});
   expect(clusters.find((cluster) => cluster.count === 3)).toMatchObject({ lat: 34.053, lng: -118.243 });
+});
+
+const MAIN_AREAS = ['Mission', 'Mission', 'Mission', undefined, undefined, 'Castro and Upper Market', undefined];
+
+test('the demo seed names the area only where a hand-picked San Francisco name fits the point', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, {});
+  const seeded = await rows(t);
+  expect(seeded.map((row) => row.area)).toEqual(MAIN_AREAS);
+  const shown = new Set(Object.values(tables.sf));
+  for (const row of seeded.filter((row) => row.area !== undefined)) {
+    expect(shown.has(row.area as string)).toBe(true);
+    expect(cleanAreaName(row.area)).toBe(row.area);
+  }
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters.find((cluster) => cluster.count === 3)?.latest).toMatchObject({ area: 'Mission' });
+});
+
+test('a moved demo cluster carries no area, and the rows that stay keep theirs', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, { lat: 34.05371, lng: -118.24283 });
+  const seeded = await rows(t);
+  expect(seeded.map((row) => row.area)).toEqual([undefined, undefined, undefined, ...MAIN_AREAS.slice(3)]);
 });
 
 test('the demo seed refuses the encampment category and writes nothing', async () => {

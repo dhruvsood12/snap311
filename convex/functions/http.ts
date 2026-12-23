@@ -2,6 +2,7 @@ import { FunctionArgs, httpRouter } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { internal } from './_generated/api';
 import { httpAction } from './_generated/server';
+import { cleanAreaName } from './areaName';
 import { reportFields } from './schema';
 
 declare const process: { env: Record<string, string | undefined> };
@@ -107,8 +108,13 @@ const mapSave = httpAction(async (ctx, request) => {
   if (!body || !shapeOk(body, SAVE_KEYS, SAVE_REQUIRED)) {
     return answer(400, { error: 'bad_request' });
   }
+  const area = 'area' in body ? cleanAreaName(body.area) : undefined;
+  if (area === null) {
+    return answer(400, { error: 'bad_request' });
+  }
+  const args = area === undefined ? body : { ...body, area };
   try {
-    const saved = await ctx.runMutation(internal.mapWrites.save, body as FunctionArgs<typeof internal.mapWrites.save>);
+    const saved = await ctx.runMutation(internal.mapWrites.save, args as FunctionArgs<typeof internal.mapWrites.save>);
     return answer(200, { id: saved.id, repeated: saved.repeated });
   } catch (error) {
     return refusal(error);

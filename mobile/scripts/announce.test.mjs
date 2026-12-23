@@ -167,14 +167,14 @@ function sources(dir) {
   );
 }
 
-test('announceUrgent is used only in result.tsx, inside the emergency branch', () => {
+test('announceUrgent is used only in result.tsx, to give the 911 warning', () => {
   const users = sources(SRC).filter(
     (file) => !file.endsWith('announce.ts') && readFileSync(file, 'utf8').includes('announceUrgent('),
   );
   assert.deepEqual(users, [join(SRC, 'app', 'result.tsx')]);
   const result = readFileSync(users[0], 'utf8');
   assert.equal(result.split('announceUrgent(').length - 1, 1);
-  assert.match(result, /if \(emergency\) \{\s*announceUrgent\(emergencyText\(\)\);/);
+  assert.match(result, /function sayWarning\(\) \{\s*pendingSpeech\.current = null;\s*announceUrgent\(emergencyText\(\)\);/);
 });
 
 test('address matches are announced only on iOS', () => {

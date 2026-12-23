@@ -520,7 +520,7 @@ test('the map card row label grows with the text and stacks above the value inst
   assert.match(row, /<Label style=\{\[styles\.rowLabel, \{ width: labelWidth\(fontScale, ROW_LABEL_WIDTH\) \}\]\}>\{label\}<\/Label>/);
   assert.match(row, /<Text style=\{styles\.rowValue\}>\{children\}<\/Text>/);
   assert.match(code, /const ROW_LABEL_WIDTH = 72;/);
-  assert.match(code, /import \{ MAX_TEXT_SCALE, labelWidth, pinGeometry \} from '\.\.\/textScale';/);
+  assert.match(code, /import \{ MAX_TEXT_SCALE, labelWidth, pinGeometry, textScale \} from '\.\.\/textScale';/);
   const styles = code.slice(code.indexOf('StyleSheet.create('));
   assert.equal(normalized(styleEntry(styles, 'row')), "{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border }");
   assert.equal(normalized(styleEntry(styles, 'rowLabel')), '{ lineHeight: 18 }');
@@ -646,12 +646,11 @@ test('source guard: map markers are buttons, the label carries selected and the 
   assert.equal(markers.length, 2, 'pin and area markers');
   for (const tag of markers) {
     assert.match(tag, /accessibilityRole\s*=\s*["']button["']/, tag);
-    assert.match(tag, /accessibilityLabel\s*=\s*\{\s*(pinLabel|areaLabel)\(/, tag);
+    assert.match(tag, /accessibilityLabel=\{name\}/, tag);
     assert.doesNotMatch(tag, /accessibilityState/, tag);
     assert.doesNotMatch(tag, /accessibilityLabel=\{`/);
   }
-  assert.match(markers[0], /pinLabel\( placeName\(mark\.cluster\.latest\), mark\.cluster\.count, placeAddress\(mark\.cluster\.latest\), placeOrGroup\(mark\.cluster\.latest\), mark\.cluster\.id === activeId,? \)/);
-  assert.equal((markers[0].match(/pinLabel\(/g) ?? []).length, 2, 'the label and the Android title');
+  assert.match(code, /const name = mark\.kind === 'pin' \? placeLabel\(mark\.cluster, mark\.cluster\.id === activeId\) : areaLabel\(mark\.area\.reports, mark\.area\.places, mark\.area\.partial\);/);
   assert.doesNotMatch(code, /agencyTitle|authorityOf|latest\.(?:display_name|address|agency)\b/, 'the pin reads the place through mapPlace, which fills what the privacy projection drops');
 });
 
@@ -711,12 +710,11 @@ test('source guard: the card takes screen reader focus after it mounts, with a d
   assert.ok(delay >= 100 && delay <= 300, `delay ${delay}`);
 });
 
-test('source guard: the PlaceList row is a 48 high button named by pinLabel', () => {
+test('source guard: the PlaceList row is a 48 high button named by placeLabel', () => {
   const text = source('components/PlaceList.tsx');
   const tag = pressableTag(text, text.indexOf('<Pressable')).replace(/\s+/g, ' ');
   assert.match(tag, /accessibilityRole\s*=\s*["']button["']/);
-  assert.match(tag, /accessibilityLabel\s*=\s*\{\s*pinLabel\(/);
-  assert.match(tag, /\btail,\s*false,?\s*\)/, 'the selection is in accessibilityState, not the label');
+  assert.match(tag, /accessibilityLabel=\{placeLabel\(item, false\)\}/, 'the selection is in accessibilityState, not the label');
   assert.match(tag, /accessibilityState=\{\{ selected: item\.id === selectedId \}\}/);
   assert.match(tag, /item\.id === selectedId && styles\.selected/, 'the selected row looks selected');
   const listStyles = text.slice(text.indexOf('StyleSheet.create'));
@@ -751,7 +749,7 @@ test('source guard: SilentCallout keeps a real child and the map wrapper is not 
   const at = code.indexOf('function SilentCallout()');
   assert.ok(at >= 0, 'SilentCallout is missing');
   const callout = code.slice(at, code.indexOf('</Callout>', at));
-  assert.match(callout, /<Callout tooltip>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
+  assert.match(callout, /<Callout tooltip \{\.\.\.\(Platform\.OS === 'ios' \? TOUCH_THROUGH : null\)\}>\s*<View collapsable=\{false\} style=\{styles\.silent\} \/>/);
   assert.match(code, /\bsilent: \{ width: 1, height: 1 \}/);
   assert.match(code, /<View style=\{\[styles\.mapArea, \{ top: layout\.mapTop \}\]\} collapsable=\{false\}/);
   assert.equal((code.match(/<SilentCallout \/>/g) ?? []).length, 2);
@@ -805,7 +803,7 @@ test('source guard: the summary comes first and the map starts below it, so scre
   const code = text.replace(/\s+/g, ' ');
   assert.match(code, /fullSummary: fullSummaryHeight,/, 'the summary keeps its place while loading, so the map does not jump when the places arrive');
   assert.match(code, /const \[fullSummaryHeight, setFullSummaryHeight\] = useState\(120\);/);
-  assert.match(code, /const mapHidden = list \|\| !clusters \|\| layout\.cover;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
+  assert.match(code, /const mapHidden = list \|\| !clusters \|\| hidden;/, 'with no places the map is empty, and TalkBack would reach it before the offline panel');
   const flat = view.replace(/\s+/g, ' ');
   const wrapperAt = flat.lastIndexOf('<View', flat.indexOf('<MapView'));
   const wrapper = flat.slice(wrapperAt, flat.indexOf('<MapView'));
@@ -821,20 +819,20 @@ test('source guard: the summary comes first and the map starts below it, so scre
   assert.match(code, /\[clusters, region, area\.width, area\.height, activeId, size\.fontScale\]/);
   assert.equal(normalized(styleEntry(text, 'mapArea')), "{ position: 'absolute', left: 0, right: 0, bottom: 0 }");
   const list = flat.slice(flat.indexOf('<PlaceList'), flat.indexOf('/>', flat.indexOf('<PlaceList')));
-  assert.match(list, /\btop=\{layout\.mapTop \+ staleInset\}/, 'the list starts where the map does, below the stale panel when it shows');
+  assert.match(list, /\btop=\{layout\.mapTop \+ \(stale && !joined \? noticeInset\(noticeHeight\) : 0\)\}/, 'the list starts where the map does, below the stale panel when that stays put');
 });
 
 test('source guard: the map shows an offline state and says when it goes offline or loads, only on the Map tab (4.1.3)', () => {
   const text = source('app/(tabs)/map.tsx');
   const code = text.replace(/\s+/g, ' ');
   assert.match(code, /import \{ useConvexConnectionState, useQuery \} from 'convex\/react';/);
-  assert.match(code, /import \{ type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
+  assert.match(code, /import \{ CONNECTING, CONNECTING_SPOKEN_MS, type MapNews, OFFLINE_AFTER_MS, mapStatus, statusNews \} from '\.\.\/\.\.\/mapStatus';/);
   const at = text.indexOf('function LiveStatus(');
   assert.ok(at >= 0, 'the status lives in its own component, so connection changes do not re-render the map');
   const body = braced(text, text.indexOf('}) {', at) + 3).replace(/\s+/g, ' ');
   const live = braced(text, text.indexOf('{', text.indexOf('function LiveMap()'))).replace(/\s+/g, ' ');
   assert.doesNotMatch(live, /useConvexConnectionState/, 'LiveMap must not subscribe to the connection state');
-  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} covered=\{layout\.cover\} onInset=\{setStaleInset\} \/>/);
+  assert.match(live, /<LiveStatus clusters=\{clusters\} shownTab=\{shownTab\} top=\{insets\.top\} mapTop=\{layout\.mapTop\} away=\{hidden \|\| joined\} notice=\{noticeHeight\} room=\{noticeRoom\(floor, layout\.mapTop\)\} onStale=\{setStale\} onNotice=\{setNoticeHeight\} \/>/);
   assert.equal((text.match(/useConvexConnectionState\(\)/g) ?? []).length, 2, 'only the stale panel after a load and Try again read the socket');
   assert.doesNotMatch(body.slice(0, body.indexOf('const down =')), /connection\./, 'loading and offline before a load are still decided by waiting, not by the socket, which can look open while dead');
   assert.match(body, /const \[said, setSaid\] = useState<MapNews \| null>\(null\);/);
@@ -862,7 +860,7 @@ test('source guard: the map shows an offline state and says when it goes offline
     /useEffect\( \(\) => \(\) => \{ if \(timer\.current\) \{ clearTimeout\(timer\.current\); timer\.current = null; \} \}, \[shownTab\], \);/,
     'a message waiting to be spoken is dropped when the tab loses focus or the map unmounts',
   );
-  assert.match(body, /if \(status === 'loading'\) \{ return \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accentText\} \/> <Text style=\{type\.data\}>Connecting to the live map…<\/Text> <\/View> \); \}/);
+  assert.match(body, /if \(status === 'loading'\) \{ return \( <View style=\{styles\.loading\}> <ActivityIndicator color=\{colors\.accentText\} \/> <Text style=\{type\.data\}>\{CONNECTING\}<\/Text> <\/View> \); \}/);
   assert.match(
     body,
     /if \(status === 'offline'\) \{ return \( <View style=\{\[styles\.offline, \{ top: top \+ 4 \}\]\}> <Text accessibilityRole="header" style=\{type\.heading\}>\{mapOfflineTitle\(\)\}<\/Text> <Text style=\{type\.bodyMuted\}>\{mapOfflineMessage\(\)\}<\/Text> <\/View> \); \}/,
@@ -887,17 +885,18 @@ test('source guard: a map that fails to load shows a failure screen with Try aga
   assert.match(body, /<EmptyState icon="map" title=\{mapFailedTitle\(\)\} message=\{mapFailedMessage\(\)\}> <SecondaryButton label="Try again" onPress=\{tryAgain\} \/> \{waiting \? <Text style=\{type\.bodyMuted\}>\{mapStillOfflineText\(\)\}<\/Text> : null\} <\/EmptyState>/);
   const empty = source('components/EmptyState.tsx').replace(/\s+/g, ' ');
   assert.match(empty, /children\?: ReactNode;/);
-  assert.match(empty, /<Text style=\{\[type\.bodyMuted, styles\.center\]\}>\{message\}<\/Text> \{children\} <\/View>/);
+  assert.match(empty, /<Text style=\{\[type\.bodyMuted, styles\.center\]\}>\{message\}<\/Text> \{children\} <\/ScrollView>/);
 });
 
-test('source guard: Android gives both markers a title and a tooltip callout, iOS neither', () => {
+test('source guard: both platforms give both markers a title and the silent callout', () => {
   const code = source('app/(tabs)/map.tsx').replace(/\s+/g, ' ');
   const markers = [...code.matchAll(/<Marker\b/g)].map((m) => code.slice(m.index).split('</Marker>')[0]);
   assert.equal(markers.length, 2, 'pin and area markers');
   for (const tag of markers) {
-    assert.match(tag, /title=\{\s*Platform\.OS === 'android' \?/, tag);
+    assert.match(tag, / title=\{name\} /, tag);
     assert.equal((tag.match(/\btitle=/g) ?? []).length, 1, tag);
-    assert.match(tag, /Platform\.OS === 'android' \? <SilentCallout \/> : null/, tag);
+    assert.match(tag, /<SilentCallout \/> $/, tag);
+    assert.doesNotMatch(tag, /Platform/, tag);
   }
   assert.match(code, /import MapView, \{[^}]*\bCallout\b[^}]*\} from 'react-native-maps'/);
   assert.doesNotMatch(code, /<Callout tooltip>\s*<View \/>/);
@@ -948,12 +947,11 @@ test('source guard: FaultCard passes a focus ref to its heading', () => {
 
 test('source guard: the 911 card takes screen reader focus on its title, after a delay cleared on unmount', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /<FaultCard titleRef=\{emergencyTitle\} kicker="Possible emergency" title="This looks dangerous\. Call 911\."/);
-  const effect = code.match(/if \(emergency\) \{ announceUrgent\(emergencyText\(\)\);(.*?)\}, \[emergency\]\);/)?.[1];
-  assert.ok(effect, 'no emergency effect');
-  assert.match(
-    effect,
-    /const timer = setTimeout\(\(\) => moveFocus\(emergencyTitle\.current\), FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\);/,
+  assert.match(code, /<FaultCard titleRef=\{titleRef\} kicker="Possible emergency" title="This looks dangerous\. Call 911\."/);
+  assert.equal(
+    functionText('app/result.tsx', ['sayWarning']).replace(/\s+/g, ' '),
+    "function sayWarning() { pendingSpeech.current = null; announceUrgent(emergencyText()); focusSoon('report'); }",
+    'the warning goes through the one focus queue, so an older move cannot land after it',
   );
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/, 'the delay is the shared one from ui.tsx');
 });
@@ -969,7 +967,7 @@ test('source guard: the result screen scrolls the 911 card into view, clamped to
   assert.ok(open.indexOf('<ReportCard report={report} titleRef={reportTitle} />') > 0, 'the report card sits in the scroller');
   assert.match(
     code,
-    /<View style=\{styles\.section\} onLayout=\{\(event\) => \{ emergencyTop\.current = event\.nativeEvent\.layout\.y; revealEmergency\('layout'\); \}\} ?> <ReportCard report=\{report\} titleRef=\{reportTitle\} \/>/,
+    /<View key=\{report\.emergency \? 'warning' : 'report'\} style=\{styles\.section\} onLayout=\{\(event\) => \{ emergencyTop\.current = event\.nativeEvent\.layout\.y; revealEmergency\('layout'\); \}\} ?> <ReportCard report=\{report\} titleRef=\{reportTitle\} \/>/,
   );
   const at = code.indexOf('function revealEmergency(');
   assert.ok(at >= 0, 'no revealEmergency');
@@ -1247,11 +1245,11 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.match(code, /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\); focusSoon\('heading', \[classifyFailedText\(e instanceof TimeoutError\)\]\);/);
   assert.doesNotMatch(code, /announce\((abstainText|classificationText|classifyFailedText|reportWrittenText)\(/);
   assert.match(code, /function retryClassify\(\) \{ setError\(null\); setClassification\(null\); setClassifyAttempt\(\(n\) => n \+ 1\); focusSoon\('heading'\); \}/);
-  assert.match(code, /function openPicker\(\) \{ setPending\(selected\); setShowAll\([^;]*\); setPicking\(true\); focusSoon\('heading'\); \}/);
-  assert.match(code, /const changed = pending !== selected; if \(changed\) \{ setSelected\(pending\); \} closePicker\(changed\); \}/);
-  assert.match(code, /function closePicker\(changed = false\) \{ reveal\.current = \{ layout: false, size: false, done: false \}; setPicking\(false\);/);
+  assert.match(code, /function openPicker\(\) \{ if \(justWarned\.current\) \{ return; \} setPending\(selected\); setShowAll\([^;]*\); setPicking\(true\); focusSoon\('heading'\); \}/);
+  assert.match(code, /const changed = pending !== selected; if \(changed\) \{ dropReport\(\); setSelected\(pending\); \} closePicker\(changed\); \}/);
+  assert.match(code, /function closePicker\(changed = false\) \{ if \(justWarned\.current\) \{ return; \} reveal\.current = \{ layout: false, size: false, done: false \}; setPicking\(false\);/);
   assert.match(code, /<SecondaryButton label="Cancel" onPress=\{\(\) => closePicker\(\)\} \/>/, 'Cancel must not pass its press event as "changed"');
-  assert.match(code, /function showMore\(\) \{ setShowAll\(true\); focusSoon\('more'\); \}/);
+  assert.match(code, /function showMore\(\) \{ if \(justWarned\.current\) \{ return; \} setShowAll\(true\); focusSoon\('more'\); \}/);
   assert.match(code, /<Text ref=\{heading\} style=\{type\.category\}>Identifying…<\/Text>/);
   assert.match(code, /<FaultCard titleRef=\{heading\} kicker=\{`\$\{timedOut/);
   assert.match(code, /<Text ref=\{heading\} accessibilityRole="header" style=\{type\.heading\}>What is this\?<\/Text>/);
@@ -1319,7 +1317,7 @@ test('the written report takes focus at its title, then says it is ready; writin
   assert.match(code, /setReportState\('loading'\); setReportError\(null\); say\(writingReportText\(languageName\(input\.language\)\)\);/);
   assert.match(
     code,
-    /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ const news = reportWrittenText\(languageName\(written\.language\)\); if \(pickerOpen\.current\) \{ reportNews\.current = news; \} else \{ focusSoon\('report', \[news\]\); \} \}/,
+    /if \(written\.emergency\) \{ showEmergency\(written, selected, id\); \} else if \(id === reportRequest\.current\) \{ setReportFor\(selected\); setReport\(written\); setReportState\('idle'\); const news = reportWrittenText\(languageName\(written\.language\)\); if \(pickerOpen\.current\) \{ reportNews\.current = news; \} else \{ focusSoon\('report', \[news\]\); \} \}/,
   );
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
   assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
@@ -1334,8 +1332,9 @@ test('both Copy buttons say "Copied" the same way while copied, and copied is no
   assert.match(copy, /icon=\{copied \? 'check' : undefined\}/);
 });
 
-test('source guard: a new report clears the old 911 card position', () => {
+test('source guard: a new report clears the old 911 card position, and only a new category, a retried check, an emergency or an alert that speaks for the card drops a report', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.equal(code.split('dropReport();').length - 1, 4);
   assert.equal(code.split('setReport(null)').length - 1, 1, 'the report is reset in one place');
   assert.ok(/setReport\(null\); emergencyTop\.current = null;/.test(code), 'the report reset must clear emergencyTop');
 });
@@ -2644,8 +2643,8 @@ test('focus moves are scheduled after React commits the new view, not from the h
   assert.match(code, /return \(\) => clearTimeout\(focusTimer\.current\); \}, \[focusRequest\]\);/);
 });
 
-test('a report that arrives while the category picker is open waits for it to close; closing focuses the kept report and says it is ready, a kept 911 report keeps its own single focus move, and otherwise the heading takes focus (#110 follow-ups)', () => {
-  const run = (report, news, changed, { failed = null, timer = undefined, queued = null } = {}) => {
+test('a normal report that arrives while the category picker is open waits for it to close; closing focuses the kept report and says it is ready, a kept 911 report gives its warning again, and otherwise the heading takes focus (#110 follow-ups; #304 closes the picker for a 911 report)', () => {
+  const run = (report, news, changed, { failed = null, queued = null, just = false } = {}) => {
     const calls = [];
     const deps = {
       reveal: { current: {} },
@@ -2653,13 +2652,13 @@ test('a report that arrives while the category picker is open waits for it to cl
       reportNews: { current: news },
       reportFailed: { current: failed },
       report,
-      focusTimer: { current: timer },
+      justWarned: { current: just },
       pendingSpeech: { current: queued },
-      clearTimeout: (id) => calls.push(['clear', id]),
-      announce: (text) => calls.push(['say', text]),
+      emergencyText: () => 'Possible emergency.',
+      announceUrgent: (text) => calls.push(['urgent', text]),
       focusSoon: (target, speech = []) => calls.push(['focus', target, speech]),
     };
-    const { closePicker } = build(functionText('app/result.tsx', ['closePicker']), ['closePicker'], deps);
+    const { closePicker } = build(functionText('app/result.tsx', ['sayWarning', 'closePicker']), ['closePicker'], deps);
     closePicker(changed);
     return { calls, news: deps.reportNews.current, failed: deps.reportFailed.current, queued: deps.pendingSpeech.current };
   };
@@ -2671,10 +2670,11 @@ test('a report that arrives while the category picker is open waits for it to cl
   assert.deepEqual(run(plain, 'Your report is ready.', false).calls, [closed, ['focus', 'report', ['Your report is ready.']]]);
   assert.deepEqual(run(plain, null, false).calls, [closed, heading], 'a report already announced is not announced again');
   assert.deepEqual(
-    run(urgent, null, false, { timer: 7, queued: ['Writing your report in English…'] }),
-    { calls: [closed, ['clear', 7], ['say', 'Writing your report in English…']], news: null, failed: null, queued: null },
-    'the 911 card moves focus to its title when it mounts, so Cancel stops any older move and says what it queued instead of moving focus twice',
+    run(urgent, null, false, { queued: ['Writing your report in English…'] }),
+    { calls: [closed, ['urgent', 'Possible emergency.'], ['focus', 'report', []]], news: null, failed: null, queued: null },
+    'the warning is said again with one focus move, and older lines still waiting are dropped so none is said over it',
   );
+  assert.deepEqual(run(null, null, false, { just: true }).calls, [], 'a tap that lands just after an emergency closed the list does nothing');
   assert.deepEqual(run(plain, 'Your report is ready.', true).calls, [closed, heading], 'a new category drops the old report and its news');
   assert.deepEqual(run(urgent, null, true).calls, [closed, heading]);
   assert.deepEqual(run(null, null, false).calls, [closed, heading]);
@@ -2698,7 +2698,7 @@ test('"Couldn\'t write the report" goes through the speech queue, so it is said 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
+    /useEffect\(\(\) => \{ if \(reportState !== 'error' \|\| warned\.current\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
   );
   assert.doesNotMatch(code, /announce\(reportFailedText\(\)\)/);
 });
@@ -2959,7 +2959,10 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
   assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
   assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim() }"));
   assert.ok(code.includes('const plan = resultPlan(city, location);'), 'the plan is the server\'s, or the bundled pack\'s for an LA or SD point, so an LA or SD Result never takes the SF path');
-  assert.ok(code.includes('const city = report?.jurisdiction ? report : context;'), 'the written report\'s filing wins over the earlier /context one');
+  assert.ok(
+    code.includes('const checked = report && reportFor === selected ? report : null; const city = checked?.jurisdiction ? checked : context;'),
+    'the written report\'s filing wins over the earlier /context one, unless the category has changed since it was asked for (#304)',
+  );
   assert.doesNotMatch(source('filing.ts'), /sf311|SF311/);
 });
 
@@ -3422,5 +3425,5 @@ test('source guard: no map move, scroll, scene change or animation in the app mo
       total[key] += found[key];
     }
   }
-  assert.deepEqual(total, { moves: 3, scrolls: 1, animations: 5 }, 'three map moves (the ring zoom, the list jump and the opening frame, which always has duration 0), one scroll and five Stack animations are checked');
+  assert.deepEqual(total, { moves: 3, scrolls: 3, animations: 5 }, 'three map moves (the ring zoom, the list jump and the opening frame, which always has duration 0), three scrolls (the 911 card, and the place card going back to its top when it opens and when its header starts to scroll, which never animate) and five Stack animations are checked');
 });

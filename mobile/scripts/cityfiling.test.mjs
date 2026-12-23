@@ -703,7 +703,7 @@ async function runCheck(body, location, label = body.label) {
 
 function checkCard(state, context, location, extra = {}) {
   const start = RESULT.indexOf("{location && contextState === 'loading' ? (");
-  const end = RESULT.indexOf('<View style={styles.section}>', RESULT.indexOf("{location && contextState === 'skipped' && (report || reportState === 'loading') ? ("));
+  const end = RESULT.indexOf('<View style={styles.section}>', RESULT.indexOf("{location && contextState === 'skipped' && (checked || reportState === 'loading') ? ("));
   assert.ok(start > 0 && end > start, 'the check card and its fault card sit between the route card and the evidence table');
   const js = ts.transpile(`return (<>${RESULT.slice(start, end)}</>);`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'card.tsx');
   return import('./appModules.mjs').then(async ({ appModule }) => {
@@ -744,6 +744,7 @@ function checkCard(state, context, location, extra = {}) {
       AckBox: 'AckBox',
       setContextState: () => {},
       report: null,
+      checked: null,
       reportState: 'idle',
       noCheckMessage: NO_CHECK_REF,
       canReport: S.offersReport(context, location),
@@ -787,7 +788,7 @@ async function assertNoCheck(body, location, line) {
     assert.ok(!all.some((node) => node.type === type), `${line}: no ${type}`);
   }
   assert.ok(!JSON.stringify(all.map((node) => node.props)).includes('Retry'), 'no Retry');
-  const written = await checkCard('none', body, location, { report: {}, reportState: 'idle' });
+  const written = await checkCard('none', body, location, { report: {}, checked: {}, reportState: 'idle' });
   assert.ok(!shown(written).includes('Written without the duplicate check.'));
 }
 

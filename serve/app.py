@@ -31,6 +31,7 @@ from fastapi.responses import JSONResponse
 from serve import logfilter, mapwrite, overrides, packs
 from serve.classifier import LABELS, BadImage, make_classifier
 from serve.geo import resolver
+from serve.hostcheck import HostCheck, allowed_names
 
 log = logging.getLogger("snap311")
 ENV_PATH = Path(os.environ.get("SNAP311_ENV", Path(__file__).resolve().parent.parent / ".env"))
@@ -477,12 +478,32 @@ class ClientRateLimit:
 
 
 app.add_middleware(ClientRateLimit)
-app.include_router(mapwrite.make_router(lambda request: _client_key(_client_ip(request)), load_env))
+
+
+def _map_area(lat, lng):
+    """The area name for a map save at the rounded point, or None. Only for a city mapwrite.area_cities() turns on, and
+    only by the resolver's own answer for the point: never the body's jurisdiction, and with no boundary file no name,
+    never the v1 San Francisco box. The name is one clean_area_name accepts, as it cleans it."""
+    cities = mapwrite.area_cities()
+    if not cities or not resolver.available():
+        return None
+    place = resolver.resolve(lat, lng)
+    if not isinstance(place, resolver.Jurisdiction) or place.id not in cities:
+        return None
+    from serve.area_name import area_name, clean_area_name
+
+    return clean_area_name(area_name(lat, lng, place.id))
+
+
+app.include_router(mapwrite.make_router(lambda request: _client_key(_client_ip(request)), load_env, _map_area))
 
 
 @app.exception_handler(RequestValidationError)
 async def _short_validation_error(request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=400, content={"error": "bad_request", "detail": "request does not match the API contract"})
+
+
+app.add_middleware(HostCheck, names=allowed_names(os.environ.get("API_HOSTS")))
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 CONTEXT_TIMEOUT_S = 6.0  # /context must never stall the app, whatever the city API does
@@ -567,8 +588,9 @@ def _warm_city_cache():
 @app.on_event("startup")
 def _startup():
     """Imports serve.claude_report, which checks the committed TLD list, so a broken list stops the API
-    here and not at its first /report. Then warms the city cache."""
+    here and not at its first /report. Then says which cities' map saves get an area name, and warms the city cache."""
     import serve.claude_report
+    log.warning("%s", mapwrite.area_cities_line())
     threading.Thread(target=_warm_city_cache, daemon=True).start()
 
 

@@ -2,10 +2,12 @@
 with a write key the app never holds, under per-caller limits keyed like the /report budget. The routes are mounted on
 a test app here, with client_of set as serve/app.py will set it. Convex is faked at serve.mapwrite._opener, so no
 test leaves the machine."""
+import ast
 import io
 import json
 import logging
 import re
+import types
 import urllib.error
 import urllib.request
 from collections import deque
@@ -15,7 +17,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from serve import area_name as area_names
 from serve import mapwrite
+from serve.geo import resolver
 from serve.tests import test_contracts
 
 contract_client = test_contracts.client
@@ -103,6 +107,7 @@ def convex(monkeypatch, clock):
     monkeypatch.setenv("MAP_CONVEX_URL", URL)
     monkeypatch.setenv("MAP_WRITE_KEY", KEY)
     monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    monkeypatch.delenv("MAP_AREA_CITIES", raising=False)
     mapwrite._hits.clear()
     monkeypatch.setattr(mapwrite, "_swept_at", float("-inf"))
     monkeypatch.setattr(mapwrite, "_global", {"save": deque(), "confirm": deque()})
@@ -115,11 +120,16 @@ def lifted(monkeypatch):
     monkeypatch.setattr(mapwrite, "GLOBAL_LIMITS", {"save": (10**6,) * 2, "confirm": (10**6,) * 2})
 
 
-def make_client(load_env=lambda: None):
+def no_area(lat, lng):
+    return None
+
+
+def make_client(load_env=lambda: None, area_of=no_area):
     import serve.app as appmod
 
     app = FastAPI()
-    app.include_router(mapwrite.make_router(lambda request: appmod._client_key(appmod._client_ip(request)), load_env))
+    app.include_router(mapwrite.make_router(lambda request: appmod._client_key(appmod._client_ip(request)), load_env,
+                                            area_of))
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -794,3 +804,353 @@ def test_the_real_routes_answer_as_the_app_replays_them(contract_client, convex,
     answers["save_map_busy"] = _answered(contract_client.post("/map/save", json=SAVE))
     pinned = json.loads((APP_FIXTURES / "mapAnswers.json").read_text())
     assert answers == pinned, json.dumps(answers, indent=2)
+
+
+class AreaOf:
+    """A stand-in for area_of that records each point it is asked about, with what the limits and Convex had seen."""
+
+    def __init__(self, convex, answer="Mission"):
+        self.convex = convex
+        self.answer = answer
+        self.calls = []
+
+    def __call__(self, lat, lng):
+        self.calls.append({"point": (lat, lng), "taken": len(mapwrite._global["save"]), "sent": len(self.convex.calls)})
+        if isinstance(self.answer, BaseException):
+            raise self.answer
+        return self.answer
+
+
+def sent_body(convex):
+    [call] = convex.calls
+    return call["body"]
+
+
+@pytest.mark.parametrize("area", ["Mission", None, "", 5, ["Mission"]])
+def test_a_body_that_carries_an_area_is_400_and_sends_nothing(convex, lifted, area):
+    area_of = AreaOf(convex)
+    r = make_client(area_of=area_of).post("/map/save", json={**SAVE, "area": area})
+    assert (r.status_code, r.json()) == (400, {"error": "bad_request", "detail": "area is set by the server, not the app"})
+    assert convex.calls == [] and area_of.calls == []
+
+
+def test_area_of_gets_exactly_the_rounded_point_once_the_limits_and_body_checks_pass(convex, lifted):
+    area_of = AreaOf(convex)
+    r = make_client(area_of=area_of).post("/map/save", json=SAVE)
+    assert (r.status_code, r.json()) == (200, {"id": ID})
+    assert area_of.calls == [{"point": (37.765, -122.419), "taken": 1, "sent": 0}]
+
+
+def test_a_name_goes_to_convex_as_area(convex, lifted):
+    make_client(area_of=AreaOf(convex, "Castro and Upper Market")).post("/map/save", json=SAVE)
+    expected = {k: v for k, v in SAVE.items() if k not in mapwrite.DROPPED}
+    expected.update(lat=37.765, lng=-122.419, city_open_nearby=2.0, area="Castro and Upper Market")
+    assert sent_body(convex) == expected
+
+
+@pytest.mark.parametrize("answer", [None, 5, b"Mission", ["Mission"], ValueError("37.765 -122.419 Mission"),
+                                    RuntimeError("boom"), TimeoutError()])
+def test_no_name_or_a_raise_means_no_area_and_the_save_still_succeeds(convex, lifted, caplog, answer):
+    with caplog.at_level(logging.DEBUG):
+        r = make_client(area_of=AreaOf(convex, answer)).post("/map/save", json=SAVE)
+    assert r.status_code == 200
+    assert r.json() == {"id": ID}
+    assert "area" not in sent_body(convex)
+    if isinstance(answer, BaseException):
+        assert f"map area name skipped: {type(answer).__name__}" in caplog.text
+    for secret in ("37.765", "-122.419", "Mission", "boom"):
+        assert secret not in caplog.text
+
+
+@pytest.mark.parametrize("change", [{"lat": 91}, {"category": ""}, {"request_id": "x"}, {"unknown": 1}, {"area": "Mission"}])
+def test_a_malformed_save_never_asks_for_a_name(convex, lifted, change):
+    area_of = AreaOf(convex)
+    assert make_client(area_of=area_of).post("/map/save", json={**SAVE, **change}).status_code == 400
+    assert area_of.calls == [] and convex.calls == []
+
+
+def test_a_save_refused_before_its_body_is_read_never_asks_for_a_name(convex, lifted):
+    area_of = AreaOf(convex)
+    client = make_client(area_of=area_of)
+    assert client.post("/map/save", content=json.dumps(SAVE).encode(), headers={"content-type": "text/plain"}).status_code == 415
+    assert client.post("/map/save", json={**SAVE, "display_name": "x" * mapwrite.BODY_MAX}).status_code == 413
+    assert area_of.calls == [] and convex.calls == []
+
+
+def test_a_save_over_the_limits_never_asks_for_a_name(convex):
+    area_of = AreaOf(convex)
+    client = make_client(area_of=area_of)
+    codes = [client.post("/map/save", json=SAVE).status_code for _ in range(7)]
+    assert codes == [200] * 5 + [429] * 2
+    assert len(area_of.calls) == 5
+
+
+def test_a_save_over_the_api_cap_never_asks_for_a_name(convex, monkeypatch):
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    monkeypatch.setattr(mapwrite, "GLOBAL_LIMITS", {"save": (2, 1000), "confirm": (600, 2000)})
+    area_of = AreaOf(convex)
+    client = make_client(area_of=area_of)
+    codes = [client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": f"203.0.113.{i}"}).status_code
+             for i in range(4)]
+    assert codes == [200, 200, 429, 429]
+    assert len(area_of.calls) == 2
+
+
+@pytest.mark.parametrize("unset", ["MAP_CONVEX_URL", "MAP_WRITE_KEY"])
+def test_a_map_that_is_not_set_up_never_asks_for_a_name(convex, lifted, monkeypatch, unset):
+    monkeypatch.delenv(unset)
+    area_of = AreaOf(convex)
+    r = make_client(area_of=area_of).post("/map/save", json=SAVE)
+    assert (r.status_code, r.json()) == (503, mapwrite.UNAVAILABLE)
+    assert area_of.calls == [] and convex.calls == []
+
+
+def test_a_map_set_up_by_the_settings_file_asks_for_a_name_after_it_is_read(convex, lifted, monkeypatch):
+    monkeypatch.delenv("MAP_WRITE_KEY")
+    area_of = AreaOf(convex)
+    r = make_client(load_env=lambda: monkeypatch.setenv("MAP_WRITE_KEY", KEY), area_of=area_of).post("/map/save", json=SAVE)
+    assert r.status_code == 200 and len(area_of.calls) == 1
+    assert sent_body(convex)["area"] == "Mission"
+
+
+def test_an_encampment_is_refused_here_as_convex_refuses_it_and_never_asks_for_a_name(convex, lifted):
+    area_of = AreaOf(convex)
+    body = {**SAVE, "category": "encampment", "model_label": "encampment", "submitted_label": "encampment"}
+    r = make_client(area_of=area_of).post("/map/save", json=body)
+    assert (r.status_code, r.json()) == (422, mapwrite.NOT_MAPPED)
+    assert area_of.calls == [] and convex.calls == []
+
+
+@pytest.mark.parametrize("category", ["Encampment", " encampment", "encampments"])
+def test_only_the_exact_label_is_refused_here_as_in_convex(convex, lifted, category):
+    make_client().post("/map/save", json={**SAVE, "category": category})
+    assert len(convex.calls) == 1
+
+
+def test_the_api_refuses_the_categories_convex_keeps_off_the_map():
+    text = (ROOT / "convex/functions/reports.ts").read_text()
+    listed = re.search(r"export const NOT_MAPPED = new Set\(\[([^\]]*)\]\);", text)
+    assert listed, "convex/functions/reports.ts lists NOT_MAPPED"
+    assert mapwrite.OFF_MAP == set(re.findall(r"'([a-z_]+)'", listed.group(1)))
+    assert re.search(r"if \(NOT_MAPPED\.has\(args\.category\)\) \{\s*throw new ConvexError\('encampment_not_mapped'\);",
+                     text), "Convex compares the category as it is sent, with no change of case or spaces"
+
+
+def test_a_repeat_with_a_new_name_goes_with_the_same_request_id(convex, lifted):
+    area_of = AreaOf(convex)
+    client = make_client(area_of=area_of)
+    first = client.post("/map/save", json=SAVE)
+    area_of.answer = "Noe Valley"
+    convex.answer = Answer(200, {"id": ID, "repeated": True})
+    again = client.post("/map/save", json=SAVE)
+    assert first.json() == again.json() == {"id": ID}
+    assert [(c["body"]["request_id"], c["body"]["area"]) for c in convex.calls] == [(REQUEST, "Mission"),
+                                                                                  (REQUEST, "Noe Valley")]
+
+
+def place(jurisdiction_id):
+    return resolver.Jurisdiction(id=jurisdiction_id, kind="adapter_city", name=jurisdiction_id, county=None,
+                                 near_boundary=False, place_geoid=None, county_fips=None)
+
+
+@pytest.fixture()
+def lookups(monkeypatch):
+    """Patches the resolver and area_name for serve.app._map_area. resolved maps a point to the resolver's id; asked
+    records every area_name call and every resolve."""
+    record = types.SimpleNamespace(asked=[], resolved={}, available=True, resolves=[])
+
+    def fake_area_name(lat, lng, jurisdiction_id):
+        record.asked.append((lat, lng, jurisdiction_id))
+        return {"sf": "Mission", "la": "Venice", "sd": "Pacific Beach"}[jurisdiction_id]
+
+    def fake_resolve(lat, lng):
+        record.resolves.append((lat, lng))
+        return place(record.resolved[(lat, lng)])
+
+    monkeypatch.setattr(area_names, "area_name", fake_area_name)
+    monkeypatch.setattr(resolver, "available", lambda: record.available)
+    monkeypatch.setattr(resolver, "resolve", fake_resolve)
+    return record
+
+
+SD_SAVE = {**SAVE, "lat": 32.7971234, "lng": -117.2541234, "jurisdiction": "sd"}
+
+
+def app_area_client():
+    import serve.app as appmod
+
+    return make_client(area_of=appmod._map_area)
+
+
+@pytest.mark.parametrize("setting", [None, "", " ", ",", " , ,"])
+def test_with_the_setting_unset_or_empty_there_is_no_lookup_at_all(convex, lifted, lookups, monkeypatch, setting):
+    if setting is not None:
+        monkeypatch.setenv("MAP_AREA_CITIES", setting)
+    lookups.resolved = {(37.765, -122.419): "sf", (32.797, -117.254): "sd"}
+    client = app_area_client()
+    for body in (SAVE, SD_SAVE):
+        assert client.post("/map/save", json=body).status_code == 200
+    assert lookups.asked == [] and lookups.resolves == []
+    assert ["area" in c["body"] for c in convex.calls] == [False, False]
+
+
+@pytest.mark.parametrize("setting", ["sd", " sd ", "sd,", "sd,sd", "sf,la,sd", " la , sd , sf "])
+def test_sd_is_looked_up_only_for_sd(convex, lifted, lookups, monkeypatch, setting):
+    monkeypatch.setenv("MAP_AREA_CITIES", setting)
+    lookups.resolved = {(37.765, -122.419): "sf", (32.797, -117.254): "sd", (34.05, -118.25): "la"}
+    client = app_area_client()
+    for body in (SAVE, SD_SAVE, {**SAVE, "lat": 34.05, "lng": -118.25, "jurisdiction": "la"}):
+        assert client.post("/map/save", json=body).status_code == 200
+    assert lookups.asked == [(32.797, -117.254, "sd")]
+    assert [c["body"].get("area") for c in convex.calls] == [None, "Pacific Beach", None]
+
+
+@pytest.mark.parametrize("setting", ["sf", "la", "sf,la"])
+def test_a_city_the_privacy_text_does_not_describe_gets_no_lookup(convex, lifted, lookups, monkeypatch, setting):
+    monkeypatch.setenv("MAP_AREA_CITIES", setting)
+    lookups.resolved = {(37.765, -122.419): "sf", (34.05, -118.25): "la"}
+    client = app_area_client()
+    for body in (SAVE, {**SAVE, "lat": 34.05, "lng": -118.25, "jurisdiction": "la"}):
+        assert client.post("/map/save", json=body).status_code == 200
+    assert lookups.asked == []
+
+
+@pytest.mark.parametrize("setting", ["sd,oakland", "sd,SD", "sd;sf", "sd,ca_generic", "sd,outside_ca", "*", "all",
+                                     "sd,s d"])
+def test_any_city_but_sf_la_and_sd_in_the_setting_turns_every_lookup_off(convex, lifted, lookups, monkeypatch, setting):
+    monkeypatch.setenv("MAP_AREA_CITIES", setting)
+    lookups.resolved = {(32.797, -117.254): "sd"}
+    assert app_area_client().post("/map/save", json=SD_SAVE).status_code == 200
+    assert lookups.asked == [] and lookups.resolves == []
+    assert mapwrite.area_cities() == frozenset()
+
+
+def test_the_resolver_names_the_city_never_the_body(convex, lifted, lookups, monkeypatch):
+    monkeypatch.setenv("MAP_AREA_CITIES", "sd")
+    lookups.resolved = {(37.765, -122.419): "sf", (32.797, -117.254): "sd"}
+    client = app_area_client()
+    assert client.post("/map/save", json={**SAVE, "jurisdiction": "sd"}).status_code == 200
+    assert client.post("/map/save", json={**SD_SAVE, "jurisdiction": "la"}).status_code == 200
+    assert client.post("/map/save", json={k: v for k, v in SD_SAVE.items() if k != "jurisdiction"}).status_code == 200
+    assert lookups.asked == [(32.797, -117.254, "sd")] * 2
+    assert [c["body"].get("area") for c in convex.calls] == [None, "Pacific Beach", "Pacific Beach"]
+
+
+def test_a_body_saying_la_at_an_sf_point_looks_up_sf(convex, lifted, lookups, monkeypatch):
+    monkeypatch.setattr(mapwrite, "AREA_LOOKUP_DESCRIBED", mapwrite.AREA_CITIES)
+    monkeypatch.setenv("MAP_AREA_CITIES", "sf,la")
+    lookups.resolved = {(37.765, -122.419): "sf"}
+    assert app_area_client().post("/map/save", json={**SAVE, "jurisdiction": "la"}).status_code == 200
+    assert lookups.asked == [(37.765, -122.419, "sf")]
+    assert sent_body(convex)["area"] == "Mission"
+
+
+def test_without_the_boundary_file_there_is_no_name_and_no_v1_box(convex, lifted, lookups, monkeypatch):
+    import serve.app as appmod
+
+    monkeypatch.setattr(mapwrite, "AREA_LOOKUP_DESCRIBED", mapwrite.AREA_CITIES)
+    monkeypatch.setenv("MAP_AREA_CITIES", "sf,la,sd")
+    lookups.available = False
+    assert appmod._in_v1_sf(37.765, -122.419)
+    assert app_area_client().post("/map/save", json=SAVE).status_code == 200
+    assert lookups.asked == [] and lookups.resolves == []
+    assert "area" not in sent_body(convex)
+
+
+def test_a_resolver_that_raises_or_answers_no_jurisdiction_gives_no_name(convex, lifted, lookups, monkeypatch, caplog):
+    monkeypatch.setenv("MAP_AREA_CITIES", "sd")
+    client = app_area_client()
+    with caplog.at_level(logging.DEBUG):
+        assert client.post("/map/save", json=SD_SAVE).status_code == 200
+    assert "map area name skipped: KeyError" in caplog.text and "32.797" not in caplog.text
+    monkeypatch.setattr(resolver, "resolve", lambda lat, lng: {"id": "sd"})
+    assert client.post("/map/save", json=SD_SAVE).status_code == 200
+    assert lookups.asked == []
+    assert ["area" in c["body"] for c in convex.calls] == [False, False]
+
+
+def test_a_name_area_name_gives_that_is_not_clean_is_left_out(convex, lifted, lookups, monkeypatch):
+    monkeypatch.setenv("MAP_AREA_CITIES", "sd")
+    lookups.resolved = {(32.797, -117.254): "sd"}
+    for given, sent in (("Mission\u200bBay", None), ("Fisherman\u2019s   Wharf", "Fisherman's Wharf"), ("", None)):
+        monkeypatch.setattr(area_names, "area_name", lambda lat, lng, jurisdiction_id, given=given: given)
+        convex.calls.clear()
+        assert app_area_client().post("/map/save", json=SD_SAVE).status_code == 200
+        assert sent_body(convex).get("area") == sent
+
+
+def test_the_real_api_names_the_area_through_the_resolver(contract_client, convex, lifted, lookups, monkeypatch):
+    monkeypatch.setenv("MAP_AREA_CITIES", "sd")
+    lookups.resolved = {(32.797, -117.254): "sd"}
+    assert contract_client.post("/map/save", json=SD_SAVE).json() == {"id": ID}
+    assert sent_body(convex)["area"] == "Pacific Beach"
+
+
+def test_the_real_api_asks_for_no_name_by_default(contract_client, convex, lifted, lookups):
+    lookups.resolved = {(32.797, -117.254): "sd"}
+    assert contract_client.post("/map/save", json=SD_SAVE).json() == {"id": ID}
+    assert lookups.asked == [] and "area" not in sent_body(convex)
+
+
+POLICY_SENTENCES = {
+    "sf": "When you tap Add to map for a report in San Francisco, our server also sends DataSF the location rounded to "
+          "about 100 meters, to find the name of the area near it.",
+    "la": "When you tap Add to map for a report in Los Angeles, our server also sends the city's open-data service a "
+          "small area around the location rounded to about 100 meters, to find the name of the area near it.",
+}
+
+
+def plain(text):
+    return re.sub(r"\s+", " ", text.replace("\u2019", "'"))
+
+
+def test_every_city_that_gets_a_lookup_but_sd_has_its_sentence_in_the_privacy_text():
+    """San Diego sends nothing, so it needs no sentence. A city whose lookup asks a city service is allowed only once
+    docs/PRIVACY.md says so, in design's words."""
+    assert "sd" in mapwrite.AREA_LOOKUP_DESCRIBED and mapwrite.AREA_LOOKUP_DESCRIBED <= mapwrite.AREA_CITIES
+    privacy = plain((ROOT / "docs/PRIVACY.md").read_text(encoding="utf-8"))
+    for city in sorted(mapwrite.AREA_LOOKUP_DESCRIBED - {"sd"}):
+        assert city in POLICY_SENTENCES, f"{city} has no privacy sentence to look for"
+        assert plain(POLICY_SENTENCES[city]) in privacy, f"docs/PRIVACY.md does not describe {city}'s area lookup"
+
+
+@pytest.mark.parametrize("setting, line", [
+    (None, "map area names are on for: none"),
+    ("", "map area names are on for: none"),
+    ("sd", "map area names are on for: sd"),
+    (" sd , sd ", "map area names are on for: sd"),
+    ("sf", "map area names are on for: none; held back until the privacy text describes them: sf"),
+    ("sd,la,sf", "map area names are on for: sd; held back until the privacy text describes them: la, sf"),
+    ("sd,oakland", "map area names are on for: none, since MAP_AREA_CITIES names a city other than sf, la and sd"),
+])
+def test_the_startup_line_says_which_cities_are_on(monkeypatch, setting, line):
+    monkeypatch.delenv("MAP_AREA_CITIES", raising=False)
+    if setting is not None:
+        monkeypatch.setenv("MAP_AREA_CITIES", setting)
+    assert mapwrite.area_cities_line() == line
+    assert "oakland" not in line
+
+
+def test_the_api_says_it_once_at_startup(monkeypatch, caplog):
+    import serve.app as appmod
+
+    monkeypatch.setenv("MAP_AREA_CITIES", "sd")
+    monkeypatch.setattr(appmod, "_warm_city_cache", lambda: None)
+    with caplog.at_level(logging.DEBUG):
+        appmod._startup()
+    lines = [r.getMessage() for r in caplog.records if r.name == "snap311" and "map area names" in r.getMessage()]
+    assert lines == ["map area names are on for: sd"]
+
+
+def _source_constant(path, name):
+    tree = ast.parse((ROOT / path).read_text())
+    [value] = [node.value for node in tree.body if isinstance(node, ast.Assign)
+               and [getattr(t, "id", None) for t in node.targets] == [name]]
+    return ast.literal_eval(value)
+
+
+def test_the_name_lookup_and_the_map_call_together_take_at_most_ten_seconds():
+    lookup = _source_constant("serve/area_name.py", "TIMEOUT_S")
+    call = _source_constant("serve/mapwrite.py", "TIMEOUT_S")
+    assert (lookup, call) == (area_names.TIMEOUT_S, mapwrite.TIMEOUT_S)
+    assert lookup + call <= 10

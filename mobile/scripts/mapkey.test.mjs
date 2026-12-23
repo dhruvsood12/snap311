@@ -251,21 +251,21 @@ test('each legend chip is one screen reader element that names its group and cou
 });
 
 test('open, the summary is capped at the space above the tab bar, and the chips and note scroll under the toggle row', async () => {
-  assert.equal(layout.summaryMax(0, 47), null, 'before the screen is measured nothing is capped');
-  assert.equal(layout.summaryMax(10, 24), 0, 'a screen shorter than its insets caps the card at 0, never at a negative height');
-  assert.equal(layout.summaryMax(36, 24), 0);
-  assert.equal(layout.summaryMax(37, 24), 1);
+  assert.equal(layout.summaryMax(0, 47, 112), null, 'before the screen is measured nothing is capped');
+  assert.equal(layout.summaryMax(10, 24, 112), 0, 'a screen shorter than its insets caps the card at 0, never at a negative height');
+  assert.equal(layout.summaryMax(36, 24, 112), 0);
+  assert.equal(layout.summaryMax(37, 24, 112), 1);
   for (const [width, height, top, bottom] of [[360, 640, 24, 0], [375, 667, 20, 0], [390, 844, 47, 34]]) {
     for (const fontScale of [1, 2]) {
       const screenAbove = height - tabBarHeight(fontScale, bottom);
-      const cap = layout.summaryMax(screenAbove, top);
-      assert.equal(top + 4 + cap + 8, screenAbove, `${width}x${height} at ${fontScale}: the card ends 8 pt above the tab bar`);
+      const cap = layout.summaryMax(screenAbove, top, closedSummaryHeight(fontScale));
+      assert.equal(top + 4 + cap + 8, screenAbove - layout.MIN_LIST_PT, `${width}x${height} at ${fontScale}: the card leaves the shortest map or list above the tab bar (#219)`);
       assert.ok(cap > 0);
     }
   }
-  assert.equal(layout.summaryMax(640 - tabBarHeight(2, 0), 24), 640 - 110 - 24 - 12, 'a 360x640 phone at 2x leaves 494 pt for the open summary');
+  assert.equal(layout.summaryMax(640 - tabBarHeight(2, 0), 24, closedSummaryHeight(2)), 640 - 110 - 24 - 12 - 72, 'a 360x640 phone at 2x leaves 422 pt for the open summary');
   const code = flat(source('app/(tabs)/map.tsx'));
-  assert.match(code, /<Summary[^>]*maxHeight=\{summaryMax\(screenHeight, insets\.top\)\}/, 'the screen height is measured above the tab bar, which the tabs layout places below the scene');
+  assert.match(code, /<Summary[^>]*maxHeight=\{summaryMax\(screenHeight, insets\.top, closedSummaryHeight\)\}/, 'the screen height is measured above the tab bar, which the tabs layout places below the scene');
   const body = code.slice(code.indexOf('function Summary('), code.indexOf('function useAppActive('));
   assert.match(body, /style=\{\[styles\.summary, \{ top: top \+ 4 \}, keyOpen && maxHeight !== null && \{ maxHeight \}\]\}/, 'the cap applies only while the key is open');
   assert.match(code, / key: \{ flexGrow: 0 \},/, 'the key scrolls inside the capped card instead of pushing it taller');
@@ -323,7 +323,7 @@ test('the screen reader meets the header, Map/List, the totals, the toggle, then
   assert.match(styles, / keyLineStacked: \{ alignItems: 'flex-start' \},/, 'from STACK_SCALE it takes its own line, on the left');
   const body = code.slice(code.indexOf('function Summary('), code.indexOf('function useAppActive('));
   assert.match(body, /const stacked = keyStacked\(fontScale\);/);
-  assert.match(body, /<View style=\{stacked \? styles\.keyLineStacked : styles\.keyLine\}> <Text style=\{\[styles\.totals, !stacked && styles\.totalsBeside\]\}>/);
+  assert.match(body, /<View style=\{stacked \? styles\.keyLineStacked : styles\.keyLine\} onLayout=.*?> <Text style=\{\[styles\.totals, !stacked && styles\.totalsBeside\]\}>/);
 });
 
 test('the live harness draws the same markup as the static renderer until a layout arrives', async () => {
@@ -354,6 +354,9 @@ function laidOut(view) {
     }
     if (owner !== 'Summary') {
       return null;
+    }
+    if (!html.includes('data-label="Show places as a list"')) {
+      return { width: screen.width - 48, height: (/data-label="(?:Show|Hide) key"/.test(html) ? view.closed : view.bare) - 63, y: 52 };
     }
     const cap = Number(html.slice(0, html.indexOf('>')).match(/data-maxh="([\d.]+)"/)?.[1] ?? Infinity);
     const totals = / in \d+ places?\b/.test(shownText(html));
@@ -427,7 +430,7 @@ test('below STACK_SCALE, with a place card open, Show key keeps the totals and t
         live.press('Close');
         assert.equal(live.idOf('Close'), null, `${at}: the card closed`);
         const full = view.heights.at(-1);
-        assert.equal(full, Math.min(view.closed + 10 + key, layout.summaryMax(view.above, view.top)), `${at}: with the card closed the key takes its full height again`);
+        assert.equal(full, Math.min(view.closed + 10 + key, layout.summaryMax(view.above, view.top, view.closed)), `${at}: with the card closed the key takes its full height again`);
         assert.equal(element(summaryOf(live.html()), 'Hide key')?.expanded, 'true', at);
         live.press(pin);
         summary = summaryOf(live.html());
@@ -436,7 +439,7 @@ test('below STACK_SCALE, with a place card open, Show key keeps the totals and t
           assert.equal(summaryCap(summary), String(layout.roomAboveCard(view.above, view.top)), `${at}: held to the room above the card`);
         } else {
           assert.deepEqual(labels(summary), ['Show places as a list'], `${at}: a key already open that does not fit still collapses the summary to its header, as before`);
-          assert.equal(summaryCap(summary), String(layout.summaryMax(view.above, view.top)), `${at}: and the header is never held to the room above the card`);
+          assert.equal(summaryCap(summary), String(layout.summaryMax(view.above, view.top, view.closed)), `${at}: and the header is never held to the room above the card`);
         }
         live.press('Close');
       });

@@ -29,6 +29,7 @@ Neither PDDL nor CC0 requires attribution. Fixline credits each city anyway, so 
 - **Terms of use:** https://sf.gov/reports/april-2017/datasf-terms-use [202, empty body to curl]. The content is UNVERIFIED. Search results describe a PDDL section, a no-warranty disclaimer and an indemnity.
 - **What Fixline sends:** from its server, never from the phone. `nearby_open` sends the category's filter and `within_circle(point, lat, lng, 75)` with the point to 6 decimal places, to find open cases filed in the last 30 days. `nearest_address` sends `within_circle` with a 40 m radius, to find the nearest address in city records. Both are in `serve/citydata.py`. The User-Agent is `calhacks-snap311-context`, and the server's own app token is sent when one is set. The resident's photo, note and IP address are never sent.
 - **When:** for each nearby check (`/context`), and again when the server writes a report (`report` in `serve/app.py` calls the San Francisco lookup for the report's point).
+- **Area names for the live map, not in use yet:** `serve/area_name.py` can find the name of the area near a map entry, and nothing calls it yet. When a map write calls it, the server will also send DataSF `within_circle` with the point rounded to 3 decimals, as the map stores it, first for the reports within 75 m and then for those within 300 m if fewer than five named ones are that close (the circles it asks for are 1 m wider, because DataSF may measure slightly differently). That is one or two queries for each save, within two seconds for both together. It asks only for `analysis_neighborhood` and the position of reports of every type, so the kind of problem is not in the query. Nothing about the point is kept after the answer.
 - **Fix times:** computed from the dataset off the request path and cached on the server. A request never queries for them.
 
 ## Los Angeles: MyLA311
@@ -41,6 +42,7 @@ Neither PDDL nor CC0 requires attribution. Fixline credits each city anyway, so 
 - **Terms of use:** https://data.lacity.org/terms-of-use [200], dated May 2014. Data is provided "as is", and the City makes no warranty of its completeness or accuracy. Users may not misrepresent their affiliation with any person or entity.
 - **What Fixline's server sends:** a box of about 75 m each way around the point, as `between` conditions on the latitude and longitude columns to 6 decimal places, plus the case type, status and date filters (`nearby_open` in `serve/cities/la.py`). The User-Agent is `snap311-la-context`, and the server's own app token is sent when one is set. The resident's photo, note and IP address are never sent.
 - **When:** for each nearby check (`/context`) at a point the server places in Los Angeles. Reports are not written for Los Angeles yet, so `report` in `serve/app.py` answers not yet before any Los Angeles call.
+- **Area names for the live map, not in use yet:** as in San Francisco, with a box of about 75 m and then 300 m each way around the rounded point, and the column `locator_sr_neigborhood_council_1` (the city's spelling). It can take up to four queries for each save, because this year's dataset and last year's can each be tried at both distances. While the pack names one dataset for both, as it does now, it is one or two. The two-second limit covers all of them together. The kind of problem is not in the query, and nothing about the point is kept after the answer.
 
 ## San Diego: Get It Done
 
@@ -51,6 +53,7 @@ Neither PDDL nor CC0 requires attribution. Fixline credits each city anyway, so 
 - **Terms of use:** https://data.sandiego.gov/help/guides/terms/ [200]. The data is "as is" and "subject to error". Users indemnify the City and have a duty to defend it.
 - **Portal FAQ:** https://data.sandiego.gov/help/guides/faq/ [200] says there are no limits on use or redistribution of the data.
 - **What Fixline sends:** nothing about the resident. The server downloads the whole file with a conditional GET (`_download` in `serve/cities/sd.py`, User-Agent `snap311-city-context`) and searches its own copy (`offline = True`; `context` reads the local index).
+- **Area names for the live map, not in use yet:** `serve/area_name.py` reads the `comm_plan_name` column of the same file, so this sends nothing either.
 
 ## Training photos for Fixline's model
 

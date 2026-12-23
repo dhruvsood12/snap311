@@ -2,7 +2,8 @@
 not exist, and drop any Anthropic key from the shell, before any test imports serve.app, so the API under
 test never loads a developer's secrets or spends their credit. The host overrides (ANTHROPIC_BASE_URL and the
 SNAP311_*_URL settings of serve/overrides.py) are dropped too, so every test starts from the real hosts, which the
-guard refuses.
+guard refuses. API_HOSTS is testserver, the host name starlette's TestClient sends, so the app under test answers it
+(serve/hostcheck.py). The app itself never knows that name.
 
 No test reaches the network or starts a process: the audit-hook guard in serve/tests/netguard.py, registered
 here, refuses both and fails the test that tried. A test that starts the API, in this process or as a child, does it
@@ -25,6 +26,7 @@ from serve.tests.netguard import (allow_subprocess, no_network, pytest_configure
 from serve.tests.sf_isolation import sf_isolated
 
 os.environ["SNAP311_ENV"] = "/nonexistent/snap311-tests-never-read-a-real.env"
+os.environ["API_HOSTS"] = "testserver"
 for _name in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "SNAP311_SF_API_URL", "SNAP311_LA_API_URL",
               "SNAP311_SD_FILE_URL"):
     os.environ.pop(_name, None)

@@ -2,7 +2,7 @@
 keyed HTTP action (convex/functions/http.ts), and only this module holds the key, so the Convex URL that ships in the
 app bundle can no longer write on its own.
 
-make_router(client_of, load_env) builds the routes. serve/app.py mounts them with client_of set to the /report
+make_router(client_of, load_env, area_of) builds the routes. serve/app.py mounts them with client_of set to the /report
 budget's caller key, _client_key(_client_ip(request)): the socket peer, or cf-connecting-ip when
 TRUST_CF_CONNECTING_IP=1, so callers behind a tunnel are told apart the same way as for /report. Each caller has its
 own limits a minute, an hour and a day (LIMITS), counted before the body is read. Each is at most a quarter of the
@@ -12,7 +12,12 @@ caller keys can be forged, as /report's global caps do. Many callers together ca
 
 A save forwards only what the map stores: the shape is checked, the point is rounded to 3 decimals as Convex stores
 it, and the address and title are dropped. Every write carries the app's request_id, so a repeat after a timeout
-returns the same pin or +1 count; nothing here retries.
+returns the same pin or +1 count; nothing here retries. An encampment is refused here with the 422 Convex gives
+(OFF_MAP, NOT_MAPPED in convex/functions/reports.ts), and a body that carries "area" is a 400: only the server names
+the area. Once the save has passed the limits and the body checks and the map is set up, area_of names the area near
+the rounded point (with_area). MAP_AREA_CITIES turns that on for the cities it lists that AREA_LOOKUP_DESCRIBED also
+holds, the ones the privacy text describes (area_cities); it is off by default, and any city but sf, la and sd in it
+turns it off for all.
 
 MAP_CONVEX_URL is the deployment's https://<name>.convex.cloud address (the HTTP action answers on the matching
 .convex.site address) and MAP_WRITE_KEY its write key, 32 to 256 characters, read at request time. Without both, or
@@ -60,8 +65,12 @@ OPTIONAL_TEXT = {"submitted_label": 32, "jurisdiction": 16}
 CHOICES = {"location_source": {"photo", "gps", "typed"}, "chosen_by": {"model", "resident"}}
 AUTHORITY_GROUPS = {"streets", "traffic", "water_sewer", "cleanliness", "other"}
 DROPPED = {"address", "title_en"}
+SERVER_ONLY = {"area"}
 KNOWN = set(TEXT_FIELDS) | set(OPTIONAL_TEXT) | set(CHOICES) | DROPPED | {
     "request_id", "lat", "lng", "confidence", "agrees_with_classifier", "city_open_nearby", "authority_group"}
+OFF_MAP = frozenset({"encampment"})
+AREA_CITIES = frozenset({"sf", "la", "sd"})
+AREA_LOOKUP_DESCRIBED = frozenset({"sd"})
 
 UNAVAILABLE = {"error": "map_unavailable", "detail": "the live map is unavailable right now"}
 BUSY = {"error": "rate_limited", "detail": "the map is busy, try again in a minute"}
@@ -103,6 +112,31 @@ def config():
 
 def ready():
     return config() is not None
+
+
+def _area_setting():
+    """(the cities MAP_AREA_CITIES names, whether every one of them is sf, la or sd)."""
+    named = {part.strip() for part in (os.environ.get("MAP_AREA_CITIES") or "").split(",")} - {""}
+    return named, named <= AREA_CITIES
+
+
+def area_cities():
+    """The cities whose saves get an area name, read at call time: those MAP_AREA_CITIES names that
+    AREA_LOOKUP_DESCRIBED also holds. Empty when the setting is unset or empty, and empty when it names anything but
+    sf, la and sd."""
+    named, known = _area_setting()
+    return frozenset(named & AREA_LOOKUP_DESCRIBED) if known else frozenset()
+
+
+def area_cities_line():
+    """The startup line: which cities get an area name, or none. It names no point and no name."""
+    named, known = _area_setting()
+    if not known:
+        return "map area names are on for: none, since MAP_AREA_CITIES names a city other than sf, la and sd"
+    on = ", ".join(sorted(named & AREA_LOOKUP_DESCRIBED)) or "none"
+    held = ", ".join(sorted(named - AREA_LOOKUP_DESCRIBED))
+    return f"map area names are on for: {on}" + (f"; held back until the privacy text describes them: {held}"
+                                                   if held else "")
 
 
 def _wait_in(hits, now, windows, limits):
@@ -203,6 +237,8 @@ def save_args(body):
     category, the work group and the rest again."""
     if not isinstance(body, dict):
         return _bad("send a JSON object"), None
+    if SERVER_ONLY & set(body):
+        return _bad("area is set by the server, not the app"), None
     unknown = sorted(set(body) - KNOWN)
     if unknown:
         return _bad(f"unknown field {unknown[0][:32]!r}"), None
@@ -245,7 +281,20 @@ def save_args(body):
         if not _choice(body["authority_group"], AUTHORITY_GROUPS):
             return _bad("authority_group is not a work group"), None
         args["authority_group"] = body["authority_group"]
+    if args["category"] in OFF_MAP:
+        return (422, NOT_MAPPED), None
     return None, args
+
+
+def with_area(area_of, args):
+    """args with "area" when area_of(lat, lng), called with the rounded point, gives text. None, anything else or a
+    raise leaves the area out and the save goes on. A raise logs its class only, never the point or a name."""
+    try:
+        name = area_of(args["lat"], args["lng"])
+    except Exception as e:
+        log.warning("map area name skipped: %s", type(e).__name__)
+        return args
+    return {**args, "area": name} if isinstance(name, str) else args
 
 
 def confirm_args(body):
@@ -337,12 +386,14 @@ def _declared_json(request):
     return media == "application/json"
 
 
-def make_router(client_of, load_env):
+def make_router(client_of, load_env, area_of):
     """The two routes. client_of(request) names the caller for the limits; load_env() rereads the API's settings file
-    when the map is not set up yet, so the two lines can be added while the server runs."""
+    when the map is not set up yet, so the two lines can be added while the server runs. area_of(rounded_lat,
+    rounded_lng) names the area near a save's point or is None (with_area); it runs only once the save has passed the
+    limits and the body checks and the map is set up."""
     router = APIRouter()
 
-    async def handle(request, op, shape, send):
+    async def handle(request, op, shape, send, area_of=None):
         if not _declared_json(request):
             return JSONResponse(status_code=415, content=NOT_JSON)
         scope, wait = take(op, client_of(request))
@@ -364,6 +415,8 @@ def make_router(client_of, load_env):
             return JSONResponse(status_code=problem[0], content=problem[1])
         if not ready():
             load_env()
+        if area_of is not None and ready():
+            args = await run_in_threadpool(with_area, area_of, args)
         status, content = await run_in_threadpool(send, args)
         return JSONResponse(status_code=status, content=content)
 
@@ -371,7 +424,7 @@ def make_router(client_of, load_env):
     async def map_save(request: Request):
         """A live-map save: 200 {"id"}, 400 for a malformed body, 413 over BODY_MAX, 422 when the map refuses it, 429
         when this caller or the map is busy, 503 when the map is not set up or did not answer."""
-        return await handle(request, "save", save_args, save)
+        return await handle(request, "save", save_args, save, area_of)
 
     @router.post("/map/confirm")
     async def map_confirm(request: Request):
