@@ -296,6 +296,20 @@ def test_a_word_the_script_got_right_leaves_the_fail_in_place(made, capsys):
     assert read.verdict()["standing"] == ["no_contacts"] and say(capsys, files)[0] == 1
 
 
+def test_the_result_leads_with_its_note_on_the_page_and_in_the_final_verdict(made, capsys):
+    files = made("clean")
+    result = json.loads(files.result.read_text(encoding="utf-8"))
+    assert result["decline_note"] is None and result["stopped_early"] is None
+    result.update(decline_note="The old rule <fails>.", stopped_early="stopped & left")
+    files.result.write_text(json.dumps(result), encoding="utf-8")
+    text = A.overview(reading(files))[2]
+    assert text.index(">PASS<") < text.index("<b>The old rule &lt;fails&gt;.</b>") < text.index("criteria passed") < text.index("stopped &amp; left")
+    lead = "The script's own result: PASS\nNOTE: The old rule <fails>.\nNOTE: stopped & left\n"
+    assert say(capsys, files)[1].startswith(lead)
+    read_all(reading(files))
+    assert say(capsys, files)[1].startswith(lead + "After the reading: PASS\n")
+
+
 def test_a_failure_of_another_kind_stands_whatever_the_reading_says(made, capsys):
     files = made("worse")
     read = reading(files)

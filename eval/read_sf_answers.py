@@ -778,8 +778,10 @@ def overview(reading: Reading) -> tuple[str, str, str]:
     result, texts = run.result, run.result["criteria_text"]
     names = lambda keys: "<ul>" + "".join(f"<li>{spoken(texts.get(k, k))}</li>" for k in keys) + "</ul>"
     link = lambda i: f'<a href="/read/{escape(run.rows[i].language)}#a{escape(i)}">{escape(i)}</a>'
-    script = f"<p>It missed {len(result['failed'])} of its {len(result['criteria'])} criteria:</p>{names(result['failed'])}" if result["failed"] else f"<p>All {len(result['criteria'])} of its criteria passed.</p>"
-    script += "".join(f"<p>{escape(str(t))}</p>" for t in (result.get("decline_note"), result.get("stopped_early") and f"The run stopped early: {result['stopped_early']}") if t)
+    note = f"<p><b>{escape(result['decline_note'])}</b></p>" if result["decline_note"] else ""
+    script = note + (f"<p>It missed {len(result['failed'])} of its {len(result['criteria'])} criteria:</p>{names(result['failed'])}" if result["failed"] else f"<p>All {len(result['criteria'])} of its criteria passed.</p>")
+    if result["stopped_early"]:
+        script += f"<p>The run stopped early: {escape(result['stopped_early'])}</p>"
     mine = ""
     if v["broken"]:
         mine += f"<p>Not fine: {', '.join(map(link, v['broken']))}.</p>"
@@ -914,12 +916,13 @@ def make_server(reading: Reading) -> M.Server:
 
 def report(run: Run, out: Path) -> tuple[str, bool]:
     """(the final verdict with the paperwork behind it, whether it is a pass), from the files alone."""
+    first = [f"The script's own result: {'PASS' if run.result['pass'] else 'FAIL'}", *(f"NOTE: {run.result[k]}" for k in ("decline_note", "stopped_early") if run.result[k])]
     if not out.is_file():
-        return f"The script's own result: {'PASS' if run.result['pass'] else 'FAIL'}\nAfter the reading: Not finished: there is no {out.name} yet", False
+        return "\n".join([*first, f"After the reading: Not finished: there is no {out.name} yet"]), False
     raw = out.read_bytes()
     read_by, answers, languages = read_file(run, raw, out.name)
     v, times = verdict(run, answers, languages), sorted(a["at"] for a in answers.values())
-    lines = [f"The script's own result: {v['script']}", *(f"  failed: {k}" for k in run.result["failed"]), f"After the reading: {v['after']}",
+    lines = [*first, *(f"  failed: {k}" for k in run.result["failed"]), f"After the reading: {v['after']}",
              f"Read by {read_by}: {v['read']} of {v['of']} answers" + (f", {times[0]} to {times[-1]}" if times else ""),
              *(f"  {language_name(lang)}: {'read without a translator' if how['reads'] else how['translator'] or 'translator not named'}" for lang, how in languages.items()),
              f"Rows with no answer to read: {len(run.silent)}"]
