@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import sys
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
@@ -1095,6 +1096,7 @@ def fresh_report_writer(monkeypatch, **env):
         monkeypatch.setenv(name, value)
     spec = importlib.util.spec_from_file_location("claude_report_fresh", R.__file__)
     module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)
     spec.loader.exec_module(module)
     return module
 
