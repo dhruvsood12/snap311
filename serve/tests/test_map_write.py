@@ -715,3 +715,49 @@ def test_the_map_routes_are_not_in_the_shared_socket_peer_limiter():
     import serve.app as appmod
 
     assert not [path for path in appmod.RATE_LIMIT_DEFAULTS if path.startswith("/map")]
+
+
+APP_FIXTURES = ROOT / "mobile" / "scripts" / "fixtures"
+
+
+@pytest.mark.parametrize("value, rounded", json.loads((APP_FIXTURES / "roundCoord.json").read_text())["cases"])
+def test_the_server_rounds_every_point_in_the_shared_table_as_the_app_does(value, rounded):
+    assert mapwrite._round(value) == rounded
+
+
+def test_the_apps_own_save_body_is_taken_by_the_real_routes_as_it_is(contract_client, convex, lifted):
+    raw = (APP_FIXTURES / "mapSaveBody.json").read_bytes()
+    body = json.loads(raw)
+    assert "address" not in body and "title_en" not in body
+    assert (body["lat"], body["lng"]) == (37.765, -122.419)
+    r = contract_client.post("/map/save", content=raw, headers={"content-type": "application/json"})
+    assert (r.status_code, r.json()) == (200, {"id": ID})
+    [call] = convex.calls
+    assert call["body"] == body
+
+
+@pytest.mark.parametrize("path", ["/map/save", "/map/confirm"])
+def test_a_body_not_declared_as_json_is_answered_without_reading_it(contract_client, convex, lifted, path):
+    import asyncio
+
+    sent = []
+    reads = []
+
+    async def receive():
+        reads.append(path)
+        pytest.fail("the body was read before the content type was checked")
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+             "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
+             "headers": [(b"host", b"testserver"), (b"content-type", b"text/plain"), (b"content-length", b"2")],
+             "client": ("127.0.0.1", 50000), "server": ("testserver", 80)}
+    asyncio.run(contract_client.app(scope, receive, send))
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    assert reads == []
+    assert start["status"] == 415
+    assert json.loads(body) == mapwrite.NOT_JSON
+    assert convex.calls == [] and mapwrite._hits == {}
