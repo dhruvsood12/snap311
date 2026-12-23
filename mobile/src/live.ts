@@ -31,6 +31,7 @@ type PublicOnly = {
   authority_group: WorkGroup | null;
   jurisdiction: string | null;
   place: string | null;
+  area: string | null;
   day: string;
 };
 

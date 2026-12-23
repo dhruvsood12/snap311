@@ -110,7 +110,7 @@ test('the load announcement says "At least N reports" in words once any count is
   assert.doesNotMatch(mapLoadedText([{ count: null }, { count: 2 }]), /\+/, 'speech never says plus');
 });
 
-test('a ring shows "N+" and says "At least N reports in M places nearby" when one of its own places has an unknown count, on its label and its Android title', async () => {
+test('a ring shows "N+" and says "At least N reports in M places nearby" when one of its own places has an unknown count, on its label and its title', async () => {
   for (const [counts, text, label] of [
     [NONE, '4', '4 reports in 2 places nearby. Zoom in'],
     [ONE, '2+', 'At least 2 reports in 2 places nearby. Zoom in'],
@@ -123,7 +123,7 @@ test('a ring shows "N+" and says "At least N reports in M places nearby" when on
       assert.equal(found.length, 1, where);
       assert.equal(found[0].text, text, `${where}: partial applies per area`);
       assert.equal(found[0].label, label, where);
-      assert.equal(found[0].title, os === 'android' ? label : undefined, `${where}: the Android title says the same words`);
+      assert.equal(found[0].title, label, `${where}: the title says the same words`);
       assert.doesNotMatch(found[0].label, /\+/);
     }
   }
@@ -168,5 +168,5 @@ test('a single pin with an unknown count keeps no badge, and its label leaves th
   const html = await map([{ ...PUBLIC.clusters[3], count: null }]);
   const pin = html.slice(html.indexOf('data-marker="true"'));
   assert.equal(shownText(pin.slice(pin.indexOf('>') + 1)), '', 'no count badge');
-  assert.ok(labels(html).some((label) => /^[^,]+, Other$/.test(label)), labels(html).join(' | '));
+  assert.ok(labels(html).some((label) => /^[^,]+, 46 days ago, Other$/.test(label)), labels(html).join(' | '));
 });

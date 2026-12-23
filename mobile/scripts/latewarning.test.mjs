@@ -1,0 +1,542 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { appModule, stubModule } from './appModules.mjs';
+import { liveApp, shownText } from './renderApp.mjs';
+import { alerts, asked, closeAlerts, dialWith, example, log, open, opened, pausePhone, phoneIs, pressAlert, reports, showing, takeDown, turnApp, type, watching } from './resultScreen.mjs';
+
+const HERE = { lat: 37.7614, lng: -122.4313, address: '200 Main St', accuracy: 12, source: 'gps' };
+stubModule('../../location', { ...(await appModule('location.ts')), photoLocation: async () => null, locateHere: async () => HERE });
+stubModule('../../photo', { discardPhoto() {}, photoFinished: () => false, recordPicked() {}, releasePhoto() {}, sweepPhotoCache() {} });
+stubModule('expo-image-picker', {
+  requestCameraPermissionsAsync: async () => ({ granted: true }),
+  launchCameraAsync: async () => ({ canceled: false, assets: [{ uri: 'file:///two.jpg', exif: null }] }),
+  launchImageLibraryAsync: async () => ({ canceled: true }),
+});
+
+const SAFE = { ...example('report.response.json'), title: 'Pothole', language: 'en' };
+const DANGER = { ...SAFE, title: 'Power line down', description: 'A power line is down across the sidewalk.', emergency: true };
+const CARD = 'This looks dangerous. Call 911.';
+const TITLE = 'Possible emergency';
+const TEXT = 'What you sent earlier looks dangerous. If anyone is in danger, call 911.';
+const BACK = 'Back. Step 2\u00A0of\u00A02';
+const CHANGE = 'Change category';
+const WRITE = 'Write my report';
+const CLOSE = 'Close';
+const CALL = 'Call 911';
+
+async function writing(t, os = 'ios') {
+  const screen = await open(t);
+  phoneIs(os);
+  t.after(async () => {
+    dialWith(async () => true);
+    turnApp('active');
+    await closeAlerts();
+    phoneIs('ios');
+  });
+  await screen.press(WRITE);
+  assert.equal(reports.length, 1);
+  log.length = 0;
+  return screen;
+}
+
+const card = (screen) => screen.up() && screen.text().includes(CARD);
+
+function assertAlert(asks, why) {
+  assert.equal(alerts.length, asks, `${why}: the phone was asked ${alerts.length} times`);
+  const up = showing();
+  assert.equal(up.length, 1, `${why}: ${up.length} alerts are up`);
+  assert.deepEqual([up[0].title, up[0].text], [TITLE, TEXT], why);
+}
+
+test('the alert: Close, then Call 911, which both phones make the main button; a tap outside does not close it', async (t) => {
+  const screen = await writing(t);
+  screen.tap(BACK);
+  await screen.answer(0, DANGER);
+  assertAlert(1, 'the alert');
+  const { buttons, options } = alerts[0];
+  assert.deepEqual(buttons.map((button) => button.text), [CLOSE, CALL], 'Android gives the last button the main place');
+  assert.deepEqual(buttons.map((button) => button.isPreferred), [undefined, true], 'an iPhone gives it to the preferred one, and to the cancel one if none is');
+  assert.deepEqual(buttons.map((button) => button.style), ['cancel', undefined], 'and nothing is styled as destructive');
+  assert.equal(options.cancelable, false);
+});
+
+for (const [name, leave] of [
+  ['Back', (screen) => screen.tap(BACK)],
+  ['a swipe back', (screen) => screen.swipeBack()],
+]) {
+  test(`an emergency that arrives after ${name} shows the phone's own alert, once, and nothing else (#317)`, async (t) => {
+    const screen = await writing(t);
+    leave(screen);
+    assert.equal(screen.up(), false);
+    const sent = asked.length;
+    await screen.answer(0, DANGER);
+    await screen.pass(5000);
+    assertAlert(1, name);
+    assert.deepEqual(log, [], 'no speech and no focus move from the app: the phone reads its own alert');
+    assert.equal(asked.length, sent, 'nothing is sent');
+    await pressAlert(CLOSE);
+    await screen.pass(5000);
+    assert.deepEqual([showing().length, alerts.length, opened], [0, 1, []], 'Close closes it for good and does nothing else');
+  });
+}
+
+test('a normal answer or a failure that arrives after Back stays silent, as before', async (t) => {
+  for (const [name, land] of [['a normal answer', (one) => one.answer(SAFE)], ['a failure', (one) => one.fail()]]) {
+    await t.test(name, async (one) => {
+      const screen = await writing(one);
+      screen.tap(BACK);
+      land(reports[0]);
+      await screen.pass(5000);
+      assert.deepEqual([alerts.length, log], [0, []]);
+    });
+  }
+});
+
+const LEAVING = {
+  Back: { start: (screen) => screen.tap(BACK), finish: (screen) => screen.gone() },
+  'a swipe back': { start: (screen) => screen.swipeBack(), finish: (screen) => screen.gone() },
+  'another screen opening on top': {
+    start: (screen) => {
+      screen.holdFrames();
+      screen.cover();
+    },
+    finish: (screen) => screen.release(),
+  },
+};
+const LANDS = {
+  'just before it starts, not drawn yet': async (screen, way) => {
+    screen.holdFrames();
+    await screen.answer(0, DANGER);
+    way.start(screen);
+    way.finish(screen);
+  },
+  'just before it starts, drawn, with React still to run its effects': async (screen, way) => {
+    screen.holdEffects();
+    await screen.answer(0, DANGER);
+    way.start(screen);
+    way.finish(screen);
+  },
+  'after it starts and before the screen goes': async (screen, way) => {
+    way.start(screen);
+    await screen.answer(0, DANGER);
+    way.finish(screen);
+  },
+  'after the screen has gone': async (screen, way) => {
+    way.start(screen);
+    way.finish(screen);
+    await screen.answer(0, DANGER);
+  },
+};
+
+for (const [way, steps] of Object.entries(LEAVING)) {
+  for (const [when, land] of Object.entries(LANDS)) {
+    test(`${way}, and the emergency lands ${when}: exactly one of card or alert (#317)`, async (t) => {
+      const screen = await writing(t);
+      screen.slowly();
+      await land(screen, steps);
+      await screen.pass(3000);
+      assert.equal(card(screen), false, 'never both: no card is left under the alert');
+      assertAlert(1, 'never neither');
+      await pressAlert(CLOSE);
+      if (screen.up()) {
+        screen.uncover();
+        await screen.pass(3000);
+        assert.equal(card(screen), false, 'nor when the person comes back to Result');
+        assert.ok(screen.has(WRITE) && !screen.text().includes('Claude is writing it'), 'which is ready to use again');
+      }
+      assert.equal(showing().length, 0);
+      assert.equal(watching(), 0, 'nothing is left watching the app');
+    });
+  }
+}
+
+test('leaving in the first second of the card brings the alert once; after a second on screen the card counts as seen', async (t) => {
+  for (const [ms, count, leave] of [
+    [0, 1, 'swipeBack'],
+    [950, 1, 'swipeBack'],
+    [950, 1, 'cover'],
+    [1000, 0, 'swipeBack'],
+    [1000, 0, 'cover'],
+  ]) {
+    await t.test(`${leave} at ${ms} ms`, async (one) => {
+      const screen = await writing(one);
+      await screen.answer(0, DANGER);
+      assert.ok(card(screen));
+      await screen.pass(ms);
+      assert.equal(alerts.length, 0, 'never while the card is up');
+      screen[leave]();
+      await screen.pass(3000);
+      assert.equal(alerts.length, count);
+      await closeAlerts();
+      if (leave === 'cover') {
+        screen.uncover();
+        await screen.pass(500);
+        assert.equal(card(screen), count === 0, 'a seen card is still there; one the alert spoke for is not');
+        screen.cover();
+        assert.equal(alerts.length, count, 'and never twice for one answer');
+      }
+      assert.equal(watching(), 0, 'nothing is left watching the app');
+    });
+  }
+});
+
+test('a card does not count as seen while it is covered by another screen, by the category list or by another app', async (t) => {
+  await t.test('covered from the first moment, then left', async (one) => {
+    const screen = await writing(one);
+    screen.holdFrames();
+    screen.cover();
+    await screen.answer(0, DANGER);
+    screen.release();
+    await screen.pass(5000);
+    screen.gone();
+    assertAlert(1, 'covered');
+  });
+  await t.test('the list opened half a second after the app came back, then left', async (one) => {
+    const screen = await writing(one);
+    turnApp('background');
+    await screen.answer(0, DANGER);
+    await screen.pass(60000);
+    turnApp('active');
+    await screen.pass(500);
+    screen.tap(CHANGE);
+    await screen.pass(5000);
+    assert.ok(screen.text().includes('What is this?'));
+    screen.tap(BACK);
+    assertAlert(1, 'half a second is not a second');
+  });
+  for (const [ms, count] of [[950, 1], [1000, 0]]) {
+    await t.test(`arrived in the background, left ${ms} ms after opening the app`, async (one) => {
+      const screen = await writing(one);
+      turnApp('background');
+      await screen.answer(0, DANGER);
+      await screen.pass(60000);
+      turnApp('active');
+      await screen.pass(ms);
+      screen.swipeBack();
+      assert.equal(showing().length, count);
+    });
+  }
+  await t.test('the app put away in the first second starts the second again', async (one) => {
+    const screen = await writing(one);
+    await screen.answer(0, DANGER);
+    await screen.pass(500);
+    turnApp('inactive');
+    await screen.pass(5000);
+    turnApp('active');
+    await screen.pass(950);
+    screen.swipeBack();
+    assertAlert(1, 'not a full second on screen');
+  });
+});
+
+test('with a new photo already started, the alert comes up over it and Close leaves that photo exactly as it was', async (t) => {
+  const screen = await writing(t);
+  await screen.replacePhoto('two');
+  log.length = 0;
+  const before = screen.html();
+  await screen.answer(0, DANGER);
+  await screen.pass(3000);
+  assertAlert(1, 'new photo');
+  assert.equal(screen.html(), before, 'no card on the new photo');
+  await pressAlert(CLOSE);
+  assert.equal(screen.html(), before);
+  assert.ok(screen.up() && screen.has(WRITE));
+  assert.deepEqual(log, []);
+  await screen.press(WRITE);
+  await screen.answer(1, DANGER);
+  await screen.pass(3000);
+  assert.ok(card(screen), 'an emergency about the new photo is its own card');
+  assert.equal(alerts.length, 1, 'with no alert beside it');
+});
+
+test('over the Report screen, with a photo taken and a note half typed, Close leaves both exactly as they were', async (t) => {
+  const screen = await writing(t);
+  screen.tap(BACK);
+  const report = await liveApp('app/(tabs)/index.tsx', 'default');
+  t.after(() => report.unmount());
+  report.press('Take photo');
+  await screen.pass(2000);
+  type('Note, optional', 'Deep hole by the g');
+  const before = report.html();
+  assert.match(shownText(before), /200 Main St .* Deep hole by the g /);
+  log.length = 0;
+  await screen.answer(0, DANGER);
+  await screen.pass(2000);
+  assertAlert(1, 'over Report');
+  assert.equal(report.html(), before);
+  await pressAlert(CLOSE);
+  await screen.pass(2000);
+  assert.equal(report.html(), before);
+  assert.deepEqual([log, opened], [[], []]);
+});
+
+test('Result covered while Claude writes, by a link that opens another screen for example: the alert, then a Result that works again', async (t) => {
+  const screen = await writing(t);
+  screen.cover();
+  await screen.pass(1000);
+  log.length = 0;
+  await screen.answer(0, DANGER);
+  await screen.pass(3000);
+  assertAlert(1, 'covered');
+  assert.deepEqual(log, [], 'the hidden Result stays silent');
+  await pressAlert(CLOSE);
+  screen.uncover();
+  await screen.pass(3000);
+  assert.ok(!card(screen) && !screen.text().includes('Claude is writing it'));
+  await screen.press(WRITE);
+  assert.equal(reports.length, 2, 'Write my report is not dead');
+});
+
+test('a late emergency that lands on a covered Result does not stop the newer request it is still waiting for', async (t) => {
+  const screen = await writing(t);
+  await screen.press(CHANGE);
+  await screen.press('Damaged sidewalk, Image model, 0.11');
+  await screen.press('Use this category');
+  await screen.press(WRITE);
+  screen.cover();
+  await screen.answer(0, DANGER);
+  assertAlert(1, 'the older request');
+  assert.ok(screen.text().includes('Claude is writing it'), 'the newer one is still being written');
+  await screen.answer(1, SAFE);
+  assert.ok(screen.has('Copy report'));
+});
+
+test('an emergency that arrives while the app is in the background waits, and shows once when the app is opened', async (t) => {
+  for (const [state, then] of [['background', 'inactive'], ['inactive', 'background']]) {
+    await t.test(state, async (one) => {
+      const screen = await writing(one);
+      screen.tap(BACK);
+      turnApp(state);
+      await screen.answer(0, DANGER);
+      await screen.pass(60000);
+      assert.equal(alerts.length, 0);
+      turnApp(then);
+      assert.equal(alerts.length, 0);
+      turnApp('active');
+      assertAlert(1, 'opened again');
+      turnApp('background');
+      turnApp('active');
+      assertAlert(1, 'an iPhone keeps the alert it was given, so it is not asked twice');
+      await pressAlert(CLOSE);
+      assert.equal(watching(), 0);
+    });
+  }
+});
+
+test('Android drops the alert without a word if it is asked just as the app is paused: it shows when the app comes back, and a later one still shows (#317)', async (t) => {
+  const screen = await writing(t, 'android');
+  await screen.replacePhoto('two');
+  await screen.press(WRITE);
+  screen.tap(BACK);
+  pausePhone();
+  await screen.answer(0, DANGER);
+  assert.deepEqual([alerts.length, showing().length], [1, 0], 'asked, and dropped: nothing is up and nobody was told');
+  turnApp('background');
+  await screen.pass(60000);
+  turnApp('active');
+  assertAlert(2, 'back in the app');
+  await pressAlert(CLOSE);
+  assert.equal(showing().length, 0);
+  turnApp('background');
+  turnApp('active');
+  assert.equal(showing().length, 0, 'answered, so it is not shown again');
+  await screen.answer(1, DANGER);
+  assertAlert(3, 'a later emergency');
+});
+
+test('on Android a warning stays owed until a button is pressed: each return to the app shows it once, never two at a time', async (t) => {
+  const screen = await writing(t, 'android');
+  screen.tap(BACK);
+  await screen.answer(0, DANGER);
+  assertAlert(1, 'shown');
+  for (const asks of [2, 3]) {
+    turnApp('background');
+    await screen.pass(60000);
+    assert.equal(alerts.length, asks - 1, 'nothing is asked while the app is away');
+    turnApp('active');
+    await screen.pass(1000);
+    assertAlert(asks, 'on return');
+  }
+  await pressAlert(CLOSE);
+  turnApp('background');
+  turnApp('active');
+  assert.deepEqual([showing().length, watching()], [0, 0]);
+});
+
+test('if Android takes the alert down to show another one, it comes back', async (t) => {
+  const screen = await writing(t, 'android');
+  screen.tap(BACK);
+  await screen.answer(0, DANGER);
+  takeDown(alerts[0]);
+  assertAlert(2, 'taken down, not closed');
+});
+
+async function twoAfterBack(t) {
+  const screen = await writing(t);
+  await screen.replacePhoto('two');
+  await screen.press(WRITE);
+  assert.equal(reports.length, 2);
+  screen.tap(BACK);
+  return screen;
+}
+
+test('a second emergency while the alert is up adds nothing: the same words are true for both', async (t) => {
+  const screen = await twoAfterBack(t);
+  await screen.answer(0, DANGER);
+  await screen.answer(1, DANGER);
+  assertAlert(1, 'one alert');
+  await pressAlert(CLOSE);
+  await screen.pass(5000);
+  assert.equal(showing().length, 0, 'and Close really closes it, with no second one behind it');
+});
+
+test('a second emergency while one waits in the background adds nothing', async (t) => {
+  const screen = await twoAfterBack(t);
+  turnApp('background');
+  await screen.answer(0, DANGER);
+  await screen.answer(1, DANGER);
+  await screen.pass(60000);
+  assert.equal(watching(), 1, 'one waits, not two');
+  turnApp('active');
+  assertAlert(1, 'one alert');
+  await pressAlert(CLOSE);
+  turnApp('background');
+  turnApp('active');
+  assert.equal(alerts.length, 1);
+});
+
+test('an emergency that arrives after Close shows again', async (t) => {
+  const screen = await twoAfterBack(t);
+  await screen.answer(0, DANGER);
+  await pressAlert(CLOSE);
+  await screen.answer(1, DANGER);
+  assertAlert(2, 'a new alert');
+});
+
+test('Call 911 on the alert opens the dialler once and closes the alert', async (t) => {
+  const screen = await writing(t);
+  screen.tap(BACK);
+  await screen.answer(0, DANGER);
+  await pressAlert(CALL);
+  assert.deepEqual([opened, showing().length, alerts.length], [['tel:911'], 0, 1]);
+});
+
+test('if the dialler cannot open, the alert comes back, so 911 stays on screen to dial by hand', async (t) => {
+  const screen = await writing(t);
+  screen.tap(BACK);
+  await screen.answer(0, DANGER);
+  dialWith(async () => {
+    throw new Error('Unable to open URL: tel:911');
+  });
+  await pressAlert(CALL);
+  assertAlert(2, 'the same words, with the number in them');
+  await pressAlert(CLOSE);
+  assert.equal(showing().length, 0);
+});
+
+for (const [name, opens] of [['opens', true], ['fails', false]]) {
+  test(`an emergency that arrives after Call 911 is pressed, before the dialler ${name}, shows once: not lost, and not twice`, async (t) => {
+    const screen = await twoAfterBack(t);
+    await screen.answer(0, DANGER);
+    let dial = null;
+    dialWith(() => new Promise((resolve, reject) => {
+      dial = () => (opens ? resolve(true) : reject(new Error('Unable to open URL: tel:911')));
+    }));
+    await pressAlert(CALL);
+    assert.equal(showing().length, 0, 'the alert is down while the phone dials');
+    await screen.answer(1, DANGER);
+    assertAlert(2, 'the new one shows');
+    dial();
+    await screen.settle();
+    assertAlert(2, 'and the dialler adds no second one');
+  });
+}
+
+for (const os of ['ios', 'android']) {
+  test(`${os}, whatever happens, in any order: never two alerts, a warning not answered is up whenever the app is open, and a later one always shows`, async (t) => {
+    const { warnAway } = await appModule('lateWarning.ts');
+    phoneIs(os);
+    t.after(() => {
+      dialWith(async () => true);
+      turnApp('active');
+      phoneIs('ios');
+    });
+    let failDial = null;
+    dialWith(() => ({
+      catch: (again) => {
+        failDial = again;
+      },
+    }));
+    let owed = false;
+    let isOpen = true;
+    const press = (text) => {
+      const [alert] = showing();
+      if (alert && isOpen) {
+        alert.up = false;
+        owed = false;
+        alert.buttons.find((button) => button.text === text).onPress();
+      }
+    };
+    const steps = {
+      arrives: () => {
+        owed = true;
+        warnAway();
+      },
+      close: () => press(CLOSE),
+      call: () => press(CALL),
+      dialFails: () => {
+        if (failDial) {
+          const again = failDial;
+          failDial = null;
+          owed = true;
+          again();
+        }
+      },
+      takenDown: () => {
+        if (os === 'android' && showing().length) {
+          takeDown(showing()[0]);
+        }
+      },
+      paused: () => {
+        isOpen = false;
+        pausePhone();
+      },
+      told: () => {
+        isOpen = false;
+        turnApp('background');
+      },
+      opened: () => {
+        isOpen = true;
+        turnApp('active');
+      },
+    };
+    const names = Object.keys(steps);
+    const take = (name, path) => {
+      steps[name]();
+      const up = showing().length;
+      if (up > 1 || (isOpen && up !== (owed ? 1 : 0))) {
+        assert.fail(`${path.join(', ')}: ${up} up, ${owed ? 'one' : 'none'} owed, the app ${isOpen ? 'open' : 'away'}`);
+      }
+    };
+    const LENGTH = 5;
+    let runs = 0;
+    for (let code = 0; code < names.length ** LENGTH; code += 1) {
+      alerts.length = 0;
+      const path = [];
+      for (let at = 0, rest = code; at < LENGTH; at += 1, rest = Math.floor(rest / names.length)) {
+        path.push(names[rest % names.length]);
+        take(path[at], path);
+      }
+      for (const name of ['opened', 'close', 'arrives']) {
+        path.push(name);
+        take(name, path);
+      }
+      assert.equal(showing().length, 1, `${path.join(', ')}: the later warning shows`);
+      take('close', path);
+      failDial = null;
+      runs += 1;
+    }
+    assert.equal(runs, 32768, 'every order of 5 steps from 8');
+    assert.equal(watching(), 0);
+  });
+}

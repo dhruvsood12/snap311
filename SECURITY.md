@@ -26,7 +26,6 @@ These are known and open. A new way to use one of them is still worth reporting.
   - **None of this applies until** the map is deployed with the key and the app switches to the new routes. Until then, this item stays as written above.
 - **San Francisco reports aren't filtered for contacts.** If a sign in the photo shows a web address or a phone number, Claude may repeat it in the report. The filter that blocks this exists only for the other cities, where reports are off ([#252](https://github.com/dhruvsood12/snap311/issues/252)).
 - **A website can still make a visitor's browser run `/classify`.** It can't read the answer, but the server does the work, and the call counts against the visitor's own limit ([#322](https://github.com/dhruvsood12/snap311/issues/322)). [serve/README.md](serve/README.md) says what else a website can and can't do.
-- **The API doesn't check the host name in a request.** A website can point its own name at a server on localhost or a home network, and then read that server's answers and ask it for reports, as if it were the same site ([#316](https://github.com/dhruvsood12/snap311/issues/316)).
 - **The app accepts an API address without HTTPS.** The phone test on a home network uses one, so photos and locations cross that network unencrypted ([#255](https://github.com/dhruvsood12/snap311/issues/255)).
 
 ## What is in place

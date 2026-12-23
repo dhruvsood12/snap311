@@ -298,7 +298,8 @@ def _stream_post(path, content_type, chunks, headers=()):
     pulled, sent = [], []
     scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
              "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
-             "headers": [(b"content-type", content_type.encode()), (b"transfer-encoding", b"chunked"), *headers],
+             "headers": [(b"host", b"testserver"), (b"content-type", content_type.encode()),
+                         (b"transfer-encoding", b"chunked"), *headers],
              "client": ("127.0.0.1", 50000), "server": ("testserver", 80)}
     chunks = iter(chunks)
 

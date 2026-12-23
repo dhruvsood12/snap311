@@ -31,6 +31,7 @@ Try one point:              python -m serve.citydata --label pavement_defect --l
 from __future__ import annotations
 
 import argparse
+import contextlib
 import functools
 import http.client
 import json
@@ -80,6 +81,7 @@ _HOSTNAME = urllib.parse.urlsplit(API).hostname
 _PORT = urllib.parse.urlsplit(API).port or 443
 _lock = threading.Lock()
 _dns_slots = threading.BoundedSemaphore(DNS_SLOTS)
+_caller = threading.local()
 _getaddrinfo = socket.getaddrinfo
 _new_socket = socket.socket
 _clock = time.monotonic
@@ -159,14 +161,26 @@ class _Watchdog:
         self._timer.join()
 
 
+@contextlib.contextmanager
+def dns_pool(slots: threading.BoundedSemaphore):
+    """Inside the block, a name lookup made by this thread holds one of slots instead of one of DNS_SLOTS, until the
+    lookup ends. serve/area_name.py uses it, so that its lookups can't take the slots /context needs."""
+    _caller.dns_slots = slots
+    try:
+        yield
+    finally:
+        _caller.dns_slots = None
+
+
 def _resolve(host: str, port: int, dog: _Watchdog) -> list:
     """getaddrinfo in a helper thread, waited on until the deadline. A lookup cannot be cancelled: one that outlives
-    the deadline keeps its helper and one of DNS_SLOTS until it ends, and a lookup that finds every slot held fails
-    at once."""
-    slots = _dns_slots
+    the deadline keeps its helper and one of DNS_SLOTS (or of the caller's own dns_pool) until it ends, and a lookup
+    that finds every slot held fails at once."""
+    slots = getattr(_caller, "dns_slots", None) or _dns_slots
     budget = dog.budget()
     if not slots.acquire(blocking=False):
-        raise socket.gaierror(socket.EAI_AGAIN, f"sf: {DNS_SLOTS} name lookups of {host} already in flight")
+        raise socket.gaierror(socket.EAI_AGAIN,
+                              f"sf: every slot of this DNS pool holds a name lookup of {host} still in flight")
     done = threading.Event()
     box: dict[str, Any] = {}
 
@@ -312,6 +326,8 @@ def _urlopen(req: urllib.request.Request, timeout: float):
 def _soql(params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
     """GET one page from DataSF, at most MAX_RESPONSE_BYTES, or MAX_STATS_RESPONSE_BYTES for the fix-time page.
     timeout is wall-clock seconds for the whole call; an answer that lands after the watchdog fired is refused.
+    Every query leaves its URL, with the point in it, in urllib.parse's cache of split URLs, so that is cleared.
+    urllib.parse.clear_cache is undocumented: recheck it when Python is upgraded.
     Separated so tests can monkeypatch it."""
     headers = {"User-Agent": "calhacks-snap311-context"}
     token = os.environ.get("SODA_APP_TOKEN")
@@ -333,6 +349,7 @@ def _soql(params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
         raise
     finally:
         dog.close()
+        urllib.parse.clear_cache()
     if len(body) > cap:
         raise ValueError(f"DataSF answer is larger than {cap} bytes")
     rows = json.loads(body)

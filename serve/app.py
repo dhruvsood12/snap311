@@ -31,6 +31,7 @@ from fastapi.responses import JSONResponse
 from serve import logfilter, mapwrite, overrides, packs
 from serve.classifier import LABELS, BadImage, make_classifier
 from serve.geo import resolver
+from serve.hostcheck import HostCheck, allowed_names
 
 log = logging.getLogger("snap311")
 ENV_PATH = Path(os.environ.get("SNAP311_ENV", Path(__file__).resolve().parent.parent / ".env"))
@@ -483,6 +484,9 @@ app.include_router(mapwrite.make_router(lambda request: _client_key(_client_ip(r
 @app.exception_handler(RequestValidationError)
 async def _short_validation_error(request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=400, content={"error": "bad_request", "detail": "request does not match the API contract"})
+
+
+app.add_middleware(HostCheck, names=allowed_names(os.environ.get("API_HOSTS")))
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 CONTEXT_TIMEOUT_S = 6.0  # /context must never stall the app, whatever the city API does

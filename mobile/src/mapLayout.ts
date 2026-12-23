@@ -49,14 +49,39 @@ export const MIN_LIST_PT = 72;
 const SUMMARY_TOP_PT = 4;
 const SUMMARY_GAP_PT = 8;
 
-export function summaryMax(screen: number, top: number) {
-  return screen > 0 ? Math.max(0, screen - top - SUMMARY_TOP_PT - SUMMARY_GAP_PT) : null;
+const KEY_GAP_PT = 10;
+
+export function summaryMax(screen: number, top: number, closed: number) {
+  if (screen <= 0) {
+    return null;
+  }
+  const room = Math.max(0, screen - top - SUMMARY_TOP_PT - SUMMARY_GAP_PT);
+  const beside = room - MIN_LIST_PT;
+  return beside - closed - KEY_GAP_PT >= MIN_LIST_PT ? beside : room;
 }
 
 const ROUNDING_PT = 1;
 
 export function roomAboveCard(screen: number, top: number) {
-  return screen > 0 ? screen - screen * CARD_SHARE - top - SUMMARY_TOP_PT - SUMMARY_GAP_PT - ROUNDING_PT : null;
+  return screen > 0 ? Math.max(0, screen - screen * CARD_SHARE - top - SUMMARY_TOP_PT - SUMMARY_GAP_PT - ROUNDING_PT) : null;
+}
+
+export function squeezedOut(screen: number, mapTop: number) {
+  return screen > 0 && mapTop >= screen - ROUNDING_PT;
+}
+
+const NOTICE_GAP_PT = 8;
+
+export function noticeInset(notice: number) {
+  return notice + NOTICE_GAP_PT;
+}
+
+export function noticeJoinsList(screen: number, mapTop: number, notice: number) {
+  return screen > 0 && screen - mapTop - noticeInset(notice) < MIN_LIST_PT;
+}
+
+export function noticeRoom(screen: number, mapTop: number) {
+  return screen > 0 ? Math.max(0, screen - mapTop - 2 * NOTICE_GAP_PT) : null;
 }
 
 export type MapLayout = {
@@ -75,6 +100,7 @@ export function mapLayout(m: {
   summary: number;
   cardOpen: boolean;
   list: boolean;
+  fits?: number;
 }): MapLayout {
   const below = m.top + SUMMARY_TOP_PT + m.summary + SUMMARY_GAP_PT;
   const mapTop = m.top + SUMMARY_TOP_PT + m.fullSummary + SUMMARY_GAP_PT;
@@ -82,7 +108,7 @@ export function mapLayout(m: {
     return { compact: false, cover: false, below, mapTop, cardTop: null, cardMax: null };
   }
   const aboveCard = m.screen - m.screen * CARD_SHARE;
-  const compact = mapTop > aboveCard;
+  const compact = m.top + SUMMARY_TOP_PT + (m.fits ?? m.fullSummary) + SUMMARY_GAP_PT > aboveCard;
   const cover = compact || aboveCard - below < MIN_LIST_PT;
   return {
     compact,
@@ -92,6 +118,26 @@ export function mapLayout(m: {
     cardTop: cover ? below : null,
     cardMax: cover ? m.screen - below : null,
   };
+}
+
+export function cardRoom(layout: MapLayout, screen: number) {
+  return screen > 0 ? layout.cardMax ?? screen * CARD_SHARE : null;
+}
+
+const CARD_PADDING_PT = 6 + 10 + 14 + ROUNDING_PT;
+const CARD_HEAD_PT = 4 + 6 + 6;
+const CLOSE_PT = 48;
+const COUNT_PT = 2 * 18;
+const TITLE_PT = 28 + 6 + 18;
+const LINE_PT = 16;
+
+export function cardHeaderScrolls(room: number | null, scale: number, heading: number | null) {
+  if (!room) {
+    return false;
+  }
+  const header = CARD_HEAD_PT + Math.max(CLOSE_PT, COUNT_PT * scale) + (heading ?? TITLE_PT * scale);
+  const button = Math.max(48, 16 + 20 * scale);
+  return room - CARD_PADDING_PT - header < button + 10 + LINE_PT * scale;
 }
 
 const PULL_START_PT = 20;
