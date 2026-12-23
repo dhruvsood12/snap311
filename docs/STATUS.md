@@ -812,7 +812,6 @@ Left open:
    - The rest of the governance proposal (`docs/proposals/claude-config-v2.md` and `.patch`) left the tree before the public flip and stays readable with `git show 3e27707:docs/proposals/claude-config-v2.patch` (and `.md`). Its parts are rule 7 for every city's 311, the Sessions entries and the 311-write-host hook. `git apply --check` on dbb3a95 showed none of it applied. The two applied lines were never in that patch.
 9. Optional: for an inline video player in the README, upload `docs/media/demo.mp4` through GitHub's web editor (drag it into the README edit box). The upload inserts a `user-attachments` URL on its own line, which GitHub plays inline; keep the GIF above it for clients that don't play video. Only the web upload can create that URL; the GIF and the MP4 link work without it.
 10. When the repo goes public, turn on private vulnerability reporting (GitHub, Settings, Security). `SECURITY.md` names it as the route for private reports and doesn't claim it is on. Added Dec 23.
-11. **Before the repo goes public, decide what to do about issues #251 to #255.** They describe open gaps in detail, and they become public with the repo. Editing an issue leaves its old text in the edit history, so decide first whether to fix the gaps or to replace the issues. Added Dec 23.
 
 ## Deferred past v1 (Dhruv, Dec 17)
 Dhruv answered "Leave all out of v1 (Recommended)" for these four (`docs/DECISIONS.md`, 2026-12-17). They are deferred, not dropped.
