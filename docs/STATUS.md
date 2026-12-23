@@ -76,6 +76,7 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 - Known limit: San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in an SF report shown to the resident. Los Angeles and San Diego reports have the gate (#252).
 - #160 is deployed (above). Still open from it: row 18, the coarse place name for map rows.
 - **Owed before v2.0.1 is tagged: iPhone pictures of #294** (no Write my report button where the server can't write one, #241). #294 was merged on the code reviews, the text the test renderer drew and the full test run; nobody had seen it on a simulator or a phone. The session on Dec 23 took no pictures: the app's 15-second limit for preparing a photo ran out while other work filled the Mac. The README's Los Angeles screenshot is retaken in the same session, not before.
+- **Owed before v2.0.1 is tagged: the iPhone check of #318's map pins.** Tap a pin in the middle of the map, one near its edge, a spot just above a pin, and each of two pins close together. The right card should open, or the map should take the tap, and no bubble should show. No device has shown this change: it rests on the map library's source, a measurement of its empty callout on the Mac and the app tests.
 - Still open from earlier: the LA 2027 dataset id by Jan 1 2027 (row 11; #240, due Dec 31); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)
@@ -658,8 +659,8 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 ## Known accessibility gaps
 **The redesigned app, reviewed on 2026-12-23.** A fresh agent read the code of `main` at `eb78037` (`docs/evidence/a11y/review-2026-12-23/`). No simulator or phone was used. It found four WCAG 2.1 AA blockers, 12 things to fix and 12 minor ones. Contrast, target size, labels and most focus moves and announcements are sound in the code. The blockers:
 - Without seeing the map, nobody can tell where a reported problem is (1.1.1, 1.3.1): #306. It needs a place name from the server and a map deploy.
-- Map pins on iPhone have no name for VoiceOver (4.1.2, 1.1.1): #307. What VoiceOver says needs a real phone (#271).
-- At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219.
+- Map pins on iPhone have no name for VoiceOver (4.1.2, 1.1.1): #307. #318 gives each pin its name in the code. What VoiceOver says needs a real phone (#271).
+- At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219. #318 makes the room, by sums and app tests; no device has shown it. In landscape an open key still takes the whole screen at 200% until Hide key (#219).
 - A translated report has no language mark on Android in Expo Go (3.1.2). Dhruv accepted this on 2026-12-05. It needs an Android build.
 
 It also found that a 911 warning can be lost (#304), and that there is no quick way to 911 until Claude flags a danger (#305).

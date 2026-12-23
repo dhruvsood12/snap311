@@ -201,10 +201,13 @@ export function ClusterCard({
     return () => clearTimeout(timer);
   }, [focusKey]);
   useEffect(() => {
+    body.current?.scrollTo({ y: 0, animated: false });
+  }, [focusKey]);
+  useEffect(() => {
     if (headerScrolls) {
       body.current?.scrollTo({ y: 0, animated: false });
     }
-  }, [focusKey, headerScrolls]);
+  }, [headerScrolls]);
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {

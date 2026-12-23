@@ -243,6 +243,7 @@ function SilentCallout() {
 }
 
 const SUMMARY_PADDING = 10;
+const TOGGLE_LINE = 48;
 
 function plural(n: number, one: string, many: string) {
   return n === 1 ? one : many;
@@ -326,9 +327,7 @@ function Summary({
             style={stacked ? styles.keyLineStacked : styles.keyLine}
             onLayout={(event) => {
               const { y, height } = event.nativeEvent.layout;
-              if (offerKey) {
-                onClosedHeight(y + height + SUMMARY_PADDING + hairline);
-              }
+              onClosedHeight(y + height + (offerKey ? 0 : TOGGLE_LINE) + SUMMARY_PADDING + hairline);
             }}
           >
             <Text style={[styles.totals, !stacked && styles.totalsBeside]}>

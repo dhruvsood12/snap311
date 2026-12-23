@@ -80,8 +80,7 @@ export function pinMarkOf(report: MapReport): PinMark {
   return PIN_MARKS.find((mark) => mark.key === key) ?? PIN_MARKS[PIN_MARKS.length - 1];
 }
 
-const AREA_LIMIT = 60;
-const NOT_IN_A_NAME = /[\d\u0000-\u001f\u007f-\u009f\u0660-\u0669\u06f0-\u06f9\u0966-\u096f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\uff10-\uff19]/;
+const AREA_NAME = /^[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff][A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff -]{0,59}$/;
 
 function sentArea(report: MapReport): unknown {
   return report.area;
@@ -89,7 +88,7 @@ function sentArea(report: MapReport): unknown {
 
 function areaOf(report: MapReport) {
   const name = text(sentArea(report))?.trim();
-  return name && name.length <= AREA_LIMIT && !NOT_IN_A_NAME.test(name) ? name : null;
+  return name && AREA_NAME.test(name) ? name : null;
 }
 
 export function placeNear(report: MapReport) {
@@ -284,7 +283,7 @@ export function placeCount(cluster: Dated & { count: unknown }, now = Date.now()
 
 export function placeDay(cluster: Dated & { count: unknown }, now = Date.now()) {
   const when = placeWhen(cluster, now);
-  return when && ((reportCount(cluster.count) ?? 1) > 1 ? `last ${when.lastSpoken}` : when.lastSpoken);
+  return when && ((reportCount(cluster.count) ?? 1) > 1 ? `latest ${when.lastSpoken}` : when.lastSpoken);
 }
 
 export function placeLabel(cluster: ReportCluster, selected: boolean, now = Date.now()) {

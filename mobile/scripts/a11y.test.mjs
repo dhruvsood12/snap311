@@ -3474,5 +3474,5 @@ test('source guard: no map move, scroll, scene change or animation in the app mo
       total[key] += found[key];
     }
   }
-  assert.deepEqual(total, { moves: 3, scrolls: 2, animations: 5 }, 'three map moves (the ring zoom, the list jump and the opening frame, which always has duration 0), two scrolls (the 911 card, and the place card going back to its top, which never animates) and five Stack animations are checked');
+  assert.deepEqual(total, { moves: 3, scrolls: 3, animations: 5 }, 'three map moves (the ring zoom, the list jump and the opening frame, which always has duration 0), three scrolls (the 911 card, and the place card going back to its top when it opens and when its header starts to scroll, which never animate) and five Stack animations are checked');
 });

@@ -276,8 +276,8 @@ test('the title is a heading and takes the focus when the card opens, fixed or s
   }
 });
 
-test('short of room, opening another place starts the card at its top again; with room its scroll is left alone', async () => {
-  for (const [options, times] of [[{ heading: 52 }, 0], [{ fontScale: 2, width: 844, height: 390, insets: { top: 0, bottom: 21, left: 47, right: 47 }, heading: 104 }, 1]]) {
+test('each time a card opens it starts at its top, with a fixed header or a scrolling one', async () => {
+  for (const options of [{ heading: 52 }, { fontScale: 2, width: 844, height: 390, insets: { top: 0, bottom: 21, left: 47, right: 47 }, heading: 104 }]) {
     await onMap(options, async (live) => {
       const [first, second] = markers(live).map((part) => part.props.accessibilityLabel);
       live.press(first);
@@ -285,9 +285,29 @@ test('short of room, opening another place starts the card at its top again; wit
       const before = node.scrolls.length;
       live.press(second);
       assert.equal(live.node(scroller(live).id), node, 'the same ScrollView, so it would keep its place');
-      assert.deepEqual(node.scrolls.slice(before), Array(times).fill({ y: 0, animated: false }));
+      assert.deepEqual(node.scrolls.slice(before), [{ y: 0, animated: false }]);
     });
   }
+});
+
+test('when the header starts to scroll with the card open, the card goes back to its top, where the title is; when it is fixed again nothing moves', async () => {
+  await onMap({ fontScale: 2, heading: 104 }, async (live, view) => {
+    live.press(pinOf(live));
+    assert.equal(split(live).inside.includes('Public Works'), false, 'the title is fixed at first');
+    const node = live.node(scroller(live).id);
+    const before = node.scrolls.length;
+    live.change(() => {
+      view.heading = 328;
+    });
+    assert.equal(split(live).inside.includes('Public Works'), true, 'a longer title moves into the part that scrolls');
+    assert.equal(live.node(scroller(live).id), node, 'the same ScrollView, still where it was scrolled to');
+    assert.deepEqual(node.scrolls.slice(before), [{ y: 0, animated: false }]);
+    live.change(() => {
+      view.heading = 104;
+    });
+    assert.equal(split(live).inside.includes('Public Works'), false);
+    assert.equal(node.scrolls.length, before + 1);
+  });
 });
 
 test('the card buttons share a row while their longest word fits, and stack when it does not', async () => {
@@ -403,6 +423,7 @@ test('the layout rules use the sizes the styles draw', () => {
   assert.equal(size(entry(card, 'bodyContent'), 'gap'), 10);
   const summaryStyle = entry(map, 'summary');
   assert.match(map, new RegExp(`const SUMMARY_PADDING = ${size(summaryStyle, 'paddingVertical')};`));
+  assert.match(map, new RegExp(`const TOGGLE_LINE = ${size(entry(ui, 'textLink'), 'minHeight')};`));
   assert.match(rules, new RegExp(`const KEY_GAP_PT = ${size(summaryStyle, 'gap')};`));
 });
 
@@ -522,6 +543,26 @@ test('turning the phone with a card open folds the summary exactly as opening th
   });
 });
 
+test('a text size changed while a card is open folds the summary exactly as opening the card at that size does', async () => {
+  const phone = { width: 390, height: 590, insets: { top: 24, bottom: 48, left: 0, right: 0 } };
+  let opened;
+  await onMap({ ...phone, fontScale: 2 }, async (live) => {
+    live.press(pinOf(live));
+    opened = summary(live);
+  });
+  await onMap({ ...phone, fontScale: 1.3 }, async (live, view) => {
+    live.press(pinOf(live));
+    assert.match(summary(live), /7 reports in 4 places/, 'at 1.3x the closed summary fits above the card');
+    live.change(() => {
+      screen.fontScale = 2;
+      view.above = phone.height - tabBarHeight(2, phone.insets.bottom);
+      view.closed = closedSummaryHeight(2);
+    });
+    assert.equal(summary(live), opened);
+    assert.equal(opened, 'San Francisco List');
+  });
+});
+
 test('below STACK_SCALE a key held open above a card survives a smaller screen while the closed summary still fits (#230)', async () => {
   await onMap({ key: 400 }, async (live, view) => {
     live.press(pinOf(live));
@@ -595,10 +636,15 @@ test('with an area name, the list row, the card and the pin say what the problem
     [GRAFFITI, { ...SAN_DIEGO, place: null, area: 'Pacific Beach' }, 'Pacific Beach, San Diego', 'Cleanliness'],
     [GRAFFITI, { ...LOS_ANGELES, area: 'Arroyo Seco' }, 'Arroyo Seco, Los Angeles', 'Cleanliness'],
     [GRAFFITI, { ...LOS_ANGELES, area: 'Downtown Los Angeles' }, 'Downtown Los Angeles', 'Cleanliness'],
+    [GRAFFITI, { ...LOS_ANGELES, area: 'downtown LOS angeles' }, 'downtown LOS angeles', 'Cleanliness'],
+    [GRAFFITI, { ...SAN_DIEGO, area: 'Rancho Pe\u00f1asquitos' }, 'Rancho Pe\u00f1asquitos, San Diego', 'Cleanliness'],
+    [GRAFFITI, { ...SAN_DIEGO, area: 'Otay Mesa-Nestor' }, 'Otay Mesa-Nestor, San Diego', 'Cleanliness'],
+    [GRAFFITI, { area: 'the area west of Twin Peaks' }, 'the area west of Twin Peaks', 'Cleanliness'],
+    [GRAFFITI, { area: '\u00c0\u00d6\u00d8\u00f6\u00f8\u00ff' }, '\u00c0\u00d6\u00d8\u00f6\u00f8\u00ff', 'Cleanliness'],
     [GRAFFITI, { area: '  Mission  ' }, 'Mission', 'Cleanliness'],
   ]) {
     const shown = await shownFor(entry(row, latest));
-    const [name, count] = row === GRAFFITI ? ['Graffiti', '1 report, yesterday'] : ['Pothole or street pavement damage', '3 reports, last today'];
+    const [name, count] = row === GRAFFITI ? ['Graffiti', '1 report, yesterday'] : ['Pothole or street pavement damage', '3 reports, latest today'];
     assert.equal(shown.row, `${name} ${count}, ${group} Near ${near}`, 'the city leaves the second line once the area line has it');
     assert.equal(shown.rowLabel, `${name}, ${count}, near ${near}, ${group}`);
     assert.equal(shown.pin, shown.rowLabel, 'the pin is named as its row');
@@ -608,7 +654,14 @@ test('with an area name, the list row, the card and the pin say what the problem
 });
 
 test('an entry with no area, or with one that is not a plain name, looks and sounds exactly as it does without the field (#306)', async () => {
-  const bad = [undefined, null, '', '   ', 42, true, {}, ['Mission'], 'x'.repeat(61), 'Mission 24', '400 Van Ness Ave', 'Miss\nion', 'Mission\u0000', 'Mission\u202e', 'Mission\u200b', 'Zone \u0661', 'Zone \uff11'];
+  const bad = [
+    undefined, null, '', '   ', 42, true, {}, ['Mission'], 'x'.repeat(61),
+    'Mission 24', '400 Van Ness Ave', 'Zone \u0661', 'Zone \u06f1', 'Zone \u0967', 'Zone \u09e7', 'Zone \uff11', 'Zone \u00b2', 'Zone \u2460', 'Zone \u2163', 'Zone \u{1d7ce}',
+    'Miss\nion', 'Miss\tion', 'Mission\u0000', 'Miss\u0085ion', 'Mis\u00adsion', 'Mission\u200b', 'Mission\u200d', 'Mission\u202e', 'Mission\u2060',
+    'The\u00a0Mission', 'The\u2003Mission', '\u3164', '\u2800', '\u115f', 'Mission\u3164',
+    'Mission \u00d7 Castro', 'Mission \u00f7', 'Pen\u0303asquitos', '\u0100rea', 'Mi\u017f\u017fion', '\u041cission', '\u4f20\u6559\u533a', 'Mission \u{1f4a9}',
+    '<b>Mission</b>', 'Mission/Castro', 'Mission, Castro', "Fisherman's Wharf", 'evil.com', 'Mission: now', 'Mission\u2013Castro', '-', '-Mission',
+  ];
   for (const place of [{}, SAN_DIEGO, LOS_ANGELES]) {
     const today = await shownFor(entry(GRAFFITI, place));
     assert.equal(today.location, place.place ? `Location: ${place.place}, pin rounded to about 100 meters` : 'Location: San Francisco, pin rounded to about 100 meters');
@@ -620,12 +673,6 @@ test('an entry with no area, or with one that is not a plain name, looks and sou
   const { readPlaces } = await appModule('mapPlace.ts');
   assert.ok(!('area' in readPlaces([entry(GRAFFITI, { area: 'Mission 24' })])[0].latest), 'a refused name never reaches a screen');
   assert.equal(readPlaces([entry(GRAFFITI, { area: 'Mission' })])[0].latest.area, 'Mission');
-});
-
-test('an area name is shown as text, whatever it spells (#306)', async () => {
-  const shown = await shownFor(entry(GRAFFITI, { area: '<b>Mission</b> {near}' }));
-  assert.ok(shown.row.endsWith('Near <b>Mission</b> {near}'));
-  assert.doesNotMatch(shown.all, /<b>/);
 });
 
 test('a v1 entry with an address keeps its address and names no area; one without an address can name it (#306)', async () => {
@@ -655,7 +702,7 @@ test('the row and the pin say the day, so two reports of one kind near one place
     [day('2026-12-18'), '1 report, today'],
     [day('2026-12-17'), '1 report, yesterday'],
     [day('2026-12-15'), '1 report, 3 days ago'],
-    [day('2026-12-15', 3), '3 reports, last 3 days ago'],
+    [day('2026-12-15', 3), '3 reports, latest 3 days ago'],
     [day(undefined), '1 report'],
     [day('2026-12-15', null), '3 days ago'],
   ]) {
