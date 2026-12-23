@@ -49,6 +49,7 @@ REPORT_FAILURE_REASONS = {
     "ReportUnavailable": "the report writer is not enabled for this city",
     "ReportDepartmentMismatch": "next_steps named another department",
     "ReportContactMismatch": "the text carried something URL-like or phone-like",
+    "ReportFilterFailed": "the contact filter failed",
     "ReportEffortRefused": "REPORT_EFFORT is not a known effort",
     "ReportMaxTokens": "Claude stopped at max_tokens",
     "ReportSchemaNotEnforced": "Claude stopped with schema_enforcement_failed",
@@ -813,7 +814,8 @@ def report(body: dict, request: Request):
     other point answers REPORT_NOT_YET before the key check, the report budget, a city data call or a client, unless
     _report_v2_open; then write_report gets the jurisdiction, so its pack fields, its contact gate and its department
     check run. San Francisco's context loses any "jurisdiction" key before write_report sees it, since write_report
-    would route on it: v1 runs with v1's messages and answer whatever the context holds."""
+    would route on it: v1 runs with v1's messages and answer whatever the context holds. write_report cuts the contacts
+    from a San Francisco answer (filter_sf_report)."""
     problem = _report_request_problem(body)
     if problem:
         return JSONResponse(status_code=problem[0], content={"error": "bad_request", "detail": problem[1]})

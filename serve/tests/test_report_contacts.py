@@ -70,7 +70,8 @@ def sent_text(client):
     return client.calls[-1]["messages"][0]["content"][1]["text"]
 
 
-def test_sf_v1_is_untouched_and_runs_no_gate(monkeypatch):
+def test_sf_v1_sends_the_same_request_and_is_never_refused_for_a_contact(monkeypatch):
+    """Its answer loses the contacts instead (test_sf_contacts.py)."""
     monkeypatch.setenv(R.V2_FLAG, "la,sd,ca_generic,sf")
     schema = json.dumps(R.Report.model_json_schema(), sort_keys=True).encode()
     assert hashlib.sha256(schema).hexdigest() == V1_REPORT_SCHEMA_SHA256
@@ -82,7 +83,9 @@ def test_sf_v1_is_untouched_and_runs_no_gate(monkeypatch):
     for kwargs in ({}, {"jurisdiction": SF}):
         client = StubClient(answer("pavement_defect", steps))
         body = R.write_report(req, client=client, **kwargs)
-        assert body["next_steps"] == steps and client.calls[0]["output_format"] is R.Report
+        assert body["next_steps"] == (f"Copie este reporte en sf311.org o llame al {R.SF_WORDS['es']['note']}. Visite https://sf311.org.\n\n"
+                                      + R.SF_WORDS["es"]["advice"])
+        assert client.calls[0]["output_format"] is R.Report
         assert client.calls[0]["messages"] == R.build_messages(req, None)
         assert note in sent_text(client) and "www.evil.co" in sent_text(client) and R.REDACTED not in sent_text(client)
         assert not [e.message for e in Draft202012Validator(SCHEMA).iter_errors(body)]

@@ -289,7 +289,8 @@ def test_of_two_whole_answers_the_last_is_judged_as_it_is_the_one_a_resident_get
     ready.out.unlink(), ready.records.unlink()
     result, records = run(ready, in_two_blocks(Model(), lambda text: [text, bad_copy(text)]))
     assert {"agency_exact", "no_contacts", "right_language"} <= set(result["failed"])
-    assert all(r["body"]["title_en"] == r["written"]["title_en"] == "Call 415-555-0199" for r in records)
+    assert all(r["written"]["title_en"] == "Call 415-555-0199" for r in records)
+    assert all(r["body"]["title_en"] == f"Call {R.SF_WORDS['en']['note']}" for r in records)
 
 
 # ---------------------------------------------------------------- one criterion at a time
