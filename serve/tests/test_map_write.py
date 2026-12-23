@@ -774,7 +774,8 @@ def test_a_name_goes_to_convex_as_area(convex, lifted):
 def test_no_name_or_a_raise_means_no_area_and_the_save_still_succeeds(convex, lifted, caplog, answer):
     with caplog.at_level(logging.DEBUG):
         r = make_client(area_of=AreaOf(convex, answer)).post("/map/save", json=SAVE)
-    assert (r.status_code, r.json()) == (200, {"id": ID})
+    assert r.status_code == 200
+    assert r.json() == {"id": ID}
     assert "area" not in sent_body(convex)
     if isinstance(answer, BaseException):
         assert f"map area name skipped: {type(answer).__name__}" in caplog.text
