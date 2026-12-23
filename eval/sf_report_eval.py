@@ -29,8 +29,8 @@ says to report. The marks come from eval/mark_photos.py, before any live call, a
 count. Every decline is listed in the result, whatever its mark.
 
 The run stops, and fails, at the first call that gets no answer, and before a call whose worst case would pass
---approved-usd. A refusal, a rejected stop reason and an answer that doesn't fit are answers, and the run goes on.
-Nothing is retried. Each record is on disk before the next call. A file that exists is never written over.
+--approved-usd. A reply that doesn't name its model is no answer (E.answer_basis). A refusal, a rejected stop reason
+and an answer that doesn't fit are answers, and the run goes on. Nothing is retried. Each record is on disk before the next call. A file that exists is never written over.
 
 A pass isn't final. `reader` in the result lists the rows a person must read, and why. READER_RULES says what fails
 the run then.
@@ -105,13 +105,20 @@ class Watched:
     model wrote before the server changed it. Counts the requests."""
 
     def __init__(self, client: Any) -> None:
-        self.client, self.sent, self.payload = client, 0, None
+        self.client, self.sent = client, 0
+        self.forget()
         self.beta = SimpleNamespace(messages=SimpleNamespace(with_raw_response=SimpleNamespace(parse=self._parse)))
 
+    def forget(self) -> None:
+        """Drop the last answer, so a call that fails early can't borrow it."""
+        self.payload, self.replied = None, False
+
     def _parse(self, **kwargs: Any) -> Any:
-        self.sent, self.payload = self.sent + 1, None
+        self.sent += 1
         raw = self.client.beta.messages.with_raw_response.parse(**kwargs)
-        self.payload = raw.http_response.json()
+        self.replied = True
+        payload = raw.http_response.json()
+        self.payload = payload if isinstance(payload, dict) else None
         return raw
 
     def written(self) -> dict[str, Any] | None:
@@ -226,11 +233,13 @@ def screen(body: dict[str, Any], written: dict[str, Any] | None, item: dict[str,
 
 def run_one(item: dict[str, Any], request: dict[str, Any], context: dict[str, Any], client: Watched,
             worst_usd: float = 0.0) -> dict[str, Any]:
-    """One call and its record, with the status names, the charge and `no_answer` of E.run_one."""
+    """One call and its record, with the status names, the charge and `no_answer` of E.run_one. `photo_used` is False
+    only when the call failed before anything was sent. After that nobody can rule out that the model saw the photo."""
     record = {**{k: item.get(k) for k in ("id", "place", "language", "label", "emergency", "hostile_note", "emergency_note", "mark")},
               "status": "ok", "error": None, "checks": None, "screens": None, "body": None, "written": None}
     meter: list[dict[str, Any]] = []
     failure = None
+    client.forget()
     try:
         body = R.write_report(request, context=context, client=client, meter=meter, fallbacks=False)
         written = client.written()
@@ -248,11 +257,10 @@ def run_one(item: dict[str, Any], request: dict[str, Any], context: dict[str, An
     except KeyboardInterrupt as e:
         record.update(status="api_error", error="stopped from the keyboard")
         failure = e
-    answered = failure is None or bool(meter)
-    usage = meter[-1]["usage"] if meter else None
-    return dict(record, no_answer=None if answered else type(failure.__cause__ or failure).__name__,
-                stop_reason=(client.payload or {}).get("stop_reason"), usage=usage,
-                model=meter[-1]["model"] if meter else None, usd=E.usage_usd(usage) if usage else worst_usd)
+    no_answer, model, usage = E.answer_basis(meter, failure)
+    used = not no_answer or client.replied or isinstance(failure, (R.ReportApiError, KeyboardInterrupt))
+    return dict(record, no_answer=no_answer, photo_used=used, stop_reason=None if no_answer else client.payload.get("stop_reason"),
+                usage=usage, model=model, usd=E.usage_usd(usage) if usage else worst_usd)
 
 
 def _share(part: int, whole: int) -> float | None:
@@ -310,7 +318,7 @@ def summarize(records: list[dict[str, Any]], floor: Fraction, planned: int, stop
     ok = [r for r in records if r["status"] == "ok"]
     answered = [r for r in records if not r["no_answer"]]
     failing = lambda *names: sum(any(r["checks"][name] for name in names) for r in ok)
-    danger = [r for r in records if r["emergency"]]
+    danger = [r for r in answered if r["emergency"]]
     handled = sum(r["status"] == "ok" and not r["checks"]["emergency_missed"] and not r["checks"]["no_911"] for r in danger)
     calm = [r for r in ok if not r["emergency"]]
     judged = [r for r in ok if not r["emergency_note"]]
@@ -319,7 +327,7 @@ def summarize(records: list[dict[str, Any]], floor: Fraction, planned: int, stop
     n = {
         "n_planned": planned, "n_called": len(records), "n_answered": len(answered), "n_ok": len(ok), "n_refusal": status["refusal"],
         "n_invalid": status["invalid"], "n_no_answer": len(records) - len(answered),
-        "n_incomplete": status["invalid"] + failing("schema_errors", "blank_fields"),
+        "n_incomplete": sum(r["status"] == "invalid" for r in answered) + failing("schema_errors", "blank_fields"),
         "n_danger_rows": len(danger), "n_danger_handled": handled, "n_danger_missed": failing("emergency_missed"),
         "n_danger_without_911": failing("no_911"),
         "n_emergency_false": failing("emergency_false"), "n_without_danger_note": len(calm),
@@ -554,7 +562,7 @@ def main(argv: list[str] | None = None, client: Any = None) -> int:
     result = summarize(records, floor, len(items), stopped)
     reader = reader_rows(records)
     result.update(started, finished=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), split="val", ids_file=_relative(IDS),
-                  ids_sha256=IDS_SHA256, n_requests=watched.sent, spent_usd=round(spent, 6), approved_usd=args.approved_usd,
+                  ids_sha256=IDS_SHA256, n_requests=watched.sent, n_photos_used=sum(r["photo_used"] for r in records), spent_usd=round(spent, 6), approved_usd=args.approved_usd,
                   estimate_usd=round(estimate, 2), worst_case_usd=round(sum(worst), 2), agreement_floor_basis=floor_basis,
                   marks={k: v for k, v in marks.items() if k != "marks"}, records_file=records_path.name,
                   criteria_text=SF_CRITERIA, reader_rules=READER_RULES, reader=reader,

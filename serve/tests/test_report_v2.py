@@ -1269,6 +1269,43 @@ def test_eval_stops_on_an_error_that_is_not_the_sdks_and_names_only_its_class(va
     assert "SENTINEL" not in json.dumps(rep)
 
 
+NOT_A_MESSAGE = {"an error object": (b'{"type": "error", "error": {"type": "x", "message": "SENTINEL"}}', "ReportStopReason"),
+                 "a page": (b"<html>SENTINEL</html>", "JSONDecodeError"), "a list": (b'["SENTINEL"]', "AttributeError"),
+                 "a model that is not a name": (b'{"model": 5, "stop_reason": "end_turn", "content": []}', None)}
+
+
+@pytest.mark.parametrize("fail_from", [1, 3])
+@pytest.mark.parametrize("body, name", list(NOT_A_MESSAGE.values()), ids=list(NOT_A_MESSAGE))
+def test_eval_stops_at_a_200_that_names_no_model(val_files, tmp_path, body, name, fail_from):
+    """Only a reply whose model is a string is an answer. Anything else with a 200 stops the run."""
+    transport = transport_module()
+    seen = []
+
+    def answer(req):
+        seen.append(req)
+        if len(seen) < fail_from:
+            return transport.Response(200, json=message_payload("refusal", "no"))
+        return transport.Response(200, content=body, headers={"content-type": "application/json"})
+
+    code, rep, records = live_run(val_files, tmp_path, mock_sdk_client(answer))
+    assert code == 1 and len(seen) == len(records) == fail_from and rep["criteria"]["every_call_completed"] is False
+    assert rep["stopped_early"] == f"call {fail_from} got no answer from the API ({records[-1]['no_answer']})"
+    assert name is None or records[-1]["no_answer"] == name
+    assert "SENTINEL" not in json.dumps(rep) + json.dumps(records)
+
+
+def test_eval_stops_at_a_failure_before_anything_is_sent(val_files, tmp_path, monkeypatch):
+    seen = []
+
+    def broken(*args):
+        raise RuntimeError("SENTINEL")
+
+    monkeypatch.setattr(R, "_call", broken)
+    _, rep, records = live_run(val_files, tmp_path, mock_sdk_client(seen.append))
+    assert seen == [] and len(records) == 1 and rep["stopped_early"] == "call 1 got no answer from the API (RuntimeError)"
+    assert "SENTINEL" not in json.dumps(rep) + json.dumps(records)
+
+
 @pytest.mark.parametrize("parsed, stop_reason, status", [
     (True, "refusal", "refusal"), (True, "max_tokens", "invalid"), (True, "schema_enforcement_failed", "invalid"),
     (False, "end_turn", "invalid")])

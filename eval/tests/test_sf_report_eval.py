@@ -17,6 +17,7 @@ from eval import sf_report_eval as S
 from eval.tests.test_sf_report_checks import DANGER_STEPS, ENGLISH_COPY, GOOD_STEPS
 from serve import citydata
 from serve import claude_report as R
+from serve.tests.test_report_v2 import NOT_A_MESSAGE
 
 LIVE = ["--live", "--expect-model", S.MODEL, "--expect-effort", S.EFFORT]
 CAP = ["--approved-usd", "16"]
@@ -58,12 +59,13 @@ def good_answer(asked, n):
 
 
 class Model:
-    """A made-up model. change(answer, asked, n) edits the n-th answer (from 1); reply(n) replaces the n-th HTTP reply."""
+    """A made-up model. change(answer, asked, n) edits the n-th answer (from 1). reply(n) changes the n-th HTTP reply,
+    and raw(n) is its whole body."""
 
-    def __init__(self, change=None, reply=None, usage=USAGE, name=S.MODEL):
+    def __init__(self, change=None, reply=None, usage=USAGE, name=S.MODEL, raw=lambda n: None):
         import anthropic
 
-        self.requests, self.change, self.reply, self.usage, self.name = [], change, reply, usage, name
+        self.requests, self.change, self.reply, self.usage, self.name, self.raw = [], change, reply, usage, name, raw
         http = transport()
         self.client = anthropic.Anthropic(api_key="mock-transport", max_retries=0,
                                           http_client=http.Client(transport=http.MockTransport(self._answer)))
@@ -74,6 +76,8 @@ class Model:
         sent = json.loads(request.content)
         self.requests.append(sent)
         n = len(self.requests)
+        if self.raw(n) is not None:
+            return http.Response(200, content=self.raw(n), headers={"content-type": "application/json"})
         asked = read_prompt(sent)
         answer = good_answer(asked, n)
         if self.change:
@@ -482,6 +486,43 @@ def test_the_run_stops_at_the_first_call_with_no_answer(ready, reply, name, at):
     assert records[-1]["usd"] > 0.1 and records[-1]["usage"] is None
 
 
+@pytest.mark.parametrize("at", [1, 3])
+@pytest.mark.parametrize("body, name", list(NOT_A_MESSAGE.values()), ids=list(NOT_A_MESSAGE))
+def test_a_200_that_names_no_model_is_no_answer_and_stops_the_run(ready, body, name, at):
+    model = Model(raw=lambda n: body if n == at else None)
+    result, records = run(ready, model)
+    assert len(model.requests) == len(records) == at and records[-1]["photo_used"] is True
+    assert name is None or records[-1]["no_answer"] == name
+    assert result["stopped_early"] == f"call {at} got no answer from the API ({records[-1]['no_answer']})"
+    assert "every_call_completed" in result["failed"] and result["counts"]["n_incomplete"] == 0
+    assert "SENTINEL" not in ready.out.read_text(encoding="utf-8") + ready.records.read_text(encoding="utf-8")
+
+
+def test_a_failure_before_anything_is_sent_stops_the_run_and_leaves_the_photo_unused(ready, monkeypatch):
+    real = R._call
+
+    def broken(client, *args):
+        if client.sent == 2:
+            raise RuntimeError("SENTINEL")
+        return real(client, *args)
+
+    monkeypatch.setattr(R, "_call", broken)
+    model = Model()
+    result, records = run(ready, model)
+    assert len(model.requests) == 2 and [r["photo_used"] for r in records] == [True, True, False]
+    assert result["stopped_early"] == "call 3 got no answer from the API (RuntimeError)" and result["n_photos_used"] == 2
+    assert "SENTINEL" not in ready.out.read_text(encoding="utf-8") + ready.records.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", ["ConnectError", "ReadTimeout"])
+def test_a_photo_counts_as_used_once_its_call_was_sent_whatever_came_back(ready, kind):
+    def lose(answer, asked, n):
+        if n == 2:
+            raise getattr(transport(), kind)("SENTINEL")
+    result, records = run(ready, Model(lose))
+    assert [r["photo_used"] for r in records] == [True, True] and result["n_photos_used"] == 2 and result["stopped_early"]
+
+
 def test_an_early_stop_leaves_the_other_criteria_as_measured_and_still_fails(ready):
     n = rows_where(ready, lambda i: i["emergency_note"])[0] + 1
     result, _ = run(ready, Model(reply=lambda k: FAILURES[0][0] if k == n else None))
@@ -658,6 +699,19 @@ def test_the_live_client_is_built_before_any_file_and_closed_after(ready, monkey
     with pytest.raises(SystemExit, match="ANTHROPIC_BASE_URL is refused"):
         S.main([*ready.args, *LIVE, *CAP])
     assert not ready.out.exists() and not ready.records.exists()
+
+
+def test_the_checks_run_on_real_model_text(ready):
+    """Every check and screen on run 1's 119 committed answers: other photos, the other prompt, the same six languages."""
+    lines = (S.ROOT / "reports" / "city_report_eval.records.jsonl").read_text(encoding="utf-8").splitlines()
+    for r, item in zip(map(json.loads, lines), ready.items, strict=True):
+        assert r["language"] == item["language"] and bool(r["emergency_note"]) == item["emergency_note"]
+        request, context = S_request(ready, item)
+        written = dict(r["body"], agency=R.AGENCY.get(r["body"]["category"], ""))
+        got = S.check(dict(written), written, item, request, context)
+        assert not any(got[k] for k in ("schema_errors", "blank_fields", "web_addresses", "phone_numbers", "agency", "wrong_language",
+                                        "emergency_missed", "no_911", "emergency_false")), r["language"]
+        assert json.dumps(S.screen(r["body"], written, item, request, context))
 
 
 def test_an_unknown_status_is_an_error_and_never_a_pass():
