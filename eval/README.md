@@ -34,12 +34,13 @@ Only two scripts here may: `final_eval.py`, and `claude_zeroshot.py` in its `tes
 | `select_subset_b.py`, `select_subset_run2.py` | Draw the photos for run 1 and run 2, each with a fixed seed |
 | `city_report_eval.py` | Runs the evaluation. By default it prints the estimated cost and calls nothing. It calls Claude only with `--live` and an approved amount |
 
-**The San Francisco report writer, on validation photos.** It hasn't run yet: it waits for approval ([the rules](../docs/DECISIONS.md#2026-12-23)).
+**The San Francisco report writer, on validation photos.** It hasn't run yet. A person marks the photos first, and it runs once ([the rules](../docs/DECISIONS.md#2026-12-23)).
 | Script | What it does |
 |---|---|
-| `mark_photos.py` | Opens a page where a person says what each photo shows, before any report is written |
+| `mark_photos.py` | Opens a page where a person says whether they can see a problem in each photo, before any report is written |
 | `sf_report_eval.py` | Runs the evaluation. By default it prints the estimated cost and calls nothing. `--smoke` is for one trial report. Both call Claude only with `--live` and an approved amount |
 | `sf_report_checks.py` | The rules about words that `sf_report_eval.py` applies: web addresses, phone numbers, agencies, languages |
+| `read_sf_answers.py` | Opens a page where a person reads every answer after the run and judges it. `--verdict` prints the final verdict from the files and opens nothing |
 
 **City data**
 | Script | What it does |
