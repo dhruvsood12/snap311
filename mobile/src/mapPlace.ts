@@ -54,6 +54,10 @@ export function placeGroup(report: MapReport): WorkGroup {
   return typeof group === 'string' && Object.keys(GROUP_MARKS).includes(group) ? group : groupOf(report.category);
 }
 
+export function placeDemo(report: Pick<MapReport, 'demo'> | undefined) {
+  return report?.demo === true;
+}
+
 export function placeAddress(report: MapReport) {
   return text(report.address);
 }
@@ -165,6 +169,7 @@ function publicOnly(cluster: ListedCluster): ListedCluster {
       ...(area ? { area } : null),
       day: calendarDay(latest.day),
       confirmations: latest.confirmations,
+      ...(placeDemo(latest) ? { demo: true as const } : null),
     },
   };
 }

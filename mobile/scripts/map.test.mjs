@@ -31,7 +31,7 @@ const report = (lat, lng, category = 'potholes', at = (next += 1000)) => ({
 });
 
 const roundCoord = (value) => Math.round(value * 1000) / 1000 || 0;
-const publicReport = (item) => ({ category: item.category, lat: roundCoord(item.lat), lng: roundCoord(item.lng) });
+const publicReport = (item) => ({ category: item.category, lat: roundCoord(item.lat), lng: roundCoord(item.lng), ...(item.demo === true ? { demo: true } : {}) });
 
 function serverClusters(reports) {
   const recent = [...reports].sort((a, b) => b._creationTime - a._creationTime);
@@ -39,7 +39,7 @@ function serverClusters(reports) {
   for (const item of recent) {
     const report = publicReport(item);
     const home = result.find(
-      (cluster) => cluster.latest.category === report.category && distanceM(cluster, report) <= CLUSTER_RADIUS_M,
+      (cluster) => cluster.latest.category === report.category && cluster.latest.demo === report.demo && distanceM(cluster, report) <= CLUSTER_RADIUS_M,
     );
     if (home) {
       home.count += 1;
@@ -92,7 +92,7 @@ test('the grouping copied here matches the server: newest first, first match, sa
   assert.deepEqual(server.match(/'encampment'/g), ["'encampment'"], 'the hidden categories are named once, in NOT_MAPPED');
   assert.match(
     handler,
-    /const home = result\.find\( \(cluster\) => cluster\.latest\.category === report\.category && distanceM\(cluster, report\) <= DUPLICATE_RADIUS_M, \);/,
+    /const home = result\.find\( \(cluster\) => cluster\.latest\.category === report\.category && cluster\.latest\.demo === report\.demo && distanceM\(cluster, report\) <= DUPLICATE_RADIUS_M, \);/,
   );
   assert.match(handler, /id: doc\._id, lat: report\.lat, lng: report\.lng,/, "a cluster sits at its newest report");
   assert.doesNotMatch(handler, /home\.(lat|lng|id|latest) =/, 'a cluster never moves or changes its newest report');
@@ -135,6 +135,30 @@ test('a new report of another category or too far away does not take the open pl
   const after = serverClusters([old, other, far]);
   assert.equal(after.length, 3);
   assert.equal(clusterHolding(old, after)?.id, old._id);
+});
+
+test('a real report 20 m from the demo place, same category, is never matched into it, and an open card never crosses between them', () => {
+  const made = [report(37.76512, -122.41948), report(37.76531, -122.41931), report(37.76488, -122.41962)].map((item) => ({ ...item, demo: true }));
+  const real = report(37.76506, -122.41962);
+  assert.ok(distanceM(real, made[2]) > 19 && distanceM(real, made[2]) < 21);
+  const clusters = serverClusters([...made, real]);
+  assert.equal(clusters.length, 2, 'the server keeps the real report apart');
+  const mine = clusters.find((cluster) => cluster.members.includes(real._id));
+  const demo = clusters.find((cluster) => cluster.members.includes(made[0]._id));
+  assert.deepEqual([mine.count, demo.count, mine.latest.demo, demo.latest.demo], [1, 3, undefined, true]);
+  assert.equal(clusterHolding(real, clusters), mine);
+  for (const item of made) {
+    assert.equal(clusterHolding(item, clusters), demo, `${item._id} stays in the demo place`);
+  }
+  const reseeded = serverClusters([real]);
+  const opened = { id: demo.id, report: demo.latest, focus: 1 };
+  assert.equal(clusterHolding(demo.latest, reseeded), null);
+  assert.equal(openCluster(opened, reseeded), null, 'with the demo rows gone, the demo card closes instead of opening the real place');
+  assert.equal(followOpened(opened, reseeded), null);
+  const realGone = serverClusters(made);
+  const openedReal = { id: mine.id, report: mine.latest, focus: 1 };
+  assert.equal(openCluster(openedReal, realGone), null, 'with the real report gone, its card never moves onto the demo place');
+  assert.equal(followOpened(openedReal, realGone), null);
 });
 
 test('a place whose report is gone matches nothing, so the card closes', () => {
@@ -546,8 +570,8 @@ test('the #160 fixture is exactly the shape the privacy projection returns, and 
   const publicFields = typeFields(server, 'export type PublicReport = {');
   const optionalPublic = optionalTypeFields(server, 'export type PublicReport = {');
   const clusterFields = typeFields(server, 'type Cluster = {');
-  assert.deepEqual(publicFields, ['area', 'authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place']);
-  assert.deepEqual(optionalPublic, ['area'], 'only the area name can be missing from a public report (#306)');
+  assert.deepEqual(publicFields, ['area', 'authority_group', 'category', 'confirmations', 'day', 'demo', 'jurisdiction', 'lat', 'lng', 'place']);
+  assert.deepEqual(optionalPublic, ['area', 'demo'], 'only the area name (#306) and the demo mark (#333) can be missing from a public report');
   for (const cluster of PUBLIC.clusters) {
     assert.deepEqual(Object.keys(cluster).sort(), clusterFields, cluster.id);
     assert.deepEqual(Object.keys(cluster.latest).sort(), publicFields.filter((field) => !optionalPublic.includes(field) || field in cluster.latest), cluster.id);
@@ -573,6 +597,25 @@ test('the #160 fixture is exactly the shape the privacy projection returns, and 
   }
   assert.ok(V1.clusters.some((c) => c.latest.category === 'encampment'), 'the v1 deployment can still hold an encampment');
   assert.ok(new Set(PUBLIC.clusters.map((c) => `${c.lat}:${c.lng}`)).size < PUBLIC.clusters.length, 'two #160 places share a rounded point');
+});
+
+test('the public shape the v2.0 app (a23cfc7) reads gains only optional keys: area and demo, and demo reaches a place only as exactly true', async () => {
+  const server = readFileSync(SERVER, 'utf8');
+  const required = typeFields(server, 'export type PublicReport = {').filter((field) => !optionalTypeFields(server, 'export type PublicReport = {').includes(field));
+  assert.deepEqual(required, ['authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place'], 'the keys PublicReport had at a23cfc7, all still there and still required');
+  assert.deepEqual(optionalTypeFields(server, 'export type PublicReport = {'), ['area', 'demo']);
+  assert.match(body(server, 'export type PublicReport = {'), / demo\?: true; /, 'demo is typed as the literal true');
+  assert.match(body(server, 'function publicReport('), /\.\.\.\(doc\.model_version === SEED_MODEL_VERSION \? \{ demo: true as const \} : \{\}\),/);
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const base = PUBLIC.clusters[0];
+  for (const [demo, kept] of [[true, true], [false, false], ['true', false], [1, false], [null, false], [{}, false]]) {
+    const [place] = readPlaces([{ ...base, latest: { ...base.latest, demo } }]);
+    assert.equal('demo' in place.latest, kept, JSON.stringify(demo));
+    if (kept) {
+      assert.equal(place.latest.demo, true);
+    }
+  }
+  assert.equal('demo' in readPlaces([base])[0].latest, false);
 });
 
 test('both shapes read into places without throwing, encampments dropped, each place keyed by its cluster id', async () => {
@@ -881,7 +924,7 @@ test('#160 rows are never read as v1: 160 m, Pacific days and only the public fi
   const { shapeOf, placeRadius, mapRadius, placeCount, readPlaces, placeName, placeAddress, placeAgency, pinMarkOf } = await appModule('mapPlace.ts');
   const server = readFileSync(SERVER, 'utf8');
   const optional = optionalTypeFields(server, 'export type PublicReport = {');
-  assert.deepEqual(optional, ['area'], 'only the area name can be missing from a public report (#306)');
+  assert.deepEqual(optional, ['area', 'demo'], 'only the area name (#306) and the demo mark (#333) can be missing from a public report');
   assert.deepEqual(PUBLIC_KEYS, [...typeFields(server, 'export type PublicReport = {').filter((field) => !optional.includes(field)), '_id'].sort());
   for (const [name, row] of Object.entries(publicEdgeRows())) {
     assert.equal(shapeOf(row), 'public', name);

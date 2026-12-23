@@ -14,6 +14,7 @@ const packs = import.meta.glob('../../contracts/jurisdictions/*.json', { eager: 
 
 const GROUP_OF = workGroups.labels as Record<string, string>;
 const PUBLIC_KEYS = ['authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place'];
+const OPTIONAL_PUBLIC_KEYS = ['area', 'demo'];
 const CLUSTER_KEYS = ['confirmations', 'count', 'first_day', 'id', 'last_day', 'lat', 'latest', 'lng'];
 
 const report = {
@@ -318,6 +319,66 @@ test('clusters returns only the public fields', async () => {
   ]);
   expect(Object.keys(clusters[0]).sort()).toEqual(CLUSTER_KEYS);
   expect(Object.keys(clusters[0].latest).sort()).toEqual(PUBLIC_KEYS);
+});
+
+test('a demo row and a real row in one answer: only the demo row says demo, as true, and the real row has no demo key', async () => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { model_version: 'demo-seed', lat: 37.7841, lng: -122.4076 });
+  vi.setSystemTime(new Date('2026-12-17T20:05:00Z'));
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 37.7609, lng: -122.435 });
+  const rows = await t.query(api.reports.listRecent, {});
+  const clusters = await t.query(api.reports.clusters, {});
+  for (const answer of [rows, clusters.map((cluster) => cluster.latest)]) {
+    expect(answer).toHaveLength(2);
+    const [real, demo] = answer;
+    expect([real.lat, demo.lat]).toEqual([37.761, 37.784]);
+    expect(demo.demo).toBe(true);
+    expect('demo' in real).toBe(false);
+    expect(JSON.stringify(answer)).not.toMatch(/model_version|demo-seed|test/);
+  }
+});
+
+test('a real report 20 m from the demo cluster, same category, is its own place with its own count and +1s', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, {});
+  const seeded = (await storedRows(t)).filter((row) => row.category === 'pavement_defect');
+  expect(seeded).toHaveLength(3);
+  await t.mutation(internal.reports.addConfirmation, { id: seeded[0]._id });
+  vi.setSystemTime(new Date('2026-12-17T20:05:00Z'));
+  const real = await t.mutation(internal.reports.insertReport, { ...report, lat: 37.76506, lng: -122.41962 });
+  await t.mutation(internal.reports.addConfirmation, { id: real });
+  await t.mutation(internal.reports.addConfirmation, { id: real });
+  const potholes = (await t.query(api.reports.clusters, {})).filter((cluster) => cluster.latest.category === 'pavement_defect');
+  expect(potholes).toHaveLength(2);
+  const [mine, made] = potholes;
+  expect(mine).toMatchObject({ id: real, lat: 37.765, lng: -122.42, count: 1, confirmations: 2 });
+  expect('demo' in mine.latest).toBe(false);
+  expect(made).toMatchObject({ lat: 37.765, lng: -122.42, count: 3, confirmations: 1, latest: { demo: true } });
+  expect(seeded.map((row) => row._id)).toContain(made.id);
+});
+
+test('beyond the keys the v2.0 app (a23cfc7) knows, a public report carries only area and demo, and demo is absent or exactly true', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, {});
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 32.7157, lng: -117.1611, area: 'Downtown' });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 34.0537, lng: -118.2428 });
+  await insertRaw(t, { model_version: 'mock', lat: 37.79, lng: -122.39 });
+  const rows = await t.query(api.reports.listRecent, {});
+  const clusters = await t.query(api.reports.clusters, {});
+  const extra = new Set<string>();
+  for (const row of [...rows, ...clusters.map((cluster) => cluster.latest)]) {
+    const keys = Object.keys(row);
+    expect(PUBLIC_KEYS.filter((key) => !keys.includes(key))).toEqual([]);
+    for (const key of keys.filter((name) => !PUBLIC_KEYS.includes(name))) {
+      expect(OPTIONAL_PUBLIC_KEYS).toContain(key);
+      extra.add(key);
+    }
+    if ('demo' in row) {
+      expect(row.demo).toBe(true);
+    }
+  }
+  expect([...extra].sort()).toEqual(OPTIONAL_PUBLIC_KEYS);
+  expect(rows.filter((row) => 'demo' in row)).toHaveLength(7);
 });
 
 test('public queries round and strip a v1 row the backfill has not reached', async () => {
