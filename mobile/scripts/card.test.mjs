@@ -982,7 +982,10 @@ test("the card shows a +1 reason only for the report it belongs to, so switching
   const card = find(file, (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'ClusterCard');
   const shown = find(card, (node) => ts.isVariableDeclaration(node) && node.name.getText(file) === 'shownNote');
   assert.ok(shown, 'ClusterCard derives shownNote');
-  const js = ts.transpile(`(${shown.initializer.getText(file)})`, { target: ts.ScriptTarget.ES2022 }).replace(/;\s*$/, '');
+  const js = ts
+    .transpile(`(${shown.initializer.getText(file)})`, { target: ts.ScriptTarget.ES2022 })
+    .replace(/^"use strict";\s*/, '')
+    .replace(/;\s*$/, '');
   const shownFor = (plusOneNote, reportId) => new Function('plusOneNote', 'reportId', `return ${js};`)(plusOneNote, reportId);
   assert.equal(shownFor({ reportId: 'A', text: 'The map is busy.' }, 'A'), 'The map is busy.');
   assert.equal(shownFor({ reportId: 'A', text: 'The map is busy.' }, 'B'), null, "report A's reason is never shown on report B");
