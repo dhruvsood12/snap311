@@ -370,7 +370,7 @@ test('round 9: a 503 not yet speaks the writer-off line and offers no Try again 
   assert.match(result, /const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \}/, 'the spoken failure is the writer-off line for not yet');
   assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/, 'the line is the one the error card shows');
   assert.match(result, /\{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton label=\{reportState === 'error' \? 'Try again' : 'Write my report'\} onPress=\{writeReport\} disabled=\{!canWrite\} loading=\{reportState === 'loading'\} accessibilityHint=\{canWrite \? undefined : hint\} \/> <Text style=\{\[type\.small, styles\.center\]\}>\{hint\}<\/Text> <\/> \)\}/, 'no Try again after a not yet, since it can only fail again, and no "Claude writes it" hint beside it');
-  assert.match(result, /<CopyButton text=\{detailsText\(/, 'Copy details stays, the way to file it yourself');
+  assert.match(result, /const details = detailsText\([^]*<CopyButton text=\{details\} label="Copy details for the city" \/>/, 'Copy details stays, the way to file it yourself');
 });
 
 test("round 9 L-d: design's separator rule, one quoted option per filing-app choice, in the why line, the picker and Copy details", async () => {
@@ -650,7 +650,7 @@ function serverBody(where, label, nearbyChecked) {
   const data = pack(where.id);
   const entry = data.types?.[label];
   const request_type = entry ? { name: entry.request_type[0], department: entry.department[0] ?? null, authority_group: 'streets', live_check: entry.live_check } : null;
-  return { ...V1_BODY, label, nearby_open: [], nearby_checked: nearbyChecked, fix_time: null, jurisdiction: where, request_type, filing: filingFor(where.id, data.not_handled?.[label]?.redirect, label), pack_version: data.pack_version };
+  return { ...V1_BODY, label, report_writer_on: where.id === 'sf', nearby_open: [], nearby_checked: nearbyChecked, fix_time: null, jurisdiction: where, request_type, filing: filingFor(where.id, data.not_handled?.[label]?.redirect, label), pack_version: data.pack_version };
 }
 
 function contextEffect() {
@@ -746,6 +746,7 @@ function checkCard(state, context, location, extra = {}) {
       report: null,
       reportState: 'idle',
       noCheckMessage: NO_CHECK_REF,
+      canReport: S.offersReport(context, location),
       ...extra,
       ...S,
     };
@@ -791,16 +792,17 @@ async function assertNoCheck(body, location, line) {
 }
 
 async function assertCheckFailed(body, location, why) {
-  const { states, told } = await runCheck(body, location);
+  const { states, told, context } = await runCheck(body, location);
   const A = await import('../src/a11yText.ts');
   assert.deepEqual(states, ['loading', 'error'], why);
-  assert.deepEqual(told, [A.checkNews({ state: 'loading' }, 75, false), A.checkNews({ state: 'error' }, 75, false)], why);
-  const card = await checkCard('error', body, location);
+  const inSf = location === S4_SCREEN.sf;
+  assert.deepEqual(told, [A.checkNews({ state: 'loading' }, 75, false), A.checkNews({ state: 'error' }, 75, false, inSf)], why);
+  const card = await checkCard('error', context, location);
   const fault = nodes(card).find((node) => node.type === 'FaultCard');
   assert.ok(fault, `${why}: today's fault card stays`);
   assert.equal(fault.props.kicker, 'Duplicate check failed', why);
   assert.equal(fault.props.action.label, 'Retry check', `${why}: Retry stays`);
-  assert.ok(nodes(card).some((node) => node.type === 'AckBox'), why);
+  assert.equal(nodes(card).some((node) => node.type === 'AckBox'), inSf, `${why}: the tick box only feeds the report, so it goes where no report can be written (#241)`);
   assert.ok(!shown(card).some((text) => text.startsWith("Fixline can't check")), why);
 }
 
@@ -894,11 +896,12 @@ test('S4: "no check" settles the check, so Write my report is enabled and the hi
   assert.equal(run(settled, { location: S4_SCREEN.la, contextState: 'none' }), true);
   assert.equal(run(settled, { location: S4_SCREEN.la, contextState: 'error' }), false);
   const laPlan = filingPlan(LA_WHERE, filingFor('la'), null);
-  const scope = { reportState: 'idle', languageName: () => 'English', input: { language: 'en' }, location: S4_SCREEN.la, contextState: 'none', hasDuplicate: false, duplicate: null, plan: laPlan };
-  assert.equal(run(hint, scope), 'Where Fixline can, Claude writes it in English, with an English copy for the city.', 'round 2: a plan means LA, SD or another place, where the writer may be off');
-  assert.equal(run(hint, { ...scope, plan: null }), 'Claude writes it in English, with an English copy for the city.', 'round 2: no plan means San Francisco, which keeps its promise');
-  assert.equal(run(hint, { ...scope, contextState: 'ready', plan: null }), 'Claude writes it in English, with an English copy for the city.');
-  assert.equal(run(hint, { ...scope, contextState: 'ready' }), 'Where Fixline can, Claude writes it in English, with an English copy for the city.');
+  const scope = { reportState: 'idle', languageName: () => 'English', input: { language: 'en' }, location: S4_SCREEN.la, contextState: 'none', checking: false, hasDuplicate: false, duplicate: null, plan: laPlan };
+  for (const contextState of ['none', 'ready']) {
+    for (const plan of [laPlan, null]) {
+      assert.equal(run(hint, { ...scope, contextState, plan }), 'Claude writes it in English, with an English copy for the city.', 'the hint shows only beside the button, so it promises the report in every city (#241)');
+    }
+  }
   assert.equal(run(hint, { ...scope, contextState: 'error' }), 'Tick the box above to file without the check.');
 });
 

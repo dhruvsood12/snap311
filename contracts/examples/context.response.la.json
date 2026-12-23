@@ -31,5 +31,6 @@
     "app": "MyLA311",
     "verified_on": "2026-12-17"
   },
-  "pack_version": "1.2.0"
+  "pack_version": "1.2.0",
+  "report_writer_on": false
 }

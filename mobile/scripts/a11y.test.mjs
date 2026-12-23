@@ -1279,7 +1279,7 @@ test('the duplicate choices are one radio group of two radios, so a screen reade
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.ok(
     code.includes(
-      "{contextState === 'ready' && hasDuplicate ? ( <View style={styles.dupChoice} accessibilityRole=\"radiogroup\" collapsable={false}> <SecondaryButton label=\"Same issue, add mine\" accessibilityRole=\"radio\" selected={duplicate === 'confirm'} onPress={() => setDuplicate('confirm')} style={styles.cell} /> <SecondaryButton label=\"Different, file anyway\" accessibilityRole=\"radio\" selected={duplicate === 'file'} onPress={() => setDuplicate('file')} style={styles.cell} /> </View> ) : null}",
+      "{contextState === 'ready' && hasDuplicate && canReport ? ( <View style={styles.dupChoice} accessibilityRole=\"radiogroup\" collapsable={false}> <SecondaryButton label=\"Same issue, add mine\" accessibilityRole=\"radio\" selected={duplicate === 'confirm'} onPress={() => setDuplicate('confirm')} style={styles.cell} /> <SecondaryButton label=\"Different, file anyway\" accessibilityRole=\"radio\" selected={duplicate === 'file'} onPress={() => setDuplicate('file')} style={styles.cell} /> </View> ) : null}",
     ),
     'the two choices sit alone in a radiogroup and each is a radio checked by its own value',
   );
@@ -2976,7 +2976,7 @@ test('the filing link is never inside a radio group or beside a selectable butto
     ts.forEachChild(node, visit);
   };
   visit(file);
-  assert.equal(uses.length, 2, 'the link shows before and after the report is written');
+  assert.equal(uses.length, 3, 'the link shows before and after the report is written, and where no report can be');
   for (const use of uses) {
     let parent = use.parent;
     while (parent && !ts.isJsxElement(parent)) parent = parent.parent;
@@ -3007,6 +3007,7 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
     "const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';",
     "const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';",
     'return <OpenFiling label="Open sf311.org" url="https://sf311.org" />;',
+    "const channel = service?.channel ?? plan?.name ?? 'SF311';",
   ]);
   assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
   assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim() }"));

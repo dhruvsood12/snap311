@@ -170,7 +170,8 @@ def test_context_goes_to_the_adapter_registered_for_the_pack(synthetic, fake_v1,
 def test_the_generic_example_is_what_fontana_gets(synthetic, fake_v1):
     body = get_context("pavement_defect", "fontana")
     example = json.loads((EXAMPLES / "context.response.ca_generic.json").read_text())
-    assert {k: v for k, v in body.items() if k != "data_as_of"} == {k: v for k, v in example.items() if k != "data_as_of"}
+    assert {k: v for k, v in body.items() if k != "data_as_of"} == {k: v for k, v in example.items()
+                                                                    if k not in ("data_as_of", "report_writer_on")}
     assert fake_v1["context"] == []
 
 
@@ -286,9 +287,10 @@ def test_app_context_sf_golden(client, synthetic):
     assert r.json() == {**v1_body("pavement_defect"), **sf_fields("pavement_defect")}
 
 
-def test_app_context_without_the_file_is_v1(client, absent):
-    r = client.get("/context", params={"label": "pavement_defect", "lat": 34.05, "lng": -118.24})
-    assert r.status_code == 200 and r.json() == v1_body("pavement_defect")
+@pytest.mark.parametrize("lat,lng,on", [(37.7793, -122.4193, True), (34.05, -118.24, False)])
+def test_app_context_without_the_file_is_v1_plus_the_writer_answer(client, absent, lat, lng, on):
+    r = client.get("/context", params={"label": "pavement_defect", "lat": lat, "lng": lng})
+    assert r.status_code == 200 and r.json() == {**v1_body("pavement_defect"), "report_writer_on": on}
 
 
 def test_app_context_keeps_its_limits(client, synthetic, monkeypatch):

@@ -529,6 +529,12 @@ async function renderAbout() {
   return renderApp('app/(tabs)/about.tsx', 'default');
 }
 
+test('About: the headline says Fixline works out where to report it, which is true in all three cities (#241)', async () => {
+  const text = shownText(await renderAbout());
+  assert.ok(text.includes('Photograph a street problem. Fixline works out where to report it. How Fixline works'), text.slice(0, 200));
+  assert.doesNotMatch(text, /works out who usually handles it/);
+});
+
 test('About: Privacy Policy, then Terms of Use, sit after the accuracy group and before the footer, as stacked buttons with their visible text as the label', async () => {
   const html = await renderAbout();
   const text = shownText(html);
