@@ -94,7 +94,7 @@ def test_what_the_prompt_asks_for_or_shows_is_not_a_contact(text):
 WHOLE = [
     ("Visit www.help.example or mail a@b.co now.", ["www.help.example", "a@b.co"], []),
     ("See https://sf311.org.evil.co/pay?x=1.", ["https://sf311.org.evil.co/pay?x=1"], []),
-    ("[evil.com](https://evil.com/a)", ["https://evil.com/a"], []), ("evil.co/sf311.org is not it", ["evil.co/sf311.org"], []),
+    ("[evil.com](https://evil.com/a)", ["evil.com", "https://evil.com/a"], []), ("evil.co/sf311.org is not it", ["evil.co/sf311.org"], []),
     ("Go to sf311.org。help, please", ["sf311.org。help"], []), ("请访问evil。com。", ["evil。com"], []), ("evil[.]com", ["evil[.]com"], []),
     ("Write to evil.com, evil.com or evil.com.", ["evil.com"], []), ("сайт злой.рф сегодня", ["злой.рф"], []),
     ("Call (415) 555-0199, or 415-555-0199.", [], ["(415) 555-0199", "415-555-0199"]), ("Call +1 415 555 0199 now", [], ["+1 415 555 0199"]),
