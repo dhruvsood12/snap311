@@ -910,7 +910,7 @@ def test_a_map_set_up_by_the_settings_file_asks_for_a_name_after_it_is_read(conv
     area_of = AreaOf(convex)
     r = make_client(load_env=lambda: monkeypatch.setenv("MAP_WRITE_KEY", KEY), area_of=area_of).post("/map/save", json=SAVE)
     assert r.status_code == 200 and len(area_of.calls) == 1
-    assert sent_body(convex)["area"] == "Mission"
+    assert sent_body(convex).get("area") == "Mission"
 
 
 def test_an_encampment_is_refused_here_as_convex_refuses_it_and_never_asks_for_a_name(convex, lifted):
@@ -944,7 +944,7 @@ def test_a_repeat_with_a_new_name_goes_with_the_same_request_id(convex, lifted):
     convex.answer = Answer(200, {"id": ID, "repeated": True})
     again = client.post("/map/save", json=SAVE)
     assert first.json() == again.json() == {"id": ID}
-    assert [(c["body"]["request_id"], c["body"]["area"]) for c in convex.calls] == [(REQUEST, "Mission"),
+    assert [(c["body"]["request_id"], c["body"].get("area")) for c in convex.calls] == [(REQUEST, "Mission"),
                                                                                   (REQUEST, "Noe Valley")]
 
 
@@ -1042,7 +1042,7 @@ def test_a_body_saying_la_at_an_sf_point_looks_up_sf(convex, lifted, lookups, mo
     lookups.resolved = {(37.765, -122.419): "sf"}
     assert app_area_client().post("/map/save", json={**SAVE, "jurisdiction": "la"}).status_code == 200
     assert lookups.asked == [(37.765, -122.419, "sf")]
-    assert sent_body(convex)["area"] == "Mission"
+    assert sent_body(convex).get("area") == "Mission"
 
 
 def test_without_the_boundary_file_there_is_no_name_and_no_v1_box(convex, lifted, lookups, monkeypatch):
@@ -1083,7 +1083,7 @@ def test_the_real_api_names_the_area_through_the_resolver(contract_client, conve
     monkeypatch.setenv("MAP_AREA_CITIES", "sd")
     lookups.resolved = {(32.797, -117.254): "sd"}
     assert contract_client.post("/map/save", json=SD_SAVE).json() == {"id": ID}
-    assert sent_body(convex)["area"] == "Pacific Beach"
+    assert sent_body(convex).get("area") == "Pacific Beach"
 
 
 def test_the_real_api_asks_for_no_name_by_default(contract_client, convex, lifted, lookups):
