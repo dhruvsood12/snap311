@@ -1,6 +1,6 @@
 # Fixline: architecture
 
-One page on how Fixline is put together, checked against the code at `c683603` (December 23, 2026). For what a resident sees and how to run it, read the [overview](OVERVIEW.md).
+One page on how Fixline is put together, checked against the code at `5f025f9` (December 24, 2026). For what a resident sees and how to run it, read the [overview](OVERVIEW.md).
 
 ## The parts
 | Part | What it does | Where |
@@ -17,7 +17,7 @@ One page on how Fixline is put together, checked against the code at `c683603` (
 The JSON schemas in [contracts](../contracts/README.md) define the messages between the app and the API, and the [contract tests](../serve/tests/test_contracts.py) check the API's answers against them.
 
 ## One photo, start to finish
-1. **Location.** The app reads it from the photo, the phone or a typed address. It checks the point against its own outlines of the three cities ([place.ts](../mobile/src/place.ts)), and Identify stays off outside them.
+1. **Location.** The app reads it from the photo, the phone or a typed address. It checks the point against outlines of Los Angeles and San Diego and a box around San Francisco ([place.ts](../mobile/src/place.ts)), and Identify stays off outside them. The box takes in strips of neighboring cities, so a point there passes, and step 3 settles it.
 2. **Category.** The app shrinks the photo to at most 1280 pixels on its longest side and sends it to `/classify` with the location. The served model ignores the location: the setting that would let it count is 0 ([decision](DECISIONS.md#2026-11-01)). The answer is the top three of 17 categories. Below a confidence floor of 0.78 it says it isn't sure, and the resident picks.
 3. **City.** The app sends the category and the point to `/context`. The resolver decides which city the point is in, whatever the app thought.
 4. **Nearby reports.** That city's adapter looks for open reports of the same kind within 75 m from the last 30 days, and for the usual fix time. The city's pack adds the request type and the filing link. If the lookup fails or is slow, the answer says it wasn't checked, never that nothing was found.
@@ -47,7 +47,7 @@ Each category was measured before it was switched on: [Los Angeles](evidence/v2/
 | The Los Angeles data service, for points in Los Angeles | A box about 75 m each way around the point, and the kind of problem | The photo, the note and the IP address |
 | The San Diego data service | Nothing about the resident. The server searches its own copy | Everything |
 | Apple or Google, through the phone | The location or typed address, to turn one into the other, and the map area on screen | The photo and the note |
-| Convex, which runs the live map | The phone's IP address whenever the app connects to the map to show it. After Add to map, the fields below; after +1, which entry it is. Both come from our server, not the phone, with a random number for each tap. The app rounds the point to three decimals ([mapWrite.ts](../mobile/src/mapWrite.ts)), and our server checks the fields and rounds the point again ([mapwrite.py](../serve/mapwrite.py)) before it passes them on | The photo, note, address and report text, and the IP address of whoever added the entry |
+| Convex, which runs the live map | The phone's IP address whenever the app connects to the map to show it. After Add to map, the fields below; after +1, which entry it is. Both come from our server, not the phone, with a random number that marks a repeat. The app rounds the point to three decimals ([mapWrite.ts](../mobile/src/mapWrite.ts)), and our server checks the fields and rounds the point again ([mapwrite.py](../serve/mapwrite.py)) before it passes them on | The photo, note, address and report text, and the IP address of whoever added the entry |
 
 The Anthropic key stays on the server. The server sends it only to Anthropic's own address, or to this computer in a test, and follows no redirect ([serve/overrides.py](../serve/overrides.py)). The [privacy policy](PRIVACY.md) says the same to residents, with the code behind each sentence.
 
@@ -57,8 +57,8 @@ The server needs its boundary file to tell the cities apart, so `scripts/fetch_b
 - **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, a +1 count and, if one was found, the name of the area near the point. Our server finds that name ([area_name.py](../serve/area_name.py)), only for the cities `MAP_AREA_CITIES` turns on, and the map checks it again ([areaName.ts](../convex/functions/areaName.ts)).
 - **Shown to anyone:** the category, its work group, the rounded point, the day, the +1 count and, when one is stored, the area name ([publicReport](../convex/functions/reports.ts)). There is a city field too, but the app doesn't fill it yet.
 - **Refused or dropped:** encampment reports are refused. An address or a title is dropped if one is sent.
+- **Kept for 90 days:** the entries. Older ones are hidden, and a daily job deletes them ([crons.ts](../convex/functions/crons.ts)). The deletion is on for the live map ([STATUS](STATUS.md#live)) and off by default in a fresh copy (`RETENTION_ENABLED`).
 - **Kept for about a day:** a receipt of each save and +1, with its random number, the entry and, for a +1, the new count ([mapWrites.ts](../convex/functions/mapWrites.ts)). With it, a repeat after a timeout counts once. It doesn't say who tapped.
-- **Kept for:** 90 days. Older entries are hidden, and a daily job deletes them ([crons.ts](../convex/functions/crons.ts)). The deletion is on for the live map ([STATUS](STATUS.md#live)) and off by default in a fresh copy (`RETENTION_ENABLED`).
 
 The map's write routes on the API have no sign-in, so anyone who can reach the API can add a false pin, within its limits. That and the other open gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
 
