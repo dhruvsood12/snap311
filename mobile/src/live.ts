@@ -1,6 +1,5 @@
 import { ConvexReactClient } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
-import { ConvexError } from 'convex/values';
 import type { WorkGroup } from './api/types';
 import { LocationSource } from './location';
 
@@ -57,10 +56,6 @@ export type ReportCluster = Omit<ListedCluster, 'count' | 'confirmations'> & {
   confirmations: number | null;
   latest: MapReport & { _id: string };
 };
-
-export function isRateLimited(error: unknown) {
-  return error instanceof ConvexError && error.data === 'rate_limited';
-}
 
 const url = process.env.EXPO_PUBLIC_CONVEX_URL?.trim();
 
