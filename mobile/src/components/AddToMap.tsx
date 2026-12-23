@@ -19,9 +19,8 @@ import {
 } from '../a11yText';
 import { api, usingMock } from '../api';
 import { NewReport } from '../live';
-import { type SaveProblem, saveProblem, waitWords, writeWait } from '../mapSave';
+import { type SaveProblem, offersRetry, saveProblem, waitWords, writeWait } from '../mapSave';
 import { draftKey, newRequestId, saveBody } from '../mapWrite';
-import { OFFLINE_AFTER_MS } from '../mapStatus';
 import { themed, useTheme } from '../theme';
 import { announce } from './announce';
 import { Text } from './Text';
@@ -29,6 +28,7 @@ import { FOCUS_DELAY_MS, SecondaryButton, moveFocus } from './ui';
 
 const SPEECH_AFTER_FOCUS_MS = 500;
 const WAIT_GRACE_MS = 1500;
+const WAIT_NOTE_MS = 2000;
 
 export type SaveState = 'idle' | 'saving' | 'saved' | SaveProblem;
 
@@ -61,7 +61,7 @@ function buttonLabel(state: SaveState) {
   if (state === 'saving') {
     return 'Saving…';
   }
-  return state === 'busy' || state === 'failed' ? 'Retry add to map' : 'Add to map';
+  return offersRetry(state) ? 'Retry add to map' : 'Add to map';
 }
 
 export function AddToMap({
@@ -101,7 +101,7 @@ export function AddToMap({
       return;
     }
     const now = Date.now();
-    const stalled = run.started + OFFLINE_AFTER_MS;
+    const stalled = run.started + WAIT_NOTE_MS;
     const due = remounted.current ? Math.max(stalled, mountedAt + WAIT_GRACE_MS) : stalled;
     const grace = setTimeout(() => {
       if (run.settled) {
@@ -120,10 +120,9 @@ export function AddToMap({
     }
     const speech = outcomeText(state, filingName, run?.wait);
     if (
-      state === 'busy' ||
-      state === 'failed' ||
+      offersRetry(state) ||
       (state === 'saved' && (waiting || remounted.current)) ||
-      ((state === 'rejected' || state === 'limited') && remounted.current)
+      (state === 'rejected' && remounted.current)
     ) {
       say(speech);
       onHeard();
@@ -154,38 +153,34 @@ export function AddToMap({
       return;
     }
     sending.current = true;
-    restored.current = false;
-    remounted.current = false;
-    const key = draftKey(draft);
-    const retrying = run !== null && run.key === key && (state === 'busy' || state === 'failed');
-    const current: SaveRun = {
-      started: Date.now(),
-      settled: false,
-      noted: false,
-      key,
-      requestId: retrying ? run.requestId : newRequestId(),
-      wait: waitWords(null),
-    };
-    setWaiting(false);
-    onState('saving', current);
-    let next: SaveState;
     try {
-      await api.mapSave(saveBody(draft, current.requestId));
-      next = 'saved';
-    } catch (error) {
-      next = saveProblem(error);
-      current.wait = writeWait(error);
+      const key = draftKey(draft);
+      const requestId = run !== null && run.key === key && offersRetry(state) ? run.requestId : newRequestId();
+      restored.current = false;
+      remounted.current = false;
+      const current: SaveRun = { started: Date.now(), settled: false, noted: false, key, requestId, wait: waitWords(null) };
+      setWaiting(false);
+      onState('saving', current);
+      let next: SaveState;
+      try {
+        await api.mapSave(saveBody(draft, requestId));
+        next = 'saved';
+      } catch (error) {
+        next = saveProblem(error);
+        current.wait = writeWait(error);
+      }
+      current.settled = true;
+      onState(next, current);
+    } finally {
+      sending.current = false;
     }
-    current.settled = true;
-    sending.current = false;
-    onState(next, current);
   }
 
   return (
     <View style={[styles.box, style]}>
       {usingMock ? (
         <Text style={type.small}>{mapNeedsServerText()}</Text>
-      ) : state === 'rejected' || state === 'limited' ? null : (
+      ) : state === 'rejected' ? null : (
         <SecondaryButton
           ref={button}
           label={buttonLabel(state)}
