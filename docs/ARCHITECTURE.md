@@ -17,7 +17,7 @@ One page on how Fixline is put together, checked against the code at `c683603` (
 ```mermaid
 flowchart TD
   accTitle: What runs where, and what is sent
-  accDescr: The app on the phone sends the photo and location to the image model on Fixline's server, the category and location to the part that finds the city and its data, and, after Write my report, the report's details to the report writer. The server sends the location and the kind of problem to San Francisco's or Los Angeles's open data, and, in San Francisco only, the photo, address and note to Claude. The app sends a report to the public live map only after Add to map, and never the photo.
+  accDescr: The app on the phone sends the photo and location to the image model on Fixline's server, the category and location to the part that finds the city and its data, and, after Write my report, the report's details to the report writer. The server sends the location and the kind of problem to San Francisco's or Los Angeles's open data, and, in San Francisco only, the photo, address and note to Claude. Only after Add to map, the app sends the report's kind and rounded location to the server, which passes them to the public live map. The photo never goes there. The app reads the map straight from Convex.
   subgraph phone["The phone"]
     App["App<br/>React Native"]
   end
@@ -25,6 +25,7 @@ flowchart TD
     Model["Image model<br/>names the problem"]
     Router["Resolver, packs, adapters<br/>find the city and its data"]
     Writer["Report writer<br/>checks Claude's answer"]
+    Saves["Map saves<br/>rounds and limits them"]
   end
   subgraph outside["Outside services"]
     Data["City open data<br/>San Francisco, Los Angeles"]
@@ -36,7 +37,8 @@ flowchart TD
   App -->|"after Write my report"| Writer
   Router -->|"location, kind of problem"| Data
   Writer -->|"photo, address, note"| Claude
-  App -.->|"after Add to map,<br/>never the photo"| Convex
+  App -.->|"after Add to map,<br/>never the photo"| Saves
+  Saves -.-> Convex
 ```
 
 The arrows name the main things sent. The picture leaves out San Diego's open data, which the server downloads once a day without sending anything about a resident, and Apple or Google, which turn a location into an address. [Trust boundaries](#trust-boundaries) has the full list.

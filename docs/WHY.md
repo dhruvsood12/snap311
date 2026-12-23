@@ -3,13 +3,13 @@
 The main choices, what was tried instead, and the evidence for each. Every number names the committed file it comes from. The dated record is [DECISIONS.md](DECISIONS.md), and the research behind the training recipe is in the [original version of this page](archive/WHY.md), written at the hackathon.
 
 ## What it adds to the city apps
-San Francisco's own SF311 app already suggests a request type from a photo ([city page](https://www.sf.gov/sf311-mobile-app), checked on October 24, 2026). So "it uses a photo" is not new. Fixline was built around what the city's pages about that app don't mention, as far as we could find:
+San Francisco's own SF311 app already suggests a request type from a photo ([city page](https://www.sf.gov/sf311-mobile-app)). So "it uses a photo" is not new. Fixline was built around what we didn't find when we read about that app on October 24, 2026, on the city's pages and in its App Store listing:
 
 - **A published accuracy.** Fixline's is measured, and so are its weak spots.
-- **A warning that the problem is already reported.** In the city's own data, 44.4% of new reports in two weeks of June 2025 had an earlier report of the same kind still open within 50 m. In two weeks of November 2025 it was 36.8%.
+- **A warning that the problem is already reported.** In the city's own data for the 17 kinds of problem Fixline knows, 44.4% of new reports in two weeks of June 2025 had an earlier report of the same kind within 50 m, filed in the 14 days before and still open. In two weeks of November 2025 it was 36.8%.
 - **The usual time to a fix,** from the city's own closing times.
 
-It also writes the San Francisco report in six languages, Russian among them. The same city page lists five for the SF311 app, without Russian.
+It also writes the San Francisco report in English, Spanish, Simplified Chinese, Filipino, Vietnamese or Russian. The city page listed five languages for the SF311 app: no Russian, but Traditional Chinese, which Fixline doesn't write.
 
 <sub>[`city_context_stats.json`](evidence/city_context_stats.json) and [`city_context_stats_2025-11-01.json`](../reports/city_context_stats_2025-11-01.json), `overall.already_open_nearby_pct`. A match within 50 m is only a possible duplicate, so the resident decides.</sub>
 
@@ -43,12 +43,12 @@ We expected it to help: location alone picks the right category 16.3% of the tim
 <sub>[`location_signal.json`](evidence/location_signal.json), [`geoprior_delta_ens2-siglip2-dinov2-s13.json`](../reports/geoprior_delta_ens2-siglip2-dinov2-s13.json), and [DECISIONS, 2026-11-01](DECISIONS.md#2026-11-01).</sub>
 
 ## Why two models, and not three or a bigger one
-The served model averages two: SigLIP 2, which was trained on images with text, and DINOv2, which was trained on images alone. A third model added 0.0022 in macro-F1 on validation photos, within the noise. A larger SigLIP 2 needed 0.73566 to go further and got 0.73492, so it was dropped. The bar had been set first.
+The served model averages two: SigLIP 2, which was trained on images with text, and DINOv2, which was trained on images alone. A third model added 0.0022 in macro-F1 on validation photos, within the noise. It did help the top three guesses, by 0.0087, but it was sure of fewer photos. A larger SigLIP 2 needed 0.73566 to go further and got 0.73492, so it was dropped. The bar had been set first.
 
 <sub>[`ensemble_delta_ens2-siglip2-dinov2-s13.json`](../reports/ensemble_delta_ens2-siglip2-dinov2-s13.json) and [`probe_vitl_gate.json`](../reports/probe_vitl_gate.json).</sub>
 
 ## What we can't claim
-- **That it beats the SF311 app's own suggestion.** The city doesn't publish an accuracy, and we haven't tested both on the same photos.
+- **That it beats the SF311 app's own suggestion.** We found no published accuracy, and we haven't tested both on the same photos.
 - **That it is as accurate in Los Angeles or San Diego.** The data we read there has no photos to test on ([what measuring it would take](ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego)).
 - **That residents want it.** We haven't interviewed any.
 - **That it replaces 311.** The city still queues, tracks and closes every report. Fixline only helps a resident prepare one.
