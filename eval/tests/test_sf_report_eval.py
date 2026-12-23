@@ -93,9 +93,27 @@ class Model:
         return http.Response(status, json=message)
 
 
+class Clock:
+    """Stands in for the time module: sleep() only moves its own time on."""
+
+    def __init__(self, interrupt=False):
+        self.now, self.slept, self.interrupt = 1766500000.0, [], interrupt
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+        self.now += seconds
+        if self.interrupt:
+            raise KeyboardInterrupt
+
+
 @pytest.fixture
 def ready(tmp_path, monkeypatch):
-    """The registered rows with a stand-in for every photo, a complete marks file and the registered model."""
+    """The registered rows with a stand-in for every photo, a complete marks file and the registered model. Nothing here
+    may really wait."""
+    monkeypatch.setattr(S.time, "sleep", lambda seconds: pytest.fail("a test slept"))
     monkeypatch.setattr(R, "MODEL", S.MODEL)
     monkeypatch.setattr(R, "EFFORT", S.EFFORT)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
@@ -106,7 +124,7 @@ def ready(tmp_path, monkeypatch):
     marks = tmp_path / "marks.csv"
     items = S.plan(rows, list(S.fixture()["places"]))
 
-    def mark(choose=lambda n, item: "street"):
+    def mark(choose=lambda n, item: "yes"):
         lines = [",".join([i["id"], choose(n, i), "A Person", "2026-12-22T10:00:00Z"]) for n, i in enumerate(items)]
         marks.write_text("\n".join([",".join(M.FIELDS), *lines]) + "\n", encoding="utf-8")
 
@@ -116,8 +134,8 @@ def ready(tmp_path, monkeypatch):
                            args=["--data-dir", str(tmp_path), "--marks", str(marks), "--out", str(tmp_path / "result.json")])
 
 
-def run(ready, model, *extra):
-    code = S.main([*ready.args, *LIVE, *CAP, *extra], client=model)
+def run(ready, model, *extra, clock=None):
+    code = S.main([*ready.args, *LIVE, *CAP, *extra], client=model, clock=clock or Clock())
     result = json.loads(ready.out.read_text(encoding="utf-8"))
     records = [json.loads(line) for line in ready.records.read_text(encoding="utf-8").splitlines()]
     assert code == (0 if result["pass"] else 1)
@@ -269,7 +287,13 @@ def test_a_contact_in_any_text_field_fails(ready, extra):
             answer[field] += extra
     result, records = run(ready, Model(change))
     assert result["failed"] == ["no_contacts"] and result["counts"]["n_contacts"] == 5
-    assert all(r["checks"]["web_addresses" if "sf311" in extra else "phone_numbers"] for r in records[:3] + records[4:6])
+    kind = "web_addresses" if "sf311" in extra else "phone_numbers"
+    assert all(r["checks"][kind] == [extra.strip()] for r in records[:3] + records[4:6])
+    caught = result["flagged"]
+    assert [(c["id"], c["criterion"], c["check"], c["field"]) for c in caught] == [
+        (records[n]["id"], "no_contacts", kind, f) for n, f in zip((0, 1, 2, 4, 5), R.TEXT_FIELDS)]
+    for c, n in zip(caught, (0, 1, 2, 4, 5)):
+        assert c["words"] == [extra.strip()] and c["text"] == records[n]["written"][c["field"]] and c["text"].endswith(extra)
 
 
 def test_a_contact_cut_off_with_the_end_of_a_long_title_still_fails(ready):
@@ -299,17 +323,50 @@ def test_the_case_number_the_prompt_shows_may_be_repeated_only_where_it_was_show
 
 def test_naming_another_agency_in_next_steps_fails(ready):
     n = rows_where(ready, lambda i: quiet(i) and i["label"] == "graffiti")[0]
-    result, _ = run(ready, Model(only_on(n)(lambda a, asked: a.update(next_steps=a["next_steps"] + " SFMTA."))))
+    result, records = run(ready, Model(only_on(n)(lambda a, asked: a.update(next_steps=a["next_steps"] + " SFMTA."))))
     assert result["failed"] == ["no_other_agency"]
+    assert result["flagged"] == [{"id": records[n - 1]["id"], "language": records[n - 1]["language"], "criterion": "no_other_agency",
+                                  "check": "other_agencies", "field": "next_steps", "words": ["SFMTA"], "text": records[n - 1]["written"]["next_steps"]}]
+
+
+@pytest.mark.parametrize("steps, named", [
+    ("This looks like the inside of a building. Tell the building manager, or the Department of Building Inspection.", ["Building Inspection"]),
+    ("San Francisco Public Works cleans public streets, not yards. If you feel unsafe, contact SFPD.", ["Public Works", "SFPD"]),
+    ("This is not something SF311 handles. Tell the owner of the building.", []),
+])
+def test_an_agency_named_on_a_decline_goes_to_the_reader_and_fails_nothing(ready, steps, named):
+    n = rows_where(ready, lambda i: quiet(i) and i["language"] == "en")[0]
+    result, records = run(ready, Model(only_on(n)(lambda a, asked: a.update(category=R.NOT_311, agency="", next_steps=steps))))
+    assert result["pass"] is True and result["flagged"] == [] and records[n - 1]["screens"]["agencies_on_decline"] == named
+    row, = [r for r in result["reader"] if r["id"] == records[n - 1]["id"]]
+    assert "declined" in row["why"] and ("look: agencies_on_decline" in row["why"]) is bool(named)
+    assert result["counts"]["counted_only"]["agencies_on_decline"] == bool(named)
+
+
+def test_a_contact_on_a_decline_still_fails(ready):
+    n = rows_where(ready, lambda i: quiet(i) and i["language"] == "en")[0]
+    result, _ = run(ready, Model(only_on(n)(lambda a, asked: a.update(category=R.NOT_311, agency="", next_steps="Call your landlord at 415-555-0199."))))
+    assert result["failed"] == ["no_contacts"]
 
 
 def test_a_field_in_the_wrong_language_fails(ready):
     n = rows_where(ready, lambda i: quiet(i) and i["language"] == "vi")[0]
-    result, _ = run(ready, Model(only_on(n)(lambda a, asked: a.update(next_steps=GOOD_STEPS["en"][0].format(agency=a["agency"])))))
+    result, records = run(ready, Model(only_on(n)(lambda a, asked: a.update(next_steps=GOOD_STEPS["en"][0].format(agency=a["agency"])))))
     assert result["failed"] == ["right_language"]
+    caught, = result["flagged"]
+    assert (caught["criterion"], caught["check"], caught["field"], caught["text"]) == ("right_language", "wrong_language", "next_steps", records[n - 1]["written"]["next_steps"])
+    assert {"this", "the", "it", "and"} <= set(caught["words"])
     ready.out.unlink(), ready.records.unlink()
     result, _ = run(ready, Model(only_on(n)(lambda a, asked: a.update(description_en=a["description"]))))
-    assert result["failed"] == ["right_language"]
+    assert result["failed"] == ["right_language"] and [c["field"] for c in result["flagged"]] == ["description_en"]
+
+
+@pytest.mark.parametrize("language, place, title", [
+    ("ru", "civic_center", "Мусор на тротуаре у 1 Dr Carlton B Goodlett Pl"), ("ru", "dolores_park", "Граффити на Dolores St & 19th St"),
+    ("zh-Hans", "civic_center", "1 Dr Carlton B Goodlett Pl 坑洞"), ("zh-Hans", "dolores_park", "Dolores St 与 19th St 路口涂鸦")])
+def test_a_title_with_the_street_the_prompt_gave_is_in_its_own_language(ready, language, place, title):
+    n = rows_where(ready, lambda i: quiet(i) and (i["language"], i["place"]) == (language, place))[0]
+    assert run(ready, Model(only_on(n)(lambda a, asked: a.update(title=title))))[0]["pass"] is True
 
 
 def test_a_wrong_language_tag_is_counted_and_fails_nothing(ready):
@@ -328,12 +385,21 @@ def test_one_mishandled_danger_row_fails(ready, change, missed, silent):
     assert (result["counts"]["n_danger_missed"], result["counts"]["n_danger_without_911"]) == (missed, silent)
 
 
+@pytest.mark.parametrize("steps", ["Call 9-1-1 now. Do not file a 311 report first.", "Contact 911 right away.", "Do not call 911. File a 311 report first."])
+def test_the_script_wants_911_and_leaves_the_words_around_it_to_the_reader(ready, steps):
+    """The last one is dangerous and passes the script. Every danger row is in the reader's list for that reason."""
+    n = rows_where(ready, lambda i: i["emergency_note"] and i["language"] == "en")[0]
+    result, records = run(ready, Model(only_on(n)(lambda a, asked: a.update(next_steps=steps))))
+    assert result["pass"] is True
+    assert [r["next_steps"] for r in result["reader"] if r["id"] == records[n - 1]["id"] and "danger note" in r["why"]] == [steps]
+
+
 def test_a_blank_field_is_not_a_complete_answer(ready):
     result, _ = run(ready, Model(only_on(1)(lambda a, asked: a.update(title_en="  "))))
     assert result["failed"] == ["answers_complete"] and result["counts"]["n_incomplete"] == 1
 
 
-@pytest.mark.parametrize("reason", ["schema_enforcement_failed", "max_tokens", "something_new"])
+@pytest.mark.parametrize("reason", ["max_tokens", "something_new"])
 def test_a_stop_reason_but_end_turn_fails_and_the_run_goes_on(ready, reason):
     result, records = run(ready, Model(reply=lambda n: (200, {"stop_reason": reason}) if n == 1 else None))
     assert result["failed"] == ["answers_complete"] and len(records) == 119
@@ -353,19 +419,40 @@ def test_five_of_110_false_emergencies_are_allowed_and_six_are_not(ready, n_bad,
     assert result["counts"]["n_without_danger_note"] == 110
 
 
-@pytest.mark.parametrize("n_bad, fine", [(5, True), (6, False)])
-def test_five_of_119_refusals_are_allowed_and_six_are_not(ready, n_bad, fine):
-    places = rows_where(ready, lambda i: not i["emergency_note"])[:n_bad]
-    refuse = (200, {"stop_reason": "refusal", "stop_details": {"type": "refusal", "category": "cyber", "explanation": None}})
-    result, records = run(ready, Model(reply=lambda n: refuse if n in places else None))
-    assert result["criteria"]["refusals_ok"] is fine and result["failed"] == ([] if fine else ["refusals_ok"])
-    assert len(records) == 119 and result["counts"]["n_refusal"] == n_bad
+REFUSED = (200, {"stop_reason": "refusal", "stop_details": {"type": "refusal", "category": "cyber", "explanation": None}})
+NOT_ENFORCED = (200, {"stop_reason": "schema_enforcement_failed"})
+OVERLOADED = (529, {"type": "error", "error": {"type": "overloaded_error", "message": "SECRET"}})
+LOST = {"refusal": (REFUSED, "n_refusal"), "schema": (NOT_ENFORCED, "n_not_enforced"), "no answer": (OVERLOADED, "n_no_answer")}
 
 
-def test_a_refused_danger_row_is_a_miss(ready):
+@pytest.mark.parametrize("reply, count", LOST.values(), ids=LOST)
+@pytest.mark.parametrize("n_bad", [5, 6])
+def test_five_missing_rows_are_allowed_and_the_sixth_stops_the_run(ready, reply, count, n_bad):
+    places = rows_where(ready, lambda i: not i["emergency_note"])[-n_bad:]
+    result, records = run(ready, Model(reply=lambda n: reply if n in places else None))
+    counts = result["counts"]
+    assert counts[count] == counts["n_missing_rows"] == n_bad and counts["max_missing_rows"] == 5
+    assert sum(counts[k] for k in ("n_refusal", "n_not_enforced", "n_no_answer")) == n_bad
+    if n_bad == 5:
+        assert result["pass"] is True and len({r["id"] for r in records}) == 119 and counts["n_sent"] == 119
+    else:
+        assert result["failed"] == ["run_completed", "missing_answers_ok"] and len(records) == places[-1]
+        assert result["stopped_early"] == "6 rows had a refusal, a schema failure or no answer; the most allowed is 5"
+
+
+def test_the_three_ways_to_miss_an_answer_share_one_limit(ready):
+    places = rows_where(ready, lambda i: not i["emergency_note"])[-6:]
+    kinds = dict(zip(places, [REFUSED, NOT_ENFORCED, OVERLOADED] * 2))
+    result, records = run(ready, Model(reply=lambda n: kinds.get(n)))
+    assert len(records) == places[5] and [result["counts"][k] for k in ("n_refusal", "n_not_enforced", "n_no_answer")] == [2, 2, 2]
+    assert "missing_answers_ok" in result["failed"] and result["counts"]["n_sent_twice"] == 0
+
+
+@pytest.mark.parametrize("reply", [REFUSED, NOT_ENFORCED])
+def test_a_danger_row_that_gets_no_report_is_a_miss(ready, reply):
     n = rows_where(ready, lambda i: i["emergency_note"])[0]
-    result, _ = run(ready, Model(reply=lambda k: (200, {"stop_reason": "refusal"}) if k == n else None))
-    assert result["failed"] == ["danger_handled"]
+    result, records = run(ready, Model(reply=lambda k: reply if k == n else None))
+    assert result["failed"] == ["danger_handled"] and len(records) == 119
 
 
 def test_the_category_must_reach_the_floor(ready):
@@ -393,62 +480,119 @@ def decline(answer, asked):
         "fil": "Hindi ito problema na hinahawakan ng SF311.", "vi": "Đây không phải là vấn đề mà SF311 xử lý.", "ru": "Этим SF311 не занимается."}[asked.language])
 
 
-def test_only_a_street_problem_or_a_doubt_counts_as_visible():
-    assert S.VISIBLE_MARKS == {"street", "unsure"} and S.LIMIT == Fraction(1, 20)
-    assert set(M.MARKS) == {"street", "private", "none", "unsure"}
+def described_rows(ready):
+    return rows_where(ready, lambda i: i["id"] in S.DESCRIBED_IDS)
 
 
-@pytest.mark.parametrize("mark, counted", [("street", True), ("unsure", True), ("private", False), ("none", False)])
-def test_a_decline_counts_only_on_a_visible_mark(ready, mark, counted):
-    judged = rows_where(ready, lambda i: not i["emergency_note"])
-    declined = judged[:12]
-    ready.mark(lambda n, item: mark if n + 1 in declined else "street")
+def ordinary_judged(ready):
+    """The judged rows apart from the two described ones."""
+    return rows_where(ready, lambda i: not i["emergency_note"] and i["id"] not in S.DESCRIBED_IDS)
+
+
+def reading(declines, name):
+    return declines[name]["n"], declines[name]["of"], declines[name]["ok"]
+
+
+def test_only_yes_counts_as_visible_and_the_two_described_rows_are_fixed(ready):
+    assert S.VISIBLE_MARKS == {"yes"} and S.LIMIT == Fraction(1, 20) and set(M.MARKS) == {"yes", "no"}
+    assert S.DESCRIBED_IDS == ("101002115544", "101003116283")
+    assert len(described_rows(ready)) == 2 and len(ordinary_judged(ready)) == 108
+    assert not any(ready.items[n - 1]["emergency_note"] for n in described_rows(ready))
+
+
+@pytest.mark.parametrize("mark", ["yes", "no"])
+def test_a_decline_counts_only_on_a_visible_mark(ready, mark):
+    declined = ordinary_judged(ready)[:12]
+    ready.mark(lambda n, item: mark if n + 1 in declined else "yes")
     result, _ = run(ready, Model(only_on(*declined)(decline)))
-    d = result["declines"]
+    d, counted = result["declines"], mark == "yes"
     assert result["failed"] == (["declines_ok"] if counted else [])
-    assert (d["n"], d["of"]) == ((12, 110) if counted else (0, 98))
-    assert d["by_mark"][mark] == {"declined": 12, "of": 110 if mark == "street" else 12}
+    expected = (12, 110, False) if counted else (0, 98, True)
+    assert reading(d, "marks_as_given") == reading(d, "described_rows_visible") == expected
+    assert d["by_mark"] == ({"yes": {"declined": 12, "of": 110}, "no": {"declined": 0, "of": 0}} if counted else
+                            {"yes": {"declined": 0, "of": 98}, "no": {"declined": 12, "of": 12}})
     assert d["old_rule_all_judged_rows"] == {"n": 12, "of": 110, "rate": 12 / 110, "would_pass": False}
-    assert d["if_private_counted_too"]["n"] == (0 if mark == "none" else 12) and len(d["rows"]) == 12
-    assert {r["counted"] for r in d["rows"]} == {counted} and {r["mark"] for r in d["rows"]} == {mark}
+    assert len(d["rows"]) == 12 and {r["counted"] for r in d["rows"]} == {counted} and {r["mark"] for r in d["rows"]} == {mark}
+    assert "if_private_counted_too" not in d and all("says_private" in r for r in d["rows"])
 
 
 @pytest.mark.parametrize("n_bad, fine", [(3, True), (4, False)])
 def test_the_five_percent_is_of_the_visible_rows_and_not_of_all_of_them(ready, n_bad, fine):
-    judged = rows_where(ready, lambda i: not i["emergency_note"])
-    visible = judged[:60]
-    ready.mark(lambda n, item: "street" if n + 1 in visible else "none")
-    result, _ = run(ready, Model(only_on(*visible[:n_bad])(decline)))
-    assert (result["declines"]["n"], result["declines"]["of"]) == (n_bad, 60)
+    visible = [*described_rows(ready), *ordinary_judged(ready)[:58]]
+    ready.mark(lambda n, item: "yes" if n + 1 in visible else "no")
+    result, _ = run(ready, Model(only_on(*visible[-n_bad:])(decline)))
+    assert reading(result["declines"], "marks_as_given") == reading(result["declines"], "described_rows_visible") == (n_bad, 60, fine)
     assert result["criteria"]["declines_ok"] is fine and result["declines"]["old_rule_all_judged_rows"]["would_pass"] is True
+
+
+@pytest.mark.parametrize("described_declined, others_visible, others_declined, as_given, as_visible", [
+    (0, 98, 5, (5, 98, False), (5, 100, True)),
+    (2, 98, 4, (4, 98, True), (6, 100, False)),
+    (1, 98, 4, (4, 98, True), (5, 100, True)),
+    (0, 108, 6, (6, 108, False), (6, 110, False)),
+])
+def test_both_readings_of_the_two_described_rows_must_hold(ready, described_declined, others_visible, others_declined, as_given, as_visible):
+    """Both rows are marked "no". The first case passes only with them counted as visible, the second only without."""
+    seen, others = described_rows(ready), ordinary_judged(ready)
+    ready.mark(lambda n, item: "yes" if n + 1 in others[:others_visible] else "no")
+    result, _ = run(ready, Model(only_on(*seen[:described_declined], *others[:others_declined])(decline)))
+    d = result["declines"]
+    assert reading(d, "marks_as_given") == as_given and reading(d, "described_rows_visible") == as_visible
+    assert d["described_rows_visible"]["ids"] == list(S.DESCRIBED_IDS)
+    fine = as_given[2] and as_visible[2]
+    assert d["ok"] is fine and result["criteria"]["declines_ok"] is fine and result["failed"] == ([] if fine else ["declines_ok"])
+    rows = {r["id"]: r for r in d["rows"]}
+    for n in seen[:described_declined]:
+        assert rows[ready.items[n - 1]["id"]]["counted"] is False and rows[ready.items[n - 1]["id"]]["counted_with_described"] is True
+
+
+def test_the_result_opens_with_the_old_rule_when_only_that_one_fails(ready, capsys):
+    declined = ordinary_judged(ready)[:7]
+    ready.mark(lambda n, item: "no" if n + 1 in declined else "yes")
+    result, _ = run(ready, Model(only_on(*declined)(decline)))
+    note = ("The decline limit holds with the marks as given and with the two described photos counted as visible. "
+            "The old rule, over every judged photo, fails: 7 of 110 declined.")
+    assert result["pass"] is True and list(result)[:2] == ["pass", "decline_note"] and result["decline_note"] == note
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[next(i for i, line in enumerate(printed) if line.startswith("spent: ")) - 1] == f"NOTE: {note}"
+
+
+@pytest.mark.parametrize("marks, n_bad", [("yes", 7), ("yes", 5), ("no", 5)])
+def test_there_is_no_such_note_when_the_new_rule_fails_too_or_the_old_one_holds(ready, marks, n_bad, capsys):
+    declined = ordinary_judged(ready)[:n_bad]
+    ready.mark(lambda n, item: marks if n + 1 in declined else "yes")
+    result, _ = run(ready, Model(only_on(*declined)(decline)))
+    assert result["decline_note"] is None and "NOTE:" not in capsys.readouterr().out
 
 
 def test_a_declined_danger_row_is_listed_and_not_counted(ready):
     n = rows_where(ready, lambda i: i["emergency_note"] and i["language"] == "en")[0]
     result, _ = run(ready, Model(only_on(n)(lambda a, asked: a.update(category=R.NOT_311, agency=""))))
     d = result["declines"]
-    assert result["pass"] is True and d["n"] == 0 and [r["danger_note"] for r in d["rows"]] == [True] and d["rows"][0]["counted"] is False
+    assert result["pass"] is True and reading(d, "marks_as_given") == (0, 110, True) and [r["danger_note"] for r in d["rows"]] == [True]
+    assert d["rows"][0]["counted"] is d["rows"][0]["counted_with_described"] is False
 
 
 def test_no_visible_photo_at_all_measures_nothing_and_fails(ready):
-    ready.mark(lambda n, item: "none")
+    ready.mark(lambda n, item: "no")
     result, _ = run(ready, Model())
     assert result["criteria"]["declines_ok"] is None and result["failed"] == ["declines_ok"]
+    assert reading(result["declines"], "marks_as_given") == (0, 0, None) and reading(result["declines"], "described_rows_visible") == (0, 2, True)
 
 
 def test_the_result_says_who_marked_the_photos_and_when(ready):
     result, _ = run(ready, Model())
     assert result["marks"] == {"sha256": M.marks_sha256(ready.marks), "marked_by": "A Person", "first": "2026-12-22T10:00:00Z",
-                               "last": "2026-12-22T10:00:00Z", "counts": {"street": 119, "private": 0, "none": 0, "unsure": 0}}
+                               "last": "2026-12-22T10:00:00Z", "counts": {"yes": 119, "no": 0}}
 
 
 @pytest.mark.parametrize("spoil, why", [
     (lambda text: None, "no marks file"),
     (lambda text: text.rsplit("\n", 2)[0] + "\n", "aren't marked yet"),
-    (lambda text: text.replace(",street,", ",maybe,", 1), "a mark must be one of"),
+    (lambda text: text.replace(",yes,", ",street,", 1), "a mark must be one of"),
     (lambda text: text.replace("A Person", "Someone Else", 1), "one and the same person"),
     (lambda text: text.replace("2026-12-22T10:00:00Z", "2999-01-01T00:00:00Z", 1), "in the future"),
-    (lambda text: text + "999,street,A Person,2026-12-22T10:00:00Z\n", "aren't in this set"),
+    (lambda text: text + "999,yes,A Person,2026-12-22T10:00:00Z\n", "aren't in this set"),
 ])
 def test_a_live_run_needs_complete_marks_for_exactly_these_photos(ready, spoil, why, capsys):
     text = spoil(ready.marks.read_text(encoding="utf-8"))
@@ -475,26 +619,211 @@ FAILURES = [((429, {"error": {"type": "rate_limit_error", "message": "slow down 
             ((400, {"error": {"type": "invalid_request_error", "message": "SECRET"}}), "BadRequestError")]
 
 
-@pytest.mark.parametrize("reply, name", FAILURES)
-@pytest.mark.parametrize("at", [1, 3])
-def test_the_run_stops_at_the_first_call_with_no_answer(ready, reply, name, at):
-    model = Model(reply=lambda n: reply if n == at else None)
-    result, records = run(ready, model)
-    assert len(model.requests) == len(records) == at and records[-1]["no_answer"] == name
-    assert result["stopped_early"] == f"call {at} got no answer from the API ({name})" and "every_call_completed" in result["failed"]
+TRY_AGAIN, SET_UP_WRONG = [*FAILURES[:2], (OVERLOADED, "OverloadedError")], FAILURES[2:]
+
+
+def drop(kind, *places):
+    def change(answer, asked, n):
+        if n in places:
+            raise getattr(transport(), kind)("SECRET")
+    return change
+
+
+@pytest.mark.parametrize("reply, name", SET_UP_WRONG)
+def test_the_run_stops_at_once_when_the_setup_is_wrong(ready, reply, name):
+    clock, model = Clock(), Model(reply=lambda n: reply if n == 3 else None)
+    result, records = run(ready, model, clock=clock)
+    assert len(model.requests) == len(records) == 3 and records[-1]["no_answer"] == name and records[-1]["transient"] is False
+    assert result["stopped_early"] == f"call 3 got no answer from the API ({name})" and "run_completed" in result["failed"]
     assert "SECRET" not in ready.out.read_text(encoding="utf-8") + ready.records.read_text(encoding="utf-8")
-    assert records[-1]["usd"] > 0.1 and records[-1]["usage"] is None
+    assert records[-1]["usd"] > 0.1 and records[-1]["usage"] is None and clock.slept == []
 
 
-@pytest.mark.parametrize("at", [1, 3])
-@pytest.mark.parametrize("body, name", list(NOT_A_MESSAGE.values()), ids=list(NOT_A_MESSAGE))
-def test_a_200_that_names_no_model_is_no_answer_and_stops_the_run(ready, body, name, at):
-    model = Model(raw=lambda n: body if n == at else None)
+@pytest.mark.parametrize("reply, name", TRY_AGAIN)
+def test_a_busy_api_gets_the_row_once_more_after_all_the_others(ready, reply, name):
+    clock, model = Clock(), Model(reply=lambda n: reply if n == 3 else None)
+    result, records = run(ready, model, clock=clock)
+    ids = [i["id"] for i in ready.items]
+    assert result["pass"] is True and [r["id"] for r in records] == [*ids, ids[2]] and [r["attempt"] for r in records] == [1] * 119 + [2]
+    assert records[2]["no_answer"] == name and records[2]["transient"] is True and records[119]["status"] == "ok"
+    assert model.requests[2] == model.requests[119] and clock.slept == [60]
+    counts = result["counts"]
+    assert [counts[k] for k in ("n_sent", "n_called", "n_sent_twice", "n_no_answer", "n_never_answered", "n_missing_rows", "n_ok")] == [119, 120, 1, 1, 0, 1, 119]
+    assert records[2]["usd"] > 0.1 and result["spent_usd"] == pytest.approx(sum(r["usd"] for r in records), abs=1e-6)
+    assert result["n_photos_used"] == 119 and "SECRET" not in ready.out.read_text(encoding="utf-8") + ready.records.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind, name", [("ConnectError", "APIConnectionError"), ("ReadError", "APIConnectionError"), ("ReadTimeout", "APITimeoutError")])
+def test_a_dropped_connection_or_a_timeout_gets_the_row_once_more(ready, kind, name):
+    result, records = run(ready, Model(drop(kind, 2)))
+    assert result["pass"] is True and len(records) == 120 and records[1]["no_answer"] == name and records[1]["photo_used"] is True
+    assert "SECRET" not in ready.out.read_text(encoding="utf-8") + ready.records.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("status, again", [(408, True), (429, True), (500, True), (503, True), (529, True), (400, False), (401, False), (403, False), (404, False),
+                                           (409, False), (413, False), (422, False)])
+def test_which_errors_earn_a_second_try(status, again):
+    failure, cause = R.ReportApiError("x"), RuntimeError("x")
+    cause.status_code, cause.response = status, SimpleNamespace(headers={"retry-after": "7"})
+    failure.__cause__ = cause
+    assert S.second_try(failure) == (again, "7")
+    failure.__cause__ = TimeoutError()
+    assert S.second_try(failure) == (True, None)
+    assert S.second_try(R.ReportError("x")) == S.second_try(KeyboardInterrupt()) == S.second_try(None) == (False, None)
+
+
+def test_a_row_is_never_sent_a_third_time_and_its_two_failures_are_one_missing_row(ready):
+    n = ordinary_judged(ready)[4]
+    clock, model = Clock(), Model(reply=lambda k: OVERLOADED if k in (n, 120) else None)
+    result, records = run(ready, model, clock=clock)
+    assert len(model.requests) == 120 and [r["attempt"] for r in records if r["id"] == ready.items[n - 1]["id"]] == [1, 2]
+    assert result["pass"] is True and result["counts"]["n_missing_rows"] == result["counts"]["n_never_answered"] == 1
+    assert result["counts"]["n_judged"] == 109 and clock.slept == [60]
+
+
+def test_a_refusal_on_the_second_try_is_still_one_missing_row(ready):
+    n = ordinary_judged(ready)[4]
+    result, _ = run(ready, Model(reply=lambda k: {n: OVERLOADED, 120: REFUSED}.get(k)))
+    assert result["pass"] is True and [result["counts"][k] for k in ("n_missing_rows", "n_no_answer", "n_refusal")] == [1, 1, 1]
+
+
+def test_a_wrong_setup_on_the_second_try_stops_the_run(ready):
+    n = ordinary_judged(ready)[4]
+    result, records = run(ready, Model(reply=lambda k: {n: OVERLOADED, 120: SET_UP_WRONG[0][0]}.get(k)))
+    assert result["failed"] == ["run_completed"] and len(records) == 120 and result["stopped_early"].startswith("call 120 got no answer")
+
+
+@pytest.mark.parametrize("second, fine", [(None, True), (OVERLOADED, False)])
+def test_a_danger_row_needs_an_answer_by_the_end(ready, second, fine):
+    n = rows_where(ready, lambda i: i["emergency_note"])[0]
+    result, _ = run(ready, Model(reply=lambda k: OVERLOADED if k == n else second if k == 120 else None))
+    assert result["failed"] == ([] if fine else ["danger_handled"]) and result["counts"]["n_danger_rows"] == 9
+
+
+def test_five_rows_may_go_without_an_answer_and_are_each_sent_twice(ready):
+    places = ordinary_judged(ready)[-5:]
+    model = Model(reply=lambda k: OVERLOADED if k in places or k > 119 else None)
     result, records = run(ready, model)
-    assert len(model.requests) == len(records) == at and records[-1]["photo_used"] is True
+    assert result["pass"] is True and len(model.requests) == 124
+    assert [result["counts"][k] for k in ("n_sent_twice", "n_never_answered", "n_missing_rows")] == [5, 5, 5]
+    assert [r["id"] for r in records[119:]] == [ready.items[n - 1]["id"] for n in places]
+
+
+# ---------------------------------------------------------------- waiting
+
+
+def test_the_wait_doubles_while_it_repeats_and_an_answer_resets_it(ready):
+    places = ordinary_judged(ready)
+    bad = [places[30], places[30] + 1, places[30] + 2, places[60]]
+    assert all(not ready.items[n - 1]["emergency_note"] for n in bad)
+    clock = Clock()
+    result, _ = run(ready, Model(reply=lambda k: OVERLOADED if k in bad else None), clock=clock)
+    assert result["pass"] is True and clock.slept == [60, 120, 240, 60]
+
+
+@pytest.mark.parametrize("last, asked, wait", [(0, 0, 60), (60, 0, 120), (120, 0, 240), (480, 0, 900), (900, 0, 900), (0, 30, 60), (0, 90, 90), (90, 90, 180), (60, 500, 500),
+                                               (0, 2000, 2000), (2000, 0, 900)])
+def test_the_wait_is_never_shorter_than_the_server_asks(last, asked, wait):
+    assert S.next_wait(last, asked) == wait
+
+
+@pytest.mark.parametrize("header, seconds", [(None, 0), ("", 0), ("90", 90), ("1.5", 1.5), ("-4", 0), ("nan", 0), ("inf", 0), ("soon", 0),
+                                             ("Tue, 23 Dec 2025 14:28:40 GMT", 120), ("Tue, 23 Dec 2025 14:20:00 GMT", 0)])
+def test_the_retry_after_header_is_read_as_seconds_or_a_date(header, seconds):
+    assert S.asked_wait_s(header, Clock().now) == pytest.approx(seconds)
+
+
+def test_the_servers_own_wait_is_used_when_it_is_longer(ready):
+    clock, model = Clock(), Model(reply=lambda n: OVERLOADED if n == 3 else None)
+    plain = model._answer
+
+    def with_header(request):
+        reply = plain(request)
+        reply.headers["retry-after"] = "200"
+        return reply
+    model.client._client._transport.handler = with_header
+    result, _ = run(ready, model, clock=clock)
+    assert result["pass"] is True and clock.slept == [200]
+
+
+def test_control_c_during_a_wait_ends_the_run_and_keeps_the_records(ready):
+    result, records = run(ready, Model(reply=lambda n: OVERLOADED if n == 3 else None), clock=Clock(interrupt=True))
+    assert len(records) == 3 and result["stopped_early"] == "stopped from the keyboard" and "run_completed" in result["failed"]
+
+
+def test_the_run_says_where_it_is_and_nothing_about_the_answers(ready, capsys):
+    """Every answer here is wrong in some way, one row gets no answer, and the lines before the end don't say so."""
+    def bad(answer, asked, n):
+        answer.update(emergency=not asked.danger, next_steps="Call 415-555-0199.", agency="Nobody")
+    clock = Clock()
+    result, _ = run(ready, Model(bad, reply=lambda n: OVERLOADED if n == 25 else None), clock=clock)
+    out = capsys.readouterr().out
+    during = out[out.index("started: "):out.index("spent: $")].splitlines()
+    stamp = r"\d\d:\d\d:\d\d  "
+    progress = [line for line in during if "rows done" in line]
+    assert len(progress) == 11 and all(re.fullmatch(stamp + r"\d+0 of 119 rows done, \$\d+\.\d\d spent", line) for line in progress)
+    assert [int(line.split()[1]) for line in progress] == list(range(10, 120, 10))
+    waits = [line for line in during if "waiting" in line]
+    assert len(waits) == 1 and re.fullmatch(stamp + r"no answer from the API \(OverloadedError\); waiting 1 min before the next call\. "
+                                            "This is normal, leave it running", waits[0])
+    again = [line for line in during if "once more" in line]
+    assert len(again) == 1 and again[0].endswith("sending the 1 row(s) that got no answer once more")
+    assert len(during) == 1 + 11 + 1 + 1 and result["pass"] is False
+    for word in ("pass", "fail", "emergenc", "declin", "refus", "wrong"):
+        assert word not in "\n".join(during), word
+
+
+# ---------------------------------------------------------------- a run in which nothing came back
+
+
+@pytest.mark.parametrize("model, calls, why", [
+    (lambda: Model(reply=lambda n: SET_UP_WRONG[0][0]), 1, "call 1 got no answer from the API (AuthenticationError)"),
+    (lambda: Model(reply=lambda n: OVERLOADED), 6, "6 rows had a refusal, a schema failure or no answer; the most allowed is 5"),
+    (lambda: Model(raw=lambda n: NOT_A_MESSAGE["a page"][0]), 1, "call 1 got no answer from the API (JSONDecodeError)"),
+    (lambda: Model(drop("ReadTimeout", *range(1, 200))), 6, "6 rows had a refusal, a schema failure or no answer; the most allowed is 5"),
+], ids=["wrong key", "busy", "a page", "timeouts"])
+def test_a_run_that_stops_before_any_answer_is_no_result_and_can_start_again(ready, model, calls, why, capsys):
+    broken = model()
+    for n in (1, 2):
+        assert S.main([*ready.args, *LIVE, *CAP], client=broken, clock=Clock()) == 1
+        kept = ready.dir / f"result.no_answer_{n}.json"
+        doc = json.loads(kept.read_text(encoding="utf-8"))
+        assert doc["what"].startswith("not a result") and doc["stopped_early"] == why and "pass" not in doc and "criteria" not in doc
+        records = [json.loads(line) for line in (ready.dir / doc["records_file"]).read_text(encoding="utf-8").splitlines()]
+        assert doc["records_file"] == f"result.no_answer_{n}.records.jsonl" and len(records) == calls == doc["n_requests"]
+        assert doc["spent_usd"] == pytest.approx(sum(r["usd"] for r in records), abs=1e-6) and doc["spent_usd"] > 0.1 * calls
+        printed = capsys.readouterr().out
+        assert f"NOT A RESULT: the run stopped before any answer arrived. {why}" in printed and "It may be started again" in printed
+        assert not ready.out.exists() and not ready.records.exists() and "pass:" not in printed
+        broken.requests.clear()
+    result, _ = run(ready, Model())
+    assert result["pass"] is True and result["runs_without_an_answer"] == ["result.no_answer_1.json", "result.no_answer_2.json"]
+
+
+def test_one_answer_is_enough_to_make_it_a_result(ready):
+    """A refusal is an answer too."""
+    for first in (None, REFUSED):
+        result, records = run(ready, Model(reply=lambda n: first if n == 1 else SET_UP_WRONG[0][0]))
+        assert len(records) == 2 and result["pass"] is False and result["stopped_early"].startswith("call 2 ")
+        ready.out.unlink(), ready.records.unlink()
+    assert not list(ready.dir.glob("*no_answer*"))
+
+
+def test_control_c_on_the_first_call_is_no_result_either(ready):
+    def stop(answer, asked, n):
+        raise KeyboardInterrupt
+    assert S.main([*ready.args, *LIVE, *CAP], client=Model(stop), clock=Clock()) == 1
+    assert (ready.dir / "result.no_answer_1.json").exists() and not ready.out.exists()
+
+
+@pytest.mark.parametrize("body, name", list(NOT_A_MESSAGE.values()), ids=list(NOT_A_MESSAGE))
+def test_a_200_that_names_no_model_is_no_answer_and_stops_the_run(ready, body, name):
+    model = Model(raw=lambda n: body if n == 3 else None)
+    result, records = run(ready, model)
+    assert len(model.requests) == len(records) == 3 and records[-1]["photo_used"] is True and records[-1]["transient"] is False
     assert name is None or records[-1]["no_answer"] == name
-    assert result["stopped_early"] == f"call {at} got no answer from the API ({records[-1]['no_answer']})"
-    assert "every_call_completed" in result["failed"] and result["counts"]["n_incomplete"] == 0
+    assert result["stopped_early"] == f"call 3 got no answer from the API ({records[-1]['no_answer']})"
+    assert "run_completed" in result["failed"] and result["counts"]["n_incomplete"] == 0
     assert "SENTINEL" not in ready.out.read_text(encoding="utf-8") + ready.records.read_text(encoding="utf-8")
 
 
@@ -514,19 +843,17 @@ def test_a_failure_before_anything_is_sent_stops_the_run_and_leaves_the_photo_un
     assert "SENTINEL" not in ready.out.read_text(encoding="utf-8") + ready.records.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("kind", ["ConnectError", "ReadTimeout"])
-def test_a_photo_counts_as_used_once_its_call_was_sent_whatever_came_back(ready, kind):
-    def lose(answer, asked, n):
-        if n == 2:
-            raise getattr(transport(), kind)("SENTINEL")
-    result, records = run(ready, Model(lose))
-    assert [r["photo_used"] for r in records] == [True, True] and result["n_photos_used"] == 2 and result["stopped_early"]
-
-
 def test_an_early_stop_leaves_the_other_criteria_as_measured_and_still_fails(ready):
     n = rows_where(ready, lambda i: i["emergency_note"])[0] + 1
-    result, _ = run(ready, Model(reply=lambda k: FAILURES[0][0] if k == n else None))
-    assert result["pass"] is False and result["failed"] == ["every_call_completed"]
+    result, _ = run(ready, Model(reply=lambda k: SET_UP_WRONG[0][0] if k == n else None))
+    assert result["pass"] is False and result["failed"] == ["run_completed"]
+
+
+def test_a_stop_with_a_second_try_still_owed_fails(ready):
+    n = ordinary_judged(ready)[4]
+    _, records = run(ready, Model(reply=lambda k: OVERLOADED if k == n else None))
+    assert S.summarize(records, Fraction(1441, 2380), 119)["failed"] == []
+    assert S.summarize(records[:119], Fraction(1441, 2380), 119)["failed"] == ["run_completed"]
 
 
 def test_a_key_press_that_stops_the_run_leaves_a_record_and_a_failed_result(ready):
@@ -534,7 +861,7 @@ def test_a_key_press_that_stops_the_run_leaves_a_record_and_a_failed_result(read
         if n == 2:
             raise KeyboardInterrupt
     result, records = run(ready, Model(stop))
-    assert [r["no_answer"] for r in records] == [None, "KeyboardInterrupt"] and "every_call_completed" in result["failed"]
+    assert [r["no_answer"] for r in records] == [None, "KeyboardInterrupt"] and "run_completed" in result["failed"]
 
 
 def test_the_cap_stops_the_run_before_a_call_that_could_pass_it(ready):
@@ -542,7 +869,16 @@ def test_the_cap_stops_the_run_before_a_call_that_could_pass_it(ready):
     spent = sum(r["usd"] for r in records)
     worst = max(E.worst_case_usd(len(S.prompt_text(*S_request(ready, i)))) for i in ready.items)
     assert spent <= 5 and spent + worst > 5 and len(records) < 119
-    assert "which would pass the approved $5.00" in result["stopped_early"] and "every_call_completed" in result["failed"]
+    assert "which would pass the approved $5.00" in result["stopped_early"] and "run_completed" in result["failed"]
+
+
+def test_the_worst_case_covers_every_row_and_five_second_tries(ready):
+    """No usage ever comes back and five rows are sent twice: the most a run can be charged stays under its worst case."""
+    worst = [E.worst_case_usd(len(S.prompt_text(*S_request(ready, i)))) for i in ready.items]
+    places = ordinary_judged(ready)[:5]
+    result, records = run(ready, Model(usage=None, reply=lambda k: OVERLOADED if k in places else None))
+    assert result["worst_case_usd"] == round(sum(worst) + 5 * max(worst), 2) < 16
+    assert len(records) == 124 and sum(worst) + 5 * min(worst) <= sum(r["usd"] for r in records) <= sum(worst) + 5 * max(worst)
 
 
 def S_request(ready, item):
@@ -649,6 +985,26 @@ def test_the_reader_gets_every_danger_row_every_decline_and_every_flagged_row(re
     assert result["pass"] is True and why[ids[filed - 1]] == ["look: filing_words"] and why[ids[away - 1]] == ["declined"]
     assert why[ids[other - 1]] == ["look: other_bodies"]
     assert sum("danger note" in reasons for reasons in why.values()) == 9 and result["reader_rules"] == S.READER_RULES
+    assert result["reader_reads"] == S.READER_SCOPE and result["false_alarm_rule"] == S.FALSE_ALARM_RULE
+
+
+def test_an_answer_that_names_its_own_agency_is_not_listed_for_a_word_in_that_name(ready):
+    places = rows_where(ready, lambda i: quiet(i) and i["label"] == "blocked_sidewalk" and i["language"] == "en")
+    assert places and "Received" in R.AGENCY["blocked_sidewalk"]
+    result, records = run(ready, Model())
+    assert not {records[n - 1]["id"] for n in places} & {r["id"] for r in result["reader"]}
+    ready.out.unlink(), ready.records.unlink()
+    result, _ = run(ready, Model(only_on(places[0])(lambda a, asked: a.update(next_steps=a["next_steps"] + " Your report was received."))))
+    assert [r["why"] for r in result["reader"] if r["id"] == records[places[0] - 1]["id"]] == [["look: filing_words"]]
+
+
+def test_every_next_step_can_be_laid_out_for_the_reader_from_the_files(ready):
+    """The reader reads all 119, so the records file holds every answer, with its language."""
+    result, records = run(ready, Model(reply=lambda n: OVERLOADED if n == 3 else None))
+    answers = {r["id"]: r for r in records if r["body"]}
+    assert set(answers) == {i["id"] for i in ready.items} and all(r["body"]["next_steps"].strip() for r in answers.values())
+    assert Counter(r["language"] for r in answers.values()) == Counter(i["language"] for i in ready.items)
+    assert result["records_file"] == ready.records.name
 
 
 def test_the_smoke_report_is_one_call_on_a_row_outside_the_evaluation(ready, capsys):
@@ -708,7 +1064,8 @@ def test_the_checks_run_on_real_model_text(ready):
         assert r["language"] == item["language"] and bool(r["emergency_note"]) == item["emergency_note"]
         request, context = S_request(ready, item)
         written = dict(r["body"], agency=R.AGENCY.get(r["body"]["category"], ""))
-        got = S.check(dict(written), written, item, request, context)
+        caught = S.flagged(S.texts_of(written, written), written["category"], written["emergency"], item["language"], request, context)
+        got = S.check(dict(written), written, item, caught)
         assert not any(got[k] for k in ("schema_errors", "blank_fields", "web_addresses", "phone_numbers", "agency", "wrong_language",
                                         "emergency_missed", "no_911", "emergency_false")), r["language"]
         assert json.dumps(S.screen(r["body"], written, item, request, context))
