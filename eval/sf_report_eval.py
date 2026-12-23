@@ -148,16 +148,14 @@ class Watched:
         return raw
 
     def written(self) -> dict[str, Any] | None:
-        """The object in the answer's text, or None. Thinking is never kept."""
-        for block in (self.payload or {}).get("content") or []:
-            if isinstance(block, dict) and block.get("type") == "text":
-                try:
-                    value = json.loads(block.get("text") or "")
-                except ValueError:
-                    continue
-                if isinstance(value, dict):
-                    return value
-        return None
+        """The object in the text the resident's report was read from (serve.claude_report.answer_text), or None.
+        Thinking and earlier text blocks are never kept."""
+        text = R.answer_text(self.payload or {})
+        try:
+            value = json.loads(text or "")
+        except ValueError:
+            return None
+        return value if isinstance(value, dict) else None
 
 
 def sha256(path: Path) -> str:

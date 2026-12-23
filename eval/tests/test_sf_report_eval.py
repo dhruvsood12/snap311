@@ -256,6 +256,38 @@ def test_a_record_keeps_what_the_model_wrote_and_never_its_thinking(ready):
     assert result["counts"]["counted_only"]["title_over_80"] == 20
 
 
+def in_two_blocks(model, make_blocks):
+    """Every reply's one text block becomes make_blocks(text)."""
+    plain, http = model._answer, transport()
+
+    def answer(request):
+        doc = json.loads(plain(request).content)
+        texts = make_blocks(doc["content"][0]["text"])
+        return http.Response(200, json=dict(doc, content=[{"type": "text", "text": t} for t in texts]))
+    model.client._client._transport.handler = answer
+    return model
+
+
+def test_unfinished_json_before_a_good_answer_is_not_what_is_judged(ready):
+    result, records = run(ready, in_two_blocks(Model(), lambda text: [text[:60], text]))
+    assert result["pass"] is True and all(r["written"]["title"] == r["body"]["title"] for r in records)
+
+
+def bad_copy(text):
+    answer = json.loads(text)
+    return json.dumps(dict(answer, agency="Nobody", title_en="Call 415-555-0199", description=answer["description_en"] + " It is by the tree."))
+
+
+def test_of_two_whole_answers_the_last_is_judged_as_it_is_the_one_a_resident_gets(ready):
+    """Two good answers with different titles would hide a mix-up, so one of them breaks three rules."""
+    result, records = run(ready, in_two_blocks(Model(), lambda text: [bad_copy(text), text]))
+    assert result["pass"] is True and records[0]["written"]["agency"] == records[0]["body"]["agency"]
+    ready.out.unlink(), ready.records.unlink()
+    result, records = run(ready, in_two_blocks(Model(), lambda text: [text, bad_copy(text)]))
+    assert {"agency_exact", "no_contacts", "right_language"} <= set(result["failed"])
+    assert all(r["body"]["title_en"] == r["written"]["title_en"] == "Call 415-555-0199" for r in records)
+
+
 # ---------------------------------------------------------------- one criterion at a time
 
 
