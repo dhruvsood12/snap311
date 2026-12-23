@@ -5,19 +5,19 @@ Milestone: V2, three-city coverage (San Francisco, Los Angeles, San Diego) and a
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Now (Dec 23 2026)
-Checked on Dec 23 at 21:05 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request merges before the one that brings this page. Neither is in the lists below, and anything here may have moved on since.
+Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request merges before the one that brings this page. Neither is in the lists below, and anything here may have moved on since.
 
-**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:05 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection with area names. Its milestone holds three issues, #251, #306 and #332. The other 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
+**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection with area names. Its milestone holds four issues: #251, #306, #332 and #333. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
 
 - **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, which contains #323. `docs/RELEASE.md`, Since v2.0, says what they change. None of them is in a release.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). As of Dec 23 it has no committed result.
-- **Open pull requests at 21:05 UTC, both drafts:**
+- **Open pull requests at 21:50 UTC, both drafts:**
   - #323: the server half of the live map's write protection (#251). Its commits merge with the live map's pull request.
   - #310: `CLAUDE.md` names Claude Opus 5.6. It merges only if the report writer moves to that model.
-- **Open issues at 21:05 UTC:** 49 (v2.0.1 follow-up issues, below).
+- **Open issues at 21:50 UTC:** 50 (v2.0.1 follow-up issues, below).
 
 **What blocks the v2.0.1 tag:**
-1. **The live map's deploy** (#251, #306). The code is merged and isn't running. Until the deploy, the map still takes writes from anyone, and an app started from `main` can't add to it, because the server has no key for the map yet. The deploy needs Dhruv's yes.
+1. **The live map's deploy** (#251, #306, and #333, how the map shows its demo reports). The code is merged and isn't running. Until the deploy, the map still takes writes from anyone, and an app started from `main` can't add to it, because the server has no key for the map yet. The deploy needs Dhruv's yes.
 2. **The 911 checks on devices** (#304, #305, #317): both fixes on an iPhone, the late alert on Android, and VoiceOver and TalkBack reading the Call 911 card. VoiceOver needs a real iPhone, because the Simulator doesn't have it.
 3. **iPhone pictures of #294:** no Write my report button in Los Angeles or San Diego.
 4. **The iPhone check of #318's map pins.**
@@ -89,8 +89,8 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-Checked on Dec 23 at 21:05 UTC (`gh issue list`). 49 are open.
-- **In the v2.0.1 milestone, 3:** #251, #306 and #332.
+Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
+- **In the v2.0.1 milestone, 4:** #251, #306, #332 and #333.
 - **In the Later milestone, 33:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
 - **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #307, #313, #315, #316, #319, #322, #326, #328, #329 and #331.
 - **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330).
@@ -853,7 +853,7 @@ Left open:
 ## Next (needs Dhruv)
 1. **The live map's deploy (#251, #306).** The code is merged, and nothing in it runs without Dhruv's yes. It deploys new map functions, and puts a write key on the map and on the server. Two questions go with it:
    - the new sentences in the privacy policy, for Dhruv to read first;
-   - whether map entries get an area name in San Diego only, or in San Francisco and Los Angeles too. Today only San Francisco reports can be added to the map, so with San Diego only, no entry made in the app would get a name. The other two need one test lookup each, and 14 Los Angeles neighborhood councils show no name until someone confirms which area each one covers.
+   - whether new entries in San Francisco get the name of the area near them. Only San Francisco reports can be added to the map today, so without it no new report gets a name (#306). It needs one test lookup at the city's open-data service first. Los Angeles names come together with Los Angeles reports.
 
    Added Dec 23. The item that was here, deleting the old map's deployment, is done (V2 milestone, Live).
 2. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. Since round F it also covers the live map's "isn't updating" panel, and the TalkBack checks that host load stopped on the emulator (#123, #132 and #133). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
