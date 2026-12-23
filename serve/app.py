@@ -478,7 +478,24 @@ class ClientRateLimit:
 
 
 app.add_middleware(ClientRateLimit)
-app.include_router(mapwrite.make_router(lambda request: _client_key(_client_ip(request)), load_env))
+
+
+def _map_area(lat, lng):
+    """The area name for a map save at the rounded point, or None. Only for a city mapwrite.area_cities() turns on, and
+    only by the resolver's own answer for the point: never the body's jurisdiction, and with no boundary file no name,
+    never the v1 San Francisco box. The name is one clean_area_name accepts, as it cleans it."""
+    cities = mapwrite.area_cities()
+    if not cities or not resolver.available():
+        return None
+    place = resolver.resolve(lat, lng)
+    if not isinstance(place, resolver.Jurisdiction) or place.id not in cities:
+        return None
+    from serve.area_name import area_name, clean_area_name
+
+    return clean_area_name(area_name(lat, lng, place.id))
+
+
+app.include_router(mapwrite.make_router(lambda request: _client_key(_client_ip(request)), load_env, _map_area))
 
 
 @app.exception_handler(RequestValidationError)
@@ -571,8 +588,9 @@ def _warm_city_cache():
 @app.on_event("startup")
 def _startup():
     """Imports serve.claude_report, which checks the committed TLD list, so a broken list stops the API
-    here and not at its first /report. Then warms the city cache."""
+    here and not at its first /report. Then says which cities' map saves get an area name, and warms the city cache."""
     import serve.claude_report
+    log.warning("%s", mapwrite.area_cities_line())
     threading.Thread(target=_warm_city_cache, daemon=True).start()
 
 
