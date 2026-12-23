@@ -226,7 +226,7 @@ What ships:
 Roll back, or stop the shared API, if any of these happens after a deploy:
 - `/health` is not `ok`, or its `model_version` is not `ens2-siglip2-dinov2-s13`.
 - `/classify` returns a 5xx for a valid JPEG, or a warm request takes over 5 s. The measured time per image is 159.3 ms (`reports/parity_ens2-siglip2-dinov2-s13.json: timing.batched_ms_per_image_all_members`).
-- `/report` returns anything other than 503 while the API is keyless. That would mean it is trying to spend.
+- Without a key, `/report` answers a valid request with anything but 503, or 429 once a caller passes the limit for a minute (#275). Any other answer would mean it is trying to spend.
 - `reports:save` accepts a non-finite number, a string over its cap or an unknown category, or the Convex write-limit tests fail.
 - `/report` or `/classify` takes a body over 11 MB, declared or chunked, without answering 413 `too_large`.
 - `scripts/check_all.sh` or CI fails on `main`.
