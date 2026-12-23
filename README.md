@@ -5,7 +5,7 @@
 
 <p align="center"><sub>The sample photos are from San Francisco. The Los Angeles and San Diego locations were set in the Simulator.</sub></p>
 
-<p align="center"><b>Fixline is a phone app for reporting street problems in San Francisco, Los Angeles and San Diego. Take a photo, and Fixline names the problem, works out where to report it and checks whether someone already has. In San Francisco, Claude also writes the report in your language. You file it.</b></p>
+<p align="center"><b>Fixline is a phone app for reporting street problems in California. Take a photo, and Fixline names the problem and works out where to report it. In San Francisco, Los Angeles and San Diego, it also checks whether someone already has. In San Francisco, Claude writes the report in your language. You file it.</b></p>
 
 <p align="center">
   <a href="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml"><img src="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -27,10 +27,10 @@
 
 ## What it does
 - **Names the problem.** An image model picks one of 17 kinds of street problem from the photo alone. When it isn't sure, it says so and asks you to choose.
-- **Works out where to report it.** In San Francisco, that is the agency that usually handles the problem. In Los Angeles and San Diego, it is the city's 311 service and the request type to pick there.
-- **Checks whether it's already reported.** It looks in the city's open data for reports of the same kind within 75 m, and shows how long that kind of problem usually takes to fix.
+- **Works out where to report it.** In San Francisco, that is the agency that usually handles the problem. In Los Angeles and San Diego, it is the city's 311 service and the request type to pick there. Elsewhere in California, it is the name of the city or county.
+- **Checks whether it's already reported,** in San Francisco, Los Angeles and San Diego. It looks in the city's open data for reports of the same kind within 75 m, and shows how long that kind of problem usually takes to fix.
 - **Writes the report, in San Francisco only.** Claude writes it in one of six languages with an English copy for the city, gives a second opinion on the category, and shows a Call 911 card when it flags a danger.
-- **Leaves filing to you.** You get the report, or the details to copy, and a link to the city's service.
+- **Leaves filing to you.** You get the report, or the details to copy, and, in those three cities, a link to the city's service.
 
 <p>
   <picture>
@@ -115,15 +115,17 @@ Six San Francisco validation photos, never the test set, sent to the served mode
 ```mermaid
 flowchart TD
   Photo["Resident takes or picks a photo"] --> Model["Image model<br/>names 1 of 17 problems,<br/>or says it isn't sure and the resident picks"]
-  Model --> Resolver["Jurisdiction resolver<br/>works out which city the point is in"]
+  Model --> Resolver["Jurisdiction resolver<br/>works out which city or county the point is in"]
   Resolver --> SF["San Francisco adapter<br/>reads DataSF"]
   Resolver --> LA["Los Angeles adapter<br/>reads MyLA311 cases"]
   Resolver --> SD["San Diego adapter<br/>reads a daily Get It Done file"]
+  Resolver --> Rest["Anywhere else in California<br/>the city's or county's name<br/>and details to copy"]
   SF --> Claude["Claude writes the report<br/>and gives a second opinion"]
   LA --> Details["Request type, filing link<br/>and details to copy"]
   SD --> Details
   Claude --> File["The resident files it<br/>with the city's 311 service"]
   Details --> File
+  Rest --> File
   Claude -.->|"only if the resident taps Add to map"| Map["Public live map<br/>rounded location, no photo"]
 ```
 
@@ -137,6 +139,7 @@ What never happens:
 | San Francisco | All 17 kinds of problem | Yes | SF311 |
 | Los Angeles | 10 of 17. For 3 more you get the request type and link, but no check. MyLA311 has no matching type for the other 4 | Off | MyLA311 |
 | San Diego | 13 of 17. Get It Done has no matching type for the other 4 | Off | Get It Done |
+| Anywhere else in California | Not checked | Off | The city or county Fixline names |
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) follows one photo through the code and lists what leaves the phone, what reaches Anthropic and what the public map stores.
 
