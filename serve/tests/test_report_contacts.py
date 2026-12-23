@@ -319,10 +319,10 @@ def test_a_street_address_from_the_location_passes_and_a_number_beside_it_fails(
 def test_the_gate_is_fast_on_ten_kilobyte_adversarial_text(text):
     assert len(text.encode("utf-8")) >= 9000
     R.contact_tokens("warm up evil.com 213-555-0199", LA)
-    best = min(_timed(lambda: R.contact_tokens(text, LA)) for _ in range(3))
-    assert best < 0.05, f"gate {best * 1000:.1f} ms"
-    best = min(_timed(lambda: R.redact_contacts(text)) for _ in range(3))
-    assert best < 0.05, f"redact {best * 1000:.1f} ms"
+    for name, call in (("gate", lambda t: R.contact_tokens(t, LA)), ("redact", R.redact_contacts)):
+        best = min(_timed(lambda: call(text)) for _ in range(3))
+        base = plain_base(call, len(text))
+        assert best < FLOOD_MULTIPLE * base, f"{name} {best * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
 
 
 def _timed(call):
@@ -1523,6 +1523,9 @@ def flood(unit, chars):
 PLAIN_REPORT_TEXT = "Pothole outside 1450 W Sunset Blvd, about 30 cm deep. "
 SPOKEN_DOT_MULTIPLE = 3.5
 BUSTING_MULTIPLE = 8
+FLOOD_MULTIPLE = 5
+BUSTING_LARGE_MULTIPLE = 12
+PLAIN_GROWTH_LIMIT = 25
 
 
 def plain_cost(call, chars):
@@ -1530,6 +1533,15 @@ def plain_cost(call, chars):
     run as the flood it is compared with, so the budget follows the speed of the machine (issue #239)."""
     text = flood(PLAIN_REPORT_TEXT, chars)
     return min(_timed(lambda: call(text)) for _ in range(3))
+
+
+def plain_base(call, chars):
+    """plain_cost of chars, with a 2 ms floor, to compare a flood with. Plain text a tenth of that size is timed too:
+    a gate that is quadratic on every input slows the baseline as much as the flood, and only the growth shows it."""
+    tenth, full = plain_cost(call, chars // 10), plain_cost(call, chars)
+    assert full < PLAIN_GROWTH_LIMIT * max(tenth, 0.0002), (
+        f"plain text of {chars} characters {full * 1000:.1f} ms against a tenth of it {tenth * 1000:.1f} ms")
+    return max(full, 0.002)
 
 
 @pytest.mark.parametrize("unit", CJK_DOT_FLOODS)
@@ -1540,7 +1552,8 @@ def test_a_spoken_dot_flood_stays_linear_and_inside_the_budget(unit):
     large = min(_timed(lambda: R.contact_tokens(flood(unit, 50_000), LA)) for _ in range(2))
     plain = plain_cost(lambda text: R.contact_tokens(text, LA), 10_000)
     assert ten < SPOKEN_DOT_MULTIPLE * plain, f"10 KB {ten * 1000:.1f} ms against plain text {plain * 1000:.1f} ms"
-    assert large < 0.5, f"50 KB {large * 1000:.1f} ms"
+    base = plain_base(lambda text: R.contact_tokens(text, LA), 50_000)
+    assert large < FLOOD_MULTIPLE * base, f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
     assert large < 25 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
 
 
@@ -1653,7 +1666,8 @@ def test_a_cache_busting_cjk_flood_stays_linear_and_inside_the_budget(unit, call
     large = min(_timed(lambda: check(busting(unit, 50_000, next(seeds)))) for _ in range(2))
     plain = plain_cost(check, 10_000)
     assert ten < BUSTING_MULTIPLE * plain, f"10 KB {ten * 1000:.1f} ms against plain text {plain * 1000:.1f} ms"
-    assert large < 0.5, f"50 KB {large * 1000:.1f} ms"
+    base = plain_base(check, 50_000)
+    assert large < BUSTING_LARGE_MULTIPLE * base, f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
     assert large < 40 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
 
 
@@ -1760,8 +1774,12 @@ def test_a_whitespace_flood_after_a_label_stays_inside_the_budget(label, call):
     check("warm up evil.com 213-555-0199")
     single = min(_timed(lambda: check(label + " " * 10_000 + "x 1")) for _ in range(2))
     repeated = min(_timed(lambda: check(((label + " " * 200) * 60)[:12_000] + "x 1")) for _ in range(2))
-    assert single < 0.05, f"{label!r} and 10,000 spaces: {single * 1000:.1f} ms"
-    assert repeated < 0.1, f"{label!r} repeated with 200 spaces: {repeated * 1000:.1f} ms"
+    base = plain_base(check, len(label) + 10_003)
+    assert single < FLOOD_MULTIPLE * base, (
+        f"{label!r} and 10,000 spaces: {single * 1000:.1f} ms against plain text {base * 1000:.1f} ms")
+    base = plain_base(check, 12_003)
+    assert repeated < FLOOD_MULTIPLE * base, (
+        f"{label!r} repeated with 200 spaces: {repeated * 1000:.1f} ms against plain text {base * 1000:.1f} ms")
 
 
 def test_the_labelled_coordinate_rule_needs_a_word_and_a_range():
@@ -1911,10 +1929,18 @@ def test_a_round_eleven_flood_stays_linear_and_inside_the_budget(unit):
     small = min(_timed(lambda: R.contact_tokens(flood(unit, 5_000), LA)) for _ in range(3))
     ten = min(_timed(lambda: R.contact_tokens(flood(unit, 10_000), LA)) for _ in range(3))
     large = min(_timed(lambda: R.contact_tokens(flood(unit, 50_000), LA)) for _ in range(2))
+    noted_small = min(_timed(lambda: R.redact_contacts(flood(unit, 5_000))) for _ in range(3))
     noted = min(_timed(lambda: R.redact_contacts(flood(unit, 50_000))) for _ in range(2))
-    assert ten < 0.15, f"10 KB {ten * 1000:.1f} ms"
-    assert large < 0.5 and noted < 0.5, f"50 KB {large * 1000:.1f} ms, note {noted * 1000:.1f} ms"
+    gate = lambda text: R.contact_tokens(text, LA)
+    base = plain_base(gate, 10_000)
+    assert ten < FLOOD_MULTIPLE * base, f"10 KB {ten * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
+    base = plain_base(gate, 50_000)
+    assert large < FLOOD_MULTIPLE * base, f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
+    base = plain_base(R.redact_contacts, 50_000)
+    assert noted < FLOOD_MULTIPLE * base, f"note {noted * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
     assert large < 40 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
+    assert noted < 40 * max(noted_small, 0.002), (
+        f"note of 50 KB {noted * 1000:.1f} ms against 5 KB {noted_small * 1000:.1f} ms")
 
 
 FRESH11 = {
