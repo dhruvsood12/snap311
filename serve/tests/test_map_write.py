@@ -567,8 +567,10 @@ def test_all_callers_together_meet_the_api_cap_even_with_forged_addresses(client
              for i in range(10)]
     assert codes == [200] * 7 + [429] * 3
     r = client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": "198.51.100.1"})
-    assert (r.status_code, r.json()) == (429, mapwrite.BUSY)
+    assert (r.status_code, r.json()["error"]) == (429, "rate_limited")
     assert int(r.headers["retry-after"]) > 60
+    assert r.json()["detail"] == f"the map is busy, try again in {mapwrite._how_long(int(r.headers['retry-after']))}"
+    assert "a minute" not in r.json()["detail"]
     assert len(convex.calls) == 7
     clock.now += 3601
     assert [client.post("/map/save", json=SAVE, headers={"cf-connecting-ip": f"192.0.2.{i}"}).status_code
@@ -606,7 +608,8 @@ def test_every_write_that_passes_the_limits_counts_even_if_it_then_fails(client,
     assert client.post("/map/save", json={**SAVE, "lat": "north"}).status_code == 400
     convex.answer = Answer(200, {"id": ID})
     r = client.post("/map/save", json=SAVE)
-    assert (r.status_code, r.json()) == (429, mapwrite.BUSY)
+    assert (r.status_code, r.json()["error"]) == (429, "rate_limited")
+    assert r.json()["detail"].startswith("the map is busy, try again in ")
     assert len(convex.calls) == 2
 
 
@@ -633,3 +636,49 @@ def test_a_caller_over_its_own_limit_is_told_so_even_when_the_api_cap_is_also_fu
     assert [client.post("/map/save", json=SAVE).status_code for _ in range(5)] == [200] * 5
     r = client.post("/map/save", json=SAVE)
     assert (r.status_code, r.json()["error"]) == (429, "caller_limited")
+
+
+@pytest.mark.parametrize("seconds, words", [(30, "a minute"), (60, "a minute"), (61, "2 minutes"), (3000, "50 minutes"),
+                                            (5340, "89 minutes"), (5400, "2 hours"), (80000, "23 hours")])
+def test_the_wait_is_put_in_words(seconds, words):
+    assert mapwrite._how_long(seconds) == words
+    assert mapwrite.map_busy(seconds)["detail"] == f"the map is busy, try again in {words}"
+
+
+def test_convex_busy_still_says_a_minute(client, convex, lifted):
+    convex.answer = udf(429, "rate_limited")
+    assert client.post("/map/save", json=SAVE).json()["detail"] == "the map is busy, try again in a minute"
+
+
+NOT_JSON_TYPES = ["text/plain", "text/plain;charset=UTF-8", "application/x-www-form-urlencoded",
+                  "multipart/form-data; boundary=x", None, "", "application/jsonp", "text/json",
+                  "application/json-patch+json", "application/x-json"]
+
+
+@pytest.mark.parametrize("path, body", [("/map/save", SAVE), ("/map/confirm", CONFIRM)])
+@pytest.mark.parametrize("ctype", NOT_JSON_TYPES)
+def test_a_body_not_declared_as_json_is_refused_before_anything_else(client, convex, lifted, path, body, ctype):
+    headers = {} if ctype is None else {"content-type": ctype}
+    r = client.post(path, content=json.dumps(body).encode(), headers=headers)
+    assert (r.status_code, r.json()) == (415, mapwrite.NOT_JSON)
+    assert convex.calls == []
+
+
+@pytest.mark.parametrize("path, body, answer", [
+    ("/map/save", SAVE, {"id": ID}),
+    ("/map/confirm", CONFIRM, {"confirmations": 1}),
+])
+@pytest.mark.parametrize("ctype", ["application/json", "application/json; charset=utf-8", "Application/JSON",
+                                   "application/json ;charset=UTF-8"])
+def test_json_with_or_without_parameters_is_accepted(client, convex, lifted, path, body, answer, ctype):
+    convex.answer = Answer(200, answer)
+    r = client.post(path, content=json.dumps(body).encode(), headers={"content-type": ctype})
+    assert (r.status_code, r.json()) == (200, answer)
+
+
+def test_a_refused_content_type_takes_no_token_from_the_caller_or_the_cap(client, convex):
+    for _ in range(20):
+        r = client.post("/map/save", content=json.dumps(SAVE).encode(), headers={"content-type": "text/plain"})
+        assert r.status_code == 415
+    assert mapwrite._hits == {} and not mapwrite._global["save"]
+    assert [client.post("/map/save", json=SAVE).status_code for _ in range(5)] == [200] * 5

@@ -163,6 +163,10 @@ def _how_long(seconds):
     return f"{hours} hours"
 
 
+def map_busy(seconds):
+    return {"error": "rate_limited", "detail": f"the map is busy, try again in {_how_long(seconds)}"}
+
+
 def caller_limited(seconds):
     return {"error": "caller_limited",
             "detail": f"you have added to the map as often as this allows for now, try again in {_how_long(seconds)}"}
@@ -332,7 +336,7 @@ def make_router(client_of, load_env):
     async def handle(request, op, shape, send):
         scope, wait = take(op, client_of(request))
         if scope:
-            return JSONResponse(status_code=429, content=caller_limited(wait) if scope == "caller" else BUSY,
+            return JSONResponse(status_code=429, content=caller_limited(wait) if scope == "caller" else map_busy(wait),
                                 headers={"retry-after": str(max(1, math.ceil(wait)))})
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and (len(declared) > 9 or int(declared) > BODY_MAX):
