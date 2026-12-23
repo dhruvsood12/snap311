@@ -459,6 +459,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **When it stops.** At the first call with no answer from the API (an error status, a lost connection, a timeout), as the city evaluation does since #291. A refusal, a stop reason other than `end_turn` and an answer that doesn't fit the schema are answers, and the run goes on. Thinking is always on in Opus 5.6, and its tokens count toward the 4,096 output limit and the cost.
   - **The smoke report.** One live call comes first, before run 3: the first row of run 1's ids file, in English, with no note. It shows that the account, its retention setting and the model work. The dry run puts it at $0.04, and $0.12 at most. It goes to `reports/sf_report_smoke.json` and counts toward no criterion.
   - **Dhruv runs it himself.** The result goes to `reports/sf_report_eval.json` and `reports/sf_report_eval.records.jsonl`. The script never writes over a file. The SDK is `anthropic` 2.3.0, from the same venv as runs 1 to 3.
+- **Issues #251 to #255 stay open and become public with the repo (2026-12-23): the coordinator's call, not Dhruv's.** The code shows the same gaps, and an issue's edit history keeps its old text. Moving the live map (`docs/STATUS.md`, Next, item 1) covers the exposure in #251. Dhruv has been told and can overrule this before the repo goes public.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
