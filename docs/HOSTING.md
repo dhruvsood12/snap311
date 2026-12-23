@@ -2,7 +2,7 @@
 
 Where Fixline's server could run, and what has to change first. **Nothing here has been built or deployed.** The API runs on Dhruv's Mac and isn't public ([STATUS](STATUS.md#live)). The short answer is [one small always-on machine](#the-pick).
 
-Checked on December 23, 2026 against `main` at `9c586af`, which the line numbers are from, and PR #303 at `718be68`, still open. No price or provider limit could be looked up, so none is given; [pages to check](#pages-to-check) says what to read. Hosting the API doesn't put the app on anyone's phone: that still runs from source in Expo Go.
+Checked on December 23, 2026 against #303 at `93d69b3`, which holds `main` at `b6857c6`. The line numbers are from it. No price or provider limit could be looked up, so none is given; [pages to check](#pages-to-check) says what to read. Hosting the API doesn't put the app on anyone's phone: that still runs from source in Expo Go.
 
 ## What has to run
 
@@ -20,12 +20,12 @@ Checked on December 23, 2026 against `main` at `9c586af`, which the line numbers
 
 | Assumption | Where | What hosting can break |
 |---|---|---|
-| One process that stays up | Limits and report budgets are variables in memory: `serve/app.py:82`, `:376` | A restart sets every count to zero. Two workers or two machines each count alone, so every cap doubles, the 100 reports a day included. #251's map limits for each caller are in memory too (`serve/mapwrite.py:70` on its branch) |
-| A local folder it can write | `serve/cache/`: `serve/geo/resolver.py:44`, `serve/cities/sd.py:51`, `serve/cities/la.py:67`, `serve/citydata.py:58` | If the disk is wiped, San Diego's file is downloaded again at every start, and the boundary file has to be put back |
-| The model loads before the port opens | `serve/app.py:487` | After a cold start, the first visitor waits for it |
+| One process that stays up | The report budgets (`serve/app.py:81`) and each endpoint's limits (`:375`) are variables in memory | A restart sets every count to zero. Two workers or two machines each count alone, so every cap doubles, the 100 reports a day included. #251's map limits, each caller's and everyone's, are in memory too (`serve/mapwrite.py` on its branch) |
+| A local folder it can write | `serve/cache/`: `serve/geo/resolver.py:45`, `serve/cities/sd.py:51`, `serve/cities/la.py:67`, `serve/citydata.py:58` | If the disk is wiped, San Diego's file is downloaded again at every start, and the boundary file has to be put back |
+| The model loads before the port opens | `serve/app.py:490` | After a cold start, the first visitor waits for it |
 | `CLASSIFIER=model` is set | `serve/classifier.py:82` | Without it, the API starts normally and serves made-up answers. Check `model_version` in `/health` |
 | Work goes on between requests | Refresh threads: `serve/cities/sd.py:917`, `serve/cities/la.py:527`, `serve/citydata.py:531` | A host that pauses the processor between requests can stall them |
-| The caller is the socket peer, or a tunnel on this machine | `serve/app.py:466`, `serve/README.md:18` | Behind a host's proxy, everyone looks like one caller and shares one limit |
+| The caller is the socket peer, or a tunnel on this machine | `serve/app.py:470`, `serve/README.md:18` | Behind a host's proxy, everyone looks like one caller and shares one limit |
 | No NVIDIA GPU | `ml/infer.py:56` | On one, the model switches from float32 to bf16. [The accepted model is float32](DECISIONS.md#2026-11-01) (#316) |
 
 ## What it needs from a machine
@@ -69,16 +69,18 @@ Claude's cost is the same in all three. It depends on the reports written, not o
 
 | Item | Status | What is left |
 |---|---|---|
-| One caller key for `/report` (#276), API docs pages off (#254), CORS closed (#253) | **In PR #303** | Merge it |
-| No city calls for Los Angeles or San Diego without the boundary file (#222) | **In PR #303** | Merge it, and check `boundaries_version` in `/health` on the host |
+| One caller key for `/report` (#276), API docs pages off (#254), CORS closed (#253) | **Done** in #303 | Leave `API_DOCS` unset on the host |
+| No city calls for Los Angeles or San Diego without the boundary file (#222) | **Done** in #303 | Check `boundaries_version` in `/health` on the host |
 | No made-up answers | **Open** (#315). Fix it before hosting | Without `CLASSIFIER=model`, the API starts and serves invented categories, and the app's result screen doesn't mark them. It should refuse to start until a classifier is named: answers that look real and aren't are worse than no server |
+| Unknown hosts refused | **Open** (#316) | The API answers to any `Host`. A website can point its own name at the server and then read its answers and ask for reports, as if it were the same site (`serve/README.md:40`). The API should answer only to the names it is told about |
+| Other websites and `/classify` | **Open** (#322) | A website can still make a visitor's browser send a photo to `/classify`. It can't read the answer, but the server does the work |
 | Trusted proxy addresses | **Open** (#316) | Set and test `FORWARDED_ALLOW_IPS`, as above |
 | Access log off | **Done** in the start command, with a filter behind it (`serve/logfilter.py`) | Keep the flag on the host |
-| The host's own request log | **Open** (#316) | `/context` and `/jurisdiction` carry the resident's point in the address, and our filter can't reach a proxy's log (`serve/README.md:53`). Turn that log off, or drop the query from it |
-| Our own logs | **Done** for content: error classes, never the message (`serve/README.md:51`). **Open** for how long (#316) | Choose how long the host keeps them |
-| Daily report cap | **Done,** in memory: 100 a day in all, and a third of that for one caller (`serve/app.py:39`, `:151`) | It resets on a restart |
+| The host's own request log | **Open** (#316) | `/context` and `/jurisdiction` carry the resident's point in the address, and our filter can't reach a proxy's log (`serve/README.md:60`). Turn that log off, or drop the query from it |
+| Our own logs | **Done** for content: error classes, never the message (`serve/README.md:58`). **Open** for how long (#316) | Choose how long the host keeps them |
+| Daily report cap | **Done,** in memory: 100 a day in all, and a third of that for one caller (`serve/app.py:38`, `:150`) | It resets on a restart |
 | Anthropic spend limit | **Open** ([STATUS](STATUS.md#next-needs-dhruv), item 4) | Dhruv confirms it in the Console. It's the one cap that a restart can't reset |
-| Map writes | **Open** (#251) | Anyone with the map's address can add pins, under one limit that everyone shares. The fix sends writes through this API with a key. It's on the branch `fix/v2-map-write-key-251` (`53a8b51`), not merged, and its map deploy waits for Dhruv's yes |
+| Map writes | **Open** (#251) | Anyone with the map's address can add pins, under one limit that everyone shares. The fix sends writes through this API with a key. It's on the branch `fix/v2-map-write-key-251`, not merged, and its map deploy waits for Dhruv's yes |
 | HTTPS only | **Open** (#255) | The app still accepts an `http` address |
 | Data retention | **Done.** The API saves no photo, location or note. The map hides entries after 90 days, then deletes them | Set `RETENTION_ENABLED` again on any new map deployment |
 | Privacy policy | **Open** (#316) | It names a tunnel service, but not a company that hosts our server |
