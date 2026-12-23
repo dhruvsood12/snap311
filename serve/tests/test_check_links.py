@@ -73,6 +73,10 @@ def test_every_link_in_the_repo_resolves(allow_subprocess):
     "`[a](nowhere.md)`",
     "```\n[a](nowhere.md)\n```",
     "- ```text\n  [a](nowhere.md)\n  ```",
+    "1. one\n\n   - two\n\n     ```\n     [a](nowhere.md)\n     ```",
+    "> ```\n> [a](nowhere.md)\n> ```",
+    "```\n<!--\n```\n\n[a](GUIDE.md)\n\n```\n[a](nowhere.md) -->\n```",
+    "<!--\n[a](nowhere.md)\n```\n[a](nowhere.md)\n-->",
     "<!-- [a](nowhere.md) -->",
 ])
 def test_a_good_link_and_a_link_that_is_only_an_example_pass(tmp_path, link):
@@ -102,6 +106,11 @@ def test_a_good_link_and_a_link_that_is_only_an_example_pass(tmp_path, link):
     ("[a][ref]\n[ref]: nowhere.md", "nowhere.md", "no such tracked file or folder"),
     ("a stray ` here\n\n[a](nowhere.md) and ` there", "nowhere.md", "no such tracked file or folder"),
     ("```\ncode\n```\n[a](nowhere.md)", "nowhere.md", "no such tracked file or folder"),
+    ("<!--\n```\n-->\n[a](nowhere.md)", "nowhere.md", "no such tracked file or folder"),
+    ("<!-- one\n~~~ two --> text\n\n[a](nowhere.md)", "nowhere.md", "no such tracked file or folder"),
+    ("    ```\n\n[a](nowhere.md)", "nowhere.md", "no such tracked file or folder"),
+    ("- item\n\n      ```\n\n[a](nowhere.md)", "nowhere.md", "no such tracked file or folder"),
+    ("```\ncode\n    ```\n```\n[a](nowhere.md)", "nowhere.md", "no such tracked file or folder"),
     ("[a]()", "", "an empty link"),
 ])
 def test_a_planted_broken_link_is_reported_with_its_page_and_line(tmp_path, link, target, reason):

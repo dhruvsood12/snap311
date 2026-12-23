@@ -9,8 +9,15 @@ tracked file or folder, and every #anchor has to exist in the page it points at:
   - a path starts at the linking file's folder, or at the repo root when it starts with "/".
 
 A path is matched against git ls-files, never the disk, so an untracked file or the wrong letter case is a broken link
-here as it is on GitHub. Code blocks, code spans and HTML comments are not read. External URLs are not checked, and
+here as it is on GitHub. Fenced code, code spans and HTML comments are not read. External URLs are not checked, and
 nothing here uses the network.
+
+Known limits:
+  - an HTML attribute without quotes, such as <a href=PAGE.md>, is not read, so a broken link in one is missed;
+  - a reference link whose definition is missing, such as [text][nowhere], is not reported;
+  - a full https://github.com/ URL into this repo is an external URL, so its path and anchor are not checked;
+  - a link in a code block made by indenting is checked, although GitHub shows it as plain text;
+  - an HTML comment marker shown in a code span opens a comment here, which hides what follows up to the next "-->".
 
 docs/archive/ and docs/evidence/ are skipped as sources, because those pages are kept as they were written. data/ is
 skipped too, because it holds the frozen splits. All three can still be link targets.
@@ -27,8 +34,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIPPED_SOURCES = ("docs/archive/", "docs/evidence/", "data/")
-FENCE = re.compile(r"^ {0,3}(?:>\s?|[-*+]\s+|\d+[.)]\s+|\s)*(`{3,}|~{3,})(.*)$")
-COMMENT = re.compile(r"<!--.*?-->", re.S)
+FENCE = re.compile(r"(`{3,}|~{3,})(.*)$")
+ITEM = re.compile(r"(?:[-*+]|\d{1,9}[.)])(?: {1,4}(?! )|(?= |$))")
+COMMENT = re.compile(r"<!--.*?-->")
 NEW_BLOCK = r"\n[ \t]*(?:\n|[-*+>|#]|\d+[.)]\s)"
 CODE_SPAN = re.compile(rf"(?<!`)(`+)(?!`)((?:(?!{NEW_BLOCK}).)+?)(?<!`)\1(?!`)", re.S)
 INLINE = re.compile(r"\]\(\s*(?:<([^<>\n]*)>|((?:[^\s()\\]|\\.|\((?:[^\s()\\]|\\.)*\))*))")
@@ -46,26 +54,70 @@ def blank(text):
     return re.sub(r"[^\n]", " ", text)
 
 
-def without_fences(text):
+def fence_on(line, items, marks=True):
+    """The code fence on a line, or None. items holds the column where the text of each open list item starts, and is
+    brought up to date. A line indented four or more spaces from there is no fence. marks=False reads no list marker."""
+    line = line.expandtabs(4)
+    if not line.strip():
+        return None
+    while items and len(line) - len(line.lstrip(" ")) < items[-1]:
+        items.pop()
+    at = items[-1] if items else 0
+    while True:
+        indent = len(line[at:]) - len(line[at:].lstrip(" "))
+        if indent > 3:
+            return None
+        at += indent
+        item = ITEM.match(line, at) if marks else None
+        if line[at:at + 1] == ">":
+            at += 2 if line[at + 1:at + 2] == " " else 1
+        elif item:
+            at = item.end()
+            items.append(at)
+        else:
+            return FENCE.match(line, at)
+
+
+def visible(text):
+    """The text with each code fence and HTML comment blanked, line for line. The one that opens first wins, so a fence
+    line inside a comment opens nothing, and neither does a comment marker inside a fence."""
+    lines = text.split("\n")
+    last_end = max((i for i, line in enumerate(lines) if "-->" in line), default=-1)
     out = []
+    items = []
     fence = None
-    for line in text.split("\n"):
-        m = FENCE.match(line)
-        if fence is None and m and not (m[1][0] == "`" and "`" in m[2]):
-            fence = m[1]
-            out.append("")
-        elif fence is not None:
+    comment = False
+    for i, line in enumerate(lines):
+        if fence:
+            m = fence_on(line, list(items), marks=False)
             if m and m[1][0] == fence[0] and len(m[1]) >= len(fence) and not m[2].strip():
                 fence = None
             out.append("")
+            continue
+        if comment:
+            end = line.find("-->") + 3
+            if end < 3:
+                out.append("")
+                continue
+            line = blank(line[:end]) + line[end:]
+            comment = False
         else:
-            out.append(line)
+            m = fence_on(line, items)
+            if m and not (m[1][0] == "`" and "`" in m[2]):
+                fence = m[1]
+                out.append("")
+                continue
+        line = COMMENT.sub(lambda m: blank(m[0]), line)
+        start = line.find("<!--")
+        if start >= 0 and i < last_end:
+            line = line[:start]
+            comment = True
+        out.append(line)
     return "\n".join(out)
 
 
 def prose(text):
-    text = COMMENT.sub(lambda m: blank(m[0]), without_fences(text))
-    return CODE_SPAN.sub(lambda m: blank(m[0]), text)
+    return CODE_SPAN.sub(lambda m: blank(m[0]), visible(text))
 
 
 def links(text):
@@ -96,7 +148,7 @@ def slug(heading):
 
 def anchors(text):
     """Every anchor a Markdown page has: its headings, numbered when they repeat, and its HTML ids and names."""
-    lines = without_fences(COMMENT.sub(lambda m: blank(m[0]), text)).split("\n")
+    lines = visible(text).split("\n")
     headings = []
     for i, line in enumerate(lines):
         m = ATX.match(line)
