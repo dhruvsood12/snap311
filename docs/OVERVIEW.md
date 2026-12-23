@@ -80,7 +80,9 @@ npx convex dev
 ```bash
 cd convex && npm run seed
 ```
-This loads 7 demo reports, including a 3-report duplicate cluster on Mission St (`convex/functions/seed.ts`). Pass `-- '{"lat":..,"lng":..,"address":"..","category":"pavement_defect"}'` to move the cluster and set its category. It is safe to re-run and replaces only seed and rehearsal rows; `npm run seed:clear` removes them.
+This loads 7 demo reports, including a 3-report duplicate cluster on Mission St (`convex/functions/seed.ts`). Pass `-- '{"lat":..,"lng":..,"address":"..","category":"pavement_defect"}'` to move the cluster and set its category. It is safe to re-run and replaces only seed and rehearsal rows; `npm run seed:clear` removes the rehearsal rows and keeps the demo reports.
+
+**To add to your map from the app,** the API and the deployment need the same key. Make one of 32 to 256 characters. Set it as `MAP_WRITE_KEY` in the deployment's environment variables and in the API's own settings, with the deployment's `https://<name>.convex.cloud` address as `MAP_CONVEX_URL` ([serve/README.md](../serve/README.md), Live-map writes). Without them the map still shows, but Add to map and +1 fail.
 
 **App (Expo, runs in Expo Go)**
 ```bash
