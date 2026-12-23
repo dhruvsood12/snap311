@@ -304,7 +304,7 @@ def test_a_rate_limited_context_call_never_takes_a_city_slot(client, monkeypatch
 def test_preflights_and_other_paths_are_not_counted(client, monkeypatch):
     monkeypatch.setenv("RATE_LIMIT_CONTEXT", "1")
     preflight = {"Origin": "http://localhost:8081", "Access-Control-Request-Method": "GET"}
-    assert all(client.options("/context", headers=preflight).status_code == 405 for _ in range(3))
+    assert all(client.options("/context", headers=preflight).status_code == 403 for _ in range(3))
     assert all(client.get("/health").status_code == 200 for _ in range(3))
     assert [call(client, "/context").status_code for _ in range(2)] == [200, 429]
 
@@ -811,7 +811,7 @@ def test_the_trim_drops_only_per_ip_counters_even_with_the_caps_at_the_old_end(r
 
 
 def test_an_options_request_never_spends_a_token(client, monkeypatch):
-    """OPTIONS runs no endpoint and reads no body: every one, a browser's CORS preflight included, is the router's 405.
+    """OPTIONS runs no endpoint and reads no body: every one is the router's 405, or serve/hostcheck.py's 403.
     Counting it would only take real calls out of the client's budget, so the limiter lets OPTIONS through uncounted."""
     import serve.app as appmod
 
