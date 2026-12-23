@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { usingMock } from '../api';
 import {
+  demoCardText,
   fileItText,
   plusOneDoneLabel,
   plusOneDoneText,
@@ -31,7 +32,7 @@ import { arriveAt } from '../arrival';
 import { cityServiceOf, serviceWhyText } from '../cityService';
 import { languageName } from '../languages';
 import { ReportCluster } from '../live';
-import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeInSF, placeName, placeNear, shapeOf } from '../mapPlace';
+import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeDemo, placeInSF, placeName, placeNear, shapeOf } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
 import { MAX_TEXT_SCALE, labelWidth, pinGeometry, textScale } from '../textScale';
@@ -234,6 +235,7 @@ export function ClusterCard({
     }, [onClose]),
   );
   const report = cluster.latest;
+  const demo = placeDemo(report);
   const confirmations = cluster.confirmations ?? 0;
   const mark = pinMarkOf(report);
   const sf = placeInSF(report);
@@ -310,6 +312,7 @@ export function ClusterCard({
         </Text>
       </View>
       {mark.name === title ? null : <Text style={type.footnote}>{mark.name}</Text>}
+      {demo ? <Text style={styles.demo}>{demoCardText(cluster.count !== 1)}</Text> : null}
     </View>
   );
 
@@ -354,21 +357,25 @@ export function ClusterCard({
           <Row label="Location" spoken={locationSpoken}>{locationSpoken}</Row>
           {modelSpoken ? <Row label="Model" spoken={modelSpoken}>{modelSpoken}</Row> : null}
         </View>
-        <View style={styles.actions}>
-          <PlusOne key={reportId} reportId={reportId} cluster={cluster} onNote={setPlusOneNote} />
-          <SecondaryButton label="Report it too" onPress={reportItToo} style={action} />
-        </View>
-        <Text style={shownNote ? styles.note : type.small}>
-          {shownNote
-            ? shownNote
-            : usingMock
-              ? plusOneNeedsServerText()
-              : sf
-                ? '+1 counts on this map only. To tell the city, file on sf311.org.'
-                : service
-                  ? `+1 counts on this map only. To tell the city, ${fileItText(service.channel)}.`
-                  : '+1 counts on this map only.'}
-        </Text>
+        {demo ? null : (
+          <>
+            <View style={styles.actions}>
+              <PlusOne key={reportId} reportId={reportId} cluster={cluster} onNote={setPlusOneNote} />
+              <SecondaryButton label="Report it too" onPress={reportItToo} style={action} />
+            </View>
+            <Text style={shownNote ? styles.note : type.small}>
+              {shownNote
+                ? shownNote
+                : usingMock
+                  ? plusOneNeedsServerText()
+                  : sf
+                    ? '+1 counts on this map only. To tell the city, file on sf311.org.'
+                    : service
+                      ? `+1 counts on this map only. To tell the city, ${fileItText(service.channel)}.`
+                      : '+1 counts on this map only.'}
+            </Text>
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -407,6 +414,7 @@ const useStyles = themed(({ colors, type }) =>
   agency: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   agencyName: { flex: 1 },
   note: { ...type.small, color: colors.danger },
+  demo: { ...type.footnote, color: colors.text },
   grid: { borderTopWidth: hairline, borderTopColor: colors.border },
   row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border },
   rowLabel: { lineHeight: 18 },
