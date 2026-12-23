@@ -406,7 +406,8 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - 5. Model weights in the `val-logits` release: kept, no action.
   - 6. The old Convex deployment URL and name, in history only: left.
     - Correction (2026-12-23): it isn't an old deployment. It was the deployment the live map used that day, and its address was already public, so the live map was exposed. Keeping this repo private didn't protect it, and only moving the map to a new deployment did. Dhruv had agreed to leave it on that wrong description, so he was asked again.
-    - Answered (2026-12-23): move it. Dhruv's words, relayed by the coordinator: "Move to a new address" (the coordinator's session), "Yes, pause then move (Recommended)" (the side chat) and "Yes, do all of it" (the lead's session). The map runs on a new deployment whose address was never committed, and the old one is closed. Deleting the old one needed its own yes, and Dhruv gave it the same day in the side chat, at 07:44Z: "Yes, after verify (Recommended)". The new map is verified, and Dhruv deleted the old deployment on 2026-12-23 (`docs/STATUS.md`, V2 milestone, Live).
+    - Answered (2026-12-23): move it. Dhruv's words, relayed by the coordinator: "Move to a new address" (the coordinator's session), "Yes, pause then move (Recommended)" (the side chat) and "Yes, do all of it" (the lead's session). The map runs on a new deployment whose address was never committed, and the old one is closed. Deleting the old one needed its own yes, and Dhruv gave it the same day in the side chat, at 07:44Z: "Yes, after verify (Recommended)". The new map is verified. Only the step in the Convex dashboard is left, for Dhruv, by January 1 (`docs/STATUS.md`, Next, item 1).
+    - Done (2026-12-23): Dhruv deleted the old deployment. STATUS has it under V2 milestone, Live, and no longer under Next.
   - 7. The sealed split: making the repo public publishes the frozen test split. The one test-set evaluation was done on 2026-12-02, so this ends sealing for future evaluations, not for that result. Dhruv accepted this. The per-item test predictions, `reports/claude_baseline_predictions.csv` and its `_first20` file, go public with it.
   - 8. The two raw outputs with the home path (`reports/city_report_eval_run2.json:140` and `docs/evidence/v2/foundation/metro.txt:2`): kept byte for byte.
 
@@ -577,7 +578,8 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     | The filing words | A list that missed 30 of a reviewer's 31 claims, and flagged one agency's own name | Those claims are on it, and the official names are left out | Neither. It only highlights | The reader decides, and now reads every `next_steps`. |
     | False alarms | A flagged row always failed the run | Up to 3 rows with a misread word may be overruled in writing, for three word checks | Looser | An ordinary word can be read as a department. |
 - **Answered (2026-12-23): the launch screen waits, and there is no code of conduct.** Dhruv: "Splash later, no CoC". The launch screen waits for a real build of the app, because Expo Go on iPhone doesn't show a custom one. The repo gets no code of conduct.
-- **Issues #251 to #255 stay open and become public with the repo (2026-12-23): the coordinator's call, not Dhruv's.** The code shows the same gaps, and an issue's edit history keeps its old text. Moving the live map (`docs/STATUS.md`, V2 milestone, Live) covers the exposure in #251. Dhruv has been told and can overrule this before the repo goes public.
+- **Issues #251 to #255 stay open and become public with the repo (2026-12-23): the coordinator's call, not Dhruv's.** The code shows the same gaps, and an issue's edit history keeps its old text. Moving the live map (`docs/STATUS.md`, Next, item 1) covers the exposure in #251. Dhruv has been told and can overrule this before the repo goes public.
+  - Note (2026-12-24): the move is now in STATUS under V2 milestone, Live.
 - **CI no longer runs on `main` after a merge: Dhruv** ("Yes, skip repeats", 2026-12-23).
   - Why: GitHub charges for the minutes. By the coordinator's count since December 21, about a third of them went to runs on `main` that repeated what had just passed on the pull request.
   - What changed: `.github/workflows/ci.yml` runs on pull requests, and on `main` only when someone starts it by hand (`workflow_dispatch`).
@@ -601,7 +603,8 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
-- Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alerts (`docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
+- Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
+  - Note (2026-12-24): GitHub withdrew the `plist` alert. Six newer ones are open (`docs/STATUS.md`, Known limitations, security).
 - Open with Dhruv: the read of run 2's 119 answers (2026-12-23). Until it is done, run 2 has no final result.
 - Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).
 - V2, open with Dhruv:
