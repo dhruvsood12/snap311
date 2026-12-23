@@ -1698,8 +1698,12 @@ def _call(client, messages: list[dict[str, Any]], fallbacks: bool = True):
 
 
 def write_report(request: dict[str, Any], context: dict[str, Any] | None = None, client=None,
-                 timeout: float = TIMEOUT_S, jurisdiction: dict[str, Any] | None = None) -> dict[str, Any]:
+                 timeout: float = TIMEOUT_S, jurisdiction: dict[str, Any] | None = None, meter: list | None = None,
+                 fallbacks: bool = True) -> dict[str, Any]:
     """Return a dict matching contracts/report.response.schema.json, or raise ReportError.
+
+    `meter` and `fallbacks` are for eval/sf_report_eval.py and mean what they mean in draft_report_v2. The API passes
+    neither, and then nothing is metered and the request keeps its server-side fallbacks.
 
     Every failure mode becomes a ReportError (A's app maps it to 503): bad input, SDK/API errors,
     timeouts, a refusal, a structured output that fails Pydantic validation inside `parse`, or a
@@ -1707,7 +1711,7 @@ def write_report(request: dict[str, Any], context: dict[str, Any] | None = None,
     ReportError: it carries the class, or fixed text and an API status code, since a validation error echoes the
     model's output and an API or connection error can carry request details."""
     try:
-        return _write_report(request, context, client, timeout, jurisdiction)
+        return _write_report(request, context, client, timeout, jurisdiction, meter, fallbacks)
     except ReportError:
         raise
     except Exception as e:  # pydantic.ValidationError, KeyError, TypeError, anything unexpected
@@ -1803,14 +1807,15 @@ def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdict
 
 
 def _write_report(request: dict[str, Any], context: dict[str, Any] | None, client, timeout: float,
-                  jurisdiction: dict[str, Any] | None = None) -> dict[str, Any]:
+                  jurisdiction: dict[str, Any] | None = None, meter: list | None = None,
+                  fallbacks: bool = True) -> dict[str, Any]:
     _validate_request(request)
     j = resolve_jurisdiction(jurisdiction, context)
     if j is not None and j["id"] != SF_ID:
         if v2_pack(j["id"]) is None or j["id"] not in v2_enabled():
             raise ReportUnavailable("the report writer is not yet available for this city")
         require_jurisdiction(j)
-        out = _draft_v2(request, context, j, client, timeout)
+        out = _draft_v2(request, context, j, client, timeout, meter, fallbacks)
         address = sanitized_address(request)
         found = [contact_tokens(str(out.get(k) or ""), j, address) for k in TEXT_FIELDS]
         urls, phones = sum(len(f["urls"]) for f in found), sum(len(f["phones"]) for f in found)
@@ -1825,7 +1830,7 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
     if j is not None:
         require_jurisdiction(j)
     with _owned(client, timeout) as owned:
-        parsed, resp = _ask(owned, build_messages(request, context), timeout)
+        parsed, resp = _ask(owned, build_messages(request, context), timeout, meter, fallbacks)
     category = _category(parsed)
     out = _body(request, parsed, resp, AGENCY.get(category, "") if category != NOT_311 else "")
     if j is not None:
