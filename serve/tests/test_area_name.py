@@ -457,7 +457,7 @@ def test_one_report_is_enough(place):
     assert look() == shown_a
 
 
-@pytest.mark.parametrize("north, east", [(301.0, 0.0), (0.0, 301.0), (-301.0, 0.0), (0.0, -301.0), (215.0, 215.0)])
+@pytest.mark.parametrize("north, east", [(300.4, 0.0), (301.0, 0.0), (0.0, 301.0), (-301.0, 0.0), (0.0, -301.0), (215.0, 215.0)])
 def test_nothing_within_300_m_is_no_name(place, north, east):
     put, look, a, *_ = place
     put((a, north, east))
@@ -766,19 +766,28 @@ def test_the_same_point_is_asked_for_again_every_time(city):
 
 def holders(point):
     """How often anything alive in this process holds one of the point's numbers, as a number or inside a text, after
-    a garbage collection."""
+    a garbage collection. Python doesn't list a dict or tuple of plain values among its objects, nor a dict's text
+    keys among what it refers to, and a cache can be any of these, so they are followed here."""
     gc.collect()
     numbers = {float(v) for v in point}
-    texts = [f"{abs(v):.3f}" for v in point]
-    alive, found = gc.get_objects(), 0
-    for i in range(0, len(alive), 1000):
-        for x in gc.get_referents(*alive[i:i + 1000]):
-            if type(x) is float:
-                found += x in numbers
-            elif type(x) is str:
-                found += any(t in x for t in texts)
-            elif type(x) is bytes:
-                found += any(t.encode() in x for t in texts)
+    texts = [f"{abs(v):.3f}".rstrip("0") for v in point]
+    layer, seen, found = gc.get_objects(), set(), 0
+    while layer:
+        inner = []
+        for i in range(0, len(layer), 1000):
+            batch = layer[i:i + 1000]
+            keys = [k for o in batch if isinstance(o, dict) for k in list(o) if type(k) is str]
+            for x in gc.get_referents(*batch) + keys:
+                if type(x) is float:
+                    found += x in numbers
+                elif type(x) is str:
+                    found += any(t in x for t in texts)
+                elif type(x) is bytes:
+                    found += any(t.encode() in x for t in texts)
+                elif type(x) in (dict, tuple) and not gc.is_tracked(x) and id(x) not in seen:
+                    seen.add(id(x))
+                    inner.append(x)
+        layer = inner
     return found
 
 
@@ -831,17 +840,19 @@ def test_nothing_about_a_point_is_kept_once_the_call_returns(monkeypatch, sd_fil
         return urlopen
 
     before = holders(everything)
-    for urlopen, named in ((answers(5), True), (answers(0), False), (fails, False), (redirects("/next"), True),
-                           (redirects("https://elsewhere.example/x"), False), (redirects("odd://x/y"), False)):
-        monkeypatch.setattr(citydata, "_urlopen", urlopen)
-        monkeypatch.setattr(la, "_urlopen", urlopen)
-        for city in ("sf", "la"):
+    for city in ("sf", "la"):
+        for urlopen, named in ((answers(5), True), (answers(0), False), (fails, False), (redirects("/next"), True),
+                               (redirects("https://elsewhere.example/x"), False), (redirects("odd://x/y"), False)):
+            monkeypatch.setattr(citydata, "_urlopen", urlopen)
+            monkeypatch.setattr(la, "_urlopen", urlopen)
             assert an.area_name(*exact[city], city) == (NAMES[city][2] if named else None)
-        assert an.area_name(*exact["sd"], "sd") is None
-    assert holders(everything) <= before
-    kept = {"cell": an._rounded(exact["sf"][0])}
-    assert holders(everything) > before, "holders() misses a number kept in a dict"
-    kept.clear()
+        assert holders(everything) <= before, f"a {city} call left its point behind"
+    assert an.area_name(*exact["sd"], "sd") is None
+    assert holders(everything) <= before, "an sd call left its point behind"
+    lat, lng = (an._rounded(v) for v in exact["sf"])
+    for cache in ({("sf", lat, lng): "Mission"}, {f"{lat},{lng}": None}):
+        monkeypatch.setattr(an, "_a_cache", cache, raising=False)
+        assert holders(everything) > before, "holders() misses a cache"
 
 
 class Gate:
