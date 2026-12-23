@@ -273,7 +273,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **What that doesn't stop:** a script that calls the server directly can still add false pins, within those limits. There is still no sign-in.
 - **A repeated Add to map or +1 counts once,** so a retry after a lost connection can't add a second pin.
 - **An older copy of the app can't add to the map any more.** It says that the map can't take the report.
-- **An entry can name the area it is near (#306, #320),** for people who can't see the map. It is on for San Diego only. Only San Francisco reports can be added to the map, so no entry made in the app has a name yet, and #306 stays open.
+- **An entry can name the area it is near (#306, #320),** for people who can't see the map. It is on for San Diego only. Only San Francisco reports can be added to the map, so no new report gets a name, and #306 isn't in v2.0.1.
 - **For whoever runs the server:** set `MAP_CONVEX_URL` and `MAP_WRITE_KEY`, or Add to map and +1 answer 503. `npm run seed:clear` no longer deletes the map's demo reports (#296).
 
 ### For whoever runs the server

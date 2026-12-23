@@ -5,25 +5,24 @@ Milestone: V2, three-city coverage (San Francisco, Los Angeles, San Diego) and a
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Now (Dec 23 2026)
-Checked on Dec 23 at 21:05 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request merges before the one that brings this page. Neither is in the lists below, and anything here may have moved on since.
+Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request merges before the one that brings this page. Neither is in the lists below, and anything here may have moved on since.
 
-**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:05 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection with area names. Its milestone holds three issues, #251, #306 and #332. The other 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
+**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection with area names. Its milestone holds four issues: #251, #306, #332 and #333. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
 
-- **The live map takes writes only from our server since FILL (date),** and an entry can carry an area name in San Diego only (Live, below).
+- **The live map takes writes only from our server since FILL (date),** and an entry can carry an area name in San Diego only (Live, below). Only San Francisco reports can be added to the map, so no new report gets a name. #306 has therefore left v2.0.1, and the release notes say so.
 - **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, which contains #323. `docs/RELEASE.md`, Since v2.0, says what they change. None of them is in a release.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). As of Dec 23 it has no committed result.
-- **Open pull requests at 21:05 UTC, both drafts:**
+- **Open pull requests at 21:50 UTC, both drafts:**
   - #323: the server half of the live map's write protection (#251). Its commits merge with the live map's pull request.
   - #310: `CLAUDE.md` names Claude Opus 5.6. It merges only if the report writer moves to that model.
-- **Open issues at 21:05 UTC:** 49 (v2.0.1 follow-up issues, below).
+- **Open issues at 21:50 UTC:** 50 (v2.0.1 follow-up issues, below).
 
 **What blocks the v2.0.1 tag:**
-1. **Area names on the map (#306), or a decision that they can wait.** The deploy turned them on for San Diego only, and only San Francisco reports can be added to the map. So someone who can't see the map still can't tell where a reported problem is. FILL (the decision).
-2. **The 911 checks on devices** (#304, #305, #317): both fixes on an iPhone, the late alert on Android, and VoiceOver and TalkBack reading the Call 911 card. VoiceOver needs a real iPhone, because the Simulator doesn't have it.
-3. **iPhone pictures of #294:** no Write my report button in Los Angeles or San Diego.
-4. **The iPhone check of #318's map pins.**
+1. **The 911 checks on devices** (#304, #305, #317): both fixes on an iPhone, the late alert on Android, and VoiceOver and TalkBack reading the Call 911 card. VoiceOver needs a real iPhone, because the Simulator doesn't have it.
+2. **iPhone pictures of #294:** no Write my report button in Los Angeles or San Diego.
+3. **The iPhone check of #318's map pins.**
 
-#332 lists items 2 to 4 as steps, and Release, below, says why each is owed. Never tap *Call 911* or *In danger? Call 911* to test them: both call 911 for real.
+#332 lists them as steps, and Release, below, says why each is owed. Never tap *Call 911* or *In danger? Call 911* to test them: both call 911 for real.
 
 **Doesn't block it** (the coordinator, Dec 23): the 911 alert coming back after a call that couldn't start. It was tested in code only, never on a phone.
 
@@ -36,7 +35,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 
 ### Live
 - v2.0 (`a23cfc7`) is the latest release. v1.0 (`5cb644c`) was the San Francisco app. `geo-boundaries-v1` is a pre-release that holds the California boundary file.
-- **Since FILL (date and time) the live map runs the functions from FILL (commit).** It takes writes only from our server, which holds the map's key (#251). `MAP_AREA_CITIES` is `sd` on the server. Checked after the deploy: FILL (what was checked, and the result; whether the 7 demo rows were kept as they were or seeded again).
+- **Since FILL (date and time) the live map runs the functions from FILL (commit).** It takes writes only from our server, which holds the map's key (#251). `MAP_AREA_CITIES` is `sd` on the server. Checked after the deploy: FILL (what was checked, and the result; whether the 7 demo rows were kept as they were or seeded again, and how they show now, #333).
 - Before that it ran #160's functions. They were first deployed on Dec 21: ready at 2026-12-21T09:17:42Z from `5637288` (`convex/` is identical to `043476e`), backfill at 09:18:05Z, `RETENTION_ENABLED` set at 09:18:21Z (`docs/V2-MUST-LAND.md`, row 17 still applies to the app's `jurisdiction` field).
   - **On Dec 23 the map moved to a new deployment,** because the old one's address had become public. The new address was never committed. It was set up from `d795d87` (`convex/` is unchanged since `5637288`), with `RETENTION_ENABLED` on. The 7 seeded demo rows came along: they matched the Dec 21 export before the move and again after the import, and the old deployment had no writes in between.
   - The old deployment was closed the same day at 07:26Z, and Dhruv deleted it later that day. A copy of the app whose settings still name it can't load the map.
@@ -91,11 +90,11 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-Checked on Dec 23 at 21:05 UTC (`gh issue list`). 49 are open.
-- **In the v2.0.1 milestone, 3:** #251, #306 and #332.
+Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
+- **In the v2.0.1 milestone, 4:** #251, #306, #332 and #333.
 - **In the Later milestone, 33:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
 - **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #307, #313, #315, #316, #319, #322, #326, #328, #329 and #331.
-- **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330). FILL (whether #251 is closed, and when).
+- **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330). FILL (whether #251 and #333 are closed, and when, and that #306 has moved to "Later").
 - **Ones that touch v2.0's wording:** #248 (the README's screens are v2.0's since #290; the Los Angeles one is retaken with #294's pictures), #252 (SF reports have no contact gate) and #258 (the two failing eval criteria, diagnosed in #264). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
 - **Next look for Los Angeles's 2027 dataset:** December 31, then weekly (#240).
 
@@ -853,10 +852,7 @@ Left open:
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
 ## Next (needs Dhruv)
-1. **Area names in San Francisco and Los Angeles (#306).** They need Dhruv's yes, for three things:
-   - one test lookup in each city, to see whether it answers in time;
-   - the pages of 14 Los Angeles neighborhood councils, to confirm which area each one covers;
-   - one more sentence for each city in the privacy policy, for Dhruv to read first.
+1. **Area names in San Francisco (#306).** Only San Francisco reports can be added to the map today, so this is what gives new reports a name. It needs Dhruv's yes for one test lookup at the city's open-data service, an answer in time (FILL: whether the lookup was tried, and what happened), and one more sentence in the privacy policy, for Dhruv to read first. Los Angeles names come together with Los Angeles reports.
 
    Added FILL (date). The item that was here, the live map's deploy, is done (V2 milestone, Live).
 2. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. Since round F it also covers the live map's "isn't updating" panel, and the TalkBack checks that host load stopped on the emulator (#123, #132 and #133). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
