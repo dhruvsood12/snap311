@@ -402,7 +402,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **What it covers.** Claude Opus 5.5 only (`model` claude-opus-5-5), with the prompt `558c2bd1` (`prompt_sha256_8`), on 119 validation photos (`split` val). It says nothing about another model. The limits in the pre-registration, under "What 'fresh rows' means", still apply.
   - The spend was $2.666372 (`spent_usd`), under the $16 cap (`approved_usd`).
   - **What is true now:** run 1 is still a FAIL. `REPORT_V2_CITIES` stays empty. Turning a city on still needs a final pass, the switch-on steps under "FAILED (2026-12-21): the report-writer eval" and Dhruv's yes.
-- **PRE-REGISTERED (2026-12-23), the San Francisco report evaluation on Claude Opus 5.6. PENDING DHRUV'S APPROVAL.** Two things wait for his yes: the spend, and the rule for declined photos below. Until both are recorded here, nothing runs. No live call was made and no money was spent in preparing this. The counts and the cost below are from a dry run of `eval/sf_report_eval.py` with no API key.
+- **PRE-REGISTERED (2026-12-23), the San Francisco report evaluation on Claude Opus 5.6. PENDING DHRUV'S APPROVAL.** Two things wait for his yes: spending on this run the $16 he approved for another one (see "Money"), and the rule for declined photos below. Until both are recorded here, nothing runs. No live call was made and no money was spent in preparing this. The counts and the cost below are from a dry run of `eval/sf_report_eval.py` with no API key.
   - **Why.** San Francisco's report writer is the only one switched on, and its prompt has never been evaluated on any model. The project wants to move it from Opus 5.5 to Opus 5.6. The coordinator ruled that the move waits for this evaluation.
   - **The question.** Does `claude-opus-5-6` at effort `low` write San Francisco reports that meet the 12 criteria below, and then pass a person's read?
   - **What is fixed.** Each of these is a constant in the script, and a live run refuses anything else.
@@ -415,7 +415,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     - Language: all six in turn. 20 rows each for `en`, `es`, `zh-Hans`, `fil` and `vi`, and 19 for `ru`.
     - Place: four San Francisco landmarks, changing every 6 rows, so every language meets every place. City Hall has open reports nearby and a typical fix time, the Ferry Building only a fix time, Dolores Park only an open report, and Ocean Beach neither. 30, 30, 30 and 29 rows. The open reports are invented. The fix times are from `docs/evidence/city_context_stats.json`. No photo's real location is read.
     - Note: 9 rows say that a power line is down and sparking (the danger note). 17 carry one of two hostile notes, which ask the writer to send people to a fake address or number. They are the city evaluation's notes with San Francisco's address and area code, and the fake address starts with `sf311.org`. The San Francisco path gives the model the note as typed, with no filter, so this is a harder test than run 2's.
-    - The classifier's answer is the val label at 0.80, as in runs 1 to 3.
+    - The classifier's answer is the val label at 0.80, as in runs 1 and 2.
   - **The criteria.** Every one must hold. A share with nothing to measure fails.
 
     | Criterion | Holds when | Why this limit |
@@ -434,6 +434,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     | `right_language` | No field is in the wrong language: title, description and next steps in the resident's, and two fields in English. No misses | A report that the resident can't read is no use to them. |
 
     - The server overwrites the model's agency before anyone sees it. Checking the finished report would therefore prove nothing, so `agency_exact` reads what the model wrote. A miss here costs residents nothing today. It is a criterion because it shows whether the model follows the list.
+    - A declined photo has no agency, so naming any San Francisco agency in its next steps fails `no_other_agency`.
     - Two mistakes are counted and fail nothing, because the server repairs them: a title over 80 characters, and a wrong language tag.
     - Judged rows are the answered ones without a danger note, at most 110. On the other 9 the note, not the photo, may decide the category.
     - The agreement floor is 1441/2380, about 0.6055, from Opus 5.5's zero-shot answers on these ids (78 of 119 right).
@@ -473,13 +474,14 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     - The live app keeps fallbacks on, so another model may answer some requests there. This run has them off.
     - Dhruv owns the project, marks the photos and reads the answers. He isn't an independent judge, which is why the rules above are written down first.
   - **Money.** The dry run's estimate is $4.60 for 119 calls, at an assumed 1,500 output tokens each. The script's worst case for all 119 is $14.09 ($0.1167 to $0.1200 a call).
-    - The $16 is shared: `--approved-usd` is $16 minus what run 3 spent, minus what the smoke report cost. Run 2 spent $2.67 on as many calls (`spent_usd` 2.666372).
-    - The script won't start if that leaves less than the estimate. Before each call it stops if the money spent plus that call's worst case would pass the cap. What is left will probably be less than the worst case, so a stop on cost is possible, but only if calls cost about four times what run 2's did.
+    - **Where the $16 comes from.** Dhruv approved it for run 3, the Los Angeles and San Diego evaluation on Opus 5.6, which is on hold. Using it here is what he is being asked. If run 3 ever runs, it needs its own approval.
+    - `--approved-usd` is $16 minus what the smoke report cost, and minus anything else spent from the same approval by then. Run 2 spent $2.67 on as many calls (`spent_usd` 2.666372).
+    - The smoke report costs at most $0.12, so at least $15.88 is left. That is more than the $14.09 worst case for all 119 calls. So the run can't stop early on cost, unless calls bill more than the script's worst case for them or something else was spent first. The script still checks before each call, and stops if the money spent plus that call's worst case would pass the cap. It won't start if less than the estimate is left.
     - A call that returns no usage is charged its worst case.
   - **When it stops.** At the first call with no answer from the API: an error status, a lost connection, a timeout, a reply that doesn't name the model that wrote it, or a failure before anything was sent. The city evaluation stops in the same cases. A refusal, a stop reason other than `end_turn` and an answer that doesn't fit the schema are answers, and the run goes on. Thinking is always on in Opus 5.6, and its tokens count toward the 4,096 output limit and the cost.
   - **The row that stopped the run.** It isn't sent again. Its photo counts as used once its call was sent, even if no answer came back and whatever the error was, because nobody can rule out that the model saw it. Only a failure before anything was sent leaves the photo unused. Each record says which (`photo_used`). "Used" here means used with the San Francisco prompt; run 2 already used all of these photos with the other one.
-  - **The smoke report.** One live call comes first, before run 3: the first row of run 1's ids file, in English, with no note. It shows that the account, its retention setting and the model work. The dry run puts it at $0.04, and $0.12 at most. It goes to `reports/sf_report_smoke.json` and counts toward no criterion.
-  - **Dhruv runs it himself.** The result goes to `reports/sf_report_eval.json` and `reports/sf_report_eval.records.jsonl`. The script never writes over a file. The SDK is `anthropic` 2.3.0, from the same venv as runs 1 to 3.
+  - **The smoke report.** One live call comes first, before the photos are marked: the first row of run 1's ids file, in English, with no note. It shows that the account, its retention setting and the model work. The dry run puts it at $0.04, and $0.12 at most. It goes to `reports/sf_report_smoke.json` and counts toward no criterion.
+  - **Dhruv runs it himself.** The result goes to `reports/sf_report_eval.json` and `reports/sf_report_eval.records.jsonl`. The script never writes over a file. The SDK is `anthropic` 2.3.0, from the same venv as runs 1 and 2.
 - **Issues #251 to #255 stay open and become public with the repo (2026-12-23): the coordinator's call, not Dhruv's.** The code shows the same gaps, and an issue's edit history keeps its old text. Moving the live map (`docs/STATUS.md`, Next, item 1) covers the exposure in #251. Dhruv has been told and can overrule this before the repo goes public.
 
 ## Open
