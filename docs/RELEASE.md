@@ -238,39 +238,67 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). These merged after it, up to `eee761a`, the merge of #303 (`git log --first-parent --oneline v2.0..eee761a`). None of them is in a release yet. From `c683603` on, the list has only what someone using the app or running the server would notice.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it, up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`). None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
 
-- **For residents.**
-  - #294: in Los Angeles and San Diego the app no longer offers *Write my report*, which failed only after the photo was uploaded. It goes straight to copying the details and the city's own link (#241).
-  - #295: San Francisco's report prompt no longer tells Claude to turn down problems on private property. An evaluation of that prompt on Claude Opus 5.6 is prepared.
-  - #289: the privacy policy says how long Anthropic usually keeps what a report sends it.
-  - #312: the privacy policy no longer says that our server keeps nothing. It keeps IP addresses for about a day.
-  - #308: the README and STATUS say that the redesigned app doesn't meet WCAG 2.1 AA yet.
-- **For whoever runs the server.**
+**No phone or simulator has shown the changes to the app's screens listed here.** They rest on tests, reviews and, for the map pins, the map library's source.
+
+**The report writer's default model is still Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`).
+
+### For people using the app
+- **Danger and 911.**
+  - #330: a link, *In danger? Call 911*, is on the Report screen and at the end of Result, in every city. When Claude flags a danger, the Call 911 button comes right after the card's title (#305).
+  - #321: while Result is open, a possible emergency is always shown, even if the category list was open or the category had changed (#304).
+  - #325: if you went back before the warning came, the phone shows its own alert, on whatever screen you're on (#317). A warning can still be missed if Fixline is closed or in the background (`docs/STATUS.md`, Known limitations).
+- **Los Angeles and San Diego.** #294: the app no longer offers *Write my report* there, which failed only after the photo was uploaded. It goes straight to copying the details and the city's own link (#241).
+- **The map.** #318:
+  - pins have a name for screen readers on iPhone;
+  - the list says how long ago a report was added;
+  - at the largest text, a place card's details and buttons can be reached again (#307).
+- **Report and Result.** #330: Back closes an open category list and keeps the written report. Screen readers now hear why a report failed. Long language names no longer break inside a word.
+- **San Francisco's reports.** #295: the prompt no longer tells Claude to turn down problems on private property. No evaluation has tested that on Claude Opus 5.5.
+- **The privacy policy.**
+  - #289: it says how long Anthropic usually keeps what a report sends it.
+  - #312: it no longer says that our server keeps nothing. The server keeps IP addresses for about a day.
+  - #283: it drops a caveat about Expo Go that v2.0's device pass made unnecessary.
+- **Accessibility.** #308: the README and STATUS say that the redesigned app doesn't meet WCAG 2.1 AA yet.
+
+### The live map's write protection: not merged yet
+**This part is a gap, to be filled when it merges.** As of Dec 23 2026 the map still takes writes from anyone, under a limit that everyone shares (#251), and it names no area for an entry (#306).
+
+### For whoever runs the server
+- **You may have to change a setting.**
+  - #327: the API answers only to `localhost`, an IP address or a name in `API_HOSTS`. Behind a tunnel, or anywhere people reach it by a public name, set `API_HOSTS`, or their requests are refused with a 421 ([serve/README.md](../serve/README.md)).
+  - #297: the live map moved to a new address on Dec 23, and the old one has since been deleted. A copy of the app that still names the old one can't load the map.
+- **Privacy.**
+  - #320: the server no longer keeps the web addresses of its latest city queries in memory. They held the exact location. One rare gap is left (#328).
   - #303: without the boundary file, no Los Angeles or San Diego point goes to San Francisco's data service (#222).
-  - #303: web pages on other sites can't read the API's answers or ask it for a report (#253), with one exception in [serve/README.md](../serve/README.md). The API's documentation pages are off unless `API_DOCS=1` (#254).
-  - #303: with `TRUST_CF_CONNECTING_IP=1`, `/report`'s per-minute limit counts callers by Cloudflare's header, as its budget already did (#276). Each endpoint keeps its own store of callers.
-  - #294: `/context` answers also say whether reports are on for that place (`report_writer_on`). Against an older server, the app offers no report outside San Francisco.
-  - #291: `REPORT_EFFORT` sets Claude's effort. With a value it doesn't know, `/report` answers 503 and `/health` says `report_ready: false`. An answer that stopped early is refused, even if it reads like a whole report. The default model is still Claude Opus 5.5.
+- **Other websites.** #303 and #327: a web page on another site can't read the API's answers or ask it for a report (#253, #324). It can still make a visitor's browser run `/classify` (#322).
+- **Limits.**
+  - #275: one client can ask `/report` for 10 answers a minute by default, counted before the request is read.
+  - #303: with `TRUST_CF_CONNECTING_IP=1`, that limit counts callers by Cloudflare's header, as the report budget already did (#276). Each endpoint keeps its own store of callers.
+- **`/context`.** #294: it also says whether reports are on for that place (`report_writer_on`). Against an older server, the app offers no report outside San Francisco.
+- **Claude's settings and answers.**
+  - #291: `REPORT_EFFORT` sets Claude's effort. With a value it doesn't know, `/report` answers 503 and `/health` says `report_ready: false`. An answer that stopped early is refused, even if it reads like a whole report.
   - #300: the report is read from the last text block of Claude's answer, so an unfinished block before it no longer loses the report.
-  - #298: the San Diego download refuses a redirect whose port can't be read.
-  - #297 records that the live map moved to a new address on Dec 23 and that the old one is closed. A copy of the app that still names the old one can't load the map.
+- **The San Diego download.** #272: it doesn't read the body of a redirect. #298: it refuses a redirect whose port can't be read.
+- **The API's documentation pages.** #303: they are off unless `API_DOCS=1` (#254).
+- **Hosting.** #314: [HOSTING.md](HOSTING.md) says where the API could run and what has to change first. Nothing is hosted.
+- **Area names.** #320: the server can name the area near a map entry. Nothing uses it yet (#306).
+- **Dependencies.** #280 pins the Anthropic SDK and the Python packages CI installs to the versions the API runs on. #287 clears five medium Dependabot alerts in the app's packages. Newer alerts are in `docs/STATUS.md`, Known limitations, security.
+
+### For contributors
 - **The report writer for other cities.**
   - #264 changed its prompt and wrote down the rules for run 2 of its evaluation before the run.
-  - #277 records the result: a pass under those rules, a fail under run 1's word check, and not final until a person has read the answers. Los Angeles and San Diego reports stay off.
-- **The API.**
-  - #275 limits how many reports one client can ask for in a minute, before the request is read.
-  - #272 stops the San Diego download from reading the body of a redirect.
-- **Dependencies.**
-  - #280 pins the Anthropic SDK and the Python packages CI installs to the versions the API runs on.
-  - #287 clears five medium Dependabot alerts in the app's packages.
+  - #277 records the result, on Claude Opus 5.5: a pass under those rules, a fail under run 1's word check, and not final until a person has read the answers. Los Angeles and San Diego reports stay off.
+- **San Francisco's report writer.** #295 registers its first evaluation, on Claude Opus 5.6. As of Dec 23 no result is committed.
 - **Tests.**
-  - #278 makes a timing test compare against the machine it runs on.
+  - #278 and #293: timing tests compare against the machine they run on.
   - #282 removes one Mac's home folder from paths in the repo, and adds a test that keeps it out.
+  - #298: a city pack whose content changes needs a new version number.
+  - #330 also fixes a privacy test from #320 that could fail at random.
 - **Docs and evidence.**
-  - #270 adds the evidence of the device pass that v2.0 was tagged on.
-  - #283 drops a privacy-policy caveat about Expo Go that the device pass made unnecessary.
-  - #284 carries out the decisions on getting the repo ready to be public.
+  - #290 rebuilds the README, adds [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](../SECURITY.md), and checks every relative link in CI.
   - #286 re-records the README demo on v2.0.
-  - #288 updates STATUS after it.
-  - Dhruv's own edit of `CLAUDE.md` (`65486d1`) names the app Fixline and adds the two logging and proxy flags to the start command.
+  - #270 adds the evidence of the device pass that v2.0 was tagged on.
+  - #284 carries out the decisions on getting the repo ready to be public.
+  - #288 updates STATUS after Dhruv's own edit of `CLAUDE.md` (`65486d1`), which names the app Fixline and adds the two logging and proxy flags to the start command. #311 adds how to read Claude's answer.
