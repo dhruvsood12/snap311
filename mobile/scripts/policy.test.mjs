@@ -206,7 +206,7 @@ test('the privacy policy has every required section, in order, with the facts ea
   assert.match(recipients, /only when you tap Write my report/);
   const anthropic = PRIVACY.sections.find((item) => item.id === 'recipients').body[1].bullets.filter((item) => item.startsWith('Anthropic,'));
   assert.equal(anthropic.length, 1, 'who receives what has one Anthropic bullet');
-  assert.ok(anthropic[0].endsWith('so it does not get your IP address. For how long Anthropic keeps it, see How long we keep it.'), 'the Anthropic bullet ends by pointing to the retention section');
+  assert.ok(anthropic[0].endsWith('so it does not get your IP address. For how long Anthropic keeps what we send, see How long we keep it.'), 'the Anthropic bullet ends by pointing to the retention section');
   const photo = section(PRIVACY, 'photo');
   assert.match(photo, /never changed or deleted/, 'the original in the photo library is never touched');
   assert.match(photo, /when you leave the result screen, or at its next cleanup if a delete doesn't finish/, 'deletion is stated with its fallback, not as a certainty');
@@ -224,7 +224,9 @@ test('the privacy policy has every required section, in order, with the facts ea
     "Anthropic usually keeps what we send it for a report, and the report Claude writes, for about 30 days. Then it deletes them. If its automated safety checks flag something, it can keep that for up to 2 years, and approved Anthropic staff may read it. It can also keep data longer if the law requires. By default, Anthropic doesn't use any of this to train its AI.",
     'how long Anthropic keeps report data, directly after the own policies bullet',
   );
-  assert.doesNotMatch(section(PRIVACY, 'retention'), /Opus|within 30 days/, 'no model name, and "about" because some models delete after at least 30 days');
+  assert.doesNotMatch(allText(PRIVACY).join('\n'), /Opus|within 30 days/, 'no model name, and "about" because some models delete after at least 30 days');
+  assert.ok(kept.find((item) => /own policies/.test(item)).endsWith("Links are at the end of this policy. We can't delete what they hold."), 'residents are told we cannot delete what other companies hold');
+  assert.equal(PRIVACY.sections.find((item) => item.id === 'retention').heading, 'How long we keep it', 'two bullets point to this section by name');
   assert.match(section(PRIVACY, 'children'), /not directed at children under 13/);
   const california = section(PRIVACY, 'california');
   for (const right of ['know', 'delete', 'correct']) {
