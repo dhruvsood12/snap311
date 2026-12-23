@@ -1130,6 +1130,27 @@ def test_san_diego_gets_area_names_only_while_the_privacy_text_says_the_map_stor
         assert plain(sentence) in privacy, f"docs/PRIVACY.md lacks: {sentence}"
 
 
+def test_the_real_map_area_names_a_san_diego_save_from_a_small_made_up_file(convex, lifted, monkeypatch, tmp_path):
+    """The real _map_area and the real area_name, with the resolver faked and a made-up San Diego file in place of
+    the adapter's. San Diego's lookup reads that file only, so nothing leaves the machine, and nothing is written
+    outside tmp_path."""
+    from serve.cities import ADAPTERS, sd
+
+    rows = ["service_request_id,lat,lng,comm_plan_name"]
+    rows += [f"10{i},32.797{i},-117.254{i},PACIFIC BEACH" for i in range(5)]
+    rows.append("200,32.801,-117.25,MISSION BAY PARK")
+    (tmp_path / sd.CSV_NAME).write_text("\n".join(rows) + "\n", encoding="utf-8")
+    monkeypatch.setattr(ADAPTERS["sd"], "cache_dir", tmp_path)
+    monkeypatch.setattr(area_names, "_sd_index", None)
+    monkeypatch.setattr(area_names, "_sd_build", None)
+    monkeypatch.setattr(resolver, "available", lambda: True)
+    monkeypatch.setattr(resolver, "resolve", lambda lat, lng: place("sd"))
+    monkeypatch.setenv("MAP_AREA_CITIES", "sd")
+    assert app_area_client().post("/map/save", json=SD_SAVE).status_code == 200
+    assert sent_body(convex).get("area") == "Pacific Beach"
+    assert ADAPTERS["sd"].csv_path == tmp_path / sd.CSV_NAME
+
+
 @pytest.mark.parametrize("setting, line", [
     (None, "map area names are on for: none"),
     ("", "map area names are on for: none"),
