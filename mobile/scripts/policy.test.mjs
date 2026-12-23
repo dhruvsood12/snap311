@@ -300,6 +300,11 @@ test('everything that depends on the map backend deploy sits in the one live map
     /The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the \+1 count and, if one was found, the name of the area near it\./,
     'listRecent and clusters return publicReport, not whole documents, with area only when one is stored',
   );
+  assert.match(
+    live,
+    /the name of the area near it\. Entries we made up to show how the map works are marked as demo\./,
+    'publicReport marks a SEED_MODEL_VERSION entry demo: true and gives out nothing else about model_version (#333)',
+  );
   assert.match(live, /and the map service refuses them\./, 'save throws encampment_not_mapped');
   assert.match(live, /Map entries are hidden from the map after 90 days and deleted within about a day after that\./, 'the 90-day query window and the daily expireOld with RETENTION_ENABLED true');
   for (const gone of [/not rounded/, /no automatic expiry/, /by hand/, /earlier versions/i, /every stored detail/, /exact location/]) {
