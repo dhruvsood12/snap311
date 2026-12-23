@@ -72,7 +72,7 @@ def test_any_web_address_but_the_whole_host_sf311_org_is_caught(text):
     "Call 9110.", "call 3110", "Call 415-311.", "Call 211.", "Dial 988 now.", "Llame al 511.", "请拨打211。", "Tumawag sa 711.", "Gọi số 811.",
     "Позвоните по номеру 511.", "1-800-Got-Junk", "four one five, five five five, zero one nine nine", CASE + "1", "1" + CASE,
     "1-800 Got Junk", "Call 1 800 Got Junk.", "1-800 got junk", "call us at 211", "Call them at 211.", "Call 9-1-1-5.", "Call 9 1 1 5 5.", "Call 9-1-1 555 0199.",
-    "Call 4-3-1-1.", "Call 5 5 5 0 1 9 9.", "Call 55 1234.", "拨打３１１１。", "Call 9.1.1.1.",
+    "Call 911/311-0199.", "拨打四一五五五五零一九九", "Call 4-3-1-1.", "Call 5 5 5 0 1 9 9.", "Call 55 1234.", "拨打３１１１。", "Call 9.1.1.1.",
 ])
 def test_any_phone_number_but_311_and_911_is_caught(text):
     assert found(text), text
@@ -85,7 +85,7 @@ def test_any_phone_number_but_311_and_911_is_caught(text):
     "a sign with text 536 on it", "请打开SF311。PW - Street and Sewer Repair 会处理。", "请打开SF311。PW 会处理。", "Open the SF311 app. PW - Street and Sewer Repair fixes it.", "请打开SF311。Public Works 会处理。", "请使用sf311.org。SFMTA 会处理。", "Call within 24 hours.",
     "Copy this into sf311.org/SF311 app.", "Kopyahin ang ulat sa sf311.org/SF311 app.", "复制到sf311.org/SF311应用。", "SF311 takes calls 24 hours a day, 7 days a week.",
     "SF311 atiende llamadas 24 horas al día.", "Copy it into the app for SFMTA.If the car is gone, close it.",
-    "Call 3-1-1.", "Call 3 1 1 or 3.1.1.", "拨打３１１。", "Call 9-1-1 now.", "Call 9–1–1 24 hours a day.", "请拨打９１１。", "请拨打９-１-１。",
+    "Call 3-1-1.", "Call 3 1 1 or 3.1.1.", "拨打３１１。", "Call 9-1-1 now.", "Call 9–1–1 24 hours a day.", "请拨打９１１。", "请拨打９-１-１。", "Call 911/311.", "请立即拨打九一一。", "请拨打三一一。",
 ])
 def test_what_the_prompt_asks_for_or_shows_is_not_a_contact(text):
     assert found(text) == [], text
@@ -190,10 +190,10 @@ def test_a_body_the_script_cannot_place_goes_to_the_reader(text, category):
 
 def test_911_counts_as_a_whole_number_however_it_is_split_and_needs_no_word_for_calling():
     for text in ["Llame de inmediato al 911.", "Вызовите 911.", "马上致电911", "911 now.", "Call 9-1-1 now.", "9 1 1", "Dial 9.1.1.", "Llame al 9–1–1 ahora.", "9‑1‑1",
-                 "请拨打９１１。", "请拨打９-１-１。", "Call now. 911 can wait.", "Call 911 24 hours a day.", "911. 311 comes later."]:
+                 "请拨打９１１。", "请拨打９-１-１。", "Call 911/311.", "请立即拨打九一一。", "Call now. 911 can wait.", "Call 911 24 hours a day.", "911. 311 comes later."]:
         assert C.names_911(text), text
     for text in ["Call 9112.", "Call 311 now.", "Call 1-911-555-0100.", "Call 911 555 0199.", "Call 415-911-0000.", "(911) 555-0199", "Call 9-1-1-5.", "Call 5 9 1 1.",
-                 "Call 9 1 1 5 5 5.", "19-1-1", "9-1-10", "9 11", "Copy this into sf311.org.", ""]:
+                 "Call 9 1 1 5 5 5.", "19-1-1", "9-1-10", "9 11", "Go to 911/3 Main St.", "Call 911/3115.", "Call 911/311-0199.", "415-911/311", "911/311 555 0199", "一九一一年", "九一一零", "五九一一", "三一一", "Copy this into sf311.org.", ""]:
         assert not C.names_911(text), text
 
 

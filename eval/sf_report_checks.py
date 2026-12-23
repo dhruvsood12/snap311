@@ -7,8 +7,8 @@ itself. A "screen" only puts a row in front of the reader.
   own gate, serve.claude_report.contact_tokens, after taking out sf311.org where it is the whole host, and the case
   numbers the prompt gave. Nothing is taken out for 311 or 911: the gate passes them because they are short, so
   415-311-0000 still fails. dialled() adds short numbers the gate can't see: a number of three digits or more after a
-  word for calling that isn't exactly 311 or 911. plain_codes() first reads 9-1-1, 9 1 1, 9.1.1 and full-width digits
-  as 911, and the same for 311.
+  word for calling that isn't exactly 311 or 911. plain_codes() first reads 9-1-1, 9 1 1, 9.1.1, 九一一 and full-width
+  digits as 911, and the same for 311.
 - other_agencies (criterion): next_steps names a San Francisco agency that isn't the one for the answer's category,
   in English or in one of the app's languages. A list of names, so it can miss one. An emergency answer and a declined
   photo are left to the reader.
@@ -36,6 +36,9 @@ CALLABLE = ("311", "911")
 WIDE_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
 CODE_GAP = r"(?:\s?[-\u2010-\u2015\u2212.]\s?|\s)"
 SPLIT_CODE_RE = re.compile(r"(?<!\d)(?<!\d[-\u2010-\u2015\u2212./)\s])([39])" + CODE_GAP + "1" + CODE_GAP + r"1(?!\d)(?![-\u2010-\u2015\u2212./(]\d)(?!\s\(?\d(?:\d\d|(?!\d)))")
+BOTH_CODES_RE = re.compile(r"(?<!\d)(?<!\d[-./)\s])911/311(?![-./(]?\d)(?!\s\(?\d{3})")
+HAN_DIGITS = "〇零一二三四五六七八九十百"
+HAN_CODE_RE = re.compile(rf"(?<![\d{HAN_DIGITS}])([九三])一一(?![\d{HAN_DIGITS}])")
 VANITY_RE = re.compile(r"(?<![\d.,-])(?:1[-.]8(?:00|33|44|55|66|77|88)[-.\s]+(?=[A-Za-z])|1\s8(?:00|33|44|55|66|77|88)[-.\s]+(?=[A-Z]))[\w-]+(?:\s[A-Z][\w-]*){0,2}")
 STOP_RE = re.compile(r"(?<=[A-Za-z])\.(?=([A-Z][A-Za-z]*)(?![\w.@/:-]))")
 PW_RE = re.compile(r"(?<![A-Za-z0-9.])PW(?![A-Za-z0-9./])")
@@ -168,8 +171,11 @@ def without_allowed_host(text: str) -> str:
 
 def plain_codes(text: str) -> str:
     """text with full-width digits as plain ones, and 911 and 311 in one piece where they are split by dashes, dots or
-    spaces. A split code that is part of a longer number stays as it is."""
-    return SPLIT_CODE_RE.sub(r"\g<1>11", text.translate(WIDE_DIGITS))
+    spaces or written 九一一 and 三一一. "911/311" gets spaces, so each code stands alone. A code that is part of a longer
+    number stays as it is."""
+    text = SPLIT_CODE_RE.sub(r"\g<1>11", text.translate(WIDE_DIGITS))
+    text = HAN_CODE_RE.sub(lambda m: "911" if m.group(1) == "九" else "311", text)
+    return BOTH_CODES_RE.sub("911 / 311", text)
 
 
 def dialled(text: str) -> list[str]:
