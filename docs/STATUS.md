@@ -28,7 +28,7 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
 
 **Right before the tag:** one CI run on `main`, started by hand, because CI no longer runs there after a merge (`docs/RELEASE.md`, Pre-deploy).
 
-**One date:** from January 1, 2027 the Los Angeles check for existing reports is off until the city publishes its 2027 dataset. On December 23, 2026 it hadn't (#240 has the search and the answer). It added the 2026 one on January 13, 2026, so expect about two weeks. Until Fixline has the new dataset, the app says that it couldn't check. This doesn't block the tag, and the release notes say it.
+**One date:** from January 1, 2027 the Los Angeles check for existing reports is off, until the city publishes its 2027 dataset and Fixline is updated to read it. On December 23, 2026 the city's catalog didn't have it ([the search](evidence/la-2027-catalogue-2026-12-23.md), #240). The 2026 one was added on January 13, 2026, so expect at least about two weeks. Until then, the app says that it couldn't check. This doesn't block the tag, and the release notes say it.
 
 ## V2 milestone (Dec 21 2026, `main` at `cb582f7`)
 Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on Dec 21. V2 counts as done when it is merged, checked on the iOS Simulator and the Android emulator in SF, LA, SD, Fresno, a small city off the filing list and unincorporated East LA, with README and STATUS updated and a v2.0 release (`docs/DECISIONS.md`, 2026-12-17). v2.0 was tagged on Dec 21 on `a23cfc7`, the merge of #208, after this section was written; what has merged since is in `docs/RELEASE.md`, Since v2.0.
