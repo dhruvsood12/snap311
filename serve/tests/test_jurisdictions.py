@@ -1,5 +1,6 @@
 """The jurisdiction packs in contracts/jurisdictions/ follow contracts/jurisdiction.schema.json, cover the 17
 labels, link only to https pages on known official hosts, and the V2 response fields stay optional."""
+import hashlib
 import importlib.util
 import json
 import re
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS = ROOT / "contracts"
 EXAMPLES = CONTRACTS / "examples"
 PACK_DIR = CONTRACTS / "jurisdictions"
+PACK_VERSIONS = CONTRACTS / "pack_versions.json"
 PACK_IDS = ["sf", "la", "sd", "ca_generic", "caltrans"]
 ADAPTER_IDS = ["sf", "la", "sd"]
 GROUPS = {"streets", "traffic", "water_sewer", "cleanliness", "other"}
@@ -276,9 +278,93 @@ def test_examples_quote_their_pack():
     generic = load(EXAMPLES / "context.response.ca_generic.json")
     place = next(p for p in pack("ca_generic")["places"] if p["name"] == generic["jurisdiction"]["name"])
     assert generic["request_type"] is None
+    assert generic["pack_version"] == pack("ca_generic")["pack_version"]
     assert (generic["filing"]["url"], generic["filing"]["phone"]) == (place["web"], place["phone"])
     assert set(load(EXAMPLES / "health.response.json")["jurisdictions"]) == set(PACK_IDS)
 
 
 def test_health_today_follows_the_health_schema(client):
     assert schema_errors(client.get("/health").json(), "health.response.schema.json") == []
+
+
+def content_hash(doc):
+    canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def test_the_version_table_lists_exactly_the_packs():
+    assert sorted(load(PACK_VERSIONS)) == sorted(PACK_IDS)
+
+
+def version_problem(pack_id, doc, table):
+    now = {"pack_version": doc["pack_version"], "sha256": content_hash(doc)}
+    was = table.get(pack_id)
+    if was == now:
+        return None
+    if was is not None and was["pack_version"] == now["pack_version"]:
+        return (f"{pack_id}.json changed but its pack_version is still {now['pack_version']}. Bump pack_version first, "
+                "then run this again for the entry to record.")
+    return f"Record this in contracts/pack_versions.json: {json.dumps({pack_id: now})[1:-1]}"
+
+
+@pytest.mark.parametrize("pack_id", PACK_IDS)
+def test_a_pack_matches_its_recorded_version_and_content(pack_id):
+    problem = version_problem(pack_id, pack(pack_id), load(PACK_VERSIONS))
+    if problem:
+        pytest.fail(problem, pytrace=False)
+
+
+def recorded(doc):
+    return {"pack_version": doc["pack_version"], "sha256": content_hash(doc)}
+
+
+def test_changed_content_under_the_same_version_asks_for_a_bump_and_offers_no_entry():
+    doc = pack("sd")
+    table = {"sd": recorded(doc)}
+    assert version_problem("sd", doc, table) is None
+    changed = dict(doc, name=doc["name"] + " changed")
+    problem = version_problem("sd", changed, table)
+    assert "bump pack_version" in problem.lower()
+    assert content_hash(changed) not in problem and "sha256" not in problem
+
+
+@pytest.mark.parametrize("table", [{}, {"sd": {"pack_version": "0.9.0", "sha256": "0" * 64}}],
+                         ids=["new-pack", "bumped"])
+def test_a_new_or_bumped_pack_is_told_exactly_what_to_paste(table):
+    doc = pack("sd")
+    problem = version_problem("sd", doc, table)
+    assert problem is not None
+    entry = problem.split(": ", 1)[1]
+    assert entry.startswith('"sd": {') and entry.endswith("}") and not entry.endswith("}}")
+    assert json.loads("{" + entry + "}") == {"sd": recorded(doc)}
+
+
+def test_the_content_hash_ignores_layout_and_key_order_and_sees_every_value():
+    doc = pack("sd")
+    reordered = json.loads(json.dumps(dict(reversed(list(doc.items()))), indent=8))
+    assert content_hash(reordered) == content_hash(doc)
+    changed = json.loads(json.dumps(doc))
+    changed["channels"]["phone"][0]["number"] += "0"
+    assert content_hash(changed) != content_hash(doc)
+
+
+def unknown_reports_for(doc):
+    bad = []
+    for line in doc["channels"]["phone"]:
+        marked = line.get("reports_for", "all")
+        if marked != "all" and not (isinstance(marked, list) and set(marked) <= LABELS):
+            bad.append((line["label"], marked))
+    return bad
+
+
+@pytest.mark.parametrize("pack_id", PACK_IDS)
+def test_reports_for_names_only_real_labels(pack_id):
+    assert unknown_reports_for(pack(pack_id)) == []
+
+
+@pytest.mark.parametrize("marked,ok", [
+    ("all", True), (["tree_issue", "graffiti"], True), (["tree_isue"], False), (["tree_issue", "all"], False),
+    ("tree_issue", False), ("some", False), (None, False)])
+def test_the_reports_for_check_refuses_anything_but_all_or_real_labels(marked, ok):
+    doc = {"channels": {"phone": [{"label": "Line", "number": "1", "reports_for": marked}]}}
+    assert (unknown_reports_for(doc) == []) is ok

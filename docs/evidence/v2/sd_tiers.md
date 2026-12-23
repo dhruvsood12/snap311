@@ -2,6 +2,8 @@
 
 Source: docs/evidence/v2/sd_mapping_check.json. Fix time is median and p75 days from date_requested to date_closed for status Closed cases requested in the last 365 days; cases still open are excluded, so slow types look faster than they are.
 
+Note added 2026-12-23: the `curb_ramp_defect` row is kept as measured. In #213 the pack split its Pavement Maintenance details into one request type each (`contracts/jurisdictions/sd.json`).
+
 | Label | SD type | Open check | Fix time | Filing |
 |---|---|---|---|---|
 | abandoned_vehicle | Parking - 72-Hours | yes (5,813 open rows, 2,493 in 30 days) | yes (n=48,418, median 15.22 d, p75 30.56 d) | Get It Done web or app |
