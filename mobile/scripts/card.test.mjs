@@ -564,13 +564,19 @@ test('two quick taps on Add to map send one request', async () => {
   assert.equal(sending.current, false, 'the button can save again after an answer');
 });
 
-test("the app waits longer than the API's own Convex timeout, so a slow answer still reaches the app, and the request id makes a later Retry safe", async () => {
-  const python = readFileSync(join(ROOT, 'serve', 'mapwrite.py'), 'utf8');
-  const apiSeconds = Number(python.match(/^TIMEOUT_S = ([\d.]+)$/m)?.[1]);
+test("the app normally waits longer than the API's area lookup and its Convex call together, so a slow answer still reaches the app, and the request id makes a later Retry safe", async () => {
+  const seconds = (path) => Number(readFileSync(join(ROOT, 'serve', path), 'utf8').match(/^TIMEOUT_S = ([\d.]+)$/m)?.[1]);
+  const apiSeconds = seconds('mapwrite.py');
+  const areaSeconds = seconds('area_name.py');
   const appSeconds = mapWrite.MAP_WRITE_TIMEOUT_MS / 1000;
+  const MARGIN_S = 2;
   assert.ok(Number.isFinite(apiSeconds) && apiSeconds > 0, 'serve/mapwrite.py names TIMEOUT_S');
+  assert.ok(Number.isFinite(areaSeconds) && areaSeconds > 0, 'serve/area_name.py names TIMEOUT_S');
   assert.ok(Number.isFinite(appSeconds) && appSeconds > 0);
-  assert.ok(appSeconds > apiSeconds, `${appSeconds} s must be more than the API's ${apiSeconds} s`);
+  assert.ok(
+    appSeconds >= areaSeconds + apiSeconds + MARGIN_S,
+    `${appSeconds} s must be at least the area lookup's ${areaSeconds} s, plus the Convex call's ${apiSeconds} s, plus ${MARGIN_S} s; normally, since urllib's timeout is for each socket step`,
+  );
   server(neverAnswers);
   const api = httpApi(API);
   for (const call of [() => api.mapSave(mapWrite.saveBody(DRAFT, mapWrite.newRequestId())), () => api.mapConfirm(mapWrite.confirmBody('j57pin0000000000e', mapWrite.newRequestId()))]) {

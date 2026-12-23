@@ -1149,7 +1149,9 @@ def _source_constant(path, name):
     return ast.literal_eval(value)
 
 
-def test_the_name_lookup_and_the_map_call_together_take_at_most_ten_seconds():
+def test_the_name_lookup_and_the_map_call_together_normally_take_ten_seconds_or_less():
+    """Normally, not at most: urllib's timeout is for each socket step of the map call, and the first save after a
+    restart can wait for the boundary file."""
     lookup = _source_constant("serve/area_name.py", "TIMEOUT_S")
     call = _source_constant("serve/mapwrite.py", "TIMEOUT_S")
     assert (lookup, call) == (area_names.TIMEOUT_S, mapwrite.TIMEOUT_S)
