@@ -29,6 +29,8 @@ curl -s "http://$(ipconfig getifaddr en0):8001/health"
 ```
 `model_version` should be `ens2-siglip2-dinov2-s13` and `report_ready` should be `false`.
 
+Use the Mac's address, as these commands do, and not its name. The API answers to `localhost`, to an IP address and to the names in `API_HOSTS` only ([serve/README.md](../serve/README.md)), so a `.local` name is refused. If the app says "The server returned 421", that's the reason.
+
 ## 3. Start Expo
 ### 3a. iPhone or Android on the same Wi-Fi
 The API address is passed for this run only, so `mobile/.env` stays as it is:

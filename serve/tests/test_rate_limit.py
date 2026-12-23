@@ -244,7 +244,7 @@ def test_the_limiter_runs_before_the_body_cap_so_a_limited_client_is_refused_unr
     too_big = str(appmod.MAX_BODY_BYTES + 1).encode()
     scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
              "path": "/classify", "raw_path": b"/classify", "root_path": "", "query_string": b"",
-             "headers": [(b"host", b"t"), (b"content-length", too_big),
+             "headers": [(b"host", b"localhost"), (b"content-length", too_big),
                          (b"content-type", b"multipart/form-data; boundary=x")],
              "client": (host, 4321), "server": ("t", 80)}
     asyncio.run(appmod.app(scope, receive, send))
@@ -515,7 +515,7 @@ def test_a_report_past_its_bucket_has_none_of_its_bytes_read_by_the_app(client, 
 
         scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
                  "path": "/report", "raw_path": b"/report", "root_path": "", "query_string": b"",
-                 "headers": [(b"host", b"t"), (b"content-type", b"application/json")],
+                 "headers": [(b"host", b"localhost"), (b"content-type", b"application/json")],
                  "client": ("203.0.113.21", 4321), "server": ("t", 80)}
         asyncio.run(appmod.app(scope, receive, send))
         return sent[0]["status"], sum(taken)
