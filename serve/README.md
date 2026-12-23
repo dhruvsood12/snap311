@@ -1,7 +1,7 @@
 # serve/ (A hosts it; B owns the Claude part)
 - `app.py`, `classifier.py`, `tests/`, `requirements.txt`: A ([hackathon brief](../docs/archive/roles/A-training.md))
 - `claude_report.py`, `prompts/`: B ([hackathon brief](../docs/archive/roles/B-eval-claude.md))
-API shapes: [contracts/](../contracts/README.md). Runs on the Mac (MPS) at `127.0.0.1:8000`; a physical phone reaches it through a tunnel such as cloudflared.
+API shapes: [contracts/](../contracts/README.md). Runs on the Mac (MPS) at `127.0.0.1:8000`; a physical phone reaches it through a tunnel such as cloudflared. Where else it could run, and what would have to change first, is in [docs/HOSTING.md](../docs/HOSTING.md).
 
 **The Anthropic key and its spend.** Only `/report` and `eval/claude_zeroshot.py` use `ANTHROPIC_API_KEY`, read from the gitignored repo-root `.env`. The key never leaves the server: it is never in a response or in the app, and error responses carry fixed text rather than upstream messages.
 - Request bodies are capped at 11 MB (`BodySizeLimit` in `serve/app.py`), and the 413 closes the connection. A declared `Content-Length` over the limit is refused before any of the body is read. A chunked body is refused as soon as the server has read more than 11 MB of it, so a request holds at most about 11 MB of body bytes; parsed JSON can take more memory than that. The multipart parser spools `/classify`'s upload, which is under the same cap, and the endpoint loads at most 10 MB plus one byte of the image into memory. A malformed body gets a short 400 that doesn't echo it.

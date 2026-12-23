@@ -100,6 +100,8 @@ CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m 
 ```
 `GET /health` reports `model_version` (`stub` without `CLASSIFIER=model`) and `report_ready`: whether `ANTHROPIC_API_KEY` is set and `ANTHROPIC_BASE_URL` is unset or a value `serve/overrides.py` allows (https on `api.anthropic.com`, or on `127.0.0.1` or `::1` for a test, with no path, query or fragment). The server binds `127.0.0.1`, so the iOS simulator reaches it at `http://127.0.0.1:8000`, and the Android emulator does after `adb reverse tcp:8000 tcp:8000`. For a physical phone on the same Wi-Fi, follow [docs/PHONE_RUN.md](PHONE_RUN.md). Behind a Cloudflare tunnel, drop `--no-proxy-headers` and set `TRUST_CF_CONNECTING_IP=1` ([serve/README.md](../serve/README.md)).
 
+The API isn't hosted anywhere. [docs/HOSTING.md](HOSTING.md) says where it could run, and what would have to change first.
+
 ## What is real and what is mocked
 | Part | Status |
 |---|---|
