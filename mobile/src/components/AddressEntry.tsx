@@ -1,9 +1,9 @@
 import { ComponentRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { addressFoundLabel, addressFullText, addressLimitText, addressNotFoundLabel, matchesText, textOnlyAskText, textOnlyRefusedText } from '../a11yText';
+import { addressFoundLabel, addressFullText, addressLimitText, addressNotFoundLabel, addressSearchText, matchesText, textOnlyAskText, textOnlyRefusedText } from '../a11yText';
 import { MAP_TEXT_LIMIT } from '../mapText';
 import { LIMIT_SETTLE_MS, keyRefused, type TextSelection } from '../typingLimit';
-import { announce } from './announce';
+import { WAIT_SPEECH_MS, announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
 import { addressCityOnlyText, addressOutsideText, addressUnplacedText, cityAt, onlyCityName, trailingCity } from '../place';
@@ -161,6 +161,14 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     } else if (Platform.OS === 'ios' && search.kind === 'unplaced') {
       announce(addressUnplacedText(search.query));
     }
+  }, [search]);
+
+  useEffect(() => {
+    if (search.kind !== 'searching') {
+      return;
+    }
+    const wait = setTimeout(() => announce(addressSearchText(search.query)), WAIT_SPEECH_MS);
+    return () => clearTimeout(wait);
   }, [search]);
 
   const current = search.kind !== 'idle' && search.query === address ? search : null;

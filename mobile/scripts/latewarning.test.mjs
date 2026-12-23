@@ -18,7 +18,7 @@ const DANGER = { ...SAFE, title: 'Power line down', description: 'A power line i
 const CARD = 'This looks dangerous. Call 911.';
 const TITLE = 'Possible emergency';
 const TEXT = 'What you sent earlier looks dangerous. If anyone is in danger, call 911.';
-const BACK = 'Back. Step 2\u00A0of\u00A02';
+const BACK = 'Back. Result, step\u00A02\u00A0of\u00A02';
 const CHANGE = 'Change category';
 const WRITE = 'Write my report';
 const CLOSE = 'Close';
@@ -174,6 +174,12 @@ test('leaving in the first second of the card brings the alert once; after a sec
         assert.equal(card(screen), count === 0, 'a seen card is still there; one the alert spoke for is not');
         screen.cover();
         assert.equal(alerts.length, count, 'and never twice for one answer');
+        screen.uncover();
+        await screen.pass(500);
+        screen.swipeBack();
+        await screen.pass(3000);
+        assert.ok(!screen.up());
+        assert.equal(alerts.length, count, 'nor when they then go back');
       }
       assert.equal(watching(), 0, 'nothing is left watching the app');
     });
@@ -201,6 +207,8 @@ test('a card does not count as seen while it is covered by another screen, by th
     screen.tap(CHANGE);
     await screen.pass(5000);
     assert.ok(screen.text().includes('What is this?'));
+    screen.tap(BACK);
+    assert.ok(card(screen), 'Back closes the list and brings the card back (M7)');
     screen.tap(BACK);
     assertAlert(1, 'half a second is not a second');
   });
@@ -332,7 +340,7 @@ test('Android drops the alert without a word if it is asked just as the app is p
   await screen.answer(0, DANGER);
   assert.deepEqual([alerts.length, showing().length], [1, 0], 'asked, and dropped: nothing is up and nobody was told');
   turnApp('background');
-  await screen.pass(60000);
+  await screen.pass(30000);
   turnApp('active');
   assertAlert(2, 'back in the app');
   await pressAlert(CLOSE);
