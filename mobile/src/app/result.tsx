@@ -1,9 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { ComponentProps, ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  AppState,
+  BackHandler,
   type HostInstance,
   Linking,
   Platform,
@@ -101,6 +103,7 @@ import {
 } from '../cityService';
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
+import { warnAway } from '../lateWarning';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { onMap } from '../mapSave';
@@ -321,6 +324,7 @@ function CallFiling({ label, name, caption, tel }: { label: string; name: string
 }
 
 const SPEECH_AFTER_FOCUS_MS = 500;
+const WARNING_HOLD_MS = 1000;
 
 type FocusTarget = 'heading' | 'more' | 'report' | 'checking' | 'duplicate' | 'retry' | 'noCheck' | 'fault';
 
@@ -328,23 +332,12 @@ function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentP
   const styles = useStyles();
   const { type } = useTheme();
   const [showEnglish, setShowEnglish] = useState(false);
-  const emergencyTitle = useRef<ComponentRef<typeof Text>>(null);
   const translated = report.language !== 'en';
 
-  const emergency = report.emergency;
-
-  useEffect(() => {
-    if (emergency) {
-      announceUrgent(emergencyText());
-      const timer = setTimeout(() => moveFocus(emergencyTitle.current), FOCUS_DELAY_MS);
-      return () => clearTimeout(timer);
-    }
-  }, [emergency]);
-
-  if (emergency) {
+  if (report.emergency) {
     return (
       <FaultCard
-        titleRef={emergencyTitle}
+        titleRef={titleRef}
         kicker="Possible emergency"
         title="This looks dangerous. Call 911."
         body={report.description}
@@ -423,11 +416,17 @@ function Result({ input }: { input: IdentifyRequest }) {
   const [classifyAttempt, setClassifyAttempt] = useState(0);
   const [duplicate, setDuplicate] = useState<Duplicate>(null);
   const [report, setReport] = useState<Report | null>(null);
+  const [reportFor, setReportFor] = useState<string | null>(null);
   const [mapSaves, setMapSaves] = useState<ReadonlyMap<Report, MapSave>>(() => new Map());
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
   const [notYetLine, setNotYetLine] = useState<string | null>(null);
   const reportRequest = useRef(0);
+  const warned = useRef(false);
+  const justWarned = useRef(false);
+  const unseen = useRef<Report | null>(null);
+  const focused = useIsFocused();
+  const onScreen = useRef(true);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const viewportHeight = useRef(0);
   const contentHeight = useRef(0);
@@ -454,6 +453,20 @@ function Result({ input }: { input: IdentifyRequest }) {
   useEffect(() => {
     pickerOpen.current = picking;
   }, [picking]);
+
+  useEffect(() => {
+    onScreen.current = focused;
+  }, [focused]);
+
+  useEffect(
+    () => () => {
+      if (unseen.current) {
+        unseen.current = null;
+        warnAway();
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     live.current = true;
@@ -504,6 +517,9 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function tell(news: CheckNews) {
+    if (warned.current) {
+      return;
+    }
     if (news.focus) {
       focusSoon(news.focus, news.speech);
     } else {
@@ -581,7 +597,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   }, [photoUri, classifyAttempt]);
 
   useEffect(() => {
-    if (reportState !== 'error') {
+    if (reportState !== 'error' || warned.current) {
       return;
     }
     const line = notYetLine ?? reportFailedText();
@@ -595,15 +611,9 @@ function Result({ input }: { input: IdentifyRequest }) {
   }, [reportState]);
 
   useEffect(() => {
-    reportRequest.current += 1;
     setContext(null);
     setContextError(null);
     setDuplicate(null);
-    setReport(null);
-    emergencyTop.current = null;
-    reveal.current = { layout: false, size: false, done: false };
-    setReportState('idle');
-    setReportError(null);
     if (!selected || !location) {
       setContextState('idle');
       return;
@@ -653,8 +663,93 @@ function Result({ input }: { input: IdentifyRequest }) {
     };
   }, [selected, contextAttempt]);
 
+  function dropReport() {
+    reportRequest.current += 1;
+    warned.current = false;
+    setReport(null);
+    emergencyTop.current = null;
+    reveal.current = { layout: false, size: false, done: false };
+    setReportState('idle');
+    setReportError(null);
+  }
+
+  function sayWarning() {
+    pendingSpeech.current = null;
+    announceUrgent(emergencyText());
+    focusSoon('report');
+  }
+
+  function showEmergency(written: Report, label: string, id: number) {
+    if (!live.current || !onScreen.current) {
+      if (id === reportRequest.current) {
+        setReportState('idle');
+      }
+      warnAway();
+      return;
+    }
+    if (warned.current && !pickerOpen.current) {
+      return;
+    }
+    dropReport();
+    warned.current = true;
+    unseen.current = written;
+    justWarned.current = true;
+    setTimeout(() => {
+      justWarned.current = false;
+    }, WARNING_HOLD_MS);
+    setReportFor(label);
+    setReport(written);
+    setPicking(false);
+    sayWarning();
+  }
+
+  const warningShown = !!report?.emergency;
+  useEffect(() => {
+    if (!warningShown) {
+      return;
+    }
+    const back = BackHandler.addEventListener('hardwareBackPress', () => justWarned.current);
+    return () => back.remove();
+  }, [warningShown]);
+
+  useEffect(() => {
+    if (!report || unseen.current !== report) {
+      return;
+    }
+    if (!focused) {
+      unseen.current = null;
+      dropReport();
+      warnAway();
+      return;
+    }
+    if (picking) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let unheard = AppState.currentState !== 'active';
+    const look = () => {
+      clearTimeout(timer);
+      if (AppState.currentState !== 'active') {
+        return;
+      }
+      if (unheard) {
+        unheard = false;
+        sayWarning();
+      }
+      timer = setTimeout(() => {
+        unseen.current = null;
+      }, WARNING_HOLD_MS);
+    };
+    look();
+    const watch = AppState.addEventListener('change', look);
+    return () => {
+      clearTimeout(timer);
+      watch.remove();
+    };
+  }, [report, focused, picking]);
+
   async function writeReport() {
-    if (!photo || !classification || !selected) {
+    if (!photo || !classification || !selected || justWarned.current) {
       return;
     }
     const extras: string[] = [];
@@ -686,16 +781,17 @@ function Result({ input }: { input: IdentifyRequest }) {
     say(writingReportText(languageName(input.language)));
     try {
       const written = await api.report(request);
-      if (id === reportRequest.current) {
+      if (written.emergency) {
+        showEmergency(written, selected, id);
+      } else if (id === reportRequest.current) {
+        setReportFor(selected);
         setReport(written);
         setReportState('idle');
-        if (!written.emergency) {
-          const news = reportWrittenText(languageName(written.language));
-          if (pickerOpen.current) {
-            reportNews.current = news;
-          } else {
-            focusSoon('report', [news]);
-          }
+        const news = reportWrittenText(languageName(written.language));
+        if (pickerOpen.current) {
+          reportNews.current = news;
+        } else {
+          focusSoon('report', [news]);
         }
       }
     } catch (e) {
@@ -708,6 +804,10 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function retryCheck() {
+    if (justWarned.current) {
+      return;
+    }
+    dropReport();
     retrying.current = true;
     setContextAttempt((n) => n + 1);
   }
@@ -720,6 +820,9 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function openPicker() {
+    if (justWarned.current) {
+      return;
+    }
     setPending(selected);
     setShowAll(!!selected && !classification?.top_k.some((candidate) => candidate.label === selected));
     setPicking(true);
@@ -727,17 +830,21 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function usePick() {
-    if (!pending) {
+    if (!pending || justWarned.current) {
       return;
     }
     const changed = pending !== selected;
     if (changed) {
+      dropReport();
       setSelected(pending);
     }
     closePicker(changed);
   }
 
   function closePicker(changed = false) {
+    if (justWarned.current) {
+      return;
+    }
     reveal.current = { layout: false, size: false, done: false };
     setPicking(false);
     const news = reportNews.current;
@@ -746,12 +853,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     reportFailed.current = null;
     const kept = changed ? null : report;
     if (kept?.emergency) {
-      clearTimeout(focusTimer.current);
-      const said = pendingSpeech.current ?? [];
-      pendingSpeech.current = null;
-      for (const line of said) {
-        announce(line);
-      }
+      sayWarning();
       return;
     }
     if (kept && news) {
@@ -762,8 +864,17 @@ function Result({ input }: { input: IdentifyRequest }) {
   }
 
   function showMore() {
+    if (justWarned.current) {
+      return;
+    }
     setShowAll(true);
     focusSoon('more');
+  }
+
+  function leave() {
+    if (!justWarned.current) {
+      goBack();
+    }
   }
 
   const source = input.source ?? (location ? 'gps' : 'typed');
@@ -783,7 +894,7 @@ function Result({ input }: { input: IdentifyRequest }) {
 
   const shell = (body: ReactNode) => (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
-      <TitleBar title={TITLE} right={headerRight} rightColor={headerColor} onBack={goBack} />
+      <TitleBar title={TITLE} right={headerRight} rightColor={headerColor} onBack={leave} />
       {usingMock ? (
         <Label color={colors.accentText} style={styles.mock}>
           Mock data: no model or Claude call
@@ -869,7 +980,8 @@ function Result({ input }: { input: IdentifyRequest }) {
 
   const top = classification.top_k[0];
   const floor = classification.abstain_threshold.toFixed(2);
-  const city = report?.jurisdiction ? report : context;
+  const checked = report && reportFor === selected ? report : null;
+  const city = checked?.jurisdiction ? checked : context;
   const plan = resultPlan(city, location);
   const cityId = routeCityId(city, location);
   const service = cityServiceOf(cityId);
@@ -993,7 +1105,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const claudeSaid = notCityIssue ? 'not a city issue' : (reportName ?? report?.category ?? '').toLowerCase();
   const englishCopy = !!report && report.language !== 'en';
   const group = plan ? (city?.request_type?.authority_group ?? groupOf(selected)) : groupOf(selected);
-  const routeLabel = city === report && report ? report.category : selected;
+  const routeLabel = checked && city === checked ? checked.category : selected;
   const route = plan ? routeTexts(plan, cityId ? { id: cityId } : null, city?.request_type, routeLabel) : null;
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;
@@ -1037,13 +1149,13 @@ function Result({ input }: { input: IdentifyRequest }) {
           mark: chosenCandidate.prob >= classification.abstain_threshold ? '✓' : '–',
         }
       : { key: 'Confidence', value: 'n/a', detail: "not in the model's top 3", mark: '–' },
-    report
+    checked
       ? usingMock
         ? { key: 'Cross-check', value: 'Mock', detail: 'no Claude call', mark: '–' }
-        : report.category === selected
+        : checked.category === selected
           ? { key: 'Cross-check', value: 'Agree', detail: `Claude: ${claudeSaid}`, mark: '✓' }
           : { key: 'Cross-check', value: 'Changed', detail: `Claude: ${claudeSaid}`, mark: '–' }
-      : canReport
+      : canReport && !report
         ? { key: 'Cross-check', value: 'Pending', detail: 'Claude checks it when writing', mark: '…' }
         : { key: 'Cross-check', value: 'Not run', detail: 'Claude checks only when it writes a report', mark: '–' },
     selected === top.label
@@ -1198,7 +1310,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           </FaultCard>
         </View>
       ) : null}
-      {location && contextState === 'skipped' && (report || reportState === 'loading') ? (
+      {location && contextState === 'skipped' && (checked || reportState === 'loading') ? (
         <Text style={[type.small, styles.section]}>Written without the duplicate check.</Text>
       ) : null}
 
@@ -1208,6 +1320,7 @@ function Result({ input }: { input: IdentifyRequest }) {
 
       {report ? (
         <View
+          key={report.emergency ? 'warning' : 'report'}
           style={styles.section}
           onLayout={(event) => {
             emergencyTop.current = event.nativeEvent.layout.y;

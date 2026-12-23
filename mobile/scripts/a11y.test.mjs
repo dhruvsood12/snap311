@@ -946,12 +946,11 @@ test('source guard: FaultCard passes a focus ref to its heading', () => {
 
 test('source guard: the 911 card takes screen reader focus on its title, after a delay cleared on unmount', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
-  assert.match(code, /<FaultCard titleRef=\{emergencyTitle\} kicker="Possible emergency" title="This looks dangerous\. Call 911\."/);
-  const effect = code.match(/if \(emergency\) \{ announceUrgent\(emergencyText\(\)\);(.*?)\}, \[emergency\]\);/)?.[1];
-  assert.ok(effect, 'no emergency effect');
-  assert.match(
-    effect,
-    /const timer = setTimeout\(\(\) => moveFocus\(emergencyTitle\.current\), FOCUS_DELAY_MS\); return \(\) => clearTimeout\(timer\);/,
+  assert.match(code, /<FaultCard titleRef=\{titleRef\} kicker="Possible emergency" title="This looks dangerous\. Call 911\."/);
+  assert.equal(
+    functionText('app/result.tsx', ['sayWarning']).replace(/\s+/g, ' '),
+    "function sayWarning() { pendingSpeech.current = null; announceUrgent(emergencyText()); focusSoon('report'); }",
+    'the warning goes through the one focus queue, so an older move cannot land after it',
   );
   assert.doesNotMatch(code, /const FOCUS_DELAY_MS =/, 'the delay is the shared one from ui.tsx');
 });
@@ -967,7 +966,7 @@ test('source guard: the result screen scrolls the 911 card into view, clamped to
   assert.ok(open.indexOf('<ReportCard report={report} titleRef={reportTitle} />') > 0, 'the report card sits in the scroller');
   assert.match(
     code,
-    /<View style=\{styles\.section\} onLayout=\{\(event\) => \{ emergencyTop\.current = event\.nativeEvent\.layout\.y; revealEmergency\('layout'\); \}\} ?> <ReportCard report=\{report\} titleRef=\{reportTitle\} \/>/,
+    /<View key=\{report\.emergency \? 'warning' : 'report'\} style=\{styles\.section\} onLayout=\{\(event\) => \{ emergencyTop\.current = event\.nativeEvent\.layout\.y; revealEmergency\('layout'\); \}\} ?> <ReportCard report=\{report\} titleRef=\{reportTitle\} \/>/,
   );
   const at = code.indexOf('function revealEmergency(');
   assert.ok(at >= 0, 'no revealEmergency');
@@ -1245,11 +1244,11 @@ test('each Result view swap moves focus to the new heading, and what was announc
   assert.match(code, /setError\(\(e instanceof Error \? e\.message : String\(e\)\) \|\| "Couldn't identify this photo\."\); focusSoon\('heading', \[classifyFailedText\(e instanceof TimeoutError\)\]\);/);
   assert.doesNotMatch(code, /announce\((abstainText|classificationText|classifyFailedText|reportWrittenText)\(/);
   assert.match(code, /function retryClassify\(\) \{ setError\(null\); setClassification\(null\); setClassifyAttempt\(\(n\) => n \+ 1\); focusSoon\('heading'\); \}/);
-  assert.match(code, /function openPicker\(\) \{ setPending\(selected\); setShowAll\([^;]*\); setPicking\(true\); focusSoon\('heading'\); \}/);
-  assert.match(code, /const changed = pending !== selected; if \(changed\) \{ setSelected\(pending\); \} closePicker\(changed\); \}/);
-  assert.match(code, /function closePicker\(changed = false\) \{ reveal\.current = \{ layout: false, size: false, done: false \}; setPicking\(false\);/);
+  assert.match(code, /function openPicker\(\) \{ if \(justWarned\.current\) \{ return; \} setPending\(selected\); setShowAll\([^;]*\); setPicking\(true\); focusSoon\('heading'\); \}/);
+  assert.match(code, /const changed = pending !== selected; if \(changed\) \{ dropReport\(\); setSelected\(pending\); \} closePicker\(changed\); \}/);
+  assert.match(code, /function closePicker\(changed = false\) \{ if \(justWarned\.current\) \{ return; \} reveal\.current = \{ layout: false, size: false, done: false \}; setPicking\(false\);/);
   assert.match(code, /<SecondaryButton label="Cancel" onPress=\{\(\) => closePicker\(\)\} \/>/, 'Cancel must not pass its press event as "changed"');
-  assert.match(code, /function showMore\(\) \{ setShowAll\(true\); focusSoon\('more'\); \}/);
+  assert.match(code, /function showMore\(\) \{ if \(justWarned\.current\) \{ return; \} setShowAll\(true\); focusSoon\('more'\); \}/);
   assert.match(code, /<Text ref=\{heading\} style=\{type\.category\}>Identifying…<\/Text>/);
   assert.match(code, /<FaultCard titleRef=\{heading\} kicker=\{`\$\{timedOut/);
   assert.match(code, /<Text ref=\{heading\} accessibilityRole="header" style=\{type\.heading\}>What is this\?<\/Text>/);
@@ -1317,7 +1316,7 @@ test('the written report takes focus at its title, then says it is ready; writin
   assert.match(code, /setReportState\('loading'\); setReportError\(null\); say\(writingReportText\(languageName\(input\.language\)\)\);/);
   assert.match(
     code,
-    /setReport\(written\); setReportState\('idle'\); if \(!written\.emergency\) \{ const news = reportWrittenText\(languageName\(written\.language\)\); if \(pickerOpen\.current\) \{ reportNews\.current = news; \} else \{ focusSoon\('report', \[news\]\); \} \}/,
+    /if \(written\.emergency\) \{ showEmergency\(written, selected, id\); \} else if \(id === reportRequest\.current\) \{ setReportFor\(selected\); setReport\(written\); setReportState\('idle'\); const news = reportWrittenText\(languageName\(written\.language\)\); if \(pickerOpen\.current\) \{ reportNews\.current = news; \} else \{ focusSoon\('report', \[news\]\); \} \}/,
   );
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
   assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
@@ -1332,8 +1331,9 @@ test('both Copy buttons say "Copied" the same way while copied, and copied is no
   assert.match(copy, /icon=\{copied \? 'check' : undefined\}/);
 });
 
-test('source guard: a new report clears the old 911 card position', () => {
+test('source guard: a new report clears the old 911 card position, and only a new category, a retried check, an emergency or an alert that speaks for the card drops a report', () => {
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.equal(code.split('dropReport();').length - 1, 4);
   assert.equal(code.split('setReport(null)').length - 1, 1, 'the report is reset in one place');
   assert.ok(/setReport\(null\); emergencyTop\.current = null;/.test(code), 'the report reset must clear emergencyTop');
 });
@@ -2696,8 +2696,8 @@ test('focus moves are scheduled after React commits the new view, not from the h
   assert.match(code, /return \(\) => clearTimeout\(focusTimer\.current\); \}, \[focusRequest\]\);/);
 });
 
-test('a report that arrives while the category picker is open waits for it to close; closing focuses the kept report and says it is ready, a kept 911 report keeps its own single focus move, and otherwise the heading takes focus (#110 follow-ups)', () => {
-  const run = (report, news, changed, { failed = null, timer = undefined, queued = null } = {}) => {
+test('a normal report that arrives while the category picker is open waits for it to close; closing focuses the kept report and says it is ready, a kept 911 report gives its warning again, and otherwise the heading takes focus (#110 follow-ups; #304 closes the picker for a 911 report)', () => {
+  const run = (report, news, changed, { failed = null, queued = null, just = false } = {}) => {
     const calls = [];
     const deps = {
       reveal: { current: {} },
@@ -2705,13 +2705,13 @@ test('a report that arrives while the category picker is open waits for it to cl
       reportNews: { current: news },
       reportFailed: { current: failed },
       report,
-      focusTimer: { current: timer },
+      justWarned: { current: just },
       pendingSpeech: { current: queued },
-      clearTimeout: (id) => calls.push(['clear', id]),
-      announce: (text) => calls.push(['say', text]),
+      emergencyText: () => 'Possible emergency.',
+      announceUrgent: (text) => calls.push(['urgent', text]),
       focusSoon: (target, speech = []) => calls.push(['focus', target, speech]),
     };
-    const { closePicker } = build(functionText('app/result.tsx', ['closePicker']), ['closePicker'], deps);
+    const { closePicker } = build(functionText('app/result.tsx', ['sayWarning', 'closePicker']), ['closePicker'], deps);
     closePicker(changed);
     return { calls, news: deps.reportNews.current, failed: deps.reportFailed.current, queued: deps.pendingSpeech.current };
   };
@@ -2723,10 +2723,11 @@ test('a report that arrives while the category picker is open waits for it to cl
   assert.deepEqual(run(plain, 'Your report is ready.', false).calls, [closed, ['focus', 'report', ['Your report is ready.']]]);
   assert.deepEqual(run(plain, null, false).calls, [closed, heading], 'a report already announced is not announced again');
   assert.deepEqual(
-    run(urgent, null, false, { timer: 7, queued: ['Writing your report in English…'] }),
-    { calls: [closed, ['clear', 7], ['say', 'Writing your report in English…']], news: null, failed: null, queued: null },
-    'the 911 card moves focus to its title when it mounts, so Cancel stops any older move and says what it queued instead of moving focus twice',
+    run(urgent, null, false, { queued: ['Writing your report in English…'] }),
+    { calls: [closed, ['urgent', 'Possible emergency.'], ['focus', 'report', []]], news: null, failed: null, queued: null },
+    'the warning is said again with one focus move, and older lines still waiting are dropped so none is said over it',
   );
+  assert.deepEqual(run(null, null, false, { just: true }).calls, [], 'a tap that lands just after an emergency closed the list does nothing');
   assert.deepEqual(run(plain, 'Your report is ready.', true).calls, [closed, heading], 'a new category drops the old report and its news');
   assert.deepEqual(run(urgent, null, true).calls, [closed, heading]);
   assert.deepEqual(run(null, null, false).calls, [closed, heading]);
@@ -2750,7 +2751,7 @@ test('"Couldn\'t write the report" goes through the speech queue, so it is said 
   const code = source('app/result.tsx').replace(/\s+/g, ' ');
   assert.match(
     code,
-    /useEffect\(\(\) => \{ if \(reportState !== 'error'\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
+    /useEffect\(\(\) => \{ if \(reportState !== 'error' \|\| warned\.current\) \{ return; \} const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \} \}, \[reportState\]\);/,
   );
   assert.doesNotMatch(code, /announce\(reportFailedText\(\)\)/);
 });
@@ -3011,7 +3012,10 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
   assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
   assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim() }"));
   assert.ok(code.includes('const plan = resultPlan(city, location);'), 'the plan is the server\'s, or the bundled pack\'s for an LA or SD point, so an LA or SD Result never takes the SF path');
-  assert.ok(code.includes('const city = report?.jurisdiction ? report : context;'), 'the written report\'s filing wins over the earlier /context one');
+  assert.ok(
+    code.includes('const checked = report && reportFor === selected ? report : null; const city = checked?.jurisdiction ? checked : context;'),
+    'the written report\'s filing wins over the earlier /context one, unless the category has changed since it was asked for (#304)',
+  );
   assert.doesNotMatch(source('filing.ts'), /sf311|SF311/);
 });
 

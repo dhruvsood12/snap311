@@ -100,6 +100,7 @@ stubModule('react-native', {
     isReduceMotionEnabled: async () => false,
     ...quiet,
   },
+  Alert: { alert() {} },
   AppState: { currentState: 'active', ...quiet },
   BackHandler: quiet,
   PanResponder: { create: () => ({ panHandlers: {} }) },
@@ -172,6 +173,9 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
   let dirty = true;
   let busy = false;
   let live = true;
+  let effectsHeld = false;
+  let framesHeld = false;
+  const late = [];
 
   const slot = (make) => {
     const at = current.cursor++;
@@ -182,7 +186,7 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
   };
   const schedule = () => {
     dirty = true;
-    if (!busy) {
+    if (!busy && !framesHeld) {
       flush();
     }
   };
@@ -319,8 +323,12 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
             nodes.set(part.id, { ref, node });
           }
         }
-        for (const run of effects) {
-          run();
+        if (effectsHeld) {
+          late.push(...effects);
+        } else {
+          for (const run of effects) {
+            run();
+          }
         }
         const laidOut = parts.filter((part) => part.host && typeof part.props.onLayout === 'function');
         for (const id of sizes.keys()) {
@@ -350,7 +358,9 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
     } finally {
       busy = false;
     }
-    flush();
+    if (!framesHeld) {
+      flush();
+    }
   }
 
   const nameOf = (part) => part.props.accessibilityLabel ?? shownText(markup(part.hosts));
@@ -374,6 +384,17 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
         throw new Error(`liveApp: nothing to press is labelled ${label}`);
       }
       act(() => part.props.onPress());
+    },
+    holdEffects() {
+      effectsHeld = true;
+    },
+    holdFrames() {
+      framesHeld = true;
+    },
+    release() {
+      effectsHeld = false;
+      framesHeld = false;
+      act(() => late.splice(0).forEach((run) => run()));
     },
     unmount() {
       live = false;
