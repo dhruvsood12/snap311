@@ -13,14 +13,14 @@ Checked on December 23, 2026 against `main` at `eee761a`, the merge of #303. The
 | Boundary file | `serve/cache/ca_boundaries.v1.geojson`, 5.58 MB (`docs/evidence/v2/boundaries_check.json`: `geojson.megabytes`) | `scripts/fetch_boundaries.sh`, which needs a signed-in `gh` while the repo is private. Or copy the file in |
 | San Diego's daily file | The city's open requests, 31.8 MB on December 17 (`docs/evidence/v2/sd_mapping_check.json`: `files`) | The API downloads it at start, then at most once a day (`serve/cities/sd.py:67`, `:735`) |
 | Fix-time caches | Small JSON files for San Francisco and Los Angeles | The API fills them at every start, and again once they are a day old |
-| Secrets | `ANTHROPIC_API_KEY`, for written reports only. `SODA_APP_TOKEN`, optional, for the San Francisco and Los Angeles data services. Once #251 merges, `MAP_CONVEX_URL` (the map's address) and `MAP_WRITE_KEY` | The host's secret store. Without the Anthropic key, `/report` answers 503 and the rest works. `MAP_WRITE_KEY` has to be set on the map deployment too |
-| Live map | Convex, already online. The app calls it directly, and nothing in `serve/` does | No change. The app needs `EXPO_PUBLIC_CONVEX_URL`, and the deployment needs `RETENTION_ENABLED` set to `true` |
+| Secrets | `ANTHROPIC_API_KEY`, for written reports only. `SODA_APP_TOKEN`, optional, for the San Francisco and Los Angeles data services. For #251's map writes, `MAP_CONVEX_URL` (the map's address) and `MAP_WRITE_KEY`, once the map is deployed with the key and the app uses the new routes. `MAP_AREA_CITIES`, a setting rather than a secret, lists the cities whose saves get an area name (#306); it is empty by default, and only `sd` can be on today | The host's secret store. Without the Anthropic key, `/report` answers 503 and the rest works. `MAP_WRITE_KEY` has to be set on the map deployment too |
+| Live map | Convex, already online. The app reads it directly, and its writes go through the API (`serve/mapwrite.py`) | No change. The app needs `EXPO_PUBLIC_CONVEX_URL`, and the deployment needs `RETENTION_ENABLED` set to `true` |
 
 ### What the code assumes today
 
 | Assumption | Where | What hosting can break |
 |---|---|---|
-| One process that stays up | The report budgets (`serve/app.py:81`) and each endpoint's limits (`:375`) are variables in memory | A restart sets every count to zero. Two workers or two machines each count alone, so every cap doubles, the 100 reports a day included. #251's map limits, each caller's and everyone's, are in memory too (`serve/mapwrite.py` on its branch) |
+| One process that stays up | The report budgets (`serve/app.py:81`) and each endpoint's limits (`:375`) are variables in memory | A restart sets every count to zero. Two workers or two machines each count alone, so every cap doubles, the 100 reports a day included. #251's map limits, each caller's and everyone's, are in memory too (`serve/mapwrite.py`) |
 | A local folder it can write | `serve/cache/`: `serve/geo/resolver.py:45`, `serve/cities/sd.py:51`, `serve/cities/la.py:67`, `serve/citydata.py:58` | If the disk is wiped, San Diego's file is downloaded again at every start, and the boundary file has to be put back |
 | The model loads before the port opens | `serve/app.py:490` | After a cold start, the first visitor waits for it |
 | `CLASSIFIER=model` is set | `serve/classifier.py:82` | Without it, the API starts normally and serves made-up answers. Check `model_version` in `/health` |
@@ -81,7 +81,7 @@ Claude's cost is the same in all three. It depends on the reports written, not o
 | Our own logs | **Done** for content: error classes, never the message (`serve/README.md:58`). **Open** for how long (#316) | Choose how long the host keeps them |
 | Daily report cap | **Done,** in memory: 100 a day in all, and a third of that for one caller (`serve/app.py:38`, `:150`) | It resets on a restart |
 | Anthropic spend limit | **Open** ([STATUS](STATUS.md#next-needs-dhruv), item 4) | Dhruv confirms it in the Console. It's the one cap that a restart can't reset |
-| Map writes | **Open** (#251) | Anyone with the map's address can add pins, under one limit that everyone shares. The fix sends writes through this API with a key. It's on the branch `fix/v2-map-write-key-251`, not merged, and its map deploy waits for Dhruv's yes |
+| Map writes | **Open** (#251) | Anyone with the map's address can add pins, under one limit that everyone shares. The fix sends writes through this API with a key. It's merged but not in use until the map is deployed with the key and the app switches to the new routes, which waits for Dhruv's yes |
 | HTTPS only | **Open** (#255) | The app still accepts an `http` address |
 | Data retention | **Done.** The API saves no photo, location or note. The map hides entries after 90 days, then deletes them | Set `RETENTION_ENABLED` again on any new map deployment |
 | Privacy policy | **Open** (#316) | It names a tunnel service, but not a company that hosts our server |

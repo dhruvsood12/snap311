@@ -1,6 +1,6 @@
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { api } from '../functions/_generated/api';
+import { api, internal } from '../functions/_generated/api';
 import schema from '../functions/schema';
 import { WINDOW_MS } from '../functions/writeLimits';
 
@@ -48,8 +48,8 @@ function metres(a: Point, b: Point) {
 
 async function probeJoins(hidden: Point, probe: Point) {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, lat: hidden[0], lng: hidden[1] });
-  await t.mutation(api.reports.save, { ...report, lat: probe[0], lng: probe[1] });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: hidden[0], lng: hidden[1] });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: probe[0], lng: probe[1] });
   const clusters = await t.query(api.reports.clusters, {});
   return clusters[0].count === 2;
 }
@@ -94,7 +94,7 @@ test.each(CITIES)(
 
 async function transcript(hidden: Point, center: Point) {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, lat: hidden[0], lng: hidden[1] });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: hidden[0], lng: hidden[1] });
   const names = new Map<string, number>();
   const name = (id: string) => {
     if (!names.has(id)) {
@@ -106,7 +106,7 @@ async function transcript(hidden: Point, center: Point) {
   for (let i = -3; i <= 3; i++) {
     for (let j = -3; j <= 3; j++) {
       vi.setSystemTime(Date.now() + WINDOW_MS);
-      await t.mutation(api.reports.save, { ...report, lat: center[0] + i * 0.0004, lng: center[1] + j * 0.0004 });
+      await t.mutation(internal.reports.insertReport, { ...report, lat: center[0] + i * 0.0004, lng: center[1] + j * 0.0004 });
       const clusters = await t.query(api.reports.clusters, {});
       seen.push(clusters.map((cluster) => ({ ...cluster, id: name(cluster.id) })));
       seen.push(await t.query(api.reports.listRecent, { limit: 500 }));

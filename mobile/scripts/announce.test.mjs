@@ -20,9 +20,9 @@ import {
   optionLabel,
   photoAddedText,
   plusOneDoneText,
-  plusOneBusyLabel,
   plusOneErrorLabel,
   plusOneFailedText,
+  plusOneRetryLabel,
   reportFailedText,
   reportWrittenText,
 } from '../src/a11yText.ts';
@@ -58,8 +58,12 @@ test('report written names a non-English language only', () => {
   assert.equal(reportWrittenText('Spanish'), 'Your report is ready, in Spanish.');
 });
 
-test('report failure keeps the resident reassured', () => {
-  assert.equal(reportFailedText(), "Couldn't write the report. Your photo, category and choices are kept.");
+test('report failure says why first, then keeps the resident reassured (S8)', () => {
+  const kept = "Couldn't write the report. Your photo, category and choices are kept.";
+  assert.equal(reportFailedText(), kept);
+  assert.equal(reportFailedText(''), kept);
+  assert.equal(reportFailedText('Too many reports right now. Try again later, or copy the details below.'), `Too many reports right now. Try again later, or copy the details below. ${kept}`);
+  assert.equal(reportFailedText('Network request failed'), `Network request failed. ${kept}`, 'a reason with no full stop still gets a pause');
 });
 
 test('emergency text leads with the action', () => {
@@ -70,7 +74,17 @@ test('map messages', () => {
   assert.equal(mapSavedText(), 'Added to the live map.');
   assert.equal(mapRejectedText(), "The live map can't take this report. You can still copy it and file it on sf311.org.");
   assert.equal(mapSaveFailedText(), "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org.");
-  assert.equal(mapWaitingText(), "Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.");
+  assert.equal(mapWaitingText(), 'Still adding this to the live map. Keep Fixline open.', 'the save goes to our server and is never resent on its own, so the note promises no reconnect (#251)');
+  assert.equal(texts.mapBusyText('2 hours'), 'The map is busy. Try again in 2 hours.');
+  assert.equal(
+    texts.mapSaveLimitedText('5 minutes'),
+    'Too many reports were added to the map from your network. Try again in 5 minutes, or copy this report and file it on sf311.org.',
+    'the cap is per network, so it never says "you"',
+  );
+  assert.equal(texts.mapSaveLimitedText('a minute', 'MyLA311'), 'Too many reports were added to the map from your network. Try again in a minute, or copy this report and file it with MyLA311.');
+  assert.equal(texts.plusOneLimitedText('5 minutes'), 'Too many +1 taps came from your network. Try again in 5 minutes.');
+  assert.equal(texts.mapNeedsServerText(), "This copy of Fixline isn't connected to its server, so it can't add to the live map.");
+  assert.equal(texts.plusOneNeedsServerText(), "This copy of Fixline isn't connected to its server, so it can't add a +1.");
 });
 
 test('plus one messages', () => {
@@ -104,9 +118,9 @@ test('address matches are counted', () => {
 test('plus one labels start with the visible text', () => {
   assert.equal(plusOneErrorLabel(), 'Retry +1. Plus one failed.');
   assert.ok(plusOneErrorLabel().startsWith('Retry +1'));
-  const busy = plusOneBusyLabel('The map is busy. Try again in a minute.');
-  assert.equal(busy, 'Map busy, retry. The map is busy. Try again in a minute.');
-  assert.ok(busy.startsWith('Map busy, retry'));
+  const busy = plusOneRetryLabel('The map is busy. Try again in a minute.');
+  assert.equal(busy, 'Retry +1. The map is busy. Try again in a minute.', 'a busy map and the caller cap read like any Retry, with the reason');
+  assert.ok(busy.startsWith('Retry +1'));
 });
 
 test('no announcement text uses an em dash or the old product name', () => {
@@ -124,7 +138,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     areaLabel: [3, 2],
     zoomedText: [3],
     modeText: [true],
-    plusOneBusyLabel: ['The map is busy.'],
+    plusOneRetryLabel: ['The map is busy.'],
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
@@ -157,14 +171,13 @@ function sources(dir) {
   );
 }
 
-test('announceUrgent is used only in result.tsx, to give the 911 warning', () => {
-  const users = sources(SRC).filter(
-    (file) => !file.endsWith('announce.ts') && readFileSync(file, 'utf8').includes('announceUrgent('),
-  );
-  assert.deepEqual(users, [join(SRC, 'app', 'result.tsx')]);
-  const result = readFileSync(users[0], 'utf8');
-  assert.equal(result.split('announceUrgent(').length - 1, 1);
-  assert.match(result, /function sayWarning\(\) \{\s*pendingSpeech\.current = null;\s*announceUrgent\(emergencyText\(\)\);/);
+test('the 911 warning is only ever the name of the title that takes focus, so nothing announces it as well (#305)', () => {
+  const users = sources(SRC).filter((file) => readFileSync(file, 'utf8').includes('emergencyText('));
+  assert.deepEqual(users.sort(), [join(SRC, 'a11yText.ts'), join(SRC, 'app', 'result.tsx')].sort());
+  const result = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8');
+  assert.equal(result.split('emergencyText(').length - 1, 1);
+  assert.match(result, /titleLabel=\{emergencyText\(\)\}/);
+  assert.deepEqual(sources(SRC).filter((file) => readFileSync(file, 'utf8').includes('announceUrgent')), []);
 });
 
 test('address matches are announced only on iOS', () => {
@@ -191,7 +204,7 @@ const PLUS_ONE_VISIBLE = {
   several: '+1 this report',
   done: '+1 added',
   error: 'Retry +1',
-  busy: 'Map busy, retry',
+  busy: 'Retry +1',
 };
 
 test('every +1 accessible name starts with its visible text', () => {
@@ -202,7 +215,7 @@ test('every +1 accessible name starts with its visible text', () => {
     several: texts.plusOneLabel(PLUS_ONE_VISIBLE.several),
     done: texts.plusOneDoneLabel(),
     error: plusOneErrorLabel(),
-    busy: plusOneBusyLabel('The map is busy.'),
+    busy: plusOneRetryLabel('The map is busy.'),
   };
   for (const [state, name] of Object.entries(names)) {
     assert.ok(name.startsWith(PLUS_ONE_VISIBLE[state]), `${state}: "${name}"`);
@@ -415,17 +428,18 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const effect = code.slice(start, code.indexOf('}, [selected, contextAttempt]);', start));
   assert.match(
     effect,
-    /setContextState\('ready'\); tell\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX \}, NEARBY_RADIUS_M, retry, canReport, \), \);/,
+    /setContextState\('ready'\); tell\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX \}, NEARBY_RADIUS_M, retry, unavailable\(false\), \), \);/,
     'a ready check must announce its count right after the state changes',
   );
   const errors = effect.split("setContextState('error');").length - 1;
   assert.equal(errors, 2, 'the check fails in two places: nearby_checked false and a rejected request');
   assert.equal(
-    [...effect.matchAll(/setContextState\('error'\); tell\(checkNews\(\{ state: 'error' \}, NEARBY_RADIUS_M, retry, (?:canReport|offersReport\(null, location\))\)\);/g)].length,
+    [...effect.matchAll(/setContextState\('error'\); tell\(checkNews\(\{ state: 'error' \}, NEARBY_RADIUS_M, retry, (?:unavailable\(true\)|offersReport\(null, location\) \? null : noReportText\(null, location, true\))\)\);/g)].length,
     errors,
     'each failure must be announced right after the state changes, and say whether the tick box is there',
   );
-  assert.ok(effect.includes('const canReport = offersReport(fits ? result : null, location);'), 'what is said and what is shown come from the same answer');
+  assert.ok(effect.includes('const known = fits ? result : null; const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));'), 'what is said and what is shown come from the same answer');
+  assert.ok(code.includes("const noReportLine = checking ? CHECKING_HINT : noReportText(city, location, contextState === 'error');"), 'and from the same words');
   assert.equal(code.split("checkNews({ state: 'error' }").length - 1, 2, 'unticking the box must not announce the failure again');
   assert.equal(code.split("checkNews( { state: 'ready'").length - 1, 1, 'announce the count once, when the check arrives');
   assert.doesNotMatch(code, /duplicateCheck(Start|Failed)?Text\(/, 'the duplicate check speaks only through checkNews');

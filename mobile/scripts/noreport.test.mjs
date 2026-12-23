@@ -4,7 +4,7 @@ import test from 'node:test';
 import React, { cloneElement, createElement } from 'react';
 import ts from 'typescript';
 import { appModule, stubModule } from './appModules.mjs';
-import { labels, liveApp, shownText } from './renderApp.mjs';
+import { labels, liveApp, renderApp, shownText } from './renderApp.mjs';
 
 const example = (name) => JSON.parse(readFileSync(new URL(`../../contracts/examples/${name}`, import.meta.url), 'utf8'));
 const pack = (id) => JSON.parse(readFileSync(new URL(`../../contracts/jurisdictions/${id}.json`, import.meta.url), 'utf8'));
@@ -77,7 +77,9 @@ const LABEL = CLASSIFIED.top_k[0].label;
 const POINTS = { sf: { lat: 37.7614, lng: -122.4313 }, la: { lat: 34.0537, lng: -118.2428 }, sd: { lat: 32.7157, lng: -117.1611 }, daly: { lat: 37.73, lng: -122.47 }, border: { lat: 32.5424, lng: -117.03 } };
 const NAMES = { sf: 'San Francisco', la: 'Los Angeles', sd: 'San Diego' };
 const NEARBY = example('context.response.json').nearby_open;
-const DANGER = 'We never file for you. If someone is in danger, call 911.';
+const HINT = 'We never file for you.';
+const CALL = 'In danger? Call 911';
+const DANGER = `${HINT} ${CALL}`;
 const CHECKING = 'Checking open city reports nearby…';
 const COPY = 'Copy details for the city';
 const WRITES = 'Claude writes it in English, with an English copy for the city.';
@@ -193,7 +195,7 @@ function assertNoReport(screen, city, line, why) {
   };
   assert.doesNotMatch(tag(line), /data-text-align/, `${why}: the line is left aligned`);
   assert.match(tag(line), /data-ink="#[0-9A-Fa-f]+"/, `${why}: the line has its own ink`);
-  assert.match(tag(DANGER), /data-text-align="center"/, `${why}: the 911 line is centered`);
+  assert.match(tag(HINT), /data-text-align="center"/, `${why}: the hint is centered`);
 }
 
 async function assertNothingSent(screen, city, why) {
@@ -220,8 +222,9 @@ for (const city of CITIES) {
       const screen = await open(t, city.id, () => json(cityBody(city.id, { on })));
       assertNoReport(screen, city, off(city), name);
       assert.match(screen.text(), /Open report within 75 m Nearest 38 m, newest filed 2 days ago, last 30 days 1/, 'the count row stays');
-      assert.equal(said.at(-1), '1 open report within 75 m.', 'the count is spoken without the choice');
-      assert.ok(!said.some((line) => /Choose|tick the box|can't write/.test(line)), JSON.stringify(said));
+      assert.equal(said.at(-1), `1 open report within 75 m. ${off(city)}`, 'the count is spoken without the choice, then the line that says no report is written here (S11)');
+      assert.equal(said.filter((line) => /can't write/.test(line)).length, 1, 'once');
+      assert.ok(!said.some((line) => /Choose|tick the box/.test(line)), JSON.stringify(said));
       await screen.press('Why this route');
       assert.ok(labels(screen.html()).includes('Cross-check: Not run, Claude checks only when it writes a report'));
       assert.match(screen.text(), /Cross-check Not run Claude checks only when it writes a report –/);
@@ -233,7 +236,7 @@ for (const city of CITIES) {
     const where = cityBody(city.id);
     const report = { ...example('report.response.la.json'), jurisdiction: where.jurisdiction, filing: where.filing };
     const screen = await open(t, city.id, () => json(cityBody(city.id, { on: true })), { '/report': () => json(report) });
-    assert.equal(screen.footer(), ['Write my report', 'Say whether yours is the same issue first.', 'Copy details for the city', `Open ${city.channel}`, city.called].filter(Boolean).join(' '));
+    assert.equal(screen.footer(), ['Write my report', 'Say whether yours is the same issue first.', 'Copy details for the city', `Open ${city.channel}`, city.called, CALL].filter(Boolean).join(' '));
     assert.equal(heights(screen.html(), 'Copy details for the city'), '48', 'Copy details is secondary again');
     assert.equal(said.at(-1), '1 open report within 75 m. Choose Same issue or Different.');
     await screen.press('Why this route');
@@ -273,12 +276,12 @@ for (const city of CITIES) {
     assert.ok(drawn.includes(CHECKING) && drawn.includes(off(city)));
     assert.deepEqual(drawn.filter((line) => /^Write my report$|Claude writes it in|Say whether yours|^Same issue|^Different/.test(line)), []);
     assert.deepEqual(before.filter((line) => /can't write reports|Retry the check above/.test(line)), []);
-    assert.ok(before.includes(DANGER), 'the 911 line is there while it loads');
+    assert.ok(before.includes(HINT) && before.includes(CALL), 'the hint and the 911 line are there while it loads');
   });
 
   for (const [name, body, line, spoken] of [
-    ['a no', { on: false }, off(city), '1 open report within 75 m.'],
-    ['a failed check', { on: false, checked: false }, retry(city), 'Duplicate check failed. Retry the check.'],
+    ['a no', { on: false }, off(city), `1 open report within 75 m. ${off(city)}`],
+    ['a failed check', { on: false, checked: false }, retry(city), `Duplicate check failed. ${retry(city)}`],
   ]) {
     test(`${city.place}: Copy details is one and the same button from loading to ${name}, so Copied stays and nothing extra is spoken`, async (t) => {
       const waiting = [];
@@ -323,11 +326,11 @@ for (const city of CITIES) {
       if (note) {
         assert.ok(screen.text().includes(`(${note}`), 'the reason stays');
       }
-      assert.equal(said.at(-1), 'Duplicate check failed. Retry the check.');
+      assert.equal(said.at(-1), `Duplicate check failed. ${retry(city)}`);
       await assertNothingSent(screen, known, name);
       await screen.press('Retry check');
       assert.ok(screen.has('Write my report'), 'a retry that brings a yes brings the San Francisco layout, with no new build');
-      assert.doesNotMatch(screen.text(), /Retry the check above|If someone is in danger/);
+      assert.doesNotMatch(screen.text(), /Retry the check above|We never file for you/);
       assert.equal(reports(), 0);
     });
   }
@@ -349,21 +352,21 @@ for (const city of CITIES) {
     await screen.press('Write my report');
     assert.ok(screen.text().includes(`Couldn't write the report ${off(city)}`));
     assert.ok(!screen.has('Write my report') && !screen.has('Try again'));
-    assert.equal(screen.footer(), [`Couldn't write the report ${off(city)}`, COPY, `Open ${city.channel}`, city.called, DANGER].filter(Boolean).join(' '), 'the 911 line comes last, since no report flags danger here');
+    assert.equal(screen.footer(), [`Couldn't write the report ${off(city)}`, COPY, `Open ${city.channel}`, city.called, DANGER].filter(Boolean).join(' '), 'the 911 line comes last');
     assert.equal(said.filter((line) => /danger|911/.test(line)).length, 0, 'and it is not spoken by itself');
     assert.equal(reports(), 1);
     await pickSidewalk(screen);
     assert.match(screen.footer(), /^Write my report Claude writes it in English/);
-    assert.ok(!screen.text().includes(DANGER), 'a new category starts over, with no 911 line beside the button');
+    assert.ok(!screen.text().includes(HINT) && screen.footer().endsWith(CALL), 'a new category starts over, and the 911 line stays last');
   });
 
-  test(`${city.place}, yes, but the writer is down: Try again stays, with no 911 line`, async (t) => {
+  test(`${city.place}, yes, but the writer is down: Try again stays`, async (t) => {
     const screen = await open(t, city.id, () => json(cityBody(city.id, { on: true, found: 0 })), {
       '/report': () => json({ error: 'report_unavailable', detail: 'the report writer is unavailable' }, 503),
     });
     await screen.press('Write my report');
     assert.ok(screen.footer().includes(` yourself. Try again ${WRITES} ${COPY} `));
-    assert.ok(!screen.text().includes(DANGER));
+    assert.ok(!screen.text().includes(HINT) && screen.footer().endsWith(CALL));
   });
 
   test(`${city.place}, a kind of problem with no live check: the neutral line stays, then the writer line`, async (t) => {
@@ -372,16 +375,16 @@ for (const city of CITIES) {
     assertNoReport(screen, city, off(city), 'no live check');
     assert.ok(screen.text().includes(`Fixline can't check open city reports for this kind of problem in ${city.place}.`));
     assert.ok(!screen.has('Retry check'));
-    assert.equal(said.at(-1), `Fixline can't check open city reports for this kind of problem in ${city.place}.`, 'and nothing extra is spoken');
+    assert.equal(said.at(-1), `Fixline can't check open city reports for this kind of problem in ${city.place}. ${off(city)}`, 'both lines are spoken once, together');
   });
 }
 
-test("San Francisco: yes and no answer both keep today's screen, word for word", async (t) => {
+test("San Francisco: yes and no answer both keep the same screen, word for word, with the 911 line last", async (t) => {
   const v1 = Object.fromEntries(Object.entries(example('context.response.json')).filter(([key]) => key !== 'report_writer_on'));
   for (const body of [v1, { ...v1, report_writer_on: true }, cityBody('sf', {}), cityBody('sf', { on: true })]) {
     await t.test(JSON.stringify([body.jurisdiction?.id ?? 'v1', body.report_writer_on ?? null]), async (one) => {
       const screen = await open(one, 'sf', () => json(body), { '/report': () => json(example('report.response.json')) });
-      assert.equal(screen.footer(), 'Write my report Say whether yours is the same issue first. Copy details for the city Open sf311.org');
+      assert.equal(screen.footer(), `Write my report Say whether yours is the same issue first. Copy details for the city Open sf311.org ${CALL}`);
       assert.equal(heights(screen.html(), 'Copy details for the city'), '48');
       assert.equal(said.at(-1), '1 open report within 75 m. Choose Same issue or Different.');
       assert.doesNotMatch(screen.text(), /If someone is in danger/);
@@ -401,22 +404,21 @@ test('San Francisco, no: no report is offered there either, and nothing is sent'
     `Fixline can't write reports for San Francisco yet. Copy the details and file them with SF311. Copy details for the city Open sf311.org ${DANGER}`,
   );
   assert.ok(![...RADIOS, TICK, 'Write my report'].some((label) => screen.has(label)));
-  assert.equal(said.at(-1), '1 open report within 75 m.');
+  assert.equal(said.at(-1), "1 open report within 75 m. Fixline can't write reports for San Francisco yet. Copy the details and file them with SF311.");
   await screen.press('Copy details for the city');
   assert.equal(reports(), 0);
   assert.deepEqual(photoReads, []);
 });
 
-test("San Francisco, yes, but /report answers not yet or is down: today's screen, with no 911 line", async (t) => {
+test("San Francisco, yes, but /report answers not yet or is down: today's screen, with the 911 line last", async (t) => {
   for (const detail of ['the report writer is not yet available for this city', 'the report writer is unavailable']) {
     await t.test(detail, async (one) => {
       const screen = await open(one, 'sf', () => json(cityBody('sf', { on: true, found: 0 })), { '/report': () => json({ error: 'report_unavailable', detail }, 503) });
       await screen.press('Write my report');
       assert.equal(
         screen.footer(),
-        `Couldn't write the report The report writer isn't available right now. Your photo, category and choices are kept. Try again, or copy the details and file them on sf311.org yourself. Try again ${WRITES} ${COPY} Open sf311.org`,
+        `Couldn't write the report The report writer isn't available right now. Your photo, category and choices are kept. Try again, or copy the details and file them on sf311.org yourself. Try again ${WRITES} ${COPY} Open sf311.org ${CALL}`,
       );
-      assert.ok(!screen.text().includes(DANGER));
     });
   }
 });
@@ -424,12 +426,12 @@ test("San Francisco, yes, but /report answers not yet or is down: today's screen
 test("San Francisco, loading and failed: today's button, tick box and words stay", async (t) => {
   await t.test('loading', async (one) => {
     const screen = await open(one, 'sf', () => new Promise(() => {}));
-    assert.equal(screen.footer(), `Write my report ${CHECKING} Copy details for the city Open sf311.org`);
+    assert.equal(screen.footer(), `Write my report ${CHECKING} Copy details for the city Open sf311.org ${CALL}`);
     assert.match(screen.html(), /data-label="Write my report"[^>]*data-disabled="true"/);
   });
   await t.test('failed', async (one) => {
     const screen = await open(one, 'sf', () => Promise.reject(new TypeError('Network request failed')), { '/report': () => json(example('report.response.json')) });
-    assert.equal(screen.footer(), 'Write my report Tick the box above to file without the check. Copy details for the city Open sf311.org');
+    assert.equal(screen.footer(), `Write my report Tick the box above to file without the check. Copy details for the city Open sf311.org ${CALL}`);
     assert.equal(said.at(-1), 'Duplicate check failed. Retry the check, or tick the box to file without it.');
     await screen.press(TICK);
     await screen.press('Write my report');
@@ -440,7 +442,7 @@ test("San Francisco, loading and failed: today's button, tick box and words stay
 
 test('a typed San Francisco address with no map point asks for no check and still offers the report', async (t) => {
   const screen = await open(t, 'typed', () => assert.fail('no point, no check'), { '/report': () => json(example('report.response.json')) });
-  assert.equal(screen.footer(), 'Write my report No map point, so open city reports were not checked. Copy details for the city Open sf311.org');
+  assert.equal(screen.footer(), `Write my report No map point, so open city reports were not checked. Copy details for the city Open sf311.org ${CALL}`);
   await screen.press('Write my report');
   assert.equal(reports(), 1);
 });
@@ -499,8 +501,8 @@ test('a point at the border that the app takes for San Diego and the server plac
   assert.equal(screen.footer(), `Fixline only knows where to report problems in California. ${COPY} ${DANGER}`);
   assert.equal(heights(screen.html(), COPY), '52');
   assert.equal(screen.idOf(COPY), button);
-  assert.doesNotMatch(screen.text(), /can't write reports|Open |Call \d/);
-  assert.equal(said.at(-1), "Fixline can't check open city reports here.");
+  assert.doesNotMatch(screen.text().replace(DANGER, ''), /can't write reports|Open |Call \d/);
+  assert.equal(said.at(-1), "Fixline can't check open city reports here. Fixline only knows where to report problems in California.");
   await screen.press(COPY);
   assert.equal(copied[0], 'Category: Pothole or street pavement damage\nLocation: 200 Main St (32.54240, -117.03000)\nNote: By the gate');
   assert.equal(reports(), 0);
@@ -535,7 +537,7 @@ test('stale answers: San Francisco to Los Angeles and back, with the first answe
   assertNoReport(screen, CITIES[0], off(CITIES[0]), 'Los Angeles, its own no');
   await screen.goTo('sf');
   assert.equal(waiting.length, 3);
-  assert.equal(screen.footer(), `Write my report ${CHECKING} Copy details for the city Open sf311.org`, 'the Los Angeles no does not follow the resident back');
+  assert.equal(screen.footer(), `Write my report ${CHECKING} Copy details for the city Open sf311.org ${CALL}`, 'the Los Angeles no does not follow the resident back');
   await screen.goTo('la');
   await screen.goTo('sf');
   waiting[3](cityBody('la', { on: false }));
@@ -543,7 +545,7 @@ test('stale answers: San Francisco to Los Angeles and back, with the first answe
   assert.ok(screen.has('Write my report'), 'a Los Angeles no that lands once the resident is back in San Francisco changes nothing');
   waiting[4](cityBody('sf', { on: true }));
   await screen.hear();
-  assert.equal(screen.footer(), 'Write my report Say whether yours is the same issue first. Copy details for the city Open sf311.org');
+  assert.equal(screen.footer(), `Write my report Say whether yours is the same issue first. Copy details for the city Open sf311.org ${CALL}`);
   assert.equal(reports(), 0);
 });
 
@@ -613,11 +615,16 @@ test('the check speaks of the choice and the tick box only where a report can be
   assert.equal(texts.duplicateCheckText(1, false, 75, false), '1 open report within 75 m.');
   assert.equal(texts.duplicateCheckText(5, true, 75, false), '5+ open reports within 75 m.');
   assert.equal(texts.duplicateCheckText(0, false, 75, false), 'No open reports of this kind within 75 m.');
-  assert.equal(texts.duplicateCheckFailedText(false), 'Duplicate check failed. Retry the check.');
-  assert.deepEqual(texts.checkNews({ state: 'ready', count: 2, capped: false }, 75, false, false), { focus: null, speech: ['2 open reports within 75 m.'] });
-  assert.deepEqual(texts.checkNews({ state: 'ready', count: 2, capped: false }, 75, true, false), { focus: 'duplicate', speech: [] });
-  assert.deepEqual(texts.checkNews({ state: 'error' }, 75, false, false), { focus: null, speech: ['Duplicate check failed. Retry the check.'] });
-  assert.deepEqual(texts.checkNews({ state: 'error' }, 75, true, false), { focus: 'retry', speech: ['Duplicate check failed. Retry the check.'] });
+  const no = off(CITIES[0]);
+  const again = retry(CITIES[0]);
+  assert.equal(texts.duplicateCheckFailedText(again), `Duplicate check failed. ${again}`, 'the line already says to retry, so "Retry the check." is not said as well');
+  assert.deepEqual(texts.checkNews({ state: 'ready', count: 2, capped: false }, 75, false, no), { focus: null, speech: [`2 open reports within 75 m. ${no}`] });
+  assert.deepEqual(texts.checkNews({ state: 'ready', count: 2, capped: false }, 75, true, no), { focus: 'duplicate', speech: [no] }, 'after Retry the row is read by focus, so only the line is spoken');
+  assert.deepEqual(texts.checkNews({ state: 'none', line: 'No check.' }, 75, false, no), { focus: null, speech: [`No check. ${no}`] });
+  assert.deepEqual(texts.checkNews({ state: 'none', line: 'No check.' }, 75, true, no), { focus: 'noCheck', speech: [no] });
+  assert.deepEqual(texts.checkNews({ state: 'error' }, 75, false, again), { focus: null, speech: [`Duplicate check failed. ${again}`] });
+  assert.deepEqual(texts.checkNews({ state: 'error' }, 75, true, again), { focus: 'retry', speech: [`Duplicate check failed. ${again}`] });
+  assert.deepEqual(texts.checkNews({ state: 'loading' }, 75, false, no), { focus: null, speech: ['Checking open city reports within 75 m.'] }, 'nothing is said about reports before the check settles');
   assert.equal(texts.retryOrCopyText('Los Angeles', 'MyLA311'), retry(CITIES[0]));
 });
 
@@ -643,5 +650,72 @@ test('the mock answers as v2.0 ships: yes in San Francisco, no in Los Angeles an
   const { mockApi } = await appModule('api/mock.ts');
   for (const [id, on] of [['sf', true], ['la', false], ['sd', false]]) {
     assert.equal((await mockApi.context(LABEL, POINTS[id])).report_writer_on, on, id);
+  }
+});
+
+test('render: Add to map at the caller cap looks like a busy map, with Retry and the wait; a refusal gets no Retry (#251)', async () => {
+  const draft = {
+    category: 'graffiti', display_name: 'Graffiti', agency: 'PW', lat: 37.7651234, lng: -122.4194567, address: null, location_source: 'gps',
+    language: 'en', title_en: '', model_label: 'graffiti', confidence: 0.8, chosen_by: 'model', agrees_with_classifier: true, model_version: 'm',
+  };
+  const run = { started: 0, settled: true, noted: false, key: '', requestId: '0'.repeat(32), wait: '2 hours' };
+  const shown = async (state) => {
+    const html = await renderApp('components/AddToMap.tsx', 'AddToMap', { draft, state, heard: true, run, onState() {}, onHeard() {}, say() {} });
+    return { labels: labels(html), text: shownText(html) };
+  };
+  const busy = await shown('busy');
+  assert.deepEqual(busy.labels, ['Retry add to map']);
+  assert.equal(busy.text, `Retry add to map ${texts.mapBusyText('2 hours')}`, 'the wait comes from Retry-After, not an assumed minute');
+  const limited = await shown('limited');
+  assert.deepEqual(limited.labels, ['Retry add to map'], 'the caller cap keeps Retry, like busy');
+  assert.equal(limited.text, `Retry add to map ${texts.mapSaveLimitedText('2 hours')}`);
+  assert.deepEqual((await shown('failed')).labels, ['Retry add to map']);
+  assert.deepEqual((await shown('rejected')).labels, [], 'a refusal has no Retry');
+  assert.deepEqual((await shown('idle')).labels, ['Add to map']);
+});
+
+test('render: a busy map and the caller cap show "Retry +1" with the reason in its name and in red under the buttons, and the usual line comes back (#251)', async () => {
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const realFetch = globalThis.fetch;
+  const replies = [];
+  globalThis.fetch = async () => replies.shift()();
+  const reply = (status, body, headers = {}) => () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: '',
+    headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+    json: async () => body,
+  });
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  try {
+    const places = readPlaces(JSON.parse(readFileSync(new URL('./fixtures/mapClusters.public.json', import.meta.url), 'utf8')).clusters);
+    const cases = [
+      [places[0], reply(429, { error: 'rate_limited', detail: 'x' }, { 'retry-after': '7200' }), texts.mapBusyText('2 hours')],
+      [places[1], reply(429, { error: 'caller_limited', detail: 'x' }, { 'retry-after': '300' }), texts.plusOneLimitedText('5 minutes')],
+    ];
+    for (const [place, first, reason] of cases) {
+      const id = place.id;
+      const live = await liveApp('components/ClusterCard.tsx', 'ClusterCard', { cluster: place, reportId: id, focusKey: 1, onClose() {} });
+      const normal = shownText(live.html()).match(/\+1 counts on this map only[^]*$/)?.[0];
+      assert.ok(normal, `${id}: the usual line is there first`);
+      const plus = labels(live.html()).find((label) => label.endsWith('Plus one: I see the same issue here'));
+      replies.push(first, reply(200, { confirmations: 2 }));
+      live.press(plus);
+      await settle();
+      const shown = shownText(live.html());
+      assert.ok(labels(live.html()).includes(`Retry +1. ${reason}`), `${id}: the button's name carries the reason`);
+      assert.ok(shown.endsWith(`Retry +1 Report it too ${reason}`), `${id}: "Retry +1", and the reason in the line under the buttons: ${shown}`);
+      assert.doesNotMatch(shown, /Map busy, retry/);
+      live.press(`Retry +1. ${reason}`);
+      await settle();
+      assert.ok(shownText(live.html()).endsWith(normal), `${id}: once the +1 goes through, the usual line comes back`);
+      live.unmount();
+    }
+  } finally {
+    globalThis.fetch = realFetch;
   }
 });

@@ -1,0 +1,17 @@
+{
+  "request_id": "0123456789abcdef0123456789abcdef",
+  "category": "pavement_defect",
+  "display_name": "Pothole or street pavement damage",
+  "agency": "PW - Street and Sewer Repair",
+  "lat": 37.765,
+  "lng": -122.419,
+  "location_source": "gps",
+  "language": "en",
+  "model_label": "pavement_defect",
+  "confidence": 0.93,
+  "chosen_by": "model",
+  "agrees_with_classifier": true,
+  "model_version": "ens2-siglip2-dinov2-s13",
+  "submitted_label": "pavement_defect",
+  "city_open_nearby": 2
+}

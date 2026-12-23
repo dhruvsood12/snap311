@@ -1,4 +1,5 @@
 import type { Filing, Jurisdiction, RequestType } from './api/types';
+import { outsideCaliforniaText, retryOrCopyText, writerOffText } from './a11yText';
 import { agencyTitle } from './categories';
 import { type FilingPlan, filingPlan, routeDetailText, routeWhyText, safeUrl } from './filing';
 import { type CityId, PLACE_CITIES, type Point, cityAt } from './place';
@@ -133,6 +134,16 @@ export function offersReport(context: (CityAnswer & { report_writer_on?: boolean
     return true;
   }
   return routeCityId(context, location) === 'sf' ? context?.report_writer_on !== false : context?.report_writer_on === true;
+}
+
+export function noReportText(city: CityAnswer | null, location: Point | null, failed: boolean) {
+  const plan = resultPlan(city, location);
+  if (plan?.outside) {
+    return outsideCaliforniaText();
+  }
+  const place = plan?.place ?? 'San Francisco';
+  const channel = cityServiceOf(routeCityId(city, location))?.channel ?? plan?.name ?? 'SF311';
+  return failed ? retryOrCopyText(place, channel) : writerOffText(place, channel);
 }
 
 export function noLiveCheck(context: { nearby_checked: boolean; request_type?: RequestType | null }) {

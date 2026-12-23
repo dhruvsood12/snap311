@@ -79,6 +79,7 @@ export const screen = {
 };
 
 process.env.EXPO_PUBLIC_CONVEX_URL = 'https://render-test.invalid';
+process.env.EXPO_PUBLIC_API_BASE_URL = 'https://api.render-test.invalid';
 
 stubModule('react-native', {
   View,
@@ -118,13 +119,14 @@ stubModule('react-native-maps', {
   Callout,
 });
 stubModule('react-native-safe-area-context', { useSafeAreaInsets: () => screen.insets });
-stubModule('expo-router', { router: { navigate() {}, back() {}, canGoBack: () => false }, useFocusEffect() {}, useIsFocused: () => screen.focused });
+stubModule('expo-router', { router: { navigate() {}, back() {}, canGoBack: () => false }, useFocusEffect() {}, useIsFocused: () => screen.focused, usePreventRemove() {} });
 stubModule('expo-location', {
   getForegroundPermissionsAsync: async () => ({ status: 'undetermined' }),
   getLastKnownPositionAsync: async () => null,
 });
 stubModule('expo-localization', { getLocales: () => [{ languageTag: 'en-US', languageCode: 'en' }] });
 stubModule('expo', { requireNativeView: none, requireOptionalNativeModule: none });
+stubModule('expo-file-system', { File: class File {} });
 stubModule('convex/react', {
   ConvexReactClient: class {},
   useMutation: () => async () => 1,

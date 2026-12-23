@@ -1,6 +1,8 @@
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import tables from '../../serve/cities/data/area_names.json';
 import { api, internal } from '../functions/_generated/api';
+import { cleanAreaName } from '../functions/areaName';
 import schema from '../functions/schema';
 
 const modules = import.meta.glob('../functions/**/*.*s');
@@ -81,6 +83,29 @@ test('a moved demo cluster keeps main\'s spacing and ignores the address', async
   expect(clusters.find((cluster) => cluster.count === 3)).toMatchObject({ lat: 34.053, lng: -118.243 });
 });
 
+const MAIN_AREAS = ['Mission', 'Mission', 'Mission', undefined, undefined, 'Castro and Upper Market', undefined];
+
+test('the demo seed names the area only where a hand-picked San Francisco name fits the point', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, {});
+  const seeded = await rows(t);
+  expect(seeded.map((row) => row.area)).toEqual(MAIN_AREAS);
+  const shown = new Set(Object.values(tables.sf));
+  for (const row of seeded.filter((row) => row.area !== undefined)) {
+    expect(shown.has(row.area as string)).toBe(true);
+    expect(cleanAreaName(row.area)).toBe(row.area);
+  }
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters.find((cluster) => cluster.count === 3)?.latest).toMatchObject({ area: 'Mission' });
+});
+
+test('a moved demo cluster carries no area, and the rows that stay keep theirs', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, { lat: 34.05371, lng: -118.24283 });
+  const seeded = await rows(t);
+  expect(seeded.map((row) => row.area)).toEqual([undefined, undefined, undefined, ...MAIN_AREAS.slice(3)]);
+});
+
 test('the demo seed refuses the encampment category and writes nothing', async () => {
   const t = convexTest(schema, modules);
   await expect(t.mutation(internal.seed.demo, { category: 'encampment' })).rejects.toThrow(/encampment/);
@@ -98,10 +123,46 @@ test('every demo row already passes the backfill unchanged', async () => {
   });
 });
 
-test('re-seeding replaces the earlier demo rows and clear removes them', async () => {
+test('re-seeding replaces the earlier demo rows', async () => {
   const t = convexTest(schema, modules);
   await t.mutation(internal.seed.demo, {});
   expect(await t.mutation(internal.seed.demo, {})).toEqual({ removed: 7, inserted: 7 });
-  expect(await t.mutation(internal.seed.clear, {})).toEqual({ removed: 7 });
-  expect(await rows(t)).toHaveLength(0);
+  expect(await rows(t)).toHaveLength(7);
+});
+
+const testRow = (model_version: string) => ({
+  category: 'pavement_defect',
+  display_name: 'Pothole or street pavement damage',
+  agency: 'PW - Street and Sewer Repair',
+  lat: 37.76,
+  lng: -122.42,
+  location_source: 'gps' as const,
+  language: 'en',
+  model_label: 'pavement_defect',
+  confidence: 0.9,
+  chosen_by: 'model' as const,
+  agrees_with_classifier: true,
+  model_version,
+});
+
+test('clear removes only test rows and keeps the demo rows and real reports', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, {});
+  for (const marker of ['live-check', 'mock', 'stub']) {
+    await t.mutation(internal.reports.insertReport, testRow(marker));
+  }
+  await t.mutation(internal.reports.insertReport, testRow('ens2-siglip2-dinov2-s13'));
+  expect(await t.mutation(internal.seed.clear, {})).toEqual({ removed: 3 });
+  const kept = await rows(t);
+  expect(kept.filter((row) => row.model_version === 'demo-seed')).toHaveLength(7);
+  expect(kept.filter((row) => row.model_version === 'ens2-siglip2-dinov2-s13')).toHaveLength(1);
+  expect(kept).toHaveLength(8);
+});
+
+test('re-seeding also removes test rows but keeps real reports', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.reports.insertReport, testRow('live-check'));
+  await t.mutation(internal.reports.insertReport, testRow('ens2-siglip2-dinov2-s13'));
+  expect(await t.mutation(internal.seed.demo, {})).toEqual({ removed: 1, inserted: 7 });
+  expect((await rows(t)).filter((row) => row.model_version === 'ens2-siglip2-dinov2-s13')).toHaveLength(1);
 });

@@ -1,6 +1,5 @@
 import { ConvexReactClient } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
-import { ConvexError } from 'convex/values';
 import type { WorkGroup } from './api/types';
 import { LocationSource } from './location';
 
@@ -59,18 +58,10 @@ export type ReportCluster = Omit<ListedCluster, 'count' | 'confirmations'> & {
   latest: MapReport & { _id: string };
 };
 
-export const MAP_BUSY = 'The map is busy. Try again in a minute.';
-
-export function isRateLimited(error: unknown) {
-  return error instanceof ConvexError && error.data === 'rate_limited';
-}
-
 const url = process.env.EXPO_PUBLIC_CONVEX_URL?.trim();
 
 export const convex = url ? new ConvexReactClient(url, { unsavedChangesWarning: false }) : null;
 
-export const saveReport = makeFunctionReference<'mutation', NewReport, string>('reports:save');
-export const confirmReport = makeFunctionReference<'mutation', { id: string }, number>('reports:confirm');
 export const listClusters = makeFunctionReference<'query', Record<string, never>, ListedCluster[]>(
   'reports:clusters',
 );

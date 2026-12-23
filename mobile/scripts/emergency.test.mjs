@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CARD_TOP, CHECKED, CLASSIFIED, alerts, asked, checkWith, example, hardware, json, log, open, opened, pressAlert, reports, turnApp } from './resultScreen.mjs';
+import { CARD_TOP, CHECKED, CLASSIFIED, alerts, asked, checkWith, dialFails, dialWith, example, hardware, json, log, open, opened, phoneIs, pressAlert, reports, turnApp } from './resultScreen.mjs';
 
 const POTHOLE = CLASSIFIED.top_k[0];
 const SIDEWALK = CLASSIFIED.top_k[1];
@@ -12,7 +12,8 @@ const DANGER = { ...SAFE, title: 'Power line down', description: WIRE, emergency
 const POTHOLE_OPTION = 'Pothole or street pavement damage, Image model, 0.81';
 const SIDEWALK_OPTION = 'Damaged sidewalk, Image model, 0.11';
 const USE = 'Use this category';
-const BACK = 'Back. Step 2\u00A0of\u00A02';
+const BACK = 'Back. Result, step\u00A02\u00A0of\u00A02';
+const DANGER_LINK = 'In danger? Call 911';
 const CHANGE = 'Change category';
 const WRITE = 'Write my report';
 const NO_REPORTS = 'No open reports of this kind within 75 m.';
@@ -29,10 +30,11 @@ function forget() {
 
 async function assertWarned(screen, why) {
   assert.ok(screen.up(), `${why}: Result is still open`);
-  assert.ok(screen.text().includes(TITLE) && screen.text().includes(WIRE) && screen.has('Call 911'), `${why}: the card shows its title, what Claude saw and the button`);
+  assert.ok(screen.text().includes(`Possible emergency ${TITLE} Call 911 ${WIRE}`), `${why}: the button comes straight after the title, before what Claude saw (#305)`);
+  assert.ok(!screen.has(DANGER_LINK), `${why}: the card has its own button, so the quick line is not repeated`);
   assert.ok(!screen.text().includes(PICKER), `${why}: the category list is closed`);
   await screen.pass(3000);
-  assert.deepEqual(heard(), [['say', WARNING], ['focus', TITLE]], `${why}: said once, then one focus move to the title, and nothing after`);
+  assert.deepEqual(heard(), [['focus', WARNING]], `${why}: the warning is the name of the title that takes focus, so it is said once, whole, with nothing before or after (#305)`);
   assert.ok(count('scroll', CARD_TOP) > 0, `${why}: the card is scrolled into view`);
   assert.ok(![WRITE, 'Try again', 'Copy report', 'Copy details for the city'].some((label) => screen.has(label)), `${why}: nothing to file under the card, as today`);
   await screen.press('Call 911');
@@ -245,7 +247,7 @@ test('a warning that arrived while the app was away is given again when the app 
       forget();
       turnApp('active');
       await screen.pass(3000);
-      assert.deepEqual(heard(), [['say', WARNING], ['focus', TITLE]], 'heard when the app is opened');
+      assert.deepEqual(heard(), [['focus', WARNING]], 'heard when the app is opened');
       forget();
       for (const next of ['inactive', 'active', 'background', 'active']) {
         turnApp(next);
@@ -289,13 +291,131 @@ test('a warning that arrived in the open app is not repeated by switching apps, 
   forget();
   await screen.answer(0, DANGER);
   await screen.pass(300);
-  assert.deepEqual(heard(), [['say', WARNING], ['focus', TITLE]]);
+  assert.deepEqual(heard(), [['focus', WARNING]]);
   forget();
   for (const next of ['background', 'active', 'inactive', 'active']) {
     turnApp(next);
     await screen.pass(3000);
   }
   assert.deepEqual(heard(), []);
+});
+
+async function switchApps(screen) {
+  forget();
+  for (const next of ['inactive', 'active', 'background', 'active']) {
+    turnApp(next);
+    await screen.pass(3000);
+  }
+  assert.deepEqual(heard(), [], 'and never again for switching apps');
+}
+
+for (const [os, state] of [['ios', 'inactive'], ['ios', 'background'], ['android', 'background']]) {
+  for (const ms of [0, 100, 200]) {
+    test(`${os}, ${state} ${ms} ms after the card, before its focus move: the warning is given when the app is back, once (#305)`, async (t) => {
+      t.after(() => turnApp('active'));
+      const screen = await writing(t);
+      phoneIs(os);
+      forget();
+      await screen.answer(0, DANGER);
+      await screen.pass(ms);
+      assert.deepEqual(heard(), [], 'not given yet');
+      turnApp(state);
+      await screen.pass(5000);
+      forget();
+      turnApp('active');
+      await screen.pass(3000);
+      assert.deepEqual(heard(), [['focus', WARNING]]);
+      assert.ok(screen.text().includes(TITLE));
+      await switchApps(screen);
+      assert.deepEqual(alerts, []);
+    });
+  }
+
+  for (const ms of [250, 300, 950]) {
+    test(`${os}, ${state} ${ms} ms after the card, once its focus move is made: the warning is said once and not repeated (#305)`, async (t) => {
+      t.after(() => turnApp('active'));
+      const screen = await writing(t);
+      phoneIs(os);
+      forget();
+      await screen.answer(0, DANGER);
+      await screen.pass(ms);
+      assert.deepEqual(heard(), [['focus', WARNING]], 'given in the open app');
+      forget();
+      turnApp(state);
+      await screen.pass(5000);
+      turnApp('active');
+      await screen.pass(3000);
+      assert.deepEqual(heard(), []);
+      await switchApps(screen);
+      assert.deepEqual(alerts, []);
+    });
+  }
+}
+
+test('an iPhone goes inactive, then to the background; a focus move made in between does not count as given (#305)', async (t) => {
+  t.after(() => turnApp('active'));
+  const screen = await writing(t);
+  await screen.answer(0, DANGER);
+  await screen.pass(100);
+  turnApp('inactive');
+  await screen.pass(300);
+  turnApp('background');
+  await screen.pass(5000);
+  forget();
+  turnApp('active');
+  await screen.pass(3000);
+  assert.deepEqual(heard(), [['focus', WARNING]]);
+  await switchApps(screen);
+});
+
+test('an app put away twice before the focus move, once after the card and once after coming back, still gives the warning once (#305)', async (t) => {
+  t.after(() => turnApp('active'));
+  const screen = await writing(t);
+  await screen.answer(0, DANGER);
+  await screen.pass(100);
+  turnApp('inactive');
+  await screen.pass(5000);
+  forget();
+  turnApp('active');
+  await screen.pass(200);
+  assert.deepEqual(heard(), [], 'the second focus move is not made yet either');
+  turnApp('background');
+  await screen.pass(5000);
+  forget();
+  turnApp('active');
+  await screen.pass(3000);
+  assert.deepEqual(heard(), [['focus', WARNING]]);
+  await switchApps(screen);
+});
+
+test('a normal report that took focus earlier does not count for the warning that follows it (#305)', async (t) => {
+  t.after(() => turnApp('active'));
+  const screen = await writing(t);
+  await screen.answer(0, SAFE);
+  await screen.pass(3000);
+  assert.ok(count('focus', 'Pothole') > 0, 'the report took focus');
+  await choose(screen, SIDEWALK_OPTION);
+  await screen.press(WRITE);
+  await screen.answer(1, DANGER);
+  await screen.pass(100);
+  turnApp('inactive');
+  await screen.pass(5000);
+  forget();
+  turnApp('active');
+  await screen.pass(3000);
+  assert.deepEqual(heard(), [['focus', WARNING]]);
+});
+
+test('on a phone that cannot place a call, Call 911 on the card does nothing more: no error, no alert, and the card stays', async (t) => {
+  t.after(() => dialWith(async () => true));
+  const screen = await writing(t);
+  await screen.answer(0, DANGER);
+  await screen.pass(3000);
+  const calls = dialFails();
+  await screen.press('Call 911');
+  assert.deepEqual(calls, { made: 1, caught: 1 });
+  assert.ok(screen.text().includes(TITLE) && screen.has('Call 911'));
+  assert.deepEqual(alerts, []);
 });
 
 test('a warning card as tall as the report it replaces, drawn in one update as React does, is still scrolled into view', async (t) => {
@@ -395,6 +515,18 @@ for (const [name, prepare, label] of [
     assert.equal(asked.length, sent, 'and nothing new is sent');
   });
 }
+
+test('the 911 card is two stops before the description: the whole warning as a heading, then the button', async (t) => {
+  const screen = await writing(t);
+  await screen.answer(0, DANGER);
+  await screen.pass(3000);
+  const html = screen.html();
+  const kicker = html.slice(html.lastIndexOf('<div', html.indexOf('Possible emergency</span>')), html.indexOf('Possible emergency</span>'));
+  assert.match(kicker, /data-hidden="true"/, 'the kicker is part of the title\'s name, so it is not a stop of its own');
+  assert.match(html, new RegExp(`<span data-label="${WARNING}" data-role="header">${TITLE}</span>`));
+  const order = [`data-label="${WARNING}"`, 'data-label="Call 911"', WIRE].map((part) => html.indexOf(part));
+  assert.ok(order.every((at) => at > 0) && order[0] < order[1] && order[1] < order[2], String(order));
+});
 
 test('the same moment, just ahead of the emergency: Use this category keeps the new category and the card still shows', async (t) => {
   const screen = await writing(t);

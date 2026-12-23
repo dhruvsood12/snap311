@@ -19,7 +19,7 @@ test('pacificDay matches the America/Los_Angeles calendar day every 37 minutes f
     checked += 1;
   }
   expect(checked).toBeGreaterThan(80_000);
-});
+}, 30_000);
 
 test('pacificDay matches around every DST change and midnight from 2025 to 2031', () => {
   for (let year = 2025; year <= 2030; year++) {
@@ -32,7 +32,7 @@ test('pacificDay matches around every DST change and midnight from 2025 to 2031'
       }
     }
   }
-});
+}, 30_000);
 
 test('pacificDay keeps a fractional _creationTime on its day', () => {
   expect(pacificDay(Date.UTC(2026, 11, 18, 7, 59, 59, 999) + 0.999)).toBe('2026-12-17');

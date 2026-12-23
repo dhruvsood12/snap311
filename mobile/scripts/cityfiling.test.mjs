@@ -367,7 +367,7 @@ test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, 
 
 test('round 9: a 503 not yet speaks the writer-off line and offers no Try again (L-c)', () => {
   const result = RESULT.replace(/\s+/g, ' ');
-  assert.match(result, /const line = notYetLine \?\? reportFailedText\(\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \}/, 'the spoken failure is the writer-off line for not yet');
+  assert.match(result, /const line = notYetLine \?\? reportFailedText\(reportError\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \}/, 'the spoken failure is the writer-off line for not yet');
   assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/, 'the line is the one the error card shows');
   assert.match(result, /\{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton label=\{reportState === 'error' \? 'Try again' : 'Write my report'\} onPress=\{writeReport\} disabled=\{!canWrite\} loading=\{reportState === 'loading'\} accessibilityHint=\{canWrite \? undefined : hint\} \/> <Text style=\{\[type\.small, styles\.center\]\}>\{hint\}<\/Text> <\/> \)\}/, 'no Try again after a not yet, since it can only fail again, and no "Claude writes it" hint beside it');
   assert.match(result, /const details = detailsText\([^]*<CopyButton text=\{details\} label="Copy details for the city" \/>/, 'Copy details stays, the way to file it yourself');
@@ -770,9 +770,10 @@ function nodes(tree, out = []) {
 const shown = (tree) => nodes(tree).flatMap((node) => node.children.filter((child) => typeof child === 'string'));
 
 async function assertNoCheck(body, location, line) {
-  const { states, told, context } = await runCheck(body, location);
+  const { states, told, context, S } = await runCheck(body, location);
   assert.deepEqual(states, ['loading', 'none'], `${line}: the check ends as "no check", never as an error`);
-  assert.deepEqual(told, [{ focus: null, speech: ['Checking open city reports within 75 m.'] }, { focus: null, speech: [line] }], 'announced once, through the polite tell, with no focus move');
+  const spoken = `${line} ${S.noReportText(body, location, false)}`;
+  assert.deepEqual(told, [{ focus: null, speech: ['Checking open city reports within 75 m.'] }, { focus: null, speech: [spoken] }], 'announced once, with the line that says no report is written here (S11), through the polite tell, with no focus move');
   assert.equal(context, body);
   const card = await checkCard('none', body, location);
   const all = nodes(card);
@@ -793,11 +794,11 @@ async function assertNoCheck(body, location, line) {
 }
 
 async function assertCheckFailed(body, location, why) {
-  const { states, told, context } = await runCheck(body, location);
+  const { states, told, context, S } = await runCheck(body, location);
   const A = await import('../src/a11yText.ts');
   assert.deepEqual(states, ['loading', 'error'], why);
   const inSf = location === S4_SCREEN.sf;
-  assert.deepEqual(told, [A.checkNews({ state: 'loading' }, 75, false), A.checkNews({ state: 'error' }, 75, false, inSf)], why);
+  assert.deepEqual(told, [A.checkNews({ state: 'loading' }, 75, false), A.checkNews({ state: 'error' }, 75, false, inSf ? null : S.noReportText(context, location, true))], why);
   const card = await checkCard('error', context, location);
   const fault = nodes(card).find((node) => node.type === 'FaultCard');
   assert.ok(fault, `${why}: today's fault card stays`);
@@ -885,7 +886,7 @@ test('S4: a checked category that answers shows its count as before, and a no-ch
   for (const body of [serverBody(LA_WHERE, 'graffiti', true), serverBody(LA_WHERE, 'curb_ramp_defect', true)]) {
     const { states, told } = await runCheck(body, S4_SCREEN.la);
     assert.deepEqual(states, ['loading', 'ready'], body.label);
-    assert.deepEqual(told.at(-1), { focus: null, speech: ['No open reports of this kind within 75 m.'] }, body.label);
+    assert.deepEqual(told.at(-1), { focus: null, speech: ["No open reports of this kind within 75 m. Fixline can't write reports for Los Angeles yet. Copy the details and file them with MyLA311."] }, body.label);
   }
 });
 
