@@ -53,7 +53,7 @@ Neither PDDL nor CC0 requires attribution. Fixline credits each city anyway, so 
 - **Terms of use:** https://data.sandiego.gov/help/guides/terms/ [200]. The data is "as is" and "subject to error". Users indemnify the City and have a duty to defend it.
 - **Portal FAQ:** https://data.sandiego.gov/help/guides/faq/ [200] says there are no limits on use or redistribution of the data.
 - **What Fixline sends:** nothing about the resident. The server downloads the whole file with a conditional GET (`_download` in `serve/cities/sd.py`, User-Agent `snap311-city-context`) and searches its own copy (`offline = True`; `context` reads the local index).
-- **Area names for the live map:** `/map/save` calls `serve/area_name.py` for San Diego when `MAP_AREA_CITIES` turns it on, none by default. It reads the `comm_plan_name` column of the same file, so this sends nothing either.
+- **Area names for the live map:** `/map/save` calls `serve/area_name.py` for San Diego when `MAP_AREA_CITIES` turns it on, as Dhruv's server does since FILL (date). It reads the `comm_plan_name` column of the same file, so this sends nothing either.
 
 ## Training photos for Fixline's model
 

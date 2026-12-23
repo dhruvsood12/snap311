@@ -228,7 +228,8 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 - `/health` is not `ok`, or its `model_version` is not `ens2-siglip2-dinov2-s13`.
 - `/classify` returns a 5xx for a valid JPEG, or a warm request takes over 5 s. The measured time per image is 159.3 ms (`reports/parity_ens2-siglip2-dinov2-s13.json: timing.batched_ms_per_image_all_members`).
 - Without a key, `/report` answers a valid request with anything but 503, or 429 once a caller passes the limit for a minute (#275). Any other answer would mean it is trying to spend.
-- `reports:save` accepts a non-finite number, a string over its cap or an unknown category, or the Convex write-limit tests fail.
+- The map takes a write without its key: `reports:save` or `reports:confirm` stores anything, or the map service's own `/map/save` answers anything but 403 to a call without the key.
+- `/map/save` on the API accepts a non-finite number, a string over its cap or an unknown category, or the Convex write-limit tests fail.
 - `/report` or `/classify` takes a body over 11 MB, declared or chunked, without answering 413 `too_large`.
 - `scripts/check_all.sh` or CI fails on `main`.
 
@@ -236,10 +237,11 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 1. Revert the PR with `git revert`, through a PR. Never push to `main`, force-push or rewrite history (`CLAUDE.md`).
 2. API: once the revert is merged, run `git pull --ff-only` in the main checkout. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
 3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
+   - **Going back to before #251:** first empty `MAP_AREA_CITIES` and restart the API. Older functions don't know the `area` field, and Convex may refuse them while stored entries still have it (nobody has tried). With older functions, the map takes writes from anyone again, and today's app can't add to it.
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request, which contains #323. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request, which contains #323 and has been live since FILL (date). None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
 
 **No phone or simulator has shown the changes to the app's screens listed here.** They rest on tests, reviews and, for the map pins, the map library's source.
 
@@ -263,13 +265,13 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - #283: it drops a caveat about Expo Go that v2.0's device pass made unnecessary.
 - **Accessibility.** #308: the README and STATUS say that the redesigned app doesn't meet WCAG 2.1 AA yet.
 
-### The live map: merged, not running yet
-**As of Dec 23 2026 this isn't deployed.** Until it is, the map still takes writes from anyone under a limit that everyone shares, no entry gets an area name, and an app started from `main` can't add to the map. The live map's pull request brings:
+### The live map
+**Live since FILL (date), from FILL (commit).** Checked after the deploy: FILL (what was checked, and the result). The live map's pull request brings:
 - **Writes go only through Fixline's server (#251).** The map takes one only with a key that the server holds, so its address alone no longer lets anyone add a pin or a +1. The server limits each caller and all callers together ([serve/README.md](../serve/README.md), Live-map writes).
 - **What that doesn't stop:** a script that calls the server directly can still add false pins, within those limits. There is still no sign-in.
 - **A repeated Add to map or +1 counts once,** so a retry after a lost connection can't add a second pin.
-- **After the deploy, an older copy of the app can't add to the map.** It says that the map can't take the report.
-- **An entry can name the area it is near (#306, #320),** for people who can't see the map. It is off until `MAP_AREA_CITIES` turns a city on, and only San Diego can be turned on today. Only San Francisco reports can be added to the map, so no entry made in the app gets a name that way.
+- **An older copy of the app can't add to the map any more.** It says that the map can't take the report.
+- **An entry can name the area it is near (#306, #320),** for people who can't see the map. It is on for San Diego only. Only San Francisco reports can be added to the map, so no entry made in the app has a name yet, and #306 stays open.
 - **For whoever runs the server:** set `MAP_CONVEX_URL` and `MAP_WRITE_KEY`, or Add to map and +1 answer 503. `npm run seed:clear` no longer deletes the map's demo reports (#296).
 
 ### For whoever runs the server

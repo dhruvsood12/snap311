@@ -1,6 +1,6 @@
 # Fixline: architecture
 
-One page on how Fixline is put together, checked against the code at `c683603` (December 23, 2026). For what a resident sees and how to run it, read the [overview](OVERVIEW.md).
+One page on how Fixline is put together, checked against the code at `c683603` (December 23, 2026), and the live map's parts at FILL (the deployed commit). For what a resident sees and how to run it, read the [overview](OVERVIEW.md).
 
 ## The parts
 | Part | What it does | Where |
@@ -54,7 +54,7 @@ The Anthropic key stays on the server. The server sends it only to Anthropic's o
 The server needs its boundary file to tell the cities apart, so `scripts/fetch_boundaries.sh` is a required step for Los Angeles and San Diego. Without the file, it asks DataSF only about points inside a box around San Francisco and sends any other point to no city ([serve/README.md](../serve/README.md)).
 
 ## What the public map stores
-- **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, a +1 count and, if one was found, the name of the area near the point. Our server finds that name ([area_name.py](../serve/area_name.py)), only for the cities `MAP_AREA_CITIES` turns on, and the map checks it again ([areaName.ts](../convex/functions/areaName.ts)).
+- **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, a +1 count and, if one was found, the name of the area near the point. Our server finds that name ([area_name.py](../serve/area_name.py)), only for the cities `MAP_AREA_CITIES` turns on, and the map checks it again ([areaName.ts](../convex/functions/areaName.ts)). Today that is San Diego only. Only San Francisco reports can be added to the map, so no entry made in the app has a name yet ([#306](https://github.com/dhruvsood12/snap311/issues/306)).
 - **Shown to anyone:** the category, its work group, the rounded point, the day, the +1 count and, when one is stored, the area name ([publicReport](../convex/functions/reports.ts)). There is a city field too, but the app doesn't fill it yet.
 - **Refused or dropped:** encampment reports are refused. An address or a title is dropped if one is sent.
 - **Kept for:** 90 days. Older entries are hidden, and a daily job deletes them ([crons.ts](../convex/functions/crons.ts)). The deletion is on for the live map ([STATUS](STATUS.md#live)) and off by default in a fresh copy (`RETENTION_ENABLED`).
