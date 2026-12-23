@@ -1,5 +1,30 @@
 # Decisions (dated, with evidence; model choices on val only)
 
+## Index
+Added on December 24, 2026. The dated entries below are the record. They aren't reworded, so one that was replaced later still reads as it did then.
+
+**The decisions that shaped the project**
+- [2026-11-01](#2026-11-01): location doesn't change the category that the model picks.
+- [2026-11-02](#2026-11-02): the final model is two networks, averaged. Two larger ones missed their bar on [2026-11-30](#2026-11-30), so it stayed.
+- [2026-11-02](#2026-11-02): Claude merges its own pull requests once the checklist passes. The model, the test set, spending and anything public stay with Dhruv.
+- [2026-11-03](#2026-11-03): Claude is scored on the same test photos as the model, and those were chosen before the test.
+- [2026-12-02](#2026-12-02): the test was run once, and nothing was changed after it.
+- [2026-12-17](#2026-12-17): San Francisco, Los Angeles and San Diego get full support, each category as it was measured.
+- [2026-12-17](#2026-12-17): the public map gets rounded points and no encampments. On [2026-12-19](#2026-12-19) it was decided to keep it live, with no delay.
+- [2026-12-18](#2026-12-18): in reports outside San Francisco, contacts come from the city's file and not from Claude.
+- [2026-12-19](#2026-12-19): the app keeps the name Fixline.
+- [2026-12-19](#2026-12-19): the map's pins show the kind of work, not the agency.
+- [2026-12-21](#2026-12-21): no written reports in Los Angeles and San Diego until an evaluation passes. The first run failed ([Open](#open)). The second isn't final ([2026-12-23](#2026-12-23)).
+
+**Replaced later**
+
+| Entry | What it says | Replaced by |
+|---|---|---|
+| [2026-12-10](#2026-12-10) and [2026-12-17](#2026-12-17) | Each map pin has a letter for its agency | [2026-12-19](#2026-12-19), Q3: a symbol for the kind of work |
+| [2026-12-17](#2026-12-17) | The app's new name is Lupa | [2026-12-19](#2026-12-19), Q1: it stays Fixline |
+| [2026-12-19](#2026-12-19), Q2 | Add the package for a launch screen | [2026-12-23](#2026-12-23): the launch screen waits for a real build of the app |
+| [2026-12-19](#2026-12-19), Q7 | The privacy policy gives Dhruv's name and an email | The name stayed. The contact is GitHub Issues, with no email, since 2026-12-21 ([where it's written down](PRIVACY.md#notes-for-maintainers-not-part-of-the-policy)) |
+
 ## 2026-10-28
 - **Continue in a new private repo, `dhruvsood12/snap311`.** Mirrored from `dhruvsood12/CalHacks` with every branch, the tag and the `val-logits` release. The old repo stays as it was at the end of the hackathon.
 - **Land the hackathon work as one PR (#1) with merge commits.** All nine branches merge cleanly in dependency order, and merge commits keep Nirvaan's and Krishang's authorship.
