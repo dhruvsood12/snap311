@@ -195,12 +195,20 @@ export function textOnlyAskText() {
   return "Fixline couldn't find this address on the map. It can still use it as typed, but only in San Francisco. Is this address in San Francisco?";
 }
 
-export function writerOffText(city: string, channel: string) {
-  return `Fixline can't write reports for ${city} yet. Copy the details and file them with ${channel}.`;
+function fileYourselfText(place: string, channel: string) {
+  return channel === place ? `report the problem to ${place} directly` : `file them with ${channel}`;
 }
 
-export function retryOrCopyText(channel: string) {
-  return `Retry the check above, or copy the details and file them with ${channel}.`;
+export function writerOffText(place: string, channel: string) {
+  return `Fixline can't write reports for ${place} yet. Copy the details and ${fileYourselfText(place, channel)}.`;
+}
+
+export function retryOrCopyText(place: string, channel: string) {
+  return `Retry the check above, or copy the details and ${fileYourselfText(place, channel)}.`;
+}
+
+export function outsideCaliforniaText() {
+  return 'Fixline only knows where to report problems in California.';
 }
 
 export function textOnlyRefusedText() {

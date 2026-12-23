@@ -132,7 +132,7 @@ test('round 10 (design L-c focus): after a 503 not yet the unmounted Write butto
   assert.ok(card > 0 && footer > card, 'the error card comes before the footer');
   assert.match(
     code.slice(footer),
-    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> \{canReport \? \( <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{details\} label="Copy details for the city" \/>/,
+    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{details\} label="Copy details for the city" \/>/,
     'with no report yet, the next control after the hidden Write button is "Copy details for the city", not the report branch\'s "Copy report"',
   );
   const parts = flat(source('components/ResultParts.tsx'));

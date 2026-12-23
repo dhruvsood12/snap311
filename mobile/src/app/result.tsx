@@ -35,6 +35,7 @@ import {
   classifyFailedText,
   emergencyText,
   offMapText,
+  outsideCaliforniaText,
   reportFailedText,
   reportWrittenText,
   retryOrCopyText,
@@ -122,6 +123,7 @@ const NEARBY_MAX = 5;
 const TITLE = 'Step 2\u00A0of\u00A02';
 const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';
 const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';
+const CHECKING_HINT = 'Checking open city reports nearby…';
 const NO_REPORT_HINT = 'We never file for you. If someone is in danger, call 911.';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
@@ -996,6 +998,14 @@ function Result({ input }: { input: IdentifyRequest }) {
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;
   const channel = service?.channel ?? plan?.name ?? 'SF311';
+  const place = plan?.place ?? 'San Francisco';
+  const noReportLine = checking
+    ? CHECKING_HINT
+    : plan?.outside
+      ? outsideCaliforniaText()
+      : contextState === 'error'
+        ? retryOrCopyText(place, channel)
+        : writerOffText(place, channel);
   const details = detailsText(
     {
       name: chosen.name,
@@ -1060,16 +1070,14 @@ function Result({ input }: { input: IdentifyRequest }) {
       : !location
         ? 'No map point, so open city reports were not checked.'
         : checking
-          ? 'Checking open city reports nearby…'
+          ? CHECKING_HINT
           : contextState === 'error'
             ? 'Tick the box above to file without the check.'
             : contextState === 'skipped'
               ? 'Duplicate check skipped. This may already be open with the city.'
               : hasDuplicate && !duplicate
                 ? 'Say whether yours is the same issue first.'
-                : plan
-                  ? `Where Fixline can, Claude writes it in ${languageName(input.language)}, with an English copy for the city.`
-                  : `Claude writes it in ${languageName(input.language)}, with an English copy for the city.`;
+                : `Claude writes it in ${languageName(input.language)}, with an English copy for the city.`;
 
   return shell(
     <ScrollView
@@ -1271,11 +1279,9 @@ function Result({ input }: { input: IdentifyRequest }) {
                     : fileHint}
             </Text>
           </>
-        ) : !report && !canReport && !checking ? (
+        ) : !report && !canReport ? (
           <>
-            <Text style={type.bodyMuted}>
-              {contextState === 'error' ? retryOrCopyText(channel) : writerOffText(plan?.place ?? 'San Francisco', channel)}
-            </Text>
+            <Text style={type.bodyMuted}>{noReportLine}</Text>
             <CopyButton text={details} label="Copy details for the city" primary />
             {filingLink ? <View style={styles.grid}>{filingLink}</View> : null}
             {callLink}
@@ -1285,15 +1291,13 @@ function Result({ input }: { input: IdentifyRequest }) {
           <>
             {reportState === 'error' && notYetLine ? null : (
               <>
-                {canReport ? (
-                  <PrimaryButton
-                    label={reportState === 'error' ? 'Try again' : 'Write my report'}
-                    onPress={writeReport}
-                    disabled={!canWrite}
-                    loading={reportState === 'loading'}
-                    accessibilityHint={canWrite ? undefined : hint}
-                  />
-                ) : null}
+                <PrimaryButton
+                  label={reportState === 'error' ? 'Try again' : 'Write my report'}
+                  onPress={writeReport}
+                  disabled={!canWrite}
+                  loading={reportState === 'loading'}
+                  accessibilityHint={canWrite ? undefined : hint}
+                />
                 <Text style={[type.small, styles.center]}>{hint}</Text>
               </>
             )}
@@ -1302,6 +1306,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               {filingLink}
             </View>
             {callLink}
+            {reportState === 'error' && notYetLine ? <Text style={[type.small, styles.center]}>{NO_REPORT_HINT}</Text> : null}
           </>
         ) : null}
       </View>
