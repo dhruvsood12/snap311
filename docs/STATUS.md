@@ -61,7 +61,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-- Open `v2.0.1` issues (`gh issue list` on Dec 21): #214 to #216, #219 to #222, #224 to #237, #241 to #256 and #258, listed by title in the tracker. Ones that touch this release's wording: #222 (without the boundary file, `/context` sends LA and SD points to DataSF), #241 (LA and SD always offer Write my report, which fails after a photo upload), #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate), #258 (diagnose the two failing eval criteria). #240, "LA open checks stop on Jan 1 2027", is due Dec 31. #217 is a PR and #218 was a v2.0 bug fixed by #223.
+- Open `v2.0.1` issues (`gh issue list` on Dec 21): #214 to #216, #219 to #222, #224 to #237, #241 to #256 and #258, listed by title in the tracker. Ones that touch this release's wording: #222 (without the boundary file, `/context` sends LA and SD points to DataSF), #241 (LA and SD offered Write my report, which failed after a photo upload; fixed in #294), #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate), #258 (diagnose the two failing eval criteria). #240, "LA open checks stop on Jan 1 2027", is due Dec 31. #217 is a PR and #218 was a v2.0 bug fixed by #223.
 
 ### Release
 - v2.0 was tagged on Dec 21 on `a23cfc7`, after the release-candidate device pass (`docs/evidence/v2/rc-pass/README.md`) and the polish PR (#260). It covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.

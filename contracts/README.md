@@ -62,11 +62,12 @@ Rules for packs:
 
 ## Response fields added for V2
 
-`context.response.schema.json` and `report.response.schema.json` gain four optional properties, the same in both. No request schema changed and every v1 response is still valid.
+`context.response.schema.json` and `report.response.schema.json` gain four optional properties, the same in both, and `/context` gains a fifth, `report_writer_on`. No request schema changed and every v1 response is still valid.
 - `jurisdiction`: `{id, kind, name, county, near_boundary}`. `kind` is `adapter_city`, `ca_city`, `ca_unincorporated` or `outside_ca`.
 - `request_type`: `{name, department, authority_group, live_check}`, or null when the jurisdiction has no type for the label. `authority_group` is the label's group in `work_groups.json`.
 - `filing`: `{name, url, phone, app, verified_on}`, plus `phone_label` when there is a phone from a city pack. `url` is null where no link was confirmed. For an `adapter_city`, `phone` is the first pack line whose `reports_for` covers the label (for a not-handled label, the redirect's line, only if `reports_for` covers the label too), and `phone_label` is that line's `label`, which the app shows next to the number. With no such line, `phone` is null and `phone_label` is absent. A `ca_generic` place's phone has no label, so the app offers no call for it.
 - `pack_version`: the `pack_version` of the pack that answered.
+- `report_writer_on` (`/context` only): whether the report writer is turned on for the point's city. It is always true in San Francisco and says nothing about the API key. A missing value is no answer, never a no.
 
 **Rules**
 - Labels are always the `label` strings from `categories.json` (snake_case). Display text comes from `display_name`.
