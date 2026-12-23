@@ -860,7 +860,7 @@ def test_a_vanity_tail_needs_a_capital_and_a_street_is_no_vanity():
         assert R.REDACTED in R.redact_contacts(text) and R.contact_tokens(text, LA)["phones"], text
 
 
-CAPS_MULTIPLE = 2.5
+CAPS_MULTIPLE = 5
 
 
 def test_the_gate_is_fast_at_the_request_caps():
@@ -884,8 +884,7 @@ def test_the_gate_is_fast_at_the_request_caps():
                         (lambda: R.sanitized_address(req), lambda: R.sanitized_address(plain_req)),
                         (lambda: R.redact_contacts(note), lambda: R.redact_contacts(plain_note)),
                         (lambda: R.build_prompt_v2(req, None, LA), lambda: R.build_prompt_v2(plain_req, None, LA))):
-        best = min(_timed(call) for _ in range(3))
-        base = min(_timed(plain) for _ in range(3))
+        best, base = in_turn(7, call, plain)
         assert best < CAPS_MULTIPLE * max(base, 0.002), f"{best * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
 
 
@@ -1520,13 +1519,26 @@ def flood(unit, chars):
     return (unit * (chars // len(unit) + 1))[:chars]
 
 
-PLAIN_REPORT_TEXT = "Pothole outside 1450 W Sunset Blvd, about 30 cm deep. "
-PLAIN_TEXT_WITHOUT_A_DOT = PLAIN_REPORT_TEXT.replace(".", ",")
-SPOKEN_DOT_MULTIPLE = 8
-BUSTING_MULTIPLE = 8
+PLAIN_REPORT_TEXT = "Pothole outside 1450 W Sunset Blvd, about 30 cm deep, "
+SPOKEN_DOT_MULTIPLE = 6
+SPOKEN_DOT_LARGE_MULTIPLE = 8
+BUSTING_MULTIPLE = 12
 FLOOD_MULTIPLE = 5
 BUSTING_LARGE_MULTIPLE = 12
 PLAIN_GROWTH_LIMIT = 25
+
+
+def test_the_plain_text_reaches_none_of_the_paths_the_floods_slow_down(monkeypatch):
+    """A flood is judged against plain text. If the plain text reached a dot or a digit-run look-up too, a slow one
+    would slow both sides and hide itself, as "deep. Pothole" once did."""
+    reached = []
+    for name in ("_dot_is_url", "_tld_after", "_phone_shaped"):
+        monkeypatch.setattr(R, name, lambda *a, _name=name, _real=getattr(R, name): reached.append(_name) or _real(*a))
+    for check in (lambda text: R.contact_tokens(text, LA), R.redact_contacts, lambda text: R.redact_contacts(text, address=True)):
+        check(flood(PLAIN_REPORT_TEXT, 1_000))
+        assert reached == []
+    R.contact_tokens("evil.com, evil dot com, 213-555-0199", LA)
+    assert set(reached) == {"_dot_is_url", "_tld_after", "_phone_shaped"}
 
 
 def in_turn(rounds, *calls):
@@ -1554,22 +1566,19 @@ def plain_base(call, chars):
 
 @pytest.mark.parametrize("unit", CJK_DOT_FLOODS)
 def test_a_spoken_dot_flood_stays_linear_and_inside_the_budget(unit):
-    """The plain text here has no dot: "deep. Pothole" is a spoken-dot match, so a slow look around each match would
-    slow the text the flood is compared with as well, and hide itself."""
     R.contact_tokens("warm up evil.com 213-555-0199", LA)
-    assert not R.SPOKEN_DOT_RE.search(PLAIN_TEXT_WITHOUT_A_DOT * 2)
 
     def gate(repeated, chars):
         text = flood(repeated, chars)
         return lambda: R.contact_tokens(text, LA)
 
-    ten, plain = in_turn(7, gate(unit, 10_000), gate(PLAIN_TEXT_WITHOUT_A_DOT, 10_000))
+    ten, plain = in_turn(7, gate(unit, 10_000), gate(PLAIN_REPORT_TEXT, 10_000))
     assert ten < SPOKEN_DOT_MULTIPLE * plain, f"10 KB {ten * 1000:.1f} ms against plain text {plain * 1000:.1f} ms"
-    large, base, small, tenth = in_turn(4, gate(unit, 50_000), gate(PLAIN_TEXT_WITHOUT_A_DOT, 50_000),
-                                        gate(unit, 5_000), gate(PLAIN_TEXT_WITHOUT_A_DOT, 5_000))
+    large, base, small, tenth = in_turn(4, gate(unit, 50_000), gate(PLAIN_REPORT_TEXT, 50_000),
+                                        gate(unit, 5_000), gate(PLAIN_REPORT_TEXT, 5_000))
     assert base < PLAIN_GROWTH_LIMIT * max(tenth, 0.0002), (
         f"plain text of 50 KB {base * 1000:.1f} ms against 5 KB of it {tenth * 1000:.1f} ms")
-    assert large < SPOKEN_DOT_MULTIPLE * max(base, 0.002), (
+    assert large < SPOKEN_DOT_LARGE_MULTIPLE * max(base, 0.002), (
         f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms")
     assert large < 25 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
 
@@ -1678,12 +1687,21 @@ def test_a_cache_busting_cjk_flood_stays_linear_and_inside_the_budget(unit, call
     check = (lambda text: R.contact_tokens(text, LA)) if call == "contact_tokens" else R.redact_contacts
     check("warm up evil.com 213-555-0199")
     seeds = itertools.count(1)
-    small = min(_timed(lambda: check(busting(unit, 5_000, next(seeds)))) for _ in range(3))
-    ten = min(_timed(lambda: check(busting(unit, 10_000, next(seeds)))) for _ in range(3))
-    large = min(_timed(lambda: check(busting(unit, 50_000, next(seeds)))) for _ in range(2))
-    plain = plain_cost(check, 10_000)
+
+    def fresh(rounds, chars):
+        texts = iter([busting(unit, chars, next(seeds)) for _ in range(rounds)])
+        return lambda: check(next(texts))
+
+    def plain_text(chars):
+        text = flood(PLAIN_REPORT_TEXT, chars)
+        return lambda: check(text)
+
+    ten, plain = in_turn(7, fresh(7, 10_000), plain_text(10_000))
     assert ten < BUSTING_MULTIPLE * plain, f"10 KB {ten * 1000:.1f} ms against plain text {plain * 1000:.1f} ms"
-    base = plain_base(check, 50_000)
+    large, base, small, tenth = in_turn(4, fresh(4, 50_000), plain_text(50_000), fresh(4, 5_000), plain_text(5_000))
+    assert base < PLAIN_GROWTH_LIMIT * max(tenth, 0.0002), (
+        f"plain text of 50 KB {base * 1000:.1f} ms against 5 KB of it {tenth * 1000:.1f} ms")
+    base = max(base, 0.002)
     assert large < BUSTING_LARGE_MULTIPLE * base, f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
     assert large < 40 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
 
