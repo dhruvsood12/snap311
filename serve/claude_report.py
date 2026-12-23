@@ -16,12 +16,13 @@
   thinking left on. Server-side fallbacks are enabled when the SDK accepts them
   (betas=["server-side-fallback-2026-07-01"], fallbacks="default"), else the same call without them.
 - Effort: output_config effort comes from REPORT_EFFORT, one of low, medium, high, xhigh or max, default low
-  (unset or empty). Any other value is a ReportError before a client is built or a call is made. The API's
-  /health does not check it.
+  (unset or empty). Any other value is a ReportEffortRefused before a client is built or a call is made. The API
+  checks it too (effort_ok): /health says report_ready false and /report answers 503 before the report budget.
 - stop_reason is read from the raw response before the output is validated (parse raises on a refusal that
-  carries text). "refusal" -> ReportRefused. Only "end_turn" is parsed: any other value, such as max_tokens or
-  schema_enforcement_failed, is a ReportError that names it, or says "unexpected" for one not in STOP_REASONS,
-  even when the text would parse. A rejected answer is not retried, and its usage is metered first.
+  carries text). "refusal" -> ReportRefused. Only "end_turn" is parsed: any other value is a ReportError that
+  names it, or says "unexpected" for one not in STOP_REASONS, even when the text would parse. max_tokens is a
+  ReportMaxTokens, schema_enforcement_failed a ReportSchemaNotEnforced and every other one a ReportStopReason,
+  so the API's log tells them apart. A rejected answer is not retried, and its usage is metered first.
 - Never calls any SF 311 endpoint. 30 s timeout, no SDK retries (the app answers or 503s within ~30 s).
 - ANTHROPIC_BASE_URL is taken only as https on api.anthropic.com or on 127.0.0.1 or ::1, with no path, query or
   fragment (serve/overrides.py). Any other value is a ReportError before a client is built, and the app treats the
@@ -155,6 +156,22 @@ class ReportDepartmentMismatch(ReportError):
 
 class ReportContactMismatch(ReportError):
     """The v2 report text carries something URL-like or phone-like. Contacts come from `filing` only."""
+
+
+class ReportEffortRefused(ReportError):
+    """REPORT_EFFORT is not one of EFFORTS."""
+
+
+class ReportMaxTokens(ReportError):
+    """The answer stopped at MAX_TOKENS (stop_reason == 'max_tokens')."""
+
+
+class ReportSchemaNotEnforced(ReportError):
+    """The API could not hold the answer to the schema (stop_reason == 'schema_enforcement_failed')."""
+
+
+class ReportStopReason(ReportError):
+    """Any other stop_reason that is not end_turn."""
 
 
 # ----------------------------------------------------------------------------
@@ -1659,12 +1676,17 @@ def _client(timeout: float):
                                **options)
 
 
+def effort_ok() -> bool:
+    """True when EFFORT is one the API takes. serve/app.py asks before it calls the writer ready."""
+    return EFFORT in EFFORTS
+
+
 @contextlib.contextmanager
 def _owned(client, timeout: float):
     """client when the caller passed one, else a client from _client(timeout), closed when the block ends. A
-    REPORT_EFFORT outside EFFORTS is a ReportError first, so no client is built and no call is made."""
-    if EFFORT not in EFFORTS:
-        raise ReportError(f"REPORT_EFFORT is refused: it must be one of {', '.join(EFFORTS)}")
+    REPORT_EFFORT outside EFFORTS is a ReportEffortRefused first, so no client is built and no call is made."""
+    if not effort_ok():
+        raise ReportEffortRefused(f"REPORT_EFFORT is refused: it must be one of {', '.join(EFFORTS)}")
     if client is not None:
         yield client
         return
@@ -1735,7 +1757,8 @@ def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jur
 
 def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None, fallbacks: bool = True):
     """(parsed Report, response). stop_reason is read from the raw response before the output is validated: a
-    refusal is a ReportRefused, and anything but end_turn is a ReportError. Usage is metered before either."""
+    refusal is a ReportRefused, and anything but end_turn is a ReportError. The model and its usage, None when
+    the answer has none, are metered before either."""
     import anthropic
 
     try:
@@ -1748,13 +1771,16 @@ def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | N
         raise ReportApiError("claude connection error") from e
 
     payload = raw.http_response.json()
-    if meter is not None and isinstance(payload.get("usage"), dict):
-        meter.append({"usage": payload["usage"], "model": payload.get("model")})
+    if meter is not None:
+        usage = payload.get("usage")
+        meter.append({"usage": usage if isinstance(usage, dict) else None, "model": payload.get("model")})
     if payload.get("stop_reason") == "refusal":
         raise ReportRefused(f"claude refused ({(payload.get('stop_details') or {}).get('category')})")
     stop = payload.get("stop_reason")
     if stop != "end_turn":
-        raise ReportError(f"no structured output (stop_reason={stop if stop in STOP_REASONS else 'unexpected'})")
+        kind = (ReportMaxTokens if stop == "max_tokens" else
+                ReportSchemaNotEnforced if stop == "schema_enforcement_failed" else ReportStopReason)
+        raise kind(f"no structured output (stop_reason={stop if stop in STOP_REASONS else 'unexpected'})")
     resp = raw.parse()
     parsed = getattr(resp, "parsed_output", None)
     if parsed is None:

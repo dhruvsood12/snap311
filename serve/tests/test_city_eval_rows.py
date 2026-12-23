@@ -162,7 +162,8 @@ def dev(tmp_path, monkeypatch):
 
 
 def args(d, *extra):
-    return ["--ids", str(d.ids), "--data-dir", str(d.dir), *extra]
+    live = ["--expect-model", E.R.MODEL, "--expect-effort", E.R.EFFORT] if "--live" in extra else []
+    return ["--ids", str(d.ids), "--data-dir", str(d.dir), *live, *extra]
 
 
 def answered(item, request, client, worst_usd=0.0):
