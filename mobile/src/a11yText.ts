@@ -57,12 +57,12 @@ export function mapBusyText(wait: string) {
   return `The map is busy. Try again in ${wait}.`;
 }
 
-export function mapLimitedText(wait: string) {
-  return `You've added to the live map as often as Fixline allows for now. Wait ${wait} to add more.`;
+export function mapSaveLimitedText(wait: string, filingName?: string) {
+  return `Too many reports were added to the map from your network. Try again in ${wait}, or copy this report and ${fileItText(filingName)}.`;
 }
 
-export function mapSaveLimitedText(wait: string, filingName?: string) {
-  return `${mapLimitedText(wait)} You can still copy this report and ${fileItText(filingName)}.`;
+export function plusOneLimitedText(wait: string) {
+  return `Too many +1 taps came from your network. Try again in ${wait}.`;
 }
 
 export function mapNeedsServerText() {
@@ -101,8 +101,8 @@ export function plusOneGoneLabel() {
   return 'Report removed. This report is no longer on the map.';
 }
 
-export function plusOneBusyLabel(busyMessage: string) {
-  return `Map busy, retry. ${busyMessage}`;
+export function plusOneRetryLabel(reason: string) {
+  return `Retry +1. ${reason}`;
 }
 
 export function photoAddedText() {

@@ -13,7 +13,6 @@ import {
 import { usingMock } from '../api';
 import {
   fileItText,
-  plusOneBusyLabel,
   plusOneDoneLabel,
   plusOneDoneText,
   plusOneErrorLabel,
@@ -22,6 +21,7 @@ import {
   plusOneGoneText,
   plusOneLabel,
   plusOneNeedsServerText,
+  plusOneRetryLabel,
 } from '../a11yText';
 import { announce } from './announce';
 import { Text } from './Text';
@@ -64,7 +64,7 @@ function Row({ label, spoken, children }: { label: string; spoken: string; child
   );
 }
 
-function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
+function PlusOne({ cluster, reportId, onNote }: { cluster: ReportCluster; reportId: string; onNote: (note: string | null) => void }) {
   const styles = useStyles();
   const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
@@ -72,7 +72,6 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
   );
   const [busy, setBusy] = useState(() => plusOneBusyText(null));
   const initial = useRef(state);
-  const { type } = useTheme();
 
   useEffect(() => {
     if (state === initial.current) {
@@ -94,6 +93,10 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
       void follow(pending.current);
     }
   }, []);
+
+  useEffect(() => {
+    onNote(state === 'busy' ? busy : null);
+  }, [state, busy]);
 
   async function follow(request: Promise<unknown>) {
     try {
@@ -118,7 +121,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
   }
 
   if (usingMock) {
-    return <Text style={[type.small, { flex: 1 }]}>{plusOneNeedsServerText()}</Text>;
+    return null;
   }
 
   const label =
@@ -128,13 +131,11 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
         ? '+1 added'
         : state === 'gone'
           ? 'Report removed'
-          : state === 'busy'
-            ? 'Map busy, retry'
-            : state === 'error'
-              ? 'Retry +1'
-              : (cluster.count ?? 1) > 1
-                ? '+1 this report'
-                : 'Same issue? +1';
+          : state === 'busy' || state === 'error'
+            ? 'Retry +1'
+            : (cluster.count ?? 1) > 1
+              ? '+1 this report'
+              : 'Same issue? +1';
   return (
     <SecondaryButton
       label={label}
@@ -151,7 +152,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
             : state === 'gone'
               ? plusOneGoneLabel()
               : state === 'busy'
-                ? plusOneBusyLabel(busy)
+                ? plusOneRetryLabel(busy)
                 : state === 'error'
                   ? plusOneErrorLabel()
                   : plusOneLabel(label)
@@ -183,6 +184,7 @@ export function ClusterCard({
   const focusTarget = useRef<ComponentRef<typeof Text>>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  const [plusOneNote, setPlusOneNote] = useState<string | null>(null);
   const swipe = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_event, gesture) => sheetPulled(gesture.dy, gesture.dx),
@@ -316,22 +318,26 @@ export function ClusterCard({
           {modelSpoken ? <Row label="Model" spoken={modelSpoken}>{modelSpoken}</Row> : null}
         </View>
         <View style={styles.actions}>
-          <PlusOne key={reportId} reportId={reportId} cluster={cluster} />
+          <PlusOne key={reportId} reportId={reportId} cluster={cluster} onNote={setPlusOneNote} />
           <SecondaryButton label="Report it too" onPress={reportItToo} style={styles.action} />
         </View>
-        <Text style={type.small}>
-          {sf
-            ? '+1 counts on this map only. To tell the city, file on sf311.org.'
-            : service
-              ? `+1 counts on this map only. To tell the city, ${fileItText(service.channel)}.`
-              : '+1 counts on this map only.'}
+        <Text style={plusOneNote ? styles.note : type.small}>
+          {plusOneNote
+            ? plusOneNote
+            : usingMock
+              ? plusOneNeedsServerText()
+              : sf
+                ? '+1 counts on this map only. To tell the city, file on sf311.org.'
+                : service
+                  ? `+1 counts on this map only. To tell the city, ${fileItText(service.channel)}.`
+                  : '+1 counts on this map only.'}
         </Text>
       </ScrollView>
     </View>
   );
 }
 
-const useStyles = themed(({ colors }) =>
+const useStyles = themed(({ colors, type }) =>
   StyleSheet.create({
   sheet: {
     position: 'absolute',
@@ -360,6 +366,7 @@ const useStyles = themed(({ colors }) =>
   bodyContent: { gap: 10 },
   agency: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   agencyName: { flex: 1 },
+  note: { ...type.small, color: colors.danger },
   grid: { borderTopWidth: hairline, borderTopColor: colors.border },
   row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border },
   rowLabel: { lineHeight: 18 },

@@ -1,4 +1,4 @@
-import { mapBusyText, mapLimitedText } from './a11yText';
+import { mapBusyText, plusOneLimitedText } from './a11yText';
 import { api } from './api';
 import { plusOneAnswered, writeOutcome, writeWait } from './mapSave';
 import { confirmBody, newRequestId } from './mapWrite';
@@ -11,5 +11,5 @@ export function sendPlusOne(reportId: string) {
 }
 
 export function plusOneBusyText(error: unknown) {
-  return (writeOutcome('confirm', error) === 'limited' ? mapLimitedText : mapBusyText)(writeWait(error));
+  return (writeOutcome('confirm', error) === 'limited' ? plusOneLimitedText : mapBusyText)(writeWait(error));
 }

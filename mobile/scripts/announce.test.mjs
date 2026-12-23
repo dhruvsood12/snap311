@@ -20,9 +20,9 @@ import {
   optionLabel,
   photoAddedText,
   plusOneDoneText,
-  plusOneBusyLabel,
   plusOneErrorLabel,
   plusOneFailedText,
+  plusOneRetryLabel,
   reportFailedText,
   reportWrittenText,
 } from '../src/a11yText.ts';
@@ -104,9 +104,9 @@ test('address matches are counted', () => {
 test('plus one labels start with the visible text', () => {
   assert.equal(plusOneErrorLabel(), 'Retry +1. Plus one failed.');
   assert.ok(plusOneErrorLabel().startsWith('Retry +1'));
-  const busy = plusOneBusyLabel('The map is busy. Try again in a minute.');
-  assert.equal(busy, 'Map busy, retry. The map is busy. Try again in a minute.');
-  assert.ok(busy.startsWith('Map busy, retry'));
+  const busy = plusOneRetryLabel('The map is busy. Try again in a minute.');
+  assert.equal(busy, 'Retry +1. The map is busy. Try again in a minute.', 'a busy map and the caller cap read like any Retry, with the reason');
+  assert.ok(busy.startsWith('Retry +1'));
 });
 
 test('no announcement text uses an em dash or the old product name', () => {
@@ -124,7 +124,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     areaLabel: [3, 2],
     zoomedText: [3],
     modeText: [true],
-    plusOneBusyLabel: ['The map is busy.'],
+    plusOneRetryLabel: ['The map is busy.'],
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
@@ -191,7 +191,7 @@ const PLUS_ONE_VISIBLE = {
   several: '+1 this report',
   done: '+1 added',
   error: 'Retry +1',
-  busy: 'Map busy, retry',
+  busy: 'Retry +1',
 };
 
 test('every +1 accessible name starts with its visible text', () => {
@@ -202,7 +202,7 @@ test('every +1 accessible name starts with its visible text', () => {
     several: texts.plusOneLabel(PLUS_ONE_VISIBLE.several),
     done: texts.plusOneDoneLabel(),
     error: plusOneErrorLabel(),
-    busy: plusOneBusyLabel('The map is busy.'),
+    busy: plusOneRetryLabel('The map is busy.'),
   };
   for (const [state, name] of Object.entries(names)) {
     assert.ok(name.startsWith(PLUS_ONE_VISIBLE[state]), `${state}: "${name}"`);

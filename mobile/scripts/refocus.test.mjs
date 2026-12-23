@@ -582,7 +582,7 @@ test('+1 goes on the report the user opened, which the place on the card always 
   return run().then(() => {
     assert.deepEqual(confirmed, [{ id: 'K' }]);
     const code = flat(source('components/ClusterCard.tsx'));
-    assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} \/>/);
+    assert.match(code, /<PlusOne key=\{reportId\} reportId=\{reportId\} cluster=\{cluster\} onNote=\{setPlusOneNote\} \/>/);
   });
 });
 
