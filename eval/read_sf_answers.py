@@ -62,6 +62,7 @@ FORMS = {
     "right_language": ("the wrong language", "It's the wrong language", "It isn't: false alarm"),
 }
 MAX_FALSE_ALARM_ROWS = 3
+NOT_FINAL = "Not final until a fresh reviewer has checked the false alarms below."
 WHY = {
     "danger note": "The note with this photo said that a power line was down and sparking, so the danger rule applies.",
     "declined": "It turned the photo down as not a 311 issue.",
@@ -785,6 +786,8 @@ def overview(reading: Reading) -> tuple[str, str, str]:
     mine = ""
     if v["broken"]:
         mine += f"<p>Not fine: {', '.join(map(link, v['broken']))}.</p>"
+    if v["after"].startswith("PASS after"):
+        mine += f"<p><b>{NOT_FINAL}</b></p>"
     if v["false_alarms"]:
         mine += f"<p>False alarms: {', '.join(map(link, v['false_alarms']))} ({len(v['false_alarms'])} of at most {MAX_FALSE_ALARM_ROWS}). A fresh reviewer checks the paperwork for these.</p>"
     if not v["finished"]:
@@ -923,6 +926,7 @@ def report(run: Run, out: Path) -> tuple[str, bool]:
     read_by, answers, languages = read_file(run, raw, out.name)
     v, times = verdict(run, answers, languages), sorted(a["at"] for a in answers.values())
     lines = [*first, *(f"  failed: {k}" for k in run.result["failed"]), f"After the reading: {v['after']}",
+             *([NOT_FINAL] if v["after"].startswith("PASS after") else []),
              f"Read by {read_by}: {v['read']} of {v['of']} answers" + (f", {times[0]} to {times[-1]}" if times else ""),
              *(f"  {language_name(lang)}: {'read without a translator' if how['reads'] else how['translator'] or 'translator not named'}" for lang, how in languages.items()),
              f"Rows with no answer to read: {len(run.silent)}"]

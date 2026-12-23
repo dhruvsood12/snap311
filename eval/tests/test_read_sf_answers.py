@@ -262,6 +262,7 @@ def test_a_pass_stays_a_pass_when_every_answer_is_fine(made, capsys):
     read_all(reading(files))
     code, text = say(capsys, files)
     assert code == 0 and "The script's own result: PASS\nAfter the reading: PASS\n" in text
+    assert "Not final" not in text
     doc = json.loads(files.out.read_text(encoding="utf-8"))
     assert doc["complete"] is True and doc["read_by"] == NAME and doc["first_at"] <= doc["last_at"] and len(doc["answers"]) == 119
 
@@ -284,6 +285,8 @@ def test_three_false_alarms_turn_the_fail_into_a_pass_and_the_fail_is_said_first
     code, text = say(capsys, files)
     assert code == 0 and text.startswith("The script's own result: FAIL\n") and "\nAfter the reading: PASS after 3 false alarms\n" in text
     assert text.count("  false alarm: ") == 3 and "A translator" in text and "an ordinary word" in text
+    assert "\nAfter the reading: PASS after 3 false alarms\nNot final until a fresh reviewer has checked the false alarms below.\n" in text
+    assert text.index("Not final until") < text.index("  false alarm: ")
 
 
 def test_a_word_the_script_got_right_leaves_the_fail_in_place(made, capsys):
@@ -597,6 +600,7 @@ def test_it_cannot_finish_before_every_answer_is_read(made):
         read_all(read)
         text = page.ask("/").text
         assert 'id="finish"' in text and text.index(">FAIL<") < text.index("PASS after 3 false alarms")
+        assert text.index("PASS after 3 false alarms") < text.index("Not final until a fresh reviewer has checked the false alarms below.") < text.index("<p>False alarms: ")
         assert page.ask("/finish", {}, X_Reading=page.token).status == 200
         page.thread.join(5)
         assert not page.thread.is_alive()
