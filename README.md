@@ -14,7 +14,7 @@
 
 <p align="center">
   The image model names the right category for <b>78.0%</b> of 4,372 test photos. <a href="#headline-numbers">The test was run once</a>.<br>
-  Could Claude do that job after seeing two example photos of each kind? On 1,020 of the test photos, picked beforehand, Claude Opus 5.5 got 71.0% and the model 79.8%. So the model names the problem, and Claude writes the report.<br>
+  Could Claude do that job after seeing two example photos of each kind? On 1,020 of the test photos, picked beforehand, Claude Opus 5.5 got 71.0% and the model 79.8%. So the model kept that job, and Claude writes the report.<br>
   Written reports for Los Angeles and San Diego failed their first evaluation, and <a href="#engineering-highlights">are still switched off</a>.
 </p>
 
@@ -109,7 +109,7 @@ Six San Francisco validation photos, never the test set, sent to the served mode
 ### Measuring it honestly
 - **A test set scored once.** The [ledger](reports/TEST_LEDGER.md) lists every test run, each [written down before it ran](docs/DECISIONS.md#2026-12-02). [CI fails](scripts/guard_repo.py) if code outside the evaluation and data scripts names the test files. One slip, a single row shown to a review agent, is [on record](docs/DECISIONS.md#2026-11-02).
 - **A failed evaluation kept a feature off.** Claude's reports for cities outside San Francisco missed [two of the 11 rules](reports/city_report_eval.json) set before any call. A [second try](reports/city_report_eval_run2.json), with a changed prompt and new photos, passed under revised rules, again set beforehand. It would still have missed one of the first rules. A person still has to read every answer before the feature can go on. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation).
-- **A near miss stayed a miss.** A larger model fell short of the bar set for it [by less than 0.001](reports/probe_vitl_gate.json), and it was [dropped](docs/DECISIONS.md#2026-11-30).
+- **A near miss stayed a miss.** A larger model fell short of a bar set beforehand [by less than 0.001](reports/probe_vitl_gate.json), and it was [dropped](docs/DECISIONS.md#2026-11-30).
 
 ### Building it safely
 - **Only the server can write to the public map, and the map stores very little.** The app [rounds each location](mobile/src/mapWrite.ts) to about 100 m before sending it for the map, which has no field for a photo and drops any address. The server holds the write key and [limits how much each network can add](serve/mapwrite.py). Entries are hidden after 90 days, and a daily job then deletes them. Tests cover [what is stored and shown](convex/tests/mapPrivacy.test.ts), [the 90 days](convex/tests/retention.test.ts) and [the writes](serve/tests/test_map_write.py). There is no sign-in, so someone could still add false pins [within those limits](SECURITY.md#not-protected-yet).
@@ -128,7 +128,7 @@ flowchart TD
   Model --> City["Finds the city<br/>from the location"]
   City --> SF["San Francisco<br/>open reports from DataSF"]
   City --> LA["Los Angeles<br/>open reports from MyLA311"]
-  City --> SD["San Diego<br/>open reports from Get It Done"]
+  City --> SD["San Diego<br/>open reports from a daily Get It Done file"]
   SF --> Claude["Claude writes the report<br/>and gives a second opinion"]
   LA --> Details["Request type, filing link<br/>and details to copy"]
   SD --> Details

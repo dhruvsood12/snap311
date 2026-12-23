@@ -17,7 +17,7 @@ One page on how Fixline is put together, checked against the code at `c683603` (
 ```mermaid
 flowchart TD
   accTitle: What runs where, and what is sent
-  accDescr: The app on the phone sends the photo and location to the image model on Fixline's server, the category and location to the part that finds the city and its data, and, after Write my report, the report's details to the report writer. The server sends the location and the kind of problem to San Francisco's or Los Angeles's open data, and, in San Francisco only, the photo, address and note to Claude. Only after Add to map, the app sends the report's kind and rounded location to the server, which passes them to the public live map. The photo never goes there. The app reads the map straight from Convex.
+  accDescr: The app on the phone sends the photo and location to the image model on Fixline's server, the category and location to the part that finds the city and its data, and, after Write my report, the report's details to the report writer. The server sends the location and the kind of problem to San Francisco's or Los Angeles's open data, and, in San Francisco only, the photo, address and note to Claude. Only after Add to map or +1 does the app send anything for the public live map. It goes to the server, which passes it on, with the location rounded and never the photo. The app reads the map's pins and counts straight from Convex.
   subgraph phone["The phone"]
     App["App<br/>React Native"]
   end
@@ -37,8 +37,9 @@ flowchart TD
   App -->|"after Write my report"| Writer
   Router -->|"location, kind of problem"| Data
   Writer -->|"photo, address, note"| Claude
-  App -.->|"after Add to map,<br/>never the photo"| Saves
+  App -.->|"after Add to map or +1,<br/>never the photo"| Saves
   Saves -.-> Convex
+  Convex -.->|"pins and counts"| App
 ```
 
 The arrows name the main things sent. The picture leaves out San Diego's open data, which the server downloads once a day without sending anything about a resident, and Apple or Google, which turn a location into an address. [Trust boundaries](#trust-boundaries) has the full list.

@@ -23,7 +23,7 @@ Both were scored on the same 1,020 test photos, chosen before the test. Claude O
 | A simple classifier on SigLIP 2's image features | 72.8% (70.1% to 76.1%) |
 | Claude Opus 5.5 | 71.0% (68.2% to 74.1%) |
 
-Asking Claude about the unsure photos was the obvious design, and it didn't help. So the model names the problem, and Claude does what the model can't: write the report, give a second opinion and flag a danger.
+Asking Claude about the unsure photos was the obvious design, and it didn't help. So naming the problem stayed the model's job, and Claude does what the model can't: write the report, give a second opinion and flag a danger.
 
 <sub>[`final_eval.json`](../reports/final_eval.json), `subset_1020`.</sub>
 
