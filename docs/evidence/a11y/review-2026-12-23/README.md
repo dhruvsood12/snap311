@@ -14,3 +14,7 @@
 | S2 to S4. No quick way to 911, and the order and speech of the 911 card | #305 |
 
 **S1 is wider than the report says.** After the review, the coordinator found that changing the category, or retrying the open-reports check, while Claude is writing also drops an emergency answer. #304 covers both.
+
+**Notes added for #305, for whoever runs the report's device checklist:**
+- **Never tap *In danger? Call 911* or *Call 911*: each calls 911 for real.** Since #305 the link is on Report and Result, so it is on screen in most steps.
+- **V8 has one more case:** a card that starts below the part of the screen you can see. On Android the scroll to it takes about 250 ms, as long as the wait before the focus move, so check that focus still lands on the title.
