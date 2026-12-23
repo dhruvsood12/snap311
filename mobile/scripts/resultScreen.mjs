@@ -1,0 +1,299 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import React, { cloneElement, createElement } from 'react';
+import { appModule, stubModule } from './appModules.mjs';
+import { labels, liveApp, shownText } from './renderApp.mjs';
+
+export const example = (name) => JSON.parse(readFileSync(new URL(`../../contracts/examples/${name}`, import.meta.url), 'utf8'));
+const words = (children) => [children].flat(3).filter((part) => typeof part === 'string' || typeof part === 'number').join('');
+
+export const log = [];
+export const opened = [];
+const handlers = new Map();
+const fields = new Map();
+export const hardware = [];
+export const alerts = [];
+export const showing = () => alerts.filter((alert) => alert.up);
+const appWatchers = new Set();
+let paused = false;
+let dialler = async () => true;
+let leave = null;
+let go = null;
+let setFocused = null;
+let first = null;
+
+export const CARD_TOP = 600;
+const PAGE = 2000;
+const VIEWPORT = 700;
+
+function useHost(props, make) {
+  React.useEffect(() => {
+    if (!props.ref) {
+      return undefined;
+    }
+    props.ref.current = make();
+    return () => {
+      props.ref.current = null;
+    };
+  }, [props.ref, props.accessibilityLabel, words(props.children)]);
+}
+
+const base = globalThis.__appStubs['react-native'];
+stubModule('react-native', {
+  ...base,
+  Text: function Text(props) {
+    useHost(props, () => ({ name: props.accessibilityLabel ?? words(props.children) }));
+    return base.Text(props);
+  },
+  View: function View(props) {
+    useHost(props, () => ({ name: props.accessibilityLabel ?? null }));
+    React.useEffect(() => {
+      props.onLayout?.({ nativeEvent: { layout: { x: 0, y: CARD_TOP, width: 358, height: 300 } } });
+    }, []);
+    return base.View(props);
+  },
+  ScrollView: function ScrollView(props) {
+    useHost(props, () => ({ scrollTo: (to) => log.push(['scroll', to.y]) }));
+    React.useEffect(() => {
+      props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height: VIEWPORT } } });
+      props.onContentSizeChange?.(390, PAGE);
+    }, []);
+    return base.ScrollView(props);
+  },
+  Pressable: function Pressable(props) {
+    useHost(props, () => ({ name: props.accessibilityLabel ?? null }));
+    const name = props.accessibilityLabel ?? (typeof props.children === 'function' ? words(props.children({ pressed: false }).props.children) : '');
+    if (name) {
+      handlers.set(name, props.onPress);
+    }
+    return cloneElement(base.Pressable(props), { 'data-disabled': props.disabled || props.accessibilityState?.disabled ? 'true' : undefined });
+  },
+  TextInput: function TextInput(props) {
+    useHost(props, () => ({ name: props.accessibilityLabel, focus() {} }));
+    fields.set(props.accessibilityLabel, props.onChangeText);
+    return base.Text({ ...props, children: props.value });
+  },
+  Linking: {
+    openURL: (url) => {
+      opened.push(url);
+      return dialler();
+    },
+  },
+  Alert: {
+    alert: (title, text, buttons, options) => {
+      const android = globalThis.__appStubs['react-native'].Platform.OS === 'android';
+      const dropped = android && paused;
+      const [old] = android && !dropped ? showing() : [];
+      alerts.push({ title, text, buttons, options, up: !dropped });
+      assert.ok(alerts.length < 60, 'the alerts keep replacing each other');
+      if (old) {
+        takeDown(old);
+      }
+    },
+  },
+  AppState: {
+    currentState: 'active',
+    addEventListener: (name, watcher) => {
+      assert.equal(name, 'change');
+      appWatchers.add(watcher);
+      return { remove: () => appWatchers.delete(watcher) };
+    },
+  },
+  BackHandler: {
+    addEventListener: (name, handler) => {
+      assert.equal(name, 'hardwareBackPress');
+      hardware.push(handler);
+      return { remove: () => hardware.splice(hardware.indexOf(handler), 1) };
+    },
+  },
+  AccessibilityInfo: {
+    ...base.AccessibilityInfo,
+    announceForAccessibility: (line) => log.push(['say', line]),
+    announceForAccessibilityWithOptions: (line) => log.push(['say', line]),
+    sendAccessibilityEvent: (target, type) => log.push([type, target.name]),
+  },
+});
+stubModule('react-native-safe-area-context', { SafeAreaView: (props) => createElement('div', {}, props.children) });
+stubModule('expo-clipboard', { setStringAsync: async () => {} });
+stubModule('expo-file-system', {
+  File: class extends Blob {
+    constructor(uri) {
+      super([uri]);
+    }
+  },
+});
+stubModule('expo-router', {
+  ...globalThis.__appStubs['expo-router'],
+  router: { navigate() {}, back: () => leave?.(), canGoBack: () => true },
+  useIsFocused: () => {
+    const [focused, set] = React.useState(true);
+    setFocused = set;
+    return focused;
+  },
+  useLocalSearchParams: () => {
+    const [handoff, setHandoff] = React.useState(first);
+    go = setHandoff;
+    return { handoff };
+  },
+});
+stubModule('../photo', {
+  holdPhoto() {},
+  endFlow() {},
+  finishPhoto() {},
+  discardPhoto() {},
+  preparePhoto: async (uri, key) => ({ uri: `${uri}.resized`, key, base64: 'QUJD' }),
+});
+const { httpApi } = await appModule('api/http.ts');
+stubModule('../api', { ...(await appModule('api/types.ts')), api: httpApi('https://api.test.invalid'), usingMock: false });
+const { handOff } = await appModule('handoff.ts');
+
+export const CLASSIFIED = example('classify.response.json');
+const SF = { lat: 37.7614, lng: -122.4313 };
+export const CHECKED = { ...example('context.response.json'), nearby_open: [] };
+
+export const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+export const asked = [];
+export const reports = [];
+let answerCheck = () => json(CHECKED);
+
+export function checkWith(answer) {
+  answerCheck = answer;
+}
+
+export function dialWith(answer) {
+  dialler = answer;
+}
+
+export function phoneIs(os) {
+  globalThis.__appStubs['react-native'].Platform.OS = os;
+}
+
+export function takeDown(alert) {
+  alert.up = false;
+  if (globalThis.__appStubs['react-native'].Platform.OS === 'android') {
+    alert.options.onDismiss?.();
+  }
+}
+
+export async function pressAlert(text) {
+  const [alert] = showing();
+  assert.ok(alert, `an alert is up to press ${text} on`);
+  alert.up = false;
+  alert.buttons.find((button) => button.text === text).onPress();
+  await settle();
+}
+
+export async function closeAlerts() {
+  for (let i = 0; showing().length > 0; i += 1) {
+    assert.ok(i < 10, 'Close brings the alert back for ever');
+    await pressAlert('Close');
+  }
+}
+
+export function pausePhone() {
+  paused = true;
+}
+
+export function turnApp(state) {
+  paused = state === 'background';
+  globalThis.__appStubs['react-native'].AppState.currentState = state;
+  for (const watcher of [...appWatchers]) {
+    watcher(state);
+  }
+}
+
+export const watching = () => appWatchers.size;
+
+export const type = (field, text) => fields.get(field)(text);
+
+globalThis.fetch = async (url, init = {}) => {
+  const path = new URL(url).pathname;
+  asked.push(path);
+  if (path === '/classify') {
+    return json(CLASSIFIED);
+  }
+  if (path === '/context') {
+    return answerCheck();
+  }
+  assert.equal(path, '/report');
+  return new Promise((resolve, reject) => {
+    reports.push({ label: JSON.parse(init.body).chosen_label, answer: (body, status) => resolve(json(body, status)), fail: () => reject(new TypeError('Network request failed')) });
+  });
+};
+
+const settle = async () => {
+  for (let i = 0; i < 12; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
+
+const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, language: 'en', note: '', ...where, address: '200 Main St', source: 'gps' });
+
+export async function open(t, { where = SF, check = CHECKED } = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  for (const list of [log, opened, asked, reports, hardware, alerts]) {
+    list.length = 0;
+  }
+  handlers.clear();
+  answerCheck = () => json(check);
+  first = photo('one', where);
+  phoneIs('ios');
+  const live = await liveApp('app/result.tsx', 'default');
+  let up = true;
+  let slow = false;
+  const close = () => {
+    if (up) {
+      up = false;
+      live.unmount();
+    }
+  };
+  t.after(() => {
+    close();
+    t.mock.timers.reset();
+  });
+  leave = () => (slow ? live.holdFrames() : close());
+  const pass = async (ms) => {
+    await settle();
+    for (let step = 0; step < ms / 50; step += 1) {
+      t.mock.timers.tick(50);
+    }
+    await settle();
+  };
+  await pass(2000);
+  return {
+    pass,
+    settle,
+    up: () => up,
+    swipeBack: () => leave(),
+    slowly() {
+      slow = true;
+    },
+    gone: close,
+    cover: () => setFocused(false),
+    uncover: () => setFocused(true),
+    html: () => live.html(),
+    text: () => shownText(live.html()),
+    names: () => labels(live.html()),
+    has: (label) => live.idOf(label) !== null,
+    grab(label) {
+      assert.ok(live.idOf(label), `${label} is on screen`);
+      return handlers.get(label);
+    },
+    tap: (label) => live.press(label),
+    holdEffects: live.holdEffects,
+    holdFrames: live.holdFrames,
+    release: live.release,
+    async press(label) {
+      live.press(label);
+      await pass(2000);
+    },
+    async replacePhoto(key) {
+      go(photo(key));
+      await pass(2000);
+    },
+    async answer(which, body) {
+      reports[which].answer(body);
+      await settle();
+    },
+  };
+}
