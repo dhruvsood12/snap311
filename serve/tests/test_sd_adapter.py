@@ -612,6 +612,85 @@ def test_a_refused_redirect_body_is_not_read_either():
     assert handler.parent.opened == [] and reply.read_open == 0
 
 
+BAD_PORTS = ["https://seshat.datasd.org:99999/b.csv", "https://seshat.datasd.org:abc/b.csv",
+             "//seshat.datasd.org:-1/b.csv"]
+
+
+@pytest.mark.parametrize("location", BAD_PORTS)
+def test_a_redirect_with_an_invalid_port_is_refused_and_closed(location):
+    req = urllib.request.Request("https://seshat.datasd.org/a/open.csv")
+    reply = CityReply(302, bytes(sd.CHUNK))
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        sd._SameHostRedirect().redirect_request(req, reply, 302, "Found", reply.headers, location)
+    assert refused.value.code == 302
+    assert reply.closed and reply.read_open == 0
+
+
+class CountedStream(io.RawIOBase):
+    def __init__(self, data):
+        self.data = io.BytesIO(data)
+        self.taken = 0
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        n = self.data.readinto(buffer)
+        self.taken += n
+        return n
+
+
+class WireSocket:
+    def __init__(self, wire):
+        self.stream = CountedStream(wire)
+
+    def makefile(self, mode):
+        return io.BufferedReader(self.stream)
+
+
+def real_redirect(location):
+    head = f"HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: {sd.CHUNK}\r\n\r\n"
+    wire = WireSocket(head.encode() + bytes(sd.CHUNK))
+    reply = http.client.HTTPResponse(wire)
+    reply.begin()
+    reply.msg = reply.reason
+    return reply, wire.stream
+
+
+def serve_redirects(monkeypatch, location_for):
+    seen, replies = [], []
+
+    class FakeCityHTTPS(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            seen.append(req.full_url)
+            assert len(seen) <= 20
+            replies.append(real_redirect(location_for(len(seen))))
+            return replies[-1][0]
+
+    monkeypatch.setattr(sd, "_TrackedHTTPSHandler", lambda context, dog: FakeCityHTTPS(context=context))
+    return seen, replies
+
+
+@pytest.mark.parametrize("location,requests", [
+    (lambda n: "https://seshat.datasd.org:99999/b.csv", 1),
+    (lambda n: "https://seshat.datasd.org:abc/b.csv", 1),
+    (lambda n: "https://evil.example/b.csv", 1),
+    (lambda n: "/a/open.csv", 5),
+    (lambda n: f"/hop{n}.csv", 11),
+], ids=["port-too-big", "port-not-a-number", "other-host", "loop", "too-many"])
+def test_a_real_redirect_response_ends_in_a_refusal_with_every_reply_closed(location, requests, tmp_path,
+                                                                            monkeypatch, real_open):
+    seen, replies = serve_redirects(monkeypatch, location)
+    dest = tmp_path / "f.part"
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        sd._download("https://seshat.datasd.org/a/open.csv", dest, None, None)
+    assert refused.value.code == 302
+    assert len(seen) == requests
+    assert all(reply.isclosed() for reply, _ in replies)
+    assert all(stream.taken <= io.DEFAULT_BUFFER_SIZE for _, stream in replies)
+    assert not dest.exists()
+
+
 def test_download_follows_a_same_host_redirect_without_reading_its_body(tmp_path, monkeypatch, real_open):
     redirect = CityReply(302, bytes(sd.CHUNK), [("Location", "/b/open.csv")])
     final = CityReply(200, GOOD, [("ETag", '"e1"'), ("Last-Modified", LAST_MODIFIED),

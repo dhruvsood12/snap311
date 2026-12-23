@@ -1,0 +1,111 @@
+PLACE CARD, landscape. Title "SF Public Works", group "Streets and sidewalks"
+iPhone SE 3                        text  1.0x  screen above tabs  299.0  card  234.3  fixed header  116.0  scrolling body   88.0  (one button is 48 or more)
+iPhone SE 3                        text  1.3x  screen above tabs  291.1  card  226.4  fixed header  129.8  scrolling body   66.3  (one button is 48 or more)
+iPhone SE 3                        text  1.5x  screen above tabs  283.5  card  218.8  fixed header  139.0  scrolling body   49.5  (one button is 48 or more)
+iPhone SE 3                        text 1.75x  screen above tabs  274.2  card  209.6  fixed header  150.5  scrolling body   28.8  (one button is 51 or more)
+iPhone SE 3                        text  2.0x  screen above tabs  265.0  card  200.3  fixed header  162.0  scrolling body    8.0  (one button is 56 or more)
+
+iPhone 14                          text  1.0x  screen above tabs  293.0  card  228.3  fixed header  116.0  scrolling body   82.0  (one button is 48 or more)
+iPhone 14                          text  1.3x  screen above tabs  285.1  card  220.4  fixed header  129.8  scrolling body   60.3  (one button is 48 or more)
+iPhone 14                          text  1.5x  screen above tabs  277.5  card  212.8  fixed header  139.0  scrolling body   43.5  (one button is 48 or more)
+iPhone 14                          text 1.75x  screen above tabs  268.2  card  203.6  fixed header  150.5  scrolling body   22.8  (one button is 51 or more)
+iPhone 14                          text  2.0x  screen above tabs  259.0  card  194.3  fixed header  162.0  scrolling body    2.0  (one button is 56 or more)
+
+iPhone 15 Pro                      text  1.0x  screen above tabs  296.0  card  231.3  fixed header  116.0  scrolling body   85.0  (one button is 48 or more)
+iPhone 15 Pro                      text  1.3x  screen above tabs  288.1  card  223.4  fixed header  129.8  scrolling body   63.3  (one button is 48 or more)
+iPhone 15 Pro                      text  1.5x  screen above tabs  280.5  card  215.8  fixed header  139.0  scrolling body   46.5  (one button is 48 or more)
+iPhone 15 Pro                      text 1.75x  screen above tabs  271.2  card  206.6  fixed header  150.5  scrolling body   25.8  (one button is 51 or more)
+iPhone 15 Pro                      text  2.0x  screen above tabs  262.0  card  197.3  fixed header  162.0  scrolling body    5.0  (one button is 56 or more)
+
+iPhone 17 Pro                      text  1.0x  screen above tabs  306.0  card  241.3  fixed header  116.0  scrolling body   95.0  (one button is 48 or more)
+iPhone 17 Pro                      text  1.3x  screen above tabs  298.1  card  233.4  fixed header  129.8  scrolling body   73.3  (one button is 48 or more)
+iPhone 17 Pro                      text  1.5x  screen above tabs  290.5  card  225.8  fixed header  139.0  scrolling body   56.5  (one button is 48 or more)
+iPhone 17 Pro                      text 1.75x  screen above tabs  281.2  card  216.6  fixed header  150.5  scrolling body   35.8  (one button is 51 or more)
+iPhone 17 Pro                      text  2.0x  screen above tabs  272.0  card  207.3  fixed header  162.0  scrolling body   15.0  (one button is 56 or more)
+
+iPhone 15 Pro Max                  text  1.0x  screen above tabs  333.0  card  268.3  fixed header  116.0  scrolling body  122.0  (one button is 48 or more)
+iPhone 15 Pro Max                  text  1.3x  screen above tabs  325.1  card  260.4  fixed header  129.8  scrolling body  100.3  (one button is 48 or more)
+iPhone 15 Pro Max                  text  1.5x  screen above tabs  317.5  card  252.8  fixed header  139.0  scrolling body   83.5  (one button is 48 or more)
+iPhone 15 Pro Max                  text 1.75x  screen above tabs  308.2  card  243.6  fixed header  150.5  scrolling body   62.8  (one button is 51 or more)
+iPhone 15 Pro Max                  text  2.0x  screen above tabs  299.0  card  234.3  fixed header  162.0  scrolling body   42.0  (one button is 56 or more)
+
+Android 412x915, gesture bar       text  1.0x  screen above tabs  312.0  card  223.3  fixed header  116.0  scrolling body   77.0  (one button is 48 or more)
+Android 412x915, gesture bar       text  1.3x  screen above tabs  304.1  card  215.4  fixed header  129.8  scrolling body   55.3  (one button is 48 or more)
+Android 412x915, gesture bar       text  1.5x  screen above tabs  296.5  card  207.8  fixed header  139.0  scrolling body   38.5  (one button is 48 or more)
+Android 412x915, gesture bar       text 1.75x  screen above tabs  287.2  card  198.6  fixed header  150.5  scrolling body   17.8  (one button is 51 or more)
+Android 412x915, gesture bar       text  2.0x  screen above tabs  278.0  card  189.3  fixed header  162.0  scrolling body   -3.0  (one button is 56 or more)
+
+PLACE CARD, portrait, 2x
+iPhone SE 3                        text  2.0x  screen above tabs  557.0  card  334.2  fixed header  278.0  scrolling body   25.9  (one button is 56 or more)
+iPhone SE 3                        text  2.0x  screen above tabs  557.0  card  334.2  fixed header  390.0  scrolling body  -86.1  (one button is 56 or more)
+iPhone SE 3                        text  2.0x  screen above tabs  557.0  card  334.2  fixed header  390.0  scrolling body  -86.1  (one button is 56 or more)
+iPhone 14                          text  2.0x  screen above tabs  700.0  card  420.0  fixed header  242.0  scrolling body  147.7  (one button is 56 or more)
+iPhone 14                          text  2.0x  screen above tabs  700.0  card  420.0  fixed header  354.0  scrolling body   35.7  (one button is 56 or more)
+iPhone 14                          text  2.0x  screen above tabs  700.0  card  420.0  fixed header  354.0  scrolling body   35.7  (one button is 56 or more)
+Android 360x640, 3-button bar      text  2.0x  screen above tabs  482.0  card  349.3  fixed header  278.0  scrolling body   41.0  (one button is 56 or more)
+Android 360x640, 3-button bar      text  2.0x  screen above tabs  482.0  card  349.3  fixed header  390.0  scrolling body  -71.0  (one button is 56 or more)
+Android 360x640, 3-button bar      text  2.0x  screen above tabs  482.0  card  349.3  fixed header  390.0  scrolling body  -71.0  (one button is 56 or more)
+Android 360x800, gesture bar       text  2.0x  screen above tabs  666.0  card  399.6  fixed header  278.0  scrolling body   91.3  (one button is 56 or more)
+Android 360x800, gesture bar       text  2.0x  screen above tabs  666.0  card  399.6  fixed header  390.0  scrolling body  -20.7  (one button is 56 or more)
+Android 360x800, gesture bar       text  2.0x  screen above tabs  666.0  card  399.6  fixed header  390.0  scrolling body  -20.7  (one button is 56 or more)
+
+911 CARD, portrait: how far below the top of the visible area the Call 911 button starts, after the auto-scroll
+iPhone SE 3    1.0x  1 sentence, 74 characters    button at   173 to   229 of  595 visible: whole button visible
+iPhone SE 3    1.0x  2 sentences, 152 characters  button at   213 to   269 of  595 visible: whole button visible
+iPhone SE 3    1.0x  3 sentences, 228 characters  button at   253 to   309 of  595 visible: whole button visible
+iPhone SE 3    1.3x  1 sentence, 74 characters    button at   233 to   289 of  581 visible: whole button visible
+iPhone SE 3    1.3x  2 sentences, 152 characters  button at   285 to   341 of  581 visible: whole button visible
+iPhone SE 3    1.3x  3 sentences, 228 characters  button at   363 to   419 of  581 visible: whole button visible
+iPhone SE 3    2.0x  1 sentence, 74 characters    button at   423 to   483 of  553 visible: whole button visible
+iPhone SE 3    2.0x  2 sentences, 152 characters  button at   543 to   603 of  553 visible: cut off
+iPhone SE 3    2.0x  3 sentences, 228 characters  button at   663 to   723 of  553 visible: below the screen
+iPhone 14      1.0x  1 sentence, 74 characters    button at   145 to   201 of  711 visible: whole button visible
+iPhone 14      1.0x  2 sentences, 152 characters  button at   185 to   241 of  711 visible: whole button visible
+iPhone 14      1.0x  3 sentences, 228 characters  button at   225 to   281 of  711 visible: whole button visible
+iPhone 14      1.3x  1 sentence, 74 characters    button at   233 to   289 of  697 visible: whole button visible
+iPhone 14      1.3x  2 sentences, 152 characters  button at   285 to   341 of  697 visible: whole button visible
+iPhone 14      1.3x  3 sentences, 228 characters  button at   363 to   419 of  697 visible: whole button visible
+iPhone 14      2.0x  1 sentence, 74 characters    button at   423 to   483 of  669 visible: whole button visible
+iPhone 14      2.0x  2 sentences, 152 characters  button at   543 to   603 of  669 visible: whole button visible
+iPhone 14      2.0x  3 sentences, 228 characters  button at   663 to   723 of  669 visible: cut off
+iPhone 17 Pro  1.0x  1 sentence, 74 characters    button at   145 to   201 of  726 visible: whole button visible
+iPhone 17 Pro  1.0x  2 sentences, 152 characters  button at   185 to   241 of  726 visible: whole button visible
+iPhone 17 Pro  1.0x  3 sentences, 228 characters  button at   205 to   261 of  726 visible: whole button visible
+iPhone 17 Pro  1.3x  1 sentence, 74 characters    button at   233 to   289 of  712 visible: whole button visible
+iPhone 17 Pro  1.3x  2 sentences, 152 characters  button at   285 to   341 of  712 visible: whole button visible
+iPhone 17 Pro  1.3x  3 sentences, 228 characters  button at   337 to   393 of  712 visible: whole button visible
+iPhone 17 Pro  2.0x  1 sentence, 74 characters    button at   423 to   483 of  684 visible: whole button visible
+iPhone 17 Pro  2.0x  2 sentences, 152 characters  button at   543 to   603 of  684 visible: whole button visible
+iPhone 17 Pro  2.0x  3 sentences, 228 characters  button at   663 to   723 of  684 visible: cut off
+
+LANGUAGE CHIPS below 1.3x, three a row. Room for the word in a chip, and the word
+360 pt, 1.0x: room 44, with tick 21: English 54 BREAKS when chosen BREAKS always; Español 58 BREAKS when chosen BREAKS always; 中文 30 BREAKS when chosen; Filipino 54 BREAKS when chosen BREAKS always; Tiếng 42 BREAKS when chosen; Русский 64 BREAKS when chosen BREAKS always
+360 pt, 1.15x: room 44, with tick 19: English 61 BREAKS when chosen BREAKS always; Español 67 BREAKS when chosen BREAKS always; 中文 34 BREAKS when chosen; Filipino 60 BREAKS when chosen BREAKS always; Tiếng 48 BREAKS when chosen BREAKS always; Русский 74 BREAKS when chosen BREAKS always
+360 pt, 1.29x: room 44, with tick 17: English 68 BREAKS when chosen BREAKS always; Español 74 BREAKS when chosen BREAKS always; 中文 38 BREAKS when chosen; Filipino 68 BREAKS when chosen BREAKS always; Tiếng 52 BREAKS when chosen BREAKS always; Русский 82 BREAKS when chosen BREAKS always
+375 pt, 1.0x: room 49, with tick 26: English 54 BREAKS when chosen BREAKS always; Español 58 BREAKS when chosen BREAKS always; 中文 30 BREAKS when chosen; Filipino 54 BREAKS when chosen BREAKS always; Tiếng 42 BREAKS when chosen; Русский 64 BREAKS when chosen BREAKS always
+375 pt, 1.15x: room 49, with tick 24: English 61 BREAKS when chosen BREAKS always; Español 67 BREAKS when chosen BREAKS always; 中文 34 BREAKS when chosen; Filipino 60 BREAKS when chosen BREAKS always; Tiếng 48 BREAKS when chosen; Русский 74 BREAKS when chosen BREAKS always
+375 pt, 1.29x: room 49, with tick 22: English 68 BREAKS when chosen BREAKS always; Español 74 BREAKS when chosen BREAKS always; 中文 38 BREAKS when chosen; Filipino 68 BREAKS when chosen BREAKS always; Tiếng 52 BREAKS when chosen BREAKS always; Русский 82 BREAKS when chosen BREAKS always
+390 pt, 1.0x: room 54, with tick 31: English 54 BREAKS when chosen; Español 58 BREAKS when chosen BREAKS always; 中文 30; Filipino 54 BREAKS when chosen; Tiếng 42 BREAKS when chosen; Русский 64 BREAKS when chosen BREAKS always
+390 pt, 1.15x: room 54, with tick 29: English 61 BREAKS when chosen BREAKS always; Español 67 BREAKS when chosen BREAKS always; 中文 34 BREAKS when chosen; Filipino 60 BREAKS when chosen BREAKS always; Tiếng 48 BREAKS when chosen; Русский 74 BREAKS when chosen BREAKS always
+390 pt, 1.29x: room 54, with tick 27: English 68 BREAKS when chosen BREAKS always; Español 74 BREAKS when chosen BREAKS always; 中文 38 BREAKS when chosen; Filipino 68 BREAKS when chosen BREAKS always; Tiếng 52 BREAKS when chosen; Русский 82 BREAKS when chosen BREAKS always
+402 pt, 1.0x: room 58, with tick 35: English 54 BREAKS when chosen; Español 58 BREAKS when chosen; 中文 30; Filipino 54 BREAKS when chosen; Tiếng 42 BREAKS when chosen; Русский 64 BREAKS when chosen BREAKS always
+402 pt, 1.15x: room 58, with tick 33: English 61 BREAKS when chosen BREAKS always; Español 67 BREAKS when chosen BREAKS always; 中文 34 BREAKS when chosen; Filipino 60 BREAKS when chosen BREAKS always; Tiếng 48 BREAKS when chosen; Русский 74 BREAKS when chosen BREAKS always
+402 pt, 1.29x: room 58, with tick 31: English 68 BREAKS when chosen BREAKS always; Español 74 BREAKS when chosen BREAKS always; 中文 38 BREAKS when chosen; Filipino 68 BREAKS when chosen BREAKS always; Tiếng 52 BREAKS when chosen; Русский 82 BREAKS when chosen BREAKS always
+
+PLACE CARD BUTTONS at 2x, two a row that cannot wrap
+320 pt: room 106: issue? 86; Report 89; report 80; removed 117 BREAKS; Retry 71; retry 62
+360 pt: room 126: issue? 86; Report 89; report 80; removed 117; Retry 71; retry 62
+375 pt: room 133: issue? 86; Report 89; report 80; removed 117; Retry 71; retry 62
+390 pt: room 141: issue? 86; Report 89; report 80; removed 117; Retry 71; retry 62
+
+MAP in landscape at 2x: list height, key closed
+iPhone SE 3      area above tabs 265, list starts at 159, height 106; with the out-of-date banner -16
+iPhone 14        area above tabs 259, list starts at 159, height 100; with the out-of-date banner -22
+iPhone 17 Pro    area above tabs 272, list starts at 159, height 113; with the out-of-date banner -9
+Android 412x915  area above tabs 278, list starts at 183, height 95; with the out-of-date banner -27
+
+MAP ERROR SCREEN (EmptyState, does not scroll) at 2x, after Try again while offline
+iPhone SE 3 landscape    content 340 in 265: 38 cut off at the top and at the bottom
+iPhone 14 landscape      content 340 in 259: 40 cut off at the top and at the bottom
+iPhone 17 Pro landscape  content 340 in 272: 34 cut off at the top and at the bottom
+iPhone SE 3 portrait     content 464 in 557: fits

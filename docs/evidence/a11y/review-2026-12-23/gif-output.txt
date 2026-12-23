@@ -1,0 +1,2 @@
+size (362, 786), frames 764, 25.5 s, loop value 0 (0 means for ever)
+most light/dark reversals in any 1/78th of the picture within one second: 3 (three flashes would be 6 reversals)
