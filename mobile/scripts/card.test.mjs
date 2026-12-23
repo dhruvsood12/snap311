@@ -991,3 +991,10 @@ test("the card shows a +1 reason only for the report it belongs to, so switching
   assert.match(code, /onNote\(state === 'busy' \? \{ reportId, text: busy \} : null\);/, 'PlusOne tags its reason with its own report');
   assert.match(code, /<Text style=\{shownNote \? styles\.note : type\.small\}> \{shownNote \? shownNote :/);
 });
+
+test("the card's +1 reason is in the danger color, in the small text style, like Add to map's note", () => {
+  const code = flat(source('components/ClusterCard.tsx'));
+  assert.match(code, /const useStyles = themed\(\(\{ colors, type \}\) =>/);
+  assert.match(code, /note: \{ \.\.\.type\.small, color: colors\.danger \},/);
+  assert.match(flat(source('components/AddToMap.tsx')), /error: \{ \.\.\.type\.small, color: colors\.danger \},/);
+});
