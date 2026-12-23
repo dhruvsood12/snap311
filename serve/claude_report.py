@@ -1860,10 +1860,16 @@ def _body(request: dict[str, Any], parsed, resp, agency: str) -> dict[str, Any]:
 
 
 def _checked(out: dict[str, Any]) -> dict[str, Any]:
+    """out, once it matches the contract and UTF-8 can encode it. The reply's JSON can hold a lone surrogate, in the
+    model's name for one, and the API would answer 500 when it encoded that. The error is raised after the encoding error
+    is dropped, not from it, because that one holds the text."""
     errors = validate_response(out)
     if errors:
         raise ReportError("report does not match contract: " + "; ".join(errors))
-    return out
+    with contextlib.suppress(UnicodeEncodeError):
+        json.dumps(out, ensure_ascii=False).encode()
+        return out
+    raise ReportError("the report has text that UTF-8 cannot encode")
 
 
 def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any], client,
