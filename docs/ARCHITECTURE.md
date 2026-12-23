@@ -73,7 +73,7 @@ The main choices: what each was weighed against, why it won, and what it costs. 
 
 ### Two networks, averaged
 - **Instead of:** one network, three or four of them, or larger ones.
-- **Why:** either network alone scored lower. A third and a fourth member added 0.0022 and 0.0018 in macro-F1, neither measurable, and neither ensemble could be served from the released files. Two larger networks missed a bar that was set before they ran: 0.73492 against 0.73566, and 0.70243 against 0.71503.
+- **Why:** either network alone scored lower. A third and a fourth member added 0.0022 and 0.0018 in macro-F1, neither measurable, and neither ensemble could be served from the released files. Two larger networks missed a bar in macro-F1 that was set before they ran: 0.73492 against 0.73566, and 0.70243 against 0.71503.
 - **Cost:** the three-member ensemble did have the right category in its top three more often, by 0.0087, and we gave that up. Two networks also have to be loaded and run for every photo ([sizes and times](HOSTING.md#what-it-needs-from-a-machine)).
 - **Evidence:** decisions of [November 2](DECISIONS.md#2026-11-02) and [November 30](DECISIONS.md#2026-11-30), [the ensembles](../reports/ensemble_delta_ens2-siglip2-dinov2-s13.json), [the larger networks](../reports/probe_vitl_gate.json), [model card, section 1](../reports/MODEL_CARD.md#1-what-it-is).
 
@@ -92,7 +92,7 @@ This part is built but not in use, because reports are off outside San Francisco
 
 ### Each city's data has its own adapter
 - **What they have in common:** one small interface ([base.py](../serve/cities/base.py)). An adapter never raises an error: when it can't look, it answers "not checked".
-- **What differs:** the table above. Los Angeles's location column is empty, for example, so its adapter searches by two other columns ([decision](DECISIONS.md#2026-12-17)).
+- **What differs:** almost everything else ([the three sources](#three-cities-three-sources)). Los Angeles's location column is empty, for example, so its adapter searches by two other columns ([decision](DECISIONS.md#2026-12-17)).
 - **Why San Francisco and Los Angeles have separate request slots:** so that a slow or flooded city never holds up the other ([serve/README.md](../serve/README.md), [tests](../serve/tests/test_context_lanes.py)).
 - **Cost:** a new city needs an adapter, a pack, and a measured check of each category. Los Angeles also needs a new dataset every year, and on December 23, 2026 the 2027 one wasn't out ([#240](https://github.com/dhruvsood12/snap311/issues/240)).
 
@@ -121,7 +121,7 @@ Closed means that the step stops. Open means that the rest goes on without it.
 | Claude refuses, fails or is slow, or the server has no key or a wrong setting for it | **Closed.** `/report` answers 503, and the app offers the details to copy |
 | The server has no key for the map | **Closed.** Nothing is added, and the map can still be read |
 | A request comes in under a host name the server doesn't know | **Closed,** with a 421. So another website can't reach the API by pointing its name here ([hostcheck.py](../serve/hostcheck.py)) |
-| The server is started without `CLASSIFIER=model` | **Open, and it shouldn't be.** It serves made-up categories, and the app doesn't mark them ([#315](https://github.com/dhruvsood12/snap311/issues/315)) |
+| The server is started without `CLASSIFIER=model` | **Open, and it shouldn't be.** It serves made-up categories, and the result screen doesn't mark them ([#315](https://github.com/dhruvsood12/snap311/issues/315)) |
 
 ## Measuring accuracy in Los Angeles and San Diego
 The model learned from photos that residents attached to San Francisco 311 cases. The Los Angeles and San Diego records Fixline reads have no photo column ([Los Angeles](evidence/v2/la_mapping_check.json), under `datasets`; [San Diego](evidence/v2/sd_mapping_check.json), under `columns`), so there is nothing labelled to score against.
