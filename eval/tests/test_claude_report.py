@@ -25,25 +25,15 @@ def request(lang="es", abstain=False, chosen=None):
             "user_note": "Cars swerve around it"}
 
 
-class FakeRaw:
-    """Mimics the SDK's raw response: JSON readable first, then .parse() for the parsed message."""
-
-    def __init__(self, resp):
-        self._resp = resp
-        details = {"category": resp.stop_details.category} if resp.stop_details else None
-        self.http_response = SimpleNamespace(json=lambda: {"stop_reason": resp.stop_reason, "stop_details": details})
-
-    def parse(self):
-        return self._resp
-
-
 class FakeClient:
     """Mimics anthropic.Anthropic().beta.messages.with_raw_response.parse, with and without fallbacks."""
 
     def __init__(self, parsed, stop_reason="end_turn", model="claude-opus-5-5", reject_beta=False):
         self.calls = []
-        self._resp = SimpleNamespace(parsed_output=parsed, stop_reason=stop_reason, model=model,
-                                     stop_details=SimpleNamespace(category="cyber") if stop_reason == "refusal" else None)
+        message = {"stop_reason": stop_reason, "model": model,
+                   "stop_details": {"category": "cyber"} if stop_reason == "refusal" else None,
+                   "content": [{"type": "text", "text": parsed.model_dump_json()}] if parsed else []}
+        self._raw = SimpleNamespace(http_response=SimpleNamespace(json=lambda: message))
         self.reject_beta = reject_beta
         self.beta = SimpleNamespace(messages=SimpleNamespace(with_raw_response=SimpleNamespace(parse=self._raw_parse)))
 
@@ -56,11 +46,11 @@ class FakeClient:
         self.calls.append(("beta", kw))
         if self.reject_beta:
             raise TypeError("unexpected keyword argument 'fallbacks'")
-        return FakeRaw(self._resp)
+        return self._raw
 
     def _parse(self, **kw):
         self.calls.append(("plain", kw))
-        return FakeRaw(self._resp)
+        return self._raw
 
 
 def good_report(category="pavement_defect"):

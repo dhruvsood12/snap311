@@ -9,7 +9,8 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 
 ### Live
 - v2.0 (`a23cfc7`) is the latest release. v1.0 (`5cb644c`) was the San Francisco app. `geo-boundaries-v1` is a pre-release that holds the California boundary file.
-- The live map's Convex deployment runs #160's functions: ready at 2026-12-21T09:17:42Z from `5637288` (`convex/` is identical to `043476e`), backfill at 09:18:05Z, `RETENTION_ENABLED` set at 09:18:21Z (`docs/V2-MUST-LAND.md`, row 17 still applies to the app's `jurisdiction` field).
+- The live map runs #160's functions. They were first deployed on Dec 21: ready at 2026-12-21T09:17:42Z from `5637288` (`convex/` is identical to `043476e`), backfill at 09:18:05Z, `RETENTION_ENABLED` set at 09:18:21Z (`docs/V2-MUST-LAND.md`, row 17 still applies to the app's `jurisdiction` field).
+  - **On Dec 23 the map moved to a new deployment,** because the old one's address had become public. The new address was never committed. It was set up from `d795d87` (`convex/` is unchanged since `5637288`), with `RETENTION_ENABLED` on. The 7 seeded demo rows came along: they matched the Dec 21 export before the move and again after the import, and the old deployment had no writes in between.
 - The API runs on this Mac, bound to 127.0.0.1, plus a keyless copy on the Wi-Fi address during a phone run. It isn't hosted publicly.
 
 ### Merged, and part of the app and API on `main`
@@ -794,10 +795,11 @@ Left open:
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
 ## Next (needs Dhruv)
-1. **Move the live map to a new deployment. This blocks making the repo public, and is worth doing sooner.**
-   - Why: the map's address is in this repo's git history. Its address is already public, so the live map is exposed today. The map's write functions need no sign-in ([#251](https://github.com/dhruvsood12/snap311/issues/251)).
-   - What that allows today: anyone with the address can add fake pins and +1s, up to a limit everyone shares (20 saves and 60 confirms a minute, `LIMITS` in `convex/functions/writeLimits.ts`). That can also crowd out real saves. They can't delete anything, or read more than the public map shows.
-   - Done when: the app uses a deployment whose address was never committed, and the old one is paused. Pausing the map is the other way to unblock the flip. Added Dec 23.
+1. **Delete the old map's project before January 1, 2027.** It can't be undone, so it needs Dhruv's yes.
+   - The live map moved to a new deployment on Dec 23 (top of this page). The old one, whose address is public, was closed the same day at 07:26Z, and three test calls to it were refused.
+   - Closing it isn't permanent: it reopens around January 1 unless it is deleted or closed again first. Then anyone with the old address could write to the old map again.
+   - The app setup on the Mac uses the new map. A copy of the app whose settings still name the old one can't load the map until Dhruv changes that line.
+   - The address no longer blocks making the repo public. [#251](https://github.com/dhruvsood12/snap311/issues/251) stays open, because the new map takes writes without a sign-in too, under the same shared limit. Added Dec 23.
 2. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. Since round F it also covers the live map's "isn't updating" panel, and the TalkBack checks that host load stopped on the emulator (#123, #132 and #133). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 3. Decide whether the camera second-tap bug is closed.
    - It was seen once, under heavy host load, and the first tap opened the camera in all 10 runs on `fixline_pixel` before #101.

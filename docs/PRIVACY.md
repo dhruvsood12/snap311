@@ -2,7 +2,7 @@
 
 Fixline, an independent project by Dhruv Sood
 
-Last updated: December 21, 2026
+Last updated: December 23, 2026
 
 In this policy, "we" means Dhruv Sood, who runs Fixline. It explains what Fixline collects, who receives it, how long it is kept and what you can do about it.
 
@@ -34,7 +34,7 @@ This is everything that leaves your phone, and who receives it.
 
 - Our server, when you tap Identify: the photo and the location. Then the kind of problem and the location, to look up city data. It also receives your IP address with every request.
 - Our server, when you tap Write my report: the photo, the location and the street address shown in the app, your note, the report language, the suggested categories with their confidence, and the category you chose. The app adds lines to your note when they apply, such as an address you typed or that you confirmed a match with an open city report.
-- Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address.
+- Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address. For how long Anthropic keeps what we send, see How long we keep it.
 - DataSF, San Francisco's open-data service: for a point in San Francisco, our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.
 - Los Angeles and San Diego open data: for a point in Los Angeles, our server sends a small area around it and the kind of problem to the city's open-data service, which publishes MyLA311 cases, to find similar open reports nearby. Los Angeles does not get your photo, your note or your IP address. For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent.
 - Convex, which runs the live map service: only what The live map, below, describes. Convex also sees your IP address when the app connects to the map.
@@ -82,6 +82,7 @@ Map entries are hidden from the map after 90 days and deleted within about a day
 - Our server's log lines name the kind of problem and any errors. Location details are removed from logged web addresses. If the server's access log is turned on, it also records your IP address and which part of the server you used. There is no set schedule for deleting these logs.
 - Map entries: see The live map, above.
 - Anthropic, the city data services, Convex, Apple, Google, Expo and any tunnel service keep what they receive under their own policies. Links are at the end of this policy. We can't delete what they hold.
+- Anthropic usually keeps what we send it for a report, and the report Claude writes, for about 30 days. Then it deletes them. If its automated safety checks flag something, it can keep that for up to 2 years, and approved Anthropic staff may read it. It can also keep data longer if the law requires. By default, Anthropic doesn't use any of this to train its AI.
 - On your phone, Fixline keeps a marker that you've seen the welcome screens. It remembers the +1s you gave only until the app closes. A report you copy stays on your clipboard until you copy something else.
 
 ## What we don't do
@@ -152,7 +153,7 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 - This is draft text, not legal advice. A lawyer should review it before any app-store release.
 - The contact is the repo's GitHub Issues page, Dhruv's decision on 2026-12-21; there is no email or phone. The link works for others only once the repo is public. While it is private, visitors see GitHub's 404.
 - Checked against `main` at `de5826b` on 2026-12-19, which includes PR #205 (photo-cache 2) and PR #196 (class-only server logs, a validated `cf-connecting-ip`, and no redirects on the Claude client). The map statements were re-checked on 2026-12-21 against `convex/functions` at `5637288` (PR #160's map-privacy functions; `convex/` is unchanged from there to `043476e`).
-- The city lines, the contact and the date were re-checked on 2026-12-21 against `main` at `0d35287`, which includes PR #210 (the California gate: San Francisco, Los Angeles and San Diego) and PR #212.
+- The city lines, the contact and the date were re-checked on 2026-12-21 against `main` at `0d35287`, which includes PR #210 (the California gate: San Francisco, Los Angeles and San Diego) and PR #212. The date moved to December 23, 2026 with the Anthropic retention text.
 - The city lines (DataSF for a point in San Francisco; Los Angeles's small area; San Diego's daily copy, with nothing about you sent) assume the boundary file is loaded (no "no boundary file:" line at startup, `NO_BOUNDARIES_LINE` in `serve/app.py`). Without it, `/context` answers as v1. See issue #222.
 
 ### The one deploy-dependent section
@@ -172,6 +173,7 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 | Anthropic receives the image, address, coordinates to 5 decimals, note, language, guesses, choice and city context | `serve/claude_report.py` (`build_messages`, `build_prompt`, `_fmt_classification`, `_fmt_context`); `serve/app.py` (`report` calls `write_report` with the San Francisco context) |
 | Reports are written only in San Francisco for now | `serve/app.py` (`report` answers `report_unavailable`, not yet, for a point outside San Francisco before the key check, the rate limit, a city data call or a client, unless `_report_v2_open`); `serve/claude_report.py` (`v2_enabled` reads `REPORT_V2_CITIES`, empty by default); `docs/DECISIONS.md` (2026-12-19, Q4: Los Angeles and San Diego reports stay off until the new report writer passes its pre-registered test) |
 | Anthropic is called by the server, with the server's key | `serve/claude_report.py` (`_client`, `_call`; server-side fallbacks stay inside Anthropic's models) |
+| Anthropic usually keeps report data for about 30 days, keeps flagged data for up to 2 years, may let approved staff read what is flagged (Human Review is on by default for new workspaces; not checked for this account), and doesn't train on it by default | Anthropic's pages, read 2026-12-23: platform docs "API and data retention" and "Human Review and Access Transparency" (`platform.claude.com/docs/en/manage-claude/enterprise-frontier-safeguards/human-review-and-access-transparency`); privacy.claude.com articles 7996866, 7996868 and 15425996; support.claude.com article 15425695. Opus 5.5 deletes within 30 days and Opus 5.6 after at least 30, so the policy says "about". Safety scores (up to 7 years) are left out because they are Anthropic's ratings, not what the user sent. The 2 years for flagged data come from article 7996866 and from "Retention regardless of arrangement" in "API and data retention". That section names no model, although the same page lists Opus 5.6 as a Covered Model. Article 15425695 gives no figure, so re-check this when the report writer changes model, and check which models its server-side fallbacks can use. The two sources differ for Opus 5.5: "API and data retention" says conversation content "is not retained by default" outside Covered Models, and article 7996866 gives 30 days. The policy follows the longer one. |
 | DataSF receives the point to 6 decimals and a category filter, for a point in San Francisco | `serve/citydata.py` (`nearby_open`, `nearest_address`, `_soql` with User-Agent `calhacks-snap311-context`); `serve/cities/sf.py` calls it |
 | Los Angeles receives a box about 75 m around the point and a type filter, for a point in Los Angeles | `serve/cities/la.py` (`nearby_open`, `_soql` with User-Agent `snap311-la-context`); `serve/context.py` (`adapter_for` picks the city's adapter from the resolved point) |
 | San Diego receives nothing about the user; the copy is refreshed daily | `serve/cities/sd.py` (`offline = True`; `warm` downloads the open-requests file; `context` reads the local index; `REFRESH_S` is a day) |
@@ -200,4 +202,5 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 - Whether the live server runs with the access log off. The policy describes both cases.
 - What Expo Go itself collects. The policy says only that Fixline's code sends nothing to Expo and links Expo's policy.
 - Which geocoding backend an Android phone uses. The policy says "usually Google's".
-- The policy links were checked on 2026-12-17 in the earlier draft round, except Expo's, which was not checked. None were checked in this round, which had no network access.
+- The policy links were checked on 2026-12-17 in the earlier draft round, except Expo's, which was not checked. None were checked in the 2026-12-19 round, which had no network access.
+- Whether this Anthropic account has standard data retention, Human Review on, or any opt-in to training. The policy describes Anthropic's defaults.
