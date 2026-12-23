@@ -29,7 +29,7 @@ Checked on Dec 23 at 21:05 UTC with `git log`, `gh pr list` and `gh issue list`,
 
 **Right before the tag:** one CI run on `main`, started by hand, because CI no longer runs there after a merge (`docs/RELEASE.md`, Pre-deploy).
 
-**One date:** the Los Angeles open-report check stops on January 1, 2027 (#240). A tag after that day has to say so, or fix it.
+**One date:** from January 1, 2027 the Los Angeles check for existing reports is off until the city publishes its 2027 dataset. On December 23, 2026 it hadn't (#240 has the search and the answer). It added the 2026 one on January 13, 2026, so expect about two weeks. Until Fixline has the new dataset, the app says that it couldn't check. This doesn't block the tag, and the release notes say it.
 
 ## V2 milestone (Dec 21 2026, `main` at `cb582f7`)
 Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on Dec 21. V2 counts as done when it is merged, checked on the iOS Simulator and the Android emulator in SF, LA, SD, Fresno, a small city off the filing list and unincorporated East LA, with README and STATUS updated and a v2.0 release (`docs/DECISIONS.md`, 2026-12-17). v2.0 was tagged on Dec 21 on `a23cfc7`, the merge of #208, after this section was written; what has merged since is in `docs/RELEASE.md`, Since v2.0.
@@ -97,7 +97,7 @@ Checked on Dec 23 at 21:05 UTC (`gh issue list`). 49 are open.
 - **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #307, #313, #315, #316, #319, #322, #326, #328, #329 and #331.
 - **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330). FILL (whether #251 is closed, and when).
 - **Ones that touch v2.0's wording:** #248 (the README's screens are v2.0's since #290; the Los Angeles one is retaken with #294's pictures), #252 (SF reports have no contact gate) and #258 (the two failing eval criteria, diagnosed in #264). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
-- **Due Dec 31:** #240, "LA open checks stop on Jan 1 2027".
+- **Next look for Los Angeles's 2027 dataset:** December 31, then weekly (#240).
 
 ### Release
 - v2.0 was tagged on Dec 21 on `a23cfc7`, after the release-candidate device pass (`docs/evidence/v2/rc-pass/README.md`) and the polish PR (#260). It covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
@@ -112,7 +112,7 @@ Checked on Dec 23 at 21:05 UTC (`gh issue list`). 49 are open.
   - **If the device check shows that VoiceOver or TalkBack doesn't read the card's title when it takes focus, the separate announcement comes back before the tag.** VoiceOver needs a real iPhone.
   - **This one doesn't block the tag** (the coordinator, Dec 23): the alert coming back after a call that couldn't start. It was tested in code only, never on a phone, and the release notes have to say so. Only a real phone can show it, because the Simulator reports a failed call as a success. Trying it needs Dhruv's yes and a throwaway build with a harmless number, never 911.
 - **Owed before v2.0.1 is tagged: the iPhone check of #318's map pins.** Tap a pin in the middle of the map, one near its edge, a spot just above a pin, and each of two pins close together. The right card should open, or the map should take the tap, and no bubble should show. No device has shown this change: it rests on the map library's source, a measurement of its empty callout on the Mac and the app tests.
-- Still open from earlier: the LA 2027 dataset id by Jan 1 2027 (row 11; #240, due Dec 31); a physical-phone run, and VoiceOver on a device.
+- Still open from earlier: Los Angeles's 2027 dataset, which the city hadn't published on Dec 23 (row 11; #240); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.
@@ -867,7 +867,7 @@ Left open:
 4. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 5. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
 6. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
-7. By Jan 1 2027, or as soon as LA publishes it in early January, set `next_year_dataset` in `contracts/jurisdictions/la.json` to the 2027 MyLA311 Cases dataset id, and commit the evidence (the data.lacity.org page). Until then every LA open check answers unchecked (`docs/V2-MUST-LAND.md`, row 11). Added Dec 18.
+7. Los Angeles's 2027 dataset (#240). Nothing for Dhruv to do unless the city publishes it somewhere its catalog doesn't show. A session looks on December 31, then weekly. When it appears, its id goes into `next_year_dataset` in `contracts/jurisdictions/la.json`, with the evidence (the data.lacity.org page). From January 1 until then every Los Angeles check answers unchecked (`docs/V2-MUST-LAND.md`, row 11). Added Dec 18, reworded Dec 23.
 8. CLAUDE.md lines Dhruv applies himself (decided 2026-12-21, public-readiness item 1). Claude edits CLAUDE.md only when Dhruv asks for it, as in #311 and the draft #310.
    - The two CLAUDE.md lines (rule 10 "Fixline"; `--no-access-log --no-proxy-headers` on the serve command) were applied in 65486d1.
    - The rest of the governance proposal (`docs/proposals/claude-config-v2.md` and `.patch`) left the tree before the public flip and stays readable with `git show 3e27707:docs/proposals/claude-config-v2.patch` (and `.md`). Its parts are rule 7 for every city's 311, the Sessions entries and the 311-write-host hook. `git apply --check` on dbb3a95 showed none of it applied. The two applied lines were never in that patch.
