@@ -157,7 +157,7 @@ What never happens:
 - **The model hasn't been retrained for v2.0.** It is v1's model, trained on San Francisco photos. Retraining is [a separate track](docs/DECISIONS.md#2026-12-17) with its own conditions. The weakest category is damaged curbs and curb ramps, with an F1 score of 0.52.
 - **The confidence floor fell a little short.** It was set so that, with 95% confidence, at least 90% of its confident answers would be right. On the test photos that lower bound was 88.5%, and the floor [wasn't changed afterward](docs/DECISIONS.md#2026-12-02).
 - **San Francisco reports aren't filtered for contacts.** A web address or phone number in the photo or note can turn up in the report shown to the resident ([#252](https://github.com/dhruvsood12/snap311/issues/252)). [SECURITY.md](SECURITY.md) lists what else isn't protected yet.
-- **The Los Angeles check needs an update by January 1, 2027.** The city puts each year's cases in a new dataset, and Fixline doesn't have the 2027 one yet ([#240](https://github.com/dhruvsood12/snap311/issues/240)).
+- **The Los Angeles check will stop on January 1, 2027, until the city publishes that year's records.** On December 23 it hadn't yet. It added the 2026 records on January 13, so there may be a gap of about two weeks ([#240](https://github.com/dhruvsood12/snap311/issues/240)). During it, the app says it couldn't check for existing reports.
 - **It isn't a hosted service.** There is no app store build and no public API. The app runs from source in Expo Go, and the API runs on your own computer.
 
 [docs/OVERVIEW.md](docs/OVERVIEW.md#known-limits) has the full list, and says [what is real and what is mocked](docs/OVERVIEW.md#what-is-real-and-what-is-mocked).

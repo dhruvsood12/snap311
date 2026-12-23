@@ -33,7 +33,7 @@ Two residents can photograph the same pothole. If one photo is used for training
 <sub>[Model card, section 2](../reports/MODEL_CARD.md#2-data).</sub>
 
 ## Why it can say it isn't sure
-A wrong answer can send a report to the wrong place, and asking costs one tap. Below a set confidence the app shows its top three guesses and asks. The bar was set on validation photos so that, with 95% confidence, at least 90% of the confident answers would be right. On the test photos that lower bound came out at 88.5%, a little short. The bar was not moved afterward.
+A wrong answer can send a report to the wrong place, and asking costs two taps. Below a set confidence the app shows its top three guesses and asks. The bar was set on validation photos so that, with 95% confidence, at least 90% of the confident answers would be right. On the test photos that lower bound came out at 88.5%, a little short. The bar was not moved afterward.
 
 <sub>`without_geo_prior.selective.selective_accuracy_lower95` in [`final_eval.json`](../reports/final_eval.json).</sub>
 
