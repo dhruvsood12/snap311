@@ -14,6 +14,31 @@ One page on how Fixline is put together, checked against the code at `c683603` (
 | Report writer | Builds the prompt, calls Claude and checks the answer against a schema | [serve/claude_report.py](../serve/claude_report.py) |
 | Live map | Stores what residents choose to share, and serves the public view. Convex functions | [convex/functions](../convex/functions) |
 
+```mermaid
+flowchart TD
+  subgraph phone["The phone"]
+    App["App<br/>React Native"]
+  end
+  subgraph server["Fixline's server"]
+    Model["Image model<br/>names the problem"]
+    Router["Resolver, packs, adapters<br/>find the city and its data"]
+    Writer["Report writer<br/>checks Claude's answer"]
+  end
+  subgraph outside["Outside services"]
+    Data["City open data<br/>San Francisco, Los Angeles"]
+    Claude["Claude<br/>San Francisco only"]
+    Convex["Public live map<br/>Convex"]
+  end
+  App -->|"photo, location"| Model
+  App -->|"category, location"| Router
+  App -->|"after Write my report"| Writer
+  Router -->|"location, kind of problem"| Data
+  Writer -->|"photo, address, note"| Claude
+  App -.->|"after Add to map,<br/>never the photo"| Convex
+```
+
+The arrows name the main things sent. The picture leaves out San Diego's open data, which the server downloads once a day without sending anything about a resident, and Apple or Google, which turn a location into an address. [Trust boundaries](#trust-boundaries) has the full list.
+
 The JSON schemas in [contracts](../contracts/README.md) define the messages between the app and the API, and the [contract tests](../serve/tests/test_contracts.py) check the API's answers against them.
 
 ## One photo, start to finish

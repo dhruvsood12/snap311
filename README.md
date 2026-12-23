@@ -34,22 +34,22 @@
 - **Writes the report, in San Francisco only.** Claude writes it in one of six languages with an English copy for the city, gives a second opinion on the category, and shows a Call 911 card when it flags a danger.
 - **Leaves filing to you.** You get the report, or the details to copy, and a link to the city's service.
 
-<p>
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/01-report-dark.png">
-    <img src="docs/media/01-report-light.png" width="180" alt="The Report tab with a photo of a pothole chosen. A chip on the photo reads Phone 37.7793, −122.4193. The location is 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English.">
+    <img src="docs/media/01-report-light.png" width="170" alt="The Report tab with a photo of a pothole chosen. A chip on the photo reads Phone 37.7793, −122.4193. The location is 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/02-result-sf-dark.png">
-    <img src="docs/media/02-result-sf-light.png" width="180" alt="The result in San Francisco: Pothole or street pavement damage at 0.97 confidence, routed to SF Public Works, Street and Sewer Repair. There are no open reports of the same kind within 75 m, and this is usually fixed in about 4 days, most within 10.">
+    <img src="docs/media/02-result-sf-light.png" width="170" alt="The result in San Francisco: Pothole or street pavement damage at 0.97 confidence, routed to SF Public Works, Street and Sewer Repair. There are no open reports of the same kind within 75 m, and this is usually fixed in about 4 days, most within 10.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/03-result-la-dark.png">
-    <img src="docs/media/03-result-la-light.png" width="180" alt="The result in Los Angeles: Graffiti at 0.92 confidence, at 200 N Spring St. MyLA311 lists this as Graffiti Removal. There is one open report within 75 m, with the buttons Same issue, add mine and Different, file anyway. This is usually fixed in about 1 day, most within 2.">
+    <img src="docs/media/03-result-la-light.png" width="170" alt="The result in Los Angeles: Graffiti at 0.92 confidence, at 200 N Spring St. MyLA311 lists this as Graffiti Removal. There is one open report within 75 m, with the buttons Same issue, add mine and Different, file anyway. This is usually fixed in about 1 day, most within 2.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/04-result-sd-dark.png">
-    <img src="docs/media/04-result-sd-light.png" width="180" alt="The result in San Diego: Public trash can problem at 0.92 confidence, at 202 C St. Get It Done lists this as Trash/Recycling Collection / Street Litter Container. There are no open reports of the same kind within 75 m, and this is usually fixed in about 9 days, most within 21.">
+    <img src="docs/media/04-result-sd-light.png" width="170" alt="The result in San Diego: Public trash can problem at 0.92 confidence, at 202 C St. Get It Done lists this as Trash/Recycling Collection / Street Litter Container. There are no open reports of the same kind within 75 m, and this is usually fixed in about 9 days, most within 21.">
   </picture>
 </p>
 
@@ -57,14 +57,14 @@
 
 <details>
 <summary><b>More screens</b></summary>
-<p>
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/05-welcome-dark.png">
-    <img src="docs/media/05-welcome-light.png" width="180" alt="The first of three welcome cards, Snap a street problem. Take or choose a photo of something broken on the street, and Fixline suggests what kind of problem it is and where to report it. Where it can, it also writes a report in your language. A Next button is at the bottom.">
+    <img src="docs/media/05-welcome-light.png" width="170" alt="The first of three welcome cards, Snap a street problem. Take or choose a photo of something broken on the street, and Fixline suggests what kind of problem it is and where to report it. Where it can, it also writes a report in your language. A Next button is at the bottom.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/07-large-text-dark.png">
-    <img src="docs/media/07-large-text-light.png" width="180" alt="The San Francisco result at the largest accessibility text size. The address moves below the photo, the category wraps onto four lines, and no text is cut off.">
+    <img src="docs/media/07-large-text-light.png" width="170" alt="The San Francisco result at the largest accessibility text size. The address moves below the photo, the category wraps onto four lines, and no text is cut off.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/08-map-card-dark.png">
@@ -147,14 +147,16 @@ What never happens:
 ## Limits
 - **No physical phone has been tested.** Everything so far ran in the iOS Simulator and on an Android emulator, and nobody has checked it with VoiceOver on a device.
 - **Accuracy is known for San Francisco only.** The 311 records Fixline reads for Los Angeles and San Diego come without photos, so there are no labelled photos to score the model on, and any number would be a guess. Here is [what measuring it would take](docs/ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego).
-- **The model hasn't been retrained for v2.0.** It is v1's model, trained on San Francisco photos. Retraining is [a separate track](docs/DECISIONS.md#2026-12-17) with its own conditions. The weakest category is damaged curbs and curb ramps (F1 0.52, `without_geo_prior.per_class.curb_ramp_defect.f1`).
-- **The confidence floor fell a little short.** It was set so that, with 95% confidence, at least 90% of its confident answers would be right. On the test photos that lower bound was 88.5% (`without_geo_prior.selective.selective_accuracy_lower95`), and the floor [wasn't changed afterward](docs/DECISIONS.md#2026-12-02).
+- **The model hasn't been retrained for v2.0.** It is v1's model, trained on San Francisco photos. Retraining is [a separate track](docs/DECISIONS.md#2026-12-17) with its own conditions. The weakest category is damaged curbs and curb ramps, with an F1 score of 0.52.
+- **The confidence floor fell a little short.** It was set so that, with 95% confidence, at least 90% of its confident answers would be right. On the test photos that lower bound was 88.5%, and the floor [wasn't changed afterward](docs/DECISIONS.md#2026-12-02).
 - **Los Angeles and San Diego still show a button that can't work.** The app offers Write my report there, uploads the photo, and only then says it can't ([#241](https://github.com/dhruvsood12/snap311/issues/241)).
 - **San Francisco reports aren't filtered for contacts.** A web address or phone number in the photo or note can turn up in the report shown to the resident ([#252](https://github.com/dhruvsood12/snap311/issues/252)). [SECURITY.md](SECURITY.md) lists what else isn't protected yet.
 - **The Los Angeles check needs an update by January 1, 2027.** The city puts each year's cases in a new dataset, and Fixline doesn't have the 2027 one yet ([#240](https://github.com/dhruvsood12/snap311/issues/240)).
 - **It isn't a hosted service.** There is no app store build and no public API. The app runs from source in Expo Go, and the API runs on your own computer.
 
 [docs/OVERVIEW.md](docs/OVERVIEW.md#known-limits) has the full list, and says [what is real and what is mocked](docs/OVERVIEW.md#what-is-real-and-what-is-mocked).
+
+<sub>The two figures here are from [`reports/final_eval.json`](reports/final_eval.json), under `without_geo_prior`: `per_class.curb_ramp_defect.f1` and `selective.selective_accuracy_lower95`.</sub>
 
 ## Run it
 See the app with mock answers and no model, city lookups or Claude. You need Node 22, the version CI uses:
