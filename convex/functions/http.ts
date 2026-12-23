@@ -2,6 +2,7 @@ import { FunctionArgs, httpRouter } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { internal } from './_generated/api';
 import { httpAction } from './_generated/server';
+import { reportFields } from './schema';
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -9,6 +10,20 @@ export const WRITE_KEY_MIN = 32;
 export const WRITE_KEY_MAX = 256;
 export const BODY_MAX = 16_384;
 export const CLOSED = 'map_writes_closed';
+
+const SAVE_KEYS = new Set(['request_id', ...Object.keys(reportFields)]);
+const SAVE_REQUIRED = [
+  'request_id',
+  ...Object.entries(reportFields)
+    .filter(([, validator]) => validator.isOptional !== 'optional')
+    .map(([name]) => name),
+];
+const CONFIRM_KEYS = new Set(['id', 'request_id']);
+const CONFIRM_REQUIRED = ['id', 'request_id'];
+
+function shapeOk(body: Record<string, unknown>, allowed: Set<string>, required: string[]) {
+  return Object.keys(body).every((name) => allowed.has(name)) && required.every((name) => name in body);
+}
 
 const REFUSALS: ReadonlyMap<string, [number, string]> = new Map([
   ['rate_limited', [429, 'rate_limited']],
@@ -73,6 +88,9 @@ export function errorCode(error: unknown) {
 }
 
 function refusal(error: unknown) {
+  if (!(error instanceof ConvexError)) {
+    return answer(503, { error: 'map_unavailable' });
+  }
   const code = errorCode(error);
   const known = code === null ? undefined : REFUSALS.get(code);
   if (known) {
@@ -86,7 +104,7 @@ const mapSave = httpAction(async (ctx, request) => {
     return answer(403, { error: CLOSED });
   }
   const body = await readBody(request);
-  if (!body) {
+  if (!body || !shapeOk(body, SAVE_KEYS, SAVE_REQUIRED)) {
     return answer(400, { error: 'bad_request' });
   }
   try {
@@ -102,7 +120,7 @@ const mapConfirm = httpAction(async (ctx, request) => {
     return answer(403, { error: CLOSED });
   }
   const body = await readBody(request);
-  if (!body) {
+  if (!body || !shapeOk(body, CONFIRM_KEYS, CONFIRM_REQUIRED)) {
     return answer(400, { error: 'bad_request' });
   }
   try {

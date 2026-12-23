@@ -158,13 +158,40 @@ test.each([
 
 test.each([
   ['a missing request id', { ...report }],
+  ['a missing category', { ...report, request_id: REQUEST, category: undefined }],
+  ['the key sent as a field', { ...report, request_id: REQUEST, key: KEY }],
+  ['an unknown field', { ...report, request_id: REQUEST, _id: 'x' }],
+])('a keyed save with %s is a 400 that writes nothing', async (_name, body) => {
+  const t = convexTest(schema, modules);
+  const r = await post(t, '/map/save', body);
+  expect([r.status, r.json]).toEqual([400, { error: 'bad_request' }]);
+  expect(r.text).not.toContain(KEY);
+  expect(await sizes(t)).toEqual(empty);
+});
+
+test.each([
+  ['no request id', { id: 'x' }],
+  ['an extra field', { id: 'x', request_id: REQUEST, key: KEY }],
+])('a keyed +1 with %s is a 400', async (_name, body) => {
+  const t = convexTest(schema, modules);
+  const r = await post(t, '/map/confirm', body);
+  expect([r.status, r.json]).toEqual([400, { error: 'bad_request' }]);
+});
+
+test('an error that is not one of the map\'s own refusals answers 503, so the app treats it as passing', async () => {
+  const t = convexTest(schema, modules);
+  const r = await post(t, '/map/save', { ...report, request_id: REQUEST, lat: 'north' });
+  expect([r.status, r.json]).toEqual([503, { error: 'map_unavailable' }]);
+  expect(r.text).not.toContain('north');
+  expect(await sizes(t)).toEqual(empty);
+});
+
+test.each([
   ['a short request id', { ...report, request_id: REQUEST.slice(1) }],
   ['a long request id', { ...report, request_id: REQUEST + '0' }],
   ['an upper-case request id', { ...report, request_id: REQUEST.toUpperCase() }],
   ['a request id with other characters', { ...report, request_id: REQUEST.slice(0, -1) + '-' }],
   ['the demo-seed model version', { ...report, request_id: REQUEST, model_version: 'demo-seed' }],
-  ['the key sent as a field', { ...report, request_id: REQUEST, key: KEY }],
-  ['an unknown field', { ...report, request_id: REQUEST, _id: 'x' }],
   ['an unknown category', { ...report, request_id: REQUEST, category: 'dragons' }],
 ])('a keyed save with %s is refused as map_rejected, without echoing anything', async (_name, body) => {
   const t = convexTest(schema, modules);

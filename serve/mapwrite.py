@@ -47,6 +47,9 @@ REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}")
 WINDOWS_S = (60, 3600, 86400)
 LIMITS = {"save": (5, 30, 100), "confirm": (15, 60, 200)}
 CALLERS_MAX = 4096
+IDLE_S = WINDOWS_S[-1]
+SWEEP_EVERY_S = 10.0
+INT_MAX = 2 ** 53
 
 TEXT_FIELDS = {"category": 32, "display_name": 80, "agency": 80, "language": 35, "model_label": 32,
                "model_version": 128}
@@ -67,6 +70,7 @@ TOO_LARGE = {"error": "too_large", "detail": "request body is larger than 16 KB"
 _hits = OrderedDict()
 _hits_lock = threading.Lock()
 _clock = time.monotonic
+_swept_at = float("-inf")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -97,11 +101,19 @@ def ready():
 
 
 def retry_after(op, caller):
-    """0 after counting one write by caller for op, else the seconds until each of its windows has room again."""
+    """0 after counting one write by caller for op, else the seconds until each of its windows has room again.
+    Callers are kept least recently used first. Past CALLERS_MAX the oldest is dropped, and at most once every
+    SWEEP_EVERY_S the ones unused for IDLE_S (a day, the longest window) are dropped from the old end, as /report's
+    per-IP counters are, so an address is forgotten about a day after its last map write."""
+    global _swept_at
     with _hits_lock:
         now = _clock()
+        if now - _swept_at >= SWEEP_EVERY_S:
+            _swept_at = now
+            while _hits and now - next(iter(_hits.values()))[1] >= IDLE_S:
+                _hits.popitem(last=False)
         key = (op, caller)
-        hits = _hits.pop(key, None) or deque()
+        hits = (_hits.pop(key, None) or (deque(), now))[0]
         while hits and now - hits[0] >= WINDOWS_S[-1]:
             hits.popleft()
         wait = 0.0
@@ -111,10 +123,25 @@ def retry_after(op, caller):
                 wait = max(wait, recent[-limit] + window - now)
         if not wait:
             hits.append(now)
-        _hits[key] = hits
+        _hits[key] = (hits, now)
         while len(_hits) > CALLERS_MAX:
             _hits.popitem(last=False)
         return wait
+
+
+def _how_long(seconds):
+    minutes = math.ceil(seconds / 60)
+    if minutes < 2:
+        return "a minute"
+    if minutes < 90:
+        return f"{minutes} minutes"
+    hours = math.ceil(seconds / 3600)
+    return f"{hours} hours"
+
+
+def caller_limited(seconds):
+    return {"error": "caller_limited",
+            "detail": f"you have added to the map as often as this allows for now, try again in {_how_long(seconds)}"}
 
 
 def _bad(detail):
@@ -122,7 +149,15 @@ def _bad(detail):
 
 
 def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return abs(value) <= INT_MAX
+    return isinstance(value, float) and math.isfinite(value)
+
+
+def _choice(value, allowed):
+    return isinstance(value, str) and value in allowed
 
 
 def _round(value):
@@ -158,7 +193,7 @@ def save_args(body):
                 return _bad(f"{name} must be text of 1 to {cap} characters"), None
             args[name] = value
     for name, allowed in CHOICES.items():
-        if body.get(name) not in allowed:
+        if not _choice(body.get(name), allowed):
             return _bad(f"{name} must be one of {', '.join(sorted(allowed))}"), None
         args[name] = body[name]
     lat, lng = body.get("lat"), body.get("lng")
@@ -178,7 +213,7 @@ def save_args(body):
             return _bad("city_open_nearby must be a number, not negative"), None
         args["city_open_nearby"] = float(nearby)
     if "authority_group" in body:
-        if body["authority_group"] not in AUTHORITY_GROUPS:
+        if not _choice(body["authority_group"], AUTHORITY_GROUPS):
             return _bad("authority_group is not a work group"), None
         args["authority_group"] = body["authority_group"]
     return None, args
@@ -273,7 +308,8 @@ def make_router(client_of, load_env):
     async def handle(request, op, shape, send):
         wait = retry_after(op, client_of(request))
         if wait:
-            return JSONResponse(status_code=429, content=BUSY, headers={"retry-after": str(max(1, math.ceil(wait)))})
+            return JSONResponse(status_code=429, content=caller_limited(wait),
+                                headers={"retry-after": str(max(1, math.ceil(wait)))})
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and (len(declared) > 9 or int(declared) > BODY_MAX):
             return JSONResponse(status_code=413, content=TOO_LARGE)

@@ -103,6 +103,7 @@ def convex(monkeypatch, clock):
     monkeypatch.setenv("MAP_WRITE_KEY", KEY)
     monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
     mapwrite._hits.clear()
+    monkeypatch.setattr(mapwrite, "_swept_at", float("-inf"))
     return fake
 
 
@@ -356,7 +357,8 @@ def test_a_caller_gets_five_saves_a_minute_then_429_before_convex(client, convex
     assert codes == [200] * 5 + [429] * 2
     assert len(convex.calls) == 5
     r = client.post("/map/save", json=SAVE)
-    assert r.json() == mapwrite.BUSY
+    assert r.json()["error"] == "caller_limited"
+    assert r.json() != mapwrite.BUSY
     assert 1 <= int(r.headers["retry-after"]) <= 60
     clock.now += 60
     assert client.post("/map/save", json=SAVE).status_code == 200
@@ -482,3 +484,74 @@ def test_retry_after_counts_from_the_oldest_save_in_the_minute(client, convex, c
     r = client.post("/map/save", json=SAVE)
     assert r.status_code == 429
     assert int(r.headers["retry-after"]) == 10
+
+
+@pytest.mark.parametrize("field, value", [
+    ("location_source", []), ("location_source", {}), ("chosen_by", {}), ("chosen_by", ["model"]),
+    ("authority_group", []), ("authority_group", {"streets": 1}),
+])
+def test_an_unhashable_choice_is_400_and_sends_nothing(client, convex, lifted, field, value):
+    r = client.post("/map/save", json={**SAVE, field: value})
+    assert r.status_code == 400
+    assert convex.calls == []
+
+
+@pytest.mark.parametrize("field", ["lat", "lng", "confidence", "city_open_nearby"])
+def test_a_huge_whole_number_is_400_and_sends_nothing(client, convex, lifted, field):
+    raw = json.dumps({**SAVE, field: 0}).replace(f'"{field}": 0', f'"{field}": {"9" * 400}')
+    r = client.post("/map/save", content=raw, headers={"content-type": "application/json"})
+    assert r.status_code == 400
+    assert convex.calls == []
+
+
+def test_a_huge_whole_number_from_convex_is_503(client, convex, lifted):
+    convex.answer = Answer(200, ('{"confirmations": ' + "9" * 400 + "}").encode())
+    assert client.post("/map/confirm", json=CONFIRM).status_code == 503
+
+
+def test_an_idle_caller_is_forgotten_after_a_day(convex, clock):
+    assert mapwrite.retry_after("save", "1.2.3.4") == 0
+    assert ("save", "1.2.3.4") in mapwrite._hits
+    clock.now += mapwrite.IDLE_S - 1
+    assert mapwrite.retry_after("save", "5.6.7.8") == 0
+    assert ("save", "1.2.3.4") in mapwrite._hits
+    clock.now += mapwrite.SWEEP_EVERY_S + 1
+    assert mapwrite.retry_after("save", "5.6.7.8") == 0
+    assert ("save", "1.2.3.4") not in mapwrite._hits
+    clock.now += 10 * 86400
+    assert mapwrite.retry_after("confirm", "9.9.9.9") == 0
+    assert set(mapwrite._hits) == {("confirm", "9.9.9.9")}
+
+
+def test_a_refused_caller_still_counts_as_recently_seen(convex, clock):
+    for _ in range(5):
+        mapwrite.retry_after("save", "1.2.3.4")
+    clock.now += 30
+    assert mapwrite.retry_after("save", "1.2.3.4") > 0
+    clock.now += mapwrite.IDLE_S - 10
+    mapwrite.retry_after("save", "5.6.7.8")
+    assert ("save", "1.2.3.4") in mapwrite._hits
+
+
+def test_over_the_hourly_limit_the_caller_is_told_their_own_limit_with_a_long_retry(client, convex, clock):
+    per_minute, per_hour, _ = mapwrite.LIMITS["save"]
+    for i in range(per_hour):
+        assert client.post("/map/save", json=SAVE).status_code == 200
+        if (i + 1) % per_minute == 0:
+            clock.now += 61
+    r = client.post("/map/save", json=SAVE)
+    assert r.status_code == 429
+    assert r.json()["error"] == "caller_limited"
+    assert "minutes" in r.json()["detail"] or "hours" in r.json()["detail"]
+    assert int(r.headers["retry-after"]) > 60
+
+
+def test_a_busy_map_is_told_apart_from_a_limited_caller(client, convex, lifted):
+    convex.answer = udf(429, "rate_limited")
+    r = client.post("/map/save", json=SAVE)
+    assert (r.status_code, r.json()) == (429, mapwrite.BUSY)
+
+
+def test_a_passing_fault_in_convex_is_503(client, convex, lifted):
+    convex.answer = udf(503, "map_unavailable")
+    assert (client.post("/map/save", json=SAVE).json()) == mapwrite.UNAVAILABLE
