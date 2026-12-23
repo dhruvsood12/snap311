@@ -74,7 +74,6 @@
     "PANORAMA CITY NC": "Panorama City",
     "WEST HILLS NC": "West Hills",
     "WINNETKA NC": "Winnetka",
-    "SOUTH CENTRAL NC": "South Central",
     "STUDIO CITY NC": "Studio City",
     "SILVER LAKE NC": "Silver Lake",
     "CHATSWORTH NC": "Chatsworth",
@@ -178,7 +177,6 @@
     "TIJUANA RIVER VALLEY": "Tijuana River Valley",
     "SAN PASQUAL": "San Pasqual",
     "DEL MAR MESA": "Del Mar Mesa",
-    "LOS PENASQUITOS CANYON": "Los Peñasquitos Canyon",
-    "FAIRBANKS RANCH COUNTRY CLUB": "Fairbanks Ranch"
+    "LOS PENASQUITOS CANYON": "Los Peñasquitos Canyon"
   }
 }

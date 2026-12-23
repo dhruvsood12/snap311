@@ -6,7 +6,8 @@
 area_name(rounded_lat, rounded_lng, jurisdiction_id) answers for San Francisco (sf), Los Angeles (la) and San Diego
 (sd), and None for any other place. It takes the point the map stores, and rounds it again as the map does (roundCoord
 in convex/functions/reports.ts), so an exact point never leaves this module. It blocks for at most TIMEOUT_S, never
-raises, and logs nothing: every failure is None.
+raises, and every failure is None. Nothing about a point or its name is kept once the call returns, and nothing is
+logged here. The adapters log one warning when they refuse a redirect, with the host only.
 
 - **How.** Of the city's reports within 300 m that carry an area name, whatever their type, status or date, the
   NEAREST nearest vote, and the name most of them have wins. A tie goes to the nearest report.
@@ -18,21 +19,28 @@ raises, and logs nothing: every failure is None.
   box around the rounded point, since the point column is empty. It reads the pack's dataset, and history_dataset when
   that has no name near the point, as in January, when a new year's dataset is almost empty.
 - **San Diego.** comm_plan_name in the open-requests file serve/cities/sd.py keeps, with no request. The first call
-  indexes the file in its own thread and waits for it within TIMEOUT_S. When the adapter replaces the file, the names
-  on hand answer while the new one is read.
+  starts one thread that indexes the file. Every call made before that index is ready waits for it within TIMEOUT_S,
+  and is None if it takes longer. When the adapter replaces the file, the names on hand answer while the new one is
+  read.
 - **Requests.** Both network cities are asked for the 75 m around the point first, and for 300 m only when that holds
-  fewer than NEAREST named reports. Each query names the area and nothing about the problem. Hosts, redirects, headers,
-  the app token and the size cap are the adapters' own.
-- **Cache.** One answer per rounded cell, for CACHE_TTL_S and at most CACHE_MAX cells. A failure is never cached.
+  fewer than NEAREST named reports: one or two queries a call in San Francisco, and up to four in Los Angeles once
+  history_dataset names another dataset. TIMEOUT_S covers all of them together. Each query names the area and nothing
+  about the problem. Hosts, redirects, headers, the app token and the size cap are the adapters' own.
+- **Calls at once.** At most AT_ONCE calls for each network city; one more is None at once. A name lookup can't be
+  cancelled and can outlive its call, so these calls also have a DNS pool of their own, AT_ONCE for each city (dns_pool
+  in the adapters). Stuck lookups fill that pool and never the one /context needs.
 
 clean_area_name is the rule for any name on the public map, and AREA_NAME_CHARS its character set. Every shown name is
-checked against it when this module is imported. The map's own check should use the same set: AREA_NAME_CHARS is
-written so that it can be copied into a JavaScript RegExp as it is, and serve/tests/fixtures/area_name_examples.json
-has what it accepts and refuses.
+checked against it when this module is imported. The map's own check should use the same rule. In JavaScript, put
+AREA_NAME_CHARS into a regex literal, /^[...]{1,60}$/, or build the pattern with String.raw: a quoted string can end
+at the apostrophe, and it drops the backslash in front of the hyphen. Use no flag, or u alone: with v the pattern is a
+syntax error, and with i or iu it takes letters from outside the set. Replace every curly apostrophe and every run of spaces, not only the
+first (the g flag). serve/tests/fixtures/area_name_examples.json has what the rule accepts and refuses.
 
 Known limits:
-- A query returns at most ROWS_MAX rows, newest first. Where more named reports than that lie within 75 m, the five
-  nearest are those of the newest ROWS_MAX.
+- A query returns at most ROWS_MAX rows, newest first, at 75 m and at 300 m. More reports than that around a point is
+  ordinary in San Francisco. The five nearest are then the nearest of the newest ROWS_MAX, so many new reports 290 m
+  away can win over older ones 80 m away.
 - Near the edge of an area the nearest reports can be on the other side of it, so the name is of an area near the
   point, not always the one it is in.
 """
@@ -47,7 +55,7 @@ import sys
 import threading
 import time
 import unicodedata
-from collections import Counter, OrderedDict, defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
@@ -60,8 +68,8 @@ TIMEOUT_S = 2.0
 NEAREST = 5
 RADII_M = (75, 300)
 ROWS_MAX = 1000
-CACHE_MAX = 512
-CACHE_TTL_S = 24 * 3600
+AT_ONCE = 2
+SF_MARGIN_M = 1
 BOX_M_PER_DEG = 111_000.0
 SD_REACH = math.ceil(RADII_M[-1] / sd.CELL_M) + 1
 SF_NAME = "analysis_neighborhood"
@@ -69,7 +77,7 @@ LA_NAME = "locator_sr_neigborhood_council_1"
 SD_NAME = "comm_plan_name"
 
 NAME_MAX = 60
-AREA_NAME_LETTERS = r"A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u017E\u1E00-\u1EF9"
+AREA_NAME_LETTERS = r"A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF"
 AREA_NAME_CHARS = AREA_NAME_LETTERS + r" .,'&()/:\-"
 _NAME = re.compile(rf"(?! )(?=.*[{AREA_NAME_LETTERS}])[{AREA_NAME_CHARS}]{{1,{NAME_MAX}}}(?<! )")
 
@@ -78,7 +86,8 @@ Near = list[tuple[float, str]]
 
 _clock = time.monotonic
 _lock = threading.Lock()
-_cache: OrderedDict[tuple[str, float, float], tuple[float, str | None]] = OrderedDict()
+_calls = {city: threading.BoundedSemaphore(AT_ONCE) for city in ("sf", "la")}
+_lookups = {city: threading.BoundedSemaphore(AT_ONCE) for city in ("sf", "la")}
 _sd_index: tuple[tuple, dict[tuple[int, int], list[Named]]] | None = None
 _sd_build: threading.Event | None = None
 
@@ -86,8 +95,8 @@ _sd_build: threading.Event | None = None
 def clean_area_name(text: Any) -> str | None:
     """text as it may go on the public map, or None. NFC, a curly apostrophe made straight, runs of spaces made one;
     then 1 to NAME_MAX characters of AREA_NAME_CHARS with a letter among them and no space at either end. Anything
-    else is refused, never cut or repaired. The letters are the Latin ones with and without accents; phonetic,
-    click and long-s letters, which look like others, are left out."""
+    else is refused, never cut or repaired. The letters are A to Z and the accented ones of Latin-1, which is all the
+    tables need: their only other letter is ñ."""
     if not isinstance(text, str):
         return None
     text = re.sub(" +", " ", unicodedata.normalize("NFC", text).replace("\u2019", "'"))
@@ -155,8 +164,10 @@ def _search(fetch: Callable[[int, float], Iterable[Named]], lat: float, lng: flo
 
 
 def _sf_fetch(lat: float, lng: float, radius_m: int, timeout: float) -> Iterator[Named]:
+    """DataSF measures on a slightly larger Earth than haversine_m, so it is asked for SF_MARGIN_M more. _search keeps
+    our own radius, so a report near the edge is never lost between the two."""
     rows = citydata._soql({"$select": f"{SF_NAME},lat,long",
-                           "$where": f"within_circle(point, {lat:.3f}, {lng:.3f}, {radius_m}) "
+                           "$where": f"within_circle(point, {lat:.3f}, {lng:.3f}, {radius_m + SF_MARGIN_M}) "
                                      f"AND {SF_NAME} IS NOT NULL",
                            "$order": "requested_datetime DESC", "$limit": ROWS_MAX}, timeout)
     return _named(rows, SF_NAME, "lat", "long")
@@ -247,7 +258,20 @@ def _sd_near(lat: float, lng: float, deadline: float) -> Near:
     return _sd_within(_sd_grid(deadline), lat, lng)
 
 
-_NEAR = {"sf": _sf_near, "la": _la_near, "sd": _sd_near}
+def _limited(city: str, adapter: Any, near: Callable[[float, float, float], Near], lat: float, lng: float,
+             deadline: float) -> Near:
+    """near, unless AT_ONCE calls for the city are running already. Its name lookups come from the city's own pool."""
+    if not _calls[city].acquire(blocking=False):
+        raise BlockingIOError("area name: enough calls for this city already")
+    try:
+        with adapter.dns_pool(_lookups[city]):
+            return near(lat, lng, deadline)
+    finally:
+        _calls[city].release()
+
+
+_NEAR = {"sf": functools.partial(_limited, "sf", citydata, _sf_near),
+         "la": functools.partial(_limited, "la", la, _la_near), "sd": _sd_near}
 
 
 def _winner(near: Near, table: dict[str, str]) -> str | None:
@@ -256,14 +280,6 @@ def _winner(near: Near, table: dict[str, str]) -> str | None:
     names = [table.get(raw) for _, raw in sorted(near)[:NEAREST]]
     votes = Counter(names)
     return max(names, key=votes.__getitem__, default=None)
-
-
-def _remember(cell: tuple[str, float, float], name: str | None) -> None:
-    with _lock:
-        _cache.pop(cell, None)
-        while len(_cache) >= CACHE_MAX:
-            _cache.popitem(last=False)
-        _cache[cell] = _clock() + CACHE_TTL_S, name
 
 
 def area_name(rounded_lat: float, rounded_lng: float, jurisdiction_id: str) -> str | None:
@@ -275,12 +291,6 @@ def area_name(rounded_lat: float, rounded_lng: float, jurisdiction_id: str) -> s
         lat, lng = _rounded(rounded_lat), _rounded(rounded_lng)
         if not _on_the_map(lat, lng):
             return None
-        cell = jurisdiction_id, lat, lng
-        with _lock:
-            expires, name = _cache.get(cell, (-math.inf, None))
-        if _clock() >= expires:
-            name = _winner(near(lat, lng, deadline), TABLES[jurisdiction_id])
-            _remember(cell, name)
-        return name
+        return _winner(near(lat, lng, deadline), TABLES[jurisdiction_id])
     except Exception:
         return None

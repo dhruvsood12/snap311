@@ -38,10 +38,11 @@ Known limits:
 - In January the open check trusts that the city still updates last year's dataset: a December case closed in
   January is only right there if it does. This is not measured.
 - A hung DNS lookup cannot be cancelled: its thread runs on, holding one of DNS_SLOTS, and a lookup that finds
-  every DNS slot held fails at once.
+  every DNS slot held fails at once. serve/area_name.py's lookups have a pool of their own (dns_pool).
 """
 from __future__ import annotations
 
+import contextlib
 import functools
 import http.client
 import io
@@ -99,6 +100,7 @@ _backoff: dict[str, tuple[int, float]] = {}
 _clock = time.monotonic
 _live_slots = threading.BoundedSemaphore(LIVE_SLOTS)
 _dns_slots = threading.BoundedSemaphore(DNS_SLOTS)
+_caller = threading.local()
 _warned: set[str] = set()
 
 
@@ -122,10 +124,21 @@ def _left(deadline: float) -> float:
     return left
 
 
+@contextlib.contextmanager
+def dns_pool(slots: threading.BoundedSemaphore):
+    """Inside the block, a name lookup made by this thread holds one of slots instead of one of DNS_SLOTS, until the
+    lookup ends. serve/area_name.py uses it, so that its lookups can't take the slots /context needs."""
+    _caller.dns_slots = slots
+    try:
+        yield
+    finally:
+        _caller.dns_slots = None
+
+
 def _resolve(host: str, port: int, deadline: float) -> list[tuple]:
     """getaddrinfo in its own thread, waited on until deadline. A lookup that outlives it keeps its thread and one of
-    DNS_SLOTS until it ends; a lookup that finds every DNS slot held fails at once."""
-    slots = _dns_slots
+    DNS_SLOTS (or of the caller's own dns_pool) until it ends; a lookup that finds every DNS slot held fails at once."""
+    slots = getattr(_caller, "dns_slots", None) or _dns_slots
     if not slots.acquire(blocking=False):
         raise TimeoutError(f"la: {DNS_SLOTS} DNS lookups of {host} already in flight")
     done = threading.Event()
@@ -265,7 +278,8 @@ def _urlopen(req: urllib.request.Request, timeout: float):
 
 
 def _soql(dataset: str, params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
-    """Rows from one SODA query. timeout is wall-clock seconds for the whole call: DNS, connect, TLS and reads."""
+    """Rows from one SODA query. timeout is wall-clock seconds for the whole call: DNS, connect, TLS and reads. A
+    redirect leaves the query's URL, with the point in it, in urllib.parse's cache of split URLs, so that is cleared."""
     deadline = time.monotonic() + timeout
     headers = {"User-Agent": "snap311-la-context"}
     token = os.environ.get("SODA_APP_TOKEN")
@@ -279,6 +293,8 @@ def _soql(dataset: str, params: dict[str, Any], timeout: float) -> list[dict[str
         if isinstance(e.reason, TimeoutError):
             raise e.reason from None
         raise
+    finally:
+        urllib.parse.clear_cache()
     with r:
         body = r.read(MAX_RESPONSE_BYTES + 1)
     if len(body) > MAX_RESPONSE_BYTES:

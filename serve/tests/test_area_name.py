@@ -3,13 +3,22 @@ cities do, with the rows inside the area the query names, newest first and at mo
 open-requests file with the real file's columns, in tmp_path. Every row here is made up."""
 import ast
 import csv
+import gc
+import http.client
+import io
 import json
 import logging
 import math
+import random
 import re
+import socket
+import string
 import threading
 import time
+import types
 import unicodedata
+import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -25,6 +34,8 @@ LA_POINT = (34.05, -118.24)
 SD_POINT = (32.716, -117.161)
 POINTS = {"sf": SF_POINT, "la": LA_POINT, "sd": SD_POINT}
 M_PER_DEG = 6_371_000.0 * math.pi / 180.0
+DATASF_PER_METRE = 6_378_137.0 / 6_371_000.0
+REAL_SOQL = {"sf": citydata._soql, "la": la._soql}
 LA_NAME = "locator_sr_neigborhood_council_1"
 LA_LAT, LA_LNG = "geolocation__latitude__s", "geolocation__longitude__s"
 SD_COLUMNS = ["service_request_id", "service_request_parent_id", "sap_notification_number", "date_requested",
@@ -35,7 +46,7 @@ SD_COLUMNS = ["service_request_id", "service_request_parent_id", "sap_notificati
 NOT_SHOWN = {
     "la": ["VOICES NC", "LA-32 NC", "P.I.C.O. NC"],
     "sd": ["RESERVE AREA-Not a community plan", "MILITARY FACILITIES", "NCFUA SUBAREA II", "EAST ELLIOTT",
-           "VIA DE LA VALLE"],
+           "VIA DE LA VALLE", "FAIRBANKS RANCH COUNTRY CLUB"],
 }
 UNCONFIRMED_LA = [
     "EMPOWERMENT CONGRESS SOUTHEAST AREA NDC", "EMPOWERMENT CONGRESS CENTRAL AREA NC",
@@ -43,6 +54,7 @@ UNCONFIRMED_LA = [
     "EMPOWERMENT CONGRESS SOUTHWEST AREA NDC", "COMMUNITY AND NEIGHBORS FOR NINTH DISTRICT UNITY (CANNDU)",
     "ZAPATA-KING NC", "UNITED NEIGHBORHOODS NC", "WESTSIDE NC", "HOLLYWOOD UNITED NC",
     "FOOTHILL TRAILS DISTRICT NC", "HISTORIC CULTURAL NORTH NC", "WESTCHESTER/PLAYA NC",
+    "SOUTH CENTRAL NC",
 ]
 
 
@@ -66,7 +78,7 @@ class Clock:
 class City:
     """A fake open-data service. rows are (raw name, metres north, metres east) around the point, newest first. A
     row whose name is MISSING has no name key, as SODA answers a null. slow adds seconds to the clock per call, and
-    error is raised instead of an answer."""
+    error is raised instead of an answer. San Francisco measures its circle on a slightly larger Earth than ours."""
 
     MISSING = object()
 
@@ -102,8 +114,8 @@ class City:
         self._record(None, params, timeout)
         lat, lng, radius = map(float, re.search(r"within_circle\(point, ([-\d.]+), ([-\d.]+), (\d+)\)",
                                                 params["$where"]).groups())
-        return self._answer(params, lambda a, b: metres((lat, lng), a, b) <= radius, "analysis_neighborhood",
-                            "lat", "long", str)
+        return self._answer(params, lambda a, b: metres((lat, lng), a, b) * DATASF_PER_METRE <= radius,
+                            "analysis_neighborhood", "lat", "long", str)
 
     def la(self, dataset, params, timeout):
         self._record(dataset, params, timeout)
@@ -134,15 +146,14 @@ def clock(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def asked(clock, monkeypatch, tmp_path):
-    """An empty cache, no San Diego file and no city that answers. The list has every request made without a fake
-    city: area_name turns every exception into None, so a test that expects no request checks that it is empty."""
+    """No San Diego file and no city that answers. The list has every request made without a fake city: area_name
+    turns every exception into None, so a test that expects no request checks that it is empty."""
     requests = []
 
     def nobody(*args, **kwargs):
         requests.append(args)
         raise OSError("no fake city here")
 
-    monkeypatch.setattr(an, "_cache", type(an._cache)())
     monkeypatch.setattr(an, "_sd_index", None)
     monkeypatch.setattr(an, "_sd_build", None)
     monkeypatch.setattr(ADAPTERS["sd"], "cache_dir", tmp_path)
@@ -151,9 +162,9 @@ def asked(clock, monkeypatch, tmp_path):
     before = set(threading.enumerate())
     yield requests
     for t in set(threading.enumerate()) - before:
-        if t.name == "sd-area-index":
+        if t.name in ("sd-area-index", "la-dns", "sf-dns"):
             t.join(10)
-            assert not t.is_alive(), "a San Diego index thread was still running 10 s after its test"
+            assert not t.is_alive(), f"a {t.name} thread was still running 10 s after its test"
 
 
 @pytest.fixture
@@ -234,15 +245,15 @@ def test_a_clean_name_stays_as_it_is():
         assert an.clean_area_name(example["name"]) == example["name"]
 
 
-def test_the_set_is_one_constant_that_a_javascript_pattern_can_use_as_it_is():
-    """serve/area_name.py says that the map's own check can copy AREA_NAME_CHARS into a RegExp. So it has only plain
-    characters and \\uXXXX escapes, which both languages read alike."""
+def test_the_set_is_one_constant_that_a_javascript_regex_literal_can_use():
+    """serve/area_name.py says how the map's own check can use AREA_NAME_CHARS. So it has only plain characters and
+    \\uXXXX escapes, which both languages read alike. The letters are A to Z and the accented ones of Latin-1."""
     assert an.AREA_NAME_CHARS.isascii()
     assert set(re.findall(r"\\(.)", an.AREA_NAME_CHARS)) == {"u", "-"}
     one = re.compile(f"[{an.AREA_NAME_CHARS}]")
     allowed = {chr(c) for c in range(0x110000) if one.fullmatch(chr(c))}
-    assert {c for c in allowed if not c.isalpha()} == set(" .,'&()/:-")
-    assert not any(c.isdigit() for c in allowed)
+    accented = {chr(c) for c in range(0xC0, 0x100)} - {"\u00d7", "\u00f7"}
+    assert allowed == set(string.ascii_letters) | accented | set(" .,'&()/:-")
 
 
 def test_only_the_curly_apostrophe_is_changed_into_the_set_beyond_nfc():
@@ -256,7 +267,7 @@ def test_only_the_curly_apostrophe_is_changed_into_the_set_beyond_nfc():
 
 def test_every_table_is_the_checked_one():
     assert set(an.TABLES) == {"sf", "la", "sd"}
-    assert {city: len(table) for city, table in an.TABLES.items()} == {"sf": 41, "la": 83, "sd": 52}
+    assert {city: len(table) for city, table in an.TABLES.items()} == {"sf": 41, "la": 82, "sd": 51}
     sf_table, la_table, sd_table = an.TABLES["sf"], an.TABLES["la"], an.TABLES["sd"]
     assert sf_table["West of Twin Peaks"] == "the area west of Twin Peaks"
     assert sf_table["Oceanview/Merced/Ingleside"] == "Oceanview and Ingleside"
@@ -265,6 +276,11 @@ def test_every_table_is_the_checked_one():
     assert sd_table["MID-CITY:CITY HEIGHTS"] == "City Heights"
     assert sd_table["RANCHO PENASQUITOS"] == "Rancho Pe\u00f1asquitos"
     assert sd_table["MIRAMAR RANCH NORTH"] == sd_table["SCRIPPS MIRAMAR RANCH"] == "Scripps Ranch"
+
+
+def test_the_shown_names_need_no_letter_past_the_set():
+    """Why AREA_NAME_LETTERS stops at U+00FF: the tables' only letter outside A to Z is the one in Penasquitos."""
+    assert {c for t in an.TABLES.values() for name in t.values() for c in name if not c.isascii()} == {"\u00f1"}
 
 
 def test_every_shown_name_passes_the_cleaning_function_unchanged():
@@ -302,9 +318,9 @@ def test_san_francisco_is_asked_for_names_near_the_rounded_point_and_nothing_els
     assert an.area_name(37.76512345, -122.41871234, "sf") == "Mission"
     assert [params for _, params, _ in sf_city.calls] == [{
         "$select": "analysis_neighborhood,lat,long",
-        "$where": "within_circle(point, 37.765, -122.419, 75) AND analysis_neighborhood IS NOT NULL",
+        "$where": "within_circle(point, 37.765, -122.419, 76) AND analysis_neighborhood IS NOT NULL",
         "$order": "requested_datetime DESC",
-        "$limit": an.ROWS_MAX,
+        "$limit": 1000,
     }]
 
 
@@ -322,8 +338,23 @@ def test_los_angeles_is_asked_for_names_in_a_box_round_the_rounded_point_and_not
         "$where": f"{LA_NAME} IS NOT NULL AND {LA_LAT} between {south:.6f} and {north:.6f} "
                   f"AND {LA_LNG} between {west:.6f} and {east:.6f}",
         "$order": "createddate DESC",
-        "$limit": an.ROWS_MAX,
+        "$limit": 1000,
     }
+
+
+def test_a_query_stays_under_the_adapters_small_answer_cap():
+    """citydata._soql allows a 16 MB answer for its fix-time page, which it knows by its $limit."""
+    assert an.ROWS_MAX != citydata.FIX_PAGE
+    assert an.ROWS_MAX * 200 < min(citydata.MAX_RESPONSE_BYTES, la.MAX_RESPONSE_BYTES)
+
+
+@pytest.mark.parametrize("north", [74.95, 299.95])
+def test_a_report_datasf_puts_just_past_a_radius_is_not_lost(sf_city, north):
+    """DataSF measures 74.95 m as a little over 75. Asked for exactly 75 m it would leave the report out, and the
+    300 m answer would drop it as already counted."""
+    assert north * DATASF_PER_METRE > round(north)
+    sf_city.put(("Mission", north), ("Mission", north), ("Mission", north), ("Portola", north - 60))
+    assert an.area_name(*SF_POINT, "sf") == "Mission"
 
 
 def test_the_los_angeles_box_holds_the_whole_circle(la_city):
@@ -538,6 +569,24 @@ def test_the_first_query_has_two_seconds_and_the_next_what_is_left(city):
     assert [timeout for *_, timeout in city.calls] == [pytest.approx(2.0), pytest.approx(1.5)]
 
 
+def test_a_san_francisco_call_makes_at_most_two_queries(sf_city):
+    assert an.area_name(*SF_POINT, "sf") is None
+    assert len(sf_city.calls) == 2
+
+
+def test_a_los_angeles_call_makes_at_most_four_queries_inside_the_same_two_seconds(la_city, monkeypatch):
+    monkeypatch.setattr(la, "_LIVE", dict(la._LIVE, dataset="new1-2027", history_dataset="old1-2026"))
+    la_city.slow = 0.6
+    assert an.area_name(*LA_POINT, "la") is None
+    assert [(dataset, timeout) for dataset, _, timeout in la_city.calls] == [
+        ("new1-2027", pytest.approx(2.0)), ("new1-2027", pytest.approx(1.4)),
+        ("old1-2026", pytest.approx(0.8)), ("old1-2026", pytest.approx(0.2))]
+    la_city.calls.clear()
+    la_city.slow = 0.7
+    assert an.area_name(*LA_POINT, "la") is None
+    assert len(la_city.calls) == 3
+
+
 def test_no_query_starts_after_two_seconds(city):
     city.slow = 2.0
     assert an.area_name(*city.point, city.city) is None
@@ -636,11 +685,10 @@ def wait_for_build():
             t.join(10)
 
 
-def test_a_new_file_is_read_beside_the_old_one(sd_file, monkeypatch, clock):
+def test_a_new_file_is_read_beside_the_old_one(sd_file, monkeypatch):
     """The adapter replaces the file once a day. The names on file answer at once while the new one is read."""
     sd_file(("NORTH PARK", 20.0))
     assert an.area_name(*SD_POINT, "sd") == "North Park"
-    clock.t += an.CACHE_TTL_S
     monkeypatch.setattr(an, "TIMEOUT_S", 8.0)
     gate = threading.Event()
     real = an._read_sd
@@ -651,7 +699,6 @@ def test_a_new_file_is_read_beside_the_old_one(sd_file, monkeypatch, clock):
     assert time.monotonic() - started < 6, "the lookup waited for the new file"
     gate.set()
     wait_for_build()
-    clock.t += an.CACHE_TTL_S
     assert an.area_name(*SD_POINT, "sd") == "City Heights"
 
 
@@ -675,6 +722,18 @@ def test_the_first_read_is_waited_for_no_longer_than_the_time_left(sd_file, monk
     assert len(reads) == 1
 
 
+def test_the_san_diego_grid_reaches_300_m_from_the_edge_of_a_cell():
+    """A cell is a little under 100 m by our measure, so a report 299.9 m away can be four cells off."""
+    row, col = sd._cell(*SD_POINT)
+    south, west = row * sd._DLAT + 1e-9, col * sd._DLNG + 1e-9
+    north, east = (row + 1) * sd._DLAT - 1e-9, (col + 1) * sd._DLNG - 1e-9
+    for point, away in (((north, west), (299.9, 0.0)), ((south, west), (-299.9, 0.0)),
+                        ((south, east), (0.0, 299.9)), ((south, west), (0.0, -299.9))):
+        lat, lng = moved(point, *away)
+        grid = {sd._cell(lat, lng): [(lat, lng, "NORTH PARK")]}
+        assert len(an._sd_within(grid, *point)) == 1, away
+
+
 def test_a_read_that_cannot_start_gives_none_and_the_next_call_tries_again(sd_file, monkeypatch):
     sd_file(("NORTH PARK", 20.0))
     with monkeypatch.context() as mp:
@@ -696,52 +755,244 @@ def test_the_san_diego_grid_covers_300_m_at_both_ends_of_the_city(sd_file):
                 assert len(an._sd_within(grid, lat, lng)) == 1, (lat, lng, bearing)
 
 
-def test_a_rounded_cell_is_asked_once_a_day(city, clock):
+def test_the_same_point_is_asked_for_again_every_time(city):
     a, b, shown_a, shown_b = NAMES[city.city]
     city.put(*[(a, 10.0 + i) for i in range(5)])
-    lat, lng = city.point
-    assert an.area_name(lat, lng, city.city) == shown_a
+    assert an.area_name(*city.point, city.city) == shown_a
     city.put(*[(b, 10.0 + i) for i in range(5)])
-    assert an.area_name(lat + 0.0003, lng - 0.0003, city.city) == shown_a
-    clock.t += an.CACHE_TTL_S - 1
-    assert an.area_name(lat, lng, city.city) == shown_a
-    assert len(city.calls) == 1
-    clock.t += 1
-    assert an.area_name(lat, lng, city.city) == shown_b
+    assert an.area_name(*city.point, city.city) == shown_b
     assert len(city.calls) == 2
 
 
-def test_a_cell_with_no_name_is_remembered_too(city):
-    assert an.area_name(*city.point, city.city) is None
-    asked = len(city.calls)
-    assert an.area_name(*city.point, city.city) is None
-    assert len(city.calls) == asked
+def holders(point):
+    """How often anything alive in this process holds one of the point's numbers, as a number or inside a text, after
+    a garbage collection."""
+    gc.collect()
+    numbers = {float(v) for v in point}
+    texts = [f"{abs(v):.3f}" for v in point]
+    alive, found = gc.get_objects(), 0
+    for i in range(0, len(alive), 1000):
+        for x in gc.get_referents(*alive[i:i + 1000]):
+            if type(x) is float:
+                found += x in numbers
+            elif type(x) is str:
+                found += any(t in x for t in texts)
+            elif type(x) is bytes:
+                found += any(t.encode() in x for t in texts)
+    return found
 
 
-def test_another_cell_and_another_city_are_asked_for_themselves(sf_city, la_city):
-    sf_city.put(*[("Mission", 10.0 + i) for i in range(5)])
-    lat, lng = SF_POINT
-    assert an.area_name(lat, lng, "sf") == "Mission"
-    an.area_name(lat + 0.001, lng, "sf")
-    assert len({w for w in sf_city.where()}) == len(sf_city.calls) > 1
-    an.area_name(lat, lng, "la")
-    assert la_city.calls
+def http_answer(req, status, body=b"", location=None):
+    head = f"HTTP/1.1 {status}\r\nContent-Length: {len(body)}\r\n" + (f"Location: {location}\r\n" if location else "")
+    raw = head.encode() + b"\r\n" + body
+    r = http.client.HTTPResponse(types.SimpleNamespace(makefile=lambda mode: io.BytesIO(raw)))
+    r.begin()
+    r.url, r.msg = req.full_url, r.reason
+    return r
 
 
-def test_the_cache_holds_at_most_its_cap_and_drops_the_oldest(sf_city, monkeypatch):
-    monkeypatch.setattr(an, "CACHE_MAX", 3)
-    lat, lng = SF_POINT
-    for i in range(5):
-        an.area_name(lat + 0.01 * i, lng, "sf")
-        assert len(an._cache) <= 3
-    asked = len(sf_city.calls)
-    an.area_name(lat + 0.04, lng, "sf")
-    assert len(sf_city.calls) == asked
-    an.area_name(lat, lng, "sf")
-    assert len(sf_city.calls) > asked
+def test_nothing_about_a_point_is_kept_once_the_call_returns(monkeypatch, sd_file):
+    """The privacy policy says that the server keeps a location only while it answers. A made-up point is looked up in
+    each city, with an answer, without one, with a failure, and with a redirect that is followed or refused, through
+    the adapters' own _soql. Afterwards nothing in the process may hold its numbers that didn't before. A redirect
+    matters because urllib.parse keeps the last URLs it split, and the point is in them."""
+    monkeypatch.setattr(an, "_clock", time.monotonic)
+    monkeypatch.setattr(citydata, "_soql", REAL_SOQL["sf"])
+    monkeypatch.setattr(la, "_soql", REAL_SOQL["la"])
+    rng = random.Random()
+    exact = {c: (lat + rng.uniform(0.01, 0.04), lng + rng.uniform(0.01, 0.04)) for c, (lat, lng) in POINTS.items()}
+    everything = [v for point in exact.values() for v in point]
+    everything += [an._rounded(v) for v in everything]
+    sd_file(("NORTH PARK", 2000.0))
+    assert an.area_name(*SD_POINT, "sd") is None
+
+    def answers(names):
+        def urlopen(req, timeout):
+            city = "sf" if "data.sf.gov" in req.full_url else "la"
+            raw = NAMES[city][0]
+            lat, lng = (f"{an._rounded(v)}" for v in exact[city])
+            row = {"analysis_neighborhood": raw, "lat": lat, "long": lng, LA_NAME: raw, LA_LAT: lat, LA_LNG: lng}
+            return io.BytesIO(json.dumps([row] * names).encode())
+        return urlopen
+
+    def fails(req, timeout):
+        raise OSError(f"no answer from {req.full_url}")
+
+    def redirects(where):
+        class Https(urllib.request.HTTPSHandler):
+            def https_open(self, req):
+                if "/next?" in req.full_url:
+                    return http_answer(req, "200 OK", answers(5)(req, None).getvalue())
+                return http_answer(req, "302 Found", location=f"{where}?{req.full_url.partition('?')[2]}")
+
+        def urlopen(req, timeout):
+            adapter = citydata if "data.sf.gov" in req.full_url else la
+            return urllib.request.build_opener(Https(), adapter._SameHostRedirect()).open(req)
+        return urlopen
+
+    before = holders(everything)
+    for urlopen, named in ((answers(5), True), (answers(0), False), (fails, False), (redirects("/next"), True),
+                           (redirects("https://elsewhere.example/x"), False), (redirects("odd://x/y"), False)):
+        monkeypatch.setattr(citydata, "_urlopen", urlopen)
+        monkeypatch.setattr(la, "_urlopen", urlopen)
+        for city in ("sf", "la"):
+            assert an.area_name(*exact[city], city) == (NAMES[city][2] if named else None)
+        assert an.area_name(*exact["sd"], "sd") is None
+    assert holders(everything) <= before
+    kept = {"cell": an._rounded(exact["sf"][0])}
+    assert holders(everything) > before, "holders() misses a number kept in a dict"
+    kept.clear()
 
 
-def test_nothing_is_logged_or_printed_whatever_happens(sf_city, la_city, sd_file, tmp_path, caplog, capfd):
+class Gate:
+    """A city whose answers wait until open() is called."""
+
+    def __init__(self, city):
+        self.city, self.asked, self.lock = city, 0, threading.Lock()
+        self.entered, self.opened = threading.Semaphore(0), threading.Event()
+
+    def __call__(self, *args):
+        with self.lock:
+            self.asked += 1
+        self.entered.release()
+        assert self.opened.wait(20), "the test never opened the gate"
+        lat, lng = map(str, POINTS[self.city])
+        raw = NAMES[self.city][0]
+        return [{"analysis_neighborhood": raw, "lat": lat, "long": lng, LA_NAME: raw, LA_LAT: lat, LA_LNG: lng}] * 5
+
+
+ADAPTER = {"sf": citydata, "la": la}
+
+
+@pytest.mark.parametrize("city, other", [("sf", "la"), ("la", "sf")])
+def test_two_calls_at_once_for_each_city_and_the_next_is_none_at_once(monkeypatch, city, other):
+    gate, quick = Gate(city), Gate(other)
+    quick.opened.set()
+    monkeypatch.setattr(ADAPTER[city], "_soql", gate)
+    monkeypatch.setattr(ADAPTER[other], "_soql", quick)
+    answers = []
+    threads = [threading.Thread(target=lambda: answers.append(an.area_name(*POINTS[city], city))) for _ in range(2)]
+    try:
+        for t in threads:
+            t.start()
+        for _ in threads:
+            assert gate.entered.acquire(timeout=10), "two calls at once were not both let in"
+        third = threading.Thread(target=lambda: answers.append(an.area_name(*POINTS[city], city)))
+        third.start()
+        third.join(5)
+        assert not third.is_alive(), "the third call waited"
+        assert answers == [None] and gate.asked == 2
+        assert an.area_name(*POINTS[other], other) == NAMES[other][2]
+    finally:
+        gate.opened.set()
+        for t in threads:
+            t.join(10)
+    assert answers == [None, NAMES[city][2], NAMES[city][2]]
+    assert an.area_name(*POINTS[city], city) == NAMES[city][2]
+
+
+def test_a_failed_call_gives_its_place_back(city):
+    a, _, shown_a, _ = NAMES[city.city]
+    city.put(*[(a, 10.0 + i) for i in range(5)])
+    city.error = TimeoutError("late")
+    for _ in range(an.AT_ONCE + 1):
+        assert outcome(*city.point, city.city) is None
+    assert len(city.calls) == an.AT_ONCE + 1
+    city.error = None
+    assert an.area_name(*city.point, city.city) == shown_a
+
+
+OPEN_CHECK = {"sf": lambda: citydata.nearby_open("graffiti", *SF_POINT, timeout=8),
+              "la": lambda: la.nearby_open("graffiti", *LA_POINT, timeout=8)}
+
+
+@pytest.mark.parametrize("city, other", [("sf", "la"), ("la", "sf")])
+def test_stuck_name_lookups_never_take_the_slots_the_open_check_needs(monkeypatch, city, other):
+    """A name lookup can't be cancelled, so it outlives the call that made it. Two calls run out of time in DNS. The
+    third starts no lookup, and the open check for /context still gets a DNS slot, and so does a call for the other
+    city. San Francisco's 16 slots are cut to Los Angeles's 3 here, so that both cities show the same thing."""
+    release, started = threading.Event(), threading.Semaphore(0)
+    lookups = []
+
+    def stuck(host, *args, **kwargs):
+        lookups.append(host)
+        started.release()
+        release.wait(30)
+        raise socket.gaierror("released by the test")
+
+    monkeypatch.setattr(an, "_clock", time.monotonic)
+    monkeypatch.setattr(an, "TIMEOUT_S", 0.3)
+    for name, adapter in ADAPTER.items():
+        monkeypatch.setattr(adapter, "_soql", REAL_SOQL[name])
+        monkeypatch.setattr(adapter, "_dns_slots", threading.BoundedSemaphore(3))
+    monkeypatch.setattr(la, "_now", lambda: datetime(2026, 12, 1, 12))
+    monkeypatch.setattr(citydata, "_getaddrinfo", stuck)
+    monkeypatch.setattr(socket, "getaddrinfo", stuck)
+
+    def open_check():
+        try:
+            OPEN_CHECK[city]()
+        except OSError:
+            pass
+
+    check = threading.Thread(target=open_check)
+    try:
+        for n in (1, 2):
+            assert an.area_name(*POINTS[city], city) is None
+            assert len(lookups) == n
+        monkeypatch.setattr(an, "TIMEOUT_S", 10.0)
+        began = time.monotonic()
+        for _ in range(3):
+            assert an.area_name(*POINTS[city], city) is None
+        assert time.monotonic() - began < 5, "a call with no DNS slot waited"
+        assert len(lookups) == 2, "a call started a lookup beside two stuck ones"
+        for _ in range(2):
+            started.acquire(timeout=1)
+        check.start()
+        assert started.acquire(timeout=5), "the open check got no DNS slot"
+        monkeypatch.setattr(an, "TIMEOUT_S", 0.3)
+        assert an.area_name(*POINTS[other], other) is None
+        assert len(lookups) == 4, "the other city's call got no DNS slot"
+    finally:
+        release.set()
+        if check.ident is not None:
+            check.join(10)
+        for t in threading.enumerate():
+            if t.name in ("sf-dns", "la-dns"):
+                t.join(10)
+    an.area_name(*POINTS[city], city)
+    assert len(lookups) == 5, "the slots did not come back once the lookups ended"
+
+
+def test_the_dns_pool_is_the_calling_threads_and_only_for_the_call(city, monkeypatch):
+    pools = []
+    adapter = ADAPTER[city.city]
+
+    def look(*args):
+        pools.append(adapter._caller.dns_slots)
+        there = threading.Thread(target=lambda: pools.append(getattr(adapter._caller, "dns_slots", None)))
+        there.start()
+        there.join(10)
+        raise OSError("down")
+
+    monkeypatch.setattr(adapter, "_soql", look)
+    assert outcome(*city.point, city.city) is None
+    assert pools == [an._lookups[city.city], None]
+    assert adapter._caller.dns_slots is None
+
+
+def test_a_refused_redirect_logs_the_host_and_never_the_point(caplog):
+    caplog.set_level(logging.DEBUG)
+    for adapter, host in ((citydata, "data.sf.gov"), (la, "data.lacity.org")):
+        req = urllib.request.Request(f"https://{host}/resource/x.json?p=37.765")
+        assert adapter._SameHostRedirect().redirect_request(req, None, 302, "Found", {},
+                                                            "https://elsewhere.example/x?p=37.765") is None
+    assert [r.getMessage() for r in caplog.records] == [
+        "sf: refused a redirect from data.sf.gov to https://elsewhere.example",
+        "la: refused a redirect from data.lacity.org to https://elsewhere.example"]
+
+
+def test_nothing_is_logged_or_printed_by_the_lookup_itself(sf_city, la_city, sd_file, tmp_path, caplog, capfd):
     caplog.set_level(logging.DEBUG)
     sf_city.put(*[("Mission", 10.0 + i) for i in range(5)])
     la_city.put(*[("<script>", 10.0 + i) for i in range(5)])
