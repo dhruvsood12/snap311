@@ -2,7 +2,7 @@
 
 Where Fixline's server could run, and what has to change first. **Nothing here has been built or deployed.** The API runs on Dhruv's Mac and isn't public ([STATUS](STATUS.md#live)). The short answer is [one small always-on machine](#the-pick).
 
-Checked on December 23, 2026 against #303 at `93d69b3`, which holds `main` at `b6857c6`. The line numbers are from it. No price or provider limit could be looked up, so none is given; [pages to check](#pages-to-check) says what to read. Hosting the API doesn't put the app on anyone's phone: that still runs from source in Expo Go.
+Checked on December 23, 2026 against `main` at `eee761a`, the merge of #303. The line numbers are from it. No price or provider limit could be looked up, so none is given; [pages to check](#pages-to-check) says what to read. Hosting the API doesn't put the app on anyone's phone: that still runs from source in Expo Go.
 
 ## What has to run
 

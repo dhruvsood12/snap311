@@ -62,7 +62,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-Checked on Dec 23 at 13:21 UTC (`gh issue list`), with the four issues that #303 closes counted as closed: #222, #253, #254 and #276. 47 are open.
+Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, #254 and #276. 47 are open.
 - **In the v2.0.1 milestone, 34:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #251, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
 - **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #304 to #307, #313, #315 to #317, #319 and #322.
 - **Ones that touch v2.0's wording:** #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate) and #258 (diagnose the two failing eval criteria). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
@@ -630,7 +630,7 @@ Checked on Dec 23 at 13:21 UTC (`gh issue list`), with the four issues that #303
   - #153 fixes Dependabot's critical `vite` alert and both high `ws` alerts (Dhruv: "Fix vite and ws"). The 8 medium alerts stay open (Known limitations, security; `docs/evidence/deps-vite-ws/notes.md`).
 
 ## In progress (other sessions, per the finish plan)
-- V2: what "Not in v2.0" and "v2.0.1 follow-up issues" list above, and the open PRs. On Dec 23 at 13:21 UTC (`gh pr list`), without #303 and #314, which adds this list, they were:
+- V2: what "Not in v2.0" and "v2.0.1 follow-up issues" list above, and the open PRs. On Dec 23 at 13:41 UTC (`gh pr list`), besides #314, which adds this list, they were:
   - #310 (draft): `CLAUDE.md` names Claude Opus 5.6 as the report model.
   - #318: map pins have a name on iPhone, and the Map tab keeps its content at large text (#307).
   - #320: the server can name the area near a map entry (#306). Nothing calls it yet.

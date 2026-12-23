@@ -238,7 +238,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). These merged after it, up to #303 (`git log --first-parent --oneline v2.0..main`). None of them is in a release yet. From `c683603` on, the list has only what someone using the app or running the server would notice.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). These merged after it, up to `eee761a`, the merge of #303 (`git log --first-parent --oneline v2.0..eee761a`). None of them is in a release yet. From `c683603` on, the list has only what someone using the app or running the server would notice.
 
 - **For residents.**
   - #294: in Los Angeles and San Diego the app no longer offers *Write my report*, which failed only after the photo was uploaded. It goes straight to copying the details and the city's own link (#241).
