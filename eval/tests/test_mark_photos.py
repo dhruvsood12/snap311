@@ -6,6 +6,8 @@ import http.client
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -66,7 +68,16 @@ class Page:
         self.server.server_close()
         self.thread.join(5)
 
+    def key(self, n):
+        return self.server.marking.keys[self.server.marking.order[n - 1]]
+
+    def photo(self, n):
+        return self.ask(f"/photo/{self.key(n)}", raw=True)
+
     def ask(self, path, body=None, headers=None, raw=False):
+        """An answer gets its photo's own key, as the page would send it, unless the body has one."""
+        if path == "/mark" and isinstance(body, dict) and body.get("n") in range(1, len(LABELS) + 1):
+            body = {"photo": self.key(body["n"]), **body}
         link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         sent = {"X-Marking": self.server.token} if headers is None else headers
         link.request("GET" if body is None else "POST", path, body if body is None or isinstance(body, bytes) else json.dumps(body), sent)
@@ -128,10 +139,10 @@ def test_a_photo_that_does_not_load_says_so_and_not_that_an_answer_is_lost(folde
     with Page(folder) as page:
         (folder.dir / "images" / f"{page.marking.order[2]}.jpg").unlink()
         try:
-            gone = page.ask("/photo/3")
+            gone = page.photo(3)[:2]
         except http.client.HTTPException as e:
             pytest.fail(f"no reply for a photo that isn't there ({type(e).__name__})")
-        assert gone == (404, {"error": 404}) and page.ask("/photo/2", raw=True)[0] == 200
+        assert gone == (404, b'{"error": 404}') and page.photo(2)[0] == 200
 
 
 def test_a_photo_comes_with_its_category_name_and_nothing_else(folder):
@@ -139,9 +150,53 @@ def test_a_photo_comes_with_its_category_name_and_nothing_else(folder):
     order = M.shown_order([str(i) for i in range(1, 6)])
     with Page(folder) as page:
         for n, photo in enumerate(order, start=1):
-            assert page.ask(f"/item/{n}") == (200, {"n": n, "name": names[LABELS[int(photo) - 1]], "mark": None})
-            status, data, headers = page.ask(f"/photo/{n}", raw=True)
+            assert page.ask(f"/item/{n}") == (200, {"n": n, "name": names[LABELS[int(photo) - 1]], "mark": None, "photo": page.key(n),
+                                                    "next": page.key(n + 1) if n < 5 else None})
+            status, data, headers = page.photo(n)
             assert status == 200 and data.endswith(f"picture {photo}".encode()) and headers["Content-Type"] == "image/jpeg"
+
+
+def test_a_photos_key_is_random_and_not_its_id(folder):
+    one, two = marking(folder), marking(folder)
+    assert set(one.keys) == set(one.ids) and len(set(one.keys.values())) == 5 and not set(one.keys.values()) & set(two.keys.values())
+    assert all(re.fullmatch(r"[\w-]{16}", key) for key in one.keys.values())
+
+
+def test_an_answer_for_another_photo_than_the_one_on_screen_is_refused(folder):
+    with Page(folder) as page:
+        for n, shown in ((1, 2), (2, 1), (5, 4)):
+            assert page.ask("/mark", {"n": n, "photo": page.key(shown), "mark": "yes"}) == (422, {"error": 422})
+        for other in ("", "1", None, page.marking.order[0]):
+            assert page.ask("/mark", {"n": 1, "photo": other, "mark": "yes"})[0] == 422
+        link = http.client.HTTPConnection("127.0.0.1", page.port, timeout=5)
+        link.request("POST", "/mark", json.dumps({"n": 1, "mark": "yes"}), {"X-Marking": page.server.token})
+        assert link.getresponse().status == 400
+        link.close()
+        assert not folder.out.exists() and page.ask("/state")[1]["marked"] == 0
+    assert 'e.message === "422"' in M.PAGE and "don't agree on which photo it is for" in M.PAGE
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node runs the page's own script")
+@pytest.mark.parametrize("plan", [["yes", "no", "yes", "yes", "no"], ["yes", "no", "back", "yes", "back", "back", "no", "yes", "no", "no", "yes"],
+                                  ["no", "yes", "yes", "back", "back", "back", "yes"]])
+def test_the_page_marks_the_picture_it_is_showing(folder, plan, allow_subprocess):
+    """The page's own script, going back and forth. The picture on screen at each answer decides which photo is marked."""
+    allow_subprocess(["node"])
+    with Page(folder) as page:
+        told = subprocess.run(["node", str(Path(__file__).with_name("mark_page.mjs")), f"http://127.0.0.1:{page.port}/", json.dumps(plan)],
+                              capture_output=True, text=True, timeout=60)
+    assert told.returncode == 0, told.stderr
+    told = json.loads(told.stdout)
+    expected = {re.search(r"picture (\d)$", s["picture"]).group(1): s["mark"] for s in told["seen"]}
+    assert told["said"] == "" and len(told["seen"]) == sum(step != "back" for step in plan)
+    assert folder.out.exists() and {r["service_request_id"]: r["mark"] for r in saved(folder)} == expected
+    assert told["ended"] is (len(expected) == 5)
+    at, shown = 0, []
+    for step in plan:
+        if step != "back":
+            shown.append(f"picture {page.marking.order[at]}")
+        at += -1 if step == "back" else 1
+    assert [s["picture"][-9:] for s in told["seen"]] == shown
 
 
 def test_the_order_comes_from_the_fixed_seed_and_the_file_from_the_ids(folder):
@@ -207,7 +262,7 @@ def test_it_opens_only_the_ids_the_val_list_the_names_the_photos_and_its_own_out
         with Page(folder) as page:
             page.ask("/", raw=True)
             for n in range(1, 6):
-                page.ask("/state"), page.ask(f"/item/{n}"), page.ask(f"/photo/{n}", raw=True), page.ask("/mark", {"n": n, "mark": "yes"})
+                page.ask("/state"), page.ask(f"/item/{n}"), page.photo(n), page.ask("/mark", {"n": n, "mark": "yes"})
             M.summary(page.marking)
     finally:
         WATCH["on"] = False
@@ -266,7 +321,7 @@ def test_a_photo_outside_the_folder_or_missing_is_refused(folder):
         M.Marking([], {}, folder.dir, folder.out, "  ")
 
 
-@pytest.mark.parametrize("path", ["/photo/0", "/photo/6", "/photo/-1", "/photo/1.jpg", "/photo/../ids.csv", "/ids.csv", "/item/99", "/photo/01", "/marks.csv"])
+@pytest.mark.parametrize("path", ["/photo/0", "/photo/1", "/photo/", "/photo/6", "/photo/-1", "/photo/1.jpg", "/photo/../ids.csv", "/ids.csv", "/item/99", "/photo/01", "/marks.csv"])
 def test_only_the_listed_photos_are_served(folder, path):
     with Page(folder) as page:
         assert page.ask(path)[0] == 404

@@ -17,6 +17,10 @@ swapped in after every answer, so it is never half written. An answer isn't save
 isn't as this script last read or wrote it: a second copy of the script would otherwise erase the first one's marks. The
 file is complete when every id has a mark.
 
+Which photo an answer is for: each photo gets a random key when the script starts. The page asks for the picture by
+that key, and sends the key of the picture on screen with the answer, beside its number. The script refuses an answer
+when the two don't match. The page never gets a photo's id.
+
 It serves this machine only (127.0.0.1), on a free port outside KEPT_PORTS. Standard library only.
 """
 from __future__ import annotations
@@ -136,6 +140,10 @@ def marks_sha256(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+class WrongPhoto(Exception):
+    """The number and the key of an answer belong to different photos."""
+
+
 class FileChanged(Exception):
     """The marks file isn't as this script last read or wrote it."""
 
@@ -149,6 +157,8 @@ class Marking:
             _refuse("--marked-by needs a name")
         self.ids = [r["id"] for r in rows]
         self.order = shown_order(self.ids)
+        self.keys = {i: secrets.token_urlsafe(12) for i in self.ids}
+        self.by_key = {key: i for i, key in self.keys.items()}
         self.lock = threading.Lock()
         base = Path(data_dir).resolve()
         self.photos = {r["id"]: (base / r["path"]).resolve() for r in rows}
@@ -176,14 +186,17 @@ class Marking:
                 "counts": {MARKS[m]: counts[m] for m in MARKS}}
 
     def item(self, n: int) -> dict[str, Any]:
-        photo = self.order[n - 1]
-        return {"n": n, "name": self.names[self.label[photo]], "mark": (self.marks.get(photo) or {}).get("mark")}
+        photo, after = self.order[n - 1], self.order[n:n + 1]
+        return {"n": n, "name": self.names[self.label[photo]], "mark": (self.marks.get(photo) or {}).get("mark"),
+                "photo": self.keys[photo], "next": self.keys[after[0]] if after else None}
 
-    def mark(self, n: int, mark: str) -> dict[str, Any]:
-        """Save one answer. The mark counts only once the new file is in place. FileChanged when the file isn't as this
-        script left it, and then nothing is saved."""
+    def mark(self, n: int, key: str, mark: str) -> dict[str, Any]:
+        """Save one answer, for the photo at place n, whose key has to be key. The mark counts only once the new file is
+        in place. Nothing is saved after a WrongPhoto, or a FileChanged, when the file isn't as this script left it."""
         if mark not in MARKS or not 1 <= n <= len(self.order):
             raise ValueError("no such photo or answer")
+        if self.keys[self.order[n - 1]] != key:
+            raise WrongPhoto
         with self.lock:
             photo = self.order[n - 1]
             now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -294,7 +307,7 @@ async function show(n) {
   const item = await ask("/item/" + n);
   at = n;
   seen = false;
-  $("photo").src = "/photo/" + n;
+  $("photo").src = "/photo/" + item.photo;
   $("photo").alt = "Photo " + n + " of " + total;
   $("name").textContent = item.name;
   $("count").textContent = "Photo " + n + " of " + total;
@@ -306,7 +319,7 @@ async function show(n) {
   await $("photo").decode().catch(() => { throw new Error("photo"); });
   seen = true;
   quietUntil = performance.now() + PAUSE_MS;
-  if (n < total) new Image().src = "/photo/" + (n + 1);
+  if (item.next) new Image().src = "/photo/" + item.next;
 }
 function finished(state) {
   $("counts").replaceChildren(...Object.entries(state.counts).map(([name, count]) => {
@@ -325,6 +338,8 @@ async function guarded(work) {
   catch (e) {
     $("problem").textContent = e.message === "photo"
       ? "This photo didn't load. Your earlier answers are saved. Reload this page. If it happens again, stop and say which photo number it is."
+      : e.message === "422"
+      ? "This answer wasn't saved, because the page and the script don't agree on which photo it is for. Reload this page. If it happens again, stop and say so."
       : e.message === "409"
       ? "This answer wasn't saved. The file of answers has changed since this page last saved, so another copy of the script may be open. Press Control-C in every terminal that runs it, then start it once. It keeps every answer in the file."
       : "Something went wrong, and your last answer may not be saved. Check that the script is still running in the terminal, then reload this page.";
@@ -332,8 +347,9 @@ async function guarded(work) {
   }
   busy = false;
 }
+const onScreen = () => $("photo").src.split("/").pop();
 const mark = (name) => seen && guarded(async () => {
-  const state = await ask("/mark", { n: at, mark: name });
+  const state = await ask("/mark", { n: at, photo: onScreen(), mark: name });
   if (state.next === null && at === total) finished(state);
   else await show(at < total ? at + 1 : state.next);
 });
@@ -367,8 +383,8 @@ def page(nonce: str, token: str) -> str:
 
 
 class Handler(BaseHTTPRequestHandler):
-    """GET / (the page), /state, /item/N and /photo/N; POST /mark and /finish. N is a place in the shown order, so a
-    request can only ever reach a listed photo. A request for another host name, or a POST without this run's token,
+    """GET / (the page), /state, /item/N and /photo/KEY; POST /mark and /finish. N is a place in the shown order and KEY a
+    photo's key, so a request can only ever reach a listed photo. A request for another host name, or a POST without this run's token,
     is refused, so no other page in the browser can read a photo or save a mark."""
     server_version = "marks"
     sys_version = ""
@@ -409,14 +425,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, page(self.server.nonce, self.server.token).encode(), "text/html; charset=utf-8")
         if self.path == "/state":
             return self._json(marking.state())
-        m = re.fullmatch(r"/(item|photo)/([1-9][0-9]{0,4})", self.path)
-        if not m or int(m.group(2)) > len(marking.order):
+        kind, _, name = self.path[1:].partition("/")
+        if kind == "item" and re.fullmatch(r"[1-9][0-9]{0,4}", name) and int(name) <= len(marking.order):
+            return self._json(marking.item(int(name)))
+        if kind != "photo" or name not in marking.by_key:
             return self._missing()
-        n = int(m.group(2))
-        if m.group(1) == "item":
-            return self._json(marking.item(n))
         try:
-            data = marking.photos[marking.order[n - 1]].read_bytes()
+            data = marking.photos[marking.by_key[name]].read_bytes()
         except OSError:
             return self._missing()
         return self._send(200, data, next((t for magic, t in TYPES.items() if data.startswith(magic)), "application/octet-stream"))
@@ -430,9 +445,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = json.loads(self.rfile.read(int(length)))
             if self.path == "/mark":
-                return self._json(self.server.marking.mark(int(body["n"]), str(body["mark"])))
+                return self._json(self.server.marking.mark(int(body["n"]), str(body["photo"]), str(body["mark"])))
         except (ValueError, KeyError, TypeError):
             return self._missing(400)
+        except WrongPhoto:
+            return self._missing(422)
         except FileChanged:
             return self._missing(409)
         except OSError:
