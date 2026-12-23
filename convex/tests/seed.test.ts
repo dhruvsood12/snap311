@@ -124,9 +124,9 @@ test('clear removes only test rows and keeps the demo rows and real reports', as
   const t = convexTest(schema, modules);
   await t.mutation(internal.seed.demo, {});
   for (const marker of ['live-check', 'mock', 'stub']) {
-    await t.mutation(internal.reports.save, testRow(marker));
+    await t.mutation(internal.reports.insertReport, testRow(marker));
   }
-  await t.mutation(internal.reports.save, testRow('ens2-siglip2-dinov2-s13'));
+  await t.mutation(internal.reports.insertReport, testRow('ens2-siglip2-dinov2-s13'));
   expect(await t.mutation(internal.seed.clear, {})).toEqual({ removed: 3 });
   const kept = await rows(t);
   expect(kept.filter((row) => row.model_version === 'demo-seed')).toHaveLength(7);
@@ -136,8 +136,8 @@ test('clear removes only test rows and keeps the demo rows and real reports', as
 
 test('re-seeding also removes test rows but keeps real reports', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(internal.reports.save, testRow('live-check'));
-  await t.mutation(internal.reports.save, testRow('ens2-siglip2-dinov2-s13'));
+  await t.mutation(internal.reports.insertReport, testRow('live-check'));
+  await t.mutation(internal.reports.insertReport, testRow('ens2-siglip2-dinov2-s13'));
   expect(await t.mutation(internal.seed.demo, {})).toEqual({ removed: 1, inserted: 7 });
   expect((await rows(t)).filter((row) => row.model_version === 'ens2-siglip2-dinov2-s13')).toHaveLength(1);
 });

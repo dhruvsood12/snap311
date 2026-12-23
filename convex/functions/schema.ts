@@ -44,4 +44,10 @@ export default defineSchema({
     confirmations: v.optional(v.number()),
   }).index('by_jurisdiction', ['jurisdiction']),
   writeLimits: defineTable({ name: v.string(), windowStart: v.number(), count: v.number() }).index('by_name', ['name']),
+  writeRequests: defineTable({
+    request_id: v.string(),
+    kind: v.union(v.literal('save'), v.literal('confirm')),
+    report: v.id('reports'),
+    confirmations: v.optional(v.number()),
+  }).index('by_request', ['request_id']),
 });

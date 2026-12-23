@@ -97,53 +97,35 @@ function distanceM(a: Point, b: Point) {
 
 const reportObject = v.object(reportFields);
 
-type NewReport = Infer<typeof reportObject>;
+export type NewReport = Infer<typeof reportObject>;
 
-export const WRITE_KEY_MIN = 32;
-export const WRITE_KEY_MAX = 256;
+export const APP_UPDATE_NEEDED = 'app_update_needed';
 
-function sameKey(given: string, expected: string) {
-  let diff = given.length ^ expected.length;
-  for (let i = 0; i < expected.length; i += 1) {
-    diff |= expected.charCodeAt(i) ^ (given.charCodeAt(i) | 0);
-  }
-  return diff === 0;
-}
-
-export function checkWriteKey(given: string) {
-  const expected = process.env.MAP_WRITE_KEY ?? '';
-  if (expected.length < WRITE_KEY_MIN || given.length > WRITE_KEY_MAX || !sameKey(given, expected)) {
-    throw new ConvexError('map_writes_closed');
-  }
-}
-
-export const apiSave = mutation({
-  args: { ...reportFields, key: v.string() },
-  handler: async (ctx, { key, ...args }) => {
-    checkWriteKey(key);
-    return await saveReport(ctx, args);
+export const save = mutation({
+  args: v.any(),
+  handler: async () => {
+    throw new ConvexError(APP_UPDATE_NEEDED);
   },
 });
 
-export const apiConfirm = mutation({
-  args: { id: v.id('reports'), key: v.string() },
-  handler: async (ctx, { id, key }) => {
-    checkWriteKey(key);
-    return await confirmReport(ctx, id);
+export const confirm = mutation({
+  args: v.any(),
+  handler: async () => {
+    throw new ConvexError(APP_UPDATE_NEEDED);
   },
 });
 
-export const save = internalMutation({
+export const insertReport = internalMutation({
   args: reportFields,
   handler: async (ctx, args) => await saveReport(ctx, args),
 });
 
-export const confirm = internalMutation({
+export const addConfirmation = internalMutation({
   args: { id: v.id('reports') },
   handler: async (ctx, { id }) => await confirmReport(ctx, id),
 });
 
-async function saveReport(ctx: MutationCtx, args: NewReport) {
+export async function saveReport(ctx: MutationCtx, args: NewReport) {
   if (NOT_MAPPED.has(args.category)) {
     throw new ConvexError('encampment_not_mapped');
   }
@@ -180,7 +162,7 @@ async function saveReport(ctx: MutationCtx, args: NewReport) {
   });
 }
 
-async function confirmReport(ctx: MutationCtx, id: Id<'reports'>) {
+export async function confirmReport(ctx: MutationCtx, id: Id<'reports'>) {
   await takeWrite(ctx, 'confirm');
   const doc = await ctx.db.get(id);
   if (!doc || hidden(doc)) {

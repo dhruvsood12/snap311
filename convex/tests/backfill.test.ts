@@ -181,7 +181,7 @@ test('a live run is refused when a report was saved after the dry run counted th
   const t = convexTest(schema, modules);
   await seed(t);
   const { rows } = (await t.mutation(internal.backfill.run, {})) as Result;
-  await t.mutation(internal.reports.save, { ...base, category: 'graffiti', lat: 37.76, lng: -122.43 });
+  await t.mutation(internal.reports.insertReport, { ...base, category: 'graffiti', lat: 37.76, lng: -122.43 });
   const before = await snapshot(t);
   await expect(t.mutation(internal.backfill.run, { dryRun: false, confirm: rows })).rejects.toThrow(
     /confirm must equal the row count \(8\)/,
@@ -267,7 +267,7 @@ test('the backfill pages through the table, and a paged dry run counts the same 
 
 test('a report saved by the new save is left as it is', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(internal.reports.save, {
+  await t.mutation(internal.reports.insertReport, {
     ...base,
     category: 'pavement_defect',
     lat: 37.76512,

@@ -98,11 +98,16 @@ test('expireOld also deletes old v1 rows that still carry an address', async () 
   expect(await remaining(t)).toHaveLength(0);
 });
 
-test('crons.ts runs expireOld once a day and nothing else', () => {
+test('crons.ts runs expireOld and the write-receipt cleanup once a day each, and nothing else', () => {
   const jobs = Object.values(crons.crons);
   expect(jobs).toEqual([
     {
       name: 'reports:expireOld',
+      args: [{}],
+      schedule: { type: 'daily', hourUTC: expect.any(Number), minuteUTC: expect.any(Number) },
+    },
+    {
+      name: 'mapWrites:expireRequests',
       args: [{}],
       schedule: { type: 'daily', hourUTC: expect.any(Number), minuteUTC: expect.any(Number) },
     },

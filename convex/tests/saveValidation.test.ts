@@ -39,7 +39,7 @@ test.each([
   ['city_open_nearby', -1, /city_open_nearby must be a finite number/],
 ])('save refuses %s = %s and stores nothing', async (field, value, message) => {
   const t = convexTest(schema, modules);
-  await expect(t.mutation(internal.reports.save, { ...report, [field]: value })).rejects.toThrow(message);
+  await expect(t.mutation(internal.reports.insertReport, { ...report, [field]: value })).rejects.toThrow(message);
   expect(await countReports(t)).toBe(0);
 });
 
@@ -54,7 +54,7 @@ const CAPS = {
 
 test.each(Object.entries(CAPS))('save refuses %s one past its cap of %i and stores nothing', async (field, cap) => {
   const t = convexTest(schema, modules);
-  await expect(t.mutation(internal.reports.save, { ...report, [field]: 'x'.repeat(cap + 1) })).rejects.toThrow(
+  await expect(t.mutation(internal.reports.insertReport, { ...report, [field]: 'x'.repeat(cap + 1) })).rejects.toThrow(
     new RegExp(`${field} is too long`),
   );
   expect(await countReports(t)).toBe(0);
@@ -65,7 +65,7 @@ test.each([
   ['address', 200],
 ])('save still refuses a %s one past its cap of %i', async (field, cap) => {
   const t = convexTest(schema, modules);
-  await expect(t.mutation(internal.reports.save, { ...report, [field]: 'x'.repeat(cap + 1) })).rejects.toThrow(
+  await expect(t.mutation(internal.reports.insertReport, { ...report, [field]: 'x'.repeat(cap + 1) })).rejects.toThrow(
     /is too long/,
   );
   expect(await countReports(t)).toBe(0);
@@ -96,7 +96,7 @@ test('every string argument of save is found by the bound check below', () => {
 
 test.each(stringFields)('save refuses a 100 kB %s and stores nothing', async (field) => {
   const t = convexTest(schema, modules);
-  await expect(t.mutation(internal.reports.save, { ...report, [field]: 'x'.repeat(100_000) })).rejects.toThrow(
+  await expect(t.mutation(internal.reports.insertReport, { ...report, [field]: 'x'.repeat(100_000) })).rejects.toThrow(
     /is too long|unknown category|unknown jurisdiction/,
   );
   expect(await countReports(t)).toBe(0);
@@ -110,7 +110,7 @@ test.each([
   ['a near 1 MiB string', 'x'.repeat(900_000)],
 ])('save refuses %s as the category and stores nothing', async (_, category) => {
   const t = convexTest(schema, modules);
-  await expect(t.mutation(internal.reports.save, { ...report, category })).rejects.toThrow(/unknown category/);
+  await expect(t.mutation(internal.reports.insertReport, { ...report, category })).rejects.toThrow(/unknown category/);
   expect(await countReports(t)).toBe(0);
 });
 
@@ -119,7 +119,7 @@ test('save stores a report for each of the 16 contract categories other than enc
   const labels = categories.classes.map((c) => c.label);
   expect(labels).toHaveLength(17);
   for (const label of labels.filter((label) => label !== 'encampment')) {
-    await t.mutation(internal.reports.save, { ...report, category: label, model_label: label, submitted_label: label });
+    await t.mutation(internal.reports.insertReport, { ...report, category: label, model_label: label, submitted_label: label });
   }
   expect(await countReports(t)).toBe(16);
 });
@@ -132,7 +132,7 @@ test('save stores what the app sends for each category, with the longest languag
   const t = convexTest(schema, modules);
   expect(DEFAULT_ENSEMBLE_VERSION.length).toBeGreaterThan(64);
   for (const c of categories.classes.filter((c) => c.label !== 'encampment')) {
-    await t.mutation(internal.reports.save, {
+    await t.mutation(internal.reports.insertReport, {
       ...report,
       category: c.label,
       display_name: c.display_name,
@@ -149,14 +149,14 @@ test('save stores what the app sends for each category, with the longest languag
 test('save stores a report with every text field exactly at its cap, counted in UTF-16 code units', async () => {
   const t = convexTest(schema, modules);
   const atCap = Object.fromEntries(Object.entries(CAPS).map(([field, cap]) => [field, 'x'.repeat(cap)]));
-  await t.mutation(internal.reports.save, { ...report, ...atCap, title_en: 'é'.repeat(200), address: `${'a'.repeat(198)}📍` });
+  await t.mutation(internal.reports.insertReport, { ...report, ...atCap, title_en: 'é'.repeat(200), address: `${'a'.repeat(198)}📍` });
   expect(await countReports(t)).toBe(1);
 });
 
 test('save still stores reports at the edges of every range', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(internal.reports.save, { ...report, city_open_nearby: 3 });
-  await t.mutation(internal.reports.save, { ...report, lat: 90, lng: -180, confidence: 1, city_open_nearby: 0 });
-  await t.mutation(internal.reports.save, { ...report, lat: -90, lng: 180, confidence: 0 });
+  await t.mutation(internal.reports.insertReport, { ...report, city_open_nearby: 3 });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 90, lng: -180, confidence: 1, city_open_nearby: 0 });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: -90, lng: 180, confidence: 0 });
   expect(await countReports(t)).toBe(3);
 });
