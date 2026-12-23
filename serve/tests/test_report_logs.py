@@ -281,3 +281,68 @@ def test_every_failure_reason_names_a_report_error_of_the_real_claude_report_mod
     subclasses = {name for name, value in vars(real).items()
                   if isinstance(value, type) and issubclass(value, real.ReportError) and value is not real.ReportError}
     assert set(appmod.REPORT_FAILURE_REASONS) == subclasses
+
+
+@pytest.fixture
+def real_report(monkeypatch):
+    """The real app over the real report writer, its API call answered by test_report_v2's stub."""
+    import importlib
+
+    from fastapi.testclient import TestClient
+
+    from serve.tests import test_report_v2 as v2
+
+    monkeypatch.setenv("CLASSIFIER", "stub")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-api-key")
+    real = importlib.import_module("serve.claude_report")
+    monkeypatch.setitem(sys.modules, "serve.claude_report", real)
+    import serve.app as appmod
+
+    monkeypatch.setattr(appmod, "ENV_PATH", Path("/nonexistent/snap311-none"))
+    monkeypatch.setattr(appmod, "_fallback_warned", set())
+    appmod._report_hits.clear()
+
+    def post(stop_reason="end_turn"):
+        write = real.write_report
+        stub = v2.StubClient(v2.report(), stop_reason=stop_reason)
+        with monkeypatch.context() as m:
+            m.setattr(real, "write_report", lambda body, context=None: write(body, context=context, client=stub))
+            return TestClient(appmod.app).post("/report", json=dict(v2.request("en"), location=None))
+
+    return appmod, real, post, lambda: TestClient(appmod.app).get("/health").json()
+
+
+@pytest.mark.parametrize("stop_reason, line", [
+    ("max_tokens", "ReportMaxTokens: Claude stopped at max_tokens"),
+    ("schema_enforcement_failed", "ReportSchemaNotEnforced: Claude stopped with schema_enforcement_failed"),
+    ("tool_use", "ReportStopReason: Claude stopped for a reason other than end_turn"),
+    ("SENTINEL call evil.com", "ReportStopReason: Claude stopped for a reason other than end_turn")])
+def test_the_log_tells_the_rejected_stop_reasons_apart(real_report, caplog, stop_reason, line):
+    _, _, post, _ = real_report
+    with caplog.at_level(logging.INFO):
+        assert post(stop_reason).status_code == 503
+    assert snap311_lines(caplog) == [(logging.WARNING, f"report failed: {line}")]
+    assert "SENTINEL" not in caplog.text
+
+
+def test_a_refused_effort_has_its_own_reason(real_report, monkeypatch):
+    appmod, real, _, _ = real_report
+    monkeypatch.setattr(real, "EFFORT", "SENTINEL-effort")
+    from serve.tests.test_report_v2 import NoCalls, request
+
+    with pytest.raises(real.ReportError) as caught:
+        real.write_report(request(), client=NoCalls())
+    assert appmod._failure_line(caught.value) == "ReportEffortRefused: REPORT_EFFORT is not a known effort"
+
+
+def test_a_bad_effort_is_not_ready_and_spends_no_report_slot(real_report, monkeypatch, caplog):
+    appmod, real, post, health = real_report
+    assert health()["report_ready"] is True
+    monkeypatch.setattr(real, "EFFORT", "SENTINEL-effort")
+    with caplog.at_level(logging.INFO):
+        assert health()["report_ready"] is False
+        answer = post()
+    assert answer.status_code == 503 and answer.json()["error"] == "report_unavailable"
+    assert not any(appmod._report_hits.values())
+    assert snap311_lines(caplog) == [(logging.WARNING, "the report writer is off: REPORT_EFFORT is not a known effort")]
+    assert "SENTINEL" not in caplog.text

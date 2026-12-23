@@ -45,6 +45,7 @@ def client(monkeypatch):
     fake_report.ReportError = ReportError
     fake_report.ReportUnavailable = type("ReportUnavailable", (ReportError,), {})
     fake_report.write_report = lambda body, context=None: json.loads((EXAMPLES / "report.response.json").read_text())
+    fake_report.effort_ok = lambda: True
     monkeypatch.setitem(sys.modules, "serve.citydata", fake_city)
     monkeypatch.setitem(sys.modules, "serve.claude_report", fake_report)
     for name in ("REPORT_LIMIT_PER_IP", "REPORT_LIMIT_GLOBAL", "REPORT_LIMIT_DAILY"):
