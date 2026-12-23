@@ -269,11 +269,12 @@ for (const city of CITIES) {
     ['a 429', () => json({ error: 'rate_limited', detail: 'x' }, 429), 'The server returned 429'],
     ['an unchecked answer that says no', () => json(cityBody(city.id, { on: false, checked: false })), null],
     ['an unchecked answer with no field', () => json(cityBody(city.id, { checked: false })), null],
+    ['a body that does not fit the point, even one that says yes', () => json({ ...example('context.response.json'), report_writer_on: true }), ''],
   ]) {
     test(`${city.place}, the check failed with ${name}: Retry stays, and the line says to retry or copy`, async (t) => {
       const answers = [fail, () => json(cityBody(city.id, { on: true, found: 0 }))];
       const screen = await open(t, city.id, () => answers.shift()());
-      const known = { ...city, called: note ? '' : city.called };
+      const known = { ...city, called: note === null ? city.called : '' };
       assertNoReport(screen, known, retry(city), name);
       assert.ok(screen.has('Retry check'));
       assert.match(screen.text(), /Duplicate check failed Retry check Couldn't check for open reports nearby.*Neighbors may already have reported this\./);
