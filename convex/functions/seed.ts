@@ -4,7 +4,8 @@ import { internalMutation } from './_generated/server';
 import { NOT_MAPPED, roundCoord } from './reports';
 
 export const SEED_MODEL_VERSION = 'demo-seed';
-const TEST_MODEL_VERSIONS = [SEED_MODEL_VERSION, 'live-check', 'mock', 'stub'];
+export const TEST_MODEL_VERSIONS = ['live-check', 'mock', 'stub'];
+const RESEEDED = [SEED_MODEL_VERSION, ...TEST_MODEL_VERSIONS];
 
 type SeedReport = {
   category: string;
@@ -154,7 +155,7 @@ export const demo = internalMutation({
     const existing = await ctx.db.query('reports').collect();
     let removed = 0;
     for (const report of existing) {
-      if (TEST_MODEL_VERSIONS.includes(report.model_version)) {
+      if (RESEEDED.includes(report.model_version)) {
         await ctx.db.delete(report._id);
         removed += 1;
       }

@@ -98,10 +98,46 @@ test('every demo row already passes the backfill unchanged', async () => {
   });
 });
 
-test('re-seeding replaces the earlier demo rows and clear removes them', async () => {
+test('re-seeding replaces the earlier demo rows', async () => {
   const t = convexTest(schema, modules);
   await t.mutation(internal.seed.demo, {});
   expect(await t.mutation(internal.seed.demo, {})).toEqual({ removed: 7, inserted: 7 });
-  expect(await t.mutation(internal.seed.clear, {})).toEqual({ removed: 7 });
-  expect(await rows(t)).toHaveLength(0);
+  expect(await rows(t)).toHaveLength(7);
+});
+
+const testRow = (model_version: string) => ({
+  category: 'pavement_defect',
+  display_name: 'Pothole or street pavement damage',
+  agency: 'PW - Street and Sewer Repair',
+  lat: 37.76,
+  lng: -122.42,
+  location_source: 'gps' as const,
+  language: 'en',
+  model_label: 'pavement_defect',
+  confidence: 0.9,
+  chosen_by: 'model' as const,
+  agrees_with_classifier: true,
+  model_version,
+});
+
+test('clear removes only test rows and keeps the demo rows and real reports', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, {});
+  for (const marker of ['live-check', 'mock', 'stub']) {
+    await t.mutation(internal.reports.save, testRow(marker));
+  }
+  await t.mutation(internal.reports.save, testRow('ens2-siglip2-dinov2-s13'));
+  expect(await t.mutation(internal.seed.clear, {})).toEqual({ removed: 3 });
+  const kept = await rows(t);
+  expect(kept.filter((row) => row.model_version === 'demo-seed')).toHaveLength(7);
+  expect(kept.filter((row) => row.model_version === 'ens2-siglip2-dinov2-s13')).toHaveLength(1);
+  expect(kept).toHaveLength(8);
+});
+
+test('re-seeding also removes test rows but keeps real reports', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.reports.save, testRow('live-check'));
+  await t.mutation(internal.reports.save, testRow('ens2-siglip2-dinov2-s13'));
+  expect(await t.mutation(internal.seed.demo, {})).toEqual({ removed: 1, inserted: 7 });
+  expect((await rows(t)).filter((row) => row.model_version === 'ens2-siglip2-dinov2-s13')).toHaveLength(1);
 });

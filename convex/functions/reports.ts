@@ -1,9 +1,9 @@
-import { ConvexError, v } from 'convex/values';
+import { ConvexError, Infer, v } from 'convex/values';
 import categories from '../../contracts/categories.json';
 import workGroups from '../../contracts/work_groups.json';
 import { internal } from './_generated/api';
 import { Doc, Id } from './_generated/dataModel';
-import { QueryCtx, internalMutation, internalQuery, mutation, query } from './_generated/server';
+import { MutationCtx, QueryCtx, internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { AuthorityGroup, reportFields } from './schema';
 import { takeWrite } from './writeLimits';
 
@@ -95,59 +95,101 @@ function distanceM(a: Point, b: Point) {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
 }
 
-export const save = mutation({
-  args: reportFields,
-  handler: async (ctx, args) => {
-    if (NOT_MAPPED.has(args.category)) {
-      throw new ConvexError('encampment_not_mapped');
-    }
-    await takeWrite(ctx, 'save');
-    if (!Number.isFinite(args.lat) || !Number.isFinite(args.lng) || Math.abs(args.lat) > 90 || Math.abs(args.lng) > 180) {
-      throw new ConvexError('lat/lng out of range');
-    }
-    if (!Number.isFinite(args.confidence) || args.confidence < 0 || args.confidence > 1) {
-      throw new ConvexError('confidence must be between 0 and 1');
-    }
-    if (!CATEGORY_LABELS.has(args.category)) {
-      throw new ConvexError('unknown category');
-    }
-    for (const [field, cap] of TEXT_CAPS) {
-      if ((args[field]?.length ?? 0) > cap) {
-        throw new ConvexError(`${field} is too long`);
-      }
-    }
-    if (args.city_open_nearby !== undefined && !(Number.isFinite(args.city_open_nearby) && args.city_open_nearby >= 0)) {
-      throw new ConvexError('city_open_nearby must be a finite number, not negative');
-    }
-    if (args.jurisdiction !== undefined && !JURISDICTIONS.has(args.jurisdiction)) {
-      throw new ConvexError('unknown jurisdiction');
-    }
-    if (args.authority_group !== undefined && args.authority_group !== groupOf(args.category)) {
-      throw new ConvexError('authority_group does not match the category');
-    }
-    const { address: _address, title_en: _title, lat, lng, ...kept } = args;
-    return await ctx.db.insert('reports', {
-      ...kept,
-      lat: roundCoord(lat),
-      lng: roundCoord(lng),
-      place: placeOf(kept.jurisdiction),
-    });
+const reportObject = v.object(reportFields);
+
+type NewReport = Infer<typeof reportObject>;
+
+export const WRITE_KEY_MIN = 32;
+export const WRITE_KEY_MAX = 256;
+
+function sameKey(given: string, expected: string) {
+  let diff = given.length ^ expected.length;
+  for (let i = 0; i < expected.length; i += 1) {
+    diff |= expected.charCodeAt(i) ^ (given.charCodeAt(i) | 0);
+  }
+  return diff === 0;
+}
+
+export function checkWriteKey(given: string) {
+  const expected = process.env.MAP_WRITE_KEY ?? '';
+  if (expected.length < WRITE_KEY_MIN || given.length > WRITE_KEY_MAX || !sameKey(given, expected)) {
+    throw new ConvexError('map_writes_closed');
+  }
+}
+
+export const apiSave = mutation({
+  args: { ...reportFields, key: v.string() },
+  handler: async (ctx, { key, ...args }) => {
+    checkWriteKey(key);
+    return await saveReport(ctx, args);
   },
 });
 
-export const confirm = mutation({
-  args: { id: v.id('reports') },
-  handler: async (ctx, { id }) => {
-    await takeWrite(ctx, 'confirm');
-    const doc = await ctx.db.get(id);
-    if (!doc || hidden(doc)) {
-      throw new ConvexError('report not found');
-    }
-    const confirmations = (doc.confirmations ?? 0) + 1;
-    await ctx.db.patch(id, { confirmations });
-    return confirmations;
+export const apiConfirm = mutation({
+  args: { id: v.id('reports'), key: v.string() },
+  handler: async (ctx, { id, key }) => {
+    checkWriteKey(key);
+    return await confirmReport(ctx, id);
   },
 });
+
+export const save = internalMutation({
+  args: reportFields,
+  handler: async (ctx, args) => await saveReport(ctx, args),
+});
+
+export const confirm = internalMutation({
+  args: { id: v.id('reports') },
+  handler: async (ctx, { id }) => await confirmReport(ctx, id),
+});
+
+async function saveReport(ctx: MutationCtx, args: NewReport) {
+  if (NOT_MAPPED.has(args.category)) {
+    throw new ConvexError('encampment_not_mapped');
+  }
+  await takeWrite(ctx, 'save');
+  if (!Number.isFinite(args.lat) || !Number.isFinite(args.lng) || Math.abs(args.lat) > 90 || Math.abs(args.lng) > 180) {
+    throw new ConvexError('lat/lng out of range');
+  }
+  if (!Number.isFinite(args.confidence) || args.confidence < 0 || args.confidence > 1) {
+    throw new ConvexError('confidence must be between 0 and 1');
+  }
+  if (!CATEGORY_LABELS.has(args.category)) {
+    throw new ConvexError('unknown category');
+  }
+  for (const [field, cap] of TEXT_CAPS) {
+    if ((args[field]?.length ?? 0) > cap) {
+      throw new ConvexError(`${field} is too long`);
+    }
+  }
+  if (args.city_open_nearby !== undefined && !(Number.isFinite(args.city_open_nearby) && args.city_open_nearby >= 0)) {
+    throw new ConvexError('city_open_nearby must be a finite number, not negative');
+  }
+  if (args.jurisdiction !== undefined && !JURISDICTIONS.has(args.jurisdiction)) {
+    throw new ConvexError('unknown jurisdiction');
+  }
+  if (args.authority_group !== undefined && args.authority_group !== groupOf(args.category)) {
+    throw new ConvexError('authority_group does not match the category');
+  }
+  const { address: _address, title_en: _title, lat, lng, ...kept } = args;
+  return await ctx.db.insert('reports', {
+    ...kept,
+    lat: roundCoord(lat),
+    lng: roundCoord(lng),
+    place: placeOf(kept.jurisdiction),
+  });
+}
+
+async function confirmReport(ctx: MutationCtx, id: Id<'reports'>) {
+  await takeWrite(ctx, 'confirm');
+  const doc = await ctx.db.get(id);
+  if (!doc || hidden(doc)) {
+    throw new ConvexError('report not found');
+  }
+  const confirmations = (doc.confirmations ?? 0) + 1;
+  await ctx.db.patch(id, { confirmations });
+  return confirmations;
+}
 
 export type PublicReport = {
   category: string;
