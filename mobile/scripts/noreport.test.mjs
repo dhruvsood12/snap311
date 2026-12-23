@@ -4,7 +4,7 @@ import test from 'node:test';
 import React, { cloneElement, createElement } from 'react';
 import ts from 'typescript';
 import { appModule, stubModule } from './appModules.mjs';
-import { labels, liveApp, shownText } from './renderApp.mjs';
+import { labels, liveApp, renderApp, shownText } from './renderApp.mjs';
 
 const example = (name) => JSON.parse(readFileSync(new URL(`../../contracts/examples/${name}`, import.meta.url), 'utf8'));
 const pack = (id) => JSON.parse(readFileSync(new URL(`../../contracts/jurisdictions/${id}.json`, import.meta.url), 'utf8'));
@@ -644,4 +644,25 @@ test('the mock answers as v2.0 ships: yes in San Francisco, no in Los Angeles an
   for (const [id, on] of [['sf', true], ['la', false], ['sd', false]]) {
     assert.equal((await mockApi.context(LABEL, POINTS[id])).report_writer_on, on, id);
   }
+});
+
+test('render: Add to map gives a limited caller and a refusal no Retry; a busy map and a failure keep it, and busy says the real wait (#251)', async () => {
+  const draft = {
+    category: 'graffiti', display_name: 'Graffiti', agency: 'PW', lat: 37.7651234, lng: -122.4194567, address: null, location_source: 'gps',
+    language: 'en', title_en: '', model_label: 'graffiti', confidence: 0.8, chosen_by: 'model', agrees_with_classifier: true, model_version: 'm',
+  };
+  const run = { started: 0, settled: true, noted: false, key: '', requestId: '0'.repeat(32), wait: '2 hours' };
+  const shown = async (state) => {
+    const html = await renderApp('components/AddToMap.tsx', 'AddToMap', { draft, state, heard: true, run, onState() {}, onHeard() {}, say() {} });
+    return { labels: labels(html), text: shownText(html) };
+  };
+  const busy = await shown('busy');
+  assert.ok(busy.labels.includes('Retry add to map'));
+  assert.ok(busy.text.includes(texts.mapBusyText('2 hours')), 'the wait comes from Retry-After, not an assumed minute');
+  assert.ok((await shown('failed')).labels.includes('Retry add to map'));
+  for (const state of ['limited', 'rejected']) {
+    assert.deepEqual((await shown(state)).labels, [], `${state}: no button, so no Retry`);
+  }
+  assert.equal((await shown('limited')).text, texts.mapSaveLimitedText('2 hours'));
+  assert.ok((await shown('idle')).labels.includes('Add to map'));
 });

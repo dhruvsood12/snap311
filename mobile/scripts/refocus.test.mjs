@@ -569,7 +569,9 @@ test('+1 goes on the report the user opened, which the place on the card always 
   const confirmed = [];
   const run = compile(add.getText(file), {
     setState: () => {},
-    confirm: async (args) => confirmed.push(args),
+    plusOnePending: () => null,
+    sendPlusOne: async (id) => confirmed.push({ id }),
+    plusOneAnswered: () => false,
     trackPlusOne: (id, request) => request,
     follow: async (request) => {
       await request;
