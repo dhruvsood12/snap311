@@ -64,6 +64,14 @@ def test_app_context_for_san_diego_city_hall(client, sd_city_hall, fake_v1):
     assert fake_v1["context"] == []
 
 
+def test_app_context_names_the_san_diego_curb_ramp_request_type(client, sd_city_hall, fake_v1):
+    r = client.get("/context", params={"label": "curb_ramp_defect", "lat": POINT[0], "lng": POINT[1]})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["jurisdiction"]["id"] == "sd"
+    assert body["request_type"]["name"] == "Pavement Maintenance / DAMAGED CURB"
+
+
 def test_an_sd_failure_keeps_the_four_fields(client, sd_city_hall, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("sd is down")

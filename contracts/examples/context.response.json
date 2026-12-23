@@ -18,5 +18,6 @@
     "n": 412,
     "scope": "citywide, last 12 months"
   },
-  "data_as_of": "2026-10-24T01:01:00"
+  "data_as_of": "2026-10-24T01:01:00",
+  "report_writer_on": true
 }

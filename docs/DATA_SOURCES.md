@@ -39,7 +39,7 @@ Neither PDDL nor CC0 requires attribution. Fixline credits each city anyway, so 
 - **Its attribution fields:** `attribution` "City of Los Angeles - Information Technology Agency", `attributionLink` https://myla311.lacity.gov.
 - **Licence text:** https://creativecommons.org/publicdomain/zero/1.0/legalcode [200]. CC0 keeps trademark and patent rights with the City, so the MyLA311 name stays the City's.
 - **Terms of use:** https://data.lacity.org/terms-of-use [200], dated May 2014. Data is provided "as is", and the City makes no warranty of its completeness or accuracy. Users may not misrepresent their affiliation with any person or entity.
-- **What Fixline's server sends:** a box of about 75 m each way around the point, as `between` conditions on the latitude and longitude columns to 6 decimal places, plus the case type, status and date filters (`nearby_open` in `serve/cities/la.py`). The User-Agent is `snap311-la-context`. The resident's photo, note and IP address are never sent.
+- **What Fixline's server sends:** a box of about 75 m each way around the point, as `between` conditions on the latitude and longitude columns to 6 decimal places, plus the case type, status and date filters (`nearby_open` in `serve/cities/la.py`). The User-Agent is `snap311-la-context`, and the server's own app token is sent when one is set. The resident's photo, note and IP address are never sent.
 - **When:** for each nearby check (`/context`) at a point the server places in Los Angeles. Reports are not written for Los Angeles yet, so `report` in `serve/app.py` answers not yet before any Los Angeles call.
 
 ## San Diego: Get It Done

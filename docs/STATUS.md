@@ -57,12 +57,12 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Run 2 isn't final. Its rules need Dhruv's own read of every answer first (`docs/DECISIONS.md`, 2026-12-21, "The reader's rule, binding"), and that hasn't been done. So Los Angeles and San Diego reports are still off. The full result is in `docs/DECISIONS.md`, 2026-12-23, and both runs are side by side in `docs/OVERVIEW.md`, The report-writer evaluation.
 
 ### Not in v2.0
-- The launch splash (v2.0.1; Dhruv said yes to `expo-splash-screen` on 2026-12-19, Q2, on the condition that a custom splash shows in Expo Go first).
+- The launch splash. It waits for a real build of the app, because Expo Go on iPhone doesn't show a custom one (Dhruv, 2026-12-23: "Splash later, no CoC").
 - Claude-written reports for Los Angeles and San Diego: run 1 of the evaluation failed two criteria, and run 2 passed after the tag but isn't final (above, #258).
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-- Open `v2.0.1` issues (`gh issue list` on Dec 21): #214 to #216, #219 to #222, #224 to #237, #241 to #256 and #258, listed by title in the tracker. Ones that touch this release's wording: #222 (without the boundary file, `/context` sends LA and SD points to DataSF), #241 (LA and SD always offer Write my report, which fails after a photo upload), #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate), #258 (diagnose the two failing eval criteria). #240, "LA open checks stop on Jan 1 2027", is due Dec 31. #217 is a PR and #218 was a v2.0 bug fixed by #223.
+- Open `v2.0.1` issues (`gh issue list` on Dec 21): #214 to #216, #219 to #222, #224 to #237, #241 to #256 and #258, listed by title in the tracker. Ones that touch this release's wording: #222 (without the boundary file, `/context` sends LA and SD points to DataSF), #241 (LA and SD offered Write my report, which failed after a photo upload; fixed in #294), #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate), #258 (diagnose the two failing eval criteria). #240, "LA open checks stop on Jan 1 2027", is due Dec 31. #217 is a PR and #218 was a v2.0 bug fixed by #223.
 
 ### Release
 - v2.0 was tagged on Dec 21 on `a23cfc7`, after the release-candidate device pass (`docs/evidence/v2/rc-pass/README.md`) and the polish PR (#260). It covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
@@ -629,6 +629,8 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations
+- **A 911 warning can be lost while Claude is writing the report (#304, in v2.0).** If Claude answers "possible emergency" while the category list is open, or after the category was changed or the open-reports check was retried, the resident may never see or hear it.
+- **Fixline doesn't meet WCAG 2.1 AA.** The code review of 2026-12-23 found four blockers. They are under Known accessibility gaps.
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
   - #103 (`92cdb36`) adds a native view, `LocaleA11yView` in `mobile/modules/locale-a11y`. It wraps the report-language text in a `LocaleSpan`: the language chips, the report's title, description and next steps, and the 911 card's body. Even then, TalkBack on Android 14 and later reads a whole item in the window's locale. It uses the tag only when reading by word or by character (#103's description; `docs/evidence/a11y/android-lang/talkback-speech.md`).
   - Expo Go, the path users run today, doesn't include the module. `requireOptionalNativeModule('LocaleA11y')` returns null there, so `LocaleA11yView` is null and the app uses plain `Text` (`mobile/modules/locale-a11y/index.ts`). There, TalkBack users who pick es, zh, fil, vi or ru hear the translated report, the app's main output, in the device's voice with no language information.
@@ -645,6 +647,16 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Very fast injected typing into the address field can lose characters. #146's A/B typed a 210-character burst from the Simulator tool, 3 times on its branch and 3 times on `main` at `5cb644c`. In 4 of the 6 runs, characters were lost before the 200 cap: 77 and 69 of 210 on the branch, 51 and 70 on `main`. The other 2 runs reached the cap. So #146 didn't cause it. On the Android emulator, a fast `adb shell input text` burst on #146's branch landed 55 of 200. Both were injected input, and typing at human speed wasn't checked (#146's description; `docs/evidence/about-address-a11y/notes.md`).
 
 ## Known accessibility gaps
+**The redesigned app, reviewed on 2026-12-23.** A fresh agent read the code of `main` at `eb78037` (`docs/evidence/a11y/review-2026-12-23/`). No simulator or phone was used. It found four WCAG 2.1 AA blockers, 12 things to fix and 12 minor ones. Contrast, target size, labels and most focus moves and announcements are sound in the code. The blockers:
+- Without seeing the map, nobody can tell where a reported problem is (1.1.1, 1.3.1): #306. It needs a place name from the server and a map deploy.
+- Map pins on iPhone have no name for VoiceOver (4.1.2, 1.1.1): #307. What VoiceOver says needs a real phone (#271).
+- At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219.
+- A translated report has no language mark on Android in Expo Go (3.1.2). Dhruv accepted this on 2026-12-05. It needs an Android build.
+
+It also found that a 911 warning can be lost (#304), and that there is no quick way to 911 until Claude flags a danger (#305).
+
+**The older list, below, was written for v1.**
+
 Sources:
 - The design session's reviews:
   - `7e6fe1b` (`docs/evidence/a11y/design-final-2026-12-04/`);
@@ -657,7 +669,7 @@ Sources:
 
 #103, the polish round (#105 to #111 and #113 to #116) and the delta gate's fixes (#117 to #119 and #121) fixed most of what this list held on Dec 8. Round F (#123 to #134) fixed most of what it held on Dec 9. On Dec 12 the final v1 round (#146 to #148) fixed the note's and the address field's silently refused keys, About's digits and extra stops, and the four Add to map items. Each fix is under Done, and this list is what is left. Line numbers are on `2ad1610`.
 
-This list was written for v1. The screens have been redesigned since, and only the Colour item below has been checked against the current map (Dec 23).
+This list was written for v1, and the screens have been redesigned since. The 2026-12-23 review covers the current screens. Where the two differ, go by the review.
 - **VoiceOver hasn't been checked on any device.** Every focus move and announcement added since #60 was heard on TalkBack only, or not at all. The `9083088` review assumes VoiceOver behaves as the code intends. It lists what it couldn't check:
   - where focus lands after the welcome's 250 ms delay and fade, and whether the escape gesture closes the welcome;
   - whether queued announcements survive screen changes;
@@ -666,7 +678,7 @@ This list was written for v1. The screens have been redesigned since, and only t
   - whether VoiceOver reaches the react-native-maps pins, and where focus goes after a ring zoom.
 
   With a real emergency report, the focus move to the 911 card's title (#76) may cut the urgent announcement short, so "Possible emergency" may not be heard; "Call 911." should be. The phone run covers these (`docs/PHONE_RUN.md`, §4 step 13).
-- **Colour (1.4.1):** no gap is known in the current map. Since #203 a pin shows its work group's symbol as well as its colour, and v1's agency letters are gone. The key, the List view and the place card use the same mark (`mobile/src/components/PinDot.tsx`), and the key names each group in words. The full accessibility review hasn't been repeated on this map.
+- **Colour (1.4.1):** no gap is known in the current map. Since #203 a pin shows its work group's symbol as well as its colour, and v1's agency letters are gone. The key, the List view and the place card use the same mark (`mobile/src/components/PinDot.tsx`), and the key names each group in words. The 2026-12-23 review measured it: every pin and ring passes on the map tiles it sampled.
 - **Language chips (3.2.2, nit; the `9083088` review, item 6):** language chips are radios that commit and close on choice. Fix: make them buttons with a selected state once the Android language overlay passes selected (gate nit 12).
 - **Focus (2.4.3), follow-ups:**
   - From #110's reviews (#124 fixed the rest):
@@ -795,7 +807,8 @@ Left open:
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
 ## Next (needs Dhruv)
-1. **Delete the old map's project before January 1, 2027.** It can't be undone, so it needs Dhruv's yes.
+1. **Delete the old map's deployment before January 1, 2027.** Only the deployment goes, not the project. Dhruv said yes on Dec 23 ("Yes, after verify (Recommended)"), and the new map is verified. Only the step in the Convex dashboard is left, for Dhruv.
+   - It can't be undone after 7 days. Until then a deleted deployment can be recovered.
    - The live map moved to a new deployment on Dec 23 (top of this page). The old one, whose address is public, was closed the same day at 07:26Z, and three test calls to it were refused.
    - Closing it isn't permanent: it reopens around January 1 unless it is deleted or closed again first. Then anyone with the old address could write to the old map again.
    - The app setup on the Mac uses the new map. A copy of the app whose settings still name the old one can't load the map until Dhruv changes that line.

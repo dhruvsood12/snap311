@@ -35,8 +35,10 @@ import {
   classifyFailedText,
   emergencyText,
   offMapText,
+  outsideCaliforniaText,
   reportFailedText,
   reportWrittenText,
+  retryOrCopyText,
   writerOffText,
   writingReportText,
 } from '../a11yText';
@@ -88,6 +90,7 @@ import {
   contextFits,
   noCheckLine,
   noLiveCheck,
+  offersReport,
   pickerSourceText,
   resultPlan,
   routeCityId,
@@ -120,6 +123,8 @@ const NEARBY_MAX = 5;
 const TITLE = 'Step 2\u00A0of\u00A02';
 const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';
 const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';
+const CHECKING_HINT = 'Checking open city reports nearby…';
+const NO_REPORT_HINT = 'We never file for you. If someone is in danger, call 911.';
 const LOCATION_SOURCE_NAME: Record<LocationSource, string> = {
   photo: 'Photo GPS',
   gps: 'Phone location',
@@ -614,6 +619,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           const fits = contextFits(result, location);
           setContext(fits ? result : null);
+          const canReport = offersReport(fits ? result : null, location);
           if (fits && noLiveCheck(result)) {
             setContextError(null);
             setContextState('none');
@@ -621,7 +627,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           } else if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
-            tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry));
+            tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, canReport));
           } else {
             setContextState('ready');
             tell(
@@ -629,6 +635,7 @@ function Result({ input }: { input: IdentifyRequest }) {
                 { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX },
                 NEARBY_RADIUS_M,
                 retry,
+                canReport,
               ),
             );
           }
@@ -638,7 +645,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           setContextError(e instanceof Error ? e.message : String(e));
           setContextState('error');
-          tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry));
+          tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, offersReport(null, location)));
         }
       });
     return () => {
@@ -977,6 +984,8 @@ function Result({ input }: { input: IdentifyRequest }) {
   const hasDuplicate = nearby.length > 0;
   const contextSettled = !location || contextState === 'ready' || contextState === 'none' || contextState === 'skipped';
   const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
+  const canReport = offersReport(context, location);
+  const checking = contextState === 'idle' || contextState === 'loading';
   const notCityIssue = report?.category === 'not_a_311_issue';
   const knownReportLabel =
     !!report && (!!categoryInfo(report.category) || classification.top_k.some((item) => item.label === report.category));
@@ -988,6 +997,24 @@ function Result({ input }: { input: IdentifyRequest }) {
   const route = plan ? routeTexts(plan, cityId ? { id: cityId } : null, city?.request_type, routeLabel) : null;
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;
+  const channel = service?.channel ?? plan?.name ?? 'SF311';
+  const place = plan?.place ?? 'San Francisco';
+  const noReportLine = checking
+    ? CHECKING_HINT
+    : plan?.outside
+      ? outsideCaliforniaText()
+      : contextState === 'error'
+        ? retryOrCopyText(place, channel)
+        : writerOffText(place, channel);
+  const details = detailsText(
+    {
+      name: chosen.name,
+      line: service ? serviceCategoryText(service, selected) : plan ? departmentLine(city?.request_type?.department ?? null) : departmentLine(chosen.agency),
+    },
+    input.address,
+    location,
+    input.note,
+  );
   const filingLink = plan ? (
     plan.url ? (
       <OpenFiling label={openFilingLabel(plan)} url={plan.url} />
@@ -1016,7 +1043,9 @@ function Result({ input }: { input: IdentifyRequest }) {
         : report.category === selected
           ? { key: 'Cross-check', value: 'Agree', detail: `Claude: ${claudeSaid}`, mark: '✓' }
           : { key: 'Cross-check', value: 'Changed', detail: `Claude: ${claudeSaid}`, mark: '–' }
-      : { key: 'Cross-check', value: 'Pending', detail: 'Claude checks it when writing', mark: '…' },
+      : canReport
+        ? { key: 'Cross-check', value: 'Pending', detail: 'Claude checks it when writing', mark: '…' }
+        : { key: 'Cross-check', value: 'Not run', detail: 'Claude checks only when it writes a report', mark: '–' },
     selected === top.label
       ? {
           key: 'Override',
@@ -1040,17 +1069,15 @@ function Result({ input }: { input: IdentifyRequest }) {
       ? `Claude is writing it in ${languageName(input.language)}…`
       : !location
         ? 'No map point, so open city reports were not checked.'
-        : contextState === 'loading'
-          ? 'Checking open city reports nearby…'
+        : checking
+          ? CHECKING_HINT
           : contextState === 'error'
             ? 'Tick the box above to file without the check.'
             : contextState === 'skipped'
               ? 'Duplicate check skipped. This may already be open with the city.'
               : hasDuplicate && !duplicate
                 ? 'Say whether yours is the same issue first.'
-                : plan
-                  ? `Where Fixline can, Claude writes it in ${languageName(input.language)}, with an English copy for the city.`
-                  : `Claude writes it in ${languageName(input.language)}, with an English copy for the city.`;
+                : `Claude writes it in ${languageName(input.language)}, with an English copy for the city.`;
 
   return shell(
     <ScrollView
@@ -1115,7 +1142,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               <Text ref={noCheckMessage} style={type.bodyMuted}>{noCheckLine(context, location)}</Text>
             </View>
           ) : null}
-          {contextState === 'ready' && hasDuplicate ? (
+          {contextState === 'ready' && hasDuplicate && canReport ? (
             <View style={styles.dupChoice} accessibilityRole="radiogroup" collapsable={false}>
               <SecondaryButton
                 label="Same issue, add mine"
@@ -1161,11 +1188,13 @@ function Result({ input }: { input: IdentifyRequest }) {
             action={{ label: 'Retry check', onPress: retryCheck }}
             actionRef={retryLink}
           >
-            <AckBox
-              checked={contextState === 'skipped'}
-              onToggle={() => setContextState((state) => (state === 'skipped' ? 'error' : 'skipped'))}
-              text="File without the check. I accept this may duplicate an open report."
-            />
+            {canReport ? (
+              <AckBox
+                checked={contextState === 'skipped'}
+                onToggle={() => setContextState((state) => (state === 'skipped' ? 'error' : 'skipped'))}
+                text="File without the check. I accept this may duplicate an open report."
+              />
+            ) : null}
           </FaultCard>
         </View>
       ) : null}
@@ -1250,6 +1279,14 @@ function Result({ input }: { input: IdentifyRequest }) {
                     : fileHint}
             </Text>
           </>
+        ) : !report && !canReport ? (
+          <>
+            <Text style={type.bodyMuted}>{noReportLine}</Text>
+            <CopyButton text={details} label="Copy details for the city" primary />
+            {filingLink ? <View style={styles.grid}>{filingLink}</View> : null}
+            {callLink}
+            <Text style={[type.small, styles.center]}>{NO_REPORT_HINT}</Text>
+          </>
         ) : !report ? (
           <>
             {reportState === 'error' && notYetLine ? null : (
@@ -1265,21 +1302,11 @@ function Result({ input }: { input: IdentifyRequest }) {
               </>
             )}
             <View style={styles.grid}>
-              <CopyButton
-                text={detailsText(
-                  {
-                    name: chosen.name,
-                    line: service ? serviceCategoryText(service, selected) : plan ? departmentLine(city?.request_type?.department ?? null) : departmentLine(chosen.agency),
-                  },
-                  input.address,
-                  location,
-                  input.note,
-                )}
-                label="Copy details for the city"
-              />
+              <CopyButton text={details} label="Copy details for the city" />
               {filingLink}
             </View>
             {callLink}
+            {reportState === 'error' && notYetLine ? <Text style={[type.small, styles.center]}>{NO_REPORT_HINT}</Text> : null}
           </>
         ) : null}
       </View>

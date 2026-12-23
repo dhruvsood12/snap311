@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from serve import packs
+from serve.cities.base import unchecked
 from serve.geo import resolver
 from serve.tests import test_contracts
 from serve.tests.test_resolver import (FAR_POINTS, REAL, REAL_POINTS, SYNTHETIC_POINTS, install, needs_real_file,
@@ -170,7 +171,8 @@ def test_context_goes_to_the_adapter_registered_for_the_pack(synthetic, fake_v1,
 def test_the_generic_example_is_what_fontana_gets(synthetic, fake_v1):
     body = get_context("pavement_defect", "fontana")
     example = json.loads((EXAMPLES / "context.response.ca_generic.json").read_text())
-    assert {k: v for k, v in body.items() if k != "data_as_of"} == {k: v for k, v in example.items() if k != "data_as_of"}
+    assert {k: v for k, v in body.items() if k != "data_as_of"} == {k: v for k, v in example.items()
+                                                                    if k not in ("data_as_of", "report_writer_on")}
     assert fake_v1["context"] == []
 
 
@@ -286,9 +288,12 @@ def test_app_context_sf_golden(client, synthetic):
     assert r.json() == {**v1_body("pavement_defect"), **sf_fields("pavement_defect")}
 
 
-def test_app_context_without_the_file_is_v1_in_san_francisco(client, absent):
-    r = client.get("/context", params={"label": "pavement_defect", "lat": 37.7793, "lng": -122.4193})
-    assert r.status_code == 200 and r.json() == v1_body("pavement_defect")
+@pytest.mark.parametrize("lat,lng,in_sf", [(37.7793, -122.4193, True), (34.05, -118.24, False)])
+def test_app_context_without_the_file_is_v1_in_san_francisco_and_empty_elsewhere(client, absent, lat, lng, in_sf):
+    r = client.get("/context", params={"label": "pavement_defect", "lat": lat, "lng": lng})
+    assert r.status_code == 200
+    expected = v1_body("pavement_defect") if in_sf else {**unchecked("pavement_defect"), "data_as_of": r.json()["data_as_of"]}
+    assert r.json() == {**expected, "report_writer_on": in_sf}
 
 
 def test_app_context_keeps_its_limits(client, synthetic, monkeypatch):

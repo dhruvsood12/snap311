@@ -128,6 +128,13 @@ export function contextFits(context: { jurisdiction?: Jurisdiction | null }, loc
   return cityAt(location.lat, location.lng)?.id === 'sf';
 }
 
+export function offersReport(context: (CityAnswer & { report_writer_on?: boolean }) | null, location: Point | null) {
+  if (!location) {
+    return true;
+  }
+  return routeCityId(context, location) === 'sf' ? context?.report_writer_on !== false : context?.report_writer_on === true;
+}
+
 export function noLiveCheck(context: { nearby_checked: boolean; request_type?: RequestType | null }) {
   return (
     context.nearby_checked === false &&
