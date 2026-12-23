@@ -1,5 +1,7 @@
 # Release checklist: Fixline (Snap311)
 
+This checklist is v1.0's. For v2.0 and what has merged since, go to [Since v2.0](#since-v20).
+
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
 **Release:** `main` at `2ad1610`. · **Date:** 2026-12-11 · **Prepared by:** Claude (lead session) for Dhruv · **Sign-off:** Dhruv · **Tag:** `v1.0` on `5cb644c` (Dec 11), which adds docs and the UI refresh (#135 to #145) to this release commit (`docs/STATUS.md`, Done).
@@ -202,7 +204,7 @@ What ships:
     - round F's `pin-letters/`, `map-status-followups/` (read against the live map) and `area-rings/`.
   - Screen-reader speech: TalkBack 16 on `fixline_pixel` spoke three of #60's announcements (photo added, location found and the result), #62's headings, #66's roles and labels and #67's focus moves, but read every map pin as "Unlabelled" (`docs/STATUS.md`, the TalkBack pass; `docs/evidence/a11y/talkback-2026-12-04/`). After #72, TalkBack read the pins and the list rows by name (`docs/evidence/a11y/map-list/`). VoiceOver can't run in the Simulator, so the phone run checks it (`docs/PHONE_RUN.md`, §4 step 13).
 - [ ] **A physical phone run** (`docs/PHONE_RUN.md`). Owner: Dhruv.
-- [x] **One real Claude report in the app.** Dec 11, under Dhruv's "Yes, up to 3": two reports in the iOS Simulator, before and after the UI refresh. The second was the v1 README demo, and its report is still the one in `docs/media/08-report-card-light.png` (`docs/STATUS.md`, Done).
+- [x] **One real Claude report in the app.** Dec 11, under Dhruv's "Yes, up to 3": two reports in the iOS Simulator, before and after the UI refresh. The second was the v1 README demo, which #286 and #290 replaced (`docs/STATUS.md`, Done).
 - [x] **No server errors after the smoke tests.**
   `preview_logs` for `api-real` on `89219e8` showed no errors or tracebacks, and on `56311cd` it shows none either. The only 5xx responses are the expected 503s from the keyless `/report` smoke test.
 
@@ -234,3 +236,26 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 2. API: once the revert is merged, run `git pull --ff-only` in the main checkout. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
 3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
 4. App: restart Metro from the reverted checkout and reload Expo Go.
+
+## Since v2.0
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). These merged after it, up to `c683603` (`git log --first-parent --oneline v2.0..c683603`). None of them is in a release yet.
+
+- **The report writer for other cities.**
+  - #264 changed its prompt and wrote down the rules for run 2 of its evaluation before the run.
+  - #277 records the result: a pass under those rules, a fail under run 1's word check, and not final until a person has read the answers. Los Angeles and San Diego reports stay off.
+- **The API.**
+  - #275 limits how many reports one client can ask for in a minute, before the request is read.
+  - #272 stops the San Diego download from reading the body of a redirect.
+- **Dependencies.**
+  - #280 pins the Anthropic SDK and the Python packages CI installs to the versions the API runs on.
+  - #287 clears five medium Dependabot alerts in the app's packages.
+- **Tests.**
+  - #278 makes a timing test compare against the machine it runs on.
+  - #282 removes one Mac's home folder from paths in the repo, and adds a test that keeps it out.
+- **Docs and evidence.**
+  - #270 adds the evidence of the device pass that v2.0 was tagged on.
+  - #283 drops a privacy-policy caveat about Expo Go that the device pass made unnecessary.
+  - #284 carries out the decisions on getting the repo ready to be public.
+  - #286 re-records the README demo on v2.0.
+  - #288 updates STATUS after it.
+  - Dhruv's own edit of `CLAUDE.md` (`65486d1`) names the app Fixline and adds the two logging and proxy flags to the start command.

@@ -1,22 +1,22 @@
-# contracts/: the interfaces between A, B and C (frozen at G1, 20:00 PT)
+# contracts/: what the app and the API agree on
 
-Everyone builds against these from the start. A's stub API and C's in-app `MockAPI` (bundled `examples/`) return exactly these shapes, and B develops on synthetic logits. Nobody waits on anybody.
+The shapes of every message between the app and the API, the 17 categories, and one file per city. The API's answers are checked against these schemas in `serve/tests/test_contracts.py`, and CI checks every example against its schema. With no API address set, the app answers from `examples/` and the city files instead (`mobile/src/api/mock.ts`).
 
-| File | Between | Meaning |
+| File | Used by | Meaning |
 |---|---|---|
-| `categories.json` | everyone | 17 classes. **`index` = model output index.** Includes display name, primary agency, the SoQL filter that defines the class, and the real-world volume/prior. |
-| `classify.response.schema.json` | A (API) → C | `POST /classify` (multipart `image` + optional `lat`, `lng`) response: top-3 calibrated probabilities (geo-prior applied when location is sent), `abstain`, `used_location` |
-| `context.response.schema.json` | B (`serve/citydata.py`) → C | `GET /context?label&lat&lng`: **already reported?** (same-category open reports within 75 m, last 30 days) + **expected fix time** from the city's own history |
-| `report.request.schema.json` | C → A (API) → B's report writer | `POST /report` body: image (base64), the classification, language, location, note |
-| `report.response.schema.json` | B's report writer → A (API) → C | Claude's structured report: category check, text in the user's language + English, agency, next steps, `emergency` |
-| `model_meta.schema.json` | A → B | Artifact metadata: class order, and per-member backbone and preprocessing (a mixed ensemble has different input sizes and normalization). Temperature and abstain threshold are filled in by B on val. |
-| `predictor.md` | A → B | `val_logits.npz` format and the `ml/infer.py` `Predictor` interface: how B evaluates A's models without sharing a session |
-| `health.response.schema.json` | A (API) → C | `GET /health`: `status`, `model_version`, `num_classes`, and optionally `report_ready`, `jurisdictions` (the ids of the packs that can answer) and `boundaries_version` |
-| `jurisdiction.response.schema.json` | A (API) → C | `GET /jurisdiction?lat&lng`: 200 `{id, kind, name, county, near_boundary, boundaries_version}` from the offline boundary file; 400 `{error: "bad_request", detail}` for a point off the map or a missing or non-numeric lat or lng; 503 `{error: "jurisdiction_unavailable", detail}` when the file is not loaded. Contract amendment 1 of 2 after the P2 freeze |
-| `work_groups.json` | everyone | The 5 kind-of-work groups and the group of each of the 17 labels |
-| `jurisdiction.schema.json` | everyone | The shape of a jurisdiction pack |
-| `jurisdictions/*.json` | everyone | The packs: `sf`, `la`, `sd`, `ca_generic`, `caltrans` |
-| `examples/*.json` | everyone | Valid examples. CI validates them against the schemas. |
+| `categories.json` | the model, the API, the app and the map | 17 classes. **`index` = model output index.** Includes display name, primary agency, the SoQL filter that defines the class, and the real-world volume/prior. |
+| `classify.response.schema.json` | API to app | `POST /classify` (multipart `image` + optional `lat`, `lng`) response: top-3 calibrated probabilities, `abstain`, `used_location`. The served model doesn't use the location, so `used_location` is false. |
+| `context.response.schema.json` | API to app | `GET /context?label&lat&lng`: **already reported?** (same-category open reports within 75 m, last 30 days) + **expected fix time** from the city's own history |
+| `report.request.schema.json` | app to API | `POST /report` body: image (base64), the classification, language, location, note |
+| `report.response.schema.json` | API to app | Claude's structured report: category check, text in the user's language + English, agency, next steps, `emergency` |
+| `model_meta.schema.json` | training to API | Artifact metadata: class order, and per-member backbone and preprocessing (a mixed ensemble has different input sizes and normalization). `eval/calibrate.py` fills in the temperature and abstain threshold, on val. |
+| `predictor.md` | training to evaluation | `val_logits.npz` format and the `ml/infer.py` `Predictor` interface |
+| `health.response.schema.json` | the API, for whoever runs it | `GET /health`: `status`, `model_version`, `num_classes`, and optionally `report_ready`, `jurisdictions` (the ids of the packs that can answer) and `boundaries_version` |
+| `jurisdiction.response.schema.json` | API to app | `GET /jurisdiction?lat&lng`: 200 `{id, kind, name, county, near_boundary, boundaries_version}` from the offline boundary file; 400 `{error: "bad_request", detail}` for a point off the map or a missing or non-numeric lat or lng; 503 `{error: "jurisdiction_unavailable", detail}` when the file is not loaded. No screen in the app calls it yet. |
+| `work_groups.json` | the API, the app and the map | The 5 kind-of-work groups and the group of each of the 17 labels |
+| `jurisdiction.schema.json` | the packs | The shape of a jurisdiction pack |
+| `jurisdictions/*.json` | the API, and the app's mock mode | The packs: `sf`, `la`, `sd`, `ca_generic`, `caltrans` |
+| `examples/*.json` | tests, CI and the app's mock mode | Valid examples. CI validates them against the schemas. |
 
 `GET /health` → `{"status": "ok", "model_version": "<str>", "num_classes": 17}`, plus the optional fields in `health.response.schema.json`.
 
@@ -39,8 +39,8 @@ A pack is static JSON that says how one jurisdiction takes street-problem report
 | Pack | `kind` | What it holds |
 |---|---|---|
 | `sf.json` | `adapter_city` | San Francisco. **Generated** by `scripts/build_sf_pack.py` from `categories.json` (`primary_agency`, `sf311_filter`), which stays the single source for SF departments. Never edit it by hand; run the script. |
-| `la.json` | `adapter_city` | Los Angeles (MyLA311). 10 labels have the live check and fix time, 3 have a filing link only, 4 are not handled. |
-| `sd.json` | `adapter_city` | San Diego (Get It Done). 13 labels have the live check and fix time, 4 are not handled. |
+| `la.json` | `adapter_city` | Los Angeles (MyLA311). 10 labels have the live check and fix time, 3 have the request type and link but no check, and 4 have no matching MyLA311 type (`not_handled`). |
+| `sd.json` | `adapter_city` | San Diego (Get It Done). 13 labels have the live check and fix time, and 4 have no matching Get It Done type (`not_handled`). |
 | `ca_generic.json` | `generic` | The rest of California: `places` lists cities and counties. A place whose `web` is null is shown by name only. |
 | `caltrans.json` | `state` | Caltrans Customer Service Requests for state highways, with the CHP contact under `related`. |
 
@@ -71,5 +71,5 @@ Rules for packs:
 **Rules**
 - Labels are always the `label` strings from `categories.json` (snake_case). Display text comes from `display_name`.
 - `prob` values are calibrated (temperature-scaled) and sorted descending. `abstain` = `top_k[0].prob < abstain_threshold`.
-- `/report` must never call any SF 311 write endpoint.
-- **Changing anything here:** a `shared` PR, a 👍 from all three, examples updated, and CI green.
+- No code may call a city's 311 write endpoint, `/report` included.
+- **Changing anything here:** the same PR updates `examples/`, `mobile/src/api/types.ts` and `serve/tests/`, and CI has to pass ([CONTRIBUTING.md](../CONTRIBUTING.md#rules-that-will-trip-you-up)).
