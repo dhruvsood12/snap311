@@ -286,8 +286,8 @@ def test_app_context_sf_golden(client, synthetic):
     assert r.json() == {**v1_body("pavement_defect"), **sf_fields("pavement_defect")}
 
 
-def test_app_context_without_the_file_is_v1(client, absent):
-    r = client.get("/context", params={"label": "pavement_defect", "lat": 34.05, "lng": -118.24})
+def test_app_context_without_the_file_is_v1_in_san_francisco(client, absent):
+    r = client.get("/context", params={"label": "pavement_defect", "lat": 37.7793, "lng": -122.4193})
     assert r.status_code == 200 and r.json() == v1_body("pavement_defect")
 
 
@@ -365,7 +365,7 @@ def test_without_the_file_a_v1_value_error_is_still_a_400(client, absent, monkey
         raise ValueError("unknown label")
 
     monkeypatch.setattr(sys.modules["serve.citydata"], "get_context", bad)
-    r = client.get("/context", params={"label": "graffiti", "lat": 37.5, "lng": -122.5})
+    r = client.get("/context", params={"label": "graffiti", "lat": 37.7793, "lng": -122.4193})
     assert r.status_code == 400
 
 

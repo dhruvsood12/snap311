@@ -57,8 +57,8 @@ UNRESOLVED_OUTSIDE_SF = {"la_city_hall": (34.0537, -118.2428), "sd_city_admin": 
 UNRESOLVED_IN_SF = {"lyon_st": REAL_SF, "city_hall": (37.7793, -122.4193), "county_line": (37.7081, -122.4489),
                     "yerba_buena": (37.8100, -122.3640)}
 DALY_CITY_IN_THE_BOX = (37.73, -122.47)
-FALLBACK_LINE = ("no boundary file: /context answers as v1, /jurisdiction is 503 and /report counts only points inside the "
-                 "app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
+FALLBACK_LINE = ("no boundary file: /jurisdiction is 503, and /context and /report count only points inside the app's v1 "
+                 "San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
 RESOLVE_FAILED_LINE = "report could not resolve a point: RuntimeError; the v1 San Francisco box fallback is in effect for it"
 RESOLVE_LINE = "report could not resolve a point: {}; the v1 San Francisco box fallback is in effect for it"
 FLAG_LINE = "report could not read REPORT_V2_CITIES: RuntimeError"
@@ -284,6 +284,28 @@ def test_sf_sends_exactly_the_v1_messages_and_answers_the_v1_body(api, made, spi
     assert r.json()["agency"] == R.AGENCY["pavement_defect"]
     validate(r.json(), "report.response.schema.json")
     assert spies["resolve"] == ([REAL_SF] if boundaries == "synthetic" else [])
+
+
+SF_MESSAGES_BYTES_SHA256 = "a6f4d53599f58f98a019776f292f6d2ea869cb35561b387461200285a68d127e"
+SF_SETTINGS = {"model": "claude-opus-5-5", "max_tokens": 4096, "output_config": {"effort": "low"},
+               "betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+
+
+@pytest.mark.parametrize("boundaries", ["synthetic", "absent"])
+def test_the_whole_sf_report_request_is_pinned(api, made, spies, city, monkeypatch, request, boundaries):
+    """Everything write_report hands the SDK for a San Francisco point, through POST /report: the messages as bytes,
+    key order included, then every other argument, the output schema's class and the client's timeout. The values were
+    recorded on main at d795d87. A new argument fails it too, so nothing under the report writer moves unnoticed."""
+    request.getfixturevalue(boundaries)
+    made.answer = report("pavement_defect", "Copie este reporte en sf311.org.")
+    stubs = capture_stubs(monkeypatch, made)
+    assert api.post("/report", json=body(*REAL_SF)).status_code == 200
+    call = dict(only_call(made, stubs))
+    messages = json.dumps(call.pop("messages"), ensure_ascii=False).encode()
+    assert hashlib.sha256(messages).hexdigest() == SF_MESSAGES_BYTES_SHA256
+    assert call.pop("output_format") is R.Report
+    assert call == SF_SETTINGS
+    assert made.built == [30.0]
 
 
 @pytest.mark.parametrize("name", ["sf", "sf_county_outside_the_place", "offshore_sf_within_the_buffer"])

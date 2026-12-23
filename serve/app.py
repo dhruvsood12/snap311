@@ -26,7 +26,6 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from serve import logfilter, overrides, packs
@@ -294,7 +293,7 @@ def _report_request_problem(body):
 
 load_env()
 logfilter.attach()
-app = FastAPI(title="Snap311 API")
+app = FastAPI(title="Snap311 API", openapi_url="/openapi.json" if os.environ.get("API_DOCS") == "1" else None)
 
 
 class _BodyTooLarge(Exception):
@@ -452,9 +451,11 @@ def _rate_wait(path, host):
 class ClientRateLimit:
     """Answers 429 when a client has used up its budget for /classify, /context, /jurisdiction or /report, before the
     request body is read or the endpoint runs. The client is request.client.host, the address uvicorn reports for the
-    socket peer, keyed by _client_key (an IPv6 peer on its /64); no request header is read here. Each endpoint has
-    its own token bucket per client. /report's bucket is separate from its report budget (_report_retry_after),
-    which still counts only the valid reports that go on to Claude."""
+    socket peer, keyed by _client_key (an IPv6 peer on its /64). /report's client is _client_ip, as its report budget
+    counts it, so behind Cloudflare with uvicorn's proxy headers off one client can't empty the bucket for everyone;
+    the other endpoints read no request header. Each endpoint has its own token bucket per client. /report's bucket is
+    separate from its report budget (_report_retry_after), which still counts only the valid reports that go on to
+    Claude."""
 
     def __init__(self, app):
         self.app = app
@@ -462,8 +463,9 @@ class ClientRateLimit:
     async def __call__(self, scope, receive, send):
         path = _route_path(scope)
         if scope["type"] == "http" and path in RATE_LIMIT_DEFAULTS and scope.get("method") != "OPTIONS":
-            client = Request(scope).client
-            wait = _rate_wait(path, _client_key(client.host) if client else "?")
+            request = Request(scope)
+            peer = request.client.host if request.client else "?"
+            wait = _rate_wait(path, _client_key(_client_ip(request)) if path == "/report" else _client_key(peer))
             if wait:
                 response = JSONResponse(status_code=429, content=RATE_LIMITED,
                                         headers={"retry-after": str(max(1, math.ceil(wait)))})
@@ -478,7 +480,6 @@ app.add_middleware(ClientRateLimit)
 async def _short_validation_error(request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=400, content={"error": "bad_request", "detail": "request does not match the API contract"})
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 CONTEXT_TIMEOUT_S = 6.0  # /context must never stall the app, whatever the city API does
 CITY_SLOTS = {"sf": 6, "la": 4}
@@ -523,8 +524,8 @@ def _lane(pack_id):
         return _lanes[pack_id]
 
 
-NO_BOUNDARIES_LINE = ("no boundary file: /context answers as v1, /jurisdiction is 503 and /report counts only points inside "
-                      "the app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
+NO_BOUNDARIES_LINE = ("no boundary file: /jurisdiction is 503, and /context and /report count only points inside the app's "
+                      "v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
 _fallback_warned = set()
 _fallback_lock = threading.Lock()
 
@@ -590,12 +591,13 @@ def _context_or_fallback(label, lat, lng, v2=True):
     """The city data call, time-boxed in the city's own lane. v2 resolves the point offline first
     (serve.context.adapter_for): its ValueError is a bad request, and any failure of the city data call after it,
     a ValueError included, keeps the jurisdiction fields. An offline adapter (ca_generic, which also answers
-    outside_ca, and sd) runs here, on no lane. v2=False, or no boundary file, is serve.citydata's get_context in the
-    sf lane, as v1. When every slot of the lane is taken the answer is the city's offline body (_busy_context). On
-    timeout or error, the lane included, the app still gets a valid, empty context. A call still queued when its
-    caller times out is cancelled, so it never reaches the city. Every failure is logged by logfilter.error_classes
-    only (its classes and any HTTP status), never its message, which can carry a city URL and its query, the point or
-    an address."""
+    outside_ca, and sd) runs here, on no lane. v2=False is serve.citydata's get_context in the sf lane, as v1, and so
+    is a point inside _in_v1_sf without the boundary file. Without the file, any other point is the empty context with
+    no city call, since no city can be named for it, and a point off the map is a ValueError, as with the file. When
+    every slot of the lane is taken the answer is the city's offline body (_busy_context). On timeout or error, the
+    lane included, the app still gets a valid, empty context. A call still queued when its caller times out is
+    cancelled, so it never reaches the city. Every failure is logged by logfilter.error_classes only (its classes and
+    any HTTP status), never its message, which can carry a city URL and its query, the point or an address."""
     fields = {}
     adapter = None
     try:
@@ -603,6 +605,10 @@ def _context_or_fallback(label, lat, lng, v2=True):
             from serve.context import adapter_for
 
             adapter, fields = adapter_for(label, lat, lng)
+            if adapter is None and not _on_map(lat, lng):
+                raise ValueError("lat and lng must be a point on the map")
+            if adapter is None and not _in_v1_sf(lat, lng):
+                return _empty_context(label)
         if adapter is None:
             from serve.citydata import get_context
         else:
@@ -671,9 +677,14 @@ def context(label: str = Query(...), lat: float = Query(...), lng: float = Query
         raise HTTPException(400, "bad context request")
 
 
+def _on_map(lat, lng):
+    """Whether the point is on the map. NaN and infinity fail the bounds too."""
+    return abs(lat) <= 90 and abs(lng) <= 180
+
+
 @app.get("/jurisdiction")
 def jurisdiction(lat: float = Query(...), lng: float = Query(...)):
-    if not (math.isfinite(lat) and math.isfinite(lng)) or abs(lat) > 90 or abs(lng) > 180:
+    if not _on_map(lat, lng):
         return JSONResponse(status_code=400, content={"error": "bad_request",
                                                       "detail": "lat and lng must be a point on the map"})
     if not resolver.available():
@@ -716,7 +727,8 @@ def _raised_at(error):
 
 def _in_v1_sf(lat, lng):
     """The app's v1 San Francisco check (inSanFrancisco in mobile/src/place.ts): the county's box without the Marin
-    Headlands. /report uses it only for a point the resolver cannot answer."""
+    Headlands. /report uses it only for a point the resolver cannot answer, and /context only without the boundary
+    file."""
     south, north, west, east = V1_SF_BOUNDS
     marin_south, marin_east = V1_SF_MARIN_HEADLANDS
     return south <= lat <= north and west <= lng <= east and not (lat > marin_south and lng < marin_east)

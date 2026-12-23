@@ -23,8 +23,6 @@ These are known and open. A new way to use one of them is still worth reporting.
 
 - **The live map takes writes from anyone.** There is no sign-in, and the limit of 20 saves and 60 "+1"s a minute is shared by everyone. A script could fill the map with false pins, or use up the limit so that real reports are refused. It could not read a stored address, note or photo, because the map doesn't keep them ([#251](https://github.com/dhruvsood12/snap311/issues/251)).
 - **San Francisco reports aren't filtered for contacts.** If a sign in the photo shows a web address or a phone number, Claude may repeat it in the report. The filter that blocks this exists only for the other cities, where reports are off ([#252](https://github.com/dhruvsood12/snap311/issues/252)).
-- **Any website can call the API from a visitor's browser.** The API's cross-origin policy is open. The caps on written reports, 30 an hour and 100 a day for everyone together, still limit the cost ([#253](https://github.com/dhruvsood12/snap311/issues/253)).
-- **The API serves its interactive documentation pages** to anyone who can reach it ([#254](https://github.com/dhruvsood12/snap311/issues/254)).
 - **The app accepts an API address without HTTPS.** The phone test on a home network uses one, so photos and locations cross that network unencrypted ([#255](https://github.com/dhruvsood12/snap311/issues/255)).
 
 ## What is in place

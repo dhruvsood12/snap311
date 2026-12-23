@@ -29,6 +29,9 @@ GIVE_UP_S = 20.0
 HOLD_S = 150.0
 
 
+SF_WITH_OR_WITHOUT_THE_FILE = {"lat": 37.7793, "lng": -122.4193}
+
+
 def params(name, label="graffiti"):
     lat, lng, _ = SYNTHETIC_POINTS[name]
     return {"label": label, "lat": lat, "lng": lng}
@@ -226,8 +229,8 @@ def test_no_city_call_starts_after_its_caller_has_gone(client, monkeypatch, tmp_
             synthetic_collection() if loaded else None)
     sf = SlowSF(monkeypatch)
     monkeypatch.setattr(appmod, "CONTEXT_TIMEOUT_S", 0.3)
-    bodies = []
-    callers = [threading.Thread(target=lambda: bodies.append(client.get("/context", params=params("sf")).json()))
+    bodies, where = [], {"label": "graffiti", **SF_WITH_OR_WITHOUT_THE_FILE}
+    callers = [threading.Thread(target=lambda: bodies.append(client.get("/context", params=where).json()))
                for _ in range(20)]
     for t in callers:
         t.start()
@@ -236,6 +239,7 @@ def test_no_city_call_starts_after_its_caller_has_gone(client, monkeypatch, tmp_
     gone = time.monotonic()
     try:
         assert len(bodies) == 20 and all(b["nearby_checked"] is False for b in bodies)
+        assert sf.started
     finally:
         sf.release_and_drain()
         time.sleep(0.3)
@@ -283,7 +287,7 @@ def _rendered(body):
 
 @pytest.mark.parametrize("label", ["pavement_defect", "graffiti"])
 def test_sf_v1_output_is_byte_identical_without_the_boundary_file(client, absent, label):
-    r = client.get("/context", params=params("sf", label))
+    r = client.get("/context", params={"label": label, **SF_WITH_OR_WITHOUT_THE_FILE})
     assert r.status_code == 200 and r.content == _rendered(v1_body(label))
 
 
@@ -401,7 +405,7 @@ def test_a_busy_sf_answer_is_sfs_own_fallback_with_the_cached_fix_time(real_sf_o
 
     install(monkeypatch, tmp_path / ("synthetic.geojson" if loaded else "missing.geojson"),
             synthetic_collection() if loaded else None)
-    lat, lng = params("sf")["lat"], params("sf")["lng"]
+    lat, lng = SF_WITH_OR_WITHOUT_THE_FILE.values()
     own = real_sf_offline.get_context("graffiti", lat, lng)
     assert own["nearby_checked"] is False and own["fix_time"] == CACHED_FIX
     expected = {**own, **sf_fields("graffiti")} if loaded else own
@@ -439,7 +443,7 @@ def test_a_city_lane_that_cannot_take_work_answers_the_empty_context_not_a_500(c
     lane = appmod._CityLane("sf", 2)
     lane._pool.shutdown()
     monkeypatch.setitem(appmod._lanes, "sf", lane)
-    r = client.get("/context", params=params("sf"))
+    r = client.get("/context", params={"label": "graffiti", **SF_WITH_OR_WITHOUT_THE_FILE})
     assert r.status_code == 200
     body = r.json()
     v2.validate(body, "context.response.schema.json")

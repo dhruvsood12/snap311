@@ -304,11 +304,9 @@ def test_a_rate_limited_context_call_never_takes_a_city_slot(client, monkeypatch
 def test_preflights_and_other_paths_are_not_counted(client, monkeypatch):
     monkeypatch.setenv("RATE_LIMIT_CONTEXT", "1")
     preflight = {"Origin": "http://localhost:8081", "Access-Control-Request-Method": "GET"}
-    assert all(client.options("/context", headers=preflight).status_code == 200 for _ in range(3))
+    assert all(client.options("/context", headers=preflight).status_code == 405 for _ in range(3))
     assert all(client.get("/health").status_code == 200 for _ in range(3))
-    assert call(client, "/context").status_code == 200
-    r = client.get("/context", params={"label": "graffiti", **SF}, headers={"Origin": "http://localhost:8081"})
-    assert r.status_code == 429 and r.headers["access-control-allow-origin"] == "*"
+    assert [call(client, "/context").status_code for _ in range(2)] == [200, 429]
 
 
 def test_idle_client_buckets_are_dropped(client, monkeypatch):
@@ -401,6 +399,74 @@ def test_a_report_past_its_bucket_is_refused_before_its_body_is_read_or_parsed(c
     r = client.post("/report", content=expensive(), headers={"content-type": "application/json"})
     assert r.status_code == 429 and r.json() == RATE_LIMITED
     assert pulled == [] and checked == []
+
+
+def report_from(client_ip, c, body=None):
+    return c.post("/report", json=body or {}, headers={"cf-connecting-ip": client_ip}).status_code
+
+
+def test_behind_the_tunnel_without_proxy_headers_each_client_has_its_own_report_bucket(client, monkeypatch):
+    """Issue #276: with TRUST_CF_CONNECTING_IP=1 and uvicorn's --no-proxy-headers, every request has the tunnel's
+    socket peer. One client's cheap invalid calls used to empty the one /report bucket for everybody."""
+    monkeypatch.setenv(REPORT_ENV, "2")
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "1")
+    assert [report_from("203.0.113.7", client) for _ in range(4)] == [400, 400, 429, 429]
+    assert report_from("198.51.100.9", client, report_body(SF)) == 200
+    assert [report_from(f"2001:db8:1:2::{i}", client) for i in range(1, 4)] == [400, 400, 429]
+    assert [report_from(junk, client) for junk in ("junk-1", "junk-2", "junk-3", "")] == [400, 400, 429, 429]
+
+
+def test_without_trust_cf_connecting_ip_the_report_bucket_reads_no_header(client, monkeypatch):
+    monkeypatch.setenv(REPORT_ENV, "2")
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    assert [report_from(f"203.0.113.{i}", client) for i in range(1, 5)] == [400, 400, 429, 429]
+
+
+def test_a_report_past_its_bucket_makes_no_city_call_and_no_write_report_call(client, monkeypatch):
+    city, wrote = [], []
+    get_context, write_report = sys.modules["serve.citydata"].get_context, sys.modules["serve.claude_report"].write_report
+    monkeypatch.setattr(sys.modules["serve.citydata"], "get_context",
+                        lambda *where: city.append(where) or get_context(*where))
+    monkeypatch.setattr(sys.modules["serve.claude_report"], "write_report",
+                        lambda body, context=None: wrote.append(1) or write_report(body, context=context))
+    monkeypatch.setenv(REPORT_ENV, "1")
+    assert client.post("/report", json=report_body(SF)).status_code == 200
+    assert (len(city), len(wrote)) == (1, 1)
+    assert [client.post("/report", json=report_body(SF)).status_code for _ in range(3)] == [429] * 3
+    assert (len(city), len(wrote)) == (1, 1)
+
+
+def test_a_report_past_its_bucket_has_none_of_its_bytes_read_by_the_app(client, monkeypatch):
+    """Raw ASGI, since TestClient reads a streamed body whole: receive hands the app one piece at a time and counts
+    what it took. The first report is read to its end, and the second, past the bucket, gives up no byte."""
+    import serve.app as appmod
+
+    monkeypatch.setenv(REPORT_ENV, "1")
+    data = json.dumps(report_body(SF)).encode()
+    pieces = [data[i:i + 64] for i in range(0, len(data), 64)]
+
+    def post():
+        left, taken, sent = list(pieces), [], []
+
+        async def receive():
+            if not left:
+                return {"type": "http.disconnect"}
+            piece = left.pop(0)
+            taken.append(len(piece))
+            return {"type": "http.request", "body": piece, "more_body": bool(left)}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+                 "path": "/report", "raw_path": b"/report", "root_path": "", "query_string": b"",
+                 "headers": [(b"host", b"t"), (b"content-type", b"application/json")],
+                 "client": ("203.0.113.21", 4321), "server": ("t", 80)}
+        asyncio.run(appmod.app(scope, receive, send))
+        return sent[0]["status"], sum(taken)
+
+    assert len(pieces) > 1
+    assert [post(), post()] == [(200, len(data)), (429, 0)]
 
 
 CAP = 4096
@@ -690,9 +756,8 @@ def test_the_trim_drops_only_per_ip_counters_even_with_the_caps_at_the_old_end(r
 
 
 def test_an_options_request_never_spends_a_token(client, monkeypatch):
-    """OPTIONS runs no endpoint and reads no body. A browser's CORS preflight is answered by CORSMiddleware before the
-    limiter, and any other OPTIONS is the router's 405. Counting either would only take real calls out of the
-    client's budget (a browser preflights before each one), so the limiter lets OPTIONS through uncounted."""
+    """OPTIONS runs no endpoint and reads no body: every one, a browser's CORS preflight included, is the router's 405.
+    Counting it would only take real calls out of the client's budget, so the limiter lets OPTIONS through uncounted."""
     import serve.app as appmod
 
     monkeypatch.setenv("RATE_LIMIT_CONTEXT", "1")
