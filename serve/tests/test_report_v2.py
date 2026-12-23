@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import sys
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
@@ -50,12 +51,11 @@ class StubClient:
         self.fail = fail
         self.fail_on_call = fail_on_call
         self._model = "claude-opus-5-5"
-        resp = SimpleNamespace(parsed_output=parsed, stop_reason=stop_reason, model="claude-opus-5-5")
+        self.content = [{"type": "text", "text": parsed.model_dump_json()}] if parsed else []
         details = {"category": "cyber"} if stop_reason == "refusal" else None
-        self._raw = SimpleNamespace(parse=lambda: resp,
-                                    http_response=SimpleNamespace(json=lambda: dict(
-                                        {"stop_reason": stop_reason, "stop_details": details},
-                                        model=self._model, **({"usage": usage} if usage else {}))))
+        self._raw = SimpleNamespace(http_response=SimpleNamespace(json=lambda: dict(
+            {"stop_reason": stop_reason, "stop_details": details, "content": self.content},
+            model=self._model, **({"usage": usage} if usage else {}))))
         self.beta = SimpleNamespace(messages=SimpleNamespace(with_raw_response=SimpleNamespace(parse=self._parse)))
 
     def _parse(self, **kw):
@@ -1038,10 +1038,10 @@ UNFINISHED = ["schema_enforcement_failed", "max_tokens", "stop_sequence", "tool_
               "model_context_window_exceeded"]
 
 
-def spy_parse(client):
-    parsed, real = [], client._raw.parse
-    client._raw.parse = lambda: parsed.append(1) or real()
-    return parsed
+def spy_read(monkeypatch):
+    read, real = [], R._read_report
+    monkeypatch.setattr(R, "_read_report", lambda payload: read.append(1) or real(payload))
+    return read
 
 
 def write_on(path, client):
@@ -1053,7 +1053,7 @@ def write_on(path, client):
 def test_only_end_turn_is_parsed(monkeypatch, path, stop_reason):
     monkeypatch.setenv(R.V2_FLAG, "la")
     client = StubClient(report(next_steps=GOOD_STEPS), stop_reason=stop_reason)
-    parsed = spy_parse(client)
+    parsed = spy_read(monkeypatch)
     with pytest.raises(R.ReportError, match=rf"no structured output \(stop_reason={stop_reason}\)$") as caught:
         write_on(path, client)
     assert parsed == [] and len(client.calls) == 1 and not isinstance(caught.value, R.ReportRefused)
@@ -1063,19 +1063,18 @@ def test_only_end_turn_is_parsed(monkeypatch, path, stop_reason):
 def test_end_turn_is_parsed_and_a_refusal_is_still_a_refusal(monkeypatch, path):
     monkeypatch.setenv(R.V2_FLAG, "la")
     client = StubClient(report(next_steps=GOOD_STEPS))
-    parsed = spy_parse(client)
+    parsed = spy_read(monkeypatch)
     assert write_on(path, client)["next_steps"] == GOOD_STEPS and parsed == [1]
     refusing = StubClient(report(next_steps=GOOD_STEPS), stop_reason="refusal")
-    parsed = spy_parse(refusing)
     with pytest.raises(R.ReportRefused, match=r"claude refused \(cyber\)"):
         write_on(path, refusing)
-    assert parsed == []
+    assert parsed == [1]
 
 
 @pytest.mark.parametrize("stop_reason", ["SENTINEL call evil.com", "", None, ["end_turn"], 7])
-def test_an_unknown_stop_reason_is_refused_without_echoing_it(stop_reason):
+def test_an_unknown_stop_reason_is_refused_without_echoing_it(monkeypatch, stop_reason):
     client = StubClient(report(), stop_reason=stop_reason)
-    parsed = spy_parse(client)
+    parsed = spy_read(monkeypatch)
     with pytest.raises(R.ReportError) as caught:
         write_on("v1", client)
     assert str(caught.value) == "no structured output (stop_reason=unexpected)" and parsed == []
@@ -1105,6 +1104,7 @@ def fresh_report_writer(monkeypatch, **env):
         monkeypatch.setenv(name, value)
     spec = importlib.util.spec_from_file_location("claude_report_fresh", R.__file__)
     module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)
     spec.loader.exec_module(module)
     return module
 
