@@ -137,7 +137,7 @@ mobile/      Expo React Native app (iOS + Android)
 convex/      Convex schema, reports functions, duplicate clusters, demo seed
 serve/       FastAPI: /classify, /context, /report, /health
 ml/          training and inference for the vision model
-eval/        metrics, calibration, Claude zero-shot baseline, the one final test eval
+eval/        metrics, calibration, the Claude baseline, the one final test eval
 contracts/   API schemas and the category ↔ agency map
 data/        frozen, leakage-audited splits (images not in git)
 reports/     every number we cite, the model card and the test-set ledger
