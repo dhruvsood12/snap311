@@ -261,6 +261,8 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - #289: it says how long Anthropic usually keeps what a report sends it.
   - #312: it no longer says that our server keeps nothing. The server keeps IP addresses for about a day.
   - #283: it drops a caveat about Expo Go that v2.0's device pass made unnecessary.
+  - The live map's pull request: it lists every kind of address lookup that the app sends to Apple or Google (#226).
+- **From January 1, 2027, no check for existing reports in Los Angeles** until the city publishes its 2027 dataset and Fixline has it. The app says that it couldn't check (#240).
 - **Accessibility.** #308: the README and STATUS say that the redesigned app doesn't meet WCAG 2.1 AA yet.
 
 ### The live map: merged, not running yet

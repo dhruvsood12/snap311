@@ -135,7 +135,7 @@ What never happens:
 | City | Open reports nearby and usual fix time | Written report | You file with |
 |---|---|---|---|
 | San Francisco | All 17 kinds of problem | Yes | SF311 |
-| Los Angeles | 10 of 17. For 3 more you get the request type and link, but no check. MyLA311 has no matching type for the other 4 | Off | MyLA311 |
+| Los Angeles | 10 of 17, but no check for open reports from January 1, 2027, [for now](#limits). For 3 more you get the request type and link, but no check. MyLA311 has no matching type for the other 4 | Off | MyLA311 |
 | San Diego | 13 of 17. Get It Done has no matching type for the other 4 | Off | Get It Done |
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) follows one photo through the code and lists what leaves the phone, what reaches Anthropic and what the public map stores.
@@ -146,7 +146,7 @@ What never happens:
 - **The model hasn't been retrained for v2.0.** It is v1's model, trained on San Francisco photos. Retraining is [a separate track](docs/DECISIONS.md#2026-12-17) with its own conditions. The weakest category is damaged curbs and curb ramps (F1 0.52, `without_geo_prior.per_class.curb_ramp_defect.f1`).
 - **The confidence floor fell a little short.** It was set so that, with 95% confidence, at least 90% of its confident answers would be right. On the test photos that lower bound was 88.5% (`without_geo_prior.selective.selective_accuracy_lower95`), and the floor [wasn't changed afterward](docs/DECISIONS.md#2026-12-02).
 - **San Francisco reports aren't filtered for contacts.** A web address or phone number in the photo or note can turn up in the report shown to the resident ([#252](https://github.com/dhruvsood12/snap311/issues/252)). [SECURITY.md](SECURITY.md) lists what else isn't protected yet.
-- **The Los Angeles check needs an update by January 1, 2027.** The city puts each year's cases in a new dataset, and Fixline doesn't have the 2027 one yet ([#240](https://github.com/dhruvsood12/snap311/issues/240)).
+- **The Los Angeles check for existing reports is off from January 1, 2027,** until the city publishes its 2027 dataset and Fixline has it. The city puts each year's cases in a new one. It added the 2026 one on January 13, 2026, so expect about two weeks. Until then the app says that it couldn't check ([#240](https://github.com/dhruvsood12/snap311/issues/240)).
 - **It isn't a hosted service.** There is no app store build and no public API. The app runs from source in Expo Go, and the API runs on your own computer.
 
 [docs/OVERVIEW.md](docs/OVERVIEW.md#known-limits) has the full list, and says [what is real and what is mocked](docs/OVERVIEW.md#what-is-real-and-what-is-mocked).
