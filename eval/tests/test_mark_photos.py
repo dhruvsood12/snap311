@@ -1,0 +1,329 @@
+"""The photo-marking page (eval/mark_photos.py), driven over HTTP on 127.0.0.1 with stand-in pictures. No real photo is
+opened or marked here."""
+import ast
+import csv
+import http.client
+import json
+import os
+import re
+import sys
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from eval import city_report_eval as E
+from eval import mark_photos as M
+
+NAME = "A Person"
+LABELS = ["graffiti", "pavement_defect", "encampment", "streetlight", "tree_issue"]
+HEAD = "service_request_id,label,path,split"
+OPENED: list[str] = []
+WATCH = {"on": False}
+
+
+def _hook(event, args):
+    if WATCH["on"] and event == "open" and isinstance(args[0], (str, bytes, os.PathLike)):
+        OPENED.append(os.path.realpath(os.fsdecode(args[0])))
+
+
+sys.addaudithook(_hook)
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    rows = [f"{i},{label},images/{i}.jpg,val" for i, label in enumerate(LABELS, start=1)]
+    text = "\n".join([HEAD, *rows]) + "\n"
+    (tmp_path / "images").mkdir()
+    for i in range(1, len(LABELS) + 1):
+        (tmp_path / "images" / f"{i}.jpg").write_bytes(b"\xff\xd8\xff" + f"picture {i}".encode())
+    (tmp_path / "ids.csv").write_text(text, encoding="utf-8")
+    (tmp_path / "val.csv").write_text(text + "6,graffiti,images/6.jpg,val\n", encoding="utf-8")
+    monkeypatch.setattr(M, "VAL_CSV", tmp_path / "val.csv")
+    return SimpleNamespace(dir=tmp_path, ids=tmp_path / "ids.csv", out=tmp_path / "marks.csv", text=text)
+
+
+def marking(folder, name=NAME):
+    return M.Marking(M.read_rows(folder.ids), M.category_names(), folder.dir, folder.out, name)
+
+
+class Page:
+    """The page's side of the conversation."""
+
+    def __init__(self, folder, name=NAME):
+        self.marking = marking(folder, name)
+        self.server = M.make_server(self.marking)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+        self.thread.start()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(5)
+
+    def ask(self, path, body=None, headers=None, raw=False):
+        link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        sent = {"X-Marking": self.server.token} if headers is None else headers
+        link.request("GET" if body is None else "POST", path, body if body is None or isinstance(body, bytes) else json.dumps(body), sent)
+        reply = link.getresponse()
+        data = reply.read()
+        link.close()
+        return (reply.status, data, dict(reply.getheaders())) if raw else (reply.status, json.loads(data))
+
+
+def saved(folder):
+    with open(folder.out, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def test_the_page_asks_one_question_with_four_answers(folder):
+    with Page(folder) as page:
+        status, html, headers = page.ask("/", raw=True)
+    html = html.decode()
+    assert status == 200 and "{{" not in html
+    assert M.QUESTION == "Can you see this problem, or another street problem, in the photo?" and M.QUESTION in html
+    assert "Private property includes inside a building, a driveway, a yard and a garage." in html
+    buttons = re.findall(r'data-mark="(\w+)"[^>]*aria-keyshortcuts="(\d)"><kbd>\d</kbd>([^<]+)</button>', html)
+    assert buttons == [("street", "1", "Yes, on a street or sidewalk"), ("private", "2", "Yes, but on private property"),
+                       ("none", "3", "No problem visible"), ("unsure", "4", "Not sure")]
+    for word in ("shuffl", "order", "hostile", "danger", "language", "model", "Claude"):
+        assert word not in re.sub(r"<(style|script).*?</\1>", "", html, flags=re.S), word
+    assert "default-src 'none'" in headers["Content-Security-Policy"] and headers["Cache-Control"] == "no-store"
+
+
+def test_a_photo_comes_with_its_category_name_and_nothing_else(folder):
+    names = {c["label"]: c["display_name"] for c in json.loads(M.CATEGORIES.read_text(encoding="utf-8"))["classes"]}
+    order = M.shown_order([str(i) for i in range(1, 6)])
+    with Page(folder) as page:
+        for n, photo in enumerate(order, start=1):
+            assert page.ask(f"/item/{n}") == (200, {"n": n, "name": names[LABELS[int(photo) - 1]], "mark": None})
+            status, data, headers = page.ask(f"/photo/{n}", raw=True)
+            assert status == 200 and data.endswith(f"picture {photo}".encode()) and headers["Content-Type"] == "image/jpeg"
+
+
+def test_the_order_comes_from_the_fixed_seed_and_the_file_from_the_ids(folder):
+    import random
+    ids = [str(i) for i in range(1, 6)]
+    expected = list(ids)
+    random.Random(20261223).shuffle(expected)
+    assert M.ORDER_SEED == 20261223 and M.shown_order(ids) == expected != ids
+    with Page(folder) as page:
+        for n, mark in enumerate(["street", "private", "none", "unsure", "street"], start=1):
+            assert page.ask("/mark", {"n": n, "mark": mark})[0] == 200
+            assert [r["service_request_id"] for r in saved(folder)] == sorted(expected[:n])
+    rows = saved(folder)
+    assert {r["service_request_id"]: r["mark"] for r in rows} == dict(zip(expected, ["street", "private", "none", "unsure", "street"]))
+    assert {r["marked_by"] for r in rows} == {NAME} and all(M.TIME_RE.fullmatch(r["marked_at"]) for r in rows)
+    assert M.read_marks(folder.out, ids) == rows
+
+
+def test_every_answer_is_on_disk_before_the_page_hears_back(folder, monkeypatch):
+    swaps = []
+    real = os.replace
+
+    def replace(src, dst):
+        swaps.append((Path(src).read_text(encoding="utf-8").count("\n") - 1, Path(dst).exists()))
+        return real(src, dst)
+
+    monkeypatch.setattr(M.os, "replace", replace)
+    with Page(folder) as page:
+        for n in range(1, 4):
+            status, state = page.ask("/mark", {"n": n, "mark": "none"})
+            assert status == 200 and state["marked"] == n == len(saved(folder)) and state["next"] == n + 1
+    assert swaps == [(1, False), (2, True), (3, True)] and sorted(p.name for p in folder.dir.glob("marks.csv*")) == ["marks.csv"]
+
+
+def test_a_save_that_fails_changes_nothing_and_says_so(folder, monkeypatch):
+    with Page(folder) as page:
+        page.ask("/mark", {"n": 1, "mark": "street"})
+        before = folder.out.read_bytes()
+        monkeypatch.setattr(M.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+        assert page.ask("/mark", {"n": 2, "mark": "street"})[0] == 500
+        assert folder.out.read_bytes() == before and page.ask("/state")[1]["marked"] == 1
+    assert sorted(p.name for p in folder.dir.glob("marks.csv*")) == ["marks.csv"]
+
+
+def test_it_picks_up_where_it_stopped_and_an_answer_can_be_changed(folder):
+    with Page(folder) as page:
+        page.ask("/mark", {"n": 1, "mark": "street"})
+        page.ask("/mark", {"n": 2, "mark": "none"})
+    with Page(folder) as page:
+        assert page.ask("/state")[1]["next"] == 3 and page.ask("/item/2")[1]["mark"] == "none"
+        page.ask("/mark", {"n": 2, "mark": "unsure"})
+        assert page.ask("/item/2")[1]["mark"] == "unsure" and page.ask("/state")[1]["marked"] == 2
+    with pytest.raises(SystemExit, match="started by A Person; one person marks the whole set"):
+        marking(folder, "Someone Else")
+
+
+def test_it_opens_only_the_ids_the_val_list_the_names_the_photos_and_its_own_output(folder):
+    """An audit hook sees every file this process opens, in every thread, for one whole session."""
+    marking(folder)
+    OPENED.clear()
+    WATCH["on"] = True
+    try:
+        with Page(folder) as page:
+            page.ask("/", raw=True)
+            for n in range(1, 6):
+                page.ask("/state"), page.ask(f"/item/{n}"), page.ask(f"/photo/{n}", raw=True), page.ask("/mark", {"n": n, "mark": "street"})
+            M.summary(page.marking)
+    finally:
+        WATCH["on"] = False
+    root, tmp = os.path.realpath(M.ROOT), os.path.realpath(folder.dir)
+    seen = {p for p in OPENED if p.startswith((root, tmp)) and not p.endswith(".pyc")}
+    allowed = {os.path.realpath(p) for p in (folder.ids, folder.dir / "val.csv", M.CATEGORIES, folder.out)}
+    allowed |= {os.path.join(tmp, "images", f"{i}.jpg") for i in range(1, 6)}
+    fresh = {p for p in seen if re.fullmatch(re.escape(os.path.join(tmp, "marks.csv.")) + r"\w+\.new", p)}
+    assert seen - fresh <= allowed and len(fresh) == 5 and allowed - {os.path.realpath(folder.out)} <= seen
+
+
+def test_the_script_names_no_result_file_and_imports_only_the_standard_library():
+    source = Path(M.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    imported = {a.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for a in node.names}
+    imported |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    assert imported <= set(sys.stdlib_module_names)
+    strings = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and "\n" not in n.value]
+    assert [s for s in strings if re.search(r"records|report_eval|zeroshot|predictions|\.jsonl", s)] == []
+
+
+@pytest.mark.parametrize("change, why", [
+    (lambda t: t.replace("images/2.jpg,val", "images/2.jpg,train"), "every row must be val"),
+    (lambda t: t + "9,graffiti,images/9.jpg,val\n", "not in the val list"),
+    (lambda t: t.replace("1,graffiti", "1,encampment"), "not in the val list"),
+    (lambda t: t.replace("images/3.jpg", "../3.jpg"), "not in the val list"),
+    (lambda t: t + "1,graffiti,images/1.jpg,val\n", "lists a photo twice"),
+    (lambda t: t.replace(",split", ",part"), "needs the columns"),
+    (lambda t: "", "needs the columns"),
+])
+def test_rows_that_are_not_val_or_not_as_listed_are_refused(folder, change, why):
+    folder.ids.write_text(change(folder.text), encoding="utf-8")
+    with pytest.raises(SystemExit, match=why):
+        M.read_rows(folder.ids)
+
+
+def test_a_sealed_name_is_refused_before_it_is_opened(folder, monkeypatch):
+    assert M.SEALED_NAME.pattern == E.SEALED_NAME.pattern
+    sealed = folder.dir / ("claude_" + "baseline_ids.csv")
+    link = folder.dir / "harmless.csv"
+    link.symlink_to(sealed)
+    monkeypatch.setattr("builtins.open", lambda *a, **k: pytest.fail("a file was opened"))
+    for path in (sealed, link, folder.dir / "my-test-ids.csv"):
+        with pytest.raises(SystemExit, match="sealed"):
+            M.read_rows(path)
+
+
+def test_a_photo_outside_the_folder_or_missing_is_refused(folder):
+    rows = M.read_rows(folder.ids)
+    with pytest.raises(SystemExit, match="leaves the data folder"):
+        M.Marking([dict(rows[0], path="../ids.csv")], M.category_names(), folder.dir / "images", folder.out, NAME)
+    (folder.dir / "images" / "4.jpg").unlink()
+    with pytest.raises(SystemExit, match="1 photo"):
+        marking(folder)
+    with pytest.raises(SystemExit, match="needs a name"):
+        M.Marking([], {}, folder.dir, folder.out, "  ")
+
+
+@pytest.mark.parametrize("path", ["/photo/0", "/photo/6", "/photo/-1", "/photo/1.jpg", "/photo/../ids.csv", "/ids.csv", "/item/99", "/photo/01", "/marks.csv"])
+def test_only_the_listed_photos_are_served(folder, path):
+    with Page(folder) as page:
+        assert page.ask(path)[0] == 404
+
+
+def test_another_page_in_the_browser_can_neither_read_nor_mark(folder):
+    with Page(folder) as page:
+        host = {"Host": f"evil.example:{page.port}", "X-Marking": page.server.token}
+        assert page.ask("/photo/1", headers=host)[0] == 403 and page.ask("/mark", {"n": 1, "mark": "none"}, headers=host)[0] == 403
+        assert page.ask("/mark", {"n": 1, "mark": "none"}, headers={})[0] == 403
+        assert page.ask("/finish", {"done": True}, headers={"X-Marking": "guess"})[0] == 403
+        for body in ({"n": 1, "mark": "maybe"}, {"n": 0, "mark": "none"}, {"n": 6, "mark": "none"}, {"mark": "none"}, [1], b"{", b"x" * 2000):
+            assert page.ask("/mark", body)[0] == 400, body
+        assert page.ask("/state")[1]["marked"] == 0 and not folder.out.exists()
+
+
+def test_the_server_is_local_and_keeps_off_the_ports_in_use(folder, monkeypatch):
+    assert M.KEPT_PORTS == {8000, 8001, 8002, 8020, 8081, 8091}
+    first = M.make_server(marking(folder))
+    assert first.server_address[0] == "127.0.0.1" and first.server_address[1] not in M.KEPT_PORTS
+    first.server_close()
+    made = []
+
+    class Fake:
+        def __init__(self, address, handler):
+            assert address == ("127.0.0.1", 0)
+            self.server_address, self.closed = ("127.0.0.1", [8000, 8091, 50123][len(made)]), False
+            made.append(self)
+
+        def server_close(self):
+            self.closed = True
+
+    monkeypatch.setattr(M, "Server", Fake)
+    assert M.make_server(None).server_address[1] == 50123 and [s.closed for s in made] == [True, True, False]
+
+
+@pytest.mark.parametrize("finish", [True, False])
+def test_the_script_runs_to_its_end_and_says_whether_the_file_is_complete(folder, capsys, monkeypatch, finish):
+    real, servers = M.make_server, []
+    monkeypatch.setattr(M, "make_server", lambda m: servers.append(real(m)) or servers[-1])
+
+    def browse(url):
+        assert re.fullmatch(r"http://127\.0\.0\.1:\d+/", url)
+
+        def person():
+            page = object.__new__(Page)
+            page.port, page.server = servers[0].server_address[1], servers[0]
+            for n in range(1, 6 if finish else 3):
+                page.ask("/mark", {"n": n, "mark": "street" if n % 2 else "none"})
+            if finish:
+                page.ask("/finish", {"done": True})
+            else:
+                servers[0].shutdown()
+        threading.Thread(target=person, daemon=True).start()
+
+    code = M.main(["--ids", str(folder.ids), "--data-dir", str(folder.dir), "--out", str(folder.out), "--marked-by", NAME], open_browser=browse)
+    out = capsys.readouterr().out
+    assert code == (0 if finish else 1)
+    if finish:
+        assert "The file is complete: 5 of 5 photos marked by A Person." in out and M.marks_sha256(folder.out) in out
+        assert "Yes, on a street or sidewalk: 3" in out and "No problem visible: 2" in out and "Not sure: 0" in out
+    else:
+        assert "Stopped with 2 of 5 photos marked." in out and "complete" not in out
+
+
+def test_a_keyboard_stop_is_clean(folder, capsys, monkeypatch):
+    monkeypatch.setattr(M.Server, "serve_forever", lambda self, poll_interval: (_ for _ in ()).throw(KeyboardInterrupt))
+    assert M.main(["--ids", str(folder.ids), "--data-dir", str(folder.dir), "--out", str(folder.out), "--marked-by", NAME], open_browser=lambda u: None) == 1
+    assert "Stopped with 0 of 5 photos marked." in capsys.readouterr().out
+
+
+def test_who_marked_is_required(folder):
+    with pytest.raises(SystemExit):
+        M.main(["--ids", str(folder.ids)], open_browser=lambda u: pytest.fail("opened"))
+
+
+@pytest.mark.parametrize("change, why", [
+    (lambda t: t.replace("service_request_id", "id"), "exactly the columns"),
+    (lambda t: t + "3,none,A Person,2026-12-22T10:00:00Z\n", "twice"),
+    (lambda t: "\n".join([t.splitlines()[0], *reversed(t.splitlines()[1:])]) + "\n", "order of the ids file"),
+    (lambda t: t.replace("A Person", "", 1), "one and the same person"),
+    (lambda t: t.replace("2026-12-22T10:00:00Z", "yesterday", 1), "the time it was marked"),
+    (lambda t: t.replace("1,street,A Person,2026-12-22T10:00:00Z", "1,street"), "exactly the columns"),
+])
+def test_a_marks_file_that_was_changed_by_hand_is_refused(folder, change, why):
+    ids = ["1", "2", "3"]
+    good = "\n".join([",".join(M.FIELDS), *(f"{i},street,A Person,2026-12-22T10:00:00Z" for i in ids)]) + "\n"
+    folder.out.write_text(good, encoding="utf-8")
+    assert len(M.read_marks(folder.out, ids)) == 3
+    folder.out.write_text(change(good), encoding="utf-8")
+    with pytest.raises(ValueError, match=why):
+        M.read_marks(folder.out, ids)
+
+
+def test_the_registered_rows_can_be_marked():
+    rows = M.read_rows(M.IDS)
+    assert [(r["id"], r["label"]) for r in rows] == [(r["id"], r["label"]) for r in E.load_val_rows(M.IDS)] and len(rows) == 119
+    assert {r["label"] for r in rows} <= set(M.category_names())
