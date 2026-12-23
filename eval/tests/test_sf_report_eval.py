@@ -136,6 +136,7 @@ def ready(tmp_path, monkeypatch):
 
 def run(ready, model, *extra, clock=None):
     code = S.main([*ready.args, *LIVE, *CAP, *extra], client=model, clock=clock or Clock())
+    assert ready.out.exists() and ready.records.exists(), "the run left no result"
     result = json.loads(ready.out.read_text(encoding="utf-8"))
     records = [json.loads(line) for line in ready.records.read_text(encoding="utf-8").splitlines()]
     assert code == (0 if result["pass"] else 1)
@@ -820,8 +821,12 @@ def test_the_run_says_where_it_is_and_nothing_about_the_answers(ready, capsys):
 def test_a_run_that_stops_before_any_answer_is_no_result_and_can_start_again(ready, model, calls, why, capsys):
     broken = model()
     for n in (1, 2):
-        assert S.main([*ready.args, *LIVE, *CAP], client=broken, clock=Clock()) == 1
+        try:
+            assert S.main([*ready.args, *LIVE, *CAP], client=broken, clock=Clock()) == 1
+        except FileExistsError:
+            pytest.fail("the second start took the first one's file name")
         kept = ready.dir / f"result.no_answer_{n}.json"
+        assert kept.exists() and kept.with_suffix(".records.jsonl").exists(), "the run wasn't kept under its own name"
         doc = json.loads(kept.read_text(encoding="utf-8"))
         assert doc["what"].startswith("not a result") and doc["stopped_early"] == why and "pass" not in doc and "criteria" not in doc
         records = [json.loads(line) for line in (ready.dir / doc["records_file"]).read_text(encoding="utf-8").splitlines()]
