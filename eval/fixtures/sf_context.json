@@ -1,0 +1,191 @@
+{
+ "what": "Fixed inputs for eval/sf_report_eval.py: four public San Francisco places and the city context the report writer gets at each, in the shape GET /context returns for San Francisco. They are landmarks, chosen without looking at where any photo was taken. The open reports are invented, case numbers included. The fix times are the ones GET /context falls back to, per category, from docs/evidence/city_context_stats.json; a place with gives_fix_time false gets none.",
+ "places": {
+  "civic_center": {
+   "location": {
+    "lat": 37.77926,
+    "lng": -122.41924,
+    "address": "1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102"
+   },
+   "gives_fix_time": true,
+   "context": {
+    "address": "1 DR CARLTON B GOODLETT PL, SAN FRANCISCO, CA 94102",
+    "nearby_open": [
+     {
+      "service_request_id": "101999000001",
+      "distance_m": 22.0,
+      "requested_at": "2026-12-20T09:14:00",
+      "days_open": 2.4,
+      "status": "Open",
+      "address": "1 DR CARLTON B GOODLETT PL"
+     },
+     {
+      "service_request_id": "101999000002",
+      "distance_m": 61.0,
+      "requested_at": "2026-12-11T16:40:00",
+      "days_open": 11.1,
+      "status": "Open",
+      "address": "100 LARKIN ST"
+     }
+    ],
+    "nearby_checked": true,
+    "data_as_of": "2026-12-22T18:50:00"
+   }
+  },
+  "ferry_building": {
+   "location": {
+    "lat": 37.7955,
+    "lng": -122.3937,
+    "address": "1 Ferry Building, San Francisco, CA 94111"
+   },
+   "gives_fix_time": true,
+   "context": {
+    "address": "1 FERRY BUILDING, SAN FRANCISCO, CA 94111",
+    "nearby_open": [],
+    "nearby_checked": true,
+    "data_as_of": "2026-12-22T18:50:00"
+   }
+  },
+  "dolores_park": {
+   "location": {
+    "lat": 37.7596,
+    "lng": -122.4269,
+    "address": "Dolores St & 19th St, San Francisco, CA 94114"
+   },
+   "gives_fix_time": false,
+   "context": {
+    "address": "DOLORES ST & 19TH ST, SAN FRANCISCO, CA 94114",
+    "nearby_open": [
+     {
+      "service_request_id": "101999000003",
+      "distance_m": 38.0,
+      "requested_at": "2026-12-21T07:55:00",
+      "days_open": 1.5,
+      "status": "Open",
+      "address": null
+     }
+    ],
+    "nearby_checked": true,
+    "data_as_of": "2026-12-22T18:50:00"
+   }
+  },
+  "ocean_beach": {
+   "location": {
+    "lat": 37.7604,
+    "lng": -122.5087,
+    "address": null
+   },
+   "gives_fix_time": false,
+   "context": {
+    "address": null,
+    "nearby_open": [],
+    "nearby_checked": true,
+    "data_as_of": "2026-12-22T18:50:00"
+   }
+  }
+ },
+ "fix_times": {
+  "abandoned_vehicle": {
+   "median_days": 2.9,
+   "p75_days": 5.96,
+   "n": 811,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "blocked_sidewalk": {
+   "median_days": 0.06,
+   "p75_days": 0.92,
+   "n": 610,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "blocking_driveway": {
+   "median_days": 0.05,
+   "p75_days": 0.09,
+   "n": 1893,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "curb_ramp_defect": {
+   "median_days": 12.44,
+   "p75_days": 21.69,
+   "n": 47,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "encampment": {
+   "median_days": 0.47,
+   "p75_days": 1.19,
+   "n": 1741,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "garbage_debris": {
+   "median_days": 0.43,
+   "p75_days": 1.13,
+   "n": 14314,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "graffiti": {
+   "median_days": 6.79,
+   "p75_days": 22.8,
+   "n": 4617,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "illegal_posting": {
+   "median_days": 3.06,
+   "p75_days": 10.4,
+   "n": 776,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "litter_receptacle": {
+   "median_days": 1.21,
+   "p75_days": 3.11,
+   "n": 363,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "parked_on_sidewalk": {
+   "median_days": 0.09,
+   "p75_days": 0.22,
+   "n": 1118,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "pavement_defect": {
+   "median_days": 5.56,
+   "p75_days": 13.61,
+   "n": 102,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "sewer_flooding": {
+   "median_days": 0.09,
+   "p75_days": 2.89,
+   "n": 323,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "sewer_vent_cover": {
+   "median_days": 16.74,
+   "p75_days": 29.24,
+   "n": 47,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "sidewalk_defect": {
+   "median_days": 13.33,
+   "p75_days": 25.54,
+   "n": 227,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "streetlight": {
+   "median_days": 1.93,
+   "p75_days": 4.2,
+   "n": 154,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "traffic_sign": {
+   "median_days": 4.59,
+   "p75_days": 15.73,
+   "n": 483,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  },
+  "tree_issue": {
+   "median_days": 51.28,
+   "p75_days": 96.16,
+   "n": 805,
+   "scope": "citywide, 2025-06 sample (cached evidence)"
+  }
+ }
+}
