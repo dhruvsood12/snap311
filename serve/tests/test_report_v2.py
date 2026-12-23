@@ -1288,6 +1288,7 @@ def test_eval_runs_on_after_an_answer_that_does_not_fit_the_schema_through_the_s
 
     _, rep, records = live_run(val_files, tmp_path, mock_sdk_client(answer))
     assert len(seen) == 6 and [r["status"] for r in records] == ["invalid"] * 6 and rep["stopped_early"] is None
+    assert [r["usage"] for r in records] == [{"input_tokens": 1, "output_tokens": 1}] * 6
 
 
 @pytest.mark.parametrize("flags", [[], ["--expect-model", "claude-opus-5-5"], ["--expect-effort", "low"]],
