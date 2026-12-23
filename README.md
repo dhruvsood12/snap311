@@ -5,8 +5,6 @@
   </picture>
 </h1>
 
-<p align="center"><sub>The sample photos are from San Francisco. The Los Angeles and San Diego locations were set in the Simulator.</sub></p>
-
 <p align="center"><b>Fixline is a phone app for reporting street problems in San Francisco, Los Angeles and San Diego. Take a photo, and Fixline names the problem, works out where to report it and checks whether someone already has. In San Francisco, Claude also writes the report in your language. You file it.</b></p>
 
 <p align="center">
@@ -14,13 +12,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-<p align="center"><sub>Built with React Native (Expo), FastAPI, PyTorch, Claude and Convex. By Dhruv Sood with Claude Code, from a Cal Hacks 13.0 project with two teammates (<a href="#credits">credits</a>).</sub></p>
-
 <p align="center">
   The image model names the right category for <b>78.0%</b> of 4,372 test photos. On 1,020 of them it beat Claude Opus 5.5, 79.8% to 71.0%. <a href="#headline-numbers">The test was run once</a>.<br>
   A feature that failed its evaluation <a href="#engineering-highlights">is still switched off</a>.<br>
   Fixline never files anything with a city. <a href="#how-it-works">You do</a>.
 </p>
+
+<p align="center"><sub>Built with React Native (Expo), FastAPI, PyTorch, Claude and Convex. By Dhruv Sood with Claude Code, from a Cal Hacks 13.0 project with two teammates (<a href="#credits">credits</a>).<br>In the picture above, the photos are from San Francisco, and the Los Angeles and San Diego locations were set in the Simulator.</sub></p>
 
 <p align="center">
   <img src="docs/media/demo.gif" width="280" alt="A 25-second screen recording of the Fixline v2.0 app in dark mode, San Francisco, in the iPhone Simulator. It opens with a pothole photo from the validation split already chosen, and the location reads 400 Van Ness Ave, the Simulator's location at City Hall. The model names Pothole or street pavement damage at 0.97 and routes it to SF Public Works, Street and Sewer Repair. The live check finds no open reports within 75 m and a typical fix of about 4 days. Claude writes the report, Pothole opening through old asphalt patch, and the cross-check reads Agree. The recording ends on the map's summary card, 7 reports in 5 places, with the map itself cropped out.">
@@ -108,14 +106,19 @@ Six San Francisco validation photos, never the test set, sent to the served mode
 </details>
 
 ## Engineering highlights
-- **The trained model beat Claude at naming the problem, so it does that job.** On the same 1,020 test photos it was right 79.8% of the time, against 71.0% for Claude Opus 5.5. Sending Claude only the photos the model was unsure about did [no better than the model alone](reports/MODEL_CARD.md#42-baselines-on-the-same-pre-registered-1020-image-test-subset--final_evaljson-subset_1020). So Claude writes the report and gives a second opinion instead.
+### Measuring it honestly
+- **The trained model beat Claude at naming the problem, so it does that job.** Sending Claude only the photos the model was unsure about did [no better than the model alone](reports/MODEL_CARD.md#42-baselines-on-the-same-pre-registered-1020-image-test-subset--final_evaljson-subset_1020). So Claude writes the report and gives a second opinion instead.
 - **A test set scored once.** The [ledger](reports/TEST_LEDGER.md) lists every test run, each [written down before it ran](docs/DECISIONS.md#2026-12-02). [CI fails](scripts/guard_repo.py) if code outside the evaluation and data scripts names the test files. One slip, a single row shown to a review agent, is [on record](docs/DECISIONS.md#2026-11-02).
 - **A failed evaluation kept a feature off.** The report writer for cities outside San Francisco had 11 pass criteria, set before any call, and [run 1 missed two](reports/city_report_eval.json). [Run 2](reports/city_report_eval_run2.json), with a changed prompt and new photos, passed under rules fixed before it ran, though it still fails run 1's word check. A person also has to read every answer, and nobody has yet, so the feature stays off. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation).
 - **A near miss stayed a miss.** A larger model needed a validation score of 0.73566 to go further and got [0.73492](reports/probe_vitl_gate.json). It was [dropped](docs/DECISIONS.md#2026-11-30), because the bar had been set first.
+
+### Building it safely
 - **Only the server can write to the public map, and the map stores very little.** The app [rounds each location](mobile/src/mapWrite.ts) to about 100 m before sending it for the map, which has no field for a photo and drops any address. The server holds the write key and [limits how much each network can add](serve/mapwrite.py). Entries are hidden after 90 days, and a daily job then deletes them. Tests cover [what is stored and shown](convex/tests/mapPrivacy.test.ts), [the 90 days](convex/tests/retention.test.ts) and [the writes](serve/tests/test_map_write.py). There is no sign-in, so someone could still add false pins [within those limits](SECURITY.md#not-protected-yet).
-- **Python tests can't reach the network, and the server's API key has one destination.** A [guard](serve/tests/netguard.py) fails any Python test that tries to connect off the machine. On the server, an [allowlist](serve/overrides.py) lets the Anthropic key go only to Anthropic's address, or to this computer in a test.
+- **The Anthropic key has one destination.** An [allowlist](serve/overrides.py) lets the server send it only to Anthropic's address, or to this computer in a test. A [guard](serve/tests/netguard.py) fails any Python test that tries to connect off the machine.
 - **Accessibility is reviewed, and the gaps are listed.** Fixline doesn't meet WCAG 2.1 AA today. On December 23, a fresh agent [read the redesigned app's code](docs/evidence/a11y/review-2026-12-23/README.md) and found four blockers, and a way for a 911 warning to be lost. The lost warning and two of the blockers have been fixed in the code since. No phone has confirmed those fixes, and the other two blockers are [still open](docs/STATUS.md#known-accessibility-gaps).
 - **Reviewers that didn't write the code.** Claude Code sessions build Fixline, and the [merge checklist](CONTRIBUTING.md#merge-checklist-every-pr-before-merging) has a fresh agent review each pull request before it merges. Those reviews run outside GitHub, so the pull request pages don't show them. One review found a prompt change that the planned evaluation couldn't have measured, and [it was taken out](docs/DECISIONS.md#2026-12-21) before the run.
+
+[Why Fixline works this way](docs/WHY.md) goes through the main choices, what was tried instead and the numbers behind each.
 
 ## How it works
 ```mermaid
@@ -185,7 +188,7 @@ To run all of it, with the model, live city lookups, Claude and the map, follow 
 Every decision is dated in [docs/DECISIONS.md](docs/DECISIONS.md), and [docs/STATUS.md](docs/STATUS.md) is the running record. To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
-The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany (model training and the first inference API) and Krishang Khandelwal (evaluation, calibration, city data and the first Claude report writer). Everything since the hackathon is Dhruv Sood's work, built with Claude Code. Snap311 is the repository's name; the app is Fixline. V2 keeps the name Fixline ([DECISIONS, 2026-12-19](docs/DECISIONS.md#2026-12-19)).
+The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany (model training and the first inference API) and Krishang Khandelwal (evaluation, calibration, city data and the first Claude report writer). Everything since the hackathon is Dhruv Sood's work, built with Claude Code. Snap311 is the repository's name; the app is Fixline.
 
 ## License
 Code: [MIT](LICENSE). Training data: [DataSF 311 Cases](https://data.sf.gov/City-Infrastructure/311-Cases/vw6y-z8j6). City data read at run time: DataSF, [MyLA311 Cases 2026](https://data.lacity.org/d/2cy6-i7zn) and [Get It Done reports](https://data.sandiego.gov/datasets/get-it-done-reports/). Boundaries: US Census TIGER/Line. Not affiliated with the City and County of San Francisco, the City of Los Angeles or the City of San Diego.
