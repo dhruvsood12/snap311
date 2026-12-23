@@ -1,0 +1,280 @@
+266 pairs, 6 below the line, 36 exempt
+
+== BELOW THE LINE ==
+kind | scheme | pair | where | ink | ground | ratio | needs | result
+text | light | Link while pressed, 60%, on the screen | ui.tsx:600 | #DE789D | #FFFFFF | 2.89 | 4.5 | FAIL
+text | light | Link while pressed, 60%, on a card | ui.tsx:600 | #DE789D | #FFFFFF | 2.89 | 4.5 | FAIL
+text | light | Link while pressed, 60%, on the danger card | ui.tsx:600 | #DD7095 | #FDECEC | 2.68 | 4.5 | FAIL
+text | dark | Link while pressed, 60%, on the screen | ui.tsx:600 | #99405E | #000000 | 3.25 | 4.5 | FAIL
+text | dark | Link while pressed, 60%, on a card | ui.tsx:600 | #A44B6A | #1C1C1E | 3.09 | 4.5 | FAIL
+text | dark | Link while pressed, 60%, on the danger card | ui.tsx:600 | #B04965 | #3A1512 | 3.07 | 4.5 | FAIL
+
+== ALL PAIRS ==
+kind | scheme | pair | where | ink | ground | ratio | needs | result
+text | light | Body and headings on the screen | Report, Result, Welcome | #000000 | #FFFFFF | 21.00 | 4.5 | pass
+text | light | Body and headings on a card | cards, list rows, map summary, place card | #000000 | #FFFFFF | 21.00 | 4.5 | pass
+text | light | Titles on the grouped ground | About, Privacy, Terms | #000000 | #F2F2F7 | 18.82 | 4.5 | pass
+text | light | Muted text on the screen | notes, hints, routed card | #636366 | #FFFFFF | 5.99 | 4.5 | pass
+text | light | Muted text on a card | About rows, place card values, map note | #636366 | #FFFFFF | 5.99 | 4.5 | pass
+text | light | Muted text on the grouped ground | section heads and footers of About, Privacy, Terms | #636366 | #F2F2F7 | 5.37 | 4.5 | pass
+text | light | Placeholder in the note | index.tsx:545 | #68686C | #FFFFFF | 5.55 | 4.5 | pass
+text | light | Placeholder in the address | AddressEntry.tsx:187 | #68686C | #FFFFFF | 5.55 | 4.5 | pass
+text | light | Pipeline steps that wait or were skipped | ResultParts.tsx:449 | #68686C | #FFFFFF | 5.55 | 4.5 | pass
+text | light | Link on the screen | type.link | #C81E5B | #FFFFFF | 5.54 | 4.5 | pass
+text | light | Link on a card | Change, Hide key, English copy, policy links | #C81E5B | #FFFFFF | 5.54 | 4.5 | pass
+text | light | Link on the grouped ground | About and policy footers | #C81E5B | #F2F2F7 | 4.96 | 4.5 | pass
+text | light | Link on the danger card (Retry check) | ResultParts.tsx:407 | #C81E5B | #FDECEC | 4.85 | 4.5 | pass
+text | light | Link while pressed, 60%, on the screen | ui.tsx:600 | #DE789D | #FFFFFF | 2.89 | 4.5 | FAIL
+text | light | Link while pressed, 60%, on a card | ui.tsx:600 | #DE789D | #FFFFFF | 2.89 | 4.5 | FAIL
+text | light | Link while pressed, 60%, on the danger card | ui.tsx:600 | #DD7095 | #FDECEC | 2.68 | 4.5 | FAIL
+text | light | Why this route while pressed, 60% | ResultParts.tsx:515 | #666666 | #FFFFFF | 5.74 | 4.5 | pass
+text | light | Step number | about.tsx:197 | #C81E5B | #FFFFFF | 5.54 | 4.5 | pass
+text | light | Location warning heading | index.tsx:430 | #C81E5B | #FCEEF3 | 4.92 | 4.5 | pass
+text | light | Location warning body | index.tsx:432 | #636366 | #FCEEF3 | 5.32 | 4.5 | pass
+text | light | Danger heading | ResultParts.tsx:405 | #C5221F | #FDECEC | 5.08 | 4.5 | pass
+text | light | Danger card title | ResultParts.tsx:409 | #000000 | #FDECEC | 18.39 | 4.5 | pass
+text | light | Danger card body, muted | ResultParts.tsx:410 | #636366 | #FDECEC | 5.24 | 4.5 | pass
+text | light | Tick box label | ResultParts.tsx:596 | #000000 | #FDECEC | 18.39 | 4.5 | pass
+text | light | Failed time, title bar | result.tsx:775 | #C5221F | #FFFFFF | 5.80 | 4.5 | pass
+text | light | Note count when full | index.tsx:635 | #C5221F | #FFFFFF | 5.80 | 4.5 | pass
+text | light | Add to map error | AddToMap.tsx:180 | #C5221F | #FFFFFF | 5.80 | 4.5 | pass
+text | light | Primary button | ui.tsx:588 | #FFFFFF | #000000 | 21.00 | 4.5 | pass
+text | light | Primary button, pressed | ui.tsx:587 | #FFFFFF | #2C2C2E | 13.94 | 4.5 | pass
+text | light | Call 911 button | ui.tsx:597 | #FFFFFF | #D70015 | 5.38 | 4.5 | pass
+text | light | Call 911 button, pressed | ui.tsx:596 | #FFFFFF | #B00012 | 7.36 | 4.5 | pass
+text | light | Secondary button | ui.tsx:613 | #000000 | #F2F2F7 | 18.82 | 4.5 | pass
+text | light | Secondary button, pressed | ui.tsx:612 | #000000 | #E9E9EE | 17.35 | 4.5 | pass
+text | light | Selected button or language chip | ui.tsx:621 | #000000 | #FCEEF3 | 18.66 | 4.5 | pass
+text | light | Filing link button | ui.tsx:610 | #C81E5B | #FCEEF3 | 4.92 | 4.5 | pass
+text | light | Filing link button, pressed | ui.tsx:612 | #C81E5B | #E9E9EE | 4.58 | 4.5 | pass
+text | light | Primary button, disabled at 45%, on the screen | ui.tsx:598 | #C0C0C0 | #8C8C8C | 1.84 | 4.5 | exempt (disabled control)
+text | light | Secondary button, disabled at 45%, on the screen | ui.tsx:598 | #89898A | #F9F9FB | 3.33 | 4.5 | exempt (disabled control)
+text | light | +1 added, disabled at 45%, on the place card | ClusterCard.tsx:133 | #8C8889 | #FEF7FA | 3.32 | 4.5 | exempt (disabled control)
+text | light | Report removed, disabled at 45%, on the place card | ClusterCard.tsx:133 | #89898A | #F9F9FB | 3.33 | 4.5 | exempt (disabled control)
+text | light | Badge: Model pick | ui.tsx:631 | #636366 | #F2F2F7 | 5.37 | 4.5 | pass
+text | light | Badge: Your pick | ui.tsx:632 | #C81E5B | #FCEEF3 | 4.92 | 4.5 | pass
+text | light | Tab, not selected | TabBar.tsx:85 | #000000 | #FFFFFF | 21.00 | 4.5 | pass
+text | light | Tab, selected | TabBar.tsx:86 | #C81E5B | #F2F2F7 | 4.96 | 4.5 | pass
+text | light | Tab, pressed and selected | TabBar.tsx:84 | #C81E5B | #E9E9EE | 4.58 | 4.5 | pass
+text | light | Category option source, not selected | ResultParts.tsx:368 | #636366 | #FFFFFF | 5.99 | 4.5 | pass
+text | light | Category option source, selected | ResultParts.tsx:368 | #636366 | #FCEEF3 | 5.32 | 4.5 | pass
+text | light | Category option source, pressed | ResultParts.tsx:544 | #636366 | #E9E9EE | 4.95 | 4.5 | pass
+text | light | Address result city | AddressEntry.tsx:220 | #636366 | #F2F2F7 | 5.37 | 4.5 | pass
+text | light | Address result city, pressed | AddressEntry.tsx:297 | #636366 | #E9E9EE | 4.95 | 4.5 | pass
+text | light | List row line, selected | PlaceList.tsx:61 | #636366 | #FCEEF3 | 5.32 | 4.5 | pass
+text | light | List row line, pressed | PlaceList.tsx:61 | #636366 | #E9E9EE | 4.95 | 4.5 | pass
+text | light | Key name | map.tsx:925 | #636366 | #F2F2F7 | 5.37 | 4.5 | pass
+text | light | Key count | map.tsx:926 | #000000 | #F2F2F7 | 18.82 | 4.5 | pass
+text | light | Number on a pin badge | map.tsx:867 | #FFFFFF | #000000 | 21.00 | 4.5 | pass
+text | light | Report written by Claude (English block) | result.tsx:370 | #636366 | #FFFFFF | 5.99 | 4.5 | pass
+text | light | Photo chip, muted text, white photo | index.tsx:597 | #636366 | #FFFFFF | 5.99 | 4.5 | pass
+text | light | Photo chip, tag, white photo | index.tsx:596 | #000000 | #FFFFFF | 21.00 | 4.5 | pass
+text | light | Retake, white photo | index.tsx:598 | #000000 | #FFFFFF | 21.00 | 4.5 | pass
+non-text | light | Retake border against its fill, white photo | index.tsx:598 | #848489 | #FFFFFF | 3.72 | 3.0 | exempt (text names the button)
+non-text | light | Retake border against the photo, white photo | index.tsx:598 | #848489 | #FFFFFF | 3.72 | 3.0 | exempt (text names the button)
+text | light | Photo chip, muted text, black photo | index.tsx:597 | #636366 | #EBEBEB | 5.00 | 4.5 | pass
+text | light | Photo chip, tag, black photo | index.tsx:596 | #000000 | #EBEBEB | 17.55 | 4.5 | pass
+text | light | Retake, black photo | index.tsx:598 | #000000 | #EBEBEB | 17.55 | 4.5 | pass
+non-text | light | Retake border against its fill, black photo | index.tsx:598 | #848489 | #EBEBEB | 3.11 | 3.0 | exempt (text names the button)
+non-text | light | Retake border against the photo, black photo | index.tsx:598 | #848489 | #000000 | 5.64 | 3.0 | exempt (text names the button)
+text | light | Photo address chip on Result (opaque) | ResultParts.tsx:482 | #000000 | #FFFFFF | 21.00 | 4.5 | pass
+non-text | light | Note border against its fill | index.tsx:642 | #848489 | #FFFFFF | 3.72 | 3.0 | pass
+non-text | light | Note border against the screen | index.tsx:642 | #848489 | #FFFFFF | 3.72 | 3.0 | pass
+non-text | light | Address border | AddressEntry.tsx:278 | #848489 | #FFFFFF | 3.72 | 3.0 | pass
+non-text | light | Focused field border against the screen | index.tsx:647 | #C81E5B | #FFFFFF | 5.54 | 3.0 | pass
+non-text | light | Focused border against the unfocused border | index.tsx:647 | #C81E5B | #848489 | 1.49 | 3.0 | exempt (caret and keyboard also show focus)
+non-text | light | Secondary button border on the screen | ui.tsx:606 | #848489 | #FFFFFF | 3.72 | 3.0 | pass
+non-text | light | Secondary button border against its fill | ui.tsx:606 | #848489 | #F2F2F7 | 3.34 | 3.0 | pass
+non-text | light | Secondary button border on a card | ui.tsx:606 | #848489 | #FFFFFF | 3.72 | 3.0 | pass
+non-text | light | Selected or filing button border on the screen | ui.tsx:609 | #C81E5B | #FFFFFF | 5.54 | 3.0 | pass
+non-text | light | Selected or filing button border against its fill | ui.tsx:609 | #C81E5B | #FCEEF3 | 4.92 | 3.0 | pass
+non-text | light | Tick on a selected button | ui.tsx:276 | #C81E5B | #FCEEF3 | 4.92 | 3.0 | pass
+non-text | light | Primary button fill on the screen | ui.tsx:585 | #000000 | #FFFFFF | 21.00 | 3.0 | pass
+non-text | light | Call 911 fill on the danger card | ui.tsx:594 | #D70015 | #FDECEC | 4.71 | 3.0 | pass
+non-text | light | Danger card border on the screen | ResultParts.tsx:561 | #C5221F | #FFFFFF | 5.80 | 3.0 | pass
+non-text | light | Alert icon | ResultParts.tsx:404 | #C5221F | #FDECEC | 5.08 | 3.0 | pass
+non-text | light | Radio ring, not chosen | ResultParts.tsx:550 | #848489 | #FFFFFF | 3.72 | 3.0 | pass
+non-text | light | Radio ring, not chosen, pressed | ResultParts.tsx:544 | #848489 | #E9E9EE | 3.08 | 3.0 | pass
+non-text | light | Radio ring and dot, chosen | ResultParts.tsx:554 | #C81E5B | #FCEEF3 | 4.92 | 3.0 | pass
+non-text | light | Tick box, empty | ResultParts.tsx:591 | #848489 | #FDECEC | 3.26 | 3.0 | pass
+non-text | light | Tick box, ticked, border | ResultParts.tsx:595 | #C81E5B | #FDECEC | 4.85 | 3.0 | pass
+non-text | light | Tick in the box | ResultParts.tsx:427 | #FFFFFF | #000000 | 21.00 | 3.0 | pass
+non-text | light | Confidence bar fill against its track | ResultParts.tsx:486 | #636366 | #F2F2F7 | 5.37 | 3.0 | pass
+non-text | light | Confidence bar track against the screen | ResultParts.tsx:485 | #F2F2F7 | #FFFFFF | 1.12 | 3.0 | exempt (the number is beside it)
+non-text | light | Confidence floor tick | ResultParts.tsx:487 | #000000 | #FFFFFF | 21.00 | 3.0 | pass
+non-text | light | Chevron on the screen | ResultParts.tsx:305 | #68686C | #FFFFFF | 5.55 | 3.0 | pass
+non-text | light | Chevron on a list row | PlaceList.tsx:64 | #68686C | #FFFFFF | 5.55 | 3.0 | pass
+non-text | light | Row icons (pin, language) | index.tsx:404 | #636366 | #FFFFFF | 5.99 | 3.0 | pass
+non-text | light | Back arrow | ui.tsx:509 | #C81E5B | #F2F2F7 | 4.96 | 3.0 | pass
+non-text | light | Empty state icon | EmptyState.tsx:19 | #68686C | #FFFFFF | 5.55 | 3.0 | pass
+non-text | light | Welcome progress, done | welcome.tsx:102 | #C81E5B | #FFFFFF | 5.54 | 3.0 | pass
+non-text | light | Welcome progress, to come | welcome.tsx:101 | #C6C6C8 | #FFFFFF | 1.71 | 3.0 | exempt (1 of 3 is beside it)
+non-text | light | Welcome progress, done against to come | welcome.tsx:102 | #C81E5B | #C6C6C8 | 3.25 | 3.0 | exempt (1 of 3 is beside it)
+non-text | light | Card grabber | ClusterCard.tsx:343 | #848489 | #FFFFFF | 3.72 | 3.0 | pass
+non-text | light | Map or List button border | map.tsx:896 | #848489 | #FFFFFF | 3.72 | 3.0 | pass
+non-text | light | Selected list row bar | PlaceList.tsx:88 | #C81E5B | #FCEEF3 | 4.92 | 3.0 | pass
+non-text | light | Selected list row tick | PlaceList.tsx:64 | #C81E5B | #FCEEF3 | 4.92 | 3.0 | pass
+non-text | light | Selected tab pill against the bar | TabBar.tsx:83 | #F2F2F7 | #FFFFFF | 1.12 | 3.0 | exempt (icon shape and ink also change)
+non-text | light | groupStreets: symbol on its dot | PinDot.tsx:14 | #FFFFFF | #BA5400 | 4.82 | 3.0 | pass
+non-text | light | groupStreets: dot against its rim | PinDot.tsx:22 | #BA5400 | #FFFFFF | 4.82 | 3.0 | pass
+non-text | light | groupStreets: dot on a key chip or card | PinDot.tsx:12 | #BA5400 | #F2F2F7 | 4.32 | 3.0 | pass
+non-text | light | groupTraffic: symbol on its dot | PinDot.tsx:14 | #FFFFFF | #9D4FC5 | 4.82 | 3.0 | pass
+non-text | light | groupTraffic: dot against its rim | PinDot.tsx:22 | #9D4FC5 | #FFFFFF | 4.82 | 3.0 | pass
+non-text | light | groupTraffic: dot on a key chip or card | PinDot.tsx:12 | #9D4FC5 | #F2F2F7 | 4.32 | 3.0 | pass
+non-text | light | groupWater: symbol on its dot | PinDot.tsx:14 | #FFFFFF | #007AA7 | 4.84 | 3.0 | pass
+non-text | light | groupWater: dot against its rim | PinDot.tsx:22 | #007AA7 | #FFFFFF | 4.84 | 3.0 | pass
+non-text | light | groupWater: dot on a key chip or card | PinDot.tsx:12 | #007AA7 | #F2F2F7 | 4.33 | 3.0 | pass
+non-text | light | groupCleanliness: symbol on its dot | PinDot.tsx:14 | #FFFFFF | #1A833A | 4.83 | 3.0 | pass
+non-text | light | groupCleanliness: dot against its rim | PinDot.tsx:22 | #1A833A | #FFFFFF | 4.83 | 3.0 | pass
+non-text | light | groupCleanliness: dot on a key chip or card | PinDot.tsx:12 | #1A833A | #F2F2F7 | 4.32 | 3.0 | pass
+non-text | light | groupOther: symbol on its dot | PinDot.tsx:14 | #FFFFFF | #717176 | 4.85 | 3.0 | pass
+non-text | light | groupOther: dot against its rim | PinDot.tsx:22 | #717176 | #FFFFFF | 4.85 | 3.0 | pass
+non-text | light | groupOther: dot on a key chip or card | PinDot.tsx:12 | #717176 | #F2F2F7 | 4.35 | 3.0 | pass
+non-text | light | Selected pin ring on iOS tiles, worst of 22 | map.tsx:220, 852, 861 | #000000 | #D2D2D2 | 13.89 | 3.0 | pass
+non-text | light | Count badge fill on iOS tiles, worst of 22 | map.tsx:220, 852, 861 | #000000 | #D2D2D2 | 13.89 | 3.0 | pass
+non-text | light | Area ring border on iOS tiles, worst of 22 | map.tsx:220, 852, 861 | #636366 | #D2D2D2 | 3.96 | 3.0 | pass
+non-text | light | groupStreets: dot straight against iOS tiles, worst | PinDot.tsx:12 | #BA5400 | #D2D2D2 | 3.19 | 3.0 | exempt (a 2 pt rim sits between them, 4.82 against the dot)
+non-text | light | groupTraffic: dot straight against iOS tiles, worst | PinDot.tsx:12 | #9D4FC5 | #D2D2D2 | 3.19 | 3.0 | exempt (a 2 pt rim sits between them, 4.82 against the dot)
+non-text | light | groupWater: dot straight against iOS tiles, worst | PinDot.tsx:12 | #007AA7 | #D2D2D2 | 3.20 | 3.0 | exempt (a 2 pt rim sits between them, 4.84 against the dot)
+non-text | light | groupCleanliness: dot straight against iOS tiles, worst | PinDot.tsx:12 | #1A833A | #D2D2D2 | 3.19 | 3.0 | exempt (a 2 pt rim sits between them, 4.83 against the dot)
+non-text | light | groupOther: dot straight against iOS tiles, worst | PinDot.tsx:12 | #717176 | #D2D2D2 | 3.21 | 3.0 | exempt (a 2 pt rim sits between them, 4.85 against the dot)
+text | light | Area count on iOS tiles, worst | map.tsx:857 | #000000 | #FBFBFB | 20.36 | 4.5 | pass
+text | dark | Body and headings on the screen | Report, Result, Welcome | #FFFFFF | #000000 | 21.00 | 4.5 | pass
+text | dark | Body and headings on a card | cards, list rows, map summary, place card | #FFFFFF | #1C1C1E | 17.01 | 4.5 | pass
+text | dark | Titles on the grouped ground | About, Privacy, Terms | #FFFFFF | #000000 | 21.00 | 4.5 | pass
+text | dark | Muted text on the screen | notes, hints, routed card | #AEAEB2 | #000000 | 9.50 | 4.5 | pass
+text | dark | Muted text on a card | About rows, place card values, map note | #AEAEB2 | #1C1C1E | 7.69 | 4.5 | pass
+text | dark | Muted text on the grouped ground | section heads and footers of About, Privacy, Terms | #AEAEB2 | #000000 | 9.50 | 4.5 | pass
+text | dark | Placeholder in the note | index.tsx:545 | #A8A8AD | #1C1C1E | 7.19 | 4.5 | pass
+text | dark | Placeholder in the address | AddressEntry.tsx:187 | #A8A8AD | #000000 | 8.87 | 4.5 | pass
+text | dark | Pipeline steps that wait or were skipped | ResultParts.tsx:449 | #A8A8AD | #000000 | 8.87 | 4.5 | pass
+text | dark | Link on the screen | type.link | #FF6B9D | #000000 | 7.84 | 4.5 | pass
+text | dark | Link on a card | Change, Hide key, English copy, policy links | #FF6B9D | #1C1C1E | 6.35 | 4.5 | pass
+text | dark | Link on the grouped ground | About and policy footers | #FF6B9D | #000000 | 7.84 | 4.5 | pass
+text | dark | Link on the danger card (Retry check) | ResultParts.tsx:407 | #FF6B9D | #3A1512 | 6.05 | 4.5 | pass
+text | dark | Link while pressed, 60%, on the screen | ui.tsx:600 | #99405E | #000000 | 3.25 | 4.5 | FAIL
+text | dark | Link while pressed, 60%, on a card | ui.tsx:600 | #A44B6A | #1C1C1E | 3.09 | 4.5 | FAIL
+text | dark | Link while pressed, 60%, on the danger card | ui.tsx:600 | #B04965 | #3A1512 | 3.07 | 4.5 | FAIL
+text | dark | Why this route while pressed, 60% | ResultParts.tsx:515 | #999999 | #000000 | 7.37 | 4.5 | pass
+text | dark | Step number | about.tsx:197 | #FF6B9D | #1C1C1E | 6.35 | 4.5 | pass
+text | dark | Location warning heading | index.tsx:430 | #FF6B9D | #3A1626 | 5.93 | 4.5 | pass
+text | dark | Location warning body | index.tsx:432 | #AEAEB2 | #3A1626 | 7.18 | 4.5 | pass
+text | dark | Danger heading | ResultParts.tsx:405 | #FF7369 | #3A1512 | 6.10 | 4.5 | pass
+text | dark | Danger card title | ResultParts.tsx:409 | #FFFFFF | #3A1512 | 16.20 | 4.5 | pass
+text | dark | Danger card body, muted | ResultParts.tsx:410 | #AEAEB2 | #3A1512 | 7.33 | 4.5 | pass
+text | dark | Tick box label | ResultParts.tsx:596 | #FFFFFF | #3A1512 | 16.20 | 4.5 | pass
+text | dark | Failed time, title bar | result.tsx:775 | #FF7369 | #000000 | 7.91 | 4.5 | pass
+text | dark | Note count when full | index.tsx:635 | #FF7369 | #000000 | 7.91 | 4.5 | pass
+text | dark | Add to map error | AddToMap.tsx:180 | #FF7369 | #000000 | 7.91 | 4.5 | pass
+text | dark | Primary button | ui.tsx:588 | #000000 | #FFFFFF | 21.00 | 4.5 | pass
+text | dark | Primary button, pressed | ui.tsx:587 | #000000 | #E5E5EA | 16.73 | 4.5 | pass
+text | dark | Call 911 button | ui.tsx:597 | #000000 | #FF453A | 6.16 | 4.5 | pass
+text | dark | Call 911 button, pressed | ui.tsx:596 | #000000 | #E5483F | 5.33 | 4.5 | pass
+text | dark | Secondary button | ui.tsx:613 | #FFFFFF | #2C2C2E | 13.94 | 4.5 | pass
+text | dark | Secondary button, pressed | ui.tsx:612 | #FFFFFF | #343437 | 12.41 | 4.5 | pass
+text | dark | Selected button or language chip | ui.tsx:621 | #FFFFFF | #3A1626 | 15.88 | 4.5 | pass
+text | dark | Filing link button | ui.tsx:610 | #FF6B9D | #3A1626 | 5.93 | 4.5 | pass
+text | dark | Filing link button, pressed | ui.tsx:612 | #FF6B9D | #343437 | 4.63 | 4.5 | pass
+text | dark | Primary button, disabled at 45%, on the screen | ui.tsx:598 | #3F3F3F | #737373 | 2.21 | 4.5 | exempt (disabled control)
+text | dark | Secondary button, disabled at 45%, on the screen | ui.tsx:598 | #7E7E7E | #141415 | 4.52 | 4.5 | exempt (disabled control)
+text | dark | +1 added, disabled at 45%, on the place card | ClusterCard.tsx:133 | #8A8185 | #2A1922 | 4.39 | 4.5 | exempt (disabled control)
+text | dark | Report removed, disabled at 45%, on the place card | ClusterCard.tsx:133 | #868687 | #232325 | 4.31 | 4.5 | exempt (disabled control)
+text | dark | Badge: Model pick | ui.tsx:631 | #AEAEB2 | #2C2C2E | 6.30 | 4.5 | pass
+text | dark | Badge: Your pick | ui.tsx:632 | #FF6B9D | #3A1626 | 5.93 | 4.5 | pass
+text | dark | Tab, not selected | TabBar.tsx:85 | #FFFFFF | #19191B | 17.52 | 4.5 | pass
+text | dark | Tab, selected | TabBar.tsx:86 | #FF6B9D | #2C2C2E | 5.20 | 4.5 | pass
+text | dark | Tab, pressed and selected | TabBar.tsx:84 | #FF6B9D | #343437 | 4.63 | 4.5 | pass
+text | dark | Category option source, not selected | ResultParts.tsx:368 | #AEAEB2 | #1C1C1E | 7.69 | 4.5 | pass
+text | dark | Category option source, selected | ResultParts.tsx:368 | #AEAEB2 | #3A1626 | 7.18 | 4.5 | pass
+text | dark | Category option source, pressed | ResultParts.tsx:544 | #AEAEB2 | #343437 | 5.61 | 4.5 | pass
+text | dark | Address result city | AddressEntry.tsx:220 | #AEAEB2 | #2C2C2E | 6.30 | 4.5 | pass
+text | dark | Address result city, pressed | AddressEntry.tsx:297 | #AEAEB2 | #343437 | 5.61 | 4.5 | pass
+text | dark | List row line, selected | PlaceList.tsx:61 | #AEAEB2 | #3A1626 | 7.18 | 4.5 | pass
+text | dark | List row line, pressed | PlaceList.tsx:61 | #AEAEB2 | #343437 | 5.61 | 4.5 | pass
+text | dark | Key name | map.tsx:925 | #AEAEB2 | #2C2C2E | 6.30 | 4.5 | pass
+text | dark | Key count | map.tsx:926 | #FFFFFF | #2C2C2E | 13.94 | 4.5 | pass
+text | dark | Number on a pin badge | map.tsx:867 | #000000 | #FFFFFF | 21.00 | 4.5 | pass
+text | dark | Report written by Claude (English block) | result.tsx:370 | #AEAEB2 | #1C1C1E | 7.69 | 4.5 | pass
+text | dark | Photo chip, muted text, white photo | index.tsx:597 | #AEAEB2 | #1F1F1F | 7.49 | 4.5 | pass
+text | dark | Photo chip, tag, white photo | index.tsx:596 | #FFFFFF | #1F1F1F | 16.56 | 4.5 | pass
+text | dark | Retake, white photo | index.tsx:598 | #FFFFFF | #1F1F1F | 16.56 | 4.5 | pass
+non-text | dark | Retake border against its fill, white photo | index.tsx:598 | #8E8E93 | #1F1F1F | 5.08 | 3.0 | exempt (text names the button)
+non-text | dark | Retake border against the photo, white photo | index.tsx:598 | #8E8E93 | #FFFFFF | 3.26 | 3.0 | exempt (text names the button)
+text | dark | Photo chip, muted text, black photo | index.tsx:597 | #AEAEB2 | #000000 | 9.50 | 4.5 | pass
+text | dark | Photo chip, tag, black photo | index.tsx:596 | #FFFFFF | #000000 | 21.00 | 4.5 | pass
+text | dark | Retake, black photo | index.tsx:598 | #FFFFFF | #000000 | 21.00 | 4.5 | pass
+non-text | dark | Retake border against its fill, black photo | index.tsx:598 | #8E8E93 | #000000 | 6.44 | 3.0 | exempt (text names the button)
+non-text | dark | Retake border against the photo, black photo | index.tsx:598 | #8E8E93 | #000000 | 6.44 | 3.0 | exempt (text names the button)
+text | dark | Photo address chip on Result (opaque) | ResultParts.tsx:482 | #FFFFFF | #1C1C1E | 17.01 | 4.5 | pass
+non-text | dark | Note border against its fill | index.tsx:642 | #8E8E93 | #1C1C1E | 5.22 | 3.0 | pass
+non-text | dark | Note border against the screen | index.tsx:642 | #8E8E93 | #000000 | 6.44 | 3.0 | pass
+non-text | dark | Address border | AddressEntry.tsx:278 | #8E8E93 | #000000 | 6.44 | 3.0 | pass
+non-text | dark | Focused field border against the screen | index.tsx:647 | #FF6B9D | #000000 | 7.84 | 3.0 | pass
+non-text | dark | Focused border against the unfocused border | index.tsx:647 | #FF6B9D | #8E8E93 | 1.22 | 3.0 | exempt (caret and keyboard also show focus)
+non-text | dark | Secondary button border on the screen | ui.tsx:606 | #8E8E93 | #000000 | 6.44 | 3.0 | pass
+non-text | dark | Secondary button border against its fill | ui.tsx:606 | #8E8E93 | #2C2C2E | 4.27 | 3.0 | pass
+non-text | dark | Secondary button border on a card | ui.tsx:606 | #8E8E93 | #1C1C1E | 5.22 | 3.0 | pass
+non-text | dark | Selected or filing button border on the screen | ui.tsx:609 | #FF6B9D | #000000 | 7.84 | 3.0 | pass
+non-text | dark | Selected or filing button border against its fill | ui.tsx:609 | #FF6B9D | #3A1626 | 5.93 | 3.0 | pass
+non-text | dark | Tick on a selected button | ui.tsx:276 | #FF6B9D | #3A1626 | 5.93 | 3.0 | pass
+non-text | dark | Primary button fill on the screen | ui.tsx:585 | #FFFFFF | #000000 | 21.00 | 3.0 | pass
+non-text | dark | Call 911 fill on the danger card | ui.tsx:594 | #FF453A | #3A1512 | 4.76 | 3.0 | pass
+non-text | dark | Danger card border on the screen | ResultParts.tsx:561 | #FF7369 | #000000 | 7.91 | 3.0 | pass
+non-text | dark | Alert icon | ResultParts.tsx:404 | #FF7369 | #3A1512 | 6.10 | 3.0 | pass
+non-text | dark | Radio ring, not chosen | ResultParts.tsx:550 | #8E8E93 | #1C1C1E | 5.22 | 3.0 | pass
+non-text | dark | Radio ring, not chosen, pressed | ResultParts.tsx:544 | #8E8E93 | #343437 | 3.81 | 3.0 | pass
+non-text | dark | Radio ring and dot, chosen | ResultParts.tsx:554 | #FF6B9D | #3A1626 | 5.93 | 3.0 | pass
+non-text | dark | Tick box, empty | ResultParts.tsx:591 | #8E8E93 | #3A1512 | 4.97 | 3.0 | pass
+non-text | dark | Tick box, ticked, border | ResultParts.tsx:595 | #FF6B9D | #3A1512 | 6.05 | 3.0 | pass
+non-text | dark | Tick in the box | ResultParts.tsx:427 | #000000 | #FFFFFF | 21.00 | 3.0 | pass
+non-text | dark | Confidence bar fill against its track | ResultParts.tsx:486 | #AEAEB2 | #2C2C2E | 6.30 | 3.0 | pass
+non-text | dark | Confidence bar track against the screen | ResultParts.tsx:485 | #2C2C2E | #000000 | 1.51 | 3.0 | exempt (the number is beside it)
+non-text | dark | Confidence floor tick | ResultParts.tsx:487 | #FFFFFF | #000000 | 21.00 | 3.0 | pass
+non-text | dark | Chevron on the screen | ResultParts.tsx:305 | #A8A8AD | #000000 | 8.87 | 3.0 | pass
+non-text | dark | Chevron on a list row | PlaceList.tsx:64 | #A8A8AD | #000000 | 8.87 | 3.0 | pass
+non-text | dark | Row icons (pin, language) | index.tsx:404 | #AEAEB2 | #1C1C1E | 7.69 | 3.0 | pass
+non-text | dark | Back arrow | ui.tsx:509 | #FF6B9D | #2C2C2E | 5.20 | 3.0 | pass
+non-text | dark | Empty state icon | EmptyState.tsx:19 | #A8A8AD | #000000 | 8.87 | 3.0 | pass
+non-text | dark | Welcome progress, done | welcome.tsx:102 | #FF6B9D | #000000 | 7.84 | 3.0 | pass
+non-text | dark | Welcome progress, to come | welcome.tsx:101 | #38383A | #000000 | 1.79 | 3.0 | exempt (1 of 3 is beside it)
+non-text | dark | Welcome progress, done against to come | welcome.tsx:102 | #FF6B9D | #38383A | 4.37 | 3.0 | exempt (1 of 3 is beside it)
+non-text | dark | Card grabber | ClusterCard.tsx:343 | #8E8E93 | #1C1C1E | 5.22 | 3.0 | pass
+non-text | dark | Map or List button border | map.tsx:896 | #8E8E93 | #1C1C1E | 5.22 | 3.0 | pass
+non-text | dark | Selected list row bar | PlaceList.tsx:88 | #FF6B9D | #3A1626 | 5.93 | 3.0 | pass
+non-text | dark | Selected list row tick | PlaceList.tsx:64 | #FF6B9D | #3A1626 | 5.93 | 3.0 | pass
+non-text | dark | Selected tab pill against the bar | TabBar.tsx:83 | #2C2C2E | #19191B | 1.26 | 3.0 | exempt (icon shape and ink also change)
+non-text | dark | groupStreets: symbol on its dot | PinDot.tsx:14 | #000000 | #FF9F0A | 10.22 | 3.0 | pass
+non-text | dark | groupStreets: dot against its rim | PinDot.tsx:22 | #FF9F0A | #000000 | 10.22 | 3.0 | pass
+non-text | dark | groupStreets: dot on a key chip or card | PinDot.tsx:12 | #FF9F0A | #2C2C2E | 6.78 | 3.0 | pass
+non-text | dark | groupTraffic: symbol on its dot | PinDot.tsx:14 | #000000 | #BF5AF2 | 5.96 | 3.0 | pass
+non-text | dark | groupTraffic: dot against its rim | PinDot.tsx:22 | #BF5AF2 | #000000 | 5.96 | 3.0 | pass
+non-text | dark | groupTraffic: dot on a key chip or card | PinDot.tsx:12 | #BF5AF2 | #2C2C2E | 3.96 | 3.0 | pass
+non-text | dark | groupWater: symbol on its dot | PinDot.tsx:14 | #000000 | #40C8E0 | 10.56 | 3.0 | pass
+non-text | dark | groupWater: dot against its rim | PinDot.tsx:22 | #40C8E0 | #000000 | 10.56 | 3.0 | pass
+non-text | dark | groupWater: dot on a key chip or card | PinDot.tsx:12 | #40C8E0 | #2C2C2E | 7.01 | 3.0 | pass
+non-text | dark | groupCleanliness: symbol on its dot | PinDot.tsx:14 | #000000 | #30D158 | 10.39 | 3.0 | pass
+non-text | dark | groupCleanliness: dot against its rim | PinDot.tsx:22 | #30D158 | #000000 | 10.39 | 3.0 | pass
+non-text | dark | groupCleanliness: dot on a key chip or card | PinDot.tsx:12 | #30D158 | #2C2C2E | 6.89 | 3.0 | pass
+non-text | dark | groupOther: symbol on its dot | PinDot.tsx:14 | #000000 | #8E8E93 | 6.44 | 3.0 | pass
+non-text | dark | groupOther: dot against its rim | PinDot.tsx:22 | #8E8E93 | #000000 | 6.44 | 3.0 | pass
+non-text | dark | groupOther: dot on a key chip or card | PinDot.tsx:12 | #8E8E93 | #2C2C2E | 4.27 | 3.0 | pass
+non-text | dark | Selected pin ring on iOS tiles, worst of 34 | map.tsx:220, 852, 861 | #FFFFFF | #4E5A72 | 6.93 | 3.0 | pass
+non-text | dark | Count badge fill on iOS tiles, worst of 34 | map.tsx:220, 852, 861 | #FFFFFF | #4E5A72 | 6.93 | 3.0 | pass
+non-text | dark | Area ring border on iOS tiles, worst of 34 | map.tsx:220, 852, 861 | #AEAEB2 | #4E5A72 | 3.13 | 3.0 | pass
+non-text | dark | groupStreets: dot straight against iOS tiles, worst | PinDot.tsx:12 | #FF9F0A | #4E5A72 | 3.37 | 3.0 | exempt (a 2 pt rim sits between them, 10.22 against the dot)
+non-text | dark | groupTraffic: dot straight against iOS tiles, worst | PinDot.tsx:12 | #BF5AF2 | #4E5A72 | 1.97 | 3.0 | exempt (a 2 pt rim sits between them, 5.96 against the dot)
+non-text | dark | groupWater: dot straight against iOS tiles, worst | PinDot.tsx:12 | #40C8E0 | #4E5A72 | 3.48 | 3.0 | exempt (a 2 pt rim sits between them, 10.56 against the dot)
+non-text | dark | groupCleanliness: dot straight against iOS tiles, worst | PinDot.tsx:12 | #30D158 | #4E5A72 | 3.43 | 3.0 | exempt (a 2 pt rim sits between them, 10.39 against the dot)
+non-text | dark | groupOther: dot straight against iOS tiles, worst | PinDot.tsx:12 | #8E8E93 | #4E5A72 | 2.13 | 3.0 | exempt (a 2 pt rim sits between them, 6.44 against the dot)
+text | dark | Area count on iOS tiles, worst | map.tsx:857 | #FFFFFF | #090B0E | 19.71 | 4.5 | pass
+non-text | dark | Area ring border on Android dark land | map.tsx:76 | #AEAEB2 | #000000 | 9.50 | 3.0 | pass
+non-text | dark | Darkest pin colour on Android dark land | map.tsx:76 | #BF5AF2 | #000000 | 5.96 | 3.0 | pass
+non-text | dark | Area ring border on Android dark road | map.tsx:76 | #AEAEB2 | #34302A | 5.93 | 3.0 | pass
+non-text | dark | Darkest pin colour on Android dark road | map.tsx:76 | #BF5AF2 | #34302A | 3.72 | 3.0 | pass
+non-text | dark | Area ring border on Android dark local road | map.tsx:76 | #AEAEB2 | #26241F | 7.01 | 3.0 | pass
+non-text | dark | Darkest pin colour on Android dark local road | map.tsx:76 | #BF5AF2 | #26241F | 4.40 | 3.0 | pass
+non-text | dark | Area ring border on Android dark water | map.tsx:76 | #AEAEB2 | #0F0E0D | 8.72 | 3.0 | pass
+non-text | dark | Darkest pin colour on Android dark water | map.tsx:76 | #BF5AF2 | #0F0E0D | 5.47 | 3.0 | pass
+text | dark | Android dark map labels on land | map.tsx:78 | #A8A8AD | #000000 | 8.87 | 4.5 | pass
+text | dark | Android dark map labels on a road | map.tsx:78 | #A8A8AD | #34302A | 5.54 | 4.5 | pass
+

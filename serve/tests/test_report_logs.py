@@ -235,8 +235,8 @@ def test_a_failed_context_lookup_logs_no_location_or_text(client, monkeypatch, c
         r = post_report(client, location={"lat": 37.802316, "lng": -122.448612, "address": None})
     assert r.status_code == 200
     assert snap311_lines(caplog) == [
-        (logging.WARNING, "no boundary file: /context answers as v1, /jurisdiction is 503 and /report counts only points "
-                          "inside the app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)"),
+        (logging.WARNING, "no boundary file: /jurisdiction is 503, and /context and /report count only points inside the "
+                          "app's v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)"),
         (logging.WARNING, "context for report failed: ValueError: writing the report without city data"),
     ]
     assert_no_leak(caplog)

@@ -1727,7 +1727,7 @@ test('round 9: a /context answer with no jurisdiction for a point outside SF is 
   assert.equal(S.contextFits(v1, null), true, 'no point: v1 as before');
   assert.equal(S.contextFits({ ...v1, jurisdiction: null }, { lat: 37.7614, lng: -122.4313 }), true);
   const result = readFileSync(join(SRC, 'app', 'result.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(result, /const fits = contextFits\(result, location\); setContext\(fits \? result : null\); if \(fits && noLiveCheck\(result\)\) \{ .*? \} else if \(!fits \|\| result\.nearby_checked === false\) \{/, 'a misfit body is kept out of state and reads as an unchecked duplicate check, never as "no check" (S4)');
+  assert.match(result, /const fits = contextFits\(result, location\); setContext\(fits \? result : null\); const canReport = offersReport\(fits \? result : null, location\); if \(fits && noLiveCheck\(result\)\) \{ .*? \} else if \(!fits \|\| result\.nearby_checked === false\) \{/, 'a misfit body is kept out of state and reads as an unchecked duplicate check, never as "no check" (S4)');
   assert.match(result, /\{location && context && \(contextState === 'ready' \|\| contextState === 'none' \|\| context\.fix_time\) \? \(/, 'the nearby and fix-time rows need the context, which a misfit never sets');
   assert.match(result, /const nearest = closest\(context\?\.nearby_open \?\? \[\]\);/, 'nor can a misfit name an SF case in the report');
   assert.match(result, /\.\.\.\(context\?\.nearby_checked \? \{ city_open_nearby: context\.nearby_open\.length \} : \{\}\),/, 'nor count SF cases on the map');

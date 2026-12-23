@@ -115,6 +115,7 @@ export type CityContext = JurisdictionFields & {
   nearby_checked: boolean;
   fix_time: FixTime | null;
   data_as_of: string;
+  report_writer_on?: boolean;
 };
 
 export type ReportLocation = {

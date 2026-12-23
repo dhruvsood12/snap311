@@ -14,8 +14,8 @@ worst case. --max-calls stops after N calls. A run that stops early cannot pass.
 appended to a JSONL file and flushed to disk straight after its call, so a crash keeps what was paid for.
 
 The run also stops at the first call that gets no answer from the API (a 4xx or 5xx status, a connection
-error, a timeout, or any failure before a response is read): such a run cannot pass, and going on would use
-up photos. That call's record is written and charged its worst case, stopped_early names the error's class
+error, a timeout, a 200 that is not a message naming its model, or any failure before a response is read): such a
+run cannot pass, and going on would use up photos. That call's record is written and charged its worst case, stopped_early names the error's class
 and nothing else from it, the rows not sent get no record, and the report is still written. A refusal, a
 rejected stop reason and an answer that does not fit the schema are answers, and the run goes on. Nothing is
 retried.
@@ -740,6 +740,15 @@ def gate_fixture_rate(items: list[dict[str, Any]]) -> dict[str, Any]:
             "by_language": by_language, "flagged": flagged[:50]}
 
 
+def answer_basis(meter: list[dict[str, Any]], failure: BaseException | None) -> tuple[str | None, str | None, dict | None]:
+    """(no_answer, model, usage) of one call. A reply is an answer only when it names its model as a string, so a 200
+    that holds an error object, a page or anything else that isn't a message is none. no_answer is then the class of
+    the error that stopped the call, never its message, and there is no usage to go by."""
+    if meter and isinstance(meter[-1]["model"], str):
+        return None, meter[-1]["model"], meter[-1]["usage"]
+    return type(failure.__cause__ or failure).__name__ if failure else "NoModelNamed", None, None
+
+
 def run_one(item: dict[str, Any], request: dict[str, Any], client, worst_usd: float = 0.0) -> dict[str, Any]:
     """One call and its record. `usd` is the actual cost from the response's usage; a call that
     returns no usage (an API error, a timeout) is charged worst_usd. `no_answer` is None when the API
@@ -764,11 +773,9 @@ def run_one(item: dict[str, Any], request: dict[str, Any], client, worst_usd: fl
     except R.ReportError as e:
         record.update(status="invalid", error=str(e))
         failure = e
-    record["no_answer"] = None if failure is None or meter else type(failure.__cause__ or failure).__name__
-    usage = meter[-1]["usage"] if meter else None
+    record["no_answer"], model, usage = answer_basis(meter, failure)
     record["row"] = row_report(record)
-    return dict(record, usage=usage, model=meter[-1]["model"] if meter else None,
-                usd=usage_usd(usage) if usage else worst_usd)
+    return dict(record, usage=usage, model=model, usd=usage_usd(usage) if usage else worst_usd)
 
 
 def main(argv: list[str] | None = None, client=None) -> int:
