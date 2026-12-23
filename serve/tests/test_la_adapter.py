@@ -916,23 +916,24 @@ def test_a_cached_newest_record_in_the_future_never_vouches_or_dates_the_body(mo
 
 
 def test_both_january_queries_share_one_budget(monkeypatch):
+    """On a clock of the test's own, which only the queries move, 2.5 s each."""
     with_next(monkeypatch)
     at(monkeypatch, JAN)
-    seen = []
+    seen, now = [], [1000.0]
+    monkeypatch.setattr(la, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
 
     def slow(dataset, params, timeout):
         seen.append((dataset, timeout))
-        time.sleep(0.25)
+        now[0] += 2.5
         return []
 
     monkeypatch.setattr(la, "_soql", slow)
-    assert la.nearby_open("graffiti", LAT, LNG, timeout=0.6) == []
-    assert [d for d, _ in seen] == [NEXT, "2cy6-i7zn"]
-    assert seen[0][1] <= 0.6 and seen[1][1] <= 0.6 - 0.25
+    assert la.nearby_open("graffiti", LAT, LNG, timeout=6) == []
+    assert seen == [(NEXT, 6), ("2cy6-i7zn", 3.5)]
     seen.clear()
     with pytest.raises(TimeoutError):
-        la.nearby_open("graffiti", LAT, LNG, timeout=0.2)
-    assert [d for d, _ in seen] == [NEXT]
+        la.nearby_open("graffiti", LAT, LNG, timeout=2)
+    assert seen == [(NEXT, 2)]
 
 
 TRICKLE_REPLY = (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4002\r\n\r\n["
