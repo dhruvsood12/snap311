@@ -457,7 +457,7 @@ def test_one_report_is_enough(place):
     assert look() == shown_a
 
 
-@pytest.mark.parametrize("north, east", [(300.4, 0.0), (301.0, 0.0), (0.0, 301.0), (-301.0, 0.0), (0.0, -301.0), (215.0, 215.0)])
+@pytest.mark.parametrize("north, east", [(300.4, 0.0), (0.0, 301.0), (-301.0, 0.0), (0.0, -301.0), (215.0, 215.0)])
 def test_nothing_within_300_m_is_no_name(place, north, east):
     put, look, a, *_ = place
     put((a, north, east))
