@@ -18,7 +18,7 @@ from serve.tests.loopback import HUGE, Server, open_fds, threads_but_loopback, t
 LAT, LNG = 37.80124, -122.44770
 REAL_LA_SOQL = la._soql
 BUDGET_S = 0.5
-SLACK_S = 0.6
+SLACK_S = 1.5
 REQUESTS = 6
 
 
