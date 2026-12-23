@@ -41,7 +41,7 @@ What ships:
 ## Pre-deploy
 - [x] **CI is green on the release commit.**
   `gh run list -R dhruvsood12/snap311 --branch main --limit 5` gives `2ad1610 completed success` (run 48764084317). `0d72088`, `75626d3`, `4015a8d` and `7d6177b` succeeded before it. Every push to `main` in round F, #122 to #134, succeeded.
-  - **For every release after v2.0:** CI no longer runs on `main` after a merge (`docs/DECISIONS.md`, 2026-12-23). Before each release tag, someone starts one run on `main` by hand: `gh workflow run ci.yml -R dhruvsood12/snap311 --ref main`. The tag waits until that run is green on the commit to be tagged: `gh run list -R dhruvsood12/snap311 --workflow ci.yml --branch main --event workflow_dispatch --limit 1`. The README's badge shows the latest run on `main`, so it then speaks for the release.
+  - **For every release after v2.0:** CI no longer runs on `main` after a merge (`docs/DECISIONS.md`, 2026-12-23). Before each release tag, someone starts one run on `main` by hand: `gh workflow run ci.yml -R dhruvsood12/snap311 --ref main`. The tag waits until that run is green on the commit to be tagged: `gh run list -R dhruvsood12/snap311 --workflow ci.yml --branch main --event workflow_dispatch --limit 1 --json headSha,status,conclusion`. Its `headSha` has to be that commit. The README's badge shows the latest run on `main`, so it then speaks for the release.
 - [x] **The full local suite passes on the release commit.**
   `scripts/check_all.sh --no-cache` in a fresh detached worktree at `2ad1610` gives `RESULT: PASS`:
   - verify_data found 0 failures;
@@ -259,7 +259,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **San Francisco's reports.** #295: the prompt no longer tells Claude to turn down problems on private property. No evaluation has tested that on Claude Opus 5.5.
 - **The privacy policy.**
   - #289: it says how long Anthropic usually keeps what a report sends it.
-  - #312: it no longer says that our server keeps nothing. The server keeps IP addresses for about a day.
+  - #312: it no longer says that our server keeps nothing. The server keeps IP addresses in memory for about a day, and longer on a quiet server.
   - #283: it drops a caveat about Expo Go that v2.0's device pass made unnecessary.
   - The live map's pull request: it lists every kind of address lookup that the app sends to Apple or Google (#226).
 - **From January 1, 2027, no check for existing reports in Los Angeles** until the city publishes its 2027 dataset and Fixline has it. The app says that it couldn't check (#240).
