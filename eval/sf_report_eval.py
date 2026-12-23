@@ -7,7 +7,7 @@
                                                   one real report, to show that the account and the model work. It
                                                   counts toward no criterion.
     python eval/sf_report_eval.py --live --approved-usd N --expect-model M --expect-effort E
-                                                  the run. Dhruv runs it himself, once, after the photos are marked.
+                                                  the run. Dhruv runs it, once, after the photos are marked.
 
 What is fixed. The rows, the prompt, the city context, the model and the effort are constants here, and the three
 files are pinned by sha256. There is no flag for any of them. A live run refuses anything but MODEL at EFFORT.

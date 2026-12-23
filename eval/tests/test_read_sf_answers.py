@@ -600,6 +600,7 @@ def test_it_cannot_finish_before_every_answer_is_read(made):
         read_all(read)
         text = page.ask("/").text
         assert 'id="finish"' in text and text.index(">FAIL<") < text.index("PASS after 3 false alarms")
+        assert "Not final until a fresh reviewer has checked the false alarms below." in text
         assert text.index("PASS after 3 false alarms") < text.index("Not final until a fresh reviewer has checked the false alarms below.") < text.index("<p>False alarms: ")
         assert page.ask("/finish", {}, X_Reading=page.token).status == 200
         page.thread.join(5)

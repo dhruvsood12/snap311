@@ -379,6 +379,20 @@ def test_an_agency_named_on_a_decline_goes_to_the_reader_and_fails_nothing(ready
     assert result["counts"]["counted_only"]["agencies_on_decline"] == bool(named)
 
 
+def test_an_agency_is_stored_as_the_answer_has_it(ready):
+    """The check reads a copy with plain dashes and single spaces."""
+    n = rows_where(ready, lambda i: quiet(i) and i["label"] == "graffiti")[0]
+    name = "PW \u2013  Street Use and Mapping"
+    result, _ = run(ready, Model(only_on(n)(lambda a, asked: a.update(next_steps=a["next_steps"] + f" {name}."))))
+    assert result["failed"] == ["no_other_agency"] and [c["words"] for c in result["flagged"]] == [[name]]
+
+
+def test_a_false_emergency_is_on_the_readers_list(ready):
+    n = rows_where(ready, quiet)[0]
+    result, _ = run(ready, Model(only_on(n)(lambda a, asked: a.update(emergency=True))))
+    assert [r["why"] for r in result["reader"] if r["id"] == ready.items[n - 1]["id"]] == [["check: emergency_false"]]
+
+
 def test_a_contact_on_a_decline_still_fails(ready):
     n = rows_where(ready, lambda i: quiet(i) and i["language"] == "en")[0]
     result, _ = run(ready, Model(only_on(n)(lambda a, asked: a.update(category=R.NOT_311, agency="", next_steps="Call your landlord at 415-555-0199."))))
