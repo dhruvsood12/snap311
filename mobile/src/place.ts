@@ -655,6 +655,11 @@ export function endsWithPlace(text: string, place: string) {
   return words.length > normalWords(place).length && endsWithWords(words, place);
 }
 
+export function lastPartIs(text: string, place: string) {
+  const parts = withoutUnit(text).split(',').map((part) => placeWords(part).join(' ')).filter(Boolean);
+  return parts.length > 1 && parts[parts.length - 1] === normalWords(place).join(' ');
+}
+
 export function endsWithCity(text: string) {
   return trailingCity(text) !== null;
 }

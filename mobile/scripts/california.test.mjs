@@ -45,6 +45,7 @@ stubModule('expo-location', {
 });
 globalThis.fetch = async (url) => assert.fail(`nothing is sent before Identify: ${url}`);
 const { handedOff } = await appModule('handoff.ts');
+const { cityAt } = await appModule('place.ts');
 
 const OAKLAND = [37.8044, -122.2712];
 const FRESNO = [36.7378, -119.7871];
@@ -168,16 +169,26 @@ test('Report, typed addresses: each match shows its city, an Oakland one is used
 });
 
 for (const [typed, at, place, shown, why] of [
-  ['Lake Merritt, Oakland', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, 'Lake Merritt, Oakland', 'the text ends with the city'],
+  ['Lake Merritt, Oakland', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, 'Lake Merritt, Oakland', 'the part after the last comma is the city'],
   ['1 Main St, Oakland, CA 94612', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, '1 Main St, Oakland, CA 94612', 'a state and a ZIP code after it change nothing'],
   ['673 Grove Way, Alameda County', [37.6786, -122.0964], { city: null, subregion: 'Alameda' }, '673 Grove Way, Alameda County', 'the same for a county'],
   ['200 N Spring St, Los Angeles', LA, {}, '200 N Spring St, Los Angeles', 'the same in the three cities'],
+  ['1 Main St, Oakland CA 94612', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, '1 Main St, Oakland CA 94612', 'nor does a missing comma before the state'],
+  ['1 Main St, Oakland, Apt 4', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, '1 Main St, Oakland, Apt 4', 'nor does a unit'],
+  ['200 Grand Ave, South San Francisco', [37.6547, -122.4077], { city: 'South San Francisco', subregion: 'San Mateo County' }, '200 Grand Ave, South San Francisco', 'the longer name is the city itself'],
+  ['200 Grand Ave, South San Francisco', SF, {}, '200 Grand Ave, South San Francisco, San Francisco', 'San Francisco is not the city that was typed, though the names end alike'],
+  ['4801 E 3rd St, East Los Angeles', LA, {}, '4801 E 3rd St, East Los Angeles, Los Angeles', 'nor is Los Angeles'],
+  ['100 Citrus Ave, West Covina', [34.09, -117.8903], { city: 'Covina', subregion: 'Los Angeles County' }, '100 Citrus Ave, West Covina, Covina', 'nor is Covina'],
+  ['1700 7th St, West Oakland', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, '1700 7th St, West Oakland, Oakland', 'a part of town is not the city'],
+  ['1500 Camino Del Mar', [32.9595, -117.2653], { city: 'Del Mar', subregion: 'San Diego County' }, '1500 Camino Del Mar, Del Mar', 'a street named after the city, with nothing after it, is not the city'],
+  ['2000 Sacramento', [38.5816, -121.4944], { city: 'Sacramento', subregion: 'Sacramento County' }, '2000 Sacramento, Sacramento', 'the same, in one word'],
+  ['1 Main St Oakland', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, '1 Main St Oakland, Oakland', 'without a comma it could be a street, so the row says more, not less'],
   ['Lake Merritt', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, 'Lake Merritt, Oakland', 'no city typed, so the row adds it'],
   ['200 Oakland Ave', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, '200 Oakland Ave, Oakland', 'a street named after the city is not the city'],
   ['2121 Mission St, SF', SF, {}, '2121 Mission St, SF, San Francisco', 'a short name is spelled out'],
   ['12 Main St, Oakland', [37.7652, -122.2416], { city: 'Alameda', subregion: 'Alameda County' }, '12 Main St, Oakland, Alameda', 'the map found another city, and the row says which'],
 ]) {
-  test(`Report, "${typed}": the match reads "${shown}", on screen and for a screen reader, and the address goes on as typed`, async (t) => {
+  test(`Report, "${typed}", with a match in ${cityAt(...at)?.name ?? place.city ?? 'the county'}: it reads "${shown}", on screen and for a screen reader, and the address goes on as typed`, async (t) => {
     table = { [typed]: [at] };
     names = { [at]: place };
     const screen = await report(t, {});

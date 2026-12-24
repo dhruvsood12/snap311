@@ -368,7 +368,7 @@ test('source guard: each address result row is named by its a11yText builder and
     const visible = shown ?? sample[0] + row[1];
     assert.ok(name.startsWith(visible), `${builder}: "${name}" must start with the visible "${visible}"`);
   }
-  assert.match(code, /current\.fixes\.map\(\(fix\) => \{ const found = cityAt\(fix\.lat, fix\.lng\)\?\.name \?\? fix\.city \?\? ''; const city = endsWithPlace\(fix\.address \?\? '', found\) \? '' : found; return \( <Pressable key=\{`\$\{fix\.lat\},\$\{fix\.lng\}`\}/, 'each found row names the city that contains its match, from PLACE_CITIES, unless the typed text already ends with it');
+  assert.match(code, /current\.fixes\.map\(\(fix\) => \{ const found = cityAt\(fix\.lat, fix\.lng\)\?\.name \?\? fix\.city \?\? ''; const city = lastPartIs\(fix\.address \?\? '', found\) \? '' : found; return \( <Pressable key=\{`\$\{fix\.lat\},\$\{fix\.lng\}`\}/, 'each found row names the city that contains its match, from PLACE_CITIES, unless the part after the last comma of the typed text is that city');
   assert.match(code, /announce\(matchesText\(search\.fixes\.length\)\);/, 'iOS hears how many matches there are');
 });
 

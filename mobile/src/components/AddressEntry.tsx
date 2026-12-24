@@ -6,7 +6,7 @@ import { LIMIT_SETTLE_MS, keyRefused, type TextSelection } from '../typingLimit'
 import { WAIT_SPEECH_MS, announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
-import { addressCityOnlyText, addressOutsideText, addressUnplacedText, cityAt, endsWithPlace, onlyCityName, placeOnlyText, trailingCity } from '../place';
+import { addressCityOnlyText, addressOutsideText, addressUnplacedText, cityAt, lastPartIs, onlyCityName, placeOnlyText, trailingCity } from '../place';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { FOCUS_DELAY_MS, Label, SecondaryButton, TextLink, moveFocus } from './ui';
 
@@ -218,7 +218,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
             {current.kind === 'found'
               ? current.fixes.map((fix) => {
                   const found = cityAt(fix.lat, fix.lng)?.name ?? fix.city ?? '';
-                  const city = endsWithPlace(fix.address ?? '', found) ? '' : found;
+                  const city = lastPartIs(fix.address ?? '', found) ? '' : found;
                   return (
                     <Pressable
                       key={`${fix.lat},${fix.lng}`}
