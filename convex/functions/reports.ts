@@ -1,10 +1,12 @@
-import { ConvexError, v } from 'convex/values';
+import { ConvexError, Infer, v } from 'convex/values';
 import categories from '../../contracts/categories.json';
 import workGroups from '../../contracts/work_groups.json';
 import { internal } from './_generated/api';
 import { Doc, Id } from './_generated/dataModel';
-import { QueryCtx, internalMutation, internalQuery, mutation, query } from './_generated/server';
+import { MutationCtx, QueryCtx, internalMutation, internalQuery, mutation, query } from './_generated/server';
+import { cleanAreaName } from './areaName';
 import { AuthorityGroup, reportFields } from './schema';
+import { SEED_MODEL_VERSION } from './seed';
 import { takeWrite } from './writeLimits';
 
 declare const process: { env: Record<string, string | undefined> };
@@ -95,59 +97,88 @@ function distanceM(a: Point, b: Point) {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
 }
 
+const reportObject = v.object(reportFields);
+
+export type NewReport = Infer<typeof reportObject>;
+
+export const APP_UPDATE_NEEDED = 'app_update_needed';
+
 export const save = mutation({
-  args: reportFields,
-  handler: async (ctx, args) => {
-    if (NOT_MAPPED.has(args.category)) {
-      throw new ConvexError('encampment_not_mapped');
-    }
-    await takeWrite(ctx, 'save');
-    if (!Number.isFinite(args.lat) || !Number.isFinite(args.lng) || Math.abs(args.lat) > 90 || Math.abs(args.lng) > 180) {
-      throw new ConvexError('lat/lng out of range');
-    }
-    if (!Number.isFinite(args.confidence) || args.confidence < 0 || args.confidence > 1) {
-      throw new ConvexError('confidence must be between 0 and 1');
-    }
-    if (!CATEGORY_LABELS.has(args.category)) {
-      throw new ConvexError('unknown category');
-    }
-    for (const [field, cap] of TEXT_CAPS) {
-      if ((args[field]?.length ?? 0) > cap) {
-        throw new ConvexError(`${field} is too long`);
-      }
-    }
-    if (args.city_open_nearby !== undefined && !(Number.isFinite(args.city_open_nearby) && args.city_open_nearby >= 0)) {
-      throw new ConvexError('city_open_nearby must be a finite number, not negative');
-    }
-    if (args.jurisdiction !== undefined && !JURISDICTIONS.has(args.jurisdiction)) {
-      throw new ConvexError('unknown jurisdiction');
-    }
-    if (args.authority_group !== undefined && args.authority_group !== groupOf(args.category)) {
-      throw new ConvexError('authority_group does not match the category');
-    }
-    const { address: _address, title_en: _title, lat, lng, ...kept } = args;
-    return await ctx.db.insert('reports', {
-      ...kept,
-      lat: roundCoord(lat),
-      lng: roundCoord(lng),
-      place: placeOf(kept.jurisdiction),
-    });
+  args: v.any(),
+  handler: async () => {
+    throw new ConvexError(APP_UPDATE_NEEDED);
   },
 });
 
 export const confirm = mutation({
-  args: { id: v.id('reports') },
-  handler: async (ctx, { id }) => {
-    await takeWrite(ctx, 'confirm');
-    const doc = await ctx.db.get(id);
-    if (!doc || hidden(doc)) {
-      throw new ConvexError('report not found');
-    }
-    const confirmations = (doc.confirmations ?? 0) + 1;
-    await ctx.db.patch(id, { confirmations });
-    return confirmations;
+  args: v.any(),
+  handler: async () => {
+    throw new ConvexError(APP_UPDATE_NEEDED);
   },
 });
+
+export const insertReport = internalMutation({
+  args: reportFields,
+  handler: async (ctx, args) => await saveReport(ctx, args),
+});
+
+export const addConfirmation = internalMutation({
+  args: { id: v.id('reports') },
+  handler: async (ctx, { id }) => await confirmReport(ctx, id),
+});
+
+export async function saveReport(ctx: MutationCtx, args: NewReport) {
+  if (NOT_MAPPED.has(args.category)) {
+    throw new ConvexError('encampment_not_mapped');
+  }
+  await takeWrite(ctx, 'save');
+  if (!Number.isFinite(args.lat) || !Number.isFinite(args.lng) || Math.abs(args.lat) > 90 || Math.abs(args.lng) > 180) {
+    throw new ConvexError('lat/lng out of range');
+  }
+  if (!Number.isFinite(args.confidence) || args.confidence < 0 || args.confidence > 1) {
+    throw new ConvexError('confidence must be between 0 and 1');
+  }
+  if (!CATEGORY_LABELS.has(args.category)) {
+    throw new ConvexError('unknown category');
+  }
+  for (const [field, cap] of TEXT_CAPS) {
+    if ((args[field]?.length ?? 0) > cap) {
+      throw new ConvexError(`${field} is too long`);
+    }
+  }
+  if (args.city_open_nearby !== undefined && !(Number.isFinite(args.city_open_nearby) && args.city_open_nearby >= 0)) {
+    throw new ConvexError('city_open_nearby must be a finite number, not negative');
+  }
+  if (args.jurisdiction !== undefined && !JURISDICTIONS.has(args.jurisdiction)) {
+    throw new ConvexError('unknown jurisdiction');
+  }
+  if (args.authority_group !== undefined && args.authority_group !== groupOf(args.category)) {
+    throw new ConvexError('authority_group does not match the category');
+  }
+  const area = args.area === undefined ? undefined : cleanAreaName(args.area);
+  if (area === null) {
+    throw new ConvexError('area is not a clean area name');
+  }
+  const { address: _address, title_en: _title, area: _area, lat, lng, ...kept } = args;
+  return await ctx.db.insert('reports', {
+    ...kept,
+    ...(area === undefined ? {} : { area }),
+    lat: roundCoord(lat),
+    lng: roundCoord(lng),
+    place: placeOf(kept.jurisdiction),
+  });
+}
+
+export async function confirmReport(ctx: MutationCtx, id: Id<'reports'>) {
+  await takeWrite(ctx, 'confirm');
+  const doc = await ctx.db.get(id);
+  if (!doc || hidden(doc)) {
+    throw new ConvexError('report not found');
+  }
+  const confirmations = (doc.confirmations ?? 0) + 1;
+  await ctx.db.patch(id, { confirmations });
+  return confirmations;
+}
 
 export type PublicReport = {
   category: string;
@@ -158,6 +189,8 @@ export type PublicReport = {
   place: string | null;
   day: string;
   confirmations: number;
+  area?: string;
+  demo?: true;
 };
 
 function publicReport(doc: Doc<'reports'>): PublicReport {
@@ -171,6 +204,8 @@ function publicReport(doc: Doc<'reports'>): PublicReport {
     place: placeOf(jurisdiction),
     day: pacificDay(doc._creationTime),
     confirmations: doc.confirmations ?? 0,
+    ...(doc.area === undefined ? {} : { area: doc.area }),
+    ...(doc.model_version === SEED_MODEL_VERSION ? { demo: true as const } : {}),
   };
 }
 
@@ -221,7 +256,9 @@ export const clusters = query({
       const report = publicReport(doc);
       const home = result.find(
         (cluster) =>
-          cluster.latest.category === report.category && distanceM(cluster, report) <= DUPLICATE_RADIUS_M,
+          cluster.latest.category === report.category &&
+          cluster.latest.demo === report.demo &&
+          distanceM(cluster, report) <= DUPLICATE_RADIUS_M,
       );
       if (home) {
         home.count += 1;

@@ -31,10 +31,6 @@ export function emergencyText() {
   return 'Possible emergency. This looks dangerous. Call 911.';
 }
 
-export function mapSavingText() {
-  return 'Still adding this to the live map.';
-}
-
 export function mapSavedText() {
   return 'Added to the live map.';
 }
@@ -56,7 +52,27 @@ export function offMapText() {
 }
 
 export function mapWaitingText() {
-  return "Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.";
+  return 'Still adding this to the live map. Keep Fixline open.';
+}
+
+export function mapBusyText(wait: string) {
+  return `The map is busy. Try again in ${wait}.`;
+}
+
+export function mapSaveLimitedText(wait: string, filingName?: string) {
+  return `Too many reports were added to the map from your network. Try again in ${wait}, or copy this report and ${fileItText(filingName)}.`;
+}
+
+export function plusOneLimitedText(wait: string) {
+  return `Too many +1 taps came from your network. Try again in ${wait}.`;
+}
+
+export function mapNeedsServerText() {
+  return "This copy of Fixline isn't connected to its server, so it can't add to the live map.";
+}
+
+export function plusOneNeedsServerText() {
+  return "This copy of Fixline isn't connected to its server, so it can't add a +1.";
 }
 
 export function plusOneDoneText() {
@@ -87,8 +103,8 @@ export function plusOneGoneLabel() {
   return 'Report removed. This report is no longer on the map.';
 }
 
-export function plusOneBusyLabel(busyMessage: string) {
-  return `Map busy, retry. ${busyMessage}`;
+export function plusOneRetryLabel(reason: string) {
+  return `Retry +1. ${reason}`;
 }
 
 export function photoAddedText() {
@@ -225,10 +241,36 @@ export function textOnlyRefusedText() {
   return 'Outside San Francisco, Fixline needs an address it can find. Check the spelling, or add the city.';
 }
 
-export function pinLabel(name: string, count: number | null, place: string | null, tail: string | null, selected: boolean) {
+function reportNoun(count: number, demo: boolean) {
+  return `${demo ? 'demo ' : ''}${count === 1 ? 'report' : 'reports'}`;
+}
+
+export function listCountText(count: number | null, demo: boolean) {
+  if (count === null) {
+    return demo ? 'demo reports' : null;
+  }
+  return `${count} ${reportNoun(count, demo)}`;
+}
+
+export function cardCountText(count: number | null, radius: number, unit: 'm' | 'meters', demo: boolean) {
+  return count === null || count === 1 ? listCountText(count, demo) : `${listCountText(count, demo)} within ${radius} ${unit}`;
+}
+
+export function demoCardText(several: boolean) {
+  return several
+    ? 'These are demos. Fixline made them up to show how the map works.'
+    : 'This is a demo. Fixline made it up to show how the map works.';
+}
+
+export function demoKeyText() {
+  return 'Demo reports are made up to show how the map works.';
+}
+
+export function pinLabel(name: string, count: number | null, place: string | null, tail: string | null, selected: boolean, demo = false) {
   const parts = [name];
-  if (count !== null) {
-    parts.push(count === 1 ? '1 report' : `${count} reports`);
+  const reports = listCountText(count, demo);
+  if (reports) {
+    parts.push(reports);
   }
   if (place) {
     parts.push(`near ${place}`);
@@ -260,9 +302,45 @@ function reportsText(count: number) {
   return `${count} ${count === 1 ? 'report' : 'reports'}`;
 }
 
-export function areaLabel(reports: number, places: number, partial = false) {
-  const lead = partial ? `${AT_LEAST} ${reportsText(reports)}` : reportsText(reports);
-  return `${lead} in ${places} ${places === 1 ? 'place' : 'places'} nearby. Zoom in`;
+type Counted = { count: number | null; latest?: { demo?: unknown } };
+
+export type ReportTally = { reports: number; partial: boolean; demos: number; demoPartial: boolean };
+
+export function reportTally(places: readonly Counted[]): ReportTally {
+  const tally = { reports: 0, partial: false, demos: 0, demoPartial: false };
+  for (const place of places) {
+    const count = place.count ?? 1;
+    tally.reports += count;
+    tally.partial ||= place.count === null;
+    if (place.latest?.demo === true) {
+      tally.demos += count;
+      tally.demoPartial ||= place.count === null;
+    }
+  }
+  return tally;
+}
+
+export function totalsNoun(tally: ReportTally) {
+  return reportNoun(tally.reports, tally.demos > 0 && tally.demos === tally.reports);
+}
+
+export function demoShareText(tally: ReportTally) {
+  return tally.demos > 0 && tally.demos < tally.reports ? `${tally.demoPartial ? `${AT_LEAST_MID} ` : ''}${tally.demos} of them demo` : null;
+}
+
+function totalsLead(tally: ReportTally) {
+  const lead = `${tally.reports} ${totalsNoun(tally)}`;
+  return tally.partial ? `${AT_LEAST} ${lead}` : lead;
+}
+
+function withShare(text: string, tally: ReportTally) {
+  const share = demoShareText(tally);
+  return share ? `${text}, ${share}` : text;
+}
+
+export function areaLabel(reports: number, places: number, partial = false, demos = 0, demoPartial = false) {
+  const tally = { reports, partial, demos, demoPartial };
+  return `${withShare(`${totalsLead(tally)} in ${places} ${places === 1 ? 'place' : 'places'} nearby`, tally)}. Zoom in`;
 }
 
 export function legendLabel(name: string, count: number, partial = false) {
@@ -284,13 +362,12 @@ export function modeText(list: boolean) {
   return list ? 'Showing places as a list.' : 'Showing the map.';
 }
 
-export function mapLoadedText(places: readonly { count: number | null }[]) {
-  const reports = places.reduce((total, place) => total + (place.count ?? 1), 0);
-  if (reports === 0) {
+export function mapLoadedText(places: readonly Counted[]) {
+  const tally = reportTally(places);
+  if (tally.reports === 0) {
     return 'Live map loaded. No reports yet.';
   }
-  const lead = places.some((place) => place.count === null) ? `${AT_LEAST} ${reportsText(reports)}` : reportsText(reports);
-  return `Live map loaded. ${lead} at ${places.length} ${places.length === 1 ? 'place' : 'places'}.`;
+  return `Live map loaded. ${withShare(`${totalsLead(tally)} at ${places.length} ${places.length === 1 ? 'place' : 'places'}`, tally)}.`;
 }
 
 export function mapOfflineTitle() {

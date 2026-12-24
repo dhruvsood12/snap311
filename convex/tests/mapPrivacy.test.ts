@@ -2,7 +2,7 @@ import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import categories from '../../contracts/categories.json';
 import workGroups from '../../contracts/work_groups.json';
-import { api } from '../functions/_generated/api';
+import { api, internal } from '../functions/_generated/api';
 import { PLACE_BY_JUR, groupOf } from '../functions/reports';
 import schema, { authorityGroup } from '../functions/schema';
 
@@ -14,6 +14,7 @@ const packs = import.meta.glob('../../contracts/jurisdictions/*.json', { eager: 
 
 const GROUP_OF = workGroups.labels as Record<string, string>;
 const PUBLIC_KEYS = ['authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place'];
+const OPTIONAL_PUBLIC_KEYS = ['area', 'demo'];
 const CLUSTER_KEYS = ['confirmations', 'count', 'first_day', 'id', 'last_day', 'lat', 'latest', 'lng'];
 
 const report = {
@@ -53,14 +54,14 @@ async function insertRaw(t: ReturnType<typeof convexTest>, fields: Record<string
 test('save refuses an encampment report and stores nothing', async () => {
   const t = convexTest(schema, modules);
   await expect(
-    t.mutation(api.reports.save, { ...report, category: 'encampment', model_label: 'encampment' }),
+    t.mutation(internal.reports.insertReport, { ...report, category: 'encampment', model_label: 'encampment' }),
   ).rejects.toThrow(/encampment_not_mapped/);
   expect(await storedRows(t)).toHaveLength(0);
 });
 
 test('save never stores the address or the English title', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, report);
+  await t.mutation(internal.reports.insertReport, report);
   const [row] = await storedRows(t);
   expect(row.address).toBeUndefined();
   expect(row.title_en).toBeUndefined();
@@ -70,7 +71,7 @@ test('save never stores the address or the English title', async () => {
 test('save accepts a v1 app call that leaves out the address and title', async () => {
   const t = convexTest(schema, modules);
   const { address: _address, title_en: _title, ...v2 } = report;
-  await t.mutation(api.reports.save, v2);
+  await t.mutation(internal.reports.insertReport, v2);
   expect(await storedRows(t)).toHaveLength(1);
 });
 
@@ -83,7 +84,7 @@ test.each([
   [90, -180, 90, -180],
 ])('save stores %f, %f rounded to %f, %f', async (lat, lng, roundedLat, roundedLng) => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, lat, lng });
+  await t.mutation(internal.reports.insertReport, { ...report, lat, lng });
   const [row] = await storedRows(t);
   expect(row.lat).toBe(roundedLat);
   expect(row.lng).toBe(roundedLng);
@@ -95,7 +96,7 @@ test.each([
   [0.00004, -0.00004],
 ])('save stores %f, %f only at its rounded public point, with no finer point', async (lat, lng) => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, lat, lng });
+  await t.mutation(internal.reports.insertReport, { ...report, lat, lng });
   const [row] = await storedRows(t);
   expect(row).not.toHaveProperty('cluster_lat');
   expect(row).not.toHaveProperty('cluster_lng');
@@ -104,7 +105,7 @@ test.each([
 
 test('no public query serves a point finer than 0.001 degrees', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, lat: 37.76512, lng: -122.41948 });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 37.76512, lng: -122.41948 });
   const rows = await t.query(api.reports.listRecent, {});
   const clusters = await t.query(api.reports.clusters, {});
   for (const text of [JSON.stringify(rows), JSON.stringify(clusters)]) {
@@ -123,7 +124,7 @@ test('every saved point is on the 0.001 degree grid and within half a step of wh
   for (let i = 0; i < 19; i++) {
     const point: [number, number] = [32.5 + next() * 9.5, -124.4 + next() * 10.3];
     sent.push(point);
-    await t.mutation(api.reports.save, { ...report, lat: point[0], lng: point[1] });
+    await t.mutation(internal.reports.insertReport, { ...report, lat: point[0], lng: point[1] });
   }
   const rows = await storedRows(t);
   rows.forEach((row, i) => {
@@ -146,7 +147,7 @@ const FREE_TEXT = [
 
 test.each(FREE_TEXT)('save refuses a place argument %j and stores nothing', async (place) => {
   const t = convexTest(schema, modules);
-  await expect(t.mutation(api.reports.save, { ...report, jurisdiction: 'sf', place } as never)).rejects.toThrow(
+  await expect(t.mutation(internal.reports.insertReport, { ...report, jurisdiction: 'sf', place } as never)).rejects.toThrow(
     /Unexpected field `place`/,
   );
   expect(await storedRows(t)).toHaveLength(0);
@@ -161,7 +162,7 @@ test.each([
   [undefined, null],
 ])('save derives the place from the jurisdiction %s as %j, and both queries serve it', async (jurisdiction, place) => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, jurisdiction === undefined ? report : { ...report, jurisdiction });
+  await t.mutation(internal.reports.insertReport, jurisdiction === undefined ? report : { ...report, jurisdiction });
   const [row] = await storedRows(t);
   expect(row.place).toBe(place);
   const [served] = await t.query(api.reports.listRecent, {});
@@ -194,7 +195,7 @@ test.each(FREE_TEXT)('a stored free-text place %j is never served, with or witho
 
 test('save stores the jurisdiction and authority group when given', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, jurisdiction: 'la', authority_group: 'streets' });
+  await t.mutation(internal.reports.insertReport, { ...report, jurisdiction: 'la', authority_group: 'streets' });
   const [row] = await storedRows(t);
   expect(row.jurisdiction).toBe('la');
   expect(row.authority_group).toBe('streets');
@@ -202,7 +203,7 @@ test('save stores the jurisdiction and authority group when given', async () => 
 
 test('save leaves the jurisdiction and authority group out when not given', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, report);
+  await t.mutation(internal.reports.insertReport, report);
   const [row] = await storedRows(t);
   expect(row).not.toHaveProperty('jurisdiction');
   expect(row).not.toHaveProperty('authority_group');
@@ -221,14 +222,14 @@ test('the answering jurisdictions are the contract packs other than caltrans, pl
 
 test.each(ANSWERING)('save stores the jurisdiction %s', async (jurisdiction) => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, jurisdiction });
+  await t.mutation(internal.reports.insertReport, { ...report, jurisdiction });
   const [row] = await storedRows(t);
   expect(row.jurisdiction).toBe(jurisdiction);
 });
 
 test.each(['caltrans', 'SF', 'oakland', ''])('save refuses the jurisdiction %j and stores nothing', async (jurisdiction) => {
   const t = convexTest(schema, modules);
-  await expect(t.mutation(api.reports.save, { ...report, jurisdiction })).rejects.toThrow(/unknown jurisdiction/);
+  await expect(t.mutation(internal.reports.insertReport, { ...report, jurisdiction })).rejects.toThrow(/unknown jurisdiction/);
   expect(await storedRows(t)).toHaveLength(0);
 });
 
@@ -242,7 +243,7 @@ test('save stores each mappable category with its own work group', async () => {
   const t = convexTest(schema, modules);
   const mappable = categories.classes.map((c) => c.label).filter((label) => label !== 'encampment');
   for (const label of mappable) {
-    await t.mutation(api.reports.save, {
+    await t.mutation(internal.reports.insertReport, {
       ...report,
       category: label,
       model_label: label,
@@ -254,7 +255,7 @@ test('save stores each mappable category with its own work group', async () => {
 
 test('save refuses an authority group that is not the category group and stores nothing', async () => {
   const t = convexTest(schema, modules);
-  await expect(t.mutation(api.reports.save, { ...report, authority_group: 'traffic' })).rejects.toThrow(
+  await expect(t.mutation(internal.reports.insertReport, { ...report, authority_group: 'traffic' })).rejects.toThrow(
     /authority_group does not match the category/,
   );
   expect(await storedRows(t)).toHaveLength(0);
@@ -262,13 +263,13 @@ test('save refuses an authority group that is not the category group and stores 
 
 test('save refuses an authority group outside the five', async () => {
   const t = convexTest(schema, modules);
-  await expect(t.mutation(api.reports.save, { ...report, authority_group: 'parks' as never })).rejects.toThrow();
+  await expect(t.mutation(internal.reports.insertReport, { ...report, authority_group: 'parks' as never })).rejects.toThrow();
   expect(await storedRows(t)).toHaveLength(0);
 });
 
 test('listRecent returns only the public fields', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, {
+  await t.mutation(internal.reports.insertReport, {
     ...report,
     jurisdiction: 'sf',
     authority_group: 'streets',
@@ -292,8 +293,8 @@ test('listRecent returns only the public fields', async () => {
 
 test('clusters returns only the public fields', async () => {
   const t = convexTest(schema, modules);
-  const id = await t.mutation(api.reports.save, { ...report, jurisdiction: 'sf', authority_group: 'streets' });
-  await t.mutation(api.reports.confirm, { id });
+  const id = await t.mutation(internal.reports.insertReport, { ...report, jurisdiction: 'sf', authority_group: 'streets' });
+  await t.mutation(internal.reports.addConfirmation, { id });
   const clusters = await t.query(api.reports.clusters, {});
   expect(clusters).toEqual([
     {
@@ -318,6 +319,66 @@ test('clusters returns only the public fields', async () => {
   ]);
   expect(Object.keys(clusters[0]).sort()).toEqual(CLUSTER_KEYS);
   expect(Object.keys(clusters[0].latest).sort()).toEqual(PUBLIC_KEYS);
+});
+
+test('a demo row and a real row in one answer: only the demo row says demo, as true, and the real row has no demo key', async () => {
+  const t = convexTest(schema, modules);
+  await insertRaw(t, { model_version: 'demo-seed', lat: 37.7841, lng: -122.4076 });
+  vi.setSystemTime(new Date('2026-12-17T20:05:00Z'));
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 37.7609, lng: -122.435 });
+  const rows = await t.query(api.reports.listRecent, {});
+  const clusters = await t.query(api.reports.clusters, {});
+  for (const answer of [rows, clusters.map((cluster) => cluster.latest)]) {
+    expect(answer).toHaveLength(2);
+    const [real, demo] = answer;
+    expect([real.lat, demo.lat]).toEqual([37.761, 37.784]);
+    expect(demo.demo).toBe(true);
+    expect('demo' in real).toBe(false);
+    expect(JSON.stringify(answer)).not.toMatch(/model_version|demo-seed|test/);
+  }
+});
+
+test('a real report 20 m from the demo cluster, same category, is its own place with its own count and +1s', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, {});
+  const seeded = (await storedRows(t)).filter((row) => row.category === 'pavement_defect');
+  expect(seeded).toHaveLength(3);
+  await t.mutation(internal.reports.addConfirmation, { id: seeded[0]._id });
+  vi.setSystemTime(new Date('2026-12-17T20:05:00Z'));
+  const real = await t.mutation(internal.reports.insertReport, { ...report, lat: 37.76506, lng: -122.41962 });
+  await t.mutation(internal.reports.addConfirmation, { id: real });
+  await t.mutation(internal.reports.addConfirmation, { id: real });
+  const potholes = (await t.query(api.reports.clusters, {})).filter((cluster) => cluster.latest.category === 'pavement_defect');
+  expect(potholes).toHaveLength(2);
+  const [mine, made] = potholes;
+  expect(mine).toMatchObject({ id: real, lat: 37.765, lng: -122.42, count: 1, confirmations: 2 });
+  expect('demo' in mine.latest).toBe(false);
+  expect(made).toMatchObject({ lat: 37.765, lng: -122.42, count: 3, confirmations: 1, latest: { demo: true } });
+  expect(seeded.map((row) => row._id)).toContain(made.id);
+});
+
+test('beyond the keys the v2.0 app (a23cfc7) knows, a public report carries only area and demo, and demo is absent or exactly true', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, {});
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 32.7157, lng: -117.1611, area: 'Downtown' });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 34.0537, lng: -118.2428 });
+  await insertRaw(t, { model_version: 'mock', lat: 37.79, lng: -122.39 });
+  const rows = await t.query(api.reports.listRecent, {});
+  const clusters = await t.query(api.reports.clusters, {});
+  const extra = new Set<string>();
+  for (const row of [...rows, ...clusters.map((cluster) => cluster.latest)]) {
+    const keys = Object.keys(row);
+    expect(PUBLIC_KEYS.filter((key) => !keys.includes(key))).toEqual([]);
+    for (const key of keys.filter((name) => !PUBLIC_KEYS.includes(name))) {
+      expect(OPTIONAL_PUBLIC_KEYS).toContain(key);
+      extra.add(key);
+    }
+    if ('demo' in row) {
+      expect(row.demo).toBe(true);
+    }
+  }
+  expect([...extra].sort()).toEqual(OPTIONAL_PUBLIC_KEYS);
+  expect(rows.filter((row) => 'demo' in row)).toHaveLength(7);
 });
 
 test('public queries round and strip a v1 row the backfill has not reached', async () => {
@@ -365,19 +426,19 @@ test.each([
 ])('a report saved at %s is dated %s', async (at, day) => {
   vi.setSystemTime(new Date(at));
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, report);
+  await t.mutation(internal.reports.insertReport, report);
   const [row] = await t.query(api.reports.listRecent, {});
   expect(row.day).toBe(day);
 });
 
 test('listRecent and clusters filter by jurisdiction, newest first', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, jurisdiction: 'la', lat: 34.05 });
-  await t.mutation(api.reports.save, { ...report, jurisdiction: 'sd', lat: 32.72 });
-  await t.mutation(api.reports.save, { ...report, jurisdiction: 'sf', lat: 37.76 });
+  await t.mutation(internal.reports.insertReport, { ...report, jurisdiction: 'la', lat: 34.05 });
+  await t.mutation(internal.reports.insertReport, { ...report, jurisdiction: 'sd', lat: 32.72 });
+  await t.mutation(internal.reports.insertReport, { ...report, jurisdiction: 'sf', lat: 37.76 });
   await insertRaw(t, { lat: 37.78 });
   vi.setSystemTime(new Date('2026-12-18T20:00:00Z'));
-  await t.mutation(api.reports.save, { ...report, jurisdiction: 'la', lat: 34.1, category: 'graffiti', model_label: 'graffiti' });
+  await t.mutation(internal.reports.insertReport, { ...report, jurisdiction: 'la', lat: 34.1, category: 'graffiti', model_label: 'graffiti' });
   const la = await t.query(api.reports.listRecent, { jurisdiction: 'la' });
   expect(la.map((row) => [row.jurisdiction, row.category, row.day])).toEqual([
     ['la', 'graffiti', '2026-12-18'],
@@ -394,7 +455,7 @@ test('listRecent and clusters filter by jurisdiction, newest first', async () =>
 test('the authority group falls back to the category group for a row saved without one', async () => {
   const t = convexTest(schema, modules);
   for (const label of ['graffiti', 'traffic_sign', 'sewer_flooding', 'tree_issue', 'sidewalk_defect']) {
-    await t.mutation(api.reports.save, { ...report, category: label, model_label: label });
+    await t.mutation(internal.reports.insertReport, { ...report, category: label, model_label: label });
   }
   const rows = await t.query(api.reports.listRecent, {});
   for (const row of rows) {
@@ -405,11 +466,11 @@ test('the authority group falls back to the category group for a row saved witho
 test('reports in the same rounded cell join one cluster dated by its first and last day', async () => {
   const t = convexTest(schema, modules);
   vi.setSystemTime(new Date('2026-12-10T20:00:00Z'));
-  const first = await t.mutation(api.reports.save, { ...report, lat: 37.76512, lng: -122.41948 });
-  await t.mutation(api.reports.confirm, { id: first });
+  const first = await t.mutation(internal.reports.insertReport, { ...report, lat: 37.76512, lng: -122.41948 });
+  await t.mutation(internal.reports.addConfirmation, { id: first });
   vi.setSystemTime(new Date('2026-12-17T20:00:00Z'));
-  const second = await t.mutation(api.reports.save, { ...report, lat: 37.76531, lng: -122.41931 });
-  await t.mutation(api.reports.save, { ...report, category: 'graffiti', model_label: 'graffiti' });
+  const second = await t.mutation(internal.reports.insertReport, { ...report, lat: 37.76531, lng: -122.41931 });
+  await t.mutation(internal.reports.insertReport, { ...report, category: 'graffiti', model_label: 'graffiti' });
   const clusters = await t.query(api.reports.clusters, {});
   const pothole = clusters.find((cluster) => cluster.latest.category === 'pavement_defect');
   expect(pothole).toEqual({
@@ -430,8 +491,8 @@ test.each([
   ['east and west of a 0.001 line', [37.76512, -122.41949], [37.76512, -122.41951], [37.765, -122.42]],
 ])('two reports 2 m apart %s are one cluster at the newest public point', async (_, older, newer, at) => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, lat: older[0], lng: older[1] });
-  const id = await t.mutation(api.reports.save, { ...report, lat: newer[0], lng: newer[1] });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: older[0], lng: older[1] });
+  const id = await t.mutation(internal.reports.insertReport, { ...report, lat: newer[0], lng: newer[1] });
   const clusters = await t.query(api.reports.clusters, {});
   expect(clusters).toHaveLength(1);
   expect(clusters[0]).toMatchObject({ id, count: 2, lat: at[0], lng: at[1] });
@@ -440,8 +501,8 @@ test.each([
 
 test('two reports 89 m apart that round to the same public point are one place, since grouping sees only public points', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, lat: 37.7596, lng: -122.43 });
-  await t.mutation(api.reports.save, { ...report, lat: 37.7604, lng: -122.43 });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 37.7596, lng: -122.43 });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 37.7604, lng: -122.43 });
   const clusters = await t.query(api.reports.clusters, {});
   expect(clusters.map((cluster) => [cluster.lat, cluster.lng, cluster.count])).toEqual([[37.76, -122.43, 2]]);
 });
@@ -454,8 +515,8 @@ test.each([
   ['two cells east', 2, [37.76, -122.428]],
 ])('a report in %s of a place\'s public point makes %i place(s)', async (_, places, point) => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, lat: point[0], lng: point[1] });
-  await t.mutation(api.reports.save, { ...report, lat: 37.76, lng: -122.43 });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: point[0], lng: point[1] });
+  await t.mutation(internal.reports.insertReport, { ...report, lat: 37.76, lng: -122.43 });
   expect(await t.query(api.reports.clusters, {})).toHaveLength(places);
 });
 
@@ -476,8 +537,8 @@ test.each([32.55, 34.05, 37.76, 41.95])(
     ] as const) {
       for (const [i, j] of cells) {
         const t = convexTest(schema, modules);
-        await t.mutation(api.reports.save, { ...report, lat: lat + i * 0.001, lng: -120 + j * 0.001 });
-        await t.mutation(api.reports.save, { ...report, lat, lng: -120 });
+        await t.mutation(internal.reports.insertReport, { ...report, lat: lat + i * 0.001, lng: -120 + j * 0.001 });
+        await t.mutation(internal.reports.insertReport, { ...report, lat, lng: -120 });
         expect(await t.query(api.reports.clusters, {}), `${i}, ${j}`).toHaveLength(places);
       }
     }
@@ -515,7 +576,7 @@ test.each([
 ])('confirm refuses %s as not found and changes nothing', async (_, days, fields) => {
   const t = convexTest(schema, modules);
   const id = await insertAgo(t, days, fields);
-  await expect(t.mutation(api.reports.confirm, { id })).rejects.toThrow(/report not found/);
+  await expect(t.mutation(internal.reports.addConfirmation, { id })).rejects.toThrow(/report not found/);
   const doc = await t.run(async (ctx) => await ctx.db.get(id));
   expect(doc?.confirmations).toBeUndefined();
 });
@@ -523,7 +584,7 @@ test.each([
 test('confirm still counts a report 89 days old', async () => {
   const t = convexTest(schema, modules);
   const id = await insertAgo(t, 89);
-  expect(await t.mutation(api.reports.confirm, { id })).toBe(1);
+  expect(await t.mutation(internal.reports.addConfirmation, { id })).toBe(1);
 });
 
 test('public queries leave out reports older than 90 days before expireOld deletes them', async () => {
@@ -553,7 +614,7 @@ test('an old report beside a fresh one adds nothing to its cluster', async () =>
 
 test('a jurisdiction filter leaves out an encampment row in that jurisdiction, before the limit', async () => {
   const t = convexTest(schema, modules);
-  await t.mutation(api.reports.save, { ...report, jurisdiction: 'la', lat: 34.05, lng: -118.24 });
+  await t.mutation(internal.reports.insertReport, { ...report, jurisdiction: 'la', lat: 34.05, lng: -118.24 });
   await insertRaw(t, { category: 'encampment', model_label: 'encampment', jurisdiction: 'la', lat: 34.06, lng: -118.25 });
   const rows = await t.query(api.reports.listRecent, { jurisdiction: 'la', limit: 1 });
   expect(rows.map((row) => [row.category, row.jurisdiction])).toEqual([['pavement_defect', 'la']]);
@@ -579,13 +640,13 @@ test.each(BAD_CATEGORIES)('a legacy row with the category %j is never served, an
 test.each(BAD_CATEGORIES)('confirm treats a row with the category %j as not found', async (category) => {
   const t = convexTest(schema, modules);
   const id = await insertRaw(t, { category });
-  await expect(t.mutation(api.reports.confirm, { id })).rejects.toThrow(/report not found/);
+  await expect(t.mutation(internal.reports.addConfirmation, { id })).rejects.toThrow(/report not found/);
   expect((await t.run(async (ctx) => await ctx.db.get(id)))?.confirmations).toBeUndefined();
 });
 
 test.each(BAD_CATEGORIES)('save refuses the category %j', async (category) => {
   const t = convexTest(schema, modules);
-  await expect(t.mutation(api.reports.save, { ...report, category })).rejects.toThrow(/unknown category/);
+  await expect(t.mutation(internal.reports.insertReport, { ...report, category })).rejects.toThrow(/unknown category/);
   expect(await storedRows(t)).toHaveLength(0);
 });
 

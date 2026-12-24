@@ -12,8 +12,7 @@ import {
   readClusters,
 } from '../src/clusterMatch.ts';
 import { OFFLINE_AFTER_MS, mapStatus, statusNews } from '../src/mapStatus.ts';
-import { saveProblem } from '../src/mapSave.ts';
-import { ConvexError } from 'convex/values';
+import { offersRetry, saveProblem } from '../src/mapSave.ts';
 import { appModule, fixture } from './appModules.mjs';
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'clusterMatch.ts');
@@ -32,7 +31,7 @@ const report = (lat, lng, category = 'potholes', at = (next += 1000)) => ({
 });
 
 const roundCoord = (value) => Math.round(value * 1000) / 1000 || 0;
-const publicReport = (item) => ({ category: item.category, lat: roundCoord(item.lat), lng: roundCoord(item.lng) });
+const publicReport = (item) => ({ category: item.category, lat: roundCoord(item.lat), lng: roundCoord(item.lng), ...(item.demo === true ? { demo: true } : {}) });
 
 function serverClusters(reports) {
   const recent = [...reports].sort((a, b) => b._creationTime - a._creationTime);
@@ -40,7 +39,7 @@ function serverClusters(reports) {
   for (const item of recent) {
     const report = publicReport(item);
     const home = result.find(
-      (cluster) => cluster.latest.category === report.category && distanceM(cluster, report) <= CLUSTER_RADIUS_M,
+      (cluster) => cluster.latest.category === report.category && cluster.latest.demo === report.demo && distanceM(cluster, report) <= CLUSTER_RADIUS_M,
     );
     if (home) {
       home.count += 1;
@@ -93,7 +92,7 @@ test('the grouping copied here matches the server: newest first, first match, sa
   assert.deepEqual(server.match(/'encampment'/g), ["'encampment'"], 'the hidden categories are named once, in NOT_MAPPED');
   assert.match(
     handler,
-    /const home = result\.find\( \(cluster\) => cluster\.latest\.category === report\.category && distanceM\(cluster, report\) <= DUPLICATE_RADIUS_M, \);/,
+    /const home = result\.find\( \(cluster\) => cluster\.latest\.category === report\.category && cluster\.latest\.demo === report\.demo && distanceM\(cluster, report\) <= DUPLICATE_RADIUS_M, \);/,
   );
   assert.match(handler, /id: doc\._id, lat: report\.lat, lng: report\.lng,/, "a cluster sits at its newest report");
   assert.doesNotMatch(handler, /home\.(lat|lng|id|latest) =/, 'a cluster never moves or changes its newest report');
@@ -136,6 +135,30 @@ test('a new report of another category or too far away does not take the open pl
   const after = serverClusters([old, other, far]);
   assert.equal(after.length, 3);
   assert.equal(clusterHolding(old, after)?.id, old._id);
+});
+
+test('a real report 20 m from the demo place, same category, is never matched into it, and an open card never crosses between them', () => {
+  const made = [report(37.76512, -122.41948), report(37.76531, -122.41931), report(37.76488, -122.41962)].map((item) => ({ ...item, demo: true }));
+  const real = report(37.76506, -122.41962);
+  assert.ok(distanceM(real, made[2]) > 19 && distanceM(real, made[2]) < 21);
+  const clusters = serverClusters([...made, real]);
+  assert.equal(clusters.length, 2, 'the server keeps the real report apart');
+  const mine = clusters.find((cluster) => cluster.members.includes(real._id));
+  const demo = clusters.find((cluster) => cluster.members.includes(made[0]._id));
+  assert.deepEqual([mine.count, demo.count, mine.latest.demo, demo.latest.demo], [1, 3, undefined, true]);
+  assert.equal(clusterHolding(real, clusters), mine);
+  for (const item of made) {
+    assert.equal(clusterHolding(item, clusters), demo, `${item._id} stays in the demo place`);
+  }
+  const reseeded = serverClusters([real]);
+  const opened = { id: demo.id, report: demo.latest, focus: 1 };
+  assert.equal(clusterHolding(demo.latest, reseeded), null);
+  assert.equal(openCluster(opened, reseeded), null, 'with the demo rows gone, the demo card closes instead of opening the real place');
+  assert.equal(followOpened(opened, reseeded), null);
+  const realGone = serverClusters(made);
+  const openedReal = { id: mine.id, report: mine.latest, focus: 1 };
+  assert.equal(openCluster(openedReal, realGone), null, 'with the real report gone, its card never moves onto the demo place');
+  assert.equal(followOpened(openedReal, realGone), null);
 });
 
 test('a place whose report is gone matches nothing, so the card closes', () => {
@@ -451,22 +474,27 @@ test('while offline the map neither repeats the message nor swaps the panel unti
   assert.deepEqual(spoken, ['offline', 'loaded']);
 });
 
-test('a busy map can be retried, a report the map refuses cannot, and anything else can', () => {
-  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
-  assert.equal(saveProblem(new ConvexError('unknown category')), 'rejected');
-  assert.equal(saveProblem(new ConvexError('lat/lng out of range')), 'rejected');
-  assert.equal(saveProblem(new Error('[CONVEX M(reports:save)] Server Error')), 'failed');
-  assert.equal(saveProblem('offline'), 'failed');
-  assert.equal(saveProblem(undefined), 'failed');
+test('an error the app does not know is a failure it can retry', () => {
+  for (const error of [new Error('[CONVEX M(reports:save)] Server Error'), 'offline', undefined]) {
+    assert.equal(saveProblem(error), 'failed');
+    assert.equal(offersRetry(saveProblem(error)), true);
+  }
 });
 
-test('the map says it is busy only from the write limit, and refuses a bad report only with a ConvexError, so a refusal never offers Retry', () => {
+function saveRules(server) {
+  const start = server.indexOf('export async function saveReport');
+  const end = server.indexOf('export async function confirmReport');
+  assert.ok(start >= 0 && end > start, 'convex/functions/reports.ts has saveReport, then confirmReport');
+  return server.slice(start, end);
+}
+
+test('the map says it is busy only from the write limit, and refuses a bad report only with a ConvexError that has a text', () => {
   const server = readFileSync(SERVER, 'utf8');
-  const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
+  const save = saveRules(server);
   assert.deepEqual(
     [...save.matchAll(/await ([\w.]+)\(/g)].map(([, callee]) => callee),
     ['takeWrite', 'ctx.db.insert'],
-    'a new call in save can throw errors this test does not see; sort them in saveProblem first',
+    'a new call in save can throw errors this test does not see; sort them in convex/functions/http.ts first',
   );
   const thrown = [...save.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement);
   assert.ok(thrown.length >= 5, `found only ${thrown.length} throws in save`);
@@ -474,18 +502,25 @@ test('the map says it is busy only from the write limit, and refuses a bad repor
     const text = statement.match(/^throw new ConvexError\((['`])([^'`]*)\1\);$/)?.[2];
     assert.ok(text, `a refusal must be a ConvexError with a text, or it reads as a failure and offers Retry: ${statement}`);
     assert.notEqual(text, 'rate_limited', 'only the write limit may say the map is busy');
-    assert.equal(saveProblem(new ConvexError(text.replace('${field}', 'title_en'))), 'rejected', text);
   }
   const limits = readFileSync(join(dirname(SERVER), 'writeLimits.ts'), 'utf8');
   assert.deepEqual([...limits.matchAll(/\bthrow\b[^;]*;/g)].map(([statement]) => statement), ["throw new ConvexError('rate_limited');"]);
-  assert.equal(saveProblem(new ConvexError('rate_limited')), 'busy');
 });
 
-test('an encampment the map refuses is refused for good, with no Retry, like any other refusal (#160)', () => {
+test('the map refuses an encampment first, like any other refusal (#160)', () => {
   const server = readFileSync(SERVER, 'utf8');
-  const save = server.slice(server.indexOf('export const save'), server.indexOf('export const confirm'));
-  assert.match(save, /if \(NOT_MAPPED\.has\(args\.category\)\) \{\s*throw new ConvexError\('encampment_not_mapped'\);/);
-  assert.equal(saveProblem(new ConvexError('encampment_not_mapped')), 'rejected');
+  const save = saveRules(server);
+  assert.match(save, /^export async function saveReport\(ctx: MutationCtx, args: NewReport\) \{\s*if \(NOT_MAPPED\.has\(args\.category\)\) \{\s*throw new ConvexError\('encampment_not_mapped'\);/);
+});
+
+test('the old public reports:save and reports:confirm are stubs that refuse every call and touch nothing (#251)', () => {
+  const server = readFileSync(SERVER, 'utf8');
+  assert.match(server, /export const APP_UPDATE_NEEDED = 'app_update_needed';/);
+  const stubs = server.slice(server.indexOf('export const save = mutation'), server.indexOf('export const insertReport'));
+  assert.ok(stubs.includes('export const confirm = mutation'), 'save and confirm stubs sit together, before insertReport');
+  const handlers = [...stubs.matchAll(/handler: async \(\) => \{([^}]*)\}/g)].map(([, body]) => body.trim());
+  assert.deepEqual(handlers, ['throw new ConvexError(APP_UPDATE_NEEDED);', 'throw new ConvexError(APP_UPDATE_NEEDED);']);
+  assert.doesNotMatch(stubs, /ctx|takeWrite|insert|patch/, 'a stub reads and writes nothing');
 });
 
 test('the app keeps the same categories off the map as the server, so it never offers to add one', async () => {
@@ -523,14 +558,23 @@ function typeFields(code, head) {
   return [...block.matchAll(/^\s*(\w+)\??:/gm)].map(([, name]) => name).sort();
 }
 
+function optionalTypeFields(code, head) {
+  const at = code.indexOf(head);
+  assert.notEqual(at, -1, head);
+  const block = code.slice(code.indexOf('{', at) + 1, code.indexOf('};', at));
+  return [...block.matchAll(/^\s*(\w+)\?:/gm)].map(([, name]) => name).sort();
+}
+
 test('the #160 fixture is exactly the shape the privacy projection returns, and the v1 fixture is whole saved documents', () => {
   const server = readFileSync(SERVER, 'utf8');
   const publicFields = typeFields(server, 'export type PublicReport = {');
+  const optionalPublic = optionalTypeFields(server, 'export type PublicReport = {');
   const clusterFields = typeFields(server, 'type Cluster = {');
-  assert.deepEqual(publicFields, ['authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place']);
+  assert.deepEqual(publicFields, ['area', 'authority_group', 'category', 'confirmations', 'day', 'demo', 'jurisdiction', 'lat', 'lng', 'place']);
+  assert.deepEqual(optionalPublic, ['area', 'demo'], 'only the area name (#306) and the demo mark (#333) can be missing from a public report');
   for (const cluster of PUBLIC.clusters) {
     assert.deepEqual(Object.keys(cluster).sort(), clusterFields, cluster.id);
-    assert.deepEqual(Object.keys(cluster.latest).sort(), publicFields, cluster.id);
+    assert.deepEqual(Object.keys(cluster.latest).sort(), publicFields.filter((field) => !optionalPublic.includes(field) || field in cluster.latest), cluster.id);
     for (const day of [cluster.first_day, cluster.last_day, cluster.latest.day]) {
       assert.match(day, /^\d{4}-\d{2}-\d{2}$/, cluster.id);
     }
@@ -553,6 +597,25 @@ test('the #160 fixture is exactly the shape the privacy projection returns, and 
   }
   assert.ok(V1.clusters.some((c) => c.latest.category === 'encampment'), 'the v1 deployment can still hold an encampment');
   assert.ok(new Set(PUBLIC.clusters.map((c) => `${c.lat}:${c.lng}`)).size < PUBLIC.clusters.length, 'two #160 places share a rounded point');
+});
+
+test('the public shape the v2.0 app (a23cfc7) reads gains only optional keys: area and demo, and demo reaches a place only as exactly true', async () => {
+  const server = readFileSync(SERVER, 'utf8');
+  const required = typeFields(server, 'export type PublicReport = {').filter((field) => !optionalTypeFields(server, 'export type PublicReport = {').includes(field));
+  assert.deepEqual(required, ['authority_group', 'category', 'confirmations', 'day', 'jurisdiction', 'lat', 'lng', 'place'], 'the keys PublicReport had at a23cfc7, all still there and still required');
+  assert.deepEqual(optionalTypeFields(server, 'export type PublicReport = {'), ['area', 'demo']);
+  assert.match(body(server, 'export type PublicReport = {'), / demo\?: true; /, 'demo is typed as the literal true');
+  assert.match(body(server, 'function publicReport('), /\.\.\.\(doc\.model_version === SEED_MODEL_VERSION \? \{ demo: true as const \} : \{\}\),/);
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const base = PUBLIC.clusters[0];
+  for (const [demo, kept] of [[true, true], [false, false], ['true', false], [1, false], [null, false], [{}, false]]) {
+    const [place] = readPlaces([{ ...base, latest: { ...base.latest, demo } }]);
+    assert.equal('demo' in place.latest, kept, JSON.stringify(demo));
+    if (kept) {
+      assert.equal(place.latest.demo, true);
+    }
+  }
+  assert.equal('demo' in readPlaces([base])[0].latest, false);
 });
 
 test('both shapes read into places without throwing, encampments dropped, each place keyed by its cluster id', async () => {
@@ -705,7 +768,7 @@ test('every dot wears the Result card glyph and colour for its work group, and t
   assert.deepEqual(keys(PUBLIC), ['streets', 'cleanliness', 'traffic', 'other', 'water_sewer']);
   assert.deepEqual(keys(V1), ['streets', 'traffic', 'cleanliness', 'other']);
   const card = readFileSync(join(dirname(CLIENT), 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(card, /<\/View> \{mark\.name === title \? null : <Text style=\{type\.footnote\}>\{mark\.name\}<\/Text>\} <\/View>/, 'every card dot has its group name beside it, in its title or under it');
+  assert.match(card, /<\/View> \{mark\.name === title \? null : <Text style=\{type\.footnote\}>\{mark\.name\}<\/Text>\} \{demo \? <Text style=\{styles\.demo\}>\{demoCardText\(cluster\.count !== 1\)\}<\/Text> : null\} <\/View>/, 'every card dot has its group name beside it, in its title or under it');
   assert.doesNotMatch(card, /mark\.kind/);
 });
 
@@ -860,7 +923,9 @@ test('v1 rows are never read as #160: 75 m and the saved fields, shown by Pacifi
 test('#160 rows are never read as v1: 160 m, Pacific days and only the public fields, even with an extra legacy field', async () => {
   const { shapeOf, placeRadius, mapRadius, placeCount, readPlaces, placeName, placeAddress, placeAgency, pinMarkOf } = await appModule('mapPlace.ts');
   const server = readFileSync(SERVER, 'utf8');
-  assert.deepEqual(PUBLIC_KEYS, [...typeFields(server, 'export type PublicReport = {'), '_id'].sort());
+  const optional = optionalTypeFields(server, 'export type PublicReport = {');
+  assert.deepEqual(optional, ['area', 'demo'], 'only the area name (#306) and the demo mark (#333) can be missing from a public report');
+  assert.deepEqual(PUBLIC_KEYS, [...typeFields(server, 'export type PublicReport = {').filter((field) => !optional.includes(field)), '_id'].sort());
   for (const [name, row] of Object.entries(publicEdgeRows())) {
     assert.equal(shapeOf(row), 'public', name);
     assert.equal(placeRadius(row), 160, name);
@@ -1040,7 +1105,7 @@ test('every pin label names the place through mapPlace, and each pin marker sits
   const list = readFileSync(join(dirname(CLIENT), 'components', 'PlaceList.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(list, /accessibilityLabel=\{placeLabel\(item, false\)\}/, 'the row is named as its pin is');
   assert.match(list, /const mark = pinMarkOf\(item\.latest\); const name = placeName\(item\.latest\); const near = placeNear\(item\.latest\); const where = placeAddress\(item\.latest\) \?\? \(near \? `Near \$\{near\}` : null\); const tail = placeOrGroup\(item\.latest\);/);
-  assert.match(list, /const reports = item\.count === null \? null : item\.count === 1 \? '1 report' : `\$\{item\.count\} reports`; const line = \[reports, placeDay\(item\), tail\]\.filter\(Boolean\)\.join\(', '\);/, 'the row text names the same count, place and group as its label');
+  assert.match(list, /const reports = listCountText\(item\.count, placeDemo\(item\.latest\)\); const line = \[reports, placeDay\(item\), tail\]\.filter\(Boolean\)\.join\(', '\);/, 'the row text names the same count, place and group as its label');
   assert.match(list, /\{line \? <Text style=\{type\.small\}>\{line\}<\/Text> : null\}/);
   assert.match(readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8'), /export function placeOrGroup\(report: MapReport\) \{\n {2}const group = pinMarkOf\(report\)\.name;\n {2}return \[placeInSF\(report\) \|\| placeNear\(report\) \? null : text\(report\.place\), group === placeName\(report\) \? null : group\]\.filter\(Boolean\)\.join\(', '\);\n\}/, 'every pin and row names its group, and outside SF its place first, unless its name already is the group');
   assert.match(list, /<Text style=\{type\.data\}>\{name\}<\/Text>/);
@@ -1908,4 +1973,23 @@ test('a v1 confidence shows only from 0 to 1; NaN, Infinity, a negative or a str
     const issue = labels((await renderAll([{ ...model, latest: { ...model.latest, confidence: value } }])).cards[0]).find((label) => label.startsWith('Issue:'));
     assert.equal(issue, shown ? `Issue: Pothole or street pavement damage, confidence ${shown}` : 'Issue: Pothole or street pavement damage', String(value));
   }
+});
+
+test('every name the server can send for an area passes the app\'s own area check in mapPlace.ts (#306)', () => {
+  const place = readFileSync(join(dirname(CLIENT), 'mapPlace.ts'), 'utf8');
+  const literal = place.match(/^const AREA_NAME = \/(.+)\/([a-z]*);$/m);
+  assert.ok(literal, 'mapPlace.ts declares AREA_NAME as one regex literal');
+  const areaName = new RegExp(literal[1], literal[2]);
+  const tables = JSON.parse(readFileSync(join(dirname(SERVER), '..', '..', 'serve', 'cities', 'data', 'area_names.json'), 'utf8'));
+  assert.deepEqual(Object.keys(tables).sort(), ['la', 'sd', 'sf']);
+  const failing = [];
+  for (const [city, table] of Object.entries(tables)) {
+    assert.ok(Object.keys(table).length > 0, `${city} has names`);
+    for (const shown of Object.values(table)) {
+      if (!(typeof shown === 'string' && areaName.test(shown))) {
+        failing.push(`${city}: ${JSON.stringify(shown)}`);
+      }
+    }
+  }
+  assert.deepEqual(failing, [], 'a shown name the app would drop');
 });

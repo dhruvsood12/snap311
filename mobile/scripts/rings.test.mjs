@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { roundCoord } from '../src/clusterMatch.ts';
+import { reportTally } from '../src/a11yText.ts';
 import * as layout from '../src/mapLayout.ts';
 import { appModule } from './appModules.mjs';
 
@@ -88,7 +89,7 @@ function grouping() {
   const fn = find(file);
   assert.ok(fn, 'no groupIntoAreas');
   const js = ts.transpile(fn.getText(file), { target: ts.ScriptTarget.ES2022 });
-  return new Function('AREA_MIN_LNG_DELTA', 'roundCoord', 'mercatorY', 'mercatorLatitude', 'wrapLongitude', 'screenDegrees', 'MERCATOR_EDGE', `${js}\nreturn groupIntoAreas;`)(
+  return new Function('AREA_MIN_LNG_DELTA', 'roundCoord', 'mercatorY', 'mercatorLatitude', 'wrapLongitude', 'screenDegrees', 'MERCATOR_EDGE', 'reportTally', `${js}\nreturn groupIntoAreas;`)(
     0.015,
     roundCoord,
     layout.mercatorY,
@@ -96,6 +97,7 @@ function grouping() {
     layout.wrapLongitude,
     layout.screenDegrees,
     layout.MERCATOR_EDGE,
+    reportTally,
   );
 }
 

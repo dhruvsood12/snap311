@@ -1,4 +1,3 @@
-import { useMutation } from 'convex/react';
 import { router, useFocusEffect } from 'expo-router';
 import { ComponentRef, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -11,9 +10,10 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { usingMock } from '../api';
 import {
+  demoCardText,
   fileItText,
-  plusOneBusyLabel,
   plusOneDoneLabel,
   plusOneDoneText,
   plusOneErrorLabel,
@@ -21,15 +21,18 @@ import {
   plusOneGoneLabel,
   plusOneGoneText,
   plusOneLabel,
+  plusOneNeedsServerText,
+  plusOneRetryLabel,
 } from '../a11yText';
 import { announce } from './announce';
 import { Text } from './Text';
+import { plusOneAnswered, plusOneBusyText, sendPlusOne } from '../plusOneWrite';
 import { agencyTitle, agencyUnit } from '../categories';
 import { arriveAt } from '../arrival';
 import { cityServiceOf, serviceWhyText } from '../cityService';
 import { languageName } from '../languages';
-import { MAP_BUSY, ReportCluster, confirmReport } from '../live';
-import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeInSF, placeName, placeNear, shapeOf } from '../mapPlace';
+import { ReportCluster } from '../live';
+import { categoryName, pinMarkOf, placeAddress, placeAgency, placeCity, placeCount, placeDemo, placeInSF, placeName, placeNear, shapeOf } from '../mapPlace';
 import { plusOneProblem } from '../mapSave';
 import { markPlusOneGone, plusOneGone, plusOnePending, plusOned, trackPlusOne } from '../plusOnes';
 import { MAX_TEXT_SCALE, labelWidth, pinGeometry, textScale } from '../textScale';
@@ -43,6 +46,8 @@ const SOURCE_WHY = {
   gps: "Phone's location when the report was made",
   typed: 'Address the resident typed',
 };
+
+type PlusOneNote = { reportId: string; text: string };
 
 function reportItToo() {
   arriveAt('report');
@@ -69,13 +74,13 @@ function useActionStyle() {
   return { flex: 1, minWidth: BUTTON_SIDES + Math.ceil(LONGEST_WORD * textScale(fontScale)) };
 }
 
-function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: string }) {
+function PlusOne({ cluster, reportId, onNote }: { cluster: ReportCluster; reportId: string; onNote: (note: PlusOneNote | null) => void }) {
   const action = useActionStyle();
-  const confirm = useMutation(confirmReport);
   const pending = useRef(plusOnePending(reportId));
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error' | 'busy' | 'gone'>(() =>
     plusOned(reportId) ? 'done' : plusOneGone(reportId) ? 'gone' : pending.current ? 'saving' : 'idle',
   );
+  const [busy, setBusy] = useState(() => plusOneBusyText(null));
   const initial = useRef(state);
 
   useEffect(() => {
@@ -87,7 +92,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
     } else if (state === 'error') {
       announce(plusOneFailedText());
     } else if (state === 'busy') {
-      announce(MAP_BUSY);
+      announce(busy);
     } else if (state === 'gone') {
       announce(plusOneGoneText());
     }
@@ -99,6 +104,10 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
     }
   }, []);
 
+  useEffect(() => {
+    onNote(state === 'busy' ? { reportId, text: busy } : null);
+  }, [state, busy]);
+
   async function follow(request: Promise<unknown>) {
     try {
       await request;
@@ -108,13 +117,21 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
       if (problem === 'gone') {
         markPlusOneGone(reportId);
       }
+      setBusy(plusOneBusyText(error));
       setState(problem);
     }
   }
 
   async function add() {
+    if (plusOnePending(reportId)) {
+      return;
+    }
     setState('saving');
-    await follow(trackPlusOne(reportId, confirm({ id: reportId })));
+    await follow(trackPlusOne(reportId, sendPlusOne(reportId), plusOneAnswered));
+  }
+
+  if (usingMock) {
+    return null;
   }
 
   const label =
@@ -124,13 +141,11 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
         ? '+1 added'
         : state === 'gone'
           ? 'Report removed'
-          : state === 'busy'
-            ? 'Map busy, retry'
-            : state === 'error'
-              ? 'Retry +1'
-              : (cluster.count ?? 1) > 1
-                ? '+1 this report'
-                : 'Same issue? +1';
+          : state === 'busy' || state === 'error'
+            ? 'Retry +1'
+            : (cluster.count ?? 1) > 1
+              ? '+1 this report'
+              : 'Same issue? +1';
   return (
     <SecondaryButton
       label={label}
@@ -147,7 +162,7 @@ function PlusOne({ cluster, reportId }: { cluster: ReportCluster; reportId: stri
             : state === 'gone'
               ? plusOneGoneLabel()
               : state === 'busy'
-                ? plusOneBusyLabel(MAP_BUSY)
+                ? plusOneRetryLabel(busy)
                 : state === 'error'
                   ? plusOneErrorLabel()
                   : plusOneLabel(label)
@@ -186,6 +201,8 @@ export function ClusterCard({
   const headerScrolls = cardHeaderScrolls(room, textScale(fontScale), headingHeight);
   const close = useRef(onClose);
   close.current = onClose;
+  const [plusOneNote, setPlusOneNote] = useState<PlusOneNote | null>(null);
+  const shownNote = plusOneNote?.reportId === reportId ? plusOneNote.text : null;
   const swipe = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_event, gesture) => sheetPulled(gesture.dy, gesture.dx),
@@ -218,6 +235,7 @@ export function ClusterCard({
     }, [onClose]),
   );
   const report = cluster.latest;
+  const demo = placeDemo(report);
   const confirmations = cluster.confirmations ?? 0;
   const mark = pinMarkOf(report);
   const sf = placeInSF(report);
@@ -294,6 +312,7 @@ export function ClusterCard({
         </Text>
       </View>
       {mark.name === title ? null : <Text style={type.footnote}>{mark.name}</Text>}
+      {demo ? <Text style={styles.demo}>{demoCardText(cluster.count !== 1)}</Text> : null}
     </View>
   );
 
@@ -321,7 +340,7 @@ export function ClusterCard({
             Plus {cluster.city_open_nearby} open city {cluster.city_open_nearby === 1 ? 'report' : 'reports'} nearby
           </Text>
         ) : null}
-        {confirmations > 0 ? (
+        {confirmations > 0 && !demo ? (
           <Text style={type.small}>
             {confirmations === 1 ? '+1 added once on this map' : `+1 added ${confirmations} times on this map`}
           </Text>
@@ -338,23 +357,31 @@ export function ClusterCard({
           <Row label="Location" spoken={locationSpoken}>{locationSpoken}</Row>
           {modelSpoken ? <Row label="Model" spoken={modelSpoken}>{modelSpoken}</Row> : null}
         </View>
-        <View style={styles.actions}>
-          <PlusOne key={reportId} reportId={reportId} cluster={cluster} />
-          <SecondaryButton label="Report it too" onPress={reportItToo} style={action} />
-        </View>
-        <Text style={type.small}>
-          {sf
-            ? '+1 counts on this map only. To tell the city, file on sf311.org.'
-            : service
-              ? `+1 counts on this map only. To tell the city, ${fileItText(service.channel)}.`
-              : '+1 counts on this map only.'}
-        </Text>
+        {demo ? null : (
+          <>
+            <View style={styles.actions}>
+              <PlusOne key={reportId} reportId={reportId} cluster={cluster} onNote={setPlusOneNote} />
+              <SecondaryButton label="Report it too" onPress={reportItToo} style={action} />
+            </View>
+            <Text style={shownNote ? styles.note : type.small}>
+              {shownNote
+                ? shownNote
+                : usingMock
+                  ? plusOneNeedsServerText()
+                  : sf
+                    ? '+1 counts on this map only. To tell the city, file on sf311.org.'
+                    : service
+                      ? `+1 counts on this map only. To tell the city, ${fileItText(service.channel)}.`
+                      : '+1 counts on this map only.'}
+            </Text>
+          </>
+        )}
       </ScrollView>
     </View>
   );
 }
 
-const useStyles = themed(({ colors }) =>
+const useStyles = themed(({ colors, type }) =>
   StyleSheet.create({
   sheet: {
     position: 'absolute',
@@ -386,6 +413,8 @@ const useStyles = themed(({ colors }) =>
   bodyContent: { gap: 10 },
   agency: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   agencyName: { flex: 1 },
+  note: { ...type.small, color: colors.danger },
+  demo: { ...type.footnote, color: colors.text },
   grid: { borderTopWidth: hairline, borderTopColor: colors.border },
   row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 2, paddingVertical: 8, borderBottomWidth: hairline, borderBottomColor: colors.border },
   rowLabel: { lineHeight: 18 },

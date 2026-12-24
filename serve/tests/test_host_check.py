@@ -14,10 +14,13 @@ import sys
 
 import pytest
 
+from serve import mapwrite
 from serve.tests import api_harness, test_contracts
+from serve.tests import test_map_write as map_tests
 from serve.tests.test_access_log import HTTP, served
 
 client = test_contracts.client
+clock, convex = map_tests.clock, map_tests.convex
 SETTING = "api.example.org, .tunnel.example"
 EVIL = "evil.example"
 UNKNOWN = {"error": "unknown_host", "detail": "this server does not answer to that host name"}
@@ -140,30 +143,38 @@ def test_a_missing_repeated_or_malformed_host_is_refused_before_a_token_a_body_o
     assert_refused(api, calls, MALFORMED[form], 400, BAD)
 
 
-def test_a_rebound_page_with_real_json_reaches_neither_a_map_route_nor_the_report_writer(api, calls):
-    """What a page at evil.example sends once its name points here: same-origin JSON, which needs no preflight."""
-    saved = []
+def map_untouched(convex):
+    return convex.calls == [] and not mapwrite._hits and not any(mapwrite._global.values())
 
-    @api.app.post("/map/save")
-    def save(body: dict):
-        saved.append(body)
-        return {"ok": True}
 
+def test_a_rebound_page_with_real_json_reaches_neither_a_map_route_nor_the_report_writer(api, calls, convex):
+    """What a page at evil.example sends once its name points here: same-origin JSON, which needs no preflight. The map
+    routes are the real ones, with map_tests' stand-in for Convex."""
     rebound = {"headers": [(b"origin", b"http://evil.example:8000"), (b"sec-fetch-site", b"same-origin")]}
-    pin = {"category": "graffiti", **SF}
-    assert ask(api.app, ["evil.example:8000"], "/map/save", "POST", pin, **rebound).json() == UNKNOWN
+    for path, body in (("/map/save", map_tests.SAVE), ("/map/confirm", map_tests.CONFIRM)):
+        assert ask(api.app, ["evil.example:8000"], path, "POST", body, **rebound).json() == UNKNOWN
     assert ask_for_a_report(api.app, ["evil.example:8000"], **rebound).json() == UNKNOWN
-    assert saved == [] and untouched(api, calls)
-    assert ask(api.app, ["127.0.0.1:8000"], "/map/save", "POST", pin).status == 200 and saved == [pin]
+    assert map_untouched(convex) and untouched(api, calls)
+    saved = ask(api.app, ["127.0.0.1:8000"], "/map/save", "POST", map_tests.SAVE)
+    assert (saved.status, saved.json()) == (200, {"id": map_tests.ID}) and len(convex.calls) == 1
     assert ask_for_a_report(api.app, ["127.0.0.1:8000"]).status == 200 and "writer" in calls
 
 
+def paths_of(routes, prefix=""):
+    for route in routes:
+        inner = getattr(route, "original_router", None)
+        if inner is None:
+            yield prefix + route.path
+        else:
+            yield from paths_of(inner.routes, prefix + route.include_context.prefix)
+
+
 @pytest.mark.parametrize("method", ["GET", "POST", "OPTIONS", "HEAD"])
-def test_every_path_is_covered_and_so_is_one_that_does_not_exist(api, calls, method):
-    paths = {route.path for route in api.app.routes} | {"/nothing/here", "/docs", "/"}
-    assert {"/health", "/classify", "/context", "/jurisdiction", "/report"} <= paths
+def test_every_path_is_covered_and_so_is_one_that_does_not_exist(api, calls, convex, method):
+    paths = set(paths_of(api.app.routes)) | {"/nothing/here", "/docs", "/"}
+    assert {"/health", "/classify", "/context", "/jurisdiction", "/report", "/map/save", "/map/confirm"} <= paths
     assert {path: ask(api.app, [EVIL], path, method).status for path in paths} == dict.fromkeys(paths, 421)
-    assert untouched(api, calls)
+    assert untouched(api, calls) and map_untouched(convex)
 
 
 def test_the_check_is_outside_every_other_middleware(api):

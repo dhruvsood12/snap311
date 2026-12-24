@@ -20,9 +20,9 @@ import {
   optionLabel,
   photoAddedText,
   plusOneDoneText,
-  plusOneBusyLabel,
   plusOneErrorLabel,
   plusOneFailedText,
+  plusOneRetryLabel,
   reportFailedText,
   reportWrittenText,
 } from '../src/a11yText.ts';
@@ -74,7 +74,17 @@ test('map messages', () => {
   assert.equal(mapSavedText(), 'Added to the live map.');
   assert.equal(mapRejectedText(), "The live map can't take this report. You can still copy it and file it on sf311.org.");
   assert.equal(mapSaveFailedText(), "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org.");
-  assert.equal(mapWaitingText(), "Can't reach the live map yet. Keep Fixline open, and it's added once the connection is back.");
+  assert.equal(mapWaitingText(), 'Still adding this to the live map. Keep Fixline open.', 'the save goes to our server and is never resent on its own, so the note promises no reconnect (#251)');
+  assert.equal(texts.mapBusyText('2 hours'), 'The map is busy. Try again in 2 hours.');
+  assert.equal(
+    texts.mapSaveLimitedText('5 minutes'),
+    'Too many reports were added to the map from your network. Try again in 5 minutes, or copy this report and file it on sf311.org.',
+    'the cap is per network, so it never says "you"',
+  );
+  assert.equal(texts.mapSaveLimitedText('a minute', 'MyLA311'), 'Too many reports were added to the map from your network. Try again in a minute, or copy this report and file it with MyLA311.');
+  assert.equal(texts.plusOneLimitedText('5 minutes'), 'Too many +1 taps came from your network. Try again in 5 minutes.');
+  assert.equal(texts.mapNeedsServerText(), "This copy of Fixline isn't connected to its server, so it can't add to the live map.");
+  assert.equal(texts.plusOneNeedsServerText(), "This copy of Fixline isn't connected to its server, so it can't add a +1.");
 });
 
 test('plus one messages', () => {
@@ -108,9 +118,9 @@ test('address matches are counted', () => {
 test('plus one labels start with the visible text', () => {
   assert.equal(plusOneErrorLabel(), 'Retry +1. Plus one failed.');
   assert.ok(plusOneErrorLabel().startsWith('Retry +1'));
-  const busy = plusOneBusyLabel('The map is busy. Try again in a minute.');
-  assert.equal(busy, 'Map busy, retry. The map is busy. Try again in a minute.');
-  assert.ok(busy.startsWith('Map busy, retry'));
+  const busy = plusOneRetryLabel('The map is busy. Try again in a minute.');
+  assert.equal(busy, 'Retry +1. The map is busy. Try again in a minute.', 'a busy map and the caller cap read like any Retry, with the reason');
+  assert.ok(busy.startsWith('Retry +1'));
 });
 
 test('no announcement text uses an em dash or the old product name', () => {
@@ -126,9 +136,13 @@ test('no announcement text uses an em dash or the old product name', () => {
     legendLabel: ['Water and sewer', 2],
     pinLabel: ['Pothole', 1, 'Main St', 'Other', false],
     areaLabel: [3, 2],
+    listCountText: [3, true],
+    cardCountText: [3, 160, 'meters', true],
+    totalsNoun: [{ reports: 9, partial: false, demos: 9, demoPartial: false }],
+    demoShareText: [{ reports: 9, partial: true, demos: 7, demoPartial: true }],
     zoomedText: [3],
     modeText: [true],
-    plusOneBusyLabel: ['The map is busy.'],
+    plusOneRetryLabel: ['The map is busy.'],
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
@@ -140,7 +154,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     inScreenOrder: ['Among its top 3.', 'Detail', '91%'],
     mapLoadedText: [[{ count: 2 }]],
   };
-  const skip = new Set(['sortPlaces', 'checkNews']);
+  const skip = new Set(['sortPlaces', 'checkNews', 'reportTally']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
   assert.ok(fns.length >= 16);
   for (const [name, fn] of fns) {
@@ -194,7 +208,7 @@ const PLUS_ONE_VISIBLE = {
   several: '+1 this report',
   done: '+1 added',
   error: 'Retry +1',
-  busy: 'Map busy, retry',
+  busy: 'Retry +1',
 };
 
 test('every +1 accessible name starts with its visible text', () => {
@@ -205,7 +219,7 @@ test('every +1 accessible name starts with its visible text', () => {
     several: texts.plusOneLabel(PLUS_ONE_VISIBLE.several),
     done: texts.plusOneDoneLabel(),
     error: plusOneErrorLabel(),
-    busy: plusOneBusyLabel('The map is busy.'),
+    busy: plusOneRetryLabel('The map is busy.'),
   };
   for (const [state, name] of Object.entries(names)) {
     assert.ok(name.startsWith(PLUS_ONE_VISIBLE[state]), `${state}: "${name}"`);

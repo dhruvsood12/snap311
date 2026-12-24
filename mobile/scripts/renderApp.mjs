@@ -79,6 +79,7 @@ export const screen = {
 };
 
 process.env.EXPO_PUBLIC_CONVEX_URL = 'https://render-test.invalid';
+process.env.EXPO_PUBLIC_API_BASE_URL = 'https://api.render-test.invalid';
 
 stubModule('react-native', {
   View,
@@ -125,6 +126,7 @@ stubModule('expo-location', {
 });
 stubModule('expo-localization', { getLocales: () => [{ languageTag: 'en-US', languageCode: 'en' }] });
 stubModule('expo', { requireNativeView: none, requireOptionalNativeModule: none });
+stubModule('expo-file-system', { File: class File {} });
 stubModule('convex/react', {
   ConvexReactClient: class {},
   useMutation: () => async () => 1,

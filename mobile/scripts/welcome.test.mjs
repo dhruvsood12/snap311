@@ -78,7 +78,7 @@ const APPROVED = [
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo, your phone or an address you type. Your phone's map service, Apple or Google, turns the location into an address, or a typed address into a location. Fixline's server checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, rounded to about a hundred meters, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when you added it and how many times people said they saw it too. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map. Reports on the map are hidden after ninety days and deleted within about a day after that.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo, your phone or an address you type. Your phone's map service, Apple or Google, turns the location into an address, or a typed address into a location. Fixline's server checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, rounded to about a hundred meters, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when you added it, how many times people said they saw it too and, if one was found, the name of the area near the place. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map. Reports on the map are hidden after ninety days and deleted within about a day after that.",
   },
 ];
 
@@ -120,7 +120,7 @@ test('the welcome copy follows the copy rules', async () => {
   assert.match(WELCOME_CARDS[1].body, /your city's 311 service \(SF311, MyLA311 or Get It Done\)/, 'each enabled city names its own 311 service, as its pack does');
   assert.match(WELCOME_CARDS[2].body, /the report's language/, 'the live map keeps the report language (convex schema)');
   assert.match(WELCOME_CARDS[2].body, /how the place was found: the photo, your phone or an address you typed\./, 'the live map keeps where the location came from (location_source)');
-  assert.match(WELCOME_CARDS[2].body, /how many open city reports were nearby, when you added it and how many times people said they saw it too\. It never keeps the photo\./, 'the live map keeps the nearby open count, when it was added and its +1 count');
+  assert.match(WELCOME_CARDS[2].body, /how many open city reports were nearby, when you added it, how many times people said they saw it too and, if one was found, the name of the area near the place\. It never keeps the photo\./, 'the live map keeps the nearby open count, when it was added, its +1 count and any area name');
   assert.match(WELCOME_CARDS[2].body, /The location comes from the photo, your phone or an address you type\./, 'a typed address is a location source too (index.tsx, location.ts)');
   assert.match(WELCOME_CARDS[2].body, /turns the location into an address, or a typed address into a location\./, 'the phone geocodes both ways (location.ts)');
 });
@@ -389,7 +389,7 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address\. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check\. The live map never stores the photo\. It keeps the category, agency and location, rounded to about 100 meters, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added and how many times people said they saw it too\. Fixline doesn't send the address or the report's text to the live map\. Reports on the map are hidden after 90 days and deleted within about a day after that\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address\. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check\. The live map never stores the photo\. It keeps the category, agency and location, rounded to about 100 meters, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added, how many times people said they saw it too and, if one was found, the name of the area near the location\. Fixline doesn't send the address or the report's text to the live map\. Reports on the map are hidden after 90 days and deleted within about a day after that\.",/,
   );
 });
 
@@ -910,6 +910,7 @@ const LIVE_MAP_FIELDS = {
   lng: { about: 'and location', welcome: 'and place' },
   jurisdiction: { folded: 'lat', why: 'the city the location is in' },
   place: { folded: 'lat', why: "the city's name, derived from the location" },
+  area: { about: 'the name of the area near the location', welcome: 'the name of the area near the place' },
   location_source: {
     about: 'how the location was found: the photo, your phone or an address you typed',
     welcome: 'how the place was found: the photo, your phone or an address you typed',

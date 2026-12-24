@@ -68,6 +68,8 @@ const { PLACE_CITIES } = await appModule('place.ts');
 const COMPANY_LINKS = ['Anthropic privacy policy', 'Convex privacy policy', 'Apple privacy policy', 'Google privacy policy', 'Expo privacy policy', 'Cloudflare privacy policy'];
 const HINT = 'Opens in your browser.';
 const MAP_REMOVAL = 'To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address.';
+const APP_ROUNDS =
+  "Our server, when you tap Add to map: the kind of problem and its agency, the location rounded to about 100 meters and how it was found, the report's language, how the category was chosen, and how many open city reports were nearby, if that was checked. Our server passes this on to Convex, with the name of the area near that location, if one was found. The app doesn't send your photo, your note, the street address or the report text for this.";
 
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 const doc = (name) => readFileSync(join(DOCS, name), 'utf8');
@@ -156,7 +158,7 @@ test('the operator line, the contact paragraph and its GitHub Issues link are ex
     assert.deepEqual(contact.body, [OPERATOR, CONTACT, { links: [CONTACT_LINK] }], `${document.title}: the operator line, the paragraph, then the one link`);
     assert.equal(contact.body[2].links[0], CONTACT_LINK, `${document.title}: the link is the shared constant`);
   }
-  assert.equal(PRIVACY_UPDATED, 'Last updated: December 23, 2026', "the privacy date moves with Anthropic's retention period, as the policy promises");
+  assert.equal(PRIVACY_UPDATED, 'Last updated: December 24, 2026', 'the privacy date moves whenever the policy text changes');
   assert.equal(TERMS_UPDATED, 'Last updated: December 21, 2026', 'the terms did not change, so their date stays');
   assert.equal(PRIVACY.updated, PRIVACY_UPDATED);
   assert.equal(TERMS.updated, TERMS_UPDATED);
@@ -292,10 +294,16 @@ test('everything that depends on the map backend deploy sits in the one live map
   assert.equal(PRIVACY.sections.filter((item) => item === DEPLOY_DEPENDENT_MAP_SECTION).length, 1, 'the privacy policy uses the constant itself, once');
   const live = sectionText(DEPLOY_DEPENDENT_MAP_SECTION).join(' ');
   assert.match(live, /the location the app used, rounded to about 100 meters/, 'the map service stores the point rounded to 3 decimals (roundCoord)');
+  assert.match(live, /the name of the area near that location, such as a neighborhood, if one was found/, 'saveReport stores a cleaned area only when the server sends one');
   assert.match(
     live,
-    /The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added and the \+1 count\./,
-    'listRecent and clusters return publicReport, not whole documents',
+    /The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the \+1 count and, if one was found, the name of the area near it\./,
+    'listRecent and clusters return publicReport, not whole documents, with area only when one is stored',
+  );
+  assert.match(
+    live,
+    /the name of the area near it\. Entries we made up to show how the map works are marked as demo\./,
+    'publicReport marks a SEED_MODEL_VERSION entry demo: true and gives out nothing else about model_version (#333)',
   );
   assert.match(live, /and the map service refuses them\./, 'save throws encampment_not_mapped');
   assert.match(live, /Map entries are hidden from the map after 90 days and deleted within about a day after that\./, 'the 90-day query window and the daily expireOld with RETENTION_ENABLED true');
@@ -305,14 +313,15 @@ test('everything that depends on the map backend deploy sits in the one live map
   assert.ok(live.includes(MAP_REMOVAL), 'the post-#160 replacement keeps this sentence unchanged (docs/V2-MUST-LAND.md row 22)');
   for (const document of [PRIVACY, TERMS]) {
     for (const other of document.sections.filter((item) => item !== DEPLOY_DEPENDENT_MAP_SECTION)) {
-      const text = sectionText(other).join(' ');
+      const text = sectionText(other).filter((line) => line !== APP_ROUNDS).join(' ');
       for (const word of DEPLOY_WORDS) {
         assert.doesNotMatch(text, word, `${document.title} / ${other.id}: deploy-dependent wording belongs in the live map section`);
       }
     }
   }
   const code = source('policyText.ts');
-  assert.equal(code.split('rounded to about 100 meters').length - 1, 1, 'policyText.ts says it in one place');
+  assert.equal(code.split('rounded to about 100 meters').length - 1, 2, 'policyText.ts says it in two places: what the map stores, and what the app sends');
+  assert.equal(sectionText(PRIVACY.sections.find((item) => item.id === 'recipients')).filter((line) => line === APP_ROUNDS).length, 1, 'the one rounding sentence outside the live map section is the Add to map bullet');
   const privacy = doc('PRIVACY.md');
   assert.equal(privacy.split(`## ${DEPLOY_DEPENDENT_MAP_SECTION.heading}\n`).length - 1, 1, 'PRIVACY.md has the section once');
   assert.ok(
@@ -320,6 +329,23 @@ test('everything that depends on the map backend deploy sits in the one live map
     'the PRIVACY.md maintainer note names the same deployed commit as MAP_BACKEND_DESCRIBED',
   );
   assert.notEqual(MAP_BACKEND_DESCRIBED, '9500df9', 'the v1 map functions were replaced on the deployment on 2026-12-21');
+});
+
+test("the Add to map bullet's rounding is the app's own, not the deploy's: the body the app sends is already rounded and has no address or report text (#251)", async () => {
+  const { roundCoord, saveBody } = await appModule('mapWrite.ts');
+  assert.equal(roundCoord(37.7651234), 37.765);
+  assert.equal(roundCoord(-122.4194567), -122.419);
+  const body = saveBody(
+    { category: 'graffiti', display_name: 'Graffiti', agency: 'PW', lat: 37.7651234, lng: -122.4194567, address: null, location_source: 'gps', language: 'en', title_en: '', model_label: 'graffiti', confidence: 0.5, chosen_by: 'model', agrees_with_classifier: true, model_version: 'm' },
+    '0'.repeat(32),
+  );
+  assert.deepEqual([body.lat, body.lng], [37.765, -122.419]);
+  for (const field of ['address', 'title_en', 'image_b64', 'user_note', 'description', 'title']) {
+    assert.ok(!(field in body), `the app doesn't send ${field} for this`);
+  }
+  const http = source('api/http.ts');
+  assert.match(http, /`\$\{base\}\/map\/save`/, 'Add to map goes to our server');
+  assert.match(http, /`\$\{base\}\/map\/confirm`/, '+1 goes to our server');
 });
 
 test('docs/PRIVACY.md and docs/TERMS.md mirror the in-app text exactly, above their maintainer notes', () => {
@@ -494,6 +520,7 @@ test('the policy text and docs describe the three cities the app covers, not San
   }
   const recipients = section(PRIVACY, 'recipients');
   assert.match(recipients, /If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added\./, 'the address search tries each city');
+  assert.ok(recipients.includes("To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's name by itself, or a point the service found."), 'the policy lists every kind of address lookup the app makes (#226)');
   assert.doesNotMatch(recipients, /adds San Francisco, CA/);
   assert.match(recipients, /for a point in Los Angeles, our server sends a small area around it/);
   assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\./);
