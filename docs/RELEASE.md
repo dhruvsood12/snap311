@@ -241,7 +241,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 ## Since v2.0
 v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request, which contains #323, and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
 
-**Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator: the Call 911 card and the late 911 alert ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), and Los Angeles and San Diego without *Write my report* (#332). The rest rests on tests, reviews and, for the map pins, the map library's source.
+**Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator (#332): the Call 911 card and the late 911 alert ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), Los Angeles and San Diego without *Write my report*, and on the map, taps on pins and the cards of demo reports. The rest rests on tests and reviews. What a screen reader says hasn't been checked.
 
 **The report writer's default model is still Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`).
 
@@ -255,6 +255,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - pins have a name for screen readers on iPhone;
   - the list says how long ago a report was added;
   - at the largest text, a place card's details and buttons can be reached again (#307).
+  - **Two faults seen on Dec 24 on the iPhone Simulator:** with the map's key open, a tapped pin hides the whole map behind its card (#335), so press *Hide key* first. And a place's own pin is usually hidden behind its card (#336).
 - **Report and Result.** #330: Back closes an open category list and keeps the written report. Screen readers now hear why a report failed. Long language names no longer break inside a word.
 - **San Francisco's reports.** #295: the prompt no longer tells Claude to turn down problems on private property. No evaluation has tested that on Claude Opus 5.5.
 - **The privacy policy.**
@@ -272,7 +273,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **A repeated Add to map or +1 counts once,** so a retry after a lost connection can't add a second pin.
 - **After the deploy, an older copy of the app can't add to the map.** It says that the map can't take the report.
 - **An entry can name the area it is near (#306, #320),** for people who can't see the map. It is off until `MAP_AREA_CITIES` turns a city on, and only San Diego can be turned on today. Only San Francisco reports can be added to the map, so no entry made in the app gets a name that way.
-- **The map marks its 7 demo reports (#333).** Their cards say that Fixline made them up, and the list, the pin names and the totals call them demo reports. A demo never shares a pin with a real report, and its card has no +1 and no *Report it too*. It's built and tested in code, but no device has shown it, and the live map shows it only after the deploy.
+- **The map marks its 7 demo reports (#333).** Their cards say that Fixline made them up, and the list, the pin names and the totals call them demo reports. A demo never shares a pin with a real report, and its card has no +1 and no *Report it too*. The iPhone Simulator has shown it, with made-up places (#332). The live map shows it only after the deploy.
 - **For whoever runs the server:** set `MAP_CONVEX_URL` and `MAP_WRITE_KEY`, or Add to map and +1 answer 503. `npm run seed:clear` no longer deletes the map's demo reports (#296).
 
 ### For whoever runs the server

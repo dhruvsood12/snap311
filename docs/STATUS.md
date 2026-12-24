@@ -5,9 +5,9 @@ Milestone: V2, three-city coverage (San Francisco, Los Angeles, San Diego) and a
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Now (Dec 23 2026)
-Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request merges before the one that brings this page. Neither is in the lists below, and anything here may have moved on since. What blocks the tag was updated on Dec 24, after the device checks of that night.
+Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request merges before the one that brings this page. Neither is in the lists below, and anything here may have moved on since. What blocks the tag was updated on Dec 24, after that night's two iPhone sessions.
 
-**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection, area names and the mark on its demo reports. Its milestone holds four issues: #251, #306, #332 and #333. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
+**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection, area names and the mark on its demo reports. Its milestone held four issues then: #251, #306, #332 and #333. #335 joined them on Dec 24. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
 
 - **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, which contains #323. The one that brings this page adds four server fixes: #302, #315, #322 and #328. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). As of Dec 23 it has no committed result.
@@ -18,12 +18,13 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
 
 **What blocks the v2.0.1 tag:**
 1. **The live map's deploy** (#251, #306 and #333). The code is merged and isn't running. Until the deploy, the map still takes writes from anyone, its demo reports aren't marked, and an app started from `main` can't add to it, because the server has no key for the map yet. The deploy needs Dhruv's yes.
-   - **The demo mark (#333) is built and tested in code.** The map's 7 demo reports say that Fixline made them up, never share a pin with a real one, and have no +1 and no *Report it too*. No device has shown it yet.
-2. **What is left of the 911 checks on devices** (#305, #317): the late alert on Android, and VoiceOver and TalkBack reading the Call 911 card. VoiceOver needs a real iPhone, because the Simulator doesn't have it. The iPhone Simulator has shown the rest, all but the alert over the camera ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)).
-3. **The iPhone check of #318's map pins.**
-4. **A short iPhone check of the final version,** with the live map's write protection (#251) and the demo mark (#333).
+   - **The demo mark (#333) is built and tested in code.** The map's 7 demo reports say that Fixline made them up, never share a pin with a real one, and have no +1 and no *Report it too*. The iPhone Simulator showed that on Dec 24, with made-up places (Release, below).
+   - **After the deploy come the live map's own checks,** its write protection among them (#251).
+2. **What is left of the 911 checks on devices** (#305, #317): the late alert on Android, VoiceOver and TalkBack reading the Call 911 card, and a spot check of the card and the late alert on the final version. VoiceOver needs a real iPhone, because the Simulator doesn't have it. The iPhone Simulator has shown the rest, all but the alert over the camera ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)).
+3. **#335: with the map's key open, a tapped pin hides the whole map behind its card.** Seen on Dec 24 on the iPhone Simulator. Nothing is lost, and *Hide key* before the tap avoids it.
+4. **The header check for #322,** on iOS and Android: that the app sends neither `Origin` nor `Sec-Fetch-Site`. The API now refuses requests by these two.
 
-#332 lists items 2 to 4 as steps, and Release, below, says why each is owed. Never tap *Call 911* or *In danger? Call 911* to test them: both call 911 for real.
+#332 lists the steps for the checks in items 1 and 2, and Release, below, says why they're owed. Never tap *Call 911* or *In danger? Call 911* to test them: both call 911 for real.
 
 **Doesn't block it** (decided Dec 23 and 24): the late 911 alert over the camera, which the Simulator doesn't have, and the alert coming back after a call that couldn't start. No phone has shown either.
 
@@ -97,6 +98,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 - **Fixed since then, by the pull request that brings this page:** #302, #315, #322 and #328. #322 closes once a device check, on iOS and Android, has shown that the app sends neither `Origin` nor `Sec-Fetch-Site`, the two headers its check reads. What it can't see, a plain GET to an `http` address, goes with #255.
 - **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330).
 - **Ones that touch v2.0's wording:** #248 (the README's screens are v2.0's since #290; the Los Angeles one is retaken with #294's pictures), #252 (SF reports have no contact gate) and #258 (the two failing eval criteria, diagnosed in #264). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
+- **Opened on Dec 24:** #335 (in the v2.0.1 milestone; it blocks the tag), and #334 and #336 (in Later).
 - **Next look for Los Angeles's 2027 dataset:** December 31, then weekly (#240).
 
 ### Release
@@ -114,8 +116,12 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
   - **These two don't block the tag** (decided Dec 23 and 24), and the release notes have to say that nobody has seen them.
     - **The alert over the camera.** The Simulator has no camera, so it needs a real phone. The same alert passed over the photo picker, which covers the app in the same way.
     - **The alert coming back after a call that couldn't start.** It was tested in code only. Only a real phone can show it, because the Simulator reports a failed call as a success. Trying it needs Dhruv's yes and a throwaway build with a harmless number, never 911.
-- **Owed before v2.0.1 is tagged: the iPhone check of #318's map pins.** Tap a pin in the middle of the map, one near its edge, a spot just above a pin, and each of two pins close together. The right card should open, or the map should take the tap, and no bubble should show. No device has shown this change: it rests on the map library's source, a measurement of its empty callout on the Mac and the app tests.
-- **Owed before v2.0.1 is tagged: a short iPhone check of the final version** (#251, #333). The checks of Dec 23 to 24 ran at `5f025f9`, before the map's demo mark was added.
+- **Done: the iPhone check of #318's map pins and of the demo mark** (#332, #333). A Claude agent ran it on Dec 24, 03:51 to 04:17 UTC, at `4d2f086`, in the iPhone 17 Pro Simulator with iOS 26.3, with made-up places and the key closed. The app's map code there is the same as at `e263803`.
+  - **The pins:** one in the middle, one near the edge and each of two close together opened their own card. A tap just above a pin opened nothing: the map took it. No bubble showed.
+  - **The demo reports:** the cards had their words, for one report and for several, with no +1 and no *Report it too*. A real report 44 m away kept both, and its own pin. The totals and the list say demo.
+  - **Two faults were seen.** #335 blocks the tag: with the key open, a tapped pin hides the whole map behind its card. #336 can wait: a place's own pin is usually hidden behind its card.
+- **Owed before v2.0.1 is tagged: a spot check of the 911 card and the late alert on the final version** (#332). The checks of Dec 23 to 24 ran at `5f025f9`. It needs a photo, and on Dec 24 the Mac was too busy for it.
+- **Owed before v2.0.1 is tagged: the live map's checks after its deploy** (#251), and the header check for #322 ("Now", above).
 - Still open from earlier: Los Angeles's 2027 dataset, which the city hadn't published on Dec 23 (row 11; #240); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)
