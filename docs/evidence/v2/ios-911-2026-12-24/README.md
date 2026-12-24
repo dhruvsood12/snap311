@@ -179,7 +179,7 @@ The server refuses requests that a browser sends from another website. It knows 
     +const PREPARE_TIMEOUT_MS = 180_000;
 ```
 
-**The emulator's location permission:** Expo Go had location access denied there, left from an earlier test, so the app found no place for the photo. It was granted with adb for this check and set back to denied afterwards. Google's Location Accuracy service was declined.
+**The emulator's location permission:** Expo Go had location access denied there, left from an earlier test, so the app found no place for the photo. It was granted with adb for this check and set back to denied afterwards, but only half of that lasted. The emulator was switched off seconds later, before Android had written the change to disk. Started from its saved state, as for this check, it shows the permission denied. After a cold start it still shows it granted, seen at 06:52Z. Google's Location Accuracy service was declined.
 
 **Not a store build:** both ran in Expo Go, whose network code belongs to Expo Go.
 
