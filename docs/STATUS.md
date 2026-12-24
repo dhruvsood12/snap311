@@ -127,7 +127,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
   - **No bubble shows over a tapped pin.** In that session every tapped pin was behind its card, so nobody could see. In the next one a pin stayed in view above its card and was filmed three times: its ring and the card came in the same frame, and nothing else showed over it ([part 3](evidence/v2/ios-911-2026-12-24/README.md#part-3-the-key-fold-and-the-bubble)).
   - **The demo reports:** the cards had their words, for one report and for several, with no +1 and no *Report it too*. A real report 44 m away kept both, and its own pin. The totals and the list say demo.
   - **Two faults were seen.** #335: with the key open, a tapped pin hid the whole map behind its card. It's fixed (next item). #336 can wait: a place's own pin is usually hidden behind its card.
-- **Done: the iPhone check of #335's fix** ([part 3](evidence/v2/ios-911-2026-12-24/README.md#part-3-the-key-fold-and-the-bubble), #332). A Claude agent ran it on Dec 24, 05:13 to 05:19 UTC, at `6ed966c`, in the same Simulator, with made-up places. The app's code hasn't changed since.
+- **Done: the iPhone check of #335's fix** ([part 3](evidence/v2/ios-911-2026-12-24/README.md#part-3-the-key-fold-and-the-bubble), #332). A Claude agent ran it on Dec 24, 05:13 to 05:19 UTC, at `6ed966c`, in the same Simulator, with made-up places. The map's code in the app hasn't changed since.
   - The key folded when a card opened, the map stayed visible above the card, and the key was back after closing.
   - All pins move up at that moment, because the map gets taller. Design saw the film and accepts that for v2.0.1.
   - With a card open, the notice that the map isn't updating can now be seen. Only the app's tests show that.
