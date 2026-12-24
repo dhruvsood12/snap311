@@ -663,6 +663,14 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **The server keeps no word of the report afterward.** The filter reads the answer and the address word by word, so it empties its caches when it ends, as the check for the other cities does (#328).
   - **The filter is in v2.0.1.** Earlier releases don't have it. The coordinator decided on 2026-12-26 that it goes in before the tag. Until then it was planned for after v2.0.1.
 
+## 2026-12-25
+- **DECIDED (2026-12-24, by the coordinator session; built on 2026-12-25): the live map takes a point only where `/report` would write a report** (#354). Before, `/map/save` took any point on Earth. Only a script could send one, because the app adds only written reports.
+  - **What it answers for Los Angeles and San Diego:** they follow `REPORT_V2_CITIES`, so they're off today, and they open together with their reports.
+  - **One rule:** `/report`, `/context` and `/map/save` ask `_report_decision` in `serve/app.py`. Without the boundary file, the map does what `/report` does.
+  - **Near a city's line, the map asks about five points and not one.** `/report` gets the exact point and the map a rounded one, which can be on the other side of the line. Asking only about the rounded point would refuse residents' own written reports there. So the server also asks about the corners of the square that rounds to it. The price is that a pin can lie just outside a city, by less than 100 m. The author of the change chose this.
+  - **The answer** is 422 with the code `map_rejected`, which the app already knows, so the app needs no change.
+  - **A +1 isn't checked,** because `/map/confirm` carries no place. The 7 demo reports are all in San Francisco in `convex/functions/seed.ts`, but an entry anywhere would keep its +1.
+
 ## 2026-12-28
 - **APPROVED (2026-12-28): four wordings for the rest of California, so that change goes in with its links to 12 report pages, right after v2.0.1 is tagged.** Dhruv answered (a), (b) and (c) at 10:57 UTC, in the side chat: "a - yes b - yes c - yes". Then he answered (d) at 11:16 UTC, in the coordinator's session: "Yes, both". The coordinator relayed both.
   - **(a) The Terms may say that Fixline links to some places' pages.** The links made two sentences untrue that Dhruv had approved for this change on 2026-12-23:
