@@ -541,7 +541,9 @@ def test_an_answer_and_a_note_are_only_ever_text(made):
 def test_the_flagged_words_are_highlighted_and_only_as_whole_words(made):
     read = reading(made("flags"))
     with served(read) as page:
-        assert "<mark>ayuda-calles.example.com</mark>" in page.ask("/read/es").text
+        assert "<mark>Recreation and Parks</mark>" in page.ask("/read/vi").text
+        spanish = page.ask("/read/es").text
+    assert "<q>ayuda-calles.example.com</q>" in spanish and R.SF_WORDS["es"]["note"] in spanish, "the page shows what a resident gets"
     assert A.marked("presente, sent; 请访问evil.co网站", ["sent", "evil.co"]) == "presente, <mark>sent</mark>; 请访问<mark>evil.co</mark>网站"
 
 
