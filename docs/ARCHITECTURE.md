@@ -1,6 +1,6 @@
 # Fixline: architecture
 
-How Fixline is put together, checked against the code at `5f025f9` (December 24, 2026). The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
+How Fixline is put together, checked against the code at `e263803` (December 24, 2026). The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
 
 ## The parts
 | Part | What it does | Where |
@@ -54,7 +54,7 @@ This is what `main` does. The live map doesn't run it yet if [SECURITY.md](../SE
 
 - **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, a +1 count and, if one was found, the name of the area near the point. Our server finds that name ([area_name.py](../serve/area_name.py)), only for the cities `MAP_AREA_CITIES` turns on, and the map checks it again ([areaName.ts](../convex/functions/areaName.ts)).
 - **Shown to anyone:** the category, its work group, the rounded point, the day, the +1 count, when one is stored, the area name, and a demo mark on an entry we made up ([publicReport](../convex/functions/reports.ts)). There is a city field too, but the app doesn't fill it yet.
-- **Refused or dropped:** encampment reports are refused. An address or a title is dropped if one is sent.
+- **Refused or dropped:** encampment reports are refused, and so is a save that claims to be one of our demos. An address or a title is dropped if one is sent.
 - **Kept for 90 days:** the entries. Older ones are hidden, and a daily job deletes them ([crons.ts](../convex/functions/crons.ts)). The deletion is on for the live map ([STATUS](STATUS.md#live)) and off by default in a fresh copy (`RETENTION_ENABLED`).
 - **Kept for about a day:** a receipt of each save and +1, with its random number, the entry and, for a +1, the new count ([mapWrites.ts](../convex/functions/mapWrites.ts)). With it, a repeat after a timeout counts once. It doesn't say who tapped.
 
@@ -92,7 +92,7 @@ No alternative is on record.
 ### The map never has the exact location
 - **Instead of:** storing the exact point and address, as v1.0 did, or keeping a finer point in private to group reports.
 - **Why:** Dhruv chose rounded points for the public map. The private point was built, then taken out: by adding reports around a hidden one and watching which joined it, a reviewer could find it more exactly than the map showed ([commit](https://github.com/dhruvsood12/snap311/commit/9e56adc9c1ce5124a8ced6f6ad8534fc480ffaf0)).
-- **Cost:** reports of one kind within 160 m share a pin, though they can be different problems. The map is also live, so anyone watching sees each new entry within seconds. Dhruv chose that over a delay.
+- **Cost:** residents' reports of one kind within 160 m share a pin, though they can be different problems. The map is also live, so anyone watching sees each new entry within seconds. Dhruv chose that over a delay.
 - **Evidence:** decisions of [December 17](DECISIONS.md#2026-12-17) and [December 19](DECISIONS.md#2026-12-19), [the test that replays the attack](../convex/tests/locationOracle.test.ts).
 
 ### What's added to the map goes through our server
