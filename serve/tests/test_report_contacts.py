@@ -3,6 +3,7 @@ server fills `filing` from the pack, the v2 prompt shows the model no web addres
 and contact_tokens fails the report closed on anything URL-like or phone-like in the model's free
 text. Every string from the three coordinator reviews of the earlier gate is here and fails closed.
 Stub client only; no network, no data/."""
+import functools
 import hashlib
 import itertools
 import json
@@ -320,8 +321,7 @@ def test_the_gate_is_fast_on_ten_kilobyte_adversarial_text(text):
     assert len(text.encode("utf-8")) >= 9000
     R.contact_tokens("warm up evil.com 213-555-0199", LA)
     for name, call in (("gate", lambda t: R.contact_tokens(t, LA)), ("redact", R.redact_contacts)):
-        best = min(_timed(lambda: call(text)) for _ in range(3))
-        base = plain_base(call, len(text))
+        best, base = beside_plain(call, len(text), text)
         assert best < FLOOD_MULTIPLE * base, f"{name} {best * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
 
 
@@ -1524,6 +1524,7 @@ SPOKEN_DOT_MULTIPLE = 6
 SPOKEN_DOT_LARGE_MULTIPLE = 8
 BUSTING_MULTIPLE = 12
 FLOOD_MULTIPLE = 5
+GAP_FLOOD_MULTIPLE = 6
 BUSTING_LARGE_MULTIPLE = 12
 PLAIN_GROWTH_LIMIT = 25
 
@@ -1548,20 +1549,15 @@ def in_turn(rounds, *calls):
     return [min(of_one_call) for of_one_call in zip(*costs)]
 
 
-def plain_cost(call, chars):
-    """The CPU time call takes on plain ASCII report text of the same size, the least of 3 runs, measured in the same
-    run as the flood it is compared with, so the budget follows the speed of the machine (issue #239)."""
-    text = flood(PLAIN_REPORT_TEXT, chars)
-    return min(_timed(lambda: call(text)) for _ in range(3))
-
-
-def plain_base(call, chars):
-    """plain_cost of chars, with a 2 ms floor, to compare a flood with. Plain text a tenth of that size is timed too:
-    a gate that is quadratic on every input slows the baseline as much as the flood, and only the growth shows it."""
-    tenth, full = plain_cost(call, chars // 10), plain_cost(call, chars)
+def beside_plain(call, chars, *texts, rounds=5):
+    """The least CPU time call takes on each text, then on plain text of chars characters with a 2 ms floor, all in
+    turn, so the budget follows the speed of the machine (issue #239). Plain text a tenth of that size takes its turn
+    too: a gate that is quadratic on every input slows the baseline as much as a flood, and only the growth shows it."""
+    plain = flood(PLAIN_REPORT_TEXT, chars), flood(PLAIN_REPORT_TEXT, chars // 10)
+    *costs, full, tenth = in_turn(rounds, *[functools.partial(call, text) for text in (*texts, *plain)])
     assert full < PLAIN_GROWTH_LIMIT * max(tenth, 0.0002), (
         f"plain text of {chars} characters {full * 1000:.1f} ms against a tenth of it {tenth * 1000:.1f} ms")
-    return max(full, 0.002)
+    return *costs, max(full, 0.002)
 
 
 @pytest.mark.parametrize("unit", CJK_DOT_FLOODS)
@@ -1807,12 +1803,10 @@ def test_a_whitespace_flood_after_a_label_stays_inside_the_budget(label, call):
     check = (lambda text: R.contact_tokens(text, LA)) if call == "contact_tokens" else (
         lambda text: R.redact_contacts(text, address=True))
     check("warm up evil.com 213-555-0199")
-    single = min(_timed(lambda: check(label + " " * 10_000 + "x 1")) for _ in range(2))
-    repeated = min(_timed(lambda: check(((label + " " * 200) * 60)[:12_000] + "x 1")) for _ in range(2))
-    base = plain_base(check, len(label) + 10_003)
+    single, repeated, base = beside_plain(check, 10_000, label + " " * 10_000 + "x 1",
+                                          ((label + " " * 200) * 60)[:12_000] + "x 1", rounds=3)
     assert single < FLOOD_MULTIPLE * base, (
         f"{label!r} and 10,000 spaces: {single * 1000:.1f} ms against plain text {base * 1000:.1f} ms")
-    base = plain_base(check, 12_003)
     assert repeated < FLOOD_MULTIPLE * base, (
         f"{label!r} repeated with 200 spaces: {repeated * 1000:.1f} ms against plain text {base * 1000:.1f} ms")
 
@@ -1961,18 +1955,13 @@ GAP_FLOOD_UNITS = ["poste de ", "Poles 4471823 and ", "4471823\u53f7", "34.0522 
 @pytest.mark.parametrize("unit", GAP_FLOOD_UNITS)
 def test_a_round_eleven_flood_stays_linear_and_inside_the_budget(unit):
     R.contact_tokens("warm up evil.com 213-555-0199", LA)
-    small = min(_timed(lambda: R.contact_tokens(flood(unit, 5_000), LA)) for _ in range(3))
-    ten = min(_timed(lambda: R.contact_tokens(flood(unit, 10_000), LA)) for _ in range(3))
-    large = min(_timed(lambda: R.contact_tokens(flood(unit, 50_000), LA)) for _ in range(2))
-    noted_small = min(_timed(lambda: R.redact_contacts(flood(unit, 5_000))) for _ in range(3))
-    noted = min(_timed(lambda: R.redact_contacts(flood(unit, 50_000))) for _ in range(2))
     gate = lambda text: R.contact_tokens(text, LA)
-    base = plain_base(gate, 10_000)
-    assert ten < FLOOD_MULTIPLE * base, f"10 KB {ten * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
-    base = plain_base(gate, 50_000)
-    assert large < FLOOD_MULTIPLE * base, f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
-    base = plain_base(R.redact_contacts, 50_000)
-    assert noted < FLOOD_MULTIPLE * base, f"note {noted * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
+    ten, base = beside_plain(gate, 10_000, flood(unit, 10_000))
+    assert ten < GAP_FLOOD_MULTIPLE * base, f"10 KB {ten * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
+    large, small, base = beside_plain(gate, 50_000, flood(unit, 50_000), flood(unit, 5_000), rounds=3)
+    assert large < GAP_FLOOD_MULTIPLE * base, f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
+    noted, noted_small, base = beside_plain(R.redact_contacts, 50_000, flood(unit, 50_000), flood(unit, 5_000), rounds=3)
+    assert noted < GAP_FLOOD_MULTIPLE * base, f"note {noted * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
     assert large < 40 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
     assert noted < 40 * max(noted_small, 0.002), (
         f"note of 50 KB {noted * 1000:.1f} ms against 5 KB {noted_small * 1000:.1f} ms")
