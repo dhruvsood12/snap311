@@ -176,7 +176,7 @@ for (const [name, more] of [
         await screen.answer(0, DANGER);
         await screen.pass(3000);
         const buttons = screen.buttons();
-        assert.ok(buttons.includes('Call 911') && buttons.includes(CHANGE) && buttons.includes(BACK), String(buttons));
+        assert.deepEqual([...buttons].sort(), [BACK, 'Call 911', CHANGE, 'Why this route'], 'every button on the page, so none is left out below');
         for (const button of buttons.filter((label) => label !== CHANGE && label !== BACK)) {
           await screen.press(button);
           assert.ok(screen.text().includes(TITLE), `${button} took the 911 card away`);
@@ -187,11 +187,12 @@ for (const [name, more] of [
   });
 }
 
-test('source guard: both failed-lookup cards wait while a report is there or being written, and a report is dropped in one place only', () => {
+test('source guard: both failed-lookup cards wait while a report is there or being written, and no other button looks again', () => {
   const code = readFileSync(new URL('../src/app/result.tsx', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(code.includes("{!placed && contextState === 'error' && !report && reportState !== 'loading' ? ("), 'the card for a place that was not found');
   assert.ok(code.includes("{location && placed && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? ("), 'the card for a check that failed');
-  assert.equal(code.split('onPress: retryCheck').length - 1, 2, 'and no other button looks again');
+  assert.equal(code.split('onPress: retryCheck').length - 1, 2, 'one button on each card');
+  assert.equal(code.split('retryCheck').length - 1, 3, 'the function and those two buttons, nothing else');
 });
 
 test('an emergency for the category on screen still says what Claude made of it', async (t) => {
