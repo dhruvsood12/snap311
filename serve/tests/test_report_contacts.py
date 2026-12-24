@@ -864,6 +864,9 @@ CAPS_MULTIPLE = 3.5
 
 
 def test_the_gate_is_fast_at_the_request_caps():
+    """CAPS_MULTIPLE is set to catch a quadratic street-ending search in _phone_spans: one that searches all the text
+    before each digit run, on every run and not only before an ordinal ending, takes about 4 times plain text here, and
+    clean code about 2. The same search kept behind the ordinal check never runs on these inputs."""
     import serve.app as appmod
     note = ("1234567 x " * 60)[:500]
     req = request(note=note, location={"lat": 34.05223, "lng": -118.24368, "address": ""})
