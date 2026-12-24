@@ -45,7 +45,7 @@
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/03-result-la-dark.png">
-    <img src="docs/media/03-result-la-light.png" width="170" alt="The result in Los Angeles: Graffiti at 0.92 confidence, at 200 N Spring St. MyLA311 lists this as Graffiti Removal. There is one open report within 75 m, with the buttons Same issue, add mine and Different, file anyway. This is usually fixed in about 1 day, most within 2.">
+    <img src="docs/media/03-result-la-light.png" width="170" alt="The result in Los Angeles: Graffiti at 0.92 confidence, at 200 N Spring St. MyLA311 lists this as Graffiti Removal. There are no open reports of the same kind within 75 m, and this is usually fixed in about 1 day, most within 2.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/04-result-sd-dark.png">
@@ -53,7 +53,7 @@
   </picture>
 </p>
 
-*Fixline v2.0 on the iPhone 17 Pro Simulator in Expo Go, in your light or dark theme. All the photos are San Francisco validation photos; for the Los Angeles and San Diego screens, the Simulator's location was set to that city's City Hall. The category comes from the served model, and nearby reports and fix times come from each city's open data. The three result screens are cropped above the report button. The model's accuracy hasn't been measured in Los Angeles or San Diego.*
+*Fixline v2.0 on the iPhone 17 Pro Simulator in Expo Go, in your light or dark theme. The Los Angeles screen is from a newer build. All the photos are San Francisco validation photos; for the Los Angeles and San Diego screens, the Simulator's location was set to that city's City Hall. The category comes from the served model, and nearby reports and fix times come from each city's open data. The three result screens are cropped above the main button. The model's accuracy hasn't been measured in Los Angeles or San Diego.*
 
 <details>
 <summary><b>More screens</b></summary>
