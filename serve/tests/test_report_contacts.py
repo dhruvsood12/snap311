@@ -891,6 +891,45 @@ def test_the_gate_is_fast_at_the_request_caps():
         assert best < CAPS_MULTIPLE * max(base, 0.002), f"{best * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
 
 
+class CountedRe:
+    """The re module, adding up in read the characters its functions are handed."""
+    TEXT_AT = {"search": 1, "match": 1, "fullmatch": 1, "findall": 1, "finditer": 1, "split": 1, "sub": 2, "subn": 2}
+
+    def __init__(self):
+        self.read = 0
+
+    def __getattr__(self, name):
+        real, at = getattr(re, name), self.TEXT_AT.get(name)
+        if at is None:
+            return real
+
+        def counted(*args, **kwargs):
+            self.read += len(args[at])
+            return real(*args, **kwargs)
+        return counted
+
+
+READ_BOUND = 10
+
+
+def test_the_gate_never_searches_the_text_from_its_start_for_each_number(monkeypatch):
+    """Counted, not timed, so it says the same on any machine: the characters one call hands to re.search and the re
+    module's other functions, on phone numbers at the request caps, each before an ordinal ending ("1234567 61st"), the
+    only case in which _phone_spans looks for a street. Clean code hands them under two for each one of the text.
+    A street search that reads the text from its start, behind the ordinal check or on every run, hands them hundreds.
+    It can't see a compiled pattern's own methods, a slice or a loop, nor how long anything takes: the timed tests are
+    there for those."""
+    text = "1234567 61st " * 1261
+    assert R.contact_tokens(text, LA)["phones"] == ["1234567"] * 1261
+    counted = CountedRe()
+    monkeypatch.setattr(R, "re", counted)
+    for name, call in (("gate", lambda: R.contact_tokens(text, LA)), ("note", lambda: R.redact_contacts(text)),
+                       ("address", lambda: R.redact_contacts(text, address=True))):
+        counted.read = 0
+        call()
+        assert 0 < counted.read <= READ_BOUND * len(text), f"{name}: {counted.read / len(text):.1f} for each character"
+
+
 DOT_FORMS = [0xa78f, 0x16eb, 0x2e31, 0x1427, 0x2981, 0x2e30, 0xa4f8, 0xb7, 0x2027, 0x30fb, 0x2e33, 0x701, 0x702, 0xa60e, 0x2e3c,
              0x387, 0x2219, 0x22c5, 0x2022, 0x2024, 0xfe52]
 
