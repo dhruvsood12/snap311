@@ -228,7 +228,8 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 - `/health` is not `ok`, or its `model_version` is not `ens2-siglip2-dinov2-s13`.
 - `/classify` returns a 5xx for a valid JPEG, or a warm request takes over 5 s. The measured time per image is 159.3 ms (`reports/parity_ens2-siglip2-dinov2-s13.json: timing.batched_ms_per_image_all_members`).
 - Without a key, `/report` answers a valid request with anything but 503, or 429 once a caller passes the limit for a minute (#275). Any other answer would mean it is trying to spend.
-- `reports:save` accepts a non-finite number, a string over its cap or an unknown category, or the Convex write-limit tests fail.
+- The map takes a write without its key: `reports:save` or `reports:confirm` stores anything, or the map service's own `/map/save` answers anything but 403 to a call without the key.
+- `/map/save` on the API accepts a non-finite number, a string over its cap or an unknown category, or the Convex write-limit tests fail.
 - `/report` or `/classify` takes a body over 11 MB, declared or chunked, without answering 413 `too_large`.
 - `scripts/check_all.sh` or CI fails on `main`.
 
@@ -236,10 +237,21 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 1. Revert the PR with `git revert`, through a PR. Never push to `main`, force-push or rewrite history (`CLAUDE.md`).
 2. API: once the revert is merged, run `git pull --ff-only` in the main checkout. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
 3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
+   - **Going back to before #251** opens the map to writes from anyone again, so only Dhruv decides it. The lead tried these steps twice on December 24, 2026, on a local copy, never on the live map, and the entries stayed:
+     - Empty `MAP_AREA_CITIES` and restart the API.
+     - Before you push the older functions, add `area: v.optional(v.string())` to the `reports` table in their `convex/functions/schema.ts`. Without that line, Convex refuses them while any stored entry has an area name, and the new ones stay live.
+     - Empty the `writeRequests` table by hand. The privacy policy says that its records stay for about a day, and nothing deletes them any more.
+     - What it breaks: today's app can't add to the map. The demo marks go, and demo reports group with real ones again. Never run the older `npm run seed:clear` afterwards, because it deletes the demo reports too.
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request, which contains #323, and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request (#340), which contains #323, and after it #342, with the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1.
+
+**What comes before the tag, in order** ([STATUS](STATUS.md), under "Now", has the details):
+1. the live map's checks, with a look at the Map tab in the iPhone Simulator. These are done;
+2. the late 911 alert on Android, with TalkBack;
+3. VoiceOver on Dhruv's iPhone;
+4. one CI run on `main`, started by hand on the commit to be tagged (Pre-deploy, above).
 
 **Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator (#332): the Call 911 card and the late 911 alert, taps on map pins, the cards of demo reports and the map's key folding when a card opens ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), and Los Angeles and San Diego without *Write my report*. The rest rests on tests and reviews. What a screen reader says is still open.
 
@@ -267,15 +279,16 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - The live map's pull request: it lists every kind of address lookup that the app sends to Apple or Google (#226).
 - **From January 1, 2027, no check for existing reports in Los Angeles** until the city publishes its 2027 dataset and Fixline has it. The app says that it couldn't check (#240).
 - **Accessibility.** #308: the README and STATUS say that the redesigned app doesn't meet WCAG 2.1 AA yet.
+  - **Someone who can't see the map still can't tell where a report on it is** (#306). The accessibility review of December 23 counts this among the things that keep the app from meeting WCAG 2.1 AA.
 
-### The live map: merged, not running yet
-**As of Dec 23 2026 this isn't deployed.** Until it is, the map still takes writes from anyone under a limit that everyone shares, no entry gets an area name, and an app started from `main` can't add to the map. The live map's pull request brings:
+### The live map
+**Live since December 24, 2026, from `e9c4472`.** What was checked, and the results, are in [STATUS](STATUS.md#live). The live map's pull request brings:
 - **Writes go only through Fixline's server (#251).** The map takes one only with a key that the server holds, so its address alone no longer lets anyone add a pin or a +1. The server limits each caller and all callers together ([serve/README.md](../serve/README.md), Live-map writes).
 - **What that doesn't stop:** a script that calls the server directly can still add false pins, within those limits. There is still no sign-in.
 - **A repeated Add to map or +1 counts once,** so a retry after a lost connection can't add a second pin.
-- **After the deploy, an older copy of the app can't add to the map.** It says that the map can't take the report.
+- **An older copy of the app can't add to the map any more.** It says that the map can't take the report.
 - **An entry can name the area it is near (#306, #320),** for people who can't see the map. It is off until `MAP_AREA_CITIES` turns a city on, and only San Diego can be turned on today. Only San Francisco reports can be added to the map, so no entry made in the app gets a name that way.
-- **The map marks its 7 demo reports (#333).** Their cards say that Fixline made them up, and the list, the pin names and the totals call them demo reports. A demo never shares a pin with a real report, and its card has no +1 and no *Report it too*. The iPhone Simulator has shown it, with made-up places (#332). The live map shows it only after the deploy.
+- **The map marks its 7 demo reports (#333).** Their cards say that Fixline made them up, and the list, the pin names and the totals call them demo reports. A demo never shares a pin with a real report, and its card has no +1 and no *Report it too*. The iPhone Simulator has shown it, with made-up places (#332). The live map has given all 7 with the mark since December 24, 2026.
 - **For whoever runs the server:** set `MAP_CONVEX_URL` and `MAP_WRITE_KEY`, or Add to map and +1 answer 503. `npm run seed:clear` no longer deletes the map's demo reports (#296).
 
 ### For whoever runs the server
@@ -304,13 +317,13 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **The report writer for other cities.**
   - #264 changed its prompt and wrote down the rules for run 2 of its evaluation before the run.
   - #277 records the result, on Claude Opus 5.5: a pass under those rules, a fail under run 1's word check, and not final until a person has read the answers. Los Angeles and San Diego reports stay off.
-- **San Francisco's report writer.** #295 registers its first evaluation, on Claude Opus 5.6. As of Dec 23 no result is committed.
+- **San Francisco's report writer.** #295 registers its first evaluation, on Claude Opus 5.6. It ran on Dec 24, from 06:57 to 07:07 UTC. There's no final result yet.
 - **Tests.**
   - #278 and #293: timing tests compare against the machine they run on.
   - #282 removes one Mac's home folder from paths in the repo, and adds a test that keeps it out.
   - #298: a city pack whose content changes needs a new version number.
   - #330 also fixes a privacy test from #320 that could fail at random.
-  - The server fixes' pull request gives the tests that wait or measure time more room, so that a slow machine alone doesn't fail them. Some check an order, or count what a search reads, instead of timing it.
+  - #342 gives the tests that wait or measure time more room, so that a slow machine alone doesn't fail them. Some check an order, or count what a search reads, instead of timing it.
 - **CI** runs on pull requests, and on `main` only when someone starts it by hand (`docs/DECISIONS.md`, 2026-12-23). [CONTRIBUTING](../CONTRIBUTING.md#merge-checklist-every-pr-before-merging) says what that asks of a merge.
 - **Docs and evidence.**
   - #290 rebuilds the README, adds [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](../SECURITY.md), and checks every relative link in CI.
