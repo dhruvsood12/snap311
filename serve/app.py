@@ -497,7 +497,16 @@ def _map_area(lat, lng):
     return clean_area_name(area_name(lat, lng, place.id))
 
 
-app.include_router(mapwrite.make_router(lambda request: _client_key(_client_ip(request)), load_env, _map_area))
+def _map_reportable(lat, lng):
+    """Whether POST /map/save takes a save at the rounded point: only where /report would write a report
+    (_report_decision, #354). /report is asked about the exact point, and rounding can carry that point across a city's
+    line, so the save is taken when the answer is yes for any of mapwrite.unrounded(lat, lng). A missing boundary file
+    or a failed lookup leaves the v1 San Francisco box, as for /report."""
+    return any(_report_writer_on(*point) for point in mapwrite.unrounded(lat, lng))
+
+
+app.include_router(mapwrite.make_router(lambda request: _client_key(_client_ip(request)), load_env, _map_area,
+                                        _map_reportable))
 
 
 @app.exception_handler(RequestValidationError)
@@ -811,12 +820,19 @@ def _report_v2_open(place):
         return False
 
 
-def _report_writer_on(lat, lng):
-    """Whether the report writer is turned on for the point's city, for GET /context: True in San Francisco, else
-    _report_v2_open, with the point resolved as /report resolves it, so the app never offers a report that /report
-    would answer REPORT_NOT_YET. It says nothing about the API key (_report_ready), whose 503 stays /report's own."""
+def _report_decision(lat, lng):
+    """(whether a report is written for the point, whether it is San Francisco, its Jurisdiction or None), from lat and
+    lng alone: yes in San Francisco, else _report_v2_open, with the point resolved by _report_place. This is the one
+    place rule: POST /report, GET /context (_report_writer_on) and POST /map/save (_map_reportable) all ask it. It says
+    nothing about the API key (_report_ready), whose 503 stays /report's own."""
     in_sf, place = _report_place(lat, lng)
-    return in_sf or _report_v2_open(place)
+    return in_sf or _report_v2_open(place), in_sf, place
+
+
+def _report_writer_on(lat, lng):
+    """Whether the report writer is turned on for the point's city (_report_decision), for GET /context, so the app
+    never offers a report that /report would answer REPORT_NOT_YET, and for the live map."""
+    return _report_decision(lat, lng)[0]
 
 
 @app.post("/report")
@@ -835,8 +851,8 @@ def report(body: dict, request: Request):
         load_env()  # the key can be added to .env while the server runs
     loc = body.get("location") or {}
     point = (loc["lat"], loc["lng"]) if loc.get("lat") is not None and loc.get("lng") is not None else None
-    in_sf, place = _report_place(*point) if point else (True, None)
-    if not in_sf and not _report_v2_open(place):
+    writes, in_sf, place = _report_decision(*point) if point else (True, True, None)
+    if not writes:
         return JSONResponse(status_code=503, content=REPORT_NOT_YET)
     if not _report_ready():
         return JSONResponse(status_code=503, content={"error": "report_unavailable", "detail": "the report writer is unavailable"})

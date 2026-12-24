@@ -2,8 +2,8 @@
 keyed HTTP action (convex/functions/http.ts), and only this module holds the key, so the Convex URL that ships in the
 app bundle can no longer write on its own.
 
-make_router(client_of, load_env, area_of) builds the routes. serve/app.py mounts them with client_of set to the /report
-budget's caller key, _client_key(_client_ip(request)): the socket peer, or cf-connecting-ip when
+make_router(client_of, load_env, area_of, reportable) builds the routes. serve/app.py mounts them with client_of set to
+the /report budget's caller key, _client_key(_client_ip(request)): the socket peer, or cf-connecting-ip when
 TRUST_CF_CONNECTING_IP=1, so callers behind a tunnel are told apart the same way as for /report. Each caller has its
 own limits a minute, an hour and a day (LIMITS), counted before the body is read. Each is at most a quarter of the
 global window Convex keeps for everyone together (convex/functions/writeLimits.ts) and of the API's own hourly and
@@ -19,6 +19,11 @@ that carries "area" is a 400: only the server names the area. Once the save has 
 and the map is set up, area_of names the area near the rounded point (with_area). MAP_AREA_CITIES turns that on for the
 cities it lists that AREA_LOOKUP_DESCRIBED also holds, the ones the privacy text describes (area_cities); it is off by
 default, and any city but sf, la and sd in it turns it off for all.
+
+A save is taken only where /report would write a report (#354): once it has passed the limits and the body checks and
+the map is set up, reportable(rounded_lat, rounded_lng) decides, which serve/app.py answers with /report's own place
+rule. A refused place is a 422 NOT_HERE that Convex never sees, and it has counted for the limits. A +1 carries no place
+and is never asked about one, so an entry that is on the map keeps its +1 wherever it is.
 
 MAP_CONVEX_URL is the deployment's https://<name>.convex.cloud address (the HTTP action answers on the matching
 .convex.site address) and MAP_WRITE_KEY its write key, 32 to 256 characters, read at request time. Without both, or
@@ -59,6 +64,7 @@ CALLERS_MAX = 4096
 IDLE_S = WINDOWS_S[-1]
 SWEEP_EVERY_S = 10.0
 INT_MAX = 2 ** 53
+ROUND_HALF = 0.0005
 
 TEXT_FIELDS = {"category": 32, "display_name": 80, "agency": 80, "language": 35, "model_label": 32,
                "model_version": 128}
@@ -78,6 +84,7 @@ UNAVAILABLE = {"error": "map_unavailable", "detail": "the live map is unavailabl
 BUSY = {"error": "rate_limited", "detail": "the map is busy, try again in a minute"}
 NOT_MAPPED = {"error": "encampment_not_mapped", "detail": "encampment reports are not put on the map"}
 REJECTED = {"error": "map_rejected", "detail": "the map did not accept this report"}
+NOT_HERE = {"error": "map_rejected", "detail": "the map only takes places where Fixline writes reports"}
 NOT_FOUND = {"error": "not_found", "detail": "that report is not on the map"}
 TOO_LARGE = {"error": "too_large", "detail": "request body is larger than 16 KB"}
 NOT_JSON = {"error": "unsupported_media_type", "detail": "send the body as application/json"}
@@ -227,6 +234,18 @@ def _choice(value, allowed):
 
 def _round(value):
     return (math.floor(value * 1000 + 0.5) / 1000) or 0.0
+
+
+def unrounded(lat, lng):
+    """The rounded point, then the corners of the square of points that round to it, without a corner off the map. A
+    written report's exact point is somewhere in that square. A city's line that runs straight through it leaves a
+    corner on either side, so a city that reaches into the square holds one of these points, unless only a tip or a
+    sliver of it does."""
+    yield lat, lng
+    for y in (lat - ROUND_HALF, lat + ROUND_HALF):
+        for x in (lng - ROUND_HALF, lng + ROUND_HALF):
+            if abs(y) <= 90 and abs(x) <= 180:
+                yield y, x
 
 
 def _request_id(body):
@@ -390,14 +409,15 @@ def _declared_json(request):
     return media == "application/json"
 
 
-def make_router(client_of, load_env, area_of):
+def make_router(client_of, load_env, area_of, reportable):
     """The two routes. client_of(request) names the caller for the limits; load_env() rereads the API's settings file
     when the map is not set up yet, so the two lines can be added while the server runs. area_of(rounded_lat,
-    rounded_lng) names the area near a save's point or is None (with_area); it runs only once the save has passed the
-    limits and the body checks and the map is set up."""
+    rounded_lng) names the area near a save's point or is None (with_area). reportable(rounded_lat, rounded_lng) says
+    whether a report can be written for a save's point; a save elsewhere is a 422 NOT_HERE. Both run only once the save
+    has passed the limits and the body checks and the map is set up, reportable first."""
     router = APIRouter()
 
-    async def handle(request, op, shape, send, area_of=None):
+    async def handle(request, op, shape, send, area_of=None, reportable=None):
         if not _declared_json(request):
             return JSONResponse(status_code=415, content=NOT_JSON)
         scope, wait = take(op, client_of(request))
@@ -419,6 +439,9 @@ def make_router(client_of, load_env, area_of):
             return JSONResponse(status_code=problem[0], content=problem[1])
         if not ready():
             load_env()
+        if reportable is not None and ready():
+            if not await run_in_threadpool(reportable, args["lat"], args["lng"]):
+                return JSONResponse(status_code=422, content=NOT_HERE)
         if area_of is not None and ready():
             args = await run_in_threadpool(with_area, area_of, args)
         status, content = await run_in_threadpool(send, args)
@@ -426,14 +449,15 @@ def make_router(client_of, load_env, area_of):
 
     @router.post("/map/save")
     async def map_save(request: Request):
-        """A live-map save: 200 {"id"}, 400 for a malformed body, 413 over BODY_MAX, 422 when the map refuses it, 429
-        when this caller or the map is busy, 503 when the map is not set up or did not answer."""
-        return await handle(request, "save", save_args, save, area_of)
+        """A live-map save: 200 {"id"}, 400 for a malformed body, 413 over BODY_MAX, 422 when the map refuses it or no
+        report can be written for its place, 429 when this caller or the map is busy, 503 when the map is not set up or
+        did not answer."""
+        return await handle(request, "save", save_args, save, area_of, reportable)
 
     @router.post("/map/confirm")
     async def map_confirm(request: Request):
         """A +1 on a live-map report: 200 {"confirmations"}, 404 when the report is not on the map, otherwise as
-        /map/save. A repeat with the same request_id answers the same count."""
+        /map/save, but with no place to check. A repeat with the same request_id answers the same count."""
         return await handle(request, "confirm", confirm_args, confirm)
 
     return router
