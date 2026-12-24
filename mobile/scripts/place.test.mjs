@@ -1673,6 +1673,41 @@ test('round 9: a unit keyword must be a whole word, so street names that start l
   assert.deepEqual((await geocodeAddress('1 Market St, Apt 3', new Map()))[0], typedFix(GEO.LA_CITY_HALL, '1 Market St, Apt 3'), 'mutant U2: an address whose only comma is its unit still gets the phone city first');
 });
 
+test('lastPartIs: a city was typed only when it is the whole part after the last comma, leaving out a unit, the state and a ZIP code', async () => {
+  const { lastPartIs } = await import('../src/place.ts');
+  for (const [text, place] of [
+    ['Lake Merritt, Oakland', 'Oakland'],
+    ['1 Main St, Oakland CA 94612', 'Oakland'],
+    ['1 Main St, Oakland, CA 94612', 'Oakland'],
+    ['1 Main St, OAKLAND, California, USA', 'Oakland'],
+    ['1 Main St, Oakland, Apt 4', 'Oakland'],
+    ['1 Main St, St Helena', 'St. Helena'],
+    ['1 Main St, La Canada Flintridge', 'La Cañada Flintridge'],
+    ['200 Grand Ave, South San Francisco', 'South San Francisco'],
+    ['673 Grove Way, Alameda County', 'Alameda County'],
+  ]) {
+    assert.equal(lastPartIs(text, place), true, `${text}: ${place}`);
+  }
+  for (const [text, place] of [
+    ['200 Grand Ave, South San Francisco', 'San Francisco'],
+    ['4801 E 3rd St, East Los Angeles', 'Los Angeles'],
+    ['100 Citrus Ave, West Covina', 'Covina'],
+    ['1700 7th St, West Oakland', 'Oakland'],
+    ['673 Grove Way, Alameda County', 'Alameda'],
+    ['1500 Camino Del Mar', 'Del Mar'],
+    ['2000 Sacramento', 'Sacramento'],
+    ['1 Main St Oakland', 'Oakland'],
+    ['Oakland', 'Oakland'],
+    ['Oakland, CA', 'Oakland'],
+    ['Oakland, 1 Main St', 'Oakland'],
+    ['12 Main St, Oakland, Alameda', 'Oakland'],
+    ['Lake Merritt', ''],
+    ['', 'Oakland'],
+  ]) {
+    assert.equal(lastPartIs(text, place), false, `${text}: ${place}`);
+  }
+});
+
 test('round 9: a city the bare answer already placed is not tried again, a city the text names is never appended, and the budgets hold', async () => {
   const { geocodeAddress } = await appModule('location.ts');
   const market = { '1 Market St': [GEO.NORTH_BEACH], 'San Francisco, CA': [GEO.SF_DEFAULT], 'Los Angeles, CA': [GEO.LA_DEFAULT], 'San Diego, CA': [GEO.SD_DEFAULT], '1 Market St, Los Angeles, CA': [GEO.LA_CITY_HALL], '1 Market St, San Diego, CA': [GEO.LA_JOLLA] };
