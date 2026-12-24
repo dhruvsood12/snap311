@@ -29,31 +29,34 @@ def report_body():
 def test_a_preflight_from_another_site_is_refused(client, method, path):
     r = client.options(path, headers={"Origin": ORIGIN, "Access-Control-Request-Method": method,
                                       "Access-Control-Request-Headers": "content-type"})
-    assert r.status_code == 405 and cors_headers(r) == []
+    assert r.status_code == 403 and cors_headers(r) == []
 
 
 def test_no_answer_lets_another_site_read_it(client, monkeypatch):
-    origin = {"Origin": ORIGIN}
+    """The refusal, and every kind of answer our own page gets."""
+    origin = {"Origin": "http://testserver"}
     answers = [client.get("/health", headers=origin), client.get("/context", params={"label": "graffiti", **SF}, headers=origin),
                client.get("/context", params={"label": "nope", **SF}, headers=origin),
                client.post("/report", json=report_body(), headers=origin)]
     monkeypatch.setenv("RATE_LIMIT_JURISDICTION", "1")
     answers += [client.get("/jurisdiction", params={"lat": 91, "lng": 0}, headers=origin) for _ in range(2)]
-    assert [r.status_code for r in answers] == [200, 200, 400, 200, 400, 429]
+    answers.append(client.get("/health", headers={"Origin": ORIGIN}))
+    assert [r.status_code for r in answers] == [200, 200, 400, 200, 400, 429, 403]
     assert [cors_headers(r) for r in answers] == [[]] * len(answers)
 
 
 @pytest.mark.parametrize("content_type", ["text/plain", "application/x-www-form-urlencoded", None])
 def test_a_report_a_browser_can_send_without_a_preflight_never_reaches_the_writer(client, monkeypatch, content_type):
-    """A page on another site can send these types with no preflight. /report takes JSON only when it is declared as
-    JSON, which a browser preflights first, so the refused preflight above is what keeps such a page off the writer. Each
-    try still takes a token from the visitor's /report bucket."""
+    """A page on another site can send these types with no preflight. serve/hostcheck.py refuses it by its Origin
+    (test_other_site.py). This is the layer behind that, for a request that doesn't say where it comes from: /report takes
+    JSON only when it is declared as JSON, which a browser preflights first. Each try takes a token from the caller's
+    /report bucket."""
     import sys
 
     wrote = []
     monkeypatch.setattr(sys.modules["serve.claude_report"], "write_report", lambda body, context=None: wrote.append(1) or {})
     monkeypatch.setenv("RATE_LIMIT_REPORT", "1")
-    headers = {"Origin": ORIGIN, **({"content-type": content_type} if content_type else {})}
+    headers = {"content-type": content_type} if content_type else {}
     codes = [client.post("/report", content=json.dumps(report_body()).encode(), headers=headers).status_code for _ in range(2)]
     assert codes == [400, 429] and wrote == []
 

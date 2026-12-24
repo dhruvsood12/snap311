@@ -85,6 +85,25 @@ def test_the_redirect_guard_follows_only_https_on_datasf_itself():
     assert not any(type(h) is urllib.request.HTTPRedirectHandler for h in C._OPENER.handlers)
 
 
+def test_a_query_whose_watchdog_cannot_start_leaves_its_url_in_no_cache(monkeypatch):
+    """Every request leaves its URL, with the point in it, in urllib.parse's cache of split URLs, and _soql clears that
+    cache when the query ends. A query that can't start its watchdog's thread has no such end, so it must not have
+    built its request yet. The first count shows that a request still reaches the cache this test looks at."""
+    def boom(self):
+        raise RuntimeError("can't start new thread")
+
+    cached = urllib.parse.urlsplit.cache_info
+    urllib.parse.clear_cache()
+    urllib.request.Request(C.API)
+    assert cached().currsize == 1, "a request's URL is no longer kept in this cache: find where Python keeps it"
+    urllib.parse.clear_cache()
+    with monkeypatch.context() as mp:
+        mp.setattr(threading.Thread, "start", boom)
+        with pytest.raises(RuntimeError, match="can't start new thread"):
+            C._soql({"$where": f"within_circle(point, {LAT}, {LNG}, 75)", "$limit": 1}, 2)
+    assert cached().currsize == 0, "the URL of a query that never started, with its point, is still in the cache"
+
+
 def _rows_of_size(n_bytes):
     return b"[" + b",".join([b"{}"] * (n_bytes // 3 + 1)) + b"]"
 

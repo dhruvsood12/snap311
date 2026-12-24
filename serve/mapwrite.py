@@ -15,10 +15,10 @@ it, and the address and title are dropped. Every write carries the app's request
 returns the same pin or +1 count; nothing here retries. An encampment is refused here with the 422 Convex gives
 (OFF_MAP, NOT_MAPPED in convex/functions/reports.ts), and so is a save that claims the demo seed's model version
 (RESERVED_MODEL_VERSIONS, SEED_MODEL_VERSION in convex/functions/seed.ts), which the map would show as a demo; a body
-that carries "area" is a 400: only the server names the area. Once the save has passed the limits and the body checks and the map is set up, area_of names the area near
-the rounded point (with_area). MAP_AREA_CITIES turns that on for the cities it lists that AREA_LOOKUP_DESCRIBED also
-holds, the ones the privacy text describes (area_cities); it is off by default, and any city but sf, la and sd in it
-turns it off for all.
+that carries "area" is a 400: only the server names the area. Once the save has passed the limits and the body checks
+and the map is set up, area_of names the area near the rounded point (with_area). MAP_AREA_CITIES turns that on for the
+cities it lists that AREA_LOOKUP_DESCRIBED also holds, the ones the privacy text describes (area_cities); it is off by
+default, and any city but sf, la and sd in it turns it off for all.
 
 MAP_CONVEX_URL is the deployment's https://<name>.convex.cloud address (the HTTP action answers on the matching
 .convex.site address) and MAP_WRITE_KEY its write key, 32 to 256 characters, read at request time. Without both, or

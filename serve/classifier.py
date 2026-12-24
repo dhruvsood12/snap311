@@ -1,8 +1,9 @@
 """Classifiers behind POST /classify (contracts/classify.response.schema.json).
 
-CLASSIFIER=stub   deterministic fake from the image hash (works before any model exists)
+CLASSIFIER=stub   deterministic fake from the image hash: made-up answers, for development and tests
 CLASSIFIER=model  ml.infer.Predictor on MODEL_ARTIFACT_DIR (temperature, abstain threshold and
                   geo-prior beta come from the artifact's model_meta.json, set by B on val)
+Anything else, or nothing, and the API does not start (issue #315).
 """
 import hashlib
 import io
@@ -79,6 +80,13 @@ class ModelClassifier:
 
 
 def make_classifier():
-    if os.environ.get("CLASSIFIER", "stub") == "model":
+    """The classifier CLASSIFIER names. The stub's answers look real, so it is never a default: without one of the two
+    names this ends the process, with one line that doesn't repeat the value."""
+    named = os.environ.get("CLASSIFIER")
+    if named == "model":
         return ModelClassifier(os.environ.get("MODEL_ARTIFACT_DIR", str(ROOT / "artifacts" / "latest")))
-    return StubClassifier()
+    if named == "stub":
+        return StubClassifier()
+    raise SystemExit(f"CLASSIFIER is {'set to something else' if named else 'not set'}, so the API does not start: use "
+                     "CLASSIFIER=model for the real model, or CLASSIFIER=stub for made-up answers, for development and "
+                     "tests only (serve/README.md)")

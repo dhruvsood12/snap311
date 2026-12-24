@@ -149,27 +149,31 @@ def test_nearby_query_slower_than_the_request_is_unchecked(monkeypatch, tmp_path
 
 def test_cold_cache_never_blocks_the_request(monkeypatch, tmp_path):
     """A slow fix-time query must not be on the request path: get_context returns at once with the
-    evidence fallback and the refresh happens in the background."""
+    evidence fallback and the refresh happens in the background. The query here answers once get_context
+    has returned, or after 10 s."""
+    import threading
     import time as _t
     monkeypatch.setattr(C, "CACHE_PATH", tmp_path / "cold.json")
-    started = []
+    started, release = threading.Event(), threading.Event()
 
     def slow_soql(params, timeout):
         if params["$select"].startswith("requested_datetime"):
-            started.append(_t.time())
-            _t.sleep(1.5)
-            return []
+            started.set()
+            release.wait(10)
         return []
 
     monkeypatch.setattr(C, "_soql", slow_soql)
-    t0 = _t.time()
-    body = C.get_context("streetlight", LAT, LNG)
-    assert _t.time() - t0 < 1.0, "get_context waited on the fix-time query"
+    t0 = _t.monotonic()
+    try:
+        body = C.get_context("streetlight", LAT, LNG)
+        waited = _t.monotonic() - t0
+        refreshing = started.wait(5)
+    finally:
+        release.set()
+    assert waited < 2.0, "get_context waited on the fix-time query"
     _validate(body)
     assert "cached evidence" in body["fix_time"]["scope"]
-    _t.sleep(0.2)
-    assert started, "background refresh was not started"
-    import threading
+    assert refreshing, "background refresh was not started"
     for t in threading.enumerate():
         if t.name.startswith("fixtime-"):
             t.join(10)

@@ -1,8 +1,34 @@
 # Snap311 status
 
-Milestone: V2, three-city coverage (San Francisco, Los Angeles, San Diego) and a redesign, started on Dec 17 2026 (`docs/DECISIONS.md`, 2026-12-17, V2 decisions). The app keeps the name Fixline (Dhruv, 2026-12-19: "Keep Fixline for V2"). The back end, the app's three-city gate (#210), the Premium native screens and the map privacy functions are merged. The map privacy functions are deployed (Dec 21), and v2.0 is the latest release (tagged on `a23cfc7`, Dec 21). Details are under "V2 milestone" below.
+Milestone: V2, three-city coverage (San Francisco, Los Angeles, San Diego) and a redesign, started on Dec 17 2026 (`docs/DECISIONS.md`, 2026-12-17, V2 decisions). The app keeps the name Fixline (Dhruv, 2026-12-19: "Keep Fixline for V2"). The back end, the app's three-city gate (#210), the Premium native screens and the map privacy functions are merged. The map privacy functions are deployed (Dec 21), and v2.0 is the latest release (tagged on `a23cfc7`, Dec 21). v2.0.1 is next: "Now", below, says what is in it and what blocks it. Details of v2.0 are under "V2 milestone".
 
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
+
+## Now (Dec 23 2026)
+Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request merges before the one that brings this page. Neither is in the lists below, and anything here may have moved on since. What blocks the tag was updated on Dec 24, after that day's checks on the iPhone Simulator and the Android emulator.
+
+**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection, area names and the mark on its demo reports. Its milestone held four issues then: #251, #306, #332 and #333. #335 joined them on Dec 24. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
+
+- **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, which contains #323. The one that brings this page adds four server fixes, #302, #315, #322 and #328, and one on the map, #335. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
+- **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). As of Dec 23 it has no committed result.
+- **Open pull requests at 21:50 UTC, both drafts:**
+  - #323: the server half of the live map's write protection (#251). Its commits merge with the live map's pull request.
+  - #310: `CLAUDE.md` names Claude Opus 5.6. It merges only if the report writer moves to that model.
+- **Open issues at 21:50 UTC:** 50 (v2.0.1 follow-up issues, below).
+
+**What blocks the v2.0.1 tag:**
+1. **The live map's deploy** (#251, #306 and #333). The code is merged and isn't running. Until the deploy, the map still takes writes from anyone, its demo reports aren't marked, and an app started from `main` can't add to it, because the server has no key for the map yet. The deploy needs Dhruv's yes.
+   - **The demo mark (#333) is built and tested in code.** The map's 7 demo reports say that Fixline made them up, never share a pin with a real one, and have no +1 and no *Report it too*. The iPhone Simulator showed that on Dec 24, with made-up places (Release, below).
+   - **After the deploy come the live map's own checks,** its write protection among them (#251).
+2. **What is left of the 911 checks on devices:** the late alert on Android, when the app was paused at the moment it was asked for, and the order of its buttons (#317); and, on a real phone, VoiceOver and TalkBack reading the Call 911 card's title (#305). VoiceOver needs a real iPhone, because the Simulator doesn't have it. The iPhone Simulator has shown the rest, all but the alert over the camera ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)).
+
+#332 lists the steps for these checks, and Release, below, says why they're owed. Never tap *Call 911* or *In danger? Call 911* to test them: both call 911 for real.
+
+**Doesn't block it** (decided Dec 23 and 24): the late 911 alert over the camera, which the Simulator doesn't have, and the alert coming back after a call that couldn't start. No phone has shown either.
+
+**Right before the tag:** one CI run on `main`, started by hand, because CI no longer runs there after a merge (`docs/RELEASE.md`, Pre-deploy).
+
+**One date:** from January 1, 2027 the Los Angeles check for existing reports is off, until the city publishes its 2027 dataset and Fixline is updated to read it. On December 23, 2026 the city's catalog didn't have it ([the search](evidence/la-2027-catalogue-2026-12-23.md), #240). The 2026 one was added on January 13, 2026. If the city does the same again, that is about two weeks without the check. Until then, the app says that it couldn't check. This doesn't block the tag, and the release notes say it.
 
 ## V2 milestone (Dec 21 2026, `main` at `cb582f7`)
 Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on Dec 21. V2 counts as done when it is merged, checked on the iOS Simulator and the Android emulator in SF, LA, SD, Fresno, a small city off the filing list and unincorporated East LA, with README and STATUS updated and a v2.0 release (`docs/DECISIONS.md`, 2026-12-17). v2.0 was tagged on Dec 21 on `a23cfc7`, the merge of #208, after this section was written; what has merged since is in `docs/RELEASE.md`, Since v2.0.
@@ -11,6 +37,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - v2.0 (`a23cfc7`) is the latest release. v1.0 (`5cb644c`) was the San Francisco app. `geo-boundaries-v1` is a pre-release that holds the California boundary file.
 - The live map runs #160's functions. They were first deployed on Dec 21: ready at 2026-12-21T09:17:42Z from `5637288` (`convex/` is identical to `043476e`), backfill at 09:18:05Z, `RETENTION_ENABLED` set at 09:18:21Z (`docs/V2-MUST-LAND.md`, row 17 still applies to the app's `jurisdiction` field).
   - **On Dec 23 the map moved to a new deployment,** because the old one's address had become public. The new address was never committed. It was set up from `d795d87` (`convex/` is unchanged since `5637288`), with `RETENTION_ENABLED` on. The 7 seeded demo rows came along: they matched the Dec 21 export before the move and again after the import, and the old deployment had no writes in between.
+  - The old deployment was closed the same day at 07:26Z, and Dhruv deleted it later that day. A copy of the app whose settings still name it can't load the map.
 - The API runs on this Mac, bound to 127.0.0.1, plus a keyless copy on the Wi-Fi address during a phone run. It isn't hosted publicly.
 
 ### Merged, and part of the app and API on `main`
@@ -38,7 +65,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
   - Deployed from `5637288`: functions ready at 09:17:42Z, backfill at 09:18:05Z, `RETENTION_ENABLED` set to true at 09:18:21Z. The map hides entries older than 90 days, and the daily job deletes them within about a day after that.
   - The lead's read-only checks after the deploy: `listRecent` returned 7 and `clusters` 5, summing to 7. Both return public keys only (`authority_group`, `category`, `confirmations`, `day`, `jurisdiction`, `lat`, `lng`, `place`). The 7 stored rows have 0 with an address, 0 with `title_en`, 0 unrounded and 0 encampment.
   - #238 (merged, `c328976`) is the in-app policy swap, so the policy text describes the deployed functions.
-  - Still open: the coarse place name on rows and pins (row 18).
+  - Still open: the coarse place name on rows and pins (row 18, #306). The code for it is merged in the server, the map and the app. It waits for the map's deploy, and for `MAP_AREA_CITIES`, which is empty by default.
 
 ### Also merged since the milestone began
 - #260 (`cb582f7`): the v2.0 release polish (SD phone, no-check line, report promises, v2.0.0 and the Fixline name).
@@ -62,11 +89,16 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 - Retraining, a separate track.
 
 ### v2.0.1 follow-up issues
-Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, #254 and #276. 47 are open.
-- **In the v2.0.1 milestone, 34:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #251, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
-- **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #304 to #307, #313, #315 to #317, #319 and #322.
-- **Ones that touch v2.0's wording:** #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate) and #258 (diagnose the two failing eval criteria). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
-- **Due Dec 31:** #240, "LA open checks stop on Jan 1 2027".
+Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
+- **In the v2.0.1 milestone, 4:** #251, #306, #332 and #333.
+- **In the Later milestone, 33:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
+- **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #307, #313, #315, #316, #319, #322, #326, #328, #329 and #331.
+- **Fixed since then, by the pull request that brings this page:** #302, #315, #322 and #328. What #322's check can't see, a plain GET to an `http` address, goes with #255.
+- **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330).
+- **Ones that touch v2.0's wording:** #248 (the README's screens are v2.0's since #290; the Los Angeles one is retaken with #294's pictures), #252 (SF reports have no contact gate) and #258 (the two failing eval criteria, diagnosed in #264). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
+- **Fixed by #318, but still in the list above:** #231, the totals line that an open key hid at large text. The app's tests hold it, and no device has shown it.
+- **Opened on Dec 24:** #335 (in the v2.0.1 milestone; fixed by the pull request that brings this page, and seen on the iPhone Simulator), and #334 and #336 (in Later).
+- **Next look for Los Angeles's 2027 dataset:** December 31, then weekly (#240).
 
 ### Release
 - v2.0 was tagged on Dec 21 on `a23cfc7`, after the release-candidate device pass (`docs/evidence/v2/rc-pass/README.md`) and the polish PR (#260). It covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
@@ -74,14 +106,28 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 - The app name is "Fixline" in v2.0, by Dhruv's choice, renamed in #260 (`cb582f7`). v1.0 shipped as Fixline SF.
 - The README shows v2 screens: the demo since #286, and the hero and the other screenshots since #290 (Dec 23, #248). v2.0 itself shipped with v1 screenshots. Design built light and dark social previews (1280x640) from the new screens; they are not in the repo. Dhruv re-uploads the social preview himself after the tag.
 - Known limit: San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in an SF report shown to the resident. Los Angeles and San Diego reports have the gate (#252).
-- #160 is deployed (above). Still open from it: row 18, the coarse place name for map rows.
-- **Owed before v2.0.1 is tagged: iPhone pictures of #294** (no Write my report button where the server can't write one, #241). #294 was merged on the code reviews, the text the test renderer drew and the full test run; nobody had seen it on a simulator or a phone. The session on Dec 23 took no pictures: the app's 15-second limit for preparing a photo ran out while other work filled the Mac. The README's Los Angeles screenshot is retaken in the same session, not before.
-- **v2.0.1 can't be tagged until both 911 fixes (#304 and #317) have been checked on an iPhone, and the late 911 alert on Android.** They were merged on tests and reviews alone.
-  - **No device has shown these yet:** the Call 911 card when it arrives with the category list open; the alert after going back; the alert when the app is opened again; the alert after a swipe back in the card's first second; Call 911 as the alert's main button; the alert over the camera or the photo picker; what VoiceOver and TalkBack say when the alert shows, and when the Call 911 card takes focus, which is now the only thing that reads the warning out (#305); and, on Android, the alert after the app was paused at the moment it was asked for. That last fault, and its fix, are known only from React Native's source.
-  - **If the device check shows that VoiceOver or TalkBack doesn't read the card's title when it takes focus, the separate announcement comes back before the tag.**
-  - **Only a real phone can show this:** the alert coming back after a call that couldn't start. The Simulator reports a failed call as a success. It needs a throwaway build with a harmless number, never 911.
-- **Owed before v2.0.1 is tagged: the iPhone check of #318's map pins.** Tap a pin in the middle of the map, one near its edge, a spot just above a pin, and each of two pins close together. The right card should open, or the map should take the tap, and no bubble should show. No device has shown this change: it rests on the map library's source, a measurement of its empty callout on the Mac and the app tests.
-- Still open from earlier: the LA 2027 dataset id by Jan 1 2027 (row 11; #240, due Dec 31); a physical-phone run, and VoiceOver on a device.
+- #160 is deployed (above). Still open from it: row 18, the coarse place name for map rows (#306), which goes with the live map's next deploy.
+- **Done: the iPhone pictures of #294** (no Write my report button where the server can't write one, #241). A Claude agent took them in the Simulator in the night of Dec 23 to 24, in Los Angeles and San Diego, at `5f025f9` (#332). They aren't on the page linked below.
+- **v2.0.1 can't be tagged until the late 911 alert (#317) has been checked on Android, and a screen reader on the Call 911 card (#305).** Everything in this list blocks the tag except the first and the last item.
+  - **Seen on the iPhone Simulator** in the same night, at `5f025f9`, each on the first try ([part 1 of the page, with pictures](evidence/v2/ios-911-2026-12-24/README.md#part-1-the-911-warnings)): the Call 911 card when it arrives with the category list open, and after an app switch (#304); the alert after going back, when the app is opened again, after a swipe back in the card's first second and over the photo picker, with Call 911 as its main button (#317). A Claude agent ran them, with made-up answers from a local server in place of Claude.
+  - **No device has shown these yet:** what VoiceOver and TalkBack say when the alert shows, and when the Call 911 card takes focus, which is now the only thing that reads the warning out (#305); and, on Android, the order of the alert's buttons, and the alert after the app was paused at the moment it was asked for. That last fault, and its fix, are known only from React Native's source.
+  - **If the device check shows that VoiceOver or TalkBack doesn't read the card's title when it takes focus, the separate announcement comes back before the tag.** VoiceOver needs a real iPhone.
+  - **These two don't block the tag** (decided Dec 23 and 24), and the release notes have to say that nobody has seen them.
+    - **The alert over the camera.** The Simulator has no camera, so it needs a real phone. The same alert passed over the photo picker, which covers the app in the same way.
+    - **The alert coming back after a call that couldn't start.** It was tested in code only. Only a real phone can show it, because the Simulator reports a failed call as a success. Trying it needs Dhruv's yes and a throwaway build with a harmless number, never 911.
+- **Done: the iPhone check of #318's map pins and of the demo mark** (#332, #333). A Claude agent ran it on Dec 24, 03:55 to 04:17 UTC, at `4d2f086`, in the iPhone 17 Pro Simulator with iOS 26.3, with made-up places and, but for the tries that showed #335, the key closed ([part 2 of the page, with pictures](evidence/v2/ios-911-2026-12-24/README.md#part-2-the-map-pins-and-the-demo-places)). The app's map code there is the same as at `e263803`.
+  - **The pins:** one in the middle, one near the edge and each of two close together opened their own card. A tap just above a pin opened nothing: the map took it.
+  - **No bubble shows over a tapped pin.** In that session every tapped pin was behind its card, so nobody could see. In the next one a pin stayed in view above its card and was filmed three times: its ring and the card came in the same frame, and nothing else showed over it ([part 3](evidence/v2/ios-911-2026-12-24/README.md#part-3-the-key-fold-and-the-bubble)).
+  - **The demo reports:** the cards had their words, for one report and for several, with no +1 and no *Report it too*. A real report 44 m away kept both, and its own pin. The totals and the list say demo.
+  - **Two faults were seen.** #335: with the key open, a tapped pin hid the whole map behind its card. It's fixed (next item). #336 can wait: a place's own pin is usually hidden behind its card.
+- **Done: the iPhone check of #335's fix** ([part 3](evidence/v2/ios-911-2026-12-24/README.md#part-3-the-key-fold-and-the-bubble), #332). A Claude agent ran it on Dec 24, 05:13 to 05:19 UTC, at `6ed966c`, in the same Simulator, with made-up places. The app's code hasn't changed since.
+  - The key folded when a card opened, the map stayed visible above the card, and the key was back after closing.
+  - All pins move up at that moment, because the map gets taller. Design saw the film and accepts that for v2.0.1.
+  - With a card open, the notice that the map isn't updating can now be seen. Only the app's tests show that.
+- **Done: the spot check of the 911 card and the late alert** ([part 4](evidence/v2/ios-911-2026-12-24/README.md#part-4-the-request-headers-and-the-911-rows-again), #332). A Claude agent ran it on Dec 24, 06:13 to 06:16 UTC, at `6ed966c`, in the same Simulator, with made-up answers. Both rows passed on the first try: the list closed by itself and the whole card came on screen, and after going back to Report the late alert came with *Close* and *Call 911*.
+- **Done: the header check for #322** ([part 4](evidence/v2/ios-911-2026-12-24/README.md#part-4-the-request-headers-and-the-911-rows-again), #332). A Claude agent ran it on Dec 24, 06:10 to 06:24 UTC, at `6ed966c`, in Expo Go on the iPhone Simulator and the Android emulator, not in a store build. The app sends neither `Origin` nor `Sec-Fetch-Site`, the two headers by which the API now refuses other websites. [serve/README.md](../serve/README.md) says for which requests that was seen.
+- **Owed before v2.0.1 is tagged: the live map's checks after its deploy** (#251).
+- Still open from earlier: Los Angeles's 2027 dataset, which the city hadn't published on Dec 23 (row 11; #240); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)
 - New private repo `dhruvsood12/snap311` with all 15 branches, full history and the `val-logits` release (21 assets). Old repo `dhruvsood12/CalHacks` untouched.
@@ -635,20 +681,17 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
   - #153 fixes Dependabot's critical `vite` alert and both high `ws` alerts (Dhruv: "Fix vite and ws"). The 8 medium alerts stay open (Known limitations, security; `docs/evidence/deps-vite-ws/notes.md`).
 
 ## In progress (other sessions, per the finish plan)
-- V2: what "Not in v2.0" and "v2.0.1 follow-up issues" list above, and the open PRs. On Dec 23 at 13:41 UTC (`gh pr list`), besides #314, which adds this list, they were:
-  - #310 (draft): `CLAUDE.md` names Claude Opus 5.6 as the report model.
-  - #318, open at that time: map pins have a name on iPhone, and the Map tab keeps its content at large text (#307). The iPhone check it owes is under Release, above.
-  - #320: the server can name the area near a map entry (#306). Nothing calls it yet.
-  - #321 (draft): a 911 warning is never lost while Result is open for the photo (#304).
+- V2: "Now", above, lists the open pull requests and what blocks v2.0.1.
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations
-- **In v2.0, a 911 warning can be lost while Claude is writing the report (#304, #317).** If Claude answers "possible emergency" while the category list is open, after the category was changed or the open-reports check was retried, or after the resident went back, they may never see or hear it. Fixed on `main` since v2.0, by the tests only: no device has shown it yet. What can still lose one is in the entry on #317 below.
+- **In v2.0, a 911 warning can be lost while Claude is writing the report (#304, #317).** If Claude answers "possible emergency" while the category list is open, after the category was changed or the open-reports check was retried, or after the resident went back, they may never see or hear it. Fixed on `main` since v2.0, and seen on the iPhone Simulator ([the page](evidence/v2/ios-911-2026-12-24/README.md)), but not yet on Android or a real phone. What can still lose one is in the entry on #317 below.
 - **Fixline doesn't meet WCAG 2.1 AA.** The code review of 2026-12-23 found four blockers. They are under Known accessibility gaps.
-- **A 911 warning can still be missed if Fixline isn't open when Claude answers** (#317). It never sends a push notification. From the code, not tried on a device:
-  - **In the background, and the answer gets through:** the warning waits until the app is opened again. Then it is the Call 911 card, spoken once more, if that photo's result is still open, or the phone's own alert if it isn't (`mobile/src/lateWarning.ts`).
+- **A 911 warning can still be missed if Fixline isn't open when Claude answers** (#317). It never sends a push notification. From the code; only the first of these has been tried on a device:
+  - **In the background, and the answer gets through:** the warning waits until the app is opened again. Then it is the Call 911 card, spoken once more, if that photo's result is still open, or the phone's own alert if it isn't (`mobile/src/lateWarning.ts`). The iPhone Simulator showed both ([rows 13 and 6](evidence/v2/ios-911-2026-12-24/README.md)), without a screen reader.
   - **In the background, and the phone pauses the app:** the request can fail or pass its 45 s limit (`REPORT_TIMEOUT_MS` in `mobile/src/api/http.ts`). The app then treats it as a report that failed, so nothing warns.
   - **Closed:** the answer is lost, and nothing shows when the app is opened again.
+- **The phone's own 911 alert can show although it needn't, in two rare cases** (#317). From the code, not tried on a device. On Android, pressing Close on it in the instant the app returns can leave a new one up. And if the answer came while the app was away, and the resident picks another category within a second of returning, it shows when they leave the result.
 - Android meets WCAG 3.1.2 (Language of Parts) only in a dev or store build, and only in part. React Native 0.88 implements `accessibilityLanguage` on iOS only.
   - #103 (`92cdb36`) adds a native view, `LocaleA11yView` in `mobile/modules/locale-a11y`. It wraps the report-language text in a `LocaleSpan`: the language chips, the report's title, description and next steps, and the 911 card's body. Even then, TalkBack on Android 14 and later reads a whole item in the window's locale. It uses the tag only when reading by word or by character (#103's description; `docs/evidence/a11y/android-lang/talkback-speech.md`).
   - Expo Go, the path users run today, doesn't include the module. `requireOptionalNativeModule('LocaleA11y')` returns null there, so `LocaleA11yView` is null and the app uses plain `Text` (`mobile/modules/locale-a11y/index.ts`). There, TalkBack users who pick es, zh, fil, vi or ru hear the translated report, the app's main output, in the device's voice with no language information.
@@ -671,7 +714,7 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 - At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219. #318 makes the room, by sums and app tests; no device has shown it. In landscape an open key still takes the whole screen at 200% until Hide key (#219).
 - A translated report has no language mark on Android in Expo Go (3.1.2). Dhruv accepted this on 2026-12-05. It needs an Android build.
 
-It also found that a 911 warning can be lost (#304), that there is no quick way to 911 until Claude flags a danger (#305), and smaller problems on Report and Result (its S3 to S5, S7 to S11 and M7). All of these are fixed on `main` since, by the tests only: no device has shown them.
+It also found that a 911 warning can be lost (#304), that there is no quick way to 911 until Claude flags a danger (#305), and smaller problems on Report and Result (its S3 to S5, S7 to S11 and M7). All of these are fixed on `main` since, by the tests only, except that the iPhone Simulator has shown the fix for #304 ([the page](evidence/v2/ios-911-2026-12-24/README.md)).
 
 **The older list, below, was written for v1.**
 
@@ -802,12 +845,13 @@ Left open:
 ## Known limitations, security (below the review bar)
 - Fixed by #122 (`56311cd`): the body-size guard used to check only the `Content-Length` header, so a chunked upload skipped it, and `/classify` read the whole upload before its 10 MB check (Done, #122).
   - What is left: parsed JSON can take much more memory than its 11 MB body (`serve/README.md`). That is a memory denial-of-service risk only, the kind `/security-review` leaves out, and the API listens on 127.0.0.1.
-- Dependabot's first scan, on Dec 17, opened 11 alerts, all in npm lockfiles and all transitive (`gh api 'repos/dhruvsood12/snap311/dependabot/alerts?state=open'`). #153 fixes three, at Dhruv's "Fix vite and ws": alert 2 (`vite`, critical) and alerts 1 and 5 (`ws`, high). The 8 medium are fixed too: `terser` in #198, `semver` in #199, and `css-what` and `minimatch` in #287, the last of them. So all 11 are fixed. One alert is open now (Dec 23): 12, `plist`, high, opened on Dec 22. It is in Expo's build tooling, and #292 tracks it.
+- Dependabot's first scan, on Dec 17, opened 11 alerts, all in npm lockfiles and all transitive (`gh api 'repos/dhruvsood12/snap311/dependabot/alerts?state=open'`). #153 fixes three, at Dhruv's "Fix vite and ws": alert 2 (`vite`, critical) and alerts 1 and 5 (`ws`, high). The 8 medium are fixed too: `terser` in #198, `semver` in #199, and `css-what` and `minimatch` in #287, the last of them. So all 11 are fixed.
   - Five are the advisories below: `ws` in `convex/` and `mobile/` (high, fixed by #153), `minimatch` twice and `terser` (medium).
   - Six aren't in the Dec 8 audit below:
     - critical: `vite` in `convex/package-lock.json`, GHSA-p4f5-76q4-ffq7, a development-only dependency, fixed in 8.3.7. #153 moves it from 8.3.5 to 8.3.7;
     - medium: `css-what` in `mobile/package-lock.json`, three advisories (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff), fixed in 8.1.0;
     - medium: `semver` in `mobile/package-lock.json`, GHSA-rfgr-cjwv-66j6, in two copies, fixed in 6.3.2 and 7.8.6.
+- **Dependabot on Dec 23, 20:35 UTC:** alert 12 (`plist`, #292) has been withdrawn by GitHub (`gh api repos/dhruvsood12/snap311/dependabot/alerts/12` answers 410). Six are open, 13 to 18, all opened that day for `domutils` 3.2.2 in `mobile/package-lock.json`: 2 high and 4 medium, fixed in 4.1.0. #331 tracks them. In that lockfile only `css-select` asks for `domutils`, and only `react-native-svg` asks for `css-select`. #287 found no `css-select` in an exported app bundle, but nobody has checked these six against the app.
 - `npm audit` in `mobile/` after #112 shows 0 critical, 2 high and 4 moderate. On main at `99a3e95` it showed 1 critical, 5 high and 5 moderate. The same counts hold with `--omit=dev`. After #153 on Dec 17, it shows 8 moderate and nothing higher, and `convex/` shows nothing (`docs/evidence/deps-vite-ws/notes.md`). The sub-items below describe the Dec 8 counts.
   - The 2 high on Dec 8 were one advisory, counted under `ws` and under `convex`: `ws` below 8.23.0 can run out of memory answering a flood of pings (GHSA-37g9-w4hg-h9qr).
     - convex 1.48.0 to 1.51.1 pin `ws` 8.21.0. 1.51.2 and 1.52.0, released since, pin 8.23.1.
@@ -825,12 +869,11 @@ Left open:
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
 ## Next (needs Dhruv)
-1. **Delete the old map's deployment before January 1, 2027.** Only the deployment goes, not the project. Dhruv said yes on Dec 23 ("Yes, after verify (Recommended)"), and the new map is verified. Only the step in the Convex dashboard is left, for Dhruv.
-   - It can't be undone after 7 days. Until then a deleted deployment can be recovered.
-   - The live map moved to a new deployment on Dec 23 (top of this page). The old one, whose address is public, was closed the same day at 07:26Z, and three test calls to it were refused.
-   - Closing it isn't permanent: it reopens around January 1 unless it is deleted or closed again first. Then anyone with the old address could write to the old map again.
-   - The app setup on the Mac uses the new map. A copy of the app whose settings still name the old one can't load the map until Dhruv changes that line.
-   - The address no longer blocks making the repo public. [#251](https://github.com/dhruvsood12/snap311/issues/251) stays open, because the new map takes writes without a sign-in too, under the same shared limit. Added Dec 23.
+1. **The live map's deploy (#251, #306).** The code is merged, and nothing in it runs without Dhruv's yes. It deploys new map functions, and puts a write key on the map and on the server. Two questions go with it:
+   - the new sentences in the privacy policy, for Dhruv to read first;
+   - whether new entries in San Francisco get the name of the area near them. Only San Francisco reports can be added to the map today, so without it no new report gets a name (#306). It needs one test lookup at the city's open-data service first. Los Angeles names come together with Los Angeles reports.
+
+   Added Dec 23. The item that was here, deleting the old map's deployment, is done (V2 milestone, Live).
 2. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. Since round F it also covers the live map's "isn't updating" panel, and the TalkBack checks that host load stopped on the emulator (#123, #132 and #133). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 3. Decide whether the camera second-tap bug is closed.
    - It was seen once, under heavy host load, and the first tap opened the camera in all 10 runs on `fixline_pixel` before #101.
@@ -839,12 +882,14 @@ Left open:
 4. Confirm that the key's Console workspace has a spend limit. It is the hard ceiling on Anthropic spend.
 5. The user settings from the setup guide (B1). They change Claude Code's permission mode, so Claude doesn't apply them.
 6. Optional: `/code-review ultra` on the final `main`. It runs in the cloud and is billed, so only Dhruv can start it.
-7. By Jan 1 2027, or as soon as LA publishes it in early January, set `next_year_dataset` in `contracts/jurisdictions/la.json` to the 2027 MyLA311 Cases dataset id, and commit the evidence (the data.lacity.org page). Until then every LA open check answers unchecked (`docs/V2-MUST-LAND.md`, row 11). Added Dec 18.
-8. CLAUDE.md lines Dhruv applies himself (decided 2026-12-21, public-readiness item 1). Claude doesn't edit CLAUDE.md.
+7. Los Angeles's 2027 dataset (#240). Nothing for Dhruv to do unless the city publishes it somewhere its catalog doesn't show. A session looks on December 31, then weekly. When it appears, its id goes into `next_year_dataset` in `contracts/jurisdictions/la.json`, with the evidence (the data.lacity.org page). From January 1 until then every Los Angeles check answers unchecked (`docs/V2-MUST-LAND.md`, row 11). Added Dec 18, reworded Dec 23.
+8. CLAUDE.md lines Dhruv applies himself (decided 2026-12-21, public-readiness item 1). Claude edits CLAUDE.md only when Dhruv asks for it, as in #311 and the draft #310.
    - The two CLAUDE.md lines (rule 10 "Fixline"; `--no-access-log --no-proxy-headers` on the serve command) were applied in 65486d1.
    - The rest of the governance proposal (`docs/proposals/claude-config-v2.md` and `.patch`) left the tree before the public flip and stays readable with `git show 3e27707:docs/proposals/claude-config-v2.patch` (and `.md`). Its parts are rule 7 for every city's 311, the Sessions entries and the 311-write-host hook. `git apply --check` on dbb3a95 showed none of it applied. The two applied lines were never in that patch.
 9. Optional: for an inline video player in the README, upload `docs/media/demo.mp4` through GitHub's web editor (drag it into the README edit box). The upload inserts a `user-attachments` URL on its own line, which GitHub plays inline; keep the GIF above it for clients that don't play video. Only the web upload can create that URL; the GIF and the MP4 link work without it.
 10. When the repo goes public, turn on private vulnerability reporting (GitHub, Settings, Security). `SECURITY.md` names it as the route for private reports and doesn't claim it is on. Added Dec 23.
+11. Say yes to the v2.0.1 tag once its blockers are done ("Now", above). Added Dec 23.
+12. The registered San Francisco evaluation on Claude Opus 5.6 (#295). Only Dhruv runs it, because it costs money. Added Dec 23.
 
 ## Deferred past v1 (Dhruv, Dec 17)
 Dhruv answered "Leave all out of v1 (Recommended)" for these four (`docs/DECISIONS.md`, 2026-12-17). They are deferred, not dropped.

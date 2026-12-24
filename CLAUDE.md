@@ -8,7 +8,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 
 ## Layout
 - `mobile/` Expo React Native app. `convex/` Convex functions for the live map.
-- `serve/` FastAPI: `/health`, `/classify`, `/context`, `/report`. `serve/tests/` holds the contract tests.
+- `serve/` FastAPI: `/health`, `/classify`, `/context`, `/jurisdiction`, `/report`, `/map/save`, `/map/confirm`. `serve/tests/` holds the contract tests.
 - `ml/` training and inference (`ml/infer.py` Predictor). `eval/` metrics, calibration, Claude zero-shot, the sealed final eval.
 - `contracts/` JSON schemas, categories and examples. `data/` frozen splits. `reports/` committed metric JSON and `TEST_LEDGER.md`.
 - `scripts/` data tooling: `verify_data.py`, `guard_repo.py`, `fetch_images.py`.
@@ -23,7 +23,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
    - With one owner the hackathon's trainer/evaluator split is gone; freezing on val first is what protects the result. Never tune anything after seeing a test number.
 3. **The split files are frozen.** Never edit `data/*.csv` or `data/SPLIT_MANIFEST.json`. `scripts/verify_data.py` must pass. The network sees pixels only; location enters only through the geo-prior (`docs/archive/PLAN.md` §3.7), built from cases filed before 2024-10-01.
 4. **No secrets, data or weights in git.**
-   - Dhruv fills the repo-root `.env` (the API reads it, `serve/app.py:29`), `mobile/.env` and `convex/.env.local` himself. Never read or print any `.env` file or key. Names only go in `.env.example`.
+   - Dhruv fills the repo-root `.env` (the API reads it, `serve/app.py`), `mobile/.env` and `convex/.env.local` himself. Never read or print any `.env` file or key. Names only go in `.env.example`.
    - Images come from `scripts/fetch_images.py`. Weights come from this repo's `val-logits` release into the gitignored `artifacts/`.
    - Never commit or post a tunnel URL: `/report` spends the host's Anthropic credit.
    - Run `python3 scripts/guard_repo.py` before every commit.
@@ -47,7 +47,7 @@ Snap311 is Dhruv Sood's project. It grew out of a Cal Hacks 13.0 project (Octobe
 - Repo guard: `python3 scripts/guard_repo.py`
 - Python tests: `python3 -m pytest -q eval/tests serve/tests` (needs `eval/requirements.txt` and `serve/requirements.txt`)
 - TS checks: `(cd mobile && npx tsc --noEmit) && (cd convex && npx tsc --noEmit)`
-- Serve the real model (needs `serve/requirements.txt` and `ml/requirements.txt`): `CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers`. Without `CLASSIFIER=model` the API serves a stub. `--no-access-log` keeps report locations out of the server log; `--no-proxy-headers` stops clients from spoofing their IP past the rate limits (drop it only behind the Cloudflare tunnel, per `serve/README.md`).
+- Serve the real model (needs `serve/requirements.txt` and `ml/requirements.txt`): `CLASSIFIER=model MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13 python -m uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers`. The API doesn't start without `CLASSIFIER`; `CLASSIFIER=stub` gives made-up answers, for development and tests only. `--no-access-log` keeps report locations out of the server log; `--no-proxy-headers` stops clients from spoofing their IP past the rate limits (drop it only behind the Cloudflare tunnel, per `serve/README.md`).
 - Convex dev: `cd convex && npx convex dev` (only the lead session runs it).
 - Mobile: `cd mobile && npx expo start`, then press `i`.
 - Val images: `python3 scripts/fetch_images.py --split val --per-class 20`

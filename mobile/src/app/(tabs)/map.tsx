@@ -102,7 +102,7 @@ type Area = { id: string; lat: number; lng: number; reports: number; places: num
 
 type Mark = { kind: 'pin'; cluster: ReportCluster; lat: number; lng: number } | { kind: 'area'; area: Area };
 
-type Opened = { id: string; report: ReportCluster['latest']; focus: number };
+type Opened = { id: string; report: ReportCluster['latest']; focus: number; unfolded: boolean };
 
 function groupIntoAreas(
   clusters: ReportCluster[],
@@ -263,9 +263,11 @@ function Summary({
   list,
   compact,
   cardOpen,
+  keyFolded,
   maxHeight: belowTabs,
   cardRoom,
   onToggle,
+  onUnfold,
   onHeight,
   onClosedHeight,
 }: {
@@ -275,9 +277,11 @@ function Summary({
   list: boolean;
   compact: boolean;
   cardOpen: boolean;
+  keyFolded: boolean;
   maxHeight: number | null;
   cardRoom: number | null;
   onToggle: () => void;
+  onUnfold: () => void;
   onHeight: (height: number, compact: boolean) => void;
   onClosedHeight: (height: number) => void;
 }) {
@@ -287,7 +291,7 @@ function Summary({
   const [, redraw] = useReducer((turn: number) => turn + 1, 0);
   const stacked = keyStacked(fontScale);
   const offerKey = !(cardOpen && stacked);
-  const keyOpen = offerKey && keyShown(fontScale);
+  const keyOpen = offerKey && !keyFolded && keyShown(fontScale);
   const maxHeight = cardRoom ?? belowTabs;
   const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + (cluster.count ?? 1), 0);
@@ -307,6 +311,9 @@ function Summary({
   }
   function toggleKey() {
     chooseKey(!keyOpen);
+    if (keyFolded) {
+      onUnfold();
+    }
     redraw();
   }
   return (
@@ -599,7 +606,7 @@ function LiveMap() {
   const selected = openCluster(opened, clusters);
   const activeId = selected?.id ?? null;
   const cardOpen = !!(selected && opened);
-  const whole = useRef(false);
+  const keyFolded = cardOpen && !opened.unfolded;
   const layout = mapLayout({
     screen: screenHeight,
     top: insets.top,
@@ -607,11 +614,9 @@ function LiveMap() {
     summary: summaryHeight,
     cardOpen,
     list,
-    fits: keyStacked(size.fontScale) || whole.current ? closedSummaryHeight : Math.max(closedSummaryHeight, fullSummaryHeight),
+    fits: closedSummaryHeight,
+    folded: keyFolded,
   });
-  useEffect(() => {
-    whole.current = cardOpen && !layout.compact;
-  }, [cardOpen, layout.compact]);
   const hidden = layout.cover || squeezedOut(screenHeight, layout.mapTop);
   const mapHidden = list || !clusters || hidden;
   const floor = screenHeight - (cardOpen ? cardHeight : 0);
@@ -647,6 +652,7 @@ function LiveMap() {
       id: cluster.id,
       report: last && last.id === cluster.id ? last.report : cluster.latest,
       focus: (last?.focus ?? 0) + 1,
+      unfolded: last?.unfolded ?? false,
     }));
   }
 
@@ -681,6 +687,10 @@ function LiveMap() {
     if (!compact) {
       setFullSummaryHeight(height);
     }
+  }
+
+  function unfoldKey() {
+    setOpened((last) => last && { ...last, unfolded: true });
   }
 
   function toggleList() {
@@ -736,9 +746,11 @@ function LiveMap() {
           list={list}
           compact={layout.compact}
           cardOpen={cardOpen}
+          keyFolded={keyFolded}
           maxHeight={summaryMax(screenHeight, insets.top, closedSummaryHeight)}
           cardRoom={cardOpen && !layout.compact ? roomAboveCard(screenHeight, insets.top) : null}
           onToggle={toggleList}
+          onUnfold={unfoldKey}
           onHeight={measureSummary}
           onClosedHeight={setClosedSummaryHeight}
         />
