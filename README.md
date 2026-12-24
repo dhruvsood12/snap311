@@ -14,8 +14,8 @@
 
 <p align="center">
   The image model names the right category for <b>78.0%</b> of 4,372 test photos. <a href="#headline-numbers">The test was run once</a>.<br>
-  Could Claude do that job after seeing two example photos of each kind? On 1,020 of the test photos, picked beforehand, Claude Opus 5.5 got 71.0% and the model 79.8%. So the model kept that job, and Claude writes the report.<br>
-  Written reports for Los Angeles and San Diego failed their first evaluation, and <a href="#engineering-highlights">are still switched off</a>.
+  Could Claude do that job after seeing two example photos of each kind? On 1,020 of the test photos, picked beforehand, Claude Opus 5.5 got 71.0% and the model 79.8%. The model already had that job and keeps it, and Claude writes the report.<br>
+  Written reports for Los Angeles and San Diego failed their first evaluation, and <a href="#engineering-highlights">are still switched off</a>. San Francisco's are on, and <a href="#limits">nobody has measured them yet</a>.
 </p>
 
 <p align="center"><sub>Built with React Native (Expo), FastAPI, PyTorch, Claude and Convex. By Dhruv Sood with Claude Code, from a Cal Hacks 13.0 project with two teammates (<a href="#credits">credits</a>).<br>In the picture above, the photos are from San Francisco, and the Los Angeles and San Diego locations were set in the Simulator.</sub></p>
@@ -86,7 +86,7 @@ Every choice was fixed on separate validation photos first, and the test was the
 
 "Right" means the model matched the category the resident filed under. Those labels aren't perfect: in an [audit of 170 validation photos](reports/MODEL_CARD.md#2-data), done by a teammate with Claude viewing each photo once, 83.5% were right or defensible. The test has about 257 photos of each category. Weighted to the real mix of San Francisco reports, top-1 is 75.1%.
 
-<sub>Every figure here is from [`reports/final_eval.json`](reports/final_eval.json): `top1`, `ci95.top1`, `n`, `selective.selective_accuracy`, `selective.coverage` and `prior_weighted_top1` under `without_geo_prior`, and `model.top1` and `claude_zeroshot.top1` under `subset_1020`.</sub>
+<sub>The audit's two figures are from [`reports/label_audit.json`](reports/label_audit.json): `overall.n` and `overall.label_defensible_rate`. Every other figure here is from [`reports/final_eval.json`](reports/final_eval.json): `top1`, `ci95.top1`, `n`, `selective.selective_accuracy`, `selective.coverage`, `prior_weighted_top1` and `per_class.*.support` under `without_geo_prior`, and `n`, `model.top1` and `claude_zeroshot.top1` under `subset_1020`.</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/charts/top1-vs-claude-dark.svg">
@@ -108,13 +108,13 @@ Six San Francisco validation photos, never the test set, sent to the served mode
 ## Engineering highlights
 ### Measuring it honestly
 - **A test set scored once.** The [ledger](reports/TEST_LEDGER.md) lists every test run, each [written down before it ran](docs/DECISIONS.md#2026-12-02). [CI fails](scripts/guard_repo.py) if code outside the evaluation and data scripts names the test files. One slip, a single row shown to a review agent, is [on record](docs/DECISIONS.md#2026-11-02).
-- **A failed evaluation kept a feature off.** Claude's reports for cities outside San Francisco missed [two of the 11 rules](reports/city_report_eval.json) set before any call. A [second try](reports/city_report_eval_run2.json), with a changed prompt and new photos, passed under revised rules, again set beforehand. It would still have missed one of the first rules. A person still has to read every answer before the feature can go on. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation).
+- **A failed evaluation kept a feature off.** Before Claude may write reports for cities outside San Francisco, it has to pass 11 rules, set before the first run. That run [missed two of them](reports/city_report_eval.json), so the feature stayed off. The [second run](reports/city_report_eval_run2.json) passed, with a changed prompt, new photos and a revised word check, all written down beforehand. With the first run's word check, it would have failed. The feature is still off, and [several things have to happen first](docs/DECISIONS.md#2026-12-24). One is that a person reads every answer. San Francisco's own reports weren't tested in either run ([Limits](#limits)). [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation).
 - **A near miss stayed a miss.** A larger model fell short of a bar set beforehand [by less than 0.001](reports/probe_vitl_gate.json), and it was [dropped](docs/DECISIONS.md#2026-11-30).
 
 ### Building it safely
 - **Only the server can write to the public map, and the map stores very little.** The app [rounds each location](mobile/src/mapWrite.ts) to about 100 m before sending it for the map, which has no field for a photo and drops any address. The server holds the write key and [limits how much each network can add](serve/mapwrite.py). Entries are hidden after 90 days, and a daily job then deletes them. Tests cover [what is stored and shown](convex/tests/mapPrivacy.test.ts), [the 90 days](convex/tests/retention.test.ts) and [the writes](serve/tests/test_map_write.py). There is no sign-in, so someone could still add false pins [within those limits](SECURITY.md#not-protected-yet).
-- **The Anthropic key has one destination.** An [allowlist](serve/overrides.py) lets the server send it only to Anthropic's address, or to this computer in a test. A [guard](serve/tests/netguard.py) fails any Python test that tries to connect off the machine.
-- **Accessibility is reviewed, and the gaps are listed.** Fixline doesn't meet WCAG 2.1 AA today. On December 23, a fresh agent [read the redesigned app's code](docs/evidence/a11y/review-2026-12-23/README.md) and found four blockers, and a way for a 911 warning to be lost. The lost warning and two of the blockers have been fixed in the code since. No phone has confirmed those fixes, and the other two blockers are [still open](docs/STATUS.md#known-accessibility-gaps).
+- **The Anthropic key has one destination.** An [allowlist](serve/overrides.py) lets the server send it only to Anthropic's address, or to this computer in a test. A [guard](serve/tests/netguard.py) is built to fail any Python test that tries to connect off the machine.
+- **Accessibility is reviewed, and the gaps are listed.** Fixline doesn't meet WCAG 2.1 AA today. On December 23, a fresh agent [read the redesigned app's code](docs/evidence/a11y/review-2026-12-23/README.md) and found four blockers, and a way for a 911 warning to be lost. The lost warning and two of the blockers have been fixed in the code since. A warning can still be missed if the app is closed or in the background. No phone has confirmed those fixes, and the other two blockers are [still open](docs/STATUS.md#known-accessibility-gaps).
 - **Reviewers that didn't write the code.** Claude Code sessions build Fixline, and the [merge checklist](CONTRIBUTING.md#merge-checklist-every-pr-before-merging) has a fresh agent review each pull request before it merges. Those reviews run outside GitHub, so the pull request pages don't show them. One review found a prompt change that the planned evaluation couldn't have measured, and [it was taken out](docs/DECISIONS.md#2026-12-21) before the run.
 
 [Why Fixline works this way](docs/WHY.md) goes through the main choices, what was tried instead and the numbers behind each.
@@ -137,10 +137,10 @@ flowchart TD
   Claude -.->|"only if the resident taps Add to map"| Map["Public live map<br/>rounded location, no photo"]
 ```
 
-What never happens:
+What it does with your report, location and photo:
 - Fixline never files a report or calls a city's filing system. It opens a link, and a person decides.
 - Location never changes the model's answer. It finds the city, the nearby reports and the address, and it goes in the report.
-- The server keeps the photo only while it answers, and the map never gets it.
+- The server keeps the photo only while it answers, and the map never gets it. A written report also sends the photo to Anthropic, which usually keeps it for about 30 days ([privacy policy](docs/PRIVACY.md)).
 
 | City | Open reports nearby and usual fix time | Written report | You file with |
 |---|---|---|---|
@@ -151,15 +151,16 @@ What never happens:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) follows one photo through the code and lists what leaves the phone, what reaches Anthropic and what the public map stores.
 
 ## Limits
-- **There has been no full test on a physical phone.** The full checks ran in the iOS Simulator and on an Android emulator. There has been no full check with VoiceOver either, because the Simulator doesn't have it. [docs/STATUS.md](docs/STATUS.md) lists what has been checked and where.
+- **There has been no full test on a physical phone.** The full check of v2.0 ran in the iOS Simulator and on an Android emulator. The changes since were checked there one by one, and some only by tests in the code. There has been no full check with VoiceOver either, because the Simulator doesn't have it. [docs/STATUS.md](docs/STATUS.md) lists what has been checked and where.
 - **Accuracy is known for San Francisco only.** The 311 records Fixline reads for Los Angeles and San Diego come without photos, so there are no labelled photos to score the model on, and any number would be a guess. Here is [what measuring it would take](docs/ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego).
-- **The model hasn't been retrained for v2.0.** It is v1's model, trained on San Francisco photos. Retraining is [a separate track](docs/DECISIONS.md#2026-12-17) with its own conditions. The weakest category is damaged curbs and curb ramps, with an F1 score of 0.52.
+- **Nobody has measured how good San Francisco's reports are.** They're the only ones switched on, and Claude Opus 5.5 writes them. An evaluation with Opus 5.6 ran on December 24, 2026. There's no final result yet.
+- **The model hasn't been retrained since v1.** It was trained on San Francisco photos. Retraining is [a separate track](docs/DECISIONS.md#2026-12-17) with its own conditions. The weakest category is damaged curbs and curb ramps, with an F1 score of 0.52.
 - **The 0.78 confidence bar fell a little short.** It was set so that, with 95% confidence, at least 90% of the confident answers would be right. On the test photos that lower bound was 88.5%, and the bar [wasn't moved afterward](docs/DECISIONS.md#2026-12-02).
 - **San Francisco reports aren't filtered for contacts.** A web address or phone number in the photo or note can turn up in the report shown to the resident ([#252](https://github.com/dhruvsood12/snap311/issues/252)). [SECURITY.md](SECURITY.md) lists what else isn't protected yet.
 - **The Los Angeles check stops on January 1, 2027.** The city puts each year's cases in a new dataset, and the 2027 one wasn't out on December 23. The check stays off until it is, and until Fixline is updated to read it ([#240](https://github.com/dhruvsood12/snap311/issues/240)). Until then, the app says it couldn't check for existing reports.
 - **It isn't a hosted service.** There is no app store build and no public API. The app runs from source in Expo Go, and the API runs on your own computer.
 
-[docs/OVERVIEW.md](docs/OVERVIEW.md#known-limits) has the full list, and says [what is real and what is mocked](docs/OVERVIEW.md#what-is-real-and-what-is-mocked).
+[docs/OVERVIEW.md](docs/OVERVIEW.md#known-limits) has more of them, and says [what is real and what is mocked](docs/OVERVIEW.md#what-is-real-and-what-is-mocked).
 
 <sub>The two figures here are from [`reports/final_eval.json`](reports/final_eval.json), under `without_geo_prior`: `per_class.curb_ramp_defect.f1` and `selective.selective_accuracy_lower95`.</sub>
 

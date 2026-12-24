@@ -1,6 +1,6 @@
 # Running Fixline on a physical phone
 
-Status: the full run on this page hasn't been done yet (`docs/STATUS.md`, "Next (needs Dhruv)"). The full checks so far ran in the iOS Simulator and on the Android emulator. This page is how to run it on your own iPhone or Android phone in Expo Go, against the real model on this Mac, and what to check.
+Status: this run hasn't been done yet (`docs/STATUS.md`, "Next (needs Dhruv)"). STATUS also lists what has been checked, and on which device. This page is how to run it on your own iPhone or Android phone in Expo Go, against the real model on this Mac, and what to check.
 
 Never commit or post your Mac's address, a tunnel URL or a screenshot that shows one. A reachable API can be used by anyone who has the address.
 

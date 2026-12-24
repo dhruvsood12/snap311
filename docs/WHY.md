@@ -3,7 +3,7 @@
 The main choices, what was tried instead, and the evidence for each. Every number names the committed file it comes from. The dated record is [DECISIONS.md](DECISIONS.md), and the research behind the training recipe is in the [original version of this page](archive/WHY.md), written at the hackathon.
 
 ## What it adds to the city apps
-San Francisco's own SF311 app already suggests a request type from a photo ([city page](https://www.sf.gov/sf311-mobile-app)). So "it uses a photo" is not new. Fixline was built around what we didn't find when we read about that app on October 24, 2026, on the city's pages and in its App Store listing:
+San Francisco's own SF311 app already suggests a request type from a photo ([city page](https://www.sf.gov/sf311-mobile-app)). So "it uses a photo" is not new. The app also shows recent requests in your neighborhood and lets you follow them. Fixline was built around what we didn't find when we read about that app on October 24, 2026, on the city's page, in its [FAQ](https://www.sf.gov/sf311-mobile-app-frequently-asked-questions) and in its [App Store listing](https://apps.apple.com/us/app/sf311/id666635420):
 
 - **A published accuracy.** Fixline's is measured, and so are its weak spots.
 - **A warning that the problem is already reported.** In the city's own data for the 17 kinds of problem Fixline knows, 44.4% of new reports in two weeks of June 2025 had an earlier report of the same kind within 50 m, filed in the 14 days before and still open. In two weeks of November 2025 it was 36.8%.
@@ -23,7 +23,7 @@ Both were scored on the same 1,020 test photos, chosen before the test. Claude O
 | A simple classifier on SigLIP 2's image features | 72.8% (70.1% to 76.1%) |
 | Claude Opus 5.5 | 71.0% (68.2% to 74.1%) |
 
-Asking Claude about the unsure photos was the obvious design, and it didn't help. So naming the problem stayed the model's job, and Claude does what the model can't: write the report, give a second opinion and flag a danger.
+Asking Claude about the unsure photos was the obvious design, and it didn't help. Naming the problem was already the model's job, and nothing was changed because of this test. Claude does what the model can't: write the report, give a second opinion and flag a danger.
 
 <sub>[`final_eval.json`](../reports/final_eval.json), `subset_1020`.</sub>
 
