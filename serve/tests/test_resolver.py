@@ -162,18 +162,19 @@ FAR_POINTS = [(90.0, 0.0), (-90.0, 0.0), (89.99999, 0.0), (-89.99999, 0.0), (90.
               (-90.0, 180.0), (-90.0, -180.0), (0.0, 0.0), (-33.0, 151.0), (37.5, 179.9), (37.5, -179.9)]
 
 
-def timed(fn, *args, give_up_s=5.0):
+def timed(fn, *args, give_up_s=5.0, clock=time.perf_counter):
     """(result, seconds) of fn(*args) run on a daemon thread, so a lookup that never returns fails the test
-    instead of hanging the suite."""
+    instead of hanging the suite. clock is read on that thread: time.thread_time counts its CPU time only, so a
+    busy machine does not count against a tight limit. give_up_s is always wall-clock time."""
     done, out = threading.Event(), {}
 
     def run():
-        t0 = time.perf_counter()
+        t0 = clock()
         try:
             out["value"] = fn(*args)
         except BaseException as e:
             out["error"] = e
-        out["seconds"] = time.perf_counter() - t0
+        out["seconds"] = clock() - t0
         done.set()
 
     threading.Thread(target=run, daemon=True).start()
@@ -185,7 +186,7 @@ def timed(fn, *args, give_up_s=5.0):
 
 @pytest.mark.parametrize("lat,lng", FAR_POINTS)
 def test_far_and_polar_points_are_outside_and_fast(synthetic, lat, lng):
-    j, seconds = timed(resolver.resolve, lat, lng)
+    j, seconds = timed(resolver.resolve, lat, lng, clock=time.thread_time)
     assert seconds < 0.05
     assert (j.id, j.kind, j.near_boundary) == ("outside_ca", "outside_ca", False)
 
@@ -194,7 +195,7 @@ def test_far_and_polar_points_are_outside_and_fast(synthetic, lat, lng):
 def test_a_line_search_stays_small_even_at_the_pole(synthetic, lat):
     boundaries = resolver._boundaries()
     for radius in (resolver.NEAR_BOUNDARY_M, resolver.COASTAL_BUFFER_M):
-        found, seconds = timed(boundaries._nearest_line, 0.0, lat, radius, boundaries.cells)
+        found, seconds = timed(boundaries._nearest_line, 0.0, lat, radius, boundaries.cells, clock=time.thread_time)
         assert found == (None, None) and seconds < 0.05
 
 
@@ -421,7 +422,7 @@ def test_a_city_shore_edge_is_a_city_line(real_boundaries):
 @needs_real_file
 @pytest.mark.parametrize("lat,lng", FAR_POINTS)
 def test_real_file_far_and_polar_points_are_outside_and_fast(real_boundaries, lat, lng):
-    j, seconds = timed(real_boundaries.resolve, lat, lng)
+    j, seconds = timed(real_boundaries.resolve, lat, lng, clock=time.thread_time)
     assert seconds < 0.05 and j.id == "outside_ca" and j.near_boundary is False
 
 

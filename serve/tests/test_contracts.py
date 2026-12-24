@@ -170,17 +170,21 @@ def test_env_loader_never_overrides(tmp_path, monkeypatch):
 
 
 def test_classify_does_not_block_other_requests(client, monkeypatch):
+    """Decided by order, not by a stopwatch: the classifier holds its photo until /health has answered, or for 10 s. A
+    /health stuck behind /classify can only answer once the classifier has let go."""
     import threading
-    import time
     import serve.app as appmod
 
     stub = appmod.classifier
+    entered, release, let_go = threading.Event(), threading.Event(), threading.Event()
 
     class Slow:
         model_version = stub.model_version
 
         def classify(self, image_bytes, latlng=None):
-            time.sleep(1.0)
+            entered.set()
+            release.wait(10)
+            let_go.set()
             return stub.classify(image_bytes, latlng)
 
     monkeypatch.setattr(appmod, "classifier", Slow())
@@ -188,12 +192,14 @@ def test_classify_does_not_block_other_requests(client, monkeypatch):
     with TestClient(appmod.app) as c:
         slow = threading.Thread(target=lambda: c.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}))
         slow.start()
-        time.sleep(0.2)
-        t0 = time.perf_counter()
-        r = c.get("/health")
-        waited = time.perf_counter() - t0
-        slow.join()
-    assert r.status_code == 200 and waited < 0.5, f"/health waited {waited:.2f}s behind /classify"
+        try:
+            assert entered.wait(10), "/classify never reached the classifier"
+            r = c.get("/health")
+            stuck = let_go.is_set()
+        finally:
+            release.set()
+            slow.join(15)
+    assert r.status_code == 200 and not stuck, "/health answered only after /classify's classifier had let go"
 
 
 def test_classify_server_failure_is_500_not_400(client, monkeypatch):

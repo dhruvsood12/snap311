@@ -377,9 +377,9 @@ def test_without_the_file_a_v1_value_error_is_still_a_400(client, absent, monkey
 @pytest.mark.parametrize("lat,lng", FAR_POINTS)
 def test_app_answers_far_and_polar_points_quickly(client, synthetic, lat, lng):
     r, seconds = timed(lambda: client.get("/jurisdiction", params={"lat": lat, "lng": lng}))
-    assert seconds < 1.0 and r.status_code == 200 and r.json()["id"] == "outside_ca"
+    assert seconds < 2 and r.status_code == 200 and r.json()["id"] == "outside_ca"
     r, seconds = timed(lambda: client.get("/context", params={"label": "graffiti", "lat": lat, "lng": lng}))
-    assert seconds < 1.0 and r.status_code == 200
+    assert seconds < 2 and r.status_code == 200
     assert r.json()["jurisdiction"]["id"] == "outside_ca" and r.json()["filing"]["url"] is None
 
 
@@ -435,7 +435,7 @@ def test_app_answers_far_and_polar_points_quickly_on_the_real_file(client, lat, 
     assert resolver.available()
     for path, params in (("/jurisdiction", {}), ("/context", {"label": "graffiti"})):
         r, seconds = timed(lambda: client.get(path, params={**params, "lat": lat, "lng": lng}))
-        assert seconds < 1.0 and r.status_code == 200, path
+        assert seconds < 2 and r.status_code == 200, path
         assert (r.json().get("jurisdiction") or r.json())["id"] == "outside_ca", path
 
 

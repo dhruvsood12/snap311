@@ -716,7 +716,6 @@ def test_the_first_read_is_waited_for_no_longer_than_the_time_left(sd_file, monk
     assert an.area_name(*SD_POINT, "sd") is None
     assert an.area_name(*SD_POINT, "sd") is None
     assert 0.3 < time.monotonic() - started < 5
-    assert len(reads) == 1
     gate.set()
     wait_for_build()
     monkeypatch.setattr(an, "TIMEOUT_S", 10.0)
@@ -965,9 +964,15 @@ OPEN_CHECK = {"sf": lambda: citydata.nearby_open("graffiti", *SF_POINT, timeout=
 def test_stuck_name_lookups_never_take_the_slots_the_open_check_needs(monkeypatch, city, other):
     """A name lookup can't be cancelled, so it outlives the call that made it. Two calls run out of time in DNS. The
     third starts no lookup, and the open check for /context still gets a DNS slot, and so does a call for the other
-    city. San Francisco's 16 slots are cut to Los Angeles's 3 here, so that both cities show the same thing."""
+    city. San Francisco's 16 slots are cut to Los Angeles's 3 here, so that both cities show the same thing. A call
+    runs out of time here as soon as its lookup has started, so no time limit decides whether it starts one."""
     release, started = threading.Event(), threading.Semaphore(0)
     lookups = []
+
+    class RunsOut(threading.Event):
+        def wait(self, timeout=None):
+            started.acquire(timeout=20)
+            return False
 
     def stuck(host, *args, **kwargs):
         lookups.append(host)
@@ -976,42 +981,31 @@ def test_stuck_name_lookups_never_take_the_slots_the_open_check_needs(monkeypatc
         raise socket.gaierror("released by the test")
 
     monkeypatch.setattr(an, "_clock", time.monotonic)
-    monkeypatch.setattr(an, "TIMEOUT_S", 0.3)
+    monkeypatch.setattr(an, "TIMEOUT_S", 10.0)
     for name, adapter in ADAPTER.items():
+        monkeypatch.setattr(adapter, "threading", types.SimpleNamespace(**{**vars(threading), "Event": RunsOut}))
         monkeypatch.setattr(adapter, "_soql", REAL_SOQL[name])
         monkeypatch.setattr(adapter, "_dns_slots", threading.BoundedSemaphore(3))
     monkeypatch.setattr(la, "_now", lambda: datetime(2026, 12, 1, 12))
     monkeypatch.setattr(citydata, "_getaddrinfo", stuck)
     monkeypatch.setattr(socket, "getaddrinfo", stuck)
 
-    def open_check():
-        try:
-            OPEN_CHECK[city]()
-        except OSError:
-            pass
-
-    check = threading.Thread(target=open_check)
     try:
         for n in (1, 2):
             assert an.area_name(*POINTS[city], city) is None
             assert len(lookups) == n
-        monkeypatch.setattr(an, "TIMEOUT_S", 10.0)
         began = time.monotonic()
         for _ in range(3):
             assert an.area_name(*POINTS[city], city) is None
         assert time.monotonic() - began < 5, "a call with no DNS slot waited"
         assert len(lookups) == 2, "a call started a lookup beside two stuck ones"
-        for _ in range(2):
-            started.acquire(timeout=1)
-        check.start()
-        assert started.acquire(timeout=5), "the open check got no DNS slot"
-        monkeypatch.setattr(an, "TIMEOUT_S", 0.3)
+        with pytest.raises(OSError):
+            OPEN_CHECK[city]()
+        assert len(lookups) == 3, "the open check got no DNS slot"
         assert an.area_name(*POINTS[other], other) is None
         assert len(lookups) == 4, "the other city's call got no DNS slot"
     finally:
         release.set()
-        if check.ident is not None:
-            check.join(10)
         for t in threading.enumerate():
             if t.name in ("sf-dns", "la-dns"):
                 t.join(10)

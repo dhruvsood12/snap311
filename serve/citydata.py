@@ -334,10 +334,10 @@ def _soql(params: dict[str, Any], timeout: float) -> list[dict[str, Any]]:
     if token and API == OFFICIAL_API:
         headers["X-App-Token"] = token
     cap = MAX_STATS_RESPONSE_BYTES if params.get("$limit") == FIX_PAGE else MAX_RESPONSE_BYTES
-    req = urllib.request.Request(f"{API}?{urllib.parse.urlencode(params)}", headers=headers)
     dog = _Watchdog(timeout)
-    req.watchdog = dog
     try:
+        req = urllib.request.Request(f"{API}?{urllib.parse.urlencode(params)}", headers=headers)
+        req.watchdog = dog
         with _urlopen(req, timeout) as r:
             body = r.read(cap + 1)
         if dog.expired.is_set():
