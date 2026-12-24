@@ -12,14 +12,14 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
 - **The live map takes writes only from our server since FILL (date)** (Live, below). [CHECK 2 and 3]
 - **No report added in the app gets the name of the area near it yet.** Only San Francisco reports can be added to the map, and the test lookup for San Francisco's names was too slow (`docs/DECISIONS.md`, 2026-12-24). So #306 isn't in v2.0.1, and the release notes have to say that.
 - **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, which contains #323. The one that brings this page adds four server fixes, #302, #315, #322 and #328, and one on the map, #335. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
-- **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). As of Dec 23 it has no committed result.
+- **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). It ran on Dec 24, and Dhruv's reading of the answers is next.
 - **Open pull requests at 21:50 UTC, both drafts:**
   - #323: the server half of the live map's write protection (#251). Its commits are in the live map's pull request, which has merged.
   - #310: `CLAUDE.md` names Claude Opus 5.6. It merges only if the report writer moves to that model.
 - **Open issues at 21:50 UTC:** 50 (v2.0.1 follow-up issues, below).
 
 **What blocks the v2.0.1 tag.** Dhruv said yes to it on Dec 24, for when a short list is done (`docs/DECISIONS.md`, 2026-12-24). The live map's checks were on that list and are done (Live, below). [CHECK 1 to 6] Two items are left:
-1. **On Android, with TalkBack:** the late 911 alert, when the app was paused at the moment it was asked for, and the order of its buttons (#317). Also whether TalkBack reads the Call 911 card's title (#305).
+1. **On Android, with TalkBack:** the late 911 alert, when the app was paused at the moment it was asked for, and the order of its buttons (#317). Also whether TalkBack reads the Call 911 card's title (#305). The emulator is enough, because it runs the real TalkBack (the coordinator's ruling).
 2. **On Dhruv's iPhone, with VoiceOver:** whether VoiceOver reads the Call 911 card's title (#305). The Simulator doesn't have VoiceOver.
 
 The iPhone Simulator has shown the rest of the 911 checks, all but the alert over the camera ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)).
@@ -878,7 +878,7 @@ Left open:
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
 ## Next (needs Dhruv)
-1. Nothing left here. The live map's deploy, which was this item, is done (V2 milestone, Live). [CHECK deploy] Its two questions are answered (`docs/DECISIONS.md`, 2026-12-24): Dhruv approved the privacy policy's sentences as written, and San Francisco's area names were too slow to look up (#306, in Later).
+1. Nothing left here. The live map's deploy, which was this item, is done (V2 milestone, Live). [CHECK deploy] Its two questions are answered (`docs/DECISIONS.md`, 2026-12-24): Dhruv approved the privacy policy's new sentences as written, and San Francisco's area names were too slow to look up (#306, in Later).
 
    Added Dec 23, answered Dec 24.
 2. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. Since round F it also covers the live map's "isn't updating" panel, and the TalkBack checks that host load stopped on the emulator (#123, #132 and #133). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
@@ -896,7 +896,7 @@ Left open:
 9. Optional: for an inline video player in the README, upload `docs/media/demo.mp4` through GitHub's web editor (drag it into the README edit box). The upload inserts a `user-attachments` URL on its own line, which GitHub plays inline; keep the GIF above it for clients that don't play video. Only the web upload can create that URL; the GIF and the MP4 link work without it.
 10. When the repo goes public, turn on private vulnerability reporting (GitHub, Settings, Security). `SECURITY.md` names it as the route for private reports and doesn't claim it is on. Added Dec 23.
 11. Check VoiceOver on Dhruv's iPhone: whether it reads the Call 911 card's title (#305). It is one of the two things that still block the v2.0.1 tag ("Now", above). The yes to the tag itself, which was this item, came on Dec 24. Never tap *Call 911* to test it.
-12. The registered San Francisco evaluation on Claude Opus 5.6 (#295). Only Dhruv runs it, because it costs money. Added Dec 23.
+12. Read the answers of the San Francisco evaluation on Claude Opus 5.6 (#295). Dhruv started it on Dec 24, and it ran from 06:57 to 07:07 UTC. Added Dec 23, updated Dec 24.
 
 ## Deferred past v1 (Dhruv, Dec 17)
 Dhruv answered "Leave all out of v1 (Recommended)" for these four (`docs/DECISIONS.md`, 2026-12-17). They are deferred, not dropped.

@@ -605,18 +605,18 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **Approved by Dhruv on 2026-12-24** ([their answers of that day](#2026-12-24)). Deployed on FILL (date), without area names in San Francisco. [CHECK deploy] The wording above is kept as it was proposed.
 
 ## 2026-12-24
-- **APPROVED (2026-12-24): the live map's deploy, the privacy policy's sentences, the v2.0.1 tag and three lines in `CLAUDE.md`.** Dhruv gave these answers on that day, and the coordinator passed them on.
-  - **The live map goes out** with its writes through our server (#251) and the mark on its demo reports (#333). It was to have area names in San Francisco (#306) if a test lookup was fast enough, and to go out without them if not.
-  - **The privacy policy's sentences** are approved as written.
-  - **The tag v2.0.1** is approved for when a short list is done:
+- **APPROVED (2026-12-24): the live map's deploy, the privacy policy's sentences, the v2.0.1 tag and three lines in `CLAUDE.md`.** Dhruv gave these answers at 07:00 UTC. The head session read them in the transcript.
+  - **The live map goes out:** "Yes, with SF names (Recommended)". Its writes go through our server (#251), and its demo reports are marked (#333). It was to have area names in San Francisco (#306) if a test lookup was fast enough, and to go out without them if not.
+  - **The new sentences in the privacy policy:** "OK as written (Recommended)". The one on the San Francisco lookup was among them. It isn't used, because the map went out without those names.
+  - **The tag v2.0.1:** "Yes, once it's done (Recommended)". The question named a short list:
     - the live map's checks after its deploy;
-    - the late 911 alert on Android, with TalkBack (#317, #305);
-    - VoiceOver on Dhruv's iPhone (#305).
-  - **Three outdated lines in `CLAUDE.md`** were corrected (`8415ba1`): the list of the server's routes, a line number that had moved, and what happens without `CLASSIFIER`.
+    - the late 911 alert on Android (#317). The coordinator's ruling: it's checked with TalkBack (#305), and the emulator is enough, because it runs the real TalkBack;
+    - Dhruv hearing VoiceOver read the 911 warning on their iPhone (#305).
+  - **Three outdated lines in `CLAUDE.md`:** "Yes, all three (Recommended)". They were corrected in `8415ba1`: the list of the server's routes, a line number that had moved, and what happens without `CLASSIFIER`.
 - **DECIDED (2026-12-24): the live map goes out without area names in San Francisco.** The limit for the test lookup was 1.7 s. Two lookups at the city's open-data service took 2.01 s, without a name, and 1.83 s, with one.
   - **The cause isn't known.** A paid evaluation was using the same network at that time. Nobody has checked whether that made the lookups slow.
   - **What it means:** no report added in the app gets an area name yet, because only San Francisco reports can be added to the map. #306 stays open, and moved from the v2.0.1 milestone to "Later".
-  - **What it needs now:** a faster lookup or a longer limit, a new yes from Dhruv, and the sentence about the lookup in the privacy policy.
+  - **What it needs now:** a faster lookup or a longer limit, a new yes from Dhruv for the lookup, and the sentence about it in the privacy policy. Dhruv approved that sentence on this day. Whether it needs a yes again is open.
 - **DECIDED (2026-12-24): #339 has to be fixed before Los Angeles and San Diego reports are turned on.** This is the coordinator's condition.
   - **Why:** outside San Francisco, the server refuses Claude's whole answer if its text has something like a web address or a phone number in it (`_write_report` in `serve/claude_report.py`). If that answer warned of an emergency, the warning is lost with it.
   - **It comes on top of what was needed already:** a pass in run 3 of the evaluation, which is on hold, Dhruv's own reading of its answers, the switch-on steps under "FAILED (2026-12-21): the report-writer eval", and Dhruv's yes.
