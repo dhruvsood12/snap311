@@ -279,7 +279,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 
 ### For whoever runs the server
 - **You may have to change a setting.**
-  - The server fixes: the API doesn't start until `CLASSIFIER` names what answers `/classify`: `model`, or `stub` for made-up answers in development (#315). Without the setting it used to start and make its answers up. A setup with `CLASSIFIER=model` is unchanged. `.env.example` now leaves the setting empty.
+  - The server fixes: the API doesn't start until `CLASSIFIER` names what answers `/classify`: `model`, or `stub` for made-up answers in development (#315). Without the setting it used to start and make its answers up. A setup with `CLASSIFIER=model` is unchanged. **If your settings file came from the old example, it says `CLASSIFIER=stub`, so change it to `model`.** A server that starts with the stub now says once that its answers are made up. `.env.example` leaves the setting empty.
   - #327: the API answers only to `localhost`, an IP address or a name in `API_HOSTS`. Behind a tunnel, or anywhere people reach it by a public name, set `API_HOSTS`, or their requests are refused with a 421 ([serve/README.md](../serve/README.md)).
   - #297: the live map moved to a new address on Dec 23, and the old one has since been deleted. A copy of the app that still names the old one can't load the map.
 - **Privacy.**
