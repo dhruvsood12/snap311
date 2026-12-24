@@ -369,6 +369,44 @@ test('just past the state line, where the coarse outline still lets a point thro
   assert.ok(!screen.names().some((label) => /^(Open|Call) /.test(label)));
 });
 
+for (const [name, place, context, copy, routed] of [
+  ['a city', PLACES.Fresno, () => json(placeBody(PLACES.Fresno)), 'Copy details for the city', 'Fresno'],
+  ['a county', PLACES['unincorporated Alameda County'], () => json(placeBody(PLACES['unincorporated Alameda County'])), 'Copy details for the county', 'Alameda County'],
+  ['outside California', PLACES['just past the Nevada line'], () => json(placeBody(PLACES['just past the Nevada line'])), COPY, 'Outside California'],
+  ['a failed lookup', PLACES.Oakland, () => json({ detail: 'x' }, 500), COPY, 'City or county not found'],
+]) {
+  test(`${name}: Why this route opens with the same five rows as anywhere, and Copy details puts the category, the location and the note on the clipboard, and nothing about a route`, async (t) => {
+    const screen = await open(t, place.point, context);
+    assert.ok(screen.text().includes(`Routed to ${routed} `), screen.text());
+    const rows = () => screen.names().filter((label) => /^(Category|Confidence|Cross-check|Override|Location): /.test(label));
+    assert.deepEqual(rows(), [], 'closed at first');
+    await screen.press('Why this route');
+    const evidence = [
+      'Category: Pothole or street pavement damage, image model',
+      'Confidence: 0.81, ≥ 0.55 floor',
+      'Cross-check: Not run, Claude checks only when it writes a report',
+      'Override: None, you kept the model pick',
+      'Location: Phone location, 200 Main St',
+    ];
+    assert.deepEqual(rows(), evidence);
+    assert.ok(screen.text().includes('Location Phone location 200 Main St'), screen.text());
+
+    const at = `Location: 200 Main St (${place.point.lat.toFixed(5)}, ${place.point.lng.toFixed(5)})\nNote: By the gate`;
+    await screen.press(copy);
+    assert.deepEqual(copied, [`Category: Pothole or street pavement damage\n${at}`]);
+
+    await screen.press('Change category');
+    await screen.press('Something else, See all 17 categories');
+    await screen.press(screen.names().find((label) => label.startsWith('Graffiti')));
+    await screen.press('Use this category');
+    await screen.press('Why this route');
+    assert.deepEqual(rows(), ['Category: Graffiti, your pick', "Confidence: n/a, not in the model's top 3", evidence[2], "Override: Yes, model's top guess: pothole or street pavement damage", evidence[4]]);
+    await screen.press(copy);
+    assert.deepEqual(copied.slice(1), [`Category: Graffiti\n${at}`], 'the category the resident chose, as the picker says');
+    assert.deepEqual(opened, []);
+  });
+}
+
 test('the server cannot turn a written report, a city count or a fix time on for a place outside the three cities', async (t) => {
   const { answerFor, offersReport } = await appModule('cityService.ts');
   const la = contract('examples/context.response.la.json');
