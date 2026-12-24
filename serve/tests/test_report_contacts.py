@@ -84,8 +84,8 @@ def test_sf_v1_sends_the_same_request_and_is_never_refused_for_a_contact(monkeyp
     for kwargs in ({}, {"jurisdiction": SF}):
         client = StubClient(answer("pavement_defect", steps))
         body = R.write_report(req, client=client, **kwargs)
-        assert body["next_steps"] == (f"Copie este reporte en sf311.org o llame al {R.SF_WORDS['es']['note']}. Visite https://sf311.org.\n\n"
-                                      + R.SF_WORDS["es"]["advice"])
+        assert body["next_steps"] == (R.SF_WORDS["es"]["advice"]
+                                      + f"\n\nCopie este reporte en sf311.org o llame al {R.SF_WORDS['es']['note']}. Visite https://sf311.org.")
         assert client.calls[0]["output_format"] is R.Report
         assert client.calls[0]["messages"] == R.build_messages(req, None)
         assert note in sent_text(client) and "www.evil.co" in sent_text(client) and R.REDACTED not in sent_text(client)

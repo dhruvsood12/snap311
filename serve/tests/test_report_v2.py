@@ -656,7 +656,7 @@ def test_the_contact_gate_never_refuses_an_sf_report(monkeypatch):
     steps = "Copie este reporte en sf311.org o llame al {}."
     for kwargs in ({}, {"jurisdiction": SF}):
         body = R.write_report(request(), client=StubClient(report("pavement_defect", steps.format("415-701-2311"))), **kwargs)
-        assert body["next_steps"].startswith(steps.format(R.SF_WORDS["es"]["note"]))
+        assert body["next_steps"].endswith("\n\n" + steps.format(R.SF_WORDS["es"]["note"]))
 
 
 @pytest.mark.parametrize("j", [{"id": "sf"}, dict(SF, kind="city"), dict(SF, near_boundary="no"), dict(SF, name=None),

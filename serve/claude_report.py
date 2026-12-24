@@ -1756,7 +1756,7 @@ DATES_RE = re.compile(MONTH_DAY + r"(?:\s?[-,;&]\s?" + MONTH_DAY + r")+(?:,?\s(?
 AGENCY_RE = re.compile("|".join(re.escape(name).replace(r"\ \-\ ", r"\s{1,2}[-\u2010-\u2015]\s{1,2}").replace(r"\ ", r"\s{1,2}")
                                 for name in sorted(set(AGENCY.values()), key=len, reverse=True)))
 AGENCY_AFTER_STOP_RE = re.compile(r"(?<=\S)\.\s{1,3}(?P<agency>PW \(Public Works\)|" + AGENCY_RE.pattern + ")")
-PW_AFTER_STOP_RE = re.compile(r"(?:(?<=(?<![A-Za-z\d])311)|(?<=(?<![A-Za-z\d])(?i:sf311))|(?<=(?<![A-Za-z\d.@/_-])(?i:sf311\.org))|(?<=[" + CJK + r"])|(?<=(?<![A-Za-z\d])SF311 [Aa]pp)(?=\.))"
+PW_AFTER_STOP_RE = re.compile(r"(?:(?<=(?<![A-Za-z\d.@_-])311)|(?<=(?<![A-Za-z\d.@_-])(?i:sf311))|(?<=(?<![A-Za-z\d.@/_-])(?i:sf311\.org))|(?<=[" + CJK + r"])|(?<=(?<![A-Za-z\d.@_-])SF311 [Aa]pp)(?=\.))"
                               r"(?:\.\s{1,3}(?=PW(?:\s?[(\uff08]|['\u2019]s\b))|[" + SENTENCE_STOPS + r"]\s{0,3}(?=PW(?:\s?[(\uff08" + CJK + r"]|['\u2019]s\b)))(?P<agency>PW)")
 NEXT_WORD_RE = re.compile(r"[^\W\d_][\w-]*(?![\w@/-]|:[\d/])")
 ENDING_RE = re.compile(r"[^\W\d_]+(?=\s\w)")
@@ -2023,9 +2023,9 @@ def filter_sf_report(report: dict[str, Any], request: dict[str, Any],
     - Any other report: a text field has three outcomes and no fourth. It is whole, with at most missing spaces put in; or
       each contact in it is cut by itself and SF_WORDS' note stands there; or, when anything in it is in doubt, SF_WORDS'
       "gone" takes the place of all of it. So no word is lost from a text that stays. A field and its English copy are
-      replaced together (SF_PAIRS), since the resident reads one and files the other. After any of this next_steps ends
-      with a sentence that says so. It stands there because the app shows next_steps and never copies it, so it isn't
-      filed as part of the report.
+      replaced together (SF_PAIRS), since the resident reads one and files the other. After any of this next_steps starts
+      with a sentence that says so, right under the marks it explains. It stands there because the app shows next_steps
+      and never copies it, so it isn't filed as part of the report.
     - If the filter itself fails, an emergency gets the fixed words. Any other report is a ReportFilterFailed then, so the
       API answers 503 and the app offers another try and the details to copy: unchecked text is never shown."""
     return explained_sf_report(report, request, context)[0]
@@ -2097,7 +2097,7 @@ def _cleaned(report: dict[str, Any], request: dict[str, Any],
                 why[field] = why.get(field, "copy") if out[field] is None else "copy"
                 out[field] = said[field]["gone"]
     if why:
-        out["next_steps"] += "\n\n" + words["advice"]
+        out["next_steps"] = words["advice"] + "\n\n" + out["next_steps"]
     return out, why
 
 

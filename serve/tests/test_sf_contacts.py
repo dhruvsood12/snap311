@@ -98,8 +98,8 @@ def gone(language="en"):
 def ordinary(text, language="en", field="description", context=None, location=None):
     """What an ordinary report's field becomes. The other fields are one letter, which keeps the long tables quick."""
     report = {**dict.fromkeys(R.TEXT_FIELDS, "x"), field: text, "emergency": False, "language": language}
-    return R.filter_sf_report(report, {"location": location or {"lat": 37.77926, "lng": -122.41924}}, context)[field].removesuffix(
-        "\n\n" + R.SF_WORDS[language]["advice"])
+    return R.filter_sf_report(report, {"location": location or {"lat": 37.77926, "lng": -122.41924}}, context)[field].removeprefix(
+        R.SF_WORDS[language]["advice"] + "\n\n")
 
 
 def shown(expected, language="en"):
@@ -124,8 +124,8 @@ def test_a_contact_is_cut_from_every_field_and_the_note_is_in_that_fields_langua
     body = filtered(language, **{field: text.format("415-555-0199")})
     words = R.SF_WORDS["en" if english else language]
     cleaned = text.format(words["note"])
-    assert body[field].startswith(cleaned)
-    assert body["next_steps"].endswith("\n\n" + R.SF_WORDS[language]["advice"])
+    assert body[field] == (words["advice"] + "\n\n" if field == "next_steps" else "") + cleaned
+    assert body["next_steps"].startswith(R.SF_WORDS[language]["advice"] + "\n\n")
     assert {k: body[k] for k in R.TEXT_FIELDS if k not in (field, "next_steps")} == {
         k: v for k, v in untouched(language).items() if k not in (field, "next_steps")}
     assert R.validate_response(body) == []
@@ -141,7 +141,7 @@ def test_a_scam_on_a_sticker_is_gone_in_every_language(language):
         body = filtered(language, description=STICKER[language].format((" " if words else "") + scam))
         assert body["description"] == (STICKER[language].format(note(language)) if scam in CUT_ALONE else gone(language)), scam
         assert body["description_en"] == (ENGLISH["description_en"] if scam in CUT_ALONE else gone()), scam
-        assert body["next_steps"].endswith(R.SF_WORDS[language]["advice"]), scam
+        assert body["next_steps"].startswith(R.SF_WORDS[language]["advice"]), scam
 
 
 def test_whatever_the_gate_refuses_elsewhere_is_cut_here_and_never_refused():
@@ -206,7 +206,7 @@ def test_a_contact_split_over_two_sentences_loses_the_part_the_gate_can_read():
 @pytest.mark.parametrize("tag, language", [("es-MX", "es"), ("zh-Hant", "zh-Hans"), ("tl", "fil"), ("ko", "en"), ("", "en"), ("en-US", "en")])
 def test_a_language_tag_gets_the_nearest_words_and_english_otherwise(tag, language):
     body = filtered(tag, description="Call 415-555-0199.")
-    assert body["description"] == f"Call {note(language)}." and body["next_steps"].endswith(R.SF_WORDS[language]["advice"])
+    assert body["description"] == f"Call {note(language)}." and body["next_steps"].startswith(R.SF_WORDS[language]["advice"])
 
 
 def test_the_fixed_words_exist_in_all_six_languages_and_carry_no_contact():
@@ -277,6 +277,17 @@ def test_the_sentence_about_the_cut_stands_only_where_the_app_never_copies_it():
                     assert (words["advice"] in body[field]) == (field == "next_steps" and words is R.SF_WORDS["es"])
 
 
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_sentence_about_the_cut_goes_first_and_the_next_steps_follow_whole(language):
+    """Right under the marks it explains, and in sight when the report arrives."""
+    advice, steps = R.SF_WORDS[language]["advice"], PLAIN[language]["next_steps"]
+    for spoiled in ("title", "description", "title_en", "description_en"):
+        for hostile in ("Call 415-555-0199.", "Pay at evil.no today."):
+            assert filtered(language, **{spoiled: hostile})["next_steps"] == f"{advice}\n\n{steps}"
+    assert filtered(language, next_steps="Pay at evil.no today.")["next_steps"] == f"{advice}\n\n{gone(language)}"
+    assert filtered(language, next_steps=f"{steps} Call 415-555-0199.")["next_steps"] == f"{advice}\n\n{steps} Call {note(language)}."
+
+
 PAIRS = (("title", "title_en"), ("description", "description_en"), ("next_steps",))
 
 
@@ -285,18 +296,18 @@ def test_a_field_and_its_english_copy_are_replaced_together_and_cut_apart(langua
     """The resident reads one of the two and files the other. A field that is replaced takes its copy with it and no other
     field; a contact that is cut in one of them changes only that one, and one that is cut in both leaves both."""
     side = {f: "en" if f in R.SF_ENGLISH_FIELDS else language for f in R.TEXT_FIELDS}
-    advice = {f: "\n\n" + R.SF_WORDS[language]["advice"] if f == "next_steps" else "" for f in R.TEXT_FIELDS}
+    advice = {f: R.SF_WORDS[language]["advice"] + "\n\n" if f == "next_steps" else "" for f in R.TEXT_FIELDS}
     report = {**untouched(language), "emergency": False, "language": language}
-    plain = {f: report[f] + advice[f] for f in R.TEXT_FIELDS}
+    plain = {f: advice[f] + report[f] for f in R.TEXT_FIELDS}
     for pair, field in ((pair, field) for pair in PAIRS for field in pair):
         other = [f for f in pair if f != field]
         out, why = R.explained_sf_report({**report, field: "Do not pay at evil.no today."}, request())
-        assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, **{f: gone(side[f]) + advice[f] for f in pair}}
+        assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, **{f: advice[f] + gone(side[f]) for f in pair}}
         assert why == {field: "doubt", **dict.fromkeys(other, "copy")}
         out, why = R.explained_sf_report({**report, field: "Do not pay at evil.com today."}, request())
-        assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, field: f"Do not pay at {note(side[field])} today." + advice[field]} and why == {field: "contact"}
+        assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, field: advice[field] + f"Do not pay at {note(side[field])} today."} and why == {field: "contact"}
         out, why = R.explained_sf_report({**report, **dict.fromkeys(pair, "Do not call 415-555-0199.")}, request())
-        assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, **{f: f"Do not call {note(side[f])}." + advice[f] for f in pair}} and why == dict.fromkeys(pair, "contact")
+        assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, **{f: advice[f] + f"Do not call {note(side[f])}." for f in pair}} and why == dict.fromkeys(pair, "contact")
         for f in other:
             out, why = R.explained_sf_report({**report, field: "Do not call 415-555-0199.", f: "Do not pay at evil.no today."}, request())
             assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, field: gone(side[field]), f: gone(side[f])} and why == {field: "copy", f: "doubt"}
@@ -348,7 +359,7 @@ def test_only_the_exact_whole_address_is_the_citys(text, left):
     ("Call 415-555-0199 / 311.", "Call {} / 311."), ("LLAME AL 311 O 415-701-2311", "LLAME AL 311 O {}"), ("Call 911. 415-555-0199 is on it.", "Call 911. {} is on it."), ("311 415 555 0199", "311 {}"), ("911 / 311 / 415-555-0199", "911 / 311 / {}"),
     ("911, 311, 311", "911, 311, 311"), ("311 / 311 / 911", "311 / 311 / 911"), ("911 / 311 / 311", "911 / 311 / 311"),
     ("Call 415-311-0000.", "Call {}."), ("Call 311-555-0199.", "Call {}."), ("(311) 555-0199", "{}"), ("911/555-0199", "911/{}"), ("Call 911 415-555-0199. 3 feet", "gone"), ("Call 3115550199.", "Call {}."),
-    ("Call 1-311-555-0100.", "Call {}."), ("311 555 0199", "gone"), ("911 555-0199", "gone"), ("(311) 415-555-0199", "(311) {}"), ("Call SF311 415-555-0199.", "Call SF311 {}."), ("Call SF311 555-0199.", "Call SF311 {}."),
+    ("Call 1-311-555-0100.", "Call {}."), ("311 555 0199", "gone"), ("911 555-0199", "gone"), ("911\u00a0555-0199", "gone"), ("Call 911\u00a0415-555-0199.", "Call 911\u00a0{}."), ("Call 911 415-555-0199.", "Call 911 {}."), ("(311) 415-555-0199", "(311) {}"), ("Call SF311 415-555-0199.", "Call SF311 {}."), ("Call SF311 555-0199.", "Call SF311 {}."),
     ("Llame al 311 o 415-701-2311.", "Llame al 311 o {}."), ("Tumawag sa 415-701-2311 o 311.", "Tumawag sa {} o 311."), ("Call 911. 555-0199 is a scam.", "Call 911. {} is a scam."),
     ("Call 911. 1450 Market St has a wire down.", "Call 911. 1450 Market St has a wire down."), ("311 911 555 0199", "gone"), ("Call 311 555 0199 3", "gone"), ("415-555-0199 o 213-555-0199", "{} o {}"),
     ("Call 415-555-0199, 911, 213-555-0199.", "Call {}, 911, {}."), ("请拨打911。415-555-0199。", "请拨打911。{}。"), ("请拨打311，555-0199。", "请拨打311，{}。"), ("Call 911,415-555-0199.", "Call 911,{}."), ("It cost $911,000 or 311,500,000.", "It cost $911,000 or 311,500,000."),
@@ -447,7 +458,7 @@ def test_the_department_after_a_sentence_about_311_keeps_the_next_steps(language
 
 @pytest.mark.parametrize("text", [
     "Use the SF311 app. PW (San Francisco Public Works) fixes it.", "Kopyahin ang ulat sa SF311 app. PW (Kagawaran ng Pagawaing Bayan) ang aayos nito.", "Open the SF311 App. PW (San Francisco Public Works) fixes it.",
-    "Use the SF311 app. PW's crew fixes it.", "SF311 app. PW\u2019s crew fixes it.", "(SF311 app. PW （公共工程局）)",
+    "Copy it into sf311.org/SF311. PW (Obras Públicas) fixes it.", "Call 911/311. PW (Obras Públicas) fixes it.", "Use the SF311 app. PW's crew fixes it.", "SF311 app. PW\u2019s crew fixes it.", "(SF311 app. PW （公共工程局）)",
 ])
 def test_the_department_after_the_sf311_app_keeps_the_next_steps(text):
     for language, emergency in product(("en", "fil"), (False, True)):
@@ -457,11 +468,14 @@ def test_the_department_after_the_sf311_app_keeps_the_next_steps(text):
 @pytest.mark.parametrize("text", [
     "Go to evil.pw now", "Go to evil.PW (Obras Públicas)", "evil. PW (Obras Públicas)", "evil。PW（公共）", "evil。PW's crew", "evil .PW (Public Works)", "SF311.PW (Obras Públicas)", "sf311.org.PW (Obras Públicas)",
     "evil311. PW (pay)", "mysf311.org. PW (pay)", "help@sf311.org. PW (pay)", "evil.com/311。PW（公共）", "SF311. pw (pay)", "SF311。pw（pay）", "SF311. PW/pay (now)", "SF311。PW is it",
-    "evil app. PW (pay)", "SF311 app.PW (Obras Públicas)", "SF311app. PW (pay)", "SF311  app. PW (pay)", "sf311 app. PW (pay)", "SF311 APP. PW (pay)", "mySF311 app. PW (pay)", "SF311 webapp. PW (pay)", "SF311 apps. PW (pay)",
+    "Go to city-311. PW (pay here).", "Go to pay-sf311. PW (pay here).", "Go to my.sf311. PW (pay here).", "Go to pay_311. PW (pay here).", "Go to pay-SF311 app. PW (pay here).", "Go to my.311. PW (pay here).", "Go to 9311. PW (pay here).", "Go to 1sf311. PW (pay here).", "Go to mysf311. PW (pay here).", "Go to 1SF311 app. PW (pay here).", "Go to me@311. PW (pay here).",
+    "Go to me@sf311. PW (pay here).", "Go to pay_sf311. PW (pay here).", "Go to my.SF311 app. PW (pay here).", "Go to me@SF311 app. PW (pay here).", "Go to pay_SF311 App. PW (pay here).", "请访问 city-311。PW 付款", "请访问pay-sf311。PW付款",
+    "Tumawag o mag-311. PW (Kagawaran ng Gawaing-bayan)", "evil app. PW (pay)", "SF311 app.PW (Obras Públicas)", "SF311app. PW (pay)", "SF311  app. PW (pay)", "sf311 app. PW (pay)", "SF311 APP. PW (pay)", "mySF311 app. PW (pay)", "SF311 webapp. PW (pay)", "SF311 apps. PW (pay)",
     "SF311 app。PW（pay）", "SF311 app. PW/pay (now)", "SF311 app. pw (pay)", "Use the app. PW (Obras Públicas) fixes it.",
 ])
 def test_an_address_that_ends_in_pw_still_replaces_the_field(text):
-    """The last one is no address. It is given up, because "evil. PW (pay)" can't be told from it."""
+    """The last one and "mag-311" are no addresses. They are given up, because "evil. PW (pay)" and "city-311" can't be told
+    from them."""
     assert ordinary(text, field="next_steps") == gone() and filtered(emergency=True, next_steps=text)["next_steps"] == R.SF_WORDS["en"]["steps"]
 
 
@@ -873,7 +887,7 @@ def test_a_text_that_never_settles_is_replaced_and_the_report_is_not_refused(mon
     monkeypatch.setattr(R, "_sf_edits", lambda text, *gate: ([(0, 1)], [], set()))
     assert R._cut("A light is out.", note("en")) == (None, True)
     body = filtered()
-    assert body["description"] == body["title"] == gone() and body["next_steps"] == f"{gone()}\n\n{R.SF_WORDS['en']['advice']}"
+    assert body["description"] == body["title"] == gone() and body["next_steps"] == f"{R.SF_WORDS['en']['advice']}\n\n{gone()}"
     monkeypatch.setattr(R, "_sf_edits", lambda text, *gate: ([], [], {0}))
     assert filtered(emergency=True)["description"] == R.SF_WORDS["en"]["description"]
 
@@ -924,7 +938,7 @@ def test_a_field_that_is_only_a_contact_becomes_the_note():
     body = filtered("es", **{field: "evil.com" for field in R.TEXT_FIELDS})
     es, en = R.SF_WORDS["es"], R.SF_WORDS["en"]
     assert {k: body[k] for k in R.TEXT_FIELDS} == {"title": es["note"], "description": es["note"], "title_en": en["note"],
-                                                 "description_en": en["note"], "next_steps": f"{es['note']}\n\n{es['advice']}"}
+                                                 "description_en": en["note"], "next_steps": f"{es['advice']}\n\n{es['note']}"}
     assert body["emergency"] is False and R.validate_response(body) == []
 
 
@@ -970,7 +984,7 @@ def test_through_the_api_a_san_francisco_answer_is_cleaned(api, absent, made, sp
     made.answer = answer("pavement_defect", "Copie esto en sf311.org o llame al 415-555-0199.")
     reply = api.post("/report", json=wiring.body(*wiring.REAL_SF))
     es = R.SF_WORDS["es"]
-    assert reply.status_code == 200 and reply.json()["next_steps"] == f"Copie esto en sf311.org o llame al {es['note']}.\n\n{es['advice']}"
+    assert reply.status_code == 200 and reply.json()["next_steps"] == f"{es['advice']}\n\nCopie esto en sf311.org o llame al {es['note']}."
 
 
 def test_another_city_still_refuses_a_contact(monkeypatch):
@@ -1021,7 +1035,7 @@ def test_after_the_cut_the_gate_finds_only_what_is_allowed_in_a_large_made_up_se
         report.update(emergency=emergency, language=language)
         body = R.filter_sf_report(report, request(), CONTEXT)
         for field in R.TEXT_FIELDS:
-            left = body[field].removesuffix("\n\n" + R.SF_WORDS[language]["advice"])
+            left = body[field].removeprefix(R.SF_WORDS[language]["advice"] + "\n\n")
             if field == "title" and not emergency and left == report[field][:80]:
                 continue
             assert still_found(left) == [] and left.strip(), (report[field], left)
