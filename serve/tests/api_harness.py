@@ -12,7 +12,7 @@ Unset, each is the real host.
 loopback_env(base) is the environment for an API child, built from an allowlist rather than by copying base
 (default os.environ): only PATH, HOME, TMPDIR, LANG, LC_*, TZ, PYTHONDONTWRITEBYTECODE and PYTHONPYCACHEPREFIX come
 from base. To them it adds every OUTBOUND setting as an https URL on 127.0.0.1 port 9, where nothing listens, so a
-call fails at once; NO_PROXY=*; and SNAP311_ENV at a file that does not exist,
+call fails at once; NO_PROXY=*; CLASSIFIER=stub; and SNAP311_ENV at a file that does not exist,
 so serve.app reads no dotenv file. Keyword overrides can set anything else the caller names, and point an OUTBOUND
 setting at a fake server, on loopback only. The result is an Environment, whose repr hides its values. It ends with
 assert_loopback, which raises NotLoopback, naming variables and never their values, for a proxy variable, for a
@@ -59,7 +59,7 @@ OUTBOUND = {
     "ANTHROPIC_BASE_URL": f"https://{DEAD}",
 }
 NO_DOTENV = "/nonexistent/snap311-api-harness-reads-no-dotenv"
-FIXED = {"SNAP311_ENV": NO_DOTENV, "NO_PROXY": "*", "no_proxy": "*"}
+FIXED = {"SNAP311_ENV": NO_DOTENV, "NO_PROXY": "*", "no_proxy": "*", "CLASSIFIER": "stub"}
 APP = "serve.app:app"
 
 

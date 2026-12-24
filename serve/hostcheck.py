@@ -1,4 +1,5 @@
-"""Answers only a request whose Host is this server's, so DNS rebinding can't reach the API (serve/README.md, issue #324).
+"""Answers only a request whose Host is this server's, so DNS rebinding can't reach the API (serve/README.md, issue #324),
+and none that a browser sent from another website (issue #322).
 
 A page can point its own domain name at a server on localhost or a home network. The visitor's browser then treats the
 two as one site, but it still sends that name as the Host. HostCheck is the outermost middleware, so such a request is
@@ -13,6 +14,10 @@ one trailing dot of a name don't matter, and an IPv6 address is in brackets. Any
 Request: nothing else here answers 421, so it says what is wrong wherever only the status is shown, as in the app. A
 missing, repeated or malformed Host is a 400, as RFC 9112 asks. X-Forwarded-Host is never read.
 
+A request for a name of ours that another website had a browser send is a 403 (_from_another_site). Such a page can't
+read an answer, but a form upload and a plain GET need no preflight, so it could have a visitor's browser run /classify,
+or have /context ask a city. The check is here and not in those routes so that every route has it, a new one too.
+
 Starlette's TrustedHostMiddleware isn't enough: it can't allow every IP address, takes the first of two Hosts, compares
 a trailing dot, and answers in plain text."""
 import ipaddress
@@ -24,6 +29,7 @@ from fastapi.responses import JSONResponse
 log = logging.getLogger("snap311")
 UNKNOWN_HOST = {"error": "unknown_host", "detail": "this server does not answer to that host name"}
 BAD_HOST = {"error": "bad_request", "detail": "the request needs one valid Host header"}
+OTHER_SITE = {"error": "other_site", "detail": "this server does not answer a request from another website"}
 HOST_MAX = 300
 _NAME = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
 _HOST = re.compile(r"(\[[0-9a-f:.]+\]|[a-z0-9._-]+)(?::([0-9]{1,5}))?")
@@ -68,6 +74,20 @@ def _host(headers):
         return name if _NAME.fullmatch(name) else None
 
 
+def _from_another_site(headers):
+    """Whether a browser says that another website sent the request. Sec-Fetch-Site, which no page can set, decides when
+    it is there: only "same-origin" and "none" (the person opened the address) pass. Without it, an Origin has to be the
+    address in Host, so "null" doesn't pass. The app and curl send neither, and pass. So does a plain GET to an http
+    address that isn't this computer's own, where a browser sends neither (serve/README.md)."""
+    def sent(header):
+        return {value for name, value in headers if name.lower() == header}
+
+    if site := sent(b"sec-fetch-site"):
+        return not site <= {b"same-origin", b"none"}
+    ours = {scheme + host for host in sent(b"host") for scheme in (b"http://", b"https://")}
+    return not sent(b"origin") <= ours
+
+
 class HostCheck:
     """The check. It says once, when the server starts, which names it answers to, and once, at the first refused name,
     which setting to change. Neither that line nor an answer repeats what a request sent."""
@@ -94,14 +114,16 @@ class HostCheck:
         if scope["type"] == "lifespan":
             self._say_names()
             return await self.app(scope, receive, send)
-        host = _host(scope.get("headers") or [])
-        if host is not None and self._ours(host):
+        headers = scope.get("headers") or []
+        host = _host(headers)
+        ours = host is not None and self._ours(host)
+        if ours and not _from_another_site(headers):
             return await self.app(scope, receive, send)
-        if host is not None and not self.said:
+        if host is not None and not ours and not self.said:
             self.said = True
             log.warning("refused a host name this server doesn't answer to. If it is yours, such as a tunnel's, put it "
                         "in API_HOSTS and start the server again (serve/README.md). This is said once.")
         if scope["type"] == "websocket":
             return await send({"type": "websocket.close", "code": 1008, "reason": ""})
-        status, error = (400, BAD_HOST) if host is None else (421, UNKNOWN_HOST)
+        status, error = (403, OTHER_SITE) if ours else (400, BAD_HOST) if host is None else (421, UNKNOWN_HOST)
         await JSONResponse(error, status_code=status)(scope, receive, send)
