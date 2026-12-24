@@ -6,6 +6,7 @@ import { Doc, Id } from './_generated/dataModel';
 import { MutationCtx, QueryCtx, internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { cleanAreaName } from './areaName';
 import { AuthorityGroup, reportFields } from './schema';
+import { SEED_MODEL_VERSION } from './seed';
 import { takeWrite } from './writeLimits';
 
 declare const process: { env: Record<string, string | undefined> };
@@ -189,6 +190,7 @@ export type PublicReport = {
   day: string;
   confirmations: number;
   area?: string;
+  demo?: true;
 };
 
 function publicReport(doc: Doc<'reports'>): PublicReport {
@@ -203,6 +205,7 @@ function publicReport(doc: Doc<'reports'>): PublicReport {
     day: pacificDay(doc._creationTime),
     confirmations: doc.confirmations ?? 0,
     ...(doc.area === undefined ? {} : { area: doc.area }),
+    ...(doc.model_version === SEED_MODEL_VERSION ? { demo: true as const } : {}),
   };
 }
 
@@ -253,7 +256,9 @@ export const clusters = query({
       const report = publicReport(doc);
       const home = result.find(
         (cluster) =>
-          cluster.latest.category === report.category && distanceM(cluster, report) <= DUPLICATE_RADIUS_M,
+          cluster.latest.category === report.category &&
+          cluster.latest.demo === report.demo &&
+          distanceM(cluster, report) <= DUPLICATE_RADIUS_M,
       );
       if (home) {
         home.count += 1;

@@ -158,7 +158,7 @@ test('the operator line, the contact paragraph and its GitHub Issues link are ex
     assert.deepEqual(contact.body, [OPERATOR, CONTACT, { links: [CONTACT_LINK] }], `${document.title}: the operator line, the paragraph, then the one link`);
     assert.equal(contact.body[2].links[0], CONTACT_LINK, `${document.title}: the link is the shared constant`);
   }
-  assert.equal(PRIVACY_UPDATED, 'Last updated: December 24, 2026', "the privacy date moves with Anthropic's retention period, as the policy promises");
+  assert.equal(PRIVACY_UPDATED, 'Last updated: December 24, 2026', 'the privacy date moves whenever the policy text changes');
   assert.equal(TERMS_UPDATED, 'Last updated: December 21, 2026', 'the terms did not change, so their date stays');
   assert.equal(PRIVACY.updated, PRIVACY_UPDATED);
   assert.equal(TERMS.updated, TERMS_UPDATED);
@@ -299,6 +299,11 @@ test('everything that depends on the map backend deploy sits in the one live map
     live,
     /The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the \+1 count and, if one was found, the name of the area near it\./,
     'listRecent and clusters return publicReport, not whole documents, with area only when one is stored',
+  );
+  assert.match(
+    live,
+    /the name of the area near it\. Entries we made up to show how the map works are marked as demo\./,
+    'publicReport marks a SEED_MODEL_VERSION entry demo: true and gives out nothing else about model_version (#333)',
   );
   assert.match(live, /and the map service refuses them\./, 'save throws encampment_not_mapped');
   assert.match(live, /Map entries are hidden from the map after 90 days and deleted within about a day after that\./, 'the 90-day query window and the daily expireOld with RETENTION_ENABLED true');

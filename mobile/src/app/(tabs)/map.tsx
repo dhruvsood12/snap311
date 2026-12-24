@@ -20,6 +20,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   AT_LEAST,
   areaLabel,
+  demoKeyText,
+  demoShareText,
   floorCount,
   legendLabel,
   mapFailedMessage,
@@ -36,6 +38,8 @@ import {
   mapStillOfflineText,
   modeText,
   placeGoneText,
+  reportTally,
+  totalsNoun,
   zoomedText,
 } from '../../a11yText';
 import { followOpened, openCluster, roundCoord } from '../../clusterMatch';
@@ -94,7 +98,7 @@ const GROW_PIN_BOX = Platform.OS === 'android';
 const SPEECH_AFTER_FOCUS_MS = 500;
 const AREA_MIN_LNG_DELTA = 0.015;
 
-type Area = { id: string; lat: number; lng: number; reports: number; places: number; partial: boolean };
+type Area = { id: string; lat: number; lng: number; reports: number; places: number; partial: boolean; demos: number; demoPartial: boolean };
 
 type Mark = { kind: 'pin'; cluster: ReportCluster; lat: number; lng: number } | { kind: 'area'; area: Area };
 
@@ -130,6 +134,7 @@ function groupIntoAreas(
         continue;
       }
       const reports = members.reduce((total, member) => total + (member.count ?? 1), 0);
+      const { demos, demoPartial } = reportTally(members);
       marks.push({
         kind: 'area',
         area: {
@@ -139,6 +144,8 @@ function groupIntoAreas(
           reports,
           places: members.length,
           partial: members.some((member) => member.count === null),
+          demos,
+          demoPartial,
         },
       });
     }
@@ -285,6 +292,8 @@ function Summary({
   const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + (cluster.count ?? 1), 0);
   const partial = clusters.some((cluster) => cluster.count === null);
+  const tally = reportTally(clusters);
+  const share = demoShareText(tally);
   const heading = placeSetName(clusters.map((cluster) => cluster.latest));
   const radius = mapRadius(clusters);
   const counts = new Map<string, number>();
@@ -333,9 +342,9 @@ function Summary({
             <Text style={[styles.totals, !stacked && styles.totalsBeside]}>
               {partial ? <Text style={styles.totalsWord}>{AT_LEAST} </Text> : null}
               {reports}
-              <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} in </Text>
+              <Text style={styles.totalsWord}> {totalsNoun(tally)} in </Text>
               {clusters.length}
-              <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
+              <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}{share ? `, ${share}` : null}</Text>
             </Text>
             {offerKey ? (
               <TextLink
@@ -349,6 +358,7 @@ function Summary({
           </View>
           {keyOpen ? (
             <ScrollView style={[styles.key, stacked && styles.keyRule]} contentContainerStyle={styles.keyContent} alwaysBounceVertical={false}>
+              {tally.demos > 0 ? <Text style={type.small}>{demoKeyText()}</Text> : null}
               <View style={styles.legend}>
                 {PIN_MARKS.map((mark) => (
                   <View
@@ -767,7 +777,7 @@ function LiveMap() {
           const name =
             mark.kind === 'pin'
               ? placeLabel(mark.cluster, mark.cluster.id === activeId)
-              : areaLabel(mark.area.reports, mark.area.places, mark.area.partial);
+              : areaLabel(mark.area.reports, mark.area.places, mark.area.partial, mark.area.demos, mark.area.demoPartial);
           return mark.kind === 'pin' ? (
             <Marker
               key={mark.cluster.id}

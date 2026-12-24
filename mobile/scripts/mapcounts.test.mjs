@@ -170,3 +170,106 @@ test('a single pin with an unknown count keeps no badge, and its label leaves th
   assert.equal(shownText(pin.slice(pin.indexOf('>') + 1)), '', 'no count badge');
   assert.ok(labels(html).some((label) => /^[^,]+, 46 days ago, Other$/.test(label)), labels(html).join(' | '));
 });
+
+const demoed = (rows, ids) => rows.map((cluster) => (ids.includes(cluster.id) ? { ...cluster, latest: { ...cluster.latest, demo: true } } : cluster));
+const EVERY = PUBLIC.clusters.map((cluster) => cluster.id);
+
+test('the totals line and the load announcement say "demo reports" when every place is a demo and "N of them demo" when some are, with "at least" as today, and read as today with none', async () => {
+  const { mapLoadedText } = await appModule('a11yText.ts');
+  const { readPlaces } = await appModule('mapPlace.ts');
+  for (const [demos, counts, seen, spoken] of [
+    [[], NONE, '8 reports in 5 places', 'Live map loaded. 8 reports at 5 places.'],
+    [['k97pubpothole'], NONE, '8 reports in 5 places, 3 of them demo', 'Live map loaded. 8 reports at 5 places, 3 of them demo.'],
+    [EVERY, NONE, '8 demo reports in 5 places', 'Live map loaded. 8 demo reports at 5 places.'],
+    [[], ONE, 'At least 6 reports in 5 places', 'Live map loaded. At least 6 reports at 5 places.'],
+    [['k97pubpothole'], ONE, 'At least 6 reports in 5 places, at least 1 of them demo', 'Live map loaded. At least 6 reports at 5 places, at least 1 of them demo.'],
+    [['k97pubpothole'], ELSEWHERE, 'At least 7 reports in 5 places, 3 of them demo', 'Live map loaded. At least 7 reports at 5 places, 3 of them demo.'],
+    [EVERY, ONE, 'At least 6 demo reports in 5 places', 'Live map loaded. At least 6 demo reports at 5 places.'],
+  ]) {
+    const rows = demoed(counted(PUBLIC.clusters, counts), demos);
+    const where = JSON.stringify([demos, counts]);
+    assert.ok(shownText(summaryOf(await map(rows))).startsWith(`San Francisco List ${seen} Hide key `), where);
+    assert.equal(mapLoadedText(readPlaces(rows)), spoken, where);
+  }
+  const seven = demoed(counted(PUBLIC.clusters, { k97pubpothole: 2 }), EVERY);
+  assert.ok(shownText(summaryOf(await map(seven))).startsWith('San Francisco List 7 demo reports in 5 places Hide key '));
+  assert.equal(mapLoadedText(readPlaces(seven)), 'Live map loaded. 7 demo reports at 5 places.');
+  const nine = [...seven, { ...PUBLIC.clusters[3], id: 'k97publight2', count: 2, lat: 37.79, lng: -122.39 }];
+  assert.ok(shownText(summaryOf(await map(nine))).startsWith('San Francisco List 9 reports in 6 places, 7 of them demo Hide key '));
+  assert.equal(mapLoadedText(readPlaces(nine)), 'Live map loaded. 9 reports at 6 places, 7 of them demo.');
+});
+
+test('the map key opens with the demo sentence only while a demo is on the map, and its counts per kind of work stay as they are', async () => {
+  const { demoKeyText } = await appModule('a11yText.ts');
+  assert.equal(demoKeyText(), 'Demo reports are made up to show how the map works.');
+  const plain = summaryOf(await map(PUBLIC.clusters));
+  for (const [demos, shown] of [[[], false], [['k97publight'], true], [EVERY, true]]) {
+    const summary = summaryOf(await map(demoed(PUBLIC.clusters, demos)));
+    const key = shownText(summary).split(' Hide key ')[1];
+    assert.equal(key.startsWith(`${demoKeyText()} Streets and sidewalks 3 `), shown, JSON.stringify(demos));
+    assert.equal(key.startsWith('Streets and sidewalks 3 '), !shown, JSON.stringify(demos));
+    assert.deepEqual(labels(summary), labels(plain), 'the legend chips say the same counts');
+  }
+});
+
+test('a ring holding demos says how many of its reports are demos on its label and title, "demo reports" when all are, and reads as today with none', async () => {
+  for (const [demos, counts, text, label] of [
+    [[], NONE, '4', '4 reports in 2 places nearby. Zoom in'],
+    [['k97pubvehicle'], NONE, '4', '4 reports in 2 places nearby. Zoom in'],
+    [['k97pubpothole'], NONE, '4', '4 reports in 2 places nearby, 3 of them demo. Zoom in'],
+    [['k97pubgraffiti'], NONE, '4', '4 reports in 2 places nearby, 1 of them demo. Zoom in'],
+    [['k97pubpothole', 'k97pubgraffiti'], NONE, '4', '4 demo reports in 2 places nearby. Zoom in'],
+    [['k97pubpothole'], ONE, '2+', 'At least 2 reports in 2 places nearby, at least 1 of them demo. Zoom in'],
+    [['k97pubgraffiti'], ONE, '2+', 'At least 2 reports in 2 places nearby, 1 of them demo. Zoom in'],
+    [EVERY, ONE, '2+', 'At least 2 demo reports in 2 places nearby. Zoom in'],
+  ]) {
+    for (const os of ['ios', 'android']) {
+      const found = rings(await map(demoed(counted(PUBLIC.clusters, counts), demos), { os }));
+      const where = `${JSON.stringify([demos, counts])} ${os}`;
+      assert.equal(found.length, 1, where);
+      assert.equal(found[0].text, text, where);
+      assert.equal(found[0].label, label, where);
+      assert.equal(found[0].title, label, where);
+    }
+  }
+  const { areaLabel } = await appModule('a11yText.ts');
+  assert.equal(areaLabel(7, 5, false, 7), '7 demo reports in 5 places nearby. Zoom in');
+  assert.equal(areaLabel(9, 6, false, 7), '9 reports in 6 places nearby, 7 of them demo. Zoom in');
+  assert.equal(areaLabel(9, 6, true, 7, true), 'At least 9 reports in 6 places nearby, at least 7 of them demo. Zoom in');
+  assert.equal(areaLabel(9, 6, true, 7), 'At least 9 reports in 6 places nearby, 7 of them demo. Zoom in');
+  assert.equal(areaLabel(1, 1, false, 1), '1 demo report in 1 place nearby. Zoom in');
+});
+
+test("a demo place's pin name and list row say demo reports where the count goes, for one, several and an unknown count; a real place reads as today", async () => {
+  const { readPlaces, placeLabel } = await appModule('mapPlace.ts');
+  const { listCountText } = await appModule('a11yText.ts');
+  const pothole = { ...PUBLIC.clusters[0], latest: { ...PUBLIC.clusters[0].latest, area: 'Mission' } };
+  const realNow = Date.now;
+  Date.now = () => NOW;
+  try {
+    for (const [count, demo, pin, row] of [
+      [3, true, 'Pothole or street pavement damage, 3 demo reports, latest today, near Mission, Streets and sidewalks', '3 demo reports, latest today, Streets and sidewalks'],
+      [1, true, 'Pothole or street pavement damage, 1 demo report, today, near Mission, Streets and sidewalks', '1 demo report, today, Streets and sidewalks'],
+      [null, true, 'Pothole or street pavement damage, demo reports, today, near Mission, Streets and sidewalks', 'demo reports, today, Streets and sidewalks'],
+      [3, false, 'Pothole or street pavement damage, 3 reports, latest today, near Mission, Streets and sidewalks', '3 reports, latest today, Streets and sidewalks'],
+      [1, false, 'Pothole or street pavement damage, 1 report, today, near Mission, Streets and sidewalks', '1 report, today, Streets and sidewalks'],
+      [null, false, 'Pothole or street pavement damage, today, near Mission, Streets and sidewalks', 'today, Streets and sidewalks'],
+    ]) {
+      const raw = demoed([{ ...pothole, count }], demo ? [pothole.id] : []);
+      const [place] = readPlaces(raw);
+      const where = JSON.stringify([count, demo]);
+      assert.equal(placeLabel(place, false, NOW), pin, where);
+      assert.ok(labels(await map(raw)).includes(pin), `${where}: the pin on the map carries the name`);
+      const list = await renderApp('components/PlaceList.tsx', 'PlaceList', { clusters: [place], selectedId: null, onSelect() {}, top: 0, bottom: 0 });
+      assert.equal(shownText(list), `Pothole or street pavement damage ${row} Near Mission`, where);
+      assert.deepEqual(labels(list).filter((label) => label.startsWith('Pothole')), [pin], `${where}: the row is named as its pin is`);
+      assert.equal(/demo/i.test(list), demo, where);
+    }
+    const [demoPlace] = readPlaces(demoed([pothole], [pothole.id]));
+    assert.equal(placeLabel(demoPlace, false, NOW + 3 * 86_400_000), 'Pothole or street pavement damage, 3 demo reports, latest 3 days ago, near Mission, Streets and sidewalks', "design's example, word for word");
+  } finally {
+    Date.now = realNow;
+  }
+  assert.deepEqual([listCountText(1, true), listCountText(4, true), listCountText(null, true)], ['1 demo report', '4 demo reports', 'demo reports']);
+  assert.deepEqual([listCountText(1, false), listCountText(4, false), listCountText(null, false)], ['1 report', '4 reports', null]);
+});

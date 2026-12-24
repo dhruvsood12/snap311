@@ -1,5 +1,5 @@
 import workGroups from '../../contracts/work_groups.json';
-import { pinLabel } from './a11yText';
+import { cardCountText, pinLabel } from './a11yText';
 import type { WorkGroup } from './api/types';
 import { categoryInfo, groupOf } from './categories';
 import { CLUSTER_RADIUS_M, readClusters, roundCoord } from './clusterMatch';
@@ -52,6 +52,10 @@ export function placeAgency(report: MapReport) {
 export function placeGroup(report: MapReport): WorkGroup {
   const group = report.authority_group;
   return typeof group === 'string' && Object.keys(GROUP_MARKS).includes(group) ? group : groupOf(report.category);
+}
+
+export function placeDemo(report: Pick<MapReport, 'demo'> | undefined) {
+  return report?.demo === true;
 }
 
 export function placeAddress(report: MapReport) {
@@ -165,6 +169,7 @@ function publicOnly(cluster: ListedCluster): ListedCluster {
       ...(area ? { area } : null),
       day: calendarDay(latest.day),
       confirmations: latest.confirmations,
+      ...(placeDemo(latest) ? { demo: true as const } : null),
     },
   };
 }
@@ -269,14 +274,15 @@ export function placeWhen(cluster: Dated, now = Date.now()): PlaceWhen | null {
   return first && last && firstSpoken && lastSpoken ? { first, last, firstSpoken, lastSpoken } : null;
 }
 
-export function placeCount(cluster: Dated & { count: unknown }, now = Date.now()) {
+export function placeCount(cluster: Dated & { count: unknown; latest?: Pick<MapReport, 'demo'> }, now = Date.now()) {
   const when = placeWhen(cluster, now);
   const radius = placeRadius(cluster);
   const reports = reportCount(cluster.count);
+  const demo = placeDemo(cluster.latest);
   const several = reports !== null && reports > 1;
-  const count = reports === null ? null : several ? `${reports} reports within ${radius} m` : '1 report';
+  const count = cardCountText(reports, radius, 'm', demo);
   const time = when ? (several ? `first ${when.first}` : when.last) : null;
-  const spokenCount = reports === null ? null : several ? `${reports} reports within ${radius} meters` : '1 report';
+  const spokenCount = cardCountText(reports, radius, 'meters', demo);
   const spokenTime = when ? (several ? `first ${when.firstSpoken}` : when.lastSpoken) : null;
   return { count, time, spoken: [spokenCount, spokenTime].filter(Boolean).join(', ') || null };
 }
@@ -290,7 +296,7 @@ export function placeLabel(cluster: ReportCluster, selected: boolean, now = Date
   const { latest } = cluster;
   const where = placeAddress(latest) ?? placeNear(latest);
   return [
-    pinLabel(placeName(latest), cluster.count, null, null, false),
+    pinLabel(placeName(latest), cluster.count, null, null, false, placeDemo(latest)),
     placeDay(cluster, now),
     where && `near ${where}`,
     placeOrGroup(latest),

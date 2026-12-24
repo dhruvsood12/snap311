@@ -1,8 +1,8 @@
 import { type ReactElement, useMemo } from 'react';
 import { FlatList, type HostInstance, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { sortPlaces } from '../a11yText';
+import { listCountText, sortPlaces } from '../a11yText';
 import { ReportCluster } from '../live';
-import { pinMarkOf, placeAddress, placeDay, placeLabel, placeName, placeNear, placeOrGroup } from '../mapPlace';
+import { pinMarkOf, placeAddress, placeDay, placeDemo, placeLabel, placeName, placeNear, placeOrGroup } from '../mapPlace';
 import { pinGeometry } from '../textScale';
 import { hairline, themed, useTheme } from '../theme';
 import { Icon } from './Icon';
@@ -48,7 +48,7 @@ export function PlaceList({
         const near = placeNear(item.latest);
         const where = placeAddress(item.latest) ?? (near ? `Near ${near}` : null);
         const tail = placeOrGroup(item.latest);
-        const reports = item.count === null ? null : item.count === 1 ? '1 report' : `${item.count} reports`;
+        const reports = listCountText(item.count, placeDemo(item.latest));
         const line = [reports, placeDay(item), tail].filter(Boolean).join(', ');
         return (
           <Pressable
