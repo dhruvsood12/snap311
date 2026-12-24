@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { appModule, stubModule } from './appModules.mjs';
 import { liveApp, shownText } from './renderApp.mjs';
@@ -14,7 +15,9 @@ stubModule('expo-image-picker', {
 });
 
 const looksBefore = looks();
+phoneIs('android');
 await appModule('lateWarning.ts');
+phoneIs('ios');
 const looksOnLoad = looks() - looksBefore;
 
 const SAFE = { ...example('report.response.json'), title: 'Pothole', language: 'en' };
@@ -391,8 +394,18 @@ test('on Android a warning stays owed until a button is pressed: each return to 
   assert.deepEqual([showing().length, watching()], [0, 0]);
 });
 
-test(`loading lateWarning.ts already uses AppState, so the false 'active' that Android sends after the first use is over before any report is sent; used later, it can cost a 911 warning`, () => {
+test(`loading lateWarning.ts on Android already uses AppState, so the false 'active' that Android sends after the first use is over before any report is sent; used later, it can cost a 911 warning`, () => {
   assert.ok(looksOnLoad > 0, 'keep the look at AppState.currentState at the top of lateWarning.ts: it is not a plain starting value');
+});
+
+test('Result loads lateWarning.ts together with itself, not only when a warning comes: later, its look at AppState can cost a 911 warning', () => {
+  const app = (path) => new URL(`../${path}`, import.meta.url);
+  assert.match(readFileSync(app('src/app/result.tsx'), 'utf8'), /^import \{ warnAway \} from '\.\.\/lateWarning';$/m, 'result.tsx imports it at the top');
+  if (existsSync(app('metro.config.js'))) {
+    const metro = readFileSync(app('metro.config.js'), 'utf8');
+    assert.match(metro, /require\('expo\/metro-config'\)/, 'the bundler starts from the defaults of Expo; those of React Native turn inlineRequires on');
+    assert.doesNotMatch(metro, /inlineRequires(?!: false)/, 'with inlineRequires on, an import runs only when it is first used');
+  }
 });
 
 for (const [when, moment] of [
