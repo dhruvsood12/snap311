@@ -25,9 +25,10 @@
 - **Simplification.** The file's lines were simplified with a 15 m tolerance, so a point near a line can land
   on the wrong side: the build manifest has 99.958% of original vertices within 15 m and a maximum deviation of
   57.58 m. A California point within ADAPTER_SNAP_M of an adapter city's line answers as that city, with
-  near_boundary true, so a resident at the line keeps the city's live data and filing link and is still told
-  to check which city. A 10 m sweep of each adapter city's original boundary leaves 1 SF, 0 LA and 2 SD
-  residual misses, all near_boundary true. Figures: docs/evidence/v2/boundary_line_check.json.
+  near_boundary true, so a resident at the line keeps the city's live data and filing link. The app shows
+  near_boundary only outside the three cities, so nobody within ADAPTER_SNAP_M is told to check which city
+  it is. A 10 m sweep of each adapter city's original boundary leaves 1 SF, 0 LA and 2 SD residual misses,
+  all near_boundary true. Figures: docs/evidence/v2/boundary_line_check.json.
 """
 from __future__ import annotations
 
