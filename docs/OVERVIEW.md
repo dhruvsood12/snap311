@@ -69,7 +69,7 @@ Before Claude may write reports outside San Francisco, a separate report writer 
 
 So Los Angeles and San Diego reports are still off. Before either can go on, there also has to be a pass in a third run, which is on hold, and a fix so that a check can't throw away an emergency warning ([what it needs](DECISIONS.md#2026-12-24), #339).
 
-Neither run measures San Francisco reports, which use an older prompt. Nobody has measured those yet. An evaluation with Claude Opus 5.6 ran on December 24, 2026, and there's no final result.
+Neither run measures San Francisco reports, which use an older prompt. Nobody has measured those yet ([README, Limits](../README.md#limits)).
 
 ## Run it
 **Live map backend (Convex)**
@@ -138,8 +138,8 @@ The API isn't hosted anywhere. [docs/HOSTING.md](HOSTING.md) says where it could
 - The Los Angeles check stops on January 1, 2027. The city puts each year's cases in a new dataset, and the check stays off until the 2027 one is out and Fixline is updated to read it. On December 23, 2026 it wasn't in the city's catalog. The 2026 one was added on January 13. If the city does the same again, that is about two weeks without the check ([the search](evidence/la-2027-catalogue-2026-12-23.md), #240). Until then, the app says it couldn't check for existing reports.
 - San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in a San Francisco report shown to the resident (#252).
 - **A 911 warning can still be missed.** If Fixline is closed or in the background when Claude answers, the warning may come late or not at all ([STATUS](STATUS.md#known-limitations), #317).
-- Near a city's border, the app can show the wrong city. It treats some points in Daly City, Brisbane and Oakland as San Francisco until the server has answered, or if it doesn't answer (#319). It says that some blocks inside Los Angeles and San Diego are outside (#243).
-- Fixline doesn't meet the accessibility standard WCAG 2.1 AA ([known gaps](STATUS.md#known-accessibility-gaps)).
+- Right at a city's border, Fixline can get the city wrong. A few spots just outside San Francisco can be treated as San Francisco (#319), and some blocks inside Los Angeles and San Diego are treated as outside (#243).
+- Fixline doesn't meet the accessibility standard WCAG 2.1 AA. The gaps are in [STATUS](STATUS.md#known-accessibility-gaps).
 - On Android in Expo Go, the translated report has no language tag, because React Native 0.88 implements `accessibilityLanguage` on iOS only. So TalkBack reads a report in Spanish, Simplified Chinese, Filipino, Vietnamese or Russian in the device's voice.
   - A development build adds a native view that tags the report text and the language chips (#103), with touch and the keyboard working.
   - Even there, TalkBack on Android 14 and later reads a whole item in the phone's language. It uses the tag only when reading by word or by character.
