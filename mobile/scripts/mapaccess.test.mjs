@@ -45,7 +45,7 @@ function near(id, meters) {
   return { ...first, id, lat: first.lat + meters / 111000, latest: { ...first.latest, _id: `${id}-r` } };
 }
 
-async function onMap({ waiting = false, clusters = waiting ? undefined : V1.clusters, fontScale = 1, width = 390, height = 844, insets = PORTRAIT, os = 'ios', heading = null, notice = 0, key = 72, keyOpen = false, t }, check) {
+async function onMap({ waiting = false, clusters = waiting ? undefined : V1.clusters, fontScale = 1, width = 390, height = 844, insets = PORTRAIT, os = 'ios', heading = null, notice = 0, key = 72, keyOpen = false, above = height - tabBarHeight(fontScale, insets.bottom), closed = closedSummaryHeight(fontScale), t }, check) {
   const saved = { ...screen };
   const realNow = Date.now;
   const stub = native();
@@ -54,7 +54,7 @@ async function onMap({ waiting = false, clusters = waiting ? undefined : V1.clus
   const keys = await appModule('mapKey.ts');
   const said = [];
   const focused = [];
-  const view = { above: height - tabBarHeight(fontScale, insets.bottom), closed: closedSummaryHeight(fontScale), key, heading, notice, said, focused, card: 300 };
+  const view = { above, closed, key, heading, notice, said, focused, card: 300, cards: [] };
   const measure = ({ owner, props, html }) => {
     if (owner === 'Summary') {
       const toggle = /data-label="(?:Show|Hide) key"/.test(html);
@@ -70,7 +70,11 @@ async function onMap({ waiting = false, clusters = waiting ? undefined : V1.clus
       return { width: screen.width - 24, height: view.notice };
     }
     if (owner === 'ClusterCard') {
-      return html.includes('data-label="Close"') ? { width: screen.width, height: view.card } : view.heading === null ? null : { width: screen.width - 34, height: view.heading };
+      if (html.includes('data-label="Close"')) {
+        view.cards.push(styleOf(props.style));
+        return { width: screen.width, height: view.card };
+      }
+      return view.heading === null ? null : { width: screen.width - 34, height: view.heading };
     }
     return owner === 'LiveMap' && props.collapsable !== false ? { width: screen.width, height: view.above } : null;
   };
@@ -603,6 +607,249 @@ test('below STACK_SCALE a held key folds when the lines above it grow past the c
     live.press('Close');
     assert.match(summary(live), /7 reports in 4 places Hide key/, 'and it is whole again once the card closes');
   });
+});
+
+const DEMO_KEY = 'Demo reports are made up to show how the map works.';
+const CHIP = 'Streets and sidewalks, 3 reports';
+const somewhereDemo = V1.clusters.map((cluster, index) => (index === 0 ? { ...cluster, latest: { ...cluster.latest, demo: true } } : cluster));
+const PRO_17 = { width: 402, height: 874, insets: { top: 62, bottom: 34, left: 0, right: 0 }, above: 764.5, closed: 184.9 - 74 };
+const openKeyEnding = (below) => below - 184.9 - 10;
+const mapArea = (live) => live.parts().find((part) => part.owner === 'LiveMap' && part.props.collapsable === false);
+const mapShows = (live) => mapArea(live).props.accessibilityElementsHidden === false;
+const mapStrip = (live, view) => (view.cards.at(-1).top ?? view.above * (1 - layouts.CARD_SHARE)) - styleOf(mapArea(live).props.style).top;
+const toggleState = (live) => ['Show key', 'Hide key'].flatMap((label) => live.parts().filter((part) => part.type.name === 'TextLink' && part.props.label === label).map((part) => [label, part.props.accessibilityState.expanded]));
+const FOLDED = [['Show key', false]];
+const UNFOLDED = [['Hide key', true]];
+const pins = (live) => markers(live).map((part) => part.props.accessibilityLabel).filter((label) => !label.includes('Zoom in'));
+const rowsOf = (live) => live.parts().filter((part) => part.host && part.type.name === 'Pressable' && part.owner === 'PlaceList').map((part) => part.props.accessibilityLabel);
+
+test('on an iPhone 17 Pro a pin tapped with the key open folds the key in the same step, and the map, the totals and Show key stay above the card (#335)', async (t) => {
+  for (const [clusters, ends, totals] of [
+    [somewhereDemo, 327.5, '7 reports in 4 places, 3 of them demo'],
+    [V1.clusters, 301.3, '7 reports in 4 places'],
+  ]) {
+    for (const keyOpen of [null, true]) {
+      await onMap({ ...PRO_17, clusters, key: openKeyEnding(ends), keyOpen, heading: 52, t }, async (live, view) => {
+        const at = `${ends} ${keyOpen === null ? 'open by default' : 'opened by the resident'}`;
+        const closedTop = () => styleOf(mapArea(live).props.style).top;
+        assert.deepEqual(toggleState(live), UNFOLDED, `${at}: the key is open before the tap`);
+        assert.equal(summary(live).includes(DEMO_KEY), clusters === somewhereDemo, at);
+        assert.ok(Math.abs(closedTop() - ends) < 1e-6, `${at}: the open summary ends at ${closedTop()}`);
+        const toggle = live.idOf('Hide key');
+        later(t, 1000);
+        const said = view.said.length;
+        live.press(pinOf(live));
+        assert.ok(live.idOf('Close'), `${at}: the card is open`);
+        assert.equal(summary(live), `San Francisco List ${totals} Show key`, `${at}: the heading, List, the totals and Show key stay`);
+        assert.deepEqual(toggleState(live), FOLDED, `${at}: and the button says the key is collapsed`);
+        assert.equal(live.idOf('Show key'), toggle, `${at}: it is the same button`);
+        assert.ok(Math.abs(closedTop() - 184.9) < 1e-6, `${at}: the folded summary ends at ${closedTop()}`);
+        assert.ok(mapShows(live), `${at}: the map is not covered`);
+        const strip = mapStrip(live, view);
+        assert.ok(strip >= layouts.MIN_LIST_PT, `${at}: ${strip} pt of map above the card`);
+        assert.ok(Math.abs(strip - 120.9) < 1e-6, `${at}: ${strip}`);
+        assert.ok(view.cards.length > 0 && view.cards.every((card) => card.top === undefined), `${at}: the card is never drawn over the map first: ${JSON.stringify(view.cards)}`);
+        later(t, 1000);
+        const title = live.parts().find((part) => part.host && part.owner === 'Text' && part.props.accessibilityRole === 'header' && String(part.props.children).includes('Public Works'));
+        assert.deepEqual(view.focused, [title.id], `${at}: focus goes to the card title, once`);
+        assert.deepEqual(view.said.slice(said), [], `${at}: and the fold is not spoken`);
+        live.press('Close');
+        assert.deepEqual(toggleState(live), UNFOLDED, `${at}: the key is back once the card closes`);
+        assert.ok(labels(live.html()).includes(CHIP), at);
+        assert.ok(Math.abs(closedTop() - ends) < 1e-6, at);
+      });
+    }
+  }
+});
+
+test('on every phone, upright or on its side, a card opened over an open key looks from its first frame as it does over a closed one (#335)', async () => {
+  const covered = [];
+  for (const [phones, side] of [[UPRIGHT, false], [SIDEWAYS, true]]) {
+    for (const [name, width, height, top, bottom] of phones) {
+      for (const fontScale of [1, 1.29, STACK_SCALE, 2]) {
+        const seen = [];
+        for (const keyOpen of [false, true]) {
+          await onMap({ fontScale, width, height, insets: { top, bottom, left: 0, right: 0 }, key: 142, keyOpen }, async (live, view) => {
+            const at = `${name} ${fontScale} ${keyOpen}`;
+            live.press(pinOf(live));
+            const shown = mapShows(live);
+            seen.push([summary(live), shown, view.cards.slice()]);
+            assert.equal(shown, mapStrip(live, view) >= layouts.MIN_LIST_PT, at);
+            const room = view.above * (1 - layouts.CARD_SHARE) - top - 12 >= view.closed;
+            assert.ok(side || fontScale >= STACK_SCALE || room, `${at}: upright the folded summary always fits`);
+            if (!room) {
+              assert.equal(summary(live), 'San Francisco List', `${at}: not even the folded summary fits above the card`);
+            } else if (fontScale < STACK_SCALE) {
+              assert.equal(summary(live), 'San Francisco List 7 reports in 4 places Show key', at);
+              assert.deepEqual(toggleState(live), FOLDED, at);
+              if (!side && keyOpen && !shown) {
+                covered.push(`${name} ${fontScale}`);
+              }
+            } else {
+              assert.equal(summary(live), 'San Francisco List 7 reports in 4 places', at);
+              assert.deepEqual(toggleState(live), [], `${at}: no key is offered over a card at this size`);
+            }
+            live.press('Close');
+            assert.deepEqual(toggleState(live), keyOpen ? UNFOLDED : FOLDED, `${at}: the choice comes back`);
+          });
+        }
+        assert.deepEqual(seen[1], seen[0], `${name} ${fontScale}: the same whichever way the key was`);
+      }
+    }
+  }
+  assert.deepEqual(covered, ['Android 360x640 1', 'Android 360x640 1.29'], 'the one phone design accepted with less than 72 pt of map');
+});
+
+test('with a card open, Show key opens the key above the card and never shrinks the summary to its heading, another pin leaves it open, and Hide key brings the map back (#335)', async (t) => {
+  for (const ends of [301.3, 327.5, 900]) {
+    await onMap({ ...PRO_17, key: openKeyEnding(ends), keyOpen: true, heading: 52, t }, async (live, view) => {
+      const [first, second] = pins(live);
+      live.press(first);
+      later(t, 1000);
+      assert.deepEqual(toggleState(live), FOLDED, `${ends}: folded by the card`);
+      const toggle = live.idOf('Show key');
+      const focused = view.focused.length;
+      live.press('Show key');
+      assert.deepEqual(toggleState(live), UNFOLDED, `${ends}`);
+      assert.equal(live.idOf('Hide key'), toggle, `${ends}: the same button, so focus stays on it`);
+      assert.match(summary(live), /^San Francisco List 7 reports in 4 places Hide key Streets and sidewalks 3 /, `${ends}: the heading, List, the totals and Hide key stay`);
+      assert.equal(mapShows(live), false, `${ends}: there is no room for the map too`);
+      assert.equal(mapStrip(live, view), 0, `${ends}: the card meets the key`);
+      assert.ok(view.cards.at(-1).top <= view.above * (1 - layouts.CARD_SHARE), `${ends}: the key takes only the room above the card`);
+      live.press(second);
+      assert.ok(live.parts().some((part) => part.type.name === 'Marker' && part.props.accessibilityLabel === `${second}, selected`), `${ends}: the second card is open`);
+      assert.deepEqual(toggleState(live), UNFOLDED, `${ends}: going from card to card leaves the key open`);
+      later(t, 1000);
+      const settled = view.focused.length;
+      assert.equal(settled, focused + 1, `${ends}: only the second card moved the focus`);
+      live.press('Hide key');
+      assert.ok(live.idOf('Close'), `${ends}: the card stays open`);
+      assert.equal(live.idOf('Show key'), toggle);
+      assert.equal(summary(live), 'San Francisco List 7 reports in 4 places Show key');
+      assert.ok(mapShows(live) && mapStrip(live, view) >= layouts.MIN_LIST_PT, `${ends}: one press brings the map back`);
+      later(t, 1000);
+      assert.equal(view.focused.length, settled, `${ends}: and focus stays on the button`);
+      live.press('Close');
+      assert.deepEqual(toggleState(live), FOLDED, `${ends}: hidden by the resident meanwhile, so it stays hidden`);
+    });
+  }
+});
+
+test('the fold is not the resident\'s choice: it lasts from card to card, ends with the card however it closes, and starts again with the next one (#335)', async () => {
+  const closings = [
+    ['Close', (live) => live.press('Close')],
+    ['a tap on the map', (live) => live.change(() => live.parts().find((part) => part.host && part.props.initialRegion).props.onPress({ nativeEvent: {} }))],
+    ['the place leaving the map', (live) => live.change(() => {
+      screen.clusters = V1.clusters.filter((cluster) => !live.parts().some((part) => part.type.name === 'ClusterCard' && part.props.cluster.id === cluster.id));
+    })],
+  ];
+  for (const [how, close] of closings) {
+    for (const chosen of [null, true, false]) {
+      await onMap({ ...PRO_17, key: 132.6, keyOpen: chosen }, async (live) => {
+        const at = `${how} ${chosen}`;
+        const before = chosen === false ? FOLDED : UNFOLDED;
+        const [first, second, third] = pins(live);
+        assert.deepEqual(toggleState(live), before, at);
+        live.press(first);
+        assert.deepEqual(toggleState(live), FOLDED, at);
+        live.press(second);
+        assert.deepEqual(toggleState(live), FOLDED, `${at}: still folded on the next card`);
+        close(live);
+        assert.equal(live.idOf('Close'), null, `${at}: the card is closed`);
+        assert.deepEqual(toggleState(live), before, `${at}: the key is as the resident left it`);
+        live.press(third);
+        assert.deepEqual(toggleState(live), FOLDED, at);
+        live.press('Show key');
+        close(live);
+        assert.deepEqual(toggleState(live), UNFOLDED, `${at}: opened by hand meanwhile, so it stays open`);
+        live.press(first);
+        assert.deepEqual(toggleState(live), FOLDED, `${at}: and the next card folds it again`);
+      });
+    }
+  }
+});
+
+test('a card opened from the list folds the key too, the list keeps its room, and Map and List leave the fold alone (#335)', async () => {
+  await onMap({ ...PRO_17, clusters: somewhereDemo, key: openKeyEnding(327.5), keyOpen: true }, async (live, view) => {
+    const listShown = () => live.parts().find((part) => part.host && part.type.name === 'FlatList').props.accessibilityElementsHidden === false;
+    live.press('Show places as a list');
+    assert.deepEqual(toggleState(live), UNFOLDED);
+    const [row, next] = rowsOf(live);
+    live.press(row);
+    assert.ok(live.idOf('Close'));
+    assert.deepEqual(toggleState(live), FOLDED);
+    assert.equal(summary(live), 'San Francisco Map 7 reports in 4 places, 3 of them demo Show key');
+    assert.ok(listShown(), 'the list is not covered');
+    assert.ok(view.above * (1 - layouts.CARD_SHARE) - listTop(live) >= layouts.MIN_LIST_PT, `${listTop(live)}`);
+    assert.ok(view.cards.every((card) => card.top === undefined), 'and never was');
+    live.press('Show the map');
+    assert.deepEqual(toggleState(live), FOLDED);
+    assert.ok(mapShows(live));
+    live.press('Show places as a list');
+    live.press(next);
+    assert.deepEqual(toggleState(live), FOLDED);
+    live.press('Show key');
+    assert.deepEqual(toggleState(live), UNFOLDED);
+    assert.match(summary(live), /^San Francisco Map 7 reports in 4 places, 3 of them demo Hide key /);
+    live.press('Close');
+    assert.deepEqual(toggleState(live), UNFOLDED);
+  });
+});
+
+test('turned on its side and back with a card open, the summary comes back whole, with the key as it was over the card (#335)', async () => {
+  const { width, height, insets, above, closed } = PRO_17;
+  for (const byHand of [false, true]) {
+    await onMap({ ...PRO_17, key: 400, keyOpen: true }, async (live, view) => {
+      live.press(pinOf(live));
+      if (byHand) {
+        live.press('Show key');
+      }
+      const upright = summary(live);
+      assert.match(upright, byHand ? /7 reports in 4 places Hide key / : /7 reports in 4 places Show key$/);
+      live.change(() => {
+        Object.assign(screen, { width: height, height: width, insets: { top: 0, bottom: 20, left: 62, right: 62 } });
+        view.above = width - tabBarHeight(1, 20);
+      });
+      assert.equal(summary(live), 'San Francisco List', `${byHand}: on its side only the heading fits`);
+      live.change(() => {
+        Object.assign(screen, { width, height, insets });
+        Object.assign(view, { above, closed });
+      });
+      assert.equal(summary(live), upright, `${byHand}: upright again`);
+      live.press('Close');
+      assert.deepEqual(toggleState(live), UNFOLDED, `${byHand}`);
+    });
+  }
+});
+
+test('a card that follows its report to another place keeps the key as it was over the card (#335)', async () => {
+  const [first, ...rest] = V1.clusters;
+  const moved = { ...first, id: 'moved', latest: { ...first.latest, _id: 'moved' } };
+  for (const byHand of [false, true]) {
+    await onMap({ ...PRO_17, key: 132.6, keyOpen: true }, async (live) => {
+      const pin = markers(live).find((part) => Math.abs(part.props.coordinate.latitude - first.lat) < 0.001).props.accessibilityLabel;
+      live.press(pin);
+      if (byHand) {
+        live.press('Show key');
+      }
+      live.change(() => {
+        screen.clusters = [moved, ...rest];
+      });
+      assert.equal(live.parts().find((part) => part.type.name === 'ClusterCard').props.cluster.id, 'moved');
+      assert.deepEqual(toggleState(live), byHand ? UNFOLDED : FOLDED);
+    });
+  }
+});
+
+test('the layout rule reads the open key\'s height as the folded one while the card has the key folded (#335)', () => {
+  const heights = { screen: 764.5, top: 62, fullSummary: 327.5 - 74, summary: 327.5 - 74, cardOpen: true, list: false, fits: 184.9 - 74 };
+  const folded = layouts.mapLayout({ ...heights, folded: true });
+  assert.deepEqual([folded.compact, folded.cover, folded.cardTop, folded.cardMax], [false, false, null, null]);
+  assert.ok(Math.abs(folded.mapTop - 184.9) < 1e-6 && Math.abs(folded.below - 184.9) < 1e-6);
+  const measured = layouts.mapLayout({ ...heights, fullSummary: 100, summary: 54, folded: true });
+  assert.deepEqual([measured.below, measured.mapTop], [62 + 4 + 54 + 8, 62 + 4 + 100 + 8], 'a summary already shorter than that keeps its own height');
+  const held = layouts.mapLayout({ ...heights, folded: false });
+  assert.deepEqual([held.compact, held.cover], [false, true], 'a key opened over the card is covered up to, not collapsed');
 });
 
 test('the room above a card is never negative (#230)', () => {
